@@ -4,7 +4,7 @@ from pathlib import Path
 from dataclasses import dataclass
 from typing import Generator
 
-from .context import build_repo_map, read_files_for_context
+from .context import build_repo_map, read_files_for_context, select_files_for_task
 from .git_ops import GitRepo
 from .router import ModelRouter
 
@@ -60,7 +60,10 @@ class CodingAgentEngine:
 
         yield AgentEvent("status", "Luodaan projektikartta (Repo Map)...")
         repo_map = build_repo_map(self.repo_path)
-        yield AgentEvent("status", f"Löytyi {repo_map.file_count} Python-tiedostoa.")
+        yield AgentEvent(
+            "status",
+            f"Projektikartta valmis: {repo_map.file_count} tiedostoa (Python: {repo_map.python_file_count}).",
+        )
 
         # 2. Suunnittelija (Planner)
         planner_system = (
@@ -91,14 +94,27 @@ class CodingAgentEngine:
             if plan_desc and plan_desc != "Ei erillistä suunnitelmaa.":
                 yield AgentEvent("plan", plan_desc)
 
-        # 3. Luetaan tiedostot kontekstiksi
+        # 3. Valitaan ja luetaan tiedostot kontekstiksi
+        selected_files = select_files_for_task(
+            self.repo_path,
+            prompt,
+            files_to_read,
+            self.git,
+            max_files=12,
+        )
         yield AgentEvent(
             "status",
-            f"Luetaan tiedostot: {files_to_read if files_to_read else 'ei rajattuja tiedostoja'}",
+            f"Luetaan tiedostot kontekstiin ({len(selected_files)}): {selected_files if selected_files else 'ei valittuja tiedostoja'}",
         )
         file_context = (
-            read_files_for_context(self.repo_path, files_to_read)
-            if files_to_read
+            read_files_for_context(
+                self.repo_path,
+                selected_files,
+                max_files=12,
+                max_chars_per_file=20_000,
+                max_total_chars=80_000,
+            )
+            if selected_files
             else "Ei erillisiä tiedostoja luettu."
         )
         context_snippet = self._context_snippet(file_context)

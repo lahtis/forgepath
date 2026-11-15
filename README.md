@@ -78,9 +78,10 @@ Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten 
 
 ## Rajoitukset (nykytila)
 
-- Projektikartta tukee toistaiseksi vain Python-tiedostoja (`*.py`).
+- Projektikartta sisältää nyt myös muiden kuin Python-tiedostojen kevyen yhteenvedon, mutta syvällinen analyysi (AST) tehdään yhä vain Pythonille.
+- Tiedostovalinta ja konteksti rajataan automaattisesti (määrä/koko), joten hyvin suurissa tehtävissä relevantti tiedosto voi joskus jäädä pois.
 - Suunnitelma ja diff riippuvat mallin laadusta; virheelliset diffit voivat epäonnistua.
-- Ei automaattista commitointia eikä erillistä reviewer-vaihetta ajossa (konfiguroitavissa myöhemmin).
+- Ei automaattista commitointia eikä erillistä reviewer-vaihetta ajossa.
 - Kokeellinen työkalu – tarkista aina tuotetut muutokset (`git diff`).
 
 ## Kehitys

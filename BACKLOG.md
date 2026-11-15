@@ -7,9 +7,10 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 - [x] **Vaihe 1 toteutettu** (perusta ja ajettavuus) — branch `feat/phase1-2-foundation`, commit `06c82bf`
 - [x] **Vaihe 2 toteutettu** (konfiguraation yhtenäistäminen) — commit `06c82bf`
 - [x] **Vaihe 3 toteutettu** (luotettavuus ja turvallinen Git-työnkulku)
-- [ ] Vaihe 4–6 avoinna
+- [x] **Vaihe 4 toteutettu** (konteksti ja laajempi projektituki)
+- [ ] Vaihe 5–6 avoinna
 
-**Huom:** Vaiheessa 3 toteutettu agenttihaara-workflow, `--dry-run`/`--no-branch`, diffin validointi + paremmat retry-viestit ja transienttien verkkovirheiden uudelleenyritykset provider-tasolla.
+**Huom:** Vaiheessa 4 lisätty monikielisempi projektikartta (Python AST + muiden tiedostojen kevyt yhteenveto), ignore-/kokorajat, avainsana- ja grep-pohjainen tiedostovalinta sekä kontekstin koon rajaus. Lisäksi lisätty `_version.py` ja kytketty versionhallintaan.
 
 ## Vaihe 1 — Perusta ja ajettavuus (MVP-runko)
 
@@ -114,19 +115,20 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 ## Vaihe 4 — Konteksti ja laajempi projektituki
 
 ### 4.1 Monikielisempi projektikartta
-- [ ] **Päivitä** `_version.py` ja lisää se muuhunn projekti rakenteeseen.
-- [ ] **Päivitä** `core/context.py`
-  - Pythonille säilytä AST-kartta; muille tiedostoille lisää kevyt listaus/rakenneyhteenveto (polku, koko, mahdollinen otsikko/avaimet)
-  - Konfiguroitavat ignore-säännöt ja tiedostokokorajat (vältä binääriä/suuria tiedostoja)
+- [x] **Päivitä/lisää** `_version.py` ja kytke se projektirakenteeseen
+  - `src/coding_agent/_version.py` lisätty, `__init__` ja `pyproject.toml` käyttävät sitä version lähteenä
+- [x] **Päivitä** `core/context.py`
+  - Pythonille säilytetty AST-kartta; muille tiedostoille lisätty kevyt listaus/yhteenveto (polku, koko, vihje)
+  - Ignore-säännöt ja tiedostokokorajat (binääri-/suuret tiedostot ohitetaan tai merkitään)
 
-**Tiedostot:** `src/coding_agent/core/context.py`
+**Tiedostot:** `src/coding_agent/_version.py`, `src/coding_agent/__init__.py`, `pyproject.toml`, `src/coding_agent/core/context.py`
 
 ### 4.2 Parempi tiedostovalinta
-- [ ] **Päivitä** `core/engine.py` / `core/context.py`
-  - Hyödynnä avainsanoja tehtävästä ja/tai `git_ops.grep_symbol`-tuloksia kontekstin täydentämiseen
-  - Rajoita luettavien tiedostojen määrä/token-budjetti
+- [x] **Päivitä** `core/engine.py` / `core/context.py`
+  - Tehtävän avainsanat ja `git_ops.grep_symbol` -tulokset täydentävät plannerin valitsemia tiedostoja
+  - Luettavien tiedostojen määrä ja kontekstin koko rajattu (max tiedostot/merkit)
 
-**Tiedostot:** `src/coding_agent/core/engine.py`, `src/coding_agent/core/context.py`, `src/coding_agent/core/git_ops.py`
+**Tiedostot:** `src/coding_agent/core/engine.py`, `src/coding_agent/core/context.py`
 
 ---
 

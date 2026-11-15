@@ -1,73 +1,286 @@
 import ast
+import re
+from fnmatch import fnmatch
 from pathlib import Path
 from dataclasses import dataclass
+
+
+DEFAULT_IGNORE_DIRS = {
+    ".git", "__pycache__", "venv", ".venv", "env", "build", "dist",
+    "node_modules", ".mypy_cache", ".pytest_cache", ".ruff_cache",
+}
+DEFAULT_IGNORE_GLOBS = {
+    "*.png", "*.jpg", "*.jpeg", "*.gif", "*.ico", "*.pdf", "*.zip", "*.gz",
+    "*.tar", "*.whl", "*.pyc", "*.pyo", "*.so", "*.dylib", "*.dll", "*.exe",
+    "*.sqlite", "*.sqlite3", "*.db",
+}
+
 
 @dataclass
 class RepoMap:
     summary: str
     file_count: int
+    python_file_count: int = 0
 
-def build_repo_map(repo_path: Path, ignore_dirs: set[str] | None = None) -> RepoMap:
-    """
-    Rakentaa tiiviin kartan Python-projektin rakenteesta (tiedostot, luokat, funktiot).
-    Säästää valtavasti tokeneita verrattuna kokonaisten tiedostojen syöttämiseen.
-    """
-    if ignore_dirs is None:
-        ignore_dirs = {".git", "__pycache__", "venv", ".venv", "env", "build", "dist"}
 
-    lines: list[str] = []
-    file_count = 0
+def _is_binary_path(path: Path) -> bool:
+    try:
+        with path.open("rb") as f:
+            chunk = f.read(2048)
+        if b"\x00" in chunk:
+            return True
+        # Heuristiikka: paljon ei-tekstibytejä
+        if not chunk:
+            return False
+        text_chars = bytearray({7, 8, 9, 10, 12, 13, 27} | set(range(0x20, 0x100)))
+        nontext = sum(b not in text_chars for b in chunk)
+        return (nontext / len(chunk)) > 0.30
+    except Exception:
+        return True
 
-    for py_file in sorted(repo_path.rglob("*.py")):
-        # Ohitetaan piilohakemistot ja virtuaaliympäristöt
-        if any(part in ignore_dirs or part.startswith(".") for part in py_file.relative_to(repo_path).parts):
-            continue
 
-        rel_path = py_file.relative_to(repo_path)
-        file_count += 1
-        lines.append(f"FILE: {rel_path}")
+def _should_ignore(rel: Path, ignore_dirs: set[str], ignore_globs: set[str]) -> bool:
+    parts = rel.parts
+    if any(p in ignore_dirs or p.startswith(".") for p in parts[:-1]):
+        return True
+    name = rel.name
+    if name.startswith("."):
+        # salli joitain yleisiä konfigitiedostoja? pidetään yksinkertaisena: ei piilotettuja tiedostoja
+        return True
+    return any(fnmatch(name, g) or fnmatch(str(rel), g) for g in ignore_globs)
 
-        try:
-            source = py_file.read_text(encoding="utf-8")
-            tree = ast.parse(source)
-        except Exception as e:
-            lines.append(f"  [Parse error: {e}]")
-            continue
-
-        for node in tree.body:
-            if isinstance(node, ast.ClassDef):
-                bases = [ast.unparse(b) for b in node.bases]
-                base_str = f"({', '.join(bases)})" if bases else ""
-                lines.append(f"  class {node.name}{base_str}:")
-                for item in node.body:
-                    if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                        sig = _format_func_sig(item)
-                        lines.append(f"    {sig}")
-
-            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                sig = _format_func_sig(node)
-                lines.append(f"  {sig}")
-
-    return RepoMap(summary="\n".join(lines), file_count=file_count)
 
 def _format_func_sig(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
-    """Muotoilee funktion nimen, argumentit, paluutyypin ja lyhyen docstringin."""
     prefix = "async def" if isinstance(node, ast.AsyncFunctionDef) else "def"
-    args = ast.unparse(node.args)
-    returns = f" -> {ast.unparse(node.returns)}" if node.returns else ""
+    try:
+        args = ast.unparse(node.args)
+        returns = f" -> {ast.unparse(node.returns)}" if node.returns else ""
+    except Exception:
+        args = "..."
+        returns = ""
     doc = ast.get_docstring(node)
     doc_line = f"  # {doc.splitlines()[0]}" if doc else ""
     return f"{prefix} {node.name}({args}){returns}{doc_line}"
 
-def read_files_for_context(repo_path: Path, rel_paths: list[str]) -> str:
-    """Lukee vain agentin pyytämät tiedostot rivinumeroineen tarkkaa muokkausta varten."""
-    chunks: list[str] = []
-    for rel in rel_paths:
-        target = (repo_path / rel).resolve()
-        # Varmistetaan ettei lueta repositorion ulkopuolelta
-        if not str(target).startswith(str(repo_path.resolve())) or not target.is_file():
+
+def _lightweight_summary(path: Path, rel: Path) -> str:
+    try:
+        size = path.stat().st_size
+    except Exception:
+        size = -1
+    hint = ""
+    suffix = path.suffix.lower()
+    try:
+        if suffix in {".md", ".txt", ".rst", ".toml", ".yaml", ".yml", ".json", ".ini", ".cfg", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java", ".c", ".cpp", ".h", ".hpp", ".sh"}:
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            for line in text.splitlines():
+                s = line.strip()
+                if s:
+                    hint = f" | hint: {s[:80]}"
+                    break
+    except Exception:
+        pass
+    size_str = f"{size}B" if size >= 0 else "?B"
+    return f"FILE: {rel} ({size_str}){hint}"
+
+
+def build_repo_map(
+    repo_path: Path,
+    ignore_dirs: set[str] | None = None,
+    ignore_globs: set[str] | None = None,
+    max_file_bytes: int = 200_000,
+) -> RepoMap:
+    """
+    Rakentaa tiiviin projektikartan: Python-tiedostoille AST-yhteenveto,
+    muille kevyt listaus (polku, koko, vihje). Ohittaa binääri-/suuret tiedostot.
+    """
+    if ignore_dirs is None:
+        ignore_dirs = set(DEFAULT_IGNORE_DIRS)
+    if ignore_globs is None:
+        ignore_globs = set(DEFAULT_IGNORE_GLOBS)
+
+    lines: list[str] = []
+    file_count = 0
+    python_file_count = 0
+
+    for path in sorted(repo_path.rglob("*")):
+        if not path.is_file():
             continue
-        content = target.read_text(encoding="utf-8")
+        try:
+            rel = path.relative_to(repo_path)
+        except Exception:
+            continue
+        if _should_ignore(rel, ignore_dirs, ignore_globs):
+            continue
+        try:
+            size = path.stat().st_size
+        except Exception:
+            continue
+        if size > max_file_bytes:
+            lines.append(f"FILE: {rel} ({size}B, skipped: too large)")
+            file_count += 1
+            continue
+        if _is_binary_path(path):
+            lines.append(f"FILE: {rel} ({size}B, skipped: binary)")
+            file_count += 1
+            continue
+
+        file_count += 1
+        if path.suffix == ".py":
+            python_file_count += 1
+            lines.append(f"FILE: {rel}")
+            try:
+                source = path.read_text(encoding="utf-8")
+                tree = ast.parse(source)
+            except Exception as e:
+                lines.append(f"  [Parse error: {e}]")
+                continue
+            for node in tree.body:
+                if isinstance(node, ast.ClassDef):
+                    try:
+                        bases = [ast.unparse(b) for b in node.bases]
+                    except Exception:
+                        bases = []
+                    base_str = f"({', '.join(bases)})" if bases else ""
+                    lines.append(f"  class {node.name}{base_str}:")
+                    for item in node.body:
+                        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                            lines.append(f"    {_format_func_sig(item)}")
+                elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    lines.append(f"  {_format_func_sig(node)}")
+        else:
+            lines.append(_lightweight_summary(path, rel))
+
+    return RepoMap(summary="\n".join(lines), file_count=file_count, python_file_count=python_file_count)
+
+
+def read_files_for_context(
+    repo_path: Path,
+    rel_paths: list[str],
+    max_files: int = 12,
+    max_chars_per_file: int = 20_000,
+    max_total_chars: int = 80_000,
+) -> str:
+    """Lukee pyydetyt tiedostot rivinumeroineen, rajaten määrää ja kokoa."""
+    chunks: list[str] = []
+    total = 0
+    root = repo_path.resolve()
+    seen: set[str] = set()
+    for rel in rel_paths:
+        if len(chunks) >= max_files or total >= max_total_chars:
+            break
+        if rel in seen:
+            continue
+        seen.add(rel)
+        target = (root / rel).resolve()
+        if not str(target).startswith(str(root)) or not target.is_file():
+            continue
+        try:
+            if _is_binary_path(target):
+                chunks.append(f"=== {rel} ===\n[Skipped: binary file]")
+                continue
+            content = target.read_text(encoding="utf-8", errors="replace")
+        except Exception as e:
+            chunks.append(f"=== {rel} ===\n[Read error: {e}]")
+            continue
+        if len(content) > max_chars_per_file:
+            content = content[:max_chars_per_file] + "\n... (tiedosto lyhennetty)"
         numbered = "\n".join(f"{i+1:4d} | {line}" for i, line in enumerate(content.splitlines()))
-        chunks.append(f"=== {rel} ===\n{numbered}")
-    return "\n\n".join(chunks)
+        block = f"=== {rel} ===\n{numbered}"
+        if total + len(block) > max_total_chars:
+            remaining = max(0, max_total_chars - total)
+            block = block[:remaining] + "\n... (kokonaiskonteksti rajattu)"
+            chunks.append(block)
+            total += len(block)
+            break
+        chunks.append(block)
+        total += len(block)
+    return "\n\n".join(chunks) if chunks else "Ei luettavia tiedostoja."
+
+
+def extract_task_keywords(prompt: str, min_len: int = 4, max_keywords: int = 8) -> list[str]:
+    words = re.findall(r"[A-Za-z0-9_./-]+", prompt)
+    stop = {"that", "this", "with", "from", "file", "tiedosto", "lisää", "muuta", "korjaa", "function", "class"}
+    out: list[str] = []
+    seen: set[str] = set()
+    for w in words:
+        wl = w.lower().strip("./-")
+        if len(wl) < min_len or wl in stop or wl in seen:
+            continue
+        seen.add(wl)
+        out.append(w)
+        if len(out) >= max_keywords:
+            break
+    return out
+
+
+def select_files_for_task(
+    repo_path: Path,
+    prompt: str,
+    planner_files: list[str],
+    git_repo,
+    max_files: int = 12,
+) -> list[str]:
+    root = repo_path.resolve()
+    selected: list[str] = []
+    seen: set[str] = set()
+
+    def add(rel: str | Path) -> None:
+        r = str(rel).replace("\\", "/").lstrip("./")
+        if not r or r in seen:
+            return
+        target = (root / r).resolve()
+        if not str(target).startswith(str(root)) or not target.is_file():
+            return
+        seen.add(r)
+        selected.append(r)
+
+    for f in planner_files:
+        add(f)
+        if len(selected) >= max_files:
+            return selected[:max_files]
+
+    keywords = extract_task_keywords(prompt)
+    for kw in keywords:
+        if len(selected) >= max_files:
+            break
+        try:
+            out = git_repo.grep_symbol(kw)
+        except Exception:
+            out = ""
+        if not out:
+            continue
+        for line in out.splitlines():
+            # git grep -n: path:line:content
+            m = re.match(r"^([^:]+):\d+:", line)
+            if not m:
+                continue
+            add(m.group(1))
+            if len(selected) >= max_files:
+                break
+
+    # Jos edelleen tyhjää, valitse muutama pieni/yleinen lähdetiedosto
+    if not selected:
+        try:
+            candidates = []
+            for p in sorted(root.rglob("*")):
+                if not p.is_file():
+                    continue
+                rel = p.relative_to(root)
+                if _should_ignore(rel, set(DEFAULT_IGNORE_DIRS), set(DEFAULT_IGNORE_GLOBS)):
+                    continue
+                if p.suffix not in {".py", ".md", ".toml", ".json", ".yaml", ".yml", ".ts", ".js"}:
+                    continue
+                try:
+                    sz = p.stat().st_size
+                except Exception:
+                    continue
+                if sz > 50_000:
+                    continue
+                candidates.append((sz, str(rel).replace("\\", "/")))
+            for _, rel in sorted(candidates)[: min(5, max_files)]:
+                add(rel)
+        except Exception:
+            pass
+
+    return selected[:max_files]
