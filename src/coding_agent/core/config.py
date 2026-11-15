@@ -25,7 +25,7 @@ class AgentConfig:
     def load(cls, path: str | Path) -> "AgentConfig":
         p = Path(path)
         if not p.is_file():
-            raise FileNotFoundError(f"Konfiguraatiotiedostoa ei löydy: {p}")
+            raise FileNotFoundError(f"Configuration file not found: {p}")
         with p.open("rb") as f:
             data = tomllib.load(f)
         return cls.from_dict(data)
@@ -36,11 +36,11 @@ class AgentConfig:
         providers: dict[str, ProviderConfig] = {}
         for name, cfg in providers_raw.items():
             if not isinstance(cfg, dict):
-                raise ValueError(f"Provider '{name}' on virheellinen")
+                raise ValueError(f"Provider '{name}' is invalid")
             base_url = cfg.get("base_url")
             model = cfg.get("model")
             if not base_url or not model:
-                raise ValueError(f"Provider '{name}' vaatii base_url ja model")
+                raise ValueError(f"Provider '{name}' requires base_url and model")
             providers[name] = ProviderConfig(
                 name=name,
                 base_url=str(base_url),
@@ -53,10 +53,10 @@ class AgentConfig:
         role_chains: dict[str, list[str]] = {}
         for role, rcfg in roles_raw.items():
             if not isinstance(rcfg, dict):
-                raise ValueError(f"Rooli '{role}' on virheellinen")
+                raise ValueError(f"Role '{role}' is invalid")
             chain = rcfg.get("chain", [])
             if not isinstance(chain, list) or not all(isinstance(x, str) for x in chain):
-                raise ValueError(f"Roolin '{role}' chain pitää olla merkkijonolista")
+                raise ValueError(f"Role '{role}' chain must be a list of strings")
             role_chains[role] = list(chain)
 
         agent_raw = data.get("agent", {}) or {}
@@ -68,15 +68,15 @@ class AgentConfig:
 
     def validate(self) -> None:
         if not self.providers:
-            raise ValueError("Konfiguraatiossa ei ole yhtään provideria")
+            raise ValueError("Configuration must define at least one provider")
         for role, chain in self.role_chains.items():
             if not chain:
-                raise ValueError(f"Roolilla '{role}' ei ole chain-ketjua")
+                raise ValueError(f"Role '{role}' must have a non-empty chain")
             for prov in chain:
                 if prov not in self.providers:
-                    raise ValueError(f"Rooli '{role}' viittaa tuntemattomaan provideriin '{prov}'")
+                    raise ValueError(f"Role '{role}' references unknown provider '{prov}'")
         for required in ("planner", "coder"):
             if required not in self.role_chains:
-                raise ValueError(f"Pakollinen rooli puuttuu: '{required}'")
+                raise ValueError(f"Required role is missing: '{required}'")
         if self.cooldown_seconds < 0:
-            raise ValueError("agent.cooldown_seconds ei voi olla negatiivinen")
+            raise ValueError("agent.cooldown_seconds cannot be negative")

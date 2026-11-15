@@ -30,36 +30,36 @@ def _resolve_config_path(repo_path: Path, config_arg: str | None) -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Paikallinen Git-koodausagentti (OpenAI-yhteensopivat endpointit, config.toml)"
+        description="Local Git coding agent (OpenAI-compatible endpoints, config.toml)"
     )
-    parser.add_argument("prompt", type=str, help="Tehtävä tai ohje agentille")
-    parser.add_argument("--repo", type=str, default=".", help="Polku Git-repositorioon (oletus: .)")
+    parser.add_argument("prompt", type=str, help="Task or instruction for the agent")
+    parser.add_argument("--repo", type=str, default=".", help="Path to a Git repository (default: .)")
     parser.add_argument(
         "--config",
         type=str,
         default=None,
-        help="Polku config.toml-tiedostoon (oletus: ./config.toml tai <repo>/config.toml)",
+        help="Path to config.toml (default: ./config.toml or <repo>/config.toml)",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Luo suunnitelma ja ehdotettu diff, mutta älä luo haaraa tai sovella muutoksia",
+        help="Generate a plan and proposed diff without creating a branch or applying changes",
     )
     parser.add_argument(
         "--no-branch",
         action="store_true",
-        help="Älä luo/vaihda automaattisesti agenttihaaraa ennen muutosten soveltamista",
+        help="Do not automatically create/switch to an agent branch before applying changes",
     )
     parser.add_argument(
         "--verbose",
         action="store_true",
-        help="Näytä yksityiskohtaisempi lokitus (debug)",
+        help="Show more detailed logging (debug)",
     )
     parser.add_argument(
         "--save-diff",
         type=str,
         default=None,
-        help="Tallenna viimeisin tuotettu/ehdotettu diff annettuun tiedostoon",
+        help="Save the latest generated/proposed diff to the given file",
     )
     args = parser.parse_args()
 
@@ -71,27 +71,27 @@ def main() -> None:
 
     repo_path = Path(args.repo).resolve()
     if not (repo_path / ".git").exists():
-        print(f"Virhe: {repo_path} ei ole Git-repositorio.", file=sys.stderr)
+        print(f"Error: {repo_path} is not a Git repository.", file=sys.stderr)
         sys.exit(EXIT_REPO)
 
     config_path = _resolve_config_path(repo_path, args.config).resolve()
     try:
         config = AgentConfig.load(config_path)
     except Exception as e:
-        print(f"Virhe konfiguraation latauksessa ({config_path}): {e}", file=sys.stderr)
+        print(f"Error loading configuration ({config_path}): {e}", file=sys.stderr)
         sys.exit(EXIT_CONFIG)
 
     router = ModelRouter.from_config(config)
     engine = CodingAgentEngine(repo_path, router)
 
-    print("=== Koodausagentti käynnissä ===")
-    print(f"Repositorio: {repo_path}")
-    print(f"Konfiguraatio: {config_path}")
-    print(f"Tehtävä:     {args.prompt}")
+    print("=== Coding agent running ===")
+    print(f"Repository:   {repo_path}")
+    print(f"Configuration:{config_path}")
+    print(f"Task:         {args.prompt}")
     if args.dry_run:
-        print("Tila:        dry-run (ei muutoksia työpuuhun)")
+        print("Mode:         dry-run (no working tree changes)")
     elif args.no_branch:
-        print("Tila:        sovellus ilman automaattista agenttihaaraa")
+        print("Mode:         apply without automatic agent branch")
     print()
 
     last_diff: str | None = None
@@ -101,7 +101,7 @@ def main() -> None:
             if event.type == "status":
                 print(f"⚙️ {event.message}")
             elif event.type == "plan":
-                print(f"\n📋 **Suunnitelma:**\n{event.message}\n")
+                print(f"\n📋 **Plan:**\n{event.message}\n")
             elif event.type == "patch":
                 if event.data:
                     last_diff = event.data
@@ -112,7 +112,7 @@ def main() -> None:
                     out = Path(args.save_diff)
                     out.parent.mkdir(parents=True, exist_ok=True)
                     out.write_text(last_diff if last_diff.endswith("\n") else last_diff + "\n", encoding="utf-8")
-                    print(f"💾 Diff tallennettu: {out}")
+                    print(f"💾 Diff saved: {out}")
             elif event.type == "error":
                 print(f"\n❌ {event.message}", file=sys.stderr)
                 if args.save_diff and last_diff is not None:
@@ -120,12 +120,12 @@ def main() -> None:
                         out = Path(args.save_diff)
                         out.parent.mkdir(parents=True, exist_ok=True)
                         out.write_text(last_diff if last_diff.endswith("\n") else last_diff + "\n", encoding="utf-8")
-                        print(f"💾 Viimeisin diff tallennettu: {out}", file=sys.stderr)
+                        print(f"💾 Last diff saved: {out}", file=sys.stderr)
                     except Exception:
                         pass
                 sys.exit(EXIT_AGENT)
     except KeyboardInterrupt:
-        print("\nKeskeytetty käyttäjän toimesta.", file=sys.stderr)
+        print("\nInterrupted by user.", file=sys.stderr)
         sys.exit(EXIT_INTERRUPTED)
 
 

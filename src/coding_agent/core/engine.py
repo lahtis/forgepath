@@ -83,16 +83,16 @@ class CodingAgentEngine:
         dry_run: bool = False,
         no_branch: bool = False,
     ) -> Generator[AgentEvent, None, None]:
-        # 1. Tarkistetaan työhakemiston tila
+        # 1. Check working tree state
         if not self.git.is_clean():
-            yield AgentEvent("status", "Varoitus: Git-työhakemisto ei ole täysin puhdas.")
-        yield AgentEvent("status", f"Nykyinen haara: {self.git.current_branch()}")
+            yield AgentEvent("status", "Warning: Git working tree is not clean.")
+        yield AgentEvent("status", f"Current branch: {self.git.current_branch()}")
 
-        yield AgentEvent("status", "Luodaan projektikartta (Repo Map)...")
+        yield AgentEvent("status", "Building repository map...")
         repo_map = build_repo_map(self.repo_path)
         yield AgentEvent(
             "status",
-            f"Projektikartta valmis: {repo_map.file_count} tiedostoa (Python: {repo_map.python_file_count}).",
+            f"Repository map ready: {repo_map.file_count} files (Python: {repo_map.python_file_count}).",
         )
 
         # 2. Planner

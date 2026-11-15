@@ -54,7 +54,7 @@ chain = ["bad"]
 chain = ["bad"]
 """,
     )
-    with pytest.raises(ValueError, match="vaatii base_url ja model"):
+    with pytest.raises(ValueError, match="requires base_url and model"):
         AgentConfig.load(p)
 
 
@@ -71,7 +71,7 @@ chain = ["missing"]
 chain = ["ok"]
 """,
     )
-    with pytest.raises(ValueError, match="tuntemattomaan provideriin"):
+    with pytest.raises(ValueError, match="references unknown provider"):
         AgentConfig.load(p)
 
 
@@ -86,7 +86,7 @@ model = "m"
 chain = ["ok"]
 """,
     )
-    with pytest.raises(ValueError, match="Pakollinen rooli puuttuu"):
+    with pytest.raises(ValueError, match="Required role is missing"):
         AgentConfig.load(p)
 
 
@@ -96,5 +96,5 @@ def test_negative_cooldown_invalid():
         "roles": {"planner": {"chain": ["p"]}, "coder": {"chain": ["p"]}},
         "agent": {"cooldown_seconds": -1},
     }
-    with pytest.raises(ValueError, match="cooldown_seconds"):
+    with pytest.raises(ValueError, match="cannot be negative"):
         AgentConfig.from_dict(data)
