@@ -1,0 +1,11 @@
+[roles.planner]
+provider = "deepseek_api"
+model = "deepseek-reasoner"
+
+[roles.coder]
+provider = "ollama"
+model = "qwen2.5-coder:32b"
+
+[roles.reviewer]
+provider = "gemini_api"
+model = "gemini-2.5-flash"
