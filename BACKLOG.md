@@ -220,14 +220,12 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 - **Apurit (`core/utils/safe_*`)**: eriytetyt turvalliset HTTP-polut sisäisille/ulkoisille kutsuille (jo sovitettu osin `coding-agent`iin).
 
 ### A. Konfiguraation modernisointi (ensisijainen)
-- [ ] **Vaihe A1 — Polut, resoluutio ja luku (`core/paths.py` tai `core/config.py`)**
-  - Lisää `platformdirs`-riippuvuus ja XDG-yhteensopivat polut: globaali `~/.config/coding-agent/config.toml` (app name `coding-agent`), tarvittaessa cache `~/.cache/coding-agent/`.
-  - Toteuta yhtenäinen resolveri + käytetyn lähteen raportointi (helpottaa virheilmoituksia ja tulevaa `config path/show`).
-  - Sovella lukittua **replace**-prioriteettia: `--config` → paikallinen/repo `config.toml` → globaali XDG `config.toml`.
-  - Säilytä taaksepäinyhteensopivuus: nykyinen `config.toml`-skeema, `--config`-käyttö, nykyiset oletuspolut (`./config.toml` tai `<repo>/config.toml`) ja virhekäyttäytyminen/exit-koodi 2 konfigivirheissä.
-- [ ] **Vaihe A1 — Malli ja validointi**
-  - Laajenna nykyiset dataclassit (`ProviderConfig`, `AgentConfig`/roolit/agent-asetukset) selkeillä `to_dict()`/`from_dict()`-metodeilla ja tiukalla validoinnilla (Siftcode-tyylisesti, mutta nykyiselle skeemalle).
-  - Mahdollista tuleva laajennus rikkomatta vanhaa konfigia tarpeettomasti.
+- [x] **Vaihe A1 — Polut, resoluutio ja luku (`core/config.py`)**
+  - Lisätty `platformdirs`-riippuvuus (ja fallback XDG-polun muodostukseen), globaali polku `~/.config/coding-agent/config.toml`, yhtenäinen resolveri + lähteen raportointi.
+  - Toteutettu lukittu **replace**-prioriteetti: `--config` → paikallinen `./config.toml` → `<repo>/config.toml` → globaali XDG `config.toml`.
+  - Säilytetty taaksepäinyhteensopivuus: nykyinen skeema, `--config`-käyttö, oletuspolut ja virhekäyttäytyminen/exit-koodi 2 konfigivirheissä.
+- [x] **Vaihe A1 — Malli ja validointi**
+  - Laajennettu dataclassit `to_dict()`/`from_dict()`-metodeilla ja säilytetty tiukka validointi nykyiselle skeemalle (laajennuskelpoinen pohja).
 - [ ] **Vaihe A2 — Kirjoitustuki ja `config`-komennot (seuraava askel A1:n jälkeen)**
   - Lisää `tomli_w` vasta kun kirjoitustuki toteutetaan.
   - Toteuta `config init` (oletuspohja globaaliin tai repo-hakemistoon, `--force`), `config show` (effective config, salaisuudet/API-avaimet peitettynä, näytä env-viittaukset), `config path`, `config validate`.

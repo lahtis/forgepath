@@ -4,7 +4,7 @@ import logging
 import sys
 from pathlib import Path
 
-from coding_agent.core.config import AgentConfig
+from coding_agent.core.config import AgentConfig, resolve_config_path
 from coding_agent.core.engine import AgentEvent, CodingAgentEngine
 from coding_agent.core.router import ModelRouter
 
@@ -14,19 +14,6 @@ EXIT_AGENT = 4
 EXIT_INTERRUPTED = 130
 
 logger = logging.getLogger("coding_agent")
-
-
-def _resolve_config_path(repo_path: Path, config_arg: str | None) -> Path:
-    if config_arg:
-        p = Path(config_arg)
-        return p if p.is_absolute() else (Path.cwd() / p)
-    cwd_config = Path.cwd() / "config.toml"
-    if cwd_config.is_file():
-        return cwd_config
-    repo_config = repo_path / "config.toml"
-    if repo_config.is_file():
-        return repo_config
-    return cwd_config
 
 
 def main() -> None:
@@ -39,7 +26,10 @@ def main() -> None:
         "--config",
         type=str,
         default=None,
-        help="Path to config.toml (default: ./config.toml or <repo>/config.toml)",
+        help=(
+            "Path to config.toml (default: ./config.toml, <repo>/config.toml, "
+            "or global XDG config)"
+        ),
     )
     parser.add_argument(
         "--dry-run",
@@ -88,7 +78,9 @@ def main() -> None:
             print(msg, file=sys.stderr)
         sys.exit(EXIT_REPO)
 
-    config_path = _resolve_config_path(repo_path, args.config).resolve()
+    resolved_config = resolve_config_path(args.config, repo_path=repo_path)
+    config_path = resolved_config.path
+    logger.debug("Resolved configuration: %s (source=%s)", config_path, resolved_config.source)
     try:
         config = AgentConfig.load(config_path)
     except Exception as e:
@@ -105,7 +97,7 @@ def main() -> None:
     if not args.json:
         print("=== Coding agent running ===")
         print(f"Repository:   {repo_path}")
-        print(f"Configuration:{config_path}")
+        print(f"Configuration:{config_path} ({resolved_config.source})")
         print(f"Task:         {args.prompt}")
         if args.dry_run:
             print("Mode:         dry-run (no working tree changes)")

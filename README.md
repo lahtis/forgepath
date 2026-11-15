@@ -28,7 +28,7 @@ pip install -e .
 
 ## Konfiguraatio
 
-Asetukset luetaan `config.toml`-tiedostosta (oletus: nykyinen hakemisto, tai `--config`).
+Asetukset luetaan `config.toml`-tiedostosta. Oletusresoluutio (replace-prioriteetti, ei yhdistelyä): `--config` → `./config.toml` → `<repo>/config.toml` → globaali XDG `~/.config/coding-agent/config.toml` (jos olemassa). Ensimmäinen löytyvä/valittu konfigi määrittää käytetyn asetuksen.
 
 ### Esimerkki (Ollama + OpenRouter)
 

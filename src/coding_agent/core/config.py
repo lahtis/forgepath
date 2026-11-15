@@ -1,9 +1,28 @@
 from __future__ import annotations
 
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
+
+try:
+    from platformdirs import user_config_dir
+except Exception:  # pragma: no cover - fallback for minimal environments
+    def user_config_dir(appname: str) -> str:
+        import os
+
+        base = os.environ.get("XDG_CONFIG_HOME")
+        if base:
+            return os.path.join(base, appname)
+        return os.path.join(os.path.expanduser("~"), ".config", appname)
+
+APP_NAME = "coding-agent"
+CONFIG_FILENAME = "config.toml"
+
+
+def get_global_config_path() -> Path:
+    """Return XDG/global config path: <user_config_dir>/coding-agent/config.toml."""
+    return Path(user_config_dir(APP_NAME)) / CONFIG_FILENAME
 
 
 @dataclass
@@ -13,6 +32,9 @@ class ProviderConfig:
     model: str
     api_key_env: str = ""
     timeout: int = 120
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
 
 
 @dataclass
@@ -80,3 +102,58 @@ class AgentConfig:
                 raise ValueError(f"Required role is missing: '{required}'")
         if self.cooldown_seconds < 0:
             raise ValueError("agent.cooldown_seconds cannot be negative")
+
+    def to_dict(self) -> dict[str, Any]:
+        providers = {
+            name: {
+                "base_url": p.base_url,
+                "model": p.model,
+                "api_key_env": p.api_key_env,
+                "timeout": p.timeout,
+            }
+            for name, p in self.providers.items()
+        }
+        roles = {role: {"chain": list(chain)} for role, chain in self.role_chains.items()}
+        agent = {"cooldown_seconds": self.cooldown_seconds}
+        return {"providers": providers, "roles": roles, "agent": agent}
+
+
+@dataclass(frozen=True)
+class ResolvedConfigPath:
+    path: Path
+    source: str  # explicit | local | global | default-missing
+
+
+def resolve_config_path(
+    config_arg: str | None,
+    repo_path: str | Path | None = None,
+    cwd: str | Path | None = None,
+) -> ResolvedConfigPath:
+    """Resolve config path with replace-priority: explicit > local > global.
+
+    Local candidates (when not explicit), preserving existing behavior:
+    - ./config.toml (cwd)
+    - <repo>/config.toml
+    If neither exists locally, fall back to global XDG config.toml if present.
+    If nothing exists, return ./config.toml as default-missing for a clear load error.
+    """
+    cwd_path = Path.cwd() if cwd is None else Path(cwd)
+    if config_arg:
+        p = Path(config_arg)
+        resolved = p if p.is_absolute() else (cwd_path / p)
+        return ResolvedConfigPath(path=resolved.resolve(), source="explicit")
+
+    cwd_config = cwd_path / CONFIG_FILENAME
+    if cwd_config.is_file():
+        return ResolvedConfigPath(path=cwd_config.resolve(), source="local")
+
+    if repo_path is not None:
+        repo_config = Path(repo_path) / CONFIG_FILENAME
+        if repo_config.is_file():
+            return ResolvedConfigPath(path=repo_config.resolve(), source="local")
+
+    global_config = get_global_config_path()
+    if global_config.is_file():
+        return ResolvedConfigPath(path=global_config.resolve(), source="global")
+
+    return ResolvedConfigPath(path=cwd_config.resolve(), source="default-missing")

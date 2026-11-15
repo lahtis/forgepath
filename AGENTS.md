@@ -23,7 +23,7 @@ Always run tests before/after meaningful changes when possible.
 
 ## Configuration
 
-- Config is read from `config.toml` (default: `./config.toml` or `<repo>/config.toml`, or pass `--config`).
+- Config is read from `config.toml` with replace-priority resolution: explicit `--config` → `./config.toml` → `<repo>/config.toml` → global XDG `~/.config/coding-agent/config.toml` (if present).
 - Do **not** hardcode API keys. Use environment variables referenced by `api_key_env` in provider configs.
 - Roles typically include `planner`, `coder`, and optional `reviewer` with provider fallback chains.
 
