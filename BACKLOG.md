@@ -8,9 +8,10 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 - [x] **Vaihe 2 toteutettu** (konfiguraation yhtenäistäminen) — commit `06c82bf`
 - [x] **Vaihe 3 toteutettu** (luotettavuus ja turvallinen Git-työnkulku)
 - [x] **Vaihe 4 toteutettu** (konteksti ja laajempi projektituki)
-- [ ] Vaihe 5–6 avoinna
+- [x] **Vaihe 5 toteutettu** (testit ja laatu)
+- [ ] Vaihe 6 avoinna
 
-**Huom:** Vaiheessa 4 lisätty monikielisempi projektikartta (Python AST + muiden tiedostojen kevyt yhteenveto), ignore-/kokorajat, avainsana- ja grep-pohjainen tiedostovalinta sekä kontekstin koon rajaus. Lisäksi lisätty `_version.py` ja kytketty versionhallintaan.
+**Huom:** Vaiheessa 5 lisätty yksikkö- ja integraatiotestit (`tests/`), ajettu testit paikallisesti (`pytest`, 27 passed) sekä lisätty ruff-lint-konfiguraatio ja perus CI-workflow (`.github/workflows/ci.yml`).
 
 ## Vaihe 1 — Perusta ja ajettavuus (MVP-runko)
 
@@ -135,19 +136,19 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 ## Vaihe 5 — Testit ja laatu
 
 ### 5.1 Yksikkötestit
-- [ ] **Lisää** `tests/test_context.py` (repo map, ignore, tiedoston luku, polkuturva)
-- [ ] **Lisää** `tests/test_git_ops.py` (temp git repo: clean/status, apply_patch, diff, rollback)
-- [ ] **Lisää** `tests/test_router.py` (ketju/fallback, puuttuva env, cooldown 429/5xx – mockattu HTTP)
-- [ ] **Lisää** `tests/test_config.py` (validi/virheellinen config, oletukset)
-- [ ] **Lisää** `tests/test_engine.py` (tapahtumavirta, planner-json, retry onnistuu/epäonnistuu – mock router+git)
+- [x] **Lisää** `tests/test_context.py` (repo map, ignore, tiedoston luku, polkuturva, valinta)
+- [x] **Lisää** `tests/test_git_ops.py` (temp git repo: clean/status, branch, apply_patch, diff, rollback, grep)
+- [x] **Lisää** `tests/test_router.py` (ketju/fallback, puuttuva env, cooldown 429 – mockattu HTTP)
+- [x] **Lisää** `tests/test_config.py` (validi/virheellinen config, oletukset/validointi)
+- [x] **Lisää** `tests/test_engine.py` (tapahtumavirta, planner-json fallback, retry, dry-run/apply)
 
-**Tiedostot:** `tests/test_*.py`, tarvittaessa `tests/conftest.py`
+**Tiedostot:** `tests/test_*.py`, `tests/conftest.py`
 
 ### 5.2 Integraatio ja työkalut
-- [ ] **Lisää** kevyt integraatiotesti: temp-repo + mock-mallivastaukset → onnistunut diff/apply
-- [ ] **Lisää** `ruff`-konfiguraatio ja perus CI-ohje (valinnainen GitHub Actions paikallisen ajon lisäksi)
+- [x] **Lisää** kevyt integraatiotesti: temp-repo + mock-mallivastaukset → onnistunut diff/apply (`tests/test_integration.py`)
+- [x] **Lisää** `ruff`-konfiguraatio ja perus CI-ohje (GitHub Actions) — `pyproject.toml`, `.github/workflows/ci.yml`
 
-**Tiedostot:** `pyproject.toml` (tool.ruff/pytest), `.github/workflows/*` (valinnainen)
+**Tiedostot:** `pyproject.toml`, `.github/workflows/ci.yml`
 
 ---
 
