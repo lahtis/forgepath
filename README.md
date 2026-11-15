@@ -30,7 +30,7 @@ pip install -e .
 
 Asetukset luetaan `config.toml`-tiedostosta (oletus: nykyinen hakemisto, tai `--config`).
 
-Esimerkki:
+### Esimerkki (Ollama + OpenRouter)
 
 ```toml
 [providers.ollama-local]
@@ -53,10 +53,47 @@ chain = ["ollama-local", "openrouter-free"]
 
 [roles.reviewer]
 chain = ["openrouter-free", "ollama-local"]
+
+[agent]
+cooldown_seconds = 900
 ```
 
 - `chain` määrittää fallback-järjestyksen roolille.
 - Jos `api_key_env` puuttuu/ei ole asetettu, kyseinen endpoint ohitetaan.
+- `roles.reviewer` on valinnainen: jos se on määritelty, agentti tekee erillisen katselmointiaskeleen ennen applya/dry-run-tuloksen hyväksyntää.
+
+### Muita provider-esimerkkejä (OpenAI-yhteensopivat)
+
+**Ollama (vain paikallinen):**
+```toml
+[providers.ollama]
+base_url = "http://localhost:11434/v1"
+model = "qwen2.5-coder:14b"
+api_key_env = ""
+timeout = 120
+
+[roles.planner]
+chain = ["ollama"]
+[roles.coder]
+chain = ["ollama"]
+```
+
+**Yleinen OpenAI-yhteensopiva API (esim. DeepSeek / muu yhteensopiva palvelu):**
+```toml
+[providers.deepseek]
+base_url = "https://api.deepseek.com/v1"
+model = "deepseek-chat"
+api_key_env = "DEEPSEEK_API_KEY"
+timeout = 120
+
+[roles.planner]
+chain = ["deepseek"]
+[roles.coder]
+chain = ["deepseek"]
+# [roles.reviewer] valinnainen
+```
+
+> Huom: tarkista aina palveluntarjoajan oikea `base_url`, mallin nimi ja vaadittu API-avainympäristömuuttuja.
 
 ## Käyttö
 
@@ -72,17 +109,25 @@ Vaihtoehdot:
 coding-agent "Tehtäväkuvaus" --repo . --config ./config.toml
 coding-agent "Tehtäväkuvaus" --dry-run              # luo suunnitelman ja ehdotetun diffin ilman muutoksia
 coding-agent "Tehtäväkuvaus" --no-branch            # sovella muutokset nykyiseen haaraan (ei automaattista agenttihaaraa)
+coding-agent "Tehtäväkuvaus" --verbose              # yksityiskohtaisempi lokitus (stderr)
+coding-agent "Tehtäväkuvaus" --save-diff out.patch  # tallenna viimeisin diff tiedostoon
 ```
 
-Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten soveltamista (paitsi `--dry-run`-tilassa).
+Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten soveltamista (paitsi `--dry-run`-tilassa). Jos `roles.reviewer` on määritelty, diff katselmoidaan ennen soveltamista.
+
+**Poistumiskoodit (CLI):** `0` onnistui, `2` konfiguraatiovirhe, `3` repo/Git-virhe, `4` agentin/ajon virhe, `130` keskeytys.
 
 ## Rajoitukset (nykytila)
 
 - Projektikartta sisältää nyt myös muiden kuin Python-tiedostojen kevyen yhteenvedon, mutta syvällinen analyysi (AST) tehdään yhä vain Pythonille.
 - Tiedostovalinta ja konteksti rajataan automaattisesti (määrä/koko), joten hyvin suurissa tehtävissä relevantti tiedosto voi joskus jäädä pois.
-- Suunnitelma ja diff riippuvat mallin laadusta; virheelliset diffit voivat epäonnistua.
-- Ei automaattista commitointia eikä erillistä reviewer-vaihetta ajossa.
+- Suunnitelma, katselmointi ja diff riippuvat mallin laadusta; virheelliset diffit voivat silti epäonnistua.
+- Ei automaattista commitointia.
 - Kokeellinen työkalu – tarkista aina tuotetut muutokset (`git diff`).
+
+## Arkkitehtuuri
+
+Katso `docs/architecture.md`.
 
 ## Kehitys
 

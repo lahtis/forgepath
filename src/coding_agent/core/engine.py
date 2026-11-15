@@ -46,6 +46,36 @@ class CodingAgentEngine:
             return file_context
         return file_context[:max_chars] + "\n... (konteksti lyhennetty)"
 
+    def _has_role(self, role: str) -> bool:
+        chains = getattr(self.router, "role_chains", None) or {}
+        return role in chains
+
+    def _review_diff(self, prompt: str, plan_desc: str, diff_text: str):
+        """Palauttaa (approved, feedback). Jos reviewer-roolia ei ole, hyväksytään."""
+        if not self._has_role("reviewer"):
+            return True, ""
+        system = (
+            "Olet koodikatselmoija. Arvioi ehdotettu unified diff tehtävän ja suunnitelman perusteella. "
+            "Vastaa täsmälleen muodossa:\n"
+            "APPROVED: <lyhyt perustelu>\n"
+            "tai\n"
+            "CHANGES: <konkreettiset korjauspyynnöt>"
+        )
+        user = (
+            f"Tehtävä:\n{prompt}\n\n"
+            f"Suunnitelma:\n{plan_desc}\n\n"
+            f"Ehdotettu diff:\n```diff\n{diff_text}\n```"
+        )
+        resp = self.router.complete("reviewer", system, user)
+        content = (resp.content or "").strip()
+        upper = content.upper()
+        if upper.startswith("APPROVED"):
+            return True, content
+        if upper.startswith("CHANGES"):
+            return False, content
+        # Epäselvä vastaus: hyväksytään mutta palautetaan huomio
+        return True, content
+
     def run_task(
         self,
         prompt: str,
@@ -136,6 +166,7 @@ class CodingAgentEngine:
         yield AgentEvent("status", "Koodari (Coder) kirjoittaa muutoksia...")
 
         max_retries = 3
+        reviewed_once = False
         for attempt in range(max_retries):
             try:
                 coder_resp = self.router.complete("coder", coder_system, coder_user)
@@ -152,6 +183,25 @@ class CodingAgentEngine:
                         continue
                     yield AgentEvent("error", msg)
                     return
+
+                # Reviewer-vaihe (jos rooli konfiguroitu)
+                if self._has_role("reviewer"):
+                    yield AgentEvent("status", "Katselmoija (Reviewer) arvioi diffiä...")
+                    try:
+                        approved, feedback = self._review_diff(prompt, plan_desc, diff_text)
+                    except Exception as e:
+                        approved, feedback = True, f"Reviewer-ohitus virheen vuoksi: {e}"
+                    if feedback:
+                        yield AgentEvent("status", f"Reviewer: {feedback[:500]}")
+                    if not approved and attempt < max_retries - 1 and not reviewed_once:
+                        reviewed_once = True
+                        yield AgentEvent("status", "Reviewer pyysi muutoksia, pyydetään korjattu diff...")
+                        coder_user += (
+                            "\n\nKatselmoinnin palaute:\n"
+                            f"{feedback}\n\n"
+                            "Tee korjattu unified diff ottaen palaute huomioon."
+                        )
+                        continue
 
                 if dry_run:
                     yield AgentEvent("patch", "Dry-run: ehdotettu diff (ei sovellettu).", diff_text)

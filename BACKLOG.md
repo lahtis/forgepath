@@ -9,9 +9,9 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 - [x] **Vaihe 3 toteutettu** (luotettavuus ja turvallinen Git-työnkulku)
 - [x] **Vaihe 4 toteutettu** (konteksti ja laajempi projektituki)
 - [x] **Vaihe 5 toteutettu** (testit ja laatu)
-- [ ] Vaihe 6 avoinna
+- [x] **Vaihe 6 toteutettu** (käytettävyys ja laajennus)
 
-**Huom:** Vaiheessa 5 lisätty yksikkö- ja integraatiotestit (`tests/`), ajettu testit paikallisesti (`pytest`, 27 passed) sekä lisätty ruff-lint-konfiguraatio ja perus CI-workflow (`.github/workflows/ci.yml`).
+**Huom:** Vaiheessa 6 lisätty valinnainen reviewer-vaihe (jos `roles.reviewer` on konfiguroitu), CLI-parannukset (`--verbose`, `--save-diff`, selkeämmät poistumiskoodit), provider-esimerkit README:hen ja arkkitehtuuridokumentti `docs/architecture.md`. Kaikki vaiheet 1–6 toteutettu.
 
 ## Vaihe 1 — Perusta ja ajettavuus (MVP-runko)
 
@@ -154,10 +154,10 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 
 ## Vaihe 6 — Käytettävyys ja laajennus
 
-- [ ] **Reviewer-vaihe**: erillinen katselmointiaskel ennen applya/commitia (käytä `roles.reviewer`)
-- [ ] **CLI-parannukset**: `--verbose`, lokitasot, diffin tallennus tiedostoon, parempi virhekoodien käyttö
-- [ ] **Mallit/providerit**: lisää dokumentoidut esimerkit (Ollama, OpenRouter, muu OpenAI-compatible)
-- [ ] **Arkkitehtuuridokumentti**: `docs/architecture.md` (tapahtumat, roolit, laajennuspisteet)
+- [x] **Reviewer-vaihe**: valinnainen katselmointiaskel ennen applya/dry-run-hyväksyntää, jos `roles.reviewer` on konfiguroitu (`APPROVED` / `CHANGES` -palaute, yksi korjausyritys)
+- [x] **CLI-parannukset**: `--verbose` (lokitasot), `--save-diff`, parannetut poistumiskoodit (`0/2/3/4/130`)
+- [x] **Mallit/providerit**: dokumentoidut esimerkit README:ssä (Ollama, OpenRouter, yleinen OpenAI-yhteensopiva)
+- [x] **Arkkitehtuuridokumentti**: `docs/architecture.md` (tapahtumat, roolit, laajennuspisteet)
 
 ---
 
