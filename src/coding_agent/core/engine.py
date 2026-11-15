@@ -44,27 +44,27 @@ class CodingAgentEngine:
     def _context_snippet(file_context: str, max_chars: int = 3000) -> str:
         if len(file_context) <= max_chars:
             return file_context
-        return file_context[:max_chars] + "\n... (konteksti lyhennetty)"
+        return file_context[:max_chars] + "\n... (context truncated)"
 
     def _has_role(self, role: str) -> bool:
         chains = getattr(self.router, "role_chains", None) or {}
         return role in chains
 
     def _review_diff(self, prompt: str, plan_desc: str, diff_text: str):
-        """Palauttaa (approved, feedback). Jos reviewer-roolia ei ole, hyväksytään."""
+        """Returns (approved, feedback). If no reviewer role is configured, approve."""
         if not self._has_role("reviewer"):
             return True, ""
         system = (
-            "Olet koodikatselmoija. Arvioi ehdotettu unified diff tehtävän ja suunnitelman perusteella. "
-            "Vastaa täsmälleen muodossa:\n"
-            "APPROVED: <lyhyt perustelu>\n"
-            "tai\n"
-            "CHANGES: <konkreettiset korjauspyynnöt>"
+            "You are a code reviewer. Evaluate the proposed unified diff against the task and plan. "
+            "Respond in exactly one of these formats:\n"
+            "APPROVED: <brief reason>\n"
+            "or\n"
+            "CHANGES: <specific requested changes>"
         )
         user = (
-            f"Tehtävä:\n{prompt}\n\n"
-            f"Suunnitelma:\n{plan_desc}\n\n"
-            f"Ehdotettu diff:\n```diff\n{diff_text}\n```"
+            f"Task:\n{prompt}\n\n"
+            f"Plan:\n{plan_desc}\n\n"
+            f"Proposed diff:\n```diff\n{diff_text}\n```"
         )
         resp = self.router.complete("reviewer", system, user)
         content = (resp.content or "").strip()
@@ -73,7 +73,7 @@ class CodingAgentEngine:
             return True, content
         if upper.startswith("CHANGES"):
             return False, content
-        # Epäselvä vastaus: hyväksytään mutta palautetaan huomio
+        # Unclear response: approve but keep the note
         return True, content
 
     def run_task(
@@ -95,15 +95,16 @@ class CodingAgentEngine:
             f"Projektikartta valmis: {repo_map.file_count} tiedostoa (Python: {repo_map.python_file_count}).",
         )
 
-        # 2. Suunnittelija (Planner)
+        # 2. Planner
         planner_system = (
-            "Olet koodausarkkitehti. Analysoi projektikartta ja käyttäjän tehtävä. "
-            "Päätä mitkä tiedostot vaativat lukemista. "
-            "Vastaa tarkasti JSON-muodossa: {\"files_to_read\": [\"path/to/file.py\"], \"plan\": \"lyhyt kuvaus\"}"
+            "You are a software architect. Analyze the repository map and the user's task. "
+            "Decide which files need to be read. "
+            "Respond with valid JSON only in this exact format: "
+            "{\"files_to_read\": [\"path/to/file.py\"], \"plan\": \"brief description\"}"
         )
-        planner_user = f"Projektikartta:\n{repo_map.summary}\n\nTehtävä: {prompt}"
+        planner_user = f"Repository map:\n{repo_map.summary}\n\nTask: {prompt}"
 
-        yield AgentEvent("status", "Suunnittelija (Planner) analysoi tehtävää...")
+        yield AgentEvent("status", "Planner is analyzing the task...")
         resp = None
         try:
             resp = self.router.complete("planner", planner_system, planner_user)
@@ -115,16 +116,16 @@ class CodingAgentEngine:
             plan_data = json.loads(cleaned.strip())
             raw_files = plan_data.get("files_to_read", [])
             files_to_read = [str(x) for x in raw_files if isinstance(x, str)] if isinstance(raw_files, list) else []
-            plan_desc = str(plan_data.get("plan", "Ei kuvausta"))
+            plan_desc = str(plan_data.get("plan", "No description"))
             yield AgentEvent("plan", plan_desc)
         except Exception as e:
-            yield AgentEvent("status", f"Suunnitelman jäsennys/haun virhe ({e}), jatketaan ilman tiedostolistaa.")
+            yield AgentEvent("status", f"Failed to parse/fetch plan ({e}); continuing without a file list.")
             files_to_read = []
-            plan_desc = resp.content if resp is not None else "Ei erillistä suunnitelmaa."
-            if plan_desc and plan_desc != "Ei erillistä suunnitelmaa.":
+            plan_desc = resp.content if resp is not None else "No separate plan."
+            if plan_desc and plan_desc != "No separate plan.":
                 yield AgentEvent("plan", plan_desc)
 
-        # 3. Valitaan ja luetaan tiedostot kontekstiksi
+        # 3. Select and read files for context
         selected_files = select_files_for_task(
             self.repo_path,
             prompt,
@@ -134,7 +135,7 @@ class CodingAgentEngine:
         )
         yield AgentEvent(
             "status",
-            f"Luetaan tiedostot kontekstiin ({len(selected_files)}): {selected_files if selected_files else 'ei valittuja tiedostoja'}",
+            f"Reading files into context ({len(selected_files)}): {selected_files if selected_files else 'no selected files'}",
         )
         file_context = (
             read_files_for_context(
@@ -145,25 +146,25 @@ class CodingAgentEngine:
                 max_total_chars=80_000,
             )
             if selected_files
-            else "Ei erillisiä tiedostoja luettu."
+            else "No separate files were read."
         )
         context_snippet = self._context_snippet(file_context)
 
-        # 4. Koodari (Coder) kirjoittaa patchin
+        # 4. Coder produces a patch
         coder_system = (
-            "Olet koodariagentti. Kirjoita muutokset Unified Diff -muodossa (git diff). "
-            "Palauta muutos ainoastaan koodilohkossa (```diff ... ```). "
-            "Varmista että kontekstirivit vastaavat tarkasti annettua tiedostoa."
+            "You are a coding agent. Write the changes in unified diff format (git diff). "
+            "Return the change only inside a single code block (```diff ... ```). "
+            "Ensure the context lines match the provided files exactly."
         )
         coder_user = (
-            f"Projektikartta:\n{repo_map.summary}\n\n"
-            f"Tiedostosisällöt:\n{file_context}\n\n"
-            f"Suunnitelma: {plan_desc}\n\n"
-            f"Tehtävä: {prompt}\n"
-            "Palauta vain diff-lohko."
+            f"Repository map:\n{repo_map.summary}\n\n"
+            f"File contents:\n{file_context}\n\n"
+            f"Plan: {plan_desc}\n\n"
+            f"Task: {prompt}\n"
+            "Return only the diff block."
         )
 
-        yield AgentEvent("status", "Koodari (Coder) kirjoittaa muutoksia...")
+        yield AgentEvent("status", "Coder is writing changes...")
 
         max_retries = 3
         reviewed_once = False
@@ -173,73 +174,73 @@ class CodingAgentEngine:
                 diff_text = self._extract_diff(coder_resp.content)
 
                 if not self._looks_like_unified_diff(diff_text):
-                    msg = "Mallin vastaus ei näyttänyt kelvolliselta unified diffiltä."
+                    msg = "The model response did not look like a valid unified diff."
                     if attempt < max_retries - 1:
-                        yield AgentEvent("status", f"{msg} Yritetään uudelleen {attempt + 2}/{max_retries}...")
+                        yield AgentEvent("status", f"{msg} Retrying {attempt + 2}/{max_retries}...")
                         coder_user += (
-                            "\n\nEdellinen vastaus ei ollut kelvollinen unified diff. "
-                            "Palauta vain ```diff```-lohko, jossa on ---/+++ ja @@-otsikot."
+                            "\n\nThe previous response was not a valid unified diff. "
+                            "Return only a ```diff``` code block containing ---/+++ and @@ headers."
                         )
                         continue
                     yield AgentEvent("error", msg)
                     return
 
-                # Reviewer-vaihe (jos rooli konfiguroitu)
+                # Reviewer step (if role is configured)
                 if self._has_role("reviewer"):
-                    yield AgentEvent("status", "Katselmoija (Reviewer) arvioi diffiä...")
+                    yield AgentEvent("status", "Reviewer is evaluating the diff...")
                     try:
                         approved, feedback = self._review_diff(prompt, plan_desc, diff_text)
                     except Exception as e:
-                        approved, feedback = True, f"Reviewer-ohitus virheen vuoksi: {e}"
+                        approved, feedback = True, f"Reviewer skipped due to error: {e}"
                     if feedback:
                         yield AgentEvent("status", f"Reviewer: {feedback[:500]}")
                     if not approved and attempt < max_retries - 1 and not reviewed_once:
                         reviewed_once = True
-                        yield AgentEvent("status", "Reviewer pyysi muutoksia, pyydetään korjattu diff...")
+                        yield AgentEvent("status", "Reviewer requested changes; requesting a revised diff...")
                         coder_user += (
-                            "\n\nKatselmoinnin palaute:\n"
+                            "\n\nReview feedback:\n"
                             f"{feedback}\n\n"
-                            "Tee korjattu unified diff ottaen palaute huomioon."
+                            "Produce a corrected unified diff that addresses the feedback."
                         )
                         continue
 
                 if dry_run:
-                    yield AgentEvent("patch", "Dry-run: ehdotettu diff (ei sovellettu).", diff_text)
-                    yield AgentEvent("success", "Dry-run valmis. Muutoksia ei sovellettu.")
+                    yield AgentEvent("patch", "Dry-run: proposed diff (not applied).", diff_text)
+                    yield AgentEvent("success", "Dry run complete. No changes were applied.")
                     return
 
                 if not no_branch and attempt == 0:
                     ok, branch, err = self.git.ensure_agent_branch(prompt)
                     if ok:
-                        yield AgentEvent("status", f"Agenttihaara käytössä: {branch}")
+                        yield AgentEvent("status", f"Using agent branch: {branch}")
                     else:
-                        yield AgentEvent("error", f"Agenttihaaran luonti/vaihto epäonnistui: {err}")
+                        yield AgentEvent("error", f"Failed to create/switch to agent branch: {err}")
                         return
 
-                yield AgentEvent("status", "Ajetaan git apply...")
+                yield AgentEvent("status", "Running git apply...")
                 res = self.git.apply_patch(diff_text)
 
                 if res.success:
                     diff_output = self.git.get_diff()
-                    yield AgentEvent("patch", "Muutokset ajettu onnistuneesti tiedostoihin!", diff_output)
-                    yield AgentEvent("success", "Tehtävä valmis!")
+                    yield AgentEvent("patch", "Changes applied successfully.", diff_output)
+                    yield AgentEvent("success", "Task complete.")
                     return
 
                 if attempt < max_retries - 1:
                     yield AgentEvent(
                         "status",
-                        f"Patch epäonnistui ({res.error}), korjataan yritys {attempt + 2}/{max_retries}...",
+                        f"Patch failed ({res.error}); fixing, attempt {attempt + 2}/{max_retries}...",
                     )
                     coder_user += (
-                        "\n\nEdellinen patch epäonnistui virheellä:\n"
+                        "\n\nThe previous patch failed with error:\n"
                         f"{res.error}\n\n"
-                        "Tässä ote luetusta kontekstista (voi auttaa rivien täsmäytyksessä):\n"
+                        "Here is a snippet of the read context (may help align lines):\n"
                         f"{context_snippet}\n\n"
-                        "Korjaa diff niin että se vastaa tiedoston nykyistä sisältöä."
+                        "Fix the diff so it matches the current file contents exactly."
                     )
                 else:
-                    yield AgentEvent("error", f"Patch epäonnistui lopullisesti: {res.error}")
+                    yield AgentEvent("error", f"Patch failed permanently: {res.error}")
                     return
             except Exception as e:
-                yield AgentEvent("error", f"Virhe koodausajossa: {e}")
+                yield AgentEvent("error", f"Error during coding run: {e}")
                 return

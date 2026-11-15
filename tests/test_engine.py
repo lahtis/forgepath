@@ -40,7 +40,7 @@ def test_engine_dry_run_success(temp_git_repo: Path):
     assert "plan" in types
     assert "patch" in types
     assert types[-1] == "success"
-    assert "Dry-run" in events[-1].message
+    assert "Dry run" in events[-1].message
     # tiedosto ei muuttunut
     assert "print('hi')" in (temp_git_repo / "hello.py").read_text(encoding="utf-8")
 
