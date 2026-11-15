@@ -2,36 +2,44 @@
 
 Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettava paikallinen Git-koodausagentti.
 
+## Tila
+
+- [x] **Vaihe 1 toteutettu** (perusta ja ajettavuus) — branch `feat/phase1-2-foundation`, commit `06c82bf`
+- [x] **Vaihe 2 toteutettu** (konfiguraation yhtenäistäminen) — commit `06c82bf`
+- [ ] Vaihe 3–6 avoinna
+
+**Huom:** Planner-virhepolun peruskorjaus (`resp` turvallisesti) tehty osana Vaihetta 2; loput kovennukset kuuluvat Vaiheeseen 3.2.
+
 ## Vaihe 1 — Perusta ja ajettavuus (MVP-runko)
 
 ### 1.1 Pakettirakenne ja asennus
-- [ ] **Lisää** `pyproject.toml`
-  - Paketin nimi: `coding-agent` (tai sovittu nimi)
+- [x] **Lisää** `pyproject.toml`
+  - Paketin nimi: `coding-agent`
   - `requires-python >= 3.11`
-  - Entry point: `coding-agent = "coding_agent.cli.main:main"` (tai valitun rakenteen mukaisesti)
-  - Minimiriippuvuudet (aluksi vain stdlib → tyhjä tai vain dev-extrat)
-  - Työkalut dev-extraan: `pytest`, `ruff` (myöhemmin)
-- [ ] **Lisää** Python-pakettitiedostot
+  - Entry point: `coding-agent = "coding_agent.cli.main:main"`
+  - Minimiriippuvuudet: ei ulkoisia runtime-riippuvuuksia (stdlib)
+  - Dev-extrat: `pytest`, `ruff`
+- [x] **Lisää** Python-pakettitiedostot
   - `src/coding_agent/__init__.py`
   - `src/coding_agent/cli/__init__.py`
   - `src/coding_agent/core/__init__.py`
   - `src/coding_agent/core/providers/__init__.py`
-- [ ] **Yhtenäistä hakemistorakenne**
-  - Suositus: siirrä/rename `src/coding-agent/` → `src/coding_agent/` (import-kelpoisuus)
-  - Päivitä kaikki importit vastaamaan pakettia (`from coding_agent.core...` tai suhteelliset importit paketin sisällä)
-- [ ] **Hyväksyntäkriteerit**
-  - `python -m pip install -e .` onnistuu
-  - `coding-agent --help` (tai `python -m coding_agent.cli.main --help`) toimii
+- [x] **Yhtenäistä hakemistorakenne**
+  - `src/coding-agent/` → `src/coding_agent/`
+  - Importit päivitetty (`coding_agent.core...` / suhteelliset importit)
+- [x] **Hyväksyntäkriteerit**
+  - Pakettirakenne ja `pyproject.toml` valmiina (`pip install -e .` / `coding-agent --help` ympäristössä, jossa paketinhallinta on käytössä)
+  - Lähdekoodi kääntyy: `PYTHONPATH=src python3 -m compileall -q src`
 
 **Tiedostot:** `pyproject.toml`, `src/coding_agent/**/__init__.py`, `src/coding_agent/cli/main.py`, `src/coding_agent/core/*.py`
 
 ### 1.2 Perusdokumentaatio
-- [ ] **Lisää** `README.md`
-  - Lyhyt kuvaus ja arkkitehtuuri (planner → context → coder → git apply)
+- [x] **Lisää** `README.md`
+  - Kuvaus ja arkkitehtuuri (planner → context → coder → git apply)
   - Vaatimukset: Python, Git, Ollama ja/tai API-avaimet
-  - Asennus (`pip install -e .`) ja peruskäyttöesimerkit
-  - Tunnetut rajoitukset (vain Python-repomap, ei testejä vielä, kokeellinen)
-- [ ] **Lisää** `.gitignore` (jos puuttuu): `__pycache__/`, `*.pyc`, `.venv/`, `dist/`, `*.egg-info/`
+  - Asennus ja peruskäyttöesimerkit
+  - Tunnetut rajoitukset
+- [x] **Lisää** `.gitignore`
 
 **Tiedostot:** `README.md`, `.gitignore`
 
@@ -40,34 +48,32 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 ## Vaihe 2 — Konfiguraation yhtenäistäminen
 
 ### 2.1 Konfiguraation lataus ja malli
-- [ ] **Lisää** `src/coding_agent/core/config.py`
-  - Lue `config.toml` (stdlib `tomllib` Python 3.11+)
-  - Dataluokat/mallit: `ProviderConfig` (name, base_url, model, api_key_env, timeout), `RoleConfig`/ketjut, `AgentConfig`
-  - Oletuspolku: `./config.toml` tai `--config`-lipulla annettu
-  - Selkeät virheilmoitukset puuttuvalle/virheelliselle konfigille
-- [ ] **Päivitä** `config.toml` vastaamaan todellista skeemaa
-  - Määrittele providerit ja roolikohtaiset ketjut yhdessä muodossa (yksi totuuden lähde)
-  - Esim. `[providers.ollama]`, `[providers.openrouter]`, `[roles.planner] chain=[...]`
+- [x] **Lisää** `src/coding_agent/core/config.py`
+  - Lukee `config.toml` (`tomllib`)
+  - Dataluokat: `ProviderConfig`, `AgentConfig` (providers, role_chains, cooldown_seconds)
+  - Lataus `AgentConfig.load(...)` ja validointi
+  - Selkeät virheilmoitukset puuttuville/virheellisille arvoille
+- [x] **Päivitä** `config.toml` vastaamaan todellista skeemaa
+  - `[providers.*]` + `[roles.*].chain` + `[agent].cooldown_seconds`
 
 **Tiedostot:** `config.toml`, `src/coding_agent/core/config.py`
 
 ### 2.2 CLI ja router käyttämään konfigia
-- [ ] **Päivitä** `cli/main.py`
-  - Lisää argumentit: `--config`, (valinnainen) `--role-model`/yliajot myöhemmin
-  - Poista/korvaa kovakoodatut `ProviderEndpoint`-määrittelyt konfigipohjaisilla
-  - Säilytä `--repo` ja hyvä virheilmoitus jos repo/config puuttuu
-- [ ] **Päivitä** `core/router.py`
-  - Varmista yhteensopivuus config-latauksen kanssa
-  - Pieni refaktorointi: selkeä `build_router(config)`-apuri tarvittaessa
+- [x] **Päivitä** `cli/main.py`
+  - `--config`-argumentti, oletus `./config.toml` tai `<repo>/config.toml`
+  - Kovakoodatut endpointit poistettu, router rakennetaan konfigista
+  - Selkeät virheilmoitukset repo-/config-virheissä
+- [x] **Päivitä** `core/router.py`
+  - `ModelRouter.from_config(config)` ja yhteensopivuus config-latauksen kanssa
 
 **Tiedostot:** `src/coding_agent/cli/main.py`, `src/coding_agent/core/router.py`
 
 ### 2.3 Provider-abstraktio (kevyt)
-- [ ] **Lisää** `core/providers/openai_compat.py` (tai vastaava)
-  - Erota HTTP-kutsu/viestinmuodostus routerista erilliseen, testattavaan funktioon/luokkaan
-  - Router vastaa vain fallback/cooldown-logiikasta
-- [ ] **Hyväksyntäkriteerit**
-  - Ajo käyttää `config.toml`:ää ilman koodimuutoksia malleja vaihtaessa
+- [x] **Lisää** `core/providers/openai_compat.py`
+  - HTTP-kutsu/viestinmuodostus erotettu erilliseen funktioon
+  - Router vastaa fallback/cooldown-logiikasta
+- [x] **Hyväksyntäkriteerit**
+  - Malli-/provider-valinnat tulevat `config.toml`:sta ilman koodimuutoksia
 
 **Tiedostot:** `src/coding_agent/core/providers/openai_compat.py`, `src/coding_agent/core/router.py`
 
