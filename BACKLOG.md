@@ -13,7 +13,7 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 - [x] **Jatkokehitys toteutettu** (turvalliset HTTP-apurit, virhenormalisointi ja lisätestit)
 - [x] **Agentti-/automaatioapuja lisätty** (`AGENTS.md`, `--json` event-tulostus CLI:hin)
 
-**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio), testikattavuutta laajennettu (yht. 39 testiä) ja lisätty agenttikäyttöä helpottavat ohjeet sekä koneystävälinen event-virta.
+**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio), testikattavuutta laajennettu (yht. 45 testiä), lisätty agentti-/automaatioapuja sekä toteutettu Siftcode-pohjainen konfiguraatio/CLI/promptti-työ (A1/A2, integraatio, B, C). Runtime-riippuvuudet: `platformdirs`, `tomli-w` (kirjoitus/konfigihallinta).
 
 ## Vaihe 1 — Perusta ja ajettavuus (MVP-runko)
 
@@ -22,7 +22,7 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
   - Paketin nimi: `coding-agent`
   - `requires-python >= 3.11`
   - Entry point: `coding-agent = "coding_agent.cli.main:main"`
-  - Minimiriippuvuudet: ei ulkoisia runtime-riippuvuuksia (stdlib)
+  - Minimiriippuvuudet (alkuperäinen MVP): stdlib; myöhemmin lisätty `platformdirs`, `tomli-w` (konfiguraatio/XDG/kirjoitus)
   - Dev-extrat: `pytest`, `ruff`
 - [x] **Lisää** Python-pakettitiedostot
   - `src/coding_agent/__init__.py`
@@ -244,7 +244,7 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 - [x] **Yhteensopivuus**
   - Säilytetty entrypoint `coding-agent = coding_agent.cli.main:main` ja `python -m coding_agent.cli.main`.
   - Säilytetty nykyiset ajoliput, `--json`-eventtimuoto (JSONL) ja poistumiskoodit (`0/2/3/4/130`).
-- [ ] **Rajaus:** ei Siftcoden `hardware/models/cache/projects/analyze`-komentoja.
+- [x] **Rajaus:** ei Siftcoden `hardware/models/cache/projects/analyze`-komentoja.
 
 ### C. Prompttien keskittäminen
 - [x] **Lisää `src/coding_agent/core/prompts.py`**
