@@ -1,9 +1,10 @@
 import json
 import re
-from pathlib import Path
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Generator
 
+from . import prompts
 from .context import build_repo_map, read_files_for_context, select_files_for_task
 from .git_ops import GitRepo
 from .router import ModelRouter
@@ -54,18 +55,8 @@ class CodingAgentEngine:
         """Returns (approved, feedback). If no reviewer role is configured, approve."""
         if not self._has_role("reviewer"):
             return True, ""
-        system = (
-            "You are a code reviewer. Evaluate the proposed unified diff against the task and plan. "
-            "Respond in exactly one of these formats:\n"
-            "APPROVED: <brief reason>\n"
-            "or\n"
-            "CHANGES: <specific requested changes>"
-        )
-        user = (
-            f"Task:\n{prompt}\n\n"
-            f"Plan:\n{plan_desc}\n\n"
-            f"Proposed diff:\n```diff\n{diff_text}\n```"
-        )
+        system = prompts.SYSTEM_REVIEWER
+        user = prompts.USER_REVIEWER.format(prompt=prompt, plan_desc=plan_desc, diff_text=diff_text)
         resp = self.router.complete("reviewer", system, user)
         content = (resp.content or "").strip()
         upper = content.upper()
@@ -96,13 +87,8 @@ class CodingAgentEngine:
         )
 
         # 2. Planner
-        planner_system = (
-            "You are a software architect. Analyze the repository map and the user's task. "
-            "Decide which files need to be read. "
-            "Respond with valid JSON only in this exact format: "
-            "{\"files_to_read\": [\"path/to/file.py\"], \"plan\": \"brief description\"}"
-        )
-        planner_user = f"Repository map:\n{repo_map.summary}\n\nTask: {prompt}"
+        planner_system = prompts.SYSTEM_PLANNER
+        planner_user = prompts.USER_PLANNER.format(repo_map=repo_map.summary, prompt=prompt)
 
         yield AgentEvent("status", "Planner is analyzing the task...")
         resp = None
@@ -151,17 +137,12 @@ class CodingAgentEngine:
         context_snippet = self._context_snippet(file_context)
 
         # 4. Coder produces a patch
-        coder_system = (
-            "You are a coding agent. Write the changes in unified diff format (git diff). "
-            "Return the change only inside a single code block (```diff ... ```). "
-            "Ensure the context lines match the provided files exactly."
-        )
-        coder_user = (
-            f"Repository map:\n{repo_map.summary}\n\n"
-            f"File contents:\n{file_context}\n\n"
-            f"Plan: {plan_desc}\n\n"
-            f"Task: {prompt}\n"
-            "Return only the diff block."
+        coder_system = prompts.SYSTEM_CODER
+        coder_user = prompts.USER_CODER.format(
+            repo_map=repo_map.summary,
+            file_context=file_context,
+            plan_desc=plan_desc,
+            prompt=prompt,
         )
 
         yield AgentEvent("status", "Coder is writing changes...")
@@ -177,10 +158,7 @@ class CodingAgentEngine:
                     msg = "The model response did not look like a valid unified diff."
                     if attempt < max_retries - 1:
                         yield AgentEvent("status", f"{msg} Retrying {attempt + 2}/{max_retries}...")
-                        coder_user += (
-                            "\n\nThe previous response was not a valid unified diff. "
-                            "Return only a ```diff``` code block containing ---/+++ and @@ headers."
-                        )
+                        coder_user += prompts.RETRY_INVALID_DIFF
                         continue
                     yield AgentEvent("error", msg)
                     return
@@ -197,11 +175,7 @@ class CodingAgentEngine:
                     if not approved and attempt < max_retries - 1 and not reviewed_once:
                         reviewed_once = True
                         yield AgentEvent("status", "Reviewer requested changes; requesting a revised diff...")
-                        coder_user += (
-                            "\n\nReview feedback:\n"
-                            f"{feedback}\n\n"
-                            "Produce a corrected unified diff that addresses the feedback."
-                        )
+                        coder_user += prompts.RETRY_REVIEW_FEEDBACK.format(feedback=feedback)
                         continue
 
                 if dry_run:
@@ -231,12 +205,9 @@ class CodingAgentEngine:
                         "status",
                         f"Patch failed ({res.error}); fixing, attempt {attempt + 2}/{max_retries}...",
                     )
-                    coder_user += (
-                        "\n\nThe previous patch failed with error:\n"
-                        f"{res.error}\n\n"
-                        "Here is a snippet of the read context (may help align lines):\n"
-                        f"{context_snippet}\n\n"
-                        "Fix the diff so it matches the current file contents exactly."
+                    coder_user += prompts.RETRY_APPLY_FAILED.format(
+                        error=res.error,
+                        context_snippet=context_snippet,
                     )
                 else:
                     yield AgentEvent("error", f"Patch failed permanently: {res.error}")

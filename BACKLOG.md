@@ -230,8 +230,8 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
   - Lisätty `tomli-w` (ja fallback-kirjoitin yksinkertaiselle skeemalle) sekä `write_config_file`/oletuskonfigipohja.
   - Toteutettu `config init` (globaali/repo/polku, `--force`), `config show` (effective config, salaisuudet/API-avaimet peitettynä, env-viittaukset näkyvissä), `config path`, `config validate`.
   - Ei projektikohtaista “project registry” -tallennusta kuten Siftcodessa.
-- [ ] **Integraatio**
-  - `cli` ja `core/engine.py`/router käyttävät samaa loaderia/resolveria; virheilmoitukset pysyvät selkeinä.
+- [x] **Integraatio**
+  - `cli` ja ajopolku käyttävät samaa `core.config`-loaderia/resolveria (`resolve_config_path` + `AgentConfig.load`), `router` saa konfiguroidun `AgentConfig`in; virheilmoitukset/exit-koodit säilyvät selkeinä.
 
 ### B. CLI:n modulointi (Siftcode-henkinen, kevyesti)
 - [x] **Paketointi (vaiheittain, `config`-komentojen yhteydessä)**
@@ -247,11 +247,10 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 - [ ] **Rajaus:** ei Siftcoden `hardware/models/cache/projects/analyze`-komentoja.
 
 ### C. Prompttien keskittäminen
-- [ ] **Lisää `src/coding_agent/core/prompts.py`**
-  - Siirrä `core/engine.py`:n kovakoodatut planner/coder/reviewer -system/user-promptit nimetyiksi vakioiksi/pohjiksi (`str.format()`).
-  - Sisällytä uudelleenkäytettävät retry/korjausohjeet (virheellinen diff, apply-virhe, reviewer-`CHANGES`-palaute) ja pidä promptit englanniksi.
-  - (Valinnainen) kevyt `PROMPT_VERSION` ja `__all__` muutosten jäljittämiseen.
-- [ ] **Refaktoroi `core/engine.py`** käyttämään `prompts.py`:tä ilman toiminnallista muutosta (roolit, eventit, dry-run/apply/reviewer-logiikka säilyvät).
+- [x] **Lisää `src/coding_agent/core/prompts.py`**
+  - Siirretty `core/engine.py`:n planner/coder/reviewer -system/user-promptit ja retry-ohjeet nimetyiksi vakioiksi/pohjiksi (`str.format()`), englanniksi.
+  - Lisätty kevyt `PROMPT_VERSION` ja `__all__`.
+- [x] **Refaktoroi `core/engine.py`** käyttämään `prompts.py`:tä ilman toiminnallista muutosta (roolit, eventit, dry-run/apply/reviewer-logiikka säilyvät).
 
 ### Ehdotettu toteutusjärjestys
 1. **Config A1 (nyt):** `platformdirs` + XDG-polut, replace-resolveri, `to_dict/from_dict` + validointi, taaksepäinyhteensopivuus ja testit.
