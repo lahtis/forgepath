@@ -20,6 +20,84 @@ APP_NAME = "coding-agent"
 CONFIG_FILENAME = "config.toml"
 
 
+def default_config_dict() -> dict[str, Any]:
+    """Return a minimal starter config template (safe, no secrets)."""
+    return {
+        "providers": {
+            "ollama-local": {
+                "base_url": "http://localhost:11434/v1",
+                "model": "qwen2.5-coder:14b",
+                "api_key_env": "",
+                "timeout": 120,
+            }
+        },
+        "roles": {
+            "planner": {"chain": ["ollama-local"]},
+            "coder": {"chain": ["ollama-local"]},
+        },
+        "agent": {"cooldown_seconds": 900},
+    }
+
+
+def _toml_quote(s: str) -> str:
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _dump_simple_toml(data: dict[str, Any]) -> str:
+    """Minimal TOML writer for coding-agent config structures (fallback)."""
+    lines: list[str] = []
+    providers = data.get("providers", {}) or {}
+    for name, p in providers.items():
+        lines.append(f"[providers.{name}]")
+        lines.append(f"base_url = {_toml_quote(str(p.get('base_url', '')))}")
+        lines.append(f"model = {_toml_quote(str(p.get('model', '')))}")
+        lines.append(f"api_key_env = {_toml_quote(str(p.get('api_key_env', '') or ''))}")
+        lines.append(f"timeout = {int(p.get('timeout', 120))}")
+        lines.append("")
+    roles = data.get("roles", {}) or {}
+    for role, rcfg in roles.items():
+        chain = rcfg.get("chain", []) or []
+        chain_str = ", ".join(_toml_quote(str(x)) for x in chain)
+        lines.append(f"[roles.{role}]")
+        lines.append(f"chain = [{chain_str}]")
+        lines.append("")
+    agent = data.get("agent", {}) or {}
+    lines.append("[agent]")
+    lines.append(f"cooldown_seconds = {int(agent.get('cooldown_seconds', 900))}")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def write_config_file(path: str | Path, data: dict[str, Any]) -> Path:
+    """Write config dict as TOML (uses tomli_w when available)."""
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        import tomli_w  # type: ignore
+
+        with p.open("wb") as f:
+            tomli_w.dump(data, f)
+        return p
+    except Exception:
+        p.write_text(_dump_simple_toml(data), encoding="utf-8")
+        return p
+
+
+def masked_config_dict(cfg: AgentConfig) -> dict[str, Any]:
+    """Return effective config dict without leaking secret values.
+
+    API keys are not stored in config (only env var names). Env var names are
+    shown as references; we do not read or print their values.
+    """
+    data = cfg.to_dict()
+    providers = data.get("providers", {})
+    for p in providers.values():
+        env = p.get("api_key_env", "")
+        # keep env reference name, but normalize empty; never include secret values
+        p["api_key_env"] = env or ""
+    return data
+
+
 def get_global_config_path() -> Path:
     """Return XDG/global config path: <user_config_dir>/coding-agent/config.toml."""
     return Path(user_config_dir(APP_NAME)) / CONFIG_FILENAME

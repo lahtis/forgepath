@@ -114,6 +114,15 @@ coding-agent "Tehtäväkuvaus" --save-diff out.patch  # tallenna viimeisin diff 
 coding-agent "Tehtäväkuvaus" --json                 # tulosta eventit JSON Lines -muodossa (koneystävällinen)
 ```
 
+### Konfiguraation hallinta (CLI)
+
+```bash
+coding-agent config path [--repo PATH] [--config FILE]
+coding-agent config show [--repo PATH] [--config FILE] [--json]
+coding-agent config validate [--repo PATH] [--config FILE]
+coding-agent config init [--global | --repo PATH | --path FILE] [--force]
+```
+
 Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten soveltamista (paitsi `--dry-run`-tilassa). Jos `roles.reviewer` on määritelty, diff katselmoidaan ennen soveltamista.
 
 **Poistumiskoodit (CLI):** `0` onnistui, `2` konfiguraatiovirhe, `3` repo/Git-virhe, `4` agentin/ajon virhe, `130` keskeytys.

@@ -43,6 +43,10 @@ coding-agent "Describe the task" --repo /path/to/repo
 #   --save-diff f   save latest proposed/applied diff to a file
 #   --verbose       more detailed logging (stderr)
 #   --json          emit events as JSON Lines to stdout (machine-readable)
+
+# Config management
+coding-agent config path|show|validate [--repo PATH] [--config FILE]
+coding-agent config init [--global | --repo PATH | --path FILE] [--force]
 ```
 
 ### Event stream (`--json`)

@@ -226,23 +226,24 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
   - Säilytetty taaksepäinyhteensopivuus: nykyinen skeema, `--config`-käyttö, oletuspolut ja virhekäyttäytyminen/exit-koodi 2 konfigivirheissä.
 - [x] **Vaihe A1 — Malli ja validointi**
   - Laajennettu dataclassit `to_dict()`/`from_dict()`-metodeilla ja säilytetty tiukka validointi nykyiselle skeemalle (laajennuskelpoinen pohja).
-- [ ] **Vaihe A2 — Kirjoitustuki ja `config`-komennot (seuraava askel A1:n jälkeen)**
-  - Lisää `tomli_w` vasta kun kirjoitustuki toteutetaan.
-  - Toteuta `config init` (oletuspohja globaaliin tai repo-hakemistoon, `--force`), `config show` (effective config, salaisuudet/API-avaimet peitettynä, näytä env-viittaukset), `config path`, `config validate`.
+- [x] **Vaihe A2 — Kirjoitustuki ja `config`-komennot (A1:n jälkeen)**
+  - Lisätty `tomli-w` (ja fallback-kirjoitin yksinkertaiselle skeemalle) sekä `write_config_file`/oletuskonfigipohja.
+  - Toteutettu `config init` (globaali/repo/polku, `--force`), `config show` (effective config, salaisuudet/API-avaimet peitettynä, env-viittaukset näkyvissä), `config path`, `config validate`.
   - Ei projektikohtaista “project registry” -tallennusta kuten Siftcodessa.
 - [ ] **Integraatio**
   - `cli` ja `core/engine.py`/router käyttävät samaa loaderia/resolveria; virheilmoitukset pysyvät selkeinä.
 
 ### B. CLI:n modulointi (Siftcode-henkinen, kevyesti)
-- [ ] **Paketointi (vaiheittain, erityisesti kun `config`-komennot lisätään)**
-  - `src/coding_agent/cli/__init__.py`: ohut re-export (`main`, `build_parser`, tarvittava julkinen pinta), `__all__`.
-  - `src/coding_agent/cli/_parser.py`: `build_parser()` ja `main(argv=None)` (lokitus + dispatch), argumenttien määrittely.
-  - `src/coding_agent/cli/_helpers.py`: yhteiset apurit/validaattorit, polku- ja konfigiresoluutio, lokituksen alustus, exit-apurit.
-  - `src/coding_agent/cli/_run.py` (tai `_agent.py`): nykyinen ajo (`prompt`, `--repo`, `--config`, `--dry-run`, `--no-branch`, `--verbose`, `--save-diff`, `--json`) erillään parserista.
-  - `src/coding_agent/cli/_config.py` (vaihe A2): `config init/show/path/validate`.
-- [ ] **Yhteensopivuus**
-  - Säilytä entrypoint `coding-agent = coding_agent.cli.main:main` ja `python -m coding_agent.cli.main` toimivina (shim/re-export nykyiseen polkuun).
-  - Säilytä nykyiset liput, `--json`-eventtimuoto (JSONL) ja poistumiskoodit (`0/2/3/4/130`).
+- [x] **Paketointi (vaiheittain, `config`-komentojen yhteydessä)**
+  - `src/coding_agent/cli/__init__.py`: re-export (`main`, `build_parser`), `__all__`.
+  - `src/coding_agent/cli/_parser.py`: `build_parser()` ja `main(argv=None)` (dispatch: `config`-alipuu tai legacy-ajo).
+  - `src/coding_agent/cli/_helpers.py`: yhteiset apurit (lokitus, event/exit-apurit).
+  - `src/coding_agent/cli/_run.py`: nykyinen ajo (`prompt`, `--repo`, `--config`, `--dry-run`, `--no-branch`, `--verbose`, `--save-diff`, `--json`) erillään parserista.
+  - `src/coding_agent/cli/_config.py`: `config init/show/path/validate`.
+  - `src/coding_agent/cli/main.py`: yhteensopivuus-shim (`build_parser`/`main`, `python -m coding_agent.cli.main`).
+- [x] **Yhteensopivuus**
+  - Säilytetty entrypoint `coding-agent = coding_agent.cli.main:main` ja `python -m coding_agent.cli.main`.
+  - Säilytetty nykyiset ajoliput, `--json`-eventtimuoto (JSONL) ja poistumiskoodit (`0/2/3/4/130`).
 - [ ] **Rajaus:** ei Siftcoden `hardware/models/cache/projects/analyze`-komentoja.
 
 ### C. Prompttien keskittäminen
