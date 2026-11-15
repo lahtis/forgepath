@@ -37,6 +37,7 @@ class CodingAgentEngine:
         planner_user = f"Projektikartta:\n{repo_map.summary}\n\nTehtävä: {prompt}"
 
         yield AgentEvent("status", "Suunnittelija (Planner) analysoi tehtävää...")
+        resp = None
         try:
             resp = self.router.complete("planner", planner_system, planner_user)
             cleaned = resp.content.strip()
@@ -49,9 +50,9 @@ class CodingAgentEngine:
             plan_desc = plan_data.get("plan", "Ei kuvausta")
             yield AgentEvent("plan", plan_desc)
         except Exception as e:
-            yield AgentEvent("status", f"Suunnitelman jäsennysvirhe ({e}), luetaan koko projekti tai oletustiedostot.")
+            yield AgentEvent("status", f"Suunnitelman jäsennys/haun virhe ({e}), jatketaan ilman tiedostolistaa.")
             files_to_read = []
-            plan_desc = resp.content
+            plan_desc = resp.content if resp is not None else "Ei erillistä suunnitelmaa."
 
         # 3. Luetaan tiedostot kontekstiksi
         yield AgentEvent("status", f"Luetaan tiedostot: {files_to_read if files_to_read else 'ei rajattuja tiedostoja'}")

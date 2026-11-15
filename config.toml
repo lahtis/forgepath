@@ -1,11 +1,23 @@
+[providers.ollama-local]
+base_url = "http://localhost:11434/v1"
+model = "qwen2.5-coder:32b"
+api_key_env = ""
+timeout = 120
+
+[providers.openrouter-free]
+base_url = "https://openrouter.ai/api/v1"
+model = "qwen/qwen-2.5-coder-32b-instruct:free"
+api_key_env = "OPENROUTER_API_KEY"
+timeout = 120
+
 [roles.planner]
-provider = "deepseek_api"
-model = "deepseek-reasoner"
+chain = ["openrouter-free", "ollama-local"]
 
 [roles.coder]
-provider = "ollama"
-model = "qwen2.5-coder:32b"
+chain = ["ollama-local", "openrouter-free"]
 
 [roles.reviewer]
-provider = "gemini_api"
-model = "gemini-2.5-flash"
+chain = ["openrouter-free", "ollama-local"]
+
+[agent]
+cooldown_seconds = 900
