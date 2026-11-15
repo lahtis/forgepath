@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
+
+## [0.1.0] - 2026-11-15
+
+Initial release of `coding-agent`, a local Git coding agent using OpenAI-compatible chat completion endpoints (e.g. Ollama and cloud providers).
+
+### Added
+- **Core workflow:** planner → context selection → coder (unified diff) → optional reviewer → `git apply`, with retry handling for invalid diffs, apply failures, and reviewer-requested changes.
+- **Installable package & CLI:** `src/` layout, `pyproject.toml`, `coding-agent` entry point, and `python -m coding_agent.cli.main` support.
+- **Configuration system (`config.toml`):** providers, role chains (`planner`, `coder`, optional `reviewer`), cooldowns, validation, and `--config` support.
+  - **Config resolution (replace priority):** explicit `--config` → `./config.toml` → `<repo>/config.toml` → global XDG `~/.config/coding-agent/config.toml`.
+  - **Config management commands:** `config path`, `config show` (effective config with secrets masked / env refs shown), `config validate`, `config init` (`--global|--repo|--path`, `--force`).
+  - **Config model helpers:** `to_dict()`/`from_dict()` and TOML writing support (`tomli-w`, with fallback for simple templates).
+- **Safe Git workflow:** repository checks, working tree/branch status reporting, automatic `agent/<timestamp>-...` branch creation by default, `--dry-run`, `--no-branch`, and diff save support (`--save-diff`).
+- **Context & file selection:** Python-focused repo mapping (AST), lightweight summaries for other files, ignore/size safeguards, path safety checks, and planner/keyword/grep-assisted file selection with context limits.
+- **Provider & routing layer:** OpenAI-compatible provider abstraction, role-based fallback chains, cooldown handling, and transient error retry behavior.
+- **Reliability & security hardening:**
+  - Safe HTTP utilities for internal/local vs external/public calls (`core/utils/`).
+  - Normalized error parsing/integration (`core/errors/`) with provider-aware handling in the router.
+- **Agent/automation support:** `AGENTS.md`, `--json` JSON Lines event output, verbose logging, and documented CLI exit codes (`0/2/3/4/130`).
+- **Prompt management:** centralized LLM prompts and retry instructions in `core/prompts.py` (English prompts) used by the engine.
+- **Documentation:** `README.md`, `docs/architecture.md`, and `BACKLOG.md` (project roadmap/status).
+- **Testing & quality tooling:** unit/integration tests (`pytest`, `PYTHONPATH=src`), `ruff` configuration, and CI workflow (`.github/workflows/ci.yml`).
+
+### Notes
+- Runtime dependencies include `platformdirs` and `tomli-w`; development extras include `pytest` and `ruff`.
+- This is an early `0.x` release; CLI/config behavior may evolve, but current compatibility and exit/event semantics are documented.
