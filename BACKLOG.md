@@ -207,35 +207,41 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 **Lähdeanalyysi:** `/home/lahtis/koodi/repo/siftcode/` (luettu paikallisesti).  
 **Tavoite:** parantaa `coding-agent`in ylläpidettävyyttä ja konfiguroitavuutta ottamalla mallia Siftcoden rakenteista, mutta **rajaamalla** ominaisuudet tämän projektin tarpeisiin (ei Siftcoden analyysi-/projektirekisteridomainia: ei `projects add/list/show/delete`, ei mallivaihe-/spec/guiden generointia).
 
+### Lukitut päätökset
+- [x] **Konfigitiedoston nimi ja polut:** oletuksena säilyy `config.toml` (taaksepäinyhteensopivuus nykyiseen koodiin/testeihin). Lisätään XDG-globaali konfiguraatio: `platformdirs.user_config_dir("coding-agent") / config.toml`.
+- [x] **Prioriteetti ja semantiikka:** **replace**-prioriteetti (ei automaattista mergeä/”haamuasetuksia”). Järjestys: eksplisiittinen `--config` → paikallinen/repo-konfigi (`config.toml`, nykyinen resoluutiologiikka säilyttäen) → globaali XDG `config.toml`. Ensimmäinen löytyvä/valittu lähde määrittää käytetyn konfiguraation.
+- [x] **Scope nyt:** vaihe 1 = vakaa **luku, resoluutio ja validointi** (`config.toml` + XDG-fallback). Vaihe 2 = kirjoitustuki ja hallintakomennot (`tomli_w`, `config init/show/path/validate`) vasta kun luku/resoluutio on testattu.
+- [x] **Profiilit/presetit:** ei nyt. Pidetään ydin kevyenä (nykyiset `providers`/`roles`/`agent` riittävät).
+
 ### Havainnot Siftcodesta (sovellettavat periaatteet)
-- **Konfiguraatio (`core/config.py`)**: XDG-polut `platformdirs`illa (`user_config_dir`/`user_cache_dir`), selkeät vakiot (`APP_NAME`, `CONFIG_DIR`, `CACHE_DIR`), dataclass-mallit (`ModelConfig`/`AnalysisConfig`/`ProjectConfig`) + `validate()` + `from_dict`/`to_dict`, TOML-luku (`tomllib`) ja -kirjoitus (`tomli_w`), eksplisiittinen virheenkäsittely puuttuvalle/virheelliselle konfigille.
-- **CLI-rakenne (`cli/`)**: vastuunjako ` _parser.py` (`build_parser`, `main`, dispatch `args.func`), `_helpers.py` (lokitus, resoluutio, validaattorit kuten `_positive_int`, yhteiset apurit), komento-/toimintomoduulit erillään, ohut `cli/__init__.py` re-exporteilla ja `__all__` vakaalle import-/testipinnalle.
-- **Promptit (`core/prompts.py`)**: kaikki mallipromptit keskitettyinä, `str.format()`-pohjat, selkeät system/user-vakiot, `PROMPT_VERSION` prompttimuutosten jäljittämiseen.
+- **Konfiguraatio (`core/config.py`)**: XDG-polut `platformdirs`illa (`user_config_dir`/`user_cache_dir`), selkeät vakiot (`APP_NAME`, `CONFIG_DIR`, `CACHE_DIR`), dataclass-mallit + `validate()` + `from_dict`/`to_dict`, TOML-luku (`tomllib`) ja -kirjoitus (`tomli_w`), eksplisiittinen virheenkäsittely.
+- **CLI-rakenne (`cli/`)**: vastuunjako `_parser.py` (`build_parser`, `main`, dispatch `args.func`), `_helpers.py` (lokitus, resoluutio, validaattorit kuten `_positive_int`, yhteiset apurit), komento-/toimintomoduulit erillään, ohut `cli/__init__.py` re-exporteilla ja `__all__`.
+- **Promptit (`core/prompts.py`)**: kaikki mallipromptit keskitettyinä, `str.format()`-pohjat, selkeät system/user-vakiot, `PROMPT_VERSION`.
 - **Apurit (`core/utils/safe_*`)**: eriytetyt turvalliset HTTP-polut sisäisille/ulkoisille kutsuille (jo sovitettu osin `coding-agent`iin).
 
 ### A. Konfiguraation modernisointi (ensisijainen)
-- [ ] **Polut ja resoluutio (`core/paths.py` tai `core/config.py`)**
-  - Lisää `platformdirs` ja XDG-yhteensopivat polut: globaali konfigi esim. `~/.config/coding-agent/config.toml`, tarvittaessa cache `~/.cache/coding-agent/`.
-  - Yhtenäinen konfigin etsintä/resoluutio ja käytetyn lähteen raportointi.
-  - **Oletusehdotus prioriteetille:** eksplisiittinen `--config` → repo/lokaali konfigi (`config.toml` projektijuuresta tai sovittu nimi) → globaali XDG-konfigi. (Merge vs replace ja lopullinen järjestys lukitaan toteutuksessa.)
-  - Säilytä taaksepäinyhteensopivuus nykyiseen `config.toml`-skeemaan ja `--config`-käyttöön.
-- [ ] **Malli ja validointi**
+- [ ] **Vaihe A1 — Polut, resoluutio ja luku (`core/paths.py` tai `core/config.py`)**
+  - Lisää `platformdirs`-riippuvuus ja XDG-yhteensopivat polut: globaali `~/.config/coding-agent/config.toml` (app name `coding-agent`), tarvittaessa cache `~/.cache/coding-agent/`.
+  - Toteuta yhtenäinen resolveri + käytetyn lähteen raportointi (helpottaa virheilmoituksia ja tulevaa `config path/show`).
+  - Sovella lukittua **replace**-prioriteettia: `--config` → paikallinen/repo `config.toml` → globaali XDG `config.toml`.
+  - Säilytä taaksepäinyhteensopivuus: nykyinen `config.toml`-skeema, `--config`-käyttö, nykyiset oletuspolut (`./config.toml` tai `<repo>/config.toml`) ja virhekäyttäytyminen/exit-koodi 2 konfigivirheissä.
+- [ ] **Vaihe A1 — Malli ja validointi**
   - Laajenna nykyiset dataclassit (`ProviderConfig`, `AgentConfig`/roolit/agent-asetukset) selkeillä `to_dict()`/`from_dict()`-metodeilla ja tiukalla validoinnilla (Siftcode-tyylisesti, mutta nykyiselle skeemalle).
-  - Mahdollista tuleva laajennus (esim. lisäasetukset/provider-kentät) rikkomatta vanhaa konfigia tarpeettomasti.
-- [ ] **Kirjoitustuki ja `config`-komennot (valinnainen vaihe/scope)**
-  - Lisää `tomli_w` dev/runtime-riippuvuuteen vain jos kirjoitustuki otetaan käyttöön.
-  - Toteuta tarvittaessa `config init` (oletuspohja globaaliin tai repo-hakemistoon, `--force` ylikirjoitukseen), `config show` (effective config, salaisuudet/API-avaimet peitettynä, näytä env-viittaukset), `config path`, `config validate`.
+  - Mahdollista tuleva laajennus rikkomatta vanhaa konfigia tarpeettomasti.
+- [ ] **Vaihe A2 — Kirjoitustuki ja `config`-komennot (seuraava askel A1:n jälkeen)**
+  - Lisää `tomli_w` vasta kun kirjoitustuki toteutetaan.
+  - Toteuta `config init` (oletuspohja globaaliin tai repo-hakemistoon, `--force`), `config show` (effective config, salaisuudet/API-avaimet peitettynä, näytä env-viittaukset), `config path`, `config validate`.
   - Ei projektikohtaista “project registry” -tallennusta kuten Siftcodessa.
 - [ ] **Integraatio**
-  - `cli` ja `core/engine.py`/router käyttävät samaa loaderia/resolveria; virheilmoitukset pysyvät selkeinä (exit code 2 konfigivirheissä).
+  - `cli` ja `core/engine.py`/router käyttävät samaa loaderia/resolveria; virheilmoitukset pysyvät selkeinä.
 
 ### B. CLI:n modulointi (Siftcode-henkinen, kevyesti)
-- [ ] **Paketointi (vaiheittain, kun tarve/`config`-komennot edellyttävät)**
+- [ ] **Paketointi (vaiheittain, erityisesti kun `config`-komennot lisätään)**
   - `src/coding_agent/cli/__init__.py`: ohut re-export (`main`, `build_parser`, tarvittava julkinen pinta), `__all__`.
   - `src/coding_agent/cli/_parser.py`: `build_parser()` ja `main(argv=None)` (lokitus + dispatch), argumenttien määrittely.
   - `src/coding_agent/cli/_helpers.py`: yhteiset apurit/validaattorit, polku- ja konfigiresoluutio, lokituksen alustus, exit-apurit.
   - `src/coding_agent/cli/_run.py` (tai `_agent.py`): nykyinen ajo (`prompt`, `--repo`, `--config`, `--dry-run`, `--no-branch`, `--verbose`, `--save-diff`, `--json`) erillään parserista.
-  - `src/coding_agent/cli/_config.py` (jos valittu): `config init/show/path/validate`.
+  - `src/coding_agent/cli/_config.py` (vaihe A2): `config init/show/path/validate`.
 - [ ] **Yhteensopivuus**
   - Säilytä entrypoint `coding-agent = coding_agent.cli.main:main` ja `python -m coding_agent.cli.main` toimivina (shim/re-export nykyiseen polkuun).
   - Säilytä nykyiset liput, `--json`-eventtimuoto (JSONL) ja poistumiskoodit (`0/2/3/4/130`).
@@ -248,21 +254,14 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
   - (Valinnainen) kevyt `PROMPT_VERSION` ja `__all__` muutosten jäljittämiseen.
 - [ ] **Refaktoroi `core/engine.py`** käyttämään `prompts.py`:tä ilman toiminnallista muutosta (roolit, eventit, dry-run/apply/reviewer-logiikka säilyvät).
 
-### Avoimet valinnat (lukittava ennen toteutusta)
-- [ ] **Konfigitiedoston nimi ja polut:** säilytetäänkö `config.toml` oletuksena vai otetaanko rinnalle/tilalle `coding-agent.toml` (ja millä yhteensopivuussäännöllä).
-- [ ] **Merge vs replace:** yhdistetäänkö globaali ja repo-konfigi (ja millä kenttäkohtaisella logiikalla) vai käytetäänkö yksiselitteistä korvausprioriteettia.
-- [ ] **Kirjoitus-scope:** toteutetaanko heti `platformdirs` + `tomli_w` + `config init/show/path/validate`, vai ensin pelkkä luku/resoluutio nykyisellä riippuvuustasolla.
-- [ ] **Profiilit/presetit:** ei oletuksena tässä vaiheessa (erillinen jatko-ominaisuus, ei Siftcoden projektirekisteriä).
-
 ### Ehdotettu toteutusjärjestys
-1. **Lukitse scope:** nimi/prioriteetti, merge/replace, kirjoitustuen tarve.
-2. **Config-ydin:** polut + datamalli + loader/resolveri + validointi + taaksepäinyhteensopivuus ja testit.
-3. **Promptit:** `core/prompts.py` + `engine.py`-refaktorointi (pieni, erillinen muutos).
-4. **CLI-modulointi ja `config`-komennot:** kun scope vaatii (samassa tai omassa vaiheessa), paketoi CLI ja lisää alikomennot.
-5. **Dokumentaatio ja laatu:** päivitä `README.md`, `AGENTS.md`, `docs/architecture.md`, `pyproject.toml` (riippuvuudet), ja lisää/päivitä testit (config-resoluutio/validointi/round-trip, CLI-parseri/alikomennot, yhteensopivuus).
+1. **Config A1 (nyt):** `platformdirs` + XDG-polut, replace-resolveri, `to_dict/from_dict` + validointi, taaksepäinyhteensopivuus ja testit.
+2. **Promptit:** `core/prompts.py` + `engine.py`-refaktorointi (pieni, erillinen muutos).
+3. **CLI-modulointi + Config A2:** paketoi CLI Siftcode-henkisesti ja lisää `config init/show/path/validate` + `tomli_w`, kun A1 on vakaa.
+4. **Dokumentaatio ja laatu:** päivitä `README.md`, `AGENTS.md`, `docs/architecture.md`, `pyproject.toml` (riippuvuudet) ja testit (config-resoluutio/validointi/round-trip, CLI-parseri/alikomennot, yhteensopivuus).
 
 ### Hyväksyntäkriteerit (suunnitelman mukaiselle iteraatiolle)
-- Konfigi löytyy ja latautuu määritellyssä prioriteettijärjestyksessä; virhetilanteet ovat selkeitä ja exit-koodit säilyvät.
+- Konfigi ratkeaa lukitussa järjestyksessä (`--config` → paikallinen `config.toml` → globaali XDG `config.toml`), replace-semantiikalla; virhetilanteet ovat selkeitä ja exit-koodit säilyvät.
 - `--config`, nykyiset ajoliput, `--json`-eventit ja oletuskäyttäytyminen toimivat taaksepäinyhteensopivasti.
 - Promptit ovat keskitettyinä eikä agentin rooli-/retry-käyttäytyminen muutu tahattomasti.
 - `PYTHONPATH=src python3 -m pytest -q` ja olemassa olevat testit pysyvät vihreinä (uudet testit lisätään muutosten mukaan).
