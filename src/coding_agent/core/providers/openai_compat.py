@@ -1,11 +1,20 @@
 from __future__ import annotations
 
+import io
 import json
 import socket
 import time
 import urllib.error
-import urllib.request
 from dataclasses import dataclass
+from urllib.parse import urlsplit
+
+from coding_agent.core.utils import (
+    SafeHTTPError,
+    is_allowed_local_url,
+    is_safe_url,
+    safe_http_post,
+    safe_local_http_post,
+)
 
 
 @dataclass
@@ -15,6 +24,55 @@ class ProviderEndpoint:
     model: str
     api_key_env: str = ""
     timeout: int = 120
+
+
+def _as_http_error(exc: SafeHTTPError) -> urllib.error.HTTPError | None:
+    if exc.kind != "http_status" or exc.status_code is None:
+        return None
+    body = (exc.response_body or "").encode("utf-8", errors="replace")
+    return urllib.error.HTTPError(
+        url="",
+        code=exc.status_code,
+        msg=str(exc),
+        hdrs=None,
+        fp=io.BytesIO(body),
+    )
+
+
+def _post_json_via_safe_utils(
+    url: str,
+    payload: dict,
+    *,
+    api_key: str,
+    timeout: int,
+    allowed_local_ports: set[int] | None = None,
+) -> dict:
+    headers = {"Authorization": f"Bearer {api_key}"}
+
+    # Sisäiset/paikalliset endpointit (esim. Ollama)
+    try:
+        parsed = urlsplit(url)
+        host = (parsed.hostname or "").lower()
+        port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
+    except Exception:
+        host, port = "", 0
+
+    local_ports = set(allowed_local_ports or {80, 443, 8000, 8080, 11434, 5000})
+    # Salli konfiguroitu paikallinen portti vaikka ei olisi oletuslistassa
+    if host in {"localhost", "127.0.0.1", "::1"} and port:
+        local_ports.add(port)
+
+    if is_allowed_local_url(url, allowed_ports=local_ports):
+        return safe_local_http_post(url, payload, timeout=timeout, headers=headers, allowed_ports=local_ports)
+
+    # Ulkoiset/public endpointit (HTTPS + julkinen IP)
+    if is_safe_url(url):
+        return safe_http_post(url, payload, timeout=timeout, headers=headers)
+
+    raise ValueError(
+        f"Endpoint-URL ei ole sallittu turvallisille HTTP-kutsuille: {url} "
+        "(odotettiin sallittu paikallinen endpoint tai julkinen HTTPS-endpoint)"
+    )
 
 
 def post_chat_completion(
@@ -41,23 +99,27 @@ def post_chat_completion(
     attempts = max(1, retries + 1)
     for attempt in range(attempts):
         try:
-            req = urllib.request.Request(
+            data = _post_json_via_safe_utils(
                 url,
-                data=json.dumps(payload).encode("utf-8"),
-                headers={
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {api_key}",
-                    "User-Agent": "coding-agent/0.1",
-                },
-                method="POST",
+                payload,
+                api_key=api_key,
+                timeout=ep.timeout,
             )
-            with urllib.request.urlopen(req, timeout=ep.timeout) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
             return data["choices"][0]["message"]["content"]
         except urllib.error.HTTPError:
             # HTTP-virheet (ml. 4xx/5xx) käsitellään routerin tasolla (cooldown/fallback)
             raise
-        except (urllib.error.URLError, TimeoutError, socket.timeout, ConnectionError, OSError, json.JSONDecodeError) as e:
+        except SafeHTTPError as e:
+            http_err = _as_http_error(e)
+            if http_err is not None:
+                raise http_err from e
+            # Muut SafeHTTPErrorit (timeout/transport/invalid_response/security...) -> retry kuten aiemmin
+            last_exc = e
+            if attempt < attempts - 1:
+                time.sleep(backoff_seconds * (2 ** attempt))
+                continue
+            raise
+        except (urllib.error.URLError, TimeoutError, socket.timeout, ConnectionError, OSError, json.JSONDecodeError, ValueError, KeyError) as e:
             last_exc = e
             if attempt < attempts - 1:
                 time.sleep(backoff_seconds * (2 ** attempt))
