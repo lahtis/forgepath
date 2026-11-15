@@ -10,8 +10,9 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 - [x] **Vaihe 4 toteutettu** (konteksti ja laajempi projektituki)
 - [x] **Vaihe 5 toteutettu** (testit ja laatu)
 - [x] **Vaihe 6 toteutettu** (käytettävyys ja laajennus)
+- [x] **Jatkokehitys toteutettu** (turvalliset HTTP-apurit, virhenormalisointi ja lisätestit)
 
-**Huom:** Vaiheessa 6 lisätty valinnainen reviewer-vaihe (jos `roles.reviewer` on konfiguroitu), CLI-parannukset (`--verbose`, `--save-diff`, selkeämmät poistumiskoodit), provider-esimerkit README:hen ja arkkitehtuuridokumentti `docs/architecture.md`. Kaikki vaiheet 1–6 toteutettu.
+**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio) ja testikattavuutta laajennettu (yht. 39 testiä).
 
 ## Vaihe 1 — Perusta ja ajettavuus (MVP-runko)
 
@@ -147,8 +148,9 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 ### 5.2 Integraatio ja työkalut
 - [x] **Lisää** kevyt integraatiotesti: temp-repo + mock-mallivastaukset → onnistunut diff/apply (`tests/test_integration.py`)
 - [x] **Lisää** `ruff`-konfiguraatio ja perus CI-ohje (GitHub Actions) — `pyproject.toml`, `.github/workflows/ci.yml`
+- [x] **Lisää** testit virhenormalisoinnille (`tests/test_errors.py`)
 
-**Tiedostot:** `pyproject.toml`, `.github/workflows/ci.yml`
+**Tiedostot:** `pyproject.toml`, `.github/workflows/ci.yml`, `tests/test_errors.py`
 
 ---
 
@@ -161,6 +163,25 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 
 ---
 
+## Jatkokehitys (tehdyt lisäykset vaiheiden 1–6 jälkeen)
+
+- [x] **Turvalliset HTTP-apurit ulkoisille ja sisäisille palvelukutsuille** (`core/utils/`)
+  - `safe_http_common.py`: yhteinen `SafeHTTPError`, rajat, rajattu vastauksen luku ja IP/DNS-apurit
+  - `safe_http.py`: julkiset HTTPS-kutsut (vain `https` + globaalit IP:t, redirect-tarkistus, kokorajat, timeoutit, JSON-validointi)
+  - `safe_local_http.py`: paikalliset/sisäiset kutsut (host/port-allowlist, http/https, ei redirectejä, kokorajat/timeoutit)
+  - `providers/openai_compat.py` käyttää safe-HTTP-polkua (sisäinen vs ulkoinen) säilyttäen retry/fallback-yhteensopivuuden
+- [x] **Virheiden normalisointi ja provider-kohtainen parsinta** (`core/errors/`)
+  - `models.py` (`NormalizedError`), `codes.py`, `parser.py` (`ErrorParser`), `providers.py` (deklaratiiviset määritykset)
+  - Lisätty OpenAI-yhteensopivat provider-mäppäykset/aliakset (`OPENAI_COMPATIBLE`, `OLLAMA`, `OPENROUTER`, `GENERIC`, `PROVIDER_CONFIGS`)
+  - `core/router.py` normalisoi poikkeukset `ErrorParser`illa ja käyttää normalisoitua tietoa virheilmoituksissa ja cooldown-päätöksissä
+- [x] **Testit**
+  - `tests/test_errors.py`: parserin/normalisoinnin ja provider-mäppäysten testit (SafeHTTPError/HTTPError/payload-tapaukset)
+  - Kokonaisuus: **39 passed** (`pytest`)
+
+**Tiedostot:** `src/coding_agent/core/utils/*`, `src/coding_agent/core/providers/openai_compat.py`, `src/coding_agent/core/errors/*`, `src/coding_agent/core/router.py`, `tests/test_errors.py`
+
+---
+
 ## Määritelmä “valmis” (ensimmäinen toimiva iteraatio)
 - Projekti asentuu (`pip install -e .`) ja CLI käynnistyy.
 - Konfiguraatio luetaan `config.toml`:sta ja ohjaa planner/coder-mallivalinnat.
@@ -170,4 +191,5 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 ## Huomiot / riskit
 - Mallien palauttama diff ei aina ole sovellettavissa → retry- ja kontekstistrategia kriittinen.
 - API-avaimet ja salaisuudet: käytä vain env-muuttujia, älä kirjoita konfigiin.
-- Python-only repomap rajoittaa hyötyä monikielisissä repoissa (ratkaistaan vaiheessa 4).
+- Python-only AST-analyysi; muille kielille kevyt yhteenveto (syvennettävää tarvittaessa).
+- Safe HTTP -polkujen rajoitteet (HTTPS/julkinen IP ulkoisille, host/port-allowlist sisäisille, vastauskoko/formaatti) voivat vaatia konfigurointia erikoistapauksissa.
