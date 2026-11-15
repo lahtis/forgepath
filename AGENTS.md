@@ -1,0 +1,80 @@
+# AGENTS.md
+
+Guidance for AI agents (and automation) working with this repository.
+
+## Project overview
+
+- **Name:** `coding-agent` (local Git coding agent)
+- **Language:** Python 3.11+, standard library runtime dependencies
+- **Layout:** `src/coding_agent/` (CLI, core engine, router/providers, context, git ops, safe HTTP utils, error normalization), `tests/`
+- **Key docs:** `README.md`, `docs/architecture.md`, `BACKLOG.md` (in Finnish; roadmap/status)
+
+## Setup and checks
+
+```bash
+# Install (editable)
+pip install -e .
+
+# Run tests
+PYTHONPATH=src python3 -m pytest -q
+```
+
+Always run tests before/after meaningful changes when possible.
+
+## Configuration
+
+- Config is read from `config.toml` (default: `./config.toml` or `<repo>/config.toml`, or pass `--config`).
+- Do **not** hardcode API keys. Use environment variables referenced by `api_key_env` in provider configs.
+- Roles typically include `planner`, `coder`, and optional `reviewer` with provider fallback chains.
+
+## Running the agent
+
+The tool operates on a **Git repository** and may modify the working tree unless `--dry-run` is used.
+
+```bash
+# Recommended first run: propose changes without applying
+coding-agent "Describe the task" --repo /path/to/repo --dry-run
+
+# Apply changes (creates/switches to an agent branch by default)
+coding-agent "Describe the task" --repo /path/to/repo
+
+# Useful flags
+#   --no-branch     apply in current branch (no automatic agent branch)
+#   --save-diff f   save latest proposed/applied diff to a file
+#   --verbose       more detailed logging (stderr)
+#   --json          emit events as JSON Lines to stdout (machine-readable)
+```
+
+### Event stream (`--json`)
+
+When `--json` is set, stdout contains one JSON object per event (JSONL), e.g.:
+
+```json
+{"type":"status|plan|patch|success|error","message":"...","data":"..."}
+```
+
+- `patch` events include diff text in `data` (when available).
+- On `error`, the process exits with a non-zero code (see below).
+
+## Exit codes
+
+- `0` success
+- `2` configuration error
+- `3` repository/Git error
+- `4` agent/runtime error
+- `130` interrupted by user
+
+## Safety and workflow guidelines
+
+- Prefer `--dry-run` to inspect the proposed diff before applying.
+- Review generated diffs (`git diff`) before committing; the agent does **not** auto-commit.
+- By default the agent creates/switches to an `agent/<timestamp>-...` branch before applying changes (unless `--dry-run` or `--no-branch`).
+- Avoid destructive Git operations unless explicitly requested.
+
+## Codebase notes
+
+- **LLM prompts:** keep in **English** for best model performance.
+- **CLI/UI messages:** English.
+- **Backlog/status docs:** may remain in Finnish (project convention).
+- HTTP calls use safe utilities in `core/utils/` (separate internal/local vs external/public handling) and errors are normalized via `core/errors/`.
+- Tests: `PYTHONPATH=src python3 -m pytest -q` (currently 39 tests).

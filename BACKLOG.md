@@ -11,8 +11,9 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 - [x] **Vaihe 5 toteutettu** (testit ja laatu)
 - [x] **Vaihe 6 toteutettu** (käytettävyys ja laajennus)
 - [x] **Jatkokehitys toteutettu** (turvalliset HTTP-apurit, virhenormalisointi ja lisätestit)
+- [x] **Agentti-/automaatioapuja lisätty** (`AGENTS.md`, `--json` event-tulostus CLI:hin)
 
-**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio) ja testikattavuutta laajennettu (yht. 39 testiä).
+**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio), testikattavuutta laajennettu (yht. 39 testiä) ja lisätty agenttikäyttöä helpottavat ohjeet sekä koneystävälinen event-virta.
 
 ## Vaihe 1 — Perusta ja ajettavuus (MVP-runko)
 
@@ -160,6 +161,8 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 - [x] **CLI-parannukset**: `--verbose` (lokitasot), `--save-diff`, parannetut poistumiskoodit (`0/2/3/4/130`)
 - [x] **Mallit/providerit**: dokumentoidut esimerkit README:ssä (Ollama, OpenRouter, yleinen OpenAI-yhteensopiva)
 - [x] **Arkkitehtuuridokumentti**: `docs/architecture.md` (tapahtumat, roolit, laajennuspisteet)
+- [x] **Agenttiapu (`AGENTS.md`)**: ohjeet agentti-/automaatiokäyttöön (ajotavat, liput, turvallisuus, poistumiskoodit)
+- [x] **Koneystävälinen event-tulostus**: `--json` (JSON Lines, yksi event/rivi stdoutiin)
 
 ---
 
@@ -174,11 +177,14 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
   - `models.py` (`NormalizedError`), `codes.py`, `parser.py` (`ErrorParser`), `providers.py` (deklaratiiviset määritykset)
   - Lisätty OpenAI-yhteensopivat provider-mäppäykset/aliakset (`OPENAI_COMPATIBLE`, `OLLAMA`, `OPENROUTER`, `GENERIC`, `PROVIDER_CONFIGS`)
   - `core/router.py` normalisoi poikkeukset `ErrorParser`illa ja käyttää normalisoitua tietoa virheilmoituksissa ja cooldown-päätöksissä
+- [x] **Agentti-/automaatioapuja** (`AGENTS.md`, CLI `--json`)
+  - `AGENTS.md`: ohjeet agenttikäyttöön (ajot, suositukset, `--dry-run`/`--json`, turvallisuus, poistumiskoodit)
+  - `--json`: eventit JSON Lines -muodossa (yksi JSON-objekti per event) stdoutiin, yhteensopiva `--save-diff`-käytön kanssa
 - [x] **Testit**
   - `tests/test_errors.py`: parserin/normalisoinnin ja provider-mäppäysten testit (SafeHTTPError/HTTPError/payload-tapaukset)
   - Kokonaisuus: **39 passed** (`pytest`)
 
-**Tiedostot:** `src/coding_agent/core/utils/*`, `src/coding_agent/core/providers/openai_compat.py`, `src/coding_agent/core/errors/*`, `src/coding_agent/core/router.py`, `tests/test_errors.py`
+**Tiedostot:** `src/coding_agent/core/utils/*`, `src/coding_agent/core/providers/openai_compat.py`, `src/coding_agent/core/errors/*`, `src/coding_agent/core/router.py`, `src/coding_agent/cli/main.py`, `tests/test_errors.py`, `AGENTS.md`
 
 ---
 
