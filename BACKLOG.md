@@ -6,9 +6,10 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 
 - [x] **Vaihe 1 toteutettu** (perusta ja ajettavuus) — branch `feat/phase1-2-foundation`, commit `06c82bf`
 - [x] **Vaihe 2 toteutettu** (konfiguraation yhtenäistäminen) — commit `06c82bf`
-- [ ] Vaihe 3–6 avoinna
+- [x] **Vaihe 3 toteutettu** (luotettavuus ja turvallinen Git-työnkulku)
+- [ ] Vaihe 4–6 avoinna
 
-**Huom:** Planner-virhepolun peruskorjaus (`resp` turvallisesti) tehty osana Vaihetta 2; loput kovennukset kuuluvat Vaiheeseen 3.2.
+**Huom:** Vaiheessa 3 toteutettu agenttihaara-workflow, `--dry-run`/`--no-branch`, diffin validointi + paremmat retry-viestit ja transienttien verkkovirheiden uudelleenyritykset provider-tasolla.
 
 ## Vaihe 1 — Perusta ja ajettavuus (MVP-runko)
 
@@ -82,29 +83,29 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 ## Vaihe 3 — Luotettavuus ja turvallinen Git-työnkulku
 
 ### 3.1 Turvallisempi työskentelytapa
-- [ ] **Päivitä** `core/engine.py` + `core/git_ops.py`
-  - Ennen muutoksia: tarkista/ilmoita likainen työpuu
-  - Luo agenttihaara automaattisesti (esim. `agent/<timestamp>` tai tehtävästä johdettu nimi), optio `--no-branch`
-  - `git_ops`: apu branch-nimen generointiin ja turvalliseen checkoutiin
-- [ ] **Lisää** `--dry-run` / vahvistuspolku
-  - Näytä suunnitelma ja diff ennen applya (tai `--apply` erikseen) – vähintään selkeä lokitus
+- [x] **Päivitä** `core/engine.py` + `core/git_ops.py`
+  - Työhakemiston tila ja nykyinen haara ilmoitetaan ennen ajoa
+  - Agenttihaara luodaan/vaihdetaaan automaattisesti ennen muutosten soveltamista (`agent/<timestamp>-...`), optio `--no-branch`
+  - `git_ops`: apurit branch-nimen generointiin ja `ensure_agent_branch`
+- [x] **Lisää** `--dry-run` / vahvistuspolku
+  - `--dry-run` tuottaa suunnitelman ja ehdotetun diffin ilman haaraa tai applya
 
 **Tiedostot:** `src/coding_agent/core/engine.py`, `src/coding_agent/core/git_ops.py`, `src/coding_agent/cli/main.py`
 
 ### 3.2 Diffin ja suunnitelman virheenkestävyys
-- [ ] **Päivitä** `core/engine.py`
-  - Korjaa planner-virhepolku: `resp` aina määritelty; fallback käyttää turvallista oletusta (esim. tyhjä lista / pyydä konteksti varovasti)
-  - Tiukempi diffin erotus (```diff``` / fallback), diffin perusvalidointi ennen applya
-  - Parempi retry-viesti mallille (virhe + otos tiedostosta tarvittaessa)
-- [ ] **Hyväksyntäkriteerit**
-  - Virheellinen/muotoilematon mallivastaus ei kaada ajoa hallitsemattomasti
+- [x] **Päivitä** `core/engine.py`
+  - Planner-virhepolku turvallinen (`resp`-käsittely ja fallback)
+  - Tiukempi diffin erotus ja perusvalidointi (unified diff -merkit) ennen applya/dry-run-tulosta
+  - Parempi retry-viesti mallille (apply-virhe + ote luetusta kontekstista)
+- [x] **Hyväksyntäkriteerit**
+  - Virheellinen/muotoilematon mallivastaus käsitellään hallitusti (retry/virheilmoitus)
 
 **Tiedostot:** `src/coding_agent/core/engine.py`
 
 ### 3.3 Verkon ja rajapintojen kestävyys
-- [ ] **Päivitä** `core/router.py` / provider
-  - Timeout- ja yhteysvirheiden yhtenäinen käsittely
-  - Järkevä backoff/retry tietyille virheille (ei pelkkä välitön ketjun loppu)
+- [x] **Päivitä** `core/router.py` / provider
+  - Transientit verkko-/timeout-/yhteysvirheet ja viallinen JSON käsitellään provider-kutsussa
+  - Järkevä backoff/retry samalle endpointille ennen fallbackia seuraavaan endpointiin
 
 **Tiedostot:** `src/coding_agent/core/router.py`, `src/coding_agent/core/providers/openai_compat.py`
 

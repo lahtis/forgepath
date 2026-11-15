@@ -1,13 +1,17 @@
+import re
 import subprocess
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from dataclasses import dataclass
+
 
 @dataclass
 class GitResult:
     success: bool
     output: str
     error: str = ""
+
 
 class GitRepo:
     def __init__(self, repo_path: Path):
@@ -18,12 +22,12 @@ class GitRepo:
             ["git", *args],
             cwd=self.repo_path,
             capture_output=True,
-            text=True
+            text=True,
         )
         return GitResult(
             success=(res.returncode == 0),
             output=res.stdout.strip(),
-            error=res.stderr.strip()
+            error=res.stderr.strip(),
         )
 
     def is_clean(self) -> bool:
@@ -35,9 +39,29 @@ class GitRepo:
         res = self._run("rev-parse", "--abbrev-ref", "HEAD")
         return res.output if res.success else "HEAD"
 
+    def generate_agent_branch_name(self, prompt: str = "", prefix: str = "agent") -> str:
+        ts = datetime.now().strftime("%Y%m%d-%H%M%S")
+        slug = re.sub(r"[^a-zA-Z0-9]+", "-", prompt.lower()).strip("-")[:30].strip("-")
+        if slug:
+            return f"{prefix}/{ts}-{slug}"
+        return f"{prefix}/{ts}"
+
     def create_agent_branch(self, branch_name: str) -> GitResult:
         """Luo ja vaihtaa uuteen haaraan agentin muutoksia varten."""
         return self._run("checkout", "-b", branch_name)
+
+    def ensure_agent_branch(self, prompt: str = "", branch_name: str | None = None) -> tuple[bool, str, str]:
+        """Luo/switchaa agenttihaaraan. Palauttaa (ok, haara, virhe)."""
+        name = branch_name or self.generate_agent_branch_name(prompt)
+        res = self.create_agent_branch(name)
+        if res.success:
+            return True, name, ""
+        # Jos haara on jo olemassa, yritä vaihtaa siihen
+        res2 = self._run("checkout", name)
+        if res2.success:
+            return True, name, ""
+        err = res.error or res.output or res2.error or res2.output or "tuntematon virhe"
+        return False, name, err
 
     def apply_patch(self, diff_text: str) -> GitResult:
         """

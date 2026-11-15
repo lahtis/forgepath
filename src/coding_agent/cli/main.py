@@ -32,6 +32,16 @@ def main() -> None:
         default=None,
         help="Polku config.toml-tiedostoon (oletus: ./config.toml tai <repo>/config.toml)",
     )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Luo suunnitelma ja ehdotettu diff, mutta älä luo haaraa tai sovella muutoksia",
+    )
+    parser.add_argument(
+        "--no-branch",
+        action="store_true",
+        help="Älä luo/vaihda automaattisesti agenttihaaraa ennen muutosten soveltamista",
+    )
     args = parser.parse_args()
 
     repo_path = Path(args.repo).resolve()
@@ -52,16 +62,21 @@ def main() -> None:
     print("=== Koodausagentti käynnissä ===")
     print(f"Repositorio: {repo_path}")
     print(f"Konfiguraatio: {config_path}")
-    print(f"Tehtävä:     {args.prompt}\n")
+    print(f"Tehtävä:     {args.prompt}")
+    if args.dry_run:
+        print("Tila:        dry-run (ei muutoksia työpuuhun)")
+    elif args.no_branch:
+        print("Tila:        sovellus ilman automaattista agenttihaaraa")
+    print()
 
     try:
-        for event in engine.run_task(args.prompt):
+        for event in engine.run_task(args.prompt, dry_run=args.dry_run, no_branch=args.no_branch):
             if event.type == "status":
                 print(f"⚙️ {event.message}")
             elif event.type == "plan":
                 print(f"\n📋 **Suunnitelma:**\n{event.message}\n")
             elif event.type == "patch":
-                print(f"\n📝 **Git Diff:**\n{event.data}\n")
+                print(f"\n📝 **Diff:**\n{event.data}\n")
             elif event.type == "success":
                 print(f"\n✅ {event.message}")
             elif event.type == "error":

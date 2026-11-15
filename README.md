@@ -70,7 +70,11 @@ Vaihtoehdot:
 
 ```bash
 coding-agent "Tehtäväkuvaus" --repo . --config ./config.toml
+coding-agent "Tehtäväkuvaus" --dry-run              # luo suunnitelman ja ehdotetun diffin ilman muutoksia
+coding-agent "Tehtäväkuvaus" --no-branch            # sovella muutokset nykyiseen haaraan (ei automaattista agenttihaaraa)
 ```
+
+Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten soveltamista (paitsi `--dry-run`-tilassa).
 
 ## Rajoitukset (nykytila)
 
