@@ -114,6 +114,7 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 ## Vaihe 4 — Konteksti ja laajempi projektituki
 
 ### 4.1 Monikielisempi projektikartta
+- [ ] **Päivitä** `_version.py` ja lisää se muuhunn projekti rakenteeseen.
 - [ ] **Päivitä** `core/context.py`
   - Pythonille säilytä AST-kartta; muille tiedostoille lisää kevyt listaus/rakenneyhteenveto (polku, koko, mahdollinen otsikko/avaimet)
   - Konfiguroitavat ignore-säännöt ja tiedostokokorajat (vältä binääriä/suuria tiedostoja)
