@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
+## [Unreleased]
+
+### Added
+- **J4 node pool (basic, opt-in):** `core/pool.py` (`Node`/`NodePool`, synchronous selection by priority/least-loaded/tags, capacity/active count, node-level health/cooldown/circuit-breaker with half-open probe), `[nodes.*]`/`[pool]` config parsing/writing, router integration (pool-first with fallback to role-specific/chain; trace `node`/`selection_path` including `node`/`node_fallback`), and `prefer_tags` propagation for pool selection when configured.
+- **Security/execution safeguards (incremental):** centralized tool argument validation (`core/tools/validation.py`, `ToolRegistry.execute/validate`) with repo-path constraints and basic limits; prompt/tool-result data shielding (`retrieved_data`/data-not-instructions markers) to reduce prompt-injection risk.
+- **Opt-in audit logging:** `core/audit.py` JSONL audit events for tool calls and git `branch`/`apply` actions with request IDs, `duration_ms`, `error_type`, and redacted argument summaries (no secrets, file contents, HTTP bodies, or full shell output). Configuration via `--audit-log`, `agent.audit_log`, or `CODING_AGENT_AUDIT_LOG`; write locking and best-effort failure handling.
+- **Interactive apply confirmation:** `--confirm` prompts before `git apply` in interactive mode (rejected with `--json` or non-TTY; dry-run skips prompt). Approved applies record audit `success`; user rejections skip apply and record audit `apply` `outcome="skipped"`.
+
+### Changed
+- **Documentation/backlog:** README, AGENTS, architecture, and backlog updated for pool/audit/confirm/security status and current test baseline (138 passed, 1 skipped).
+
 ## [0.1.0] - 2026-11-15
 
 Initial release of `coding-agent`, a local Git coding agent using OpenAI-compatible chat completion endpoints (e.g. Ollama and cloud providers).

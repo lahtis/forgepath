@@ -63,6 +63,17 @@ chain = ["openrouter-free", "ollama-local"]
 
 [agent]
 cooldown_seconds = 900
+# audit_log = "./agent-audit.jsonl"   # opt-in JSONL audit (tool calls, branch/apply)
+# Valinnainen node-pooli (opt-in, J4 perus): [nodes.<nimi>] + [pool]
+# [nodes.local]
+# endpoint = "http://localhost:11434/v1"
+# provider_type = "openai_compat"
+# models = ["qwen2.5-coder:14b"]
+# priority = 1
+# tags = ["local", "fast"]
+# [pool]
+# max_attempts_per_request = 3
+# failure_threshold = 2
 ```
 
 - `chain` määrittää fallback-järjestyksen roolille.
@@ -120,6 +131,8 @@ coding-agent "Tehtäväkuvaus" --no-branch            # sovella muutokset nykyis
 coding-agent "Tehtäväkuvaus" --verbose              # yksityiskohtaisempi lokitus (stderr)
 coding-agent "Tehtäväkuvaus" --save-diff out.patch  # tallenna viimeisin diff tiedostoon
 coding-agent "Tehtäväkuvaus" --json                 # tulosta eventit JSON Lines -muodossa (koneystävällinen)
+coding-agent "Tehtäväkuvaus" --confirm              # kysy hyväksyntä ennen diffin applya (interaktiivinen)
+coding-agent "Tehtäväkuvaus" --audit-log audit.jsonl # opt-in audit-loki (JSONL)
 coding-agent "Tehtäväkuvaus" --tool-loop            # kokeellinen tool-calling -silmukka (opt-in)
 coding-agent "Tehtäväkuvaus" --orchestrate          # roolipohjainen orkestrointi diff-flow’ssa (opt-in, J5-runko)
 echo "Tehtäväkuvaus" | coding-agent --repo .        # prompt stdinistä (putkitus)
@@ -156,19 +169,26 @@ Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten 
 - **Reititys ja kontekstibudjetointi:** työkaluspeceissä on prioriteetti-/käyttöohje (`priority_group`, `source_type`, `use_when`); tool-loop tiivistää/trunkaa tulokset token-arvion ja vaiheen perusteella säilyttäen metatiedon (freshness/source/status, `reliability/confidence/stale_risk`, varoitukset), tunnistaa havaintojen välisiä ristiriitoja/vanhentumisriskejä ja ylläpitää relevance-priorisoitua scratchpad-muistia pitkissä sessioissa.
 - `--tool-loop` on kokeellinen opt-in -polku työkalukäyttöön; `--orchestrate` tarjoaa roolipohjaisen diff-orkestroinnin (planner/coder/reviewer, J5-runko). Oletuspolku käyttää yhä nykyistä diff-työnkulkua.
 
-## Havainnointi (J4, perus)
+## Havainnointi ja auditointi
 
-- Agentti voi kirjoittaa kevyeitä JSONL-trace-tapahtumia (request/provider, latenssi, virheluokka/outcome, failover/cooldown/budjetti-tapahtumat; token-käyttö kun provider palauttaa sen).
-- Trace-tapahtumiin sovelletaan perus-redaktio salaisuusmaisille kentille (esim. avaimet/authorization), eikä `--json`-event-virta stdoutissa muutu.
-- Oletus: trace menee `stderr`-virtaan. Voit ohjata trace-tiedostoon asettamalla `CODING_AGENT_TRACE_FILE=/polku/trace.jsonl`.
+- **Trace (J4, perus):** kevyeitä JSONL-trace-tapahtumia (request/provider/node, latenssi, virheluokka/outcome, failover/cooldown/budjetti- ja valintapolkutapahtumat; token-käyttö kun provider palauttaa sen). Oletus: `stderr`. Ohjaus tiedostoon: `CODING_AGENT_TRACE_FILE=/polku/trace.jsonl`. Trace-tapahtumiin sovelletaan perus-redaktiota salaisuusmaisille kentille.
+- **Audit-loki (opt-in):** JSONL-tapahtumat työkalukutsuista (`tool_call`) sekä git-haara/apply-toiminnoista (`branch`, `apply`), sisältäen mm. `request_id`, `duration_ms`, `error_type` ja redaktoidun argumenttiyhteenvedon (ei salaisuuksia, ei tiedostojen koko sisältöä, ei HTTP-bodyja, ei täyttä shell-tulostetta). Käyttöönotto: `--audit-log <path>`, `agent.audit_log` tai `CODING_AGENT_AUDIT_LOG`. `--confirm`-hylkäys kirjautuu `apply`-tapahtumana (`outcome="skipped"`).
 
-## Konfiguraatio (agentti, J4-lisäykset)
+## Turvallisuus ja suoritusrajat (nykytila)
+
+- Työkalujen suoritus käyttää keskitettyä argumenttivalidointia (`ToolRegistry.execute`/validointi) ja repo-polkujen perusrajoitusta; mutaatiotyökalut estetään dry-run/tool-loop -rajoitusten mukaisesti.
+- Komentoajossa on perus blocklist ja rajat (timeout, `stdin=DEVNULL`, tulosteiden rajaus), mutta **ei täyttä sandbox-eristystä** (Docker/bwrap) oletuksena.
+- Promptit/työkalutulokset käsitellään datana (ei ohjeina) kontekstissa; syvempää skeema-/politiikkahardeningia ja laajempaa eristystä jatkokehitetään.
+
+## Konfiguraatio (agentti, lisäykset)
 
 `[agent]`-osiossa tuettuna mm.:
-- `cooldown_seconds` (perus-cooldown)
-- `max_cooldown_seconds` (cooldownin yläraja)
+- `cooldown_seconds`, `max_cooldown_seconds` (provider/node-cooldownien perusta ja yläraja)
 - `max_llm_calls_per_run` (LLM-kutsujen yläraja per ajo/request)
 - `tool_loop` (oletus tool-loop -tilalle)
+- `audit_log` (opt-in audit-lokin polku)
+
+Valinnainen J4-pooli: `[nodes.<nimi>]` ja `[pool]` mahdollistavat node-pohjaisen valinnan (prioriteetti/least-loaded/tagit, health/cooldown) opt-inina; ilman niitä käytetään nykyistä provider/chain-logiikkaa. Roolien `prefer_tags` vaikuttaa poolivalintaan kun pooli on käytössä.
 
 ## Arkkitehtuuri
 

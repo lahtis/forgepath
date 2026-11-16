@@ -19,7 +19,7 @@ Kokeellinen opt-in -polku (**`--tool-loop` / `agent.tool_loop`**, J2): tekstipoh
 - **CLI (modulaarinen paketti `cli/`)**
   - `cli/main.py` – yhteensopivuus-shim (`build_parser`, `main`, `python -m coding_agent.cli.main` / entrypoint).
   - `cli/_parser.py` – `build_parser()` ja `main(argv)`, dispatch: `config`-alipuu tai legacy-ajo.
-  - `cli/_run.py` – ajologiikka (prompt, `--repo`, `--config`, `--dry-run`, `--no-branch`, `--verbose`, `--save-diff`, `--json`), tapahtumien tulostus ja poistumiskoodit.
+  - `cli/_run.py` – ajologiikka (prompt, `--repo`, `--config`, `--dry-run`, `--no-branch`, `--confirm`, `--audit-log`, `--verbose`, `--save-diff`, `--json`, `--tool-loop`, `--orchestrate`), tapahtumien tulostus ja poistumiskoodit.
   - `cli/_config.py` – konfiguraation hallintakomennot (`config init/show/path/validate`).
   - `cli/_helpers.py` – yhteiset apurit (lokitus, event- ja exit-apurit).
   - `cli/__init__.py` – re-exportit (`main`, `build_parser`, `__all__`).
@@ -30,6 +30,7 @@ Kokeellinen opt-in -polku (**`--tool-loop` / `agent.tool_loop`**, J2): tekstipoh
   - `core/pool.py` – J4:n node-pooli (perus): `Node`, `NodeState`, `NodeHealth`, `NodeSlot`, `PoolConfig`, `NodePool` (synkroninen valinta prioriteetti + least-loaded + tagit, capacity/active_count, node-tason health/cooldown/circuit-breaker ja half-open-probe). Integraatio on opt-in ja taaksepäinyhteensopiva.
   - `core/providers/openai_compat.py` – OpenAI-yhteensopiva `/chat/completions`-kutsu, transienttien virheiden retry/backoff ja turvalliset HTTP-polut.
   - `core/observability.py` – kevyt request-trace/havainnointi (`contextvars`, `trace_span`, JSONL-tapahtumat, perus-redaktio, valinnainen `CODING_AGENT_TRACE_FILE`-sinkki). Tallentaa mm. `selection_path` ja `node`-tiedon pooli-/fallback-poluista.
+  - `core/audit.py` – opt-in audit-loki (JSONL): `tool_call`/`branch`/`apply`-tapahtumat, `request_id`, `duration_ms`, `error_type`, redaktoidut argumenttiyhteenvedot ja best-effort kirjoitus (ei kaada ajoa). Konfigurointi CLI:llä, `agent.audit_log`illa tai `CODING_AGENT_AUDIT_LOG`illa.
   - `core/context.py` – projektikartan muodostus (Python AST + kevyt yhteenveto muille), ignore/kokorajat, tiedostojen luku kontekstiin, avainsana/grep-pohjainen tiedostovalinta.
   - `core/code_intel.py` – kevyt Python-koodianalyysi (AST-symbolit, syntaksivalidointi, AST-chunkkaus, symboliyhteenvedot).
   - `core/navigation.py` – valinnainen `jedi`-pohjainen navigaatio (`goto_definition`, `find_references`) ja kevyt työkalukuvausrajapinta (lazy/optional).
@@ -102,8 +103,9 @@ Router kokeilee roolin ketjun endpointteja järjestyksessä ja siirtyy seuraavaa
 - Ajon alussa raportoidaan työhakemiston tila ja nykyinen haara.
 - Oletuksena muutoksia varten luodaan/vaihdetaaan agenttihaara (`agent/<timestamp>-<slug>`).
 - `--dry-run`: ei luo haaraa eikä sovella muutoksia, mutta tuottaa diff-ehdotuksen.
+- `--confirm` (interaktiivinen, ei `--json`): kysyy hyväksynnän ennen `git apply`a; hylkäys estää applyn ja kirjautuu audit-lokiin `apply outcome="skipped"` (kun auditointi käytössä). `--dry-run` ohittaa promptin.
 - `--no-branch`: soveltaa muutokset nykyiseen haaraan.
-- `git apply --recount --whitespace=nowarn` -patchille; epäonnistuessa coderille annetaan virhe + kontekstiote ja yritetään uudelleen (rajattu määrä).
+- `git apply --recount --whitespace=nowarn` -patchille; epäonnistuessa coderille annetaan virhe + kontekstiote ja yritetään uudelleen (rajattu määrä). Branch/apply-tapahtumat voidaan kirjata audit-lokiin.
 
 ## Konfiguraatio ja laajennuspisteet
 
