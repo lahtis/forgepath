@@ -455,9 +455,9 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 **Nykytila (pohja valmis):** vaiheet 1–6, kovennukset (safe HTTP/virhenormalisointi), agenttiapu (`AGENTS.md`, `--json`), Siftcode-siirrot (A1/A2 config + CLI-modulointi + promptit), 58 testiä vihreänä. Seuraavat askeleet rakentavat nykyisen diff-työnkulun päälle kohti työkalupohjaista, havainnoitavaa ja skaalautuvaa harnessia.
 
 ### J1 — Ohjaus, konteksti ja kevyt analyysi (nopea vaikutus)
-- [ ] **Politiikka ja konteksti:** eksplisiittinen lähdeprioriteetti (koodi/repo → git-historia → docs → paketit → web), freshness/luotettavuusmetatieto ja kontekstibudjetti/tiivistys prompteihin ja tulosten käsittelyyn.
-- [ ] **Koodikannan ymmärrys (kevyt, Python-first):** git-historia-apurit (`git blame`, `git log -S`, commit-viestit) kontekstiin; `ast`-työkalut (`list_symbols`, syntaksivalidointi, AST-chunkkaus); valinnainen `jedi` (`goto_definition`/`find_references`).
-- [ ] **Dokumentaatio ja testit:** arkkitehtuuri-/käyttöohjeiden päivitys ja deterministiset testit uusille apureille.
+- [x] **Politiikka ja konteksti:** lisätty lähdeprioriteetti/freshness-ohjaus prompteihin (repo/konteksti ensisijainen, git-historia tukena; haettu sisältö datana) ja `repo_evidence`-konteksti coder/reviewer-vaiheisiin rajatulla budjetilla.
+- [x] **Koodikannan ymmärrys (kevyt, Python-first):** lisätty git-historia-apurit (`git_ops`: `blame`, `log_for_path`, `log_search`/`git log -S`, `show_commit`) ja `core/code_intel.py` (`list_symbols`, syntaksivalidointi, AST-chunkkaus, symboliyhteenvedot); `jedi`-integraatio jätetty valinnaiseksi jatkoaskelaksi.
+- [x] **Dokumentaatio ja testit:** lisätty deterministiset testit (`tests/test_code_intel.py`, git-historiatestit `tests/test_git_ops.py`), päivitetty arkkitehtuurikuvaus. (63 testiä vihreänä.)
 
 ### J2 — Työkaluarkkitehtuuri ja turvallinen suoritus
 - [ ] **Yhtenäinen työkalu-API:** `Tool`-rakenne/rekisteri ja skeemagenerointi; minimityökalut ensin (`read_file`, `write_file`, `edit_file`, `list_dir`, `grep`, `git_status`, `git_diff`).

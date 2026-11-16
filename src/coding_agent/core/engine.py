@@ -5,7 +5,8 @@ from pathlib import Path
 from typing import Generator
 
 from . import prompts
-from .context import build_repo_map, read_files_for_context, select_files_for_task
+from .context import build_repo_map, extract_task_keywords, read_files_for_context, select_files_for_task
+from .code_intel import analyze_file_symbols, format_symbol_summary
 from .git_ops import GitRepo
 from .router import ModelRouter
 
@@ -51,12 +52,17 @@ class CodingAgentEngine:
         chains = getattr(self.router, "role_chains", None) or {}
         return role in chains
 
-    def _review_diff(self, prompt: str, plan_desc: str, diff_text: str):
+    def _review_diff(self, prompt: str, plan_desc: str, diff_text: str, repo_evidence: str = ""):
         """Returns (approved, feedback). If no reviewer role is configured, approve."""
         if not self._has_role("reviewer"):
             return True, ""
         system = prompts.SYSTEM_REVIEWER
-        user = prompts.USER_REVIEWER.format(prompt=prompt, plan_desc=plan_desc, diff_text=diff_text)
+        user = prompts.USER_REVIEWER.format(
+            prompt=prompt,
+            plan_desc=plan_desc,
+            diff_text=diff_text,
+            repo_evidence=repo_evidence or "No additional repository evidence.",
+        )
         resp = self.router.complete("reviewer", system, user)
         content = (resp.content or "").strip()
         upper = content.upper()
@@ -66,6 +72,73 @@ class CodingAgentEngine:
             return False, content
         # Unclear response: approve but keep the note
         return True, content
+
+    def _build_repo_evidence(self, prompt: str, selected_files: list[str], max_chars: int = 6000) -> str:
+        """Collect lightweight repo evidence: git history and Python AST symbol summaries."""
+        sections: list[str] = []
+        total = 0
+
+        def add(title: str, body: str) -> None:
+            nonlocal total
+            body = (body or "").strip()
+            if not body:
+                return
+            block = f"## {title}\n{body}\n"
+            if total + len(block) > max_chars:
+                remaining = max_chars - total
+                if remaining <= 0:
+                    return
+                block = block[:remaining] + "\n... (evidence truncated)\n"
+                sections.append(block)
+                total = max_chars
+                return
+            sections.append(block)
+            total += len(block)
+
+        # Git history by selected files
+        for rel in selected_files[:6]:
+            if total >= max_chars:
+                break
+            try:
+                hist = self.git.log_for_path(rel, max_count=3)
+            except Exception:
+                hist = ""
+            if hist:
+                add(f"Recent commits for {rel}", hist)
+
+        # Git history by task keywords (log -S)
+        keywords = extract_task_keywords(prompt, max_keywords=4)
+        for kw in keywords:
+            if total >= max_chars:
+                break
+            try:
+                hits = self.git.log_search(kw, max_count=3)
+            except Exception:
+                hits = ""
+            if hits:
+                add(f"Commits matching '{kw}' (git log -S)", hits)
+
+        # AST symbol summaries for selected Python files
+        for rel in selected_files[:8]:
+            if total >= max_chars:
+                break
+            path = (self.repo_path / rel)
+            if path.suffix != ".py":
+                continue
+            try:
+                symbols, err = analyze_file_symbols(path)
+            except Exception:
+                symbols, err = [], "analysis-error"
+            if err and err != "not-python":
+                add(f"Symbols for {rel}", f"(unavailable: {err})")
+            elif symbols:
+                add(f"Symbols for {rel}", format_symbol_summary(symbols))
+
+        evidence = "\n".join(sections).strip()
+        if not evidence:
+            return "No additional repository evidence available (source priority: repository files/context first)."
+        header = "Source notes: prefer repository files and provided context; git history/symbols are supporting evidence.\n\n"
+        return (header + evidence)[:max_chars]
 
     def run_task(
         self,
@@ -135,11 +208,16 @@ class CodingAgentEngine:
             else "No separate files were read."
         )
         context_snippet = self._context_snippet(file_context)
+        try:
+            repo_evidence = self._build_repo_evidence(prompt, selected_files)
+        except Exception:
+            repo_evidence = "No additional repository evidence available (evidence collection failed)."
 
         # 4. Coder produces a patch
         coder_system = prompts.SYSTEM_CODER
         coder_user = prompts.USER_CODER.format(
             repo_map=repo_map.summary,
+            repo_evidence=repo_evidence,
             file_context=file_context,
             plan_desc=plan_desc,
             prompt=prompt,
@@ -167,7 +245,7 @@ class CodingAgentEngine:
                 if self._has_role("reviewer"):
                     yield AgentEvent("status", "Reviewer is evaluating the diff...")
                     try:
-                        approved, feedback = self._review_diff(prompt, plan_desc, diff_text)
+                        approved, feedback = self._review_diff(prompt, plan_desc, diff_text, repo_evidence)
                     except Exception as e:
                         approved, feedback = True, f"Reviewer skipped due to error: {e}"
                     if feedback:

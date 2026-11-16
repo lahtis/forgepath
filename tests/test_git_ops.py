@@ -60,3 +60,22 @@ def test_grep_symbol(temp_git_repo: Path):
     subprocess.run(["git", "add", "a.py"], cwd=temp_git_repo, check=True)
     out = repo.grep_symbol("needle")
     assert "needle" in out
+
+
+def test_git_history_helpers(temp_git_repo: Path):
+    import subprocess
+    repo = GitRepo(temp_git_repo)
+    # create a change and commit to have searchable history
+    f = temp_git_repo / "hist.py"
+    f.write_text("def magic_token():\n    return 1\n", encoding="utf-8")
+    subprocess.run(["git", "add", "hist.py"], cwd=temp_git_repo, check=True)
+    subprocess.run(["git", "commit", "-m", "add magic_token"], cwd=temp_git_repo, check=True, capture_output=True, text=True)
+
+    log_path = repo.log_for_path("hist.py", max_count=5)
+    assert "add magic_token" in log_path
+
+    log_s = repo.log_search("magic_token", max_count=5)
+    assert "add magic_token" in log_s
+
+    blame = repo.blame("hist.py")
+    assert "magic_token" in blame

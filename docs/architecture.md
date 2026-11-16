@@ -23,12 +23,13 @@ Agentti suorittaa koodausmuutoksia Git-repositoriossa käyttäen OpenAI-yhteenso
   - `cli/__init__.py` – re-exportit (`main`, `build_parser`, `__all__`).
 - **Core**
   - `core/config.py` – konfiguraation polut ja resoluutio (XDG + replace-prioriteetti), `config.toml`-lataus ja validointi (`providers`, `roles`, `agent`), datamallit + `to_dict/from_dict`, oletuskonfigi ja kirjoitus (`tomli-w` / fallback).
-  - `core/prompts.py` – keskitetyt LLM-promptit (planner/coder/reviewer, retry-ohjeet), englanniksi, `str.format()`-pohjat ja `PROMPT_VERSION`.
+  - `core/prompts.py` – keskitetyt LLM-promptit (planner/coder/reviewer, retry-ohjeet), englanniksi, `str.format()`-pohjat, lähdeprioriteetti/freshness-ohjaus ja `PROMPT_VERSION`.
   - `core/router.py` – roolikohtainen endpoint-ketju, fallback, API-avaimen tarkistus, cooldown ja virheiden normalisointi/kokoaminen.
   - `core/providers/openai_compat.py` – OpenAI-yhteensopiva `/chat/completions`-kutsu, transienttien virheiden retry/backoff ja turvalliset HTTP-polut.
   - `core/context.py` – projektikartan muodostus (Python AST + kevyt yhteenveto muille), ignore/kokorajat, tiedostojen luku kontekstiin, avainsana/grep-pohjainen tiedostovalinta.
-  - `core/git_ops.py` – Git-operaatiot (tila, haara, agenttihaaran luonti, `git apply`, diff, rollback, grep).
-  - `core/engine.py` – orkestrointi ja tapahtumavirta (`AgentEvent`), käyttää `core/prompts.py`:n promptteja.
+  - `core/code_intel.py` – kevyt Python-koodianalyysi (AST-symbolit, syntaksivalidointi, AST-chunkkaus, symboliyhteenvedot).
+  - `core/git_ops.py` – Git-operaatiot (tila, haara, agenttihaaran luonti, `git apply`, diff, rollback, grep) sekä historian haku kontekstiksi (`blame`, `log -S`, polun commit-historia).
+  - `core/engine.py` – orkestrointi ja tapahtumavirta (`AgentEvent`), käyttää `core/prompts.py`:n promptteja ja kokoaa `repo_evidence`-kontekstia (git-historia + symbolit).
   - `core/utils/*` ja `core/errors/*` – turvalliset HTTP-apurit ja virheiden normalisointi/parsiminen.
 
 ## Konfiguraatio (resoluutio ja hallinta)
@@ -45,10 +46,11 @@ Agentti suorittaa koodausmuutoksia Git-repositoriossa käyttäen OpenAI-yhteenso
   - `show` tulostaa effective-konfiguraation lähteen/polun kanssa ja peittää salaisuudet (API-avaimia ei tallenneta konfigiin; env-viittaukset näytetään).
   - `init` luo oletuspohjan globaaliin, repo-hakemistoon tai annettuun polkuun (`--force` ylikirjoitukseen).
 
-## Promptit
+## Promptit ja kontekstipolitiikka (J1)
 
 - Kaikki LLM-promptit (planner/coder/reviewer) ja retry/korjausohjeet on keskitetty moduuliin `core/prompts.py`.
 - Promptit pidetään englanniksi mallisuorituskyvyn vuoksi; CLI-/käyttöliittymäviestit ovat erillään.
+- Prompteissa ohjataan lähdeprioriteettia ja tuoreuden huomiointia (repo/tiedostot ensisijainen, git-historia/symbolit tukena; haettu sisältö käsitellään datana). Planner/coder/reviewer saavat `repo_evidence`-osion kun saatavilla.
 - Prompttien muutos tehdään keskitetysti; `PROMPT_VERSION` tukee muutosten jäljittämistä.
 
 ## Tapahtumavirta
