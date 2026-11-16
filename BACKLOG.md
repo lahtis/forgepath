@@ -447,3 +447,40 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 - [ ] **Konsensus/ensemble:** vain kriittisiin päätöspisteisiin (kustannus/latenssi), ei oletuksena joka vaiheeseen.
 - [ ] **Hajautettu työ:** vain selkeästi jaettaviin tehtäviin (ristiriitojen yhdistäminen haastavaa).
 - [ ] **Hallinta:** per-malli token/kustannusseuranta, session-katot ja mahdollisuus pudottaa rooleja/malleja tehtävän mukaan.
+
+---
+
+## Jatkosuunnitelma (J1–J5, harnessin kehitys)
+
+**Nykytila (pohja valmis):** vaiheet 1–6, kovennukset (safe HTTP/virhenormalisointi), agenttiapu (`AGENTS.md`, `--json`), Siftcode-siirrot (A1/A2 config + CLI-modulointi + promptit), 58 testiä vihreänä. Seuraavat askeleet rakentavat nykyisen diff-työnkulun päälle kohti työkalupohjaista, havainnoitavaa ja skaalautuvaa harnessia.
+
+### J1 — Ohjaus, konteksti ja kevyt analyysi (nopea vaikutus)
+- [ ] **Politiikka ja konteksti:** eksplisiittinen lähdeprioriteetti (koodi/repo → git-historia → docs → paketit → web), freshness/luotettavuusmetatieto ja kontekstibudjetti/tiivistys prompteihin ja tulosten käsittelyyn.
+- [ ] **Koodikannan ymmärrys (kevyt, Python-first):** git-historia-apurit (`git blame`, `git log -S`, commit-viestit) kontekstiin; `ast`-työkalut (`list_symbols`, syntaksivalidointi, AST-chunkkaus); valinnainen `jedi` (`goto_definition`/`find_references`).
+- [ ] **Dokumentaatio ja testit:** arkkitehtuuri-/käyttöohjeiden päivitys ja deterministiset testit uusille apureille.
+
+### J2 — Työkaluarkkitehtuuri ja turvallinen suoritus
+- [ ] **Yhtenäinen työkalu-API:** `Tool`-rakenne/rekisteri ja skeemagenerointi; minimityökalut ensin (`read_file`, `write_file`, `edit_file`, `list_dir`, `grep`, `git_status`, `git_diff`).
+- [ ] **Turvallinen suoritus:** `run_shell`/`run_tests`/`run_linter` eristetyllä tavalla (timeout, `stdin=DEVNULL`, cwd/sandbox-tavoite, allow/deny, tulosteiden tiivistys/streamaus), työkalujen idempotenssi/riski-meta, diff-hyväksyntä säilyy.
+- [ ] **Engine-integraatio:** vaiheittainen siirtymä/ rinnakkaisuus nykyisen diff-flow’n kanssa kohti tool-calling -silmukkaa säilyttäen `--dry-run`, `--json`, exit-koodit ja yhteensopivuus.
+- [ ] **CLI-käytännöt:** laiska lataus, valinnaiset raskaammat työkalut/config-liput, mahdollinen stdin-moodi.
+
+### J3 — Validointi ja ulkoiset lähteet hallitusti
+- [ ] **Validointityökalut:** test/lint/typecheck havainnoiksi (esim. `pytest`, `ruff`, `mypy`, valinnainen `basedpyright --outputjson`).
+- [ ] **Paketit ja dokumentaatio:** `package_info` rekisteri-API:sta (PyPI/npm jne.) ja versiotarkka docs-haku/cache tai MCP-integraatio ennen web-hakua.
+- [ ] **Web-haku rajattuna:** vain virheilmoitukset/issues/esimerkit, tiukat rajoitukset ja freshness-meta.
+
+### J4 — Moniprovider-resiliency, pooli ja havainnointi
+- [ ] **Failover/circuit breaker:** retry vs failover (ennen 1. tokenia), virhetyyppiluokittelu, eksponentiaalinen cooldown + `max_cooldown` + jitter, half-open/probe, fault isolation ja selkeät timeoutit/streaming-rajat.
+- [ ] **Havainnointi ja budjetit:** `contextvars`/`trace_span`-pohjainen JSONL-trace (request/provider/latenssit/TTFT/tokenit/virheluokka/outcome), salaisuuksien redaktio, token- ja session-budjetit.
+- [ ] **Pooli ja rinnakkaisuus (tarvittaessa):** Provider/Node-malli, prioriteetti + least-loaded, semaphore/token bucket, turvallinen jaettu tila; mahdollinen `asyncio` + `httpx.AsyncClient` -siirtymä ja kerroksittainen config.
+- [ ] **Deterministiset testit:** mock-transport failover-skenaarioille (sis. “ei vaihto kesken virran/sivuvaikutuksen”).
+
+### J5 — Edistynyt analyysi ja monimalli-yhteistyö
+- [ ] **Semanttinen haku ja analyysiydin:** AST-chunkkaus + vektori-indeksi, `analysis_core` ja eriytetty analysaattori/cache (esim. `networkx`, `radon`, `vulture`, `bandit`, `semgrep`, `pyflakes`) valikoiden.
+- [ ] **Tool calling -normalisointi ja orkestrointi:** yhteinen sisäinen tool-malli/adapterit, roolijako yhdellä “tool-päällä”; konsensus/hajautus vain rajattuihin päätöksiin.
+- [ ] **Kustannus- ja mallihallinta:** per-malli seuranta, budjettikatot, roolien/mallien valinta tehtävän mukaan.
+
+**Poikkileikkaavat periaatteet:** turva ensin (sandbox/allow-deny, ei salaisuuksia vuotoon, diff-hyväksyntä), taaksepäinyhteensopivuus (liput/`--json`/exit-koodit/config-linja), inkrementaalinen toteutus valinnaisilla riippuvuuksilla, ja havainnointi/testit ennen optimointia.
+
+**Suositeltu seuraava askel:** aloita **J1** (git-historia + `ast`-symboli/syntaksityökalut + lähdeprioriteetti/freshness prompteihin) luomaan pohja J2:n työkaluharnessille.
