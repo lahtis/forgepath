@@ -307,15 +307,17 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
 
 ### 3. Turvallisuus ja suoritusrajat (kriittinen)
 
-- [ ] **Kirjoitusoikeudet ja komentoajon hallinta**
-  - Oletuksena eristetty suoritusympäristö/hiekkalaatikko (esim. erillinen työhakemisto, mahdollisesti Docker/bwrap) työkaluille ja testeille.
-  - Komentojen allow/deny-listat (estä esim. `rm -rf`, `git push --force`, `curl | sh` ja muut riskialttiit komennot ilman erillistä hyväksyntää).
-  - Rajaa verkko- ja tiedostojärjestelmäpääsy työkalukohtaisesti.
-- [ ] **Muutosten hyväksyntä ennen persistointia**
-  - Säilytä ja vahvista diff-näyttö/ehdotus ennen kirjoitusta/tallennusta; käyttäjän hyväksyntäpolku selkeänä (erityisesti ei-dry-run).
-  - Lokita tehdyt toiminnot ja käytetyt lähteet auditointia varten.
-- [ ] **Syötteiden ja työkalukutsujen validointi**
-  - Validoi työkalujen argumentit/skeemat ennen suoritusta; suojaa prompt-injektioilta ja kontekstin kautta tulevilta ohjeilta (treat retrieved content as data).
+- [~] **Kirjoitusoikeudet ja komentoajon hallinta**
+  - [x] Peruskomentojen blocklist ja suoritusrajat toteutettu (`core/tools/exec.py`: mm. `rm -rf /`, `curl|wget|sh`, `git push --force/-f`, `sudo`, fork bomb -kuvioita; timeout, `stdin=DEVNULL`, tulosteiden rajaus/tiivistys). Työkalut ajetaan repo-kontekstissa ja mutaatiotyökalut estetty dry-run/tool-loop -rajoituksin.
+  - [ ] Oletuksena eristetty suoritusympäristö/hiekkalaatikko (esim. erillinen työhakemisto, mahdollisesti Docker/bwrap) työkaluille ja testeille.
+  - [ ] Laajemmat/konfiguroitavat allow/deny-listat ja työkalukohtainen verkko- ja tiedostojärjestelmäpääsyn rajaus.
+- [~] **Muutosten hyväksyntä ennen persistointia**
+  - [x] `--dry-run` tuottaa suunnitelman/ehdotetun diffin ilman haaraa tai applya; `--save-diff` mahdollistaa diffin tarkastelun/tallennuksen; oletuksena muutokset kohdistuvat agenttihaaraan (ei suora commitointi).
+  - [ ] Eksplisiittinen interaktiivinen hyväksyntäpolku ennen applya (opt-in vahvistus ei-dry-run-ajossa) ja selkeä audit-lokitus tehdyistä toiminnoista/lähteistä.
+- [~] **Syötteiden ja työkalukutsujen validointi**
+  - [x] Keskitetty työkaluargumenttien perusvalidointi lisätty (`core/tools/validation.py`, `ToolRegistry.execute`/`Tool.validate`): argumenttityyppi- ja kokorajoja sekä repo-juureen sidottu polkuturva (esim. `path`/`cwd`/`paths`) ennen suoritusta; tool-loop käyttää keskitettyä suoritusta. Työkalukohtaiset tarkistukset (esim. builtin/LSP-polkuvalidointi, safe HTTP -rajat) säilyvät.
+  - [x] Prompt-injektioriskiä pienennetty erottamalla data ja ohjeet: promptit ja tool-loopin konteksti merkitsevät haetun/repo-/tiedosto-/työkaludatan eksplisiittisesti dataksi (`retrieved_data`/DATA, ei ohjeita).
+  - [ ] Syvempi skeemavalidointi (työkalukohtaiset argumenttiskeemat/tarkemmat tyypit), laajempi untrusted-input -käsittely ja kattavampi prompt-injektio-/data-exfiltration -hardening eri lähteille.
 
 ### 4. Ehdotettu etenemisjärjestys
 1. Prompt-/politiikkakerros: lähdeprioriteetti, freshness-meta ja rajoitussäännöt (kevyt, nopea vaikutus).

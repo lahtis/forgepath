@@ -25,7 +25,7 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
     """Create minimal built-in tools scoped to a repository (J2 foundation)."""
     root = repo_path.resolve()
     git = git_repo or GitRepo(root)
-    reg = ToolRegistry()
+    reg = ToolRegistry(repo_path=root)
 
     def read_file(path: str, start_line: int | None = None, end_line: int | None = None, max_chars: int = 20000) -> str:
         """Read a text file from the repository (primary source). Returns numbered lines. Use before editing or when exact code/content is needed."""

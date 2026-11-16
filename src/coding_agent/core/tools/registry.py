@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import inspect
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable
 
 from .spec import build_parameters_schema
+from .validation import ToolValidationError, validate_tool_args
 
 
 @dataclass
@@ -61,13 +63,17 @@ class Tool:
             spec["use_when"] = self.use_when
         return spec
 
+    def validate(self, args: dict[str, Any], *, repo_path: Path | None = None) -> None:
+        validate_tool_args(self.name, args or {}, repo_path=repo_path)
+
     def run(self, **kwargs: Any) -> Any:
         return self.func(**kwargs)
 
 
 class ToolRegistry:
-    def __init__(self) -> None:
+    def __init__(self, *, repo_path: Path | None = None) -> None:
         self._tools: dict[str, Tool] = {}
+        self.repo_path = repo_path
 
     def register(self, tool: Tool) -> None:
         self._tools[tool.name] = tool
@@ -85,3 +91,12 @@ class ToolRegistry:
 
     def specs(self) -> list[dict[str, Any]]:
         return [t.spec() for t in self.list()]
+
+    def execute(self, name: str, args: dict[str, Any] | None = None, *, repo_path: Path | None = None) -> Any:
+        tool = self.get(name)
+        if tool is None:
+            raise KeyError(f"Unknown tool: {name}")
+        call_args = dict(args or {})
+        effective_repo = repo_path if repo_path is not None else self.repo_path
+        tool.validate(call_args, repo_path=effective_repo)
+        return tool.run(**call_args)
