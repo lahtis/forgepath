@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,8 +16,10 @@ class AuditEvent:
     event_type: str  # tool_call | mutation | apply | branch | info
     tool: str | None = None
     args_summary: str = ""
-    outcome: str = "success"  # success | error | blocked
+    outcome: str = "success"  # success | error | blocked | skipped
     source: str | None = None
+    error_type: str | None = None
+    duration_ms: int | None = None
     details: dict[str, Any] | None = None
 
 
@@ -133,6 +136,13 @@ def summarize_args(args: dict[str, Any] | None, max_items: int = 12, *, tool_nam
 class AuditLog:
     def __init__(self, path: str | Path | None = None):
         self.path = Path(path).expanduser() if path else None
+        self._lock = threading.Lock()
+        if self.path is not None:
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                # Best-effort: keep path configured, writes may fail later and are ignored
+                pass
 
     @property
     def enabled(self) -> bool:
@@ -142,11 +152,14 @@ class AuditLog:
         if self.path is None:
             return
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            with self.path.open("a", encoding="utf-8") as f:
-                f.write(json.dumps(asdict(event), ensure_ascii=False) + "\n")
+            line = json.dumps(asdict(event), ensure_ascii=False)
+            with self._lock:
+                with self.path.open("a", encoding="utf-8") as f:
+                    f.write(line + "\n")
+        except OSError:
+            # Best-effort: audit logging must never break agent execution
+            return
         except Exception:
-            # Audit logging must never break tool execution
             return
 
 

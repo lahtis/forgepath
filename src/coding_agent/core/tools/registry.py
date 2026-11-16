@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import inspect
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -111,20 +112,34 @@ class ToolRegistry:
             raise KeyError(f"Unknown tool: {name}")
         call_args = dict(args or {})
         effective_repo = repo_path if repo_path is not None else self.repo_path
+        start = time.monotonic()
         try:
             tool.validate(call_args, repo_path=effective_repo)
         except Exception as e:
-            self._audit_tool_call(tool, call_args, outcome="blocked", error=e)
+            duration_ms = int((time.monotonic() - start) * 1000)
+            error_type = "validation" if isinstance(e, ToolValidationError) else type(e).__name__
+            self._audit_tool_call(tool, call_args, outcome="blocked", error=e, error_type=error_type, duration_ms=duration_ms)
             raise
         try:
             result = tool.run(**call_args)
         except Exception as e:
-            self._audit_tool_call(tool, call_args, outcome="error", error=e)
+            duration_ms = int((time.monotonic() - start) * 1000)
+            self._audit_tool_call(tool, call_args, outcome="error", error=e, error_type=type(e).__name__, duration_ms=duration_ms)
             raise
-        self._audit_tool_call(tool, call_args, outcome="success", result=result)
+        duration_ms = int((time.monotonic() - start) * 1000)
+        self._audit_tool_call(tool, call_args, outcome="success", result=result, duration_ms=duration_ms)
         return result
 
-    def _audit_tool_call(self, tool: Tool, args: dict[str, Any], outcome: str, result: Any = None, error: Exception | None = None) -> None:
+    def _audit_tool_call(
+        self,
+        tool: Tool,
+        args: dict[str, Any],
+        outcome: str,
+        result: Any = None,
+        error: Exception | None = None,
+        error_type: str | None = None,
+        duration_ms: int | None = None,
+    ) -> None:
         audit = getattr(self, "audit_log", None)
         if not audit or not getattr(audit, "enabled", False):
             return
@@ -151,6 +166,8 @@ class ToolRegistry:
                 args_summary=summarize_args(args, tool_name=tool_name),
                 outcome=outcome,
                 source=getattr(tool, "source_type", None) or None,
+                error_type=error_type,
+                duration_ms=duration_ms,
                 details=details,
             )
             audit.record(event)

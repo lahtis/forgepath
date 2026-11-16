@@ -374,29 +374,35 @@ def orchestrate_diff_task(
             return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="dry_run", events=events, shared=shared)
 
         if not no_branch:
+            import time as _time
+            _t0 = _time.monotonic()
             ok, branch, err = git.ensure_agent_branch(task)
+            _dur = int((_time.monotonic() - _t0) * 1000)
             if ok:
                 try:
                     if getattr(engine, "_audit", None):
-                        engine._audit("branch", "success", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "orchestrated": True})
+                        engine._audit("branch", "success", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "orchestrated": True}, duration_ms=_dur)
                 except Exception:
                     pass
                 emit("status", f"Using agent branch: {branch}")
             else:
                 try:
                     if getattr(engine, "_audit", None):
-                        engine._audit("branch", "error", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "error": str(err)[:300], "orchestrated": True})
+                        engine._audit("branch", "error", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "error": str(err)[:300], "orchestrated": True}, error_type="git_error", duration_ms=_dur)
                 except Exception:
                     pass
                 emit("error", f"Failed to create/switch to agent branch: {err}")
                 return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared)
 
         emit("status", "Running git apply...")
+        import time as _time
+        _t0 = _time.monotonic()
         res = git.apply_patch(shared.diff)
+        _dur = int((_time.monotonic() - _t0) * 1000)
         if res.success:
             try:
                 if getattr(engine, "_audit", None):
-                    engine._audit("apply", "success", tool="git_apply", args_summary="{diff_bytes=%d}" % len(shared.diff.encode('utf-8', errors='ignore')), details={"orchestrated": True})
+                    engine._audit("apply", "success", tool="git_apply", args_summary="{diff_bytes=%d}" % len(shared.diff.encode('utf-8', errors='ignore')), details={"orchestrated": True}, duration_ms=_dur)
             except Exception:
                 pass
             diff_output = git.get_diff()
@@ -407,7 +413,7 @@ def orchestrate_diff_task(
 
         try:
             if getattr(engine, "_audit", None):
-                engine._audit("apply", "error", tool="git_apply", args_summary="{diff_bytes=%d}" % len(shared.diff.encode('utf-8', errors='ignore')), details={"error": str(res.error)[:300], "orchestrated": True})
+                engine._audit("apply", "error", tool="git_apply", args_summary="{diff_bytes=%d}" % len(shared.diff.encode('utf-8', errors='ignore')), details={"error": str(res.error)[:300], "orchestrated": True}, error_type="git_apply_failed", duration_ms=_dur)
         except Exception:
             pass
         emit("error", f"Patch failed: {res.error}")

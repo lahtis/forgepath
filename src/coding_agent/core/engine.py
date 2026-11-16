@@ -29,7 +29,18 @@ class CodingAgentEngine:
         self.config = config
         self.audit_log = audit_log
 
-    def _audit(self, event_type: str, outcome: str = "success", *, tool: str | None = None, args_summary: str = "", source: str | None = None, details: dict[str, Any] | None = None) -> None:
+    def _audit(
+        self,
+        event_type: str,
+        outcome: str = "success",
+        *,
+        tool: str | None = None,
+        args_summary: str = "",
+        source: str | None = None,
+        details: dict[str, Any] | None = None,
+        error_type: str | None = None,
+        duration_ms: int | None = None,
+    ) -> None:
         audit = getattr(self, "audit_log", None)
         if not audit or not getattr(audit, "enabled", False):
             return
@@ -43,6 +54,8 @@ class CodingAgentEngine:
                 args_summary=args_summary or "",
                 outcome=outcome,
                 source=source,
+                error_type=error_type,
+                duration_ms=duration_ms,
                 details=details or {},
             ))
         except Exception:
@@ -416,12 +429,15 @@ class CodingAgentEngine:
 
         # In normal mode, create/switch branch before mutating actions can happen
         if not dry_run and not no_branch:
+            import time as _time
+            _t0 = _time.monotonic()
             ok, branch, err = self.git.ensure_agent_branch(prompt)
+            _dur = int((_time.monotonic() - _t0) * 1000)
             if ok:
-                self._audit("branch", "success", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch})
+                self._audit("branch", "success", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch}, duration_ms=_dur)
                 yield AgentEvent("status", f"Using agent branch: {branch}")
             else:
-                self._audit("branch", "error", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "error": str(err)[:300]})
+                self._audit("branch", "error", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "error": str(err)[:300]}, error_type="git_error", duration_ms=_dur)
                 yield AgentEvent("error", f"Failed to create/switch to agent branch: {err}")
                 return
 
@@ -718,26 +734,32 @@ class CodingAgentEngine:
                     return
 
                 if not no_branch and attempt == 0:
+                    import time as _time
+                    _t0 = _time.monotonic()
                     ok, branch, err = self.git.ensure_agent_branch(prompt)
+                    _dur = int((_time.monotonic() - _t0) * 1000)
                     if ok:
-                        self._audit("branch", "success", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch})
+                        self._audit("branch", "success", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch}, duration_ms=_dur)
                         yield AgentEvent("status", f"Using agent branch: {branch}")
                     else:
-                        self._audit("branch", "error", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "error": str(err)[:300]})
+                        self._audit("branch", "error", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "error": str(err)[:300]}, error_type="git_error", duration_ms=_dur)
                         yield AgentEvent("error", f"Failed to create/switch to agent branch: {err}")
                         return
 
                 yield AgentEvent("status", "Running git apply...")
+                import time as _time
+                _t0 = _time.monotonic()
                 res = self.git.apply_patch(diff_text)
+                _dur = int((_time.monotonic() - _t0) * 1000)
 
                 if res.success:
-                    self._audit("apply", "success", tool="git_apply", args_summary="{diff_bytes=%d}" % len(diff_text.encode('utf-8', errors='ignore')), details={"attempt": attempt + 1})
+                    self._audit("apply", "success", tool="git_apply", args_summary="{diff_bytes=%d}" % len(diff_text.encode('utf-8', errors='ignore')), details={"attempt": attempt + 1}, duration_ms=_dur)
                     diff_output = self.git.get_diff()
                     yield AgentEvent("patch", "Changes applied successfully.", diff_output)
                     yield AgentEvent("success", "Task complete.")
                     return
 
-                self._audit("apply", "error", tool="git_apply", args_summary="{diff_bytes=%d}" % len(diff_text.encode('utf-8', errors='ignore')), details={"attempt": attempt + 1, "error": str(res.error)[:300]})
+                self._audit("apply", "error", tool="git_apply", args_summary="{diff_bytes=%d}" % len(diff_text.encode('utf-8', errors='ignore')), details={"attempt": attempt + 1, "error": str(res.error)[:300]}, error_type="git_apply_failed", duration_ms=_dur)
                 if attempt < max_retries - 1:
                     yield AgentEvent(
                         "status",
