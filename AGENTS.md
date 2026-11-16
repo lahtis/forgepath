@@ -86,7 +86,7 @@ When `--json` is set, stdout contains one JSON object per event (JSONL), e.g.:
 - **LLM prompts:** keep in **English** for best model performance.
 - **CLI/UI messages:** English.
 - **Backlog/status docs:** may remain in Finnish (project convention).
-- HTTP calls use safe utilities in `core/utils/` (separate internal/local vs external/public handling), errors are normalized via `core/errors/`, and basic request/provider tracing is available via `core/observability.py` (`CODING_AGENT_TRACE_FILE`, default stderr).
+- HTTP calls use safe utilities in `core/utils/` (separate internal/local vs external/public handling), errors are normalized via `core/errors/`, and request/provider tracing is available via `core/observability.py` (`CODING_AGENT_TRACE_FILE`, default stderr). Trace summaries/reports include latency/TTFT/token aggregates and selection/provider/node breakdowns; `coding-agent trace report <trace.jsonl>` summarizes trace files (TTFT may be a non-streaming total-latency proxy).
 - Opt-in audit logging is available via `core/audit.py` (`--audit-log`, `agent.audit_log`, `CODING_AGENT_AUDIT_LOG`): JSONL `tool_call`/`branch`/`apply` events with request IDs, duration/error metadata, and redacted argument summaries.
 - Prefer local repository evidence/tools first, then git history, versioned docs/package registries, and web search only as a last resort for external error/issue lookups.
 - Semantic search supports local vector index (SQLite + hashing embeddings) with lexical fallback; tree-sitter/LSP integrations are optional (`CODING_AGENT_LSP_COMMAND`, LSP tools: symbols/definition/references/hover/diagnostics/code actions/rename and repo-scoped workspace-edit apply).

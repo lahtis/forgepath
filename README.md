@@ -171,7 +171,8 @@ Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten 
 
 ## Havainnointi ja auditointi
 
-- **Trace (J4, perus):** kevyeitä JSONL-trace-tapahtumia (request/provider/node, latenssi, virheluokka/outcome, failover/cooldown/budjetti- ja valintapolkutapahtumat; token-käyttö kun provider palauttaa sen). Oletus: `stderr`. Ohjaus tiedostoon: `CODING_AGENT_TRACE_FILE=/polku/trace.jsonl`. Trace-tapahtumiin sovelletaan perus-redaktiota salaisuusmaisille kentille.
+- **Trace (J4, perus+):** kevyeitä JSONL-trace-tapahtumia (request/provider/node, latenssi, virheluokka/outcome, failover/cooldown/budjetti- ja valintapolkutapahtumat; token-käyttö kun provider palauttaa sen; TTFT best-effort/proxy non-streaming-poluissa). Oletus: `stderr`. Ohjaus tiedostoon: `CODING_AGENT_TRACE_FILE=/polku/trace.jsonl`. Trace-tapahtumiin sovelletaan perus-redaktiota salaisuusmaisille kentille.
+- **Trace-raportti:** `coding-agent trace report <trace.jsonl>` (`--json` saatavilla) kokoaa kutsut/pyynnöt, latenssi- ja TTFT-tilastot, tokenit, virheet/failoverit/cooldown-skipit sekä `selection_path`-, provider- ja node-jakaumat (hyödyllinen pooli vs fallback -analyysiin).
 - **Audit-loki (opt-in):** JSONL-tapahtumat työkalukutsuista (`tool_call`) sekä git-haara/apply-toiminnoista (`branch`, `apply`), sisältäen mm. `request_id`, `duration_ms`, `error_type` ja redaktoidun argumenttiyhteenvedon (ei salaisuuksia, ei tiedostojen koko sisältöä, ei HTTP-bodyja, ei täyttä shell-tulostetta). Käyttöönotto: `--audit-log <path>`, `agent.audit_log` tai `CODING_AGENT_AUDIT_LOG`. `--confirm`-hylkäys kirjautuu `apply`-tapahtumana (`outcome="skipped"`).
 
 ## Turvallisuus ja suoritusrajat (nykytila)
