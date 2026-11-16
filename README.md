@@ -141,9 +141,17 @@ Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten 
 
 ## Havainnointi (J4, perus)
 
-- Agentti voi kirjoittaa kevyeitä JSONL-trace-tapahtumia (request/provider, latenssi, virheluokka/outcome, failover/cooldown-tapahtumat).
+- Agentti voi kirjoittaa kevyeitä JSONL-trace-tapahtumia (request/provider, latenssi, virheluokka/outcome, failover/cooldown/budjetti-tapahtumat; token-käyttö kun provider palauttaa sen).
+- Trace-tapahtumiin sovelletaan perus-redaktio salaisuusmaisille kentille (esim. avaimet/authorization), eikä `--json`-event-virta stdoutissa muutu.
 - Oletus: trace menee `stderr`-virtaan. Voit ohjata trace-tiedostoon asettamalla `CODING_AGENT_TRACE_FILE=/polku/trace.jsonl`.
-- `--json`-tapahtumat (agentin event-virta) pysyvät stdoutissa erillään havainnointitracesta.
+
+## Konfiguraatio (agentti, J4-lisäykset)
+
+`[agent]`-osiossa tuettuna mm.:
+- `cooldown_seconds` (perus-cooldown)
+- `max_cooldown_seconds` (cooldownin yläraja)
+- `max_llm_calls_per_run` (LLM-kutsujen yläraja per ajo/request)
+- `tool_loop` (oletus tool-loop -tilalle)
 
 ## Arkkitehtuuri
 

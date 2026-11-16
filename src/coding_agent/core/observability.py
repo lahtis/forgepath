@@ -24,8 +24,53 @@ def _trace_sink_path() -> str | None:
     return path or None
 
 
+_SENSITIVE_KEYS_EXACT = {
+    "authorization",
+    "api_key",
+    "apikey",
+    "access_token",
+    "refresh_token",
+    "id_token",
+    "secret",
+    "password",
+    "bearer",
+    "cookie",
+    "set-cookie",
+}
+_SENSITIVE_KEYS_SUBSTR = ("api_key", "apikey", "secret", "password", "authorization", "cookie")
+_NON_SENSITIVE_KEYS = {"input_tokens", "output_tokens", "prompt_tokens", "completion_tokens", "total_tokens", "max_tokens", "ttft_ms"}
+
+
+def _is_sensitive_key(key: str) -> bool:
+    lk = str(key).lower()
+    if lk in _NON_SENSITIVE_KEYS:
+        return False
+    if lk in _SENSITIVE_KEYS_EXACT:
+        return True
+    return any(s in lk for s in _SENSITIVE_KEYS_SUBSTR)
+
+
+def _redact(obj: Any, depth: int = 0) -> Any:
+    if depth > 6:
+        return "[truncated]"
+    if isinstance(obj, dict):
+        out: dict[str, Any] = {}
+        for k, v in obj.items():
+            if _is_sensitive_key(str(k)):
+                out[k] = "[REDACTED]"
+            else:
+                out[k] = _redact(v, depth + 1)
+        return out
+    if isinstance(obj, list):
+        return [_redact(v, depth + 1) for v in obj[:50]]
+    if isinstance(obj, str) and len(obj) > 4000:
+        return obj[:4000] + "...(truncated)"
+    return obj
+
+
 def _emit(record: dict[str, Any]) -> None:
-    line = json.dumps(record, default=str, ensure_ascii=False)
+    safe_record = _redact(record)
+    line = json.dumps(safe_record, default=str, ensure_ascii=False)
     sink = _trace_sink_path()
     try:
         if sink:

@@ -83,4 +83,4 @@ When `--json` is set, stdout contains one JSON object per event (JSONL), e.g.:
 - **CLI/UI messages:** English.
 - **Backlog/status docs:** may remain in Finnish (project convention).
 - HTTP calls use safe utilities in `core/utils/` (separate internal/local vs external/public handling), errors are normalized via `core/errors/`, and basic request/provider tracing is available via `core/observability.py` (`CODING_AGENT_TRACE_FILE`, default stderr).
-- Tests: `PYTHONPATH=src python3 -m pytest -q` (currently 82 passed, 1 skipped).
+- Tests: `PYTHONPATH=src python3 -m pytest -q` (currently 86 passed, 1 skipped).

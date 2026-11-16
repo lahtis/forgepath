@@ -125,3 +125,53 @@ def test_trace_emission_to_file(monkeypatch, tmp_path):
     lines = [json.loads(x) for x in trace_file.read_text(encoding="utf-8").splitlines() if x.strip()]
     assert any(r.get("provider") == "p1" and r.get("outcome") == "success" for r in lines)
     assert any(r.get("event") == "trace_summary" and r.get("request_id") == "req-test" for r in lines)
+
+
+def test_max_llm_calls_budget_exceeded(monkeypatch):
+    ep1 = ProviderEndpoint("p1", "http://a/v1", "m1")
+    router = ModelRouter({"coder": [ep1]}, cooldown_seconds=60, max_llm_calls_per_run=1)
+
+    def fake_post(ep, api_key, system_prompt=None, user_prompt=None, temperature=0.1, messages=None):
+        return "ok"
+
+    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    start_request("req-budget")
+    try:
+        assert router.complete("coder", "s", "u").content == "ok"
+        with pytest.raises(RuntimeError, match="LLM call budget exceeded"):
+            router.complete("coder", "s", "u2")
+    finally:
+        end_request()
+
+
+def test_trace_usage_and_redaction(monkeypatch, tmp_path):
+    trace_file = tmp_path / "trace.jsonl"
+    monkeypatch.setenv("CODING_AGENT_TRACE_FILE", str(trace_file))
+
+    ep1 = ProviderEndpoint("p1", "http://a/v1", "m1")
+    router = ModelRouter({"coder": [ep1]}, cooldown_seconds=60)
+
+    class Res:
+        content = "ok"
+        usage = {"prompt_tokens": 12, "completion_tokens": 34}
+
+    def fake_post(ep, api_key, system_prompt=None, user_prompt=None, temperature=0.1, messages=None):
+        return Res()
+
+    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+
+    start_request("req-usage")
+    try:
+        router.complete("coder", "s", "u")
+        from coding_agent.core.observability import record_event
+        record_event("test_sensitive", authorization="secret-token", nested={"api_key": "x"})
+    finally:
+        end_request()
+
+    lines = [json.loads(x) for x in trace_file.read_text(encoding="utf-8").splitlines() if x.strip()]
+    call = next(r for r in lines if r.get("provider") == "p1" and r.get("outcome") == "success")
+    assert call.get("input_tokens") == 12
+    assert call.get("output_tokens") == 34
+    sensitive = next(r for r in lines if r.get("event") == "test_sensitive")
+    assert sensitive.get("authorization") == "[REDACTED]"
+    assert sensitive.get("nested", {}).get("api_key") == "[REDACTED]"

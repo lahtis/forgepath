@@ -24,11 +24,11 @@ Kokeellinen opt-in -polku (**`--tool-loop` / `agent.tool_loop`**, J2): tekstipoh
   - `cli/_helpers.py` – yhteiset apurit (lokitus, event- ja exit-apurit).
   - `cli/__init__.py` – re-exportit (`main`, `build_parser`, `__all__`).
 - **Core**
-  - `core/config.py` – konfiguraation polut ja resoluutio (XDG + replace-prioriteetti), `config.toml`-lataus ja validointi (`providers`, `roles`, `agent`), datamallit + `to_dict/from_dict`, oletuskonfigi ja kirjoitus (`tomli-w` / fallback).
+  - `core/config.py` – konfiguraation polut ja resoluutio (XDG + replace-prioriteetti), `config.toml`-lataus ja validointi (`providers`, `roles`, `agent`), datamallit + `to_dict/from_dict`, oletuskonfigi ja kirjoitus (`tomli-w` / fallback). Agent-asetuksiin kuuluu mm. `cooldown_seconds`, `max_cooldown_seconds`, `max_llm_calls_per_run` ja `tool_loop`.
   - `core/prompts.py` – keskitetyt LLM-promptit (planner/coder/reviewer, retry-ohjeet), englanniksi, `str.format()`-pohjat, lähdeprioriteetti/freshness-ohjaus ja `PROMPT_VERSION`.
   - `core/router.py` – roolikohtainen endpoint-ketju, fallback, API-avaimen tarkistus, virheiden normalisointi ja provider-health/circuit breaker (eksponentiaalinen cooldown + jitter/max, half-open-kokeilu cooldownin jälkeen, virhetyyppikohtainen käsittely).
   - `core/providers/openai_compat.py` – OpenAI-yhteensopiva `/chat/completions`-kutsu, transienttien virheiden retry/backoff ja turvalliset HTTP-polut.
-  - `core/observability.py` – kevyt request-trace/havainnointi (`contextvars`, `trace_span`, JSONL-tapahtumat, valinnainen `CODING_AGENT_TRACE_FILE`-sinkki).
+  - `core/observability.py` – kevyt request-trace/havainnointi (`contextvars`, `trace_span`, JSONL-tapahtumat, perus-redaktio, valinnainen `CODING_AGENT_TRACE_FILE`-sinkki).
   - `core/context.py` – projektikartan muodostus (Python AST + kevyt yhteenveto muille), ignore/kokorajat, tiedostojen luku kontekstiin, avainsana/grep-pohjainen tiedostovalinta.
   - `core/code_intel.py` – kevyt Python-koodianalyysi (AST-symbolit, syntaksivalidointi, AST-chunkkaus, symboliyhteenvedot).
   - `core/navigation.py` – valinnainen `jedi`-pohjainen navigaatio (`goto_definition`, `find_references`) ja kevyt työkalukuvausrajapinta (lazy/optional).

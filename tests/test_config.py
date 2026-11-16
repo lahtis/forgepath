@@ -201,3 +201,34 @@ def test_resolve_default_missing_when_none_found(tmp_path: Path, monkeypatch):
     resolved = resolve_config_path(None, repo_path=repo)
     assert resolved.source == "default-missing"
     assert resolved.path == (cwd / "config.toml").resolve()
+
+
+def test_agent_budget_and_cooldown_config_fields():
+    data = {
+        "providers": {"p": {"base_url": "http://x/v1", "model": "m"}},
+        "roles": {"planner": {"chain": ["p"]}, "coder": {"chain": ["p"]}},
+        "agent": {
+            "cooldown_seconds": 30,
+            "max_cooldown_seconds": 120,
+            "max_llm_calls_per_run": 7,
+            "tool_loop": True,
+        },
+    }
+    cfg = AgentConfig.from_dict(data)
+    assert cfg.cooldown_seconds == 30
+    assert cfg.max_cooldown_seconds == 120
+    assert cfg.max_llm_calls_per_run == 7
+    assert cfg.tool_loop_default is True
+    out = cfg.to_dict()["agent"]
+    assert out["max_cooldown_seconds"] == 120
+    assert out["max_llm_calls_per_run"] == 7
+
+
+def test_invalid_max_llm_calls_per_run():
+    data = {
+        "providers": {"p": {"base_url": "http://x/v1", "model": "m"}},
+        "roles": {"planner": {"chain": ["p"]}, "coder": {"chain": ["p"]}},
+        "agent": {"max_llm_calls_per_run": 0},
+    }
+    with pytest.raises(ValueError, match="max_llm_calls_per_run"):
+        AgentConfig.from_dict(data)

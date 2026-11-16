@@ -35,7 +35,12 @@ def default_config_dict() -> dict[str, Any]:
             "planner": {"chain": ["ollama-local"]},
             "coder": {"chain": ["ollama-local"]},
         },
-        "agent": {"cooldown_seconds": 900, "tool_loop": False},
+        "agent": {
+            "cooldown_seconds": 900,
+            "max_cooldown_seconds": 3600,
+            "max_llm_calls_per_run": 40,
+            "tool_loop": False,
+        },
     }
 
 
@@ -64,6 +69,12 @@ def _dump_simple_toml(data: dict[str, Any]) -> str:
     agent = data.get("agent", {}) or {}
     lines.append("[agent]")
     lines.append(f"cooldown_seconds = {int(agent.get('cooldown_seconds', 900))}")
+    if "max_cooldown_seconds" in agent:
+        lines.append(f"max_cooldown_seconds = {int(agent.get('max_cooldown_seconds', 3600))}")
+    if "max_llm_calls_per_run" in agent:
+        lines.append(f"max_llm_calls_per_run = {int(agent.get('max_llm_calls_per_run', 40))}")
+    if "tool_loop" in agent:
+        lines.append(f"tool_loop = {'true' if bool(agent.get('tool_loop', False)) else 'false'}")
     lines.append("")
     return "\n".join(lines)
 
@@ -120,6 +131,8 @@ class AgentConfig:
     providers: dict[str, ProviderConfig] = field(default_factory=dict)
     role_chains: dict[str, list[str]] = field(default_factory=dict)
     cooldown_seconds: int = 900
+    max_cooldown_seconds: int = 3600
+    max_llm_calls_per_run: int = 40
     tool_loop_default: bool = False
 
     @classmethod
@@ -162,12 +175,16 @@ class AgentConfig:
 
         agent_raw = data.get("agent", {}) or {}
         cooldown_seconds = int(agent_raw.get("cooldown_seconds", 900))
+        max_cooldown_seconds = int(agent_raw.get("max_cooldown_seconds", max(cooldown_seconds * 8, 3600)))
+        max_llm_calls_per_run = int(agent_raw.get("max_llm_calls_per_run", 40))
         tool_loop_default = bool(agent_raw.get("tool_loop", False))
 
         cfg = cls(
             providers=providers,
             role_chains=role_chains,
             cooldown_seconds=cooldown_seconds,
+            max_cooldown_seconds=max_cooldown_seconds,
+            max_llm_calls_per_run=max_llm_calls_per_run,
             tool_loop_default=tool_loop_default,
         )
         cfg.validate()
@@ -187,6 +204,10 @@ class AgentConfig:
                 raise ValueError(f"Required role is missing: '{required}'")
         if self.cooldown_seconds < 0:
             raise ValueError("agent.cooldown_seconds cannot be negative")
+        if self.max_cooldown_seconds < 0:
+            raise ValueError("agent.max_cooldown_seconds cannot be negative")
+        if self.max_llm_calls_per_run < 1:
+            raise ValueError("agent.max_llm_calls_per_run must be >= 1")
 
     def to_dict(self) -> dict[str, Any]:
         providers = {
@@ -199,7 +220,12 @@ class AgentConfig:
             for name, p in self.providers.items()
         }
         roles = {role: {"chain": list(chain)} for role, chain in self.role_chains.items()}
-        agent = {"cooldown_seconds": self.cooldown_seconds, "tool_loop": self.tool_loop_default}
+        agent = {
+            "cooldown_seconds": self.cooldown_seconds,
+            "max_cooldown_seconds": self.max_cooldown_seconds,
+            "max_llm_calls_per_run": self.max_llm_calls_per_run,
+            "tool_loop": self.tool_loop_default,
+        }
         return {"providers": providers, "roles": roles, "agent": agent}
 
 

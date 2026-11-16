@@ -4,13 +4,18 @@ import os
 import random
 import time
 import urllib.error
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from .config import AgentConfig
 from .errors import ErrorParser, OPENAI_COMPATIBLE, PROVIDER_CONFIGS
-from .observability import record_event, trace_span
+from .observability import get_current_trace, record_event, trace_span
 from .providers.openai_compat import ProviderEndpoint, post_chat_completion
+
+try:
+    from .providers.openai_compat import post_chat_completion_result  # type: ignore
+except Exception:  # pragma: no cover
+    post_chat_completion_result = None  # type: ignore
 
 
 @dataclass
@@ -53,13 +58,16 @@ class ModelRouter:
         role_chains: dict[str, list[ProviderEndpoint]],
         cooldown_seconds: int = 900,
         max_cooldown_seconds: int | None = None,
+        max_llm_calls_per_run: int = 40,
     ):
         self.role_chains = role_chains
         self.cooldown_seconds = max(1, int(cooldown_seconds))
         self.max_cooldown_seconds = max_cooldown_seconds or max(self.cooldown_seconds * 8, 3600)
+        self.max_llm_calls_per_run = max(1, int(max_llm_calls_per_run))
         self._health: dict[tuple[str, str], ProviderHealth] = {}
         # legacy compatibility for tests/introspection
         self._cooldowns: dict[tuple[str, str], float] = {}
+        self._run_call_counts: dict[str, int] = {}
 
     @classmethod
     def from_config(cls, config: AgentConfig) -> "ModelRouter":
@@ -76,7 +84,12 @@ class ModelRouter:
         role_chains: dict[str, list[ProviderEndpoint]] = {}
         for role, chain in config.role_chains.items():
             role_chains[role] = [providers[name] for name in chain]
-        return cls(role_chains=role_chains, cooldown_seconds=config.cooldown_seconds)
+        return cls(
+            role_chains=role_chains,
+            cooldown_seconds=config.cooldown_seconds,
+            max_cooldown_seconds=getattr(config, "max_cooldown_seconds", None),
+            max_llm_calls_per_run=getattr(config, "max_llm_calls_per_run", 40),
+        )
 
     def _key(self, ep: ProviderEndpoint) -> tuple[str, str]:
         return (ep.name, ep.model)
@@ -214,6 +227,55 @@ class ModelRouter:
             parts.append(msg)
         return ": ".join(parts[:2]) + (" " + " ".join(parts[2:]) if len(parts) > 2 else "")
 
+    def _check_and_inc_run_budget(self) -> None:
+        ctx = get_current_trace()
+        if not ctx:
+            return
+        rid = ctx.request_id
+        count = self._run_call_counts.get(rid, 0) + 1
+        self._run_call_counts[rid] = count
+        # simple cap to avoid unbounded growth if many traces are created
+        if len(self._run_call_counts) > 1000:
+            for k in list(self._run_call_counts.keys())[:200]:
+                if k != rid:
+                    self._run_call_counts.pop(k, None)
+        if count > self.max_llm_calls_per_run:
+            record_event("budget_exceeded", request_id=rid, limit=self.max_llm_calls_per_run, count=count)
+            raise RuntimeError(
+                f"LLM call budget exceeded for request ({count} > {self.max_llm_calls_per_run})"
+            )
+
+    def _call_provider(self, ep: ProviderEndpoint, api_key: str, messages: list[dict], temperature: float):
+        """Return (content, usage_dict_or_none). Supports legacy monkeypatches of post_chat_completion."""
+        try:
+            out = post_chat_completion(ep=ep, api_key=api_key, messages=messages, temperature=temperature)
+        except TypeError as te:
+            if "messages" not in str(te):
+                raise
+            system_prompt = ""
+            user_prompt = ""
+            for msg in messages:
+                mrole = msg.get("role")
+                if mrole == "system" and not system_prompt:
+                    system_prompt = str(msg.get("content", ""))
+                elif mrole == "user":
+                    user_prompt = str(msg.get("content", ""))
+            out = post_chat_completion(
+                ep=ep,
+                api_key=api_key,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                temperature=temperature,
+            )
+
+        if hasattr(out, "content"):
+            usage = getattr(out, "usage", None)
+            return getattr(out, "content"), usage if isinstance(usage, dict) else None
+        if isinstance(out, tuple) and len(out) >= 1:
+            usage = out[1] if len(out) > 1 and isinstance(out[1], dict) else None
+            return out[0], usage
+        return out, None
+
     def complete(self, role: str, system_prompt: str, user_prompt: str, temperature: float = 0.1) -> ChatResponse:
         return self.complete_messages(
             role=role,
@@ -245,46 +307,26 @@ class ModelRouter:
                     errors.append(f"{ep.name}: ympäristömuuttuja {ep.api_key_env} puuttuu")
                     continue
 
+            self._check_and_inc_run_budget()
             attempt_no += 1
             with trace_span(role=role, provider=ep.name, model=ep.model, attempt=attempt_no) as span:
                 try:
-                    try:
-                        content = post_chat_completion(
-                            ep=ep,
-                            api_key=api_key,
-                            messages=messages,
-                            temperature=temperature,
-                        )
-                    except TypeError as te:
-                        # Backward compatibility for mocks/functions expecting (system_prompt, user_prompt)
-                        if "messages" not in str(te):
-                            raise
-                        system_prompt = ""
-                        user_prompt = ""
-                        for msg in messages:
-                            mrole = msg.get("role")
-                            if mrole == "system" and not system_prompt:
-                                system_prompt = str(msg.get("content", ""))
-                            elif mrole == "user":
-                                user_prompt = str(msg.get("content", ""))
-                        content = post_chat_completion(
-                            ep=ep,
-                            api_key=api_key,
-                            system_prompt=system_prompt,
-                            user_prompt=user_prompt,
-                            temperature=temperature,
+                    content, usage = self._call_provider(ep, api_key, messages, temperature)
+                    if isinstance(usage, dict):
+                        in_t = usage.get("prompt_tokens") or usage.get("input_tokens")
+                        out_t = usage.get("completion_tokens") or usage.get("output_tokens")
+                        span.set_usage(
+                            input_tokens=int(in_t) if isinstance(in_t, (int, float)) else None,
+                            output_tokens=int(out_t) if isinstance(out_t, (int, float)) else None,
                         )
                     self._mark_success(ep)
                     span.record.outcome = "success"
-                    return ChatResponse(content=content, provider_used=ep.name, model_used=ep.model)
+                    return ChatResponse(content=str(content), provider_used=ep.name, model_used=ep.model)
                 except Exception as e:
                     norm = self._normalize_error(ep, e)
                     formatted = self._format_error(ep, norm)
                     errors.append(formatted)
-                    # decide cooldown/failover behavior
-                    if self._should_cooldown(norm, e) or isinstance(exc := e, Exception):
-                        # _mark_failure applies policy (incl. non-cooldown for 4xx config/request)
-                        self._mark_failure(ep, norm, e)
+                    self._mark_failure(ep, norm, e)
                     span.set_error(
                         error_type=type(e).__name__,
                         error_code=getattr(norm, "code", None),

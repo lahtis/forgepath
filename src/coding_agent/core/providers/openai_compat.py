@@ -26,6 +26,13 @@ class ProviderEndpoint:
     timeout: int = 120
 
 
+@dataclass
+class CompletionResult:
+    content: str
+    usage: dict | None = None
+    raw: dict | None = None
+
+
 def _as_http_error(exc: SafeHTTPError) -> urllib.error.HTTPError | None:
     if exc.kind != "http_status" or exc.status_code is None:
         return None
@@ -86,7 +93,7 @@ def _build_messages(system_prompt: str | None, user_prompt: str | None, messages
     ]
 
 
-def post_chat_completion(
+def post_chat_completion_result(
     ep: ProviderEndpoint,
     api_key: str,
     system_prompt: str | None = None,
@@ -95,7 +102,7 @@ def post_chat_completion(
     retries: int = 2,
     backoff_seconds: float = 1.0,
     messages: list[dict] | None = None,
-) -> str:
+) -> CompletionResult:
     url = f"{ep.base_url.rstrip('/')}/chat/completions"
     payload = {
         "model": ep.model,
@@ -114,7 +121,9 @@ def post_chat_completion(
                 api_key=api_key,
                 timeout=ep.timeout,
             )
-            return data["choices"][0]["message"]["content"]
+            content = data["choices"][0]["message"]["content"]
+            usage = data.get("usage") if isinstance(data, dict) else None
+            return CompletionResult(content=content, usage=usage if isinstance(usage, dict) else None, raw=data if isinstance(data, dict) else None)
         except urllib.error.HTTPError:
             # HTTP-virheet (ml. 4xx/5xx) käsitellään routerin tasolla (cooldown/fallback)
             raise
@@ -137,3 +146,26 @@ def post_chat_completion(
     if last_exc:
         raise last_exc
     raise RuntimeError("Tuntematon virhe chat completion -kutsussa")
+
+
+def post_chat_completion(
+    ep: ProviderEndpoint,
+    api_key: str,
+    system_prompt: str | None = None,
+    user_prompt: str | None = None,
+    temperature: float = 0.1,
+    retries: int = 2,
+    backoff_seconds: float = 1.0,
+    messages: list[dict] | None = None,
+) -> str:
+    result = post_chat_completion_result(
+        ep=ep,
+        api_key=api_key,
+        system_prompt=system_prompt,
+        user_prompt=user_prompt,
+        temperature=temperature,
+        retries=retries,
+        backoff_seconds=backoff_seconds,
+        messages=messages,
+    )
+    return result.content if hasattr(result, "content") else str(result)
