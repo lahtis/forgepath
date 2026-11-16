@@ -240,8 +240,13 @@ class CodingAgentEngine:
             {"role": "system", "content": system},
             {"role": "user", "content": user},
         ]
+        scratchpad: list[str] = []
         yield AgentEvent("status", f"Starting tool loop (max {max_steps} steps)...")
         for step in range(1, max_steps + 1):
+            if scratchpad and step > 1 and (step == 2 or step % 3 == 0):
+                # periodic compact scratchpad as a user message to preserve key observations within budget
+                compact = "Scratchpad (recent observations, compact):\n- " + "\n- ".join(scratchpad[-8:])
+                messages.append({"role": "user", "content": compact[:4000]})
             yield AgentEvent("status", f"Tool loop step {step}/{max_steps}: requesting model action...")
             try:
                 resp = self.router.complete_messages("coder", messages, temperature=0.1)
@@ -283,20 +288,29 @@ class CodingAgentEngine:
                     result = {"error": str(e)}
             try:
                 from .tools.result import summarize_tool_result
-                result_text, result_meta = summarize_tool_result(tool_name, result, max_chars=12000)
+                # tighter per-result budget as steps grow to protect overall context
+                per_result_limit = 12000 if step <= 4 else 8000 if step <= 8 else 6000
+                result_text, result_meta = summarize_tool_result(tool_name, result, max_chars=per_result_limit)
             except Exception:
                 try:
                     result_text = json.dumps(result, ensure_ascii=False) if not isinstance(result, str) else str(result)
                 except Exception:
                     result_text = str(result)
-                if len(result_text) > 12000:
-                    result_text = result_text[:12000] + "\n... (tool result truncated)"
-                result_meta = {"truncated": len(result_text) >= 12000}
+                if len(result_text) > 8000:
+                    result_text = result_text[:8000] + "\n... (tool result truncated)"
+                result_meta = {"truncated": True}
             meta_bits = []
-            for k in ("source_priority", "freshness", "status", "backend", "truncated"):
+            for k in ("source_priority", "freshness", "status", "backend", "reliability", "confidence", "stale_risk", "truncated"):
                 if k in result_meta and result_meta[k] not in (None, "", False):
                     meta_bits.append(f"{k}={result_meta[k]}")
             meta_line = f"[tool_meta {' '.join(meta_bits)}]\n" if meta_bits else ""
+            # relevance-aware scratchpad entry (compact)
+            obs = f"{tool_name}: " + (", ".join(meta_bits[:5]) if meta_bits else "ok")
+            if isinstance(result, dict) and result.get("error"):
+                obs = f"{tool_name}: error={str(result.get('error'))[:120]}"
+            scratchpad.append(obs[:220])
+            if len(scratchpad) > 20:
+                scratchpad[:] = scratchpad[-20:]
             messages.append({"role": "user", "content": f"Tool result ({tool_name}):\n{meta_line}{result_text}"})
 
         # Max steps reached

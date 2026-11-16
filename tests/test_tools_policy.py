@@ -47,3 +47,20 @@ def test_run_typecheck_returns_observation_structure(tmp_path: Path, monkeypatch
     assert out["source_priority"] == "local-static-analysis"
     assert out["freshness"] == "current-run"
     assert "attempts" in out
+
+
+def test_summarize_tool_result_adds_reliability_meta():
+    text, meta = summarize_tool_result("package_info", {"source_priority": "package-registry", "freshness": "live-registry", "status": "ok", "version": "1.2.3"}, max_chars=10000)
+    assert meta["reliability"] in {"medium", "high", "low"}
+    assert meta["confidence"] in {"medium", "high", "low"}
+    assert "stale_risk" in meta
+    assert meta["version"] == "1.2.3"
+
+
+def test_builtin_registers_deeper_lsp_and_tsc_tools(tmp_path: Path):
+    reg = create_builtin_tools(tmp_path)
+    names = {t.name for t in reg.list()}
+    assert {"lsp_definition", "lsp_references", "lsp_hover", "run_tsc"}.issubset(names)
+    specs = {s["name"]: s for s in reg.specs()}
+    assert specs["lsp_definition"]["priority_group"] == "repo"
+    assert specs["run_tsc"]["priority_group"] == "validation"

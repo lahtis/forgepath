@@ -294,15 +294,15 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
 - [x] **Eksplisiittinen reititys ja työkalukuvaukset**
   - Promptit ja tool-loop ohjaavat eksplisiittiseen prioriteettiin: oma koodi → git-historia → versiodocs → paketit → web (last-resort).
   - Työkaluspesifikaatioihin lisätty reititysmetatieto (`priority_group`, `source_type`, `use_when`) ja kuvauksia tarkennettu valinnan ohjaamiseksi (ei pelkkä lista).
-- [~] **Freshness/luotettavuusmetatieto**
+- [x] **Freshness/luotettavuusmetatieto** *(perustaso + heuristiikat)*
   - [x] Työkalutuloksiin lisätty/standardisoitu metatietoja (esim. `source_priority`, `freshness`, `version`, `status`, `backend`, lähdehuomiot) ja engine lisää tool-loopissa tulosmetarivin sekä yhtenäisen tiivistyksen/trunkkauksen.
-  - [ ] Kattavampi luotettavuuspisteytys/epävarmuusmalli ja automaattinen vanhentuneisuuden käsittely kaikissa lähteissä (jatko).
+  - [x] Lisätty heuristinen luotettavuus-/epävarmuusarvio tulosmetaan (`reliability`, `confidence`, `stale_risk`) lähdetyypin/tuoreuden/tilan perusteella. (Syvempi lähdekohtainen luottamuspisteytys ja automaattinen vanhentuneisuuden hallinta jatkossa.)
 - [~] **LSP ja staattiset analyysit työkaluna**
-  - [x] Saatavilla LSP-workspace-symbolikysely (valinnainen, konfiguroitu komento), sekä validointityökalut havaintoina: `python_validate`, `run_tests`, `run_linter`, `run_typecheck` (best-effort: basedpyright/pyright/mypy), `lsp_workspace_symbols`.
-  - [ ] Syvempi LSP-navigaatio (hover/definition/references/workspace edit -virrat), `tsc --noEmit` ja muut kielikohtaiset tarkistukset integroituna yhtenäisiksi työkaluiksi.
+  - [x] LSP-integraatiota syvennetty (valinnainen, konfiguroitu stdio-palvelin): `lsp_workspace_symbols`, `lsp_definition`, `lsp_references`, `lsp_hover` (sis. `didOpen`-synkronointi). Validointityökalut havaintoina: `python_validate`, `run_tests`, `run_linter`, `run_typecheck` (best-effort), `run_tsc` (`tsc --noEmit`, best-effort).
+  - [ ] Workspace edit -virtojen soveltaminen/agenttikoordinaatio, laajempi kielikohtainen analyysi (eslint/tsserver-integraatiot ym.) ja syvempi diagnostinen LSP-tuki.
 - [~] **Tulosten rajaus ja kontekstibudjetti**
-  - [x] Tool-tulokset tiivistetään/rajataan (`core/tools/result.py`, engine), säilyttäen keskeiset metatiedot; haku- ja kontekstituloksissa käytössä rajaukset ja rivinumero/polku-viitteet.
-  - [ ] Kehittyneempi relevanssipriorisointi/token-budjetointi ja pitkäkestoisten tulosteiden vaiheittainen tiivistys/scratchpad (jatko).
+  - [x] Tool-tulokset tiivistetään/rajataan (`core/tools/result.py`, engine) head/tail-trunkkauksella ja metatiedon säilytyksellä; tool-loop käyttää vaiheittain tiukentuvaa tulosbudjettia ja kevyttä scratchpad-yhteenvetoa (kompaktit havainnot) kontekstin hallintaan.
+  - [ ] Kehittyneempi relevanssipriorisointi/token-laskentaan perustuva budjetointi ja pysyvämpi/hyödynnettävämpi scratchpad-muisti pitkissä sessioissa.
 
 ### 3. Turvallisuus ja suoritusrajat (kriittinen)
 

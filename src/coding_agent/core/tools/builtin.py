@@ -130,25 +130,59 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
         """Build/rebuild local vector semantic index for the repository (SQLite + local hashing embeddings). Run to enable vector semantic search."""
         return build_semantic_index(root, max_files=max_files)
 
-    def lsp_workspace_symbols(query: str, limit: int = 20) -> dict[str, Any]:
-        """Query workspace symbols via configured LSP server (optional). Requires CODING_AGENT_LSP_COMMAND env. Falls back with clear error if unavailable."""
+    def _run_lsp(method_name: str, fn, payload: dict[str, Any]) -> dict[str, Any]:
         try:
             from ..lsp_client import SimpleLspClient, lsp_config_from_env
 
             cfg = lsp_config_from_env(root)
             if not cfg:
-                return {"status": "not_configured", "message": "Set CODING_AGENT_LSP_COMMAND to enable LSP integration (stdio server command)."}
+                return {
+                    "status": "not_configured",
+                    "source_priority": "local-lsp",
+                    "freshness": "current-run",
+                    "message": "Set CODING_AGENT_LSP_COMMAND (and optional CODING_AGENT_LSP_LANGUAGE) to enable LSP integration.",
+                }
             client = SimpleLspClient(cfg)
             client.start()
             try:
-                res = client.request("workspace/symbol", {"query": query})
+                res = fn(client)
             finally:
                 client.stop()
-            if isinstance(res, list):
-                res = res[: max(1, min(int(limit), 100))]
-            return {"status": "ok", "query": query, "results": res}
+            return {
+                "status": "ok",
+                "source_priority": "local-lsp",
+                "freshness": "current-run",
+                "method": method_name,
+                **payload,
+                "results": res,
+            }
         except Exception as e:
-            return {"status": "error", "query": query, "error": str(e)}
+            return {"status": "error", "source_priority": "local-lsp", "freshness": "current-run", "method": method_name, **payload, "error": str(e)}
+
+    def lsp_workspace_symbols(query: str, limit: int = 20) -> dict[str, Any]:
+        """Query workspace symbols via configured LSP server (optional). Best-effort local analysis/navigation signal."""
+        out = _run_lsp("workspace/symbol", lambda c: c.workspace_symbol(query), {"query": query})
+        if out.get("status") == "ok" and isinstance(out.get("results"), list):
+            out["results"] = out["results"][: max(1, min(int(limit), 100))]
+        return out
+
+    def lsp_definition(path: str, line: int, column: int = 0) -> dict[str, Any]:
+        """Find definition via configured LSP server (optional). line/column are 1-based/0-based as provided; client normalizes."""
+        _resolve_in_repo(root, path)
+        target = (root / path).resolve()
+        return _run_lsp("textDocument/definition", lambda c: c.definition(target, line=line, column=column), {"path": path, "line": line, "column": column})
+
+    def lsp_references(path: str, line: int, column: int = 0, include_declaration: bool = True) -> dict[str, Any]:
+        """Find references via configured LSP server (optional)."""
+        _resolve_in_repo(root, path)
+        target = (root / path).resolve()
+        return _run_lsp("textDocument/references", lambda c: c.references(target, line=line, column=column, include_declaration=include_declaration), {"path": path, "line": line, "column": column, "include_declaration": include_declaration})
+
+    def lsp_hover(path: str, line: int, column: int = 0) -> dict[str, Any]:
+        """Get hover/type/documentation info via configured LSP server (optional)."""
+        _resolve_in_repo(root, path)
+        target = (root / path).resolve()
+        return _run_lsp("textDocument/hover", lambda c: c.hover(target, line=line, column=column), {"path": path, "line": line, "column": column})
 
     def git_log(path: str | None = None, max_count: int = 10) -> str:
         """Show recent git commit history (local repository evidence). Use to understand why code changed."""
@@ -285,6 +319,44 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
             "note": "No supported type checker produced a usable run (install basedpyright/pyright/mypy to enable).",
         }
 
+    def run_tsc(path: str = ".", timeout: int = 180) -> dict[str, Any]:
+        """Run TypeScript compiler check (tsc --noEmit) as a local validation observation when available."""
+        target = _resolve_in_repo(root, path)
+        if not target.exists():
+            raise FileNotFoundError(f"Path not found: {path}")
+        candidates = [
+            (["npx", "--no-install", "tsc", "--noEmit", "-p", path] if (target / "tsconfig.json").exists() or path.endswith("tsconfig.json") else ["npx", "--no-install", "tsc", "--noEmit"], "npx-tsc"),
+            (["tsc", "--noEmit", "-p", path] if (target / "tsconfig.json").exists() or path.endswith("tsconfig.json") else ["tsc", "--noEmit"], "tsc"),
+        ]
+        attempts = []
+        for cmd, name in candidates:
+            res = run_subprocess(cmd, cwd=root, timeout=timeout, shell=False)
+            attempts.append({
+                "tool": name,
+                "success": res.success,
+                "returncode": res.returncode,
+                "stdout": res.stdout,
+                "stderr": res.stderr,
+                "timed_out": res.timed_out,
+                "blocked": res.blocked,
+            })
+            if res.success or not any(x in (res.stderr or "").lower() for x in ["not found", "enoent", "no such file"]):
+                return {
+                    "source_priority": "local-static-analysis",
+                    "freshness": "current-run",
+                    "selected": name,
+                    "result": attempts[-1],
+                    "attempts": attempts,
+                }
+        return {
+            "source_priority": "local-static-analysis",
+            "freshness": "current-run",
+            "selected": None,
+            "result": None,
+            "attempts": attempts,
+            "note": "TypeScript check not available/executable in this environment (tsc/npx missing or project not configured).",
+        }
+
     reg.register(Tool.from_func(read_file, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Read exact repository file contents/lines before reasoning or editing (primary source)."))
     reg.register(Tool.from_func(write_file, risk="high", idempotent=False, priority_group="repo", source_type="local", use_when="Create or fully replace a repository file when necessary; prefer edit_file for targeted changes."))
     reg.register(Tool.from_func(edit_file, risk="high", idempotent=False, priority_group="repo", source_type="local", use_when="Make targeted in-place edits to existing repository files."))
@@ -293,6 +365,9 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
     reg.register(Tool.from_func(semantic_search, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find related code when exact keywords are unknown (vector/lexical local search with path+line metadata)."))
     reg.register(Tool.from_func(semantic_index_build, risk="medium", idempotent=True, priority_group="repo", source_type="local", use_when="Build or refresh local semantic vector index before vector-mode semantic search."))
     reg.register(Tool.from_func(lsp_workspace_symbols, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Query symbols via configured LSP server when available for navigation/understanding."))
+    reg.register(Tool.from_func(lsp_definition, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find symbol definition via configured LSP server (best-effort, requires CODING_AGENT_LSP_COMMAND)."))
+    reg.register(Tool.from_func(lsp_references, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find symbol references/usages via configured LSP server (best-effort)."))
+    reg.register(Tool.from_func(lsp_hover, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Get hover/type/documentation info via configured LSP server (best-effort)."))
     reg.register(Tool.from_func(git_status, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Inspect current working tree/repo state."))
     reg.register(Tool.from_func(git_diff, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Inspect uncommitted or path-specific changes."))
     reg.register(Tool.from_func(git_log, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Understand recent changes/history for a file or repository."))
@@ -303,6 +378,7 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
     reg.register(Tool.from_func(run_tests, risk="medium", idempotent=False, priority_group="validation", source_type="local", use_when="Run tests to validate behavior (observation, not proof)."))
     reg.register(Tool.from_func(run_linter, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run lint/static checks (e.g. ruff) as observations."))
     reg.register(Tool.from_func(run_typecheck, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run type checking (basedpyright/pyright/mypy) as observations when available."))
+    reg.register(Tool.from_func(run_tsc, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run TypeScript compiler checks (tsc --noEmit) as observations when available."))
     reg.register(Tool.from_func(package_info, risk="low", idempotent=True, priority_group="registry", source_type="external-registry", use_when="Verify package existence, versions, dependencies from registries before guessing or web search."))
     reg.register(Tool.from_func(fetch_docs, risk="low", idempotent=True, priority_group="docs", source_type="external-docs", use_when="Get version-aware documentation/links for libraries after repo context and before web search."))
     reg.register(Tool.from_func(web_search, risk="low", idempotent=True, priority_group="web", source_type="external-web", use_when="LAST RESORT only for external error messages/issues/examples; never for repo-local code/paths/secrets."))
