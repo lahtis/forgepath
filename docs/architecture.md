@@ -24,11 +24,12 @@ Kokeellinen opt-in -polku (**`--tool-loop` / `agent.tool_loop`**, J2): tekstipoh
   - `cli/_helpers.py` – yhteiset apurit (lokitus, event- ja exit-apurit).
   - `cli/__init__.py` – re-exportit (`main`, `build_parser`, `__all__`).
 - **Core**
-  - `core/config.py` – konfiguraation polut ja resoluutio (XDG + replace-prioriteetti), `config.toml`-lataus ja validointi (`providers`, `roles`, `agent`), datamallit + `to_dict/from_dict`, oletuskonfigi ja kirjoitus (`tomli-w` / fallback). Agent-asetuksiin kuuluu mm. `cooldown_seconds`, `max_cooldown_seconds`, `max_llm_calls_per_run` ja `tool_loop`.
+  - `core/config.py` – konfiguraation polut ja resoluutio (XDG + replace-prioriteetti), `config.toml`-lataus ja validointi (`providers`, `roles`, `agent`, valinnainen `nodes`/`pool`), datamallit + `to_dict/from_dict`, oletuskonfigi ja kirjoitus (`tomli-w` / fallback). Agent-asetuksiin kuuluu mm. `cooldown_seconds`, `max_cooldown_seconds`, `max_llm_calls_per_run` ja `tool_loop`.
   - `core/prompts.py` – keskitetyt LLM-promptit (planner/coder/reviewer, retry-ohjeet), englanniksi, `str.format()`-pohjat, eksplisiittinen lähdeprioriteetti (repo → git-historia → versiodocs → paketit → web last-resort), freshness/epävarmuusohjaus ja `PROMPT_VERSION`.
-  - `core/router.py` – roolikohtainen endpoint-ketju, fallback, API-avaimen tarkistus, virheiden normalisointi ja provider-health/circuit breaker (eksponentiaalinen cooldown + jitter/max, half-open-kokeilu cooldownin jälkeen, virhetyyppikohtainen käsittely).
+  - `core/router.py` – roolikohtainen endpoint-ketju, fallback, API-avaimen tarkistus, virheiden normalisointi ja provider-health/circuit breaker (eksponentiaalinen cooldown + jitter/max, half-open-kokeilu cooldownin jälkeen, virhetyyppikohtainen käsittely). Tukee valinnaista node-poolia: jos `NodePool` on konfiguroitu, router yrittää poolivalintaa (model/role/tag-preferenssit) ennen role-specific/chain-polkuja ja palaa nykyiseen chain-logiikkaan jos sopivaa nodea ei ole/ei onnistu.
+  - `core/pool.py` – J4:n node-pooli (perus): `Node`, `NodeState`, `NodeHealth`, `NodeSlot`, `PoolConfig`, `NodePool` (synkroninen valinta prioriteetti + least-loaded + tagit, capacity/active_count, node-tason health/cooldown/circuit-breaker ja half-open-probe). Integraatio on opt-in ja taaksepäinyhteensopiva.
   - `core/providers/openai_compat.py` – OpenAI-yhteensopiva `/chat/completions`-kutsu, transienttien virheiden retry/backoff ja turvalliset HTTP-polut.
-  - `core/observability.py` – kevyt request-trace/havainnointi (`contextvars`, `trace_span`, JSONL-tapahtumat, perus-redaktio, valinnainen `CODING_AGENT_TRACE_FILE`-sinkki).
+  - `core/observability.py` – kevyt request-trace/havainnointi (`contextvars`, `trace_span`, JSONL-tapahtumat, perus-redaktio, valinnainen `CODING_AGENT_TRACE_FILE`-sinkki). Tallentaa mm. `selection_path` ja `node`-tiedon pooli-/fallback-poluista.
   - `core/context.py` – projektikartan muodostus (Python AST + kevyt yhteenveto muille), ignore/kokorajat, tiedostojen luku kontekstiin, avainsana/grep-pohjainen tiedostovalinta.
   - `core/code_intel.py` – kevyt Python-koodianalyysi (AST-symbolit, syntaksivalidointi, AST-chunkkaus, symboliyhteenvedot).
   - `core/navigation.py` – valinnainen `jedi`-pohjainen navigaatio (`goto_definition`, `find_references`) ja kevyt työkalukuvausrajapinta (lazy/optional).
@@ -44,28 +45,28 @@ Kokeellinen opt-in -polku (**`--tool-loop` / `agent.tool_loop`**, J2): tekstipoh
 
 ## Konfiguraatio (resoluutio ja hallinta)
 
-- **Tiedosto/skeema:** `config.toml` (`providers`, `roles`, `agent`), taaksepäinyhteensopiva nykyisen skeeman kanssa.
+- **Tiedosto/skeema:** `config.toml` (`providers`, `roles`, `agent`; valinnainen opt-in `[nodes.*]` ja `[pool]` node-poolia varten), taaksepäinyhteensopiva nykyisen skeeman kanssa.
 - **Resoluutio (replace-prioriteetti, ei mergeä):**
   1. Eksplisiittinen `--config <path>`
   2. Paikallinen `./config.toml` (cwd)
   3. Repo-konfigi `<repo>/config.toml`
   4. Globaali XDG `~/.config/coding-agent/config.toml` (`platformdirs.user_config_dir("coding-agent")`)
   5. Jos ei löydy: oletuspolku `./config.toml` (default-missing) → selkeä latausvirhe ja exit-koodi 2
-- **Yhtenäinen integraatio:** CLI/ajopolku ratkaisee ja lataa konfigin `core/config.py`:n kautta; `ModelRouter` rakennetaan ladatusta `AgentConfig`ista.
+- **Yhtenäinen integraatio:** CLI/ajopolku ratkaisee ja lataa konfigin `core/config.py`:n kautta; `ModelRouter` rakennetaan ladatusta `AgentConfig`ista. Jos `[nodes]` on määritelty, routerille muodostetaan `NodePool` (muuten `node_pool=None` ja käyttäytyminen säilyy nykyisenä).
 - **Hallintakomennot:** `coding-agent config path|show|validate|init`
   - `show` tulostaa effective-konfiguraation lähteen/polun kanssa ja peittää salaisuudet (API-avaimia ei tallenneta konfigiin; env-viittaukset näytetään).
   - `init` luo oletuspohjan globaaliin, repo-hakemistoon tai annettuun polkuun (`--force` ylikirjoitukseen).
 
-## Rooliorganisaatio (J5, käynnissä)
+## Rooliorganisaatio (J5, käynnissä) ja J4-poolin integraatio (perus)
 
 - `core/roles.py` – roolimalli (`Role`), jaettu tila (`SharedContext`), roolikohtainen konteksti (`RoleContext`), tulos (`RunResult`) ja `TestResults`; kontekstin näkyvyys rajataan roolikohtaisesti (esim. reviewer ei näe coderin työkalutuloksia/tiedostosisältöä).
 - `core/orchestrator.py` – lineaarinen orkestrointi diff-flow’ssa: planner → coder (diff) → valinnainen tester (automaattinen validointihavainto) → valinnainen reviewer (+ korjausyritys asetuksen mukaan); hyödyntää nykyistä `router`/`git`/kontekstivalintaa ja säilyttää nykyisen engine-polun rinnalla.
   - Kun `roles.tester.enabled` on käytössä, orkestrointi ajaa `run_tests`-validoinnin (builtin/exec-pohjainen, timeout/rajoitukset huomioiden) ja tallentaa kompaktin `TestResults`-havainnon `SharedContext`iin. Reviewer näkee tiivistetyn testiyhteenvedon ja mahdolliset virheet; ilman revieweriä testien epäonnistuminen raportoidaan virheenä (ei automaattista retryä). Timeout/esto/ei testejä/testiajurin puute käsitellään hallitusti.
 - CLI-lippu `--orchestrate` käyttää orkestrointirunkoa opt-inina.
 - **Roolikohtainen konfiguraatio ja ajonaikainen valinta (taaksepäinyhteensopiva):** `roles.<name>` tukee `chain`-kentän lisäksi asetuksia kuten `enabled`, `retry_on_changes`, sekä `model`, `provider`, `prefer_tags`, `temperature`. `AgentConfig` tarjoaa `role_settings`/`is_role_enabled`/`reviewer_retry_enabled`.
-  - Engine/orkestrointi rakentavat roolikohtaisen vihjeen (`RoleHint`) ja välittävät sen routerille.
-  - `ModelRouter` yrittää ensin roolikohtaista provider/model-valintaa (ja mahdollista temperature-ohitusta) nykyisten provider-endpointtien pohjalta, noudattaen cooldown/circuit-breaker- ja budjettilogiikkaa. Jos valinta epäonnistuu (virhe, puuttuva konfiguraatio/env, jäähy), pyyntö palaa normaaliin chain-failoveriin.
-  - Trace tukee valintapolun havainnointia (`selection_path`: `role_specific`/`chain`, sekä `role_selection_fallback`/cooldown-tapahtumat). `prefer_tags` on edelleen metatietoa tulevaa pooli/node-valintaa varten.
+  - Engine/orkestrointi rakentavat roolikohtaisen vihjeen (`RoleHint`) ja välittävät sen routerille (mukaan lukien `prefer_tags`).
+  - `ModelRouter` yrittää ensin poolivalintaa (jos `[nodes]`/pooli on käytössä ja ehdokas kelpaa), sitten roolikohtaista provider/model-valintaa ja lopuksi normaalia chain-failoveria. Provider-tason circuit breaker/health ja run-budjetti säilyvät; node-tasolla pooli ylläpitää omaa health/cooldown-tilaa ja fallbackia.
+  - Trace tukee valintapolun havainnointia (`selection_path` esim. `node`, `node_fallback`, `role_specific`, `chain`) sekä `role_selection_fallback`/cooldown-tapahtumia ja `node`-kenttää. `prefer_tags` vaikuttaa poolivalintaan vain kun node-pooli on konfiguroitu (opt-in).
 
 ## Promptit ja kontekstipolitiikka (J1)
 
