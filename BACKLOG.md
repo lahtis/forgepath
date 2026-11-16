@@ -345,12 +345,16 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
   - Tiivistä `run_shell`/`run_tests`-tulosteet (esim. häntä + virhetiivistelmä) kontekstibudjetin säästämiseksi.
   - Suosi `edit_file`/diff-pohjaista muokkausta kokonaisten tiedostojen uudelleenkirjoituksen sijaan.
   - Harkitse “scratchpad”-muistiota havaintojen kirjaamiseen pitkissä sessioissa.
-- [ ] **5.5 Navigaatio ja koodianalyysi (Python `ast` / LSP / MCP)**
-  - **`ast` (kevyt, ensivaihe):** nopea ja riippuvuudeton perusta symbolien/rakenteen tarkasteluun (ei koodin suoritus).
-    - Käyttötapaukset: symbolilistaus tiedostosta (funktiot/luokat/metodit, docstringit, dekorattorit, rivinumerot), syntaksin esivalidointi (`ast.parse`) ennen ajoa/muutoksia, importtien ja kutsuhierarkian kevyt analyysi samassa tiedostossa, mahdollinen rakenteellinen muokkaus (`ast.unparse`, Python 3.9+), turvalliset staattiset tarkistukset.
+- [ ] **5.5 Navigaatio ja koodianalyysi (Python `ast` / täydennykset)**
+  - **`ast` (kevyt perusta, stdlib):** symbolilistaus (funktiot/luokat/metodit, docstringit, dekorattorit, rivinumerot), syntaksin esivalidointi (`ast.parse`), importti- ja kutsuhierarkia-analyysi samassa tiedostossa, rakenteellinen muokkaus (`ast.unparse`, Python 3.9+), turvalliset staattiset tarkistukset ilman koodin ajoa.
     - Esimerkkityökalu: `list_symbols(path)` → `{name, type, lineno, docstring, decorators}`.
-  - **`ast`:n rajat (ei korvaa semanttista analyysiä):** ei nimeresoluutiota/tyyppejä cross-file, ei luotettavaa “go to definition” -navigaatiota tai vaikutusanalyysiä refaktoroinneissa, dynaaminen koodi vaikea.
-  - **Laajennuspolku:** kevyesti `ast` + `jedi` (ilman erillistä palvelinta) tai täysimmin LSP (`pylsp`/`pyright`) tarkempaan navigaatioon ja tyyppitietoon.
+  - **`ast`:n rajat:** ei semanttinen nimeresoluutio/tyypit cross-file, ei luotettava “go to definition” tai vaikutusanalyysi refaktoroinneissa, dynaaminen koodi vaikea.
+  - **Täydennykset tarpeen mukaan:**
+    - `symtable` (stdlib): kevyt nimeresoluutio samassa tiedostossa.
+    - `jedi` (puhdas Python, kevyt): `goto_definition`, `find_references` ilman erillistä LSP-palvelinta; hyvä seuraava askel `ast`:n rinnalle.
+    - `basedpyright` / `pyright` (raskain, valinnainen): tarkat tyypit ja laajempi analyysi. Suositus: aloita CLI-integraatiolla (`basedpyright <file>` / `--outputjson`, tulosten tiivistys) ennen LSP-palvelinta; aja valinnaisena/taustalla (työtilan indeksointi). `basedpyright` PyPI:stä (sis. Node-binäärit), esim. dev-riippuvuudeksi.
+    - `libcst`: rakenteellinen muokkaus kommentit/muotoilu säilyttäen (kun merkkijonokorvaus ei riitä).
+  - **Semanttinen haku ja chunkkaus:** chunkkaa `ast`-solmuista (funktio/luokka) riveittäin pilkkomisen sijaan; sisällytä teksti + metadata (polku, nimi, rivi, docstring) vektorihakuun.
   - **MCP:** työkalujen/dokshaun jakaminen (esim. Context7/GitHub MCP, stdio paikallisesti) oman toteutuksen vähentämiseksi.
 - [ ] **5.6 Toteutusprioriteetti (minimistä kohti täyttä pakettia)**
   1. `read_file`, `write_file`, `edit_file`, `list_dir`
