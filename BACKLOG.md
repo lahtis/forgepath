@@ -321,3 +321,37 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
 4. Docs/pakettirekisteri-integraatiot (versiotarkat, rajatut).
 5. Semanttinen koodihaku ja valinnainen kohdennettu web-haku.
 6. Hiekkalaatikko ja tiukemmat allow/deny-/auditointikäytännöt.
+
+### 5. Ehdotettu työkalupakki (luonnos, harness-laajennusta varten)
+
+Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työkalun kuvauksen perusteella). Prioriteetti ja käyttötarkoitus pitää näkyä kuvauksissa/skeemassa.
+
+- [ ] **5.1 Työkalurajapinta (ehdotus)**
+  - **Tiedostot:** `read_file(path, start_line?, end_line?)` (rivinumerot), `write_file(path, content)` (uusi/korvaa kokonaan), `edit_file(path, old_string, new_string)` (yksilöllinen korvaus, ensisijainen muokkauksiin), `list_dir(path=".")`.
+  - **Haku:** `grep(pattern, path=".", glob=None)` (ripgrep/tekstihaku), `glob_files(pattern)` (nimihaku), `semantic_search(query, top_k=10)` (koodikannan semanttinen haku: “mihin liittyy”).
+  - **Git:** `git_status()`, `git_diff(path=None)` (ennen/jälkeen muutoksia), `git_log(path=None, n=10)`, `git_show(rev)` (muutoksen syy/historia).
+  - **Suoritus (hiekkalaatikossa):** `run_shell(command, cwd=".", timeout=30)` (testit/lint/build, ei tiedostolukuun), `run_tests(path=None)` (tiivistetty tulos), `run_linter(path)` (esim. ruff+mypy, tiivis).
+  - **Riippuvuudet:** `package_info(name, ecosystem="pypi")` (versio/riippuvuudet/julkaisu, ennen importteja/API-käyttöä).
+  - **Dokumentaatio:** `fetch_docs(library, version=None)` (versiotarkka docs/MCP-lähde).
+  - **Web (viimeinen keino):** `web_search(query, max_results=5)` (vain virheet/issues/tuntemattomat kirjastot; ei repo-spesifistä hakua).
+- [ ] **5.2 Työkalujen rekisteröinti ja skeemagenerointi**
+  - Yhtenäinen `Tool`-rakenne (nimi, kuvaus, funktio, parametriskeema), esim. `Tool.from_func(...)` + introspektio/docstring → automaattinen skeema (OpenAI/Anthropic/Gemini) ilman duplikaatiota.
+  - Keskitetty rekisteri helpottaa reititystä, provider-vaihtoa ja käyttöoikeuspolitiikkoja.
+- [ ] **5.3 Suoritusympäristö ja komentoturva**
+  - `run_*`-työkalut eristetysti (kevyt: rajoitettu aliprosessi/cwd, vahvempi: Docker/bwrap/firejail).
+  - Minimifiltteri (blocklist) selville vahingoille (esim. `rm -rf /`, `curl | sh`, `git push --force`, `sudo`, fork bomb) — **ei korvaa sandboxia**.
+  - Selkeät allow/deny-säännöt, aikakatkaisut ja tulosteiden rajaus.
+- [ ] **5.4 Kontekstin hallinta**
+  - Tiivistä `run_shell`/`run_tests`-tulosteet (esim. häntä + virhetiivistelmä) kontekstibudjetin säästämiseksi.
+  - Suosi `edit_file`/diff-pohjaista muokkausta kokonaisten tiedostojen uudelleenkirjoituksen sijaan.
+  - Harkitse “scratchpad”-muistiota havaintojen kirjaamiseen pitkissä sessioissa.
+- [ ] **5.5 Navigaatio ja ulkoiset palvelut (valinnainen/edistynyt)**
+  - **LSP/symbolit:** `pylsp`/`pyright` tai kevyemmin `ast`+`jedi` tarkempaan navigaatioon.
+  - **MCP:** työkalujen/dokshaun jakaminen (esim. Context7/GitHub MCP, stdio paikallisesti) oman toteutuksen vähentämiseksi.
+- [ ] **5.6 Toteutusprioriteetti (minimistä kohti täyttä pakettia)**
+  1. `read_file`, `write_file`, `edit_file`, `list_dir`
+  2. `run_shell` (sandboxissa) ja `grep`
+  3. `git_diff`, `git_status` (+ tarvittaessa `git_log`/`git_show`)
+  4. `semantic_search`
+  5. `run_tests`, `run_linter`
+  6. `package_info`, `fetch_docs`, `web_search` (hallittu/viimeinen keino)
