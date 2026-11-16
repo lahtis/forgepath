@@ -74,6 +74,11 @@ def add_run_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParse
         default=None,
         help="Append audit events (tool calls/mutations/apply/branch) as JSONL to this file",
     )
+    parser.add_argument(
+        "--confirm",
+        action="store_true",
+        help="Ask for confirmation before applying git diff (interactive mode only; dry-run skips prompt)",
+    )
     return parser
 
 
@@ -87,6 +92,16 @@ def build_run_parser() -> argparse.ArgumentParser:
 
 def run_with_args(args: argparse.Namespace) -> int:
     setup_logging(getattr(args, "verbose", False))
+
+    if getattr(args, "confirm", False):
+        if getattr(args, "json", False):
+            msg = "error: --confirm cannot be combined with --json"
+            print(msg, file=sys.stderr)
+            return EXIT_CONFIG
+        if not sys.stdin.isatty():
+            msg = "error: --confirm requires an interactive terminal"
+            print(msg, file=sys.stderr)
+            return EXIT_CONFIG
 
     repo_path = Path(args.repo).resolve()
     if not (repo_path / ".git").exists():
@@ -123,7 +138,7 @@ def run_with_args(args: argparse.Namespace) -> int:
 
     router = ModelRouter.from_config(config)
     audit_log = audit_log_from_config(config, cli_path=getattr(args, "audit_log", None))
-    engine = CodingAgentEngine(repo_path, router, config=config, audit_log=audit_log)
+    engine = CodingAgentEngine(repo_path, router, config=config, audit_log=audit_log, confirm=bool(getattr(args, "confirm", False)))
 
     tool_loop = bool(getattr(args, "tool_loop", False) or getattr(config, "tool_loop_default", False))
     orchestrate = bool(getattr(args, "orchestrate", False))
@@ -159,6 +174,7 @@ def run_with_args(args: argparse.Namespace) -> int:
                     engine,
                     dry_run=args.dry_run,
                     no_branch=args.no_branch,
+                    confirm=bool(getattr(args, "confirm", False)),
                     on_event=on_event,
                 )
                 # events already emitted via callback in order; but we need to yield them in loop below
@@ -172,6 +188,7 @@ def run_with_args(args: argparse.Namespace) -> int:
                 dry_run=args.dry_run,
                 no_branch=args.no_branch,
                 tool_loop=tool_loop,
+                confirm=bool(getattr(args, "confirm", False)),
             )
 
         for event in event_iter:

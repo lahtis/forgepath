@@ -22,12 +22,13 @@ class AgentEvent:
 
 
 class CodingAgentEngine:
-    def __init__(self, repo_path: Path, router: ModelRouter, config: Any | None = None, audit_log: Any | None = None):
+    def __init__(self, repo_path: Path, router: ModelRouter, config: Any | None = None, audit_log: Any | None = None, confirm: bool = False):
         self.repo_path = repo_path.resolve()
         self.git = GitRepo(self.repo_path)
         self.router = router
         self.config = config
         self.audit_log = audit_log
+        self.confirm = bool(confirm)
 
     def _audit(
         self,
@@ -78,6 +79,33 @@ class CodingAgentEngine:
             return False
         patterns = [r"^diff --git ", r"^--- ", r"^\+\+\+ ", r"^@@ "]
         return any(re.search(p, diff_text, re.MULTILINE) for p in patterns)
+
+    def _confirm_apply(self, diff_text: str) -> bool:
+        """Show diff preview and ask for confirmation before apply. Returns True if approved."""
+        import sys
+        lines = (diff_text or "").splitlines()
+        preview = "\n".join(lines[:50])
+        if len(lines) > 50:
+            preview += f"\n... ({len(lines) - 50} more lines)"
+        try:
+            print("\n=== Proposed diff ===", file=sys.stderr)
+            if preview:
+                print(preview, file=sys.stderr)
+            else:
+                print("(empty diff)", file=sys.stderr)
+            print("\nApply this diff? [y/N]: ", end="", file=sys.stderr, flush=True)
+        except Exception:
+            # If we cannot prompt, treat as rejection (safe default)
+            return False
+        try:
+            answer = input().strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            try:
+                print("", file=sys.stderr)
+            except Exception:
+                pass
+            return False
+        return answer in ("y", "yes")
 
     @staticmethod
     def _context_snippet(file_context: str, max_chars: int = 3000) -> str:
@@ -592,6 +620,7 @@ class CodingAgentEngine:
         dry_run: bool = False,
         no_branch: bool = False,
         tool_loop: bool = False,
+        confirm: bool | None = None,
     ) -> Generator[AgentEvent, None, None]:
         trace_started = False
         try:
@@ -599,6 +628,8 @@ class CodingAgentEngine:
             trace_started = True
         except Exception:
             trace_started = False
+        if confirm is not None:
+            self.confirm = bool(confirm)
         try:
             if tool_loop:
                 yield from self._run_tool_loop_impl(prompt, dry_run=dry_run, no_branch=no_branch)
@@ -744,6 +775,12 @@ class CodingAgentEngine:
                     else:
                         self._audit("branch", "error", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "error": str(err)[:300]}, error_type="git_error", duration_ms=_dur)
                         yield AgentEvent("error", f"Failed to create/switch to agent branch: {err}")
+                        return
+
+                if getattr(self, "confirm", False) and not dry_run:
+                    if not self._confirm_apply(diff_text):
+                        self._audit("apply", "skipped", tool="git_apply", args_summary="{diff_bytes=%d}" % len(diff_text.encode('utf-8', errors='ignore')), details={"reason": "user_rejected", "attempt": attempt + 1}, error_type="user_rejected")
+                        yield AgentEvent("error", "Diff rejected by user.")
                         return
 
                 yield AgentEvent("status", "Running git apply...")

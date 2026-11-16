@@ -394,6 +394,22 @@ def orchestrate_diff_task(
                 emit("error", f"Failed to create/switch to agent branch: {err}")
                 return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared)
 
+        if confirm and not dry_run:
+            approved = False
+            try:
+                if hasattr(engine, "_confirm_apply"):
+                    approved = bool(engine._confirm_apply(shared.diff))
+            except Exception:
+                approved = False
+            if not approved:
+                try:
+                    if getattr(engine, "_audit", None):
+                        engine._audit("apply", "skipped", tool="git_apply", args_summary="{diff_bytes=%d}" % len(shared.diff.encode('utf-8', errors='ignore')), details={"reason": "user_rejected", "orchestrated": True}, error_type="user_rejected")
+                except Exception:
+                    pass
+                emit("error", "Diff rejected by user.")
+                return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="rejected", events=events, shared=shared)
+
         emit("status", "Running git apply...")
         import time as _time
         _t0 = _time.monotonic()
