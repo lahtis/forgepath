@@ -370,6 +370,12 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
   - **Poistumiskoodit:** säilytä/selkeytä eksplisiittiset koodit skriptattavuutta varten (`0` ok, konfiguraatio-/repo-/ajo-/keskeytysvirheet eroteltuna; nykytila `0/2/3/4/130`).
   - **Konfiguraatio:** valinnaisten työkalujen ja malliasetusten hallinta `config.toml`/XDG-polkujen kautta (yhdenmukaisesti nykyisen resolverin kanssa).
   - **Stdin-moodi:** harkitse `echo "kysymys" | coding-agent` -käyttöä (putkitys/testaus) erillisen ytimen ja CLI-kuoren ansiosta.
+- [ ] **5.8 Analyysiagentti/työkalut ja jaettu ydin (eriytys)**
+  - **Roolierotus:** agentti tarvitsee nopeita, kohdennettuja kyselyitä (matala latenssi); analysaattori tarvitsee kattavia repo-tason analyysejä (voi olla hitaampi, tausta-ajo/välimuisti).
+  - **Analyysityökalut (ensisijaisesti analysaattorille, valikoiden agentille):** `networkx` (riippuvuusgraafi/syklit/vaikutusanalyysi), `radon` (kompleksisuus/ylläpidettävyys), `vulture` (kuollut koodi), `bandit` (turva-antipatternit), `semgrep` (pattern-analyysi), `pyflakes` (kevyt nopeatarkistus) — agentille vain kevyet/kohdennetut tarkistukset tarvittaessa (esim. ennen commitia).
+  - **Jaettu ydin, eri rajapinnat:** harkitse `analysis_core`-pakettia (esim. `symbols`, `references`, `graph`, `quality`) jota sekä agentin työkalut että analysaattorin CLI käyttävät; ei duplikaatiota, mutta eri suoritus-/konfigurointimalli.
+  - **Välimuisti ja suoritusmalli:** analysaattori voi tuottaa kattavia tuloksia ja tallentaa ne (esim. `.analysis-cache/`); agentille sekuntitason vastaukset ilman pakotettua samaa raskasta ajoa.
+  - **Valinnainen integraatio:** koodityökalu voi kutsua ulkoista analysaattoria prosessina (esim. `analyzer --json ...`, `subprocess.run` timeoutilla) ja käsitellä puuttumisen/virheen hallitusti (`None`/fallback), ei pakollinen riippuvuus.
 
 ---
 
