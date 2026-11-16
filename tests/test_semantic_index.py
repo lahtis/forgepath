@@ -40,4 +40,12 @@ def test_semantic_search_vector_mode_without_index_returns_error(tmp_path: Path)
 def test_builtin_registers_index_and_lsp_tools(tmp_path: Path):
     reg = create_builtin_tools(tmp_path)
     names = {t.name for t in reg.list()}
-    assert {"semantic_search", "semantic_index_build", "lsp_workspace_symbols"}.issubset(names)
+    assert {
+        "semantic_search",
+        "semantic_index_build",
+        "lsp_workspace_symbols",
+        "lsp_diagnostics",
+        "lsp_code_actions",
+        "lsp_rename",
+        "lsp_apply_workspace_edit",
+    }.issubset(names)

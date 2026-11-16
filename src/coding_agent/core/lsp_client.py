@@ -61,6 +61,8 @@ class SimpleLspClient:
         self._id = 0
         self._lock = threading.Lock()
         self._opened: set[str] = set()
+        self.diagnostics: dict[str, list[dict[str, Any]]] = {}
+        self.notifications: list[dict[str, Any]] = []
 
     def start(self):
         if self.proc:
@@ -77,9 +79,16 @@ class SimpleLspClient:
                 "definition": {"dynamicRegistration": False},
                 "references": {"dynamicRegistration": False},
                 "hover": {"dynamicRegistration": False, "contentFormat": ["plaintext", "markdown"]},
-                "synchronization": {"didOpen": True, "didClose": True},
+                "synchronization": {"didOpen": True, "didClose": True, "didSave": True},
+                "publishDiagnostics": {"relatedInformation": True},
+                "codeAction": {"dynamicRegistration": False},
+                "rename": {"dynamicRegistration": False},
             },
-            "workspace": {"workspaceFolders": True},
+            "workspace": {
+                "workspaceFolders": True,
+                "applyEdit": True,
+                "workspaceEdit": {"documentChanges": True},
+            },
         }
         self.request(
             "initialize",
@@ -114,6 +123,19 @@ class SimpleLspClient:
             raise RuntimeError("LSP process not running")
         _write_message(self.proc.stdin, {"jsonrpc": "2.0", "method": method, "params": params})
 
+    def _handle_incoming(self, msg: dict[str, Any]) -> None:
+        method = msg.get("method")
+        params = msg.get("params") or {}
+        if method == "textDocument/publishDiagnostics":
+            uri = params.get("uri")
+            diags = params.get("diagnostics") or []
+            if isinstance(uri, str):
+                self.diagnostics[uri] = diags if isinstance(diags, list) else []
+        if method:
+            self.notifications.append({"method": method, "params": params})
+            if len(self.notifications) > 200:
+                self.notifications[:] = self.notifications[-200:]
+
     def request(self, method: str, params: Any) -> Any:
         if not self.proc or not self.proc.stdin or not self.proc.stdout:
             raise RuntimeError("LSP process not running")
@@ -121,8 +143,8 @@ class SimpleLspClient:
             self._id += 1
             req_id = self._id
             _write_message(self.proc.stdin, {"jsonrpc": "2.0", "id": req_id, "method": method, "params": params})
-            # simplistic synchronous read loop; ignores unrelated server requests/notifications except responses
-            for _ in range(400):
+            # simplistic synchronous read loop; captures notifications (e.g. diagnostics) while waiting
+            for _ in range(600):
                 msg = _read_message(self.proc.stdout)
                 if msg is None:
                     break
@@ -130,7 +152,12 @@ class SimpleLspClient:
                     if "error" in msg:
                         raise RuntimeError(f"LSP error: {msg['error']}")
                     return msg.get("result")
-                # ignore server->client requests/notifications for this minimal client
+                # handle server->client notifications/requests (best-effort, no responses to server requests here)
+                if "id" not in msg and msg.get("method"):
+                    self._handle_incoming(msg)
+                elif "id" in msg and "method" in msg:
+                    # server request; minimal client cannot fulfill most requests, ignore
+                    pass
             raise RuntimeError(f"No response for LSP method {method}")
 
     def open_document(self, path: Path, language_id: str | None = None) -> str:
@@ -174,6 +201,25 @@ class SimpleLspClient:
 
     def workspace_symbol(self, query: str) -> Any:
         return self.request("workspace/symbol", {"query": query})
+
+    def diagnostics_for(self, path: Path) -> list[dict[str, Any]]:
+        uri = self.open_document(path)
+        # try to prompt server; diagnostics may arrive asynchronously but we capture seen notifications
+        try:
+            self.request("textDocument/documentSymbol", {"textDocument": {"uri": uri}})
+        except Exception:
+            pass
+        return list(self.diagnostics.get(uri, []))
+
+    def code_actions(self, path: Path, line: int, column: int, diagnostics: list[dict[str, Any]] | None = None) -> Any:
+        uri = self.open_document(path)
+        rng = {"start": self._pos(line, column), "end": self._pos(line, column)}
+        ctx = {"diagnostics": diagnostics or []}
+        return self.request("textDocument/codeAction", {"textDocument": {"uri": uri}, "range": rng, "context": ctx})
+
+    def rename(self, path: Path, line: int, column: int, new_name: str) -> Any:
+        uri = self.open_document(path)
+        return self.request("textDocument/rename", {"textDocument": {"uri": uri}, "position": self._pos(line, column), "newName": new_name})
 
 
 def lsp_config_from_env(repo_path: Path) -> LspServerConfig | None:

@@ -164,7 +164,7 @@ class CodingAgentEngine:
         reg = create_builtin_tools(self.repo_path, self.git)
         if dry_run:
             # Disable mutating/executing tools in dry-run tool loop
-            for name in ["write_file", "edit_file", "run_shell", "run_tests", "run_linter"]:
+            for name in ["write_file", "edit_file", "run_shell", "run_tests", "run_linter", "lsp_apply_workspace_edit"]:
                 if reg.get(name):
                     # replace with guard
                     def _blocked(name=name, **kwargs):

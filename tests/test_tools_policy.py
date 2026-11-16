@@ -60,10 +60,89 @@ def test_summarize_tool_result_adds_reliability_meta():
 def test_builtin_registers_deeper_lsp_and_tsc_tools(tmp_path: Path):
     reg = create_builtin_tools(tmp_path)
     names = {t.name for t in reg.list()}
-    assert {"lsp_definition", "lsp_references", "lsp_hover", "run_tsc"}.issubset(names)
+    assert {
+        "lsp_definition", "lsp_references", "lsp_hover",
+        "lsp_diagnostics", "lsp_code_actions", "lsp_rename", "lsp_apply_workspace_edit",
+        "run_tsc", "run_eslint",
+    }.issubset(names)
     specs = {s["name"]: s for s in reg.specs()}
     assert specs["lsp_definition"]["priority_group"] == "repo"
+    assert specs["lsp_diagnostics"]["priority_group"] == "repo"
+    assert specs["lsp_apply_workspace_edit"]["risk"] == "high"
     assert specs["run_tsc"]["priority_group"] == "validation"
+    assert specs["run_eslint"]["priority_group"] == "validation"
+
+
+def test_lsp_tools_return_not_configured_without_env(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("CODING_AGENT_LSP_COMMAND", raising=False)
+    reg = create_builtin_tools(tmp_path)
+    for name in ("lsp_diagnostics", "lsp_code_actions", "lsp_rename"):
+        tool = reg.get(name)
+        assert tool is not None
+        if name == "lsp_rename":
+            out = tool.run(path=".", line=1, column=0, new_name="x")
+        elif name == "lsp_code_actions":
+            out = tool.run(path=".", line=1, column=0)
+        else:
+            # create file for diagnostics path validation
+            (tmp_path / "a.py").write_text("x=1\n", encoding="utf-8")
+            out = tool.run(path="a.py")
+        assert out.get("status") in {"not_configured", "error"}
+
+
+def test_lsp_apply_workspace_edit_applies_repo_scoped_changes(tmp_path: Path):
+    (tmp_path / "a.py").write_text("hello\nworld\n", encoding="utf-8")
+    reg = create_builtin_tools(tmp_path)
+    tool = reg.get("lsp_apply_workspace_edit")
+    assert tool is not None
+    uri = (tmp_path / "a.py").resolve().as_uri()
+    edit = {
+        "changes": {
+            uri: [
+                {
+                    "range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 5}},
+                    "newText": "hi",
+                }
+            ]
+        }
+    }
+    out = tool.run(workspace_edit=edit)
+    assert out.get("status") == "ok"
+    assert (tmp_path / "a.py").read_text(encoding="utf-8").startswith("hi\n")
+
+
+def test_lsp_apply_workspace_edit_rejects_escape(tmp_path: Path):
+    reg = create_builtin_tools(tmp_path)
+    tool = reg.get("lsp_apply_workspace_edit")
+    assert tool is not None
+    outside = (tmp_path.parent / "outside_lsp_test.txt").resolve().as_uri()
+    edit = {"changes": {outside: [{"range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 0}}, "newText": "x"}]}}
+    out = tool.run(workspace_edit=edit)
+    assert out.get("status") == "error"
+
+
+def test_run_eslint_returns_observation_structure(tmp_path: Path, monkeypatch):
+    reg = create_builtin_tools(tmp_path)
+    tool = reg.get("run_eslint")
+    assert tool is not None
+
+    from coding_agent.core.tools import builtin as builtin_mod
+
+    class R:
+        def __init__(self, success=False, returncode=1, stdout="", stderr="not found", timed_out=False, blocked=False):
+            self.success = success
+            self.returncode = returncode
+            self.stdout = stdout
+            self.stderr = stderr
+            self.timed_out = timed_out
+            self.blocked = blocked
+
+    monkeypatch.setattr(builtin_mod, "run_subprocess", lambda *a, **k: R())
+    out = tool.run(path=".")
+    assert out["source_priority"] == "local-static-analysis"
+    assert out["freshness"] == "current-run"
+    assert "attempts" in out
+
 
 
 def test_reliability_warns_on_yanked_package():

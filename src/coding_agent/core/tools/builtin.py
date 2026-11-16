@@ -159,6 +159,78 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
         except Exception as e:
             return {"status": "error", "source_priority": "local-lsp", "freshness": "current-run", "method": method_name, **payload, "error": str(e)}
 
+    def _uri_to_repo_path(uri: str) -> Path:
+        from urllib.parse import unquote, urlparse
+
+        parsed = urlparse(uri)
+        if parsed.scheme != "file":
+            raise ValueError(f"Unsupported URI scheme for workspace edit: {uri}")
+        p = Path(unquote(parsed.path)).resolve()
+        root_res = root.resolve()
+        if p != root_res and root_res not in p.parents:
+            raise ValueError(f"LSP edit path escapes repository root: {p}")
+        return p
+
+    def _pos_to_offset(text: str, line: int, character: int) -> int:
+        lines = text.splitlines(keepends=True)
+        if line < 0:
+            line = 0
+        if line >= len(lines):
+            return len(text)
+        # compute start of target line
+        offset = sum(len(l) for l in lines[:line])
+        line_text = lines[line]
+        # character is UTF-16 code units in LSP spec, but approximate with Python chars for simplicity
+        c = max(0, min(int(character), len(line_text.rstrip("\r\n"))))
+        return offset + c
+
+    def _apply_text_edits_to_text(text: str, edits: list[dict[str, Any]]) -> str:
+        items = []
+        for e in edits or []:
+            rng = e.get("range") or {}
+            start = rng.get("start") or {}
+            end = rng.get("end") or {}
+            s = _pos_to_offset(text, int(start.get("line", 0)), int(start.get("character", 0)))
+            en = _pos_to_offset(text, int(end.get("line", 0)), int(end.get("character", 0)))
+            if en < s:
+                s, en = en, s
+            items.append((s, en, str(e.get("newText", ""))))
+        # apply descending to keep offsets stable
+        for s, en, new_text in sorted(items, key=lambda x: (x[0], x[1]), reverse=True):
+            text = text[:s] + new_text + text[en:]
+        return text
+
+    def _workspace_edit_to_file_changes(edit: dict[str, Any]) -> dict[Path, list[dict[str, Any]]]:
+        out: dict[Path, list[dict[str, Any]]] = {}
+        if not isinstance(edit, dict):
+            return out
+        changes = edit.get("changes")
+        if isinstance(changes, dict):
+            for uri, edits in changes.items():
+                if not isinstance(edits, list):
+                    continue
+                p = _uri_to_repo_path(str(uri))
+                out.setdefault(p, []).extend([e for e in edits if isinstance(e, dict)])
+        for dc in edit.get("documentChanges") or []:
+            if not isinstance(dc, dict):
+                continue
+            if dc.get("kind"):  # resource operations not supported
+                raise ValueError(f"Unsupported documentChanges operation kind: {dc.get('kind')}")
+            text_doc = dc.get("textDocument") or {}
+            uri = text_doc.get("uri")
+            edits = dc.get("edits") or []
+            if not uri or not isinstance(edits, list):
+                continue
+            p = _uri_to_repo_path(str(uri))
+            for e in edits:
+                if isinstance(e, dict) and "range" in e and "newText" in e:
+                    out.setdefault(p, []).append(e)
+                elif isinstance(e, dict) and isinstance(e.get("edits"), list):  # annotated edits
+                    for ee in e.get("edits", []):
+                        if isinstance(ee, dict):
+                            out.setdefault(p, []).append(ee)
+        return out
+
     def lsp_workspace_symbols(query: str, limit: int = 20) -> dict[str, Any]:
         """Query workspace symbols via configured LSP server (optional). Best-effort local analysis/navigation signal."""
         out = _run_lsp("workspace/symbol", lambda c: c.workspace_symbol(query), {"query": query})
@@ -183,6 +255,54 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
         _resolve_in_repo(root, path)
         target = (root / path).resolve()
         return _run_lsp("textDocument/hover", lambda c: c.hover(target, line=line, column=column), {"path": path, "line": line, "column": column})
+
+    def lsp_diagnostics(path: str) -> dict[str, Any]:
+        """Get publishDiagnostics for a file via configured LSP server (best-effort). Diagnostics may be asynchronous; returns currently observed diagnostics."""
+        _resolve_in_repo(root, path)
+        target = (root / path).resolve()
+        return _run_lsp("textDocument/publishDiagnostics", lambda c: c.diagnostics_for(target), {"path": path})
+
+    def lsp_code_actions(path: str, line: int, column: int = 0, diagnostics: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        """Request code actions for a position via configured LSP server (best-effort). Returns available actions/workspace edits as observations."""
+        _resolve_in_repo(root, path)
+        target = (root / path).resolve()
+        return _run_lsp("textDocument/codeAction", lambda c: c.code_actions(target, line=line, column=column, diagnostics=diagnostics), {"path": path, "line": line, "column": column})
+
+    def lsp_rename(path: str, line: int, column: int = 0, new_name: str = "") -> dict[str, Any]:
+        """Request rename workspace edit via configured LSP server (best-effort). Returns WorkspaceEdit/result for inspection or safe application."""
+        _resolve_in_repo(root, path)
+        target = (root / path).resolve()
+        if not new_name:
+            return {"status": "error", "source_priority": "local-lsp", "freshness": "current-run", "method": "textDocument/rename", "path": path, "line": line, "column": column, "error": "new_name is required"}
+        return _run_lsp("textDocument/rename", lambda c: c.rename(target, line=line, column=column, new_name=new_name), {"path": path, "line": line, "column": column, "new_name": new_name})
+
+    def lsp_apply_workspace_edit(workspace_edit: dict[str, Any] | None = None, rename_result: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Safely apply an LSP WorkspaceEdit inside the repository (high-risk mutating). Accepts workspace_edit directly or rename_result containing a WorkspaceEdit. Refuses paths outside repo."""
+        edit = workspace_edit
+        if edit is None and isinstance(rename_result, dict):
+            # allow passing tool result wrapper or raw workspace edit
+            edit = rename_result.get("results") if isinstance(rename_result.get("results"), dict) else rename_result
+        if not isinstance(edit, dict):
+            return {"status": "error", "error": "workspace_edit or rename_result with WorkspaceEdit is required"}
+        try:
+            file_changes = _workspace_edit_to_file_changes(edit)
+            if not file_changes:
+                return {"status": "ok", "applied_files": [], "note": "No applicable text edits found in workspace edit."}
+            applied = []
+            for path, edits in file_changes.items():
+                original = path.read_text(encoding="utf-8") if path.exists() else ""
+                updated = _apply_text_edits_to_text(original, edits)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(updated, encoding="utf-8")
+                applied.append({"path": str(path.relative_to(root).as_posix()), "edits": len(edits)})
+            return {
+                "status": "ok",
+                "source_priority": "local-lsp",
+                "freshness": "current-run",
+                "applied_files": applied,
+            }
+        except Exception as e:
+            return {"status": "error", "source_priority": "local-lsp", "freshness": "current-run", "error": str(e)}
 
     def git_log(path: str | None = None, max_count: int = 10) -> str:
         """Show recent git commit history (local repository evidence). Use to understand why code changed."""
@@ -357,6 +477,46 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
             "note": "TypeScript check not available/executable in this environment (tsc/npx missing or project not configured).",
         }
 
+    def run_eslint(path: str = ".", timeout: int = 180) -> dict[str, Any]:
+        """Run ESLint as a best-effort local static analysis observation when available (JS/TS projects)."""
+        target = _resolve_in_repo(root, path)
+        if not target.exists():
+            raise FileNotFoundError(f"Path not found: {path}")
+        candidates = [
+            (["npx", "--no-install", "eslint", path, "-f", "json"], "npx-eslint-json"),
+            (["npx", "--no-install", "eslint", path], "npx-eslint"),
+            (["eslint", path, "-f", "json"], "eslint-json"),
+            (["eslint", path], "eslint"),
+        ]
+        attempts = []
+        for cmd, name in candidates:
+            res = run_subprocess(cmd, cwd=root, timeout=timeout, shell=False)
+            attempts.append({
+                "tool": name,
+                "success": res.success,
+                "returncode": res.returncode,
+                "stdout": res.stdout,
+                "stderr": res.stderr,
+                "timed_out": res.timed_out,
+                "blocked": res.blocked,
+            })
+            if res.success or not any(x in (res.stderr or "").lower() for x in ["not found", "enoent", "no such file"]):
+                return {
+                    "source_priority": "local-static-analysis",
+                    "freshness": "current-run",
+                    "selected": name,
+                    "result": attempts[-1],
+                    "attempts": attempts,
+                }
+        return {
+            "source_priority": "local-static-analysis",
+            "freshness": "current-run",
+            "selected": None,
+            "result": None,
+            "attempts": attempts,
+            "note": "ESLint not available/executable in this environment (eslint/npx missing or project not configured).",
+        }
+
     reg.register(Tool.from_func(read_file, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Read exact repository file contents/lines before reasoning or editing (primary source)."))
     reg.register(Tool.from_func(write_file, risk="high", idempotent=False, priority_group="repo", source_type="local", use_when="Create or fully replace a repository file when necessary; prefer edit_file for targeted changes."))
     reg.register(Tool.from_func(edit_file, risk="high", idempotent=False, priority_group="repo", source_type="local", use_when="Make targeted in-place edits to existing repository files."))
@@ -368,6 +528,10 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
     reg.register(Tool.from_func(lsp_definition, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find symbol definition via configured LSP server (best-effort, requires CODING_AGENT_LSP_COMMAND)."))
     reg.register(Tool.from_func(lsp_references, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find symbol references/usages via configured LSP server (best-effort)."))
     reg.register(Tool.from_func(lsp_hover, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Get hover/type/documentation info via configured LSP server (best-effort)."))
+    reg.register(Tool.from_func(lsp_diagnostics, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Get observed LSP diagnostics for a file (best-effort, requires CODING_AGENT_LSP_COMMAND)."))
+    reg.register(Tool.from_func(lsp_code_actions, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Request LSP code actions at a position and inspect suggested edits/fixes (best-effort)."))
+    reg.register(Tool.from_func(lsp_rename, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Request LSP rename WorkspaceEdit for inspection (best-effort) without applying it."))
+    reg.register(Tool.from_func(lsp_apply_workspace_edit, risk="high", idempotent=False, priority_group="repo", source_type="local", use_when="Apply a repo-scoped LSP WorkspaceEdit (e.g. from lsp_rename/lsp_code_actions) with path safety checks."))
     reg.register(Tool.from_func(git_status, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Inspect current working tree/repo state."))
     reg.register(Tool.from_func(git_diff, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Inspect uncommitted or path-specific changes."))
     reg.register(Tool.from_func(git_log, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Understand recent changes/history for a file or repository."))
@@ -379,6 +543,7 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
     reg.register(Tool.from_func(run_linter, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run lint/static checks (e.g. ruff) as observations."))
     reg.register(Tool.from_func(run_typecheck, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run type checking (basedpyright/pyright/mypy) as observations when available."))
     reg.register(Tool.from_func(run_tsc, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run TypeScript compiler checks (tsc --noEmit) as observations when available."))
+    reg.register(Tool.from_func(run_eslint, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run ESLint static checks as observations for JS/TS projects when available."))
     reg.register(Tool.from_func(package_info, risk="low", idempotent=True, priority_group="registry", source_type="external-registry", use_when="Verify package existence, versions, dependencies from registries before guessing or web search."))
     reg.register(Tool.from_func(fetch_docs, risk="low", idempotent=True, priority_group="docs", source_type="external-docs", use_when="Get version-aware documentation/links for libraries after repo context and before web search."))
     reg.register(Tool.from_func(web_search, risk="low", idempotent=True, priority_group="web", source_type="external-web", use_when="LAST RESORT only for external error messages/issues/examples; never for repo-local code/paths/secrets."))

@@ -84,6 +84,7 @@ When `--json` is set, stdout contains one JSON object per event (JSONL), e.g.:
 - **Backlog/status docs:** may remain in Finnish (project convention).
 - HTTP calls use safe utilities in `core/utils/` (separate internal/local vs external/public handling), errors are normalized via `core/errors/`, and basic request/provider tracing is available via `core/observability.py` (`CODING_AGENT_TRACE_FILE`, default stderr).
 - Prefer local repository evidence/tools first, then git history, versioned docs/package registries, and web search only as a last resort for external error/issue lookups.
-- Semantic search supports local vector index (SQLite + hashing embeddings) with lexical fallback; tree-sitter/LSP integrations are optional (`CODING_AGENT_LSP_COMMAND`, LSP tools: symbols/definition/references/hover).
+- Semantic search supports local vector index (SQLite + hashing embeddings) with lexical fallback; tree-sitter/LSP integrations are optional (`CODING_AGENT_LSP_COMMAND`, LSP tools: symbols/definition/references/hover/diagnostics/code actions/rename and repo-scoped workspace-edit apply).
+- Best-effort local static analysis/validation tools include `python_validate`, `run_tests`, `run_linter`, `run_typecheck`, `run_tsc`, and `run_eslint` (environment-dependent observations).
 - Tool specs include routing metadata (`priority_group`, `source_type`, `use_when`); tool-loop summarizes/truncates results with reliability/confidence/stale_risk metadata and automatic staleness/conflict observations (scratchpad warnings).
-- Tests: `PYTHONPATH=src python3 -m pytest -q` (currently 102 passed, 1 skipped).
+- Tests: `PYTHONPATH=src python3 -m pytest -q` (currently 106 passed, 1 skipped).
