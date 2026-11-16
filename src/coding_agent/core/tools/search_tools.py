@@ -7,6 +7,7 @@ from typing import Any
 
 from ..code_intel import chunk_by_ast
 from ..context import DEFAULT_IGNORE_DIRS, DEFAULT_IGNORE_GLOBS, _is_binary_path, _should_ignore
+from ..semantic_index import SemanticIndex, default_index_path
 
 
 _TOKEN_RE = re.compile(r"[A-Za-z0-9_]+")
@@ -37,10 +38,7 @@ def _score(query_tokens: list[str], text: str, metadata: dict[str, Any] | None =
     return score * (0.7 + 0.3 * length_penalty)
 
 
-def semantic_search_repo(repo_path: Path, query: str, top_k: int = 10, max_files: int = 400) -> dict[str, Any]:
-    """Lightweight local semantic-ish search over Python AST chunks (and small text fallback).
-    Returns ranked chunks with path/line metadata. No embeddings; deterministic keyword scoring.
-    """
+def _lexical_search_repo(repo_path: Path, query: str, top_k: int = 10, max_files: int = 400) -> dict[str, Any]:
     q = (query or "").strip()
     q_tokens = _tokens(q)
     if not q_tokens:
@@ -94,7 +92,6 @@ def semantic_search_repo(repo_path: Path, query: str, top_k: int = 10, max_files
                     snippet = snippet[:500] + "\n... (snippet truncated)"
                 results.append({"score": round(s, 4), "path": rel, "lineno": meta.get("lineno"), "end_lineno": meta.get("end_lineno"), "kind": meta.get("kind"), "name": meta.get("name"), "snippet": snippet})
         else:
-            # lightweight line-window fallback for non-python text files
             lines = source.splitlines()
             for i, line in enumerate(lines, start=1):
                 if not line.strip():
@@ -117,6 +114,50 @@ def semantic_search_repo(repo_path: Path, query: str, top_k: int = 10, max_files
         "files_scanned": files_scanned,
         "freshness": "local-repo",
         "source_priority": "primary (repository code/content)",
+        "backend": "lexical-ast-fallback",
         "results": top,
-        "note": "Deterministic lexical/AST-chunk search (no embeddings). Use read_file/grep/git history for deeper verification.",
+        "note": "Lexical/AST-chunk fallback search. Use read_file/grep/git history for deeper verification.",
     }
+
+
+def build_semantic_index(repo_path: Path, max_files: int = 2000) -> dict[str, Any]:
+    idx = SemanticIndex(repo_path.resolve(), index_path=default_index_path(repo_path.resolve()))
+    stats = idx.build(max_files=max_files)
+    stats["backend"] = "vector-index-hashing"
+    return stats
+
+
+def semantic_search_repo(repo_path: Path, query: str, top_k: int = 10, max_files: int = 400, mode: str = "auto") -> dict[str, Any]:
+    """Semantic search over repository chunks.
+    mode: auto|vector|lexical. auto uses vector index if present, else lexical fallback.
+    Vector backend: SQLite index with local hashing embeddings (deterministic, offline).
+    """
+    q = (query or "").strip()
+    root = repo_path.resolve()
+    if not q:
+        return {"query": q, "results": [], "note": "empty query"}
+
+    if mode in {"auto", "vector"}:
+        idx_path = default_index_path(root)
+        if idx_path.exists():
+            try:
+                idx = SemanticIndex(root, index_path=idx_path)
+                results = idx.query(q, top_k=top_k)
+                return {
+                    "query": q,
+                    "top_k": len(results),
+                    "files_scanned": None,
+                    "freshness": "local-repo",
+                    "source_priority": "primary (repository code/content)",
+                    "backend": "vector-index-hashing",
+                    "index_path": str(idx_path),
+                    "results": results,
+                    "note": "Vector semantic search (local hashing embeddings, SQLite index). Use semantic_index_build to refresh index; verify with read_file/grep.",
+                }
+            except Exception as e:
+                if mode == "vector":
+                    return {"query": q, "results": [], "error": f"vector search failed: {e}"}
+        elif mode == "vector":
+            return {"query": q, "results": [], "error": "vector index not found; run semantic_index_build first"}
+
+    return _lexical_search_repo(root, q, top_k=top_k, max_files=max_files)

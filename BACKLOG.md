@@ -272,9 +272,9 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
 
 ### 1. Tiedonlähteiden prioriteetti
 
-- [~] **1.1 Oma koodikanta (ensisijainen)**
-  - [x] Hyödynnetään repo map + tiedostovalintaa, tekstihaku (`grep`), symbolit (AST/`python_symbols`) ja rajattu tiedostojen luku/kirjoitus. (Tree-sitter/LSP-laajennus jatkossa.)
-  - [x] Lisätty kevyt paikallinen semanttinen/relatiivisuushaku `semantic_search` (AST-chunkkaus funktio/luokka-tasolla Pythonille + kevyt tekstifallback, polku/rivinumerometadata, deterministinen pisteytys ilman embedding-riippuvuutta). (Vektori-indeksi/embedding-haku jatkossa.)
+- [x] **1.1 Oma koodikanta (ensisijainen)** *(perustoteutus, laajennettavissa)*
+  - [x] Hyödynnetään repo map + tiedostovalintaa, tekstihaku (`grep`), symbolit (AST/`python_symbols`) ja rajattu tiedostojen luku/kirjoitus. Lisätty valinnainen tree-sitter-pohjainen chunkkaus/symbolierottelu (`core/tree_sitter_intel.py`, käytössä indeksoinnissa kun saatavilla) ja valinnainen LSP-työkaluintegraatio (`lsp_workspace_symbols`, `CODING_AGENT_LSP_COMMAND` / `CODING_AGENT_LSP_LANGUAGE`, stdio JSON-RPC).
+  - [x] Lisätty varsinainen paikallinen vektoripohjainen semanttinen haku/indeksi (`core/semantic_index.py`): SQLite-indeksi + deterministiset paikalliset hashing-embeddingit, `semantic_index_build` ja `semantic_search` (mode `auto|vector|lexical`, fallback leksikaaliseen/AST-hakuun). Tuloksissa polku/rivialue/metadata.
   - [x] Git-historia kontekstina ja työkaluina: `git_log`, `git_blame`, `git log -S`/polkuhistoria ja commit-viestit käytettävissä (`repo_evidence` + builtin-työkalut), rajatusti.
 - [~] **1.2 Dokumentaatio (kohdennettu, versiotarkka)**
   - [x] Lisätty `fetch_docs` (rekisteripohjainen, versiotieto/freshness/source-priority-metatieto) ja prompt/työkaluohjaus versiotietoiseen käyttöön ennen web-hakua.

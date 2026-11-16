@@ -25,6 +25,12 @@ dev = [
 navigation = [
   "jedi>=0.19",
 ]
+treesitter = [
+  "tree-sitter>=0.22",
+]
+semantic = [
+  "tree-sitter>=0.22",
+]
 
 [project.scripts]
 coding-agent = "coding_agent.cli.main:main"

@@ -10,7 +10,7 @@ from ..git_ops import GitRepo
 from .exec import run_subprocess
 from .info_tools import fetch_docs, package_info, web_search
 from .registry import Tool, ToolRegistry
-from .search_tools import semantic_search_repo
+from .search_tools import build_semantic_index, semantic_search_repo
 
 
 def _resolve_in_repo(repo_path: Path, path: str) -> Path:
@@ -122,9 +122,33 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
                         break
         return "\n".join(matches) if matches else "(no matches)"
 
-    def semantic_search(query: str, top_k: int = 10) -> dict[str, Any]:
-        """Rank relevant code chunks in the repository (primary/local source) by lexical/AST similarity. Use for 'where is/related to' questions when exact grep is insufficient. Returns snippets with path and line metadata."""
-        return semantic_search_repo(root, query=query, top_k=top_k)
+    def semantic_search(query: str, top_k: int = 10, mode: str = "auto") -> dict[str, Any]:
+        """Search relevant repository code chunks (primary/local source). mode=auto uses vector index if built, else lexical/AST fallback. Returns snippets with path and line metadata."""
+        return semantic_search_repo(root, query=query, top_k=top_k, mode=mode)
+
+    def semantic_index_build(max_files: int = 2000) -> dict[str, Any]:
+        """Build/rebuild local vector semantic index for the repository (SQLite + local hashing embeddings). Run to enable vector semantic search."""
+        return build_semantic_index(root, max_files=max_files)
+
+    def lsp_workspace_symbols(query: str, limit: int = 20) -> dict[str, Any]:
+        """Query workspace symbols via configured LSP server (optional). Requires CODING_AGENT_LSP_COMMAND env. Falls back with clear error if unavailable."""
+        try:
+            from ..lsp_client import SimpleLspClient, lsp_config_from_env
+
+            cfg = lsp_config_from_env(root)
+            if not cfg:
+                return {"status": "not_configured", "message": "Set CODING_AGENT_LSP_COMMAND to enable LSP integration (stdio server command)."}
+            client = SimpleLspClient(cfg)
+            client.start()
+            try:
+                res = client.request("workspace/symbol", {"query": query})
+            finally:
+                client.stop()
+            if isinstance(res, list):
+                res = res[: max(1, min(int(limit), 100))]
+            return {"status": "ok", "query": query, "results": res}
+        except Exception as e:
+            return {"status": "error", "query": query, "error": str(e)}
 
     def git_log(path: str | None = None, max_count: int = 10) -> str:
         """Show recent git commit history (local repository evidence). Use to understand why code changed."""
@@ -223,6 +247,8 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
     reg.register(Tool.from_func(list_dir, risk="low", idempotent=True))
     reg.register(Tool.from_func(grep, risk="low", idempotent=True))
     reg.register(Tool.from_func(semantic_search, risk="low", idempotent=True))
+    reg.register(Tool.from_func(semantic_index_build, risk="medium", idempotent=True))
+    reg.register(Tool.from_func(lsp_workspace_symbols, risk="low", idempotent=True))
     reg.register(Tool.from_func(git_status, risk="low", idempotent=True))
     reg.register(Tool.from_func(git_diff, risk="low", idempotent=True))
     reg.register(Tool.from_func(git_log, risk="low", idempotent=True))

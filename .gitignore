@@ -12,3 +12,6 @@ venv/
 .mypy_cache/
 .DS_Store
 coding_agent.egg-info/
+.coding_agent_index.sqlite3
+.coding_agent_index.sqlite3-wal
+.coding_agent_index.sqlite3-shm
