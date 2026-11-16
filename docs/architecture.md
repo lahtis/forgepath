@@ -1,26 +1,55 @@
 # coding-agent – Arkkitehtuuri
 
-Tämä dokumentti kuvaa `coding-agent`-projektin nykyisen rakenteen, ajovirran, roolit ja laajennuspisteet.
+Tämä dokumentti kuvaa `coding-agent`-projektin nykyisen rakenteen, ajovirran, konfiguraation, roolit ja laajennuspisteet.
 
 ## Yleiskuva
 
 Agentti suorittaa koodausmuutoksia Git-repositoriossa käyttäen OpenAI-yhteensopivia malliendpointteja. Päävaiheet:
 
 1. **Repo map / konteksti** – rakennetaan tiivis projektikartta ja valitaan relevantit tiedostot.
-2. **Planner** – tuottaa suunnitelman ja tiedostoehdotukset.
+2. **Planner** – tuottaa suunnitelman ja tiedostoehdotukset (JSON).
 3. **Coder** – tuottaa unified diff -muutoksen.
 4. **Reviewer** *(valinnainen)* – arvioi diffiä ennen soveltamista.
 5. **Git apply** – soveltaa diff, yrittää korjata epäonnistumisia, tai `--dry-run` tulostaa ehdotuksen.
 
 ## Pääkomponentit
 
-- `cli/main.py` – komentorivi, argumentit, konfigin lataus, tapahtumien tulostus, poistumiskoodit, `--save-diff`.
-- `core/config.py` – `config.toml`-lataus ja validointi (`providers`, `roles`, `agent`).
-- `core/router.py` – roolikohtainen endpoint-ketju, fallback, API-avaimen tarkistus, cooldown ja virheiden kokoaminen.
-- `core/providers/openai_compat.py` – OpenAI-yhteensopiva `/chat/completions`-kutsu ja transienttien virheiden retry/backoff.
-- `core/context.py` – projektikartan muodostus (Python AST + kevyt yhteenveto muille), ignore/kokorajat, tiedostojen luku kontekstiin, avainsana/grep-pohjainen tiedostovalinta.
-- `core/git_ops.py` – Git-operaatiot (tila, haara, agenttihaaran luonti, `git apply`, diff, rollback, grep).
-- `core/engine.py` – orkestrointi ja tapahtumavirta (`AgentEvent`).
+- **CLI (modulaarinen paketti `cli/`)**
+  - `cli/main.py` – yhteensopivuus-shim (`build_parser`, `main`, `python -m coding_agent.cli.main` / entrypoint).
+  - `cli/_parser.py` – `build_parser()` ja `main(argv)`, dispatch: `config`-alipuu tai legacy-ajo.
+  - `cli/_run.py` – ajologiikka (prompt, `--repo`, `--config`, `--dry-run`, `--no-branch`, `--verbose`, `--save-diff`, `--json`), tapahtumien tulostus ja poistumiskoodit.
+  - `cli/_config.py` – konfiguraation hallintakomennot (`config init/show/path/validate`).
+  - `cli/_helpers.py` – yhteiset apurit (lokitus, event- ja exit-apurit).
+  - `cli/__init__.py` – re-exportit (`main`, `build_parser`, `__all__`).
+- **Core**
+  - `core/config.py` – konfiguraation polut ja resoluutio (XDG + replace-prioriteetti), `config.toml`-lataus ja validointi (`providers`, `roles`, `agent`), datamallit + `to_dict/from_dict`, oletuskonfigi ja kirjoitus (`tomli-w` / fallback).
+  - `core/prompts.py` – keskitetyt LLM-promptit (planner/coder/reviewer, retry-ohjeet), englanniksi, `str.format()`-pohjat ja `PROMPT_VERSION`.
+  - `core/router.py` – roolikohtainen endpoint-ketju, fallback, API-avaimen tarkistus, cooldown ja virheiden normalisointi/kokoaminen.
+  - `core/providers/openai_compat.py` – OpenAI-yhteensopiva `/chat/completions`-kutsu, transienttien virheiden retry/backoff ja turvalliset HTTP-polut.
+  - `core/context.py` – projektikartan muodostus (Python AST + kevyt yhteenveto muille), ignore/kokorajat, tiedostojen luku kontekstiin, avainsana/grep-pohjainen tiedostovalinta.
+  - `core/git_ops.py` – Git-operaatiot (tila, haara, agenttihaaran luonti, `git apply`, diff, rollback, grep).
+  - `core/engine.py` – orkestrointi ja tapahtumavirta (`AgentEvent`), käyttää `core/prompts.py`:n promptteja.
+  - `core/utils/*` ja `core/errors/*` – turvalliset HTTP-apurit ja virheiden normalisointi/parsiminen.
+
+## Konfiguraatio (resoluutio ja hallinta)
+
+- **Tiedosto/skeema:** `config.toml` (`providers`, `roles`, `agent`), taaksepäinyhteensopiva nykyisen skeeman kanssa.
+- **Resoluutio (replace-prioriteetti, ei mergeä):**
+  1. Eksplisiittinen `--config <path>`
+  2. Paikallinen `./config.toml` (cwd)
+  3. Repo-konfigi `<repo>/config.toml`
+  4. Globaali XDG `~/.config/coding-agent/config.toml` (`platformdirs.user_config_dir("coding-agent")`)
+  5. Jos ei löydy: oletuspolku `./config.toml` (default-missing) → selkeä latausvirhe ja exit-koodi 2
+- **Yhtenäinen integraatio:** CLI/ajopolku ratkaisee ja lataa konfigin `core/config.py`:n kautta; `ModelRouter` rakennetaan ladatusta `AgentConfig`ista.
+- **Hallintakomennot:** `coding-agent config path|show|validate|init`
+  - `show` tulostaa effective-konfiguraation lähteen/polun kanssa ja peittää salaisuudet (API-avaimia ei tallenneta konfigiin; env-viittaukset näytetään).
+  - `init` luo oletuspohjan globaaliin, repo-hakemistoon tai annettuun polkuun (`--force` ylikirjoitukseen).
+
+## Promptit
+
+- Kaikki LLM-promptit (planner/coder/reviewer) ja retry/korjausohjeet on keskitetty moduuliin `core/prompts.py`.
+- Promptit pidetään englanniksi mallisuorituskyvyn vuoksi; CLI-/käyttöliittymäviestit ovat erillään.
+- Prompttien muutos tehdään keskitetysti; `PROMPT_VERSION` tukee muutosten jäljittämistä.
 
 ## Tapahtumavirta
 
@@ -32,7 +61,7 @@ Agentti suorittaa koodausmuutoksia Git-repositoriossa käyttäen OpenAI-yhteenso
 - `success` – tehtävä onnistui / dry-run valmis.
 - `error` – virhe, joka pysäyttää ajon.
 
-CLI tulkitsee tapahtumat käyttäjälle näkyviksi viesteiksi ja voi tallentaa viimeisimmän diffin (`--save-diff`).
+CLI tulkitsee tapahtumat käyttäjälle näkyviksi viesteiksi (tai `--json`-tilassa JSONL-riveiksi) ja voi tallentaa viimeisimmän diffin (`--save-diff`). Poistumiskoodit: `0` onnistui, `2` konfiguraatiovirhe, `3` repo/Git-virhe, `4` agentin/ajon virhe, `130` keskeytys.
 
 ## Roolit
 
@@ -42,7 +71,7 @@ Roolit määritellään `config.toml`:ssä ketjuina (`chain`), jotka viittaavat 
 - **coder** (pakollinen): tuottaa unified diff -muutoksen.
 - **reviewer** (valinnainen): arvioi ehdotetun diffin. Vastaa `APPROVED: ...` tai `CHANGES: ...`; muutospyyntö voi johtaa yhteen korjausyritykseen ennen applya.
 
-Router kokeilee roolin ketjun endpointteja järjestyksessä ja siirtyy seuraavaan virheen/cooldownin/puuttuvan avaimen tapauksessa.
+Router kokeilee roolin ketjun endpointteja järjestyksessä ja siirtyy seuraavaan virheen/cooldownin/puuttuvan avaimen/normalisoidun virhetilan perusteella.
 
 ## Git-työnkulku
 
@@ -58,10 +87,11 @@ Router kokeilee roolin ketjun endpointteja järjestyksessä ja siirtyy seuraavaa
 - **Ei-yhteensopivat/erikoisproviderit:** toteuta oma kutsulogiikka `core/providers/`-alle ja sovita `ModelRouter`/provider-rajapinta tarvittaessa.
 - **Kontekstistrategia:** laajenna `core/context.py` (parempi kielen tuki, heuristiikat, token-budjetointi, indeksit).
 - **Työkalut/validointi:** lisää vaiheita engineen (testien ajo, lint, commit) tai uusia event-tyyppejä CLI:lle.
-- **Roolit:** uusia rooleja voidaan lisätä konfigiin ja käyttää enginen laajennuksissa (reviewer toimii esimerkkinä valinnaisesta roolista).
+- **Roolit ja promptit:** uusia rooleja voidaan lisätä konfigiin ja käyttää enginen laajennuksissa; roolikohtaiset ohjeet ylläpidetään `core/prompts.py`:ssä.
 
 ## Tunnetut rajoitukset
 
 - Syvä koodianalyysi vain Pythonille (AST); muut kielet kevyellä tasolla.
 - Kontekstin ja diffien laatu riippuu valituista malleista ja rajauksista.
 - Ei automaattista commitointia; käyttäjä tarkistaa ja committoi muutokset itse.
+- Safe HTTP -rajoitteet (ulkoiset/sisäiset kutsut, host/rajat) voivat vaatia huomiota erikoisympäristöissä.
