@@ -112,6 +112,8 @@ coding-agent "Tehtäväkuvaus" --no-branch            # sovella muutokset nykyis
 coding-agent "Tehtäväkuvaus" --verbose              # yksityiskohtaisempi lokitus (stderr)
 coding-agent "Tehtäväkuvaus" --save-diff out.patch  # tallenna viimeisin diff tiedostoon
 coding-agent "Tehtäväkuvaus" --json                 # tulosta eventit JSON Lines -muodossa (koneystävällinen)
+coding-agent "Tehtäväkuvaus" --tool-loop            # kokeellinen tool-calling -silmukka (opt-in)
+echo "Tehtäväkuvaus" | coding-agent --repo .        # prompt stdinistä (putkitus)
 ```
 
 ### Konfiguraation hallinta (CLI)

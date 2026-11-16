@@ -35,7 +35,7 @@ def default_config_dict() -> dict[str, Any]:
             "planner": {"chain": ["ollama-local"]},
             "coder": {"chain": ["ollama-local"]},
         },
-        "agent": {"cooldown_seconds": 900},
+        "agent": {"cooldown_seconds": 900, "tool_loop": False},
     }
 
 
@@ -120,6 +120,7 @@ class AgentConfig:
     providers: dict[str, ProviderConfig] = field(default_factory=dict)
     role_chains: dict[str, list[str]] = field(default_factory=dict)
     cooldown_seconds: int = 900
+    tool_loop_default: bool = False
 
     @classmethod
     def load(cls, path: str | Path) -> "AgentConfig":
@@ -161,8 +162,14 @@ class AgentConfig:
 
         agent_raw = data.get("agent", {}) or {}
         cooldown_seconds = int(agent_raw.get("cooldown_seconds", 900))
+        tool_loop_default = bool(agent_raw.get("tool_loop", False))
 
-        cfg = cls(providers=providers, role_chains=role_chains, cooldown_seconds=cooldown_seconds)
+        cfg = cls(
+            providers=providers,
+            role_chains=role_chains,
+            cooldown_seconds=cooldown_seconds,
+            tool_loop_default=tool_loop_default,
+        )
         cfg.validate()
         return cfg
 
@@ -192,7 +199,7 @@ class AgentConfig:
             for name, p in self.providers.items()
         }
         roles = {role: {"chain": list(chain)} for role, chain in self.role_chains.items()}
-        agent = {"cooldown_seconds": self.cooldown_seconds}
+        agent = {"cooldown_seconds": self.cooldown_seconds, "tool_loop": self.tool_loop_default}
         return {"providers": providers, "roles": roles, "agent": agent}
 
 

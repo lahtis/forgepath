@@ -106,6 +106,16 @@ class ModelRouter:
         return ": ".join(parts[:2]) + (" " + " ".join(parts[2:]) if len(parts) > 2 else "")
 
     def complete(self, role: str, system_prompt: str, user_prompt: str, temperature: float = 0.1) -> ChatResponse:
+        return self.complete_messages(
+            role=role,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=temperature,
+        )
+
+    def complete_messages(self, role: str, messages: list[dict], temperature: float = 0.1) -> ChatResponse:
         candidates = self.role_chains.get(role)
         if not candidates:
             raise ValueError(f"Tuntematon rooli: {role}")
@@ -125,13 +135,32 @@ class ModelRouter:
                     continue
 
             try:
-                content = post_chat_completion(
-                    ep=ep,
-                    api_key=api_key,
-                    system_prompt=system_prompt,
-                    user_prompt=user_prompt,
-                    temperature=temperature,
-                )
+                try:
+                    content = post_chat_completion(
+                        ep=ep,
+                        api_key=api_key,
+                        messages=messages,
+                        temperature=temperature,
+                    )
+                except TypeError as te:
+                    # Backward compatibility for mocks/functions expecting (system_prompt, user_prompt)
+                    if "messages" not in str(te):
+                        raise
+                    system_prompt = ""
+                    user_prompt = ""
+                    for msg in messages:
+                        role = msg.get("role")
+                        if role == "system" and not system_prompt:
+                            system_prompt = str(msg.get("content", ""))
+                        elif role == "user":
+                            user_prompt = str(msg.get("content", ""))
+                    content = post_chat_completion(
+                        ep=ep,
+                        api_key=api_key,
+                        system_prompt=system_prompt,
+                        user_prompt=user_prompt,
+                        temperature=temperature,
+                    )
                 return ChatResponse(content=content, provider_used=ep.name, model_used=ep.model)
             except Exception as e:
                 norm = self._normalize_error(ep, e)

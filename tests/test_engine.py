@@ -14,7 +14,12 @@ class FakeRouter:
         self.calls = []
 
     def complete(self, role, system_prompt, user_prompt, temperature=0.1):
-        self.calls.append((role, system_prompt, user_prompt))
+        self.calls.append((role, "system+user", {"system": system_prompt, "user": user_prompt}))
+        content = self._responses.pop(0) if self._responses else ""
+        return ChatResponse(content=content, provider_used="fake", model_used="fake-model")
+
+    def complete_messages(self, role, messages, temperature=0.1):
+        self.calls.append((role, "messages", messages))
         content = self._responses.pop(0) if self._responses else ""
         return ChatResponse(content=content, provider_used="fake", model_used="fake-model")
 
@@ -109,3 +114,36 @@ def test_engine_planner_parse_failure_fallback(temp_git_repo: Path):
     # ei kaadu, saa suunnitelma/patch/success
     assert any(e.type == "plan" for e in events)
     assert events[-1].type == "success"
+
+
+def test_engine_tool_loop_reads_and_finishes(temp_git_repo: Path):
+    (temp_git_repo / "hello.py").write_text("print('hi')\n", encoding="utf-8")
+    import subprocess
+    subprocess.run(["git", "add", "hello.py"], cwd=temp_git_repo, check=True)
+    subprocess.run(["git", "commit", "-m", "add hello"], cwd=temp_git_repo, check=True, capture_output=True)
+
+    tool_call = '{"tool":"read_file","args":{"path":"hello.py"}}'
+    final = '{"final":"Read the file."}'
+    router = FakeRouter([tool_call, final])
+    engine = CodingAgentEngine(temp_git_repo, router)
+    events = collect_events(engine, "read hello.py", tool_loop=True, no_branch=True)
+    assert events[-1].type == "success"
+    assert "Read the file" in events[-1].message
+    assert any(c[0] == "coder" and c[1] == "messages" for c in router.calls)
+
+
+def test_engine_tool_loop_dry_run_disables_mutating_tools(temp_git_repo: Path):
+    (temp_git_repo / "hello.py").write_text("print('hi')\n", encoding="utf-8")
+    import subprocess
+    subprocess.run(["git", "add", "hello.py"], cwd=temp_git_repo, check=True)
+    subprocess.run(["git", "commit", "-m", "add hello"], cwd=temp_git_repo, check=True, capture_output=True)
+
+    # model tries to write in dry-run, tool should error, then model finishes
+    write_call = '{"tool":"write_file","args":{"path":"hello.py","content":"print(\\\"x\\\")\\n"}}'
+    final = '{"final":"Could not modify in dry-run."}'
+    router = FakeRouter([write_call, final])
+    engine = CodingAgentEngine(temp_git_repo, router)
+    events = collect_events(engine, "change file", tool_loop=True, dry_run=True, no_branch=True)
+    assert events[-1].type == "success"
+    # file unchanged
+    assert "print('hi')" in (temp_git_repo / "hello.py").read_text(encoding="utf-8")

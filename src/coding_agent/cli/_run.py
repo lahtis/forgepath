@@ -15,7 +15,12 @@ logger = logging.getLogger("coding_agent")
 
 
 def add_run_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
-    parser.add_argument("prompt", type=str, help="Task or instruction for the agent")
+    parser.add_argument(
+        "prompt",
+        nargs="?",
+        type=str,
+        help="Task or instruction for the agent (or read from stdin when piped)",
+    )
     parser.add_argument("--repo", type=str, default=".", help="Path to a Git repository (default: .)")
     parser.add_argument(
         "--config",
@@ -51,6 +56,11 @@ def add_run_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParse
         "--json",
         action="store_true",
         help="Output agent events as JSON Lines (one JSON object per event) to stdout",
+    )
+    parser.add_argument(
+        "--tool-loop",
+        action="store_true",
+        help="Use experimental tool-calling loop (opt-in, J2 path) instead of diff-only flow",
     )
     return parser
 
@@ -88,23 +98,43 @@ def run_with_args(args: argparse.Namespace) -> int:
             print(msg, file=sys.stderr)
         return EXIT_CONFIG
 
+    prompt = args.prompt
+    if (prompt is None or prompt == "-") and not sys.stdin.isatty():
+        prompt = sys.stdin.read().strip()
+    if not prompt:
+        msg = "Error: prompt is required (argument or stdin)."
+        if args.json:
+            emit_json_event(AgentEvent("error", msg))
+        else:
+            print(msg, file=sys.stderr)
+        return EXIT_CONFIG
+
     router = ModelRouter.from_config(config)
     engine = CodingAgentEngine(repo_path, router)
+
+    tool_loop = bool(getattr(args, "tool_loop", False) or getattr(config, "tool_loop_default", False))
 
     if not args.json:
         print("=== Coding agent running ===")
         print(f"Repository:   {repo_path}")
         print(f"Configuration:{config_path} ({resolved_config.source})")
-        print(f"Task:         {args.prompt}")
+        print(f"Task:         {prompt}")
         if args.dry_run:
             print("Mode:         dry-run (no working tree changes)")
         elif args.no_branch:
             print("Mode:         apply without automatic agent branch")
+        if tool_loop:
+            print("Engine:       tool-loop (experimental)")
         print()
 
     last_diff: str | None = None
     try:
-        for event in engine.run_task(args.prompt, dry_run=args.dry_run, no_branch=args.no_branch):
+        for event in engine.run_task(
+            prompt,
+            dry_run=args.dry_run,
+            no_branch=args.no_branch,
+            tool_loop=tool_loop,
+        ):
             logger.debug("event=%s message=%s", event.type, event.message)
             if event.type == "patch" and event.data:
                 last_diff = event.data

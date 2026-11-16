@@ -43,6 +43,8 @@ coding-agent "Describe the task" --repo /path/to/repo
 #   --save-diff f   save latest proposed/applied diff to a file
 #   --verbose       more detailed logging (stderr)
 #   --json          emit events as JSON Lines to stdout (machine-readable)
+#   --tool-loop     experimental tool-calling loop (opt-in, J2 path)
+# Prompt can also be provided via stdin when piped.
 
 # Config management
 coding-agent config path|show|validate [--repo PATH] [--config FILE]

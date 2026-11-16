@@ -9,6 +9,8 @@ from .context import build_repo_map, extract_task_keywords, read_files_for_conte
 from .code_intel import analyze_file_symbols, format_symbol_summary
 from .git_ops import GitRepo
 from .router import ModelRouter
+from .tools import Tool
+from .tools.builtin import create_builtin_tools
 
 
 @dataclass
@@ -140,13 +142,149 @@ class CodingAgentEngine:
         header = "Source notes: prefer repository files and provided context; git history/symbols are supporting evidence.\n\n"
         return (header + evidence)[:max_chars]
 
+    @staticmethod
+    def _parse_tool_action(text: str):
+        raw = (text or "").strip()
+        if raw.startswith("```"):
+            # try to extract json block
+            if "```json" in raw:
+                raw = raw.split("```json", 1)[1].split("```", 1)[0].strip()
+            else:
+                raw = raw.split("```", 1)[1].split("```", 1)[0].strip()
+        try:
+            obj = json.loads(raw)
+        except Exception:
+            return None, raw
+        if isinstance(obj, dict) and ("tool" in obj or "final" in obj):
+            return obj, raw
+        return None, raw
+
+    def _build_tool_registry(self, dry_run: bool = False):
+        reg = create_builtin_tools(self.repo_path, self.git)
+        if dry_run:
+            # Disable mutating/executing tools in dry-run tool loop
+            for name in ["write_file", "edit_file", "run_shell", "run_tests", "run_linter"]:
+                if reg.get(name):
+                    # replace with guard
+                    def _blocked(name=name, **kwargs):
+                        raise RuntimeError(f"Tool '{name}' is disabled in --dry-run mode")
+                    reg.register(Tool.from_func(_blocked, name=name, description=f"Disabled in dry-run: {name}", risk="high", idempotent=True))
+        return reg
+
+    def run_tool_loop(
+        self,
+        prompt: str,
+        *,
+        dry_run: bool = False,
+        no_branch: bool = False,
+        max_steps: int = 12,
+    ) -> Generator[AgentEvent, None, None]:
+        if not self.git.is_clean():
+            yield AgentEvent("status", "Warning: Git working tree is not clean.")
+        yield AgentEvent("status", f"Current branch: {self.git.current_branch()}")
+        yield AgentEvent("status", "Building repository map...")
+        repo_map = build_repo_map(self.repo_path)
+        yield AgentEvent("status", f"Repository map ready: {repo_map.file_count} files (Python: {repo_map.python_file_count}).")
+        try:
+            repo_evidence = self._build_repo_evidence(prompt, [], max_chars=4000)
+        except Exception:
+            repo_evidence = "No additional repository evidence available."
+        if dry_run:
+            yield AgentEvent("status", "Tool loop dry-run: mutating/execution tools are disabled.")
+
+        # In normal mode, create/switch branch before mutating actions can happen
+        if not dry_run and not no_branch:
+            ok, branch, err = self.git.ensure_agent_branch(prompt)
+            if ok:
+                yield AgentEvent("status", f"Using agent branch: {branch}")
+            else:
+                yield AgentEvent("error", f"Failed to create/switch to agent branch: {err}")
+                return
+
+        reg = self._build_tool_registry(dry_run=dry_run)
+        tool_specs_json = json.dumps(reg.specs(), ensure_ascii=False)
+        system = prompts.SYSTEM_TOOL_LOOP
+        user = prompts.USER_TOOL_LOOP.format(
+            prompt=prompt,
+            repo_map=repo_map.summary,
+            repo_evidence=repo_evidence,
+            tool_specs=tool_specs_json,
+        )
+        messages = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ]
+        yield AgentEvent("status", f"Starting tool loop (max {max_steps} steps)...")
+        for step in range(1, max_steps + 1):
+            yield AgentEvent("status", f"Tool loop step {step}/{max_steps}: requesting model action...")
+            try:
+                resp = self.router.complete_messages("coder", messages, temperature=0.1)
+            except Exception as e:
+                yield AgentEvent("error", f"Tool loop model call failed: {e}")
+                return
+            action, raw = self._parse_tool_action(resp.content)
+            messages.append({"role": "assistant", "content": resp.content})
+            if not action:
+                # Ask model to correct format once in-flow
+                messages.append({
+                    "role": "user",
+                    "content": "Invalid response format. Reply with JSON only: {\"tool\":...,\"args\":{...}} or {\"final\":\"...\"}.",
+                })
+                continue
+            if "final" in action:
+                final_msg = str(action.get("final", "")).strip() or "Done."
+                diff = ""
+                try:
+                    diff = self.git.get_diff()
+                except Exception:
+                    diff = ""
+                if diff.strip():
+                    yield AgentEvent("patch", "Tool loop completed with working tree changes.", diff)
+                yield AgentEvent("success", final_msg)
+                return
+            tool_name = str(action.get("tool", ""))
+            args = action.get("args") or {}
+            if not isinstance(args, dict):
+                args = {}
+            tool = reg.get(tool_name)
+            if not tool:
+                result = {"error": f"Unknown tool: {tool_name}"}
+            else:
+                yield AgentEvent("status", f"Running tool: {tool_name}")
+                try:
+                    result = tool.run(**args)
+                except Exception as e:
+                    result = {"error": str(e)}
+            try:
+                result_text = json.dumps(result, ensure_ascii=False) if not isinstance(result, str) else result
+            except Exception:
+                result_text = str(result)
+            if len(result_text) > 12000:
+                result_text = result_text[:12000] + "\n... (tool result truncated)"
+            messages.append({"role": "user", "content": f"Tool result ({tool_name}):\n{result_text}"})
+
+        # Max steps reached
+        diff = ""
+        try:
+            diff = self.git.get_diff()
+        except Exception:
+            diff = ""
+        if diff.strip():
+            yield AgentEvent("patch", "Tool loop reached max steps with pending changes.", diff)
+        yield AgentEvent("error", f"Tool loop reached max steps ({max_steps}) without final response.")
+
     def run_task(
         self,
         prompt: str,
         *,
         dry_run: bool = False,
         no_branch: bool = False,
+        tool_loop: bool = False,
     ) -> Generator[AgentEvent, None, None]:
+        if tool_loop:
+            yield from self.run_tool_loop(prompt, dry_run=dry_run, no_branch=no_branch)
+            return
+
         # 1. Check working tree state
         if not self.git.is_clean():
             yield AgentEvent("status", "Warning: Git working tree is not clean.")

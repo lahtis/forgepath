@@ -4,13 +4,15 @@ Tämä dokumentti kuvaa `coding-agent`-projektin nykyisen rakenteen, ajovirran, 
 
 ## Yleiskuva
 
-Agentti suorittaa koodausmuutoksia Git-repositoriossa käyttäen OpenAI-yhteensopivia malliendpointteja. Päävaiheet:
+Agentti suorittaa koodausmuutoksia Git-repositoriossa käyttäen OpenAI-yhteensopivia malliendpointteja. Pääpolku (oletus):
 
 1. **Repo map / konteksti** – rakennetaan tiivis projektikartta ja valitaan relevantit tiedostot.
 2. **Planner** – tuottaa suunnitelman ja tiedostoehdotukset (JSON).
 3. **Coder** – tuottaa unified diff -muutoksen.
 4. **Reviewer** *(valinnainen)* – arvioi diffiä ennen soveltamista.
 5. **Git apply** – soveltaa diff, yrittää korjata epäonnistumisia, tai `--dry-run` tulostaa ehdotuksen.
+
+Kokeellinen opt-in -polku (**`--tool-loop` / `agent.tool_loop`**, J2): tekstipohjainen JSON-työkalusilmukka (repo-kartta + `repo_evidence` + builtin-työkalut), jossa malli pyytää työkaluja vaiheittain ja lopettaa `final`-vastauksella. Mutaatiotyökalut on estetty `--dry-run`-tilassa.
 
 ## Pääkomponentit
 

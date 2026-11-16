@@ -462,8 +462,8 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 ### J2 — Työkaluarkkitehtuuri ja turvallinen suoritus
 - [x] **Yhtenäinen työkalu-API:** lisätty `core/tools/` (`Tool`/`ToolRegistry`, parametriskeemojen muodostus) ja minimityökalut repo-rajattuna: `read_file`, `write_file`, `edit_file`, `list_dir`, `grep`, `git_status`, `git_diff` (+ `python_symbols`, `python_validate`).
 - [x] **Turvallinen suoritus (perustaso):** lisätty `exec.py` (timeout, `stdin=DEVNULL`, peruskomentojen blocklist, tulosteiden rajaus/tiivistys) ja työkalut `run_shell`, `run_tests`, `run_linter` (cwd repo-juureen/validointi, risk/idempotenssi-metadata). Täysi sandbox-eristys (esim. bwrap/Docker) ja laajempi allow/deny-politiikka jäävät jatkovaiheeseen.
-- [ ] **Engine-integraatio:** vaiheittainen siirtymä/ rinnakkaisuus nykyisen diff-flow’n kanssa kohti tool-calling -silmukkaa säilyttäen `--dry-run`, `--json`, exit-koodit ja yhteensopivuus. (Työkalukehyksen ja builtin-työkalujen pohja on valmis; varsinainen silmukkaintegraatio/moodi tekemättä.)
-- [ ] **CLI-käytännöt:** laiska lataus, valinnaiset raskaammat työkalut/config-liput, mahdollinen stdin-moodi.
+- [x] **Engine-integraatio:** lisätty ensimmäinen yhteensopiva opt-in tool-calling -ajopolku (`--tool-loop`, `engine.run_tool_loop`, tekstipohjainen JSON-työkaluprotokolla, `complete_messages`-tuki router/provider-kerroksessa) nykyisen diff-flow’n rinnalle säilyttäen `--dry-run`, `--json`, exit-koodit ja oletuskäyttäytymisen.
+- [x] **CLI-käytännöt (perus):** lisätty `--tool-loop`, stdin-promptin tuki (putkitus), sekä konfiguroitava oletus `agent.tool_loop` (valinnainen). Raskaiden työkalujen laiska lataus/erilliset feature-liput laajenevat jatkossa tarpeen mukaan.
 
 ### J3 — Validointi ja ulkoiset lähteet hallitusti
 - [ ] **Validointityökalut:** test/lint/typecheck havainnoiksi (esim. `pytest`, `ruff`, `mypy`, valinnainen `basedpyright --outputjson`).

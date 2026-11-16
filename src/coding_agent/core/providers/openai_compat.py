@@ -75,22 +75,31 @@ def _post_json_via_safe_utils(
     )
 
 
+def _build_messages(system_prompt: str | None, user_prompt: str | None, messages: list[dict] | None) -> list[dict]:
+    if messages is not None:
+        return messages
+    if system_prompt is None or user_prompt is None:
+        raise ValueError("Either messages or both system_prompt and user_prompt must be provided")
+    return [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_prompt},
+    ]
+
+
 def post_chat_completion(
     ep: ProviderEndpoint,
     api_key: str,
-    system_prompt: str,
-    user_prompt: str,
+    system_prompt: str | None = None,
+    user_prompt: str | None = None,
     temperature: float = 0.1,
     retries: int = 2,
     backoff_seconds: float = 1.0,
+    messages: list[dict] | None = None,
 ) -> str:
     url = f"{ep.base_url.rstrip('/')}/chat/completions"
     payload = {
         "model": ep.model,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ],
+        "messages": _build_messages(system_prompt, user_prompt, messages),
         "temperature": temperature,
         "stream": False,
     }

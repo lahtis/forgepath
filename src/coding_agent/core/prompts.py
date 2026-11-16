@@ -54,6 +54,24 @@ SYSTEM_REVIEWER = (
     "CHANGES: <specific requested changes>"
 )
 
+SYSTEM_TOOL_LOOP = (
+    "You are a coding agent operating in a repository using tools. "
+    "Use the available tools to inspect and modify files as needed to complete the task. "
+    "Follow repository evidence and source priority (repository files/context first). "
+    "Respond with VALID JSON ONLY (no markdown fences) in one of these forms:\n"
+    '{"tool":"<tool_name>","args":{...}}\n'
+    '{"final":"<summary of what was done or answer>"}\n'
+    "Call one tool at a time. Prefer read/inspect tools before edits. "
+    "Prefer edit_file for targeted changes. Do not invent tool results."
+)
+
+USER_TOOL_LOOP = (
+    "Task:\n{prompt}\n\n"
+    "Repository map:\n{repo_map}\n\n"
+    "Repository evidence:\n{repo_evidence}\n\n"
+    "Available tools (JSON specs):\n{tool_specs}\n"
+)
+
 USER_REVIEWER = (
     "Task:\n{prompt}\n\n"
     "Plan:\n{plan_desc}\n\n"
@@ -89,6 +107,8 @@ __all__ = [
     "USER_CODER",
     "SYSTEM_REVIEWER",
     "USER_REVIEWER",
+    "SYSTEM_TOOL_LOOP",
+    "USER_TOOL_LOOP",
     "RETRY_INVALID_DIFF",
     "RETRY_REVIEW_FEEDBACK",
     "RETRY_APPLY_FAILED",
