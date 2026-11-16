@@ -113,6 +113,7 @@ coding-agent "Tehtäväkuvaus" --verbose              # yksityiskohtaisempi loki
 coding-agent "Tehtäväkuvaus" --save-diff out.patch  # tallenna viimeisin diff tiedostoon
 coding-agent "Tehtäväkuvaus" --json                 # tulosta eventit JSON Lines -muodossa (koneystävällinen)
 coding-agent "Tehtäväkuvaus" --tool-loop            # kokeellinen tool-calling -silmukka (opt-in)
+coding-agent "Tehtäväkuvaus" --orchestrate          # roolipohjainen orkestrointi diff-flow’ssa (opt-in, J5-runko)
 echo "Tehtäväkuvaus" | coding-agent --repo .        # prompt stdinistä (putkitus)
 ```
 
@@ -145,7 +146,7 @@ Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten 
 - **Semanttinen haku/indeksi (1.1):** `semantic_search` tukee vektori-indeksiä (SQLite + paikalliset hashing-embeddingit, offline) sekä leksikaalista/AST-fallbackia. Indeksin rakennus: `semantic_index_build` (tool-loopissa); indeksipolku oletuksena `.coding_agent_index.sqlite3` (ohitus: `CODING_AGENT_INDEX_PATH`).
 - **Tree-sitter/LSP ja staattinen analyysi (valinnainen/best-effort):** tree-sitter-chunkkaus indeksoinnissa kun saatavilla; LSP-työkalut `lsp_workspace_symbols/definition/references/hover/diagnostics/code_actions/rename` ja repo-rajattu `lsp_apply_workspace_edit` (mutaatiotyökalu, estetty dry-runissa) kun `CODING_AGENT_LSP_COMMAND` asetettu; validointi-/analyysihavainnot työkaluina (`python_validate`, `run_tests`, `run_linter`, `run_typecheck`, `run_tsc`, `run_eslint`).
 - **Reititys ja kontekstibudjetointi:** työkaluspeceissä on prioriteetti-/käyttöohje (`priority_group`, `source_type`, `use_when`); tool-loop tiivistää/trunkaa tulokset token-arvion ja vaiheen perusteella säilyttäen metatiedon (freshness/source/status, `reliability/confidence/stale_risk`, varoitukset), tunnistaa havaintojen välisiä ristiriitoja/vanhentumisriskejä ja ylläpitää relevance-priorisoitua scratchpad-muistia pitkissä sessioissa.
-- `--tool-loop` on kokeellinen opt-in -polku työkalukäyttöön; oletuspolku käyttää yhä diff-työnkulkua.
+- `--tool-loop` on kokeellinen opt-in -polku työkalukäyttöön; `--orchestrate` tarjoaa roolipohjaisen diff-orkestroinnin (planner/coder/reviewer, J5-runko). Oletuspolku käyttää yhä nykyistä diff-työnkulkua.
 
 ## Havainnointi (J4, perus)
 

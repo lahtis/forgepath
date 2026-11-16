@@ -30,6 +30,7 @@ Initial release of `coding-agent`, a local Git coding agent using OpenAI-compati
 - **Tooling/loop and external info tools (J2/J3, opt-in):** experimental tool-loop path (`--tool-loop`, `agent.tool_loop`), builtin tool framework/registry, validation tools, and controlled package/docs/web lookup tools.
 - **Information retrieval (section 1.1 continued):** local vector semantic index/search (SQLite + hashing embeddings, offline), `semantic_index_build` tool, optional tree-sitter chunking integration, and optional LSP workspace-symbol tool hook (`CODING_AGENT_LSP_COMMAND`).
 - **Architecture/routing and context handling (section 2, continued):** explicit tool routing metadata in specs, standardized tool-result summarization with source-aware reliability/confidence/stale_risk metadata and automatic staleness/conflict handling, token-estimate-based context/result budgeting with relevance-prioritized persistent scratchpad memory in long tool-loop sessions, deeper optional LSP tools (definition/references/hover/diagnostics/code actions/rename + repo-scoped workspace-edit apply path), and additional best-effort checks (`run_typecheck`, `run_tsc`, `run_eslint`).
+- **J5 orchestration (first step):** `core/roles.py` and `core/orchestrator.py` add role-based context and a linear planner→coder→reviewer diff orchestration skeleton, with CLI `--orchestrate` (opt-in).
 
 ### Notes
 - Runtime dependencies include `platformdirs` and `tomli-w`; development extras include `pytest` and `ruff`.

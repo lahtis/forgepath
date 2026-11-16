@@ -1,0 +1,117 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Any
+
+from .tools.registry import Tool
+
+
+class Role(str, Enum):
+    PLANNER = "planner"
+    CODER = "coder"
+    REVIEWER = "reviewer"
+    TESTER = "tester"
+
+
+@dataclass
+class SharedContext:
+    """State shared across role handoffs in a single orchestration run."""
+
+    task: str
+    repo_map: str = ""
+    repo_evidence: str = ""
+    selected_files: list[str] = field(default_factory=list)
+    file_context: str = ""
+    plan: str = ""
+    diff: str | None = None
+    review: str | None = None
+    review_approved: bool | None = None
+    test_results: dict[str, Any] | None = None
+    coder_tool_results: list[dict[str, Any]] = field(default_factory=list)
+    notes: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class RoleContext:
+    """Explicit per-role execution context (what a role sees and can use)."""
+
+    role: Role
+    system_prompt: str
+    messages: list[dict[str, str]] = field(default_factory=list)
+    tools: list[Tool] = field(default_factory=list)
+    max_tokens: int = 8000
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def build_messages(self, shared: SharedContext) -> list[dict[str, str]]:
+        """Build role-specific message list from shared context (visibility-controlled)."""
+        from . import prompts
+
+        if self.role == Role.PLANNER:
+            user = prompts.USER_PLANNER.format(repo_map=shared.repo_map, prompt=shared.task)
+            return [
+                {"role": "system", "content": self.system_prompt or prompts.SYSTEM_PLANNER},
+                {"role": "user", "content": user},
+            ]
+
+        if self.role == Role.CODER:
+            repo_evidence = shared.repo_evidence or "No additional repository evidence."
+            file_context = shared.file_context or "No separate files were read."
+            plan_desc = shared.plan or "No separate plan."
+            user = prompts.USER_CODER.format(
+                repo_map=shared.repo_map,
+                repo_evidence=repo_evidence,
+                file_context=file_context,
+                plan_desc=plan_desc,
+                prompt=shared.task,
+            )
+            msgs = [
+                {"role": "system", "content": self.system_prompt or prompts.SYSTEM_CODER},
+                {"role": "user", "content": user},
+            ]
+            feedback = self.metadata.get("review_feedback") or (shared.review if shared.review_approved is False else None)
+            if feedback:
+                msgs.append({"role": "user", "content": prompts.RETRY_REVIEW_FEEDBACK.format(feedback=feedback)})
+            return msgs
+
+        if self.role == Role.REVIEWER:
+            user = prompts.USER_REVIEWER.format(
+                prompt=shared.task,
+                plan_desc=shared.plan or "No separate plan.",
+                diff_text=shared.diff or "",
+                repo_evidence=shared.repo_evidence or "No additional repository evidence.",
+            )
+            return [
+                {"role": "system", "content": self.system_prompt or prompts.SYSTEM_REVIEWER},
+                {"role": "user", "content": user},
+            ]
+
+        if self.role == Role.TESTER:
+            # Tester gets task+diff+test results context; does not see file contents by default.
+            parts = [f"Task:\n{shared.task}"]
+            if shared.diff:
+                parts.append(f"Proposed/applied diff:\n```diff\n{shared.diff}\n```")
+            if shared.test_results:
+                parts.append(f"Previous test results:\n{shared.test_results}")
+            parts.append("Report test/lint observations clearly and concisely.")
+            return [
+                {
+                    "role": "system",
+                    "content": self.system_prompt
+                    or "You are a test/validation agent. Use available validation tools/results and report observations.",
+                },
+                {"role": "user", "content": "\n\n".join(parts)},
+            ]
+
+        raise ValueError(f"Unsupported role: {self.role}")
+
+
+@dataclass
+class RunResult:
+    diff: str | None
+    plan: str
+    review: str | None
+    test_results: dict[str, Any] | None
+    outcome: str  # "applied" | "dry_run" | "rejected" | "error" | "planned"
+    events: list[dict[str, Any]] = field(default_factory=list)
+    shared: SharedContext | None = None

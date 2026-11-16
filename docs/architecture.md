@@ -56,6 +56,12 @@ Kokeellinen opt-in -polku (**`--tool-loop` / `agent.tool_loop`**, J2): tekstipoh
   - `show` tulostaa effective-konfiguraation lähteen/polun kanssa ja peittää salaisuudet (API-avaimia ei tallenneta konfigiin; env-viittaukset näytetään).
   - `init` luo oletuspohjan globaaliin, repo-hakemistoon tai annettuun polkuun (`--force` ylikirjoitukseen).
 
+## Rooliorganisaatio (J5, ensimmäinen askel)
+
+- `core/roles.py` – roolimalli (`Role`), jaettu tila (`SharedContext`), roolikohtainen konteksti (`RoleContext`) ja tulos (`RunResult`); kontekstin näkyvyys rajataan roolikohtaisesti (esim. reviewer ei näe coderin työkalutuloksia/tiedostosisältöä, vaan tehtävän/suunnitelman/diffin/repo-evidenssin).
+- `core/orchestrator.py` – lineaarinen orkestrointi diff-flow’ssa: planner → coder (diff) → valinnainen reviewer (+ yksi korjausyritys) → valinnainen tester-hook; hyödyntää nykyistä `router`/`git`/kontekstivalintaa ja säilyttää nykyisen engine-polun rinnalla.
+- CLI-lippu `--orchestrate` käyttää orkestrointirunkoa opt-inina (ei muuta oletuskäyttäytymistä).
+
 ## Promptit ja kontekstipolitiikka (J1)
 
 - Kaikki LLM-promptit (planner/coder/reviewer) ja retry/korjausohjeet on keskitetty moduuliin `core/prompts.py`.

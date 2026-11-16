@@ -62,6 +62,11 @@ def add_run_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParse
         action="store_true",
         help="Use experimental tool-calling loop (opt-in, J2 path) instead of diff-only flow",
     )
+    parser.add_argument(
+        "--orchestrate",
+        action="store_true",
+        help="Use role-based orchestrator (J5 skeleton: planner/coder/reviewer) for diff workflow",
+    )
     return parser
 
 
@@ -113,6 +118,7 @@ def run_with_args(args: argparse.Namespace) -> int:
     engine = CodingAgentEngine(repo_path, router)
 
     tool_loop = bool(getattr(args, "tool_loop", False) or getattr(config, "tool_loop_default", False))
+    orchestrate = bool(getattr(args, "orchestrate", False))
 
     if not args.json:
         print("=== Coding agent running ===")
@@ -123,18 +129,44 @@ def run_with_args(args: argparse.Namespace) -> int:
             print("Mode:         dry-run (no working tree changes)")
         elif args.no_branch:
             print("Mode:         apply without automatic agent branch")
-        if tool_loop:
+        if orchestrate:
+            print("Engine:       orchestrator (J5 role-based diff skeleton)")
+        elif tool_loop:
             print("Engine:       tool-loop (experimental)")
         print()
 
     last_diff: str | None = None
     try:
-        for event in engine.run_task(
-            prompt,
-            dry_run=args.dry_run,
-            no_branch=args.no_branch,
-            tool_loop=tool_loop,
-        ):
+        if orchestrate and not tool_loop:
+            from coding_agent.core.orchestrator import orchestrate_diff_task
+
+            def _run_orchestrated():
+                emitted: list[AgentEvent] = []
+
+                def on_event(typ: str, message: str, data: str = ""):
+                    emitted.append(AgentEvent(typ, message, data))
+
+                result = orchestrate_diff_task(
+                    prompt,
+                    engine,
+                    dry_run=args.dry_run,
+                    no_branch=args.no_branch,
+                    on_event=on_event,
+                )
+                # events already emitted via callback in order; but we need to yield them in loop below
+                return emitted, result
+
+            emitted_events, orch_result = _run_orchestrated()
+            event_iter = iter(emitted_events)
+        else:
+            event_iter = engine.run_task(
+                prompt,
+                dry_run=args.dry_run,
+                no_branch=args.no_branch,
+                tool_loop=tool_loop,
+            )
+
+        for event in event_iter:
             logger.debug("event=%s message=%s", event.type, event.message)
             if event.type == "patch" and event.data:
                 last_diff = event.data
