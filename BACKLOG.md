@@ -488,4 +488,4 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 
 **Poikkileikkaavat periaatteet:** turva ensin (sandbox/allow-deny, ei salaisuuksia vuotoon, diff-hyväksyntä), taaksepäinyhteensopivuus (liput/`--json`/exit-koodit/config-linja), inkrementaalinen toteutus valinnaisilla riippuvuuksilla, ja havainnointi/testit ennen optimointia.
 
-**Suositeltu seuraava askel:** aloita **J1** (git-historia + `ast`-symboli/syntaksityökalut + lähdeprioriteetti/freshness prompteihin) luomaan pohja J2:n työkaluharnessille.
+**Suositeltu seuraava askel:** J5:n viimeistely (tool-loopin rooliorganisaatio ja orkestroinnin laajennus) tai J4:n jatkokehitys (RPM/token bucket, healthin pysyvyys, valintapolitiikan/async-tuen syventäminen) sen mukaan, kumpi on ajankohtaisempi. Havainnoinnin syventäminen (TTFT, token-budjetointi/kuluseuranta, trace-raportointi) on halpa välivaihe, joka tuottaa dataa priorisoinnin tueksi.
