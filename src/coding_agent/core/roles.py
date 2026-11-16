@@ -15,6 +15,36 @@ class Role(str, Enum):
 
 
 @dataclass
+class TestResults:
+    """Compact automated validation/test observations for orchestration."""
+
+    __test__ = False  # prevent pytest collection
+
+    ran: bool = False
+    exit_code: int | None = None
+    summary: str = ""
+    failures: list[str] = field(default_factory=list)
+    duration_ms: int = 0
+    command: str = ""
+    tool: str = ""
+    timed_out: bool = False
+    blocked: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "ran": self.ran,
+            "exit_code": self.exit_code,
+            "summary": self.summary,
+            "failures": list(self.failures),
+            "duration_ms": self.duration_ms,
+            "command": self.command,
+            "tool": self.tool,
+            "timed_out": self.timed_out,
+            "blocked": self.blocked,
+        }
+
+
+@dataclass
 class SharedContext:
     """State shared across role handoffs in a single orchestration run."""
 
@@ -27,9 +57,19 @@ class SharedContext:
     diff: str | None = None
     review: str | None = None
     review_approved: bool | None = None
-    test_results: dict[str, Any] | None = None
+    test_results: TestResults | dict[str, Any] | None = None
     coder_tool_results: list[dict[str, Any]] = field(default_factory=list)
     notes: dict[str, Any] = field(default_factory=dict)
+
+    def test_results_dict(self) -> dict[str, Any] | None:
+        tr = self.test_results
+        if tr is None:
+            return None
+        if isinstance(tr, TestResults):
+            return tr.to_dict()
+        if isinstance(tr, dict):
+            return tr
+        return None
 
 
 @dataclass
@@ -81,6 +121,21 @@ class RoleContext:
                 diff_text=shared.diff or "",
                 repo_evidence=shared.repo_evidence or "No additional repository evidence.",
             )
+            tr = shared.test_results_dict()
+            if tr and tr.get("ran"):
+                failures = tr.get("failures") or []
+                fail_lines = "\n".join(f"- {f}" for f in failures[:10]) if failures else "- (none extracted)"
+                test_block = (
+                    "\n\nAutomated test/validation observations (compact):\n"
+                    f"Tool: {tr.get('tool') or 'unknown'}\n"
+                    f"Command: {tr.get('command') or 'unknown'}\n"
+                    f"Exit code: {tr.get('exit_code')}\n"
+                    f"Timed out: {bool(tr.get('timed_out'))}\n"
+                    f"Blocked: {bool(tr.get('blocked'))}\n"
+                    f"Summary: {tr.get('summary') or ''}\n"
+                    f"Failures:\n{fail_lines}"
+                )
+                user += test_block
             return [
                 {"role": "system", "content": self.system_prompt or prompts.SYSTEM_REVIEWER},
                 {"role": "user", "content": user},
@@ -91,8 +146,9 @@ class RoleContext:
             parts = [f"Task:\n{shared.task}"]
             if shared.diff:
                 parts.append(f"Proposed/applied diff:\n```diff\n{shared.diff}\n```")
-            if shared.test_results:
-                parts.append(f"Previous test results:\n{shared.test_results}")
+            tr = shared.test_results_dict()
+            if tr:
+                parts.append(f"Previous test results:\n{tr}")
             parts.append("Report test/lint observations clearly and concisely.")
             return [
                 {
