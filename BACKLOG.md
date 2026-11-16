@@ -370,3 +370,70 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
   - **Poistumiskoodit:** säilytä/selkeytä eksplisiittiset koodit skriptattavuutta varten (`0` ok, konfiguraatio-/repo-/ajo-/keskeytysvirheet eroteltuna; nykytila `0/2/3/4/130`).
   - **Konfiguraatio:** valinnaisten työkalujen ja malliasetusten hallinta `config.toml`/XDG-polkujen kautta (yhdenmukaisesti nykyisen resolverin kanssa).
   - **Stdin-moodi:** harkitse `echo "kysymys" | coding-agent` -käyttöä (putkitys/testaus) erillisen ytimen ja CLI-kuoren ansiosta.
+
+---
+
+## Monipalvelu-/mallireititys ja failover (harness-laajennus)
+
+Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpointit, OpenAI-yhteensopivat) samanaikaisesti/ rinnakkain käytettävässä poolissa, vaihtaa palvelua luotettavasti virheissä ja hallita kustannus/latenssi/kontekstirajoja.
+
+**Nykytila (pohja):** roolikohtaiset ketjut/fallback, cooldown ja virhenormalisointi (`core/router.py`, `core/errors/`), OpenAI-yhteensopiva provider-kutsu + transient retry/backoff (`core/providers/openai_compat.py`). Oletuksena jatkossa **failover** (ei rinnakkaista saman pyynnön hedging-kilpailutusta tool-calling-virran aikana).
+
+### 1. Failover, retry ja circuit breaker
+
+- [ ] **Failover-malli**
+  - Oletus: **failover** ennen ensimmäistä tokenia / pyynnön onnistumista (provider A epäonnistuu tai ei vastaa → B). Hedged request vain erikseen harkittuna tekstigenerointiin (ei tool-kutsuihin), kustannus/latenssi huomioiden.
+  - Vaihto **vain ennen ensimmäistä tokenia**. Jos virta on jo alkanut, älä jatka eri providerilla keskeltä; raportoi virhe ja tarjoa hallittu uudelleenyritys.
+- [ ] **Retry vs failover (idempotenssi huomioiden)**
+  - Retry samalla providerilla: transientit (429, 5xx, timeout ennen ensimmäistä tokenia, yhteysvirheet) rajatulla eksponentiaalisella backoff+jitterillä.
+  - Failover toiselle: retryjen jälkeen tai ei-transientti virhe (esim. 401/403/404 mallille/400) luokittelun mukaan.
+  - Jos sivuvaikutuksellinen työkalukutsu on jo suoritettu/lähetetty, ei automaattista failover-uudelleensuoritusta; palauta virhe hallitusti (työkalukohtainen idempotenssi-meta).
+- [ ] **Circuit breaker / provider health**
+  - Seuraa per-provider (tai per-node) tilaa: peräkkäiset virheet, aukiolo (`open_until`), saatavuus ennen valintaa, reset onnistumisesta.
+  - Eksponentiaalinen cooldown: `min(base * multiplier^(failures-threshold), max_cooldown)` + **jitter** (thundering herd -esto). Aseta eksplisiittinen `max_cooldown`.
+  - **Half-open + probe:** cooldownin jälkeen kevyt kokeilu ennen täyttä liikennettä; epäonnistuessa takaisin open ja cooldown kasvaa.
+  - **Virhetyyppikohtainen käsittely:** 429 (Retry-After/lyhyempi), 5xx/timeout/reset (eksponentiaalinen), 401/403/404/400 tyypillisesti konfiguraatio-/pyyntövirheitä (ei sama automaattinen “paranee odottamalla” -cooldown; merkitse/ohita ohjatusti). Hyödynnä ja laajenna `core/errors`-luokittelua.
+  - Mahdollinen tilan pysyvyys (valinnainen, esim. cache-tiedosto) CLI-istuntojen yli; oletuksena yksinkertainen istuntokohtainen tila on hyväksyttävä.
+
+### 2. Aikakatkaisut, streaming ja virran hallinta
+
+- [ ] **Eksplisiittiset timeoutit:** connect/read(/write/pool) per provider/node (suositus: async `httpx`-pohjainen asiakas, kun siirrytään rinnakkaisuuteen).
+- [ ] **Streaming:** ensimmäisen tokenin odotus vs koko virran kesto erikseen; aikakatkaisujen ja failover-rajauksen (ennen 1. tokenia) yhteensopivuus.
+- [ ] **Fault isolation:** jokainen provider-kutsu omassa tehtävässään/rajassaan omalla timeoutilla; yksi hidas/rikki palvelu ei saa estää muita.
+
+### 3. Työkalukutsut ja yhteensopivuus (moniprovider)
+
+- [ ] **Normalisointi:** sisäinen yhteinen `ToolCall`/tool-result -malli ja provider-adapterit (OpenAI `tool_calls`, Anthropic tool-use, Gemini function calls jne.) tai yhteiskirjaston (esim. LiteLLM/OpenRouter) hyödyntäminen harkiten.
+- [ ] **Testaa failover/rajapinnat provider-parien välillä:** tool calling -formaatit ja virhekäyttäytyminen vaihtelevat.
+- [ ] **Kontekstin eheys:** provider-vaihto ei saa rikkoa keskeneräistä tool/viestiketjua; varmista, että vain turvallisissa kohdissa vaihdetaan.
+
+### 4. Pooli, skedulointi ja rinnakkaisuus (4+ palvelua)
+
+- [ ] **Provider/Node-pooli:** eksplisiittinen abstraktio (prioriteetti, saatavuus/health, per-provider concurrency, poissulkeminen saman pyynnön retry-kierrossa).
+- [ ] **Resurssirajat:** `asyncio.Semaphore` per provider/node rinnakkaisuudelle; tarvittaessa token bucket RPM/TPM-rajoille (semaphore ei yksin riitä).
+- [ ] **Skedulointi:** aluksi **prioriteetti + least-loaded** terveiden joukosta; laajennettavissa (round-robin/weighted/tehtäväpohjainen).
+- [ ] **Jaettu tila turvallisesti:** circuit breaker/health/metriikat suojattu (`asyncio.Lock` tai immuuttit päivitykset) rinnakkaisissa kutsuissa.
+- [ ] **Async-siirtymä (tarvittaessa):** `asyncio` + `httpx.AsyncClient` I/O-rinnakkaisuuteen ja skaalautuvaan pooliin (synkroninen polku säilytettävissä siirtymävaiheessa).
+
+### 5. Node vs Provider, paikalliset ja ilmaiset palvelut
+
+- [ ] **Käsitemalli:** erottele *node* (konkreettinen resurssi/endpoint) ja *provider* (API/organisaatio); health/cooldown/latenssi usein node-tasolla, mallit ja limiitit konfiguroitavissa.
+- [ ] **Paikalliset OpenAI-yhteensopivat endpointit:** esim. Ollama/llama.cpp/vLLM/LM Studio (`/v1/...`) saman adapterin kautta; huomioi nodejen katoaminen/verkkomuutokset.
+- [ ] **Ilmaiset pilvipalvelut:** tiukat rate limitit, mallien vaihtuvuus, pidempi/erilainen cooldown ja pakollinen circuit breaker.
+- [ ] **Health probe ja latenssi:** kevyet probe-kutsut, ensitoken-/vasteaikojen seuranta (liukuva keskiarvo) valinnan tukena.
+- [ ] **Verkkoturvallisuus:** LAN-käyttö harkiten, internetin yli pakollinen suojaus (VPN/WireGuard/Tailscale tai vahva auth); ei suojattomia avoimia endpointteja.
+
+### 6. Konfiguraatio, budjetit ja havainnointi
+
+- [ ] **Kerroksittainen konfiguraatio:** globaali (käyttäjä/XDG) + projektikohtainen + CLI-ohitukset; node/provider/malli/limiitit/prioriteetit (yhteensopiva nykyisen `config.toml`/resolverin periaatteen kanssa).
+- [ ] **Kustannus- ja kontekstibudjetti:** per-provider token-laskuri (in/out), session-rajat (estä loputon failover/retry-silmukka), kontekstin sovitus mallin ikkunaan ennen valintaa/failoveria.
+- [ ] **Salaisuudet virhepolussa:** varmistettava, ettei API-avaimia/header-echoja/tokenja vuoda lokeihin tai mallin kontekstiin (error parser/sanitointi).
+- [ ] **Havainnointi (rakenteinen):** `request_id`, provider/node, yritys, connect/first-token/total -latenssi, tulos, virheluokka, cooldown-tapahtumat; JSON-muotoinen lokitus aggregointia varten.
+- [ ] **Deterministiset failover-testit:** mock-transportilla skenaariot (500→ok, timeout→ok, kaikki rikki, virhetyypit, ei failoveria keskivirran/sivuvaikutuksellisen tool-suorituksen jälkeen).
+
+### 7. Monimalli-yhteistyö (jatko)
+
+- [ ] **Roolijako (ensisijainen malli):** planner/executor/reviewer(/tester) vaiheittain, jaettu mutta roolikohtaisesti rajattu konteksti; yksi “pää” tekee/tool-kutsut ensin yksinkertaisuuden ja debugattavuuden vuoksi.
+- [ ] **Konsensus/ensemble:** vain kriittisiin päätöspisteisiin (kustannus/latenssi), ei oletuksena joka vaiheeseen.
+- [ ] **Hajautettu työ:** vain selkeästi jaettaviin tehtäviin (ristiriitojen yhdistäminen haastavaa).
+- [ ] **Hallinta:** per-malli token/kustannusseuranta, session-katot ja mahdollisuus pudottaa rooleja/malleja tehtävän mukaan.
