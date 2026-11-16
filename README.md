@@ -53,6 +53,13 @@ chain = ["ollama-local", "openrouter-free"]
 
 [roles.reviewer]
 chain = ["openrouter-free", "ollama-local"]
+# Roolikohtaisia asetuksia (taaksepäinyhteensopiva, valinnainen):
+# enabled = true
+# retry_on_changes = true
+# model = ""          # metatieto / tuleva roolikohtainen mallivalinta
+# provider = ""       # metatieto / tuleva roolikohtainen provider-valinta
+# prefer_tags = []    # tulevaa pooli/node-valintaa varten
+# temperature = 0.0   # valinnainen roolikohtainen oletus (tuleva käyttö)
 
 [agent]
 cooldown_seconds = 900
@@ -60,7 +67,7 @@ cooldown_seconds = 900
 
 - `chain` määrittää fallback-järjestyksen roolille.
 - Jos `api_key_env` puuttuu/ei ole asetettu, kyseinen endpoint ohitetaan.
-- `roles.reviewer` on valinnainen: jos se on määritelty, agentti tekee erillisen katselmointiaskeleen ennen applya/dry-run-tuloksen hyväksyntää.
+- `roles.reviewer` on valinnainen: jos se on määritelty, agentti tekee erillisen katselmointiaskeleen ennen applya/dry-run-tuloksen hyväksyntää. Roolikohtaisia asetuksia (`enabled`, `retry_on_changes`, valinnaiset `model`/`provider`/`prefer_tags`/`temperature`-kentät) tuetaan taaksepäinyhteensopivasti; osa kentistä on tällä hetkellä metatietoa tulevaa rooli-/poolivalintaa varten.
 
 ### Muita provider-esimerkkejä (OpenAI-yhteensopivat)
 

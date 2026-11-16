@@ -115,8 +115,19 @@ def orchestrate_diff_task(
             shared.repo_evidence = "No additional repository evidence available (evidence collection failed)."
 
         # 3) Coder (diff generation) with optional reviewer retry
+        cfg = getattr(engine, "config", None)
         if enable_reviewer is None:
             enable_reviewer = engine._has_role("reviewer")
+        if reviewer_retry and cfg is not None and hasattr(cfg, "reviewer_retry_enabled"):
+            try:
+                reviewer_retry = bool(cfg.reviewer_retry_enabled())
+            except Exception:
+                pass
+        if enable_tester is False and cfg is not None and hasattr(cfg, "is_role_enabled"):
+            try:
+                enable_tester = bool(cfg.is_role_enabled("tester", default=False))
+            except Exception:
+                pass
 
         max_attempts = 3
         reviewed_retry_used = False

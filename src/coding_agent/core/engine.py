@@ -22,10 +22,11 @@ class AgentEvent:
 
 
 class CodingAgentEngine:
-    def __init__(self, repo_path: Path, router: ModelRouter):
+    def __init__(self, repo_path: Path, router: ModelRouter, config: Any | None = None):
         self.repo_path = repo_path.resolve()
         self.git = GitRepo(self.repo_path)
         self.router = router
+        self.config = config
 
     @staticmethod
     def _extract_diff(content: str) -> str:
@@ -52,6 +53,12 @@ class CodingAgentEngine:
         return file_context[:max_chars] + "\n... (context truncated)"
 
     def _has_role(self, role: str) -> bool:
+        cfg = getattr(self, "config", None)
+        if cfg is not None and hasattr(cfg, "is_role_enabled"):
+            try:
+                return bool(cfg.is_role_enabled(role))
+            except Exception:
+                pass
         chains = getattr(self.router, "role_chains", None) or {}
         return role in chains
 

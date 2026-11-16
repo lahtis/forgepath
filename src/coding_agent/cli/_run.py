@@ -115,7 +115,7 @@ def run_with_args(args: argparse.Namespace) -> int:
         return EXIT_CONFIG
 
     router = ModelRouter.from_config(config)
-    engine = CodingAgentEngine(repo_path, router)
+    engine = CodingAgentEngine(repo_path, router, config=config)
 
     tool_loop = bool(getattr(args, "tool_loop", False) or getattr(config, "tool_loop_default", False))
     orchestrate = bool(getattr(args, "orchestrate", False))

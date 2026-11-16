@@ -56,11 +56,12 @@ Kokeellinen opt-in -polku (**`--tool-loop` / `agent.tool_loop`**, J2): tekstipoh
   - `show` tulostaa effective-konfiguraation lähteen/polun kanssa ja peittää salaisuudet (API-avaimia ei tallenneta konfigiin; env-viittaukset näytetään).
   - `init` luo oletuspohjan globaaliin, repo-hakemistoon tai annettuun polkuun (`--force` ylikirjoitukseen).
 
-## Rooliorganisaatio (J5, ensimmäinen askel)
+## Rooliorganisaatio (J5, käynnissä)
 
-- `core/roles.py` – roolimalli (`Role`), jaettu tila (`SharedContext`), roolikohtainen konteksti (`RoleContext`) ja tulos (`RunResult`); kontekstin näkyvyys rajataan roolikohtaisesti (esim. reviewer ei näe coderin työkalutuloksia/tiedostosisältöä, vaan tehtävän/suunnitelman/diffin/repo-evidenssin).
-- `core/orchestrator.py` – lineaarinen orkestrointi diff-flow’ssa: planner → coder (diff) → valinnainen reviewer (+ yksi korjausyritys) → valinnainen tester-hook; hyödyntää nykyistä `router`/`git`/kontekstivalintaa ja säilyttää nykyisen engine-polun rinnalla.
-- CLI-lippu `--orchestrate` käyttää orkestrointirunkoa opt-inina (ei muuta oletuskäyttäytymistä).
+- `core/roles.py` – roolimalli (`Role`), jaettu tila (`SharedContext`), roolikohtainen konteksti (`RoleContext`) ja tulos (`RunResult`); kontekstin näkyvyys rajataan roolikohtaisesti (esim. reviewer ei näe coderin työkalutuloksia/tiedostosisältöä).
+- `core/orchestrator.py` – lineaarinen orkestrointi diff-flow’ssa: planner → coder (diff) → valinnainen reviewer (+ korjausyritys asetuksen mukaan) → valinnainen tester-hook; hyödyntää nykyistä `router`/`git`/kontekstivalintaa ja säilyttää nykyisen engine-polun rinnalla.
+- CLI-lippu `--orchestrate` käyttää orkestrointirunkoa opt-inina.
+- **Roolikohtainen konfiguraatio (taaksepäinyhteensopiva):** `roles.<name>` tukee `chain`-kentän lisäksi asetuksia kuten `enabled`, `retry_on_changes`, sekä metatietoja (`model`, `provider`, `prefer_tags`, `temperature`) tulevaa rooli-/poolivalintaa varten. `AgentConfig` tarjoaa `role_settings`/`is_role_enabled`/`reviewer_retry_enabled`, ja engine/orkestrointi huomioivat roolin käyttötilan ja reviewer-retry-asetuksen. Varsinainen roolikohtainen mallin/providerin ohitus ja pooli-node-valinta ovat jatkotyötä.
 
 ## Promptit ja kontekstipolitiikka (J1)
 

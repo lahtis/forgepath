@@ -232,3 +232,35 @@ def test_invalid_max_llm_calls_per_run():
     }
     with pytest.raises(ValueError, match="max_llm_calls_per_run"):
         AgentConfig.from_dict(data)
+
+def test_role_settings_backward_compatible_and_extended():
+    data = {
+        "providers": {"p": {"base_url": "http://x/v1", "model": "m"}},
+        "roles": {
+            "planner": {"chain": ["p"]},
+            "coder": {"chain": ["p"], "enabled": True, "retry_on_changes": False, "model": "m2", "provider": "p", "prefer_tags": ["fast"]},
+            "reviewer": {"chain": ["p"], "enabled": False, "retry_on_changes": False},
+        },
+        "agent": {"cooldown_seconds": 1},
+    }
+    cfg = AgentConfig.from_dict(data)
+    assert cfg.role_chains["coder"] == ["p"]
+    assert cfg.role_settings["coder"].model == "m2"
+    assert cfg.role_settings["coder"].prefer_tags == ["fast"]
+    assert cfg.is_role_enabled("reviewer") is False
+    assert cfg.reviewer_retry_enabled() is False
+    out = cfg.to_dict()
+    assert out["roles"]["coder"]["enabled"] is True
+    assert out["roles"]["coder"]["model"] == "m2"
+    assert out["roles"]["reviewer"]["enabled"] is False
+    cfg2 = AgentConfig.from_dict(out)
+    assert cfg2.role_settings["coder"].provider == "p"
+
+
+def test_required_role_cannot_be_disabled():
+    data = {
+        "providers": {"p": {"base_url": "http://x/v1", "model": "m"}},
+        "roles": {"planner": {"chain": ["p"], "enabled": False}, "coder": {"chain": ["p"]}},
+    }
+    with pytest.raises(ValueError, match="cannot be disabled"):
+        AgentConfig.from_dict(data)

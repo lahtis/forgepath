@@ -61,10 +61,31 @@ def _dump_simple_toml(data: dict[str, Any]) -> str:
         lines.append("")
     roles = data.get("roles", {}) or {}
     for role, rcfg in roles.items():
+        if isinstance(rcfg, list):
+            rcfg = {"chain": rcfg}
+        if not isinstance(rcfg, dict):
+            continue
         chain = rcfg.get("chain", []) or []
         chain_str = ", ".join(_toml_quote(str(x)) for x in chain)
         lines.append(f"[roles.{role}]")
         lines.append(f"chain = [{chain_str}]")
+        if "enabled" in rcfg:
+            lines.append(f"enabled = {'true' if bool(rcfg.get('enabled', True)) else 'false'}")
+        if "retry_on_changes" in rcfg:
+            lines.append(f"retry_on_changes = {'true' if bool(rcfg.get('retry_on_changes', True)) else 'false'}")
+        if rcfg.get("model"):
+            lines.append(f"model = {_toml_quote(str(rcfg.get('model')))}")
+        if rcfg.get("provider"):
+            lines.append(f"provider = {_toml_quote(str(rcfg.get('provider')))}")
+        if rcfg.get("temperature") is not None:
+            try:
+                lines.append(f"temperature = {float(rcfg.get('temperature'))}")
+            except Exception:
+                pass
+        if rcfg.get("prefer_tags"):
+            tags = rcfg.get("prefer_tags") or []
+            if isinstance(tags, list):
+                lines.append("prefer_tags = [" + ", ".join(_toml_quote(str(x)) for x in tags) + "]")
         lines.append("")
     agent = data.get("agent", {}) or {}
     lines.append("[agent]")
@@ -127,9 +148,36 @@ class ProviderConfig:
 
 
 @dataclass
+class RoleConfig:
+    name: str
+    chain: list[str] = field(default_factory=list)
+    enabled: bool = True
+    retry_on_changes: bool = True
+    model: str = ""
+    provider: str = ""
+    prefer_tags: list[str] = field(default_factory=list)
+    temperature: float | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"chain": list(self.chain)}
+        out["enabled"] = bool(self.enabled)
+        out["retry_on_changes"] = bool(self.retry_on_changes)
+        if self.model:
+            out["model"] = self.model
+        if self.provider:
+            out["provider"] = self.provider
+        if self.prefer_tags:
+            out["prefer_tags"] = list(self.prefer_tags)
+        if self.temperature is not None:
+            out["temperature"] = float(self.temperature)
+        return out
+
+
+@dataclass
 class AgentConfig:
     providers: dict[str, ProviderConfig] = field(default_factory=dict)
     role_chains: dict[str, list[str]] = field(default_factory=dict)
+    role_settings: dict[str, RoleConfig] = field(default_factory=dict)
     cooldown_seconds: int = 900
     max_cooldown_seconds: int = 3600
     max_llm_calls_per_run: int = 40
@@ -165,13 +213,34 @@ class AgentConfig:
 
         roles_raw = data.get("roles", {}) or {}
         role_chains: dict[str, list[str]] = {}
+        role_settings: dict[str, RoleConfig] = {}
         for role, rcfg in roles_raw.items():
+            if isinstance(rcfg, list):
+                # convenience: roles.name = ["provider"]
+                rcfg = {"chain": rcfg}
             if not isinstance(rcfg, dict):
                 raise ValueError(f"Role '{role}' is invalid")
             chain = rcfg.get("chain", [])
             if not isinstance(chain, list) or not all(isinstance(x, str) for x in chain):
                 raise ValueError(f"Role '{role}' chain must be a list of strings")
-            role_chains[role] = list(chain)
+            chain_list = list(chain)
+            role_chains[role] = chain_list
+            prefer_tags = rcfg.get("prefer_tags", []) or []
+            if not isinstance(prefer_tags, list) or not all(isinstance(x, str) for x in prefer_tags):
+                raise ValueError(f"Role '{role}' prefer_tags must be a list of strings")
+            temp = rcfg.get("temperature", None)
+            if temp is not None:
+                temp = float(temp)
+            role_settings[role] = RoleConfig(
+                name=str(role),
+                chain=chain_list,
+                enabled=bool(rcfg.get("enabled", True)),
+                retry_on_changes=bool(rcfg.get("retry_on_changes", True)),
+                model=str(rcfg.get("model", "") or ""),
+                provider=str(rcfg.get("provider", "") or ""),
+                prefer_tags=[str(x) for x in prefer_tags],
+                temperature=temp,
+            )
 
         agent_raw = data.get("agent", {}) or {}
         cooldown_seconds = int(agent_raw.get("cooldown_seconds", 900))
@@ -182,6 +251,7 @@ class AgentConfig:
         cfg = cls(
             providers=providers,
             role_chains=role_chains,
+            role_settings=role_settings,
             cooldown_seconds=cooldown_seconds,
             max_cooldown_seconds=max_cooldown_seconds,
             max_llm_calls_per_run=max_llm_calls_per_run,
@@ -193,21 +263,46 @@ class AgentConfig:
     def validate(self) -> None:
         if not self.providers:
             raise ValueError("Configuration must define at least one provider")
+        # Ensure role_settings/chains are consistent
         for role, chain in self.role_chains.items():
+            rs = self.role_settings.get(role)
+            if rs and not rs.chain:
+                raise ValueError(f"Role '{role}' must have a non-empty chain")
             if not chain:
                 raise ValueError(f"Role '{role}' must have a non-empty chain")
             for prov in chain:
                 if prov not in self.providers:
                     raise ValueError(f"Role '{role}' references unknown provider '{prov}'")
+        for role, rs in self.role_settings.items():
+            if role not in self.role_chains:
+                self.role_chains[role] = list(rs.chain)
         for required in ("planner", "coder"):
             if required not in self.role_chains:
                 raise ValueError(f"Required role is missing: '{required}'")
+            rs = self.role_settings.get(required)
+            if rs is not None and not rs.enabled:
+                raise ValueError(f"Required role '{required}' cannot be disabled")
         if self.cooldown_seconds < 0:
             raise ValueError("agent.cooldown_seconds cannot be negative")
         if self.max_cooldown_seconds < 0:
             raise ValueError("agent.max_cooldown_seconds cannot be negative")
         if self.max_llm_calls_per_run < 1:
             raise ValueError("agent.max_llm_calls_per_run must be >= 1")
+
+    def role_config(self, role: str) -> RoleConfig | None:
+        return self.role_settings.get(role)
+
+    def is_role_enabled(self, role: str, default: bool = True) -> bool:
+        rs = self.role_settings.get(role)
+        if rs is None:
+            return default and (role in self.role_chains)
+        return bool(rs.enabled) and (role in self.role_chains)
+
+    def reviewer_retry_enabled(self) -> bool:
+        rs = self.role_settings.get("reviewer")
+        if rs is None:
+            return True
+        return bool(rs.retry_on_changes)
 
     def to_dict(self) -> dict[str, Any]:
         providers = {
@@ -219,7 +314,13 @@ class AgentConfig:
             }
             for name, p in self.providers.items()
         }
-        roles = {role: {"chain": list(chain)} for role, chain in self.role_chains.items()}
+        roles: dict[str, Any] = {}
+        for role, chain in self.role_chains.items():
+            rs = self.role_settings.get(role)
+            if rs is not None:
+                roles[role] = rs.to_dict()
+            else:
+                roles[role] = {"chain": list(chain)}
         agent = {
             "cooldown_seconds": self.cooldown_seconds,
             "max_cooldown_seconds": self.max_cooldown_seconds,
