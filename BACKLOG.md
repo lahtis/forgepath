@@ -294,9 +294,9 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
 - [x] **Eksplisiittinen reititys ja työkalukuvaukset**
   - Promptit ja tool-loop ohjaavat eksplisiittiseen prioriteettiin: oma koodi → git-historia → versiodocs → paketit → web (last-resort).
   - Työkaluspesifikaatioihin lisätty reititysmetatieto (`priority_group`, `source_type`, `use_when`) ja kuvauksia tarkennettu valinnan ohjaamiseksi (ei pelkkä lista).
-- [x] **Freshness/luotettavuusmetatieto** *(perustaso + heuristiikat)*
-  - [x] Työkalutuloksiin lisätty/standardisoitu metatietoja (esim. `source_priority`, `freshness`, `version`, `status`, `backend`, lähdehuomiot) ja engine lisää tool-loopissa tulosmetarivin sekä yhtenäisen tiivistyksen/trunkkauksen.
-  - [x] Lisätty heuristinen luotettavuus-/epävarmuusarvio tulosmetaan (`reliability`, `confidence`, `stale_risk`) lähdetyypin/tuoreuden/tilan perusteella. (Syvempi lähdekohtainen luottamuspisteytys ja automaattinen vanhentuneisuuden hallinta jatkossa.)
+- [x] **Freshness/luotettavuusmetatieto**
+  - [x] Työkalutuloksiin lisätty/standardisoitu metatietoja (esim. `source_priority`, `freshness`, `version`, `status`, `backend`, lähdehuomiot, varoitukset) ja engine lisää tool-loopissa tulosmetarivin sekä yhtenäisen tiivistyksen/trunkkauksen.
+  - [x] Lisätty lähdekohtainen (heuristinen) luottamuspisteytys ja epävarmuusmeta (`reliability`, `confidence`, `stale_risk`, `reliability_warnings`) sekä automaattinen vanhentuneisuuden/kontekstiristiriitojen käsittely (esim. yankattu/versioimaton tieto, versioristiriidat havaintojen välillä, web+repo-ristiriitahuomiot) tool-loopin havaintoseurantaan/scratchpadiin.
 - [~] **LSP ja staattiset analyysit työkaluna**
   - [x] LSP-integraatiota syvennetty (valinnainen, konfiguroitu stdio-palvelin): `lsp_workspace_symbols`, `lsp_definition`, `lsp_references`, `lsp_hover` (sis. `didOpen`-synkronointi). Validointityökalut havaintoina: `python_validate`, `run_tests`, `run_linter`, `run_typecheck` (best-effort), `run_tsc` (`tsc --noEmit`, best-effort).
   - [ ] Workspace edit -virtojen soveltaminen/agenttikoordinaatio, laajempi kielikohtainen analyysi (eslint/tsserver-integraatiot ym.) ja syvempi diagnostinen LSP-tuki.

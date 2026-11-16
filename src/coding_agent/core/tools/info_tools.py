@@ -44,11 +44,12 @@ def package_info(name: str, ecosystem: str = "pypi", version: str | None = None)
         upload_time = None
         if isinstance(urls, list) and urls:
             upload_time = (urls[0] or {}).get("upload_time_iso_8601") or (urls[0] or {}).get("upload_time")
-        return {
+        resolved_version = info.get("version") or version
+        out = {
             "source": "pypi",
             "source_priority": "package-registry",
             "name": info.get("name") or name,
-            "version": info.get("version") or version,
+            "version": resolved_version,
             "summary": info.get("summary"),
             "requires_python": info.get("requires_python"),
             "license": info.get("license"),
@@ -61,6 +62,14 @@ def package_info(name: str, ecosystem: str = "pypi", version: str | None = None)
             "freshness": "live-registry",
             "freshness_note": "Live registry response (PyPI JSON API). Verify compatibility and API version in the target environment.",
         }
+        warnings = []
+        if info.get("yanked"):
+            warnings.append("Requested/resolved version is yanked; prefer a non-yanked version.")
+        if not resolved_version:
+            warnings.append("No resolved version returned; avoid assuming latest API behavior.")
+        if warnings:
+            out["warnings"] = warnings
+        return out
     if eco == "npm":
         # version-specific endpoint is smaller than full package metadata
         if version:
@@ -71,27 +80,37 @@ def package_info(name: str, ecosystem: str = "pypi", version: str | None = None)
         if not isinstance(data, dict):
             raise ValueError("Unexpected npm response format")
         deps = data.get("dependencies") or {}
-        return {
+        resolved_version = data.get("version") or version
+        out = {
             "source": "npm",
             "source_priority": "package-registry",
             "name": data.get("name") or name,
-            "version": data.get("version") or version,
+            "version": resolved_version,
             "description": data.get("description"),
             "license": data.get("license"),
             "homepage": data.get("homepage"),
             "repository": data.get("repository"),
             "dependencies_count": len(deps) if isinstance(deps, dict) else None,
             "dependencies_sample": list(deps.keys())[:20] if isinstance(deps, dict) else [],
+            "deprecated": data.get("deprecated"),
             "freshness": "live-registry",
             "freshness_note": "Live registry response (npm registry). Verify version/API compatibility.",
         }
+        warnings = []
+        if data.get("deprecated"):
+            warnings.append(f"Package/version is deprecated: {data.get('deprecated')}")
+        if not resolved_version:
+            warnings.append("No resolved version returned; avoid assuming latest API behavior.")
+        if warnings:
+            out["warnings"] = warnings
+        return out
     if eco in {"crates", "crates.io", "cargo"}:
         if version:
             url = f"https://crates.io/api/v1/crates/{urllib.parse.quote(name)}/{urllib.parse.quote(version)}"
             data = _safe_http_get_json(url)
             ver = (data.get("version") or {}) if isinstance(data, dict) else {}
             crate = (data.get("crate") or {}) if isinstance(data, dict) else {}
-            return {
+            out = {
                 "source": "crates.io",
                 "source_priority": "package-registry",
                 "name": crate.get("id") or name,
@@ -105,6 +124,9 @@ def package_info(name: str, ecosystem: str = "pypi", version: str | None = None)
                 "freshness": "live-registry",
                 "freshness_note": "Live registry response (crates.io API). Verify crate/version and API usage.",
             }
+            if ver.get("yanked"):
+                out["warnings"] = ["Requested/resolved crate version is yanked; prefer a non-yanked version."]
+            return out
         url = f"https://crates.io/api/v1/crates/{urllib.parse.quote(name)}"
         data = _safe_http_get_json(url)
         crate = (data.get("crate") or {}) if isinstance(data, dict) else {}
@@ -163,7 +185,12 @@ def fetch_docs(library: str, ecosystem: str = "pypi", version: str | None = None
             continue
         seen.add(u)
         uniq.append(d)
-    return {
+    warnings = list(info.get("warnings") or [])
+    if not (info.get("version") or version):
+        warnings.append("Documentation metadata is not version-pinned; verify API against the actual dependency version in use.")
+    if not uniq:
+        warnings.append("No direct documentation links discovered; consult official project sources for the resolved version.")
+    out = {
         "library": library,
         "ecosystem": ecosystem,
         "version": info.get("version") or version,
@@ -175,6 +202,9 @@ def fetch_docs(library: str, ecosystem: str = "pypi", version: str | None = None
         "freshness_note": info.get("freshness_note"),
         "source_note": "Registry-backed/version-aware metadata. Prefer official docs for the resolved version; treat external examples as potentially stale.",
     }
+    if warnings:
+        out["warnings"] = warnings
+    return out
 
 
 def web_search(query: str, max_results: int = 5) -> dict[str, Any]:

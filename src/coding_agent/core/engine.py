@@ -241,6 +241,7 @@ class CodingAgentEngine:
             {"role": "user", "content": user},
         ]
         scratchpad: list[str] = []
+        _tool_observations: list[dict[str, Any]] = []
         yield AgentEvent("status", f"Starting tool loop (max {max_steps} steps)...")
         for step in range(1, max_steps + 1):
             if scratchpad and step > 1 and (step == 2 or step % 3 == 0):
@@ -308,9 +309,28 @@ class CodingAgentEngine:
             obs = f"{tool_name}: " + (", ".join(meta_bits[:5]) if meta_bits else "ok")
             if isinstance(result, dict) and result.get("error"):
                 obs = f"{tool_name}: error={str(result.get('error'))[:120]}"
+            if result_meta.get("stale_risk") == "high":
+                obs += " [stale_risk=high]"
             scratchpad.append(obs[:220])
             if len(scratchpad) > 20:
                 scratchpad[:] = scratchpad[-20:]
+            # cross-tool staleness/conflict handling
+            try:
+                from .tools.result import detect_context_conflicts, extract_observation
+                observation = extract_observation(result_meta, result)
+                if observation:
+                    _tool_observations.append(observation)
+                    if len(_tool_observations) > 40:
+                        _tool_observations[:] = _tool_observations[-40:]
+                    conflicts = detect_context_conflicts(_tool_observations)
+                    if conflicts:
+                        warn_text = "Context reliability warnings/conflicts (automatic):\n- " + "\n- ".join(conflicts[:5])
+                        messages.append({"role": "user", "content": warn_text[:3000]})
+                        scratchpad.append(("conflict: " + conflicts[0])[:220])
+                        if len(scratchpad) > 20:
+                            scratchpad[:] = scratchpad[-20:]
+            except Exception:
+                pass
             messages.append({"role": "user", "content": f"Tool result ({tool_name}):\n{meta_line}{result_text}"})
 
         # Max steps reached

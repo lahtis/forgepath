@@ -64,3 +64,34 @@ def test_builtin_registers_deeper_lsp_and_tsc_tools(tmp_path: Path):
     specs = {s["name"]: s for s in reg.specs()}
     assert specs["lsp_definition"]["priority_group"] == "repo"
     assert specs["run_tsc"]["priority_group"] == "validation"
+
+
+def test_reliability_warns_on_yanked_package():
+    result = {
+        "source_priority": "package-registry",
+        "freshness": "live-registry",
+        "status": "ok",
+        "version": "1.0.0",
+        "yanked": True,
+        "name": "pkg",
+        "ecosystem": "pypi",
+    }
+    _text, meta = summarize_tool_result("package_info", result, max_chars=10000)
+    assert meta["stale_risk"] == "high"
+    assert meta["confidence"] == "low"
+    assert any("yanked" in w.lower() for w in meta.get("reliability_warnings", []))
+
+
+def test_detect_context_conflicts_versions_and_web_mix():
+    from coding_agent.core.tools.result import detect_context_conflicts
+
+    obs = [
+        {"subject_type": "package_or_library", "ecosystem": "pypi", "subject": "demo", "version": "1.0.0", "source_priority": "package-registry"},
+        {"subject_type": "package_or_library", "ecosystem": "pypi", "subject": "demo", "version": "2.0.0", "source_priority": "versioned-docs/registry-backed"},
+        {"tool": "web_search", "source_priority": "last-resort-external"},
+        {"tool": "read_file", "source_priority": "primary (repository code/content)"},
+    ]
+    conflicts = detect_context_conflicts(obs)
+    joined = " | ".join(conflicts)
+    assert "Version conflict" in joined
+    assert "web information" in joined.lower()
