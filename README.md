@@ -68,6 +68,7 @@ cooldown_seconds = 900
 - `chain` määrittää fallback-järjestyksen roolille.
 - Jos `api_key_env` puuttuu/ei ole asetettu, kyseinen endpoint ohitetaan.
 - `roles.reviewer` on valinnainen: jos se on määritelty, agentti tekee erillisen katselmointiaskeleen ennen applya/dry-run-tuloksen hyväksyntää. Roolikohtaisia asetuksia (`enabled`, `retry_on_changes`, valinnaiset `model`/`provider`/`prefer_tags`/`temperature`-kentät) tuetaan taaksepäinyhteensopivasti. `model`/`provider`/`temperature` vaikuttavat nyt ajonaikaisesti (roolikohtainen yritys ensin, fallback chainiin virheessä/jäähyllä); `prefer_tags` on edelleen metatietoa tulevaa pooli/node-valintaa varten.
+- `roles.tester` on valinnainen: kun se on käytössä orkestroidussa ajossa (`--orchestrate`), agentti voi ajaa automaattisen validointihavainnon (nyt `run_tests`/pytest) ja välittää tiivistetyn tuloksen reviewerin käyttöön. Ilman revieweriä epäonnistuneet testit raportoidaan virheenä (ei automaattista retryä). Tester voidaan poistaa käytöstä `enabled = false`.
 
 ### Muita provider-esimerkkejä (OpenAI-yhteensopivat)
 

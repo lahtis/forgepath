@@ -58,8 +58,9 @@ Kokeellinen opt-in -polku (**`--tool-loop` / `agent.tool_loop`**, J2): tekstipoh
 
 ## Rooliorganisaatio (J5, käynnissä)
 
-- `core/roles.py` – roolimalli (`Role`), jaettu tila (`SharedContext`), roolikohtainen konteksti (`RoleContext`) ja tulos (`RunResult`); kontekstin näkyvyys rajataan roolikohtaisesti (esim. reviewer ei näe coderin työkalutuloksia/tiedostosisältöä).
-- `core/orchestrator.py` – lineaarinen orkestrointi diff-flow’ssa: planner → coder (diff) → valinnainen reviewer (+ korjausyritys asetuksen mukaan) → valinnainen tester-hook; hyödyntää nykyistä `router`/`git`/kontekstivalintaa ja säilyttää nykyisen engine-polun rinnalla.
+- `core/roles.py` – roolimalli (`Role`), jaettu tila (`SharedContext`), roolikohtainen konteksti (`RoleContext`), tulos (`RunResult`) ja `TestResults`; kontekstin näkyvyys rajataan roolikohtaisesti (esim. reviewer ei näe coderin työkalutuloksia/tiedostosisältöä).
+- `core/orchestrator.py` – lineaarinen orkestrointi diff-flow’ssa: planner → coder (diff) → valinnainen tester (automaattinen validointihavainto) → valinnainen reviewer (+ korjausyritys asetuksen mukaan); hyödyntää nykyistä `router`/`git`/kontekstivalintaa ja säilyttää nykyisen engine-polun rinnalla.
+  - Kun `roles.tester.enabled` on käytössä, orkestrointi ajaa `run_tests`-validoinnin (builtin/exec-pohjainen, timeout/rajoitukset huomioiden) ja tallentaa kompaktin `TestResults`-havainnon `SharedContext`iin. Reviewer näkee tiivistetyn testiyhteenvedon ja mahdolliset virheet; ilman revieweriä testien epäonnistuminen raportoidaan virheenä (ei automaattista retryä). Timeout/esto/ei testejä/testiajurin puute käsitellään hallitusti.
 - CLI-lippu `--orchestrate` käyttää orkestrointirunkoa opt-inina.
 - **Roolikohtainen konfiguraatio ja ajonaikainen valinta (taaksepäinyhteensopiva):** `roles.<name>` tukee `chain`-kentän lisäksi asetuksia kuten `enabled`, `retry_on_changes`, sekä `model`, `provider`, `prefer_tags`, `temperature`. `AgentConfig` tarjoaa `role_settings`/`is_role_enabled`/`reviewer_retry_enabled`.
   - Engine/orkestrointi rakentavat roolikohtaisen vihjeen (`RoleHint`) ja välittävät sen routerille.
