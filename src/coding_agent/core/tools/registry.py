@@ -142,12 +142,13 @@ class ToolRegistry:
                 for k in ("status", "exit_code", "timed_out", "blocked", "applied_files"):
                     if k in result:
                         details[k] = result.get(k)
+            tool_name = getattr(tool, "name", None)
             event = AuditEvent(
                 timestamp=now_iso(),
                 request_id=get_request_id(),
                 event_type="tool_call",
-                tool=getattr(tool, "name", None),
-                args_summary=summarize_args(args),
+                tool=tool_name,
+                args_summary=summarize_args(args, tool_name=tool_name),
                 outcome=outcome,
                 source=getattr(tool, "source_type", None) or None,
                 details=details,

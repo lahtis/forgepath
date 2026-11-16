@@ -20,13 +20,35 @@ class AuditEvent:
     details: dict[str, Any] | None = None
 
 
-def _redact_value(key: str, value: Any) -> Any:
+_SENSITIVE_KEY_PARTS = (
+    "key", "token", "secret", "password", "passwd", "authorization", "cookie",
+    "session", "credential", "private_key", "apikey", "api_key", "bearer", "auth",
+)
+_SENSITIVE_DATA_KEYS = {"body", "payload", "data", "headers", "content", "old_string", "new_string", "workspace_edit", "rename_result"}
+
+
+def _is_sensitive_key(key: str) -> bool:
     k = (key or "").lower()
-    if any(s in k for s in ("key", "token", "secret", "password", "authorization", "cookie")):
+    return any(s in k for s in _SENSITIVE_KEY_PARTS) or k in _SENSITIVE_DATA_KEYS
+
+
+def _redact_value(key: str, value: Any, *, tool_name: str | None = None) -> Any:
+    k = (key or "").lower()
+    # Never log potential secrets/credentials or raw request/file bodies/content by key.
+    if _is_sensitive_key(k):
+        if isinstance(value, str):
+            return f"[REDACTED len={len(value)}]"
+        if isinstance(value, (list, dict)):
+            try:
+                size = len(value)
+            except Exception:
+                size = "?"
+            return f"[REDACTED {type(value).__name__} size={size}]"
         return "[REDACTED]"
     if isinstance(value, str):
-        if len(value) > 200:
-            return value[:120] + f"...(+{len(value)-120} chars)"
+        # Keep useful context but avoid large payloads (including possible sensitive prefixes)
+        if len(value) > 160:
+            return value[:80] + f"...(+{len(value)-80} chars)"
         return value
     if isinstance(value, (int, float, bool)) or value is None:
         return value
@@ -37,15 +59,71 @@ def _redact_value(key: str, value: Any) -> Any:
     return str(type(value).__name__)
 
 
-def summarize_args(args: dict[str, Any] | None, max_items: int = 12) -> str:
+def _tool_specific_summary(tool_name: str | None, args: dict[str, Any]) -> dict[str, Any] | None:
+    t = (tool_name or "").lower()
+    if t == "write_file":
+        content = args.get("content")
+        out = {"path": args.get("path")}
+        if isinstance(content, str):
+            out["content_chars"] = len(content)
+            out["content_lines"] = content.count("\n") + (1 if content else 0)
+        return out
+    if t == "edit_file":
+        old_s = args.get("old_string")
+        new_s = args.get("new_string")
+        out = {"path": args.get("path")}
+        if isinstance(old_s, str):
+            out["old_chars"] = len(old_s)
+            out["old_lines"] = old_s.count("\n") + (1 if old_s else 0)
+        if isinstance(new_s, str):
+            out["new_chars"] = len(new_s)
+            out["new_lines"] = new_s.count("\n") + (1 if new_s else 0)
+        return out
+    if t == "lsp_apply_workspace_edit":
+        edit = args.get("workspace_edit")
+        rename = args.get("rename_result")
+        out: dict[str, Any] = {}
+        obj = edit if isinstance(edit, dict) else (rename if isinstance(rename, dict) else None)
+        if isinstance(obj, dict):
+            changes = obj.get("changes") if isinstance(obj.get("changes"), dict) else {}
+            doc_changes = obj.get("documentChanges") if isinstance(obj.get("documentChanges"), list) else []
+            out["files_changed"] = len(changes) if isinstance(changes, dict) else 0
+            out["document_changes"] = len(doc_changes)
+        else:
+            out["has_workspace_edit"] = edit is not None
+            out["has_rename_result"] = rename is not None
+        return out
+    if t in {"run_shell", "run_tests", "run_linter", "run_typecheck", "run_tsc", "run_eslint"}:
+        # Inputs only; outputs are never logged here. Keep command/path but bounded.
+        out = {}
+        for k in ("command", "path", "cwd", "timeout", "shell", "max_output_chars"):
+            if k in args:
+                v = args.get(k)
+                if k == "command" and isinstance(v, str) and len(v) > 240:
+                    out[k] = v[:160] + f"...(+{len(v)-160} chars)"
+                else:
+                    out[k] = _redact_value(k, v, tool_name=tool_name)
+        return out
+    return None
+
+
+def summarize_args(args: dict[str, Any] | None, max_items: int = 12, *, tool_name: str | None = None) -> str:
     if not isinstance(args, dict) or not args:
         return "{}"
+    specific = _tool_specific_summary(tool_name, args)
+    if specific is not None:
+        items = [f"{k}={specific[k]!r}" for k in list(specific.keys())[:max_items]]
+        s = ", ".join(items)
+        if len(s) > 500:
+            s = s[:500] + "...(truncated)"
+        return "{" + s + "}"
+
     items = []
     for i, (k, v) in enumerate(args.items()):
         if i >= max_items:
             items.append(f"...(+{len(args)-max_items} more)")
             break
-        items.append(f"{k}={_redact_value(str(k), v)!r}")
+        items.append(f"{k}={_redact_value(str(k), v, tool_name=tool_name)!r}")
     s = ", ".join(items)
     if len(s) > 500:
         s = s[:500] + "...(truncated)"
