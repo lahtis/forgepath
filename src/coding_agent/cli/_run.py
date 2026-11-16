@@ -5,6 +5,7 @@ import logging
 import sys
 from pathlib import Path
 
+from coding_agent.core.audit import audit_log_from_config
 from coding_agent.core.config import AgentConfig, resolve_config_path
 from coding_agent.core.engine import AgentEvent, CodingAgentEngine
 from coding_agent.core.router import ModelRouter
@@ -67,6 +68,12 @@ def add_run_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParse
         action="store_true",
         help="Use role-based orchestrator (J5 skeleton: planner/coder/reviewer) for diff workflow",
     )
+    parser.add_argument(
+        "--audit-log",
+        type=str,
+        default=None,
+        help="Append audit events (tool calls/mutations/apply/branch) as JSONL to this file",
+    )
     return parser
 
 
@@ -115,7 +122,8 @@ def run_with_args(args: argparse.Namespace) -> int:
         return EXIT_CONFIG
 
     router = ModelRouter.from_config(config)
-    engine = CodingAgentEngine(repo_path, router, config=config)
+    audit_log = audit_log_from_config(config, cli_path=getattr(args, "audit_log", None))
+    engine = CodingAgentEngine(repo_path, router, config=config, audit_log=audit_log)
 
     tool_loop = bool(getattr(args, "tool_loop", False) or getattr(config, "tool_loop_default", False))
     orchestrate = bool(getattr(args, "orchestrate", False))

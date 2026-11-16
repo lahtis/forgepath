@@ -313,7 +313,8 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
   - [ ] Laajemmat/konfiguroitavat allow/deny-listat ja työkalukohtainen verkko- ja tiedostojärjestelmäpääsyn rajaus.
 - [~] **Muutosten hyväksyntä ennen persistointia**
   - [x] `--dry-run` tuottaa suunnitelman/ehdotetun diffin ilman haaraa tai applya; `--save-diff` mahdollistaa diffin tarkastelun/tallennuksen; oletuksena muutokset kohdistuvat agenttihaaraan (ei suora commitointi).
-  - [ ] Eksplisiittinen interaktiivinen hyväksyntäpolku ennen applya (opt-in vahvistus ei-dry-run-ajossa) ja selkeä audit-lokitus tehdyistä toiminnoista/lähteistä.
+  - [x] Opt-in audit-loki (JSONL) lisätty (`core/audit.py`): tallentaa työkalukutsut (keskitetysti `ToolRegistry.execute`) sekä git-haara/apply-tapahtumat (engine/orchestrator) redaktoiduilla argumenttiyhteenvedoilla ja request-id:llä. Käyttöönotto `--audit-log` tai `agent.audit_log` / `CODING_AGENT_AUDIT_LOG`.
+  - [ ] Eksplisiittinen interaktiivinen hyväksyntäpolku ennen applya (opt-in vahvistus ei-dry-run-ajossa) ja kattavampi auditointi kaikista relevanteista toiminnoista/lähteistä (mukaan lukien laajempi konteksti ja yhtenäinen tapahtumamalli).
 - [~] **Syötteiden ja työkalukutsujen validointi**
   - [x] Keskitetty työkaluargumenttien perusvalidointi lisätty (`core/tools/validation.py`, `ToolRegistry.execute`/`Tool.validate`): argumenttityyppi- ja kokorajoja sekä repo-juureen sidottu polkuturva (esim. `path`/`cwd`/`paths`) ennen suoritusta; tool-loop käyttää keskitettyä suoritusta. Työkalukohtaiset tarkistukset (esim. builtin/LSP-polkuvalidointi, safe HTTP -rajat) säilyvät.
   - [x] Prompt-injektioriskiä pienennetty erottamalla data ja ohjeet: promptit ja tool-loopin konteksti merkitsevät haetun/repo-/tiedosto-/työkaludatan eksplisiittisesti dataksi (`retrieved_data`/DATA, ei ohjeita).

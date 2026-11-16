@@ -8,6 +8,18 @@ from typing import Any, Callable
 from .spec import build_parameters_schema
 from .validation import ToolValidationError, validate_tool_args
 
+try:
+    from ..audit import AuditEvent, AuditLog, get_request_id, now_iso, summarize_args
+except Exception:  # pragma: no cover
+    AuditEvent = None  # type: ignore
+    AuditLog = None  # type: ignore
+    def get_request_id():
+        return None
+    def now_iso():
+        return ""
+    def summarize_args(args, max_items=12):
+        return "{}"
+
 
 @dataclass
 class Tool:
@@ -71,9 +83,10 @@ class Tool:
 
 
 class ToolRegistry:
-    def __init__(self, *, repo_path: Path | None = None) -> None:
+    def __init__(self, *, repo_path: Path | None = None, audit_log: Any | None = None) -> None:
         self._tools: dict[str, Tool] = {}
         self.repo_path = repo_path
+        self.audit_log = audit_log
 
     def register(self, tool: Tool) -> None:
         self._tools[tool.name] = tool
@@ -98,5 +111,47 @@ class ToolRegistry:
             raise KeyError(f"Unknown tool: {name}")
         call_args = dict(args or {})
         effective_repo = repo_path if repo_path is not None else self.repo_path
-        tool.validate(call_args, repo_path=effective_repo)
-        return tool.run(**call_args)
+        try:
+            tool.validate(call_args, repo_path=effective_repo)
+        except Exception as e:
+            self._audit_tool_call(tool, call_args, outcome="blocked", error=e)
+            raise
+        try:
+            result = tool.run(**call_args)
+        except Exception as e:
+            self._audit_tool_call(tool, call_args, outcome="error", error=e)
+            raise
+        self._audit_tool_call(tool, call_args, outcome="success", result=result)
+        return result
+
+    def _audit_tool_call(self, tool: Tool, args: dict[str, Any], outcome: str, result: Any = None, error: Exception | None = None) -> None:
+        audit = getattr(self, "audit_log", None)
+        if not audit or not getattr(audit, "enabled", False):
+            return
+        try:
+            details = {
+                "risk": getattr(tool, "risk", None),
+                "idempotent": getattr(tool, "idempotent", None),
+                "priority_group": getattr(tool, "priority_group", None),
+                "source_type": getattr(tool, "source_type", None),
+            }
+            if error is not None:
+                details["error"] = str(error)[:300]
+            if isinstance(result, dict):
+                # keep small status signals only
+                for k in ("status", "exit_code", "timed_out", "blocked", "applied_files"):
+                    if k in result:
+                        details[k] = result.get(k)
+            event = AuditEvent(
+                timestamp=now_iso(),
+                request_id=get_request_id(),
+                event_type="tool_call",
+                tool=getattr(tool, "name", None),
+                args_summary=summarize_args(args),
+                outcome=outcome,
+                source=getattr(tool, "source_type", None) or None,
+                details=details,
+            )
+            audit.record(event)
+        except Exception:
+            return

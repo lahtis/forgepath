@@ -130,6 +130,8 @@ def _dump_simple_toml(data: dict[str, Any]) -> str:
         lines.append(f"max_llm_calls_per_run = {int(agent.get('max_llm_calls_per_run', 40))}")
     if "tool_loop" in agent:
         lines.append(f"tool_loop = {'true' if bool(agent.get('tool_loop', False)) else 'false'}")
+    if agent.get("audit_log"):
+        lines.append(f"audit_log = {_toml_quote(str(agent.get('audit_log')))}")
     lines.append("")
     return "\n".join(lines)
 
@@ -265,6 +267,7 @@ class AgentConfig:
     max_cooldown_seconds: int = 3600
     max_llm_calls_per_run: int = 40
     tool_loop_default: bool = False
+    audit_log_path: str = ""
 
     @classmethod
     def load(cls, path: str | Path) -> "AgentConfig":
@@ -330,6 +333,7 @@ class AgentConfig:
         max_cooldown_seconds = int(agent_raw.get("max_cooldown_seconds", max(cooldown_seconds * 8, 3600)))
         max_llm_calls_per_run = int(agent_raw.get("max_llm_calls_per_run", 40))
         tool_loop_default = bool(agent_raw.get("tool_loop", False))
+        audit_log_path = str(agent_raw.get("audit_log", "") or agent_raw.get("audit_log_path", "") or "")
 
         nodes_raw = data.get("nodes", {}) or {}
         nodes: dict[str, NodeConfig] = {}
@@ -376,6 +380,7 @@ class AgentConfig:
             max_cooldown_seconds=max_cooldown_seconds,
             max_llm_calls_per_run=max_llm_calls_per_run,
             tool_loop_default=tool_loop_default,
+            audit_log_path=audit_log_path,
         )
         cfg.validate()
         return cfg
@@ -447,6 +452,8 @@ class AgentConfig:
             "max_llm_calls_per_run": self.max_llm_calls_per_run,
             "tool_loop": self.tool_loop_default,
         }
+        if self.audit_log_path:
+            agent["audit_log"] = self.audit_log_path
         out: dict[str, Any] = {"providers": providers, "roles": roles, "agent": agent}
         if self.nodes:
             out["nodes"] = {name: n.to_dict() for name, n in self.nodes.items()}

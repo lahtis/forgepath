@@ -376,20 +376,40 @@ def orchestrate_diff_task(
         if not no_branch:
             ok, branch, err = git.ensure_agent_branch(task)
             if ok:
+                try:
+                    if getattr(engine, "_audit", None):
+                        engine._audit("branch", "success", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "orchestrated": True})
+                except Exception:
+                    pass
                 emit("status", f"Using agent branch: {branch}")
             else:
+                try:
+                    if getattr(engine, "_audit", None):
+                        engine._audit("branch", "error", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "error": str(err)[:300], "orchestrated": True})
+                except Exception:
+                    pass
                 emit("error", f"Failed to create/switch to agent branch: {err}")
                 return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared)
 
         emit("status", "Running git apply...")
         res = git.apply_patch(shared.diff)
         if res.success:
+            try:
+                if getattr(engine, "_audit", None):
+                    engine._audit("apply", "success", tool="git_apply", args_summary="{diff_bytes=%d}" % len(shared.diff.encode('utf-8', errors='ignore')), details={"orchestrated": True})
+            except Exception:
+                pass
             diff_output = git.get_diff()
             emit("patch", "Changes applied successfully.", diff_output)
             emit("success", "Task complete.")
             # keep proposed diff in result; data event contains working tree diff
             return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="applied", events=events, shared=shared)
 
+        try:
+            if getattr(engine, "_audit", None):
+                engine._audit("apply", "error", tool="git_apply", args_summary="{diff_bytes=%d}" % len(shared.diff.encode('utf-8', errors='ignore')), details={"error": str(res.error)[:300], "orchestrated": True})
+        except Exception:
+            pass
         emit("error", f"Patch failed: {res.error}")
         return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared)
 

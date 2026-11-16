@@ -22,11 +22,31 @@ class AgentEvent:
 
 
 class CodingAgentEngine:
-    def __init__(self, repo_path: Path, router: ModelRouter, config: Any | None = None):
+    def __init__(self, repo_path: Path, router: ModelRouter, config: Any | None = None, audit_log: Any | None = None):
         self.repo_path = repo_path.resolve()
         self.git = GitRepo(self.repo_path)
         self.router = router
         self.config = config
+        self.audit_log = audit_log
+
+    def _audit(self, event_type: str, outcome: str = "success", *, tool: str | None = None, args_summary: str = "", source: str | None = None, details: dict[str, Any] | None = None) -> None:
+        audit = getattr(self, "audit_log", None)
+        if not audit or not getattr(audit, "enabled", False):
+            return
+        try:
+            from .audit import AuditEvent, get_request_id, now_iso
+            audit.record(AuditEvent(
+                timestamp=now_iso(),
+                request_id=get_request_id(),
+                event_type=event_type,
+                tool=tool,
+                args_summary=args_summary or "",
+                outcome=outcome,
+                source=source,
+                details=details or {},
+            ))
+        except Exception:
+            return
 
     @staticmethod
     def _extract_diff(content: str) -> str:
@@ -332,6 +352,12 @@ class CodingAgentEngine:
 
     def _build_tool_registry(self, dry_run: bool = False):
         reg = create_builtin_tools(self.repo_path, self.git)
+        # attach audit logger if available
+        try:
+            if getattr(self, "audit_log", None):
+                reg.audit_log = self.audit_log
+        except Exception:
+            pass
         if dry_run:
             # Disable mutating/executing tools in dry-run tool loop
             for name in ["write_file", "edit_file", "run_shell", "run_tests", "run_linter", "lsp_apply_workspace_edit"]:
@@ -392,8 +418,10 @@ class CodingAgentEngine:
         if not dry_run and not no_branch:
             ok, branch, err = self.git.ensure_agent_branch(prompt)
             if ok:
+                self._audit("branch", "success", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch})
                 yield AgentEvent("status", f"Using agent branch: {branch}")
             else:
+                self._audit("branch", "error", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "error": str(err)[:300]})
                 yield AgentEvent("error", f"Failed to create/switch to agent branch: {err}")
                 return
 
@@ -692,8 +720,10 @@ class CodingAgentEngine:
                 if not no_branch and attempt == 0:
                     ok, branch, err = self.git.ensure_agent_branch(prompt)
                     if ok:
+                        self._audit("branch", "success", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch})
                         yield AgentEvent("status", f"Using agent branch: {branch}")
                     else:
+                        self._audit("branch", "error", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "error": str(err)[:300]})
                         yield AgentEvent("error", f"Failed to create/switch to agent branch: {err}")
                         return
 
@@ -701,11 +731,13 @@ class CodingAgentEngine:
                 res = self.git.apply_patch(diff_text)
 
                 if res.success:
+                    self._audit("apply", "success", tool="git_apply", args_summary="{diff_bytes=%d}" % len(diff_text.encode('utf-8', errors='ignore')), details={"attempt": attempt + 1})
                     diff_output = self.git.get_diff()
                     yield AgentEvent("patch", "Changes applied successfully.", diff_output)
                     yield AgentEvent("success", "Task complete.")
                     return
 
+                self._audit("apply", "error", tool="git_apply", args_summary="{diff_bytes=%d}" % len(diff_text.encode('utf-8', errors='ignore')), details={"attempt": attempt + 1, "error": str(res.error)[:300]})
                 if attempt < max_retries - 1:
                     yield AgentEvent(
                         "status",
