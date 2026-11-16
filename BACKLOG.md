@@ -345,8 +345,12 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
   - Tiivistä `run_shell`/`run_tests`-tulosteet (esim. häntä + virhetiivistelmä) kontekstibudjetin säästämiseksi.
   - Suosi `edit_file`/diff-pohjaista muokkausta kokonaisten tiedostojen uudelleenkirjoituksen sijaan.
   - Harkitse “scratchpad”-muistiota havaintojen kirjaamiseen pitkissä sessioissa.
-- [ ] **5.5 Navigaatio ja ulkoiset palvelut (valinnainen/edistynyt)**
-  - **LSP/symbolit:** `pylsp`/`pyright` tai kevyemmin `ast`+`jedi` tarkempaan navigaatioon.
+- [ ] **5.5 Navigaatio ja koodianalyysi (Python `ast` / LSP / MCP)**
+  - **`ast` (kevyt, ensivaihe):** nopea ja riippuvuudeton perusta symbolien/rakenteen tarkasteluun (ei koodin suoritus).
+    - Käyttötapaukset: symbolilistaus tiedostosta (funktiot/luokat/metodit, docstringit, dekorattorit, rivinumerot), syntaksin esivalidointi (`ast.parse`) ennen ajoa/muutoksia, importtien ja kutsuhierarkian kevyt analyysi samassa tiedostossa, mahdollinen rakenteellinen muokkaus (`ast.unparse`, Python 3.9+), turvalliset staattiset tarkistukset.
+    - Esimerkkityökalu: `list_symbols(path)` → `{name, type, lineno, docstring, decorators}`.
+  - **`ast`:n rajat (ei korvaa semanttista analyysiä):** ei nimeresoluutiota/tyyppejä cross-file, ei luotettavaa “go to definition” -navigaatiota tai vaikutusanalyysiä refaktoroinneissa, dynaaminen koodi vaikea.
+  - **Laajennuspolku:** kevyesti `ast` + `jedi` (ilman erillistä palvelinta) tai täysimmin LSP (`pylsp`/`pyright`) tarkempaan navigaatioon ja tyyppitietoon.
   - **MCP:** työkalujen/dokshaun jakaminen (esim. Context7/GitHub MCP, stdio paikallisesti) oman toteutuksen vähentämiseksi.
 - [ ] **5.6 Toteutusprioriteetti (minimistä kohti täyttä pakettia)**
   1. `read_file`, `write_file`, `edit_file`, `list_dir`
