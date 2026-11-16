@@ -28,6 +28,7 @@ Agentti suorittaa koodausmuutoksia Git-repositoriossa käyttäen OpenAI-yhteenso
   - `core/providers/openai_compat.py` – OpenAI-yhteensopiva `/chat/completions`-kutsu, transienttien virheiden retry/backoff ja turvalliset HTTP-polut.
   - `core/context.py` – projektikartan muodostus (Python AST + kevyt yhteenveto muille), ignore/kokorajat, tiedostojen luku kontekstiin, avainsana/grep-pohjainen tiedostovalinta.
   - `core/code_intel.py` – kevyt Python-koodianalyysi (AST-symbolit, syntaksivalidointi, AST-chunkkaus, symboliyhteenvedot).
+  - `core/navigation.py` – valinnainen `jedi`-pohjainen navigaatio (`goto_definition`, `find_references`) ja kevyt työkalukuvausrajapinta (lazy/optional).
   - `core/git_ops.py` – Git-operaatiot (tila, haara, agenttihaaran luonti, `git apply`, diff, rollback, grep) sekä historian haku kontekstiksi (`blame`, `log -S`, polun commit-historia).
   - `core/engine.py` – orkestrointi ja tapahtumavirta (`AgentEvent`), käyttää `core/prompts.py`:n promptteja ja kokoaa `repo_evidence`-kontekstia (git-historia + symbolit).
   - `core/utils/*` ja `core/errors/*` – turvalliset HTTP-apurit ja virheiden normalisointi/parsiminen.

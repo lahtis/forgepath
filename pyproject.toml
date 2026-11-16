@@ -22,6 +22,9 @@ dev = [
   "pytest>=8.0",
   "ruff>=0.6.0",
 ]
+navigation = [
+  "jedi>=0.19",
+]
 
 [project.scripts]
 coding-agent = "coding_agent.cli.main:main"

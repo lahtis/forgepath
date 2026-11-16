@@ -456,7 +456,7 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 
 ### J1 — Ohjaus, konteksti ja kevyt analyysi (nopea vaikutus)
 - [x] **Politiikka ja konteksti:** lisätty lähdeprioriteetti/freshness-ohjaus prompteihin (repo/konteksti ensisijainen, git-historia tukena; haettu sisältö datana) ja `repo_evidence`-konteksti coder/reviewer-vaiheisiin rajatulla budjetilla.
-- [x] **Koodikannan ymmärrys (kevyt, Python-first):** lisätty git-historia-apurit (`git_ops`: `blame`, `log_for_path`, `log_search`/`git log -S`, `show_commit`) ja `core/code_intel.py` (`list_symbols`, syntaksivalidointi, AST-chunkkaus, symboliyhteenvedot); `jedi`-integraatio jätetty valinnaiseksi jatkoaskelaksi.
+- [x] **Koodikannan ymmärrys (kevyt, Python-first):** lisätty git-historia-apurit (`git_ops`: `blame`, `log_for_path`, `log_search`/`git log -S`, `show_commit`) ja `core/code_intel.py` (`list_symbols`, syntaksivalidointi, AST-chunkkaus, symboliyhteenvedot); lisätty valinnainen `jedi`-navigaatio (`core/navigation.py`: `goto_definition`, `find_references`, työkalukuvaukset, lazy/optional-riippuvuus).
 - [x] **Dokumentaatio ja testit:** lisätty deterministiset testit (`tests/test_code_intel.py`, git-historiatestit `tests/test_git_ops.py`), päivitetty arkkitehtuurikuvaus. (63 testiä vihreänä.)
 
 ### J2 — Työkaluarkkitehtuuri ja turvallinen suoritus
