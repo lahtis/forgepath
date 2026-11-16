@@ -471,10 +471,10 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 - [x] **Web-haku rajattuna:** lisätty `web_search` opt-in/konfiguroituna (`CODING_AGENT_SEARCH_API_URL` + valinnainen avain), policy-rajaukset (ei repo-polut/salaisuudet), last-resort/freshness-viestit. (Ei oletuksena käytössä ilman konfiguraatiota.)
 
 ### J4 — Moniprovider-resiliency, pooli ja havainnointi
-- [ ] **Failover/circuit breaker:** retry vs failover (ennen 1. tokenia), virhetyyppiluokittelu, eksponentiaalinen cooldown + `max_cooldown` + jitter, half-open/probe, fault isolation ja selkeät timeoutit/streaming-rajat.
-- [ ] **Havainnointi ja budjetit:** `contextvars`/`trace_span`-pohjainen JSONL-trace (request/provider/latenssit/TTFT/tokenit/virheluokka/outcome), salaisuuksien redaktio, token- ja session-budjetit.
-- [ ] **Pooli ja rinnakkaisuus (tarvittaessa):** Provider/Node-malli, prioriteetti + least-loaded, semaphore/token bucket, turvallinen jaettu tila; mahdollinen `asyncio` + `httpx.AsyncClient` -siirtymä ja kerroksittainen config.
-- [ ] **Deterministiset testit:** mock-transport failover-skenaarioille (sis. “ei vaihto kesken virran/sivuvaikutuksen”).
+- [x] **Failover/circuit breaker (perus):** parannettu provider-health/circuit breaker -käyttäytyminen (`core/router.py`): virhetyyppikohtainen käsittely (ei pitkä cooldown 4xx-konfiguraatio/pyyntövirheille), eksponentiaalinen cooldown + `max_cooldown` + jitter, cooldownin jälkeinen half-open -kokeilu, failover ennen 1. tokenia säilyy, sekä trace-tapahtumat cooldown/virhetiloista. (Laajempi probe-politiikka, streaming-rajat ja täydellinen fault isolation/poolitaso jatkossa.)
+- [x] **Havainnointi (perus):** lisätty `core/observability.py` (`contextvars`/request trace, `trace_span`, JSONL-tapahtumat request/provider/latenssi/virheluokka/outcome) ja kytketty routeriin + engine-ajon elinkaareen; valinnainen tallennus `CODING_AGENT_TRACE_FILE`-ympäristömuuttujalla (oletus stderr). (Token/TTFT-täydennys, salaisuuksien redaktio ja budjettiseuranta jatkossa.)
+- [ ] **Budjetit, pooli ja rinnakkaisuus (tarvittaessa):** token- ja session-budjetit, Provider/Node-malli, prioriteetti + least-loaded, semaphore/token bucket, turvallinen jaettu tila; mahdollinen `asyncio` + `httpx.AsyncClient` -siirtymä ja kerroksittainen config.
+- [x] **Deterministiset testit (alku):** lisätty `tests/test_router_j4.py` (ei-cooldown 4xx-virheille, eksponentiaalinen cooldown, half-open-kokeilu cooldownin jälkeen, JSONL-trace-tiedostoon). (Laajemmat mock-transport-skenaariot, “ei vaihto kesken virran/sivuvaikutuksen”, streaming/tool-sivuvaikutukset jatkossa.)
 
 ### J5 — Edistynyt analyysi ja monimalli-yhteistyö
 - [ ] **Semanttinen haku ja analyysiydin:** AST-chunkkaus + vektori-indeksi, `analysis_core` ja eriytetty analysaattori/cache (esim. `networkx`, `radon`, `vulture`, `bandit`, `semgrep`, `pyflakes`) valikoiden.

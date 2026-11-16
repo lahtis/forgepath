@@ -139,6 +139,12 @@ Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten 
 - Ei automaattista commitointia.
 - Kokeellinen työkalu – tarkista aina tuotetut muutokset (`git diff`).
 
+## Havainnointi (J4, perus)
+
+- Agentti voi kirjoittaa kevyeitä JSONL-trace-tapahtumia (request/provider, latenssi, virheluokka/outcome, failover/cooldown-tapahtumat).
+- Oletus: trace menee `stderr`-virtaan. Voit ohjata trace-tiedostoon asettamalla `CODING_AGENT_TRACE_FILE=/polku/trace.jsonl`.
+- `--json`-tapahtumat (agentin event-virta) pysyvät stdoutissa erillään havainnointitracesta.
+
 ## Arkkitehtuuri
 
 Katso `docs/architecture.md`.

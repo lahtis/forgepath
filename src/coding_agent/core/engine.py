@@ -8,6 +8,7 @@ from . import prompts
 from .context import build_repo_map, extract_task_keywords, read_files_for_context, select_files_for_task
 from .code_intel import analyze_file_symbols, format_symbol_summary
 from .git_ops import GitRepo
+from .observability import end_request, start_request
 from .router import ModelRouter
 from .tools import Tool
 from .tools.builtin import create_builtin_tools
@@ -179,6 +180,31 @@ class CodingAgentEngine:
         no_branch: bool = False,
         max_steps: int = 12,
     ) -> Generator[AgentEvent, None, None]:
+        trace_started = False
+        try:
+            from .observability import get_current_trace
+            if get_current_trace() is None:
+                start_request()
+                trace_started = True
+        except Exception:
+            trace_started = False
+        try:
+            yield from self._run_tool_loop_impl(prompt, dry_run=dry_run, no_branch=no_branch, max_steps=max_steps)
+        finally:
+            if trace_started:
+                try:
+                    end_request()
+                except Exception:
+                    pass
+
+    def _run_tool_loop_impl(
+        self,
+        prompt: str,
+        *,
+        dry_run: bool = False,
+        no_branch: bool = False,
+        max_steps: int = 12,
+    ) -> Generator[AgentEvent, None, None]:
         if not self.git.is_clean():
             yield AgentEvent("status", "Warning: Git working tree is not clean.")
         yield AgentEvent("status", f"Current branch: {self.git.current_branch()}")
@@ -281,9 +307,31 @@ class CodingAgentEngine:
         no_branch: bool = False,
         tool_loop: bool = False,
     ) -> Generator[AgentEvent, None, None]:
-        if tool_loop:
-            yield from self.run_tool_loop(prompt, dry_run=dry_run, no_branch=no_branch)
-            return
+        trace_started = False
+        try:
+            start_request()
+            trace_started = True
+        except Exception:
+            trace_started = False
+        try:
+            if tool_loop:
+                yield from self._run_tool_loop_impl(prompt, dry_run=dry_run, no_branch=no_branch)
+                return
+            yield from self._run_diff_task(prompt, dry_run=dry_run, no_branch=no_branch)
+        finally:
+            if trace_started:
+                try:
+                    end_request()
+                except Exception:
+                    pass
+
+    def _run_diff_task(
+        self,
+        prompt: str,
+        *,
+        dry_run: bool = False,
+        no_branch: bool = False,
+    ) -> Generator[AgentEvent, None, None]:
 
         # 1. Check working tree state
         if not self.git.is_clean():

@@ -22,10 +22,12 @@ Initial release of `coding-agent`, a local Git coding agent using OpenAI-compati
 - **Reliability & security hardening:**
   - Safe HTTP utilities for internal/local vs external/public calls (`core/utils/`).
   - Normalized error parsing/integration (`core/errors/`) with provider-aware handling in the router.
+  - Initial J4 resiliency/observability: improved circuit-breaker/cooldown behavior in router (exponential cooldown + max/jitter, half-open retry after expiry, error-type-aware handling) and lightweight JSONL request tracing (`core/observability.py`, engine/router integration, `CODING_AGENT_TRACE_FILE`).
 - **Agent/automation support:** `AGENTS.md`, `--json` JSON Lines event output, verbose logging, and documented CLI exit codes (`0/2/3/4/130`).
 - **Prompt management:** centralized LLM prompts and retry instructions in `core/prompts.py` (English prompts) used by the engine.
 - **Documentation:** `README.md`, `docs/architecture.md`, and `BACKLOG.md` (project roadmap/status).
 - **Testing & quality tooling:** unit/integration tests (`pytest`, `PYTHONPATH=src`), `ruff` configuration, and CI workflow (`.github/workflows/ci.yml`).
+- **Tooling/loop and external info tools (J2/J3, opt-in):** experimental tool-loop path (`--tool-loop`, `agent.tool_loop`), builtin tool framework/registry, validation tools, and controlled package/docs/web lookup tools.
 
 ### Notes
 - Runtime dependencies include `platformdirs` and `tomli-w`; development extras include `pytest` and `ruff`.
