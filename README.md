@@ -139,6 +139,12 @@ Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten 
 - Ei automaattista commitointia.
 - Kokeellinen työkalu – tarkista aina tuotetut muutokset (`git diff`).
 
+## Tiedonhaku ja työkalupolitiikka (osittain toteutettu)
+
+- Lähdeprioriteetti: repo-tiedostot/konteksti ja paikallinen haku (`read_file`, `grep`, `semantic_search`, symbolit) → git-historia (`git_log`/`git_blame`, repo-evidence) → versiotarkka dokumentaatio (`fetch_docs`) → pakettirekisterit (`package_info`, PyPI/npm/crates.io) → `web_search` vain viimeisenä keinona (opt-in, rajoitettu).
+- Työkalut palauttavat/metadatoivat tuoreus- ja lähdetietoja, ja web-haku estää repo-lokaalit/salaisuusmaiset kyselyt.
+- `--tool-loop` on kokeellinen opt-in -polku työkalukäyttöön; oletuspolku käyttää yhä diff-työnkulkua.
+
 ## Havainnointi (J4, perus)
 
 - Agentti voi kirjoittaa kevyeitä JSONL-trace-tapahtumia (request/provider, latenssi, virheluokka/outcome, failover/cooldown/budjetti-tapahtumat; token-käyttö kun provider palauttaa sen).

@@ -28,6 +28,7 @@ Initial release of `coding-agent`, a local Git coding agent using OpenAI-compati
 - **Documentation:** `README.md`, `docs/architecture.md`, and `BACKLOG.md` (project roadmap/status).
 - **Testing & quality tooling:** unit/integration tests (`pytest`, `PYTHONPATH=src`), `ruff` configuration, and CI workflow (`.github/workflows/ci.yml`).
 - **Tooling/loop and external info tools (J2/J3, opt-in):** experimental tool-loop path (`--tool-loop`, `agent.tool_loop`), builtin tool framework/registry, validation tools, and controlled package/docs/web lookup tools.
+- **Information retrieval policy/tooling (partial, section 1):** stronger source-priority/freshness prompt guidance, local `semantic_search` and git history tools (`git_log`, `git_blame`), enriched `package_info`/`fetch_docs` metadata (PyPI/npm/crates.io), and stricter last-resort web-search policy/metadata.
 
 ### Notes
 - Runtime dependencies include `platformdirs` and `tomli-w`; development extras include `pytest` and `ruff`.

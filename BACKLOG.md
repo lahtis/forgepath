@@ -272,21 +272,22 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
 
 ### 1. Tiedonlähteiden prioriteetti
 
-- [ ] **1.1 Oma koodikanta (ensisijainen)**
-  - Hyödynnä nykyistä repo map + tiedostovalintaa ja syvennä hakua: tekstihaku (`ripgrep`/`grep`), symbolihaku (tree-sitter/LSP), tarkka tiedostojen luku/kirjoitus rajatusti.
-  - Lisää semanttinen koodihaku (chunkkaus funktio/luokka-tasolla, metadatana polku ja rivinumerot) “liittyvyys/suhde”-kysymyksiin, joihin tekstihaku ei riitä.
-  - Hyödynnä git-historiaa kontekstina: `git log -S`, `git blame`, commit-viestit (“miksi tämä on näin”) turvallisesti ja rajatusti.
-- [ ] **1.2 Dokumentaatio (kohdennettu, versiotarkka)**
-  - Lisää tapa hakea ajantasainen kirjastodokumentaatio versiotunnisteella (esim. MCP/Context7-tyylinen lähde tai muu docs-palvelu) ilman yleistä web-hakua.
-  - Vaihtoehto: skraperointi/cache omiin lähteisiin (esim. `pip show`/`npm view` ja kirjastojen viralliset docsit) versiotiedon kanssa.
-  - Merkitse docs-tuloksiin versio ja tuoreus; vältä vanhentuneen API-tiedon käyttöä.
-- [ ] **1.3 Pakettirekisterit**
-  - Hae versiot, riippuvuudet ja julkaisuajat suoraan rekisteri-API:sta (PyPI, npm, crates.io, Maven jne.) ennen yleistä web-hakua.
-  - Vähennä “hallusinoituja paketteja” varmistamalla olemassaolo/versio rekisteristä.
-- [ ] **1.4 Ulkoinen verkkohaku (viimeinen keino)**
-  - Salli/ohjaa web-haku ensisijaisesti virheilmoituksiin ja issue-/ratkaisuhakuun (esim. Stack Overflow, GitHub Issues); huomioi lähteen luotettavuus.
-  - GitHub-koodihaku esimerkeille erillisenä, hallittuna työkaluna (token, rate limitit, rajaus).
-  - Rajoita web-hakua tiukasti (ei automaattista hakua repo-spesifeillä poluilla/termeillä tai salaisuusriskiä sisältävillä syötteillä).
+- [~] **1.1 Oma koodikanta (ensisijainen)**
+  - [x] Hyödynnetään repo map + tiedostovalintaa, tekstihaku (`grep`), symbolit (AST/`python_symbols`) ja rajattu tiedostojen luku/kirjoitus. (Tree-sitter/LSP-laajennus jatkossa.)
+  - [x] Lisätty kevyt paikallinen semanttinen/relatiivisuushaku `semantic_search` (AST-chunkkaus funktio/luokka-tasolla Pythonille + kevyt tekstifallback, polku/rivinumerometadata, deterministinen pisteytys ilman embedding-riippuvuutta). (Vektori-indeksi/embedding-haku jatkossa.)
+  - [x] Git-historia kontekstina ja työkaluina: `git_log`, `git_blame`, `git log -S`/polkuhistoria ja commit-viestit käytettävissä (`repo_evidence` + builtin-työkalut), rajatusti.
+- [~] **1.2 Dokumentaatio (kohdennettu, versiotarkka)**
+  - [x] Lisätty `fetch_docs` (rekisteripohjainen, versiotieto/freshness/source-priority-metatieto) ja prompt/työkaluohjaus versiotietoiseen käyttöön ennen web-hakua.
+  - [ ] Erillinen MCP/Context7-tyylinen docs-palveluintegraatio ja paikallinen docs-cache/scrape (esim. viralliset docsit + `pip show`/`npm view`) laajempana ratkaisuna.
+  - [x] Docs/pakettituloksiin merkitty versio, tuoreus ja lähde/varoitukset vanhentumisesta.
+- [~] **1.3 Pakettirekisterit**
+  - [x] `package_info` hakee versiot/riippuvuudet/metatiedot suoraan rekisteri-API:sta (PyPI, npm, crates.io) ennen yleistä web-hakua.
+  - [ ] Laajennus muihin ekosysteemeihin (esim. Maven jne.) ja syvempi julkaisu-/yhteensopivuusanalyysi.
+  - [x] Vähennetään virheellisiä oletuksia paketeista rekisterivarmistuksella ja versio/freshness-metatiedolla.
+- [~] **1.4 Ulkoinen verkkohaku (viimeinen keino)**
+  - [x] `web_search` rajattu opt-in/konfiguroituun käyttöön ja ohjattu virheilmoitus/issue/esimerkki-tapauksiin (last-resort), freshness/source-priority-metatiedolla.
+  - [ ] Erillinen hallittu GitHub-koodihaku (token/rate limit/rajaukset).
+  - [x] Tiukennettu rajoituksia: ei repo-spesifisille poluille/koodikyselyille tai salaisuusmaiselle sisällölle; policy-viestit palautetaan.
 
 ### 2. Käytännön arkkitehtuuri- ja ohjausperiaatteet
 

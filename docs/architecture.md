@@ -25,7 +25,7 @@ Kokeellinen opt-in -polku (**`--tool-loop` / `agent.tool_loop`**, J2): tekstipoh
   - `cli/__init__.py` – re-exportit (`main`, `build_parser`, `__all__`).
 - **Core**
   - `core/config.py` – konfiguraation polut ja resoluutio (XDG + replace-prioriteetti), `config.toml`-lataus ja validointi (`providers`, `roles`, `agent`), datamallit + `to_dict/from_dict`, oletuskonfigi ja kirjoitus (`tomli-w` / fallback). Agent-asetuksiin kuuluu mm. `cooldown_seconds`, `max_cooldown_seconds`, `max_llm_calls_per_run` ja `tool_loop`.
-  - `core/prompts.py` – keskitetyt LLM-promptit (planner/coder/reviewer, retry-ohjeet), englanniksi, `str.format()`-pohjat, lähdeprioriteetti/freshness-ohjaus ja `PROMPT_VERSION`.
+  - `core/prompts.py` – keskitetyt LLM-promptit (planner/coder/reviewer, retry-ohjeet), englanniksi, `str.format()`-pohjat, eksplisiittinen lähdeprioriteetti (repo → git-historia → versiodocs → paketit → web last-resort), freshness/epävarmuusohjaus ja `PROMPT_VERSION`.
   - `core/router.py` – roolikohtainen endpoint-ketju, fallback, API-avaimen tarkistus, virheiden normalisointi ja provider-health/circuit breaker (eksponentiaalinen cooldown + jitter/max, half-open-kokeilu cooldownin jälkeen, virhetyyppikohtainen käsittely).
   - `core/providers/openai_compat.py` – OpenAI-yhteensopiva `/chat/completions`-kutsu, transienttien virheiden retry/backoff ja turvalliset HTTP-polut.
   - `core/observability.py` – kevyt request-trace/havainnointi (`contextvars`, `trace_span`, JSONL-tapahtumat, perus-redaktio, valinnainen `CODING_AGENT_TRACE_FILE`-sinkki).
@@ -33,8 +33,8 @@ Kokeellinen opt-in -polku (**`--tool-loop` / `agent.tool_loop`**, J2): tekstipoh
   - `core/code_intel.py` – kevyt Python-koodianalyysi (AST-symbolit, syntaksivalidointi, AST-chunkkaus, symboliyhteenvedot).
   - `core/navigation.py` – valinnainen `jedi`-pohjainen navigaatio (`goto_definition`, `find_references`) ja kevyt työkalukuvausrajapinta (lazy/optional).
   - `core/tools/` – yhtenäinen työkalu-API (J2-pohja): `Tool`/`ToolRegistry`, parametriskeemojen muodostus, turvalliset suoritusapurit (`exec.py`: timeout, `stdin=DEVNULL`, perus-blocklist, tulosteiden rajaus) ja työkalut.
-    - Repo-rajatut/builtin: `read/write/edit_file`, `list_dir`, `grep`, `git_status/diff`, `python_symbols/validate`, `run_shell/run_tests/run_linter`.
-    - Ulkoiset havainnot (J3, rajatut): `package_info`, `fetch_docs` (rekisteripohjainen/versiotieto, esim. PyPI/npm), `web_search` (opt-in, vaatii `CODING_AGENT_SEARCH_API_URL`, policy-rajaukset; ei repo-poluille/salaisuuksille).
+    - Repo-rajatut/builtin: `read/write/edit_file`, `list_dir`, `grep`, `semantic_search` (kevyt AST/teksti-chunk-haku metadatalla), `git_status/diff/log/blame`, `python_symbols/validate`, `run_shell/run_tests/run_linter`.
+    - Ulkoiset havainnot (J3/J4 jatko, rajatut): `package_info`, `fetch_docs` (rekisteripohjainen/versiotieto + freshness/source-priority, PyPI/npm/crates.io), `web_search` (opt-in, vaatii `CODING_AGENT_SEARCH_API_URL`, tiukemmat policy-rajaukset; ei repo-poluille/salaisuuksille, last-resort).
   - `core/git_ops.py` – Git-operaatiot (tila, haara, agenttihaaran luonti, `git apply`, diff, rollback, grep) sekä historian haku kontekstiksi (`blame`, `log -S`, polun commit-historia).
   - `core/engine.py` – orkestrointi ja tapahtumavirta (`AgentEvent`), käyttää `core/prompts.py`:n promptteja ja kokoaa `repo_evidence`-kontekstia (git-historia + symbolit), sekä hallinnoi request-tracen elinkaaren.
   - `core/utils/*` ja `core/errors/*` – turvalliset HTTP-apurit ja virheiden normalisointi/parsiminen.

@@ -30,7 +30,7 @@ def _safe_http_get_json(url: str, timeout: float = 10.0, headers: dict[str, str]
 
 
 def package_info(name: str, ecosystem: str = "pypi", version: str | None = None) -> dict[str, Any]:
-    """Fetch package metadata from registry APIs (PyPI/npm). Version-specific when provided."""
+    """Fetch package metadata from registry APIs (PyPI/npm/crates.io). Prefer before guessing package names/APIs. Version-specific when provided."""
     eco = (ecosystem or "pypi").lower()
     if eco == "pypi":
         if version:
@@ -40,8 +40,13 @@ def package_info(name: str, ecosystem: str = "pypi", version: str | None = None)
         data = _safe_http_get_json(url)
         info = data.get("info", {}) if isinstance(data, dict) else {}
         releases = list((data.get("releases") or {}).keys()) if isinstance(data, dict) else []
+        urls = data.get("urls") or []
+        upload_time = None
+        if isinstance(urls, list) and urls:
+            upload_time = (urls[0] or {}).get("upload_time_iso_8601") or (urls[0] or {}).get("upload_time")
         return {
             "source": "pypi",
+            "source_priority": "package-registry",
             "name": info.get("name") or name,
             "version": info.get("version") or version,
             "summary": info.get("summary"),
@@ -52,7 +57,9 @@ def package_info(name: str, ecosystem: str = "pypi", version: str | None = None)
             "project_urls": info.get("project_urls") or {},
             "yanked": info.get("yanked"),
             "available_versions_tail": releases[-10:],
-            "freshness_note": "Live registry response (PyPI JSON API). Verify compatibility in target environment.",
+            "release_time": upload_time,
+            "freshness": "live-registry",
+            "freshness_note": "Live registry response (PyPI JSON API). Verify compatibility and API version in the target environment.",
         }
     if eco == "npm":
         # version-specific endpoint is smaller than full package metadata
@@ -66,6 +73,7 @@ def package_info(name: str, ecosystem: str = "pypi", version: str | None = None)
         deps = data.get("dependencies") or {}
         return {
             "source": "npm",
+            "source_priority": "package-registry",
             "name": data.get("name") or name,
             "version": data.get("version") or version,
             "description": data.get("description"),
@@ -74,26 +82,66 @@ def package_info(name: str, ecosystem: str = "pypi", version: str | None = None)
             "repository": data.get("repository"),
             "dependencies_count": len(deps) if isinstance(deps, dict) else None,
             "dependencies_sample": list(deps.keys())[:20] if isinstance(deps, dict) else [],
-            "freshness_note": "Live registry response (npm registry).",
+            "freshness": "live-registry",
+            "freshness_note": "Live registry response (npm registry). Verify version/API compatibility.",
         }
-    raise ValueError(f"Unsupported ecosystem: {ecosystem} (supported: pypi, npm)")
+    if eco in {"crates", "crates.io", "cargo"}:
+        if version:
+            url = f"https://crates.io/api/v1/crates/{urllib.parse.quote(name)}/{urllib.parse.quote(version)}"
+            data = _safe_http_get_json(url)
+            ver = (data.get("version") or {}) if isinstance(data, dict) else {}
+            crate = (data.get("crate") or {}) if isinstance(data, dict) else {}
+            return {
+                "source": "crates.io",
+                "source_priority": "package-registry",
+                "name": crate.get("id") or name,
+                "version": ver.get("num") or version,
+                "description": crate.get("description"),
+                "license": ver.get("license"),
+                "homepage": crate.get("homepage"),
+                "repository": crate.get("repository"),
+                "documentation": crate.get("documentation"),
+                "yanked": ver.get("yanked"),
+                "freshness": "live-registry",
+                "freshness_note": "Live registry response (crates.io API). Verify crate/version and API usage.",
+            }
+        url = f"https://crates.io/api/v1/crates/{urllib.parse.quote(name)}"
+        data = _safe_http_get_json(url)
+        crate = (data.get("crate") or {}) if isinstance(data, dict) else {}
+        versions = data.get("versions") or [] if isinstance(data, dict) else []
+        latest = crate.get("max_stable_version") or crate.get("newest_version") or (versions[0].get("num") if versions else version)
+        return {
+            "source": "crates.io",
+            "source_priority": "package-registry",
+            "name": crate.get("id") or name,
+            "version": latest,
+            "description": crate.get("description"),
+            "homepage": crate.get("homepage"),
+            "repository": crate.get("repository"),
+            "documentation": crate.get("documentation"),
+            "available_versions_tail": [v.get("num") for v in versions[:10] if isinstance(v, dict)],
+            "freshness": "live-registry",
+            "freshness_note": "Live registry response (crates.io API). Verify crate/version and API usage.",
+        }
+    raise ValueError(f"Unsupported ecosystem: {ecosystem} (supported: pypi, npm, crates.io)")
 
 
 def fetch_docs(library: str, ecosystem: str = "pypi", version: str | None = None) -> dict[str, Any]:
-    """Fetch version-specific package documentation pointers/summary (registry-backed)."""
+    """Fetch version-specific package documentation pointers/summary (registry-backed). Prefer over web search for library docs."""
     info = package_info(library, ecosystem=ecosystem, version=version)
+    eco = ecosystem.lower()
     docs_urls = []
-    if ecosystem.lower() == "pypi":
+    if eco == "pypi":
         purls = info.get("project_urls") or {}
         for k, v in purls.items():
             if not v:
                 continue
             kl = str(k).lower()
-            if "doc" in kl or "documentation" in kl or "home" in kl or "source" in kl:
+            if "doc" in kl or "documentation" in kl or "home" in kl or "source" in kl or "changelog" in kl:
                 docs_urls.append({"label": k, "url": v})
         if info.get("project_url"):
             docs_urls.append({"label": "project", "url": info.get("project_url")})
-    elif ecosystem.lower() == "npm":
+    elif eco == "npm":
         if info.get("homepage"):
             docs_urls.append({"label": "homepage", "url": info.get("homepage")})
         repo = info.get("repository")
@@ -101,6 +149,11 @@ def fetch_docs(library: str, ecosystem: str = "pypi", version: str | None = None
             docs_urls.append({"label": "repository", "url": repo.get("url")})
         elif isinstance(repo, str):
             docs_urls.append({"label": "repository", "url": repo})
+    elif eco in {"crates", "crates.io", "cargo"}:
+        for key in ("documentation", "homepage", "repository"):
+            val = info.get(key)
+            if val:
+                docs_urls.append({"label": key, "url": val})
     # de-dup
     seen = set()
     uniq = []
@@ -114,27 +167,39 @@ def fetch_docs(library: str, ecosystem: str = "pypi", version: str | None = None
         "library": library,
         "ecosystem": ecosystem,
         "version": info.get("version") or version,
+        "source": info.get("source", ecosystem),
+        "source_priority": "versioned-docs/registry-backed",
         "summary": info.get("summary") or info.get("description"),
         "documentation_links": uniq[:10],
+        "freshness": info.get("freshness", "live-registry"),
         "freshness_note": info.get("freshness_note"),
-        "source_note": "Registry-backed metadata. Use version-specific docs links; do not assume API details without verification.",
+        "source_note": "Registry-backed/version-aware metadata. Prefer official docs for the resolved version; treat external examples as potentially stale.",
     }
 
 
 def web_search(query: str, max_results: int = 5) -> dict[str, Any]:
-    """Limited web search tool (opt-in/configured). Intended for error messages/issues/examples.
+    """Limited web search tool (opt-in/configured). LAST RESORT for error messages/issues/examples only.
 
-    Policy: last-resort only. Do not use for repo-local paths/terms or secrets.
-    Requires configuration (e.g. SEARCH_API_URL/SEARCH_API_KEY or a local search endpoint).
+    Policy: do not use for repo-local code, file paths, or secrets. Prefer repository tools and package_info/fetch_docs first.
+    Requires configuration (e.g. CODING_AGENT_SEARCH_API_URL / CODING_AGENT_SEARCH_API_KEY).
     """
     q = (query or "").strip()
     if not q:
         return {"error": "empty query"}
     # basic safety/policy guard: avoid obvious local paths/secrets-looking queries
-    if any(tok in q for tok in ["/home/", "C:\\\\", "\\Users\\", "BEGIN PRIVATE KEY", "AKIA", "ghp_"]):
+    sensitive_tokens = ["/home/", "C:\\\\", "\\Users\\", "BEGIN PRIVATE KEY", "AKIA", "ghp_", "api_key=", "token="]
+    if any(tok.lower() in q.lower() for tok in sensitive_tokens):
         return {
             "error": "query_rejected",
             "reason": "Query appears to contain local path or secret-like content. Web search is not allowed for such queries.",
+            "policy": "Last resort only; never for repo-local paths or secrets.",
+        }
+    # Heuristic: repo-local/codebase questions should use local tools
+    if any(x in q for x in ("src/", "tests/", "./", "../", ".py:", ".ts:", ".js:")) or q.startswith(("def ", "class ", "import ")):
+        return {
+            "error": "query_rejected",
+            "reason": "Query looks repo-local/code-specific. Use repository tools (grep/read_file/semantic_search/git history) instead of web search.",
+            "policy": "Web search is last resort for external errors/issues/examples only.",
         }
     api_url = os.environ.get("CODING_AGENT_SEARCH_API_URL", "").strip()
     api_key = os.environ.get("CODING_AGENT_SEARCH_API_KEY", "").strip()
@@ -142,6 +207,7 @@ def web_search(query: str, max_results: int = 5) -> dict[str, Any]:
         return {
             "status": "not_configured",
             "query": q,
+            "source_priority": "last-resort-external",
             "message": "Web search is not configured. Set CODING_AGENT_SEARCH_API_URL (and optional CODING_AGENT_SEARCH_API_KEY) to a trusted JSON search endpoint.",
             "policy": "Last resort only: use for error messages/issues/examples; not for repo-local information.",
         }
@@ -158,7 +224,9 @@ def web_search(query: str, max_results: int = 5) -> dict[str, Any]:
     return {
         "status": "ok",
         "query": q,
-        "freshness_note": "External search results; verify against version-specific sources.",
+        "source_priority": "last-resort-external",
+        "freshness": "external-live",
+        "freshness_note": "External search results may be stale or context-mismatched; verify against version-specific official sources.",
         "results": data.get("results") if isinstance(data, dict) else data,
         "raw": data if isinstance(data, dict) and "results" not in data else None,
     }

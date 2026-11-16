@@ -10,6 +10,7 @@ from ..git_ops import GitRepo
 from .exec import run_subprocess
 from .info_tools import fetch_docs, package_info, web_search
 from .registry import Tool, ToolRegistry
+from .search_tools import semantic_search_repo
 
 
 def _resolve_in_repo(repo_path: Path, path: str) -> Path:
@@ -27,7 +28,7 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
     reg = ToolRegistry()
 
     def read_file(path: str, start_line: int | None = None, end_line: int | None = None, max_chars: int = 20000) -> str:
-        """Read a text file from the repository. Returns numbered lines. Use before editing."""
+        """Read a text file from the repository (primary source). Returns numbered lines. Use before editing or when exact code/content is needed."""
         target = _resolve_in_repo(root, path)
         if not target.is_file():
             raise FileNotFoundError(f"File not found: {path}")
@@ -85,7 +86,7 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
         return "\n".join(entries) if entries else "(empty)"
 
     def grep(pattern: str, path: str = ".", glob: str | None = None, max_results: int = 200) -> str:
-        """Search text in repository files. Uses git grep when available, else simple scan."""
+        """Search exact text/keywords in repository files (primary/local source). Uses git grep when available, else bounded scan. Prefer this before external search for repo-local questions."""
         # Prefer git grep for speed and ignore behavior
         args = ["grep", "-n", "-I", "--", pattern]
         if glob:
@@ -120,6 +121,23 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
                     if len(matches) >= max_results:
                         break
         return "\n".join(matches) if matches else "(no matches)"
+
+    def semantic_search(query: str, top_k: int = 10) -> dict[str, Any]:
+        """Rank relevant code chunks in the repository (primary/local source) by lexical/AST similarity. Use for 'where is/related to' questions when exact grep is insufficient. Returns snippets with path and line metadata."""
+        return semantic_search_repo(root, query=query, top_k=top_k)
+
+    def git_log(path: str | None = None, max_count: int = 10) -> str:
+        """Show recent git commit history (local repository evidence). Use to understand why code changed."""
+        if path:
+            _resolve_in_repo(root, path)
+            return git.log_for_path(path, max_count=max_count) or "(no commits found)"
+        res = git._run("log", f"-n{max(1, min(int(max_count), 50))}", "--oneline", "--decorate")
+        return res.output or "(no commits found)"
+
+    def git_blame(path: str, start_line: int = 1, end_line: int | None = None) -> str:
+        """Show git blame for a file/range (local repository evidence). Use to trace authorship/history of specific lines."""
+        _resolve_in_repo(root, path)
+        return git.blame(path, start_line=start_line, end_line=end_line) or "(no blame output)"
 
     def git_status() -> str:
         """Show git working tree status (porcelain + branch summary)."""
@@ -204,8 +222,11 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
     reg.register(Tool.from_func(edit_file, risk="high", idempotent=False))
     reg.register(Tool.from_func(list_dir, risk="low", idempotent=True))
     reg.register(Tool.from_func(grep, risk="low", idempotent=True))
+    reg.register(Tool.from_func(semantic_search, risk="low", idempotent=True))
     reg.register(Tool.from_func(git_status, risk="low", idempotent=True))
     reg.register(Tool.from_func(git_diff, risk="low", idempotent=True))
+    reg.register(Tool.from_func(git_log, risk="low", idempotent=True))
+    reg.register(Tool.from_func(git_blame, risk="low", idempotent=True))
     reg.register(Tool.from_func(python_symbols, risk="low", idempotent=True))
     reg.register(Tool.from_func(python_validate, risk="low", idempotent=True))
     reg.register(Tool.from_func(run_shell, risk="high", idempotent=False))

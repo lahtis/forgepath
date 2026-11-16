@@ -76,3 +76,50 @@ def test_web_search_configured_uses_safe_post(monkeypatch):
     assert called["url"].startswith("https://search.example")
     assert called["payload"]["query"] == "ValueError: bad"
     assert "Authorization" in (called["headers"] or {})
+
+
+def test_package_info_crates(monkeypatch):
+    def fake_get(url, timeout=10.0, headers=None):
+        assert "crates.io/api/v1/crates/serde" in url
+        return {
+            "crate": {
+                "id": "serde",
+                "description": "serialization framework",
+                "homepage": "https://serde.rs",
+                "repository": "https://github.com/serde-rs/serde",
+                "documentation": "https://docs.rs/serde",
+                "max_stable_version": "1.0.200",
+            },
+            "versions": [{"num": "1.0.200"}, {"num": "1.0.199"}],
+        }
+
+    monkeypatch.setattr(info_tools, "_safe_http_get_json", fake_get)
+    out = info_tools.package_info("serde", ecosystem="crates.io")
+    assert out["source"] == "crates.io"
+    assert out["version"] == "1.0.200"
+    assert out.get("freshness") == "live-registry"
+
+
+def test_fetch_docs_crates(monkeypatch):
+    def fake_get(url, timeout=10.0, headers=None):
+        return {
+            "crate": {
+                "id": "serde",
+                "description": "serialization framework",
+                "homepage": "https://serde.rs",
+                "repository": "https://github.com/serde-rs/serde",
+                "documentation": "https://docs.rs/serde",
+                "max_stable_version": "1.0.200",
+            },
+            "versions": [],
+        }
+
+    monkeypatch.setattr(info_tools, "_safe_http_get_json", fake_get)
+    out = info_tools.fetch_docs("serde", ecosystem="crates.io")
+    assert any("docs.rs/serde" in d["url"] for d in out["documentation_links"])
+    assert out.get("source_priority") == "versioned-docs/registry-backed"
+
+
+def test_web_search_rejects_repo_local_code_query(monkeypatch):
+    out = info_tools.web_search("how does src/coding_agent/core/router.py work")
+    assert out.get("error") == "query_rejected"
