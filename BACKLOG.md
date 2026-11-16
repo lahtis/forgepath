@@ -301,9 +301,9 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
   - [x] LSP-integraatiota syvennetty (valinnainen stdio-palvelin, `CODING_AGENT_LSP_COMMAND`): `lsp_workspace_symbols`, `lsp_definition`, `lsp_references`, `lsp_hover`, `lsp_diagnostics`, `lsp_code_actions`, `lsp_rename` sekä turvallinen repo-rajattu `lsp_apply_workspace_edit` (WorkspaceEdit-haku/sovelluspolku mutaatiotyökalusäännöillä, estetty dry-runissa). `SimpleLspClient` kerää `publishDiagnostics`-notifikaatioita ja tukee codeAction/rename-pyyntöjä.
   - [x] Laajennettu paikallisia staattisia analyysi-/validointihavaintoja (best-effort): `python_validate`, `run_tests`, `run_linter`, `run_typecheck`, `run_tsc`, `run_eslint` (ympäristöriippuvainen saatavuus).
   - [ ] Syvempi diagnostinen LSP-tuki ja agenttikoordinaatio (esim. server-pyyntöjen täysi käsittely, monimutkaisemmat `documentChanges`/resurssioperaatiot, laajempi tsserver-/kielipalvelinkohtainen integraatio).
-- [~] **Tulosten rajaus ja kontekstibudjetti**
-  - [x] Tool-tulokset tiivistetään/rajataan (`core/tools/result.py`, engine) head/tail-trunkkauksella ja metatiedon säilytyksellä; tool-loop käyttää vaiheittain tiukentuvaa tulosbudjettia ja kevyttä scratchpad-yhteenvetoa (kompaktit havainnot) kontekstin hallintaan.
-  - [ ] Kehittyneempi relevanssipriorisointi/token-laskentaan perustuva budjetointi ja pysyvämpi/hyödynnettävämpi scratchpad-muisti pitkissä sessioissa.
+- [x] **Tulosten rajaus ja kontekstibudjetti**
+  - [x] Tool-tulokset tiivistetään/rajataan (`core/tools/result.py`, engine) head/tail-trunkkauksella ja metatiedon säilytyksellä; tool-loop käyttää vaiheittain ja token-arvioon perustuvaa tulos-/kontekstibudjetointia.
+  - [x] Scratchpad-muisti on relevance-priorisoitu ja pysyvämpi pitkissä sessioissa (deduplikaatio, tärkeiden havaintojen/faktojen/ristiriitojen säilytys, kompaktin muistin syöttö ja viestihistorian tiivistys budjetin puitteissa).
 
 ### 3. Turvallisuus ja suoritusrajat (kriittinen)
 

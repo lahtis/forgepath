@@ -2,7 +2,7 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Generator
+from typing import Any, Generator
 
 from . import prompts
 from .context import build_repo_map, extract_task_keywords, read_files_for_context, select_files_for_task
@@ -160,6 +160,144 @@ class CodingAgentEngine:
             return obj, raw
         return None, raw
 
+    @staticmethod
+    def _estimate_tokens(text: str) -> int:
+        # Lightweight heuristic (no tokenizer dependency): ~4 chars/token with floor
+        if not text:
+            return 0
+        return max(1, (len(text) + 3) // 4)
+
+    @classmethod
+    def _estimate_message_tokens(cls, messages: list[dict[str, str]]) -> int:
+        total = 0
+        for m in messages or []:
+            total += 4  # role/format overhead
+            total += cls._estimate_tokens(str(m.get("content", "")))
+        return total
+
+    @staticmethod
+    def _scratchpad_priority(entry: dict[str, Any]) -> int:
+        score = int(entry.get("score", 0) or 0)
+        text = str(entry.get("text", "")).lower()
+        if "error" in text or "failed" in text:
+            score += 4
+        if "conflict" in text or "stale_risk=high" in text:
+            score += 4
+        if "edit" in text or "wrote" in text or "applied" in text:
+            score += 3
+        if entry.get("kind") == "fact":
+            score += 2
+        return score
+
+    @classmethod
+    def _render_scratchpad_memory(cls, entries: list[dict[str, Any]], max_items: int = 12, max_chars: int = 3500) -> str:
+        if not entries:
+            return ""
+        # dedupe by text keeping highest score/latest step
+        best: dict[str, dict[str, Any]] = {}
+        for e in entries:
+            key = str(e.get("text", "")).strip()
+            if not key:
+                continue
+            prev = best.get(key)
+            if prev is None or (cls._scratchpad_priority(e), int(e.get("step", 0))) >= (cls._scratchpad_priority(prev), int(prev.get("step", 0))):
+                best[key] = e
+        ranked = sorted(best.values(), key=lambda e: (cls._scratchpad_priority(e), int(e.get("step", 0))), reverse=True)
+        lines = []
+        total = 0
+        for e in ranked[:max_items]:
+            line = f"- {str(e.get('text', '')).strip()}"
+            if total + len(line) + 1 > max_chars:
+                break
+            lines.append(line)
+            total += len(line) + 1
+        return "\n".join(lines)
+
+    @classmethod
+    def _compact_tool_loop_messages(
+        cls,
+        messages: list[dict[str, str]],
+        *,
+        scratchpad_memory: str = "",
+        token_budget: int = 24000,
+        preserve_recent: int = 10,
+    ) -> list[dict[str, str]]:
+        if not messages:
+            return messages
+        # Always preserve first system+initial user prompt if present
+        preserved_head = []
+        rest = list(messages)
+        if rest and rest[0].get("role") == "system":
+            preserved_head.append(rest.pop(0))
+        if rest and rest[0].get("role") == "user":
+            preserved_head.append(rest.pop(0))
+
+        # Optionally compress old middle messages into a compact memory note
+        memory_msg = None
+        if scratchpad_memory:
+            memory_msg = {
+                "role": "user",
+                "content": ("Persistent scratchpad memory (compact, relevance-prioritized):\n" + scratchpad_memory)[:5000],
+            }
+
+        recent = rest[-preserve_recent:] if preserve_recent > 0 else []
+        middle = rest[:-preserve_recent] if preserve_recent > 0 else rest
+
+        def build(include_middle: bool) -> list[dict[str, str]]:
+            out = list(preserved_head)
+            if memory_msg:
+                out.append(memory_msg)
+            if include_middle and middle:
+                # keep only compact summaries of older middle messages (assistant actions/errors/conflict notes)
+                for m in middle:
+                    c = str(m.get("content", ""))
+                    role = m.get("role", "user")
+                    keep = False
+                    if role == "assistant":
+                        keep = True
+                    elif c.startswith("Context reliability warnings/conflicts") or c.startswith("Invalid response format") or c.startswith("Scratchpad (recent observations"):
+                        keep = True
+                    elif c.startswith("Tool result ("):
+                        # keep short error-only summaries, drop verbose old tool payloads
+                        if "error=" in c[:500].lower() or "status=error" in c[:500].lower():
+                            keep = True
+                    if keep:
+                        compact_c = c if len(c) <= 1200 else (c[:900] + "\n... (older context compacted)")
+                        out.append({"role": role, "content": compact_c})
+            out.extend(recent)
+            return out
+
+        compacted = build(include_middle=True)
+        if cls._estimate_message_tokens(compacted) <= token_budget:
+            return compacted
+        compacted = build(include_middle=False)
+        if cls._estimate_message_tokens(compacted) <= token_budget:
+            return compacted
+
+        # Last resort: trim recent tool results from oldest recent entries while preserving recent assistant/final intent
+        trimmed_recent = list(recent)
+        i = 0
+        while cls._estimate_message_tokens(list(preserved_head) + ([memory_msg] if memory_msg else []) + trimmed_recent) > token_budget and i < len(trimmed_recent):
+            msg = trimmed_recent[i]
+            c = str(msg.get("content", ""))
+            if c.startswith("Tool result (") and len(c) > 900:
+                trimmed_recent[i] = {"role": msg.get("role", "user"), "content": c[:700] + "\n... (trimmed for token budget)"}
+            i += 1
+        compacted = list(preserved_head) + ([memory_msg] if memory_msg else []) + trimmed_recent
+        # If still over budget, drop oldest recent non-assistant items
+        j = 0
+        while cls._estimate_message_tokens(compacted) > token_budget and j < max(0, len(compacted) - len(preserved_head) - 2):
+            idx = len(preserved_head) + (1 if memory_msg else 0)
+            if idx < len(compacted) - 2 and compacted[idx].get("role") != "assistant":
+                compacted.pop(idx)
+            else:
+                j += 1
+                if idx + j < len(compacted) - 2 and compacted[idx + j].get("role") != "assistant":
+                    compacted.pop(idx + j)
+                else:
+                    break
+        return compacted
+
     def _build_tool_registry(self, dry_run: bool = False):
         reg = create_builtin_tools(self.repo_path, self.git)
         if dry_run:
@@ -240,14 +378,20 @@ class CodingAgentEngine:
             {"role": "system", "content": system},
             {"role": "user", "content": user},
         ]
-        scratchpad: list[str] = []
+        scratchpad_entries: list[dict[str, Any]] = []
         _tool_observations: list[dict[str, Any]] = []
+        token_budget = 24000
         yield AgentEvent("status", f"Starting tool loop (max {max_steps} steps)...")
         for step in range(1, max_steps + 1):
-            if scratchpad and step > 1 and (step == 2 or step % 3 == 0):
-                # periodic compact scratchpad as a user message to preserve key observations within budget
-                compact = "Scratchpad (recent observations, compact):\n- " + "\n- ".join(scratchpad[-8:])
-                messages.append({"role": "user", "content": compact[:4000]})
+            scratchpad_memory = self._render_scratchpad_memory(scratchpad_entries)
+            messages = self._compact_tool_loop_messages(
+                messages,
+                scratchpad_memory=scratchpad_memory,
+                token_budget=token_budget,
+                preserve_recent=10 if step <= 8 else 8,
+            )
+            if scratchpad_memory and step > 1 and (step == 2 or step % 4 == 0):
+                yield AgentEvent("status", "Using compacted context with relevance-prioritized scratchpad memory.")
             yield AgentEvent("status", f"Tool loop step {step}/{max_steps}: requesting model action...")
             try:
                 resp = self.router.complete_messages("coder", messages, temperature=0.1)
@@ -289,8 +433,13 @@ class CodingAgentEngine:
                     result = {"error": str(e)}
             try:
                 from .tools.result import summarize_tool_result
-                # tighter per-result budget as steps grow to protect overall context
-                per_result_limit = 12000 if step <= 4 else 8000 if step <= 8 else 6000
+                # token/step-aware per-result budget (chars approximation)
+                used = self._estimate_message_tokens(messages)
+                remaining_tokens = max(2000, token_budget - used - 1500)
+                # reserve context for follow-up; convert to chars with heuristic
+                remaining_chars = max(2500, min(14000, remaining_tokens * 4))
+                step_cap = 12000 if step <= 4 else 9000 if step <= 8 else 6500
+                per_result_limit = max(2500, min(step_cap, remaining_chars))
                 result_text, result_meta = summarize_tool_result(tool_name, result, max_chars=per_result_limit)
             except Exception:
                 try:
@@ -305,32 +454,41 @@ class CodingAgentEngine:
                 if k in result_meta and result_meta[k] not in (None, "", False):
                     meta_bits.append(f"{k}={result_meta[k]}")
             meta_line = f"[tool_meta {' '.join(meta_bits)}]\n" if meta_bits else ""
-            # relevance-aware scratchpad entry (compact)
+            # relevance-aware scratchpad entry (compact, persistent)
             obs = f"{tool_name}: " + (", ".join(meta_bits[:5]) if meta_bits else "ok")
+            score = 1
             if isinstance(result, dict) and result.get("error"):
-                obs = f"{tool_name}: error={str(result.get('error'))[:120]}"
+                obs = f"{tool_name}: error={str(result.get('error'))[:140]}"
+                score += 4
             if result_meta.get("stale_risk") == "high":
                 obs += " [stale_risk=high]"
-            scratchpad.append(obs[:220])
-            if len(scratchpad) > 20:
-                scratchpad[:] = scratchpad[-20:]
+                score += 3
+            if tool_name in {"write_file", "edit_file", "lsp_apply_workspace_edit", "run_tests", "run_linter", "run_typecheck", "run_tsc", "run_eslint"}:
+                score += 2
+            scratchpad_entries.append({"step": step, "text": obs[:240], "score": score, "kind": "observation"})
             # cross-tool staleness/conflict handling
             try:
                 from .tools.result import detect_context_conflicts, extract_observation
                 observation = extract_observation(result_meta, result)
                 if observation:
                     _tool_observations.append(observation)
-                    if len(_tool_observations) > 40:
-                        _tool_observations[:] = _tool_observations[-40:]
+                    if len(_tool_observations) > 60:
+                        _tool_observations[:] = _tool_observations[-60:]
                     conflicts = detect_context_conflicts(_tool_observations)
                     if conflicts:
                         warn_text = "Context reliability warnings/conflicts (automatic):\n- " + "\n- ".join(conflicts[:5])
                         messages.append({"role": "user", "content": warn_text[:3000]})
-                        scratchpad.append(("conflict: " + conflicts[0])[:220])
-                        if len(scratchpad) > 20:
-                            scratchpad[:] = scratchpad[-20:]
+                        for c in conflicts[:3]:
+                            scratchpad_entries.append({"step": step, "text": ("conflict: " + c)[:240], "score": 6, "kind": "fact"})
             except Exception:
                 pass
+            # keep scratchpad bounded but retain high-value facts
+            if len(scratchpad_entries) > 80:
+                scratchpad_entries[:] = sorted(
+                    scratchpad_entries,
+                    key=lambda e: (self._scratchpad_priority(e), int(e.get("step", 0))),
+                    reverse=True,
+                )[:50]
             messages.append({"role": "user", "content": f"Tool result ({tool_name}):\n{meta_line}{result_text}"})
 
         # Max steps reached

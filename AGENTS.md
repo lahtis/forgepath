@@ -86,5 +86,5 @@ When `--json` is set, stdout contains one JSON object per event (JSONL), e.g.:
 - Prefer local repository evidence/tools first, then git history, versioned docs/package registries, and web search only as a last resort for external error/issue lookups.
 - Semantic search supports local vector index (SQLite + hashing embeddings) with lexical fallback; tree-sitter/LSP integrations are optional (`CODING_AGENT_LSP_COMMAND`, LSP tools: symbols/definition/references/hover/diagnostics/code actions/rename and repo-scoped workspace-edit apply).
 - Best-effort local static analysis/validation tools include `python_validate`, `run_tests`, `run_linter`, `run_typecheck`, `run_tsc`, and `run_eslint` (environment-dependent observations).
-- Tool specs include routing metadata (`priority_group`, `source_type`, `use_when`); tool-loop summarizes/truncates results with reliability/confidence/stale_risk metadata and automatic staleness/conflict observations (scratchpad warnings).
+- Tool specs include routing metadata (`priority_group`, `source_type`, `use_when`); tool-loop uses token-estimate context/result budgeting, summarizes results with reliability/confidence/stale_risk metadata, tracks staleness/conflicts, and maintains relevance-prioritized persistent scratchpad memory in long sessions.
 - Tests: `PYTHONPATH=src python3 -m pytest -q` (currently 106 passed, 1 skipped).
