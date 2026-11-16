@@ -5,6 +5,7 @@ import sys
 
 from ._config import add_config_parser
 from ._run import add_run_arguments, build_run_parser, run_with_args
+from ._trace import add_trace_parser
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -23,11 +24,12 @@ def build_config_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    # Dispatch config subcommands while preserving legacy run CLI.
-    if argv and argv[0] == "config":
+    # Dispatch subcommands while preserving legacy run CLI.
+    if argv and argv[0] in {"config", "trace"}:
         parser = argparse.ArgumentParser(prog="coding-agent", description="Local Git coding agent")
         subparsers = parser.add_subparsers(dest="command", required=True)
         add_config_parser(subparsers)
+        add_trace_parser(subparsers)
         args = parser.parse_args(argv)
         func = getattr(args, "func", None)
         if func is None:
