@@ -363,3 +363,10 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
   4. `semantic_search`
   5. `run_tests`, `run_linter`
   6. `package_info`, `fetch_docs`, `web_search` (hallittu/viimeinen keino)
+- [ ] **5.7 CLI- ja suoritusmoottorin käytännöt (työkalupakille)**
+  - **Laiska lataus ja valinnaiset työkalut:** pidä kevyet (`ast`) aina saatavilla; lataa raskaammat (esim. `jedi`, `basedpyright`/Node-prosessi) vasta käytössä (`get_tool`/cache). Rekisteröi valinnaiset työkalut vain jos riippuvuus on asennettu ja/tai käytössä (config-lippu, esim. `--enable-typecheck` tai asetus `config.toml`/`pyproject.toml`), jotta ydin toimii ilman niitä.
+  - **Aliprosessit:** `subprocess.run` timeoutilla, `stdin=DEVNULL` (ei interaktiivisia jumeja), selkeä cwd/hiekkalaatikko; sovellu erityisesti `run_shell`/testi/lint-työkaluihin.
+  - **Suoritus ja palaute:** streamaa pitkien ajojen (testit/buildit) ulostulo rivittäin, mahdollista keskeytys; tiivistä tulosteet kontekstiin.
+  - **Poistumiskoodit:** säilytä/selkeytä eksplisiittiset koodit skriptattavuutta varten (`0` ok, konfiguraatio-/repo-/ajo-/keskeytysvirheet eroteltuna; nykytila `0/2/3/4/130`).
+  - **Konfiguraatio:** valinnaisten työkalujen ja malliasetusten hallinta `config.toml`/XDG-polkujen kautta (yhdenmukaisesti nykyisen resolverin kanssa).
+  - **Stdin-moodi:** harkitse `echo "kysymys" | coding-agent` -käyttöä (putkitys/testaus) erillisen ytimen ja CLI-kuoren ansiosta.
