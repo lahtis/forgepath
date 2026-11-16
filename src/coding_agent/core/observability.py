@@ -106,6 +106,51 @@ class LLMCallRecord:
     meta: dict[str, Any] = field(default_factory=dict)
 
 
+def _percentile(values: list[float], p: float) -> float | None:
+    if not values:
+        return None
+    vals = sorted(values)
+    if len(vals) == 1:
+        return round(vals[0], 2)
+    k = (len(vals) - 1) * (p / 100.0)
+    f = int(k)
+    c = min(f + 1, len(vals) - 1)
+    if f == c:
+        return round(vals[f], 2)
+    return round(vals[f] + (vals[c] - vals[f]) * (k - f), 2)
+
+
+def _latency_stats(values: list[float]) -> dict[str, float | int | None]:
+    if not values:
+        return {"count": 0, "avg_ms": None, "p50_ms": None, "p95_ms": None, "min_ms": None, "max_ms": None}
+    return {
+        "count": len(values),
+        "avg_ms": round(sum(values) / len(values), 2),
+        "p50_ms": _percentile(values, 50),
+        "p95_ms": _percentile(values, 95),
+        "min_ms": round(min(values), 2),
+        "max_ms": round(max(values), 2),
+    }
+
+
+def _token_totals(records: list[LLMCallRecord]) -> dict[str, int | None]:
+    in_sum = 0
+    out_sum = 0
+    have_in = False
+    have_out = False
+    for r in records:
+        if r.input_tokens is not None:
+            in_sum += int(r.input_tokens)
+            have_in = True
+        if r.output_tokens is not None:
+            out_sum += int(r.output_tokens)
+            have_out = True
+    inp = in_sum if have_in else None
+    out = out_sum if have_out else None
+    total = (in_sum + out_sum) if (have_in or have_out) else None
+    return {"input_tokens": inp, "output_tokens": out, "total_tokens": total}
+
+
 @dataclass
 class TraceContext:
     request_id: str
@@ -116,15 +161,83 @@ class TraceContext:
         _emit(asdict(rec))
 
     def summary(self) -> dict[str, Any]:
+        latencies = [float(r.latency_ms) for r in self.records if r.latency_ms is not None]
+        ttfts = [float(r.ttft_ms) for r in self.records if r.ttft_ms is not None]
+        by_selection: dict[str, int] = {}
+        by_provider: dict[str, dict[str, Any]] = {}
+        by_node: dict[str, dict[str, Any]] = {}
+        for r in self.records:
+            sp = str(r.selection_path or "unknown")
+            by_selection[sp] = by_selection.get(sp, 0) + 1
+            prov = str(r.provider or "unknown")
+            p = by_provider.setdefault(prov, {"calls": 0, "errors": 0, "failovers": 0, "cooldown_skips": 0, "latencies": [], "ttfts": [], "input_tokens": 0, "output_tokens": 0, "has_input_tokens": False, "has_output_tokens": False})
+            p["calls"] += 1
+            if r.outcome == "error":
+                p["errors"] += 1
+            elif r.outcome == "failover":
+                p["failovers"] += 1
+            elif r.outcome == "cooldown_skip":
+                p["cooldown_skips"] += 1
+            p["latencies"].append(float(r.latency_ms or 0.0))
+            if r.ttft_ms is not None:
+                p["ttfts"].append(float(r.ttft_ms))
+            if r.input_tokens is not None:
+                p["input_tokens"] += int(r.input_tokens)
+                p["has_input_tokens"] = True
+            if r.output_tokens is not None:
+                p["output_tokens"] += int(r.output_tokens)
+                p["has_output_tokens"] = True
+            if r.node:
+                nkey = str(r.node)
+                n = by_node.setdefault(nkey, {"calls": 0, "errors": 0, "failovers": 0, "cooldown_skips": 0, "latencies": [], "ttfts": [], "input_tokens": 0, "output_tokens": 0, "has_input_tokens": False, "has_output_tokens": False})
+                n["calls"] += 1
+                if r.outcome == "error":
+                    n["errors"] += 1
+                elif r.outcome == "failover":
+                    n["failovers"] += 1
+                elif r.outcome == "cooldown_skip":
+                    n["cooldown_skips"] += 1
+                n["latencies"].append(float(r.latency_ms or 0.0))
+                if r.ttft_ms is not None:
+                    n["ttfts"].append(float(r.ttft_ms))
+                if r.input_tokens is not None:
+                    n["input_tokens"] += int(r.input_tokens)
+                    n["has_input_tokens"] = True
+                if r.output_tokens is not None:
+                    n["output_tokens"] += int(r.output_tokens)
+                    n["has_output_tokens"] = True
+
+        def _compact_group(g: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "calls": g["calls"],
+                "errors": g["errors"],
+                "failovers": g["failovers"],
+                "cooldown_skips": g["cooldown_skips"],
+                "error_rate": round((g["errors"] / g["calls"]) if g["calls"] else 0.0, 4),
+                "latency": _latency_stats(g["latencies"]),
+                "ttft": _latency_stats(g["ttfts"]),
+                "tokens": {
+                    "input_tokens": g["input_tokens"] if g["has_input_tokens"] else None,
+                    "output_tokens": g["output_tokens"] if g["has_output_tokens"] else None,
+                    "total_tokens": (g["input_tokens"] + g["output_tokens"]) if (g["has_input_tokens"] or g["has_output_tokens"]) else None,
+                },
+            }
+
         return {
             "event": "trace_summary",
             "request_id": self.request_id,
             "total_calls": len(self.records),
-            "total_latency_ms": round(sum(r.latency_ms for r in self.records), 2),
+            "total_latency_ms": round(sum(latencies), 2),
+            "latency": _latency_stats(latencies),
+            "ttft": _latency_stats(ttfts),
             "failovers": sum(1 for r in self.records if r.outcome == "failover"),
             "errors": sum(1 for r in self.records if r.outcome == "error"),
             "cooldown_skips": sum(1 for r in self.records if r.outcome == "cooldown_skip"),
             "providers_used": list(dict.fromkeys(r.provider for r in self.records)),
+            "tokens": _token_totals(self.records),
+            "selection_paths": dict(sorted(by_selection.items())),
+            "by_provider": {k: _compact_group(v) for k, v in sorted(by_provider.items())},
+            "by_node": {k: _compact_group(v) for k, v in sorted(by_node.items())},
         }
 
 
@@ -202,6 +315,11 @@ class trace_span:
         if exc_type is not None and self.record.outcome == "success":
             self.record.error_type = exc_type.__name__
             self.record.outcome = "error"
+        # Step 4 (best-effort): non-streaming provider path currently has no true TTFT hook.
+        # Use total latency as a transparent proxy when ttft_ms is unavailable.
+        if self.record.ttft_ms is None and self.record.latency_ms is not None:
+            self.record.ttft_ms = float(self.record.latency_ms)
+            self.record.meta.setdefault("ttft_kind", "total_proxy")
         ctx = get_current_trace()
         if ctx is not None:
             ctx.record(self.record)
