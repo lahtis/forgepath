@@ -263,3 +263,61 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 - `--config`, nykyiset ajoliput, `--json`-eventit ja oletuskäyttäytyminen toimivat taaksepäinyhteensopivasti.
 - Promptit ovat keskitettyinä eikä agentin rooli-/retry-käyttäytyminen muutu tahattomasti.
 - `PYTHONPATH=src python3 -m pytest -q` ja olemassa olevat testit pysyvät vihreinä (uudet testit lisätään muutosten mukaan).
+
+---
+
+## Tiedonhaku ja työkalupolitiikka (harness-laajennus)
+
+Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemällä selkeä tiedonlähteiden prioriteetti, työkalujen valintapolitiikka ja turvalliset suoritusrajat (agent harness -ajattelu: reititys, työkalut, konteksti/haku, orkestrointi, guardrailit).
+
+### 1. Tiedonlähteiden prioriteetti
+
+- [ ] **1.1 Oma koodikanta (ensisijainen)**
+  - Hyödynnä nykyistä repo map + tiedostovalintaa ja syvennä hakua: tekstihaku (`ripgrep`/`grep`), symbolihaku (tree-sitter/LSP), tarkka tiedostojen luku/kirjoitus rajatusti.
+  - Lisää semanttinen koodihaku (chunkkaus funktio/luokka-tasolla, metadatana polku ja rivinumerot) “liittyvyys/suhde”-kysymyksiin, joihin tekstihaku ei riitä.
+  - Hyödynnä git-historiaa kontekstina: `git log -S`, `git blame`, commit-viestit (“miksi tämä on näin”) turvallisesti ja rajatusti.
+- [ ] **1.2 Dokumentaatio (kohdennettu, versiotarkka)**
+  - Lisää tapa hakea ajantasainen kirjastodokumentaatio versiotunnisteella (esim. MCP/Context7-tyylinen lähde tai muu docs-palvelu) ilman yleistä web-hakua.
+  - Vaihtoehto: skraperointi/cache omiin lähteisiin (esim. `pip show`/`npm view` ja kirjastojen viralliset docsit) versiotiedon kanssa.
+  - Merkitse docs-tuloksiin versio ja tuoreus; vältä vanhentuneen API-tiedon käyttöä.
+- [ ] **1.3 Pakettirekisterit**
+  - Hae versiot, riippuvuudet ja julkaisuajat suoraan rekisteri-API:sta (PyPI, npm, crates.io, Maven jne.) ennen yleistä web-hakua.
+  - Vähennä “hallusinoituja paketteja” varmistamalla olemassaolo/versio rekisteristä.
+- [ ] **1.4 Ulkoinen verkkohaku (viimeinen keino)**
+  - Salli/ohjaa web-haku ensisijaisesti virheilmoituksiin ja issue-/ratkaisuhakuun (esim. Stack Overflow, GitHub Issues); huomioi lähteen luotettavuus.
+  - GitHub-koodihaku esimerkeille erillisenä, hallittuna työkaluna (token, rate limitit, rajaus).
+  - Rajoita web-hakua tiukasti (ei automaattista hakua repo-spesifeillä poluilla/termeillä tai salaisuusriskiä sisältävillä syötteillä).
+
+### 2. Käytännön arkkitehtuuri- ja ohjausperiaatteet
+
+- [ ] **Eksplisiittinen reititys ja työkalukuvaukset**
+  - Määrittele malleille/prompteille selkeä prioriteetti: oma koodi → git-historia → docs → paketit → web.
+  - Ohjaa työkalun valinta eksplisiittisesti (ei pelkkä lista), jotta malli ei ohita paikallisia lähteitä.
+- [ ] **Freshness/luotettavuusmetatieto**
+  - Lisää tuloksiin metatieto: lähde, ajantasaisuus (live/cache), versio ja mahdolliset epävarmuudet.
+  - Käsittele vanhentunut tieto riskinä (erityisesti dokumentaatio ja esimerkit).
+- [ ] **LSP ja staattiset analyysit työkaluna**
+  - Hyödynnä LSP:tä (symbolit, tyypit, go-to-definition) kun ympäristö tukee, ilman turhia LLM-kierroksia.
+  - Lisää mahdollisuus käyttää testejä ja tarkistuksia “hakuna/validointina”: `pytest`, `ruff`, `mypy`, `tsc --noEmit` jne. (read-only tulokset agentin kontekstiin/päätöksentekoon).
+- [ ] **Tulosten rajaus ja kontekstibudjetti**
+  - Säilytä chunkkaus, rivinumerot ja lähdeviitteet; rajoita token/merkki-budjetti ja priorisoi relevantit osumat.
+
+### 3. Turvallisuus ja suoritusrajat (kriittinen)
+
+- [ ] **Kirjoitusoikeudet ja komentoajon hallinta**
+  - Oletuksena eristetty suoritusympäristö/hiekkalaatikko (esim. erillinen työhakemisto, mahdollisesti Docker/bwrap) työkaluille ja testeille.
+  - Komentojen allow/deny-listat (estä esim. `rm -rf`, `git push --force`, `curl | sh` ja muut riskialttiit komennot ilman erillistä hyväksyntää).
+  - Rajaa verkko- ja tiedostojärjestelmäpääsy työkalukohtaisesti.
+- [ ] **Muutosten hyväksyntä ennen persistointia**
+  - Säilytä ja vahvista diff-näyttö/ehdotus ennen kirjoitusta/tallennusta; käyttäjän hyväksyntäpolku selkeänä (erityisesti ei-dry-run).
+  - Lokita tehdyt toiminnot ja käytetyt lähteet auditointia varten.
+- [ ] **Syötteiden ja työkalukutsujen validointi**
+  - Validoi työkalujen argumentit/skeemat ennen suoritusta; suojaa prompt-injektioilta ja kontekstin kautta tulevilta ohjeilta (treat retrieved content as data).
+
+### 4. Ehdotettu etenemisjärjestys
+1. Prompt-/politiikkakerros: lähdeprioriteetti, freshness-meta ja rajoitussäännöt (kevyt, nopea vaikutus).
+2. Koodikannan syvennys: git-historia-apurit ja symboli-/LSP-haku mahdollisuuksien mukaan.
+3. Validointityökalut: test/lint/typecheck-ajot agentin havaintoina.
+4. Docs/pakettirekisteri-integraatiot (versiotarkat, rajatut).
+5. Semanttinen koodihaku ja valinnainen kohdennettu web-haku.
+6. Hiekkalaatikko ja tiukemmat allow/deny-/auditointikäytännöt.
