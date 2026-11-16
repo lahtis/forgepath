@@ -291,17 +291,18 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
 
 ### 2. Käytännön arkkitehtuuri- ja ohjausperiaatteet
 
-- [ ] **Eksplisiittinen reititys ja työkalukuvaukset**
-  - Määrittele malleille/prompteille selkeä prioriteetti: oma koodi → git-historia → docs → paketit → web.
-  - Ohjaa työkalun valinta eksplisiittisesti (ei pelkkä lista), jotta malli ei ohita paikallisia lähteitä.
-- [ ] **Freshness/luotettavuusmetatieto**
-  - Lisää tuloksiin metatieto: lähde, ajantasaisuus (live/cache), versio ja mahdolliset epävarmuudet.
-  - Käsittele vanhentunut tieto riskinä (erityisesti dokumentaatio ja esimerkit).
-- [ ] **LSP ja staattiset analyysit työkaluna**
-  - Hyödynnä LSP:tä (symbolit, tyypit, go-to-definition) kun ympäristö tukee, ilman turhia LLM-kierroksia.
-  - Lisää mahdollisuus käyttää testejä ja tarkistuksia “hakuna/validointina”: `pytest`, `ruff`, `mypy`, `tsc --noEmit` jne. (read-only tulokset agentin kontekstiin/päätöksentekoon).
-- [ ] **Tulosten rajaus ja kontekstibudjetti**
-  - Säilytä chunkkaus, rivinumerot ja lähdeviitteet; rajoita token/merkki-budjetti ja priorisoi relevantit osumat.
+- [x] **Eksplisiittinen reititys ja työkalukuvaukset**
+  - Promptit ja tool-loop ohjaavat eksplisiittiseen prioriteettiin: oma koodi → git-historia → versiodocs → paketit → web (last-resort).
+  - Työkaluspesifikaatioihin lisätty reititysmetatieto (`priority_group`, `source_type`, `use_when`) ja kuvauksia tarkennettu valinnan ohjaamiseksi (ei pelkkä lista).
+- [~] **Freshness/luotettavuusmetatieto**
+  - [x] Työkalutuloksiin lisätty/standardisoitu metatietoja (esim. `source_priority`, `freshness`, `version`, `status`, `backend`, lähdehuomiot) ja engine lisää tool-loopissa tulosmetarivin sekä yhtenäisen tiivistyksen/trunkkauksen.
+  - [ ] Kattavampi luotettavuuspisteytys/epävarmuusmalli ja automaattinen vanhentuneisuuden käsittely kaikissa lähteissä (jatko).
+- [~] **LSP ja staattiset analyysit työkaluna**
+  - [x] Saatavilla LSP-workspace-symbolikysely (valinnainen, konfiguroitu komento), sekä validointityökalut havaintoina: `python_validate`, `run_tests`, `run_linter`, `run_typecheck` (best-effort: basedpyright/pyright/mypy), `lsp_workspace_symbols`.
+  - [ ] Syvempi LSP-navigaatio (hover/definition/references/workspace edit -virrat), `tsc --noEmit` ja muut kielikohtaiset tarkistukset integroituna yhtenäisiksi työkaluiksi.
+- [~] **Tulosten rajaus ja kontekstibudjetti**
+  - [x] Tool-tulokset tiivistetään/rajataan (`core/tools/result.py`, engine), säilyttäen keskeiset metatiedot; haku- ja kontekstituloksissa käytössä rajaukset ja rivinumero/polku-viitteet.
+  - [ ] Kehittyneempi relevanssipriorisointi/token-budjetointi ja pitkäkestoisten tulosteiden vaiheittainen tiivistys/scratchpad (jatko).
 
 ### 3. Turvallisuus ja suoritusrajat (kriittinen)
 

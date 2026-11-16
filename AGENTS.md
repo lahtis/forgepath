@@ -85,4 +85,5 @@ When `--json` is set, stdout contains one JSON object per event (JSONL), e.g.:
 - HTTP calls use safe utilities in `core/utils/` (separate internal/local vs external/public handling), errors are normalized via `core/errors/`, and basic request/provider tracing is available via `core/observability.py` (`CODING_AGENT_TRACE_FILE`, default stderr).
 - Prefer local repository evidence/tools first, then git history, versioned docs/package registries, and web search only as a last resort for external error/issue lookups.
 - Semantic search supports local vector index (SQLite + hashing embeddings) with lexical fallback; tree-sitter/LSP integrations are optional (`CODING_AGENT_LSP_COMMAND`).
-- Tests: `PYTHONPATH=src python3 -m pytest -q` (currently 95 passed, 1 skipped).
+- Tool specs include routing metadata (`priority_group`, `source_type`, `use_when`); tool-loop summarizes/truncates results with key metadata preserved.
+- Tests: `PYTHONPATH=src python3 -m pytest -q` (currently 98 passed, 1 skipped).

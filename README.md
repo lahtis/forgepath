@@ -142,9 +142,9 @@ Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten 
 ## Tiedonhaku ja työkalupolitiikka (osittain toteutettu)
 
 - Lähdeprioriteetti: repo-tiedostot/konteksti ja paikallinen haku (`read_file`, `grep`, `semantic_search`, symbolit) → git-historia (`git_log`/`git_blame`, repo-evidence) → versiotarkka dokumentaatio (`fetch_docs`) → pakettirekisterit (`package_info`, PyPI/npm/crates.io) → `web_search` vain viimeisenä keinona (opt-in, rajoitettu).
-- **Semanttinen haku/indeksi (1.1):** `semantic_search` tukee vektori-indeksiä (SQLite + paikalliset hashing-embeddingit, offline) sekä leksikaalista/AST-fallbackia. Indeksin rakennus: `semantic_index_build` (tool-loopissa) tai vastaava työkalu; indeksipolku oletuksena `.coding_agent_index.sqlite3` (ohitus: `CODING_AGENT_INDEX_PATH`).
-- **Tree-sitter/LSP (valinnainen):** tree-sitter-chunkkaus käytössä indeksoinnissa kun kielituet asennettu; LSP-työkalukutsu `lsp_workspace_symbols` käytettävissä kun `CODING_AGENT_LSP_COMMAND` (ja valinnainen `CODING_AGENT_LSP_LANGUAGE`) on asetettu.
-- Työkalut palauttavat/metadatoivat tuoreus- ja lähdetietoja, ja web-haku estää repo-lokaalit/salaisuusmaiset kyselyt.
+- **Semanttinen haku/indeksi (1.1):** `semantic_search` tukee vektori-indeksiä (SQLite + paikalliset hashing-embeddingit, offline) sekä leksikaalista/AST-fallbackia. Indeksin rakennus: `semantic_index_build` (tool-loopissa); indeksipolku oletuksena `.coding_agent_index.sqlite3` (ohitus: `CODING_AGENT_INDEX_PATH`).
+- **Tree-sitter/LSP ja analyysi (valinnainen/best-effort):** tree-sitter-chunkkaus indeksoinnissa kun saatavilla; `lsp_workspace_symbols` kun `CODING_AGENT_LSP_COMMAND` asetettu; validointihavainnot työkaluina (`python_validate`, `run_tests`, `run_linter`, `run_typecheck`).
+- **Reititys ja tulosmeta:** työkaluspeceissä on prioriteetti-/käyttöohje (`priority_group`, `source_type`, `use_when`) ja tool-loop tiivistää/trunkaa tulokset säilyttäen keskeisen metatiedon (freshness/source/status).
 - `--tool-loop` on kokeellinen opt-in -polku työkalukäyttöön; oletuspolku käyttää yhä diff-työnkulkua.
 
 ## Havainnointi (J4, perus)

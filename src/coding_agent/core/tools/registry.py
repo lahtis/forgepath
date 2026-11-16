@@ -15,6 +15,9 @@ class Tool:
     parameters: dict[str, Any] = field(default_factory=dict)
     risk: str = "low"  # low|medium|high
     idempotent: bool = True
+    priority_group: str = ""  # e.g. repo, git, docs, registry, web, validation
+    source_type: str = ""     # e.g. local, history, external-docs, external-registry, external-web
+    use_when: str = ""
 
     @classmethod
     def from_func(
@@ -26,6 +29,9 @@ class Tool:
         risk: str = "low",
         idempotent: bool = True,
         parameters: dict[str, Any] | None = None,
+        priority_group: str = "",
+        source_type: str = "",
+        use_when: str = "",
     ) -> "Tool":
         return cls(
             name=name or func.__name__,
@@ -34,16 +40,26 @@ class Tool:
             parameters=parameters or build_parameters_schema(func),
             risk=risk,
             idempotent=idempotent,
+            priority_group=priority_group,
+            source_type=source_type,
+            use_when=use_when,
         )
 
     def spec(self) -> dict[str, Any]:
-        return {
+        spec: dict[str, Any] = {
             "name": self.name,
             "description": self.description,
             "parameters": self.parameters,
             "risk": self.risk,
             "idempotent": self.idempotent,
         }
+        if self.priority_group:
+            spec["priority_group"] = self.priority_group
+        if self.source_type:
+            spec["source_type"] = self.source_type
+        if self.use_when:
+            spec["use_when"] = self.use_when
+        return spec
 
     def run(self, **kwargs: Any) -> Any:
         return self.func(**kwargs)

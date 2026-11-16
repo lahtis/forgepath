@@ -213,13 +213,16 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
         }
 
     def run_tests(path: str | None = None, timeout: int = 120) -> dict[str, Any]:
-        """Run pytest (best effort) inside the repository and return summarized output."""
+        """Run pytest (best effort) inside the repository and return summarized output. Validation observation (local)."""
         cmd = ["python3", "-m", "pytest", "-q"]
         if path:
             _resolve_in_repo(root, path)
             cmd.append(path)
         res = run_subprocess(cmd, cwd=root, timeout=timeout, shell=False)
         return {
+            "tool": "run_tests",
+            "source_priority": "local-validation",
+            "freshness": "current-run",
             "success": res.success,
             "returncode": res.returncode,
             "stdout": res.stdout,
@@ -229,10 +232,13 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
         }
 
     def run_linter(path: str = ".", timeout: int = 120) -> dict[str, Any]:
-        """Run ruff if available (best effort) on a path inside the repository."""
+        """Run ruff if available (best effort) on a path inside the repository. Validation observation (local)."""
         _resolve_in_repo(root, path)
         res = run_subprocess(["python3", "-m", "ruff", "check", path], cwd=root, timeout=timeout, shell=False)
         return {
+            "tool": "run_linter",
+            "source_priority": "local-validation",
+            "freshness": "current-run",
             "success": res.success,
             "returncode": res.returncode,
             "stdout": res.stdout,
@@ -241,24 +247,63 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
             "blocked": res.blocked,
         }
 
-    reg.register(Tool.from_func(read_file, risk="low", idempotent=True))
-    reg.register(Tool.from_func(write_file, risk="high", idempotent=False))
-    reg.register(Tool.from_func(edit_file, risk="high", idempotent=False))
-    reg.register(Tool.from_func(list_dir, risk="low", idempotent=True))
-    reg.register(Tool.from_func(grep, risk="low", idempotent=True))
-    reg.register(Tool.from_func(semantic_search, risk="low", idempotent=True))
-    reg.register(Tool.from_func(semantic_index_build, risk="medium", idempotent=True))
-    reg.register(Tool.from_func(lsp_workspace_symbols, risk="low", idempotent=True))
-    reg.register(Tool.from_func(git_status, risk="low", idempotent=True))
-    reg.register(Tool.from_func(git_diff, risk="low", idempotent=True))
-    reg.register(Tool.from_func(git_log, risk="low", idempotent=True))
-    reg.register(Tool.from_func(git_blame, risk="low", idempotent=True))
-    reg.register(Tool.from_func(python_symbols, risk="low", idempotent=True))
-    reg.register(Tool.from_func(python_validate, risk="low", idempotent=True))
-    reg.register(Tool.from_func(run_shell, risk="high", idempotent=False))
-    reg.register(Tool.from_func(run_tests, risk="medium", idempotent=False))
-    reg.register(Tool.from_func(run_linter, risk="medium", idempotent=True))
-    reg.register(Tool.from_func(package_info, risk="low", idempotent=True))
-    reg.register(Tool.from_func(fetch_docs, risk="low", idempotent=True))
-    reg.register(Tool.from_func(web_search, risk="low", idempotent=True))
+    def run_typecheck(path: str = ".", timeout: int = 180) -> dict[str, Any]:
+        """Run static type checks as observations (best effort): tries basedpyright/pyright, then mypy. Use for validation, not as proof of correctness."""
+        _resolve_in_repo(root, path)
+        attempts = []
+        commands = [
+            (["python3", "-m", "basedpyright", path], "basedpyright"),
+            (["python3", "-m", "pyright", path], "pyright"),
+            (["python3", "-m", "mypy", path], "mypy"),
+        ]
+        for cmd, name in commands:
+            res = run_subprocess(cmd, cwd=root, timeout=timeout, shell=False)
+            attempts.append({
+                "tool": name,
+                "success": res.success,
+                "returncode": res.returncode,
+                "stdout": res.stdout,
+                "stderr": res.stderr,
+                "timed_out": res.timed_out,
+                "blocked": res.blocked,
+            })
+            # if command ran (not "module not found" style failure only), prefer returning it; but keep best-effort
+            if res.success or "No module named" not in (res.stderr or ""):
+                return {
+                    "source_priority": "local-static-analysis",
+                    "freshness": "current-run",
+                    "selected": name,
+                    "result": attempts[-1],
+                    "attempts": attempts,
+                }
+        return {
+            "source_priority": "local-static-analysis",
+            "freshness": "current-run",
+            "selected": None,
+            "result": None,
+            "attempts": attempts,
+            "note": "No supported type checker produced a usable run (install basedpyright/pyright/mypy to enable).",
+        }
+
+    reg.register(Tool.from_func(read_file, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Read exact repository file contents/lines before reasoning or editing (primary source)."))
+    reg.register(Tool.from_func(write_file, risk="high", idempotent=False, priority_group="repo", source_type="local", use_when="Create or fully replace a repository file when necessary; prefer edit_file for targeted changes."))
+    reg.register(Tool.from_func(edit_file, risk="high", idempotent=False, priority_group="repo", source_type="local", use_when="Make targeted in-place edits to existing repository files."))
+    reg.register(Tool.from_func(list_dir, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Explore repository structure and locate files/directories."))
+    reg.register(Tool.from_func(grep, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find exact strings/symbols/usages in repository (primary search before external sources)."))
+    reg.register(Tool.from_func(semantic_search, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find related code when exact keywords are unknown (vector/lexical local search with path+line metadata)."))
+    reg.register(Tool.from_func(semantic_index_build, risk="medium", idempotent=True, priority_group="repo", source_type="local", use_when="Build or refresh local semantic vector index before vector-mode semantic search."))
+    reg.register(Tool.from_func(lsp_workspace_symbols, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Query symbols via configured LSP server when available for navigation/understanding."))
+    reg.register(Tool.from_func(git_status, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Inspect current working tree/repo state."))
+    reg.register(Tool.from_func(git_diff, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Inspect uncommitted or path-specific changes."))
+    reg.register(Tool.from_func(git_log, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Understand recent changes/history for a file or repository."))
+    reg.register(Tool.from_func(git_blame, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Trace line-level history/authorship for specific code."))
+    reg.register(Tool.from_func(python_symbols, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="List Python AST symbols in a file for navigation and edit planning."))
+    reg.register(Tool.from_func(python_validate, risk="low", idempotent=True, priority_group="validation", source_type="local", use_when="Validate Python syntax locally (observation)."))
+    reg.register(Tool.from_func(run_shell, risk="high", idempotent=False, priority_group="validation", source_type="local", use_when="Run bounded local commands for inspection/validation when safer dedicated tools are insufficient."))
+    reg.register(Tool.from_func(run_tests, risk="medium", idempotent=False, priority_group="validation", source_type="local", use_when="Run tests to validate behavior (observation, not proof)."))
+    reg.register(Tool.from_func(run_linter, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run lint/static checks (e.g. ruff) as observations."))
+    reg.register(Tool.from_func(run_typecheck, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run type checking (basedpyright/pyright/mypy) as observations when available."))
+    reg.register(Tool.from_func(package_info, risk="low", idempotent=True, priority_group="registry", source_type="external-registry", use_when="Verify package existence, versions, dependencies from registries before guessing or web search."))
+    reg.register(Tool.from_func(fetch_docs, risk="low", idempotent=True, priority_group="docs", source_type="external-docs", use_when="Get version-aware documentation/links for libraries after repo context and before web search."))
+    reg.register(Tool.from_func(web_search, risk="low", idempotent=True, priority_group="web", source_type="external-web", use_when="LAST RESORT only for external error messages/issues/examples; never for repo-local code/paths/secrets."))
     return reg

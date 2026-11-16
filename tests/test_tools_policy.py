@@ -1,0 +1,49 @@
+from pathlib import Path
+
+from coding_agent.core.tools.builtin import create_builtin_tools
+from coding_agent.core.tools.result import summarize_tool_result
+
+
+def test_tool_specs_include_routing_metadata(tmp_path: Path):
+    reg = create_builtin_tools(tmp_path)
+    specs = {s["name"]: s for s in reg.specs()}
+    assert specs["read_file"]["priority_group"] == "repo"
+    assert specs["git_log"]["priority_group"] == "git"
+    assert specs["fetch_docs"]["priority_group"] == "docs"
+    assert specs["package_info"]["priority_group"] == "registry"
+    assert specs["web_search"]["priority_group"] == "web"
+    assert "LAST RESORT" in specs["web_search"]["use_when"] or "last resort" in specs["web_search"]["use_when"].lower()
+    assert "run_typecheck" in specs
+    assert specs["run_typecheck"]["priority_group"] == "validation"
+
+
+def test_summarize_tool_result_preserves_metadata_and_truncates():
+    text, meta = summarize_tool_result("x", {"a": "b", "freshness": "live", "source_priority": "registry"}, max_chars=10)
+    assert meta["truncated"] is True
+    assert meta["freshness"] == "live"
+    assert meta["source_priority"] == "registry"
+    assert "truncated" in text
+
+
+def test_run_typecheck_returns_observation_structure(tmp_path: Path, monkeypatch):
+    reg = create_builtin_tools(tmp_path)
+    tool = reg.get("run_typecheck")
+    assert tool is not None
+
+    # Force no usable type checker result path deterministically
+    from coding_agent.core.tools import builtin as builtin_mod
+
+    class R:
+        def __init__(self, success=False, returncode=1, stdout="", stderr="No module named pyright", timed_out=False, blocked=False):
+            self.success = success
+            self.returncode = returncode
+            self.stdout = stdout
+            self.stderr = stderr
+            self.timed_out = timed_out
+            self.blocked = blocked
+
+    monkeypatch.setattr(builtin_mod, "run_subprocess", lambda *a, **k: R())
+    out = tool.run(path=".")
+    assert out["source_priority"] == "local-static-analysis"
+    assert out["freshness"] == "current-run"
+    assert "attempts" in out

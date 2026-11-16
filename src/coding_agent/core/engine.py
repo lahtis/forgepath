@@ -282,12 +282,22 @@ class CodingAgentEngine:
                 except Exception as e:
                     result = {"error": str(e)}
             try:
-                result_text = json.dumps(result, ensure_ascii=False) if not isinstance(result, str) else result
+                from .tools.result import summarize_tool_result
+                result_text, result_meta = summarize_tool_result(tool_name, result, max_chars=12000)
             except Exception:
-                result_text = str(result)
-            if len(result_text) > 12000:
-                result_text = result_text[:12000] + "\n... (tool result truncated)"
-            messages.append({"role": "user", "content": f"Tool result ({tool_name}):\n{result_text}"})
+                try:
+                    result_text = json.dumps(result, ensure_ascii=False) if not isinstance(result, str) else str(result)
+                except Exception:
+                    result_text = str(result)
+                if len(result_text) > 12000:
+                    result_text = result_text[:12000] + "\n... (tool result truncated)"
+                result_meta = {"truncated": len(result_text) >= 12000}
+            meta_bits = []
+            for k in ("source_priority", "freshness", "status", "backend", "truncated"):
+                if k in result_meta and result_meta[k] not in (None, "", False):
+                    meta_bits.append(f"{k}={result_meta[k]}")
+            meta_line = f"[tool_meta {' '.join(meta_bits)}]\n" if meta_bits else ""
+            messages.append({"role": "user", "content": f"Tool result ({tool_name}):\n{meta_line}{result_text}"})
 
         # Max steps reached
         diff = ""
