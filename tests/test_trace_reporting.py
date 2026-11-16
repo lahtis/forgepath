@@ -61,3 +61,16 @@ def test_trace_report_aggregates_tokens_and_selection_paths(tmp_path: Path):
     assert report["tokens"]["total_tokens"] == 205
     assert report["by_provider"]["node-a"]["tokens"]["total_tokens"] == 50
     assert report["by_node"]["node-a"]["calls"] == 1
+
+
+def test_trace_span_sets_ttft_proxy_for_non_streaming_calls():
+    start_request("req-ttft")
+    try:
+        with trace_span(role="coder", provider="p1", model="m1") as span:
+            # simulate work
+            pass
+        assert span.record.ttft_ms is not None
+        assert span.record.ttft_ms == span.record.latency_ms
+        assert span.record.meta.get("ttft_kind") == "total_proxy"
+    finally:
+        end_request()
