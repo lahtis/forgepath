@@ -8,6 +8,7 @@ from typing import Any
 from ..code_intel import analyze_file_symbols, format_symbol_summary, validate_python_syntax
 from ..git_ops import GitRepo
 from .exec import run_subprocess
+from .info_tools import fetch_docs, package_info, web_search
 from .registry import Tool, ToolRegistry
 
 
@@ -210,4 +211,7 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
     reg.register(Tool.from_func(run_shell, risk="high", idempotent=False))
     reg.register(Tool.from_func(run_tests, risk="medium", idempotent=False))
     reg.register(Tool.from_func(run_linter, risk="medium", idempotent=True))
+    reg.register(Tool.from_func(package_info, risk="low", idempotent=True))
+    reg.register(Tool.from_func(fetch_docs, risk="low", idempotent=True))
+    reg.register(Tool.from_func(web_search, risk="low", idempotent=True))
     return reg

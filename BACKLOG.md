@@ -466,9 +466,9 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 - [x] **CLI-käytännöt (perus):** lisätty `--tool-loop`, stdin-promptin tuki (putkitus), sekä konfiguroitava oletus `agent.tool_loop` (valinnainen). Raskaiden työkalujen laiska lataus/erilliset feature-liput laajenevat jatkossa tarpeen mukaan.
 
 ### J3 — Validointi ja ulkoiset lähteet hallitusti
-- [ ] **Validointityökalut:** test/lint/typecheck havainnoiksi (esim. `pytest`, `ruff`, `mypy`, valinnainen `basedpyright --outputjson`).
-- [ ] **Paketit ja dokumentaatio:** `package_info` rekisteri-API:sta (PyPI/npm jne.) ja versiotarkka docs-haku/cache tai MCP-integraatio ennen web-hakua.
-- [ ] **Web-haku rajattuna:** vain virheilmoitukset/issues/esimerkit, tiukat rajoitukset ja freshness-meta.
+- [x] **Validointityökalut:** saatavilla havaintotyökaluina (`run_tests`, `run_linter`, `python_validate`) ja ohjattu tool-loop -käyttöön; valinnainen `basedpyright --outputjson`/syvempi MCP-integraatio jatkossa.
+- [x] **Paketit ja dokumentaatio:** lisätty `package_info` ja `fetch_docs` (rekisteripohjainen, versiotieto/freshness-huomiot; PyPI/npm), käytettävissä ennen arvailua/web-hakua.
+- [x] **Web-haku rajattuna:** lisätty `web_search` opt-in/konfiguroituna (`CODING_AGENT_SEARCH_API_URL` + valinnainen avain), policy-rajaukset (ei repo-polut/salaisuudet), last-resort/freshness-viestit. (Ei oletuksena käytössä ilman konfiguraatiota.)
 
 ### J4 — Moniprovider-resiliency, pooli ja havainnointi
 - [ ] **Failover/circuit breaker:** retry vs failover (ennen 1. tokenia), virhetyyppiluokittelu, eksponentiaalinen cooldown + `max_cooldown` + jitter, half-open/probe, fault isolation ja selkeät timeoutit/streaming-rajat.
