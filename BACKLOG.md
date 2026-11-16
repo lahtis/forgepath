@@ -460,9 +460,9 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 - [x] **Dokumentaatio ja testit:** lisätty deterministiset testit (`tests/test_code_intel.py`, git-historiatestit `tests/test_git_ops.py`), päivitetty arkkitehtuurikuvaus. (63 testiä vihreänä.)
 
 ### J2 — Työkaluarkkitehtuuri ja turvallinen suoritus
-- [ ] **Yhtenäinen työkalu-API:** `Tool`-rakenne/rekisteri ja skeemagenerointi; minimityökalut ensin (`read_file`, `write_file`, `edit_file`, `list_dir`, `grep`, `git_status`, `git_diff`).
-- [ ] **Turvallinen suoritus:** `run_shell`/`run_tests`/`run_linter` eristetyllä tavalla (timeout, `stdin=DEVNULL`, cwd/sandbox-tavoite, allow/deny, tulosteiden tiivistys/streamaus), työkalujen idempotenssi/riski-meta, diff-hyväksyntä säilyy.
-- [ ] **Engine-integraatio:** vaiheittainen siirtymä/ rinnakkaisuus nykyisen diff-flow’n kanssa kohti tool-calling -silmukkaa säilyttäen `--dry-run`, `--json`, exit-koodit ja yhteensopivuus.
+- [x] **Yhtenäinen työkalu-API:** lisätty `core/tools/` (`Tool`/`ToolRegistry`, parametriskeemojen muodostus) ja minimityökalut repo-rajattuna: `read_file`, `write_file`, `edit_file`, `list_dir`, `grep`, `git_status`, `git_diff` (+ `python_symbols`, `python_validate`).
+- [x] **Turvallinen suoritus (perustaso):** lisätty `exec.py` (timeout, `stdin=DEVNULL`, peruskomentojen blocklist, tulosteiden rajaus/tiivistys) ja työkalut `run_shell`, `run_tests`, `run_linter` (cwd repo-juureen/validointi, risk/idempotenssi-metadata). Täysi sandbox-eristys (esim. bwrap/Docker) ja laajempi allow/deny-politiikka jäävät jatkovaiheeseen.
+- [ ] **Engine-integraatio:** vaiheittainen siirtymä/ rinnakkaisuus nykyisen diff-flow’n kanssa kohti tool-calling -silmukkaa säilyttäen `--dry-run`, `--json`, exit-koodit ja yhteensopivuus. (Työkalukehyksen ja builtin-työkalujen pohja on valmis; varsinainen silmukkaintegraatio/moodi tekemättä.)
 - [ ] **CLI-käytännöt:** laiska lataus, valinnaiset raskaammat työkalut/config-liput, mahdollinen stdin-moodi.
 
 ### J3 — Validointi ja ulkoiset lähteet hallitusti

@@ -1,0 +1,213 @@
+from __future__ import annotations
+
+import fnmatch
+import os
+from pathlib import Path
+from typing import Any
+
+from ..code_intel import analyze_file_symbols, format_symbol_summary, validate_python_syntax
+from ..git_ops import GitRepo
+from .exec import run_subprocess
+from .registry import Tool, ToolRegistry
+
+
+def _resolve_in_repo(repo_path: Path, path: str) -> Path:
+    root = repo_path.resolve()
+    target = (root / path).resolve()
+    if target != root and root not in target.parents:
+        raise ValueError(f"Path escapes repository root: {path}")
+    return target
+
+
+def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> ToolRegistry:
+    """Create minimal built-in tools scoped to a repository (J2 foundation)."""
+    root = repo_path.resolve()
+    git = git_repo or GitRepo(root)
+    reg = ToolRegistry()
+
+    def read_file(path: str, start_line: int | None = None, end_line: int | None = None, max_chars: int = 20000) -> str:
+        """Read a text file from the repository. Returns numbered lines. Use before editing."""
+        target = _resolve_in_repo(root, path)
+        if not target.is_file():
+            raise FileNotFoundError(f"File not found: {path}")
+        text = target.read_text(encoding="utf-8", errors="replace")
+        lines = text.splitlines()
+        if start_line is not None or end_line is not None:
+            s = max(1, start_line or 1)
+            e = min(len(lines), end_line or len(lines))
+            if e < s:
+                return "(empty range)"
+            selected = lines[s - 1 : e]
+            offset = s - 1
+        else:
+            selected = lines
+            offset = 0
+        out = "\n".join(f"{i + 1 + offset:4d} | {line}" for i, line in enumerate(selected))
+        if len(out) > max_chars:
+            out = out[:max_chars] + "\n... (truncated)"
+        return out
+
+    def write_file(path: str, content: str) -> str:
+        """Create or fully replace a file inside the repository. Prefer edit_file for existing files."""
+        target = _resolve_in_repo(root, path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        return f"wrote {path} ({len(content)} chars)"
+
+    def edit_file(path: str, old_string: str, new_string: str) -> str:
+        """Replace an exact unique text span in an existing file (safer targeted edit)."""
+        target = _resolve_in_repo(root, path)
+        if not target.is_file():
+            raise FileNotFoundError(f"File not found: {path}")
+        text = target.read_text(encoding="utf-8")
+        count = text.count(old_string)
+        if count == 0:
+            raise ValueError("old_string not found")
+        if count > 1:
+            raise ValueError(f"old_string is not unique ({count} matches)")
+        new_text = text.replace(old_string, new_string)
+        target.write_text(new_text, encoding="utf-8")
+        return f"edited {path}"
+
+    def list_dir(path: str = ".") -> str:
+        """List directory entries (non-recursive) inside the repository."""
+        target = _resolve_in_repo(root, path)
+        if not target.exists():
+            raise FileNotFoundError(f"Path not found: {path}")
+        if not target.is_dir():
+            raise NotADirectoryError(f"Not a directory: {path}")
+        entries = []
+        for p in sorted(target.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
+            rel = p.relative_to(root).as_posix()
+            suffix = "/" if p.is_dir() else ""
+            entries.append(rel + suffix)
+        return "\n".join(entries) if entries else "(empty)"
+
+    def grep(pattern: str, path: str = ".", glob: str | None = None, max_results: int = 200) -> str:
+        """Search text in repository files. Uses git grep when available, else simple scan."""
+        # Prefer git grep for speed and ignore behavior
+        args = ["grep", "-n", "-I", "--", pattern]
+        if glob:
+            args.extend(["--", glob])  # best-effort pathspec; git grep behavior varies
+        res = run_subprocess(["git", "grep", "-n", "-I", "-e", pattern], cwd=root, timeout=20)
+        if res.success or res.stdout:
+            lines = res.stdout.splitlines()[:max_results]
+            return "\n".join(lines) if lines else "(no matches)"
+        # fallback: simple python scan (bounded)
+        search_root = _resolve_in_repo(root, path)
+        matches: list[str] = []
+        for p in sorted(search_root.rglob("*")):
+            if len(matches) >= max_results:
+                break
+            if not p.is_file():
+                continue
+            rel = p.relative_to(root).as_posix()
+            if glob and not fnmatch.fnmatch(p.name, glob) and not fnmatch.fnmatch(rel, glob):
+                continue
+            try:
+                if p.stat().st_size > 300_000:
+                    continue
+                data = p.read_bytes()
+                if b"\x00" in data[:2048]:
+                    continue
+                text = data.decode("utf-8", errors="ignore")
+            except Exception:
+                continue
+            for i, line in enumerate(text.splitlines(), start=1):
+                if pattern in line:
+                    matches.append(f"{rel}:{i}:{line}")
+                    if len(matches) >= max_results:
+                        break
+        return "\n".join(matches) if matches else "(no matches)"
+
+    def git_status() -> str:
+        """Show git working tree status (porcelain + branch summary)."""
+        branch = git.current_branch()
+        st = git._run("status", "--short", "--branch")
+        out = f"branch: {branch}\n{st.output or st.error}".strip()
+        return out or "(clean)"
+
+    def git_diff(path: str | None = None) -> str:
+        """Show uncommitted git diff (optionally for a path)."""
+        args = ["diff"]
+        if path:
+            _resolve_in_repo(root, path)  # validate
+            args.extend(["--", path])
+        res = git._run(*args)
+        return res.output if (res.output or res.error) else "(no diff)"
+
+    # Optional analysis helpers as tools (low risk, read-only)
+    def python_symbols(path: str) -> str:
+        """List Python symbols (AST) for a file. Useful before editing."""
+        target = _resolve_in_repo(root, path)
+        syms, err = analyze_file_symbols(target)
+        if err:
+            return f"error: {err}"
+        return format_symbol_summary(syms)
+
+    def python_validate(path: str) -> str:
+        """Validate Python syntax for a file (AST parse)."""
+        target = _resolve_in_repo(root, path)
+        if target.suffix != ".py":
+            return "not a Python file"
+        source = target.read_text(encoding="utf-8")
+        ok, err = validate_python_syntax(source, str(target))
+        return "ok" if ok else f"syntax-error: {err}"
+
+    def run_shell(command: str, cwd: str = ".", timeout: int = 30) -> dict[str, Any]:
+        """Run a shell command inside the repository (sandbox target: cwd restricted, timeout, stdin disabled, basic blocklist)."""
+        workdir = _resolve_in_repo(root, cwd)
+        if not workdir.is_dir():
+            raise NotADirectoryError(f"cwd is not a directory: {cwd}")
+        res = run_subprocess(command, cwd=workdir, timeout=timeout, shell=True)
+        return {
+            "success": res.success,
+            "returncode": res.returncode,
+            "stdout": res.stdout,
+            "stderr": res.stderr,
+            "timed_out": res.timed_out,
+            "blocked": res.blocked,
+        }
+
+    def run_tests(path: str | None = None, timeout: int = 120) -> dict[str, Any]:
+        """Run pytest (best effort) inside the repository and return summarized output."""
+        cmd = ["python3", "-m", "pytest", "-q"]
+        if path:
+            _resolve_in_repo(root, path)
+            cmd.append(path)
+        res = run_subprocess(cmd, cwd=root, timeout=timeout, shell=False)
+        return {
+            "success": res.success,
+            "returncode": res.returncode,
+            "stdout": res.stdout,
+            "stderr": res.stderr,
+            "timed_out": res.timed_out,
+            "blocked": res.blocked,
+        }
+
+    def run_linter(path: str = ".", timeout: int = 120) -> dict[str, Any]:
+        """Run ruff if available (best effort) on a path inside the repository."""
+        _resolve_in_repo(root, path)
+        res = run_subprocess(["python3", "-m", "ruff", "check", path], cwd=root, timeout=timeout, shell=False)
+        return {
+            "success": res.success,
+            "returncode": res.returncode,
+            "stdout": res.stdout,
+            "stderr": res.stderr,
+            "timed_out": res.timed_out,
+            "blocked": res.blocked,
+        }
+
+    reg.register(Tool.from_func(read_file, risk="low", idempotent=True))
+    reg.register(Tool.from_func(write_file, risk="high", idempotent=False))
+    reg.register(Tool.from_func(edit_file, risk="high", idempotent=False))
+    reg.register(Tool.from_func(list_dir, risk="low", idempotent=True))
+    reg.register(Tool.from_func(grep, risk="low", idempotent=True))
+    reg.register(Tool.from_func(git_status, risk="low", idempotent=True))
+    reg.register(Tool.from_func(git_diff, risk="low", idempotent=True))
+    reg.register(Tool.from_func(python_symbols, risk="low", idempotent=True))
+    reg.register(Tool.from_func(python_validate, risk="low", idempotent=True))
+    reg.register(Tool.from_func(run_shell, risk="high", idempotent=False))
+    reg.register(Tool.from_func(run_tests, risk="medium", idempotent=False))
+    reg.register(Tool.from_func(run_linter, risk="medium", idempotent=True))
+    return reg
