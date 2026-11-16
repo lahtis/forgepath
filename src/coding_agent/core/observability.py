@@ -101,7 +101,8 @@ class LLMCallRecord:
     error_code: str | None = None
     http_status: int | None = None
     outcome: str = "success"  # success | failover | error | cooldown_skip
-    selection_path: str | None = None  # role_specific | chain | role_fallback
+    selection_path: str | None = None  # role_specific | chain | role_fallback | node | node_fallback
+    node: str | None = None
     meta: dict[str, Any] = field(default_factory=dict)
 
 
@@ -156,6 +157,7 @@ class trace_span:
         attempt: int = 1,
         request_id: str | None = None,
         selection_path: str | None = None,
+        node: str | None = None,
     ):
         ctx = get_current_trace()
         rid = request_id or (ctx.request_id if ctx else "no-request")
@@ -166,6 +168,7 @@ class trace_span:
             model=model,
             attempt=attempt,
             selection_path=selection_path,
+            node=node,
         )
         self._start = 0.0
         self._auto_created = False

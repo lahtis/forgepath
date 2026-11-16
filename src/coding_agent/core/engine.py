@@ -76,13 +76,15 @@ class CodingAgentEngine:
             rs = None
         if rs is None:
             return None
-        if not (getattr(rs, "model", "") or getattr(rs, "provider", "") or getattr(rs, "temperature", None) is not None):
+        prefer_tags = list(getattr(rs, "prefer_tags", []) or [])
+        if not (getattr(rs, "model", "") or getattr(rs, "provider", "") or getattr(rs, "temperature", None) is not None or prefer_tags):
             return None
         return RoleHint(
             role=role,
             model=(getattr(rs, "model", "") or None),
             provider=(getattr(rs, "provider", "") or None),
             temperature=getattr(rs, "temperature", None),
+            prefer_tags=prefer_tags or None,
         )
 
     def _review_diff(self, prompt: str, plan_desc: str, diff_text: str, repo_evidence: str = ""):

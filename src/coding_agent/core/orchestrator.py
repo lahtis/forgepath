@@ -55,14 +55,16 @@ def _build_role_hint(engine, role: Role) -> RoleHint | None:
         rs = None
     if rs is None:
         return None
-    # Only pass hint when explicit runtime-relevant preferences exist
-    if not (getattr(rs, "model", "") or getattr(rs, "provider", "") or getattr(rs, "temperature", None) is not None):
+    prefer_tags = list(getattr(rs, "prefer_tags", []) or [])
+    # Pass hint when explicit runtime-relevant preferences exist (including prefer_tags for pool selection)
+    if not (getattr(rs, "model", "") or getattr(rs, "provider", "") or getattr(rs, "temperature", None) is not None or prefer_tags):
         return None
     return RoleHint(
         role=role.value,
         model=(getattr(rs, "model", "") or None),
         provider=(getattr(rs, "provider", "") or None),
         temperature=getattr(rs, "temperature", None),
+        prefer_tags=prefer_tags or None,
     )
 
 

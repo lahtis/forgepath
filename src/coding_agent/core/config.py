@@ -87,6 +87,40 @@ def _dump_simple_toml(data: dict[str, Any]) -> str:
             if isinstance(tags, list):
                 lines.append("prefer_tags = [" + ", ".join(_toml_quote(str(x)) for x in tags) + "]")
         lines.append("")
+    nodes = data.get("nodes", {}) or {}
+    for name, n in nodes.items():
+        if not isinstance(n, dict):
+            continue
+        lines.append(f"[nodes.{name}]")
+        lines.append(f"endpoint = {_toml_quote(str(n.get('endpoint', '')))}")
+        lines.append(f"provider_type = {_toml_quote(str(n.get('provider_type', 'openai_compat')))}")
+        models = n.get("models") or []
+        if isinstance(models, list):
+            lines.append("models = [" + ", ".join(_toml_quote(str(x)) for x in models) + "]")
+        if n.get("api_key_env"):
+            lines.append(f"api_key_env = {_toml_quote(str(n.get('api_key_env')))}")
+        lines.append(f"max_concurrent = {int(n.get('max_concurrent', 4))}")
+        if n.get("rpm_limit") is not None:
+            lines.append(f"rpm_limit = {int(n.get('rpm_limit'))}")
+        lines.append(f"priority = {int(n.get('priority', 0))}")
+        tags = n.get("tags") or []
+        if isinstance(tags, list) and tags:
+            lines.append("tags = [" + ", ".join(_toml_quote(str(x)) for x in tags) + "]")
+        if "timeout" in n:
+            lines.append(f"timeout = {int(n.get('timeout', 120))}")
+        lines.append("")
+
+    pool = data.get("pool", {}) or {}
+    if pool:
+        lines.append("[pool]")
+        for k in ("max_attempts_per_request", "failure_threshold"):
+            if k in pool:
+                lines.append(f"{k} = {int(pool[k])}")
+        for k in ("base_cooldown_seconds", "max_cooldown_seconds"):
+            if k in pool:
+                lines.append(f"{k} = {float(pool[k])}")
+        lines.append("")
+
     agent = data.get("agent", {}) or {}
     lines.append("[agent]")
     lines.append(f"cooldown_seconds = {int(agent.get('cooldown_seconds', 900))}")
@@ -174,10 +208,59 @@ class RoleConfig:
 
 
 @dataclass
+class NodeConfig:
+    name: str
+    endpoint: str
+    provider_type: str = "openai_compat"
+    models: list[str] = field(default_factory=list)
+    api_key_env: str = ""
+    max_concurrent: int = 4
+    rpm_limit: int | None = None
+    priority: int = 0
+    tags: list[str] = field(default_factory=list)
+    timeout: int = 120
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "endpoint": self.endpoint,
+            "provider_type": self.provider_type,
+            "models": list(self.models),
+            "max_concurrent": int(self.max_concurrent),
+            "priority": int(self.priority),
+            "timeout": int(self.timeout),
+        }
+        if self.api_key_env:
+            out["api_key_env"] = self.api_key_env
+        if self.rpm_limit is not None:
+            out["rpm_limit"] = int(self.rpm_limit)
+        if self.tags:
+            out["tags"] = list(self.tags)
+        return out
+
+
+@dataclass
+class PoolConfigData:
+    max_attempts_per_request: int = 3
+    base_cooldown_seconds: float = 900.0
+    max_cooldown_seconds: float = 3600.0
+    failure_threshold: int = 2
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "max_attempts_per_request": int(self.max_attempts_per_request),
+            "base_cooldown_seconds": float(self.base_cooldown_seconds),
+            "max_cooldown_seconds": float(self.max_cooldown_seconds),
+            "failure_threshold": int(self.failure_threshold),
+        }
+
+
+@dataclass
 class AgentConfig:
     providers: dict[str, ProviderConfig] = field(default_factory=dict)
     role_chains: dict[str, list[str]] = field(default_factory=dict)
     role_settings: dict[str, RoleConfig] = field(default_factory=dict)
+    nodes: dict[str, NodeConfig] = field(default_factory=dict)
+    pool: PoolConfigData = field(default_factory=PoolConfigData)
     cooldown_seconds: int = 900
     max_cooldown_seconds: int = 3600
     max_llm_calls_per_run: int = 40
@@ -248,10 +331,47 @@ class AgentConfig:
         max_llm_calls_per_run = int(agent_raw.get("max_llm_calls_per_run", 40))
         tool_loop_default = bool(agent_raw.get("tool_loop", False))
 
+        nodes_raw = data.get("nodes", {}) or {}
+        nodes: dict[str, NodeConfig] = {}
+        for name, ncfg in nodes_raw.items():
+            if not isinstance(ncfg, dict):
+                raise ValueError(f"Node '{name}' is invalid")
+            endpoint = ncfg.get("endpoint") or ncfg.get("base_url")
+            models = ncfg.get("models") or []
+            if isinstance(models, str):
+                models = [models]
+            if not endpoint or not isinstance(models, list) or not models:
+                raise ValueError(f"Node '{name}' requires endpoint and at least one model")
+            tags = ncfg.get("tags") or []
+            if isinstance(tags, str):
+                tags = [tags]
+            nodes[name] = NodeConfig(
+                name=str(name),
+                endpoint=str(endpoint),
+                provider_type=str(ncfg.get("provider_type") or "openai_compat"),
+                models=[str(m) for m in models],
+                api_key_env=str(ncfg.get("api_key_env", "") or ""),
+                max_concurrent=max(1, int(ncfg.get("max_concurrent", 4))),
+                rpm_limit=(int(ncfg.get("rpm_limit")) if ncfg.get("rpm_limit") is not None else None),
+                priority=int(ncfg.get("priority", 0)),
+                tags=[str(t) for t in tags],
+                timeout=int(ncfg.get("timeout", 120)),
+            )
+
+        pool_raw = data.get("pool", {}) or {}
+        pool_cfg = PoolConfigData(
+            max_attempts_per_request=max(1, int(pool_raw.get("max_attempts_per_request", 3))),
+            base_cooldown_seconds=float(pool_raw.get("base_cooldown_seconds", cooldown_seconds)),
+            max_cooldown_seconds=float(pool_raw.get("max_cooldown_seconds", max_cooldown_seconds)),
+            failure_threshold=max(1, int(pool_raw.get("failure_threshold", 2))),
+        )
+
         cfg = cls(
             providers=providers,
             role_chains=role_chains,
             role_settings=role_settings,
+            nodes=nodes,
+            pool=pool_cfg,
             cooldown_seconds=cooldown_seconds,
             max_cooldown_seconds=max_cooldown_seconds,
             max_llm_calls_per_run=max_llm_calls_per_run,
@@ -327,7 +447,13 @@ class AgentConfig:
             "max_llm_calls_per_run": self.max_llm_calls_per_run,
             "tool_loop": self.tool_loop_default,
         }
-        return {"providers": providers, "roles": roles, "agent": agent}
+        out: dict[str, Any] = {"providers": providers, "roles": roles, "agent": agent}
+        if self.nodes:
+            out["nodes"] = {name: n.to_dict() for name, n in self.nodes.items()}
+            out["pool"] = self.pool.to_dict()
+        elif self.pool != PoolConfigData():
+            out["pool"] = self.pool.to_dict()
+        return out
 
 
 @dataclass(frozen=True)

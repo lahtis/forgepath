@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from .config import AgentConfig
 from .errors import ErrorParser, OPENAI_COMPATIBLE, PROVIDER_CONFIGS
 from .observability import get_current_trace, record_event, trace_span
+from .pool import NodePool, nodes_from_config, pool_config_from_dict
 from .providers.openai_compat import ProviderEndpoint, post_chat_completion
 
 try:
@@ -32,6 +33,7 @@ class RoleHint:
     model: str | None = None
     provider: str | None = None
     temperature: float | None = None
+    prefer_tags: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None = None
 
 
 @dataclass
@@ -69,12 +71,14 @@ class ModelRouter:
         max_cooldown_seconds: int | None = None,
         max_llm_calls_per_run: int = 40,
         provider_endpoints: dict[str, ProviderEndpoint] | None = None,
+        node_pool: NodePool | None = None,
     ):
         self.role_chains = role_chains
         self.cooldown_seconds = max(1, int(cooldown_seconds))
         self.max_cooldown_seconds = max_cooldown_seconds or max(self.cooldown_seconds * 8, 3600)
         self.max_llm_calls_per_run = max(1, int(max_llm_calls_per_run))
         self.provider_endpoints = dict(provider_endpoints or {})
+        self.node_pool = node_pool
         self._health: dict[tuple[str, str], ProviderHealth] = {}
         # legacy compatibility for tests/introspection
         self._cooldowns: dict[tuple[str, str], float] = {}
@@ -95,12 +99,23 @@ class ModelRouter:
         role_chains: dict[str, list[ProviderEndpoint]] = {}
         for role, chain in config.role_chains.items():
             role_chains[role] = [providers[name] for name in chain]
+        node_pool = None
+        try:
+            cfg_nodes = getattr(config, "nodes", {}) or {}
+            if cfg_nodes:
+                nodes_raw = {name: (n.to_dict() if hasattr(n, "to_dict") else n) for name, n in cfg_nodes.items()}
+                pool_raw = config.pool.to_dict() if hasattr(getattr(config, "pool", None), "to_dict") else (getattr(config, "pool", {}) or {})
+                node_pool = NodePool(nodes=nodes_from_config(nodes_raw), config=pool_config_from_dict(pool_raw))
+        except Exception:
+            node_pool = None
+
         return cls(
             role_chains=role_chains,
             cooldown_seconds=config.cooldown_seconds,
             max_cooldown_seconds=getattr(config, "max_cooldown_seconds", None),
             max_llm_calls_per_run=getattr(config, "max_llm_calls_per_run", 40),
             provider_endpoints=providers,
+            node_pool=node_pool,
         )
 
     def _key(self, ep: ProviderEndpoint) -> tuple[str, str]:
@@ -347,7 +362,7 @@ class ModelRouter:
         if role_hint and role_hint.temperature is not None:
             effective_temperature = float(role_hint.temperature)
 
-        def _attempt(ep: ProviderEndpoint, selection_path: str) -> ChatResponse | None:
+        def _attempt(ep: ProviderEndpoint, selection_path: str, *, pool_slot=None, node_name: str | None = None) -> ChatResponse | None:
             nonlocal attempt_no
             if self._is_on_cooldown(ep):
                 errors.append(f"{ep.name}/{ep.model}: jäähyllä (cooldown)")
@@ -357,7 +372,11 @@ class ModelRouter:
                     provider=ep.name,
                     model=ep.model,
                     selection_path=selection_path,
+                    node=node_name,
                 )
+                if pool_slot is not None and self.node_pool is not None:
+                    # do not count as pool failure; capacity released, health unchanged
+                    self.node_pool.release(pool_slot)
                 return None
 
             api_key = "ollama"
@@ -365,16 +384,20 @@ class ModelRouter:
                 api_key = os.environ.get(ep.api_key_env, "")
                 if not api_key:
                     errors.append(f"{ep.name}: ympäristömuuttuja {ep.api_key_env} puuttuu")
+                    if pool_slot is not None and self.node_pool is not None:
+                        self.node_pool.release(pool_slot)
                     return None
 
             self._check_and_inc_run_budget()
             attempt_no += 1
+            start_perf = time.perf_counter()
             with trace_span(
                 role=role,
                 provider=ep.name,
                 model=ep.model,
                 attempt=attempt_no,
                 selection_path=selection_path,
+                node=node_name,
             ) as span:
                 try:
                     content, usage = self._call_provider(ep, api_key, messages, effective_temperature)
@@ -385,7 +408,11 @@ class ModelRouter:
                             input_tokens=int(in_t) if isinstance(in_t, (int, float)) else None,
                             output_tokens=int(out_t) if isinstance(out_t, (int, float)) else None,
                         )
+                    latency_ms = (time.perf_counter() - start_perf) * 1000.0
                     self._mark_success(ep)
+                    if pool_slot is not None and self.node_pool is not None:
+                        self.node_pool.record_success(pool_slot, latency_ms=latency_ms)
+                        self.node_pool.release(pool_slot)
                     span.record.outcome = "success"
                     return ChatResponse(content=str(content), provider_used=ep.name, model_used=ep.model)
                 except Exception as e:
@@ -393,6 +420,9 @@ class ModelRouter:
                     formatted = self._format_error(ep, norm)
                     errors.append(formatted)
                     self._mark_failure(ep, norm, e)
+                    if pool_slot is not None and self.node_pool is not None:
+                        self.node_pool.record_failure(pool_slot, error=norm)
+                        self.node_pool.release(pool_slot)
                     span.set_error(
                         error_type=type(e).__name__,
                         error_code=getattr(norm, "code", None),
@@ -400,6 +430,39 @@ class ModelRouter:
                         outcome="failover",
                     )
                     return None
+
+        # 0) Try node pool if configured (role/model/tag-aware). Fallback to existing logic if none usable.
+        if self.node_pool is not None:
+            prefer_tags = getattr(role_hint, "prefer_tags", None) if role_hint else None
+            requested_model = getattr(role_hint, "model", None) if role_hint else None
+            excluded_nodes: set[str] = set()
+            max_pool_attempts = 0
+            try:
+                max_pool_attempts = int(getattr(getattr(self.node_pool, "config", None), "max_attempts_per_request", 3) or 3)
+            except Exception:
+                max_pool_attempts = 3
+            max_pool_attempts = max(1, min(max_pool_attempts, 10))
+            pool_tried = False
+            for _ in range(max_pool_attempts):
+                slot = self.node_pool.acquire(model=requested_model, role=role, prefer_tags=prefer_tags, exclude=excluded_nodes)
+                if slot is None:
+                    break
+                pool_tried = True
+                excluded_nodes.add(slot.node.name)
+                node = slot.node
+                model_name = requested_model if (requested_model and requested_model in node.models) else (node.models[0] if node.models else (requested_model or ""))
+                ep = ProviderEndpoint(
+                    name=node.name,
+                    base_url=node.endpoint,
+                    model=model_name,
+                    api_key_env=node.api_key_env or "",
+                    timeout=getattr(node, "timeout", 120),
+                )
+                result = _attempt(ep, "node", pool_slot=slot, node_name=node.name)
+                if result is not None:
+                    return result
+            if pool_tried:
+                record_event("node_selection_fallback", role=role, reason="no_successful_node")
 
         # 1) Try role-specific preferred endpoint first (if provided), then fallback to chain.
         preferred = self._resolve_role_specific_endpoint(role, role_hint) if role_hint else None
