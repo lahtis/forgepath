@@ -435,6 +435,10 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 - [ ] **Kustannus- ja kontekstibudjetti:** per-provider token-laskuri (in/out), session-rajat (estä loputon failover/retry-silmukka), kontekstin sovitus mallin ikkunaan ennen valintaa/failoveria.
 - [ ] **Salaisuudet virhepolussa:** varmistettava, ettei API-avaimia/header-echoja/tokenja vuoda lokeihin tai mallin kontekstiin (error parser/sanitointi).
 - [ ] **Havainnointi (rakenteinen):** `request_id`, provider/node, yritys, connect/first-token/total -latenssi, tulos, virheluokka, cooldown-tapahtumat; JSON-muotoinen lokitus aggregointia varten.
+  - **Per-request trace (kevyt, riippuvuudeton):** `contextvars`-pohjainen trace-konteksti (toimii sync/async), `TraceContext` + `LLMCallRecord` (esim. `request_id`, `provider/model`, `attempt`, `latency_ms`, `ttft_ms`, `input/output_tokens`, `error_type`, `outcome`).
+  - **Instrumentointi:** `trace_span`-context manager router/provider-kutsujen ympärille (automaattinen latenssi/virhe, manuaalinen TTFT ja token-käyttö; failover-yritykset samalle request-id:lle).
+  - **Tulostus:** JSON-rivit (JSONL) erilliseen virtaan/tiedostoon (esim. stderr) stdoutin/agentin tuloksen säilyttämiseksi; myöhemmin laajennettavissa (aggregointi jq/pandas, OpenTelemetry-export).
+  - **Testaus:** yksikkötestit sync/async-tracelle ja failover-skenaarioiden jäljitettävyydelle.
 - [ ] **Deterministiset failover-testit:** mock-transportilla skenaariot (500→ok, timeout→ok, kaikki rikki, virhetyypit, ei failoveria keskivirran/sivuvaikutuksellisen tool-suorituksen jälkeen).
 
 ### 7. Monimalli-yhteistyö (jatko)
