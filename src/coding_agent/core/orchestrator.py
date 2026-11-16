@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict
+import re
+import time
 from typing import Any, Callable
 
 from . import prompts
 from .context import build_repo_map, read_files_for_context, select_files_for_task
-from .roles import Role, RoleContext, RunResult, SharedContext
+from .roles import Role, RoleContext, RunResult, SharedContext, TestResults
 from .router import RoleHint
 
 
@@ -63,6 +64,128 @@ def _build_role_hint(engine, role: Role) -> RoleHint | None:
         provider=(getattr(rs, "provider", "") or None),
         temperature=getattr(rs, "temperature", None),
     )
+
+
+def _extract_test_failures(stdout: str, stderr: str, max_items: int = 8) -> list[str]:
+    text = "\n".join([stdout or "", stderr or ""])
+    lines = [ln.rstrip() for ln in text.splitlines()]
+    picks: list[str] = []
+    seen = set()
+    patterns = [
+        r"^FAILED\s+",
+        r"^ERROR\s+",
+        r"^E\s{3,}",
+        r"AssertionError",
+        r"^\S+:\d+:",
+        r"^=+ FAILURES =+$",
+    ]
+    for ln in lines:
+        s = ln.strip()
+        if not s:
+            continue
+        if any(re.search(p, s) for p in patterns):
+            key = s[:200]
+            if key in seen:
+                continue
+            seen.add(key)
+            picks.append(s[:300])
+        if len(picks) >= max_items:
+            break
+    if not picks:
+        # fallback: last non-empty lines
+        tail = [ln.strip()[:300] for ln in lines if ln.strip()][-max_items:]
+        picks = tail
+    return picks[:max_items]
+
+
+def _run_tester(engine, emit: EventCallback | None = None) -> TestResults:
+    start = time.perf_counter()
+    try:
+        # Prefer builtin validation tools (reuse exec/timeouts/truncation)
+        from .tools.builtin import create_builtin_tools
+
+        git = getattr(engine, "git", None)
+        repo_path = getattr(engine, "repo_path", None)
+        reg = create_builtin_tools(repo_path, git_repo=git)
+        tool = reg.get("run_tests")
+        if tool is None:
+            duration_ms = int((time.perf_counter() - start) * 1000)
+            return TestResults(
+                ran=False,
+                exit_code=None,
+                summary="Tester unavailable: run_tests tool not registered.",
+                failures=[],
+                duration_ms=duration_ms,
+                command="run_tests",
+                tool="run_tests",
+            )
+        if emit:
+            emit("status", "Tester is running automated validation (run_tests)...", "")
+        out = tool.run()  # default pytest -q in repo
+        duration_ms = int((time.perf_counter() - start) * 1000)
+        if not isinstance(out, dict):
+            return TestResults(
+                ran=True,
+                exit_code=1,
+                summary=str(out)[:500],
+                failures=[],
+                duration_ms=duration_ms,
+                command="python3 -m pytest -q",
+                tool="run_tests",
+            )
+        stdout = str(out.get("stdout", "") or "")
+        stderr = str(out.get("stderr", "") or "")
+        success = bool(out.get("success"))
+        returncode = out.get("returncode")
+        timed_out = bool(out.get("timed_out"))
+        blocked = bool(out.get("blocked"))
+        failures = _extract_test_failures(stdout, stderr)
+        if timed_out:
+            summary = "Tests timed out."
+        elif blocked:
+            summary = "Test command blocked by safety policy."
+        elif success:
+            summary = "Tests passed."
+        elif returncode == 5:
+            # pytest: no tests collected
+            summary = "No tests collected (pytest exit code 5)."
+            failures = []
+            success = True
+        elif returncode == 127 or "No module named pytest" in (stderr + stdout):
+            summary = "Test runner unavailable (pytest not installed or command missing)."
+            failures = []
+        else:
+            summary = "Tests failed."
+        # include short tail context in summary for reviewer
+        tail = "\n".join([ln for ln in (stdout + "\n" + stderr).splitlines() if ln.strip()][-8:])
+        if tail:
+            summary = (summary + "\n" + tail)[:1200]
+        tr = TestResults(
+            ran=True,
+            exit_code=int(returncode) if isinstance(returncode, int) else None,
+            summary=summary,
+            failures=failures if not success else [],
+            duration_ms=duration_ms,
+            command="python3 -m pytest -q",
+            tool="run_tests",
+            timed_out=timed_out,
+            blocked=blocked,
+        )
+        # Normalize: treat "no tests collected"/runner unavailable as non-failing observations
+        if returncode in (5, 127) or "not installed" in summary or "unavailable" in summary.lower():
+            tr.exit_code = int(returncode) if isinstance(returncode, int) else tr.exit_code
+        return tr
+    except Exception as e:
+        duration_ms = int((time.perf_counter() - start) * 1000)
+        return TestResults(
+            ran=False,
+            exit_code=None,
+            summary=f"Tester execution error: {e}",
+            failures=[],
+            duration_ms=duration_ms,
+            command="run_tests",
+            tool="run_tests",
+        )
 
 
 def orchestrate_diff_task(
@@ -177,10 +300,31 @@ def orchestrate_diff_task(
                 return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
 
             shared.diff = diff_text
-
-            # 4) Reviewer (independent: no file contents, no tool results)
+            shared.test_results = None
             shared.review = None
             shared.review_approved = None
+
+            # 4) Tester (optional, before reviewer so reviewer can consider observations)
+            tests_failed = False
+            if enable_tester:
+                shared.test_results = _run_tester(engine, emit=emit)
+                tr = shared.test_results
+                non_failing_codes = {0, None, 5}  # 5=no tests collected
+                summary_l = (tr.summary or "").lower()
+                runner_unavailable = (not tr.ran) or tr.exit_code == 127 or "unavailable" in summary_l or "not installed" in summary_l
+                tests_failed = bool(
+                    tr.ran
+                    and not runner_unavailable
+                    and (tr.exit_code not in non_failing_codes or tr.timed_out or tr.blocked or "tests failed" in summary_l)
+                )
+                if not tr.ran or runner_unavailable:
+                    emit("status", f"Tester observation: {tr.summary}")
+                elif tests_failed:
+                    emit("status", f"Tester reported failures (exit={tr.exit_code}).")
+                else:
+                    emit("status", f"Tester observation: {tr.summary.splitlines()[0] if tr.summary else 'ok'}")
+
+            # 5) Reviewer (independent: no file contents, no tool results; can see compact test observations)
             if enable_reviewer:
                 emit("status", "Reviewer is evaluating the diff...")
                 reviewer_ctx = RoleContext(role=Role.REVIEWER, system_prompt=prompts.SYSTEM_REVIEWER)
@@ -202,6 +346,12 @@ def orchestrate_diff_task(
                     coder_messages.append({"role": "user", "content": prompts.RETRY_REVIEW_FEEDBACK.format(feedback=shared.review or "Requested changes.")})
                     emit("status", "Reviewer requested changes; requesting a revised diff...")
                     continue
+            else:
+                # No reviewer: report test failures to user, no automatic retry (yet)
+                if tests_failed:
+                    trd = shared.test_results.to_dict() if isinstance(shared.test_results, TestResults) else (shared.test_results or {})
+                    emit("error", f"Automated tests failed (no reviewer configured). {trd.get('summary','')}".strip())
+                    return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared)
 
             break
 
@@ -211,17 +361,15 @@ def orchestrate_diff_task(
 
         if shared.review_approved is False:
             emit("error", "Reviewer rejected the proposed diff.")
-            return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="rejected", events=events, shared=shared)
+            trd = shared.test_results.to_dict() if isinstance(shared.test_results, TestResults) else shared.test_results
+            return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="rejected", events=events, shared=shared)
 
-        # 5) Optional tester hook (skeleton; validation execution path can be expanded later)
-        if enable_tester:
-            emit("status", "Tester role enabled but no automatic test orchestration is configured in this skeleton; skipping.")
-            shared.test_results = {"status": "skipped", "note": "Tester skeleton enabled; integrate validation tools/flow as needed."}
+        trd = shared.test_results.to_dict() if isinstance(shared.test_results, TestResults) else shared.test_results
 
         if dry_run:
             emit("patch", "Dry-run: proposed diff (not applied).", shared.diff)
             emit("success", "Dry run complete. No changes were applied.")
-            return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="dry_run", events=events, shared=shared)
+            return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="dry_run", events=events, shared=shared)
 
         if not no_branch:
             ok, branch, err = git.ensure_agent_branch(task)
@@ -229,7 +377,7 @@ def orchestrate_diff_task(
                 emit("status", f"Using agent branch: {branch}")
             else:
                 emit("error", f"Failed to create/switch to agent branch: {err}")
-                return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+                return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared)
 
         emit("status", "Running git apply...")
         res = git.apply_patch(shared.diff)
@@ -238,10 +386,10 @@ def orchestrate_diff_task(
             emit("patch", "Changes applied successfully.", diff_output)
             emit("success", "Task complete.")
             # keep proposed diff in result; data event contains working tree diff
-            return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="applied", events=events, shared=shared)
+            return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="applied", events=events, shared=shared)
 
         emit("error", f"Patch failed: {res.error}")
-        return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+        return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared)
 
     except Exception as e:
         emit("error", f"Orchestration failed: {e}")
