@@ -13,12 +13,12 @@ class FakeRouter:
         self._responses = list(responses)
         self.calls = []
 
-    def complete(self, role, system_prompt, user_prompt, temperature=0.1):
+    def complete(self, role, system_prompt, user_prompt, temperature=0.1, role_hint=None, **kwargs):
         self.calls.append((role, "system+user", {"system": system_prompt, "user": user_prompt}))
         content = self._responses.pop(0) if self._responses else ""
         return ChatResponse(content=content, provider_used="fake", model_used="fake-model")
 
-    def complete_messages(self, role, messages, temperature=0.1):
+    def complete_messages(self, role, messages, temperature=0.1, role_hint=None, **kwargs):
         self.calls.append((role, "messages", messages))
         content = self._responses.pop(0) if self._responses else ""
         return ChatResponse(content=content, provider_used="fake", model_used="fake-model")

@@ -62,6 +62,29 @@ class CodingAgentEngine:
         chains = getattr(self.router, "role_chains", None) or {}
         return role in chains
 
+    def _role_hint(self, role: str):
+        try:
+            from .router import RoleHint
+        except Exception:
+            return None
+        cfg = getattr(self, "config", None)
+        if cfg is None or not hasattr(cfg, "role_config"):
+            return None
+        try:
+            rs = cfg.role_config(role)
+        except Exception:
+            rs = None
+        if rs is None:
+            return None
+        if not (getattr(rs, "model", "") or getattr(rs, "provider", "") or getattr(rs, "temperature", None) is not None):
+            return None
+        return RoleHint(
+            role=role,
+            model=(getattr(rs, "model", "") or None),
+            provider=(getattr(rs, "provider", "") or None),
+            temperature=getattr(rs, "temperature", None),
+        )
+
     def _review_diff(self, prompt: str, plan_desc: str, diff_text: str, repo_evidence: str = ""):
         """Returns (approved, feedback). If no reviewer role is configured, approve."""
         if not self._has_role("reviewer"):
@@ -73,7 +96,7 @@ class CodingAgentEngine:
             diff_text=diff_text,
             repo_evidence=repo_evidence or "No additional repository evidence.",
         )
-        resp = self.router.complete("reviewer", system, user)
+        resp = self.router.complete("reviewer", system, user, role_hint=self._role_hint("reviewer"))
         content = (resp.content or "").strip()
         upper = content.upper()
         if upper.startswith("APPROVED"):
@@ -561,7 +584,7 @@ class CodingAgentEngine:
         yield AgentEvent("status", "Planner is analyzing the task...")
         resp = None
         try:
-            resp = self.router.complete("planner", planner_system, planner_user)
+            resp = self.router.complete("planner", planner_system, planner_user, role_hint=self._role_hint("planner"))
             cleaned = resp.content.strip()
             if cleaned.startswith("```json"):
                 cleaned = cleaned[7:]
@@ -624,7 +647,7 @@ class CodingAgentEngine:
         reviewed_once = False
         for attempt in range(max_retries):
             try:
-                coder_resp = self.router.complete("coder", coder_system, coder_user)
+                coder_resp = self.router.complete("coder", coder_system, coder_user, role_hint=self._role_hint("coder"))
                 diff_text = self._extract_diff(coder_resp.content)
 
                 if not self._looks_like_unified_diff(diff_text):

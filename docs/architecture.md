@@ -61,7 +61,10 @@ Kokeellinen opt-in -polku (**`--tool-loop` / `agent.tool_loop`**, J2): tekstipoh
 - `core/roles.py` – roolimalli (`Role`), jaettu tila (`SharedContext`), roolikohtainen konteksti (`RoleContext`) ja tulos (`RunResult`); kontekstin näkyvyys rajataan roolikohtaisesti (esim. reviewer ei näe coderin työkalutuloksia/tiedostosisältöä).
 - `core/orchestrator.py` – lineaarinen orkestrointi diff-flow’ssa: planner → coder (diff) → valinnainen reviewer (+ korjausyritys asetuksen mukaan) → valinnainen tester-hook; hyödyntää nykyistä `router`/`git`/kontekstivalintaa ja säilyttää nykyisen engine-polun rinnalla.
 - CLI-lippu `--orchestrate` käyttää orkestrointirunkoa opt-inina.
-- **Roolikohtainen konfiguraatio (taaksepäinyhteensopiva):** `roles.<name>` tukee `chain`-kentän lisäksi asetuksia kuten `enabled`, `retry_on_changes`, sekä metatietoja (`model`, `provider`, `prefer_tags`, `temperature`) tulevaa rooli-/poolivalintaa varten. `AgentConfig` tarjoaa `role_settings`/`is_role_enabled`/`reviewer_retry_enabled`, ja engine/orkestrointi huomioivat roolin käyttötilan ja reviewer-retry-asetuksen. Varsinainen roolikohtainen mallin/providerin ohitus ja pooli-node-valinta ovat jatkotyötä.
+- **Roolikohtainen konfiguraatio ja ajonaikainen valinta (taaksepäinyhteensopiva):** `roles.<name>` tukee `chain`-kentän lisäksi asetuksia kuten `enabled`, `retry_on_changes`, sekä `model`, `provider`, `prefer_tags`, `temperature`. `AgentConfig` tarjoaa `role_settings`/`is_role_enabled`/`reviewer_retry_enabled`.
+  - Engine/orkestrointi rakentavat roolikohtaisen vihjeen (`RoleHint`) ja välittävät sen routerille.
+  - `ModelRouter` yrittää ensin roolikohtaista provider/model-valintaa (ja mahdollista temperature-ohitusta) nykyisten provider-endpointtien pohjalta, noudattaen cooldown/circuit-breaker- ja budjettilogiikkaa. Jos valinta epäonnistuu (virhe, puuttuva konfiguraatio/env, jäähy), pyyntö palaa normaaliin chain-failoveriin.
+  - Trace tukee valintapolun havainnointia (`selection_path`: `role_specific`/`chain`, sekä `role_selection_fallback`/cooldown-tapahtumat). `prefer_tags` on edelleen metatietoa tulevaa pooli/node-valintaa varten.
 
 ## Promptit ja kontekstipolitiikka (J1)
 

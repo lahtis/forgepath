@@ -7,6 +7,7 @@ from typing import Any, Callable
 from . import prompts
 from .context import build_repo_map, read_files_for_context, select_files_for_task
 from .roles import Role, RoleContext, RunResult, SharedContext
+from .router import RoleHint
 
 
 EventCallback = Callable[[str, str, str], None]  # (type, message, data)
@@ -41,6 +42,27 @@ def _review_verdict(review_text: str) -> tuple[bool, str]:
         return False, content
     # Unclear: keep note but do not block by default
     return True, content
+
+
+def _build_role_hint(engine, role: Role) -> RoleHint | None:
+    cfg = getattr(engine, "config", None)
+    if cfg is None or not hasattr(cfg, "role_config"):
+        return None
+    try:
+        rs = cfg.role_config(role.value)
+    except Exception:
+        rs = None
+    if rs is None:
+        return None
+    # Only pass hint when explicit runtime-relevant preferences exist
+    if not (getattr(rs, "model", "") or getattr(rs, "provider", "") or getattr(rs, "temperature", None) is not None):
+        return None
+    return RoleHint(
+        role=role.value,
+        model=(getattr(rs, "model", "") or None),
+        provider=(getattr(rs, "provider", "") or None),
+        temperature=getattr(rs, "temperature", None),
+    )
 
 
 def orchestrate_diff_task(
@@ -91,7 +113,7 @@ def orchestrate_diff_task(
         planner_msgs = planner_ctx.build_messages(shared)
         files_to_read: list[str] = []
         try:
-            resp = router.complete_messages("planner", planner_msgs, temperature=0.1)
+            resp = router.complete_messages("planner", planner_msgs, temperature=0.1, role_hint=_build_role_hint(engine, Role.PLANNER))
             files_to_read, plan_desc = _parse_plan_json(resp.content)
             shared.plan = plan_desc
             emit("plan", plan_desc)
@@ -135,10 +157,11 @@ def orchestrate_diff_task(
         coder_ctx = RoleContext(role=Role.CODER, system_prompt=prompts.SYSTEM_CODER)
         coder_messages = coder_ctx.build_messages(shared)
 
+        coder_hint = _build_role_hint(engine, Role.CODER)
         for attempt in range(1, max_attempts + 1):
             emit("status", "Coder is writing changes..." if attempt == 1 else f"Coder retry {attempt}/{max_attempts}...")
             try:
-                coder_resp = router.complete_messages("coder", coder_messages, temperature=0.1)
+                coder_resp = router.complete_messages("coder", coder_messages, temperature=0.1, role_hint=coder_hint)
             except Exception as e:
                 emit("error", f"Coder model call failed: {e}")
                 return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
@@ -163,7 +186,7 @@ def orchestrate_diff_task(
                 reviewer_ctx = RoleContext(role=Role.REVIEWER, system_prompt=prompts.SYSTEM_REVIEWER)
                 reviewer_msgs = reviewer_ctx.build_messages(shared)
                 try:
-                    review_resp = router.complete_messages("reviewer", reviewer_msgs, temperature=0.0)
+                    review_resp = router.complete_messages("reviewer", reviewer_msgs, temperature=0.0, role_hint=_build_role_hint(engine, Role.REVIEWER))
                     approved, review_text = _review_verdict(review_resp.content)
                     shared.review = review_text
                     shared.review_approved = approved

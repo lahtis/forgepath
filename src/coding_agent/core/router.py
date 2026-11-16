@@ -26,6 +26,15 @@ class ChatResponse:
 
 
 @dataclass
+class RoleHint:
+    """Role-specific provider/model preferences for a single router call."""
+    role: str
+    model: str | None = None
+    provider: str | None = None
+    temperature: float | None = None
+
+
+@dataclass
 class ProviderHealth:
     failures: int = 0
     open_until: float = 0.0
@@ -59,11 +68,13 @@ class ModelRouter:
         cooldown_seconds: int = 900,
         max_cooldown_seconds: int | None = None,
         max_llm_calls_per_run: int = 40,
+        provider_endpoints: dict[str, ProviderEndpoint] | None = None,
     ):
         self.role_chains = role_chains
         self.cooldown_seconds = max(1, int(cooldown_seconds))
         self.max_cooldown_seconds = max_cooldown_seconds or max(self.cooldown_seconds * 8, 3600)
         self.max_llm_calls_per_run = max(1, int(max_llm_calls_per_run))
+        self.provider_endpoints = dict(provider_endpoints or {})
         self._health: dict[tuple[str, str], ProviderHealth] = {}
         # legacy compatibility for tests/introspection
         self._cooldowns: dict[tuple[str, str], float] = {}
@@ -89,6 +100,7 @@ class ModelRouter:
             cooldown_seconds=config.cooldown_seconds,
             max_cooldown_seconds=getattr(config, "max_cooldown_seconds", None),
             max_llm_calls_per_run=getattr(config, "max_llm_calls_per_run", 40),
+            provider_endpoints=providers,
         )
 
     def _key(self, ep: ProviderEndpoint) -> tuple[str, str]:
@@ -276,7 +288,38 @@ class ModelRouter:
             return out[0], usage
         return out, None
 
-    def complete(self, role: str, system_prompt: str, user_prompt: str, temperature: float = 0.1) -> ChatResponse:
+    def _resolve_role_specific_endpoint(self, role: str, hint: RoleHint) -> ProviderEndpoint | None:
+        if not hint or (not hint.provider and not hint.model):
+            return None
+        # Explicit provider takes precedence
+        if hint.provider:
+            ep = self.provider_endpoints.get(hint.provider)
+            if ep is None:
+                return None
+            if hint.model and hint.model != ep.model:
+                ep = ProviderEndpoint(
+                    name=ep.name,
+                    base_url=ep.base_url,
+                    model=hint.model,
+                    api_key_env=ep.api_key_env,
+                    timeout=ep.timeout,
+                )
+            return ep
+        # Model-only hint: prefer matching endpoint in role chain
+        if hint.model:
+            for ep in self.role_chains.get(role, []) or []:
+                if ep.model == hint.model:
+                    return ep
+        return None
+
+    def complete(
+        self,
+        role: str,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float = 0.1,
+        role_hint: "RoleHint | None" = None,
+    ) -> ChatResponse:
         return self.complete_messages(
             role=role,
             messages=[
@@ -284,34 +327,57 @@ class ModelRouter:
                 {"role": "user", "content": user_prompt},
             ],
             temperature=temperature,
+            role_hint=role_hint,
         )
 
-    def complete_messages(self, role: str, messages: list[dict], temperature: float = 0.1) -> ChatResponse:
+    def complete_messages(
+        self,
+        role: str,
+        messages: list[dict],
+        temperature: float = 0.1,
+        role_hint: "RoleHint | None" = None,
+    ) -> ChatResponse:
         candidates = self.role_chains.get(role)
         if not candidates:
             raise ValueError(f"Tuntematon rooli: {role}")
 
         errors: list[str] = []
         attempt_no = 0
+        effective_temperature = temperature
+        if role_hint and role_hint.temperature is not None:
+            effective_temperature = float(role_hint.temperature)
 
-        for ep in candidates:
+        def _attempt(ep: ProviderEndpoint, selection_path: str) -> ChatResponse | None:
+            nonlocal attempt_no
             if self._is_on_cooldown(ep):
                 errors.append(f"{ep.name}/{ep.model}: jäähyllä (cooldown)")
-                record_event("provider_cooldown_skip", role=role, provider=ep.name, model=ep.model)
-                continue
+                record_event(
+                    "provider_cooldown_skip",
+                    role=role,
+                    provider=ep.name,
+                    model=ep.model,
+                    selection_path=selection_path,
+                )
+                return None
 
             api_key = "ollama"
             if ep.api_key_env:
                 api_key = os.environ.get(ep.api_key_env, "")
                 if not api_key:
                     errors.append(f"{ep.name}: ympäristömuuttuja {ep.api_key_env} puuttuu")
-                    continue
+                    return None
 
             self._check_and_inc_run_budget()
             attempt_no += 1
-            with trace_span(role=role, provider=ep.name, model=ep.model, attempt=attempt_no) as span:
+            with trace_span(
+                role=role,
+                provider=ep.name,
+                model=ep.model,
+                attempt=attempt_no,
+                selection_path=selection_path,
+            ) as span:
                 try:
-                    content, usage = self._call_provider(ep, api_key, messages, temperature)
+                    content, usage = self._call_provider(ep, api_key, messages, effective_temperature)
                     if isinstance(usage, dict):
                         in_t = usage.get("prompt_tokens") or usage.get("input_tokens")
                         out_t = usage.get("completion_tokens") or usage.get("output_tokens")
@@ -333,6 +399,27 @@ class ModelRouter:
                         http_status=getattr(norm, "http_status", None),
                         outcome="failover",
                     )
+                    return None
+
+        # 1) Try role-specific preferred endpoint first (if provided), then fallback to chain.
+        preferred = self._resolve_role_specific_endpoint(role, role_hint) if role_hint else None
+        if preferred is not None:
+            result = _attempt(preferred, "role_specific")
+            if result is not None:
+                return result
+            record_event(
+                "role_selection_fallback",
+                role=role,
+                requested_provider=getattr(role_hint, "provider", None),
+                requested_model=getattr(role_hint, "model", None),
+                reason="role_specific_failed",
+            )
+            # continue to normal chain (may retry same endpoint if present; cooldown/health rules still apply)
+
+        for ep in candidates:
+            result = _attempt(ep, "chain")
+            if result is not None:
+                return result
 
         raise RuntimeError(
             f"Kaikki roolin '{role}' mallit epäonnistuivat:\n  - " + "\n  - ".join(errors)

@@ -9,7 +9,7 @@ class MockRouter:
     def __init__(self):
         self.calls = 0
 
-    def complete(self, role, system_prompt, user_prompt, temperature=0.1):
+    def complete(self, role, system_prompt, user_prompt, temperature=0.1, role_hint=None, **kwargs):
         self.calls += 1
         if role == "planner":
             return ChatResponse(
