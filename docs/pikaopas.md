@@ -130,6 +130,8 @@ python3 -m pytest -q
 - **Edit-moodi (`--edit-mode`)**: pienet, kohdennetut muutokset olemassa oleviin tiedostoihin. Esim. “korjaa tämä bugi”, “lisää import”, “muuta yksi funktio/metodi”.
 - **Diff-polku (oletus)**: uudet tai poistettavat tiedostot, laajat refaktoroinnit, tiedostojen siirrot/rename-tyyliset muutokset tai monipaikkaiset rakenteelliset muutokset. Esim. “lisää uusi moduuli”, “siirrä koodi toiseen tiedostoon”, “uudelleennimeä luokka laajasti”.
 
+> Edit-moodi varmistaa rakenteen (muutos kohdistuu uniikisti ja on sovellettavissa), mutta ei takaa sisällön oikeellisuutta. Tarkista aina simuloitu diff (`--dry-run` / `--confirm`) ja aja testit ennen commitia.
+
 Esimerkki:
 
 ```bash
