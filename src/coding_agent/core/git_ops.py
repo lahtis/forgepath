@@ -63,10 +63,11 @@ class GitRepo:
         err = res.error or res.output or res2.error or res2.output or "tuntematon virhe"
         return False, name, err
 
-    def apply_patch(self, diff_text: str) -> GitResult:
+    def apply_patch(self, diff_text: str, check_only: bool = False) -> GitResult:
         """
-        Ajaa unified diff -muotoisen muutoksen työhakemistoon.
-        Palauttaa selkeän virheen jos kontekstirivit eivät täsmää (jolloin agentti voi korjata).
+        Apply a unified diff to the working tree.
+        When check_only=True, run git apply --check without modifying files.
+        Returns a clear error when context lines do not match so the agent can retry.
         """
         if not diff_text.endswith("\n"):
             diff_text += "\n"
@@ -76,8 +77,12 @@ class GitRepo:
             tmp_path = Path(tmp.name)
 
         try:
-            # --recount korjaa mallien usein väärin laskemat rivinumerot @@ -10,5 +10,6 @@
-            res = self._run("apply", "--recount", "--whitespace=nowarn", str(tmp_path))
+            # --recount fixes often-miscalculated hunk line counts from models.
+            args = ["apply", "--recount", "--whitespace=nowarn"]
+            if check_only:
+                args.append("--check")
+            args.append(str(tmp_path))
+            res = self._run(*args)
             return res
         finally:
             tmp_path.unlink(missing_ok=True)

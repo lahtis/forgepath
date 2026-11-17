@@ -100,6 +100,45 @@ def _extract_test_failures(stdout: str, stderr: str, max_items: int = 8) -> list
     return picks[:max_items]
 
 
+def _extract_diff_paths(diff_text: str) -> list[str]:
+    """Extract target file paths from +++ b/<path> lines, excluding /dev/null."""
+    paths: list[str] = []
+    seen: set[str] = set()
+    for line in (diff_text or "").splitlines():
+        if line.startswith("+++ b/"):
+            p = line[6:].strip()
+            if p and p != "/dev/null" and p not in seen:
+                seen.add(p)
+                paths.append(p)
+    return paths
+
+
+def _build_apply_context(engine, diff_text: str, fallback: str = "", max_chars: int = 8000) -> str:
+    """Build context snippet for RETRY_APPLY_FAILED: prefer current contents of diff target files."""
+    paths = _extract_diff_paths(diff_text)
+    if paths:
+        try:
+            content = read_files_for_context(
+                engine.repo_path,
+                paths,
+                max_files=5,
+                max_chars_per_file=2000,
+                max_total_chars=max_chars,
+            )
+            if content and str(content).strip():
+                return str(content)
+        except Exception:
+            pass
+    if fallback and str(fallback).strip():
+        try:
+            if hasattr(engine, "_context_snippet"):
+                return engine._context_snippet(str(fallback), max_chars=max_chars)
+        except Exception:
+            pass
+        return str(fallback)[:max_chars]
+    return "(no context available)"
+
+
 def _run_tester(engine, emit: EventCallback | None = None) -> TestResults:
     start = time.perf_counter()
     try:
@@ -199,6 +238,7 @@ def orchestrate_diff_task(
     enable_reviewer: bool | None = None,
     reviewer_retry: bool = True,
     enable_tester: bool = False,
+    confirm: bool = False,
     on_event: EventCallback | None = None,
 ) -> RunResult:
     """Linear multi-role orchestration over the existing diff workflow.
@@ -277,6 +317,7 @@ def orchestrate_diff_task(
                 pass
 
         max_attempts = 3
+        apply_fix_attempts = 3
         reviewed_retry_used = False
         diff_text = ""
         coder_ctx = RoleContext(role=Role.CODER, system_prompt=prompts.SYSTEM_CODER)
@@ -284,24 +325,57 @@ def orchestrate_diff_task(
 
         coder_hint = _build_role_hint(engine, Role.CODER)
         for attempt in range(1, max_attempts + 1):
-            emit("status", "Coder is writing changes..." if attempt == 1 else f"Coder retry {attempt}/{max_attempts}...")
-            try:
-                coder_resp = router.complete_messages("coder", coder_messages, temperature=0.1, role_hint=coder_hint)
-            except Exception as e:
-                emit("error", f"Coder model call failed: {e}")
-                return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+            # Produce a unified diff that also passes `git apply --check` (separate apply-fix budget).
+            coder_resp = None
+            applicable_diff: str | None = None
+            for fix_attempt in range(1, apply_fix_attempts + 1):
+                if fix_attempt == 1:
+                    emit("status", "Coder is writing changes..." if attempt == 1 else f"Coder retry {attempt}/{max_attempts}...")
+                else:
+                    emit("status", f"Coder apply-fix retry {fix_attempt}/{apply_fix_attempts}...")
+                try:
+                    coder_resp = router.complete_messages("coder", coder_messages, temperature=0.1, role_hint=coder_hint)
+                except Exception as e:
+                    emit("error", f"Coder model call failed: {e}")
+                    return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
 
-            diff_text = engine._extract_diff(coder_resp.content)
-            if not engine._looks_like_unified_diff(diff_text):
-                if attempt < max_attempts:
+                diff_text = engine._extract_diff(coder_resp.content)
+                if not engine._looks_like_unified_diff(diff_text):
+                    if fix_attempt < apply_fix_attempts:
+                        coder_messages.append({"role": "assistant", "content": coder_resp.content})
+                        coder_messages.append({"role": "user", "content": prompts.RETRY_INVALID_DIFF})
+                        emit("status", "Coder response was not a valid unified diff; retrying...")
+                        continue
+                    emit("error", "The model response did not look like a valid unified diff.")
+                    return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+
+                check = git.apply_patch(diff_text, check_only=True)
+                if check.success:
+                    applicable_diff = diff_text
+                    break
+
+                if fix_attempt < apply_fix_attempts:
+                    context_snippet = _build_apply_context(engine, diff_text, fallback=shared.file_context or "")
                     coder_messages.append({"role": "assistant", "content": coder_resp.content})
-                    coder_messages.append({"role": "user", "content": prompts.RETRY_INVALID_DIFF})
-                    emit("status", "Coder response was not a valid unified diff; retrying...")
+                    coder_messages.append({
+                        "role": "user",
+                        "content": prompts.RETRY_APPLY_FAILED.format(
+                            error=check.error or check.output or "patch does not apply",
+                            context_snippet=context_snippet,
+                        ),
+                    })
+                    emit("status", f"Patch check failed ({(check.error or check.output or '')[:120]}); asking coder to fix...")
                     continue
-                emit("error", "The model response did not look like a valid unified diff.")
-                return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
 
-            shared.diff = diff_text
+                emit("error", f"Patch does not apply after {apply_fix_attempts} attempts: {check.error or check.output or 'unknown error'}")
+                return RunResult(diff=diff_text, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+
+            if not applicable_diff or coder_resp is None:
+                emit("error", "No valid, applicable diff produced.")
+                return RunResult(diff=diff_text, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+
+            shared.diff = applicable_diff
+            diff_text = applicable_diff
             shared.test_results = None
             shared.review = None
             shared.review_approved = None
