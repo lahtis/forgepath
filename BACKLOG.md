@@ -459,7 +459,7 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 
 ## Jatkosuunnitelma (J1–J5, harnessin kehitys)
 
-**Nykytila:** vaiheet 1–6, kovennukset (safe HTTP/virhenormalisointi), agenttiapu (`AGENTS.md`, `--json`), Siftcode-siirrot (A1/A2 config + CLI-modulointi + promptit), J1–J3 ja J4/J5-osatoteutukset (resiliency/trace, J4 node-pooli perus, rooliorganisaatio/tester-automaatio, turvallisuus: keskitetty validointi, prompt/data-shielding, opt-in audit + `--confirm`) toteutettu inkrementaalisesti; testikanta kasvanut (viimeisin ajo: **138 passed, 1 skipped**). Jatkokehitys keskittyy J4:n syventämiseen, J5:n laajennukseen ja avoimiin turvallisuus-/haku-/analyysikokonaisuuksiin.
+**Nykytila:** vaiheet 1–6, kovennukset (safe HTTP/virhenormalisointi), agenttiapu (`AGENTS.md`, `--json`), Siftcode-siirrot (A1/A2 config + CLI-modulointi + promptit), J1–J3 ja J4/J5-osatoteutukset (resiliency/trace, J4 node-pooli perus, rooliorganisaatio/tester-automaatio, turvallisuus: keskitetty validointi, prompt/data-shielding, opt-in audit + `--confirm`) toteutettu inkrementaalisesti; testikanta **157 passed, 1 skipped**. Jatkokehitys keskittyy J4:n syventämiseen, J5:n laajennukseen ja avoimiin turvallisuus-/haku-/analyysikokonaisuuksiin.
 
 ### J1 — Ohjaus, konteksti ja kevyt analyysi (nopea vaikutus)
 - [x] **Politiikka ja konteksti:** lisätty lähdeprioriteetti/freshness-ohjaus prompteihin (repo/konteksti ensisijainen, git-historia tukena; haettu sisältö datana) ja `repo_evidence`-konteksti coder/reviewer-vaiheisiin rajatulla budjetilla.
@@ -493,3 +493,23 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 **Poikkileikkaavat periaatteet:** turva ensin (sandbox/allow-deny, ei salaisuuksia vuotoon, diff-hyväksyntä), taaksepäinyhteensopivuus (liput/`--json`/exit-koodit/config-linja), inkrementaalinen toteutus valinnaisilla riippuvuuksilla, ja havainnointi/testit ennen optimointia.
 
 **Suositeltu seuraava askel:** J5:n viimeistely (tool-loopin rooliorganisaatio ja orkestroinnin laajennus) tai J4:n jatkokehitys (RPM/token bucket, healthin pysyvyys, valintapolitiikan/async-tuen syventäminen) sen mukaan, kumpi on ajankohtaisempi. Havainnoinnin syventäminen (TTFT, token-budjetointi/kuluseuranta, trace-raportointi) on halpa välivaihe, joka tuottaa dataa priorisoinnin tueksi.
+
+### Seuraava kokeilu- ja priorisointisuunnitelma (diff vs edit, dataohjattu)
+
+Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käyttää sitä päätöksentekoon (moodivalinta, promptti/konteksti, J4/J5-priorisointi).
+
+- [ ] **1. Kerää vertailudataa (suositus: tee ensin)**
+  - [ ] Aja tehtäviä sekä diff- että `--edit-mode`-polulla (missä soveltuu) ja tallenna erillisiin tiedostoihin: `CODING_AGENT_TRACE_FILE=./trace-<ajo>.jsonl` ja `--audit-log ./audit-<ajo>.jsonl`.
+  - [ ] Seuraa erityisesti: `apply_check` (diff) vs `edit_check`/`edit_apply` (edit) — ensiyrityksen onnistuminen, retryjen määrä, yleisimmät virhe-/syykoodit ja kohdepolut.
+  - [ ] Vertaa `coding-agent trace report ...` -tuloksia (valintapolut, failoverit, latenssi, tokenit kun saatavilla) ja tee lyhyt yhteenveto havaituista pullonkauloista.
+
+- [ ] **2. Tulkitse data ja valitse seuraava kehityskohde**
+  - [ ] Jos diff-polun `apply_check` epäonnistuu usein mutta korjaantuu retryllä: priorisoi promptti-/kontekstisäätö (esim. parempi kohdistus/snippetit) ennen rakenteellista muutosta.
+  - [ ] Jos edit-moodissa validointi epäonnistuu toistuvasti tai validi muutos hylätään usein katselmoinnissa/confirmissa: paranna edit-promptteja ja ohjeistusta (esim. korvaussemantiikka, yksiselitteinen konteksti); arvioi tarve laajentaa edit-polkuja.
+  - [ ] Jos data ei osoita selkeää hyötyä automaatiosta: pidä moodivalinta manuaalisena/opt-inina ja siirrä painopiste muualle (esim. J4 provider/node-pooli).
+
+- [ ] **3. Jatkopolut datan perusteella (valitse yksi kerrallaan)**
+  - [ ] **J4:** syvennä provider/node-poolia (RPM/token bucket, healthin pysyvyys, probe/latenssi- ja virhepolitiikka, async/streaming erillisenä työnä) kun ajo-/reititysdata tai kuormitus sitä vaatii.
+  - [ ] **J5/edit:** laajenna edit-moodia harkiten (esim. rajatut tapaukset, parempi virhekonteksti/retry-ohjaus) vain audit-havaintojen perusteella; diff-polku säilyy oletuksena ja rinnakkaisena.
+  - [ ] **Automaattinen moodivalinta:** vasta datan osoittaessa hyötyä — aloita ehdottavasta/heuristisesta valinnasta tai planner-ehdotuksesta (ei pakollinen oletus), mittaa vaikutus samoilla audit/trace-mittareilla.
+  - [ ] **Pieni UX-parannus (opt-in):** confirm-hylkäyksen vapaaehtoinen syy (`user_reason`) interaktiivisessa `n`-tilanteessa, säilyttäen `reason="user_rejected"` ja nykyinen `y/N`/`--json`/ei-TTY-käyttäytyminen.
