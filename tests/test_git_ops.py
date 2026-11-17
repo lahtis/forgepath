@@ -38,6 +38,35 @@ def test_apply_patch_get_diff_and_rollback(temp_git_repo: Path):
     assert repo.is_clean()
 
 
+def test_apply_patch_check_only_success_does_not_modify(temp_git_repo: Path):
+    repo = GitRepo(temp_git_repo)
+    diff = """--- a/README.md
++++ b/README.md
+@@ -1 +1,2 @@
+ hello
++world
+"""
+    assert repo.is_clean()
+    res = repo.apply_patch(diff, check_only=True)
+    assert res.success is True, res.error or res.output
+    assert repo.is_clean()
+    assert "+world" not in repo.get_diff()
+
+
+def test_apply_patch_check_only_failure_does_not_modify(temp_git_repo: Path):
+    repo = GitRepo(temp_git_repo)
+    bad_diff = """--- a/README.md
++++ b/README.md
+@@ -1 +1 @@
+-not-there
++world
+"""
+    assert repo.is_clean()
+    res = repo.apply_patch(bad_diff, check_only=True)
+    assert res.success is False
+    assert repo.is_clean()
+
+
 def test_apply_patch_failure(temp_git_repo: Path):
     repo = GitRepo(temp_git_repo)
     bad_diff = """--- a/README.md

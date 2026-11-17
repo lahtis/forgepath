@@ -13,7 +13,7 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 - [x] **Jatkokehitys toteutettu** (turvalliset HTTP-apurit, virhenormalisointi ja lisätestit)
 - [x] **Agentti-/automaatioapuja lisätty** (`AGENTS.md`, `--json` event-tulostus CLI:hin)
 
-**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio), testikattavuutta laajennettu (yht. 45 testiä), lisätty agentti-/automaatioapuja sekä toteutettu Siftcode-pohjainen konfiguraatio/CLI/promptti-työ (A1/A2, integraatio, B, C). Runtime-riippuvuudet: `platformdirs`, `tomli-w` (kirjoitus/konfigihallinta). Viimeisin testikanta: **140 passed, 1 skipped**.
+**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio), testikattavuutta laajennettu (yht. 45 testiä), lisätty agentti-/automaatioapuja sekä toteutettu Siftcode-pohjainen konfiguraatio/CLI/promptti-työ (A1/A2, integraatio, B, C). Runtime-riippuvuudet: `platformdirs`, `tomli-w` (kirjoitus/konfigihallinta). Viimeisin testikanta: **147 passed, 1 skipped**.
 
 ## Vaihe 1 — Perusta ja ajettavuus (MVP-runko)
 
@@ -313,7 +313,7 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
   - [ ] Laajemmat/konfiguroitavat allow/deny-listat ja työkalukohtainen verkko- ja tiedostojärjestelmäpääsyn rajaus.
 - [~] **Muutosten hyväksyntä ennen persistointia**
   - [x] `--dry-run` tuottaa suunnitelman/ehdotetun diffin ilman haaraa tai applya; `--save-diff` mahdollistaa diffin tarkastelun/tallennuksen; oletuksena muutokset kohdistuvat agenttihaaraan (ei suora commitointi).
-  - [x] Opt-in audit-loki (JSONL) lisätty (`core/audit.py`): tallentaa työkalukutsut (keskitetysti `ToolRegistry.execute`) sekä git-haara/apply-tapahtumat (engine/orchestrator) redaktoiduilla argumenttiyhteenvedoilla ja request-id:llä. Käyttöönotto `--audit-log` tai `agent.audit_log` / `CODING_AGENT_AUDIT_LOG`.
+  - [x] Opt-in audit-loki (JSONL) lisätty (`core/audit.py`): tallentaa työkalukutsut (keskitetysti `ToolRegistry.execute`) sekä git-haara/apply-tapahtumat (engine/orchestrator) redaktoiduilla argumenttiyhteenvedoilla ja request-id:llä. Käyttöönotto `--audit-log` tai `agent.audit_log` / `CODING_AGENT_AUDIT_LOG`. Orkestroinnin `git apply --check` -epäonnistumiset kirjataan per yritys `apply_check`-tapahtumina (`patch_check_failed`, virhe/yritys/diff-polut).
   - [x] Opt-in interaktiivinen hyväksyntä ennen applya (`--confirm`, interaktiivinen terminaali, ei yhdistelmässä `--json`in kanssa; `--dry-run` ohittaa promptin): hyväksytty → apply + audit `outcome=success`, hylätty → ei applya + audit `outcome=skipped` (diff/engine/orchestrator-polut).
   - [ ] Kattavampi auditointi kaikista relevanteista toiminnoista/lähteistä (mukaan lukien laajempi konteksti ja yhtenäinen tapahtumamalli).
 - [~] **Syötteiden ja työkalukutsujen validointi**

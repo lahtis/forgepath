@@ -354,6 +354,26 @@ def orchestrate_diff_task(
                     applicable_diff = diff_text
                     break
 
+                try:
+                    if getattr(engine, "_audit", None):
+                        engine._audit(
+                            "apply_check",
+                            "error",
+                            tool="git_apply",
+                            args_summary="{diff_bytes=%d}" % len(diff_text.encode("utf-8", errors="ignore")),
+                            details={
+                                "error": str(check.error or check.output or "")[:300],
+                                "attempt": attempt,
+                                "fix_attempt": fix_attempt,
+                                "max_fix_attempts": apply_fix_attempts,
+                                "diff_paths": _extract_diff_paths(diff_text)[:10],
+                                "orchestrated": True,
+                            },
+                            error_type="patch_check_failed",
+                        )
+                except Exception:
+                    pass
+
                 if fix_attempt < apply_fix_attempts:
                     context_snippet = _build_apply_context(engine, diff_text, fallback=shared.file_context or "")
                     coder_messages.append({"role": "assistant", "content": coder_resp.content})

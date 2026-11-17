@@ -1,0 +1,195 @@
+import json
+from pathlib import Path
+
+from coding_agent.core.audit import AuditLog
+from coding_agent.core.config import AgentConfig
+from coding_agent.core.engine import CodingAgentEngine
+from coding_agent.core.orchestrator import _extract_diff_paths, orchestrate_diff_task
+from coding_agent.core.roles import TestResults
+from coding_agent.core.router import ChatResponse
+
+
+class SeqRouter:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def complete(self, role, system_prompt, user_prompt, temperature=0.1, role_hint=None, **kwargs):
+        self.calls.append({"role": role, "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]})
+        return ChatResponse(self.responses.pop(0) if self.responses else "", "mock", "mock")
+
+    def complete_messages(self, role, messages, temperature=0.1, role_hint=None, **kwargs):
+        self.calls.append({"role": role, "messages": list(messages)})
+        return ChatResponse(self.responses.pop(0) if self.responses else "", "mock", "mock")
+
+
+def _init_repo(tmp_path: Path):
+    import subprocess
+    subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "T"], cwd=tmp_path, check=True)
+    (tmp_path / "a.py").write_text("print('hi')\n", encoding="utf-8")
+    subprocess.run(["git", "add", "a.py"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True, capture_output=True)
+
+
+def _make_engine(tmp_path: Path, router, *, audit_log=None, roles_extra=None):
+    _init_repo(tmp_path)
+    roles = {
+        "planner": {"chain": ["p"]},
+        "coder": {"chain": ["p"]},
+        "reviewer": {"chain": ["p"]},
+    }
+    if roles_extra:
+        roles.update(roles_extra)
+    cfg = AgentConfig.from_dict({
+        "providers": {"p": {"base_url": "http://x/v1", "model": "m"}},
+        "roles": roles,
+    })
+    return CodingAgentEngine(tmp_path, router, config=cfg, audit_log=audit_log)
+
+
+def _good_diff():
+    return """```diff
+--- a/a.py
++++ b/a.py
+@@ -1 +1 @@
+-print('hi')
++print('hello')
+```"""
+
+
+def _bad_diff():
+    # wrong context line -> git apply --check fails
+    return """```diff
+--- a/a.py
++++ b/a.py
+@@ -1 +1 @@
+-print('WRONG')
++print('hello')
+```"""
+
+
+def _read_events(path: Path):
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def test_extract_diff_paths_multiple_and_dev_null():
+    diff = """diff --git a/a.py b/a.py
+--- a/a.py
++++ b/a.py
+@@ -1 +1 @@
+-a
++b
+diff --git a/new.txt b/new.txt
+new file mode 100644
+--- /dev/null
++++ b/new.txt
+@@ -0,0 +1 @@
++hi
+diff --git a/old.txt b/old.txt
+deleted file mode 100644
+--- a/old.txt
++++ /dev/null
+@@ -1 +0,0 @@
+-bye
+"""
+    assert _extract_diff_paths(diff) == ["a.py", "new.txt"]
+
+
+def test_apply_check_passes_dry_run_proceeds(tmp_path):
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        _good_diff(),
+        "APPROVED: ok",
+    ])
+    eng = _make_engine(tmp_path, router)
+    result = orchestrate_diff_task("change", eng, dry_run=True)
+    assert result.outcome == "dry_run"
+    assert result.diff and "+print('hello')" in result.diff
+    coder_calls = [c for c in router.calls if c["role"] == "coder"]
+    assert len(coder_calls) == 1
+
+
+def test_apply_check_fails_then_retry_succeeds(tmp_path):
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        _bad_diff(),   # coder attempt, fails check
+        _good_diff(),  # coder fix attempt, passes
+        "APPROVED: ok",
+    ])
+    eng = _make_engine(tmp_path, router)
+    events = []
+    result = orchestrate_diff_task("change", eng, dry_run=True, on_event=lambda t, m, d="": events.append((t, m, d)))
+    assert result.outcome == "dry_run"
+    coder_calls = [c for c in router.calls if c["role"] == "coder"]
+    assert len(coder_calls) == 2
+    # Second coder call should include RETRY_APPLY_FAILED context
+    second_msgs = coder_calls[1]["messages"]
+    user_texts = [m["content"] for m in second_msgs if m.get("role") == "user"]
+    assert any("patch failed" in t.lower() or "failed with error" in t.lower() for t in user_texts)
+    assert any("fix" in t.lower() or "current file contents" in t.lower() for t in user_texts)
+    assert any("patch check failed" in m.lower() for t, m, _ in events if t == "status")
+
+
+def test_apply_check_all_attempts_fail_no_confirm_no_branch(tmp_path, monkeypatch):
+    audit_path = tmp_path / "audit.jsonl"
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        _bad_diff(),
+        _bad_diff(),
+        _bad_diff(),
+    ])
+    eng = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path))
+    calls = {"confirm": 0, "branch": 0}
+    monkeypatch.setattr(eng, "_confirm_apply", lambda d: calls.__setitem__("confirm", calls["confirm"] + 1) or True)
+    real_branch = eng.git.ensure_agent_branch
+    def fake_branch(task, branch_name=None):
+        calls["branch"] += 1
+        return real_branch(task, branch_name=branch_name)
+    monkeypatch.setattr(eng.git, "ensure_agent_branch", fake_branch)
+
+    result = orchestrate_diff_task("change", eng, dry_run=False, no_branch=False, confirm=True)
+    assert result.outcome == "error"
+    assert calls["confirm"] == 0
+    assert calls["branch"] == 0
+    coder_calls = [c for c in router.calls if c["role"] == "coder"]
+    assert len(coder_calls) == 3
+
+    evs = _read_events(audit_path)
+    check_evs = [e for e in evs if e.get("event_type") == "apply_check"]
+    assert len(check_evs) == 3
+    assert all(e.get("outcome") == "error" for e in check_evs)
+    assert all(e.get("error_type") == "patch_check_failed" for e in check_evs)
+    assert [e.get("details", {}).get("fix_attempt") for e in check_evs] == [1, 2, 3]
+    assert all("a.py" in (e.get("details", {}).get("diff_paths") or []) for e in check_evs)
+    # No apply recorded (never reached apply)
+    assert not [e for e in evs if e.get("event_type") == "apply"]
+
+
+def test_reviewer_requests_change_then_new_diff_checked_and_fixed(tmp_path, monkeypatch):
+    # first candidate: check passes but reviewer requests changes
+    # second candidate after review feedback: fails check once, then fixed and approved
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        _good_diff(),       # attempt 1 coder -> passes check
+        "CHANGES: adjust it",
+        _bad_diff(),        # attempt 2 coder (after review feedback) -> fails check
+        _good_diff(),       # fix -> passes check
+        "APPROVED: ok",
+    ])
+    eng = _make_engine(tmp_path, router)
+    result = orchestrate_diff_task("change", eng, dry_run=True, enable_reviewer=True, reviewer_retry=True)
+    assert result.outcome == "dry_run"
+    coder_calls = [c for c in router.calls if c["role"] == "coder"]
+    assert len(coder_calls) == 3
+    reviewer_calls = [c for c in router.calls if c["role"] == "reviewer"]
+    assert len(reviewer_calls) == 2
+    # Ensure the review-feedback coder call included review feedback
+    third_msgs = coder_calls[1]["messages"]
+    assert any("review feedback" in (m.get("content") or "").lower() for m in third_msgs if m.get("role") == "user")
+    # And the fix call included apply-failed context
+    fourth_msgs = coder_calls[2]["messages"]
+    assert any("failed with error" in (m.get("content") or "").lower() or "patch failed" in (m.get("content") or "").lower() for m in fourth_msgs if m.get("role") == "user")
