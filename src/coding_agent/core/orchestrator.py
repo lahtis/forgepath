@@ -105,11 +105,17 @@ def _extract_diff_paths(diff_text: str) -> list[str]:
     paths: list[str] = []
     seen: set[str] = set()
     for line in (diff_text or "").splitlines():
-        if line.startswith("+++ b/"):
+        if line.startswith('+++ "b/'):
+            p = line[7:].rstrip()
+            if p.endswith('"'):
+                p = p[:-1]
+        elif line.startswith("+++ b/"):
             p = line[6:].strip()
-            if p and p != "/dev/null" and p not in seen:
-                seen.add(p)
-                paths.append(p)
+        else:
+            continue
+        if p and p != "/dev/null" and p not in seen:
+            seen.add(p)
+            paths.append(p)
     return paths
 
 

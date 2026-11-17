@@ -99,6 +99,17 @@ deleted file mode 100644
     assert _extract_diff_paths(diff) == ["a.py", "new.txt"]
 
 
+def test_extract_diff_paths_quoted_paths():
+    diff = '''diff --git "a/path with spaces.py" "b/path with spaces.py"
+--- "a/path with spaces.py"
++++ "b/path with spaces.py"
+@@ -1 +1 @@
+-a
++b
+'''
+    assert _extract_diff_paths(diff) == ["path with spaces.py"]
+
+
 def test_apply_check_passes_dry_run_proceeds(tmp_path):
     router = SeqRouter([
         '{"files_to_read":["a.py"],"plan":"change"}',
