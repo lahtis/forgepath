@@ -126,6 +126,10 @@ python3 -m pytest -q
   - `--edit-mode` (opt-in) käyttää kohdennettuja JSON-muokkauksia olemassa oleviin tiedostoihin (simuloitu dry-run-esikatselu, `--confirm` ennen mutaatiota, apply vaatii puhtaan työpuun)
 - `--tool-loop` – kokeellinen tool-calling -silmukka
 
+**Milloin kumpi moodi (`--orchestrate`):**
+- **Edit-moodi (`--edit-mode`)**: pienet, kohdennetut muutokset olemassa oleviin tiedostoihin. Esim. “korjaa tämä bugi”, “lisää import”, “muuta yksi funktio/metodi”.
+- **Diff-polku (oletus)**: uudet tai poistettavat tiedostot, laajat refaktoroinnit, tiedostojen siirrot/rename-tyyliset muutokset tai monipaikkaiset rakenteelliset muutokset. Esim. “lisää uusi moduuli”, “siirrä koodi toiseen tiedostoon”, “uudelleennimeä luokka laajasti”.
+
 Esimerkki:
 
 ```bash
