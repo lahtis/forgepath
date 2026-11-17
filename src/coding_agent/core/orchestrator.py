@@ -145,6 +145,105 @@ def _build_apply_context(engine, diff_text: str, fallback: str = "", max_chars: 
     return "(no context available)"
 
 
+def _parse_edits_json(content: str) -> list[dict] | None:
+    """Parse edit-mode JSON. Returns None if invalid."""
+    cleaned = (content or "").strip()
+    if cleaned.startswith("```json"):
+        cleaned = cleaned[7:]
+    if cleaned.startswith("```"):
+        cleaned = cleaned.split("\n", 1)[1] if "\n" in cleaned else cleaned[3:]
+    if cleaned.endswith("```"):
+        cleaned = cleaned[:-3]
+    try:
+        data = json.loads(cleaned.strip())
+    except Exception:
+        return None
+    if not isinstance(data, dict):
+        return None
+    edits = data.get("edits")
+    if not isinstance(edits, list) or not edits:
+        return None
+    out: list[dict] = []
+    for e in edits:
+        if not isinstance(e, dict):
+            return None
+        p = e.get("path")
+        o = e.get("old_string")
+        n = e.get("new_string")
+        if not (isinstance(p, str) and isinstance(o, str) and isinstance(n, str)):
+            return None
+        if not p or not o:
+            return None
+        out.append({"path": p, "old_string": o, "new_string": n})
+    return out
+
+
+def _validate_and_simulate_edits(
+    edits: list[dict],
+    engine,
+) -> tuple[bool, str, dict | None, str, dict[str, str], dict[str, str], list[str]]:
+    """Validate edits against current repo state and simulate chained results in memory.
+    Returns (ok, reason, failed_edit, context_snippet, original_by_path, simulated_by_path, path_order).
+    No filesystem writes.
+    """
+    root = engine.repo_path.resolve()
+    original: dict[str, str] = {}
+    contents: dict[str, str] = {}
+    order: list[str] = []
+    for edit in edits:
+        path = edit["path"]
+        try:
+            target = (root / path).resolve()
+            if target != root and root not in target.parents:
+                return False, "invalid_path", edit, "", original, contents, order
+            if not target.is_file():
+                return False, "file_not_found", edit, "", original, contents, order
+        except Exception as e:
+            return False, f"invalid_path: {e}", edit, "", original, contents, order
+        if path not in contents:
+            try:
+                text = target.read_text(encoding="utf-8")
+            except Exception as e:
+                return False, f"read_error: {e}", edit, "", original, contents, order
+            original[path] = text
+            contents[path] = text
+            order.append(path)
+        text = contents[path]
+        old = edit["old_string"]
+        count = text.count(old)
+        if count == 0:
+            snippet = engine._context_snippet(text, max_chars=4000) if hasattr(engine, "_context_snippet") else text[:4000]
+            return False, "old_string_not_found", edit, snippet, original, contents, order
+        if count > 1:
+            snippet = engine._context_snippet(text, max_chars=4000) if hasattr(engine, "_context_snippet") else text[:4000]
+            return False, f"old_string_not_unique ({count} matches)", edit, snippet, original, contents, order
+        contents[path] = text.replace(old, edit["new_string"], 1)
+    last_path = edits[-1]["path"] if edits else ""
+    snippet = ""
+    if last_path and last_path in contents:
+        src = contents[last_path]
+        snippet = engine._context_snippet(src, max_chars=4000) if hasattr(engine, "_context_snippet") else src[:4000]
+    return True, "", None, snippet, original, contents, order
+
+
+def _simulate_diff_from_contents(original: dict[str, str], contents: dict[str, str], order: list[str]) -> str:
+    """Produce unified diff preview from in-memory original vs simulated contents (no writes)."""
+    import difflib
+
+    out_lines: list[str] = []
+    for path in order:
+        if original.get(path, "") == contents.get(path, ""):
+            continue
+        diff = difflib.unified_diff(
+            original.get(path, "").splitlines(keepends=True),
+            contents.get(path, "").splitlines(keepends=True),
+            fromfile=f"a/{path}",
+            tofile=f"b/{path}",
+        )
+        out_lines.extend(diff)
+    return "".join(out_lines)
+
+
 def _run_tester(engine, emit: EventCallback | None = None) -> TestResults:
     start = time.perf_counter()
     try:
@@ -245,6 +344,7 @@ def orchestrate_diff_task(
     reviewer_retry: bool = True,
     enable_tester: bool = False,
     confirm: bool = False,
+    edit_mode: bool = False,
     on_event: EventCallback | None = None,
 ) -> RunResult:
     """Linear multi-role orchestration over the existing diff workflow.
@@ -326,78 +426,163 @@ def orchestrate_diff_task(
         apply_fix_attempts = 3
         reviewed_retry_used = False
         diff_text = ""
-        coder_ctx = RoleContext(role=Role.CODER, system_prompt=prompts.SYSTEM_CODER)
-        coder_messages = coder_ctx.build_messages(shared)
-
         coder_hint = _build_role_hint(engine, Role.CODER)
+        shared._pending_edits = None
+
+        if edit_mode:
+            coder_ctx = RoleContext(role=Role.CODER, system_prompt=prompts.SYSTEM_CODER_EDIT)
+            coder_messages = [{
+                "role": "user",
+                "content": prompts.USER_CODER_EDIT.format(
+                    repo_map=shared.repo_map or "",
+                    repo_evidence=shared.repo_evidence or "",
+                    file_context=shared.file_context or "",
+                    plan_desc=shared.plan or "",
+                    prompt=task,
+                ),
+            }]
+        else:
+            coder_ctx = RoleContext(role=Role.CODER, system_prompt=prompts.SYSTEM_CODER)
+            coder_messages = coder_ctx.build_messages(shared)
+
         for attempt in range(1, max_attempts + 1):
-            # Produce a unified diff that also passes `git apply --check` (separate apply-fix budget).
             coder_resp = None
             applicable_diff: str | None = None
-            for fix_attempt in range(1, apply_fix_attempts + 1):
-                if fix_attempt == 1:
-                    emit("status", "Coder is writing changes..." if attempt == 1 else f"Coder retry {attempt}/{max_attempts}...")
-                else:
-                    emit("status", f"Coder apply-fix retry {fix_attempt}/{apply_fix_attempts}...")
-                try:
-                    coder_resp = router.complete_messages("coder", coder_messages, temperature=0.1, role_hint=coder_hint)
-                except Exception as e:
-                    emit("error", f"Coder model call failed: {e}")
-                    return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+            valid_edits: list[dict] | None = None
 
-                diff_text = engine._extract_diff(coder_resp.content)
-                if not engine._looks_like_unified_diff(diff_text):
+            if edit_mode:
+                for fix_attempt in range(1, apply_fix_attempts + 1):
+                    if fix_attempt == 1:
+                        emit("status", "Coder is writing edits..." if attempt == 1 else f"Coder retry {attempt}/{max_attempts}...")
+                    else:
+                        emit("status", f"Coder edit-fix retry {fix_attempt}/{apply_fix_attempts}...")
+                    try:
+                        coder_resp = router.complete_messages("coder", coder_messages, temperature=0.1, role_hint=coder_hint)
+                    except Exception as e:
+                        emit("error", f"Coder model call failed: {e}")
+                        return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+
+                    edits = _parse_edits_json(coder_resp.content)
+                    if edits is None:
+                        if fix_attempt < apply_fix_attempts:
+                            coder_messages.append({"role": "assistant", "content": coder_resp.content})
+                            coder_messages.append({"role": "user", "content": prompts.RETRY_EDIT_INVALID})
+                            emit("status", "Coder response was not valid edit JSON; retrying...")
+                            continue
+                        emit("error", "The model response was not valid edit JSON.")
+                        return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+
+                    ok, reason, failed_edit, snippet, original, simulated, order = _validate_and_simulate_edits(edits, engine)
+                    if ok:
+                        simulated_diff = _simulate_diff_from_contents(original, simulated, order)
+                        if not simulated_diff.strip():
+                            emit("error", "Edits produced no effective change.")
+                            return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+                        applicable_diff = simulated_diff
+                        valid_edits = edits
+                        break
+
+                    try:
+                        if getattr(engine, "_audit", None):
+                            engine._audit(
+                                "edit_check",
+                                "error",
+                                tool="edit_file",
+                                args_summary="{edits=%d}" % len(edits),
+                                details={
+                                    "reason": reason,
+                                    "path": (failed_edit or {}).get("path", ""),
+                                    "attempt": attempt,
+                                    "fix_attempt": fix_attempt,
+                                    "max_fix_attempts": apply_fix_attempts,
+                                    "orchestrated": True,
+                                },
+                                error_type="edit_check_failed",
+                            )
+                    except Exception:
+                        pass
+
                     if fix_attempt < apply_fix_attempts:
                         coder_messages.append({"role": "assistant", "content": coder_resp.content})
-                        coder_messages.append({"role": "user", "content": prompts.RETRY_INVALID_DIFF})
-                        emit("status", "Coder response was not a valid unified diff; retrying...")
+                        coder_messages.append({
+                            "role": "user",
+                            "content": prompts.RETRY_EDIT_FAILED.format(
+                                path=(failed_edit or {}).get("path", ""),
+                                reason=reason,
+                                context_snippet=snippet or "",
+                            ),
+                        })
+                        emit("status", f"Edit validation failed ({reason}); asking coder to fix...")
                         continue
-                    emit("error", "The model response did not look like a valid unified diff.")
+
+                    emit("error", f"Edits failed validation after {apply_fix_attempts} attempts: {reason}")
                     return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+            else:
+                # Diff mode: produce a unified diff that also passes `git apply --check`
+                for fix_attempt in range(1, apply_fix_attempts + 1):
+                    if fix_attempt == 1:
+                        emit("status", "Coder is writing changes..." if attempt == 1 else f"Coder retry {attempt}/{max_attempts}...")
+                    else:
+                        emit("status", f"Coder apply-fix retry {fix_attempt}/{apply_fix_attempts}...")
+                    try:
+                        coder_resp = router.complete_messages("coder", coder_messages, temperature=0.1, role_hint=coder_hint)
+                    except Exception as e:
+                        emit("error", f"Coder model call failed: {e}")
+                        return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
 
-                check = git.apply_patch(diff_text, check_only=True)
-                if check.success:
-                    applicable_diff = diff_text
-                    break
+                    diff_text = engine._extract_diff(coder_resp.content)
+                    if not engine._looks_like_unified_diff(diff_text):
+                        if fix_attempt < apply_fix_attempts:
+                            coder_messages.append({"role": "assistant", "content": coder_resp.content})
+                            coder_messages.append({"role": "user", "content": prompts.RETRY_INVALID_DIFF})
+                            emit("status", "Coder response was not a valid unified diff; retrying...")
+                            continue
+                        emit("error", "The model response did not look like a valid unified diff.")
+                        return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
 
-                try:
-                    if getattr(engine, "_audit", None):
-                        engine._audit(
-                            "apply_check",
-                            "error",
-                            tool="git_apply",
-                            args_summary="{diff_bytes=%d}" % len(diff_text.encode("utf-8", errors="ignore")),
-                            details={
-                                "error": str(check.error or check.output or "")[:300],
-                                "attempt": attempt,
-                                "fix_attempt": fix_attempt,
-                                "max_fix_attempts": apply_fix_attempts,
-                                "diff_paths": _extract_diff_paths(diff_text)[:10],
-                                "orchestrated": True,
-                            },
-                            error_type="patch_check_failed",
-                        )
-                except Exception:
-                    pass
+                    check = git.apply_patch(diff_text, check_only=True)
+                    if check.success:
+                        applicable_diff = diff_text
+                        break
 
-                if fix_attempt < apply_fix_attempts:
-                    context_snippet = _build_apply_context(engine, diff_text, fallback=shared.file_context or "")
-                    coder_messages.append({"role": "assistant", "content": coder_resp.content})
-                    coder_messages.append({
-                        "role": "user",
-                        "content": prompts.RETRY_APPLY_FAILED.format(
-                            error=check.error or check.output or "patch does not apply",
-                            context_snippet=context_snippet,
-                        ),
-                    })
-                    emit("status", f"Patch check failed ({(check.error or check.output or '')[:120]}); asking coder to fix...")
-                    continue
+                    try:
+                        if getattr(engine, "_audit", None):
+                            engine._audit(
+                                "apply_check",
+                                "error",
+                                tool="git_apply",
+                                args_summary="{diff_bytes=%d}" % len(diff_text.encode("utf-8", errors="ignore")),
+                                details={
+                                    "error": str(check.error or check.output or "")[:300],
+                                    "attempt": attempt,
+                                    "fix_attempt": fix_attempt,
+                                    "max_fix_attempts": apply_fix_attempts,
+                                    "diff_paths": _extract_diff_paths(diff_text)[:10],
+                                    "orchestrated": True,
+                                },
+                                error_type="patch_check_failed",
+                            )
+                    except Exception:
+                        pass
 
-                emit("error", f"Patch does not apply after {apply_fix_attempts} attempts: {check.error or check.output or 'unknown error'}")
-                return RunResult(diff=diff_text, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+                    if fix_attempt < apply_fix_attempts:
+                        context_snippet = _build_apply_context(engine, diff_text, fallback=shared.file_context or "")
+                        coder_messages.append({"role": "assistant", "content": coder_resp.content})
+                        coder_messages.append({
+                            "role": "user",
+                            "content": prompts.RETRY_APPLY_FAILED.format(
+                                error=check.error or check.output or "patch does not apply",
+                                context_snippet=context_snippet,
+                            ),
+                        })
+                        emit("status", f"Patch check failed ({(check.error or check.output or '')[:120]}); asking coder to fix...")
+                        continue
+
+                    emit("error", f"Patch does not apply after {apply_fix_attempts} attempts: {check.error or check.output or 'unknown error'}")
+                    return RunResult(diff=diff_text, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
 
             if not applicable_diff or coder_resp is None:
-                emit("error", "No valid, applicable diff produced.")
+                emit("error", "No valid, applicable edits produced." if edit_mode else "No valid, applicable diff produced.")
                 return RunResult(diff=diff_text, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
 
             shared.diff = applicable_diff
@@ -405,6 +590,7 @@ def orchestrate_diff_task(
             shared.test_results = None
             shared.review = None
             shared.review_approved = None
+            shared._pending_edits = valid_edits if edit_mode else None
 
             # 4) Tester (optional, before reviewer so reviewer can consider observations)
             tests_failed = False
@@ -445,8 +631,13 @@ def orchestrate_diff_task(
                 if shared.review_approved is False and reviewer_retry and not reviewed_retry_used and attempt < max_attempts:
                     reviewed_retry_used = True
                     coder_messages.append({"role": "assistant", "content": coder_resp.content})
-                    coder_messages.append({"role": "user", "content": prompts.RETRY_REVIEW_FEEDBACK.format(feedback=shared.review or "Requested changes.")})
-                    emit("status", "Reviewer requested changes; requesting a revised diff...")
+                    if edit_mode:
+                        feedback = shared.review or "Requested changes."
+                        coder_messages.append({"role": "user", "content": f"Review feedback:\n{feedback}\n\nProduce corrected edit JSON addressing the feedback. Return only the JSON object."})
+                    else:
+                        coder_messages.append({"role": "user", "content": prompts.RETRY_REVIEW_FEEDBACK.format(feedback=shared.review or "Requested changes.")})
+                    shared._pending_edits = None
+                    emit("status", "Reviewer requested changes; requesting a revised diff..." if not edit_mode else "Reviewer requested changes; requesting revised edits...")
                     continue
             else:
                 # No reviewer: report test failures to user, no automatic retry (yet)
@@ -458,7 +649,7 @@ def orchestrate_diff_task(
             break
 
         if not shared.diff or not engine._looks_like_unified_diff(shared.diff):
-            emit("error", "No valid diff produced.")
+            emit("error", "No valid edits produced." if edit_mode else "No valid diff produced.")
             return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
 
         if shared.review_approved is False:
@@ -473,6 +664,11 @@ def orchestrate_diff_task(
             emit("success", "Dry run complete. No changes were applied.")
             return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="dry_run", events=events, shared=shared)
 
+        # Apply path (shared.diff is simulated preview in edit mode; confirm happens before mutation)
+        if edit_mode and not git.is_clean():
+            emit("error", "Edit mode apply requires a clean working tree. Commit or stash your changes first, or use --dry-run.")
+            return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared)
+
         if not no_branch:
             import time as _time
             _t0 = _time.monotonic()
@@ -481,14 +677,14 @@ def orchestrate_diff_task(
             if ok:
                 try:
                     if getattr(engine, "_audit", None):
-                        engine._audit("branch", "success", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "orchestrated": True}, duration_ms=_dur)
+                        engine._audit("branch", "success", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "orchestrated": True, "edit_mode": bool(edit_mode)}, duration_ms=_dur)
                 except Exception:
                     pass
                 emit("status", f"Using agent branch: {branch}")
             else:
                 try:
                     if getattr(engine, "_audit", None):
-                        engine._audit("branch", "error", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "error": str(err)[:300], "orchestrated": True}, error_type="git_error", duration_ms=_dur)
+                        engine._audit("branch", "error", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "error": str(err)[:300], "orchestrated": True, "edit_mode": bool(edit_mode)}, error_type="git_error", duration_ms=_dur)
                 except Exception:
                     pass
                 emit("error", f"Failed to create/switch to agent branch: {err}")
@@ -504,14 +700,81 @@ def orchestrate_diff_task(
             if not approved:
                 try:
                     if getattr(engine, "_audit", None):
-                        engine._audit("apply", "skipped", tool="git_apply", args_summary="{diff_bytes=%d}" % len(shared.diff.encode('utf-8', errors='ignore')), details={"reason": "user_rejected", "orchestrated": True}, error_type="user_rejected")
+                        engine._audit("apply", "skipped", tool="git_apply", args_summary="{diff_bytes=%d}" % len(shared.diff.encode('utf-8', errors='ignore')), details={"reason": "user_rejected", "orchestrated": True, "edit_mode": bool(edit_mode)}, error_type="user_rejected")
                 except Exception:
                     pass
                 emit("error", "Diff rejected by user.")
                 return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="rejected", events=events, shared=shared)
 
-        emit("status", "Running git apply...")
         import time as _time
+        if edit_mode:
+            emit("status", "Applying edits...")
+            pending = list(shared._pending_edits or [])
+            _t0 = _time.monotonic()
+            apply_error = ""
+            failed_path = ""
+            try:
+                for edit in pending:
+                    path = edit.get("path", "")
+                    old = edit.get("old_string", "")
+                    new = edit.get("new_string", "")
+                    target = (repo_path / path).resolve()
+                    root = repo_path.resolve()
+                    if target != root and root not in target.parents:
+                        raise ValueError(f"Path escapes repository root: {path}")
+                    if not target.is_file():
+                        raise FileNotFoundError(f"File not found: {path}")
+                    text = target.read_text(encoding="utf-8")
+                    count = text.count(old)
+                    if count == 0:
+                        raise ValueError("old_string not found")
+                    if count > 1:
+                        raise ValueError(f"old_string is not unique ({count} matches)")
+                    target.write_text(text.replace(old, new, 1), encoding="utf-8")
+                _dur = int((_time.monotonic() - _t0) * 1000)
+            except Exception as e:
+                apply_error = str(e)
+                failed_path = str((locals().get("edit") or {}).get("path", ""))
+                try:
+                    git.rollback_uncommitted()
+                except Exception:
+                    pass
+                _dur = int((_time.monotonic() - _t0) * 1000)
+                try:
+                    if getattr(engine, "_audit", None):
+                        engine._audit(
+                            "edit_apply",
+                            "error",
+                            tool="edit_file",
+                            args_summary="{edits=%d}" % len(pending),
+                            details={"error": apply_error[:300], "path": failed_path, "orchestrated": True},
+                            error_type="edit_apply_failed",
+                            duration_ms=_dur,
+                        )
+                except Exception:
+                    pass
+                emit("error", f"Edit apply failed at {failed_path}: {apply_error}")
+                return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared)
+
+            try:
+                if getattr(engine, "_audit", None):
+                    engine._audit(
+                        "edit_apply",
+                        "success",
+                        tool="edit_file",
+                        args_summary="{edits=%d}" % len(pending),
+                        details={"orchestrated": True},
+                        duration_ms=_dur,
+                    )
+            except Exception:
+                pass
+            diff_output = git.get_diff()
+            shared.diff = diff_output
+            emit("patch", "Changes applied successfully.", diff_output)
+            emit("success", "Task complete.")
+            return RunResult(diff=diff_output, plan=shared.plan, review=shared.review, test_results=trd, outcome="applied", events=events, shared=shared)
+
+        emit("status", "Running git apply...")
         _t0 = _time.monotonic()
         res = git.apply_patch(shared.diff)
         _dur = int((_time.monotonic() - _t0) * 1000)

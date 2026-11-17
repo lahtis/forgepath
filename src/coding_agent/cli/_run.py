@@ -79,6 +79,11 @@ def add_run_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParse
         action="store_true",
         help="Ask for confirmation before applying git diff (interactive mode only; dry-run skips prompt)",
     )
+    parser.add_argument(
+        "--edit-mode",
+        action="store_true",
+        help="Use targeted edit-mode (JSON edits to existing files) instead of unified diff in orchestrated diff workflow. Requires clean working tree for apply. Opt-in.",
+    )
     return parser
 
 
@@ -153,7 +158,8 @@ def run_with_args(args: argparse.Namespace) -> int:
         elif args.no_branch:
             print("Mode:         apply without automatic agent branch")
         if orchestrate:
-            print("Engine:       orchestrator (J5 role-based diff skeleton)")
+            mode = "edit-mode" if getattr(args, "edit_mode", False) else "diff"
+            print(f"Engine:       orchestrator (J5 role-based {mode} workflow)")
         elif tool_loop:
             print("Engine:       tool-loop (experimental)")
         print()
@@ -175,6 +181,7 @@ def run_with_args(args: argparse.Namespace) -> int:
                     dry_run=args.dry_run,
                     no_branch=args.no_branch,
                     confirm=bool(getattr(args, "confirm", False)),
+                    edit_mode=bool(getattr(args, "edit_mode", False)),
                     on_event=on_event,
                 )
                 # events already emitted via callback in order; but we need to yield them in loop below

@@ -135,6 +135,7 @@ coding-agent "Tehtäväkuvaus" --confirm              # kysy hyväksyntä ennen 
 coding-agent "Tehtäväkuvaus" --audit-log audit.jsonl # opt-in audit-loki (JSONL)
 coding-agent "Tehtäväkuvaus" --tool-loop            # kokeellinen tool-calling -silmukka (opt-in)
 coding-agent "Tehtäväkuvaus" --orchestrate          # roolipohjainen orkestrointi diff-flow’ssa (opt-in, J5-runko)
+coding-agent "Tehtäväkuvaus" --orchestrate --edit-mode # edit-moodi: JSON-muokkaukset olemassa oleviin tiedostoihin (opt-in)
 echo "Tehtäväkuvaus" | coding-agent --repo .        # prompt stdinistä (putkitus)
 ```
 

@@ -60,6 +60,7 @@ class SharedContext:
     test_results: TestResults | dict[str, Any] | None = None
     coder_tool_results: list[dict[str, Any]] = field(default_factory=list)
     notes: dict[str, Any] = field(default_factory=dict)
+    _pending_edits: list[dict[str, Any]] | None = None  # internal: edit-mode apply after confirm
 
     def test_results_dict(self) -> dict[str, Any] | None:
         tr = self.test_results

@@ -121,13 +121,16 @@ python3 -m pytest -q
 
 ## 6. Roolipohjainen orkestrointi ja muut ajotilat (opt-in)
 
-- `--orchestrate` – planner/coder/(tester)/(reviewer) -pohjainen diff-ajo
+- `--orchestrate` – planner/coder/(tester)/(reviewer) -pohjainen ajo
+  - oletuksena tuottaa unified diff -muutoksia
+  - `--edit-mode` (opt-in) käyttää kohdennettuja JSON-muokkauksia olemassa oleviin tiedostoihin (simuloitu dry-run-esikatselu, `--confirm` ennen mutaatiota, apply vaatii puhtaan työpuun)
 - `--tool-loop` – kokeellinen tool-calling -silmukka
 
 Esimerkki:
 
 ```bash
 coding-agent --repo . --orchestrate --confirm "Pieni, rajattu muutos"
+coding-agent --repo . --orchestrate --edit-mode --dry-run "Pieni muutos olemassa olevaan tiedostoon"
 ```
 
 ## 7. Havainnointi ja auditointi (opt-in)

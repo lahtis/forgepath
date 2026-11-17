@@ -1,0 +1,214 @@
+import json
+from pathlib import Path
+
+from coding_agent.core.audit import AuditLog
+from coding_agent.core.config import AgentConfig
+from coding_agent.core.engine import CodingAgentEngine
+from coding_agent.core.orchestrator import orchestrate_diff_task
+from coding_agent.core.router import ChatResponse
+
+
+class SeqRouter:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def complete(self, role, system_prompt, user_prompt, temperature=0.1, role_hint=None, **kwargs):
+        self.calls.append({"role": role, "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]})
+        return ChatResponse(self.responses.pop(0) if self.responses else "", "mock", "mock")
+
+    def complete_messages(self, role, messages, temperature=0.1, role_hint=None, **kwargs):
+        self.calls.append({"role": role, "messages": list(messages)})
+        return ChatResponse(self.responses.pop(0) if self.responses else "", "mock", "mock")
+
+
+def _init_repo(tmp_path: Path):
+    import subprocess
+    subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "T"], cwd=tmp_path, check=True)
+    (tmp_path / "a.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+    (tmp_path / "b.txt").write_text("hello\n", encoding="utf-8")
+    subprocess.run(["git", "add", "a.py", "b.txt"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True, capture_output=True)
+
+
+def _make_engine(tmp_path: Path, router, *, audit_log=None, roles_extra=None):
+    _init_repo(tmp_path)
+    roles = {
+        "planner": {"chain": ["p"]},
+        "coder": {"chain": ["p"]},
+        "reviewer": {"chain": ["p"]},
+    }
+    if roles_extra:
+        roles.update(roles_extra)
+    cfg = AgentConfig.from_dict({
+        "providers": {"p": {"base_url": "http://x/v1", "model": "m"}},
+        "roles": roles,
+    })
+    return CodingAgentEngine(tmp_path, router, config=cfg, audit_log=audit_log)
+
+
+def _read_events(path: Path):
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def _edits_json(edits):
+    return json.dumps({"edits": edits})
+
+
+def test_edit_mode_dry_run_dirty_tree_allowed_and_no_changes(tmp_path):
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 2"}]),
+        "APPROVED: ok",
+    ])
+    eng = _make_engine(tmp_path, router)
+    # make tree dirty (uncommitted change) - dry-run preview should still work
+    (tmp_path / "b.txt").write_text("dirty\n", encoding="utf-8")
+    result = orchestrate_diff_task("change", eng, dry_run=True, edit_mode=True)
+    assert result.outcome == "dry_run"
+    assert result.diff and "+    return 2" in result.diff
+    # file not actually modified by edit-mode apply; b.txt remains dirty user change
+    assert (tmp_path / "a.py").read_text(encoding="utf-8") == "def f():\n    return 1\n"
+    assert (tmp_path / "b.txt").read_text(encoding="utf-8") == "dirty\n"
+
+
+def test_edit_mode_apply_requires_clean_worktree(tmp_path):
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 2"}]),
+        "APPROVED: ok",
+    ])
+    eng = _make_engine(tmp_path, router)
+    (tmp_path / "b.txt").write_text("dirty\n", encoding="utf-8")
+    result = orchestrate_diff_task("change", eng, dry_run=False, no_branch=True, edit_mode=True)
+    assert result.outcome == "error"
+    assert "clean working tree" in (str(result.events) + " ".join(e.get("message", "") for e in result.events)).lower() or any(
+        e.get("type") == "error" and "clean working tree" in e.get("message", "").lower() for e in result.events
+    )
+    assert (tmp_path / "a.py").read_text(encoding="utf-8") == "def f():\n    return 1\n"
+
+
+def test_edit_mode_apply_success(tmp_path):
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 2"}]),
+        "APPROVED: ok",
+    ])
+    eng = _make_engine(tmp_path, router)
+    result = orchestrate_diff_task("change", eng, dry_run=False, no_branch=True, edit_mode=True)
+    assert result.outcome == "applied"
+    assert (tmp_path / "a.py").read_text(encoding="utf-8") == "def f():\n    return 2\n"
+    assert result.diff and "+    return 2" in result.diff
+
+
+def test_edit_mode_confirm_reject_no_changes(tmp_path):
+    audit_path = tmp_path / "audit.jsonl"
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 2"}]),
+        "APPROVED: ok",
+    ])
+    eng = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path))
+    eng._confirm_apply = lambda diff: False
+    result = orchestrate_diff_task("change", eng, dry_run=False, no_branch=True, confirm=True, edit_mode=True)
+    assert result.outcome == "rejected"
+    assert (tmp_path / "a.py").read_text(encoding="utf-8") == "def f():\n    return 1\n"
+    evs = _read_events(audit_path)
+    apply_evs = [e for e in evs if e.get("event_type") == "apply"]
+    assert apply_evs and apply_evs[-1].get("outcome") == "skipped"
+
+
+def test_edit_mode_confirm_accept_applies_and_audits(tmp_path):
+    audit_path = tmp_path / "audit.jsonl"
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 2"}]),
+        "APPROVED: ok",
+    ])
+    eng = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path))
+    eng._confirm_apply = lambda diff: True
+    result = orchestrate_diff_task("change", eng, dry_run=False, no_branch=True, confirm=True, edit_mode=True)
+    assert result.outcome == "applied"
+    assert (tmp_path / "a.py").read_text(encoding="utf-8") == "def f():\n    return 2\n"
+    evs = _read_events(audit_path)
+    edit_apply = [e for e in evs if e.get("event_type") == "edit_apply"]
+    assert edit_apply and edit_apply[-1].get("outcome") == "success"
+
+
+def test_edit_mode_not_found_then_retry_succeeds(tmp_path):
+    audit_path = tmp_path / "audit.jsonl"
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        _edits_json([{"path": "a.py", "old_string": "return 999", "new_string": "return 2"}]),
+        _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 2"}]),
+        "APPROVED: ok",
+    ])
+    eng = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path))
+    result = orchestrate_diff_task("change", eng, dry_run=True, edit_mode=True)
+    assert result.outcome == "dry_run"
+    coder_calls = [c for c in router.calls if c["role"] == "coder"]
+    assert len(coder_calls) == 2
+    assert any("edit failed" in (m.get("content") or "").lower() or "old_string_not_found" in (m.get("content") or "").lower() for m in coder_calls[1]["messages"] if m.get("role") == "user")
+    evs = _read_events(audit_path)
+    checks = [e for e in evs if e.get("event_type") == "edit_check"]
+    assert checks and checks[0].get("details", {}).get("reason") == "old_string_not_found"
+
+
+def test_edit_mode_not_unique_fails_validation(tmp_path):
+    router = SeqRouter([
+        '{"files_to_read":["b.txt"],"plan":"change"}',
+        _edits_json([{"path": "b.txt", "old_string": "l", "new_string": "L"}]),  # 'hello' has 2 l's
+        _edits_json([{"path": "b.txt", "old_string": "l", "new_string": "L"}]),
+        _edits_json([{"path": "b.txt", "old_string": "l", "new_string": "L"}]),
+    ])
+    eng = _make_engine(tmp_path, router)
+    result = orchestrate_diff_task("change", eng, dry_run=True, edit_mode=True)
+    assert result.outcome == "error"
+
+
+def test_edit_mode_multiple_edits_same_file_chained(tmp_path):
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        _edits_json([
+            {"path": "a.py", "old_string": "return 1", "new_string": "return 2"},
+            {"path": "a.py", "old_string": "return 2", "new_string": "return 3"},
+        ]),
+        "APPROVED: ok",
+    ])
+    eng = _make_engine(tmp_path, router)
+    result = orchestrate_diff_task("change", eng, dry_run=False, no_branch=True, edit_mode=True)
+    assert result.outcome == "applied"
+    assert "return 3" in (tmp_path / "a.py").read_text(encoding="utf-8")
+
+
+def test_edit_mode_apply_failure_rolls_back(tmp_path):
+    audit_path = tmp_path / "audit.jsonl"
+    router = SeqRouter([
+        '{"files_to_read":["a.py","b.txt"],"plan":"change"}',
+        _edits_json([
+            {"path": "a.py", "old_string": "return 1", "new_string": "return 2"},
+            {"path": "b.txt", "old_string": "hello", "new_string": "world"},
+        ]),
+        "APPROVED: ok",
+    ])
+    eng = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path))
+
+    def confirm_and_tamper(diff):
+        # mutate b.txt after validation/confirm but before transactional apply
+        (tmp_path / "b.txt").write_text("tampered\n", encoding="utf-8")
+        return True
+
+    eng._confirm_apply = confirm_and_tamper
+    result = orchestrate_diff_task("change", eng, dry_run=False, no_branch=True, confirm=True, edit_mode=True)
+    assert result.outcome == "error"
+    # rollback should restore tracked files to pre-apply state
+    assert (tmp_path / "a.py").read_text(encoding="utf-8") == "def f():\n    return 1\n"
+    # b.txt was modified to tampered (tracked) and rollback should revert it too
+    assert (tmp_path / "b.txt").read_text(encoding="utf-8") == "hello\n"
+    evs = _read_events(audit_path)
+    edit_apply = [e for e in evs if e.get("event_type") == "edit_apply"]
+    assert edit_apply and edit_apply[-1].get("outcome") == "error" and edit_apply[-1].get("error_type") == "edit_apply_failed"
