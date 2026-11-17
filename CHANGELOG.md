@@ -15,7 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Observability deepening:** enriched trace summaries and trace aggregation/reporting (`coding-agent trace report <trace.jsonl>`, `core/trace_report.py`) with latency/TTFT/token stats and selection/provider/node breakdowns; token usage aggregation across traces; best-effort TTFT measurement for current non-streaming calls (total-latency proxy, `ttft_kind=total_proxy`).
 
 ### Changed
-- **Documentation/backlog:** README, AGENTS, architecture, and backlog updated for pool/audit/confirm/security status and current test baseline (138 passed, 1 skipped).
+- **Documentation/backlog:** README, AGENTS, architecture, and backlog updated for pool/audit/confirm/security status and current test baseline.
+
+### Fixed
+- **Orchestrated apply robustness:** `git_ops.apply_patch` supports `check_only` (`git apply --check`), and the orchestrator now verifies generated diffs and retries coder fixes with `RETRY_APPLY_FAILED` context before confirmation/apply (separate apply-fix budget), so `--confirm` is requested only for check-passing diffs.
 
 ## [0.1.0] - 2026-11-15
 
