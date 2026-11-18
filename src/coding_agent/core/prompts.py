@@ -142,14 +142,14 @@ USER_CODER_EDIT = (
     "<retrieved_data source=\"file_context\">\n{file_context}\n</retrieved_data>\n\n"
     "Plan: {plan_desc}\n\n"
     "Task: {prompt}\n"
-    "Return ONLY the JSON object. Start with { and end with }. No fences, no prose."
+    "Return ONLY the JSON object. Start with {{ and end with }}. No fences, no prose."
 )
 
 RETRY_EDIT_INVALID = (
     "\n\nThe previous response was not valid edit JSON. "
     "Do NOT redo the task. Keep the SAME edits, fix ONLY the format. "
-    "Return ONLY one JSON object, starting with { and ending with }. "
-    'No ``` fences, no prose, no markdown. Exact format: {"edits":[{"path":"...","old_string":"...","new_string":"..."}]}. '
+    "Return ONLY one JSON object, starting with {{ and ending with }}. "
+    'No ``` fences, no prose, no markdown. Exact format: {{"edits":[{{"path":"...","old_string":"...","new_string":"..."}}]}}. '
     "Ensure strings are valid JSON (escape newlines as \\n, quotes as \\\")."
 )
 
