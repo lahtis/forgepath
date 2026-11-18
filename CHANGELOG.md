@@ -15,12 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Orchestrated edit mode (opt-in):** `--edit-mode` (`--orchestrate`) generates targeted JSON edits for existing files instead of unified diffs, with chained in-memory validation/simulated dry-run previews, clean-working-tree requirement for apply, `--confirm` on simulated diff before mutation, transactional apply + rollback, and `edit_check`/`edit_apply` audit events.
 - **Interactive apply confirmation:** `--confirm` prompts before `git apply` in interactive mode (rejected with `--json` or non-TTY; dry-run skips prompt). Approved applies record audit `success`; user rejections skip apply and record audit `apply` `outcome="skipped"`.
 - **Observability deepening:** enriched trace summaries and trace aggregation/reporting (`coding-agent trace report <trace.jsonl>`, `core/trace_report.py`) with latency/TTFT/token stats and selection/provider/node breakdowns; token usage aggregation across traces; best-effort TTFT measurement for current non-streaming calls (total-latency proxy, `ttft_kind=total_proxy`).
+- **Prompt formatting regression tests:** `tests/test_prompts_format.py` validates all `.format()` prompt templates and placeholder sets to catch unescaped literal brace regressions (e.g. edit-mode prompt `KeyError`).
 
 ### Changed
 - **Documentation/backlog:** README, AGENTS, architecture, and backlog updated for pool/audit/confirm/security status and current test baseline.
 
 ### Fixed
 - **Orchestrated apply robustness:** `git_ops.apply_patch` supports `check_only` (`git apply --check`), and the orchestrator now verifies generated diffs and retries coder fixes with `RETRY_APPLY_FAILED` context before confirmation/apply (separate apply-fix budget), so `--confirm` is requested only for check-passing diffs.
+- **Edit-mode prompt formatting:** escaped literal braces in edit prompt templates (`USER_CODER_EDIT`, `RETRY_EDIT_INVALID`) to prevent `str.format()` `KeyError` crashes during edit orchestration.
 
 ## [0.1.0] - 2026-11-15
 
