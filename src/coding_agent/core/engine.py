@@ -8,6 +8,7 @@ from . import prompts
 from .context import build_repo_map, extract_task_keywords, read_files_for_context, select_files_for_task
 from .code_intel import analyze_file_symbols, format_symbol_summary
 from .git_ops import GitRepo
+from .json_utils import extract_first_json_object, strip_code_fences
 from .observability import end_request, start_request
 from .router import ModelRouter
 from .tools import Tool
@@ -238,17 +239,8 @@ class CodingAgentEngine:
 
     @staticmethod
     def _parse_tool_action(text: str):
-        raw = (text or "").strip()
-        if raw.startswith("```"):
-            # try to extract json block
-            if "```json" in raw:
-                raw = raw.split("```json", 1)[1].split("```", 1)[0].strip()
-            else:
-                raw = raw.split("```", 1)[1].split("```", 1)[0].strip()
-        try:
-            obj = json.loads(raw)
-        except Exception:
-            return None, raw
+        raw = strip_code_fences(text or "")
+        obj = extract_first_json_object(text or "")
         if isinstance(obj, dict) and ("tool" in obj or "final" in obj):
             return obj, raw
         return None, raw
@@ -670,12 +662,9 @@ class CodingAgentEngine:
         resp = None
         try:
             resp = self.router.complete("planner", planner_system, planner_user, role_hint=self._role_hint("planner"))
-            cleaned = resp.content.strip()
-            if cleaned.startswith("```json"):
-                cleaned = cleaned[7:]
-            if cleaned.endswith("```"):
-                cleaned = cleaned[:-3]
-            plan_data = json.loads(cleaned.strip())
+            plan_data = extract_first_json_object(resp.content or "")
+            if not isinstance(plan_data, dict):
+                raise ValueError("Invalid plan JSON")
             raw_files = plan_data.get("files_to_read", [])
             files_to_read = [str(x) for x in raw_files if isinstance(x, str)] if isinstance(raw_files, list) else []
             plan_desc = str(plan_data.get("plan", "No description"))

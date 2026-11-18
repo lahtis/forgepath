@@ -9,6 +9,7 @@ from . import prompts
 from .context import build_repo_map, read_files_for_context, select_files_for_task
 from .roles import Role, RoleContext, RunResult, SharedContext, TestResults
 from .router import RoleHint
+from .json_utils import extract_first_json_object, parse_edits_json
 
 
 EventCallback = Callable[[str, str, str], None]  # (type, message, data)
@@ -20,17 +21,12 @@ def _emit(cb: EventCallback | None, typ: str, message: str, data: str = "") -> N
 
 
 def _parse_plan_json(content: str) -> tuple[list[str], str]:
-    cleaned = (content or "").strip()
-    if cleaned.startswith("```json"):
-        cleaned = cleaned[7:]
-    if cleaned.startswith("```"):
-        cleaned = cleaned.split("\n", 1)[1] if "\n" in cleaned else cleaned[3:]
-    if cleaned.endswith("```"):
-        cleaned = cleaned[:-3]
-    plan_data = json.loads(cleaned.strip())
-    raw_files = plan_data.get("files_to_read", [])
+    data = extract_first_json_object(content or "")
+    if not isinstance(data, dict):
+        raise ValueError("Invalid plan JSON")
+    raw_files = data.get("files_to_read", [])
     files_to_read = [str(x) for x in raw_files if isinstance(x, str)] if isinstance(raw_files, list) else []
-    plan_desc = str(plan_data.get("plan", "No description"))
+    plan_desc = str(data.get("plan", "No description"))
     return files_to_read, plan_desc
 
 
@@ -146,36 +142,8 @@ def _build_apply_context(engine, diff_text: str, fallback: str = "", max_chars: 
 
 
 def _parse_edits_json(content: str) -> list[dict] | None:
-    """Parse edit-mode JSON. Returns None if invalid."""
-    cleaned = (content or "").strip()
-    if cleaned.startswith("```json"):
-        cleaned = cleaned[7:]
-    if cleaned.startswith("```"):
-        cleaned = cleaned.split("\n", 1)[1] if "\n" in cleaned else cleaned[3:]
-    if cleaned.endswith("```"):
-        cleaned = cleaned[:-3]
-    try:
-        data = json.loads(cleaned.strip())
-    except Exception:
-        return None
-    if not isinstance(data, dict):
-        return None
-    edits = data.get("edits")
-    if not isinstance(edits, list) or not edits:
-        return None
-    out: list[dict] = []
-    for e in edits:
-        if not isinstance(e, dict):
-            return None
-        p = e.get("path")
-        o = e.get("old_string")
-        n = e.get("new_string")
-        if not (isinstance(p, str) and isinstance(o, str) and isinstance(n, str)):
-            return None
-        if not p or not o:
-            return None
-        out.append({"path": p, "old_string": o, "new_string": n})
-    return out
+    """Parse edit-mode JSON. Returns normalized edits list or None if invalid."""
+    return parse_edits_json(content or "")
 
 
 def _validate_and_simulate_edits(

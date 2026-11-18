@@ -496,20 +496,61 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 
 ### Seuraava kokeilu- ja priorisointisuunnitelma (diff vs edit, dataohjattu)
 
-Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käyttää sitä päätöksentekoon (moodivalinta, promptti/konteksti, J4/J5-priorisointi).
+Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käyttää sitä päätöksentekoon (moodivalinta, promptti/konteksti, parseri, J4/J5-priorisointi).
 
-- [ ] **1. Kerää vertailudataa (suositus: tee ensin)**
+- [ ] **1. Kerää vertailudataa (jatkuva)**
   - [ ] Aja tehtäviä sekä diff- että `--edit-mode`-polulla (missä soveltuu) ja tallenna erillisiin tiedostoihin: `CODING_AGENT_TRACE_FILE=./trace-<ajo>.jsonl` ja `--audit-log ./audit-<ajo>.jsonl`.
   - [ ] Seuraa erityisesti: `apply_check` (diff) vs `edit_check`/`edit_apply` (edit) — ensiyrityksen onnistuminen, retryjen määrä, yleisimmät virhe-/syykoodit ja kohdepolut.
+  - [ ] Seuraa lokipohjaisesti edit-moodin 1. yrityksen JSON-muotovirheitä (parse/retry ennen validointia), koska ne eivät näy `edit_check`-auditissa.
   - [ ] Vertaa `coding-agent trace report ...` -tuloksia (valintapolut, failoverit, latenssi, tokenit kun saatavilla) ja tee lyhyt yhteenveto havaituista pullonkauloista.
 
-- [ ] **2. Tulkitse data ja valitse seuraava kehityskohde**
-  - [ ] Jos diff-polun `apply_check` epäonnistuu usein mutta korjaantuu retryllä: priorisoi promptti-/kontekstisäätö (esim. parempi kohdistus/snippetit) ennen rakenteellista muutosta.
-  - [ ] Jos edit-moodissa validointi epäonnistuu toistuvasti tai validi muutos hylätään usein katselmoinnissa/confirmissa: paranna edit-promptteja ja ohjeistusta (esim. korvaussemantiikka, yksiselitteinen konteksti); arvioi tarve laajentaa edit-polkuja.
-  - [ ] Jos data ei osoita selkeää hyötyä automaatiosta: pidä moodivalinta manuaalisena/opt-inina ja siirrä painopiste muualle (esim. J4 provider/node-pooli).
+- [ ] **2. Päivitys datan perusteella (post-fix ajo 2026-11-18)**
+  - [x] Promptin format-kaatuminen (`KeyError` escapettamattomista `{}`) korjattu ja validoitu uudella ajolla; ongelma ei ole enää promptin formatoinnissa.
+  - [ ] **Edit 1. yrityksen JSON-muoto epäonnistui 5/5 yritetyssä tehtävässä** (onnistui muotoretryllä 4/5, 06 epäonnistui myöhemmin validointiin). Todennäköinen syy: malli käärii vastauksen prose/fence-muotoon ja parseri hylkää sen; promptin lisätiukennus ei enää prioriteetti.
+  - [ ] **Tehtävä 06 (refaktorointi, edit):** `edit_check_failed` / `old_string_not_found` `fix_attempt` 2 ja 3 jälkeen (3 yritystä). Ankkurointia ei ratkaista promptilla; monipaikkainen refaktorointi ei sovellu nykyiseen edit-ankkurointiin.
 
-- [ ] **3. Jatkopolut datan perusteella (valitse yksi kerrallaan)**
-  - [ ] **J4:** syvennä provider/node-poolia (RPM/token bucket, healthin pysyvyys, probe/latenssi- ja virhepolitiikka, async/streaming erillisenä työnä) kun ajo-/reititysdata tai kuormitus sitä vaatii.
-  - [ ] **J5/edit:** laajenna edit-moodia harkiten (esim. rajatut tapaukset, parempi virhekonteksti/retry-ohjaus) vain audit-havaintojen perusteella; diff-polku säilyy oletuksena ja rinnakkaisena.
-  - [ ] **Automaattinen moodivalinta:** vasta datan osoittaessa hyötyä — aloita ehdottavasta/heuristisesta valinnasta tai planner-ehdotuksesta (ei pakollinen oletus), mittaa vaikutus samoilla audit/trace-mittareilla.
+- [ ] **3. Seuraavat kehitysaskeleet (priorisoitu)**
+  - [x] **JSON-eristys parseriin (korkein prioriteetti):** toteutettu vankka edit-/JSON-vastauksen eristys (`core/json_utils.py`: fence-strippaus, ensimmäinen tasapainoinen top-level JSON-objekti merkkijonot/escapet huomioiden, skeemavalidointi) ja integroitu yhteensopivasti `core/orchestrator.py`:n edit/plan-parsintaan sekä `core/engine.py`:n tool-action/diff-plan -parsintaan; lisätty testit `tests/test_json_utils.py`. Retry-logiikkaa ei muutettu (muotoretry poistuu vasta kun kelvollinen JSON eristyy 1. yrityksellä).
+  - [ ] **Mittaa vaikutus:** toista sama 6 tehtävän vertailu ja laske lokipohjaisesti editin 1. yrityksen muotoretryt (tavoite 5/5 → 0–1/5), `edit_check`-syyt ja kokonaisaika/LLM-kierrokset.
+  - [ ] **Refaktorointi ja monipaikkaiset muutokset:** älä pakota edit-moodiin. Suositus: uusi tiedosto, refaktorointi, rename tai usean kohdan muutos → **diff**. Jos edit-moodia käytetään, pilko yhteen pieneen, paikalliseen muutokseen per edit (esim. 06: 1) lisää `format_message`, 2) päivitä `greet`, 3) päivitä `farewell`), kukin omalla uniikilla ankkurillaan.
+  - [ ] **Automaattinen/ehdottava moodivalinta:** vasta parserikorjauksen ja mittauksen jälkeen, ehdottavana heuristiikkana (ei pakollinen oletus). Esimerkkiohjaus: diff oletuksena ja aina uuteen tiedostoon/refaktorointiin/renameen/monimuutokseen; edit vain 1–2 pieneen korjaukseen olemassa olevassa tiedostossa.
+  - [ ] **J4/J5 jatko datan mukaan:** provider/node-poolin syventäminen, edit-validoinnin konteksti/retry-ohjaus tai muut havainnot vain kun mittaus osoittaa tarpeen.
   - [ ] **Pieni UX-parannus (opt-in):** confirm-hylkäyksen vapaaehtoinen syy (`user_reason`) interaktiivisessa `n`-tilanteessa, säilyttäen `reason="user_rejected"` ja nykyinen `y/N`/`--json`/ei-TTY-käyttäytyminen.
+
+---
+
+## Tulevaisuuden suunnitelmat (SHL-analyysin ja jatkoarvioinnin pohjalta)
+
+Tavoite: kirjata eteenpäin vietävät parannusideat, jotka täydentävät nykyistä harnessia. Toteutus inkrementaalisesti, taaksepäinyhteensopivuus ja turvallisuus säilyttäen.
+
+### F1 — AST-pohjainen kutsupaikkaskannaus ja koodifaktojen poiminta (Python, stdlib)
+
+- [ ] **Geneerinen call-site -skanneri (inspiroidtu SHL `extract/scanner.py` -mallista):** lisää `ast`-pohjainen, turvallinen (ei koodin ajoa/importia) utili/työkalu, joka etsii konfiguroitujen funktio-/API-nimien kutsut (mukaan lukien attribuuttiketjun loppuosuma, esim. `obj.func`) ja poimii literaaliargumentit määritetyistä positio-/avainsanaparametreista.
+- [ ] **Dynaamisten tapausten raportointi:** kirjaa ei-staattisesti ratkeavat tapaukset syykoodilla (esim. f-string, muuttuja, konkatenointi, attribuutti, funktiokutsu, puuttuva argumentti) virheiden nostamisen sijaan, jotta tulokset ovat auditoitavia ja epävarmuus näkyy.
+- [ ] **Tulokset ja rajaus:** tiedostokohtaiset osumat + virheet (luku/dekoodaus/syntaksi), hakemisto-ohitukset (esim. `.git`, `.venv`, `__pycache__`, `node_modules`), deterministinen järjestys; valinnainen yhdistäminen/konfliktien tunnistus.
+- [ ] **Integraatio ja käyttötapaukset:** täydennä `core/code_intel.py`/analyysityökaluja (ei korvaa tree-sitter/LSP:ää): turvallisuus- ja käytäntöauditoinnit (`subprocess`, `eval`, verkko/HTTP-kutsut), API-/työkalukäytön inventointi, kovakoodattujen arvojen/polkujen etsintä, tarkempi konteksti planner/coderille kuin pelkkä tekstihaku.
+- [ ] **Hyväksyntäkriteerit:** stdlib-riippuvuudet, yksikkötestit (literaalit, avainsanat, attribuuttikutsut, dynaamiset syyt, syntaksivirheet), selkeä JSON/rakenne tuloksille; monikielisyys myöhemmin tree-sitter-polun kautta.
+
+### F2 — Salaisuuksien ja API-avainten käsittelyn kovennus
+
+- [ ] **Keskitetty maskaus/redaktio:** yhtenäinen apuri salaisuuksien peittämiseen (API-avaimet, tokenit, salasanat, authorization/cookie-arvot) ja sen käyttö kaikissa ulostulokanavissa: lokit, trace, audit, provider-/HTTP-virheet ja -vastaukset, `response_body`/`details`, poikkeusviestit sekä konfiguraatio- ja diagnostiikkatulosteet.
+- [ ] **Nykytilan yhtenäistäminen:** varmista ja laajenna olemassa olevaa redaktiota (`core/audit.py`, `core/observability.py`, `config show` -maskaus, työkalupolitiikat) niin, ettei salaisuuksia vuoda mallikontekstiin tai tallennettuihin tapahtumiin.
+- [ ] **Testit ja käytännöt:** deterministiset testit maskaukselle/allow-deny-kentille; dokumentoi “ei salaisuuksia konfigiin/lokeihin/traceen”.
+
+### F3 — Salaisuudet erilliseen sijaintiin (valinnainen `.env`-tuki)
+
+- [ ] **Erillinen salaisuustiedosto:** valinnainen `.env`-lataus erillisestä, käyttäjäkohtaisesta sijainnista (esim. XDG `~/.config/coding-agent/.env` tai vastaava), erillään projektin/jaettavan `config.toml`:sta.
+- [ ] **Malli ja prioriteetti:** säilytä `api_key_env`-käytäntö (konfigissa vain muuttujan nimi). Määrittele ja dokumentoi selkeä lataus-/etusijajärjestys (ympäristömuuttujat vs. salaisuustiedosto), älä ylikirjoita yllättäen; älä koskaan kirjoita tai lokita avainarvoja.
+- [ ] **Turva:** tiukat oikeudet/polut huomioiden, parseri ilman ulkoisia riippuvuuksia, virhetilanteissa selkeä ohjeistus ilman salaisuuksien paljastamista.
+
+### F4 — Konfiguraation hot-reload (opt-in, pitkäkestoisia käyttötapoja varten)
+
+- [ ] **Turvallinen uudelleenlataus:** mtime-pohjainen (tai vastaava) konfigin seuranta ja lataus säilyttäen viimeisin kelvollinen konfiguraatio; korruptoituneen/virheellisen tiedoston hallittu käsittely (recovery/varoitus, ei ajon kaatumista).
+- [ ] **Elinkaari ja rajaus:** eksplisiittinen käynnistys/pysäytys (ei import-aikaisia sivuvaikutuksia), säikeisturvallisuus ja muutosten soveltaminen vain turvallisissa rajapinnoissa (esim. ajon/pyynnön välillä) determinismin, auditoinnin ja jäljitettävyyden säilyttämiseksi.
+- [ ] **Käyttötapaukset:** opt-in ominaisuus daemon-/interaktiiviseen/watch-käyttöön; oletus CLI-ajossa säilyy nykyisenä (konfigi luetaan ajon alussa).
+
+### F5 — Provider-/malli- ja node-policyn hot-reload (opt-in)
+
+- [ ] **Valintapolicyn päivitys lennossa:** tuki päivittää provider-/malli-/node-/pooliasetuksia ja valintasääntöjä (ketjut, prefer_tags, prioriteetit, timeout/retry-asetukset) ilman prosessin uudelleenkäynnistystä, kun pitkäkestoinen tila sitä vaatii.
+- [ ] **Turvallisuusrajoitteet:** ei muutoksia kesken orkestroinnin/tool-ketjun/virran; päivitys astuu voimaan seuraavassa ajossa/pyynnössä. Tarjoa `on_reload`-tyylinen callback/hook-komponenttien (router/pooli/valinta) päivittämiseen hallitusti.
+- [ ] **Yhteensopivuus J4:n kanssa:** huomioi olemassa oleva health/cooldown/circuit-breaker -tila, node-valinta ja selection_path/trace-jäljitettävyys niin, että dynaaminen päivitys ei riko havainnointia tai failover-logiikkaa.
