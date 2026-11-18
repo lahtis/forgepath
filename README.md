@@ -196,6 +196,10 @@ Valinnainen J4-pooli: `[nodes.<nimi>]` ja `[pool]` mahdollistavat node-pohjaisen
 
 Katso `docs/architecture.md`.
 
+## Suunta
+
+Katso `docs/direction.md` visio- ja suuntadokumentista (“OpenCode-tyylinen, mutta hallittavampi ja läpinäkyvämpi”).
+
 ## Kehitys
 
-Katso `BACKLOG.md` vaiheistetusta suunnitelmasta.
+Katso `BACKLOG.md` vaiheistetusta suunnitelmasta ja nykytilasta.
