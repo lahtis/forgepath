@@ -327,15 +327,28 @@ def test_diff_fallback_to_edit_on_patch_check_failure(tmp_path):
 +def f():
 +    return 2
 """
+    audit_path = tmp_path / "audit.jsonl"
     router = SeqRouter([
         '{"files_to_read":["a.py"],"plan":"change"}',
         bad_diff,
         bad_diff,
         bad_diff,
+        "FILES:\n- a.py: f, return",  # coverage planning after fallback
         _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 2"}]),
         "APPROVED: ok",
     ])
-    eng = _make_engine(tmp_path, router)
+    eng = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path))
     result = orchestrate_diff_task("change", eng, dry_run=True, edit_mode=False)
     assert result.outcome == "dry_run"
     assert result.diff and "return 2" in result.diff
+
+    evs = _read_events(audit_path)
+    fallback_evs = [e for e in evs if e.get("event_type") == "orchestrate_fallback"]
+    assert len(fallback_evs) == 1
+    assert fallback_evs[0].get("details", {}).get("reason") in {"patch_check_failed", "apply_context_mismatch"}
+    orch_evs = [e for e in evs if e.get("event_type") == "orchestrate"]
+    assert orch_evs
+    details = orch_evs[-1].get("details", {})
+    assert details.get("fallback_used") is True
+    assert details.get("fallback_succeeded") is True
+    assert details.get("fallback_reason") in {"patch_check_failed", "apply_context_mismatch", "empty_patch"}

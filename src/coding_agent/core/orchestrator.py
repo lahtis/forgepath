@@ -596,6 +596,7 @@ def orchestrate_diff_task(
                         "edit_mode": bool(edit_mode),
                         "fallback_used": bool(fallback_used),
                         "fallback_reason": fallback_reason or "",
+                        "fallback_succeeded": bool(fallback_used and terminal_status in {"applied", "dry_run", "planned"}),
                         "coverage_symbols": coverage_symbols[:20],
                         "coverage_symbols_count": len(coverage_symbols),
                     },
@@ -665,18 +666,8 @@ def orchestrate_diff_task(
         coder_hint = _build_role_hint(engine, Role.CODER)
         shared._pending_edits = None
 
-        if edit_mode:
-            coder_ctx = RoleContext(role=Role.CODER, system_prompt=prompts.SYSTEM_CODER_EDIT)
-            coder_messages = [{
-                "role": "user",
-                "content": prompts.USER_CODER_EDIT.format(
-                    repo_map=shared.repo_map or "",
-                    repo_evidence=shared.repo_evidence or "",
-                    file_context=shared.file_context or "",
-                    plan_desc=shared.plan or "",
-                    prompt=task,
-                ),
-            }]
+        def _plan_edit_coverage(messages: list[dict]) -> None:
+            nonlocal coverage_symbols
             try:
                 emit("status", "Coder is planning edit coverage...")
                 cov_resp = router.complete_messages(
@@ -698,8 +689,8 @@ def orchestrate_diff_task(
                     extra_context=((task or "") + "\n" + (shared.plan or "")),
                 )
                 if coverage_symbols:
-                    coder_messages.append({"role": "assistant", "content": getattr(cov_resp, "content", "")})
-                    coder_messages.append({
+                    messages.append({"role": "assistant", "content": getattr(cov_resp, "content", "")})
+                    messages.append({
                         "role": "user",
                         "content": (
                             "Coverage checklist (must all be addressed in edits): "
@@ -709,11 +700,25 @@ def orchestrate_diff_task(
                     })
             except Exception as e:
                 emit("status", f"Coverage planning skipped: {e}")
+
+        if edit_mode:
+            coder_ctx = RoleContext(role=Role.CODER, system_prompt=prompts.SYSTEM_CODER_EDIT)
+            coder_messages = [{
+                "role": "user",
+                "content": prompts.USER_CODER_EDIT.format(
+                    repo_map=shared.repo_map or "",
+                    repo_evidence=shared.repo_evidence or "",
+                    file_context=shared.file_context or "",
+                    plan_desc=shared.plan or "",
+                    prompt=task,
+                ),
+            }]
+            _plan_edit_coverage(coder_messages)
         else:
             coder_ctx = RoleContext(role=Role.CODER, system_prompt=prompts.SYSTEM_CODER)
             coder_messages = coder_ctx.build_messages(shared)
 
-        fallback_used = False
+        fallback_attempts = 0
         for attempt in range(1, max_attempts + 1):
             coder_resp = None
             applicable_diff: str | None = None
@@ -946,7 +951,7 @@ def orchestrate_diff_task(
                     # 2.4: diff->edit fallback for localized existing-file failures.
                     fallback_allowed = (
                         (not edit_mode)
-                        and (not fallback_used)
+                        and fallback_attempts < max_fallback_attempts
                         and failure_class in {"patch_check_failed", "empty_patch", "apply_context_mismatch"}
                     )
                     diff_paths = _extract_diff_paths(diff_text)
@@ -962,6 +967,7 @@ def orchestrate_diff_task(
                         if not diff_paths or len(existing_paths) != len(diff_paths) or len(diff_paths) > 4:
                             fallback_allowed = False
                     if fallback_allowed:
+                        fallback_attempts += 1
                         fallback_used = True
                         fallback_reason = failure_class
                         fallback_triggered = True
@@ -986,9 +992,10 @@ def orchestrate_diff_task(
                             pass
                         emit("status", f"Diff failed ({failure_class}); falling back to edit mode for existing files...")
                         edit_mode = True
-                        # Rebuild coder messages for edit mode.
+                        # Rebuild coder messages for edit mode and plan coverage.
                         coder_ctx = RoleContext(role=Role.CODER, system_prompt=prompts.SYSTEM_CODER_EDIT)
                         coder_messages = coder_ctx.build_messages(shared)
+                        _plan_edit_coverage(coder_messages)
                         break
 
                     emit("error", f"Patch does not apply after {apply_fix_attempts} attempts: {check.error or check.output or 'unknown error'}")
