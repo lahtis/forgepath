@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 import sys
 
+from coding_agent.core.config import load_global_dotenv
+
 from ._config import add_config_parser
 from ._run import add_run_arguments, build_run_parser, run_with_args
 from ._trace import add_trace_parser
@@ -24,6 +26,10 @@ def build_config_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    try:
+        load_global_dotenv()
+    except Exception:
+        pass
     # Dispatch subcommands while preserving legacy run CLI.
     if argv and argv[0] in {"config", "trace"}:
         parser = argparse.ArgumentParser(prog="coding-agent", description="Local Git coding agent")

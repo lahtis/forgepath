@@ -14,6 +14,9 @@ class NodeState(str, Enum):
     HALF_OPEN = "half_open"  # probe allowed
 
 
+TIER_PRIORITY = {"local": 0, "free": 1, "paid": 2}
+
+
 @dataclass
 class Node:
     """Concrete provider/resource node (endpoint) usable by the pool."""
@@ -28,11 +31,29 @@ class Node:
     priority: int = 0  # smaller = preferred
     tags: set[str] = field(default_factory=set)
     timeout: int = 120
+    max_ctx: int = 4096
+    supports_tools: bool = False
+    supports_json_mode: bool = False
+    tier: str = "paid"  # local | free | paid
+    cost_in: float = 0.0
+    cost_out: float = 0.0
 
     def supports_model(self, model: str | None) -> bool:
         if not model:
             return True
         return model in self.models
+
+    def supports_needs(self, needs: Any | None) -> bool:
+        if needs is None:
+            return True
+        max_ctx = int(getattr(needs, "max_ctx", 0) or 0)
+        if self.max_ctx < max_ctx:
+            return False
+        if bool(getattr(needs, "tools", False)) and not self.supports_tools:
+            return False
+        if bool(getattr(needs, "json_output", False)) and not self.supports_json_mode:
+            return False
+        return True
 
 
 @dataclass
@@ -72,12 +93,81 @@ class NodePool:
     otherwise existing chain-based behavior remains unchanged.
     """
 
-    def __init__(self, nodes: list[Node] | None = None, config: PoolConfig | None = None):
+    def __init__(self, nodes: list[Node] | None = None, config: PoolConfig | None = None, state_db: Any | None = None):
         self.config = config or PoolConfig()
         self.slots: dict[str, NodeSlot] = {}
         self._lock = threading.Lock()
+        self.state_db = state_db
         for n in nodes or []:
             self.slots[n.name] = NodeSlot(node=n)
+        self._load_persisted_health()
+
+    def _load_persisted_health(self) -> None:
+        db = getattr(self, "state_db", None)
+        if db is None:
+            return
+        try:
+            rows = db.load_node_health()
+        except Exception:
+            return
+        now_mono = time.monotonic()
+        now_wall = time.time()
+        for row in rows:
+            slot = self.slots.get(str(row.name))
+            if slot is None:
+                continue
+            open_until = 0.0
+            if str(row.state) == "open":
+                if float(row.open_until or 0.0) == float("inf") or row.open_until is None:
+                    open_until = float("inf")
+                elif float(row.open_until or 0.0) > now_wall:
+                    open_until = now_mono + max(0.0, float(row.open_until) - now_wall)
+                else:
+                    open_until = 0.0
+            h = slot.health
+            h.consecutive_failures = int(row.consecutive_failures or 0)
+            h.cooldown_seconds = float(row.cooldown_seconds or 0.0)
+            h.last_latency_ms = float(row.last_latency_ms or 0.0)
+            h.probe_in_flight = False
+            if open_until == float("inf"):
+                h.state = NodeState.OPEN
+                h.open_until = float("inf")
+            elif open_until > 0:
+                h.state = NodeState.OPEN
+                h.open_until = open_until
+            else:
+                # expired cooldown -> half-open/closed depending on failures
+                h.state = NodeState.HALF_OPEN if h.consecutive_failures > 0 else NodeState.CLOSED
+                h.open_until = 0.0
+
+    def _persist_node_health(self, slot: NodeSlot) -> None:
+        db = getattr(self, "state_db", None)
+        if db is None:
+            return
+        try:
+            from .state_db import NodeHealthRow
+
+            h = slot.health
+            now_mono = time.monotonic()
+            now_wall = time.time()
+            open_until_wall = 0.0
+            if h.state == NodeState.OPEN:
+                if h.open_until == float("inf"):
+                    open_until_wall = float("inf")
+                elif h.open_until > now_mono:
+                    open_until_wall = now_wall + max(0.0, h.open_until - now_mono)
+            row = NodeHealthRow(
+                name=slot.node.name,
+                state=h.state.value if isinstance(h.state, NodeState) else str(h.state),
+                consecutive_failures=int(h.consecutive_failures),
+                open_until=float(open_until_wall),
+                cooldown_seconds=float(h.cooldown_seconds),
+                last_latency_ms=float(h.last_latency_ms),
+                updated_at=now_wall,
+            )
+            db.save_node_health(row)
+        except Exception:
+            return
 
     def get_slot(self, name: str) -> NodeSlot | None:
         return self.slots.get(name)
@@ -97,6 +187,7 @@ class NodePool:
         role: str | None = None,
         prefer_tags: set[str] | frozenset[str] | list[str] | tuple[str, ...] | None = None,
         exclude: set[str] | frozenset[str] | list[str] | tuple[str, ...] | None = None,
+        needs: Any | None = None,
     ) -> NodeSlot | None:
         """Select best eligible node, or None if no node is currently usable."""
         pref = set(prefer_tags or [])
@@ -112,6 +203,8 @@ class NodePool:
                     if slot.node.name in excluded:
                         continue
                     if not slot.node.supports_model(model):
+                        continue
+                    if not slot.node.supports_needs(needs):
                         continue
                     if h.state == NodeState.OPEN:
                         continue
@@ -130,11 +223,13 @@ class NodePool:
                 if tagged:
                     candidates = tagged
 
-            # Priority (asc), least-loaded (more free capacity first), latency (asc), name for stability
+            # Priority (asc), tier/cost/latency aware, least-loaded, stable name
             candidates.sort(
                 key=lambda s: (
                     int(s.node.priority),
+                    TIER_PRIORITY.get(str(s.node.tier), 9),
                     -int(s.available_capacity),
+                    float(s.node.cost_in + s.node.cost_out),
                     float(s.health.last_latency_ms or 0.0),
                     s.node.name,
                 )
@@ -176,6 +271,7 @@ class NodePool:
                     h.last_latency_ms = val
                 else:
                     h.last_latency_ms = (0.7 * h.last_latency_ms) + (0.3 * val)
+        self._persist_node_health(slot)
 
     def _classify_error(self, error: Any) -> str:
         # NormalizedError-like objects or raw exceptions
@@ -208,6 +304,7 @@ class NodePool:
                 h.state = NodeState.OPEN
                 h.open_until = float("inf")
                 h.cooldown_seconds = float("inf")
+                self._persist_node_health(slot)
                 return
 
             retry_after = getattr(error, "retry_after", None)
@@ -231,6 +328,7 @@ class NodePool:
                 # below threshold: keep closed/usable for now
                 h.state = NodeState.CLOSED
                 h.open_until = 0.0
+        self._persist_node_health(slot)
 
 
 def pool_config_from_dict(data: dict[str, Any] | None) -> PoolConfig:
@@ -270,6 +368,12 @@ def nodes_from_config(data: dict[str, Any] | None) -> list[Node]:
                 priority=int(cfg.get("priority", 0)),
                 tags=set(str(t) for t in tags if t is not None),
                 timeout=int(cfg.get("timeout", 120)),
+                max_ctx=max(1, int(cfg.get("max_ctx", 4096))),
+                supports_tools=bool(cfg.get("supports_tools", False)),
+                supports_json_mode=bool(cfg.get("supports_json_mode", False)),
+                tier=str(cfg.get("tier", "paid") or "paid"),
+                cost_in=max(0.0, float(cfg.get("cost_in", 0.0))),
+                cost_out=max(0.0, float(cfg.get("cost_out", 0.0))),
             )
         )
     return out

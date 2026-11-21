@@ -100,35 +100,69 @@ def extract_first_json_object(text: str) -> dict[str, Any] | None:
     return None
 
 
+def diagnose_edits_json(text: str) -> tuple[list[dict[str, Any]] | None, str | None, str | None]:
+    """Parse edit-mode JSON and return (edits, failure_class, detail).
+
+    failure_class is None on success. Classes are intentionally coarse and safe
+    for audit/trace (no raw model content).
+    """
+    raw = text or ""
+    if not raw.strip():
+        return None, "empty_response", "empty_or_whitespace"
+
+    cleaned = strip_code_fences(raw)
+    if "{" not in cleaned:
+        return None, "no_json_object", "no_brace_found"
+
+    parsed = extract_first_json_object(raw)
+    if parsed is None:
+        # Distinguish likely truncation/unbalanced from other parse failures.
+        opens = cleaned.count("{")
+        closes = cleaned.count("}")
+        if opens > closes:
+            return None, "truncated_json", "unbalanced_braces"
+        # Try direct parse for a clearer signal; keep detail short.
+        try:
+            json.loads(cleaned)
+            return None, "schema_not_object", "json_not_object"
+        except json.JSONDecodeError as e:
+            return None, "json_decode_error", f"{e.msg}@{e.lineno}:{e.colno}"
+        except Exception:
+            return None, "json_decode_error", "decode_failed"
+
+    edits = parsed.get("edits")
+    if "edits" not in parsed:
+        return None, "missing_edits", "missing_edits_key"
+    if not isinstance(edits, list):
+        return None, "invalid_edits_schema", "edits_not_list"
+    if len(edits) == 0:
+        return None, "invalid_edits_schema", "edits_empty"
+
+    out: list[dict[str, Any]] = []
+    for i, e in enumerate(edits):
+        if not isinstance(e, dict):
+            return None, "invalid_edits_schema", f"edit_{i}_not_object"
+        path = e.get("path")
+        old_string = e.get("old_string")
+        new_string = e.get("new_string")
+        if not isinstance(path, str) or not path:
+            return None, "invalid_edits_schema", f"edit_{i}_path"
+        if not isinstance(old_string, str) or not old_string:
+            return None, "invalid_edits_schema", f"edit_{i}_old_string"
+        if not isinstance(new_string, str):
+            return None, "invalid_edits_schema", f"edit_{i}_new_string"
+        out.append({"path": path, "old_string": old_string, "new_string": new_string})
+    return out, None, None
+
+
 def parse_edits_json(text: str) -> list[dict[str, Any]] | None:
     """Parse edit-mode JSON: {"edits": [{"path","old_string","new_string"}, ...]}.
 
     old_string must be a non-empty string (anchors must not be empty). new_string
     may be an empty string. Returns edits list or None if invalid.
     """
-    parsed = extract_first_json_object(text)
-    if parsed is None:
-        return None
-
-    edits = parsed.get("edits")
-    if not isinstance(edits, list) or len(edits) == 0:
-        return None
-
-    out: list[dict[str, Any]] = []
-    for e in edits:
-        if not isinstance(e, dict):
-            return None
-        path = e.get("path")
-        old_string = e.get("old_string")
-        new_string = e.get("new_string")
-        if not isinstance(path, str) or not path:
-            return None
-        if not isinstance(old_string, str) or not old_string:
-            return None
-        if not isinstance(new_string, str):
-            return None
-        out.append({"path": path, "old_string": old_string, "new_string": new_string})
-    return out
+    edits, _, _ = diagnose_edits_json(text)
+    return edits
 
 
 def parse_plan_dict(text: str) -> dict[str, Any] | None:

@@ -91,3 +91,131 @@ def test_unknown_role():
     router = ModelRouter({}, cooldown_seconds=60)
     with pytest.raises(ValueError, match="Tuntematon rooli"):
         router.complete("nope", "s", "u")
+
+
+def test_needs_filters_candidates(monkeypatch):
+    from coding_agent.core.router import Needs
+
+    ep1 = ProviderEndpoint("p1", "http://a/v1", "m1", supports_json_mode=False)
+    ep2 = ProviderEndpoint("p2", "http://b/v1", "m2", supports_json_mode=True)
+    router = ModelRouter({"coder": [ep1, ep2]}, cooldown_seconds=60)
+
+    calls = []
+
+    def fake_post(ep, api_key, system_prompt, user_prompt, temperature=0.1):
+        calls.append(ep.name)
+        return "ok"
+
+    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    resp = router.complete("coder", "s", "u", needs=Needs(json_output=True))
+    assert resp.provider_used == "p2"
+    assert calls == ["p2"]
+
+
+def test_needs_raises_when_no_capable_model():
+    from coding_agent.core.router import Needs
+
+    ep1 = ProviderEndpoint("p1", "http://a/v1", "m1", supports_tools=False)
+    router = ModelRouter({"coder": [ep1]}, cooldown_seconds=60)
+    with pytest.raises(RuntimeError, match="täyttää vaatimukset"):
+        router.complete("coder", "s", "u", needs=Needs(tools=True))
+
+
+def test_validator_repairs_then_succeeds(monkeypatch):
+    ep1 = ProviderEndpoint("p1", "http://a/v1", "m1")
+    router = ModelRouter({"coder": [ep1]}, cooldown_seconds=60)
+
+    outputs = iter(["not-json", '{"ok": true}'])
+    seen_messages = []
+
+    def fake_post(ep, api_key, system_prompt=None, user_prompt=None, temperature=0.1, messages=None):
+        seen_messages.append(messages)
+        return next(outputs)
+
+    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    resp = router.complete_messages(
+        "coder",
+        [{"role": "user", "content": "return json"}],
+        validator=lambda t: t.strip().startswith("{"),
+    )
+    assert resp.content == '{"ok": true}'
+    assert len(seen_messages) == 2
+    # repair attempt should include previous assistant output and repair instruction
+    assert seen_messages[1][-2]["role"] == "assistant"
+    assert "validointia" in seen_messages[1][-1]["content"].lower()
+
+
+def test_validator_exhaustion_falls_back(monkeypatch):
+    ep1 = ProviderEndpoint("p1", "http://a/v1", "m1")
+    ep2 = ProviderEndpoint("p2", "http://b/v1", "m2")
+    router = ModelRouter({"coder": [ep1, ep2]}, cooldown_seconds=60)
+
+    calls = []
+
+    def fake_post(ep, api_key, system_prompt=None, user_prompt=None, temperature=0.1, messages=None):
+        calls.append(ep.name)
+        if ep.name == "p1":
+            return "bad"
+        return "good"
+
+    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    resp = router.complete_messages(
+        "coder",
+        [{"role": "user", "content": "x"}],
+        validator=lambda t: t == "good",
+    )
+    assert resp.provider_used == "p2"
+    # p1 tried twice (initial + repair), p2 once
+    assert calls == ["p1", "p1", "p2"]
+
+
+def test_config_hot_reload_updates_router(tmp_path, monkeypatch):
+    from coding_agent.core.config import AgentConfig
+    from coding_agent.core.router import ModelRouter
+
+    cfg_path = tmp_path / "config.toml"
+    cfg_path.write_text(
+        """
+[providers.p1]
+base_url = "http://a/v1"
+model = "m1"
+
+[roles.planner]
+chain = ["p1"]
+[roles.coder]
+chain = ["p1"]
+
+[agent]
+hot_reload = true
+""".strip(),
+        encoding="utf-8",
+    )
+    config = AgentConfig.load(cfg_path)
+    router = ModelRouter.from_config(config)
+    assert router.hot_reload is True
+    assert [ep.name for ep in router.role_chains["coder"]] == ["p1"]
+
+    cfg_path.write_text(
+        """
+[providers.p2]
+base_url = "http://b/v1"
+model = "m2"
+
+[roles.planner]
+chain = ["p2"]
+[roles.coder]
+chain = ["p2"]
+
+[agent]
+hot_reload = true
+""".strip(),
+        encoding="utf-8",
+    )
+    import os
+    st = cfg_path.stat()
+    os.utime(cfg_path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
+
+    changed = router._reload_config_if_changed()
+    assert changed is True
+    assert [ep.name for ep in router.role_chains["coder"]] == ["p2"]
+    assert router.provider_endpoints["p2"].model == "m2"

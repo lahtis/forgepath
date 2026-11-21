@@ -78,6 +78,7 @@ cooldown_seconds = 900
 
 - `chain` määrittää fallback-järjestyksen roolille.
 - Jos `api_key_env` puuttuu/ei ole asetettu, kyseinen endpoint ohitetaan.
+- API-avaimet voi asettaa ympäristömuuttujiin tai globaaliin `~/.config/coding-agent/.env`-tiedostoon (sama kansio kuin globaali config). CLI lataa sen automaattisesti käynnistyessä; olemassa olevat ympäristömuuttujat eivät ylikirjoitu.
 - `roles.reviewer` on valinnainen: jos se on määritelty, agentti tekee erillisen katselmointiaskeleen ennen applya/dry-run-tuloksen hyväksyntää. Roolikohtaisia asetuksia (`enabled`, `retry_on_changes`, valinnaiset `model`/`provider`/`prefer_tags`/`temperature`-kentät) tuetaan taaksepäinyhteensopivasti. `model`/`provider`/`temperature` vaikuttavat nyt ajonaikaisesti (roolikohtainen yritys ensin, fallback chainiin virheessä/jäähyllä); `prefer_tags` on edelleen metatietoa tulevaa pooli/node-valintaa varten.
 - `roles.tester` on valinnainen: kun se on käytössä orkestroidussa ajossa (`--orchestrate`), agentti voi ajaa automaattisen validointihavainnon (nyt `run_tests`/pytest) ja välittää tiivistetyn tuloksen reviewerin käyttöön. Ilman revieweriä epäonnistuneet testit raportoidaan virheenä (ei automaattista retryä). Tester voidaan poistaa käytöstä `enabled = false`.
 
@@ -188,7 +189,13 @@ Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten 
 - `cooldown_seconds`, `max_cooldown_seconds` (provider/node-cooldownien perusta ja yläraja)
 - `max_llm_calls_per_run` (LLM-kutsujen yläraja per ajo/request)
 - `tool_loop` (oletus tool-loop -tilalle)
+- `hot_reload` (opt-in: lataa `config.toml` uudelleen seuraavalla LLM-kutsulla jos tiedosto muuttuu; säilyttää health/cooldown/budjettilaskurit)
+- `state_db` (opt-in SQLite-tilatietokanta: provider/node-health, cooldownit ja kumulatiiviset käyttö-/tokenilaskurit; ei salaisuuksia/raakasisältöä). Arvo: polku, `true`/`auto` = oletus `~/.config/coding-agent/data/state.sqlite3`
 - `audit_log` (opt-in audit-lokin polku)
+
+**Hot reload:**
+- **`.env`-avaimet:** `~/.config/coding-agent/.env` tarkistetaan kevyesti (mtime) ja ladataan uudelleen muuttuessaan; tiedostossa olevat avaimet päivitetään (`override`), joten avaimen kierto toimii kesken ajon.
+- **Config:** aseta `[agent].hot_reload = true`, jos haluat configin uudelleenlatauksen kesken pitkän ajon. Virheellinen uusi config jätetään huomioimatta ja vanha config pysyy käytössä.
 
 Valinnainen J4-pooli: `[nodes.<nimi>]` ja `[pool]` mahdollistavat node-pohjaisen valinnan (prioriteetti/least-loaded/tagit, health/cooldown) opt-inina; ilman niitä käytetään nykyistä provider/chain-logiikkaa. Roolien `prefer_tags` vaikuttaa poolivalintaan kun pooli on käytössä.
 

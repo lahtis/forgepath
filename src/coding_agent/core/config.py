@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import tomllib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -130,8 +131,12 @@ def _dump_simple_toml(data: dict[str, Any]) -> str:
         lines.append(f"max_llm_calls_per_run = {int(agent.get('max_llm_calls_per_run', 40))}")
     if "tool_loop" in agent:
         lines.append(f"tool_loop = {'true' if bool(agent.get('tool_loop', False)) else 'false'}")
+    if "hot_reload" in agent:
+        lines.append(f"hot_reload = {'true' if bool(agent.get('hot_reload', False)) else 'false'}")
     if agent.get("audit_log"):
         lines.append(f"audit_log = {_toml_quote(str(agent.get('audit_log')))}")
+    if agent.get("state_db"):
+        lines.append(f"state_db = {_toml_quote(str(agent.get('state_db')))}")
     lines.append("")
     return "\n".join(lines)
 
@@ -166,9 +171,119 @@ def masked_config_dict(cfg: AgentConfig) -> dict[str, Any]:
     return data
 
 
+ENV_FILENAME = ".env"
+
+
 def get_global_config_path() -> Path:
     """Return XDG/global config path: <user_config_dir>/coding-agent/config.toml."""
     return Path(user_config_dir(APP_NAME)) / CONFIG_FILENAME
+
+
+def get_global_env_path() -> Path:
+    """Return global env file path: <user_config_dir>/coding-agent/.env."""
+    return Path(user_config_dir(APP_NAME)) / ENV_FILENAME
+
+
+def get_global_data_dir() -> Path:
+    """Return global data dir: <user_config_dir>/coding-agent/data."""
+    return Path(user_config_dir(APP_NAME)) / "data"
+
+
+def get_default_state_db_path() -> Path:
+    """Return default SQLite state DB path under the global config/data dir."""
+    return get_global_data_dir() / "state.sqlite3"
+
+
+def _parse_dotenv_line(line: str) -> tuple[str, str] | None:
+    s = line.strip()
+    if not s or s.startswith("#"):
+        return None
+    if s.lower().startswith("export "):
+        s = s[7:].strip()
+    if "=" not in s:
+        return None
+    key, value = s.split("=", 1)
+    key = key.strip()
+    if not key:
+        return None
+    # Basic env var name validation; be permissive but avoid nonsense.
+    if not (key[0].isalpha() or key[0] == "_") or not all(c.isalnum() or c == "_" for c in key):
+        return None
+    value = value.strip()
+    if len(value) >= 2 and ((value[0] == value[-1] == '"') or (value[0] == value[-1] == "'")):
+        value = value[1:-1]
+    return key, value
+
+
+def load_dotenv_file(path: str | Path, *, override: bool = False) -> dict[str, str]:
+    """Load KEY=VALUE pairs from a .env file into os.environ.
+
+    Returns loaded keys/values (values should be treated as secrets). Existing
+    environment variables win by default (override=False).
+    """
+    p = Path(path)
+    if not p.is_file():
+        return {}
+    loaded: dict[str, str] = {}
+    try:
+        text = p.read_text(encoding="utf-8")
+    except Exception:
+        return {}
+    for line in text.splitlines():
+        parsed = _parse_dotenv_line(line)
+        if parsed is None:
+            continue
+        key, value = parsed
+        if not override and key in os.environ:
+            continue
+        os.environ[key] = value
+        loaded[key] = value
+    return loaded
+
+
+_DOTENV_STATE: dict[str, Any] = {"path": None, "mtime_ns": None}
+
+
+def load_global_dotenv(*, override: bool = False) -> Path | None:
+    """Load ~/.config/coding-agent/.env if present. Returns path when loaded."""
+    path = get_global_env_path()
+    if not path.is_file():
+        _DOTENV_STATE["path"] = str(path)
+        _DOTENV_STATE["mtime_ns"] = None
+        return None
+    load_dotenv_file(path, override=override)
+    try:
+        _DOTENV_STATE["path"] = str(path)
+        _DOTENV_STATE["mtime_ns"] = path.stat().st_mtime_ns
+    except Exception:
+        pass
+    return path
+
+
+def reload_global_dotenv_if_changed(*, override: bool = True) -> bool:
+    """Reload global .env when its mtime changes.
+
+    Uses override=True by default so updated key values take effect. Only keys
+    present in the .env file are updated. Returns True when a reload happened.
+    """
+    path = get_global_env_path()
+    try:
+        exists = path.is_file()
+        mtime_ns = path.stat().st_mtime_ns if exists else None
+    except Exception:
+        return False
+
+    prev_path = _DOTENV_STATE.get("path")
+    prev_mtime = _DOTENV_STATE.get("mtime_ns")
+    if str(path) == prev_path and mtime_ns == prev_mtime:
+        return False
+
+    _DOTENV_STATE["path"] = str(path)
+    _DOTENV_STATE["mtime_ns"] = mtime_ns
+    if not exists:
+        return False
+    load_dotenv_file(path, override=override)
+    return True
 
 
 @dataclass
@@ -178,6 +293,12 @@ class ProviderConfig:
     model: str
     api_key_env: str = ""
     timeout: int = 120
+    max_ctx: int = 4096
+    supports_tools: bool = False
+    supports_json_mode: bool = False
+    tier: str = "paid"  # local | free | paid
+    cost_in: float = 0.0
+    cost_out: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -221,6 +342,12 @@ class NodeConfig:
     priority: int = 0
     tags: list[str] = field(default_factory=list)
     timeout: int = 120
+    max_ctx: int = 4096
+    supports_tools: bool = False
+    supports_json_mode: bool = False
+    tier: str = "paid"  # local | free | paid
+    cost_in: float = 0.0
+    cost_out: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -237,6 +364,18 @@ class NodeConfig:
             out["rpm_limit"] = int(self.rpm_limit)
         if self.tags:
             out["tags"] = list(self.tags)
+        if int(self.max_ctx) != 4096:
+            out["max_ctx"] = int(self.max_ctx)
+        if bool(self.supports_tools):
+            out["supports_tools"] = True
+        if bool(self.supports_json_mode):
+            out["supports_json_mode"] = True
+        if str(self.tier) != "paid":
+            out["tier"] = str(self.tier)
+        if float(self.cost_in) != 0.0:
+            out["cost_in"] = float(self.cost_in)
+        if float(self.cost_out) != 0.0:
+            out["cost_out"] = float(self.cost_out)
         return out
 
 
@@ -268,6 +407,9 @@ class AgentConfig:
     max_llm_calls_per_run: int = 40
     tool_loop_default: bool = False
     audit_log_path: str = ""
+    hot_reload: bool = False
+    state_db_path: str = ""
+    config_path: str = ""
 
     @classmethod
     def load(cls, path: str | Path) -> "AgentConfig":
@@ -276,7 +418,9 @@ class AgentConfig:
             raise FileNotFoundError(f"Configuration file not found: {p}")
         with p.open("rb") as f:
             data = tomllib.load(f)
-        return cls.from_dict(data)
+        cfg = cls.from_dict(data)
+        cfg.config_path = str(p.resolve())
+        return cfg
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "AgentConfig":
@@ -295,6 +439,12 @@ class AgentConfig:
                 model=str(model),
                 api_key_env=str(cfg.get("api_key_env", "") or ""),
                 timeout=int(cfg.get("timeout", 120)),
+                max_ctx=max(1, int(cfg.get("max_ctx", 4096))),
+                supports_tools=bool(cfg.get("supports_tools", False)),
+                supports_json_mode=bool(cfg.get("supports_json_mode", False)),
+                tier=str(cfg.get("tier", "paid") or "paid"),
+                cost_in=max(0.0, float(cfg.get("cost_in", 0.0))),
+                cost_out=max(0.0, float(cfg.get("cost_out", 0.0))),
             )
 
         roles_raw = data.get("roles", {}) or {}
@@ -334,6 +484,14 @@ class AgentConfig:
         max_llm_calls_per_run = int(agent_raw.get("max_llm_calls_per_run", 40))
         tool_loop_default = bool(agent_raw.get("tool_loop", False))
         audit_log_path = str(agent_raw.get("audit_log", "") or agent_raw.get("audit_log_path", "") or "")
+        raw_state_db = agent_raw.get("state_db", agent_raw.get("state_db_path", ""))
+        if isinstance(raw_state_db, bool):
+            state_db_path = str(get_default_state_db_path()) if raw_state_db else ""
+        else:
+            state_db_path = str(raw_state_db or "").strip()
+            if state_db_path.lower() in {"1", "true", "auto", "default"}:
+                state_db_path = str(get_default_state_db_path())
+        hot_reload = bool(agent_raw.get("hot_reload", False))
 
         nodes_raw = data.get("nodes", {}) or {}
         nodes: dict[str, NodeConfig] = {}
@@ -360,6 +518,12 @@ class AgentConfig:
                 priority=int(ncfg.get("priority", 0)),
                 tags=[str(t) for t in tags],
                 timeout=int(ncfg.get("timeout", 120)),
+                max_ctx=max(1, int(ncfg.get("max_ctx", 4096))),
+                supports_tools=bool(ncfg.get("supports_tools", False)),
+                supports_json_mode=bool(ncfg.get("supports_json_mode", False)),
+                tier=str(ncfg.get("tier", "paid") or "paid"),
+                cost_in=max(0.0, float(ncfg.get("cost_in", 0.0))),
+                cost_out=max(0.0, float(ncfg.get("cost_out", 0.0))),
             )
 
         pool_raw = data.get("pool", {}) or {}
@@ -381,6 +545,8 @@ class AgentConfig:
             max_llm_calls_per_run=max_llm_calls_per_run,
             tool_loop_default=tool_loop_default,
             audit_log_path=audit_log_path,
+            hot_reload=hot_reload,
+            state_db_path=state_db_path,
         )
         cfg.validate()
         return cfg
@@ -430,15 +596,7 @@ class AgentConfig:
         return bool(rs.retry_on_changes)
 
     def to_dict(self) -> dict[str, Any]:
-        providers = {
-            name: {
-                "base_url": p.base_url,
-                "model": p.model,
-                "api_key_env": p.api_key_env,
-                "timeout": p.timeout,
-            }
-            for name, p in self.providers.items()
-        }
+        providers = {name: p.to_dict() for name, p in self.providers.items()}
         roles: dict[str, Any] = {}
         for role, chain in self.role_chains.items():
             rs = self.role_settings.get(role)
@@ -451,9 +609,12 @@ class AgentConfig:
             "max_cooldown_seconds": self.max_cooldown_seconds,
             "max_llm_calls_per_run": self.max_llm_calls_per_run,
             "tool_loop": self.tool_loop_default,
+            "hot_reload": self.hot_reload,
         }
         if self.audit_log_path:
             agent["audit_log"] = self.audit_log_path
+        if self.state_db_path:
+            agent["state_db"] = self.state_db_path
         out: dict[str, Any] = {"providers": providers, "roles": roles, "agent": agent}
         if self.nodes:
             out["nodes"] = {name: n.to_dict() for name, n in self.nodes.items()}

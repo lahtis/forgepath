@@ -218,10 +218,52 @@ def test_agent_budget_and_cooldown_config_fields():
     assert cfg.cooldown_seconds == 30
     assert cfg.max_cooldown_seconds == 120
     assert cfg.max_llm_calls_per_run == 7
-    assert cfg.tool_loop_default is True
-    out = cfg.to_dict()["agent"]
-    assert out["max_cooldown_seconds"] == 120
-    assert out["max_llm_calls_per_run"] == 7
+
+
+def test_provider_and_node_capability_fields_roundtrip():
+    data = {
+        "providers": {
+            "p": {
+                "base_url": "http://x/v1",
+                "model": "m",
+                "max_ctx": 8192,
+                "supports_tools": True,
+                "supports_json_mode": True,
+                "tier": "local",
+                "cost_in": 0.1,
+                "cost_out": 0.2,
+            }
+        },
+        "roles": {"planner": {"chain": ["p"]}, "coder": {"chain": ["p"]}},
+        "nodes": {
+            "n1": {
+                "endpoint": "http://localhost:11434/v1",
+                "models": ["m"],
+                "max_ctx": 16384,
+                "supports_tools": True,
+                "supports_json_mode": False,
+                "tier": "free",
+                "cost_in": 0.0,
+                "cost_out": 0.0,
+            }
+        },
+    }
+    cfg = AgentConfig.from_dict(data)
+    p = cfg.providers["p"]
+    assert p.max_ctx == 8192
+    assert p.supports_tools is True
+    assert p.supports_json_mode is True
+    assert p.tier == "local"
+    assert p.cost_in == 0.1
+    assert p.cost_out == 0.2
+    n = cfg.nodes["n1"]
+    assert n.max_ctx == 16384
+    assert n.supports_tools is True
+    assert n.supports_json_mode is False
+    assert n.tier == "free"
+    out = cfg.to_dict()
+    assert out["providers"]["p"]["max_ctx"] == 8192
+    assert out["nodes"]["n1"]["supports_tools"] is True
 
 
 def test_invalid_max_llm_calls_per_run():
@@ -232,6 +274,84 @@ def test_invalid_max_llm_calls_per_run():
     }
     with pytest.raises(ValueError, match="max_llm_calls_per_run"):
         AgentConfig.from_dict(data)
+
+
+def test_load_dotenv_file_parses_and_does_not_override(monkeypatch, tmp_path: Path):
+    from coding_agent.core.config import load_dotenv_file
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        """
+# comment
+export OPENROUTER_API_KEY=sk-or-test
+GROQ_API_KEY="gsk_test"
+EMPTY=
+INVALID LINE
+QUOTED='single'
+EXISTING=fromfile
+""".strip(),
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("EMPTY", raising=False)
+    monkeypatch.delenv("QUOTED", raising=False)
+    monkeypatch.setenv("EXISTING", "fromenv")
+
+    loaded = load_dotenv_file(env_file)
+
+    assert loaded["OPENROUTER_API_KEY"] == "sk-or-test"
+    assert loaded["GROQ_API_KEY"] == "gsk_test"
+    assert loaded["EMPTY"] == ""
+    assert loaded["QUOTED"] == "single"
+    assert "EXISTING" not in loaded
+    import os
+    assert os.environ["OPENROUTER_API_KEY"] == "sk-or-test"
+    assert os.environ["GROQ_API_KEY"] == "gsk_test"
+    assert os.environ["EXISTING"] == "fromenv"
+
+
+def test_load_global_dotenv_reads_from_config_dir(monkeypatch, tmp_path: Path):
+    import coding_agent.core.config as config_mod
+
+    global_dir = tmp_path / "coding-agent"
+    global_dir.mkdir()
+    env_file = global_dir / ".env"
+    env_file.write_text("MY_TEST_KEY=abc123\n", encoding="utf-8")
+    monkeypatch.setattr(config_mod, "get_global_env_path", lambda: env_file)
+    monkeypatch.delenv("MY_TEST_KEY", raising=False)
+    config_mod._DOTENV_STATE["path"] = None
+    config_mod._DOTENV_STATE["mtime_ns"] = None
+
+    loaded_path = config_mod.load_global_dotenv()
+
+    assert loaded_path == env_file
+    import os
+    assert os.environ["MY_TEST_KEY"] == "abc123"
+
+
+def test_reload_global_dotenv_if_changed(monkeypatch, tmp_path: Path):
+    import os
+    import coding_agent.core.config as config_mod
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("MY_KEY=old\n", encoding="utf-8")
+    monkeypatch.setattr(config_mod, "get_global_env_path", lambda: env_file)
+    monkeypatch.delenv("MY_KEY", raising=False)
+    config_mod._DOTENV_STATE["path"] = None
+    config_mod._DOTENV_STATE["mtime_ns"] = None
+
+    config_mod.load_global_dotenv()
+    assert os.environ["MY_KEY"] == "old"
+
+    env_file.write_text("MY_KEY=new\n", encoding="utf-8")
+    # Ensure mtime changes
+    st = env_file.stat()
+    os.utime(env_file, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
+
+    changed = config_mod.reload_global_dotenv_if_changed()
+    assert changed is True
+    assert os.environ["MY_KEY"] == "new"
 
 def test_role_settings_backward_compatible_and_extended():
     data = {

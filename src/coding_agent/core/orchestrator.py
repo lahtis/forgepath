@@ -8,8 +8,8 @@ from typing import Any, Callable
 from . import prompts
 from .context import build_repo_map, read_files_for_context, select_files_for_task
 from .roles import Role, RoleContext, RunResult, SharedContext, TestResults
-from .router import RoleHint
-from .json_utils import extract_first_json_object, parse_edits_json
+from .router import Needs, RoleHint
+from .json_utils import diagnose_edits_json, extract_first_json_object, parse_edits_json
 
 
 EventCallback = Callable[[str, str, str], None]  # (type, message, data)
@@ -424,20 +424,90 @@ def orchestrate_diff_task(
                         emit("status", "Coder is writing edits..." if attempt == 1 else f"Coder retry {attempt}/{max_attempts}...")
                     else:
                         emit("status", f"Coder edit-fix retry {fix_attempt}/{apply_fix_attempts}...")
+                    last_parse_failure: dict[str, str | None] = {"class": None, "detail": None, "content": None}
+
+                    def _validate_edit_json(text: str) -> bool:
+                        edits_candidate, cls, detail = diagnose_edits_json(text)
+                        last_parse_failure["content"] = text
+                        if cls:
+                            last_parse_failure["class"] = cls
+                            last_parse_failure["detail"] = detail
+                            return False
+                        last_parse_failure["class"] = None
+                        last_parse_failure["detail"] = None
+                        return edits_candidate is not None
+
                     try:
-                        coder_resp = router.complete_messages("coder", coder_messages, temperature=0.1, role_hint=coder_hint)
+                        coder_resp = router.complete_messages(
+                            "coder",
+                            coder_messages,
+                            temperature=0.1,
+                            role_hint=coder_hint,
+                            needs=Needs(json_output=True),
+                            validator=_validate_edit_json,
+                        )
                     except Exception as e:
+                        if bool(getattr(e, "validation_exhausted", False)):
+                            failure_class = last_parse_failure.get("class") or "invalid_json"
+                            failure_detail = last_parse_failure.get("detail") or ""
+                            raw_content = str(last_parse_failure.get("content") or "")
+                            try:
+                                if getattr(engine, "_audit", None):
+                                    engine._audit(
+                                        "edit_json_parse",
+                                        "error",
+                                        tool="edit_file",
+                                        args_summary="{parse_failure=%s}" % failure_class,
+                                        details={
+                                            "failure_class": failure_class,
+                                            "detail": str(failure_detail)[:200],
+                                            "attempt": attempt,
+                                            "fix_attempt": fix_attempt,
+                                            "max_fix_attempts": apply_fix_attempts,
+                                            "orchestrated": True,
+                                        },
+                                        error_type="edit_json_parse_failed",
+                                    )
+                            except Exception:
+                                pass
+                            if fix_attempt < apply_fix_attempts:
+                                if raw_content:
+                                    coder_messages.append({"role": "assistant", "content": raw_content})
+                                coder_messages.append({"role": "user", "content": prompts.RETRY_EDIT_INVALID})
+                                emit("status", f"Coder response was not valid edit JSON ({failure_class}); retrying...")
+                                continue
+                            emit("error", f"The model response was not valid edit JSON ({failure_class}).")
+                            return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
                         emit("error", f"Coder model call failed: {e}")
                         return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
 
                     edits = _parse_edits_json(coder_resp.content)
                     if edits is None:
+                        failure_class = diagnose_edits_json(coder_resp.content)[1] or "invalid_json"
+                        try:
+                            if getattr(engine, "_audit", None):
+                                engine._audit(
+                                    "edit_json_parse",
+                                    "error",
+                                    tool="edit_file",
+                                    args_summary="{parse_failure=%s}" % failure_class,
+                                    details={
+                                        "failure_class": failure_class,
+                                        "attempt": attempt,
+                                        "fix_attempt": fix_attempt,
+                                        "max_fix_attempts": apply_fix_attempts,
+                                        "orchestrated": True,
+                                    },
+                                    error_type="edit_json_parse_failed",
+                                )
+                        except Exception:
+                            pass
                         if fix_attempt < apply_fix_attempts:
                             coder_messages.append({"role": "assistant", "content": coder_resp.content})
                             coder_messages.append({"role": "user", "content": prompts.RETRY_EDIT_INVALID})
-                            emit("status", "Coder response was not valid edit JSON; retrying...")
+                            emit("status", f"Coder response was not valid edit JSON ({failure_class}); retrying...")
                             continue
-                        emit("error", "The model response was not valid edit JSON.")
+                        emit("error", f"The model response was not valid edit JSON ({failure_class}).")
                         return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
 
                     ok, reason, failed_edit, snippet, original, simulated, order = _validate_and_simulate_edits(edits, engine)

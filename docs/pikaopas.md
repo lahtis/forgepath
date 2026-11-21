@@ -41,9 +41,11 @@ Agentti lukee asetukset `config.toml`-tiedostosta. Konfiguraatio ratkaistaan **r
 # paikallinen (repo/cwd)
 coding-agent config init --path ./config.toml
 
-# tai globaali
+# tai globaali (XDG, Linux: ~/.config/coding-agent/config.toml)
 coding-agent config init --global
 ```
+
+Globaali config on kätevä oletus, kun haluat samat asetukset useisiin repoihin. Se luetaan vain, jos `--config`-polkua ei anneta eikä `./config.toml` / `<repo>/config.toml` löydy (replace-prioriteetti, ei yhdistelyä).
 
 ### Pienin toimiva esimerkki (Ollama)
 
@@ -77,6 +79,38 @@ coding-agent config validate --repo .
 ```
 
 > Älä tallenna API-avaimia suoraan `config.toml`iin. Käytä `api_key_env`-kenttää ja ympäristömuuttujia.
+
+### API-avaimet `.env`-tiedostosta (globaali)
+
+Voit tallentaa avaimet globaaliin tiedostoon `~/.config/coding-agent/.env` (sama kansio kuin globaali config). CLI lataa sen automaattisesti käynnistyessä; olemassa olevat ympäristömuuttujat eivät ylikirjoitu.
+
+```bash
+# ~/.config/coding-agent/.env
+OPENROUTER_API_KEY=sk-or-...
+GROQ_API_KEY=gsk_...
+```
+
+Vastaava `config.toml`-viittaus:
+
+```toml
+[providers.openrouter]
+base_url = "https://openrouter.ai/api/v1"
+model = "qwen/qwen-2.5-coder-32b-instruct:free"
+api_key_env = "OPENROUTER_API_KEY"
+```
+
+**Hot reload:** `.env`-avaimet ladataan uudelleen automaattisesti, kun tiedoston mtime muuttuu (avaimen kierto kesken ajon toimii). Config-tiedoston hot reload on opt-in: lisää `[agent] hot_reload = true`, jolloin muuttunut `config.toml` ladataan seuraavalla LLM-kutsulla; virheellinen uusi config ohitetaan ja vanha jää voimaan.
+
+### Tilatietokanta (opt-in, SQLite)
+
+Budjetit, provider/node-health ja cooldownit ovat oletuksena vain muistissa. Jos haluat säilyttää ne ajojen yli, ota SQLite käyttöön:
+
+```toml
+[agent]
+state_db = "auto"  # tai polku, esim. "~/.config/coding-agent/data/state.sqlite3"
+```
+
+`auto`/`true` käyttää oletuspolkua `~/.config/coding-agent/data/state.sqlite3`. Tietokantaan tallennetaan vain rajattu tila (health/cooldown, kumulatiiviset kutsu-/tokenilaskurit) — ei salaisuuksia, promptteja tai raakasisältöjä.
 
 ## 4. Ensimmäinen ajo (suositus: dry-run)
 
