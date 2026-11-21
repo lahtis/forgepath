@@ -137,6 +137,9 @@ def test_system_prompts_have_no_unintended_format_fields():
     assert "SYSTEM_CODER_EDIT" in prompts.__all__
     assert "RETRY_EDIT_INVALID" in prompts.__all__
     assert "RETRY_EDIT_FAILED" in prompts.__all__
+    assert "SYSTEM_CODER_COVERAGE_PLAN" in prompts.__all__
+    assert "USER_CODER_COVERAGE_PLAN" in prompts.__all__
+    assert "RETRY_EDIT_COVERAGE_MISSING" in prompts.__all__
 
 # --- Kokoelma: kaikki formatointiin tarkoitetut templatet kerralla ---
 
@@ -164,6 +167,8 @@ def test_system_prompts_have_no_unintended_format_fields():
         (prompts.RETRY_APPLY_FAILED, {"error", "context_snippet"}),
         (prompts.RETRY_EDIT_INVALID, set()),
         (prompts.RETRY_EDIT_FAILED, {"path", "reason", "old_string", "context_snippet"}),
+        (prompts.USER_CODER_COVERAGE_PLAN, {"prompt", "plan_desc", "file_context"}),
+        (prompts.RETRY_EDIT_COVERAGE_MISSING, {"missing"}),
         (prompts.RETRY_INVALID_DIFF, set()),
     ],
 )

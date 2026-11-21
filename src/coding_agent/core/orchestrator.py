@@ -157,6 +157,50 @@ def _build_apply_context(engine, diff_text: str, fallback: str = "", max_chars: 
     return "(no context available)"
 
 
+def _parse_coverage_plan(text: str) -> list[str]:
+    """Parse plain-text coverage plan into a deduped symbol list."""
+    symbols: list[str] = []
+    seen: set[str] = set()
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        # "- path/to/file.py: sym1, sym2" or "path: sym1, sym2"
+        m = re.match(r"^[-*]\s*[^:]+:\s*(.+)$", line)
+        if not m:
+            m = re.match(r"^[A-Za-z0-9_./-]+:\s*(.+)$", line)
+        candidate = m.group(1) if m else line
+        for part in re.split(r"[,\s]+", candidate.strip()):
+            sym = part.strip().strip("`'\"()[]{}")
+            if not sym or len(sym) < 2:
+                continue
+            if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", sym):
+                continue
+            key = sym.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            symbols.append(sym)
+    return symbols[:20]
+
+
+def _missing_coverage_symbols(symbols: list[str], edits: list[dict]) -> list[str]:
+    """Return symbols not found in any edit old/new string (heuristic)."""
+    if not symbols:
+        return []
+    haystack = "\n".join(
+        f"{e.get('path','')}\n{e.get('old_string','')}\n{e.get('new_string','')}"
+        for e in (edits or [])
+        if isinstance(e, dict)
+    ).lower()
+    missing: list[str] = []
+    for sym in symbols:
+        pat = r"\b" + re.escape(sym.lower()) + r"\b"
+        if not re.search(pat, haystack):
+            missing.append(sym)
+    return missing
+
+
 def _parse_edits_json(content: str) -> list[dict] | None:
     """Parse edit-mode JSON. Returns normalized edits list or None if invalid."""
     return parse_edits_json(content or "")
@@ -348,6 +392,7 @@ def orchestrate_diff_task(
     shared = SharedContext(task=task)
     events: list[dict[str, Any]] = []
     reviewer_feedback_count = 0
+    coverage_symbols: list[str] = []
 
     def emit(typ: str, message: str, data: str = "") -> None:
         events.append({"type": typ, "message": message, "data": data})
@@ -372,6 +417,8 @@ def orchestrate_diff_task(
                         "reviewer_feedback_count": int(reviewer_feedback_count),
                         "review_approved": shared.review_approved,
                         "edit_mode": bool(edit_mode),
+                        "coverage_symbols": coverage_symbols[:20],
+                        "coverage_symbols_count": len(coverage_symbols),
                     },
                     error_type=None if terminal_status in {"applied", "dry_run", "planned"} else terminal_status,
                 )
@@ -451,6 +498,34 @@ def orchestrate_diff_task(
                     prompt=task,
                 ),
             }]
+            try:
+                emit("status", "Coder is planning edit coverage...")
+                cov_resp = router.complete_messages(
+                    "coder",
+                    [
+                        {"role": "system", "content": prompts.SYSTEM_CODER_COVERAGE_PLAN},
+                        {"role": "user", "content": prompts.USER_CODER_COVERAGE_PLAN.format(
+                            prompt=task,
+                            plan_desc=shared.plan or "",
+                            file_context=shared.file_context or "",
+                        )},
+                    ],
+                    temperature=0.0,
+                    role_hint=coder_hint,
+                )
+                coverage_symbols = _parse_coverage_plan(getattr(cov_resp, "content", "") or "")
+                if coverage_symbols:
+                    coder_messages.append({"role": "assistant", "content": getattr(cov_resp, "content", "")})
+                    coder_messages.append({
+                        "role": "user",
+                        "content": (
+                            "Coverage checklist (must all be addressed in edits): "
+                            + ", ".join(coverage_symbols)
+                            + "\nProduce edit JSON covering every listed symbol. If a signature changes, update callers/tests too."
+                        ),
+                    })
+            except Exception as e:
+                emit("status", f"Coverage planning skipped: {e}")
         else:
             coder_ctx = RoleContext(role=Role.CODER, system_prompt=prompts.SYSTEM_CODER)
             coder_messages = coder_ctx.build_messages(shared)
@@ -558,6 +633,17 @@ def orchestrate_diff_task(
                         if not simulated_diff.strip():
                             emit("error", "Edits produced no effective change.")
                             return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
+                        missing_cov = _missing_coverage_symbols(coverage_symbols, edits)
+                        if missing_cov and fix_attempt < apply_fix_attempts:
+                            coder_messages.append({"role": "assistant", "content": coder_resp.content})
+                            coder_messages.append({
+                                "role": "user",
+                                "content": prompts.RETRY_EDIT_COVERAGE_MISSING.format(missing=", ".join(missing_cov[:12])),
+                            })
+                            emit("status", f"Coverage check: missing symbols {missing_cov[:5]}; asking coder to fix...")
+                            continue
+                        if missing_cov:
+                            emit("status", f"Coverage check warning: missing symbols {missing_cov[:8]} (continuing).")
                         applicable_diff = simulated_diff
                         valid_edits = edits
                         break

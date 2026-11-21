@@ -62,6 +62,7 @@ def _edits_json(edits):
 def test_edit_mode_dry_run_dirty_tree_allowed_and_no_changes(tmp_path):
     router = SeqRouter([
         '{"files_to_read":["a.py"],"plan":"change"}',
+        "FILES:\n- a.py: return",
         _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 2"}]),
         "APPROVED: ok",
     ])
@@ -79,6 +80,7 @@ def test_edit_mode_dry_run_dirty_tree_allowed_and_no_changes(tmp_path):
 def test_edit_mode_apply_requires_clean_worktree(tmp_path):
     router = SeqRouter([
         '{"files_to_read":["a.py"],"plan":"change"}',
+        "FILES:\n- a.py: return",
         _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 2"}]),
         "APPROVED: ok",
     ])
@@ -95,6 +97,7 @@ def test_edit_mode_apply_requires_clean_worktree(tmp_path):
 def test_edit_mode_apply_success(tmp_path):
     router = SeqRouter([
         '{"files_to_read":["a.py"],"plan":"change"}',
+        "FILES:\n- a.py: return",
         _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 2"}]),
         "APPROVED: ok",
     ])
@@ -109,6 +112,7 @@ def test_edit_mode_confirm_reject_no_changes(tmp_path):
     audit_path = tmp_path / "audit.jsonl"
     router = SeqRouter([
         '{"files_to_read":["a.py"],"plan":"change"}',
+        "FILES:\n- a.py: return",
         _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 2"}]),
         "APPROVED: ok",
     ])
@@ -126,6 +130,7 @@ def test_edit_mode_confirm_accept_applies_and_audits(tmp_path):
     audit_path = tmp_path / "audit.jsonl"
     router = SeqRouter([
         '{"files_to_read":["a.py"],"plan":"change"}',
+        "FILES:\n- a.py: return",
         _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 2"}]),
         "APPROVED: ok",
     ])
@@ -143,6 +148,7 @@ def test_edit_mode_not_found_then_retry_succeeds(tmp_path):
     audit_path = tmp_path / "audit.jsonl"
     router = SeqRouter([
         '{"files_to_read":["a.py"],"plan":"change"}',
+        "FILES:\n- a.py: return",
         _edits_json([{"path": "a.py", "old_string": "return 999", "new_string": "return 2"}]),
         _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 2"}]),
         "APPROVED: ok",
@@ -151,8 +157,8 @@ def test_edit_mode_not_found_then_retry_succeeds(tmp_path):
     result = orchestrate_diff_task("change", eng, dry_run=True, edit_mode=True)
     assert result.outcome == "dry_run"
     coder_calls = [c for c in router.calls if c["role"] == "coder"]
-    assert len(coder_calls) == 2
-    assert any("edit failed" in (m.get("content") or "").lower() or "old_string_not_found" in (m.get("content") or "").lower() for m in coder_calls[1]["messages"] if m.get("role") == "user")
+    assert len(coder_calls) == 3  # coverage + bad edit + retry
+    assert any("edit failed" in (m.get("content") or "").lower() or "old_string_not_found" in (m.get("content") or "").lower() for m in coder_calls[2]["messages"] if m.get("role") == "user")
     evs = _read_events(audit_path)
     checks = [e for e in evs if e.get("event_type") == "edit_check"]
     assert checks and checks[0].get("details", {}).get("reason") == "old_string_not_found"
@@ -161,6 +167,7 @@ def test_edit_mode_not_found_then_retry_succeeds(tmp_path):
 def test_edit_mode_not_unique_fails_validation(tmp_path):
     router = SeqRouter([
         '{"files_to_read":["b.txt"],"plan":"change"}',
+        "FILES:\n- b.txt: change",
         _edits_json([{"path": "b.txt", "old_string": "l", "new_string": "L"}]),  # 'hello' has 2 l's
         _edits_json([{"path": "b.txt", "old_string": "l", "new_string": "L"}]),
         _edits_json([{"path": "b.txt", "old_string": "l", "new_string": "L"}]),
@@ -173,6 +180,7 @@ def test_edit_mode_not_unique_fails_validation(tmp_path):
 def test_edit_mode_multiple_edits_same_file_chained(tmp_path):
     router = SeqRouter([
         '{"files_to_read":["a.py"],"plan":"change"}',
+        "FILES:\n- a.py: return",
         _edits_json([
             {"path": "a.py", "old_string": "return 1", "new_string": "return 2"},
             {"path": "a.py", "old_string": "return 2", "new_string": "return 3"},
@@ -189,6 +197,7 @@ def test_edit_mode_apply_failure_rolls_back(tmp_path):
     audit_path = tmp_path / "audit.jsonl"
     router = SeqRouter([
         '{"files_to_read":["a.py","b.txt"],"plan":"change"}',
+        "FILES:\n- a.py: return\n- b.txt: return",
         _edits_json([
             {"path": "a.py", "old_string": "return 1", "new_string": "return 2"},
             {"path": "b.txt", "old_string": "hello", "new_string": "world"},
