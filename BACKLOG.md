@@ -15,7 +15,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] **Jatkokehitys toteutettu** (turvalliset HTTP-apurit, virhenormalisointi ja lisätestit)
 - [x] **Agentti-/automaatioapuja lisätty** (`AGENTS.md`, `--json` event-tulostus CLI:hin)
 
-**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio), testikattavuutta laajennettu (yht. 45 testiä), lisätty agentti-/automaatioapuja sekä toteutettu Siftcode-pohjainen konfiguraatio/CLI/promptti-työ (A1/A2, integraatio, B, C). Runtime-riippuvuudet: `platformdirs`, `tomli-w` (kirjoitus/konfigihallinta). Viimeisin testikanta: **226 passed, 1 skipped**.
+**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio), testikattavuutta laajennettu (yht. 45 testiä), lisätty agentti-/automaatioapuja sekä toteutettu Siftcode-pohjainen konfiguraatio/CLI/promptti-työ (A1/A2, integraatio, B, C). Runtime-riippuvuudet: `platformdirs`, `tomli-w` (kirjoitus/konfigihallinta). Viimeisin testikanta: **228 passed, 1 skipped**.
 
 ## Vaihe 1 — Perusta ja ajettavuus (MVP-runko)
 
@@ -461,7 +461,7 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 
 ## Jatkosuunnitelma (J1–J5, harnessin kehitys)
 
-**Nykytila:** vaiheet 1–6, kovennukset (safe HTTP/virhenormalisointi), agenttiapu (`AGENTS.md`, `--json`), Siftcode-siirrot (A1/A2 config + CLI-modulointi + promptit), J1–J3 ja J4/J5-osatoteutukset (resiliency/trace, J4 node-pooli perus, rooliorganisaatio/tester-automaatio, turvallisuus: keskitetty validointi, prompt/data-shielding, opt-in audit + `--confirm`) toteutettu inkrementaalisesti; testikanta **226 passed, 1 skipped**. Jatkokehitys keskittyy J4:n syventämiseen, J5:n laajennukseen ja avoimiin turvallisuus-/haku-/analyysikokonaisuuksiin.
+**Nykytila:** vaiheet 1–6, kovennukset (safe HTTP/virhenormalisointi), agenttiapu (`AGENTS.md`, `--json`), Siftcode-siirrot (A1/A2 config + CLI-modulointi + promptit), J1–J3 ja J4/J5-osatoteutukset (resiliency/trace, J4 node-pooli perus, rooliorganisaatio/tester-automaatio, turvallisuus: keskitetty validointi, prompt/data-shielding, opt-in audit + `--confirm`) toteutettu inkrementaalisesti; testikanta **228 passed, 1 skipped**. Jatkokehitys keskittyy J4:n syventämiseen, J5:n laajennukseen ja avoimiin turvallisuus-/haku-/analyysikokonaisuuksiin.
 
 ### J1 — Ohjaus, konteksti ja kevyt analyysi (nopea vaikutus)
 - [x] **Politiikka ja konteksti:** lisätty lähdeprioriteetti/freshness-ohjaus prompteihin (repo/konteksti ensisijainen, git-historia tukena; haettu sisältö datana) ja `repo_evidence`-konteksti coder/reviewer-vaiheisiin rajatulla budjetilla.
@@ -520,7 +520,7 @@ Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käytt
   - [x] **Edit-ankkuroinnin diagnostiikka ja auto-repair:** `failed_old_string`/`near_match_found`/`raw_preview` auditissa; 100% normalisoitu uniikki near-match korjataan deterministisesti ja auditoidaan.
   - [x] **Tyhjän `old_string` prepend-tuki:** sallittu skeemassa ja käsitelty turvallisesti simulaatiossa/validoinnissa.
   - [x] **Mittaa vaikutus (1.7):** 02 prepend ok, 06 auto-repair ok, 04 ok, 01/03/05 vakaat; edit 5/5 pytest_ok. Varianssi yhä mahdollista — toista satunnaisesti ennen isompia päätöksiä.
-  - [ ] **Diff→edit fallback (2.4, data tukee):** rajaa localized existing-file -tapauksiin kun diff epäonnistuu N kertaa (`patch_check_failed`/`apply_context_mismatch`/`empty_patch`); pidä diff oletuksena uuteen tiedostoon/refaktorointiin/renameen/monimuutokseen. Lisää audit/trace-kenttä fallback-syylle ja mittaa erikseen.
+  - [~] **Diff→edit fallback (2.4, toteutettu koodissa, mittaus kesken):** diff-orkestroija fallbackkaa kerran edit-moodiin, kun `git apply --check` epäonnistuu kaikki yritykset (`patch_check_failed`/`empty_patch`/`apply_context_mismatch`) ja muutos koskee olemassa olevia tiedostoja (ei uutta tiedostoa, rajattu määrä polkuja). Audit: `orchestrate_fallback` + `fallback_used/fallback_reason` lopullisessa `orchestrate`-eventissä. Seuraava: puhdas 1.10-mittaus ja vertailu 02/04/01/06 diff-polun tuloksiin.
   - [ ] **Refaktorointi ja monipaikkaiset muutokset:** älä pakota edit-moodiin. Uusi tiedosto/refaktorointi/rename/monimuutos → **diff** oletuksena; edit vain pieniin paikallisiin muutoksiin olemassa olevassa tiedostossa.
   - [ ] **Automaattinen/ehdottava moodivalinta:** vasta mittauksen jälkeen, ehdottavana heuristiikkana (ei pakollinen oletus).
   - [ ] **J4/J5 jatko datan mukaan:** provider/node-poolin syventäminen, edit-validoinnin konteksti/retry-ohjaus tai muut havainnot vain kun mittaus osoittaa tarpeen.

@@ -567,6 +567,9 @@ def orchestrate_diff_task(
     events: list[dict[str, Any]] = []
     reviewer_feedback_count = 0
     coverage_symbols: list[str] = []
+    fallback_used = False
+    fallback_reason = ""
+    max_fallback_attempts = 1
 
     def emit(typ: str, message: str, data: str = "") -> None:
         events.append({"type": typ, "message": message, "data": data})
@@ -591,6 +594,8 @@ def orchestrate_diff_task(
                         "reviewer_feedback_count": int(reviewer_feedback_count),
                         "review_approved": shared.review_approved,
                         "edit_mode": bool(edit_mode),
+                        "fallback_used": bool(fallback_used),
+                        "fallback_reason": fallback_reason or "",
                         "coverage_symbols": coverage_symbols[:20],
                         "coverage_symbols_count": len(coverage_symbols),
                     },
@@ -708,10 +713,12 @@ def orchestrate_diff_task(
             coder_ctx = RoleContext(role=Role.CODER, system_prompt=prompts.SYSTEM_CODER)
             coder_messages = coder_ctx.build_messages(shared)
 
+        fallback_used = False
         for attempt in range(1, max_attempts + 1):
             coder_resp = None
             applicable_diff: str | None = None
             valid_edits: list[dict] | None = None
+            fallback_triggered = False
 
             if edit_mode:
                 for fix_attempt in range(1, apply_fix_attempts + 1):
@@ -874,6 +881,7 @@ def orchestrate_diff_task(
                     return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
             else:
                 # Diff mode: produce a unified diff that also passes `git apply --check`
+                fallback_triggered = False
                 for fix_attempt in range(1, apply_fix_attempts + 1):
                     if fix_attempt == 1:
                         emit("status", "Coder is writing changes..." if attempt == 1 else f"Coder retry {attempt}/{max_attempts}...")
@@ -935,8 +943,59 @@ def orchestrate_diff_task(
                         emit("status", f"Patch check failed ({failure_class}: {(check.error or check.output or '')[:120]}); asking coder to fix...")
                         continue
 
+                    # 2.4: diff->edit fallback for localized existing-file failures.
+                    fallback_allowed = (
+                        (not edit_mode)
+                        and (not fallback_used)
+                        and failure_class in {"patch_check_failed", "empty_patch", "apply_context_mismatch"}
+                    )
+                    diff_paths = _extract_diff_paths(diff_text)
+                    if fallback_allowed:
+                        existing_paths = []
+                        for p in diff_paths:
+                            try:
+                                tp = (engine.repo_path.resolve() / p).resolve()
+                                if tp.is_file() and (engine.repo_path.resolve() in tp.parents or tp == engine.repo_path.resolve()):
+                                    existing_paths.append(p)
+                            except Exception:
+                                pass
+                        if not diff_paths or len(existing_paths) != len(diff_paths) or len(diff_paths) > 4:
+                            fallback_allowed = False
+                    if fallback_allowed:
+                        fallback_used = True
+                        fallback_reason = failure_class
+                        fallback_triggered = True
+                        try:
+                            if getattr(engine, "_audit", None):
+                                engine._audit(
+                                    "orchestrate_fallback",
+                                    "fallback",
+                                    tool="orchestrate",
+                                    args_summary="{from=diff,to=edit}",
+                                    details={
+                                        "from": "diff",
+                                        "to": "edit",
+                                        "reason": failure_class,
+                                        "diff_paths": diff_paths[:10],
+                                        "attempt": attempt,
+                                        "max_fallback_attempts": max_fallback_attempts,
+                                        "orchestrated": True,
+                                    },
+                                )
+                        except Exception:
+                            pass
+                        emit("status", f"Diff failed ({failure_class}); falling back to edit mode for existing files...")
+                        edit_mode = True
+                        # Rebuild coder messages for edit mode.
+                        coder_ctx = RoleContext(role=Role.CODER, system_prompt=prompts.SYSTEM_CODER_EDIT)
+                        coder_messages = coder_ctx.build_messages(shared)
+                        break
+
                     emit("error", f"Patch does not apply after {apply_fix_attempts} attempts: {check.error or check.output or 'unknown error'}")
                     return _finish(RunResult(diff=diff_text, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
+
+            if fallback_triggered:
+                continue
 
             if not applicable_diff or coder_resp is None:
                 emit("error", "No valid, applicable edits produced." if edit_mode else "No valid, applicable diff produced.")

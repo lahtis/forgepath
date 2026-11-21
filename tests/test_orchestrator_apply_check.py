@@ -147,11 +147,19 @@ def test_apply_check_fails_then_retry_succeeds(tmp_path):
 
 def test_apply_check_all_attempts_fail_no_confirm_no_branch(tmp_path, monkeypatch):
     audit_path = tmp_path / "audit.jsonl"
+    # Use a non-existing target path so 2.4 diff->edit fallback is ineligible.
+    bad_missing = """```diff
+--- a/missing.py
++++ b/missing.py
+@@ -1 +1 @@
+-print('WRONG')
++print('hello')
+```"""
     router = SeqRouter([
         '{"files_to_read":["a.py"],"plan":"change"}',
-        _bad_diff(),
-        _bad_diff(),
-        _bad_diff(),
+        bad_missing,
+        bad_missing,
+        bad_missing,
     ])
     eng = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path))
     calls = {"confirm": 0, "branch": 0}
@@ -176,7 +184,7 @@ def test_apply_check_all_attempts_fail_no_confirm_no_branch(tmp_path, monkeypatc
     assert all(e.get("error_type") in {"patch_check_failed", "apply_context_mismatch", "empty_patch"} for e in check_evs)
     assert all(e.get("details", {}).get("failure_class") in {"patch_check_failed", "apply_context_mismatch", "empty_patch"} for e in check_evs)
     assert [e.get("details", {}).get("fix_attempt") for e in check_evs] == [1, 2, 3]
-    assert all("a.py" in (e.get("details", {}).get("diff_paths") or []) for e in check_evs)
+    assert all("missing.py" in (e.get("details", {}).get("diff_paths") or []) for e in check_evs)
     # No apply recorded (never reached apply)
     assert not [e for e in evs if e.get("event_type") == "apply"]
 

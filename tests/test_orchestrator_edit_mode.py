@@ -315,3 +315,27 @@ def test_auto_anchor_repair_on_quote_mismatch(tmp_path):
     result = orchestrate_diff_task("update", eng, dry_run=True, edit_mode=True)
     assert result.outcome == "dry_run"
     assert result.diff and "hello" in result.diff
+
+
+def test_diff_fallback_to_edit_on_patch_check_failure(tmp_path):
+    bad_diff = """diff --git a/a.py b/a.py
+--- a/a.py
++++ b/a.py
+@@ -1,2 +1,2 @@
+-def f():
+-    return 999
++def f():
++    return 2
+"""
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        bad_diff,
+        bad_diff,
+        bad_diff,
+        _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 2"}]),
+        "APPROVED: ok",
+    ])
+    eng = _make_engine(tmp_path, router)
+    result = orchestrate_diff_task("change", eng, dry_run=True, edit_mode=False)
+    assert result.outcome == "dry_run"
+    assert result.diff and "return 2" in result.diff
