@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Edit-mode prompt formatting:** escaped literal braces in edit prompt templates (`USER_CODER_EDIT`, `RETRY_EDIT_INVALID`) to prevent `str.format()` `KeyError` crashes during edit orchestration.
 - **Edit JSON retry prompt:** `RETRY_EDIT_INVALID` now explicitly requires a single JSON object with top-level `edits` array and rejects plan/markdown/bare-array responses, targeting `missing_edits` failures.
 - **Edit anchoring diagnostics:** improved `old_string_not_found` near-match hint to align non-empty lines, normalize quote style diagnostically, and show exact file lines; `RETRY_EDIT_FAILED` now explicitly instructs copy-paste from file/near-match; `edit_json_parse` audit includes truncated `raw_preview`.
+- **Output guard validation_exhausted compatibility:** router now marks `validation_exhausted` for guard-based rejections too, so orchestrator edit-JSON retry flow still triggers.
 - **Edit retry prompt:** near-match diagnostic now emits `RECOMMENDED_OLD_STRING` and `RETRY_EDIT_FAILED` instructs the model to copy it verbatim when present.
 - **Edit anchor auto-repair:** when `old_string_not_found` has a 100% normalized (non-empty line + quote) near-match and the exact file slice is unique, orchestrator auto-repairs the anchor and audits `edit_anchor_repair`.
 - **Edit prepend anchor:** empty `old_string` is accepted as a prepend-at-file-start edit anchor (schema + simulation/validation), fixing top-of-file insertion failures.

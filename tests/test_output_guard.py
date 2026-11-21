@@ -1,3 +1,5 @@
+import pytest
+
 from coding_agent.core.output_guard import guard_output
 
 
@@ -49,3 +51,25 @@ def test_guard_schema_required_key():
 def test_guard_too_short():
     r = guard_output("ok", role="coder", expected="text", min_length=20)
     assert not r.ok and r.error_type == "too_short"
+
+
+def test_router_guard_failure_sets_validation_exhausted(monkeypatch):
+    from coding_agent.core.providers.openai_compat import ProviderEndpoint
+    from coding_agent.core.router import ModelRouter, Needs
+
+    ep = ProviderEndpoint("p1", "http://a/v1", "m1")
+    router = ModelRouter({"coder": [ep]}, cooldown_seconds=60)
+
+    monkeypatch.setattr(
+        "coding_agent.core.router.post_chat_completion",
+        lambda *a, **k: "not json",
+    )
+
+    with pytest.raises(RuntimeError) as ei:
+        router.complete_messages(
+            "coder",
+            [{"role": "user", "content": "return json"}],
+            needs=Needs(json_output=True),
+            output_kind="json",
+        )
+    assert bool(getattr(ei.value, "validation_exhausted", False)) is True

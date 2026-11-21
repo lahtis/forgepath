@@ -897,6 +897,9 @@ class ModelRouter:
         err = RuntimeError(
             f"Kaikki roolin '{role}' mallit epäonnistuivat:\n  - " + "\n  - ".join(errors)
         )
-        err.validation_exhausted = any("validointi hylkäsi" in str(e) for e in errors)  # type: ignore[attr-defined]
+        err.validation_exhausted = any(
+            ("validointi hylkäsi" in str(e) or "hylkäsi vastauksen" in str(e))
+            for e in errors
+        )  # type: ignore[attr-defined]
         err.router_errors = list(errors)  # type: ignore[attr-defined]
         raise err
