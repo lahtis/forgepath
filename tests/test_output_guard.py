@@ -21,11 +21,13 @@ def test_guard_refusal_text():
 def test_guard_invalid_json():
     r = guard_output("not json", role="coder", expected="json")
     assert not r.ok and r.error_type == "invalid_json"
+    assert r.failure_class == "json_decode_error"
 
 
 def test_guard_edit_json_missing_edits():
     r = guard_output('{"foo": 1}', role="coder", expected="edit_json")
     assert not r.ok and r.error_type == "schema_error"
+    assert r.failure_class == "missing_edits"
 
 
 def test_guard_edit_json_empty_edits():

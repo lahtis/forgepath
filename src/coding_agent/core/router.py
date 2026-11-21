@@ -727,6 +727,13 @@ class ModelRouter:
                                 model=ep.model,
                                 ok=guard.ok,
                                 error_type=guard.error_type,
+                                failure_class=guard.failure_class,
+                                detail=str(
+                                    guard.details.get("reason")
+                                    or guard.details.get("msg")
+                                    or guard.details.get("detail")
+                                    or ""
+                                )[:200],
                                 expected=effective_kind,
                                 finish_reason=finish_reason,
                             )

@@ -36,6 +36,11 @@ class GuardResult:
     error_type: str = ""
     details: dict[str, Any] = field(default_factory=dict)
     text: str = ""
+    failure_class: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.failure_class:
+            self.failure_class = str(self.details.get("failure_class") or self.error_type or "")
 
 
 class OutputGuardError(ValueError):
@@ -121,18 +126,22 @@ def guard_output(
                             return GuardResult(False, "refusal", details, raw)
                     details["pos"] = exc.pos
                     details["msg"] = exc.msg
+                    details["failure_class"] = "json_decode_error"
                     return GuardResult(False, "invalid_json", details, raw)
 
         if expected == "edit_json":
             if not isinstance(data, dict) or "edits" not in data:
                 details["reason"] = "missing top-level edits"
+                details["failure_class"] = "missing_edits"
                 return GuardResult(False, "schema_error", details, raw)
             edits = data.get("edits")
             if not isinstance(edits, list):
                 details["reason"] = "edits_not_list"
+                details["failure_class"] = "invalid_edits_schema"
                 return GuardResult(False, "schema_error", details, raw)
             if len(edits) == 0:
                 details["reason"] = "edits_empty"
+                details["failure_class"] = "empty_result"
                 return GuardResult(False, "empty_result", details, raw)
 
         if schema is not None:
