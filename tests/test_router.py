@@ -104,7 +104,7 @@ def test_needs_filters_candidates(monkeypatch):
 
     def fake_post(ep, api_key, system_prompt, user_prompt, temperature=0.1):
         calls.append(ep.name)
-        return "ok"
+        return '{"ok": true}'
 
     monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
     resp = router.complete("coder", "s", "u", needs=Needs(json_output=True))

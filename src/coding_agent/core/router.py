@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from .config import AgentConfig, reload_global_dotenv_if_changed
 from .errors import ErrorParser, OPENAI_COMPATIBLE, PROVIDER_CONFIGS
 from .observability import get_current_trace, record_event, trace_span
+from .output_guard import guard_output
 from .pool import NodePool, nodes_from_config, pool_config_from_dict
 from .providers.openai_compat import ProviderEndpoint, post_chat_completion
 
@@ -19,12 +20,17 @@ try:
 except Exception:  # pragma: no cover
     post_chat_completion_result = None  # type: ignore
 
+_ORIG_POST_CHAT_COMPLETION = post_chat_completion
+_ORIG_POST_CHAT_COMPLETION_RESULT = post_chat_completion_result
+
 
 @dataclass
 class ChatResponse:
     content: str
     provider_used: str
     model_used: str
+    finish_reason: str | None = None
+    usage: dict | None = None
 
 
 @dataclass
@@ -505,9 +511,14 @@ class ModelRouter:
             )
 
     def _call_provider(self, ep: ProviderEndpoint, api_key: str, messages: list[dict], temperature: float):
-        """Return (content, usage_dict_or_none). Supports legacy monkeypatches of post_chat_completion."""
+        """Return (content, usage_dict_or_none, finish_reason_or_none).
+
+        Supports legacy monkeypatches of post_chat_completion.
+        """
+        use_result_api = post_chat_completion_result is not None and post_chat_completion is _ORIG_POST_CHAT_COMPLETION
+        call_fn = post_chat_completion_result if use_result_api else post_chat_completion
         try:
-            out = post_chat_completion(ep=ep, api_key=api_key, messages=messages, temperature=temperature)
+            out = call_fn(ep=ep, api_key=api_key, messages=messages, temperature=temperature)
         except TypeError as te:
             if "messages" not in str(te):
                 raise
@@ -519,7 +530,7 @@ class ModelRouter:
                     system_prompt = str(msg.get("content", ""))
                 elif mrole == "user":
                     user_prompt = str(msg.get("content", ""))
-            out = post_chat_completion(
+            out = call_fn(
                 ep=ep,
                 api_key=api_key,
                 system_prompt=system_prompt,
@@ -529,11 +540,17 @@ class ModelRouter:
 
         if hasattr(out, "content"):
             usage = getattr(out, "usage", None)
-            return getattr(out, "content"), usage if isinstance(usage, dict) else None
+            finish_reason = getattr(out, "finish_reason", None)
+            return (
+                getattr(out, "content"),
+                usage if isinstance(usage, dict) else None,
+                str(finish_reason) if finish_reason is not None else None,
+            )
         if isinstance(out, tuple) and len(out) >= 1:
             usage = out[1] if len(out) > 1 and isinstance(out[1], dict) else None
-            return out[0], usage
-        return out, None
+            finish_reason = out[2] if len(out) > 2 and isinstance(out[2], str) else None
+            return out[0], usage, finish_reason
+        return out, None, None
 
     def _resolve_role_specific_endpoint(self, role: str, hint: RoleHint) -> ProviderEndpoint | None:
         if not hint or (not hint.provider and not hint.model):
@@ -575,6 +592,8 @@ class ModelRouter:
         needs: "Needs | None" = None,
         validator=None,
         on_event=None,
+        output_kind: str = "text",
+        guard_schema: dict | None = None,
     ) -> ChatResponse:
         return self.complete_messages(
             role=role,
@@ -587,6 +606,8 @@ class ModelRouter:
             needs=needs,
             validator=validator,
             on_event=on_event,
+            output_kind=output_kind,
+            guard_schema=guard_schema,
         )
 
     def complete_messages(
@@ -598,6 +619,8 @@ class ModelRouter:
         needs: "Needs | None" = None,
         validator=None,
         on_event=None,
+        output_kind: str = "text",
+        guard_schema: dict | None = None,
     ) -> ChatResponse:
         # Keys: reload .env when changed (cheap mtime check, override=True for keys in file).
         try:
@@ -672,7 +695,7 @@ class ModelRouter:
                     node=node_name,
                 ) as span:
                     try:
-                        content, usage = self._call_provider(ep, api_key, attempt_messages, effective_temperature)
+                        content, usage, finish_reason = self._call_provider(ep, api_key, attempt_messages, effective_temperature)
                         if isinstance(usage, dict):
                             in_t = usage.get("prompt_tokens") or usage.get("input_tokens")
                             out_t = usage.get("completion_tokens") or usage.get("output_tokens")
@@ -686,34 +709,75 @@ class ModelRouter:
                         latency_ms = (time.perf_counter() - start_perf) * 1000.0
                         last_latency_ms = latency_ms
                         text = str(content)
-                        if self._is_valid(validator, text):
+                        effective_kind = output_kind
+                        if effective_kind == "text" and needs is not None and getattr(needs, "json_output", False):
+                            effective_kind = "json"
+                        guard = guard_output(
+                            text,
+                            role=role,
+                            expected=effective_kind,
+                            schema=guard_schema,
+                            finish_reason=finish_reason,
+                        )
+                        try:
+                            record_event(
+                                "llm_output_guard",
+                                role=role,
+                                provider=ep.name,
+                                model=ep.model,
+                                ok=guard.ok,
+                                error_type=guard.error_type,
+                                expected=effective_kind,
+                                finish_reason=finish_reason,
+                            )
+                        except Exception:
+                            pass
+                        if not guard.ok and validator is not None:
+                            # Preserve validator side effects (e.g. orchestrator parse-failure capture)
+                            self._is_valid(validator, text)
+                        if guard.ok and self._is_valid(validator, text):
                             self._mark_success(ep, latency_ms=latency_ms)
                             if pool_slot is not None and self.node_pool is not None:
                                 self.node_pool.record_success(pool_slot, latency_ms=latency_ms)
                                 self.node_pool.release(pool_slot)
                             span.record.outcome = "success"
                             self._emit_event(on_event, "ok", ep, attempt_no, None)
-                            return ChatResponse(content=text, provider_used=ep.name, model_used=ep.model)
+                            return ChatResponse(
+                                content=text,
+                                provider_used=ep.name,
+                                model_used=ep.model,
+                                finish_reason=finish_reason,
+                                usage=usage if isinstance(usage, dict) else None,
+                            )
 
-                        # API call succeeded but output failed validation; try repair on same endpoint.
-                        errors.append(f"{ep.name}/{ep.model}: validointi hylkäsi vastauksen (attempt {local_attempt}/{max_attempts_per_model})")
+                        # API call succeeded but output failed guard/validation; try repair on same endpoint.
+                        failure_kind = "output_guard" if not guard.ok else "validation"
+                        failure_code = guard.error_type.upper() if not guard.ok and guard.error_type else "VALIDATION_FAILED"
+                        errors.append(
+                            f"{ep.name}/{ep.model}: {failure_kind} hylkäsi vastauksen "
+                            f"({failure_code}, attempt {local_attempt}/{max_attempts_per_model})"
+                        )
                         span.set_error(
-                            error_type="ValidationError",
-                            error_code="VALIDATION_FAILED",
+                            error_type="OutputGuardError" if not guard.ok else "ValidationError",
+                            error_code=failure_code,
                             outcome="retry" if local_attempt < max_attempts_per_model else "failover",
                         )
-                        self._emit_event(on_event, "invalid", ep, attempt_no, "validation_failed")
+                        self._emit_event(on_event, "invalid", ep, attempt_no, failure_code.lower())
                         if local_attempt < max_attempts_per_model:
+                            repair_msg = (
+                                "Edellinen vastaus ei läpäissyt validointia. "
+                                "Palauta korjattu, itsenäinen vastaus samassa muodossa. "
+                                "Vastaa vain korjattu sisältö, ei selityksiä."
+                            )
+                            if not guard.ok:
+                                repair_msg = (
+                                    f"Edellinen vastaus hylättiin output guard -tarkistuksessa: {guard.error_type}. "
+                                    "Palauta korjattu, itsenäinen vastaus samassa odotetussa muodossa. "
+                                    "Vastaa vain korjattu sisältö, ei selityksiä."
+                                )
                             attempt_messages = list(attempt_messages) + [
                                 {"role": "assistant", "content": text},
-                                {
-                                    "role": "user",
-                                    "content": (
-                                        "Edellinen vastaus ei läpäissyt validointia. "
-                                        "Palauta korjattu, itsenäinen vastaus samassa muodossa. "
-                                        "Vastaa vain korjattu sisältö, ei selityksiä."
-                                    ),
-                                },
+                                {"role": "user", "content": repair_msg},
                             ]
                             continue
 
@@ -729,6 +793,8 @@ class ModelRouter:
                             selection_path=selection_path,
                             node=node_name,
                             attempts=max_attempts_per_model,
+                            failure_kind=failure_kind,
+                            failure_code=failure_code,
                         )
                         return None
                     except Exception as e:

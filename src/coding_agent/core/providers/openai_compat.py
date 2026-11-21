@@ -37,6 +37,7 @@ class CompletionResult:
     content: str
     usage: dict | None = None
     raw: dict | None = None
+    finish_reason: str | None = None
 
 
 def _as_http_error(exc: SafeHTTPError) -> urllib.error.HTTPError | None:
@@ -127,9 +128,17 @@ def post_chat_completion_result(
                 api_key=api_key,
                 timeout=ep.timeout,
             )
-            content = data["choices"][0]["message"]["content"]
+            choice0 = data["choices"][0] if isinstance(data, dict) and isinstance(data.get("choices"), list) and data["choices"] else {}
+            msg = choice0.get("message", {}) if isinstance(choice0, dict) else {}
+            content = msg.get("content")
             usage = data.get("usage") if isinstance(data, dict) else None
-            return CompletionResult(content=content, usage=usage if isinstance(usage, dict) else None, raw=data if isinstance(data, dict) else None)
+            finish_reason = choice0.get("finish_reason") if isinstance(choice0, dict) else None
+            return CompletionResult(
+                content=content if isinstance(content, str) else str(content or ""),
+                usage=usage if isinstance(usage, dict) else None,
+                raw=data if isinstance(data, dict) else None,
+                finish_reason=str(finish_reason) if finish_reason is not None else None,
+            )
         except urllib.error.HTTPError:
             # HTTP-virheet (ml. 4xx/5xx) käsitellään routerin tasolla (cooldown/fallback)
             raise

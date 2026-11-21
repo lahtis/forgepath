@@ -616,7 +616,7 @@ def orchestrate_diff_task(
         planner_msgs = planner_ctx.build_messages(shared)
         files_to_read: list[str] = []
         try:
-            resp = router.complete_messages("planner", planner_msgs, temperature=0.1, role_hint=_build_role_hint(engine, Role.PLANNER))
+            resp = router.complete_messages("planner", planner_msgs, temperature=0.1, role_hint=_build_role_hint(engine, Role.PLANNER), output_kind="json")
             files_to_read, plan_desc = _parse_plan_json(resp.content)
             shared.plan = plan_desc
             emit("plan", plan_desc)
@@ -740,6 +740,7 @@ def orchestrate_diff_task(
                             role_hint=coder_hint,
                             needs=Needs(json_output=True),
                             validator=_validate_edit_json,
+                            output_kind="edit_json",
                         )
                     except Exception as e:
                         if bool(getattr(e, "validation_exhausted", False)):
