@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Edit-mode prompt formatting:** escaped literal braces in edit prompt templates (`USER_CODER_EDIT`, `RETRY_EDIT_INVALID`) to prevent `str.format()` `KeyError` crashes during edit orchestration.
 - **Edit JSON retry prompt:** `RETRY_EDIT_INVALID` now explicitly requires a single JSON object with top-level `edits` array and rejects plan/markdown/bare-array responses, targeting `missing_edits` failures.
 - **Edit anchoring diagnostics:** improved `old_string_not_found` near-match hint to align non-empty lines, normalize quote style diagnostically, and show exact file lines; `RETRY_EDIT_FAILED` now explicitly instructs copy-paste from file/near-match; `edit_json_parse` audit includes truncated `raw_preview`.
+- **Edit retry prompt:** near-match diagnostic now emits `RECOMMENDED_OLD_STRING` and `RETRY_EDIT_FAILED` instructs the model to copy it verbatim when present.
 
 ## [0.1.0] - 2026-11-15
 

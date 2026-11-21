@@ -270,13 +270,13 @@ def _find_near_match_hint(text: str, old_string: str) -> str:
             sample_start = file_norm[best_j][0]
             sample_end = file_norm[end_idx][0] + 1
             sample = "\n".join(file_lines[sample_start:sample_end])[:800]
-            label = "Exact file lines (copy as old_string if appropriate)"
+            label = "RECOMMENDED_OLD_STRING (copy verbatim as old_string)"
             if best_score < 1.0:
-                label = "Closest file lines (copy exact characters as old_string if appropriate)"
+                label = "RECOMMENDED_OLD_STRING_CANDIDATE (closest file lines; copy exact characters if appropriate)"
             return (
                 f"\n\nNear-match diagnostic (not applied): similar text near lines {start_line}-{end_line} "
                 f"(normalized non-empty line match {best_score:.0%}, quote-normalized). "
-                "Copy old_string exactly from the actual file, including quotes/blank lines.\n"
+                "Use the RECOMMENDED_OLD_STRING block below verbatim as old_string.\n"
                 f"{label}:\n<<<\n{sample}\n>>>"
             )
     except Exception:

@@ -265,7 +265,7 @@ def test_near_match_hint_tolerates_quotes_and_blank_lines():
     hint = _find_near_match_hint(file_text, old)
     assert "Near-match diagnostic" in hint
     assert "100%" in hint
-    assert "Exact file lines" in hint
+    assert "RECOMMENDED_OLD_STRING" in hint
 
     test_text = (
         "def test_shout():\n"
