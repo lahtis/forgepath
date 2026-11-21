@@ -513,13 +513,14 @@ Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käytt
   - [x] Coverage-suunnittelu: stopword-suodatus + extra_context (task/plan) sallii uudet symbolit; coverage-lista auditoidaan orchestrate-eventtiin.
   - [x] Tyhjä `old_string` -prepend: skeema sallii, validointi/simulaatio käsittelee prepend-at-file-start -ankkurina (kohdistuu 02-tyyppiseen top-of-file insertiin).
   - [x] Deterministinen anchor auto-repair: `old_string_not_found` + 100% normalisoitu near-match + uniikki exact slice → automaattinen korjaus, auditoitu `edit_anchor_repair`.
-  - [~] Vaikutusmittaus kesken (1.6: edit 3/5 semanttisesti ok: 01,03,04; 02 invalid_json/empty-old_string -tapaus havaittu, 06 old_string_not_found near_match=true mutta malli ei kopioinut). 1.7+ tarvitaan prepend/auto-repair -muutosten varmistamiseen.
+  - [x] Vaikutusmittaus 1.7 (`/tmp/compare-out-1.7`): edit 5/5 simulated_ok ja 5/5 pytest_ok (01,02,03,04,06; 05 no_run). 02 prepend toipui; 04/06 saivat `edit_anchor_repair` (score 1.0, uniikki slice) ja läpäisivät semantiikan. Diff 4/6 simulated_ok (02-05), semanttisesti 2/6 pytest_ok (03,05); 01/06 diff edelleen check_fail.
 
-- [ ] **3. Seuraavat kehitysaskeleet (priorisoitu)**
+- [~] **3. Seuraavat kehitysaskeleet (priorisoitu)**
   - [x] **JSON-eristys parseriin (korkein prioriteetti):** toteutettu `core/json_utils.py` + integraatio orchestrator/engine; testit `tests/test_json_utils.py`.
   - [x] **Edit-ankkuroinnin diagnostiikka ja auto-repair:** `failed_old_string`/`near_match_found`/`raw_preview` auditissa; 100% normalisoitu uniikki near-match korjataan deterministisesti ja auditoidaan.
   - [x] **Tyhjän `old_string` prepend-tuki:** sallittu skeemassa ja käsitelty turvallisesti simulaatiossa/validoinnissa.
-  - [ ] **Mittaa vaikutus:** aja puhdas 1.7+ vertailu samoilla 6 tehtävällä; tarkista 02 prepend, 06 auto-repair, 04 regressio, 01/03/05 vakaus; kirjaa `terminal_status`, `coverage_symbols_count`, `reviewer_feedback_count`, semanttinen pytest.
+  - [x] **Mittaa vaikutus (1.7):** 02 prepend ok, 06 auto-repair ok, 04 ok, 01/03/05 vakaat; edit 5/5 pytest_ok. Varianssi yhä mahdollista — toista satunnaisesti ennen isompia päätöksiä.
+  - [ ] **Diff→edit fallback (2.4, data tukee):** rajaa localized existing-file -tapauksiin kun diff epäonnistuu N kertaa (`patch_check_failed`/`apply_context_mismatch`/`empty_patch`); pidä diff oletuksena uuteen tiedostoon/refaktorointiin/renameen/monimuutokseen. Lisää audit/trace-kenttä fallback-syylle ja mittaa erikseen.
   - [ ] **Refaktorointi ja monipaikkaiset muutokset:** älä pakota edit-moodiin. Uusi tiedosto/refaktorointi/rename/monimuutos → **diff** oletuksena; edit vain pieniin paikallisiin muutoksiin olemassa olevassa tiedostossa.
   - [ ] **Automaattinen/ehdottava moodivalinta:** vasta mittauksen jälkeen, ehdottavana heuristiikkana (ei pakollinen oletus).
   - [ ] **J4/J5 jatko datan mukaan:** provider/node-poolin syventäminen, edit-validoinnin konteksti/retry-ohjaus tai muut havainnot vain kun mittaus osoittaa tarpeen.
