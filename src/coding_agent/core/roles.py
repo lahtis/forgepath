@@ -172,3 +172,5 @@ class RunResult:
     outcome: str  # "applied" | "dry_run" | "rejected" | "error" | "planned"
     events: list[dict[str, Any]] = field(default_factory=list)
     shared: SharedContext | None = None
+    terminal_status: str | None = None
+    reviewer_feedback_count: int = 0

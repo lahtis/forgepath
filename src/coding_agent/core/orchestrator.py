@@ -347,10 +347,37 @@ def orchestrate_diff_task(
 
     shared = SharedContext(task=task)
     events: list[dict[str, Any]] = []
+    reviewer_feedback_count = 0
 
     def emit(typ: str, message: str, data: str = "") -> None:
         events.append({"type": typ, "message": message, "data": data})
         _emit(on_event, typ, message, data)
+
+    def _finish(result: RunResult) -> RunResult:
+        terminal_status = str(getattr(result, "outcome", "error") or "error")
+        if shared.review_approved is False:
+            terminal_status = "reviewer_rejected"
+        result.terminal_status = terminal_status
+        result.reviewer_feedback_count = int(reviewer_feedback_count)
+        try:
+            if getattr(engine, "_audit", None):
+                engine._audit(
+                    "orchestrate",
+                    "ok" if terminal_status in {"applied", "dry_run", "planned"} else "error",
+                    tool="orchestrator",
+                    args_summary="{edit_mode=%s}" % bool(edit_mode),
+                    details={
+                        "terminal_status": terminal_status,
+                        "outcome": str(getattr(result, "outcome", "")),
+                        "reviewer_feedback_count": int(reviewer_feedback_count),
+                        "review_approved": shared.review_approved,
+                        "edit_mode": bool(edit_mode),
+                    },
+                    error_type=None if terminal_status in {"applied", "dry_run", "planned"} else terminal_status,
+                )
+        except Exception:
+            pass
+        return result
 
     try:
         if not git.is_clean():
@@ -492,9 +519,9 @@ def orchestrate_diff_task(
                                 emit("status", f"Coder response was not valid edit JSON ({failure_class}); retrying...")
                                 continue
                             emit("error", f"The model response was not valid edit JSON ({failure_class}).")
-                            return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+                            return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
                         emit("error", f"Coder model call failed: {e}")
-                        return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+                        return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
 
                     edits = _parse_edits_json(coder_resp.content)
                     if edits is None:
@@ -523,14 +550,14 @@ def orchestrate_diff_task(
                             emit("status", f"Coder response was not valid edit JSON ({failure_class}); retrying...")
                             continue
                         emit("error", f"The model response was not valid edit JSON ({failure_class}).")
-                        return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+                        return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
 
                     ok, reason, failed_edit, snippet, original, simulated, order = _validate_and_simulate_edits(edits, engine)
                     if ok:
                         simulated_diff = _simulate_diff_from_contents(original, simulated, order)
                         if not simulated_diff.strip():
                             emit("error", "Edits produced no effective change.")
-                            return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+                            return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
                         applicable_diff = simulated_diff
                         valid_edits = edits
                         break
@@ -573,7 +600,7 @@ def orchestrate_diff_task(
                         continue
 
                     emit("error", f"Edits failed validation after {apply_fix_attempts} attempts: {reason}")
-                    return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+                    return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
             else:
                 # Diff mode: produce a unified diff that also passes `git apply --check`
                 for fix_attempt in range(1, apply_fix_attempts + 1):
@@ -585,7 +612,7 @@ def orchestrate_diff_task(
                         coder_resp = router.complete_messages("coder", coder_messages, temperature=0.1, role_hint=coder_hint)
                     except Exception as e:
                         emit("error", f"Coder model call failed: {e}")
-                        return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+                        return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
 
                     diff_text = engine._extract_diff(coder_resp.content)
                     if not engine._looks_like_unified_diff(diff_text):
@@ -595,7 +622,7 @@ def orchestrate_diff_task(
                             emit("status", "Coder response was not a valid unified diff; retrying...")
                             continue
                         emit("error", "The model response did not look like a valid unified diff.")
-                        return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+                        return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
 
                     check = git.apply_patch(diff_text, check_only=True)
                     if check.success:
@@ -638,11 +665,11 @@ def orchestrate_diff_task(
                         continue
 
                     emit("error", f"Patch does not apply after {apply_fix_attempts} attempts: {check.error or check.output or 'unknown error'}")
-                    return RunResult(diff=diff_text, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+                    return _finish(RunResult(diff=diff_text, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
 
             if not applicable_diff or coder_resp is None:
                 emit("error", "No valid, applicable edits produced." if edit_mode else "No valid, applicable diff produced.")
-                return RunResult(diff=diff_text, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+                return _finish(RunResult(diff=diff_text, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
 
             shared.diff = applicable_diff
             diff_text = applicable_diff
@@ -687,6 +714,8 @@ def orchestrate_diff_task(
                     shared.review_approved = True
                     emit("status", shared.review)
 
+                if shared.review_approved is False:
+                    reviewer_feedback_count += 1
                 if shared.review_approved is False and reviewer_retry and attempt < max_attempts:
                     coder_messages.append({"role": "assistant", "content": coder_resp.content})
                     feedback = shared.review or "Requested changes."
@@ -711,30 +740,30 @@ def orchestrate_diff_task(
                 if tests_failed:
                     trd = shared.test_results.to_dict() if isinstance(shared.test_results, TestResults) else (shared.test_results or {})
                     emit("error", f"Automated tests failed (no reviewer configured). {trd.get('summary','')}".strip())
-                    return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared)
+                    return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared))
 
             break
 
         if not shared.diff or not engine._looks_like_unified_diff(shared.diff):
             emit("error", "No valid edits produced." if edit_mode else "No valid diff produced.")
-            return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+            return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
 
         if shared.review_approved is False:
             emit("error", "Reviewer rejected the proposed diff.")
             trd = shared.test_results.to_dict() if isinstance(shared.test_results, TestResults) else shared.test_results
-            return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="rejected", events=events, shared=shared)
+            return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="rejected", events=events, shared=shared))
 
         trd = shared.test_results.to_dict() if isinstance(shared.test_results, TestResults) else shared.test_results
 
         if dry_run:
             emit("patch", "Dry-run: proposed diff (not applied).", shared.diff)
             emit("success", "Dry run complete. No changes were applied.")
-            return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="dry_run", events=events, shared=shared)
+            return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="dry_run", events=events, shared=shared))
 
         # Apply path (shared.diff is simulated preview in edit mode; confirm happens before mutation)
         if edit_mode and not git.is_clean():
             emit("error", "Edit mode apply requires a clean working tree. Commit or stash your changes first, or use --dry-run.")
-            return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared)
+            return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared))
 
         if not no_branch:
             import time as _time
@@ -755,7 +784,7 @@ def orchestrate_diff_task(
                 except Exception:
                     pass
                 emit("error", f"Failed to create/switch to agent branch: {err}")
-                return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared)
+                return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared))
 
         if confirm and not dry_run:
             approved = False
@@ -771,7 +800,7 @@ def orchestrate_diff_task(
                 except Exception:
                     pass
                 emit("error", "Diff rejected by user.")
-                return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="rejected", events=events, shared=shared)
+                return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="rejected", events=events, shared=shared))
 
         import time as _time
         if edit_mode:
@@ -821,7 +850,7 @@ def orchestrate_diff_task(
                 except Exception:
                     pass
                 emit("error", f"Edit apply failed at {failed_path}: {apply_error}")
-                return RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared)
+                return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared))
 
             try:
                 if getattr(engine, "_audit", None):
@@ -839,7 +868,7 @@ def orchestrate_diff_task(
             shared.diff = diff_output
             emit("patch", "Changes applied successfully.", diff_output)
             emit("success", "Task complete.")
-            return RunResult(diff=diff_output, plan=shared.plan, review=shared.review, test_results=trd, outcome="applied", events=events, shared=shared)
+            return _finish(RunResult(diff=diff_output, plan=shared.plan, review=shared.review, test_results=trd, outcome="applied", events=events, shared=shared))
 
         emit("status", "Running git apply...")
         _t0 = _time.monotonic()
@@ -855,7 +884,7 @@ def orchestrate_diff_task(
             emit("patch", "Changes applied successfully.", diff_output)
             emit("success", "Task complete.")
             # keep proposed diff in result; data event contains working tree diff
-            return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="applied", events=events, shared=shared)
+            return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="applied", events=events, shared=shared))
 
         try:
             if getattr(engine, "_audit", None):
@@ -863,8 +892,8 @@ def orchestrate_diff_task(
         except Exception:
             pass
         emit("error", f"Patch failed: {res.error}")
-        return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared)
+        return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared))
 
     except Exception as e:
         emit("error", f"Orchestration failed: {e}")
-        return RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared)
+        return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
