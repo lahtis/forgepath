@@ -563,3 +563,58 @@ Tavoite: kirjata eteenpäin vietävät parannusideat, jotka täydentävät nykyi
 - [ ] **Valintapolicyn päivitys lennossa:** tuki päivittää provider-/malli-/node-/pooliasetuksia ja valintasääntöjä (ketjut, prefer_tags, prioriteetit, timeout/retry-asetukset) ilman prosessin uudelleenkäynnistystä, kun pitkäkestoinen tila sitä vaatii.
 - [ ] **Turvallisuusrajoitteet:** ei muutoksia kesken orkestroinnin/tool-ketjun/virran; päivitys astuu voimaan seuraavassa ajossa/pyynnössä. Tarjoa `on_reload`-tyylinen callback/hook-komponenttien (router/pooli/valinta) päivittämiseen hallitusti.
 - [ ] **Yhteensopivuus J4:n kanssa:** huomioi olemassa oleva health/cooldown/circuit-breaker -tila, node-valinta ja selection_path/trace-jäljitettävyys niin, että dynaaminen päivitys ei riko havainnointia tai failover-logiikkaa.
+
+### F6 — Security-rooli (raportoiva, opt-in)
+
+**Tila:** suunniteltu, ei toteutettu. Toteutus vasta kun edit-moodi on vakaa useamman ajon yli ja 2.4 (diff→edit fallback) on mitattu. 1.9 näytti edit 5/5 pytest_ok, mutta varianssi vaatii toistoja ennen laajennusta.
+
+**Päätökset (sovittu):**
+
+- **Sijainti ketjussa:** `planner → coder → tester → security → reviewer`. Tester-rooli on olemassa configissa/orchestroinnissa; security sijoitetaan testerin jälkeen, ennen revieweria.
+- **Raportointi ensin, ei korjaussilmukkaa:** `strict_mode = false` aluksi. Security-rooli kirjoittaa löydökset audit/detailiin ja reviewerille tiedoksi; se ei keskeytä ajoa eikä palauta koodia coderille.
+- **Korjaussilmukka vasta datan jälkeen:** jos joskus lisätään, vaaditaan erillinen `max_security_fix_attempts` (1–2), selkeä järjestyssääntö (security ennen revieweria) ja esto loputtomalle uudelleenyritykselle. Huom: kolme hylkäyssilmukkaa (tester, security, reviewer) on kallis; `max_llm_calls_per_run = 40` voi täyttyä nopeasti.
+- **Jäsennelty JSON pakollinen:** vapaa teksti on virhe (käsitellään kuten `invalid_edits_schema`/guard schema failure). Skeema:
+
+```json
+{
+  "findings": [
+    {
+      "severity": "critical|high|medium|low",
+      "path": "...",
+      "line": 12,
+      "category": "command_injection",
+      "description": "...",
+      "suggestion": "..."
+    }
+  ],
+  "summary": "1 critical, 0 high"
+}
+```
+
+- **Config (oletus pois päältä):**
+
+```toml
+[roles.security]
+enabled = false          # oletuksena pois
+strict_mode = false      # ei keskeytä ajoa
+chain = ["openrouter", "ollama"]   # provider-avaimet [providers.*], ei keksittyjä nimiä
+temperature = 0.1
+```
+
+**Esivaatimus ennen toteutusta:**
+- [ ] **Tarkista orkestroinnin rakenne:** onko rooliketju data-vetoinen (configista luettu, yhteinen `run_role(name)`/handler-polku) vai kovakoodattu vaiheittainen flow (`step1(); step2(); ...`)? Jos kovakoodattu, refaktoroi yleiseksi rooliajo-kerrokseksi ensin; tämä on isompi työ mutta hyödyttää kaikkia tulevia rooleja.
+
+**Toteutusjärjestys (kun päätetään aloittaa):**
+- [ ] 1. Tarkista orkestroinnin rakenne (data-vetoinen vai ei).
+- [ ] 2. Jos ei, refaktoroi yleiseksi rooliketjuksi — tai tee osana 2.4:ää.
+- [ ] 3. Lisää `[roles.security]` configiin (`enabled = false`).
+- [ ] 4. Lisää security-prompti + JSON-skeema + parseri/guard-odotus (`output_kind`/schema).
+- [ ] 5. Kytke rooli ketjuun: `planner → coder → tester → security → reviewer`, `strict_mode=false`.
+- [ ] 6. Aja compare: montako löydöstä, montako false positivea, montako LLM-kutsua / vaikutus `max_llm_calls_per_run`.
+- [ ] 7. Vasta datan perusteella: harkitse `strict_mode`/korjaussilmukka.
+
+**Mitä ei tehdä:**
+- Ei korjaussilmukkaa alussa.
+- Ei vapaata tekstiä outputiksi.
+- Ei `enabled = true` oletuksena.
+- Ei keksittyjä provider-nimiä chainiin; käytä `[providers.*]`-avaimia.
