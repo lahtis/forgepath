@@ -196,10 +196,10 @@ def _validate_and_simulate_edits(
         old = edit["old_string"]
         count = text.count(old)
         if count == 0:
-            snippet = engine._context_snippet(text, max_chars=4000) if hasattr(engine, "_context_snippet") else text[:4000]
+            snippet = engine._context_snippet(text, max_chars=8000) if hasattr(engine, "_context_snippet") else text[:8000]
             return False, "old_string_not_found", edit, snippet, original, contents, order
         if count > 1:
-            snippet = engine._context_snippet(text, max_chars=4000) if hasattr(engine, "_context_snippet") else text[:4000]
+            snippet = engine._context_snippet(text, max_chars=8000) if hasattr(engine, "_context_snippet") else text[:8000]
             return False, f"old_string_not_unique ({count} matches)", edit, snippet, original, contents, order
         contents[path] = text.replace(old, edit["new_string"], 1)
     last_path = edits[-1]["path"] if edits else ""
