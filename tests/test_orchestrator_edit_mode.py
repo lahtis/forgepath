@@ -162,6 +162,8 @@ def test_edit_mode_not_found_then_retry_succeeds(tmp_path):
     evs = _read_events(audit_path)
     checks = [e for e in evs if e.get("event_type") == "edit_check"]
     assert checks and checks[0].get("details", {}).get("reason") == "old_string_not_found"
+    assert "return 999" in (checks[0].get("details", {}).get("failed_old_string") or "")
+    assert isinstance(checks[0].get("details", {}).get("near_match_found"), bool)
 
 
 def test_edit_mode_not_unique_fails_validation(tmp_path):
@@ -221,3 +223,20 @@ def test_edit_mode_apply_failure_rolls_back(tmp_path):
     evs = _read_events(audit_path)
     edit_apply = [e for e in evs if e.get("event_type") == "edit_apply"]
     assert edit_apply and edit_apply[-1].get("outcome") == "error" and edit_apply[-1].get("error_type") == "edit_apply_failed"
+
+
+def test_parse_coverage_plan_allows_task_context_symbols():
+    from coding_agent.core.orchestrator import _parse_coverage_plan
+
+    file_ctx = "def greet(name):\n    return f'Hello, {name}!'\n"
+    # format_message not in file yet, but present in task/plan extra context
+    symbols = _parse_coverage_plan(
+        "- app.py: format_message, greet\n",
+        file_context=file_ctx,
+        extra_context="Refactor app.py: add a helper function format_message(name: str, kind: str) -> str",
+    )
+    assert "format_message" in symbols
+    assert "greet" in symbols
+    # stopwords/noise should still be filtered
+    symbols2 = _parse_coverage_plan("- app.py: add, import, at, top, of, file\n", file_context=file_ctx, extra_context="")
+    assert symbols2 == []

@@ -13,16 +13,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Opt-in audit logging:** `core/audit.py` JSONL audit events for tool calls and git `branch`/`apply` actions with request IDs, `duration_ms`, `error_type`, and redacted argument summaries (no secrets, file contents, HTTP bodies, or full shell output). Configuration via `--audit-log`, `agent.audit_log`, or `CODING_AGENT_AUDIT_LOG`; write locking and best-effort failure handling.
 - **Audit for failed patch checks:** orchestrated diff flow records `apply_check` audit events (`patch_check_failed`) per failed `git apply --check` attempt with error, attempt/fix attempt, and affected diff paths.
 - **Orchestrated edit mode (opt-in):** `--edit-mode` (`--orchestrate`) generates targeted JSON edits for existing files instead of unified diffs, with chained in-memory validation/simulated dry-run previews, clean-working-tree requirement for apply, `--confirm` on simulated diff before mutation, transactional apply + rollback, and `edit_check`/`edit_apply` audit events.
+- **Edit-check audit diagnostics:** `edit_check` audit events include truncated `failed_old_string` and `near_match_found` to diagnose anchoring failures from compare logs.
 - **Interactive apply confirmation:** `--confirm` prompts before `git apply` in interactive mode (rejected with `--json` or non-TTY; dry-run skips prompt). Approved applies record audit `success`; user rejections skip apply and record audit `apply` `outcome="skipped"`.
 - **Observability deepening:** enriched trace summaries and trace aggregation/reporting (`coding-agent trace report <trace.jsonl>`, `core/trace_report.py`) with latency/TTFT/token stats and selection/provider/node breakdowns; token usage aggregation across traces; best-effort TTFT measurement for current non-streaming calls (total-latency proxy, `ttft_kind=total_proxy`).
 - **Prompt formatting regression tests:** `tests/test_prompts_format.py` validates all `.format()` prompt templates and placeholder sets to catch unescaped literal brace regressions (e.g. edit-mode prompt `KeyError`).
 
 ### Changed
+- **Edit coverage planning:** `_parse_coverage_plan` filters stopwords and accepts symbols present in task/plan extra context, allowing new symbols not yet in file content while reducing noisy coverage lists.
 - **Documentation/backlog:** README, AGENTS, architecture, and backlog updated for pool/audit/confirm/security status and current test baseline.
 
 ### Fixed
 - **Orchestrated apply robustness:** `git_ops.apply_patch` supports `check_only` (`git apply --check`), and the orchestrator now verifies generated diffs and retries coder fixes with `RETRY_APPLY_FAILED` context before confirmation/apply (separate apply-fix budget), so `--confirm` is requested only for check-passing diffs.
 - **Edit-mode prompt formatting:** escaped literal braces in edit prompt templates (`USER_CODER_EDIT`, `RETRY_EDIT_INVALID`) to prevent `str.format()` `KeyError` crashes during edit orchestration.
+- **Edit JSON retry prompt:** `RETRY_EDIT_INVALID` now explicitly requires a single JSON object with top-level `edits` array and rejects plan/markdown/bare-array responses, targeting `missing_edits` failures.
 
 ## [0.1.0] - 2026-11-15
 

@@ -148,9 +148,11 @@ USER_CODER_EDIT = (
 RETRY_EDIT_INVALID = (
     "\n\nThe previous response was not valid edit JSON. "
     "Do NOT redo the task. Keep the SAME edits, fix ONLY the format. "
+    "The response MUST be a single JSON object with top-level key \"edits\" (an array). "
+    "Do not return a plan, explanation, markdown, or a bare array. "
     "Return ONLY one JSON object, starting with {{ and ending with }}. "
-    'No ``` fences, no prose, no markdown. Exact format: {{"edits":[{{"path":"...","old_string":"...","new_string":"..."}}]}}. '
-    "Ensure strings are valid JSON (escape newlines as \\n, quotes as \\\")."
+    'No ``` fences, no prose. Exact format: {{"edits":[{{"path":"...","old_string":"...","new_string":"..."}}]}}. '
+    "Ensure strings are valid JSON (escape newlines as \\n, quotes as \\\", backslashes as \\\\)."
 )
 
 RETRY_EDIT_FAILED = (

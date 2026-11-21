@@ -164,12 +164,18 @@ _COVERAGE_STOPWORDS = {
 }
 
 
-def _parse_coverage_plan(text: str, file_context: str = "") -> list[str]:
-    """Parse plain-text coverage plan into a deduped symbol list."""
+def _parse_coverage_plan(text: str, file_context: str = "", extra_context: str = "") -> list[str]:
+    """Parse plain-text coverage plan into a deduped symbol list.
+
+    A symbol is kept when it appears in file_context, or when it appears in
+    extra_context (task/plan) - the latter allows new symbols that do not exist
+    in the file yet (e.g. a function to be added).
+    """
     symbols: list[str] = []
     seen: set[str] = set()
     ctx = str(file_context or "")
     ctx_lower = ctx.lower()
+    extra_lower = str(extra_context or "").lower()
     for raw in (text or "").splitlines():
         line = raw.strip()
         if not line:
@@ -188,15 +194,19 @@ def _parse_coverage_plan(text: str, file_context: str = "") -> list[str]:
             key = sym.lower()
             if key in seen or key in _COVERAGE_STOPWORDS:
                 continue
-            if ctx_lower:
+            if ctx_lower or extra_lower:
                 pat = re.escape(key)
-                in_ctx = (
-                    re.search(rf"\bdef\s+{pat}\b", ctx_lower)
-                    or re.search(rf"\bclass\s+{pat}\b", ctx_lower)
-                    or re.search(rf"\b{pat}\s*\(", ctx_lower)
-                    or re.search(rf"\b{pat}\b", ctx_lower)
+                in_ctx = bool(
+                    ctx_lower
+                    and (
+                        re.search(rf"\bdef\s+{pat}\b", ctx_lower)
+                        or re.search(rf"\bclass\s+{pat}\b", ctx_lower)
+                        or re.search(rf"\b{pat}\s*\(", ctx_lower)
+                        or re.search(rf"\b{pat}\b", ctx_lower)
+                    )
                 )
-                if not in_ctx:
+                in_extra = bool(extra_lower and re.search(rf"\b{pat}\b", extra_lower))
+                if not (in_ctx or in_extra):
                     continue
             seen.add(key)
             symbols.append(sym)
@@ -572,7 +582,11 @@ def orchestrate_diff_task(
                     temperature=0.0,
                     role_hint=coder_hint,
                 )
-                coverage_symbols = _parse_coverage_plan(getattr(cov_resp, "content", "") or "", shared.file_context or "")
+                coverage_symbols = _parse_coverage_plan(
+                    getattr(cov_resp, "content", "") or "",
+                    shared.file_context or "",
+                    extra_context=((task or "") + "\n" + (shared.plan or "")),
+                )
                 if coverage_symbols:
                     coder_messages.append({"role": "assistant", "content": getattr(cov_resp, "content", "")})
                     coder_messages.append({
@@ -709,6 +723,9 @@ def orchestrate_diff_task(
 
                     try:
                         if getattr(engine, "_audit", None):
+                            failed_old_preview = str((failed_edit or {}).get("old_string", "") or "")
+                            if len(failed_old_preview) > 500:
+                                failed_old_preview = failed_old_preview[:500] + "\n... (truncated)"
                             engine._audit(
                                 "edit_check",
                                 "error",
@@ -717,6 +734,8 @@ def orchestrate_diff_task(
                                 details={
                                     "reason": reason,
                                     "path": (failed_edit or {}).get("path", ""),
+                                    "failed_old_string": failed_old_preview,
+                                    "near_match_found": "Near-match diagnostic" in (snippet or ""),
                                     "attempt": attempt,
                                     "fix_attempt": fix_attempt,
                                     "max_fix_attempts": apply_fix_attempts,
