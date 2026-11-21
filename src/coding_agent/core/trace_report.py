@@ -69,8 +69,8 @@ def aggregate_trace(path: str | Path) -> dict[str, Any]:
             seen_req.add(rid)
             request_ids.append(rid)
 
-    by_provider: dict[str, dict[str, Any]] = defaultdict(lambda: {"calls": 0, "errors": 0, "failovers": 0, "cooldown_skips": 0, "latencies": [], "ttfts": [], "input_tokens": 0, "output_tokens": 0, "has_input": False, "has_output": False})
-    by_node: dict[str, dict[str, Any]] = defaultdict(lambda: {"calls": 0, "errors": 0, "failovers": 0, "cooldown_skips": 0, "latencies": [], "ttfts": [], "input_tokens": 0, "output_tokens": 0, "has_input": False, "has_output": False})
+    by_provider: dict[str, dict[str, Any]] = defaultdict(lambda: {"calls": 0, "errors": 0, "failovers": 0, "cooldown_skips": 0, "rate_limit_429": 0, "cooldown_events": 0, "latencies": [], "ttfts": [], "input_tokens": 0, "output_tokens": 0, "has_input": False, "has_output": False})
+    by_node: dict[str, dict[str, Any]] = defaultdict(lambda: {"calls": 0, "errors": 0, "failovers": 0, "cooldown_skips": 0, "rate_limit_429": 0, "cooldown_events": 0, "latencies": [], "ttfts": [], "input_tokens": 0, "output_tokens": 0, "has_input": False, "has_output": False})
     by_selection: dict[str, int] = defaultdict(int)
     by_outcome: dict[str, int] = defaultdict(int)
     by_role: dict[str, int] = defaultdict(int)
@@ -97,6 +97,11 @@ def aggregate_trace(path: str | Path) -> dict[str, Any]:
                 g["failovers"] += 1
             elif outcome == "cooldown_skip":
                 g["cooldown_skips"] += 1
+            http_status = c.get("http_status")
+            err_code = str(c.get("error_code") or "").lower()
+            err_type = str(c.get("error_type") or "").lower()
+            if http_status == 429 or "rate_limit" in err_code or "rate_limit" in err_type:
+                g["rate_limit_429"] += 1
             g["latencies"].append(lat)
             if ttft is not None:
                 try:
@@ -114,12 +119,23 @@ def aggregate_trace(path: str | Path) -> dict[str, Any]:
         if node:
             upd(by_node[str(node)])
 
+    for r in records:
+        ev = str(r.get("event") or "")
+        if ev in {"circuit_open", "cooldown"}:
+            prov = str(r.get("provider") or "unknown")
+            by_provider[prov]["cooldown_events"] += 1
+            node = r.get("node")
+            if node:
+                by_node[str(node)]["cooldown_events"] += 1
+
     def compact(g: dict[str, Any]) -> dict[str, Any]:
         return {
             "calls": g["calls"],
             "errors": g["errors"],
             "failovers": g["failovers"],
             "cooldown_skips": g["cooldown_skips"],
+            "rate_limit_429": g["rate_limit_429"],
+            "cooldown_events": g["cooldown_events"],
             "error_rate": round((g["errors"] / g["calls"]) if g["calls"] else 0.0, 4),
             "latency": _stats(g["latencies"]),
             "ttft": _stats(g["ttfts"]),
@@ -175,6 +191,16 @@ def format_trace_report(report: dict[str, Any]) -> str:
     lines.append(f"Selection paths: {json.dumps(report.get('selection_paths', {}), ensure_ascii=False)}")
     lines.append(f"Roles: {json.dumps(report.get('roles', {}), ensure_ascii=False)}")
 
+    lines.append("\nQuota summary (per provider):")
+    by_prov = report.get("by_provider") or {}
+    if not by_prov:
+        lines.append("- (none)")
+    else:
+        for name, v in by_prov.items():
+            lines.append(
+                f"- {name}: calls={v.get('calls')} 429/rate_limit={v.get('rate_limit_429', 0)} cooldown_events={v.get('cooldown_events', 0)}"
+            )
+
     def _section(title: str, data: dict[str, Any]):
         if not data:
             lines.append(f"\n{title}: (none)")
@@ -186,6 +212,7 @@ def format_trace_report(report: dict[str, Any]) -> str:
             tk = v.get("tokens") or {}
             lines.append(
                 f"- {name}: calls={v.get('calls')} errors={v.get('errors')} failovers={v.get('failovers')} cooldown_skips={v.get('cooldown_skips')} "
+                f"429/rate_limit={v.get('rate_limit_429', 0)} cooldown_events={v.get('cooldown_events', 0)} "
                 f"error_rate={v.get('error_rate')} lat_avg={l.get('avg_ms')} lat_p95={l.get('p95_ms')} ttft_avg={t.get('avg_ms')} "
                 f"tokens_in={tk.get('input_tokens')} tokens_out={tk.get('output_tokens')} tokens_total={tk.get('total_tokens')}"
             )

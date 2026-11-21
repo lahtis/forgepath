@@ -74,3 +74,28 @@ def test_trace_span_sets_ttft_proxy_for_non_streaming_calls():
         assert span.record.meta.get("ttft_kind") == "total_proxy"
     finally:
         end_request()
+
+
+def test_trace_report_quota_summary_counts_rate_limits_and_cooldowns(tmp_path: Path):
+    trace = tmp_path / "trace.jsonl"
+    lines = [
+        {
+            "request_id": "r1", "role": "coder", "provider": "p1", "model": "m1", "attempt": 1,
+            "latency_ms": 10.0, "ttft_ms": 10.0, "input_tokens": 1, "output_tokens": 1,
+            "outcome": "failover", "selection_path": "chain", "http_status": 429,
+            "error_type": "HTTPError", "error_code": "RATE_LIMIT_EXCEEDED",
+        },
+        {
+            "request_id": "r1", "role": "coder", "provider": "p2", "model": "m2", "attempt": 2,
+            "latency_ms": 20.0, "ttft_ms": 20.0, "input_tokens": 1, "output_tokens": 1,
+            "outcome": "success", "selection_path": "chain",
+        },
+        {"event": "circuit_open", "request_id": "r1", "provider": "p1", "cooldown_seconds": 60},
+        {"event": "trace_summary", "request_id": "r1"},
+    ]
+    trace.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+    report = aggregate_trace(trace)
+    assert report["by_provider"]["p1"]["rate_limit_429"] == 1
+    assert report["by_provider"]["p1"]["cooldown_events"] == 1
+    assert report["by_provider"]["p2"]["rate_limit_429"] == 0
+    assert report["by_provider"]["p2"]["cooldown_events"] == 0
