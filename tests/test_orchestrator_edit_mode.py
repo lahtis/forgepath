@@ -352,3 +352,27 @@ def test_diff_fallback_to_edit_on_patch_check_failure(tmp_path):
     assert details.get("fallback_used") is True
     assert details.get("fallback_succeeded") is True
     assert details.get("fallback_reason") in {"patch_check_failed", "apply_context_mismatch", "empty_patch"}
+
+
+def test_diff_fallback_not_used_for_devnull_diff(tmp_path):
+    # Deletion diff with wrong context: apply_check fails, but /dev/null blocks fallback.
+    bad_diff = """diff --git a/a.py b/a.py
+deleted file mode 100644
+--- a/a.py
++++ /dev/null
+@@ -1,2 +0,0 @@
+-def f():
+-    return 999
+"""
+    audit_path = tmp_path / "audit.jsonl"
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"delete"}',
+        bad_diff,
+        bad_diff,
+        bad_diff,
+    ])
+    eng = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path))
+    result = orchestrate_diff_task("delete", eng, dry_run=True, edit_mode=False)
+    assert result.outcome == "error"
+    evs = _read_events(audit_path)
+    assert not [e for e in evs if e.get("event_type") == "orchestrate_fallback"]

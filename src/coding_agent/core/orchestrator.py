@@ -668,6 +668,7 @@ def orchestrate_diff_task(
 
         def _plan_edit_coverage(messages: list[dict]) -> None:
             nonlocal coverage_symbols
+            coverage_symbols = []
             try:
                 emit("status", "Coder is planning edit coverage...")
                 cov_resp = router.complete_messages(
@@ -699,6 +700,7 @@ def orchestrate_diff_task(
                         ),
                     })
             except Exception as e:
+                coverage_symbols = []
                 emit("status", f"Coverage planning skipped: {e}")
 
         if edit_mode:
@@ -951,10 +953,18 @@ def orchestrate_diff_task(
                     # 2.4: diff->edit fallback for localized existing-file failures.
                     fallback_allowed = (
                         (not edit_mode)
+                        and attempt < max_attempts
                         and fallback_attempts < max_fallback_attempts
                         and failure_class in {"patch_check_failed", "empty_patch", "apply_context_mismatch"}
                     )
                     diff_paths = _extract_diff_paths(diff_text)
+                    if fallback_allowed:
+                        has_devnull = any(
+                            line.startswith(("--- /dev/null", "+++ /dev/null"))
+                            for line in (diff_text or "").splitlines()
+                        )
+                        if has_devnull:
+                            fallback_allowed = False
                     if fallback_allowed:
                         existing_paths = []
                         for p in diff_paths:
