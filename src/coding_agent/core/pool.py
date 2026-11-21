@@ -33,7 +33,7 @@ class Node:
     timeout: int = 120
     max_ctx: int = 4096
     supports_tools: bool = False
-    supports_json_mode: bool = False
+    supports_json_mode: bool | None = None
     tier: str = "paid"  # local | free | paid
     cost_in: float = 0.0
     cost_out: float = 0.0
@@ -51,7 +51,7 @@ class Node:
             return False
         if bool(getattr(needs, "tools", False)) and not self.supports_tools:
             return False
-        if bool(getattr(needs, "json_output", False)) and not self.supports_json_mode:
+        if bool(getattr(needs, "json_output", False)) and self.supports_json_mode is False:
             return False
         return True
 
@@ -370,7 +370,7 @@ def nodes_from_config(data: dict[str, Any] | None) -> list[Node]:
                 timeout=int(cfg.get("timeout", 120)),
                 max_ctx=max(1, int(cfg.get("max_ctx", 4096))),
                 supports_tools=bool(cfg.get("supports_tools", False)),
-                supports_json_mode=bool(cfg.get("supports_json_mode", False)),
+                supports_json_mode=(bool(cfg["supports_json_mode"]) if "supports_json_mode" in cfg else None),
                 tier=str(cfg.get("tier", "paid") or "paid"),
                 cost_in=max(0.0, float(cfg.get("cost_in", 0.0))),
                 cost_out=max(0.0, float(cfg.get("cost_out", 0.0))),

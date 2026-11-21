@@ -31,6 +31,9 @@ treesitter = [
 semantic = [
   "tree-sitter>=0.22",
 ]
+hardware = [
+  "gpu-detector>=0.1",
+]
 
 [project.scripts]
 coding-agent = "coding_agent.cli.main:main"

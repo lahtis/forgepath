@@ -266,6 +266,22 @@ def test_provider_and_node_capability_fields_roundtrip():
     assert out["nodes"]["n1"]["supports_tools"] is True
 
 
+def test_supports_json_mode_missing_is_unknown_and_allowed():
+    data = {
+        "providers": {
+            "p": {
+                "base_url": "http://x/v1",
+                "model": "m",
+            }
+        },
+        "roles": {"planner": {"chain": ["p"]}, "coder": {"chain": ["p"]}},
+    }
+    cfg = AgentConfig.from_dict(data)
+    assert cfg.providers["p"].supports_json_mode is None
+    out = cfg.to_dict()
+    assert "supports_json_mode" not in out["providers"]["p"]
+
+
 def test_invalid_max_llm_calls_per_run():
     data = {
         "providers": {"p": {"base_url": "http://x/v1", "model": "m"}},

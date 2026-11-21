@@ -295,13 +295,16 @@ class ProviderConfig:
     timeout: int = 120
     max_ctx: int = 4096
     supports_tools: bool = False
-    supports_json_mode: bool = False
+    supports_json_mode: bool | None = None
     tier: str = "paid"  # local | free | paid
     cost_in: float = 0.0
     cost_out: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        out = asdict(self)
+        if self.supports_json_mode is None:
+            out.pop("supports_json_mode", None)
+        return out
 
 
 @dataclass
@@ -344,7 +347,7 @@ class NodeConfig:
     timeout: int = 120
     max_ctx: int = 4096
     supports_tools: bool = False
-    supports_json_mode: bool = False
+    supports_json_mode: bool | None = None
     tier: str = "paid"  # local | free | paid
     cost_in: float = 0.0
     cost_out: float = 0.0
@@ -368,8 +371,8 @@ class NodeConfig:
             out["max_ctx"] = int(self.max_ctx)
         if bool(self.supports_tools):
             out["supports_tools"] = True
-        if bool(self.supports_json_mode):
-            out["supports_json_mode"] = True
+        if self.supports_json_mode is not None:
+            out["supports_json_mode"] = bool(self.supports_json_mode)
         if str(self.tier) != "paid":
             out["tier"] = str(self.tier)
         if float(self.cost_in) != 0.0:
@@ -441,7 +444,7 @@ class AgentConfig:
                 timeout=int(cfg.get("timeout", 120)),
                 max_ctx=max(1, int(cfg.get("max_ctx", 4096))),
                 supports_tools=bool(cfg.get("supports_tools", False)),
-                supports_json_mode=bool(cfg.get("supports_json_mode", False)),
+                supports_json_mode=(bool(cfg["supports_json_mode"]) if "supports_json_mode" in cfg else None),
                 tier=str(cfg.get("tier", "paid") or "paid"),
                 cost_in=max(0.0, float(cfg.get("cost_in", 0.0))),
                 cost_out=max(0.0, float(cfg.get("cost_out", 0.0))),
@@ -520,7 +523,7 @@ class AgentConfig:
                 timeout=int(ncfg.get("timeout", 120)),
                 max_ctx=max(1, int(ncfg.get("max_ctx", 4096))),
                 supports_tools=bool(ncfg.get("supports_tools", False)),
-                supports_json_mode=bool(ncfg.get("supports_json_mode", False)),
+                supports_json_mode=(bool(ncfg["supports_json_mode"]) if "supports_json_mode" in ncfg else None),
                 tier=str(ncfg.get("tier", "paid") or "paid"),
                 cost_in=max(0.0, float(ncfg.get("cost_in", 0.0))),
                 cost_out=max(0.0, float(ncfg.get("cost_out", 0.0))),

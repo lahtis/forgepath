@@ -149,6 +149,14 @@ coding-agent config validate [--repo PATH] [--config FILE]
 coding-agent config init [--global | --repo PATH | --path FILE] [--force]
 ```
 
+### Laitteistotarkistus (CLI)
+
+```bash
+coding-agent hardware        # CPU/RAM/OS, GPUt jos gpu-detector asennettu
+coding-agent hardware --json # koneystävällinen tuloste
+# Valinnainen GPU-tunnistus: pip install -e .[hardware]
+```
+
 Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten soveltamista (paitsi `--dry-run`-tilassa). Jos `roles.reviewer` on määritelty, diff katselmoidaan ennen soveltamista.
 
 **Poistumiskoodit (CLI):** `0` onnistui, `2` konfiguraatiovirhe, `3` repo/Git-virhe, `4` agentin/ajon virhe, `130` keskeytys.

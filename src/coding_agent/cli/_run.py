@@ -1,18 +1,79 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
+import os
 import sys
+import urllib.request
 from pathlib import Path
 
 from coding_agent.core.audit import audit_log_from_config
 from coding_agent.core.config import AgentConfig, resolve_config_path
 from coding_agent.core.engine import AgentEvent, CodingAgentEngine
 from coding_agent.core.router import ModelRouter
+from coding_agent.core.utils import (
+    SafeHTTPError,
+    is_allowed_local_url,
+    is_safe_url,
+    safe_local_urlopen,
+    safe_urlopen,
+)
 
 from ._helpers import EXIT_AGENT, EXIT_CONFIG, EXIT_INTERRUPTED, EXIT_REPO, emit_json_event, save_diff, setup_logging
 
 logger = logging.getLogger("coding_agent")
+
+
+def _warn(msg: str) -> None:
+    print(f"⚠️  {msg}", file=sys.stderr)
+
+
+def _validate_provider_models(config: AgentConfig) -> None:
+    """Startup check: warn if configured models are not listed by provider /models."""
+    for name, p in (config.providers or {}).items():
+        base_url = str(getattr(p, "base_url", "") or "").rstrip("/")
+        model = str(getattr(p, "model", "") or "").strip()
+        if not base_url or not model:
+            continue
+        url = base_url + "/models"
+        api_key_env = str(getattr(p, "api_key_env", "") or "").strip()
+        api_key = os.environ.get(api_key_env, "").strip() if api_key_env else ""
+        headers = {"Accept": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        req = urllib.request.Request(url, headers=headers, method="GET")
+        try:
+            if is_allowed_local_url(url):
+                resp_cm = safe_local_urlopen(req, timeout=5.0)
+            elif is_safe_url(url):
+                resp_cm = safe_urlopen(req, timeout=5.0)
+            else:
+                _warn(f"Config check: skipping provider '{name}' model validation (URL not allowed: {url})")
+                continue
+            with resp_cm as resp:
+                raw = resp.read(1024 * 1024)
+            data = json.loads(raw.decode("utf-8", errors="replace"))
+            ids: set[str] = set()
+            if isinstance(data, dict):
+                for item in data.get("data", []) or []:
+                    if isinstance(item, dict) and item.get("id"):
+                        ids.add(str(item["id"]))
+                for item in data.get("models", []) or []:
+                    if isinstance(item, dict):
+                        for k in ("id", "name", "model"):
+                            if item.get(k):
+                                ids.add(str(item[k]))
+            if ids and model not in ids:
+                _warn(
+                    f"Config check: provider '{name}' model '{model}' not found in {url}. "
+                    f"Available (sample): {', '.join(sorted(ids)[:8])}"
+                )
+        except Exception as e:
+            detail = str(e)
+            if len(detail) > 160:
+                detail = detail[:160] + "..."
+            _warn(f"Config check: could not validate provider '{name}' model '{model}' via {url}: {detail}")
 
 
 def add_run_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
@@ -140,6 +201,8 @@ def run_with_args(args: argparse.Namespace) -> int:
         else:
             print(msg, file=sys.stderr)
         return EXIT_CONFIG
+
+    _validate_provider_models(config)
 
     router = ModelRouter.from_config(config)
     audit_log = audit_log_from_config(config, cli_path=getattr(args, "audit_log", None))

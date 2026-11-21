@@ -26,7 +26,7 @@ class ProviderEndpoint:
     timeout: int = 120
     max_ctx: int = 4096
     supports_tools: bool = False
-    supports_json_mode: bool = False
+    supports_json_mode: bool | None = None
     tier: str = "paid"  # local | free | paid
     cost_in: float = 0.0
     cost_out: float = 0.0

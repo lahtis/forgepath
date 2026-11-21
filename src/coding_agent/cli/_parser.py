@@ -6,6 +6,7 @@ import sys
 from coding_agent.core.config import load_global_dotenv
 
 from ._config import add_config_parser
+from ._hardware import add_hardware_parser
 from ._run import add_run_arguments, build_run_parser, run_with_args
 from ._trace import add_trace_parser
 
@@ -31,10 +32,11 @@ def main(argv: list[str] | None = None) -> int:
     except Exception:
         pass
     # Dispatch subcommands while preserving legacy run CLI.
-    if argv and argv[0] in {"config", "trace"}:
+    if argv and argv[0] in {"config", "trace", "hardware"}:
         parser = argparse.ArgumentParser(prog="coding-agent", description="Local Git coding agent")
         subparsers = parser.add_subparsers(dest="command", required=True)
         add_config_parser(subparsers)
+        add_hardware_parser(subparsers)
         add_trace_parser(subparsers)
         args = parser.parse_args(argv)
         func = getattr(args, "func", None)

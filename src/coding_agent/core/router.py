@@ -125,7 +125,7 @@ class ModelRouter:
                 timeout=p.timeout,
                 max_ctx=int(getattr(p, "max_ctx", 4096)),
                 supports_tools=bool(getattr(p, "supports_tools", False)),
-                supports_json_mode=bool(getattr(p, "supports_json_mode", False)),
+                supports_json_mode=getattr(p, "supports_json_mode", None),
                 tier=str(getattr(p, "tier", "paid") or "paid"),
                 cost_in=float(getattr(p, "cost_in", 0.0)),
                 cost_out=float(getattr(p, "cost_out", 0.0)),
@@ -200,7 +200,7 @@ class ModelRouter:
                 timeout=pc.timeout,
                 max_ctx=int(getattr(pc, "max_ctx", 4096)),
                 supports_tools=bool(getattr(pc, "supports_tools", False)),
-                supports_json_mode=bool(getattr(pc, "supports_json_mode", False)),
+                supports_json_mode=getattr(pc, "supports_json_mode", None),
                 tier=str(getattr(pc, "tier", "paid") or "paid"),
                 cost_in=float(getattr(pc, "cost_in", 0.0)),
                 cost_out=float(getattr(pc, "cost_out", 0.0)),
@@ -464,7 +464,7 @@ class ModelRouter:
             return False
         if bool(getattr(needs, "tools", False)) and not bool(getattr(ep, "supports_tools", False)):
             return False
-        if bool(getattr(needs, "json_output", False)) and not bool(getattr(ep, "supports_json_mode", False)):
+        if bool(getattr(needs, "json_output", False)) and getattr(ep, "supports_json_mode", None) is False:
             return False
         return True
 
@@ -552,7 +552,7 @@ class ModelRouter:
                     timeout=ep.timeout,
                     max_ctx=int(getattr(ep, "max_ctx", 4096)),
                     supports_tools=bool(getattr(ep, "supports_tools", False)),
-                    supports_json_mode=bool(getattr(ep, "supports_json_mode", False)),
+                    supports_json_mode=getattr(ep, "supports_json_mode", None),
                     tier=str(getattr(ep, "tier", "paid") or "paid"),
                     cost_in=float(getattr(ep, "cost_in", 0.0)),
                     cost_out=float(getattr(ep, "cost_out", 0.0)),
@@ -787,7 +787,7 @@ class ModelRouter:
                     timeout=getattr(node, "timeout", 120),
                     max_ctx=int(getattr(node, "max_ctx", 4096)),
                     supports_tools=bool(getattr(node, "supports_tools", False)),
-                    supports_json_mode=bool(getattr(node, "supports_json_mode", False)),
+                    supports_json_mode=getattr(node, "supports_json_mode", None),
                     tier=str(getattr(node, "tier", "paid") or "paid"),
                     cost_in=float(getattr(node, "cost_in", 0.0)),
                     cost_out=float(getattr(node, "cost_out", 0.0)),

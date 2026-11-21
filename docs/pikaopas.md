@@ -1,6 +1,6 @@
 # Pikaopas (suomeksi)
 
-Tämä opas auttaa pääsemään alkuun `coding-agent`in kanssa nopeasti ja turvallisesti.
+Tämä opas auttaa pääsemään alkuun `coding-agent`in kanssa nopeasti ja turvallisesti. `coding-agent` on vapaa, avoimen lähdekoodin työkalu: voit ajaa sen paikallisesti, ilmaisilla pilvi-API:illa tai molempien hybridinä.
 
 ## 1. Vaatimukset
 
@@ -10,7 +10,101 @@ Tämä opas auttaa pääsemään alkuun `coding-agent`in kanssa nopeasti ja turv
   - paikallinen [Ollama](https://ollama.com) (`http://localhost:11434/v1`) tai
   - pilvipalvelu, jonka API-avain on asetettu ympäristömuuttujaan (esim. `OPENROUTER_API_KEY`)
 
-## 2. Asennus
+
+## 2. Laitteisto ja ajovaihtoehdot
+
+Sinun ei tarvitse tietää laitteistosta paljoa aloittaaksesi. Valinta riippuu siitä, ajatko mallin paikallisesti vai pilvessä.
+
+### Mitä on hyvä tietää
+
+| Asia | Miksi vaikuttaa | Karkeasti |
+|---|---|---|
+| **RAM** (järjestelmämuisti) | Paikallinen malli ladataan muistiin | 8 Gt = pienet mallit tiukasti, 16 Gt = siedettävä, 32 Gt+ = mukavampi isoille malleille |
+| **VRAM** (näytönohjaimen muisti) | GPU nopeuttaa paikallista ajoa paljon | 6–8 Gt = pienet/kvantisoidut, 12–16 Gt = keskitason koodimallit, 24 Gt+ = isot mallit mukavammin |
+| **CPU** | Paikallinen ajo onnistuu ilman GPU:takin, mutta hitaammin | Uudempi moniytiminen CPU riittää kokeiluun/pieniin malleihin |
+| **Levytila** | Mallit vievät tilaa | Tyypillisesti ~4–20+ Gt / malli (mallista ja kvantisoinnista riippuen) |
+| **Netti + API-avain** | Pilvivaihtoehdossa laitteisto ei juurikaan ratkaise | Riittää tavallinen kone ja verkkoyhteys |
+
+### Vaihtoehdot
+
+1. **Ilmainen pilvi-API (usein paras aloitus)**
+   - Tarvitset: netin, API-avaimen (monissa palveluissa ilmainen tier), tavallisen koneen.
+   - Et tarvitse: tehokasta GPU:ta tai paljon RAMia.
+   - Plussat: helppo aloittaa, isot mallit saatavilla, ei mallilatauksia, ei omaa rautarajaa.
+   - Miinukset: rate limitit/kiintiöt, verkko-/viive riippuvuus, konteksti/koodi lähetetään palveluun.
+   - **Listaus:** [mnfst/awesome-free-llm-apis](https://github.com/mnfst/awesome-free-llm-apis) – yhteisön ylläpitämä lista ilmaisista LLM-API:ista (rajat/ehdot muuttuvat).
+   - **Avoin lähdekoodi:** avoimen lähdekoodin projektissa ilmaiset pilvitierit ovat usein järkevä valinta. Koodisi on jo julkista, joten lähetys ulkoiseen API:in ei yleensä ole sama riski kuin suljetussa/asiakasprojektissa. Tarkista silti palvelun käyttöehdot ja **älä lähetä salaisuuksia** (API-avaimia, tokeneita, salasanoja, henkilötietoja).
+
+2. **Paikallinen malli (Ollama tms.)**
+   - Tarvitset: Ollaman + riittävästi RAM/VRAM/levytilaa valitulle mallille.
+   - Plussat: yksityisempi, ei API-kiintiötä, toimii offline mallin latauksen jälkeen.
+   - Miinukset: vaatii laitteistoa; isot mallit voivat olla hitaita tai eivät mahdu muistiin. Esim. 30B-luokan malli voi mahtua muistiin, mutta olla käytännössä liian hidas.
+
+3. **Hybridi (joustavin)**
+   - Paikallinen oletus + ilmainen/pilvi fallback `config.toml`-ketjuissa.
+   - Esim. pieni paikallinen malli nopeisiin askeliin, pilvimalli vaikeisiin/isoihin tehtäviin tai kun paikallinen on hidas/rate-limittyy.
+   - Sopii, kun haluat tasapainon nopeuden, laadun, yksityisyyden ja saatavuuden välillä.
+
+### Käytännön nyrkkisäännöt
+
+- **Ei GPU:ta / normaali läppäri:** aloita pilvi-API:lla tai hyvin pienellä paikallisella mallilla; älä odota ison koodimallin olevan nopea CPU:lla.
+- **16 Gt RAM, ei isoa erillistä GPU:ta:** pienet/kvantisoidut paikalliset mallit kokeiluun, pilvi vaikeisiin tehtäviin.
+- **NVIDIA GPU 8–12 Gt VRAM:** 7B–14B-luokan koodimallit ovat usein järkevä aloitus (kvantisoinnista riippuen).
+- **24 Gt+ VRAM / 32 Gt+ RAM:** isompia malleja ja mukavampi paikallinen käyttö.
+
+### Tarkista laitteisto (valinnainen)
+
+```bash
+coding-agent hardware
+coding-agent hardware --json
+```
+
+Komento näyttää CPU-ytimet (loogiset/saatavilla), RAMin, OS:n, mahdolliset GPU:t ja karkean suosituksen (pilvi/pieni paikallinen/hybridi). GPU-tunnistus käyttää valinnaista `gpu-detector`-pakettia:
+
+```bash
+pip install -e .[hardware]
+```
+
+Jos `gpu-detector` ei ole asennettu, peruslaitteistotiedot näytetään silti.
+
+> Käytännön aloitus: tee yksi pieni tehtävä `--dry-run`illa, mittaa aika/laatu, ja valitse sen perusteella paikallinen, pilvi tai hybridi.
+
+
+## 3. Käyttötapaukset
+
+Valitse tapa laitteen, tehtävän ja yksityisyystarpeen mukaan.
+
+### 1) Paikallinen kehitys (Ollama)
+**Milloin:** sinulla on riittävä RAM/VRAM ja haluat yksityisen/nopean paikallisen kierroksen.
+**Miten:** käytä `providers.ollama-local`-ketjua planner/coder-rooleissa.
+**Huom:** isot mallit (esim. 30B) voivat mahtua muistiin mutta olla hitaita.
+
+### 2) Kevyt kone / ei GPU: ilmaiset pilvi-API:t
+**Milloin:** läppäri tai kone ilman riittävää GPU:ta, tai haluat nopean aloituksen.
+**Miten:** aseta `api_key_env` ja käytä OpenAI-yhteensopivaa ilmaistier-provideria (`.env` tai ympäristömuuttuja).
+**Huom:** avoimen lähdekoodin projektissa ilmaiset pilvet ovat usein järkevä valinta; älä lähetä salaisuuksia.
+
+### 3) Hybridi (suositus)
+**Milloin:** haluat luotettavuutta ja kustannus-/laatutasapainon.
+**Miten:** paikallinen provider ensin, pilvi fallback-ketjussa; tai node-pooli tageilla/prioriteeteilla.
+**Huom:** `agent.state_db = "auto"` säilyttää cooldown/health-tilan ajojen yli.
+
+### 4) Pieni, tarkka muutos olemassa olevaan tiedostoon
+**Milloin:** bugikorjaus, yksi funktio, pieni lisäys.
+**Miten:** `coding-agent --orchestrate --edit-mode --dry-run "..."` (tai `--confirm` kun haluat soveltaa).
+**Huom:** edit-moodi validoi soveltuvuuden; tarkista diff ja aja testit.
+
+### 5) Laajempi muutos / refaktorointi / uudet tiedostot
+**Milloin:** uusi moduuli, rename, monipaikkainen muutos, refaktorointi.
+**Miten:** `coding-agent --orchestrate --dry-run "..."` (diff-polku oletuksena).
+**Huom:** pidä tehtävä rajattuna; dry-run ensin.
+
+### 6) Automaatiokäyttö / CI / agentti
+**Milloin:** haluat koneystävän tulosteen tai skriptattavan ajon.
+**Miten:** `--json` event-virtaan, `--dry-run` turvalliseen arvioon, `coding-agent trace report`/audit lokiin.
+**Huom:** älä käytä `--confirm` ei-interaktiivisessa ajossa; tarkista poistumiskoodit.
+
+## 4. Asennus
 
 ```bash
 git clone <repo-url>
@@ -26,7 +120,7 @@ Tarkista asennus:
 coding-agent --help
 ```
 
-## 3. Konfiguraatio
+## 5. Konfiguraatio
 
 Agentti lukee asetukset `config.toml`-tiedostosta. Konfiguraatio ratkaistaan **replace-prioriteetilla** (ei yhdistelyä):
 
@@ -70,6 +164,80 @@ chain = ["ollama"]
 cooldown_seconds = 900
 ```
 
+### Esimerkkikonfiguraatiot
+
+#### A) Ilmainen pilvi ensin, Ollama fallback (yksinkertainen)
+
+```toml
+[providers.ollama]
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen2.5-coder:latest"
+api_key_env = ""
+timeout = 120
+
+[providers.gemini-flash]
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
+model = "gemini-2.5-flash"  # tarkista ajantasainen malli-ID
+api_key_env = "GEMINI_API_KEY"
+timeout = 120
+
+[roles.planner]
+chain = ["gemini-flash", "ollama"]
+
+[roles.coder]
+chain = ["gemini-flash", "ollama"]
+
+[agent]
+cooldown_seconds = 900
+max_llm_calls_per_run = 40
+```
+
+Lisää avain `~/.config/coding-agent/.env`:iin: `GEMINI_API_KEY=...`
+
+#### B) Paikallinen ensin, Gemini fallback + node-pooli
+
+```toml
+[providers.ollama]
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen2.5-coder:latest"
+api_key_env = ""
+timeout = 120
+
+[providers.gemini-flash]
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
+model = "gemini-2.5-flash"
+api_key_env = "GEMINI_API_KEY"
+timeout = 120
+
+[nodes.local-ollama]
+endpoint = "http://127.0.0.1:11434/v1"
+provider_type = "openai_compat"
+models = ["qwen2.5-coder:latest"]
+priority = 1
+tags = ["local"]
+max_concurrent = 4
+timeout = 120
+
+[pool]
+max_attempts_per_request = 3
+failure_threshold = 2
+
+[roles.planner]
+chain = ["ollama", "gemini-flash"]  # fallback kun pooli ei tuota tulosta
+prefer_tags = ["local"]
+
+[roles.coder]
+chain = ["ollama", "gemini-flash"]
+prefer_tags = ["local"]
+
+[agent]
+cooldown_seconds = 900
+max_llm_calls_per_run = 40
+# state_db = "auto"
+```
+
+> **Huom:** kun `[nodes.*]` + `[pool]` on käytössä, node-poolia kokeillaan ensin. Siksi chain-järjestys ei yksin määritä ensisijaista nodea; käytä `prefer_tags`/prioriteetteja ja pidä chain fallbackina.
+
 ### Tarkista konfiguraatio
 
 ```bash
@@ -112,7 +280,89 @@ state_db = "auto"  # tai polku, esim. "~/.config/coding-agent/data/state.sqlite3
 
 `auto`/`true` käyttää oletuspolkua `~/.config/coding-agent/data/state.sqlite3`. Tietokantaan tallennetaan vain rajattu tila (health/cooldown, kumulatiiviset kutsu-/tokenilaskurit) — ei salaisuuksia, promptteja tai raakasisältöjä.
 
-## 4. Ensimmäinen ajo (suositus: dry-run)
+### Helppo ohje: useampi API-avain käyttöön
+
+Tämä esimerkki näyttää, miten laitat Gemini-, Groq- ja OpenRouter-avaimet käyttöön. (DeepL-avain ei käy tähän, koska DeepL on käännös-API, ei chat/LLM-provider.)
+
+#### 1) Luo avaintiedosto
+
+```bash
+mkdir -p ~/.config/coding-agent
+nano ~/.config/coding-agent/.env
+```
+
+Kirjoita tiedostoon (yksi avain per rivi):
+
+```env
+GEMINI_API_KEY=liita_gemini_avain_tahan
+GROQ_API_KEY=liita_groq_avain_tahan
+OPENROUTER_API_KEY=liita_openrouter_avain_tahan
+```
+
+Tallenna tiedosto ja suojaa se:
+
+```bash
+chmod 600 ~/.config/coding-agent/.env
+```
+
+#### 2) Tee config.toml
+
+Luo tai muokkaa `~/.config/coding-agent/config.toml`:
+
+```toml
+[providers.gemini]
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
+model = "gemini-2.5-flash"          # tarkista ajantasainen malli-ID
+api_key_env = "GEMINI_API_KEY"
+timeout = 120
+
+[providers.groq]
+base_url = "https://api.groq.com/openai/v1"
+model = "llama-3.3-70b-versatile"   # tarkista ajantasainen malli-ID
+api_key_env = "GROQ_API_KEY"
+timeout = 120
+
+[providers.openrouter]
+base_url = "https://openrouter.ai/api/v1"
+model = "qwen/qwen-3-coder:free"    # tarkista saatavilla oleva :free-malli
+api_key_env = "OPENROUTER_API_KEY"
+timeout = 120
+
+[providers.ollama]
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen2.5-coder:latest"
+api_key_env = ""
+timeout = 120
+
+[roles.planner]
+chain = ["gemini", "groq", "openrouter", "ollama"]
+
+[roles.coder]
+chain = ["groq", "gemini", "openrouter", "ollama"]
+
+[agent]
+cooldown_seconds = 900
+max_llm_calls_per_run = 40
+```
+
+#### 3) Tarkista että config on kunnossa
+
+```bash
+coding-agent config validate
+coding-agent config show
+```
+
+`config show` näyttää avainten nimet, mutta **ei** paljasta avainten arvoja.
+
+#### 4) Testaa pienellä dry-runilla
+
+```bash
+coding-agent --repo /polku/repoon --dry-run "Lisää README.md-tiedostoon otsikko Testi"
+```
+
+Jos jokin provider epäonnistuu (rate limit/virheellinen avain/malli), agentti kokeilee seuraavaa provideria chain-järjestyksessä.
+
+## 6. Ensimmäinen ajo (suositus: dry-run)
 
 Aja aina ensin **dry-run**, jotta näet suunnitelman ja ehdotetun diffin ilman muutoksia työpuuhun:
 
@@ -126,7 +376,7 @@ Esimerkki:
 coding-agent --repo . --dry-run "Lisää app.py:hyn funktio shout(name) joka palauttaa nimen isoilla kirjaimilla ja päivitä testit"
 ```
 
-## 5. Muutosten soveltaminen
+## 7. Muutosten soveltaminen
 
 Kun diffi näyttää hyvältä:
 
@@ -153,7 +403,7 @@ python3 -m pytest -q
 
 > Agentti ei tee `git commit`ia automaattisesti. Tee commit vasta kun olet tarkistanut muutokset.
 
-## 6. Roolipohjainen orkestrointi ja muut ajotilat (opt-in)
+## 8. Roolipohjainen orkestrointi ja muut ajotilat (opt-in)
 
 - `--orchestrate` – planner/coder/(tester)/(reviewer) -pohjainen ajo
   - oletuksena tuottaa unified diff -muutoksia
@@ -173,7 +423,7 @@ coding-agent --repo . --orchestrate --confirm "Pieni, rajattu muutos"
 coding-agent --repo . --orchestrate --edit-mode --dry-run "Pieni muutos olemassa olevaan tiedostoon"
 ```
 
-## 7. Havainnointi ja auditointi (opt-in)
+## 9. Havainnointi ja auditointi (opt-in)
 
 ### Trace (suoritusjälki)
 
@@ -194,14 +444,14 @@ coding-agent --repo . --confirm --audit-log ./audit.jsonl "Tehtävä"
 
 Audit-loki kirjaa JSONL-muodossa mm. haara-/apply-tapahtumat ja työkalukutsut (redaktoiduilla yhteenvedoilla). `--confirm`-hylkäys kirjautuu ohitettuna apply-tapahtumana.
 
-## 8. Vianetsintä
+## 10. Vianetsintä
 
 - **Konfiguraatiovirhe (exit 2):** `coding-agent config validate --repo .`
 - **Repo/Git-virhe (exit 3):** varmista että `--repo` osoittaa Git-repoon
 - **Patch ei sovellu:** tee muutokset pienemmissä paloissa, aja `--dry-run` uudelleen tuoreesta tilasta ja tarkista nykyinen tiedostosisältö; orkestroitu ajo yrittää nyt automaattisesti korjata soveltumattomia diff-ehdotuksia rajatusti
 - **Ei sopivaa mallia/provideria:** tarkista `base_url`, `model`, `api_key_env` ja että palvelu on käynnissä
 
-## 9. Hyviä käytäntöjä
+## 11. Hyviä käytäntöjä
 
 - Pidä tehtävät pieninä ja selkeästi rajattuina.
 - Suosi `--dry-run` ja `--confirm` -tiloja.

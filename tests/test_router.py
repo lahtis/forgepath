@@ -121,6 +121,28 @@ def test_needs_raises_when_no_capable_model():
         router.complete("coder", "s", "u", needs=Needs(tools=True))
 
 
+def test_needs_json_output_unknown_capability_is_allowed(monkeypatch):
+    from coding_agent.core.router import Needs
+
+    ep = ProviderEndpoint("p1", "http://a/v1", "m1", supports_json_mode=None)
+    router = ModelRouter({"coder": [ep]}, cooldown_seconds=60)
+    monkeypatch.setattr(
+        "coding_agent.core.router.post_chat_completion",
+        lambda *a, **k: '{"ok": true}',
+    )
+    resp = router.complete("coder", "s", "u", needs=Needs(json_output=True))
+    assert resp.provider_used == "p1"
+
+
+def test_needs_json_output_explicit_false_is_rejected():
+    from coding_agent.core.router import Needs
+
+    ep = ProviderEndpoint("p1", "http://a/v1", "m1", supports_json_mode=False)
+    router = ModelRouter({"coder": [ep]}, cooldown_seconds=60)
+    with pytest.raises(RuntimeError, match="täyttää vaatimukset"):
+        router.complete("coder", "s", "u", needs=Needs(json_output=True))
+
+
 def test_validator_repairs_then_succeeds(monkeypatch):
     ep1 = ProviderEndpoint("p1", "http://a/v1", "m1")
     router = ModelRouter({"coder": [ep1]}, cooldown_seconds=60)
