@@ -157,10 +157,19 @@ def _build_apply_context(engine, diff_text: str, fallback: str = "", max_chars: 
     return "(no context available)"
 
 
-def _parse_coverage_plan(text: str) -> list[str]:
+_COVERAGE_STOPWORDS = {
+    "add", "import", "at", "top", "of", "file", "files", "update", "change", "changes",
+    "edit", "edits", "test", "tests", "function", "functions", "class", "classes",
+    "method", "methods", "line", "lines", "code", "all", "new", "existing",
+}
+
+
+def _parse_coverage_plan(text: str, file_context: str = "") -> list[str]:
     """Parse plain-text coverage plan into a deduped symbol list."""
     symbols: list[str] = []
     seen: set[str] = set()
+    ctx = str(file_context or "")
+    ctx_lower = ctx.lower()
     for raw in (text or "").splitlines():
         line = raw.strip()
         if not line:
@@ -177,8 +186,18 @@ def _parse_coverage_plan(text: str) -> list[str]:
             if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", sym):
                 continue
             key = sym.lower()
-            if key in seen:
+            if key in seen or key in _COVERAGE_STOPWORDS:
                 continue
+            if ctx_lower:
+                pat = re.escape(key)
+                in_ctx = (
+                    re.search(rf"\bdef\s+{pat}\b", ctx_lower)
+                    or re.search(rf"\bclass\s+{pat}\b", ctx_lower)
+                    or re.search(rf"\b{pat}\s*\(", ctx_lower)
+                    or re.search(rf"\b{pat}\b", ctx_lower)
+                )
+                if not in_ctx:
+                    continue
             seen.add(key)
             symbols.append(sym)
     return symbols[:20]
@@ -199,6 +218,39 @@ def _missing_coverage_symbols(symbols: list[str], edits: list[dict]) -> list[str
         if not re.search(pat, haystack):
             missing.append(sym)
     return missing
+
+
+def _find_near_match_hint(text: str, old_string: str) -> str:
+    """Diagnostic-only near match hint for old_string_not_found."""
+    try:
+        old_lines = [ln.rstrip() for ln in str(old_string or "").splitlines() if ln.strip()]
+        if not old_lines:
+            return ""
+        file_lines = str(text or "").splitlines()
+        norm_old = [re.sub(r"\s+", " ", ln).strip() for ln in old_lines]
+        best_i = -1
+        best_score = 0.0
+        win = max(1, len(norm_old))
+        for i in range(0, max(0, len(file_lines) - win + 1)):
+            window = [re.sub(r"\s+", " ", file_lines[i + j]).strip() for j in range(win)]
+            if not any(window):
+                continue
+            matches = sum(1 for a, b in zip(norm_old, window) if a == b and a)
+            score = matches / win
+            if score > best_score:
+                best_score = score
+                best_i = i
+        if best_i >= 0 and best_score >= 0.6:
+            start = best_i + 1
+            end = best_i + win
+            sample = "\n".join(file_lines[best_i:best_i + win])[:400]
+            return (
+                f"\n\nNear-match diagnostic (not applied): similar text near lines {start}-{end} "
+                f"(normalized line match {best_score:.0%}). Sample:\n<<<\n{sample}\n>>>"
+            )
+    except Exception:
+        return ""
+    return ""
 
 
 def _parse_edits_json(content: str) -> list[dict] | None:
@@ -240,10 +292,17 @@ def _validate_and_simulate_edits(
         old = edit["old_string"]
         count = text.count(old)
         if count == 0:
-            snippet = engine._context_snippet(text, max_chars=8000) if hasattr(engine, "_context_snippet") else text[:8000]
+            if len(text.splitlines()) <= 200:
+                snippet = text
+            else:
+                snippet = engine._context_snippet(text, max_chars=8000) if hasattr(engine, "_context_snippet") else text[:8000]
+            snippet += _find_near_match_hint(text, old)
             return False, "old_string_not_found", edit, snippet, original, contents, order
         if count > 1:
-            snippet = engine._context_snippet(text, max_chars=8000) if hasattr(engine, "_context_snippet") else text[:8000]
+            if len(text.splitlines()) <= 200:
+                snippet = text
+            else:
+                snippet = engine._context_snippet(text, max_chars=8000) if hasattr(engine, "_context_snippet") else text[:8000]
             return False, f"old_string_not_unique ({count} matches)", edit, snippet, original, contents, order
         contents[path] = text.replace(old, edit["new_string"], 1)
     last_path = edits[-1]["path"] if edits else ""
@@ -513,7 +572,7 @@ def orchestrate_diff_task(
                     temperature=0.0,
                     role_hint=coder_hint,
                 )
-                coverage_symbols = _parse_coverage_plan(getattr(cov_resp, "content", "") or "")
+                coverage_symbols = _parse_coverage_plan(getattr(cov_resp, "content", "") or "", shared.file_context or "")
                 if coverage_symbols:
                     coder_messages.append({"role": "assistant", "content": getattr(cov_resp, "content", "")})
                     coder_messages.append({
