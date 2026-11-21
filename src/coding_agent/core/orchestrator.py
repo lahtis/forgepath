@@ -230,33 +230,54 @@ def _missing_coverage_symbols(symbols: list[str], edits: list[dict]) -> list[str
     return missing
 
 
+def _norm_near_match_line(s: str) -> str:
+    s = re.sub(r"\s+", " ", str(s or "")).strip()
+    # Diagnostic normalization only: tolerate quote-style differences.
+    return s.replace("'", '"')
+
+
 def _find_near_match_hint(text: str, old_string: str) -> str:
     """Diagnostic-only near match hint for old_string_not_found."""
     try:
-        old_lines = [ln.rstrip() for ln in str(old_string or "").splitlines() if ln.strip()]
-        if not old_lines:
+        old_norm = [_norm_near_match_line(ln) for ln in str(old_string or "").splitlines() if str(ln).strip()]
+        if not old_norm:
             return ""
         file_lines = str(text or "").splitlines()
-        norm_old = [re.sub(r"\s+", " ", ln).strip() for ln in old_lines]
-        best_i = -1
+        file_norm = [(i, _norm_near_match_line(ln)) for i, ln in enumerate(file_lines) if str(ln).strip()]
+        win = len(old_norm)
+        if not file_norm or win <= 0:
+            return ""
         best_score = 0.0
-        win = max(1, len(norm_old))
-        for i in range(0, max(0, len(file_lines) - win + 1)):
-            window = [re.sub(r"\s+", " ", file_lines[i + j]).strip() for j in range(win)]
-            if not any(window):
-                continue
-            matches = sum(1 for a, b in zip(norm_old, window) if a == b and a)
+        best_j = -1
+        max_start = max(0, len(file_norm) - win + 1)
+        for j in range(0, max_start):
+            window = [file_norm[j + k][1] for k in range(win)]
+            matches = sum(1 for a, b in zip(old_norm, window) if a == b and a)
             score = matches / win
             if score > best_score:
                 best_score = score
-                best_i = i
-        if best_i >= 0 and best_score >= 0.6:
-            start = best_i + 1
-            end = best_i + win
-            sample = "\n".join(file_lines[best_i:best_i + win])[:400]
+                best_j = j
+        # also allow partial window near end
+        if max_start == 0 and file_norm:
+            window = [x[1] for x in file_norm[:win]]
+            matches = sum(1 for a, b in zip(old_norm, window) if a == b and a)
+            best_score = max(best_score, matches / win)
+            best_j = 0
+        if best_j >= 0 and best_score >= 0.6:
+            start_line = file_norm[best_j][0] + 1
+            end_idx = min(len(file_norm), best_j + win) - 1
+            end_line = file_norm[end_idx][0] + 1
+            sample_start = file_norm[best_j][0]
+            sample_end = file_norm[end_idx][0] + 1
+            sample = "\n".join(file_lines[sample_start:sample_end])[:800]
+            label = "Exact file lines (copy as old_string if appropriate)"
+            if best_score < 1.0:
+                label = "Closest file lines (copy exact characters as old_string if appropriate)"
             return (
-                f"\n\nNear-match diagnostic (not applied): similar text near lines {start}-{end} "
-                f"(normalized line match {best_score:.0%}). Sample:\n<<<\n{sample}\n>>>"
+                f"\n\nNear-match diagnostic (not applied): similar text near lines {start_line}-{end_line} "
+                f"(normalized non-empty line match {best_score:.0%}, quote-normalized). "
+                "Copy old_string exactly from the actual file, including quotes/blank lines.\n"
+                f"{label}:\n<<<\n{sample}\n>>>"
             )
     except Exception:
         return ""
@@ -651,6 +672,7 @@ def orchestrate_diff_task(
                                         details={
                                             "failure_class": failure_class,
                                             "detail": str(failure_detail)[:200],
+                                            "raw_preview": (raw_content[:500] + ("\n... (truncated)" if len(raw_content) > 500 else "")),
                                             "attempt": attempt,
                                             "fix_attempt": fix_attempt,
                                             "max_fix_attempts": apply_fix_attempts,

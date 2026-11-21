@@ -240,3 +240,43 @@ def test_parse_coverage_plan_allows_task_context_symbols():
     # stopwords/noise should still be filtered
     symbols2 = _parse_coverage_plan("- app.py: add, import, at, top, of, file\n", file_context=file_ctx, extra_context="")
     assert symbols2 == []
+
+
+def test_near_match_hint_tolerates_quotes_and_blank_lines():
+    from coding_agent.core.orchestrator import _find_near_match_hint
+
+    file_text = (
+        "def greet(name: str) -> str:\n"
+        "    return f\"Hello, {name}!\"\n\n"
+        "def farewell(name: str) -> str:\n"
+        "    return f\"Goodbye, {name}!\"\n"
+        "    \n"
+        "def shout(name: str) -> str:\n"
+        "    return name.upper()\n"
+    )
+    old = (
+        "def greet(name: str) -> str:\n"
+        "    return f\"Hello, {name}!\"\n\n\n"
+        "def farewell(name: str) -> str:\n"
+        "    return f\"Goodbye, {name}!\"\n\n\n"
+        "def shout(name: str) -> str:\n"
+        "    return name.upper()"
+    )
+    hint = _find_near_match_hint(file_text, old)
+    assert "Near-match diagnostic" in hint
+    assert "100%" in hint
+    assert "Exact file lines" in hint
+
+    test_text = (
+        "def test_shout():\n"
+        "    assert shout(\"Ada\") == \"ADA\"\n"
+        "    assert shout(\"hello\") == \"HELLO\"\n"
+    )
+    old2 = (
+        "def test_shout():\n"
+        "    assert shout('Ada') == 'ADA'\n"
+        "    assert shout('hello') == 'HELLO'"
+    )
+    hint2 = _find_near_match_hint(test_text, old2)
+    assert "Near-match diagnostic" in hint2
+    assert "100%" in hint2

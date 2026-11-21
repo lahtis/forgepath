@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Orchestrated apply robustness:** `git_ops.apply_patch` supports `check_only` (`git apply --check`), and the orchestrator now verifies generated diffs and retries coder fixes with `RETRY_APPLY_FAILED` context before confirmation/apply (separate apply-fix budget), so `--confirm` is requested only for check-passing diffs.
 - **Edit-mode prompt formatting:** escaped literal braces in edit prompt templates (`USER_CODER_EDIT`, `RETRY_EDIT_INVALID`) to prevent `str.format()` `KeyError` crashes during edit orchestration.
 - **Edit JSON retry prompt:** `RETRY_EDIT_INVALID` now explicitly requires a single JSON object with top-level `edits` array and rejects plan/markdown/bare-array responses, targeting `missing_edits` failures.
+- **Edit anchoring diagnostics:** improved `old_string_not_found` near-match hint to align non-empty lines, normalize quote style diagnostically, and show exact file lines; `RETRY_EDIT_FAILED` now explicitly instructs copy-paste from file/near-match; `edit_json_parse` audit includes truncated `raw_preview`.
 
 ## [0.1.0] - 2026-11-15
 
