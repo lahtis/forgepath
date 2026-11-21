@@ -111,7 +111,7 @@ def test_retry_edit_invalid_formats():
 
 def test_retry_edit_failed_formats():
     _format_with_dummy(
-        prompts.RETRY_EDIT_FAILED, {"path", "reason", "context_snippet"}
+        prompts.RETRY_EDIT_FAILED, {"path", "reason", "old_string", "context_snippet"}
     )
 
 def test_retry_invalid_diff_formats():
@@ -163,7 +163,7 @@ def test_system_prompts_have_no_unintended_format_fields():
         (prompts.RETRY_REVIEW_FEEDBACK, {"feedback"}),
         (prompts.RETRY_APPLY_FAILED, {"error", "context_snippet"}),
         (prompts.RETRY_EDIT_INVALID, set()),
-        (prompts.RETRY_EDIT_FAILED, {"path", "reason", "context_snippet"}),
+        (prompts.RETRY_EDIT_FAILED, {"path", "reason", "old_string", "context_snippet"}),
         (prompts.RETRY_INVALID_DIFF, set()),
     ],
 )

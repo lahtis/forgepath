@@ -115,6 +115,22 @@ def _extract_diff_paths(diff_text: str) -> list[str]:
     return paths
 
 
+def _classify_patch_check_failure(error_text: str, diff_text: str = "") -> str:
+    """Classify git apply --check failures for audit/repair."""
+    err = (error_text or "").lower()
+    diff = (diff_text or "").strip()
+    if not diff or "no valid patches in input" in err or "allow with \"--allow-empty\"" in err:
+        return "empty_patch"
+    if (
+        "patch does not apply" in err
+        or "patch failed" in err
+        or "hunk #" in err
+        or "does not apply" in err
+    ):
+        return "apply_context_mismatch"
+    return "patch_check_failed"
+
+
 def _build_apply_context(engine, diff_text: str, fallback: str = "", max_chars: int = 8000) -> str:
     """Build context snippet for RETRY_APPLY_FAILED: prefer current contents of diff target files."""
     paths = _extract_diff_paths(diff_text)
@@ -392,7 +408,6 @@ def orchestrate_diff_task(
 
         max_attempts = 3
         apply_fix_attempts = 3
-        reviewed_retry_used = False
         diff_text = ""
         coder_hint = _build_role_hint(engine, Role.CODER)
         shared._pending_edits = None
@@ -542,11 +557,15 @@ def orchestrate_diff_task(
 
                     if fix_attempt < apply_fix_attempts:
                         coder_messages.append({"role": "assistant", "content": coder_resp.content})
+                        failed_old = str((failed_edit or {}).get("old_string", "") or "")
+                        if len(failed_old) > 1200:
+                            failed_old = failed_old[:1200] + "\n... (truncated)"
                         coder_messages.append({
                             "role": "user",
                             "content": prompts.RETRY_EDIT_FAILED.format(
                                 path=(failed_edit or {}).get("path", ""),
                                 reason=reason,
+                                old_string=failed_old,
                                 context_snippet=snippet or "",
                             ),
                         })
@@ -583,6 +602,7 @@ def orchestrate_diff_task(
                         applicable_diff = diff_text
                         break
 
+                    failure_class = _classify_patch_check_failure(check.error or check.output or "", diff_text)
                     try:
                         if getattr(engine, "_audit", None):
                             engine._audit(
@@ -592,13 +612,14 @@ def orchestrate_diff_task(
                                 args_summary="{diff_bytes=%d}" % len(diff_text.encode("utf-8", errors="ignore")),
                                 details={
                                     "error": str(check.error or check.output or "")[:300],
+                                    "failure_class": failure_class,
                                     "attempt": attempt,
                                     "fix_attempt": fix_attempt,
                                     "max_fix_attempts": apply_fix_attempts,
                                     "diff_paths": _extract_diff_paths(diff_text)[:10],
                                     "orchestrated": True,
                                 },
-                                error_type="patch_check_failed",
+                                error_type=failure_class,
                             )
                     except Exception:
                         pass
@@ -609,11 +630,11 @@ def orchestrate_diff_task(
                         coder_messages.append({
                             "role": "user",
                             "content": prompts.RETRY_APPLY_FAILED.format(
-                                error=check.error or check.output or "patch does not apply",
+                                error=f"[{failure_class}] {check.error or check.output or 'patch does not apply'}",
                                 context_snippet=context_snippet,
                             ),
                         })
-                        emit("status", f"Patch check failed ({(check.error or check.output or '')[:120]}); asking coder to fix...")
+                        emit("status", f"Patch check failed ({failure_class}: {(check.error or check.output or '')[:120]}); asking coder to fix...")
                         continue
 
                     emit("error", f"Patch does not apply after {apply_fix_attempts} attempts: {check.error or check.output or 'unknown error'}")
@@ -666,14 +687,22 @@ def orchestrate_diff_task(
                     shared.review_approved = True
                     emit("status", shared.review)
 
-                if shared.review_approved is False and reviewer_retry and not reviewed_retry_used and attempt < max_attempts:
-                    reviewed_retry_used = True
+                if shared.review_approved is False and reviewer_retry and attempt < max_attempts:
                     coder_messages.append({"role": "assistant", "content": coder_resp.content})
+                    feedback = shared.review or "Requested changes."
                     if edit_mode:
-                        feedback = shared.review or "Requested changes."
-                        coder_messages.append({"role": "user", "content": f"Review feedback:\n{feedback}\n\nProduce corrected edit JSON addressing the feedback. Return only the JSON object."})
+                        coder_messages.append({
+                            "role": "user",
+                            "content": (
+                                f"Review feedback:\n{feedback}\n\n"
+                                f"Current proposed diff (for reference):\n```diff\n{shared.diff or ''}\n```\n\n"
+                                "Produce corrected edit JSON that addresses ALL reviewer feedback. "
+                                "Include every required edit (do not drop edits that were already correct). "
+                                "Return only the JSON object."
+                            ),
+                        })
                     else:
-                        coder_messages.append({"role": "user", "content": prompts.RETRY_REVIEW_FEEDBACK.format(feedback=shared.review or "Requested changes.")})
+                        coder_messages.append({"role": "user", "content": prompts.RETRY_REVIEW_FEEDBACK.format(feedback=feedback)})
                     shared._pending_edits = None
                     emit("status", "Reviewer requested changes; requesting a revised diff..." if not edit_mode else "Reviewer requested changes; requesting revised edits...")
                     continue

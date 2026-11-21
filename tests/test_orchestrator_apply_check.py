@@ -173,7 +173,8 @@ def test_apply_check_all_attempts_fail_no_confirm_no_branch(tmp_path, monkeypatc
     check_evs = [e for e in evs if e.get("event_type") == "apply_check"]
     assert len(check_evs) == 3
     assert all(e.get("outcome") == "error" for e in check_evs)
-    assert all(e.get("error_type") == "patch_check_failed" for e in check_evs)
+    assert all(e.get("error_type") in {"patch_check_failed", "apply_context_mismatch", "empty_patch"} for e in check_evs)
+    assert all(e.get("details", {}).get("failure_class") in {"patch_check_failed", "apply_context_mismatch", "empty_patch"} for e in check_evs)
     assert [e.get("details", {}).get("fix_attempt") for e in check_evs] == [1, 2, 3]
     assert all("a.py" in (e.get("details", {}).get("diff_paths") or []) for e in check_evs)
     # No apply recorded (never reached apply)
