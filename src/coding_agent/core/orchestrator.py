@@ -161,6 +161,7 @@ _COVERAGE_STOPWORDS = {
     "add", "import", "at", "top", "of", "file", "files", "update", "change", "changes",
     "edit", "edits", "test", "tests", "function", "functions", "class", "classes",
     "method", "methods", "line", "lines", "code", "all", "new", "existing",
+    "to", "from", "into", "with", "for", "the", "and", "or", "in", "on", "by",
 }
 
 
@@ -284,6 +285,55 @@ def _find_near_match_hint(text: str, old_string: str) -> str:
     return ""
 
 
+def _auto_repair_old_string(text: str, old_string: str) -> tuple[str, float] | None:
+    """Return (exact_file_slice, score) for a safe deterministic anchor repair.
+
+    Only repairs when normalized non-empty line match is 100% and the exact file
+    slice occurs exactly once in the file. This fixes quote/whitespace drift when
+    the model ignored RECOMMENDED_OLD_STRING.
+    """
+    try:
+        old_norm = [_norm_near_match_line(ln) for ln in str(old_string or "").splitlines() if str(ln).strip()]
+        if not old_norm:
+            return None
+        file_lines = str(text or "").splitlines()
+        file_norm = [(i, _norm_near_match_line(ln)) for i, ln in enumerate(file_lines) if str(ln).strip()]
+        win = len(old_norm)
+        if not file_norm or win <= 0:
+            return None
+        best_score = 0.0
+        best_j = -1
+        max_start = max(0, len(file_norm) - win + 1)
+        for j in range(0, max_start):
+            window = [file_norm[j + k][1] for k in range(win)]
+            matches = sum(1 for a, b in zip(old_norm, window) if a == b and a)
+            score = matches / win
+            if score > best_score:
+                best_score = score
+                best_j = j
+        if max_start == 0 and file_norm:
+            window = [x[1] for x in file_norm[:win]]
+            matches = sum(1 for a, b in zip(old_norm, window) if a == b and a)
+            score = matches / win
+            if score > best_score:
+                best_score = score
+                best_j = 0
+        if best_j < 0 or best_score < 1.0:
+            return None
+        sample_start = file_norm[best_j][0]
+        end_idx = min(len(file_norm), best_j + win) - 1
+        sample_end = file_norm[end_idx][0] + 1
+        nl = "\r\n" if "\r\n" in str(text or "") else "\n"
+        candidate = nl.join(file_lines[sample_start:sample_end])
+        if not candidate:
+            return None
+        if str(text or "").count(candidate) != 1:
+            return None
+        return candidate, best_score
+    except Exception:
+        return None
+
+
 def _parse_edits_json(content: str) -> list[dict] | None:
     """Parse edit-mode JSON. Returns normalized edits list or None if invalid."""
     return parse_edits_json(content or "")
@@ -321,8 +371,42 @@ def _validate_and_simulate_edits(
             order.append(path)
         text = contents[path]
         old = edit["old_string"]
+        new = edit["new_string"]
+        if old == "":
+            # Explicit prepend/insert-at-start anchor (schema allows this).
+            if new == "":
+                return False, "empty_edit", edit, "", original, contents, order
+            contents[path] = new + text
+            continue
         count = text.count(old)
         if count == 0:
+            # Deterministic 100% near-match auto-repair (quote/whitespace-normalized,
+            # non-empty line alignment), only when the suggested slice is unique.
+            repaired = _auto_repair_old_string(text, old)
+            if repaired is not None:
+                rep_old, rep_score = repaired
+                contents[path] = text.replace(rep_old, new, 1)
+                edit["_auto_anchor_repaired"] = True
+                edit["_auto_anchor_score"] = rep_score
+                edit["_auto_anchor_original_old_string"] = old
+                try:
+                    if getattr(engine, "_audit", None):
+                        engine._audit(
+                            "edit_anchor_repair",
+                            "repaired",
+                            tool="edit_file",
+                            args_summary="{path=%s,score=%.2f}" % (path, rep_score),
+                            details={
+                                "path": path,
+                                "score": rep_score,
+                                "old_string_preview": str(old)[:300],
+                                "repaired_old_string_preview": str(rep_old)[:300],
+                                "orchestrated": True,
+                            },
+                        )
+                except Exception:
+                    pass
+                continue
             if len(text.splitlines()) <= 200:
                 snippet = text
             else:
@@ -335,7 +419,7 @@ def _validate_and_simulate_edits(
             else:
                 snippet = engine._context_snippet(text, max_chars=8000) if hasattr(engine, "_context_snippet") else text[:8000]
             return False, f"old_string_not_unique ({count} matches)", edit, snippet, original, contents, order
-        contents[path] = text.replace(old, edit["new_string"], 1)
+        contents[path] = text.replace(old, new, 1)
     last_path = edits[-1]["path"] if edits else ""
     snippet = ""
     if last_path and last_path in contents:

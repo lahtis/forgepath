@@ -15,7 +15,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] **Jatkokehitys toteutettu** (turvalliset HTTP-apurit, virhenormalisointi ja lisätestit)
 - [x] **Agentti-/automaatioapuja lisätty** (`AGENTS.md`, `--json` event-tulostus CLI:hin)
 
-**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio), testikattavuutta laajennettu (yht. 45 testiä), lisätty agentti-/automaatioapuja sekä toteutettu Siftcode-pohjainen konfiguraatio/CLI/promptti-työ (A1/A2, integraatio, B, C). Runtime-riippuvuudet: `platformdirs`, `tomli-w` (kirjoitus/konfigihallinta). Viimeisin testikanta: **157 passed, 1 skipped**.
+**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio), testikattavuutta laajennettu (yht. 45 testiä), lisätty agentti-/automaatioapuja sekä toteutettu Siftcode-pohjainen konfiguraatio/CLI/promptti-työ (A1/A2, integraatio, B, C). Runtime-riippuvuudet: `platformdirs`, `tomli-w` (kirjoitus/konfigihallinta). Viimeisin testikanta: **216 passed, 1 skipped**.
 
 ## Vaihe 1 — Perusta ja ajettavuus (MVP-runko)
 
@@ -461,7 +461,7 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 
 ## Jatkosuunnitelma (J1–J5, harnessin kehitys)
 
-**Nykytila:** vaiheet 1–6, kovennukset (safe HTTP/virhenormalisointi), agenttiapu (`AGENTS.md`, `--json`), Siftcode-siirrot (A1/A2 config + CLI-modulointi + promptit), J1–J3 ja J4/J5-osatoteutukset (resiliency/trace, J4 node-pooli perus, rooliorganisaatio/tester-automaatio, turvallisuus: keskitetty validointi, prompt/data-shielding, opt-in audit + `--confirm`) toteutettu inkrementaalisesti; testikanta **157 passed, 1 skipped**. Jatkokehitys keskittyy J4:n syventämiseen, J5:n laajennukseen ja avoimiin turvallisuus-/haku-/analyysikokonaisuuksiin.
+**Nykytila:** vaiheet 1–6, kovennukset (safe HTTP/virhenormalisointi), agenttiapu (`AGENTS.md`, `--json`), Siftcode-siirrot (A1/A2 config + CLI-modulointi + promptit), J1–J3 ja J4/J5-osatoteutukset (resiliency/trace, J4 node-pooli perus, rooliorganisaatio/tester-automaatio, turvallisuus: keskitetty validointi, prompt/data-shielding, opt-in audit + `--confirm`) toteutettu inkrementaalisesti; testikanta **216 passed, 1 skipped**. Jatkokehitys keskittyy J4:n syventämiseen, J5:n laajennukseen ja avoimiin turvallisuus-/haku-/analyysikokonaisuuksiin.
 
 ### J1 — Ohjaus, konteksti ja kevyt analyysi (nopea vaikutus)
 - [x] **Politiikka ja konteksti:** lisätty lähdeprioriteetti/freshness-ohjaus prompteihin (repo/konteksti ensisijainen, git-historia tukena; haettu sisältö datana) ja `repo_evidence`-konteksti coder/reviewer-vaiheisiin rajatulla budjetilla.
@@ -506,16 +506,22 @@ Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käytt
   - [ ] Seuraa lokipohjaisesti edit-moodin 1. yrityksen JSON-muotovirheitä (parse/retry ennen validointia), koska ne eivät näy `edit_check`-auditissa.
   - [ ] Vertaa `coding-agent trace report ...` -tuloksia (valintapolut, failoverit, latenssi, tokenit kun saatavilla) ja tee lyhyt yhteenveto havaituista pullonkauloista.
 
-- [ ] **2. Päivitys datan perusteella (post-fix ajo 2026-11-18)**
-  - [x] Promptin format-kaatuminen (`KeyError` escapettamattomista `{}`) korjattu ja validoitu uudella ajolla; ongelma ei ole enää promptin formatoinnissa.
-  - [ ] **Edit 1. yrityksen JSON-muoto epäonnistui 5/5 yritetyssä tehtävässä** (onnistui muotoretryllä 4/5, 06 epäonnistui myöhemmin validointiin). Todennäköinen syy: malli käärii vastauksen prose/fence-muotoon ja parseri hylkää sen; promptin lisätiukennus ei enää prioriteetti.
-  - [ ] **Tehtävä 06 (refaktorointi, edit):** `edit_check_failed` / `old_string_not_found` `fix_attempt` 2 ja 3 jälkeen (3 yritystä). Ankkurointia ei ratkaista promptilla; monipaikkainen refaktorointi ei sovellu nykyiseen edit-ankkurointiin.
+- [~] **2. Päivitys datan perusteella (post-fix vertailut 2026-11-18–21)**
+  - [x] Promptin format-kaatuminen (`KeyError` escapettamattomista `{}`) korjattu ja validoitu uudella ajolla.
+  - [x] JSON-eristys/parseridiagnoosi: `diagnose_edits_json`/`parse_edits_json` integroituna; `edit_json_parse`-audit sisältää `failure_class/detail/raw_preview`.
+  - [x] Edit-anchor-diagnostiikka: `edit_check` sisältää `failed_old_string` + `near_match_found`; near-match normalisoi whitespace+lainausmerkit ja näyttää `RECOMMENDED_OLD_STRING`-näytteen.
+  - [x] Coverage-suunnittelu: stopword-suodatus + extra_context (task/plan) sallii uudet symbolit; coverage-lista auditoidaan orchestrate-eventtiin.
+  - [x] Tyhjä `old_string` -prepend: skeema sallii, validointi/simulaatio käsittelee prepend-at-file-start -ankkurina (kohdistuu 02-tyyppiseen top-of-file insertiin).
+  - [x] Deterministinen anchor auto-repair: `old_string_not_found` + 100% normalisoitu near-match + uniikki exact slice → automaattinen korjaus, auditoitu `edit_anchor_repair`.
+  - [~] Vaikutusmittaus kesken (1.6: edit 3/5 semanttisesti ok: 01,03,04; 02 invalid_json/empty-old_string -tapaus havaittu, 06 old_string_not_found near_match=true mutta malli ei kopioinut). 1.7+ tarvitaan prepend/auto-repair -muutosten varmistamiseen.
 
 - [ ] **3. Seuraavat kehitysaskeleet (priorisoitu)**
-  - [x] **JSON-eristys parseriin (korkein prioriteetti):** toteutettu vankka edit-/JSON-vastauksen eristys (`core/json_utils.py`: fence-strippaus, ensimmäinen tasapainoinen top-level JSON-objekti merkkijonot/escapet huomioiden, skeemavalidointi) ja integroitu yhteensopivasti `core/orchestrator.py`:n edit/plan-parsintaan sekä `core/engine.py`:n tool-action/diff-plan -parsintaan; lisätty testit `tests/test_json_utils.py`. Retry-logiikkaa ei muutettu (muotoretry poistuu vasta kun kelvollinen JSON eristyy 1. yrityksellä).
-  - [ ] **Mittaa vaikutus:** toista sama 6 tehtävän vertailu ja laske lokipohjaisesti editin 1. yrityksen muotoretryt (tavoite 5/5 → 0–1/5), `edit_check`-syyt ja kokonaisaika/LLM-kierrokset.
-  - [ ] **Refaktorointi ja monipaikkaiset muutokset:** älä pakota edit-moodiin. Suositus: uusi tiedosto, refaktorointi, rename tai usean kohdan muutos → **diff**. Jos edit-moodia käytetään, pilko yhteen pieneen, paikalliseen muutokseen per edit (esim. 06: 1) lisää `format_message`, 2) päivitä `greet`, 3) päivitä `farewell`), kukin omalla uniikilla ankkurillaan.
-  - [ ] **Automaattinen/ehdottava moodivalinta:** vasta parserikorjauksen ja mittauksen jälkeen, ehdottavana heuristiikkana (ei pakollinen oletus). Esimerkkiohjaus: diff oletuksena ja aina uuteen tiedostoon/refaktorointiin/renameen/monimuutokseen; edit vain 1–2 pieneen korjaukseen olemassa olevassa tiedostossa.
+  - [x] **JSON-eristys parseriin (korkein prioriteetti):** toteutettu `core/json_utils.py` + integraatio orchestrator/engine; testit `tests/test_json_utils.py`.
+  - [x] **Edit-ankkuroinnin diagnostiikka ja auto-repair:** `failed_old_string`/`near_match_found`/`raw_preview` auditissa; 100% normalisoitu uniikki near-match korjataan deterministisesti ja auditoidaan.
+  - [x] **Tyhjän `old_string` prepend-tuki:** sallittu skeemassa ja käsitelty turvallisesti simulaatiossa/validoinnissa.
+  - [ ] **Mittaa vaikutus:** aja puhdas 1.7+ vertailu samoilla 6 tehtävällä; tarkista 02 prepend, 06 auto-repair, 04 regressio, 01/03/05 vakaus; kirjaa `terminal_status`, `coverage_symbols_count`, `reviewer_feedback_count`, semanttinen pytest.
+  - [ ] **Refaktorointi ja monipaikkaiset muutokset:** älä pakota edit-moodiin. Uusi tiedosto/refaktorointi/rename/monimuutos → **diff** oletuksena; edit vain pieniin paikallisiin muutoksiin olemassa olevassa tiedostossa.
+  - [ ] **Automaattinen/ehdottava moodivalinta:** vasta mittauksen jälkeen, ehdottavana heuristiikkana (ei pakollinen oletus).
   - [ ] **J4/J5 jatko datan mukaan:** provider/node-poolin syventäminen, edit-validoinnin konteksti/retry-ohjaus tai muut havainnot vain kun mittaus osoittaa tarpeen.
   - [ ] **Pieni UX-parannus (opt-in):** confirm-hylkäyksen vapaaehtoinen syy (`user_reason`) interaktiivisessa `n`-tilanteessa, säilyttäen `reason="user_rejected"` ja nykyinen `y/N`/`--json`/ei-TTY-käyttäytyminen.
 

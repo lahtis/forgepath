@@ -50,8 +50,11 @@ def test_brace_inside_string():
     assert edits[0]["old_string"] == "a { } b"
 
 
-def test_empty_old_string_rejected():
-    assert parse_edits_json('{"edits": [{"path": "a.py", "old_string": "", "new_string": "y"}]}') is None
+def test_empty_old_string_allowed_as_prepend_anchor():
+    edits = parse_edits_json('{"edits": [{"path": "a.py", "old_string": "", "new_string": "y\\n"}]}')
+    assert edits is not None
+    assert edits[0]["old_string"] == ""
+    assert edits[0]["new_string"] == "y\n"
 
 
 def test_empty_new_string_allowed():

@@ -280,3 +280,38 @@ def test_near_match_hint_tolerates_quotes_and_blank_lines():
     hint2 = _find_near_match_hint(test_text, old2)
     assert "Near-match diagnostic" in hint2
     assert "100%" in hint2
+
+
+def test_empty_old_string_prepend_simulates(tmp_path):
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"add import"}',
+        "FILES:\n- a.py: import",
+        _edits_json([{"path": "a.py", "old_string": "", "new_string": "from typing import Optional\n"}]),
+        "APPROVED: ok",
+    ])
+    eng = _make_engine(tmp_path, router)
+    result = orchestrate_diff_task("add import", eng, dry_run=True, edit_mode=True)
+    assert result.outcome == "dry_run"
+    assert result.diff and "from typing import Optional" in result.diff
+
+
+def test_auto_anchor_repair_on_quote_mismatch(tmp_path):
+    # File has double quotes; model sends single quotes -> 100% normalized match should auto-repair.
+    (tmp_path / "test_app.py").write_text(
+        "from app import shout\n\n\ndef test_shout():\n    assert shout(\"Ada\") == \"ADA\"\n",
+        encoding="utf-8",
+    )
+    router = SeqRouter([
+        '{"files_to_read":["test_app.py"],"plan":"update"}',
+        "FILES:\n- test_app.py: test_shout",
+        _edits_json([{
+            "path": "test_app.py",
+            "old_string": "def test_shout():\n    assert shout('Ada') == 'ADA'",
+            "new_string": "def test_shout():\n    assert shout(\"Ada\") == \"ADA\"\n    assert shout(\"hello\") == \"HELLO\"",
+        }]),
+        "APPROVED: ok",
+    ])
+    eng = _make_engine(tmp_path, router)
+    result = orchestrate_diff_task("update", eng, dry_run=True, edit_mode=True)
+    assert result.outcome == "dry_run"
+    assert result.diff and "hello" in result.diff

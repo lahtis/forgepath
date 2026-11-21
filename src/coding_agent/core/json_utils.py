@@ -147,10 +147,12 @@ def diagnose_edits_json(text: str) -> tuple[list[dict[str, Any]] | None, str | N
         new_string = e.get("new_string")
         if not isinstance(path, str) or not path:
             return None, "invalid_edits_schema", f"edit_{i}_path"
-        if not isinstance(old_string, str) or not old_string:
+        if not isinstance(old_string, str):
             return None, "invalid_edits_schema", f"edit_{i}_old_string"
         if not isinstance(new_string, str):
             return None, "invalid_edits_schema", f"edit_{i}_new_string"
+        # Empty old_string is allowed only as an explicit prepend/insert-at-start anchor.
+        # Validation/simulation handles the semantics; schema accepts it here.
         out.append({"path": path, "old_string": old_string, "new_string": new_string})
     return out, None, None
 
@@ -158,8 +160,9 @@ def diagnose_edits_json(text: str) -> tuple[list[dict[str, Any]] | None, str | N
 def parse_edits_json(text: str) -> list[dict[str, Any]] | None:
     """Parse edit-mode JSON: {"edits": [{"path","old_string","new_string"}, ...]}.
 
-    old_string must be a non-empty string (anchors must not be empty). new_string
-    may be an empty string. Returns edits list or None if invalid.
+    old_string must be a string. Empty old_string is allowed as prepend-at-file-start
+    anchor (validated/simulated by orchestrator). new_string may be an empty string.
+    Returns edits list or None if invalid.
     """
     edits, _, _ = diagnose_edits_json(text)
     return edits
