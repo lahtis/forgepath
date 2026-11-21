@@ -575,6 +575,23 @@ def orchestrate_diff_task(
         events.append({"type": typ, "message": message, "data": data})
         _emit(on_event, typ, message, data)
 
+    def _router_on_event(ev: dict) -> None:
+        try:
+            kind = str(ev.get("event") or "")
+            provider = str(ev.get("provider") or "?")
+            model = str(ev.get("model") or "?")
+            detail = str(ev.get("detail") or "").strip()
+            if kind == "provider_down":
+                emit("status", f"⚠️ PROVIDER DOWN/RATE-LIMITED: {provider}/{model} {detail}. Switching to fallback provider...")
+            elif kind == "error":
+                emit("status", f"⚠️ Provider error: {provider}/{model} {detail}. Trying fallback...")
+            elif kind == "cooldown_skip":
+                emit("status", f"⚠️ Provider in cooldown, skipping: {provider}/{model} {detail}")
+            elif kind == "missing_api_key":
+                emit("status", f"⚠️ Missing API key for provider: {provider}/{model} ({detail})")
+        except Exception:
+            pass
+
     def _finish(result: RunResult) -> RunResult:
         terminal_status = str(getattr(result, "outcome", "error") or "error")
         if shared.review_approved is False:
@@ -622,7 +639,7 @@ def orchestrate_diff_task(
         planner_msgs = planner_ctx.build_messages(shared)
         files_to_read: list[str] = []
         try:
-            resp = router.complete_messages("planner", planner_msgs, temperature=0.1, role_hint=_build_role_hint(engine, Role.PLANNER), output_kind="json")
+            resp = router.complete_messages("planner", planner_msgs, temperature=0.1, role_hint=_build_role_hint(engine, Role.PLANNER), output_kind="json", on_event=_router_on_event)
             files_to_read, plan_desc = _parse_plan_json(resp.content)
             shared.plan = plan_desc
             emit("plan", plan_desc)
@@ -683,6 +700,7 @@ def orchestrate_diff_task(
                     ],
                     temperature=0.0,
                     role_hint=coder_hint,
+                    on_event=_router_on_event,
                 )
                 coverage_symbols = _parse_coverage_plan(
                     getattr(cov_resp, "content", "") or "",
@@ -755,6 +773,7 @@ def orchestrate_diff_task(
                             needs=Needs(json_output=True),
                             validator=_validate_edit_json,
                             output_kind="edit_json",
+                            on_event=_router_on_event,
                         )
                     except Exception as e:
                         if bool(getattr(e, "validation_exhausted", False)):
@@ -895,7 +914,7 @@ def orchestrate_diff_task(
                     else:
                         emit("status", f"Coder apply-fix retry {fix_attempt}/{apply_fix_attempts}...")
                     try:
-                        coder_resp = router.complete_messages("coder", coder_messages, temperature=0.1, role_hint=coder_hint)
+                        coder_resp = router.complete_messages("coder", coder_messages, temperature=0.1, role_hint=coder_hint, on_event=_router_on_event)
                     except Exception as e:
                         emit("error", f"Coder model call failed: {e}")
                         return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
@@ -1051,7 +1070,7 @@ def orchestrate_diff_task(
                 reviewer_ctx = RoleContext(role=Role.REVIEWER, system_prompt=prompts.SYSTEM_REVIEWER)
                 reviewer_msgs = reviewer_ctx.build_messages(shared)
                 try:
-                    review_resp = router.complete_messages("reviewer", reviewer_msgs, temperature=0.0, role_hint=_build_role_hint(engine, Role.REVIEWER))
+                    review_resp = router.complete_messages("reviewer", reviewer_msgs, temperature=0.0, role_hint=_build_role_hint(engine, Role.REVIEWER), on_event=_router_on_event)
                     approved, review_text = _review_verdict(review_resp.content)
                     shared.review = review_text
                     shared.review_approved = approved

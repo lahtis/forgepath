@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import random
 import time
@@ -7,6 +8,8 @@ import urllib.error
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
+
+logger = logging.getLogger(__name__)
 
 from .config import AgentConfig, reload_global_dotenv_if_changed
 from .errors import ErrorParser, OPENAI_COMPATIBLE, PROVIDER_CONFIGS
@@ -384,7 +387,7 @@ class ModelRouter:
         self._record_usage("llm_calls_total", 1)
         self._record_usage("llm_calls_success", 1)
 
-    def _mark_failure(self, ep: ProviderEndpoint, norm, exc: Exception, latency_ms: float | None = None) -> None:
+    def _mark_failure(self, ep: ProviderEndpoint, norm, exc: Exception, latency_ms: float | None = None, on_event=None, attempt: int = 0) -> None:
         h = self._get_health(ep)
         h.failures += 1
         h.last_error_code = getattr(norm, "code", None)
@@ -404,6 +407,11 @@ class ModelRouter:
                 failures=h.failures,
                 error_code=h.last_error_code,
             )
+            logger.warning(
+                "Provider DOWN/RATE-LIMITED: %s/%s cooldown=%.0fs error=%s failures=%d",
+                ep.name, ep.model, cooldown, h.last_error_code, h.failures,
+            )
+            self._emit_event(on_event, "provider_down", ep, attempt, f"cooldown={cooldown:.0f}s error={h.last_error_code}")
         else:
             # config/request-like errors: don't block provider for long; keep available
             h.open_until = 0.0
@@ -809,7 +817,7 @@ class ModelRouter:
                         norm = self._normalize_error(ep, e)
                         formatted = self._format_error(ep, norm)
                         errors.append(formatted)
-                        self._mark_failure(ep, norm, e, latency_ms=latency_ms)
+                        self._mark_failure(ep, norm, e, latency_ms=latency_ms, on_event=on_event, attempt=attempt_no)
                         if pool_slot is not None and self.node_pool is not None:
                             self.node_pool.record_failure(pool_slot, error=norm)
                             self.node_pool.release(pool_slot)
