@@ -15,7 +15,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] **Jatkokehitys toteutettu** (turvalliset HTTP-apurit, virhenormalisointi ja lisätestit)
 - [x] **Agentti-/automaatioapuja lisätty** (`AGENTS.md`, `--json` event-tulostus CLI:hin)
 
-**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio), testikattavuutta laajennettu (yht. 45 testiä), lisätty agentti-/automaatioapuja sekä toteutettu Siftcode-pohjainen konfiguraatio/CLI/promptti-työ (A1/A2, integraatio, B, C). Runtime-riippuvuudet: `platformdirs`, `tomli-w` (kirjoitus/konfigihallinta). Viimeisin testikanta: **229 passed, 1 skipped**.
+**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio), testikattavuutta laajennettu (yht. 45 testiä), lisätty agentti-/automaatioapuja sekä toteutettu Siftcode-pohjainen konfiguraatio/CLI/promptti-työ (A1/A2, integraatio, B, C). Runtime-riippuvuudet: `platformdirs`, `tomli-w` (kirjoitus/konfigihallinta). Viimeisin testikanta: **230 passed, 1 skipped**.
 
 ## Vaihe 1 — Perusta ja ajettavuus (MVP-runko)
 
@@ -461,7 +461,7 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 
 ## Jatkosuunnitelma (J1–J5, harnessin kehitys)
 
-**Nykytila:** vaiheet 1–6, kovennukset (safe HTTP/virhenormalisointi), agenttiapu (`AGENTS.md`, `--json`), Siftcode-siirrot (A1/A2 config + CLI-modulointi + promptit), J1–J3 ja J4/J5-osatoteutukset (resiliency/trace, J4 node-pooli perus, rooliorganisaatio/tester-automaatio, turvallisuus: keskitetty validointi, prompt/data-shielding, opt-in audit + `--confirm`) toteutettu inkrementaalisesti; testikanta **229 passed, 1 skipped**. Jatkokehitys keskittyy J4:n syventämiseen, J5:n laajennukseen ja avoimiin turvallisuus-/haku-/analyysikokonaisuuksiin.
+**Nykytila:** vaiheet 1–6, kovennukset (safe HTTP/virhenormalisointi), agenttiapu (`AGENTS.md`, `--json`), Siftcode-siirrot (A1/A2 config + CLI-modulointi + promptit), J1–J3 ja J4/J5-osatoteutukset (resiliency/trace, J4 node-pooli perus, rooliorganisaatio/tester-automaatio, turvallisuus: keskitetty validointi, prompt/data-shielding, opt-in audit + `--confirm`) toteutettu inkrementaalisesti; testikanta **230 passed, 1 skipped**. Jatkokehitys keskittyy J4:n syventämiseen, J5:n laajennukseen ja avoimiin turvallisuus-/haku-/analyysikokonaisuuksiin.
 
 ### J1 — Ohjaus, konteksti ja kevyt analyysi (nopea vaikutus)
 - [x] **Politiikka ja konteksti:** lisätty lähdeprioriteetti/freshness-ohjaus prompteihin (repo/konteksti ensisijainen, git-historia tukena; haettu sisältö datana) ja `repo_evidence`-konteksti coder/reviewer-vaiheisiin rajatulla budjetilla.
@@ -500,13 +500,14 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 
 Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käyttää sitä päätöksentekoon (moodivalinta, promptti/konteksti, parseri, J4/J5-priorisointi).
 
-- [ ] **1. Kerää vertailudataa (jatkuva)**
+- [~] **1. Kerää vertailudataa (jatkuva)**
+  - [x] Tallennettu vertailuajot 1.10–1.13 `docs/compare-runs/1.10-1.13/` (results, metadata, logs, diff/edit audit+trace). Yhteenveto: `docs/compare-runs/README.md`.
   - [ ] Aja tehtäviä sekä diff- että `--edit-mode`-polulla (missä soveltuu) ja tallenna erillisiin tiedostoihin: `CODING_AGENT_TRACE_FILE=./trace-<ajo>.jsonl` ja `--audit-log ./audit-<ajo>.jsonl`.
   - [ ] Seuraa erityisesti: `apply_check` (diff) vs `edit_check`/`edit_apply` (edit) — ensiyrityksen onnistuminen, retryjen määrä, yleisimmät virhe-/syykoodit ja kohdepolut.
   - [ ] Seuraa lokipohjaisesti edit-moodin 1. yrityksen JSON-muotovirheitä (parse/retry ennen validointia), koska ne eivät näy `edit_check`-auditissa.
   - [ ] Vertaa `coding-agent trace report ...` -tuloksia (valintapolut, failoverit, latenssi, tokenit kun saatavilla) ja tee lyhyt yhteenveto havaituista pullonkauloista.
 
-- [~] **2. Päivitys datan perusteella (post-fix vertailut 2026-11-18–21)**
+- [~] **2. Päivitys datan perusteella (post-fix vertailut 2026-11-18–21, compare 1.10–1.13)**
   - [x] Promptin format-kaatuminen (`KeyError` escapettamattomista `{}`) korjattu ja validoitu uudella ajolla.
   - [x] JSON-eristys/parseridiagnoosi: `diagnose_edits_json`/`parse_edits_json` integroituna; `edit_json_parse`-audit sisältää `failure_class/detail/raw_preview`.
   - [x] Edit-anchor-diagnostiikka: `edit_check` sisältää `failed_old_string` + `near_match_found`; near-match normalisoi whitespace+lainausmerkit ja näyttää `RECOMMENDED_OLD_STRING`-näytteen.
@@ -520,7 +521,9 @@ Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käytt
   - [x] **Edit-ankkuroinnin diagnostiikka ja auto-repair:** `failed_old_string`/`near_match_found`/`raw_preview` auditissa; 100% normalisoitu uniikki near-match korjataan deterministisesti ja auditoidaan.
   - [x] **Tyhjän `old_string` prepend-tuki:** sallittu skeemassa ja käsitelty turvallisesti simulaatiossa/validoinnissa.
   - [x] **Mittaa vaikutus (1.7):** 02 prepend ok, 06 auto-repair ok, 04 ok, 01/03/05 vakaat; edit 5/5 pytest_ok. Varianssi yhä mahdollista — toista satunnaisesti ennen isompia päätöksiä.
-  - [~] **Diff→edit fallback (2.4, toteutettu koodissa, mittaus kesken):** diff-orkestroija fallbackkaa kerran edit-moodiin, kun `git apply --check` epäonnistuu kaikki yritykset (`patch_check_failed`/`empty_patch`/`apply_context_mismatch`) ja muutos koskee olemassa olevia tiedostoja (ei uutta tiedostoa, rajattu määrä polkuja, ei `/dev/null`-diffiä). Fallback sallitaan vain jos ulommalla attempt-silmukalla on jatkokierros jäljellä; se rakentaa edit-kontekstin uudelleen, nollaa/ajaa coverage-suunnittelun. Audit: `orchestrate_fallback` + `fallback_used/fallback_reason/fallback_succeeded` lopullisessa `orchestrate`-eventissä. Seuraava: puhdas 1.10-mittaus ja vertailu 02/04/01/06 diff-polun tuloksiin.
+  - [x] **Compare 1.10–1.13 tallennettu:** edit 5/5 pytest_ok kaikissa (01-04,06). Diff 1.12: 6/6, 1.13: 5/6 (03 reviewer_rejected/check_fail, ei fallback-kelpoinen). 2.4 fallback laukaissut 01/06 ja onnistunut. `analyze.sh` semantic_check korjattu (`--recount --whitespace=nowarn`, difflib header-normalisointi). Raportit: `docs/compare-runs/README.md`.
+  - [x] **Diff→edit fallback (2.4, mitattu 1.10–1.13):** diff-orkestroija fallbackkaa kerran edit-moodiin, kun `git apply --check` epäonnistuu kaikki yritykset (`patch_check_failed`/`empty_patch`/`apply_context_mismatch`) ja muutos koskee olemassa olevia tiedostoja (ei uutta tiedostoa, rajattu määrä polkuja, ei `/dev/null`-diffiä). Fallback sallitaan vain jos ulommalla attempt-silmukalla on jatkokierros jäljellä; se rakentaa edit-kontekstin uudelleen, nollaa/ajaa coverage-suunnittelun. Audit: `orchestrate_fallback` + `fallback_used/fallback_reason/fallback_succeeded` lopullisessa `orchestrate`-eventissä. **1.10–1.13:** fallback laukeaa johdonmukaisesti 01/06-tyyppisissä localized diff-failureissa ja onnistui näissä ajoissa; edit pysyi 5/5 pytest_ok (01-04,06) kaikissa ajoissa 1.10–1.13. Diff-varianssi jäi 03:een (reviewer_rejected/check_fail joissain ajoissa), ei fallback-kelpoinen tapaus. Raportit: `docs/compare-runs/1.10-1.13/`.
+  - [ ] **03 diff-varianssi (reviewer_rejected/check_fail):** tutki `/tmp/compare-out-1.13/logs/diff-03-*` ja vastaava audit; erota onko syy reviewer-promptti/kriteeri, kontekstin puute vai mallivarianssi. Älä muuta fallbackia — tapaus ei ole fallback-kelpoinen. Tee korjaus vasta juurisyyhavainnon jälkeen ja toista compare.
   - [ ] **Refaktorointi ja monipaikkaiset muutokset:** älä pakota edit-moodiin. Uusi tiedosto/refaktorointi/rename/monimuutos → **diff** oletuksena; edit vain pieniin paikallisiin muutoksiin olemassa olevassa tiedostossa.
   - [ ] **Automaattinen/ehdottava moodivalinta:** vasta mittauksen jälkeen, ehdottavana heuristiikkana (ei pakollinen oletus).
   - [ ] **J4/J5 jatko datan mukaan:** provider/node-poolin syventäminen, edit-validoinnin konteksti/retry-ohjaus tai muut havainnot vain kun mittaus osoittaa tarpeen.

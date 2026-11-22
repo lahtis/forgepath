@@ -157,6 +157,15 @@ coding-agent hardware --json # koneystävällinen tuloste
 # Valinnainen GPU-tunnistus: pip install -e .[hardware]
 ```
 
+### Provider-tarkistus ja synkronointi (CLI)
+
+```bash
+coding-agent providers check [--repo PATH] [--config FILE] [--no-mark]
+coding-agent providers sync  [--repo PATH] [--config FILE] [--apply]
+```
+
+`providers check` kysyy providerin `/v1/models`-endpointista, normalisoi mallitunnukset ja raportoi puuttuvat konfiguroidut mallit; voi merkitä ne state_db:hen (`NOT_FOUND`) seuraavia ajoja varten. `providers sync` on oletuksena dry-run; `--apply` kirjoittaa `config.toml`-päivityksen ja luo `.bak`-varmuuskopion.
+
 Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten soveltamista (paitsi `--dry-run`-tilassa). Jos `roles.reviewer` on määritelty, diff katselmoidaan ennen soveltamista.
 
 **Poistumiskoodit (CLI):** `0` onnistui, `2` konfiguraatiovirhe, `3` repo/Git-virhe, `4` agentin/ajon virhe, `130` keskeytys.
@@ -217,4 +226,4 @@ Katso `docs/direction.md` visio- ja suuntadokumentista (“OpenCode-tyylinen, mu
 
 ## Kehitys
 
-Katso `BACKLOG.md` vaiheistetusta suunnitelmasta ja nykytilasta.
+Katso `BACKLOG.md` vaiheistetusta suunnitelmasta ja nykytilasta. Vertailuajot (diff vs edit): `docs/compare-runs/README.md`.

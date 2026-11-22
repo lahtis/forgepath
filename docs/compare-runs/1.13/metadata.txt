@@ -1,0 +1,6 @@
+date=2026-11-22T03:10:35+02:00
+repo=/home/lahtis/Asiakirjat/Oletusprojekti/demo-compare
+tasks_file=task.txt
+config=/home/lahtis/.config/coding-agent/config.toml
+coding_agent_version=unknown
+git_commit=1914d2e624c89bcd4bc2c80500f5830d224b0e8b
