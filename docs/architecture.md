@@ -116,6 +116,13 @@ Router kokeilee roolin ketjun endpointteja järjestyksessä ja siirtyy seuraavaa
 - **Työkalut/validointi:** lisää vaiheita engineen (testien ajo, lint, commit) tai uusia event-tyyppejä CLI:lle.
 - **Roolit ja promptit:** uusia rooleja voidaan lisätä konfigiin ja käyttää enginen laajennuksissa; roolikohtaiset ohjeet ylläpidetään `core/prompts.py`:ssä.
 
+## Provider-hallinta ja resilienssi
+
+- **Mallien live-tarkistus (`providers check`):** `coding-agent providers check --config ...` hakee jokaisen konfiguroidun providerin `/v1/models`-listan ja vertaa konfiguroitua `model`-ID:tä. Malli-ID normalisoidaan (`models/<id>` == `<id>`), jotta OpenAI-yhteensopivat/Gemini-tyyppiset muodot eivät aiheuta väärää “puuttuu”-tulosta. Puuttuva konfiguroitu malli voidaan merkitä state_db:hen NOT_FOUND/quarantine-tilaan (`--no-mark` estää). `/models`-pyynnöissä käytetään kuvaavaa `User-Agent`-headeria (Cloudflare Browser Integrity Check / 1010).
+- **Mallien synkronointi (`providers sync`):** `providers sync` on oletuksena dry-run. `--apply` päivittää puuttuvan `providers.<name>.model`-arvon ensimmäiseen live-listasta löytyvään ehdokkaaseen, luo `.bak`-varmuuskopion ja kirjoittaa configin `tomli-w`:llä. Huom: kommentit voivat hävitä uudelleenkirjoituksessa; siksi backup ja dry-run ovat oletusturva.
+- **Pysyvät virheet vs. transientit:** `ModelRouter` erottelee virheet provider-healthissa. `404 / NOT_FOUND / MODEL_NOT_FOUND / INVALID_REQUEST` asetetaan pitkään quarantine/circuit-breakeriin (24h) toistuvan 121x-hyökkäyksen estämiseksi. Auth-virheet (401/403) eivät saa pitkää cooldownia; 429/rate-limit ja transientit virheet käyttävät eksponentiaalista backoffia + jitteriä.
+- **Näkyvyys:** kun provider menee cooldowniin tai failover tapahtuu, reititin kirjaa `circuit_open`/provider-health-tapahtumia ja orkestrointi emittoi selkeän status-varoituksen (`PROVIDER DOWN/RATE-LIMITED`, `Provider in cooldown, skipping`, `Trying fallback...`). Virhe-eventtiin liitetään deduplikoitu provider-issue-yhteenveto, jotta syy näkyy myös epäonnistuneessa ajossa. `trace report` näyttää per-provider `429/rate_limit` ja `cooldown_events`.
+
 ## Tunnetut rajoitukset
 
 - Syvä koodianalyysi vain Pythonille (AST); muut kielet kevyellä tasolla.
