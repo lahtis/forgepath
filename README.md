@@ -18,6 +18,10 @@ rajapintoja (esim. Ollama paikallisesti ja ilmaiset pilvi-API:t).
   - paikallinen [Ollama](https://ollama.com) (`/v1/chat/completions`), ja/tai
   - pilvi-API, jonka avain on asetettu ympäristömuuttujaan (esim. `OPENROUTER_API_KEY`)
 
+## Lisenssi 
+- AGPL-3.0-or-later
+- © 2026 - Tuomas Lähteenmäki
+
 ## Asennus
 
 ```bash
