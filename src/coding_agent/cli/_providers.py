@@ -44,7 +44,10 @@ def _resolve(args: argparse.Namespace):
 
 def _fetch_models(base_url: str, api_key: str, timeout: float) -> tuple[list[str] | None, str | None]:
     url = base_url.rstrip("/") + "/models"
-    headers = {"Accept": "application/json"}
+    headers = {
+        "Accept": "application/json",
+        "User-Agent": "coding-agent/providers-check",
+    }
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     req = urllib.request.Request(url, headers=headers, method="GET")
