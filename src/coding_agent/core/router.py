@@ -352,18 +352,31 @@ class ModelRouter:
         return False
 
     def _compute_cooldown(self, h: ProviderHealth, norm, exc: Exception) -> float:
-        code = getattr(norm, "code", "") or ""
+        code = str(getattr(norm, "code", "") or "")
         status = getattr(norm, "http_status", None)
-        # Non-transient/config/request errors: do not apply long exponential cooldown
-        if isinstance(exc, urllib.error.HTTPError) and exc.code in {400, 401, 403, 404}:
+        code_u = code.upper()
+
+        # Permanent config/model errors: quarantine to avoid hammering dead endpoints/models.
+        permanent_codes = {
+            "NOT_FOUND",
+            "MODEL_NOT_FOUND",
+            "INVALID_REQUEST",
+            "INVALID_REQUEST_ERROR",
+        }
+        if status == 404 or code_u in permanent_codes or "MODEL_NOT_FOUND" in code_u:
+            return 86400.0
+
+        # Auth errors are usually fixable by config/env; don't long-cooldown, but don't spin hot.
+        if status in {401, 403} or code_u in {"AUTHENTICATION_ERROR", "PERMISSION_DENIED", "AUTH_FAILED", "ACCESS_DENIED"}:
             return 0.0
-        if status in {400, 401, 403, 404}:
+
+        # Other 400s: likely request shape/content issues; avoid long cooldown.
+        if status == 400:
             return 0.0
-        if code in {"AUTHENTICATION_ERROR", "PERMISSION_DENIED", "INVALID_REQUEST", "NOT_FOUND"}:
-            return 0.0
+
         # Rate limit: prefer shorter bounded cooldown unless repeated; use base
         base = float(self.cooldown_seconds)
-        if status == 429 or code == "RATE_LIMIT_EXCEEDED":
+        if status == 429 or code_u == "RATE_LIMIT_EXCEEDED":
             base = max(30.0, min(base, 300.0))
         # connection resets/timeouts may use base; transient server errors exponential
         level = max(1, h.cooldown_level + 1)
