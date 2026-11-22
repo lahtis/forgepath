@@ -9,7 +9,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from coding_agent.core.config import AgentConfig, resolve_config_path
+from coding_agent.core.config import AgentConfig, resolve_config_path, write_config_file
 from coding_agent.core.state_db import ProviderHealthRow, StateDB
 
 from ._helpers import EXIT_CONFIG
@@ -26,6 +26,15 @@ def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
     p_check.add_argument("--no-mark", action="store_true", help="Do not mark missing models in state DB")
     p_check.add_argument("--timeout", type=float, default=15.0, help="HTTP timeout seconds")
     p_check.set_defaults(func=cmd_check)
+
+    p_sync = sub.add_parser("sync", help="Sync configured provider models against live /models (dry-run by default)")
+    p_sync.add_argument("--repo", type=str, default=".", help="Repository path for config resolution")
+    p_sync.add_argument("--config", type=str, default=None, help="Explicit config path")
+    p_sync.add_argument("--json", action="store_true", help="Output as JSON")
+    p_sync.add_argument("--timeout", type=float, default=15.0, help="HTTP timeout seconds")
+    p_sync.add_argument("--apply", action="store_true", help="Write changes to config.toml (creates .bak backup)")
+    p_sync.add_argument("--no-mark", action="store_true", help="Do not mark missing models in state DB")
+    p_sync.set_defaults(func=cmd_sync)
 
 
 def _resolve(args: argparse.Namespace):
@@ -69,6 +78,36 @@ def _fetch_models(base_url: str, api_key: str, timeout: float) -> tuple[list[str
     return ids, None
 
 
+
+
+def _normalize_model_id(mid: str) -> str:
+    return str(mid or "").strip()
+
+
+def _model_in_list(configured: str, models: list[str]) -> bool:
+    c = _normalize_model_id(configured)
+    if not c:
+        return True
+    sset = set(models)
+    if c in sset:
+        return True
+    if c.startswith("models/") and c.split("/", 1)[1] in sset:
+        return True
+    if f"models/{c}" in sset:
+        return True
+    return False
+
+
+def _suggest_model(configured: str, models: list[str]) -> str | None:
+    if not models:
+        return None
+    # preserve models/ prefix style if configured used it
+    use_prefix = _normalize_model_id(configured).startswith("models/")
+    suggestion = models[0]
+    if use_prefix:
+        return suggestion if suggestion.startswith("models/") else f"models/{suggestion}"
+    return suggestion.split("/", 1)[1] if suggestion.startswith("models/") else suggestion
+
 def cmd_check(args: argparse.Namespace) -> int:
     resolved = _resolve(args)
     try:
@@ -108,7 +147,7 @@ def cmd_check(args: argparse.Namespace) -> int:
             row.update({"status": "error", "error": err, "models_count": None, "model_available": None})
             results.append(row)
             continue
-        available = model in models if model else None
+        available = _model_in_list(model, models) if model else None
         row.update({
             "status": "ok",
             "models_count": len(models),
@@ -155,4 +194,98 @@ def cmd_check(args: argparse.Namespace) -> int:
             print(f"- {prov}: MISSING model '{model}' (provider returned {r.get('models_count')} models){mark}")
         else:
             print(f"- {prov}: OK ({r.get('models_count')} models), no configured model to check")
+    return 0
+
+
+def cmd_sync(args: argparse.Namespace) -> int:
+    resolved = _resolve(args)
+    try:
+        cfg = AgentConfig.load(resolved.path)
+    except Exception as e:
+        print(f"error: failed to load {resolved.path} ({resolved.source}): {e}", file=sys.stderr)
+        return EXIT_CONFIG
+
+    db = None
+    if not getattr(args, "no_mark", False) and str(getattr(cfg, "state_db_path", "") or "").strip():
+        try:
+            db = StateDB(cfg.state_db_path)
+        except Exception as e:
+            print(f"warning: could not open state db ({cfg.state_db_path}): {e}", file=sys.stderr)
+            db = None
+
+    now = time.time()
+    changes = []
+    results = []
+    for name, p in (cfg.providers or {}).items():
+        base_url = str(getattr(p, "base_url", "") or "").strip()
+        model = str(getattr(p, "model", "") or "").strip()
+        api_key_env = str(getattr(p, "api_key_env", "") or "").strip()
+        api_key = os.environ.get(api_key_env, "").strip() if api_key_env else ""
+        row = {"provider": name, "configured_model": model}
+        models, err = _fetch_models(base_url, api_key, float(getattr(args, "timeout", 15.0)))
+        if err is not None:
+            row.update({"status": "error", "error": err})
+            results.append(row)
+            continue
+        available = _model_in_list(model, models)
+        row.update({"status": "ok", "model_available": available, "models_count": len(models)})
+        if not available and model:
+            suggested = _suggest_model(model, models)
+            row["suggested_model"] = suggested
+            if suggested:
+                changes.append({"provider": name, "old": model, "new": suggested})
+                if getattr(args, "apply", False):
+                    cfg.providers[name].model = suggested
+            if db is not None:
+                try:
+                    db.save_provider_health(ProviderHealthRow(
+                        provider=name, model=model, failures=121, open_until=now + 365 * 24 * 3600,
+                        half_open=False, last_error_code="NOT_FOUND", cooldown_level=10,
+                        latency_ema_ms=0.0, updated_at=now,
+                    ))
+                    row["marked_in_state_db"] = True
+                except Exception as e:
+                    row["marked_in_state_db"] = False
+                    row["mark_error"] = str(e)
+        results.append(row)
+
+    backup_path = None
+    wrote = False
+    if changes and getattr(args, "apply", False):
+        backup_path = Path(str(resolved.path) + ".bak")
+        try:
+            backup_path.write_text(Path(resolved.path).read_text(encoding="utf-8"), encoding="utf-8")
+            write_config_file(resolved.path, cfg.to_dict())
+            wrote = True
+        except Exception as e:
+            print(f"error: failed to write config: {e}", file=sys.stderr)
+            return EXIT_CONFIG
+
+    payload = {
+        "config_path": str(resolved.path),
+        "config_source": resolved.source,
+        "dry_run": not bool(getattr(args, "apply", False)),
+        "changes": changes,
+        "backup_path": str(backup_path) if backup_path else None,
+        "wrote": wrote,
+        "results": results,
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
+
+    print(f"Config: {resolved.path} (source={resolved.source})")
+    if not changes:
+        print("No configured model changes needed.")
+    for c in changes:
+        action = "APPLIED" if wrote else "DRY-RUN"
+        print(f"- {action}: {c['provider']}.model {c['old']} -> {c['new']}")
+    if wrote and backup_path:
+        print(f"Backup: {backup_path}")
+        print("Note: config was rewritten with tomli-w; hand-written comments may be lost. Backup was created.")
+    elif changes and not wrote:
+        print("Run with --apply to write changes (a .bak backup will be created).")
+    for r in results:
+        if r.get("status") == "error":
+            print(f"- {r['provider']}: ERROR {r.get('error')}")
     return 0
