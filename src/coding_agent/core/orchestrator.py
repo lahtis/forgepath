@@ -570,10 +570,27 @@ def orchestrate_diff_task(
     fallback_used = False
     fallback_reason = ""
     max_fallback_attempts = 1
+    provider_warnings: list[str] = []
+
+    def _provider_warning_summary() -> str:
+        if not provider_warnings:
+            return ""
+        # Keep it short: show unique warnings, last few.
+        uniq = []
+        seen = set()
+        for w in provider_warnings:
+            if w not in seen:
+                seen.add(w)
+                uniq.append(w)
+        tail = uniq[-6:]
+        return " Provider issues: " + " | ".join(tail)
 
     def emit(typ: str, message: str, data: str = "") -> None:
-        events.append({"type": typ, "message": message, "data": data})
-        _emit(on_event, typ, message, data)
+        msg = str(message)
+        if typ == "error":
+            msg = msg + _provider_warning_summary()
+        events.append({"type": typ, "message": msg, "data": data})
+        _emit(on_event, typ, msg, data)
 
     def _router_on_event(ev: dict) -> None:
         try:
@@ -582,13 +599,21 @@ def orchestrate_diff_task(
             model = str(ev.get("model") or "?")
             detail = str(ev.get("detail") or "").strip()
             if kind == "provider_down":
-                emit("status", f"⚠️ PROVIDER DOWN/RATE-LIMITED: {provider}/{model} {detail}. Switching to fallback provider...")
+                msg = f"⚠️ PROVIDER DOWN/RATE-LIMITED: {provider}/{model} {detail}. Switching to fallback provider..."
+                provider_warnings.append(f"DOWN {provider}/{model} {detail}".strip())
+                emit("status", msg)
             elif kind == "error":
-                emit("status", f"⚠️ Provider error: {provider}/{model} {detail}. Trying fallback...")
+                msg = f"⚠️ Provider error: {provider}/{model} {detail}. Trying fallback..."
+                provider_warnings.append(f"ERR {provider}/{model}".strip())
+                emit("status", msg)
             elif kind == "cooldown_skip":
-                emit("status", f"⚠️ Provider in cooldown, skipping: {provider}/{model} {detail}")
+                msg = f"⚠️ Provider in cooldown, skipping: {provider}/{model} {detail}"
+                provider_warnings.append(f"COOLDOWN {provider}/{model}".strip())
+                emit("status", msg)
             elif kind == "missing_api_key":
-                emit("status", f"⚠️ Missing API key for provider: {provider}/{model} ({detail})")
+                msg = f"⚠️ Missing API key for provider: {provider}/{model} ({detail})"
+                provider_warnings.append(f"NO_KEY {provider}/{model}".strip())
+                emit("status", msg)
         except Exception:
             pass
 
