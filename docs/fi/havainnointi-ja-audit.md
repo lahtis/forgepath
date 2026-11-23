@@ -9,7 +9,7 @@
 - [Trace](#trace)
 - [Trace-raportti](#trace-raportti)
 - [Audit-loki](#audit-loki)
-- [Providers check/sync](#providers-checksync)
+- [Providers check/sync/stats](#providers-checksyncstats)
 
 ## Yleiskuva
 
@@ -63,8 +63,9 @@ Raportti kokoaa:
 - virheet/failoverit/cooldown-skipit
 - `selection_path`-, provider- ja node-jakaumat
 - per-provider `429/rate_limit` ja `cooldown_events`
+- provider-escalations ja diff→edit-fallbackit (`total`, `by_reason`, `by_provider`)
 
-Tämä on hyödyllinen pooli vs. fallback -analyysiin ja provider-ongelmien diagnosointiin.
+Tämä on hyödyllinen pooli vs. fallback -analyysiin, provider-ongelmien diagnosointiin ja Phase B -eskalaation vaikutuksen mittaamiseen.
 
 ## Audit-loki
 
@@ -99,14 +100,16 @@ Huomioita:
 - Audit on best-effort: kirjoitusvirhe ei kaada ajoa.
 - Ei salaisuuksia, ei tiedostojen koko sisältöä, ei HTTP-bodyja, ei täyttä shell-tulostetta.
 
-## Providers check/sync
+## Providers check/sync/stats
 
-Providerien mallien tarkistus ja synkronointi tukevat operatiivista havainnointia:
+Providerien mallien tarkistus, synkronointi ja paikalliset laatutilastot tukevat operatiivista havainnointia:
 
 ```bash
 coding-agent providers check [--repo PATH] [--config FILE] [--no-mark]
 coding-agent providers sync  [--repo PATH] [--config FILE] [--apply]
+coding-agent providers stats [--repo PATH] [--config FILE] [--json] [--provider NAME] [--model NAME]
 ```
 
 - `check`: vertaa konfiguroituja malleja providerin `/v1/models`-listaan, normalisoi ID:t, raportoi puuttuvat; voi merkitä `state_db`:hen.
 - `sync`: dry-run oletuksena; `--apply` päivittää configin ja luo `.bak`-varmuuskopion. Kommentit voivat hävitä toml-uudelleenkirjoituksessa.
+- `stats`: lukee opt-in `state_db.model_stats`-aggregaatiot (calls/successes/errors/error_rate/avg_latency_ms/failure_class_counts). Ei promptteja eikä sisältöä.

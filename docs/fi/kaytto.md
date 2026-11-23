@@ -83,10 +83,12 @@ coding-agent hardware --json # koneystävällinen tuloste
 ```bash
 coding-agent providers check [--repo PATH] [--config FILE] [--no-mark]
 coding-agent providers sync  [--repo PATH] [--config FILE] [--apply]
+coding-agent providers stats [--repo PATH] [--config FILE] [--json] [--provider NAME] [--model NAME]
 ```
 
 - `providers check`: kysyy providerin `/v1/models`-endpointista, normalisoi mallitunnukset ja raportoi puuttuvat konfiguroidut mallit; voi merkitä ne `state_db`:hen (`NOT_FOUND`) seuraavia ajoja varten.
 - `providers sync`: oletuksena dry-run; `--apply` kirjoittaa `config.toml`-päivityksen ja luo `.bak`-varmuuskopion.
+- `providers stats`: näyttää paikalliset, opt-in mallikohtaiset laatutilastot `state_db`:stä (kutsut/onnistumiset/virheet/latenssi/failure_class-jakauma). Ei tallenna promptteja tai sisältöä.
 
 ### Trace report
 
@@ -95,7 +97,7 @@ coding-agent trace report <trace.jsonl>
 coding-agent trace report <trace.jsonl> --json
 ```
 
-Raportoi latenssi/TTFT/tokenit, virheet/failoverit/cooldownit sekä selection/provider/node-jakaumat.
+Raportoi latenssi/TTFT/tokenit, virheet/failoverit/cooldownit, selection/provider/node-jakaumat sekä provider-escalations/fallbackit.
 
 ## JSON-tapahtumavirta
 
