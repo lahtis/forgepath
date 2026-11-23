@@ -1,0 +1,184 @@
+# Konfiguraatio
+
+← [Sisällysluettelo](./README.md)
+
+## Sisältö
+
+- [Resoluutio](#resoluutio)
+- [Perusrakenne](#perusrakenne)
+- [Providerit ja roolit](#providerit-ja-roolit)
+- [Agent-asetukset](#agent-asetukset)
+- [Node-pooli](#node-pooli)
+- [Exec ja run_shell](#exec-ja-run_shell)
+- [Hot reload ja .env](#hot-reload-ja-env)
+- [Termit](#termit)
+
+## Resoluutio
+
+Konfiguraatio luetaan `config.toml`-tiedostosta. Resoluutio on **replace-prioriteetti** (ei yhdistelyä):
+
+1. `--config <path>`
+2. `./config.toml` (cwd)
+3. `<repo>/config.toml`
+4. Globaali XDG: `~/.config/coding-agent/config.toml`
+
+Ensimmäinen löytyvä/valittu konfigi määrittää käytetyn asetuksen. Jos konfigia ei löydy, oletuspolku on `./config.toml` ja lataus epäonnistuu selkeästi (CLI exit-koodi `2`).
+
+Hallintakomennot:
+
+```bash
+coding-agent config path [--repo PATH] [--config FILE]
+coding-agent config show [--repo PATH] [--config FILE] [--json]
+coding-agent config validate [--repo PATH] [--config FILE]
+coding-agent config init [--global | --repo PATH | --path FILE] [--force]
+```
+
+## Perusrakenne
+
+```toml
+[providers.<nimi>]
+base_url = "https://..."
+model = "..."
+api_key_env = "ENV_VAR_NAME"
+timeout = 120
+
+[roles.planner]
+chain = ["provider-a", "provider-b"]
+
+[roles.coder]
+chain = ["provider-a"]
+
+[roles.reviewer] # valinnainen
+chain = ["provider-a"]
+
+[agent]
+cooldown_seconds = 900
+```
+
+Salaisuuksia ei tallenneta konfigiin; käytä `api_key_env`-viittauksia ympäristömuuttujiin tai globaaliin `.env`-tiedostoon.
+
+## Providerit ja roolit
+
+### Provider
+
+| Kenttä | Tyyppi | Kuvaus |
+|---|---|---|
+| `base_url` | string | OpenAI-yhteensopivan API:n perusosoite |
+| `model` | string | Mallin tunnus |
+| `api_key_env` | string | API-avaimen ympäristömuuttuja; tyhjä = ei vaadita |
+| `timeout` | int | Pyyntöaikakatkaisu sekunteina |
+| `max_ctx` | int | Kontekstikokoarvio (oletus 4096) |
+| `supports_tools` | bool | Tool-calling -tuki (provider-riippuvainen) |
+
+### Roolit
+
+Pakolliset: `planner`, `coder`. Valinnaiset: `reviewer`, `tester`.
+
+```toml
+[roles.coder]
+chain = ["ollama-local", "openrouter-free"]
+enabled = true
+retry_on_changes = true
+model = ""          # valinnainen roolikohtainen mallivihje
+provider = ""       # valinnainen roolikohtainen provider-vihje
+prefer_tags = []    # vaikuttaa poolivalintaan kun pooli käytössä
+temperature = 0.0   # valinnainen roolikohtainen oletus
+```
+
+Huomioita:
+
+- `chain` määrittää fallback-järjestyksen roolille.
+- Jos `api_key_env` puuttuu/ei ole asetettu, kyseinen endpoint ohitetaan.
+- `reviewer` on valinnainen: jos määritelty, diff katselmoidaan ennen applya/dry-run-hyväksyntää.
+- `tester` on valinnainen orkestroidussa ajossa (`--orchestrate`): ajaa validointihavainnon (nyt `run_tests`/pytest) ja välittää tiivistetyn tuloksen reviewerin käyttöön.
+- `prefer_tags` vaikuttaa vain kun node-pooli on konfiguroitu.
+
+## Agent-asetukset
+
+`[agent]`-osio:
+
+| Kenttä | Oletus/tyyppi | Kuvaus |
+|---|---|---|
+| `cooldown_seconds` | `900` | Provider/node-cooldownin perusarvo |
+| `max_cooldown_seconds` | `3600` | Cooldownin yläraja |
+| `max_llm_calls_per_run` | `40` | LLM-kutsujen yläraja per ajo |
+| `tool_loop` | `false` | Tool-loop oletuksena |
+| `hot_reload` | `false` | Lataa config uudelleen muuttuessa (opt-in) |
+| `state_db` | `""` | SQLite-tila (health/cooldown/käyttölaskurit). `true/auto` = oletuspolku |
+| `audit_log` | `""` | Opt-in audit-lokin polku |
+
+## Node-pooli
+
+Valinnainen J4-pooli: `[nodes.<nimi>]` ja `[pool]`. Ilman niitä käytetään nykyistä provider/chain-logiikkaa.
+
+```toml
+[nodes.local]
+endpoint = "http://localhost:11434/v1"
+provider_type = "openai_compat"
+models = ["qwen2.5-coder:14b"]
+priority = 1
+tags = ["local", "fast"]
+max_concurrent = 4
+
+[pool]
+max_attempts_per_request = 3
+base_cooldown_seconds = 900
+max_cooldown_seconds = 3600
+failure_threshold = 2
+```
+
+Pooli tukee prioriteetti/least-loaded/tag-valintaa, node-tason health/cooldownia ja fallbackia chainiin.
+
+## Exec ja run_shell
+
+`run_shell` on **oletuksena pois käytöstä**. Ota käyttöön vain erikseen:
+
+```toml
+[tools.exec]
+enabled = true
+mode = "allowlist"          # allowlist | restricted-shell
+runner = "local"            # local | oci
+timeout_max = 120
+env_allowlist = ["PATH", "HOME", "LANG", "LC_ALL", "TERM", "VIRTUAL_ENV"]
+commands = [["git", "status"], ["python3", "-m", "pytest", "-q"]]
+
+# OCI-runner (opt-in)
+oci_executable = "docker"   # docker | podman
+oci_image = "python:3.12-slim"
+oci_network = "none"
+oci_read_only_root = true
+oci_memory = "512m"
+oci_cpus = "1.0"
+oci_pids_limit = 128
+oci_extra_args = []
+```
+
+| Kenttä | Kuvaus |
+|---|---|
+| `enabled` | Rekisteröi `run_shell`-työkalun |
+| `mode` | `allowlist`: täsmä-argv + `shell=False`; `restricted-shell`: command-string sallittu, yhä guardrailit |
+| `runner` | `local`: paikallinen prosessi; `oci`: docker/podman-kontti |
+| `timeout_max` | Suurin sallittu timeout sekunteina |
+| `env_allowlist` | Child-prosessille/kontille välitettävät env-muuttujat |
+| `commands` | Allowlist-argv-komennot (täsmäosuma) |
+| `oci_*` | OCI-runnerin asetukset (image, verkko, rajat, read-only rootfs) |
+
+Katso turvallisuusrajat: [Turvallisuus](./turvallisuus.md).
+
+## Hot reload ja .env
+
+- **`.env`**: `~/.config/coding-agent/.env` tarkistetaan kevyesti (mtime) ja ladataan uudelleen muuttuessaan; tiedostossa olevat avaimet päivitetään (`override`).
+- **Config hot reload**: aseta `[agent].hot_reload = true`, jos haluat configin uudelleenlatauksen kesken pitkän ajon. Virheellinen uusi config jätetään huomioimatta ja vanha config pysyy käytössä.
+
+## Termit
+
+| Termi | Merkitys |
+|---|---|
+| **Provider** | OpenAI-yhteensopiva malliendpoint ja sen asetukset |
+| **Role** | Agentin rooli (planner/coder/reviewer/tester) |
+| **Chain** | Roolin fallback-järjestys providereille |
+| **Node** | Poolissa käytettävä suorituspääte (endpoint + mallit + rajat) |
+| **Pool** | Node-valinnan ja health/cooldownin hallinta |
+| **Runner** | Komennon suorittaja: `local` tai `oci` |
+| **Audit** | Opt-in JSONL-loki työkalukutsuista ja git-toimista |
+| **Trace** | Opt-in/havainnointitapahtumat LLM/provider-valinnoista ja latensseista |

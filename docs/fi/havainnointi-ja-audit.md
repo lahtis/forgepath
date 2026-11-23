@@ -1,0 +1,112 @@
+# Havainnointi ja auditointi
+
+← [Sisällysluettelo](./README.md)
+
+## Sisältö
+
+- [Yleiskuva](#yleiskuva)
+- [JSON-eventit](#json-eventit)
+- [Trace](#trace)
+- [Trace-raportti](#trace-raportti)
+- [Audit-loki](#audit-loki)
+- [Providers check/sync](#providers-checksync)
+
+## Yleiskuva
+
+Agentti tarjoaa kaksi erillistä havainnointikanavaa:
+
+- **Trace**: kevyt ajonaikainen havainnointi (request/provider/node, latenssi, virheluokat, valintapolku, tokenit/TTFT best-effort).
+- **Audit**: opt-in JSONL-loki työkalukutsuista ja git-haara/apply-toiminnoista.
+
+Lisäksi `--json` tulostaa CLI-eventit JSON Lines -muodossa automaatiolle.
+
+## JSON-eventit
+
+CLI:n `--json` tuottaa eventtejä kuten `status`, `plan`, `patch`, `success`, `error`. Tämä on tarkoitettu automaatiolle ja integraatioille.
+
+```bash
+coding-agent "Tehtäväkuvaus" --repo . --dry-run --json
+```
+
+Katso myös [Käyttö](./kaytto.md#json-tapahtumavirta).
+
+## Trace
+
+Trace tallentaa kevyitä JSONL-tapahtumia. Oletus: `stderr`. Ohjaus tiedostoon:
+
+```bash
+CODING_AGENT_TRACE_FILE=/polku/trace.jsonl coding-agent "..." --repo .
+```
+
+Trace voi sisältää mm.:
+
+- request/provider/node-valinnan
+- latenssin ja virheluokan/outcomen
+- failover/cooldown/budjetti- ja valintapolkutapahtumat
+- token-käytön (kun provider palauttaa sen)
+- TTFT:n best-effort/proxy-arvona non-streaming-poluissa
+
+Trace-tapahtumiin sovelletaan perus-redaktiota salaisuusmaisille kentille.
+
+## Trace-raportti
+
+```bash
+coding-agent trace report <trace.jsonl>
+coding-agent trace report <trace.jsonl> --json
+```
+
+Raportti kokoaa:
+
+- kutsut/pyynnöt
+- latenssi- ja TTFT-tilastot
+- tokenit
+- virheet/failoverit/cooldown-skipit
+- `selection_path`-, provider- ja node-jakaumat
+- per-provider `429/rate_limit` ja `cooldown_events`
+
+Tämä on hyödyllinen pooli vs. fallback -analyysiin ja provider-ongelmien diagnosointiin.
+
+## Audit-loki
+
+Audit-loki on opt-in. Käyttöönotto:
+
+```bash
+coding-agent "..." --audit-log ./agent-audit.jsonl
+```
+
+Tai konfigissa/ympäristössä:
+
+```toml
+[agent]
+audit_log = "./agent-audit.jsonl"
+```
+
+```bash
+export CODING_AGENT_AUDIT_LOG=./agent-audit.jsonl
+```
+
+Audit-tapahtumia:
+
+- `tool_call` – työkalukutsut
+- `branch` – git-haaraoperaatiot
+- `apply` – git apply/check -toiminnot
+
+Tyypillisiä kenttiä: `request_id`, `tool`, `outcome`, `duration_ms`, `error_type`, redaktoitu `args_summary`, rajattu `details`.
+
+Huomioita:
+
+- `--confirm`-hylkäys kirjautuu `apply`-tapahtumana (`outcome="skipped"`).
+- Audit on best-effort: kirjoitusvirhe ei kaada ajoa.
+- Ei salaisuuksia, ei tiedostojen koko sisältöä, ei HTTP-bodyja, ei täyttä shell-tulostetta.
+
+## Providers check/sync
+
+Providerien mallien tarkistus ja synkronointi tukevat operatiivista havainnointia:
+
+```bash
+coding-agent providers check [--repo PATH] [--config FILE] [--no-mark]
+coding-agent providers sync  [--repo PATH] [--config FILE] [--apply]
+```
+
+- `check`: vertaa konfiguroituja malleja providerin `/v1/models`-listaan, normalisoi ID:t, raportoi puuttuvat; voi merkitä `state_db`:hen.
+- `sync`: dry-run oletuksena; `--apply` päivittää configin ja luo `.bak`-varmuuskopion. Kommentit voivat hävitä toml-uudelleenkirjoituksessa.

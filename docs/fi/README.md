@@ -1,0 +1,43 @@
+# coding-agent – suomenkielinen dokumentaatio
+
+Tämä hakemisto sisältää `coding-agent`-projektin käyttäjä- ja ylläpitodokumentaation suomeksi.
+
+## Sisällysluettelo
+
+1. **Aloitus**
+   - [Asennus ja vaatimukset](./aloitus.md)
+   - [Ensimmäinen konfiguraatio](./aloitus.md#ensimmainen-konfiguraatio)
+   - [Nopea tarkistus](./aloitus.md#nopea-tarkistus)
+2. **Käyttö**
+   - [CLI-komennot ja liput](./kaytto.md)
+   - [JSON-tapahtumavirta](./kaytto.md#json-tapahtumavirta)
+   - [Alakomennot: config, hardware, providers](./kaytto.md#alakomennot)
+   - [Poistumiskoodit](./kaytto.md#poistumiskoodit)
+3. **Konfiguraatio**
+   - [Konfiguraation resoluutio](./konfiguraatio.md#resoluutio)
+   - [Providerit ja roolit](./konfiguraatio.md#providerit-ja-roolit)
+   - [Agent-asetukset](./konfiguraatio.md#agent-asetukset)
+   - [Node-pooli](./konfiguraatio.md#node-pooli)
+   - [Exec ja run_shell](./konfiguraatio.md#exec-ja-run_shell)
+   - [Termit](./konfiguraatio.md#termit)
+4. **Arkkitehtuuri ja työkalut**
+   - [Arkkitehtuuri](./arkkitehtuuri.md)
+   - [Tietovirta ja roolit](./arkkitehtuuri.md#tietovirta-ja-roolit)
+   - [Tiedonhaku ja työkalupolitiikka](./tiedonhaku-ja-tyokalut.md)
+5. **Turvallisuus ja havainnointi**
+   - [Turvallisuusrajat ja runnerit](./turvallisuus.md)
+   - [Havainnointi ja auditointi](./havainnointi-ja-audit.md)
+6. **Viite**
+   - [Rajoitukset ja tunnetut ongelmat](./rajoitukset-ja-tunnetut-ongelmat.md)
+   - [Kehittäminen](./kehitys.md)
+
+## Projektin sisäiset dokumentit
+
+- [BACKLOG.md](../../BACKLOG.md) – vaiheistus, nykytila ja avoimet työt
+- [CHANGELOG.md](../../CHANGELOG.md) – muutoshistoria
+- [AGENTS.md](../../AGENTS.md) – ohjeet agentti-/automaatiotyölle repossa
+- [Compare runs](../compare-runs/README.md) – diff/edit-vertailuajot ja mittarit
+
+## Huomautus kieliversioista
+
+Tämä on suomenkielinen dokumentaatio. Englanninkielinen versio suunnitellaan myöhemmin; tiedostorakenne pyritään pitämään käännösystävällisenä.

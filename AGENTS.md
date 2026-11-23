@@ -7,7 +7,7 @@ Guidance for AI agents (and automation) working with this repository.
 - **Name:** `coding-agent` (local Git coding agent)
 - **Language:** Python 3.11+, standard library runtime dependencies
 - **Layout:** `src/coding_agent/` (CLI, core engine, router/providers, context, git ops, safe HTTP utils, error normalization), `tests/`
-- **Key docs:** `README.md`, `docs/architecture.md`, `BACKLOG.md` (in Finnish; roadmap/status)
+- **Key docs:** `README.md`, `docs/fi/README.md` (FI doc TOC), `docs/fi/arkkitehtuuri.md`, `BACKLOG.md` (roadmap/status)
 
 ## Setup and checks
 

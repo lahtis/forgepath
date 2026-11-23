@@ -1,0 +1,71 @@
+# Kehittäminen
+
+← [Sisällysluettelo](./README.md)
+
+## Sisältö
+
+- [Kehitysympäristö](#kehitysymparisto)
+- [Testit ja laadunvarmistus](#testit-ja-laadunvarmistus)
+- [Paikallinen ajo](#paikallinen-ajo)
+- [Dokumentaatio ja muutoshallinta](#dokumentaatio-ja-muutoshallinta)
+
+## Kehitysympäristö
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+Valinnainen:
+
+```bash
+pip install -e ".[hardware]"
+```
+
+## Testit ja laadunvarmistus
+
+Aja testit:
+
+```bash
+PYTHONPATH=src python3 -m pytest -q
+```
+
+Lint (jos käytössä ympäristössä):
+
+```bash
+python3 -m ruff check src tests
+```
+
+Huom: osa validointityökaluista on ympäristöriippuvaisia; projektin oma CI/testikäytäntö voi vaihdella.
+
+## Paikallinen ajo
+
+```bash
+coding-agent "Tehtäväkuvaus" --repo . --dry-run
+coding-agent "Tehtäväkuvaus" --repo . --json
+coding-agent "Tehtäväkuvaus" --repo . --orchestrate --dry-run
+```
+
+Konfiguraation tarkistus:
+
+```bash
+coding-agent config validate --repo .
+coding-agent providers check --repo .
+```
+
+## Dokumentaatio ja muutoshallinta
+
+- Käyttäjä-/käyttödokumentaatio: `docs/fi/`
+- Arkkitehtuuri: `docs/fi/arkkitehtuuri.md`
+- Suunnitelma/backlog: [BACKLOG.md](../../BACKLOG.md)
+- Muutokset: [CHANGELOG.md](../../CHANGELOG.md)
+- Agentti/automaatio-ohjeet: [AGENTS.md](../../AGENTS.md)
+- Vertailuajot: [docs/compare-runs/README.md](../compare-runs/README.md)
+
+Kun teet muutoksia:
+
+- päivitä relevantti dokumentaatio
+- lisää/päivitä testit tarpeen mukaan
+- päivitä `CHANGELOG.md`
+- pidä BACKLOG linjassa toteutetun ja seuraavan työn kanssa
