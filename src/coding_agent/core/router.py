@@ -407,6 +407,12 @@ class ModelRouter:
         self._persist_provider_health(ep)
         self._record_usage("llm_calls_total", 1)
         self._record_usage("llm_calls_success", 1)
+        try:
+            db = getattr(self, "state_db", None)
+            if db is not None and hasattr(db, "record_model_stat"):
+                db.record_model_stat(provider=ep.name, model=ep.model, success=True, latency_ms=latency_ms)
+        except Exception:
+            pass
 
     def _mark_failure(self, ep: ProviderEndpoint, norm, exc: Exception, latency_ms: float | None = None, on_event=None, attempt: int = 0) -> None:
         h = self._get_health(ep)
@@ -448,6 +454,21 @@ class ModelRouter:
         self._persist_provider_health(ep)
         self._record_usage("llm_calls_total", 1)
         self._record_usage("llm_calls_failed", 1)
+        try:
+            db = getattr(self, "state_db", None)
+            if db is not None and hasattr(db, "record_model_stat"):
+                err_code = str(getattr(norm, "code", "") or "") or None
+                failure_class = err_code or type(exc).__name__
+                db.record_model_stat(
+                    provider=ep.name,
+                    model=ep.model,
+                    success=False,
+                    latency_ms=latency_ms,
+                    error_code=err_code,
+                    failure_class=failure_class,
+                )
+        except Exception:
+            pass
 
     # compatibility with old behavior/tests
     def _set_cooldown(self, ep: ProviderEndpoint) -> None:

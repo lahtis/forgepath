@@ -36,6 +36,14 @@ def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
     p_sync.add_argument("--no-mark", action="store_true", help="Do not mark missing models in state DB")
     p_sync.set_defaults(func=cmd_sync)
 
+    p_stats = sub.add_parser("stats", help="Show local model quality stats from state_db (opt-in aggregates)")
+    p_stats.add_argument("--repo", type=str, default=".", help="Repository path for config resolution")
+    p_stats.add_argument("--config", type=str, default=None, help="Explicit config path")
+    p_stats.add_argument("--json", action="store_true", help="Output as JSON")
+    p_stats.add_argument("--provider", type=str, default=None, help="Filter by provider name")
+    p_stats.add_argument("--model", type=str, default=None, help="Filter by model name")
+    p_stats.set_defaults(func=cmd_stats)
+
 
 def _resolve(args: argparse.Namespace):
     repo = getattr(args, "repo", ".") or "."
@@ -291,4 +299,73 @@ def cmd_sync(args: argparse.Namespace) -> int:
     for r in results:
         if r.get("status") == "error":
             print(f"- {r['provider']}: ERROR {r.get('error')}")
+    return 0
+
+
+def cmd_stats(args: argparse.Namespace) -> int:
+    resolved = _resolve(args)
+    try:
+        cfg = AgentConfig.load(resolved.path)
+    except Exception as e:
+        print(f"error: failed to load {resolved.path} ({resolved.source}): {e}", file=sys.stderr)
+        return EXIT_CONFIG
+
+    db_path = str(getattr(cfg, "state_db_path", "") or "").strip()
+    if not db_path:
+        msg = "state_db is not configured (agent.state_db). Stats are opt-in and unavailable."
+        if getattr(args, "json", False):
+            print(json.dumps({"config_path": str(resolved.path), "enabled": False, "error": msg, "stats": []}, ensure_ascii=False, indent=2))
+        else:
+            print(msg)
+        return 0
+
+    try:
+        db = StateDB(db_path)
+        rows = db.get_all_model_stats()
+    except Exception as e:
+        print(f"error: failed to read state db ({db_path}): {e}", file=sys.stderr)
+        return EXIT_CONFIG
+
+    prov_filter = str(getattr(args, "provider", "") or "").strip()
+    model_filter = str(getattr(args, "model", "") or "").strip()
+    out = []
+    for r in rows:
+        if prov_filter and r.provider != prov_filter:
+            continue
+        if model_filter and r.model != model_filter:
+            continue
+        avg_latency = (r.total_latency_ms / r.latency_count) if r.latency_count else None
+        error_rate = (r.errors / r.calls) if r.calls else 0.0
+        out.append({
+            "provider": r.provider,
+            "model": r.model,
+            "calls": r.calls,
+            "successes": r.successes,
+            "errors": r.errors,
+            "error_rate": round(error_rate, 4),
+            "avg_latency_ms": round(avg_latency, 2) if avg_latency is not None else None,
+            "last_error_code": r.last_error_code,
+            "last_failure_class": r.last_failure_class,
+            "failure_class_counts": r.failure_class_counts or {},
+            "updated_at": r.updated_at,
+        })
+
+    payload = {"config_path": str(resolved.path), "config_source": resolved.source, "state_db_path": db_path, "enabled": True, "stats": out}
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
+
+    print(f"Config: {resolved.path} (source={resolved.source})")
+    print(f"State DB: {db_path}")
+    if not out:
+        print("No model stats recorded yet.")
+        return 0
+    for s in out:
+        print(
+            f"- {s['provider']}/{s['model']}: calls={s['calls']} ok={s['successes']} err={s['errors']} "
+            f"error_rate={s['error_rate']} avg_latency_ms={s['avg_latency_ms']} "
+            f"last_failure={s.get('last_failure_class') or s.get('last_error_code') or '-'}"
+        )
+        if s.get("failure_class_counts"):
+            print(f"  failure_classes={json.dumps(s['failure_class_counts'], ensure_ascii=False, sort_keys=True)}")
     return 0
