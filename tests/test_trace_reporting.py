@@ -99,3 +99,34 @@ def test_trace_report_quota_summary_counts_rate_limits_and_cooldowns(tmp_path: P
     assert report["by_provider"]["p1"]["cooldown_events"] == 1
     assert report["by_provider"]["p2"]["rate_limit_429"] == 0
     assert report["by_provider"]["p2"]["cooldown_events"] == 0
+
+
+def test_trace_report_aggregates_escalations_and_fallbacks(tmp_path: Path):
+    trace = tmp_path / "trace.jsonl"
+    lines = [
+        {
+            "request_id": "r1", "role": "coder", "provider": "p1", "model": "m1", "attempt": 1,
+            "latency_ms": 10.0, "ttft_ms": 10.0, "outcome": "success", "selection_path": "chain",
+        },
+        {
+            "event": "provider_escalation", "request_id": "r1", "provider": "p1", "role": "coder",
+            "reason": "apply_check_failed", "failure_count": 3, "excluded_providers": ["p1"], "attempt": 1,
+        },
+        {
+            "event": "orchestrate_fallback", "request_id": "r1", "from_mode": "diff", "to_mode": "edit",
+            "reason": "patch_check_failed", "attempt": 1, "diff_paths": ["a.py"],
+        },
+        {"event": "trace_summary", "request_id": "r1"},
+    ]
+    trace.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+    report = aggregate_trace(trace)
+    assert report["escalations"]["total"] == 1
+    assert report["escalations"]["by_reason"] == {"apply_check_failed": 1}
+    assert report["escalations"]["by_provider"] == {"p1": 1}
+    assert report["fallbacks"]["total"] == 1
+    assert report["fallbacks"]["by_reason"] == {"patch_check_failed": 1}
+
+    from coding_agent.core.trace_report import format_trace_report
+    text = format_trace_report(report)
+    assert "Escalations: total=1" in text
+    assert "Fallbacks: total=1" in text

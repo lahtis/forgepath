@@ -74,6 +74,11 @@ def aggregate_trace(path: str | Path) -> dict[str, Any]:
     by_selection: dict[str, int] = defaultdict(int)
     by_outcome: dict[str, int] = defaultdict(int)
     by_role: dict[str, int] = defaultdict(int)
+    escalations_total = 0
+    escalations_by_reason: dict[str, int] = defaultdict(int)
+    escalations_by_provider: dict[str, int] = defaultdict(int)
+    fallbacks_total = 0
+    fallbacks_by_reason: dict[str, int] = defaultdict(int)
 
     for c in calls:
         prov = str(c.get("provider") or "unknown")
@@ -127,6 +132,16 @@ def aggregate_trace(path: str | Path) -> dict[str, Any]:
             node = r.get("node")
             if node:
                 by_node[str(node)]["cooldown_events"] += 1
+        elif ev == "provider_escalation":
+            escalations_total += 1
+            reason = str(r.get("reason") or "unknown")
+            prov = str(r.get("provider") or "unknown")
+            escalations_by_reason[reason] += 1
+            escalations_by_provider[prov] += 1
+        elif ev == "orchestrate_fallback":
+            fallbacks_total += 1
+            reason = str(r.get("reason") or "unknown")
+            fallbacks_by_reason[reason] += 1
 
     def compact(g: dict[str, Any]) -> dict[str, Any]:
         return {
@@ -173,6 +188,15 @@ def aggregate_trace(path: str | Path) -> dict[str, Any]:
         },
         "by_provider": {k: compact(v) for k, v in sorted(by_provider.items())},
         "by_node": {k: compact(v) for k, v in sorted(by_node.items())},
+        "escalations": {
+            "total": escalations_total,
+            "by_reason": dict(sorted(escalations_by_reason.items())),
+            "by_provider": dict(sorted(escalations_by_provider.items())),
+        },
+        "fallbacks": {
+            "total": fallbacks_total,
+            "by_reason": dict(sorted(fallbacks_by_reason.items())),
+        },
     }
 
 
@@ -190,6 +214,14 @@ def format_trace_report(report: dict[str, Any]) -> str:
     lines.append(f"Outcomes: {json.dumps(report.get('outcomes', {}), ensure_ascii=False)}")
     lines.append(f"Selection paths: {json.dumps(report.get('selection_paths', {}), ensure_ascii=False)}")
     lines.append(f"Roles: {json.dumps(report.get('roles', {}), ensure_ascii=False)}")
+    esc = report.get("escalations") or {}
+    fb = report.get("fallbacks") or {}
+    lines.append(
+        f"Escalations: total={esc.get('total', 0)} by_reason={json.dumps(esc.get('by_reason', {}), ensure_ascii=False)} by_provider={json.dumps(esc.get('by_provider', {}), ensure_ascii=False)}"
+    )
+    lines.append(
+        f"Fallbacks: total={fb.get('total', 0)} by_reason={json.dumps(fb.get('by_reason', {}), ensure_ascii=False)}"
+    )
 
     lines.append("\nQuota summary (per provider):")
     by_prov = report.get("by_provider") or {}

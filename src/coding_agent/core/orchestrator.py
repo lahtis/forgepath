@@ -10,6 +10,7 @@ from .context import build_repo_map, read_files_for_context, select_files_for_ta
 from .roles import Role, RoleContext, RunResult, SharedContext, TestResults
 from .router import Needs, RoleHint
 from .json_utils import diagnose_edits_json, extract_first_json_object, parse_edits_json
+from .observability import record_event as trace_event
 
 
 EventCallback = Callable[[str, str, str], None]  # (type, message, data)
@@ -869,6 +870,18 @@ def orchestrate_diff_task(
                             )
                     except Exception:
                         pass
+                    try:
+                        trace_event(
+                            "provider_escalation",
+                            provider=provider_used,
+                            role="coder",
+                            reason=failure_class,
+                            failure_count=count,
+                            excluded_providers=sorted(excluded_content_providers),
+                            attempt=attempt,
+                        )
+                    except Exception:
+                        pass
                     if len(excluded_content_providers) >= len(set(coder_chain_names)):
                         emit("status", f"All coder providers excluded after content failures ({sorted(excluded_content_providers)!r}).")
                         return "no_alternative"
@@ -1134,6 +1147,18 @@ def orchestrate_diff_task(
                                     )
                             except Exception:
                                 pass
+                            try:
+                                trace_event(
+                                    "provider_escalation",
+                                    provider=provider_used,
+                                    role="coder",
+                                    reason=failure_class,
+                                    failure_count=count,
+                                    excluded_providers=sorted(excluded_content_providers),
+                                    attempt=attempt,
+                                )
+                            except Exception:
+                                pass
                             if len(excluded_content_providers) >= len(set(coder_chain_names)):
                                 emit("status", f"All coder providers excluded after content failures ({sorted(excluded_content_providers)!r}).")
                                 return False
@@ -1238,6 +1263,17 @@ def orchestrate_diff_task(
                                         "orchestrated": True,
                                     },
                                 )
+                        except Exception:
+                            pass
+                        try:
+                            trace_event(
+                                "orchestrate_fallback",
+                                from_mode="diff",
+                                to_mode="edit",
+                                reason=failure_class,
+                                attempt=attempt,
+                                diff_paths=diff_paths[:10],
+                            )
                         except Exception:
                             pass
                         emit("status", f"Diff failed ({failure_class}); falling back to edit mode for existing files...")
