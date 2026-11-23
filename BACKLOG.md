@@ -596,6 +596,7 @@ Tavoite: kirjata eteenpäin vietävät parannusideat, jotka täydentävät nykyi
 - [ ] **C. Observability:** trace/audit `fallback_reason`, `failure_class`, `attempt`, `escalated_to`, `outcome`; `trace report`-aggregointi. Lisää mallikohtainen virhe-/onnistumistilasto (opt-in, paikallinen) valinnan tueksi.
   - [x] Ensimmäinen siivu: `provider_escalation` ja `orchestrate_fallback` trace-eventit + `trace report` aggregoi eskalaatiot/fallbackit (total, by_reason, by_provider).
 - [ ] **D. Testit:** config roundtrip + kielletyt override-avaimet; openai_compat payload merge mockilla; router cooldown vs. quarantine vs. content-escalation; orchestrator 3 invalid diffiä -> seuraava provider puhtaalla kontekstilla.
+  - [x] Ensimmäinen siivu: router `exclude_providers` skip/all-excluded + validation_exhausted `provider_used`; orchestrator diff/edit escalation, all-providers-exhausted fallback, unknown-provider-not-in-chain regressiotesti.
 
 **Huom:** Venice-esimerkki vaatii vendor-parametrin system promptin ohitukseen; tarkista ajantasainen Venicen API-parametrin nimi ennen kovakoodausta/dokumentointia.
 

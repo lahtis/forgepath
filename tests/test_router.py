@@ -241,3 +241,45 @@ hot_reload = true
     assert changed is True
     assert [ep.name for ep in router.role_chains["coder"]] == ["p2"]
     assert router.provider_endpoints["p2"].model == "m2"
+
+
+def test_exclude_providers_skips_to_next(monkeypatch):
+    ep1 = ProviderEndpoint("p1", "http://a/v1", "m1")
+    ep2 = ProviderEndpoint("p2", "http://b/v1", "m2")
+    router = ModelRouter({"coder": [ep1, ep2]}, cooldown_seconds=60)
+    calls = []
+
+    def fake_post(ep, api_key, system_prompt=None, user_prompt=None, temperature=0.1, messages=None):
+        calls.append(ep.name)
+        return f"ok-{ep.name}"
+
+    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    resp = router.complete_messages("coder", [{"role": "user", "content": "x"}], exclude_providers={"p1"})
+    assert resp.provider_used == "p2"
+    assert calls == ["p2"]
+
+
+def test_exclude_providers_all_excluded_raises(monkeypatch):
+    ep1 = ProviderEndpoint("p1", "http://a/v1", "m1")
+    router = ModelRouter({"coder": [ep1]}, cooldown_seconds=60)
+    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", lambda *a, **k: "ok")
+    with pytest.raises(RuntimeError, match="excluded_providers"):
+        router.complete("coder", "s", "u", exclude_providers=["p1"])
+
+
+def test_validation_exhausted_error_has_provider_used(monkeypatch):
+    ep1 = ProviderEndpoint("p1", "http://a/v1", "m1")
+    router = ModelRouter({"coder": [ep1]}, cooldown_seconds=60)
+    monkeypatch.setattr(
+        "coding_agent.core.router.post_chat_completion",
+        lambda *a, **k: "bad",
+    )
+    with pytest.raises(RuntimeError) as ei:
+        router.complete_messages(
+            "coder",
+            [{"role": "user", "content": "x"}],
+            validator=lambda t: t == "good",
+        )
+    err = ei.value
+    assert getattr(err, "validation_exhausted", False) is True
+    assert getattr(err, "provider_used", None) == "p1"

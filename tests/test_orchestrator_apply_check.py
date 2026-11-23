@@ -303,3 +303,43 @@ def test_diff_content_failure_all_providers_exhausted(tmp_path):
     providers = [e.get("details", {}).get("provider") for e in escalations]
     assert "p1" in providers
     assert set(providers).issubset({"p1", "p2"})
+
+
+def test_diff_content_failure_unknown_provider_no_escalation(tmp_path):
+    audit_path = tmp_path / "audit.jsonl"
+    bad_missing = """```diff
+--- a/missing.py
++++ b/missing.py
+@@ -1 +1 @@
+-print('WRONG')
++print('hello')
+```"""
+
+    class ProviderRouter:
+        def __init__(self):
+            self.calls = []
+
+        def complete_messages(self, role, messages, temperature=0.1, role_hint=None, on_event=None, exclude_providers=None, **kwargs):
+            self.calls.append({"role": role, "exclude": sorted(set(exclude_providers or []))})
+            if role == "planner":
+                return ChatResponse('{"files_to_read":["a.py"],"plan":"change"}', "mock", "planner-m")
+            if role == "coder":
+                # provider_used not in configured coder chain; fallback ineligible (missing path)
+                return ChatResponse(bad_missing, "unknown-prov", "m1")
+            return ChatResponse("APPROVED: ok", "mock", "reviewer-m")
+
+        def complete(self, role, system_prompt, user_prompt, temperature=0.1, role_hint=None, **kwargs):
+            return self.complete_messages(role, [{"role":"system","content":system_prompt},{"role":"user","content":user_prompt}], temperature=temperature, role_hint=role_hint, **kwargs)
+
+    router = ProviderRouter()
+    eng = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path))
+    eng.config.role_chains["coder"] = ["p1", "p2"]
+    eng.config.max_diff_attempts_per_provider = 2
+
+    result = orchestrate_diff_task("change", eng, dry_run=True)
+    assert result.outcome == "error"
+    coder_calls = [c for c in router.calls if c["role"] == "coder"]
+    assert len(coder_calls) == 2
+    assert [c["exclude"] for c in coder_calls] == [[], []]
+    evs = _read_events(audit_path)
+    assert not [e for e in evs if e.get("event_type") == "provider_escalation"]
