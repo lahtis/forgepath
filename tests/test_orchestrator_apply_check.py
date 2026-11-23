@@ -348,3 +348,102 @@ def test_diff_content_failure_unknown_provider_no_escalation(tmp_path):
     assert [c["exclude"] for c in coder_calls] == [[], []]
     evs = _read_events(audit_path)
     assert not [e for e in evs if e.get("event_type") == "provider_escalation"]
+
+
+def test_terminal_status_not_masked_by_prior_reviewer_rejection(tmp_path):
+    """Apply-check exhaustion after reviewer rejections must report apply error, not reviewer_rejected."""
+    audit_path = tmp_path / "audit.jsonl"
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        _good_diff(),   # attempt 1: passes check
+        "CHANGES: fix scope",
+        _bad_diff(),    # attempt 2: reviewer feedback applied, fails check
+        _bad_diff(),    # fix 2
+        _bad_diff(),    # fix 3 -> exhausted on last outer attempt
+    ])
+    eng = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path))
+    result = orchestrate_diff_task("change", eng, dry_run=True, enable_reviewer=True, reviewer_retry=True)
+    assert result.outcome == "error"
+    assert result.terminal_status == "error"
+    assert result.terminal_status != "reviewer_rejected"
+    evs = _read_events(audit_path)
+    orch = [e for e in evs if e.get("event_type") == "orchestrate"]
+    assert orch
+    assert orch[-1]["details"]["terminal_status"] == "error"
+    assert orch[-1]["details"]["review_approved"] is False
+    assert orch[-1]["details"]["reviewer_feedback_count"] >= 1
+
+
+def test_reviewer_retry_prompt_includes_task_and_context(tmp_path):
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        _good_diff(),
+        "CHANGES: adjust naming",
+        _good_diff(),
+        "APPROVED: ok",
+    ])
+    eng = _make_engine(tmp_path, router)
+    result = orchestrate_diff_task("Rename parameter carefully", eng, dry_run=True, enable_reviewer=True, reviewer_retry=True)
+    assert result.outcome == "dry_run"
+    coder_calls = [c for c in router.calls if c["role"] == "coder"]
+    assert len(coder_calls) == 2
+    retry_msgs = coder_calls[1]["messages"]
+    user_texts = [m.get("content", "") for m in retry_msgs if m.get("role") == "user"]
+    assert any("review feedback" in t.lower() for t in user_texts)
+    assert any("rename parameter carefully" in t.lower() for t in user_texts)
+    assert any("current file context" in t.lower() or "authoritative" in t.lower() for t in user_texts)
+
+
+def test_fallback_prevented_reason_recorded(tmp_path):
+    audit_path = tmp_path / "audit.jsonl"
+    # Deletion diff with wrong context: apply_check fails, but /dev/null blocks fallback.
+    bad_devnull_diff = """```diff
+diff --git a/a.py b/a.py
+deleted file mode 100644
+--- a/a.py
++++ /dev/null
+@@ -1,2 +0,0 @@
+-def f():
+-    return 999
+```"""
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"delete"}',
+        bad_devnull_diff,
+        bad_devnull_diff,
+        bad_devnull_diff,
+    ])
+    eng = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path))
+    result = orchestrate_diff_task("delete", eng, dry_run=True)
+    assert result.outcome == "error"
+    evs = _read_events(audit_path)
+    prevented = [e for e in evs if e.get("event_type") == "orchestrate_fallback" and e.get("outcome") == "prevented"]
+    assert prevented, "expected fallback_prevented audit event"
+    d = prevented[-1].get("details", {})
+    assert d.get("fallback_prevented_reason") == "devnull_or_new_file"
+    assert d.get("failure_class") in {"patch_check_failed", "apply_context_mismatch", "empty_patch"}
+
+
+def test_fallback_allowed_on_last_outer_attempt(tmp_path):
+    """Single-file localized apply-check failure on last outer attempt should still be able to fallback to edit."""
+    audit_path = tmp_path / "audit.jsonl"
+    good_edit = '{"edits":[{"path":"a.py","old_string":"print(\'hi\')","new_string":"print(\'hello\')"}]}'
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        _good_diff(),
+        "CHANGES: still wrong scope",
+        _good_diff(),
+        "CHANGES: still wrong",
+        _bad_diff(),   # attempt 3 fix 1
+        _bad_diff(),   # attempt 3 fix 2
+        _bad_diff(),   # attempt 3 fix 3 -> fallback should trigger
+        "",            # edit-mode coverage planning (no symbols)
+        good_edit,     # edit-mode coder
+        "APPROVED: ok",
+    ])
+    eng = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path))
+    result = orchestrate_diff_task("change", eng, dry_run=True, enable_reviewer=True, reviewer_retry=True)
+    assert result.outcome == "dry_run"
+    evs = _read_events(audit_path)
+    fallbacks = [e for e in evs if e.get("event_type") == "orchestrate_fallback"]
+    assert any(e.get("outcome") == "fallback" for e in fallbacks)
+    assert not any(e.get("outcome") == "prevented" and e.get("details", {}).get("fallback_prevented_reason") == "last_outer_attempt" for e in fallbacks)

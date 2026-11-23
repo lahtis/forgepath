@@ -10,12 +10,13 @@ Tallennetut `agent-compare-tools`-vertailuajot (`compare-run.sh` + `analyze.sh`)
 | 1.11 | 4/6 | 5/5 | ei laukaissut | 04 näytti diff-apply_check_fail semantic_checkissä, mutta syy oli `analyze.sh`: puuttuva `--recount --whitespace=nowarn` ja difflib `diff --git` -header-normalisointi; korjattu `agent-compare-tools`issa |
 | 1.12 | 6/6 | 5/5 | 01 onnistui (empty_patch) | 04-anomalia korjattu; 03 ok tässä ajossa; edit stabiili |
 | 1.13 | 5/6 | 5/5 | 01,06 onnistui | 03 diff reviewer_rejected/check_fail (ei fallback-kelpoinen); edit stabiili 5/5 |
+| 1.15 | 5/6 | 5/5 | 01,06 onnistui | 03 diff apply_context_mismatch (4 check-virhettä); fallback ei laukaissut, koska exhaustion tuli viimeisellä outer attemptilla. Korjattu koodissa: last-outer-attempt fallback sallittu guardraileilla, fallback_prevented_reason auditoidaan, terminal_status ei maskeeraudu reviewer_rejectediksi. Edit stabiili 5/5. |
 
 ## Johtopäätökset
 
-- **Edit-moodi** on ollut stabiili 5/5 pytest_ok kaikissa ajoissa 1.10–1.13 tehtävissä 01-04,06 (05 on uusi tiedosto, edit ohitetaan).
+- **Edit-moodi** on ollut stabiili 5/5 pytest_ok kaikissa ajoissa 1.10–1.13 ja 1.15 tehtävissä 01-04,06 (05 on uusi tiedosto, edit ohitetaan).
 - **Diff→edit fallback 2.4** on hyödyllinen ja rajattu: laukeaa localized existing-file diff-failureissa (`patch_check_failed/empty_patch/apply_context_mismatch`), ei `/dev/null`/uusi tiedosto/viimeinen outer attempt. Lauennut 01/06-tapauksissa ja onnistunut niissä.
-- **Diff-varianssi 03** (rename name→who) jää: reviewer_rejected/check_fail joissain ajoissa, ei fallback-kelpoinen. Vaatii erillisen loki/audit-tutkimuksen ennen promptti/reviewer-muutoksia.
+- **Diff-varianssi 03** (rename name→who) jää: 1.15:ssä diff check_fail (`apply_context_mismatch`, 4 virhettä), edit pytest_ok. Fallback oli kelpoinen luokalta/polulta, mutta estyi viimeisellä outer attemptilla; `_finish` maskasi myös terminal_statuksen `reviewer_rejected`-muotoon aiemman reviewer-rejection jälkeen. Molemmat korjattu (guardrail-fallback + prevented-reason audit + terminal_status fix + vahvemmat retry-promptit). Seuraava mittaus: toista compare ja varmista paraneeko 03.
 - **Provider-health** näkyy trace/quota-yhteenvedoissa ja orchestrator-varoituksissa; 429/cooldown/failoverit selittävät osan latenssi-/vaihteluista.
 
 ## F6-päätös

@@ -375,7 +375,9 @@ deleted file mode 100644
     result = orchestrate_diff_task("delete", eng, dry_run=True, edit_mode=False)
     assert result.outcome == "error"
     evs = _read_events(audit_path)
-    assert not [e for e in evs if e.get("event_type") == "orchestrate_fallback"]
+    fallback_evs = [e for e in evs if e.get("event_type") == "orchestrate_fallback"]
+    assert not [e for e in fallback_evs if e.get("outcome") != "prevented"]
+    assert any(e.get("outcome") == "prevented" and e.get("details", {}).get("fallback_prevented_reason") == "devnull_or_new_file" for e in fallback_evs)
 
 
 def test_edit_mode_content_failure_escalates_to_next_provider(tmp_path):

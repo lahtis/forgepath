@@ -97,15 +97,22 @@ RETRY_INVALID_DIFF = (
 RETRY_REVIEW_FEEDBACK = (
     "\n\nReview feedback:\n"
     "{feedback}\n\n"
-    "Produce a corrected unified diff that addresses the feedback."
+    "Original task (preserve scope; do not expand beyond it):\n"
+    "{task}\n\n"
+    "Current file context (authoritative; build patch from these contents):\n"
+    "{context_snippet}\n\n"
+    "Address the feedback against the original task and the current files. "
+    "Preserve already-correct changes. "
+    "Return a corrected unified diff that matches the current file contents exactly."
 )
 
 RETRY_APPLY_FAILED = (
     "\n\nThe previous patch failed with error:\n"
     "{error}\n\n"
-    "Here is a snippet of the read context (may help align lines):\n"
+    "Current file context (authoritative; build the patch from these contents):\n"
     "{context_snippet}\n\n"
-    "Fix the diff so it matches the current file contents exactly."
+    "Preserve the original task scope. Build a corrected unified diff from the current file contents above, "
+    "matching context lines exactly. Return only the diff block."
 )
 
 # --- Edit-mode prompts (opt-in; targeted edits to existing files) ---

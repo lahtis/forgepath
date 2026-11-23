@@ -763,7 +763,11 @@ class CodingAgentEngine:
                     if not approved and attempt < max_retries - 1 and not reviewed_once:
                         reviewed_once = True
                         yield AgentEvent("status", "Reviewer requested changes; requesting a revised diff...")
-                        coder_user += prompts.RETRY_REVIEW_FEEDBACK.format(feedback=feedback)
+                        coder_user += prompts.RETRY_REVIEW_FEEDBACK.format(
+                            feedback=feedback,
+                            task=prompt,
+                            context_snippet=file_context[:12000],
+                        )
                         continue
 
                 if dry_run:

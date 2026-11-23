@@ -638,7 +638,9 @@ def orchestrate_diff_task(
 
     def _finish(result: RunResult) -> RunResult:
         terminal_status = str(getattr(result, "outcome", "error") or "error")
-        if shared.review_approved is False:
+        # Preserve real execution/apply errors; only mark reviewer_rejected when
+        # the run actually ended due to reviewer rejection.
+        if shared.review_approved is False and terminal_status == "rejected":
             terminal_status = "reviewer_rejected"
         result.terminal_status = terminal_status
         result.reviewer_feedback_count = int(reviewer_feedback_count)
@@ -789,7 +791,9 @@ def orchestrate_diff_task(
         excluded_content_providers: set[str] = set()
         coder_chain_names = list((getattr(getattr(engine, "config", None), "role_chains", {}) or {}).get("coder", []))
         base_coder_messages = [dict(m) for m in coder_messages]
-        for attempt in range(1, max_attempts + 1):
+        attempt = 1
+        effective_max_attempts = max_attempts
+        while attempt <= effective_max_attempts:
             coder_resp = None
             applicable_diff: str | None = None
             valid_edits: list[dict] | None = None
@@ -1226,12 +1230,16 @@ def orchestrate_diff_task(
                     # 2.4: diff->edit fallback for localized existing-file failures.
                     # Allow fallback even if all providers were content-excluded in diff mode:
                     # edit mode is a different format/strategy.
-                    fallback_allowed = (
-                        (not edit_mode)
-                        and attempt < max_attempts
-                        and fallback_attempts < max_fallback_attempts
-                        and failure_class in {"patch_check_failed", "empty_patch", "apply_context_mismatch"}
-                    )
+                    fallback_prevented_reason = ""
+                    fallback_eligible_class = failure_class in {"patch_check_failed", "empty_patch", "apply_context_mismatch"}
+                    fallback_allowed = (not edit_mode) and fallback_eligible_class
+                    # Allow fallback even on the last outer attempt when guardrails pass;
+                    # the outer loop grants one extra edit-mode pass. This addresses
+                    # single-file localized failures (e.g. rename) where diff anchoring
+                    # fails but edit mode succeeds.
+                    if fallback_allowed and fallback_attempts >= max_fallback_attempts:
+                        fallback_allowed = False
+                        fallback_prevented_reason = "max_fallback_attempts"
                     diff_paths = _extract_diff_paths(diff_text)
                     if fallback_allowed:
                         has_devnull = any(
@@ -1240,6 +1248,7 @@ def orchestrate_diff_task(
                         )
                         if has_devnull:
                             fallback_allowed = False
+                            fallback_prevented_reason = "devnull_or_new_file"
                     if fallback_allowed:
                         existing_paths = []
                         for p in diff_paths:
@@ -1251,6 +1260,7 @@ def orchestrate_diff_task(
                                 pass
                         if not diff_paths or len(existing_paths) != len(diff_paths) or len(diff_paths) > 4:
                             fallback_allowed = False
+                            fallback_prevented_reason = "non_localized_paths"
 
                     all_coder_providers_excluded = bool(coder_chain_names) and len(excluded_content_providers) >= len(set(coder_chain_names))
                     if fix_attempt < total_fix_cap and not all_coder_providers_excluded:
@@ -1259,8 +1269,9 @@ def orchestrate_diff_task(
 
                     # Exhausted or all providers excluded: try fallback if allowed, else error
                     all_coder_providers_excluded = bool(coder_chain_names) and len(excluded_content_providers) >= len(set(coder_chain_names))
-                    if all_coder_providers_excluded:
+                    if all_coder_providers_excluded and fallback_allowed:
                         fallback_allowed = False
+                        fallback_prevented_reason = "all_providers_excluded"
                     if fallback_allowed:
                         fallback_attempts += 1
                         fallback_used = True
@@ -1310,10 +1321,53 @@ def orchestrate_diff_task(
                         base_coder_messages = [dict(m) for m in coder_messages]
                         break
 
+                    if (not edit_mode) and fallback_eligible_class and fallback_prevented_reason:
+                        try:
+                            if getattr(engine, "_audit", None):
+                                engine._audit(
+                                    "orchestrate_fallback",
+                                    "prevented",
+                                    tool="orchestrate",
+                                    args_summary="{from=diff,to=edit,prevented=%s}" % fallback_prevented_reason,
+                                    details={
+                                        "from": "diff",
+                                        "to": "edit",
+                                        "reason": failure_class,
+                                        "failure_class": failure_class,
+                                        "fallback_reason": failure_class,
+                                        "fallback_prevented_reason": fallback_prevented_reason,
+                                        "attempt": attempt,
+                                        "max_attempts": max_attempts,
+                                        "fix_attempt": fix_attempt,
+                                        "diff_paths": diff_paths[:10],
+                                        "orchestrated": True,
+                                    },
+                                    error_type="fallback_prevented",
+                                )
+                        except Exception:
+                            pass
+                        try:
+                            trace_event(
+                                "orchestrate_fallback",
+                                from_mode="diff",
+                                to_mode="edit",
+                                reason=failure_class,
+                                failure_class=failure_class,
+                                fallback_reason=failure_class,
+                                fallback_prevented_reason=fallback_prevented_reason,
+                                attempt=attempt,
+                                outcome="prevented",
+                                diff_paths=diff_paths[:10],
+                            )
+                        except Exception:
+                            pass
                     emit("error", f"Patch does not apply after {fix_attempt} attempts: {detail}")
                     return _finish(RunResult(diff=diff_text, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
 
             if fallback_triggered:
+                if attempt >= effective_max_attempts:
+                    effective_max_attempts = attempt + 1
+                attempt += 1
                 continue
 
             if not applicable_diff or coder_resp is None:
@@ -1370,7 +1424,7 @@ def orchestrate_diff_task(
 
                 if shared.review_approved is False:
                     reviewer_feedback_count += 1
-                if shared.review_approved is False and reviewer_retry and attempt < max_attempts:
+                if shared.review_approved is False and reviewer_retry and attempt < effective_max_attempts:
                     coder_messages.append({"role": "assistant", "content": coder_resp.content})
                     feedback = shared.review or "Requested changes."
                     if edit_mode:
@@ -1378,17 +1432,23 @@ def orchestrate_diff_task(
                             "role": "user",
                             "content": (
                                 f"Review feedback:\n{feedback}\n\n"
+                                f"Original task (preserve scope; do not expand beyond it):\n{task}\n\n"
                                 f"Current proposed diff (for reference):\n```diff\n{shared.diff or ''}\n```\n\n"
-                                "Produce corrected edit JSON that addresses ALL reviewer feedback. "
+                                "Produce corrected edit JSON that addresses ALL reviewer feedback against the original task and current files. "
                                 "Include every required edit (do not drop edits that were already correct). "
                                 "Return only the JSON object."
                             ),
                         })
                     else:
-                        coder_messages.append({"role": "user", "content": prompts.RETRY_REVIEW_FEEDBACK.format(feedback=feedback)})
+                        coder_messages.append({"role": "user", "content": prompts.RETRY_REVIEW_FEEDBACK.format(
+                            feedback=feedback,
+                            task=task,
+                            context_snippet=(shared.file_context or "")[:12000],
+                        )})
                     shared._pending_edits = None
                     shared._edit_snapshot = None
                     emit("status", "Reviewer requested changes; requesting a revised diff..." if not edit_mode else "Reviewer requested changes; requesting revised edits...")
+                    attempt += 1
                     continue
             else:
                 # No reviewer: report test failures to user, no automatic retry (yet)

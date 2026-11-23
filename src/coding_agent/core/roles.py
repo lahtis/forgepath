@@ -113,7 +113,11 @@ class RoleContext:
             ]
             feedback = self.metadata.get("review_feedback") or (shared.review if shared.review_approved is False else None)
             if feedback:
-                msgs.append({"role": "user", "content": prompts.RETRY_REVIEW_FEEDBACK.format(feedback=feedback)})
+                msgs.append({"role": "user", "content": prompts.RETRY_REVIEW_FEEDBACK.format(
+                    feedback=feedback,
+                    task=shared.task or "",
+                    context_snippet=(shared.file_context or "")[:12000],
+                )})
             return msgs
 
         if self.role == Role.REVIEWER:
