@@ -154,7 +154,7 @@ class ToolRegistry:
                 details["error"] = str(error)[:300]
             if isinstance(result, dict):
                 # keep small status signals only
-                for k in ("status", "exit_code", "timed_out", "blocked", "applied_files", "policy"):
+                for k in ("status", "exit_code", "timed_out", "blocked", "applied_files", "policy", "runner"):
                     if k in result:
                         details[k] = result.get(k)
                 if "argv" in result and isinstance(result.get("argv"), list):

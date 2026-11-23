@@ -7,7 +7,7 @@ from typing import Any
 
 from ..code_intel import analyze_file_symbols, format_symbol_summary, validate_python_syntax
 from ..git_ops import GitRepo
-from .exec import is_argv_allowed, normalize_argv, run_subprocess
+from .exec import ExecSpec, OciRunnerConfig, build_exec_runner, is_argv_allowed, normalize_argv, run_subprocess
 from .info_tools import fetch_docs, package_info, web_search
 from .registry import Tool, ToolRegistry
 from .search_tools import build_semantic_index, semantic_search_repo
@@ -30,6 +30,15 @@ def create_builtin_tools(
     run_shell_allowlist: list[list[str]] | None = None,
     run_shell_env_allowlist: list[str] | None = None,
     run_shell_timeout_max: int = 300,
+    run_shell_runner: str = "local",
+    oci_executable: str = "docker",
+    oci_image: str = "python:3.12-slim",
+    oci_network: str = "none",
+    oci_read_only_root: bool = True,
+    oci_extra_args: list[str] | None = None,
+    oci_memory: str = "",
+    oci_cpus: str = "",
+    oci_pids_limit: int | None = None,
 ) -> ToolRegistry:
     """Create minimal built-in tools scoped to a repository (J2 foundation)."""
     root = repo_path.resolve()
@@ -366,11 +375,12 @@ def create_builtin_tools(
         return "ok" if ok else f"syntax-error: {err}"
 
     def run_shell(argv: list[str] | None = None, command: str | None = None, cwd: str = ".", timeout: int = 30) -> dict[str, Any]:
-        """Run a local command inside the repository (HIGH RISK, opt-in).
+        """Run a command inside the repository (HIGH RISK, opt-in).
 
         Guardrails: cwd restricted to repo, timeout cap, stdin disabled, output truncation,
         env allowlist sanitization, and allowlist/blocklist checks. These are best-effort
-        guardrails, NOT a security boundary. No sandbox isolation by default.
+        guardrails, NOT a security boundary. Default runner is local (no sandbox isolation).
+        OCI runner is opt-in ([tools.exec].runner="oci") and can use docker/podman.
 
         In allowlist mode (default), provide `argv` and it must exactly match a configured allowlist entry.
         In restricted-shell mode, `command` may be used but is still guarded and audited.
@@ -383,44 +393,80 @@ def create_builtin_tools(
         mode = (run_shell_mode or "allowlist").strip().lower()
         allowlist = run_shell_allowlist or []
         env_allow = run_shell_env_allowlist
+        oci_cfg = OciRunnerConfig(
+            executable=oci_executable,
+            image=oci_image,
+            network=oci_network,
+            read_only_root=oci_read_only_root,
+            extra_args=list(oci_extra_args or []),
+            memory=oci_memory,
+            cpus=oci_cpus,
+            pids_limit=oci_pids_limit,
+        )
+        runner = build_exec_runner(run_shell_runner, oci_cfg)
+
+        def _run(spec: ExecSpec) -> dict[str, Any]:
+            res = runner.run(spec)
+            return {
+                "success": res.success,
+                "returncode": res.returncode,
+                "stdout": res.stdout,
+                "stderr": res.stderr,
+                "timed_out": res.timed_out,
+                "blocked": res.blocked,
+                "runner": res.runner,
+            }
 
         if mode == "allowlist":
             if command is not None and argv is None:
                 return {
-                    "success": False, "returncode": 126, "stdout": "", "stderr": "run_shell allowlist mode requires argv (no shell command string).", "timed_out": False, "blocked": True, "policy": "allowlist",
+                    "success": False, "returncode": 126, "stdout": "", "stderr": "run_shell allowlist mode requires argv (no shell command string).", "timed_out": False, "blocked": True, "policy": "allowlist", "runner": runner.name,
                 }
             if argv is None:
                 return {
-                    "success": False, "returncode": 126, "stdout": "", "stderr": "run_shell allowlist mode requires argv.", "timed_out": False, "blocked": True, "policy": "allowlist",
+                    "success": False, "returncode": 126, "stdout": "", "stderr": "run_shell allowlist mode requires argv.", "timed_out": False, "blocked": True, "policy": "allowlist", "runner": runner.name,
                 }
             norm_argv = normalize_argv(argv)
             if not norm_argv:
                 return {
-                    "success": False, "returncode": 126, "stdout": "", "stderr": "Empty argv.", "timed_out": False, "blocked": True, "policy": "allowlist",
+                    "success": False, "returncode": 126, "stdout": "", "stderr": "Empty argv.", "timed_out": False, "blocked": True, "policy": "allowlist", "runner": runner.name,
                 }
             if not is_argv_allowed(norm_argv, allowlist):
                 return {
-                    "success": False, "returncode": 126, "stdout": "", "stderr": "Command argv not in allowlist.", "timed_out": False, "blocked": True, "policy": "allowlist", "argv": norm_argv,
+                    "success": False, "returncode": 126, "stdout": "", "stderr": "Command argv not in allowlist.", "timed_out": False, "blocked": True, "policy": "allowlist", "argv": norm_argv, "runner": runner.name,
                 }
-            res = run_subprocess(norm_argv, cwd=workdir, timeout=effective_timeout, shell=False, env_allowlist=env_allow)
-            return {
-                "success": res.success, "returncode": res.returncode, "stdout": res.stdout, "stderr": res.stderr, "timed_out": res.timed_out, "blocked": res.blocked, "policy": "allowlist", "argv": norm_argv,
-            }
+            out = _run(ExecSpec(
+                command=norm_argv,
+                cwd=workdir,
+                timeout=effective_timeout,
+                shell=False,
+                env_allowlist=env_allow,
+                repo_root=root,
+            ))
+            out["policy"] = "allowlist"
+            out["argv"] = norm_argv
+            return out
 
         if mode == "restricted-shell":
             if command is None and argv is not None:
                 command = " ".join(str(x) for x in argv)
             if not command:
                 return {
-                    "success": False, "returncode": 126, "stdout": "", "stderr": "run_shell restricted-shell mode requires command or argv.", "timed_out": False, "blocked": True, "policy": "restricted-shell",
+                    "success": False, "returncode": 126, "stdout": "", "stderr": "run_shell restricted-shell mode requires command or argv.", "timed_out": False, "blocked": True, "policy": "restricted-shell", "runner": runner.name,
                 }
-            res = run_subprocess(command, cwd=workdir, timeout=effective_timeout, shell=True, env_allowlist=env_allow)
-            return {
-                "success": res.success, "returncode": res.returncode, "stdout": res.stdout, "stderr": res.stderr, "timed_out": res.timed_out, "blocked": res.blocked, "policy": "restricted-shell",
-            }
+            out = _run(ExecSpec(
+                command=command,
+                cwd=workdir,
+                timeout=effective_timeout,
+                shell=True,
+                env_allowlist=env_allow,
+                repo_root=root,
+            ))
+            out["policy"] = "restricted-shell"
+            return out
 
         return {
-            "success": False, "returncode": 126, "stdout": "", "stderr": f"Unknown run_shell mode: {mode}", "timed_out": False, "blocked": True, "policy": str(mode),
+            "success": False, "returncode": 126, "stdout": "", "stderr": f"Unknown run_shell mode: {mode}", "timed_out": False, "blocked": True, "policy": str(mode), "runner": runner.name,
         }
 
     def run_tests(path: str | None = None, timeout: int = 120) -> dict[str, Any]:
@@ -602,7 +648,7 @@ def create_builtin_tools(
             idempotent=False,
             priority_group="validation",
             source_type="local",
-            use_when="HIGH RISK: opt-in command execution inside repo cwd. Default allowlist mode requires argv matching configured allowlist (shell=False). No sandbox by default; guardrails are best-effort.",
+            use_when="HIGH RISK: opt-in command execution inside repo cwd. Default allowlist mode requires exact argv match (shell=False). Runner is configurable: local (default, no sandbox) or oci (docker/podman opt-in). Guardrails are best-effort, not a security boundary.",
             parameters={
                 "type": "object",
                 "properties": {

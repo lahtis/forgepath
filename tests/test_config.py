@@ -400,3 +400,56 @@ def test_required_role_cannot_be_disabled():
     }
     with pytest.raises(ValueError, match="cannot be disabled"):
         AgentConfig.from_dict(data)
+
+
+def test_exec_runner_oci_config_defaults_and_roundtrip():
+    data = {
+        "providers": {"p": {"base_url": "http://x/v1", "model": "m"}},
+        "roles": {"planner": {"chain": ["p"]}, "coder": {"chain": ["p"]}},
+        "tools": {
+            "exec": {
+                "enabled": True,
+                "mode": "allowlist",
+                "runner": "oci",
+                "oci_executable": "podman",
+                "oci_image": "python:3.12-alpine",
+                "oci_network": "none",
+                "oci_read_only_root": False,
+                "oci_extra_args": ["--pull=never"],
+                "oci_memory": "512m",
+                "oci_cpus": "1.0",
+                "oci_pids_limit": 128,
+                "commands": [["python3", "-c", "print('ok')"]],
+            }
+        },
+    }
+    cfg = AgentConfig.from_dict(data)
+    assert cfg.run_shell_enabled is True
+    assert cfg.run_shell_runner == "oci"
+    assert cfg.oci_executable == "podman"
+    assert cfg.oci_image == "python:3.12-alpine"
+    assert cfg.oci_network == "none"
+    assert cfg.oci_read_only_root is False
+    assert cfg.oci_extra_args == ["--pull=never"]
+    assert cfg.oci_memory == "512m"
+    assert cfg.oci_cpus == "1.0"
+    assert cfg.oci_pids_limit == 128
+
+    out = cfg.to_dict()
+    exec_out = out["tools"]["exec"]
+    assert exec_out["runner"] == "oci"
+    assert exec_out["oci_executable"] == "podman"
+    assert exec_out["oci_pids_limit"] == 128
+    cfg2 = AgentConfig.from_dict(out)
+    assert cfg2.run_shell_runner == "oci"
+    assert cfg2.oci_executable == "podman"
+
+
+def test_exec_runner_rejects_unknown():
+    data = {
+        "providers": {"p": {"base_url": "http://x/v1", "model": "m"}},
+        "roles": {"planner": {"chain": ["p"]}, "coder": {"chain": ["p"]}},
+        "tools": {"exec": {"enabled": True, "runner": "weird"}},
+    }
+    with pytest.raises(ValueError, match="tools.exec.runner"):
+        AgentConfig.from_dict(data)

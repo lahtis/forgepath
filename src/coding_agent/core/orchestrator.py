@@ -463,6 +463,15 @@ def _run_tester(engine, emit: EventCallback | None = None) -> TestResults:
             run_shell_allowlist=list(getattr(cfg, "run_shell_allowlist", []) or []),
             run_shell_env_allowlist=list(getattr(cfg, "run_shell_env_allowlist", []) or []),
             run_shell_timeout_max=int(getattr(cfg, "run_shell_timeout_max", 300) or 300),
+            run_shell_runner=str(getattr(cfg, "run_shell_runner", "local") or "local"),
+            oci_executable=str(getattr(cfg, "oci_executable", "docker") or "docker"),
+            oci_image=str(getattr(cfg, "oci_image", "python:3.12-slim") or "python:3.12-slim"),
+            oci_network=str(getattr(cfg, "oci_network", "none") or "none"),
+            oci_read_only_root=bool(getattr(cfg, "oci_read_only_root", True)),
+            oci_extra_args=list(getattr(cfg, "oci_extra_args", []) or []),
+            oci_memory=str(getattr(cfg, "oci_memory", "") or ""),
+            oci_cpus=str(getattr(cfg, "oci_cpus", "") or ""),
+            oci_pids_limit=getattr(cfg, "oci_pids_limit", None),
         )
         tool = reg.get("run_tests")
         if tool is None:

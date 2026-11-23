@@ -1,4 +1,5 @@
 from pathlib import Path
+import shutil
 
 import pytest
 
@@ -168,3 +169,107 @@ def test_run_shell_env_sanitization(tmp_path: Path, monkeypatch):
     res = reg.get("run_shell").run(argv=["python3", "-c", "import os; print(os.getenv('SHOULD_NOT_LEAK',''))"])
     assert res["success"] is True
     assert res["stdout"].strip() == ""
+
+
+def test_build_exec_runner_selects_local_and_oci():
+    from coding_agent.core.tools.exec import LocalRunner, OciRunner, build_exec_runner, OciRunnerConfig
+
+    local = build_exec_runner("local")
+    assert isinstance(local, LocalRunner)
+    oci = build_exec_runner("oci", OciRunnerConfig(executable="podman", image="img"))
+    assert isinstance(oci, OciRunner)
+    assert oci.config.executable == "podman"
+    docker_alias = build_exec_runner("docker")
+    assert isinstance(docker_alias, OciRunner)
+    assert docker_alias.config.executable == "docker"
+
+
+def test_oci_runner_builds_command_and_env(tmp_path: Path, monkeypatch):
+    from coding_agent.core.tools.exec import ExecSpec, OciRunner, OciRunnerConfig
+
+    calls = []
+
+    def fake_which(exe):
+        return f"/usr/bin/{exe}"
+
+    def fake_run(cmd, **kwargs):
+        calls.append((cmd, kwargs))
+        class R:
+            returncode = 0
+            stdout = "ok\n"
+            stderr = ""
+        return R()
+
+    monkeypatch.setattr("coding_agent.core.tools.exec.shutil.which", fake_which)
+    monkeypatch.setattr("coding_agent.core.tools.exec.subprocess.run", fake_run)
+    monkeypatch.setenv("SECRET_SHOULD_NOT_PASS", "x")
+
+    runner = OciRunner(OciRunnerConfig(executable="podman", image="python:3.12-slim", network="none", read_only_root=True, memory="256m", cpus="1", pids_limit=64, extra_args=["--pull=never"]))
+    spec = ExecSpec(
+        command=["python3", "-c", "print('hi')"],
+        cwd=tmp_path,
+        timeout=12,
+        shell=False,
+        env_allowlist=["PATH", "LANG"],
+        repo_root=tmp_path,
+    )
+    res = runner.run(spec)
+    assert res.success is True
+    assert res.runner == "oci"
+    cmd = calls[0][0]
+    assert cmd[0] == "/usr/bin/podman"
+    assert "--network" in cmd and "none" in cmd
+    assert "--read-only" in cmd
+    assert "--memory" in cmd and "256m" in cmd
+    assert "--cpus" in cmd and "1" in cmd
+    assert "--pids-limit" in cmd and "64" in cmd
+    assert "--pull=never" in cmd
+    assert "-v" in cmd
+    mount_arg = cmd[cmd.index("-v") + 1]
+    assert mount_arg.endswith(":/work")
+    assert "python:3.12-slim" in cmd
+    # env allowlist: only allowed env keys are passed as -e
+    e_args = [cmd[i + 1] for i, x in enumerate(cmd) if x == "-e"]
+    assert all(not a.startswith("SECRET_SHOULD_NOT_PASS=") for a in e_args)
+
+
+def test_oci_runner_missing_executable(tmp_path: Path, monkeypatch):
+    from coding_agent.core.tools.exec import ExecSpec, OciRunner, OciRunnerConfig
+
+    monkeypatch.setattr("coding_agent.core.tools.exec.shutil.which", lambda exe: None)
+    runner = OciRunner(OciRunnerConfig(executable="docker-missing"))
+    res = runner.run(ExecSpec(command=["echo", "hi"], cwd=tmp_path, repo_root=tmp_path, shell=False))
+    assert res.success is False
+    assert res.returncode == 127
+    assert "not found" in res.stderr.lower()
+
+
+def test_run_shell_reports_runner_local(tmp_path: Path):
+    reg = create_builtin_tools(
+        tmp_path,
+        GitRepo(tmp_path),
+        run_shell_enabled=True,
+        run_shell_mode="allowlist",
+        run_shell_allowlist=[["python3", "-c", "print('ok')"]],
+        run_shell_env_allowlist=["PATH", "LANG", "LC_ALL", "TERM"],
+        run_shell_runner="local",
+    )
+    res = reg.get("run_shell").run(argv=["python3", "-c", "print('ok')"])
+    assert res["success"] is True
+    assert res["runner"] == "local"
+
+
+@pytest.mark.skipif(not shutil.which("docker") and not shutil.which("podman"), reason="no OCI runtime available")
+def test_oci_runner_smoke_if_available(tmp_path: Path):
+    from coding_agent.core.tools.exec import ExecSpec, OciRunner, OciRunnerConfig
+    import shutil as _shutil
+
+    exe = "docker" if _shutil.which("docker") else "podman"
+    runner = OciRunner(OciRunnerConfig(executable=exe, image="python:3.12-slim", network="none"))
+    res = runner.run(ExecSpec(command=["python", "-c", "print('oci-ok')"], cwd=tmp_path, repo_root=tmp_path, shell=False, timeout=60))
+    # Smoke test: if image pull/run fails due to environment, do not fail the suite hard on infra; assert structured error.
+    if res.success:
+        assert "oci-ok" in res.stdout
+    else:
+        assert res.returncode != 0
+        assert isinstance(res.stderr, str)

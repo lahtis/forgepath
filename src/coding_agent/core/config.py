@@ -138,6 +138,25 @@ def _dump_simple_toml(data: dict[str, Any]) -> str:
         env_allow = exec_cfg.get("env_allowlist")
         if isinstance(env_allow, list):
             lines.append("env_allowlist = [" + ", ".join(_toml_quote(str(x)) for x in env_allow) + "]")
+        if exec_cfg.get("runner"):
+            lines.append(f"runner = {_toml_quote(str(exec_cfg.get('runner')))}")
+        if exec_cfg.get("oci_executable"):
+            lines.append(f"oci_executable = {_toml_quote(str(exec_cfg.get('oci_executable')))}")
+        if exec_cfg.get("oci_image"):
+            lines.append(f"oci_image = {_toml_quote(str(exec_cfg.get('oci_image')))}")
+        if exec_cfg.get("oci_network"):
+            lines.append(f"oci_network = {_toml_quote(str(exec_cfg.get('oci_network')))}")
+        if "oci_read_only_root" in exec_cfg:
+            lines.append(f"oci_read_only_root = {'true' if bool(exec_cfg.get('oci_read_only_root')) else 'false'}")
+        oci_extra = exec_cfg.get("oci_extra_args")
+        if isinstance(oci_extra, list):
+            lines.append("oci_extra_args = [" + ", ".join(_toml_quote(str(x)) for x in oci_extra) + "]")
+        if exec_cfg.get("oci_memory"):
+            lines.append(f"oci_memory = {_toml_quote(str(exec_cfg.get('oci_memory')))}")
+        if exec_cfg.get("oci_cpus"):
+            lines.append(f"oci_cpus = {_toml_quote(str(exec_cfg.get('oci_cpus')))}")
+        if exec_cfg.get("oci_pids_limit") is not None:
+            lines.append(f"oci_pids_limit = {int(exec_cfg.get('oci_pids_limit'))}")
         commands = exec_cfg.get("commands")
         if isinstance(commands, list) and commands:
             cmd_items = []
@@ -448,6 +467,15 @@ class AgentConfig:
     run_shell_allowlist: list[list[str]] = field(default_factory=list)
     run_shell_env_allowlist: list[str] = field(default_factory=lambda: ["PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TERM", "USER", "TMPDIR", "VIRTUAL_ENV", "PYTHONPATH", "COLORTERM"])
     run_shell_timeout_max: int = 300
+    run_shell_runner: str = "local"  # local | oci
+    oci_executable: str = "docker"
+    oci_image: str = "python:3.12-slim"
+    oci_network: str = "none"
+    oci_read_only_root: bool = True
+    oci_extra_args: list[str] = field(default_factory=list)
+    oci_memory: str = ""
+    oci_cpus: str = ""
+    oci_pids_limit: int | None = None
 
     @classmethod
     def load(cls, path: str | Path) -> "AgentConfig":
@@ -617,6 +645,23 @@ class AgentConfig:
 
         run_shell_timeout_max = max(1, int(exec_raw.get("timeout_max", 300)))
 
+        run_shell_runner = str(exec_raw.get("runner", "local") or "local").strip().lower()
+        if run_shell_runner not in {"local", "oci"}:
+            raise ValueError("tools.exec.runner must be 'local' or 'oci'")
+        oci_executable = str(exec_raw.get("oci_executable", "docker") or "docker").strip()
+        oci_image = str(exec_raw.get("oci_image", "python:3.12-slim") or "python:3.12-slim").strip()
+        oci_network = str(exec_raw.get("oci_network", "none") or "none").strip()
+        oci_read_only_root = bool(exec_raw.get("oci_read_only_root", True))
+        raw_oci_extra = exec_raw.get("oci_extra_args", []) or []
+        if isinstance(raw_oci_extra, list) and all(isinstance(x, str) for x in raw_oci_extra):
+            oci_extra_args = [str(x) for x in raw_oci_extra]
+        else:
+            raise ValueError("tools.exec.oci_extra_args must be a list of strings")
+        oci_memory = str(exec_raw.get("oci_memory", "") or "").strip()
+        oci_cpus = str(exec_raw.get("oci_cpus", "") or "").strip()
+        oci_pids_raw = exec_raw.get("oci_pids_limit", None)
+        oci_pids_limit = int(oci_pids_raw) if oci_pids_raw is not None and str(oci_pids_raw) != "" else None
+
         cfg = cls(
             providers=providers,
             role_chains=role_chains,
@@ -635,6 +680,15 @@ class AgentConfig:
             run_shell_allowlist=run_shell_allowlist,
             run_shell_env_allowlist=run_shell_env_allowlist,
             run_shell_timeout_max=run_shell_timeout_max,
+            run_shell_runner=run_shell_runner,
+            oci_executable=oci_executable,
+            oci_image=oci_image,
+            oci_network=oci_network,
+            oci_read_only_root=oci_read_only_root,
+            oci_extra_args=oci_extra_args,
+            oci_memory=oci_memory,
+            oci_cpus=oci_cpus,
+            oci_pids_limit=oci_pids_limit,
         )
         cfg.validate()
         return cfg
@@ -709,7 +763,17 @@ class AgentConfig:
             "mode": str(self.run_shell_mode),
             "timeout_max": int(self.run_shell_timeout_max),
             "env_allowlist": list(self.run_shell_env_allowlist),
+            "runner": str(self.run_shell_runner),
+            "oci_executable": str(self.oci_executable),
+            "oci_image": str(self.oci_image),
+            "oci_network": str(self.oci_network),
+            "oci_read_only_root": bool(self.oci_read_only_root),
+            "oci_extra_args": list(self.oci_extra_args),
+            "oci_memory": str(self.oci_memory),
+            "oci_cpus": str(self.oci_cpus),
         }
+        if self.oci_pids_limit is not None:
+            exec_out["oci_pids_limit"] = int(self.oci_pids_limit)
         if self.run_shell_allowlist:
             exec_out["commands"] = [list(x) for x in self.run_shell_allowlist]
         out["tools"] = {"exec": exec_out}
