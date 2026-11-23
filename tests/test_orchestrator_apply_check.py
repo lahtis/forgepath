@@ -257,9 +257,14 @@ def test_diff_content_failure_escalates_to_next_provider(tmp_path):
     evs = _read_events(audit_path)
     escalations = [e for e in evs if e.get("event_type") == "provider_escalation"]
     assert len(escalations) == 1
-    assert escalations[0].get("details", {}).get("provider") == "badprov"
-    assert escalations[0].get("details", {}).get("reason") in {"patch_check_failed", "apply_context_mismatch", "empty_patch"}
-    assert escalations[0].get("details", {}).get("failure_count") == 3
+    d = escalations[0].get("details", {})
+    assert d.get("provider") == "badprov"
+    assert d.get("reason") in {"patch_check_failed", "apply_context_mismatch", "empty_patch"}
+    assert d.get("failure_class") == d.get("reason")
+    assert d.get("fallback_reason") == d.get("reason")
+    assert d.get("escalated_to") == "goodprov"
+    assert d.get("outcome") == "escalated"
+    assert d.get("failure_count") == 3
 
 
 def test_diff_content_failure_all_providers_exhausted(tmp_path):

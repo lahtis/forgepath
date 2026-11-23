@@ -421,4 +421,8 @@ def test_edit_mode_content_failure_escalates_to_next_provider(tmp_path):
     evs = _read_events(audit_path)
     escalations = [e for e in evs if e.get("event_type") == "provider_escalation"]
     assert len(escalations) == 1
-    assert escalations[0].get("details", {}).get("provider") == "badprov"
+    d = escalations[0].get("details", {})
+    assert d.get("provider") == "badprov"
+    assert d.get("escalated_to") == "goodprov"
+    assert d.get("outcome") == "escalated"
+    assert d.get("failure_class")

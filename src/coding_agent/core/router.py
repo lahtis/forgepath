@@ -13,6 +13,13 @@ logger = logging.getLogger(__name__)
 
 from .config import AgentConfig, reload_global_dotenv_if_changed
 from .errors import ErrorParser, OPENAI_COMPATIBLE, PROVIDER_CONFIGS
+from .errors.classify import (
+    PROVIDER_AUTH,
+    PROVIDER_PERMANENT_MODEL,
+    PROVIDER_REQUEST_SHAPE,
+    PROVIDER_TRANSIENT,
+    classify_provider_error,
+)
 from .observability import get_current_trace, record_event, trace_span
 from .output_guard import guard_output
 from .pool import NodePool, nodes_from_config, pool_config_from_dict
@@ -352,36 +359,25 @@ class ModelRouter:
         return False
 
     def _compute_cooldown(self, h: ProviderHealth, norm, exc: Exception) -> float:
-        code = str(getattr(norm, "code", "") or "")
         status = getattr(norm, "http_status", None)
-        code_u = code.upper()
-        temporary = bool(getattr(norm, "temporary", False))
-        retryable = bool(getattr(norm, "retryable", False))
+        code_u = str(getattr(norm, "code", "") or "").upper()
+        failure_class = classify_provider_error(norm)
 
         # Permanent config/model errors: quarantine to avoid hammering dead endpoints/models.
         # Quarantine is keyed by (provider, model); other models/providers remain available.
-        permanent_codes = {
-            "NOT_FOUND",
-            "MODEL_NOT_FOUND",
-            "INVALID_REQUEST",
-            "INVALID_REQUEST_ERROR",
-        }
-        if status == 404 or code_u in permanent_codes or "MODEL_NOT_FOUND" in code_u:
+        if failure_class == PROVIDER_PERMANENT_MODEL:
             return 86400.0
 
-        # Auth errors are usually fixable by config/env; don't long-cooldown, but don't spin hot.
-        if status in {401, 403} or code_u in {"AUTHENTICATION_ERROR", "PERMISSION_DENIED", "AUTH_FAILED", "ACCESS_DENIED"}:
+        # Auth/config errors: usually fixable by config/env; don't long-cooldown.
+        if failure_class == PROVIDER_AUTH:
             return 0.0
 
-        # Other 400s: likely request shape/content issues; avoid long cooldown.
-        if status == 400 and not (temporary or retryable):
+        # Request-shape/content-shape errors from provider: avoid long cooldown.
+        if failure_class == PROVIDER_REQUEST_SHAPE:
             return 0.0
 
-        # Use NormalizedError.temporary/retryable as primary policy signal.
-        # UNKNOWN_ERROR keeps a cautious backoff to avoid hot loops.
-        is_5xx = isinstance(status, int) and 500 <= status < 600
-        should_cooldown = temporary or retryable or is_5xx or code_u == "UNKNOWN_ERROR"
-        if not should_cooldown:
+        # Transient/provider-unhealthy: exponential backoff.
+        if failure_class != PROVIDER_TRANSIENT:
             return 0.0
 
         base = float(self.cooldown_seconds)

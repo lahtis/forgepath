@@ -173,3 +173,24 @@ def test_generic_exception_timeout_mapping():
     assert err.code == TIMEOUT
     assert err.retryable is True
     assert err.temporary is True
+
+
+def test_classify_provider_error_maps_policy_classes():
+    from coding_agent.core.errors.classify import (
+        PROVIDER_AUTH,
+        PROVIDER_PERMANENT_MODEL,
+        PROVIDER_REQUEST_SHAPE,
+        PROVIDER_TRANSIENT,
+        PROVIDER_UNKNOWN,
+        classify_provider_error,
+    )
+    from coding_agent.core.errors.models import NormalizedError
+
+    assert classify_provider_error(NormalizedError(code="NOT_FOUND", provider="p", message="", http_status=404)) == PROVIDER_PERMANENT_MODEL
+    assert classify_provider_error(NormalizedError(code="MODEL_NOT_FOUND", provider="p", message="", http_status=400)) == PROVIDER_PERMANENT_MODEL
+    assert classify_provider_error(NormalizedError(code="AUTHENTICATION_ERROR", provider="p", message="", http_status=401)) == PROVIDER_AUTH
+    assert classify_provider_error(NormalizedError(code="INVALID_REQUEST", provider="p", message="", http_status=400, temporary=False, retryable=False)) == PROVIDER_PERMANENT_MODEL
+    assert classify_provider_error(NormalizedError(code="INVALID_ARGUMENT", provider="p", message="", http_status=400, temporary=False, retryable=False)) == PROVIDER_REQUEST_SHAPE
+    assert classify_provider_error(NormalizedError(code="RATE_LIMIT_EXCEEDED", provider="p", message="", http_status=429, temporary=True, retryable=True)) == PROVIDER_TRANSIENT
+    assert classify_provider_error(NormalizedError(code="SERVICE_UNAVAILABLE", provider="p", message="", http_status=503, temporary=True, retryable=True)) == PROVIDER_TRANSIENT
+    assert classify_provider_error(NormalizedError(code="SOME_NEW", provider="p", message="", http_status=418, temporary=False, retryable=False)) == PROVIDER_UNKNOWN

@@ -851,6 +851,7 @@ def orchestrate_diff_task(
                         return "no_alternative"
                     excluded_content_providers.add(provider_used)
                     coder_messages = [dict(m) for m in base_coder_messages]
+                    escalated_to = next((n for n in coder_chain_names if n not in excluded_content_providers), None)
                     emit("status", f"Content failure from {provider_used} ({failure_class}, {count}/{max_content_attempts_per_provider}); excluding provider and retrying with clean context...")
                     try:
                         if getattr(engine, "_audit", None):
@@ -862,6 +863,11 @@ def orchestrate_diff_task(
                                 details={
                                     "provider": provider_used,
                                     "reason": failure_class,
+                                    "failure_class": failure_class,
+                                    "fallback_reason": failure_class,
+                                    "attempt": attempt,
+                                    "escalated_to": escalated_to,
+                                    "outcome": "escalated",
                                     "failure_count": count,
                                     "excluded_providers": sorted(excluded_content_providers),
                                     "orchestrated": True,
@@ -876,9 +882,13 @@ def orchestrate_diff_task(
                             provider=provider_used,
                             role="coder",
                             reason=failure_class,
+                            failure_class=failure_class,
+                            fallback_reason=failure_class,
                             failure_count=count,
                             excluded_providers=sorted(excluded_content_providers),
+                            escalated_to=escalated_to,
                             attempt=attempt,
+                            outcome="escalated",
                         )
                     except Exception:
                         pass
@@ -1128,6 +1138,7 @@ def orchestrate_diff_task(
                                 return False
                             excluded_content_providers.add(provider_used)
                             coder_messages = [dict(m) for m in base_coder_messages]
+                            escalated_to = next((n for n in coder_chain_names if n not in excluded_content_providers), None)
                             emit("status", f"Content failure from {provider_used} ({failure_class}, {count}/{max_content_attempts_per_provider}); excluding provider and retrying with clean context...")
                             try:
                                 if getattr(engine, "_audit", None):
@@ -1139,6 +1150,11 @@ def orchestrate_diff_task(
                                         details={
                                             "provider": provider_used,
                                             "reason": failure_class,
+                                            "failure_class": failure_class,
+                                            "fallback_reason": failure_class,
+                                            "attempt": attempt,
+                                            "escalated_to": escalated_to,
+                                            "outcome": "escalated",
                                             "failure_count": count,
                                             "excluded_providers": sorted(excluded_content_providers),
                                             "orchestrated": True,
@@ -1153,9 +1169,13 @@ def orchestrate_diff_task(
                                     provider=provider_used,
                                     role="coder",
                                     reason=failure_class,
+                                    failure_class=failure_class,
+                                    fallback_reason=failure_class,
                                     failure_count=count,
                                     excluded_providers=sorted(excluded_content_providers),
+                                    escalated_to=escalated_to,
                                     attempt=attempt,
+                                    outcome="escalated",
                                 )
                             except Exception:
                                 pass
@@ -1271,7 +1291,10 @@ def orchestrate_diff_task(
                                 from_mode="diff",
                                 to_mode="edit",
                                 reason=failure_class,
+                                failure_class=failure_class,
+                                fallback_reason=failure_class,
                                 attempt=attempt,
+                                outcome="fallback",
                                 diff_paths=diff_paths[:10],
                             )
                         except Exception:
