@@ -355,8 +355,11 @@ class ModelRouter:
         code = str(getattr(norm, "code", "") or "")
         status = getattr(norm, "http_status", None)
         code_u = code.upper()
+        temporary = bool(getattr(norm, "temporary", False))
+        retryable = bool(getattr(norm, "retryable", False))
 
         # Permanent config/model errors: quarantine to avoid hammering dead endpoints/models.
+        # Quarantine is keyed by (provider, model); other models/providers remain available.
         permanent_codes = {
             "NOT_FOUND",
             "MODEL_NOT_FOUND",
@@ -371,14 +374,19 @@ class ModelRouter:
             return 0.0
 
         # Other 400s: likely request shape/content issues; avoid long cooldown.
-        if status == 400:
+        if status == 400 and not (temporary or retryable):
             return 0.0
 
-        # Rate limit: prefer shorter bounded cooldown unless repeated; use base
+        # Use NormalizedError.temporary/retryable as primary policy signal.
+        # UNKNOWN_ERROR keeps a cautious backoff to avoid hot loops.
+        is_5xx = isinstance(status, int) and 500 <= status < 600
+        should_cooldown = temporary or retryable or is_5xx or code_u == "UNKNOWN_ERROR"
+        if not should_cooldown:
+            return 0.0
+
         base = float(self.cooldown_seconds)
         if status == 429 or code_u == "RATE_LIMIT_EXCEEDED":
             base = max(30.0, min(base, 300.0))
-        # connection resets/timeouts may use base; transient server errors exponential
         level = max(1, h.cooldown_level + 1)
         exp = base * (2 ** max(0, level - 1))
         cooldown = min(exp, float(self.max_cooldown_seconds))
