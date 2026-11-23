@@ -84,7 +84,7 @@ include_venice_system_prompt = false
 
 - Trace/audit: `fallback_reason`, `failure_class`, `provider`, `attempt`, `escalated_to`, `outcome`.
 - `trace report`: aggregoi content-failure eskalaatiot ja “selvisi N. yrityksellä”.
-- Mallikohtainen tilasto (opt-in, paikallinen state_db/trace-aggregointi): onnistumiset, invalid diff/JSON, apply_check pass/fail, fallback-osuus, latenssi, kustannusarvio. Käytä valinnassa vain aggregaattia (ei raakasisältöä), ja anna käyttäjän nähdä “mikä malli selviää parhaiten tässä repossa/roolissa”.
+- Mallikohtainen tilasto (opt-in, paikallinen SQLite `state_db` / trace-aggregointi): onnistumiset, invalid diff/JSON, apply_check pass/fail, fallback-osuus, latenssi, kustannusarvio. Tallenna vain aggregaatit (provider, model, role, laskurit, aikaleimat, virheluokat) — ei promptteja, diffejä, salaisuuksia tai raakasisältöä. Anna käyttäjän nähdä “mikä malli selviää parhaiten tässä repossa/roolissa”.
 
 ## Testisuunnitelma
 
