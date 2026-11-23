@@ -686,6 +686,7 @@ class ModelRouter:
                 )
 
         errors: list[str] = []
+        last_validation_provider: str | None = None
         attempt_no = 0
         effective_temperature = temperature
         if role_hint and role_hint.temperature is not None:
@@ -693,7 +694,7 @@ class ModelRouter:
         max_attempts_per_model = 2 if validator is not None else 1
 
         def _attempt(ep: ProviderEndpoint, selection_path: str, *, pool_slot=None, node_name: str | None = None) -> ChatResponse | None:
-            nonlocal attempt_no
+            nonlocal attempt_no, last_validation_provider
             if ep.name in excluded:
                 errors.append(f"{ep.name}/{ep.model}: excluded (content-failure escalation)")
                 record_event("provider_excluded_skip", role=role, provider=ep.name, model=ep.model, selection_path=selection_path)
@@ -850,6 +851,7 @@ class ModelRouter:
                             failure_kind=failure_kind,
                             failure_code=failure_code,
                         )
+                        last_validation_provider = ep.name
                         return None
                     except Exception as e:
                         latency_ms = (time.perf_counter() - start_perf) * 1000.0
@@ -966,4 +968,6 @@ class ModelRouter:
             for e in errors
         )  # type: ignore[attr-defined]
         err.router_errors = list(errors)  # type: ignore[attr-defined]
+        if last_validation_provider:
+            err.provider_used = last_validation_provider  # type: ignore[attr-defined]
         raise err

@@ -376,3 +376,49 @@ deleted file mode 100644
     assert result.outcome == "error"
     evs = _read_events(audit_path)
     assert not [e for e in evs if e.get("event_type") == "orchestrate_fallback"]
+
+
+def test_edit_mode_content_failure_escalates_to_next_provider(tmp_path):
+    audit_path = tmp_path / "audit.jsonl"
+
+    class ProviderRouter:
+        def __init__(self):
+            self.calls = []
+
+        def complete_messages(self, role, messages, temperature=0.1, role_hint=None, on_event=None, exclude_providers=None, needs=None, validator=None, output_kind="text", guard_schema=None, **kwargs):
+            exclude = set(exclude_providers or [])
+            self.calls.append({"role": role, "exclude": sorted(exclude), "messages": list(messages)})
+            if role == "planner":
+                return ChatResponse('{"files_to_read":["a.py"],"plan":"change"}', "mock", "planner-m")
+            if role == "coder":
+                if "badprov" not in exclude:
+                    return ChatResponse("not json", "badprov", "bad-model")
+                return ChatResponse(_edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 2"}]), "goodprov", "good-model")
+            if role == "reviewer":
+                return ChatResponse("APPROVED: ok", "mock", "reviewer-m")
+            return ChatResponse("", "mock", "mock")
+
+        def complete(self, role, system_prompt, user_prompt, temperature=0.1, role_hint=None, **kwargs):
+            return self.complete_messages(role, [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}], temperature=temperature, role_hint=role_hint, **kwargs)
+
+    router = ProviderRouter()
+    eng = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path))
+    eng.config.role_chains["coder"] = ["badprov", "goodprov"]
+    eng.config.max_diff_attempts_per_provider = 3
+
+    result = orchestrate_diff_task("change", eng, dry_run=True, edit_mode=True)
+    assert result.outcome == "dry_run"
+    assert result.diff and "return 2" in result.diff
+
+    coder_calls = [c for c in router.calls if c["role"] == "coder"]
+    # 1 coverage planning + 3 badprov failures + 1 goodprov success
+    edit_calls = [c for c in coder_calls if not any("List all files and symbols" in (m.get("content") or "") for m in c["messages"])]
+    assert len(edit_calls) == 4
+    assert [c["exclude"] for c in edit_calls] == [[], [], [], ["badprov"]]
+    escalated_contents = [m.get("content", "") for m in edit_calls[3]["messages"]]
+    assert not any("not valid edit json" in c.lower() for c in escalated_contents)
+
+    evs = _read_events(audit_path)
+    escalations = [e for e in evs if e.get("event_type") == "provider_escalation"]
+    assert len(escalations) == 1
+    assert escalations[0].get("details", {}).get("provider") == "badprov"

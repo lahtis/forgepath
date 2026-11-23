@@ -793,13 +793,101 @@ def orchestrate_diff_task(
             applicable_diff: str | None = None
             valid_edits: list[dict] | None = None
             fallback_triggered = False
+            total_fix_cap = max(apply_fix_attempts, max_content_attempts_per_provider * 4)
+
+            def _escalate_content_failure(
+                *,
+                provider_used: str,
+                failure_class: str,
+                detail: str,
+                fix_attempt: int,
+                audit_event: str,
+                audit_tool: str,
+                audit_args_summary: str,
+                audit_details: dict,
+                error_type: str,
+            ) -> str:
+                """Return 'escalated', 'no_alternative', or 'retry'."""
+                nonlocal coder_messages
+                if provider_used:
+                    content_failures_by_provider[provider_used] = content_failures_by_provider.get(provider_used, 0) + 1
+                    count = content_failures_by_provider[provider_used]
+                else:
+                    count = 1
+                try:
+                    if getattr(engine, "_audit", None):
+                        d = {
+                            "failure_class": failure_class,
+                            "detail": str(detail or "")[:300],
+                            "attempt": attempt,
+                            "fix_attempt": fix_attempt,
+                            "max_fix_attempts": total_fix_cap,
+                            "provider_used": provider_used,
+                            "provider_content_failures": count,
+                            "max_content_attempts_per_provider": max_content_attempts_per_provider,
+                            "orchestrated": True,
+                        }
+                        d.update(audit_details or {})
+                        engine._audit(
+                            audit_event,
+                            "error",
+                            tool=audit_tool,
+                            args_summary=audit_args_summary,
+                            details=d,
+                            error_type=error_type,
+                        )
+                except Exception:
+                    pass
+
+                can_escalate = bool(provider_used) and bool(coder_chain_names) and provider_used in set(coder_chain_names)
+                if provider_used and count >= max_content_attempts_per_provider and provider_used not in excluded_content_providers:
+                    if not can_escalate:
+                        emit("status", f"Content failure from {provider_used} ({failure_class}, {count}/{max_content_attempts_per_provider}); no alternative coder providers for escalation.")
+                        return "no_alternative"
+                    remaining = [n for n in set(coder_chain_names) if n not in excluded_content_providers and n != provider_used]
+                    if not remaining:
+                        emit("status", f"Content failure from {provider_used} ({failure_class}, {count}/{max_content_attempts_per_provider}); no alternative coder providers for escalation.")
+                        return "no_alternative"
+                    excluded_content_providers.add(provider_used)
+                    coder_messages = [dict(m) for m in base_coder_messages]
+                    emit("status", f"Content failure from {provider_used} ({failure_class}, {count}/{max_content_attempts_per_provider}); excluding provider and retrying with clean context...")
+                    try:
+                        if getattr(engine, "_audit", None):
+                            engine._audit(
+                                "provider_escalation",
+                                "escalated",
+                                tool="orchestrate",
+                                args_summary="{provider=%s,reason=%s}" % (provider_used, failure_class),
+                                details={
+                                    "provider": provider_used,
+                                    "reason": failure_class,
+                                    "failure_count": count,
+                                    "excluded_providers": sorted(excluded_content_providers),
+                                    "orchestrated": True,
+                                },
+                                error_type="content_failure_escalation",
+                            )
+                    except Exception:
+                        pass
+                    if len(excluded_content_providers) >= len(set(coder_chain_names)):
+                        emit("status", f"All coder providers excluded after content failures ({sorted(excluded_content_providers)!r}).")
+                        return "no_alternative"
+                    return "escalated"
+
+                if provider_used and provider_used in excluded_content_providers:
+                    emit("status", f"Provider {provider_used} already excluded; no eligible providers left for content-failure escalation.")
+                    return "no_alternative"
+
+                return "retry"
 
             if edit_mode:
-                for fix_attempt in range(1, apply_fix_attempts + 1):
+                fix_attempt = 0
+                while fix_attempt < total_fix_cap:
+                    fix_attempt += 1
                     if fix_attempt == 1:
                         emit("status", "Coder is writing edits..." if attempt == 1 else f"Coder retry {attempt}/{max_attempts}...")
                     else:
-                        emit("status", f"Coder edit-fix retry {fix_attempt}/{apply_fix_attempts}...")
+                        emit("status", f"Coder edit-fix retry {fix_attempt}/{total_fix_cap}...")
                     last_parse_failure: dict[str, str | None] = {"class": None, "detail": None, "content": None}
 
                     def _validate_edit_json(text: str) -> bool:
@@ -823,37 +911,33 @@ def orchestrate_diff_task(
                             validator=_validate_edit_json,
                             output_kind="edit_json",
                             on_event=_router_on_event,
+                            exclude_providers=excluded_content_providers or None,
                         )
                     except Exception as e:
                         if bool(getattr(e, "validation_exhausted", False)):
                             failure_class = last_parse_failure.get("class") or "invalid_json"
                             failure_detail = last_parse_failure.get("detail") or ""
                             raw_content = str(last_parse_failure.get("content") or "")
-                            try:
-                                if getattr(engine, "_audit", None):
-                                    engine._audit(
-                                        "edit_json_parse",
-                                        "error",
-                                        tool="edit_file",
-                                        args_summary="{parse_failure=%s}" % failure_class,
-                                        details={
-                                            "failure_class": failure_class,
-                                            "detail": str(failure_detail)[:200],
-                                            "raw_preview": (raw_content[:500] + ("\n... (truncated)" if len(raw_content) > 500 else "")),
-                                            "attempt": attempt,
-                                            "fix_attempt": fix_attempt,
-                                            "max_fix_attempts": apply_fix_attempts,
-                                            "orchestrated": True,
-                                        },
-                                        error_type="edit_json_parse_failed",
-                                    )
-                            except Exception:
-                                pass
-                            if fix_attempt < apply_fix_attempts:
-                                if raw_content:
-                                    coder_messages.append({"role": "assistant", "content": raw_content})
-                                coder_messages.append({"role": "user", "content": prompts.RETRY_EDIT_INVALID})
-                                emit("status", f"Coder response was not valid edit JSON ({failure_class}); retrying...")
+                            provider_used = str(getattr(e, "provider_used", "") or "")
+                            action = _escalate_content_failure(
+                                provider_used=provider_used,
+                                failure_class=failure_class,
+                                detail=failure_detail,
+                                fix_attempt=fix_attempt,
+                                audit_event="edit_json_parse",
+                                audit_tool="edit_file",
+                                audit_args_summary="{parse_failure=%s}" % failure_class,
+                                audit_details={
+                                    "raw_preview": (raw_content[:500] + ("\n... (truncated)" if len(raw_content) > 500 else "")),
+                                },
+                                error_type="edit_json_parse_failed",
+                            )
+                            if action in {"escalated", "retry"} and fix_attempt < total_fix_cap:
+                                if action == "retry":
+                                    if raw_content:
+                                        coder_messages.append({"role": "assistant", "content": raw_content})
+                                    coder_messages.append({"role": "user", "content": prompts.RETRY_EDIT_INVALID})
+                                    emit("status", f"Coder response was not valid edit JSON ({failure_class}); retrying...")
                                 continue
                             emit("error", f"The model response was not valid edit JSON ({failure_class}).")
                             return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
@@ -863,28 +947,23 @@ def orchestrate_diff_task(
                     edits = _parse_edits_json(coder_resp.content)
                     if edits is None:
                         failure_class = diagnose_edits_json(coder_resp.content)[1] or "invalid_json"
-                        try:
-                            if getattr(engine, "_audit", None):
-                                engine._audit(
-                                    "edit_json_parse",
-                                    "error",
-                                    tool="edit_file",
-                                    args_summary="{parse_failure=%s}" % failure_class,
-                                    details={
-                                        "failure_class": failure_class,
-                                        "attempt": attempt,
-                                        "fix_attempt": fix_attempt,
-                                        "max_fix_attempts": apply_fix_attempts,
-                                        "orchestrated": True,
-                                    },
-                                    error_type="edit_json_parse_failed",
-                                )
-                        except Exception:
-                            pass
-                        if fix_attempt < apply_fix_attempts:
-                            coder_messages.append({"role": "assistant", "content": coder_resp.content})
-                            coder_messages.append({"role": "user", "content": prompts.RETRY_EDIT_INVALID})
-                            emit("status", f"Coder response was not valid edit JSON ({failure_class}); retrying...")
+                        provider_used = str(getattr(coder_resp, "provider_used", "") or "")
+                        action = _escalate_content_failure(
+                            provider_used=provider_used,
+                            failure_class=failure_class,
+                            detail=failure_class,
+                            fix_attempt=fix_attempt,
+                            audit_event="edit_json_parse",
+                            audit_tool="edit_file",
+                            audit_args_summary="{parse_failure=%s}" % failure_class,
+                            audit_details={},
+                            error_type="edit_json_parse_failed",
+                        )
+                        if action in {"escalated", "retry"} and fix_attempt < total_fix_cap:
+                            if action == "retry":
+                                coder_messages.append({"role": "assistant", "content": coder_resp.content})
+                                coder_messages.append({"role": "user", "content": prompts.RETRY_EDIT_INVALID})
+                                emit("status", f"Coder response was not valid edit JSON ({failure_class}); retrying...")
                             continue
                         emit("error", f"The model response was not valid edit JSON ({failure_class}).")
                         return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
@@ -896,63 +975,73 @@ def orchestrate_diff_task(
                             emit("error", "Edits produced no effective change.")
                             return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
                         missing_cov = _missing_coverage_symbols(coverage_symbols, edits)
-                        if missing_cov and fix_attempt < apply_fix_attempts:
-                            coder_messages.append({"role": "assistant", "content": coder_resp.content})
-                            coder_messages.append({
-                                "role": "user",
-                                "content": prompts.RETRY_EDIT_COVERAGE_MISSING.format(missing=", ".join(missing_cov[:12])),
-                            })
-                            emit("status", f"Coverage check: missing symbols {missing_cov[:5]}; asking coder to fix...")
-                            continue
+                        if missing_cov and fix_attempt < total_fix_cap:
+                            provider_used = str(getattr(coder_resp, "provider_used", "") or "")
+                            action = _escalate_content_failure(
+                                provider_used=provider_used,
+                                failure_class="coverage_missing",
+                                detail=",".join(missing_cov[:12]),
+                                fix_attempt=fix_attempt,
+                                audit_event="edit_check",
+                                audit_tool="edit_file",
+                                audit_args_summary="{edits=%d}" % len(edits),
+                                audit_details={"reason": "coverage_missing", "missing": missing_cov[:12]},
+                                error_type="coverage_missing",
+                            )
+                            if action in {"escalated", "retry"}:
+                                if action == "retry":
+                                    coder_messages.append({"role": "assistant", "content": coder_resp.content})
+                                    coder_messages.append({
+                                        "role": "user",
+                                        "content": prompts.RETRY_EDIT_COVERAGE_MISSING.format(missing=", ".join(missing_cov[:12])),
+                                    })
+                                    emit("status", f"Coverage check: missing symbols {missing_cov[:5]}; asking coder to fix...")
+                                continue
                         if missing_cov:
                             emit("status", f"Coverage check warning: missing symbols {missing_cov[:8]} (continuing).")
                         applicable_diff = simulated_diff
                         valid_edits = edits
                         break
 
-                    try:
-                        if getattr(engine, "_audit", None):
-                            failed_old_preview = str((failed_edit or {}).get("old_string", "") or "")
-                            if len(failed_old_preview) > 500:
-                                failed_old_preview = failed_old_preview[:500] + "\n... (truncated)"
-                            engine._audit(
-                                "edit_check",
-                                "error",
-                                tool="edit_file",
-                                args_summary="{edits=%d}" % len(edits),
-                                details={
-                                    "reason": reason,
-                                    "path": (failed_edit or {}).get("path", ""),
-                                    "failed_old_string": failed_old_preview,
-                                    "near_match_found": "Near-match diagnostic" in (snippet or ""),
-                                    "attempt": attempt,
-                                    "fix_attempt": fix_attempt,
-                                    "max_fix_attempts": apply_fix_attempts,
-                                    "orchestrated": True,
-                                },
-                                error_type="edit_check_failed",
-                            )
-                    except Exception:
-                        pass
-
-                    if fix_attempt < apply_fix_attempts:
-                        coder_messages.append({"role": "assistant", "content": coder_resp.content})
-                        failed_old = str((failed_edit or {}).get("old_string", "") or "")
-                        if len(failed_old) > 1200:
-                            failed_old = failed_old[:1200] + "\n... (truncated)"
-                        coder_messages.append({
-                            "role": "user",
-                            "content": prompts.RETRY_EDIT_FAILED.format(
-                                path=(failed_edit or {}).get("path", ""),
-                                reason=reason,
-                                old_string=failed_old,
-                                context_snippet=snippet or "",
-                            ),
-                        })
-                        emit("status", f"Edit validation failed ({reason}); asking coder to fix...")
+                    failed_old_preview = str((failed_edit or {}).get("old_string", "") or "")
+                    if len(failed_old_preview) > 500:
+                        failed_old_preview = failed_old_preview[:500] + "\n... (truncated)"
+                    provider_used = str(getattr(coder_resp, "provider_used", "") or "")
+                    action = _escalate_content_failure(
+                        provider_used=provider_used,
+                        failure_class=str(reason or "edit_check_failed"),
+                        detail=str(reason or ""),
+                        fix_attempt=fix_attempt,
+                        audit_event="edit_check",
+                        audit_tool="edit_file",
+                        audit_args_summary="{edits=%d}" % len(edits),
+                        audit_details={
+                            "reason": reason,
+                            "path": (failed_edit or {}).get("path", ""),
+                            "failed_old_string": failed_old_preview,
+                            "near_match_found": "Near-match diagnostic" in (snippet or ""),
+                        },
+                        error_type="edit_check_failed",
+                    )
+                    if action in {"escalated", "retry"} and fix_attempt < total_fix_cap:
+                        if action == "retry":
+                            coder_messages.append({"role": "assistant", "content": coder_resp.content})
+                            failed_old = str((failed_edit or {}).get("old_string", "") or "")
+                            if len(failed_old) > 1200:
+                                failed_old = failed_old[:1200] + "\n... (truncated)"
+                            coder_messages.append({
+                                "role": "user",
+                                "content": prompts.RETRY_EDIT_FAILED.format(
+                                    path=(failed_edit or {}).get("path", ""),
+                                    reason=reason,
+                                    old_string=failed_old,
+                                    context_snippet=snippet or "",
+                                ),
+                            })
+                            emit("status", f"Edit validation failed ({reason}); asking coder to fix...")
                         continue
 
-                    emit("error", f"Edits failed validation after {apply_fix_attempts} attempts: {reason}")
+                    emit("error", f"Edits failed validation after {fix_attempt} attempts: {reason}")
                     return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
             else:
                 # Diff mode: produce a unified diff that also passes `git apply --check`

@@ -299,6 +299,7 @@ def test_diff_content_failure_all_providers_exhausted(tmp_path):
     assert any(c["exclude"] == [] for c in coder_calls[4:]), "expected exclusions cleared on fallback"
     evs = _read_events(audit_path)
     escalations = [e for e in evs if e.get("event_type") == "provider_escalation"]
-    # p1 escalated to p2; p2 had no alternative, so no escalation event.
-    assert len(escalations) == 1
-    assert escalations[0].get("details", {}).get("provider") == "p1"
+    # p1 escalated in diff mode; edit-mode fallback may also escalate providers (fresh strategy, same chain).
+    providers = [e.get("details", {}).get("provider") for e in escalations]
+    assert "p1" in providers
+    assert set(providers).issubset({"p1", "p2"})
