@@ -93,8 +93,78 @@ class GitRepo:
         return res.output
 
     def rollback_uncommitted(self) -> GitResult:
-        """Peruu kaikki tallentamattomat muutokset jos testi tai kääntäjä hylkää ne."""
+        """Peruu kaikki tallentamattomat muutokset jos testi tai kääntäjä hylkää ne.
+
+        WARNING: restores ALL tracked uncommitted changes in the worktree.
+        Prefer rollback_paths() for agent-scoped recovery.
+        """
         return self._run("checkout", "--", ".")
+
+    def snapshot_paths(self, paths: list[str]) -> dict[str, dict[str, object]]:
+        """Capture file state for agent-scoped rollback.
+
+        For each path, records whether it existed and its bytes/content marker.
+        Paths are repo-relative.
+        """
+        snap: dict[str, dict[str, object]] = {}
+        root = self.repo_path
+        for rel in paths:
+            p = (root / rel).resolve()
+            try:
+                p.relative_to(root)
+            except Exception:
+                continue
+            existed = p.exists() and p.is_file()
+            entry: dict[str, object] = {"existed": existed}
+            if existed:
+                try:
+                    entry["content"] = p.read_bytes()
+                except Exception:
+                    entry["content"] = None
+            snap[rel] = entry
+        return snap
+
+    def rollback_paths(self, snapshot: dict[str, dict[str, object]]) -> GitResult:
+        """Restore only paths captured in snapshot.
+
+        - existed before: restore previous bytes
+        - did not exist before: remove file if it exists now (agent-created)
+        Returns success if all operations succeeded; collects errors in output.
+        """
+        errors: list[str] = []
+        root = self.repo_path
+        for rel, entry in snapshot.items():
+            p = (root / rel).resolve()
+            try:
+                p.relative_to(root)
+            except Exception:
+                errors.append(f"{rel}: escapes repo root")
+                continue
+            existed = bool(entry.get("existed"))
+            if existed:
+                content = entry.get("content")
+                if content is None:
+                    errors.append(f"{rel}: missing snapshot content")
+                    continue
+                try:
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    with open(p, "wb") as f:
+                        f.write(content)  # type: ignore[arg-type]
+                except Exception as e:
+                    errors.append(f"{rel}: restore failed: {e}")
+            else:
+                # file did not exist before agent touched it
+                if p.exists() or p.is_symlink():
+                    try:
+                        if p.is_dir() and not p.is_symlink():
+                            errors.append(f"{rel}: expected file but found directory")
+                        else:
+                            p.unlink()
+                    except Exception as e:
+                        errors.append(f"{rel}: remove failed: {e}")
+        if errors:
+            return GitResult(success=False, output="", error="; ".join(errors))
+        return GitResult(success=True, output="ok")
 
     def grep_symbol(self, symbol: str) -> str:
         """Etsii kaikki viittaukset funktioon tai muuttujaan koko projektista."""

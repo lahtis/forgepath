@@ -108,3 +108,49 @@ def test_git_history_helpers(temp_git_repo: Path):
 
     blame = repo.blame("hist.py")
     assert "magic_token" in blame
+
+
+def test_rollback_paths_preserves_user_dirty_tracked_changes_and_removes_agent_untracked(temp_git_repo: Path):
+    import subprocess
+
+    repo = GitRepo(temp_git_repo)
+    # User has pre-existing dirty tracked change (should be preserved)
+    readme = temp_git_repo / "README.md"
+    readme.write_text("user change\n", encoding="utf-8")
+
+    # Agent will touch an existing tracked file and create a new untracked file
+    tracked = temp_git_repo / "tracked.py"
+    tracked.write_text("old\n", encoding="utf-8")
+    subprocess.run(["git", "add", "tracked.py"], cwd=temp_git_repo, check=True)
+    subprocess.run(["git", "commit", "-m", "add tracked"], cwd=temp_git_repo, check=True, capture_output=True, text=True)
+
+    snap = repo.snapshot_paths(["tracked.py", "new_file.py"])
+    tracked.write_text("agent change\n", encoding="utf-8")
+    (temp_git_repo / "new_file.py").write_text("agent created\n", encoding="utf-8")
+
+    rb = repo.rollback_paths(snap)
+    assert rb.success is True, rb.error
+    assert tracked.read_text(encoding="utf-8") == "old\n"
+    assert not (temp_git_repo / "new_file.py").exists()
+    # User's dirty tracked change must remain
+    assert readme.read_text(encoding="utf-8") == "user change\n"
+
+
+def test_snapshot_and_rollback_paths_restores_modified_file(temp_git_repo: Path):
+    repo = GitRepo(temp_git_repo)
+    readme = temp_git_repo / "README.md"
+    original = readme.read_text(encoding="utf-8")
+    snap = repo.snapshot_paths(["README.md"])
+    readme.write_text("changed\n", encoding="utf-8")
+    rb = repo.rollback_paths(snap)
+    assert rb.success is True, rb.error
+    assert readme.read_text(encoding="utf-8") == original
+
+
+def test_rollback_paths_removes_file_that_did_not_exist(temp_git_repo: Path):
+    repo = GitRepo(temp_git_repo)
+    snap = repo.snapshot_paths(["ghost.txt"])
+    (temp_git_repo / "ghost.txt").write_text("temp\n", encoding="utf-8")
+    rb = repo.rollback_paths(snap)
+    assert rb.success is True, rb.error
+    assert not (temp_git_repo / "ghost.txt").exists()

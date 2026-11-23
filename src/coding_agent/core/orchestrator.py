@@ -707,6 +707,7 @@ def orchestrate_diff_task(
         diff_text = ""
         coder_hint = _build_role_hint(engine, Role.CODER)
         shared._pending_edits = None
+        shared._edit_snapshot = None
 
         def _plan_edit_coverage(messages: list[dict]) -> None:
             nonlocal coverage_symbols
@@ -1068,6 +1069,11 @@ def orchestrate_diff_task(
             shared.review = None
             shared.review_approved = None
             shared._pending_edits = valid_edits if edit_mode else None
+            if edit_mode and valid_edits:
+                snap_paths = list(dict.fromkeys(str(e.get("path", "")) for e in valid_edits if e.get("path")))
+                shared._edit_snapshot = git.snapshot_paths(snap_paths)
+            else:
+                shared._edit_snapshot = None
 
             # 4) Tester (optional, before reviewer so reviewer can consider observations)
             tests_failed = False
@@ -1124,6 +1130,7 @@ def orchestrate_diff_task(
                     else:
                         coder_messages.append({"role": "user", "content": prompts.RETRY_REVIEW_FEEDBACK.format(feedback=feedback)})
                     shared._pending_edits = None
+                    shared._edit_snapshot = None
                     emit("status", "Reviewer requested changes; requesting a revised diff..." if not edit_mode else "Reviewer requested changes; requesting revised edits...")
                     continue
             else:
@@ -1200,6 +1207,8 @@ def orchestrate_diff_task(
             _t0 = _time.monotonic()
             apply_error = ""
             failed_path = ""
+            snap_paths = list(dict.fromkeys(str(e.get("path", "")) for e in pending if e.get("path")))
+            snap = shared._edit_snapshot or git.snapshot_paths(snap_paths)
             try:
                 for edit in pending:
                     path = edit.get("path", "")
@@ -1223,9 +1232,11 @@ def orchestrate_diff_task(
                 apply_error = str(e)
                 failed_path = str((locals().get("edit") or {}).get("path", ""))
                 try:
-                    git.rollback_uncommitted()
-                except Exception:
-                    pass
+                    rb = git.rollback_paths(snap)
+                    if not rb.success:
+                        apply_error = f"{apply_error}; rollback failed: {rb.error}"
+                except Exception as rb_exc:
+                    apply_error = f"{apply_error}; rollback failed: {rb_exc}"
                 _dur = int((_time.monotonic() - _t0) * 1000)
                 try:
                     if getattr(engine, "_audit", None):
@@ -1263,6 +1274,8 @@ def orchestrate_diff_task(
 
         emit("status", "Running git apply...")
         _t0 = _time.monotonic()
+        diff_paths = _extract_diff_paths(shared.diff)
+        snap = git.snapshot_paths(diff_paths)
         res = git.apply_patch(shared.diff)
         _dur = int((_time.monotonic() - _t0) * 1000)
         if res.success:
@@ -1277,12 +1290,19 @@ def orchestrate_diff_task(
             # keep proposed diff in result; data event contains working tree diff
             return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="applied", events=events, shared=shared))
 
+        apply_error = str(res.error)
+        try:
+            rb = git.rollback_paths(snap)
+            if not rb.success:
+                apply_error = f"{apply_error}; rollback failed: {rb.error}"
+        except Exception as rb_exc:
+            apply_error = f"{apply_error}; rollback failed: {rb_exc}"
         try:
             if getattr(engine, "_audit", None):
-                engine._audit("apply", "error", tool="git_apply", args_summary="{diff_bytes=%d}" % len(shared.diff.encode('utf-8', errors='ignore')), details={"error": str(res.error)[:300], "orchestrated": True}, error_type="git_apply_failed", duration_ms=_dur)
+                engine._audit("apply", "error", tool="git_apply", args_summary="{diff_bytes=%d}" % len(shared.diff.encode('utf-8', errors='ignore')), details={"error": apply_error[:300], "orchestrated": True}, error_type="git_apply_failed", duration_ms=_dur)
         except Exception:
             pass
-        emit("error", f"Patch failed: {res.error}")
+        emit("error", f"Patch failed: {apply_error}")
         return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared))
 
     except Exception as e:

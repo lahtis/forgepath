@@ -61,6 +61,7 @@ class SharedContext:
     coder_tool_results: list[dict[str, Any]] = field(default_factory=list)
     notes: dict[str, Any] = field(default_factory=dict)
     _pending_edits: list[dict[str, Any]] | None = None  # internal: edit-mode apply after confirm
+    _edit_snapshot: dict[str, dict[str, object]] | None = None  # internal: scoped rollback snapshot
 
     def test_results_dict(self) -> dict[str, Any] | None:
         tr = self.test_results
