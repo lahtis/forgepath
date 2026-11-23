@@ -201,7 +201,8 @@ Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten 
 ## Turvallisuus ja suoritusrajat (nykytila)
 
 - Työkalujen suoritus käyttää keskitettyä argumenttivalidointia (`ToolRegistry.execute`/validointi) ja repo-polkujen perusrajoitusta; mutaatiotyökalut estetään dry-run/tool-loop -rajoitusten mukaisesti.
-- Komentoajossa on perus blocklist ja rajat (timeout, `stdin=DEVNULL`, tulosteiden rajaus), mutta **ei täyttä sandbox-eristystä** (Docker/bwrap) oletuksena.
+- `run_shell` on **oletuksena pois käytöstä** (opt-in). Ota käyttöön vain tarvittaessa configissa: `[tools.exec] enabled = true`. Se ajetaan repo-cwd:ssä timeout/`stdin=DEVNULL`/output-rajoilla ja perus-blocklistilla; nämä ovat **best-effort guardraileja, eivät turvallisuusrajaa**. Ei täyttä sandbox-eristystä (Docker/bwrap) oletuksena.
+- `run_tests`/`run_linter`/`run_typecheck`/`run_tsc`/`run_eslint` ajavat rajattuja paikallisia validointikomentoja (`shell=False`, best-effort havaintoja), ei sandboxia.
 - Promptit/työkalutulokset käsitellään datana (ei ohjeina) kontekstissa; syvempää skeema-/politiikkahardeningia ja laajempaa eristystä jatkokehitetään.
 
 ## Konfiguraatio (agentti, lisäykset)

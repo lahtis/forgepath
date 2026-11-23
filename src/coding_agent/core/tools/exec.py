@@ -71,6 +71,7 @@ def run_subprocess(
 ) -> ExecResult:
     """Run a subprocess with timeout, stdin disabled, and basic command blocking.
 
+    Best-effort guardrail only, not a security boundary. No sandbox isolation.
     For shell=False, pass a sequence. For shell=True, pass a string.
     """
     if shell is None:

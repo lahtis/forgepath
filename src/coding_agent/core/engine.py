@@ -384,7 +384,8 @@ class CodingAgentEngine:
         return compacted
 
     def _build_tool_registry(self, dry_run: bool = False):
-        reg = create_builtin_tools(self.repo_path, self.git)
+        run_shell_enabled = bool(getattr(self.config, "run_shell_enabled", False))
+        reg = create_builtin_tools(self.repo_path, self.git, run_shell_enabled=run_shell_enabled)
         # attach audit logger if available
         try:
             if getattr(self, "audit_log", None):

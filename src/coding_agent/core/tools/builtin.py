@@ -21,7 +21,7 @@ def _resolve_in_repo(repo_path: Path, path: str) -> Path:
     return target
 
 
-def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> ToolRegistry:
+def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None, *, run_shell_enabled: bool = False) -> ToolRegistry:
     """Create minimal built-in tools scoped to a repository (J2 foundation)."""
     root = repo_path.resolve()
     git = git_repo or GitRepo(root)
@@ -357,7 +357,12 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
         return "ok" if ok else f"syntax-error: {err}"
 
     def run_shell(command: str, cwd: str = ".", timeout: int = 30) -> dict[str, Any]:
-        """Run a shell command inside the repository (sandbox target: cwd restricted, timeout, stdin disabled, basic blocklist)."""
+        """Run a shell command inside the repository (HIGH RISK, opt-in).
+
+        Guardrails: cwd restricted to repo, timeout, stdin disabled, output truncation,
+        and a basic blocklist. These are best-effort guardrails, NOT a security boundary.
+        No sandbox isolation by default.
+        """
         workdir = _resolve_in_repo(root, cwd)
         if not workdir.is_dir():
             raise NotADirectoryError(f"cwd is not a directory: {cwd}")
@@ -543,7 +548,8 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
     reg.register(Tool.from_func(git_blame, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Trace line-level history/authorship for specific code."))
     reg.register(Tool.from_func(python_symbols, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="List Python AST symbols in a file for navigation and edit planning."))
     reg.register(Tool.from_func(python_validate, risk="low", idempotent=True, priority_group="validation", source_type="local", use_when="Validate Python syntax locally (observation)."))
-    reg.register(Tool.from_func(run_shell, risk="high", idempotent=False, priority_group="validation", source_type="local", use_when="Run bounded local commands for inspection/validation when safer dedicated tools are insufficient."))
+    if run_shell_enabled:
+        reg.register(Tool.from_func(run_shell, risk="high", idempotent=False, priority_group="validation", source_type="local", use_when="HIGH RISK: opt-in shell execution inside repo cwd. No sandbox by default; blocklist is best-effort only. Prefer dedicated tools."))
     reg.register(Tool.from_func(run_tests, risk="medium", idempotent=False, priority_group="validation", source_type="local", use_when="Run tests to validate behavior (observation, not proof)."))
     reg.register(Tool.from_func(run_linter, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run lint/static checks (e.g. ruff) as observations."))
     reg.register(Tool.from_func(run_typecheck, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run type checking (basedpyright/pyright/mypy) as observations when available."))

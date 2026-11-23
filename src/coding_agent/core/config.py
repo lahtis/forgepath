@@ -42,6 +42,9 @@ def default_config_dict() -> dict[str, Any]:
             "max_llm_calls_per_run": 40,
             "tool_loop": False,
         },
+        "tools": {
+            "exec": {"enabled": False},
+        },
     }
 
 
@@ -120,6 +123,13 @@ def _dump_simple_toml(data: dict[str, Any]) -> str:
         for k in ("base_cooldown_seconds", "max_cooldown_seconds"):
             if k in pool:
                 lines.append(f"{k} = {float(pool[k])}")
+        lines.append("")
+
+    tools = data.get("tools", {}) or {}
+    exec_cfg = tools.get("exec", {}) or {} if isinstance(tools, dict) else {}
+    if isinstance(exec_cfg, dict) and "enabled" in exec_cfg:
+        lines.append("[tools.exec]")
+        lines.append(f"enabled = {'true' if bool(exec_cfg.get('enabled')) else 'false'}")
         lines.append("")
 
     agent = data.get("agent", {}) or {}
@@ -413,6 +423,7 @@ class AgentConfig:
     hot_reload: bool = False
     state_db_path: str = ""
     config_path: str = ""
+    run_shell_enabled: bool = False
 
     @classmethod
     def load(cls, path: str | Path) -> "AgentConfig":
@@ -537,6 +548,15 @@ class AgentConfig:
             failure_threshold=max(1, int(pool_raw.get("failure_threshold", 2))),
         )
 
+        tools_raw = data.get("tools", {}) or {}
+        exec_raw = tools_raw.get("exec", {}) or {}
+        run_shell_enabled = bool(exec_raw.get("enabled", False))
+        # Backward-compat alias (explicit opt-in only)
+        if not run_shell_enabled:
+            run_shell_raw = tools_raw.get("run_shell", {}) or {}
+            if isinstance(run_shell_raw, dict):
+                run_shell_enabled = bool(run_shell_raw.get("enabled", False))
+
         cfg = cls(
             providers=providers,
             role_chains=role_chains,
@@ -550,6 +570,7 @@ class AgentConfig:
             audit_log_path=audit_log_path,
             hot_reload=hot_reload,
             state_db_path=state_db_path,
+            run_shell_enabled=run_shell_enabled,
         )
         cfg.validate()
         return cfg
@@ -619,6 +640,7 @@ class AgentConfig:
         if self.state_db_path:
             agent["state_db"] = self.state_db_path
         out: dict[str, Any] = {"providers": providers, "roles": roles, "agent": agent}
+        out["tools"] = {"exec": {"enabled": bool(self.run_shell_enabled)}}
         if self.nodes:
             out["nodes"] = {name: n.to_dict() for name, n in self.nodes.items()}
             out["pool"] = self.pool.to_dict()

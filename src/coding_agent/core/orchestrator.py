@@ -454,7 +454,9 @@ def _run_tester(engine, emit: EventCallback | None = None) -> TestResults:
 
         git = getattr(engine, "git", None)
         repo_path = getattr(engine, "repo_path", None)
-        reg = create_builtin_tools(repo_path, git_repo=git)
+        cfg = getattr(engine, "config", None)
+        run_shell_enabled = bool(getattr(cfg, "run_shell_enabled", False))
+        reg = create_builtin_tools(repo_path, git_repo=git, run_shell_enabled=run_shell_enabled)
         tool = reg.get("run_tests")
         if tool is None:
             duration_ms = int((time.perf_counter() - start) * 1000)
