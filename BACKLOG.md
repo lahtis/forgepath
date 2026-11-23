@@ -15,13 +15,14 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] **Jatkokehitys toteutettu** (turvalliset HTTP-apurit, virhenormalisointi ja lisätestit)
 - [x] **Agentti-/automaatioapuja lisätty** (`AGENTS.md`, `--json` event-tulostus CLI:hin)
 
-**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio), testikattavuutta laajennettu, lisätty agentti-/automaatioapuja sekä toteutettu Siftcode-pohjainen konfiguraatio/CLI/promptti-työ (A1/A2, integraatio, B, C). Runtime-riippuvuudet: `platformdirs`, `tomli-w` (kirjoitus/konfigihallinta). Viimeisin testikanta: **238 passed, 1 skipped**.
+**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio), testikattavuutta laajennettu, lisätty agentti-/automaatioapuja sekä toteutettu Siftcode-pohjainen konfiguraatio/CLI/promptti-työ (A1/A2, integraatio, B, C). Runtime-riippuvuudet: `platformdirs`, `tomli-w` (kirjoitus/konfigihallinta). Viimeisin testikanta: **240 passed, 1 skipped**.
 
 **Viimeaikaiset turvallisuuskorjaukset (2026-11-23):**
 - [x] **Context-polkurajaus:** `context.read_files_for_context`/`select_files_for_task` käyttävät `Path.is_relative_to`-tarkistusta (ei merkkijono-prefixiä); sibling/`..`/symlink-escape -regressiotestit lisätty context- ja builtin read/write/edit/list_dir -poluille. Grep-fallback ja semantic search -skannaus ohittavat repo-juuren ulkopuolelle resolveutuvat polut.
 - [x] **Scoped rollback agentin muutoksiin:** `GitRepo.snapshot_paths/rollback_paths` palauttaa vain agentin koskemat polut ja poistaa agentin luomat uudet tiedostot; ei enää `git checkout -- .` -kokonaisrollbackia apply-virheessä. Edit-snapshot otetaan validointibasemäärästä. Testit: käyttäjän likaiset tracked-muutokset säilyvät, agentin untracked poistuu.
 - [x] **Exec-policy/config gate (lyhyt aikaväli, osa 1):** `run_shell` oletuksena pois (`[tools.exec] enabled=false`), rekisteröinti vain opt-inina; docstringit/dokumentaatio päivitetty (“best-effort guardrail, ei turvallisuusraja, ei sandboxia”). Konfigi, to_dict/default/init ja testit päivitetty.
-- [ ] **Seuraava (exec kovennus):** allowlist argv-runner + env-siivous + exec-audit; sitten sandbox-runner (Docker/bwrap) opt-inina.
+- [x] **Exec allowlist + env-siivous + audit (lyhyt aikaväli, osa 2):** `tools.exec` tukee `mode=allowlist|restricted-shell`, `timeout_max`, `env_allowlist`, `commands` (täsmä-argv). Allowlist-moodissa `run_shell` vaatii `argv`, ajaa `shell=False`, tarkistaa allowlistin, rajoittaa timeoutin ja siivoaa envin. Audit/trace-detailiin policy+argv. Testit lisätty.
+- [ ] **Seuraava (exec kovennus):** sandbox-runner (Docker/bwrap) opt-inina + runner-abstraktio; sitten oletus sandbox valittuihin rooleihin/CI.
 
 ## Vaihe 1 — Perusta ja ajettavuus (MVP-runko)
 
@@ -467,7 +468,7 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 
 ## Jatkosuunnitelma (J1–J5, harnessin kehitys)
 
-**Nykytila:** vaiheet 1–6, kovennukset (safe HTTP/virhenormalisointi), agenttiapu (`AGENTS.md`, `--json`), Siftcode-siirrot (A1/A2 config + CLI-modulointi + promptit), J1–J3 ja J4/J5-osatoteutukset (resiliency/trace, J4 node-pooli perus, rooliorganisaatio/tester-automaatio, turvallisuus: keskitetty validointi, prompt/data-shielding, opt-in audit + `--confirm`) toteutettu inkrementaalisesti; testikanta **238 passed, 1 skipped**. Jatkokehitys keskittyy J4:n syventämiseen, J5:n laajennukseen ja avoimiin turvallisuus-/haku-/analyysikokonaisuuksiin.
+**Nykytila:** vaiheet 1–6, kovennukset (safe HTTP/virhenormalisointi), agenttiapu (`AGENTS.md`, `--json`), Siftcode-siirrot (A1/A2 config + CLI-modulointi + promptit), J1–J3 ja J4/J5-osatoteutukset (resiliency/trace, J4 node-pooli perus, rooliorganisaatio/tester-automaatio, turvallisuus: keskitetty validointi, prompt/data-shielding, opt-in audit + `--confirm`) toteutettu inkrementaalisesti; testikanta **240 passed, 1 skipped**. Jatkokehitys keskittyy J4:n syventämiseen, J5:n laajennukseen ja avoimiin turvallisuus-/haku-/analyysikokonaisuuksiin.
 
 ### J1 — Ohjaus, konteksti ja kevyt analyysi (nopea vaikutus)
 - [x] **Politiikka ja konteksti:** lisätty lähdeprioriteetti/freshness-ohjaus prompteihin (repo/konteksti ensisijainen, git-historia tukena; haettu sisältö datana) ja `repo_evidence`-konteksti coder/reviewer-vaiheisiin rajatulla budjetilla.

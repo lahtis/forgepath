@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from dataclasses import dataclass
@@ -59,6 +60,40 @@ def truncate_output(text: str, max_chars: int = 12000, head_chars: int = 4000, t
     return text[:head] + marker + (text[-tail:] if tail > 0 else "")
 
 
+DEFAULT_EXEC_ENV_ALLOWLIST = [
+    "PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TERM", "USER", "TMPDIR", "VIRTUAL_ENV", "PYTHONPATH", "COLORTERM",
+]
+
+
+def build_sanitized_env(env_allowlist: Sequence[str] | None = None) -> dict[str, str]:
+    """Build a minimal environment from os.environ using an allowlist.
+
+    Guardrail to reduce accidental secret leakage to child processes.
+    """
+    allow = list(env_allowlist) if env_allowlist is not None else list(DEFAULT_EXEC_ENV_ALLOWLIST)
+    allow_set = {str(k) for k in allow}
+    return {k: v for k, v in os.environ.items() if k in allow_set and isinstance(v, str)}
+
+
+def normalize_argv(argv: Sequence[str] | str) -> list[str]:
+    if isinstance(argv, str):
+        # Do not shell-split arbitrary strings for security; caller should provide argv.
+        # Keep a minimal split for simple configured commands.
+        return [p for p in argv.strip().split() if p]
+    return [str(x) for x in argv]
+
+
+def is_argv_allowed(argv: Sequence[str], allowlist: Sequence[Sequence[str]] | None) -> bool:
+    """Exact argv match against allowlist entries."""
+    if not allowlist:
+        return False
+    cand = [str(x) for x in argv]
+    for entry in allowlist:
+        if [str(x) for x in entry] == cand:
+            return True
+    return False
+
+
 def run_subprocess(
     command: str | Sequence[str],
     *,
@@ -66,6 +101,7 @@ def run_subprocess(
     timeout: int = 30,
     shell: bool | None = None,
     env: dict[str, str] | None = None,
+    env_allowlist: Sequence[str] | None = None,
     max_output_chars: int = 12000,
     allow_blocked: bool = False,
 ) -> ExecResult:
@@ -81,6 +117,10 @@ def run_subprocess(
     if blocked_pat:
         return ExecResult(False, "", f"Blocked command (matched: {blocked_pat})", 126, blocked=True)
 
+    effective_env = env
+    if effective_env is None and env_allowlist is not None:
+        effective_env = build_sanitized_env(env_allowlist)
+
     try:
         res = subprocess.run(
             command,
@@ -90,7 +130,7 @@ def run_subprocess(
             text=True,
             timeout=timeout,
             stdin=subprocess.DEVNULL,
-            env=env,
+            env=effective_env,
         )
         stdout = truncate_output(res.stdout or "", max_chars=max_output_chars)
         stderr = truncate_output(res.stderr or "", max_chars=max_output_chars)

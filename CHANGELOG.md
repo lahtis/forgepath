@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Prompt formatting regression tests:** `tests/test_prompts_format.py` validates all `.format()` prompt templates and placeholder sets to catch unescaped literal brace regressions (e.g. edit-mode prompt `KeyError`).
 
 ### Changed
-- **`run_shell` disabled by default (config gate):** `run_shell` is no longer registered unless `[tools.exec] enabled = true`. Shell/command blocklists are documented as best-effort guardrails, not a security boundary. Docs/architecture/AGENTS updated; no sandbox isolation by default.
+- **`run_shell` hardened (config gate + allowlist + env sanitization):** `run_shell` is registered only when `[tools.exec] enabled = true`. Default mode is `allowlist` (exact argv match, `shell=False`, env allowlist, timeout cap); `restricted-shell` is explicit opt-in. Env sanitization, policy/argv audit details, and docs/architecture/AGENTS updates included. Guardrails remain best-effort, not a security boundary; no sandbox isolation by default.
 - **Provider failure visibility:** router emits clear `provider_down`/cooldown warnings and orchestrator surfaces them in status/error events with deduplicated provider-issue summaries; trace report/analyze.sh expose 429/rate_limit/cooldown/fallback metrics.
 - **Edit coverage planning:** `_parse_coverage_plan` filters stopwords and accepts symbols present in task/plan extra context, allowing new symbols not yet in file content while reducing noisy coverage lists.
 - **Documentation/backlog:** README, AGENTS, architecture, and backlog updated for pool/audit/confirm/security status, provider health/model sync, compare-run evidence, and current test baseline.

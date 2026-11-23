@@ -455,8 +455,15 @@ def _run_tester(engine, emit: EventCallback | None = None) -> TestResults:
         git = getattr(engine, "git", None)
         repo_path = getattr(engine, "repo_path", None)
         cfg = getattr(engine, "config", None)
-        run_shell_enabled = bool(getattr(cfg, "run_shell_enabled", False))
-        reg = create_builtin_tools(repo_path, git_repo=git, run_shell_enabled=run_shell_enabled)
+        reg = create_builtin_tools(
+            repo_path,
+            git_repo=git,
+            run_shell_enabled=bool(getattr(cfg, "run_shell_enabled", False)),
+            run_shell_mode=str(getattr(cfg, "run_shell_mode", "allowlist") or "allowlist"),
+            run_shell_allowlist=list(getattr(cfg, "run_shell_allowlist", []) or []),
+            run_shell_env_allowlist=list(getattr(cfg, "run_shell_env_allowlist", []) or []),
+            run_shell_timeout_max=int(getattr(cfg, "run_shell_timeout_max", 300) or 300),
+        )
         tool = reg.get("run_tests")
         if tool is None:
             duration_ms = int((time.perf_counter() - start) * 1000)

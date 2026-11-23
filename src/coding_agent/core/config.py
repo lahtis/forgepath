@@ -127,9 +127,29 @@ def _dump_simple_toml(data: dict[str, Any]) -> str:
 
     tools = data.get("tools", {}) or {}
     exec_cfg = tools.get("exec", {}) or {} if isinstance(tools, dict) else {}
-    if isinstance(exec_cfg, dict) and "enabled" in exec_cfg:
+    if isinstance(exec_cfg, dict) and exec_cfg:
         lines.append("[tools.exec]")
-        lines.append(f"enabled = {'true' if bool(exec_cfg.get('enabled')) else 'false'}")
+        if "enabled" in exec_cfg:
+            lines.append(f"enabled = {'true' if bool(exec_cfg.get('enabled')) else 'false'}")
+        if exec_cfg.get("mode"):
+            lines.append(f"mode = {_toml_quote(str(exec_cfg.get('mode')))}")
+        if "timeout_max" in exec_cfg:
+            lines.append(f"timeout_max = {int(exec_cfg.get('timeout_max', 300))}")
+        env_allow = exec_cfg.get("env_allowlist")
+        if isinstance(env_allow, list):
+            lines.append("env_allowlist = [" + ", ".join(_toml_quote(str(x)) for x in env_allow) + "]")
+        commands = exec_cfg.get("commands")
+        if isinstance(commands, list) and commands:
+            cmd_items = []
+            for cmd in commands:
+                if isinstance(cmd, list):
+                    cmd_items.append("[" + ", ".join(_toml_quote(str(x)) for x in cmd) + "]")
+            if cmd_items:
+                lines.append("commands = [")
+                for i, ci in enumerate(cmd_items):
+                    suffix = "," if i < len(cmd_items) - 1 else ""
+                    lines.append(f"  {ci}{suffix}")
+                lines.append("]")
         lines.append("")
 
     agent = data.get("agent", {}) or {}
@@ -424,6 +444,10 @@ class AgentConfig:
     state_db_path: str = ""
     config_path: str = ""
     run_shell_enabled: bool = False
+    run_shell_mode: str = "allowlist"  # allowlist | restricted-shell
+    run_shell_allowlist: list[list[str]] = field(default_factory=list)
+    run_shell_env_allowlist: list[str] = field(default_factory=lambda: ["PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TERM", "USER", "TMPDIR", "VIRTUAL_ENV", "PYTHONPATH", "COLORTERM"])
+    run_shell_timeout_max: int = 300
 
     @classmethod
     def load(cls, path: str | Path) -> "AgentConfig":
@@ -549,13 +573,49 @@ class AgentConfig:
         )
 
         tools_raw = data.get("tools", {}) or {}
-        exec_raw = tools_raw.get("exec", {}) or {}
+        exec_raw = tools_raw.get("exec", {}) or {} if isinstance(tools_raw, dict) else {}
+        if not isinstance(exec_raw, dict):
+            exec_raw = {}
         run_shell_enabled = bool(exec_raw.get("enabled", False))
         # Backward-compat alias (explicit opt-in only)
         if not run_shell_enabled:
-            run_shell_raw = tools_raw.get("run_shell", {}) or {}
+            run_shell_raw = tools_raw.get("run_shell", {}) or {} if isinstance(tools_raw, dict) else {}
             if isinstance(run_shell_raw, dict):
                 run_shell_enabled = bool(run_shell_raw.get("enabled", False))
+
+        run_shell_mode = str(exec_raw.get("mode", "allowlist") or "allowlist").strip().lower()
+        if run_shell_mode not in {"allowlist", "restricted-shell"}:
+            raise ValueError("tools.exec.mode must be 'allowlist' or 'restricted-shell'")
+
+        raw_allow = exec_raw.get("commands")
+        if raw_allow is None:
+            allow_obj = exec_raw.get("allowlist", {}) or {}
+            if isinstance(allow_obj, dict):
+                raw_allow = allow_obj.get("commands", [])
+            elif isinstance(allow_obj, list):
+                raw_allow = allow_obj
+            else:
+                raw_allow = []
+        run_shell_allowlist: list[list[str]] = []
+        if isinstance(raw_allow, list):
+            for item in raw_allow:
+                if isinstance(item, list) and all(isinstance(x, str) for x in item) and item:
+                    run_shell_allowlist.append([str(x) for x in item])
+                elif isinstance(item, str) and item.strip():
+                    # convenience: "git status" -> ["git","status"] (simple split; prefer explicit argv)
+                    run_shell_allowlist.append(item.strip().split())
+                else:
+                    raise ValueError("tools.exec allowlist commands must be argv lists of strings")
+
+        raw_env_allow = exec_raw.get("env_allowlist")
+        if raw_env_allow is None:
+            run_shell_env_allowlist = ["PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TERM", "USER", "TMPDIR", "VIRTUAL_ENV", "PYTHONPATH", "COLORTERM"]
+        elif isinstance(raw_env_allow, list) and all(isinstance(x, str) for x in raw_env_allow):
+            run_shell_env_allowlist = [str(x) for x in raw_env_allow]
+        else:
+            raise ValueError("tools.exec.env_allowlist must be a list of strings")
+
+        run_shell_timeout_max = max(1, int(exec_raw.get("timeout_max", 300)))
 
         cfg = cls(
             providers=providers,
@@ -571,6 +631,10 @@ class AgentConfig:
             hot_reload=hot_reload,
             state_db_path=state_db_path,
             run_shell_enabled=run_shell_enabled,
+            run_shell_mode=run_shell_mode,
+            run_shell_allowlist=run_shell_allowlist,
+            run_shell_env_allowlist=run_shell_env_allowlist,
+            run_shell_timeout_max=run_shell_timeout_max,
         )
         cfg.validate()
         return cfg
@@ -640,7 +704,15 @@ class AgentConfig:
         if self.state_db_path:
             agent["state_db"] = self.state_db_path
         out: dict[str, Any] = {"providers": providers, "roles": roles, "agent": agent}
-        out["tools"] = {"exec": {"enabled": bool(self.run_shell_enabled)}}
+        exec_out: dict[str, Any] = {
+            "enabled": bool(self.run_shell_enabled),
+            "mode": str(self.run_shell_mode),
+            "timeout_max": int(self.run_shell_timeout_max),
+            "env_allowlist": list(self.run_shell_env_allowlist),
+        }
+        if self.run_shell_allowlist:
+            exec_out["commands"] = [list(x) for x in self.run_shell_allowlist]
+        out["tools"] = {"exec": exec_out}
         if self.nodes:
             out["nodes"] = {name: n.to_dict() for name, n in self.nodes.items()}
             out["pool"] = self.pool.to_dict()

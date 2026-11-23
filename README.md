@@ -201,7 +201,8 @@ Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten 
 ## Turvallisuus ja suoritusrajat (nykytila)
 
 - Työkalujen suoritus käyttää keskitettyä argumenttivalidointia (`ToolRegistry.execute`/validointi) ja repo-polkujen perusrajoitusta; mutaatiotyökalut estetään dry-run/tool-loop -rajoitusten mukaisesti.
-- `run_shell` on **oletuksena pois käytöstä** (opt-in). Ota käyttöön vain tarvittaessa configissa: `[tools.exec] enabled = true`. Se ajetaan repo-cwd:ssä timeout/`stdin=DEVNULL`/output-rajoilla ja perus-blocklistilla; nämä ovat **best-effort guardraileja, eivät turvallisuusrajaa**. Ei täyttä sandbox-eristystä (Docker/bwrap) oletuksena.
+- `run_shell` on **oletuksena pois käytöstä** (opt-in). Ota käyttöön vain tarvittaessa configissa: `[tools.exec] enabled = true`. Oletusmoodi on `allowlist`: työkalu hyväksyy vain `argv`-komennon, joka täsmää täsmälleen konfiguroituun allowlistiin, ja ajaa sen `shell=False`. `restricted-shell` sallii `command`-merkkijonon, mutta on edelleen best-effort guardrail (ei sandboxia).
+- Exec-guardrailit: repo-cwd-rajaus, timeout-cap, `stdin=DEVNULL`, output-rajaus, env-allowlist-sanitointi, allowlist/blocklist-tarkistus ja auditointi. Nämä ovat **best-effort guardraileja, eivät turvallisuusrajaa**. Ei täyttä sandbox-eristystä (Docker/bwrap) oletuksena.
 - `run_tests`/`run_linter`/`run_typecheck`/`run_tsc`/`run_eslint` ajavat rajattuja paikallisia validointikomentoja (`shell=False`, best-effort havaintoja), ei sandboxia.
 - Promptit/työkalutulokset käsitellään datana (ei ohjeina) kontekstissa; syvempää skeema-/politiikkahardeningia ja laajempaa eristystä jatkokehitetään.
 
@@ -214,6 +215,22 @@ Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten 
 - `hot_reload` (opt-in: lataa `config.toml` uudelleen seuraavalla LLM-kutsulla jos tiedosto muuttuu; säilyttää health/cooldown/budjettilaskurit)
 - `state_db` (opt-in SQLite-tilatietokanta: provider/node-health, cooldownit ja kumulatiiviset käyttö-/tokenilaskurit; ei salaisuuksia/raakasisältöä). Arvo: polku, `true`/`auto` = oletus `~/.config/coding-agent/data/state.sqlite3`
 - `audit_log` (opt-in audit-lokin polku)
+
+`[tools.exec]` (opt-in, oletus pois):
+- `enabled = false` (oletus) — `run_shell` ei ole käytössä
+- `mode = "allowlist" | "restricted-shell"` (oletus `allowlist`)
+- `timeout_max = 300`
+- `env_allowlist = ["PATH", ...]` — child-prosessille välitettävät env-muuttujat
+- `commands = [["git","status"], ["python3","-m","pytest","-q"]]` — allowlist-argv (täsmäosuma)
+
+```toml
+[tools.exec]
+enabled = true
+mode = "allowlist"
+timeout_max = 120
+env_allowlist = ["PATH", "HOME", "LANG", "LC_ALL", "TERM", "VIRTUAL_ENV"]
+commands = [["git", "status"], ["python3", "-m", "pytest", "-q"]]
+```
 
 **Hot reload:**
 - **`.env`-avaimet:** `~/.config/coding-agent/.env` tarkistetaan kevyesti (mtime) ja ladataan uudelleen muuttuessaan; tiedostossa olevat avaimet päivitetään (`override`), joten avaimen kierto toimii kesken ajon.

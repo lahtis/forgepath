@@ -7,7 +7,7 @@ from typing import Any
 
 from ..code_intel import analyze_file_symbols, format_symbol_summary, validate_python_syntax
 from ..git_ops import GitRepo
-from .exec import run_subprocess
+from .exec import is_argv_allowed, normalize_argv, run_subprocess
 from .info_tools import fetch_docs, package_info, web_search
 from .registry import Tool, ToolRegistry
 from .search_tools import build_semantic_index, semantic_search_repo
@@ -21,7 +21,16 @@ def _resolve_in_repo(repo_path: Path, path: str) -> Path:
     return target
 
 
-def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None, *, run_shell_enabled: bool = False) -> ToolRegistry:
+def create_builtin_tools(
+    repo_path: Path,
+    git_repo: GitRepo | None = None,
+    *,
+    run_shell_enabled: bool = False,
+    run_shell_mode: str = "allowlist",
+    run_shell_allowlist: list[list[str]] | None = None,
+    run_shell_env_allowlist: list[str] | None = None,
+    run_shell_timeout_max: int = 300,
+) -> ToolRegistry:
     """Create minimal built-in tools scoped to a repository (J2 foundation)."""
     root = repo_path.resolve()
     git = git_repo or GitRepo(root)
@@ -356,24 +365,62 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None, *, ru
         ok, err = validate_python_syntax(source, str(target))
         return "ok" if ok else f"syntax-error: {err}"
 
-    def run_shell(command: str, cwd: str = ".", timeout: int = 30) -> dict[str, Any]:
-        """Run a shell command inside the repository (HIGH RISK, opt-in).
+    def run_shell(argv: list[str] | None = None, command: str | None = None, cwd: str = ".", timeout: int = 30) -> dict[str, Any]:
+        """Run a local command inside the repository (HIGH RISK, opt-in).
 
-        Guardrails: cwd restricted to repo, timeout, stdin disabled, output truncation,
-        and a basic blocklist. These are best-effort guardrails, NOT a security boundary.
-        No sandbox isolation by default.
+        Guardrails: cwd restricted to repo, timeout cap, stdin disabled, output truncation,
+        env allowlist sanitization, and allowlist/blocklist checks. These are best-effort
+        guardrails, NOT a security boundary. No sandbox isolation by default.
+
+        In allowlist mode (default), provide `argv` and it must exactly match a configured allowlist entry.
+        In restricted-shell mode, `command` may be used but is still guarded and audited.
         """
         workdir = _resolve_in_repo(root, cwd)
         if not workdir.is_dir():
             raise NotADirectoryError(f"cwd is not a directory: {cwd}")
-        res = run_subprocess(command, cwd=workdir, timeout=timeout, shell=True)
+        effective_timeout = min(max(1, int(timeout)), max(1, int(run_shell_timeout_max)))
+
+        mode = (run_shell_mode or "allowlist").strip().lower()
+        allowlist = run_shell_allowlist or []
+        env_allow = run_shell_env_allowlist
+
+        if mode == "allowlist":
+            if command is not None and argv is None:
+                return {
+                    "success": False, "returncode": 126, "stdout": "", "stderr": "run_shell allowlist mode requires argv (no shell command string).", "timed_out": False, "blocked": True, "policy": "allowlist",
+                }
+            if argv is None:
+                return {
+                    "success": False, "returncode": 126, "stdout": "", "stderr": "run_shell allowlist mode requires argv.", "timed_out": False, "blocked": True, "policy": "allowlist",
+                }
+            norm_argv = normalize_argv(argv)
+            if not norm_argv:
+                return {
+                    "success": False, "returncode": 126, "stdout": "", "stderr": "Empty argv.", "timed_out": False, "blocked": True, "policy": "allowlist",
+                }
+            if not is_argv_allowed(norm_argv, allowlist):
+                return {
+                    "success": False, "returncode": 126, "stdout": "", "stderr": "Command argv not in allowlist.", "timed_out": False, "blocked": True, "policy": "allowlist", "argv": norm_argv,
+                }
+            res = run_subprocess(norm_argv, cwd=workdir, timeout=effective_timeout, shell=False, env_allowlist=env_allow)
+            return {
+                "success": res.success, "returncode": res.returncode, "stdout": res.stdout, "stderr": res.stderr, "timed_out": res.timed_out, "blocked": res.blocked, "policy": "allowlist", "argv": norm_argv,
+            }
+
+        if mode == "restricted-shell":
+            if command is None and argv is not None:
+                command = " ".join(str(x) for x in argv)
+            if not command:
+                return {
+                    "success": False, "returncode": 126, "stdout": "", "stderr": "run_shell restricted-shell mode requires command or argv.", "timed_out": False, "blocked": True, "policy": "restricted-shell",
+                }
+            res = run_subprocess(command, cwd=workdir, timeout=effective_timeout, shell=True, env_allowlist=env_allow)
+            return {
+                "success": res.success, "returncode": res.returncode, "stdout": res.stdout, "stderr": res.stderr, "timed_out": res.timed_out, "blocked": res.blocked, "policy": "restricted-shell",
+            }
+
         return {
-            "success": res.success,
-            "returncode": res.returncode,
-            "stdout": res.stdout,
-            "stderr": res.stderr,
-            "timed_out": res.timed_out,
-            "blocked": res.blocked,
+            "success": False, "returncode": 126, "stdout": "", "stderr": f"Unknown run_shell mode: {mode}", "timed_out": False, "blocked": True, "policy": str(mode),
         }
 
     def run_tests(path: str | None = None, timeout: int = 120) -> dict[str, Any]:
@@ -549,7 +596,23 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None, *, ru
     reg.register(Tool.from_func(python_symbols, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="List Python AST symbols in a file for navigation and edit planning."))
     reg.register(Tool.from_func(python_validate, risk="low", idempotent=True, priority_group="validation", source_type="local", use_when="Validate Python syntax locally (observation)."))
     if run_shell_enabled:
-        reg.register(Tool.from_func(run_shell, risk="high", idempotent=False, priority_group="validation", source_type="local", use_when="HIGH RISK: opt-in shell execution inside repo cwd. No sandbox by default; blocklist is best-effort only. Prefer dedicated tools."))
+        reg.register(Tool.from_func(
+            run_shell,
+            risk="high",
+            idempotent=False,
+            priority_group="validation",
+            source_type="local",
+            use_when="HIGH RISK: opt-in command execution inside repo cwd. Default allowlist mode requires argv matching configured allowlist (shell=False). No sandbox by default; guardrails are best-effort.",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "argv": {"type": "array", "items": {"type": "string"}, "description": "Command argv (preferred in allowlist mode)."},
+                    "command": {"type": "string", "description": "Shell command string (restricted-shell mode only)."},
+                    "cwd": {"type": "string", "default": ".", "description": "Working directory relative to repo root."},
+                    "timeout": {"type": "integer", "default": 30, "description": "Timeout seconds (capped by config)."},
+                },
+            },
+        ))
     reg.register(Tool.from_func(run_tests, risk="medium", idempotent=False, priority_group="validation", source_type="local", use_when="Run tests to validate behavior (observation, not proof)."))
     reg.register(Tool.from_func(run_linter, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run lint/static checks (e.g. ruff) as observations."))
     reg.register(Tool.from_func(run_typecheck, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run type checking (basedpyright/pyright/mypy) as observations when available."))

@@ -384,8 +384,16 @@ class CodingAgentEngine:
         return compacted
 
     def _build_tool_registry(self, dry_run: bool = False):
-        run_shell_enabled = bool(getattr(self.config, "run_shell_enabled", False))
-        reg = create_builtin_tools(self.repo_path, self.git, run_shell_enabled=run_shell_enabled)
+        cfg = self.config
+        reg = create_builtin_tools(
+            self.repo_path,
+            self.git,
+            run_shell_enabled=bool(getattr(cfg, "run_shell_enabled", False)),
+            run_shell_mode=str(getattr(cfg, "run_shell_mode", "allowlist") or "allowlist"),
+            run_shell_allowlist=list(getattr(cfg, "run_shell_allowlist", []) or []),
+            run_shell_env_allowlist=list(getattr(cfg, "run_shell_env_allowlist", []) or []),
+            run_shell_timeout_max=int(getattr(cfg, "run_shell_timeout_max", 300) or 300),
+        )
         # attach audit logger if available
         try:
             if getattr(self, "audit_log", None):

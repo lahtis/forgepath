@@ -99,11 +99,13 @@ def _tool_specific_summary(tool_name: str | None, args: dict[str, Any]) -> dict[
     if t in {"run_shell", "run_tests", "run_linter", "run_typecheck", "run_tsc", "run_eslint"}:
         # Inputs only; outputs are never logged here. Keep command/path but bounded.
         out = {}
-        for k in ("command", "path", "cwd", "timeout", "shell", "max_output_chars"):
+        for k in ("command", "argv", "path", "cwd", "timeout", "shell", "max_output_chars"):
             if k in args:
                 v = args.get(k)
                 if k == "command" and isinstance(v, str) and len(v) > 240:
                     out[k] = v[:160] + f"...(+{len(v)-160} chars)"
+                elif k == "argv" and isinstance(v, list):
+                    out[k] = [str(x)[:120] for x in v[:20]]
                 else:
                     out[k] = _redact_value(k, v, tool_name=tool_name)
         return out
