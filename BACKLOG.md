@@ -591,7 +591,7 @@ Tavoite: kirjata eteenpäin vietävät parannusideat, jotka täydentävät nykyi
 **Suunniteltu toteutus (pieni, vaiheittainen):**
 - [ ] **A. Provider request options:** lisää `extra_body` (dict) `ProviderConfig`/`ProviderEndpoint`/config-parse/to_dictiin; `openai_compat` yhdistää sen payloadiin, mutta ei saa ylikirjoittaa `model/messages/stream`. Audit/trace lokittaa vain avainnimet, ei arvoja. Huom: simple TOML dumpin nested-dict-tuki tarkistettava/testattava.
 - [ ] **B. Virheluokittelu + fallback:** käytä `ErrorParser/NormalizedError`-normalisointia policy-syötteenä. Erottele provider-unhealthy/transient (cooldown), permanent model/config (quarantine), auth/request-shape (ei pitkä cooldown), content/format failure (invalid diff/JSON/apply_check_failed). Content-failure: rajattu retry samalla mallilla, sitten eskalaatio chainissa; oletus esim. `max_diff_attempts_per_provider=3`. Ei pitkää quarantinea content-failuresta.
-- [ ] **C. Observability:** trace/audit `fallback_reason`, `failure_class`, `attempt`, `escalated_to`, `outcome`; `trace report`-aggregointi.
+- [ ] **C. Observability:** trace/audit `fallback_reason`, `failure_class`, `attempt`, `escalated_to`, `outcome`; `trace report`-aggregointi. Lisää mallikohtainen virhe-/onnistumistilasto (opt-in, paikallinen) valinnan tueksi.
 - [ ] **D. Testit:** config roundtrip + kielletyt override-avaimet; openai_compat payload merge mockilla; router cooldown vs. quarantine vs. content-escalation; orchestrator 3 invalid diffiä -> seuraava provider puhtaalla kontekstilla.
 
 **Huom:** Venice-esimerkki vaatii vendor-parametrin system promptin ohitukseen; tarkista ajantasainen Venicen API-parametrin nimi ennen kovakoodausta/dokumentointia.
