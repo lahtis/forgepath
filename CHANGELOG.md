@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Provider health quarantine:** permanent model/config errors (`NOT_FOUND`, `MODEL_NOT_FOUND`, `INVALID_REQUEST`) now trigger 24h circuit-breaker quarantine instead of immediate retry loops; auth errors remain non-long-cooldown.
 - **Providers check UA/normalization:** added descriptive User-Agent for `/models` checks (Cloudflare 1010) and normalized `models/<id>` vs `<id>` to avoid false missing-model reports.
 - **Compare analyze semantic check:** `agent-compare-tools/analyze.sh` now applies semantic diffs with `--recount --whitespace=nowarn` and normalizes difflib-style patches missing `diff --git` headers; fixed false 04/05 apply_check_fail reports.
+- **Repo path containment:** `context.read_files_for_context`/`select_files_for_task` now use `Path.is_relative_to` instead of string prefix checks, closing sibling-directory escape (`/repo-sibling/...`). Added regression tests for sibling/`..`/symlink escapes in context and builtin read/write/edit/list_dir tools; hardened grep fallback and semantic search scanning to skip symlink-resolved paths outside repo root.
 
 ## [0.1.0] - 2026-11-15
 

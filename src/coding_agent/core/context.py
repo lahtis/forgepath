@@ -173,7 +173,7 @@ def read_files_for_context(
             continue
         seen.add(rel)
         target = (root / rel).resolve()
-        if not str(target).startswith(str(root)) or not target.is_file():
+        if not target.is_relative_to(root) or not target.is_file():
             continue
         try:
             if _is_binary_path(target):
@@ -230,7 +230,7 @@ def select_files_for_task(
         if not r or r in seen:
             return
         target = (root / r).resolve()
-        if not str(target).startswith(str(root)) or not target.is_file():
+        if not target.is_relative_to(root) or not target.is_file():
             return
         seen.add(r)
         selected.append(r)

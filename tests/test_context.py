@@ -76,3 +76,60 @@ def test_select_files_for_task_uses_planner_and_grep(tmp_path: Path, monkeypatch
     selected = select_files_for_task(tmp_path, "muuta target funktiota", ["src/b.py"], FakeGit(), max_files=10)
     assert "src/b.py" in selected
     assert "src/a.py" in selected
+
+
+def test_read_files_for_context_blocks_sibling_prefix_escape(tmp_path: Path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "a.txt").write_text("ok\n", encoding="utf-8")
+    sibling = tmp_path / "repo-sibling"
+    sibling.mkdir()
+    secret = sibling / "secret.txt"
+    secret.write_text("TOPSECRET\n", encoding="utf-8")
+
+    # Path resolves to sibling dir whose name starts with repo name (classic startswith bug).
+    out = read_files_for_context(repo, ["a.txt", "../repo-sibling/secret.txt"])
+    assert "ok" in out
+    assert "TOPSECRET" not in out
+    assert "secret.txt" not in out
+
+
+def test_read_files_for_context_blocks_dotdot_and_symlink_escape(tmp_path: Path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "a.txt").write_text("ok\n", encoding="utf-8")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("TOPSECRET\n", encoding="utf-8")
+
+    # .. traversal
+    out = read_files_for_context(repo, ["../outside.txt", "a.txt"])
+    assert "TOPSECRET" not in out
+    assert "ok" in out
+
+    # symlink inside repo pointing outside
+    link = repo / "leak.txt"
+    try:
+        link.symlink_to(outside)
+    except (OSError, NotImplementedError):
+        return  # symlinks not supported in this environment
+    out2 = read_files_for_context(repo, ["leak.txt", "a.txt"])
+    assert "TOPSECRET" not in out2
+    assert "ok" in out2
+
+
+def test_select_files_for_task_blocks_sibling_prefix_escape(tmp_path: Path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "a.py").write_text("def target():\n    return 1\n", encoding="utf-8")
+    sibling = tmp_path / "repo-sibling"
+    sibling.mkdir()
+    (sibling / "secret.py").write_text("SECRET = 1\n", encoding="utf-8")
+
+    class FakeGit:
+        def grep_symbol(self, symbol):
+            return ""
+
+    selected = select_files_for_task(repo, "target", ["a.py", "../repo-sibling/secret.py"], FakeGit(), max_files=10)
+    assert "a.py" in selected
+    assert not any("secret" in s for s in selected)
+    assert not any("repo-sibling" in s for s in selected)

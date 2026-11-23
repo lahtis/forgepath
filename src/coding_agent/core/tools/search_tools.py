@@ -54,6 +54,8 @@ def _lexical_search_repo(repo_path: Path, query: str, top_k: int = 10, max_files
         if not p.is_file():
             continue
         try:
+            if not p.resolve().is_relative_to(root):
+                continue
             rel = p.relative_to(root)
         except Exception:
             continue

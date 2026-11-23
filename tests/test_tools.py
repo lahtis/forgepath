@@ -64,6 +64,46 @@ def test_builtin_tools_file_ops_and_safety(tmp_path: Path):
         reg.get("list_dir").run(path="../")
 
 
+def test_builtin_tools_path_containment_sibling_and_symlink(tmp_path: Path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".git").mkdir()
+    reg = create_builtin_tools(repo, GitRepo(repo))
+    reg.get("write_file").run(path="ok.txt", content="ok\n")
+
+    # Sibling directory with shared prefix (classic startswith bypass)
+    sibling = tmp_path / "repo-sibling"
+    sibling.mkdir()
+    secret = sibling / "secret.txt"
+    secret.write_text("TOPSECRET\n", encoding="utf-8")
+
+    for tool, kwargs in [
+        ("read_file", {"path": "../repo-sibling/secret.txt"}),
+        ("write_file", {"path": "../repo-sibling/secret.txt", "content": "pwned"}),
+        ("edit_file", {"path": "../repo-sibling/secret.txt", "old_string": "TOPSECRET", "new_string": "X"}),
+        ("list_dir", {"path": "../repo-sibling"}),
+    ]:
+        with pytest.raises(ValueError):
+            reg.get(tool).run(**kwargs)
+    assert secret.read_text(encoding="utf-8") == "TOPSECRET\n"
+
+    # Symlink escape inside repo
+    outside = tmp_path / "outside.txt"
+    outside.write_text("TOPSECRET\n", encoding="utf-8")
+    link = repo / "leak.txt"
+    try:
+        link.symlink_to(outside)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks not supported")
+    with pytest.raises(ValueError):
+        reg.get("read_file").run(path="leak.txt")
+    with pytest.raises(ValueError):
+        reg.get("write_file").run(path="leak.txt", content="pwned")
+    with pytest.raises(ValueError):
+        reg.get("edit_file").run(path="leak.txt", old_string="TOPSECRET", new_string="X")
+    assert outside.read_text(encoding="utf-8") == "TOPSECRET\n"
+
+
 def test_builtin_tools_grep_and_analysis(tmp_path: Path):
     reg = create_builtin_tools(tmp_path, GitRepo(tmp_path))
     reg.get("write_file").run(path="m.py", content="def needle():\n    return 42\n")

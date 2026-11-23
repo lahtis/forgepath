@@ -103,6 +103,11 @@ def create_builtin_tools(repo_path: Path, git_repo: GitRepo | None = None) -> To
                 break
             if not p.is_file():
                 continue
+            try:
+                if not p.resolve().is_relative_to(root):
+                    continue
+            except Exception:
+                continue
             rel = p.relative_to(root).as_posix()
             if glob and not fnmatch.fnmatch(p.name, glob) and not fnmatch.fnmatch(rel, glob):
                 continue
