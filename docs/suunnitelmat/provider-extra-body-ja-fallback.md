@@ -21,6 +21,34 @@
 3. **Virheluokittelu on hyvä pohja, mutta ei riitä content-failure-eskalaatioon.** `NormalizedError.temporary/retryable` auttaa verkko/quota/auth-luokittelussa, mutta “rikki diff / invalid JSON / apply_check_failed 3 kertaa” on eri akseli: ei pitkä quarantine, mutta vaihto seuraavaan malliin rajatusti.
 4. **Simple TOML dump -rajoite.** Nykyinen `_dump_simple_toml` tukee rajattua rakennetta; sisäkkäinen `extra_body`-taulu vaatii huolellisen toteutuksen tai rajatun tuen.
 
+## Nykyinen virreitys (errors -> router)
+
+**Normalisointi (core/errors):**
+- `ErrorParser.parse(...)` tuottaa `NormalizedError`: `code`, `http_status`, `provider_code`, `temporary`, `retryable`, `details`.
+- `providers.py` (`OPENAI_COMPATIBLE`) mapaa HTTP-statukset ja provider-koodit yleisiin koodeihin (esim. `model_not_found -> NOT_FOUND`, `rate_limit_exceeded -> RATE_LIMIT_EXCEEDED`, `context_length_exceeded -> REQUEST_TOO_LONG`).
+
+**Routerin nykyinen cooldown/politiikka (`router._compute_cooldown`):**
+
+| Tulos / signaali | Esimerkkejä | Nykyinen käytös |
+|---|---|---|
+| Permanent model/config | 404, `NOT_FOUND`, `MODEL_NOT_FOUND`, `INVALID_REQUEST*` | 24h quarantine |
+| Auth/config | 401/403, `AUTH_FAILED`, `ACCESS_DENIED` | `cooldown=0` (ei pitkä blokki, ei hot-spin) |
+| Bad request/content shape | 400 | `cooldown=0` |
+| Rate limit | 429, `RATE_LIMIT_EXCEEDED` | lyhyt/bounded backoff, eksponentiaalinen taso |
+| Transient/verkko/palvelu | timeout, 5xx, `temporary/retryable`-tyyppiset virheet | eksponentiaalinen backoff + jitter, max cap |
+
+**Gappi:** router päättää pääosin `code/http_status`-kentistä; `NormalizedError.temporary/retryable` ei ole vielä yhtenäinen ensisijainen policy-signaali. Lisäksi content-failuret (invalid diff, apply_check_failed, invalid edit JSON) eivät tule `ErrorParser`ista vaan orkestroinnin/validoinnin tuloksina — niille tarvitaan erillinen mutta yhteensopiva fallback-policy.
+
+## Tavoitemappaus (yhtenäinen)
+
+| Failure class | Lähde | Cooldown/quarantine | Fallback |
+|---|---|---:|---|
+| Provider transient | ErrorParser/NormalizedError (`temporary/retryable`, 429/5xx/timeout) | eksponentiaalinen backoff | seuraava provider heti/RetryPolicy mukaan |
+| Permanent config/model | ErrorParser (`NOT_FOUND`, `MODEL_NOT_FOUND`, `INVALID_REQUEST*`, 404) | 24h quarantine | seuraava provider |
+| Auth/env | 401/403, auth-koodit | ei pitkää cooldownia | seuraava provider / selkeä konfigivirhe |
+| Request/content shape (provider hylkää) | 400, `INVALID_REQUEST`, `context_length_exceeded` | yleensä ei pitkää cooldownia | korjaa prompt/request; tarvittaessa fallback |
+| Content/format (malli tuotti huonoa outputtia) | output_guard, diff parse, `git apply --check`, edit JSON/anchor | **ei quarantinea** | retry samalla mallilla rajatusti, sitten `fallback_reason=invalid_diff/invalid_edit` ja seuraava provider puhtaalla kontekstilla |
+
 ## Ehdotettu pieni toteutus
 
 ### Vaihe A — Provider request options (pieni, turvallinen)
