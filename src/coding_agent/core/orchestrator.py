@@ -783,6 +783,11 @@ def orchestrate_diff_task(
             coder_messages = coder_ctx.build_messages(shared)
 
         fallback_attempts = 0
+        max_content_attempts_per_provider = max(1, int(getattr(getattr(engine, "config", None), "max_diff_attempts_per_provider", 3) or 3))
+        content_failures_by_provider: dict[str, int] = {}
+        excluded_content_providers: set[str] = set()
+        coder_chain_names = list((getattr(getattr(engine, "config", None), "role_chains", {}) or {}).get("coder", []))
+        base_coder_messages = [dict(m) for m in coder_messages]
         for attempt in range(1, max_attempts + 1):
             coder_resp = None
             applicable_diff: str | None = None
@@ -952,24 +957,127 @@ def orchestrate_diff_task(
             else:
                 # Diff mode: produce a unified diff that also passes `git apply --check`
                 fallback_triggered = False
-                for fix_attempt in range(1, apply_fix_attempts + 1):
+                fix_attempt = 0
+                total_fix_cap = max(apply_fix_attempts, max_content_attempts_per_provider * 4)
+                while fix_attempt < total_fix_cap:
+                    fix_attempt += 1
                     if fix_attempt == 1:
                         emit("status", "Coder is writing changes..." if attempt == 1 else f"Coder retry {attempt}/{max_attempts}...")
                     else:
-                        emit("status", f"Coder apply-fix retry {fix_attempt}/{apply_fix_attempts}...")
+                        emit("status", f"Coder apply-fix retry {fix_attempt}/{total_fix_cap}...")
+
                     try:
-                        coder_resp = router.complete_messages("coder", coder_messages, temperature=0.1, role_hint=coder_hint, on_event=_router_on_event)
+                        coder_resp = router.complete_messages(
+                            "coder",
+                            coder_messages,
+                            temperature=0.1,
+                            role_hint=coder_hint,
+                            on_event=_router_on_event,
+                            exclude_providers=excluded_content_providers or None,
+                        )
                     except Exception as e:
                         emit("error", f"Coder model call failed: {e}")
                         return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
 
+                    provider_used = str(getattr(coder_resp, "provider_used", "") or "")
                     diff_text = engine._extract_diff(coder_resp.content)
-                    if not engine._looks_like_unified_diff(diff_text):
-                        if fix_attempt < apply_fix_attempts:
+
+                    def _handle_content_failure(failure_class: str, detail: str, *, diff_for_ctx: str = "") -> bool:
+                        """Record content failure; return True if should continue retry loop."""
+                        nonlocal coder_messages
+                        if provider_used:
+                            content_failures_by_provider[provider_used] = content_failures_by_provider.get(provider_used, 0) + 1
+                            count = content_failures_by_provider[provider_used]
+                        else:
+                            count = 1
+                        try:
+                            if getattr(engine, "_audit", None):
+                                engine._audit(
+                                    "apply_check",
+                                    "error",
+                                    tool="git_apply",
+                                    args_summary="{diff_bytes=%d}" % len((diff_for_ctx or "").encode("utf-8", errors="ignore")),
+                                    details={
+                                        "error": str(detail or "")[:300],
+                                        "failure_class": failure_class,
+                                        "attempt": attempt,
+                                        "fix_attempt": fix_attempt,
+                                        "max_fix_attempts": total_fix_cap,
+                                        "provider_used": provider_used,
+                                        "provider_content_failures": count,
+                                        "max_content_attempts_per_provider": max_content_attempts_per_provider,
+                                        "diff_paths": _extract_diff_paths(diff_for_ctx)[:10],
+                                        "orchestrated": True,
+                                    },
+                                    error_type=failure_class,
+                                )
+                        except Exception:
+                            pass
+
+                        can_escalate = bool(provider_used) and bool(coder_chain_names) and provider_used in set(coder_chain_names)
+                        if provider_used and count >= max_content_attempts_per_provider and provider_used not in excluded_content_providers:
+                            if not can_escalate:
+                                emit("status", f"Content failure from {provider_used} ({failure_class}, {count}/{max_content_attempts_per_provider}); no alternative coder providers for escalation.")
+                                return False
+                            remaining = [n for n in set(coder_chain_names) if n not in excluded_content_providers and n != provider_used]
+                            if not remaining:
+                                # No alternative provider to escalate to; allow fallback/exhaustion handling.
+                                emit("status", f"Content failure from {provider_used} ({failure_class}, {count}/{max_content_attempts_per_provider}); no alternative coder providers for escalation.")
+                                return False
+                            excluded_content_providers.add(provider_used)
+                            coder_messages = [dict(m) for m in base_coder_messages]
+                            emit("status", f"Content failure from {provider_used} ({failure_class}, {count}/{max_content_attempts_per_provider}); excluding provider and retrying with clean context...")
+                            try:
+                                if getattr(engine, "_audit", None):
+                                    engine._audit(
+                                        "provider_escalation",
+                                        "escalated",
+                                        tool="orchestrate",
+                                        args_summary="{provider=%s,reason=%s}" % (provider_used, failure_class),
+                                        details={
+                                            "provider": provider_used,
+                                            "reason": failure_class,
+                                            "failure_count": count,
+                                            "excluded_providers": sorted(excluded_content_providers),
+                                            "orchestrated": True,
+                                        },
+                                        error_type="content_failure_escalation",
+                                    )
+                            except Exception:
+                                pass
+                            if len(excluded_content_providers) >= len(set(coder_chain_names)):
+                                emit("status", f"All coder providers excluded after content failures ({sorted(excluded_content_providers)!r}).")
+                                return False
+                            return True
+
+                        # If provider already excluded (e.g. mock router ignores exclusion), don't loop.
+                        if provider_used and provider_used in excluded_content_providers:
+                            emit("status", f"Provider {provider_used} already excluded; no eligible providers left for content-failure escalation.")
+                            return False
+
+                        # Same provider: feed error back for correction
+                        if diff_for_ctx:
+                            context_snippet = _build_apply_context(engine, diff_for_ctx, fallback=shared.file_context or "")
+                            coder_messages.append({"role": "assistant", "content": coder_resp.content})
+                            coder_messages.append({
+                                "role": "user",
+                                "content": prompts.RETRY_APPLY_FAILED.format(
+                                    error=f"[{failure_class}] {detail or 'patch does not apply'}",
+                                    context_snippet=context_snippet,
+                                ),
+                            })
+                        else:
                             coder_messages.append({"role": "assistant", "content": coder_resp.content})
                             coder_messages.append({"role": "user", "content": prompts.RETRY_INVALID_DIFF})
-                            emit("status", "Coder response was not a valid unified diff; retrying...")
-                            continue
+                        label = "Patch check failed" if failure_class in {"patch_check_failed", "apply_context_mismatch", "empty_patch"} else "Content failure"
+                        emit("status", f"{label} ({failure_class}) from {provider_used or 'unknown'}; asking coder to fix...")
+                        return True
+
+                    if not engine._looks_like_unified_diff(diff_text):
+                        detail = "Coder response was not a valid unified diff."
+                        if fix_attempt < total_fix_cap:
+                            if _handle_content_failure("invalid_diff", detail, diff_for_ctx=""):
+                                continue
                         emit("error", "The model response did not look like a valid unified diff.")
                         return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
 
@@ -979,41 +1087,11 @@ def orchestrate_diff_task(
                         break
 
                     failure_class = _classify_patch_check_failure(check.error or check.output or "", diff_text)
-                    try:
-                        if getattr(engine, "_audit", None):
-                            engine._audit(
-                                "apply_check",
-                                "error",
-                                tool="git_apply",
-                                args_summary="{diff_bytes=%d}" % len(diff_text.encode("utf-8", errors="ignore")),
-                                details={
-                                    "error": str(check.error or check.output or "")[:300],
-                                    "failure_class": failure_class,
-                                    "attempt": attempt,
-                                    "fix_attempt": fix_attempt,
-                                    "max_fix_attempts": apply_fix_attempts,
-                                    "diff_paths": _extract_diff_paths(diff_text)[:10],
-                                    "orchestrated": True,
-                                },
-                                error_type=failure_class,
-                            )
-                    except Exception:
-                        pass
-
-                    if fix_attempt < apply_fix_attempts:
-                        context_snippet = _build_apply_context(engine, diff_text, fallback=shared.file_context or "")
-                        coder_messages.append({"role": "assistant", "content": coder_resp.content})
-                        coder_messages.append({
-                            "role": "user",
-                            "content": prompts.RETRY_APPLY_FAILED.format(
-                                error=f"[{failure_class}] {check.error or check.output or 'patch does not apply'}",
-                                context_snippet=context_snippet,
-                            ),
-                        })
-                        emit("status", f"Patch check failed ({failure_class}: {(check.error or check.output or '')[:120]}); asking coder to fix...")
-                        continue
+                    detail = check.error or check.output or "patch does not apply"
 
                     # 2.4: diff->edit fallback for localized existing-file failures.
+                    # Allow fallback even if all providers were content-excluded in diff mode:
+                    # edit mode is a different format/strategy.
                     fallback_allowed = (
                         (not edit_mode)
                         and attempt < max_attempts
@@ -1039,6 +1117,16 @@ def orchestrate_diff_task(
                                 pass
                         if not diff_paths or len(existing_paths) != len(diff_paths) or len(diff_paths) > 4:
                             fallback_allowed = False
+
+                    all_coder_providers_excluded = bool(coder_chain_names) and len(excluded_content_providers) >= len(set(coder_chain_names))
+                    if fix_attempt < total_fix_cap and not all_coder_providers_excluded:
+                        if _handle_content_failure(failure_class, detail, diff_for_ctx=diff_text):
+                            continue
+
+                    # Exhausted or all providers excluded: try fallback if allowed, else error
+                    all_coder_providers_excluded = bool(coder_chain_names) and len(excluded_content_providers) >= len(set(coder_chain_names))
+                    if all_coder_providers_excluded:
+                        fallback_allowed = False
                     if fallback_allowed:
                         fallback_attempts += 1
                         fallback_used = True
@@ -1065,13 +1153,16 @@ def orchestrate_diff_task(
                             pass
                         emit("status", f"Diff failed ({failure_class}); falling back to edit mode for existing files...")
                         edit_mode = True
-                        # Rebuild coder messages for edit mode and plan coverage.
+                        # Fresh strategy: clear diff content-failure exclusions/counters.
+                        excluded_content_providers.clear()
+                        content_failures_by_provider.clear()
                         coder_ctx = RoleContext(role=Role.CODER, system_prompt=prompts.SYSTEM_CODER_EDIT)
                         coder_messages = coder_ctx.build_messages(shared)
                         _plan_edit_coverage(coder_messages)
+                        base_coder_messages = [dict(m) for m in coder_messages]
                         break
 
-                    emit("error", f"Patch does not apply after {apply_fix_attempts} attempts: {check.error or check.output or 'unknown error'}")
+                    emit("error", f"Patch does not apply after {fix_attempt} attempts: {detail}")
                     return _finish(RunResult(diff=diff_text, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
 
             if fallback_triggered:

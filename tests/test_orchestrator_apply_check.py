@@ -213,3 +213,92 @@ def test_reviewer_requests_change_then_new_diff_checked_and_fixed(tmp_path, monk
     # And the fix call included apply-failed context
     fourth_msgs = coder_calls[2]["messages"]
     assert any("failed with error" in (m.get("content") or "").lower() or "patch failed" in (m.get("content") or "").lower() for m in fourth_msgs if m.get("role") == "user")
+
+
+def test_diff_content_failure_escalates_to_next_provider(tmp_path):
+    audit_path = tmp_path / "audit.jsonl"
+
+    class ProviderRouter:
+        def __init__(self):
+            self.calls = []
+
+        def complete_messages(self, role, messages, temperature=0.1, role_hint=None, on_event=None, exclude_providers=None, **kwargs):
+            exclude = set(exclude_providers or [])
+            self.calls.append({"role": role, "messages": list(messages), "exclude": sorted(exclude)})
+            if role == "planner":
+                return ChatResponse('{"files_to_read":["a.py"],"plan":"change"}', "mock", "planner-m")
+            if role == "coder":
+                if "badprov" not in exclude:
+                    return ChatResponse(_bad_diff(), "badprov", "bad-model")
+                return ChatResponse(_good_diff(), "goodprov", "good-model")
+            if role == "reviewer":
+                return ChatResponse("APPROVED: ok", "mock", "reviewer-m")
+            return ChatResponse("", "mock", "mock")
+
+        def complete(self, role, system_prompt, user_prompt, temperature=0.1, role_hint=None, **kwargs):
+            return self.complete_messages(role, [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}], temperature=temperature, role_hint=role_hint, **kwargs)
+
+    router = ProviderRouter()
+    eng = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path))
+    eng.config.role_chains["coder"] = ["badprov", "goodprov"]
+    eng.config.max_diff_attempts_per_provider = 3
+
+    result = orchestrate_diff_task("change", eng, dry_run=True)
+    assert result.outcome == "dry_run"
+    assert result.diff and "print('hello')" in result.diff
+
+    coder_calls = [c for c in router.calls if c["role"] == "coder"]
+    assert len(coder_calls) == 4  # 3 badprov failures + 1 goodprov success
+    assert [c["exclude"] for c in coder_calls] == [[], [], [], ["badprov"]]
+    # Clean context reset on escalation: 4th call should not include RETRY_APPLY_FAILED history
+    fourth_contents = [m.get("content", "") for m in coder_calls[3]["messages"]]
+    assert not any("failed with error" in c.lower() or "patch failed" in c.lower() for c in fourth_contents)
+
+    evs = _read_events(audit_path)
+    escalations = [e for e in evs if e.get("event_type") == "provider_escalation"]
+    assert len(escalations) == 1
+    assert escalations[0].get("details", {}).get("provider") == "badprov"
+    assert escalations[0].get("details", {}).get("reason") in {"patch_check_failed", "apply_context_mismatch", "empty_patch"}
+    assert escalations[0].get("details", {}).get("failure_count") == 3
+
+
+def test_diff_content_failure_all_providers_exhausted(tmp_path):
+    audit_path = tmp_path / "audit.jsonl"
+
+    class ProviderRouter:
+        def __init__(self):
+            self.calls = []
+
+        def complete_messages(self, role, messages, temperature=0.1, role_hint=None, on_event=None, exclude_providers=None, **kwargs):
+            exclude = set(exclude_providers or [])
+            self.calls.append({"role": role, "exclude": sorted(exclude)})
+            if role == "planner":
+                return ChatResponse('{"files_to_read":["a.py"],"plan":"change"}', "mock", "planner-m")
+            if role == "coder":
+                # Always return bad diff; edit mode will also fail JSON validation.
+                if "p1" not in exclude:
+                    return ChatResponse(_bad_diff(), "p1", "m1")
+                if "p2" not in exclude:
+                    return ChatResponse(_bad_diff(), "p2", "m2")
+                return ChatResponse(_bad_diff(), "p3", "m3")
+            return ChatResponse("APPROVED: ok", "mock", "reviewer-m")
+
+        def complete(self, role, system_prompt, user_prompt, temperature=0.1, role_hint=None, **kwargs):
+            return self.complete_messages(role, [{"role":"system","content":system_prompt},{"role":"user","content":user_prompt}], temperature=temperature, role_hint=role_hint, **kwargs)
+
+    router = ProviderRouter()
+    eng = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path))
+    eng.config.role_chains["coder"] = ["p1", "p2"]
+    eng.config.max_diff_attempts_per_provider = 2
+
+    result = orchestrate_diff_task("change", eng, dry_run=True)
+    assert result.outcome == "error"
+    coder_calls = [c for c in router.calls if c["role"] == "coder"]
+    # p1 fails twice -> escalate; p2 fails twice -> all excluded, then diff->edit fallback clears exclusions.
+    assert [c["exclude"] for c in coder_calls[:4]] == [[], [], ["p1"], ["p1"]]
+    assert any(c["exclude"] == [] for c in coder_calls[4:]), "expected exclusions cleared on fallback"
+    evs = _read_events(audit_path)
+    escalations = [e for e in evs if e.get("event_type") == "provider_escalation"]
+    # p1 escalated to p2; p2 had no alternative, so no escalation event.
+    assert len(escalations) == 1
+    assert escalations[0].get("details", {}).get("provider") == "p1"

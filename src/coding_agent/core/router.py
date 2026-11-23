@@ -623,6 +623,7 @@ class ModelRouter:
         on_event=None,
         output_kind: str = "text",
         guard_schema: dict | None = None,
+        exclude_providers: set[str] | list[str] | None = None,
     ) -> ChatResponse:
         return self.complete_messages(
             role=role,
@@ -637,6 +638,7 @@ class ModelRouter:
             on_event=on_event,
             output_kind=output_kind,
             guard_schema=guard_schema,
+            exclude_providers=exclude_providers,
         )
 
     def complete_messages(
@@ -650,6 +652,7 @@ class ModelRouter:
         on_event=None,
         output_kind: str = "text",
         guard_schema: dict | None = None,
+        exclude_providers: set[str] | list[str] | None = None,
     ) -> ChatResponse:
         # Keys: reload .env when changed (cheap mtime check, override=True for keys in file).
         try:
@@ -667,11 +670,19 @@ class ModelRouter:
         if not candidates:
             raise ValueError(f"Tuntematon rooli: {role}")
 
+        excluded = {str(x) for x in (exclude_providers or []) if str(x)}
+
         if needs is not None:
             candidates = [ep for ep in candidates if self._meets_needs(ep, needs)]
             if not candidates:
                 raise RuntimeError(
                     f"Ei roolin '{role}' mallia joka täyttää vaatimukset: {needs}"
+                )
+        if excluded:
+            candidates = [ep for ep in candidates if ep.name not in excluded]
+            if not candidates:
+                raise RuntimeError(
+                    f"Ei roolin '{role}' mallia käytettävissä (excluded_providers={sorted(excluded)!r})"
                 )
 
         errors: list[str] = []
@@ -683,6 +694,13 @@ class ModelRouter:
 
         def _attempt(ep: ProviderEndpoint, selection_path: str, *, pool_slot=None, node_name: str | None = None) -> ChatResponse | None:
             nonlocal attempt_no
+            if ep.name in excluded:
+                errors.append(f"{ep.name}/{ep.model}: excluded (content-failure escalation)")
+                record_event("provider_excluded_skip", role=role, provider=ep.name, model=ep.model, selection_path=selection_path)
+                self._emit_event(on_event, "provider_excluded", ep, attempt_no, "excluded")
+                if pool_slot is not None and self.node_pool is not None:
+                    self.node_pool.release(pool_slot)
+                return None
             if self._is_on_cooldown(ep):
                 errors.append(f"{ep.name}/{ep.model}: jäähyllä (cooldown)")
                 record_event(
@@ -902,6 +920,16 @@ class ModelRouter:
 
         # 1) Try role-specific preferred endpoint first (if provided), then fallback to chain.
         preferred = self._resolve_role_specific_endpoint(role, role_hint) if role_hint else None
+        if preferred is not None and preferred.name in excluded:
+            errors.append(f"{preferred.name}/{preferred.model}: excluded (content-failure escalation)")
+            record_event(
+                "role_selection_fallback",
+                role=role,
+                requested_provider=getattr(role_hint, "provider", None),
+                requested_model=getattr(role_hint, "model", None),
+                reason="excluded",
+            )
+            preferred = None
         if preferred is not None and not self._meets_needs(preferred, needs):
             errors.append(f"{preferred.name}/{preferred.model}: ei täytä vaatimuksia ({needs})")
             record_event(

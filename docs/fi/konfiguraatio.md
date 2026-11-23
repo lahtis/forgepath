@@ -102,6 +102,7 @@ Huomioita:
 | `cooldown_seconds` | `900` | Provider/node-cooldownin perusarvo |
 | `max_cooldown_seconds` | `3600` | Cooldownin yläraja |
 | `max_llm_calls_per_run` | `40` | LLM-kutsujen yläraja per ajo |
+| `max_diff_attempts_per_provider` | `3` | Diff-orkestroinnin content-failure-yritysten yläraja per provider ennen eskalaatiota seuraavaan coder-provideriin |
 | `tool_loop` | `false` | Tool-loop oletuksena |
 | `hot_reload` | `false` | Lataa config uudelleen muuttuessa (opt-in) |
 | `state_db` | `""` | SQLite-tila (health/cooldown/käyttölaskurit). `true/auto` = oletuspolku |

@@ -190,6 +190,7 @@ chain = ["gemini-flash", "ollama"]
 [agent]
 cooldown_seconds = 900
 max_llm_calls_per_run = 40
+max_diff_attempts_per_provider = 3
 ```
 
 Lisää avain `~/.config/coding-agent/.env`:iin: `GEMINI_API_KEY=...`
@@ -233,6 +234,7 @@ prefer_tags = ["local"]
 [agent]
 cooldown_seconds = 900
 max_llm_calls_per_run = 40
+max_diff_attempts_per_provider = 3
 # state_db = "auto"
 ```
 
@@ -343,6 +345,7 @@ chain = ["groq", "gemini", "openrouter", "ollama"]
 [agent]
 cooldown_seconds = 900
 max_llm_calls_per_run = 40
+max_diff_attempts_per_provider = 3
 ```
 
 #### 3) Tarkista että config on kunnossa

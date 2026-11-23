@@ -178,6 +178,8 @@ def _dump_simple_toml(data: dict[str, Any]) -> str:
         lines.append(f"max_cooldown_seconds = {int(agent.get('max_cooldown_seconds', 3600))}")
     if "max_llm_calls_per_run" in agent:
         lines.append(f"max_llm_calls_per_run = {int(agent.get('max_llm_calls_per_run', 40))}")
+    if "max_diff_attempts_per_provider" in agent:
+        lines.append(f"max_diff_attempts_per_provider = {int(agent.get('max_diff_attempts_per_provider', 3))}")
     if "tool_loop" in agent:
         lines.append(f"tool_loop = {'true' if bool(agent.get('tool_loop', False)) else 'false'}")
     if "hot_reload" in agent:
@@ -457,6 +459,7 @@ class AgentConfig:
     cooldown_seconds: int = 900
     max_cooldown_seconds: int = 3600
     max_llm_calls_per_run: int = 40
+    max_diff_attempts_per_provider: int = 3
     tool_loop_default: bool = False
     audit_log_path: str = ""
     hot_reload: bool = False
@@ -548,6 +551,7 @@ class AgentConfig:
         cooldown_seconds = int(agent_raw.get("cooldown_seconds", 900))
         max_cooldown_seconds = int(agent_raw.get("max_cooldown_seconds", max(cooldown_seconds * 8, 3600)))
         max_llm_calls_per_run = int(agent_raw.get("max_llm_calls_per_run", 40))
+        max_diff_attempts_per_provider = max(1, int(agent_raw.get("max_diff_attempts_per_provider", 3)))
         tool_loop_default = bool(agent_raw.get("tool_loop", False))
         audit_log_path = str(agent_raw.get("audit_log", "") or agent_raw.get("audit_log_path", "") or "")
         raw_state_db = agent_raw.get("state_db", agent_raw.get("state_db_path", ""))
@@ -671,6 +675,7 @@ class AgentConfig:
             cooldown_seconds=cooldown_seconds,
             max_cooldown_seconds=max_cooldown_seconds,
             max_llm_calls_per_run=max_llm_calls_per_run,
+            max_diff_attempts_per_provider=max_diff_attempts_per_provider,
             tool_loop_default=tool_loop_default,
             audit_log_path=audit_log_path,
             hot_reload=hot_reload,
@@ -721,6 +726,8 @@ class AgentConfig:
             raise ValueError("agent.max_cooldown_seconds cannot be negative")
         if self.max_llm_calls_per_run < 1:
             raise ValueError("agent.max_llm_calls_per_run must be >= 1")
+        if self.max_diff_attempts_per_provider < 1:
+            raise ValueError("agent.max_diff_attempts_per_provider must be >= 1")
 
     def role_config(self, role: str) -> RoleConfig | None:
         return self.role_settings.get(role)
@@ -750,6 +757,7 @@ class AgentConfig:
             "cooldown_seconds": self.cooldown_seconds,
             "max_cooldown_seconds": self.max_cooldown_seconds,
             "max_llm_calls_per_run": self.max_llm_calls_per_run,
+            "max_diff_attempts_per_provider": self.max_diff_attempts_per_provider,
             "tool_loop": self.tool_loop_default,
             "hot_reload": self.hot_reload,
         }
