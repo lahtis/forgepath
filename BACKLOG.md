@@ -576,6 +576,26 @@ Tavoite: kirjata eteenpäin vietävät parannusideat, jotka täydentävät nykyi
 - [ ] **Turvallisuusrajoitteet:** ei muutoksia kesken orkestroinnin/tool-ketjun/virran; päivitys astuu voimaan seuraavassa ajossa/pyynnössä. Tarjoa `on_reload`-tyylinen callback/hook-komponenttien (router/pooli/valinta) päivittämiseen hallitusti.
 - [ ] **Yhteensopivuus J4:n kanssa:** huomioi olemassa oleva health/cooldown/circuit-breaker -tila, node-valinta ja selection_path/trace-jäljitettävyys niin, että dynaaminen päivitys ei riko havainnointia tai failover-logiikkaa.
 
+### Provider extra_body ja virheluokittelun fallback (suunnitelma)
+
+**Tila:** suunnitelma, ei toteutettu. Yksityiskohta: `docs/suunnitelmat/provider-extra-body-ja-fallback.md`.
+
+**Tausta/havainnot (tarkistetut tiedostot):**
+- `core/errors/codes.py`: vakaat virhekoodit (RATE_LIMIT_EXCEEDED, NOT_FOUND, INVALID_REQUEST, ...).
+- `core/errors/models.py`: `NormalizedError(code, provider, message, temporary, retryable, http_status, provider_code, details)`.
+- `core/errors/parser.py`: deklaratiivinen HTTP/payload/exception-normalisointi; `temporary/retryable`-luokittelu.
+- `core/errors/providers.py`: `OPENAI_COMPATIBLE`/aliakset + koodimäppäykset (`model_not_found`, `rate_limit_exceeded`, `context_length_exceeded`).
+- `core/providers/openai_compat.py`: payload rakentuu vain `model/messages/temperature/stream` - kentistä; ei `extra_body`.
+- `core/config.py`: `ProviderConfig` ei sisällä vendor-parametreja.
+
+**Suunniteltu toteutus (pieni, vaiheittainen):**
+- [ ] **A. Provider request options:** lisää `extra_body` (dict) `ProviderConfig`/`ProviderEndpoint`/config-parse/to_dictiin; `openai_compat` yhdistää sen payloadiin, mutta ei saa ylikirjoittaa `model/messages/stream`. Audit/trace lokittaa vain avainnimet, ei arvoja. Huom: simple TOML dumpin nested-dict-tuki tarkistettava/testattava.
+- [ ] **B. Virheluokittelu + fallback:** erottele provider-unhealthy/transient (cooldown), permanent model/config (quarantine), content/format failure (invalid diff/JSON/apply_check_failed). Content-failure: rajattu retry samalla mallilla, sitten eskalaatio chainissa; oletus esim. `max_diff_attempts_per_provider=3`. Ei pitkää quarantinea content-failuresta.
+- [ ] **C. Observability:** trace/audit `fallback_reason`, `failure_class`, `attempt`, `escalated_to`, `outcome`; `trace report`-aggregointi.
+- [ ] **D. Testit:** config roundtrip + kielletyt override-avaimet; openai_compat payload merge mockilla; router cooldown vs. quarantine vs. content-escalation; orchestrator 3 invalid diffiä -> seuraava provider puhtaalla kontekstilla.
+
+**Huom:** Venice-esimerkki vaatii vendor-parametrin system promptin ohitukseen; tarkista ajantasainen Venicen API-parametrin nimi ennen kovakoodausta/dokumentointia.
+
 ### F6 — Security-rooli (raportoiva, opt-in)
 
 **Tila:** suunniteltu, ei toteutettu. Toteutus vasta kun edit-moodi on vakaa useamman ajon yli ja 2.4 (diff→edit fallback) on mitattu. 1.9 näytti edit 5/5 pytest_ok, mutta varianssi vaatii toistoja ennen laajennusta.

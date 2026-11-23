@@ -37,6 +37,7 @@ Tämä hakemisto sisältää `coding-agent`-projektin käyttäjä- ja ylläpitod
 - [CHANGELOG.md](../../CHANGELOG.md) – muutoshistoria
 - [AGENTS.md](../../AGENTS.md) – ohjeet agentti-/automaatiotyölle repossa
 - [Compare runs](../compare-runs/README.md) – diff/edit-vertailuajot ja mittarit
+- [Suunnitelma: provider extra_body ja fallback](../suunnitelmat/provider-extra-body-ja-fallback.md) – vendor-parametrit ja virheluokittelun eskalaatio
 
 ## Huomautus kieliversioista
 

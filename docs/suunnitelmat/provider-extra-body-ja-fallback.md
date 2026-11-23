@@ -1,0 +1,73 @@
+# Suunnitelma: provider-kohtaiset request-parametrit ja virheluokittelun fallback
+
+**Tila:** suunnitelma (ei toteutettu).  
+**Tausta:** Venice.ai ja muut OpenAI-yhteensopivat providerit voivat tarvita vendor-kohtaisia request-parametreja (esim. Venicen system promptin ohitus) tai poiketa virhekoodikäytännöissä. Lisäksi koodausagentissa content-virheet (rikki diff/JSON) pitäisi erottaa provider/verkko-virheistä ja eskaloida chainissa hallitusti.
+
+## Tarkistetut tiedostot
+
+- `src/coding_agent/core/errors/codes.py` – vakaat, provider-riippumattomat virhekoodit (`RATE_LIMIT_EXCEEDED`, `QUOTA_EXCEEDED`, `NOT_FOUND`, `INVALID_REQUEST`, `TIMEOUT`, `SERVICE_UNAVAILABLE`, ...).
+- `src/coding_agent/core/errors/models.py` – `NormalizedError(code, provider, message, temporary, retryable, http_status, provider_code, details)`.
+- `src/coding_agent/core/errors/__init__.py` – vie `ErrorParser`, `NormalizedError`, `OPENAI_COMPATIBLE`, `PROVIDER_CONFIGS`.
+- `src/coding_agent/core/errors/parser.py` – deklaratiivinen parseri: `failure_conditions`, `code_paths`, `message_paths`, `error_codes`; normalisoi HTTP/payload/exception -> `NormalizedError`; luokittelee `temporary/retryable`.
+- `src/coding_agent/core/errors/providers.py` – provider-mäppäykset (`LOCAL`, `OPENAI_COMPATIBLE`, aliakset `ollama/openrouter/generic`). Sisältää HTTP-statukset ja provider-koodit kuten `model_not_found`, `rate_limit_exceeded`, `context_length_exceeded`.
+- `src/coding_agent/core/providers/openai_compat.py` – rakentaa payloadin vain kentillä `model,messages,temperature,stream`; ei `extra_body`/vendor-parametreja.
+- `src/coding_agent/core/config.py` – `ProviderConfig` ei sisällä `extra_body`/`extra_headers`/provider-optioita.
+- `src/coding_agent/core/router.py` – käyttää `ErrorParser`ia, cooldown/quarantine-logiikkaa ja chain-failoveria; content-muotovirheiden eskalaatiopolitiikka ei ole vielä yhtenäinen “3 invalid diffiä -> vaihda malli”.
+
+## Havainnot / gapit
+
+1. **Vendor-parametrit puuttuvat.** Esim. Venice voi lisätä oman system promptin; diff/JSON-tehtävissä tämä voi vaatia vendor-parametrin (dokumentoitu Venicen API:ssa). Nykyinen `openai_compat` ei voi lähettää niitä.
+2. **Config ei tunne provider-optioita.** `ProviderConfig`/`ProviderEndpoint` eivät kanna `extra_body`/`extra_headers`-kenttiä.
+3. **Virheluokittelu on hyvä pohja, mutta ei riitä content-failure-eskalaatioon.** `NormalizedError.temporary/retryable` auttaa verkko/quota/auth-luokittelussa, mutta “rikki diff / invalid JSON / apply_check_failed 3 kertaa” on eri akseli: ei pitkä quarantine, mutta vaihto seuraavaan malliin rajatusti.
+4. **Simple TOML dump -rajoite.** Nykyinen `_dump_simple_toml` tukee rajattua rakennetta; sisäkkäinen `extra_body`-taulu vaatii huolellisen toteutuksen tai rajatun tuen.
+
+## Ehdotettu pieni toteutus
+
+### Vaihe A — Provider request options (pieni, turvallinen)
+
+- Lisää `ProviderConfig`:iin `extra_body: dict[str, Any] = field(default_factory=dict)` (ja myöhemmin tarvittaessa `extra_headers`).
+- Välitä kenttä `ProviderEndpoint`iin ja `router`in endpoint-rakennukseen.
+- `openai_compat.post_chat_completion_result`: yhdistä `payload = {**base_payload, **safe_extra_body}` mutta **älä salli** ylikirjoittaa kriittisiä kenttiä (`model`, `messages`, `stream`). Salli vain rajattu whitelist/blacklist; lokita/auditissa vain avainten nimet, ei arvoja.
+- Config: parse/validate `extra_body` dictiksi; to_dict sisällyttää sen kun ei tyhjä. Simple TOML writer: tue ainakin yksi taso skalaariarvoille / dokumentoi rajoite; vaihtoehtoisesti käytä `tomli-w`:tä jos saatavilla.
+
+**Esimerkki (Venice):**
+
+```toml
+[providers.venice]
+base_url = "https://api.venice.ai/api/v1"
+model = "qwen3-coder-480b-a35b-instruct-turbo"
+api_key_env = "VENICE_API_KEY"
+timeout = 120
+
+[providers.venice.extra_body.venice_parameters]
+include_venice_system_prompt = false
+```
+
+> Huom: tarkista Venicen ajantasainen parametrin nimi/dokumentaatio ennen käyttöä.
+
+### Vaihe B — Fallback-virheluokittelu
+
+- **Provider-unhealthy/transient**: käytä `NormalizedError.temporary/retryable` + nykyistä cooldown/quarantine-logiikkaa.
+- **Permanent model/config**: 404/NOT_FOUND/MODEL_NOT_FOUND/INVALID_REQUEST -> quarantine (nykyinen suunta ok).
+- **Content/format failure**: `output_guard`/parse/JSON/schema/`patch_check_failed`/`apply_failed`/edit-anchor-fail. Ei pitkää quarantinea; retry samalla mallilla rajatusti, sitten eskalaatio seuraavaan chain-provideriin.
+- Lisää roolikohtainen asetus, esim. `max_diff_attempts_per_provider = 3` (default 3). 3. epäonnistunut diff/apply-check -> `fallback_reason="invalid_diff"`, puhdas konteksti seuraavalle.
+
+### Vaihe C — Observability
+
+- Trace/audit: `fallback_reason`, `failure_class`, `provider`, `attempt`, `escalated_to`, `outcome`.
+- `trace report`: aggregoi content-failure eskalaatiot ja “selvisi N. yrityksellä”.
+
+## Testisuunnitelma
+
+- Config: `extra_body` parse/to_dict/roundtrip; kielletyt avaimet (`model/messages/stream`) hylätään tai sivuutetaan turvallisesti.
+- openai_compat: payload merge, ei ylikirjoita kriittisiä kenttiä, vendor-parametri näkyy mockatun HTTP-pyynnön bodyssa.
+- Router: content-failure ei aiheuta pitkää quarantinea; 429/5xx aiheuttaa cooldownin; NOT_FOUND quarantine.
+- Orchestrator: 3 invalid diffiä samalla providerilla -> eskalaatio seuraavaan; seuraava saa puhtaan kontekstin.
+- Error parser: lisää tarvittaessa Venice/Pollinations-spesifiset koodimäppäykset vain jos havaitaan oikeita provider-koodeja.
+
+## Riskit / rajaukset
+
+- `extra_body` voi rikkoa pyyntöjä jos provider ei tue kenttää; pidä opt-in ja dokumentoi.
+- Simple TOML dump ei välttämättä tue syvää nested-rakennetta täydellisesti; testaa roundtrip ja harkitse `tomli-w`-polkua.
+- Content-failure-eskalaatio voi piilottaa prompttiongelman; vaadi trace-syy ja budjettiraja.
+- Älä kirjaa `extra_body`-arvoja audit/traceen (voi sisältää arkaluontoisia vendor-asetuksia).
