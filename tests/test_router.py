@@ -1,10 +1,17 @@
 import io
+import json
 import urllib.error
 
 import pytest
 
-from coding_agent.core.providers.openai_compat import ProviderEndpoint
+from coding_agent.core.providers.openai_compat import (
+    ProviderEndpoint,
+    ProviderResponseError,
+    post_chat_completion_result,
+)
 from coding_agent.core.router import ModelRouter
+from coding_agent.core.utils import SafeHTTPError
+from coding_agent.core.utils.safe_http_common import JSONPostResponse
 
 
 def _http_error(code: int, body: str = "err") -> urllib.error.HTTPError:
@@ -15,6 +22,238 @@ def _http_error(code: int, body: str = "err") -> urllib.error.HTTPError:
         hdrs=None,
         fp=io.BytesIO(body.encode("utf-8")),
     )
+
+
+def test_successful_completion_with_metadata_skips_error_parser(monkeypatch):
+    endpoint = ProviderEndpoint("provider", "https://provider.example/v1", "m")
+    payload = {
+        "type": "message",
+        "code": "request_metadata",
+        "status": "completed",
+        "choices": [{"message": {"content": "ok"}}],
+    }
+
+    def unexpected_parser(*args, **kwargs):
+        pytest.fail("The error parser was constructed for successful completion metadata")
+
+    monkeypatch.setattr("coding_agent.core.providers.openai_compat.ErrorParser", unexpected_parser)
+    monkeypatch.setattr(
+        "coding_agent.core.providers.openai_compat._post_json_via_safe_utils",
+        lambda *_args, **_kwargs: JSONPostResponse(payload),
+    )
+    assert post_chat_completion_result(endpoint, "key", "s", "u").content == "ok"
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected_code", "expected_status", "response_status"),
+    [
+        ({"code": 429}, "RATE_LIMIT_EXCEEDED", 429, 200),
+        ({"status": "429"}, "RATE_LIMIT_EXCEEDED", 429, 200),
+        ({"type": "error", "code": "FreeUsageLimitError"}, "DAILY_LIMIT_EXCEEDED", 200, None),
+    ],
+)
+def test_completion_with_choices_still_reports_explicit_error(
+    monkeypatch, fields, expected_code, expected_status, response_status
+):
+    endpoint = ProviderEndpoint("provider", "https://provider.example/v1", "m")
+    payload = {"choices": [{"message": {"content": "partial"}}], **fields}
+    monkeypatch.setattr(
+        "coding_agent.core.providers.openai_compat._post_json_via_safe_utils",
+        lambda *_args, **_kwargs: JSONPostResponse(payload, retry_after_header="60"),
+    )
+
+    with pytest.raises(ProviderResponseError) as caught:
+        post_chat_completion_result(endpoint, "key", "s", "u")
+
+    error = caught.value.normalized
+    assert (error.code, error.http_status, error.response_http_status, error.retry_after) == (
+        expected_code, expected_status, response_status, 60.0,
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "base_url", "expected"),
+    [
+        ("local", "http://127.0.0.1:8000/v1", "ACCESS_DENIED"),
+        ("local-gateway", "https://gateway.example/v1", "ACCESS_DENIED"),
+        ("local_gateway", "https://gateway.example/v1", "ACCESS_DENIED"),
+        ("ollama-local", "http://localhost:11434/v1", "AUTH_FAILED"),
+        ("generic-gateway", "http://localhost:8000/v1", "AUTH_FAILED"),
+        ("gateway", "https://local-gateway.example/v1", "AUTH_FAILED"),
+    ],
+)
+def test_router_selects_local_error_mapping_by_explicit_provider_name(name, base_url, expected):
+    endpoint = ProviderEndpoint(name, base_url, "m")
+    router = ModelRouter({"coder": [endpoint]})
+    assert router._normalize_error(endpoint, _http_error(401)).code == expected
+
+
+def test_error_parser_is_reused_by_provider_name_and_url(monkeypatch):
+    from coding_agent.core.errors import ErrorParser
+
+    created = []
+
+    def create_parser(*, provider, config):
+        created.append(provider)
+        return ErrorParser(provider, config)
+
+    monkeypatch.setattr("coding_agent.core.router.ErrorParser", create_parser)
+    endpoint = ProviderEndpoint("gateway", "https://primary.example/v1", "m")
+    alternate_model = ProviderEndpoint(endpoint.name, endpoint.base_url, "other")
+    moved = ProviderEndpoint(endpoint.name, "https://backup.example/v1", "m")
+    router = ModelRouter({"coder": [endpoint]})
+
+    for candidate in (endpoint, alternate_model, endpoint, moved):
+        error = router._normalize_error(candidate, _http_error(402))
+        assert error.code == "QUOTA_EXCEEDED"
+    assert created == ["gateway", "gateway"]
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "code", "cooldown"),
+    [
+        (402, None, "QUOTA_EXCEEDED", 300),
+        (402, {"error": {"code": "insufficient_credits"}}, "QUOTA_EXCEEDED", 300),
+        (403, {"error": {"code": "model_requires_paid_plan"}}, "MODEL_REQUIRES_PAID_PLAN", 86400),
+        (403, {"error": {"type": "permission_error"}}, "ACCESS_DENIED", 0),
+        (403, {"error": {"type": "FreeTierError"}}, "AUTH_BLOCKED", 0),
+        (422, {"error": {"message": "Endpoint is unavailable"}}, "ENDPOINT_UNAVAILABLE", 60),
+        (422, {"error": "The endpoint is unavailable for this model"}, "ENDPOINT_UNAVAILABLE", 60),
+        (422, {"error": {"message": "Invalid temperature"}}, "INVALID_REQUEST", 0),
+        (429, {"error": {"code": "free_daily_limit_reached"}}, "DAILY_LIMIT_EXCEEDED", 86400),
+        (429, {"error": {"type": "FreeUsageLimitError"}}, "DAILY_LIMIT_EXCEEDED", 86400),
+        (429, {"error": {"code": "concurrency_limit_reached"}}, "CONCURRENCY_LIMIT_EXCEEDED", 5),
+        (429, {"error": {"type": "insufficient_quota"}}, "QUOTA_EXCEEDED", 300),
+        (400, {"type": "error", "error": {"type": "MissingSessionID"}}, "MISSING_SESSION_ID", 0),
+        (200, {"error": {"type": "MissingSessionID"}}, "MISSING_SESSION_ID", 0),
+        (200, {"error": {"code": 500}}, "UNKNOWN_ERROR", 0),
+    ],
+)
+def test_provider_error_falls_back_with_matching_cooldown(monkeypatch, status, body, code, cooldown):
+    primary = ProviderEndpoint("primary", "https://primary.example/v1", "m")
+    alias = ProviderEndpoint("alias", primary.base_url, primary.model)
+    backup = ProviderEndpoint("backup", "https://backup.example/v1", "m")
+    router = ModelRouter(
+        {"coder": [primary, alias, backup]}, cooldown_seconds=60, max_cooldown_seconds=300
+    )
+    calls = []
+
+    def fake_post(url, payload, **kwargs):
+        calls.append(url)
+        if url.startswith(primary.base_url):
+            if status == 200:
+                return JSONPostResponse(body)
+            raise SafeHTTPError(
+                "API error",
+                kind="http_status",
+                status_code=status,
+                response_body=json.dumps(body) if body is not None else None,
+            )
+        return JSONPostResponse({"choices": [{"message": {"content": "ok"}}]})
+
+    monkeypatch.setattr("coding_agent.core.providers.openai_compat._post_json_via_safe_utils", fake_post)
+    monkeypatch.setattr("coding_agent.core.router.random.uniform", lambda *_: 1.0)
+    monkeypatch.setattr("coding_agent.core.router.time.monotonic", lambda: 100_000.0)
+
+    assert router.complete("coder", "s", "u").provider_used == "backup"
+    assert calls == [f"{primary.base_url}/chat/completions", f"{backup.base_url}/chat/completions"]
+    health = router._get_health(primary)
+    assert health.last_error_code == code
+    assert health.open_until == (100_000.0 + cooldown if cooldown else 0.0)
+    calls.clear()
+    assert router.complete("coder", "s", "u").provider_used == "backup"
+    expected = [f"{backup.base_url}/chat/completions"]
+    if cooldown == 0:
+        expected.insert(0, f"{primary.base_url}/chat/completions")
+    assert calls == expected
+
+
+@pytest.mark.parametrize("local", [False, True])
+@pytest.mark.parametrize(
+    ("status", "body", "delay", "effective_status", "expected_cooldown"),
+    [
+        (503, {"error": {"code": "server_error"}}, "120", 503, 120.0),
+        (429, {"error": {"code": "concurrency_limit_reached"}}, "900", 429, 300.0),
+        (429, {"error": {"code": "FreeUsageLimitError"}}, "600", 429, 600.0),
+        (200, {"status": 429, "error": {"type": "FreeUsageLimitError"}}, "600", 429, 600.0),
+        (200, {"code": 429}, "120", 429, 120.0),
+        (200, {"status": 402, "error": {"code": "insufficient_quota"}}, "60", 402, 300.0),
+        (201, {"status": 429, "error": {"type": "FreeUsageLimitError"}}, "600", 429, 600.0),
+        (202, {"code": 429}, "120", 429, 120.0),
+    ],
+)
+def test_retry_after_survives_http_transport_and_controls_routing(
+    monkeypatch, tmp_path, local, status, body, delay, effective_status, expected_cooldown
+):
+    trace_file = tmp_path / "trace.jsonl"
+    monkeypatch.setenv("CODING_AGENT_TRACE_FILE", str(trace_file))
+    if local:
+        primary_url, backup_url = "http://127.0.0.1:11434/v1", "http://127.0.0.1:8000/v1"
+        opener = "coding_agent.core.utils.safe_local_http.safe_local_urlopen"
+    else:
+        primary_url, backup_url = "https://primary.example/v1", "https://backup.example/v1"
+        opener = "coding_agent.core.utils.safe_http.safe_urlopen"
+        monkeypatch.setattr("coding_agent.core.providers.openai_compat.is_safe_url", lambda _: True)
+        monkeypatch.setattr("coding_agent.core.utils.safe_http.is_safe_url", lambda _: True)
+
+    calls = []
+
+    def fake_open(request, **kwargs):
+        calls.append(request.full_url)
+        headers = {"Content-Type": "application/json"}
+        if request.full_url.startswith(primary_url):
+            headers["rEtRy-AfTeR"] = delay
+            response = io.BytesIO(json.dumps(body).encode())
+            if status >= 400:
+                raise urllib.error.HTTPError(request.full_url, status, "Busy", headers, response)
+            response.status = status
+        else:
+            response = io.BytesIO(b'{"choices": [{"message": {"content": "ok"}}]}')
+            response.status = 200
+        response.headers = headers
+        return response
+
+    monkeypatch.setattr(opener, fake_open)
+    monkeypatch.setattr("coding_agent.core.router.time.monotonic", lambda: 1000.0)
+    monkeypatch.setattr("coding_agent.core.router.random.uniform", lambda *_: 0.8)
+    primary = ProviderEndpoint("primary", primary_url, "m")
+    backup = ProviderEndpoint("backup", backup_url, "spare")
+    router = ModelRouter(
+        {"coder": [primary, backup]}, cooldown_seconds=60, max_cooldown_seconds=300
+    )
+
+    assert router.complete("coder", "system", "task").provider_used == "backup"
+    assert calls == [f"{primary_url}/chat/completions", f"{backup_url}/chat/completions"]
+    assert router._get_health(primary).open_until == 1000 + expected_cooldown
+    trace = [json.loads(line) for line in trace_file.read_text(encoding="utf-8").splitlines()]
+    [failure] = [entry for entry in trace if entry.get("outcome") == "failover"]
+    assert failure["http_status"] == effective_status
+    assert failure["meta"]["retry_after"] == float(delay)
+    assert failure["meta"].get("response_http_status") == (
+        status if status != effective_status else None
+    )
+    if status == 201:
+        assert failure["error_code"] == "DAILY_LIMIT_EXCEEDED"
+        assert failure["meta"]["provider_code"] == "FreeUsageLimitError"
+
+
+def test_transport_failure_reaches_router_after_one_post(monkeypatch):
+    primary = ProviderEndpoint("primary", "https://primary.example/v1", "m")
+    backup = ProviderEndpoint("backup", "https://backup.example/v1", "spare")
+    router = ModelRouter({"coder": [primary, backup]})
+    calls = []
+
+    def fake_post(url, payload, **kwargs):
+        calls.append(url)
+        if url.startswith(primary.base_url):
+            raise SafeHTTPError("timed out", kind="timeout")
+        return JSONPostResponse({"choices": [{"message": {"content": "ok"}}]})
+
+    monkeypatch.setattr("coding_agent.core.providers.openai_compat._post_json_via_safe_utils", fake_post)
+    monkeypatch.setattr("coding_agent.core.providers.openai_compat.time.sleep", lambda _: None)
+
+    assert router.complete("coder", "system", "task").provider_used == "backup"
+    assert calls == [f"{primary.base_url}/chat/completions", f"{backup.base_url}/chat/completions"]
 
 
 def test_complete_uses_first_success(monkeypatch):
@@ -216,6 +455,9 @@ hot_reload = true
     router = ModelRouter.from_config(config)
     assert router.hot_reload is True
     assert [ep.name for ep in router.role_chains["coder"]] == ["p1"]
+    old_endpoint = router.provider_endpoints["p1"]
+    router._normalize_error(old_endpoint, _http_error(503))
+    assert router._parser_cache
 
     cfg_path.write_text(
         """
@@ -241,6 +483,7 @@ hot_reload = true
     assert changed is True
     assert [ep.name for ep in router.role_chains["coder"]] == ["p2"]
     assert router.provider_endpoints["p2"].model == "m2"
+    assert not router._parser_cache
 
 
 def test_exclude_providers_skips_to_next(monkeypatch):

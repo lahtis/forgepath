@@ -26,18 +26,16 @@ from typing import NoReturn, cast
 from urllib.parse import urlsplit
 
 from .safe_http_common import (
+    JSONPostResponse,
     MAX_REDIRECTS,
     MAX_RESPONSE_BYTES,
     SHL_USER_AGENT,
     SafeHTTPError,
+    extract_retry_after,
+    http_status_error,
     read_limited_response,
     resolve_all_ips,
 )
-
-
-# CHANGED: cap on the length of response_body stored in SafeHTTPError,
-# so a 64 KB error page does not end up in logs verbatim.
-_MAX_ERROR_BODY_CHARS = 2048
 
 
 def _ip_is_global(hostname: str) -> bool:
@@ -96,49 +94,9 @@ _opener = urllib.request.build_opener(
 )
 
 
-def _read_http_error_body(
-    error: urllib.error.HTTPError,
-) -> str | None:
-    """Read a bounded HTTP error body for provider-specific parsing.
-
-    The body is truncated to _MAX_ERROR_BODY_CHARS characters so it
-    stays loggable. SafeHTTPError from the size limiter is re-raised
-    with the original status code attached.
-    """
-    try:
-        raw = read_limited_response(error, MAX_RESPONSE_BYTES)
-    except SafeHTTPError as exc:
-        # CHANGED: removed redundant `if exc.kind == "response_too_large"`
-        # branch — the general branch produces the same result because
-        # exc.kind already carries the value through.
-        raise SafeHTTPError(
-            str(exc),
-            kind=exc.kind,
-            status_code=error.code,
-        ) from exc
-
-    if not raw:
-        return None
-
-    text = raw.decode("utf-8", errors="replace")
-    # CHANGED: truncate response_body so logs stay manageable.
-    if len(text) > _MAX_ERROR_BODY_CHARS:
-        text = text[:_MAX_ERROR_BODY_CHARS] + "... (truncated)"
-    return text
-
-
-# CHANGED: return type NoReturn tells mypy (and readers) that this
-# function always raises; callers can rely on it not returning.
 def _raise_http_error(error: urllib.error.HTTPError) -> NoReturn:
     """Convert HTTPError while preserving status and response body."""
-    body = _read_http_error_body(error)
-
-    raise SafeHTTPError(
-        f"API returned HTTP status {error.code}.",
-        kind="http_status",
-        status_code=error.code,
-        response_body=body,
-    ) from error
+    raise http_status_error(error, error.code, extract_retry_after(error.headers)) from error
 
 
 def _network_error(error: BaseException) -> SafeHTTPError:
@@ -221,9 +179,19 @@ def safe_http_post(
     timeout: float = 10.0,
     headers: dict[str, str] | None = None,
 ) -> dict:
+    """POST JSON and return the decoded response object."""
+    return safe_http_post_response(url, json_data, timeout=timeout, headers=headers).data
+
+
+def safe_http_post_response(
+    url: str,
+    json_data: dict,
+    timeout: float = 10.0,
+    headers: dict[str, str] | None = None,
+) -> JSONPostResponse:
     """POST JSON to a public HTTPS endpoint.
 
-    Returns a decoded JSON object. Raises SafeHTTPError on failure.
+    Returns the decoded JSON object and response metadata.
     Only HTTP 200 responses with a JSON object are accepted.
     Extra headers (e.g. Authorization) can be provided and will override defaults.
     """
@@ -264,13 +232,10 @@ def safe_http_post(
     try:
         with safe_urlopen(req, timeout=timeout) as response:
             status = response.status
+            retry_after_header = extract_retry_after(response.headers)
 
             if status != 200:
-                raise SafeHTTPError(
-                    f"API returned HTTP status {status}.",
-                    kind="http_status",
-                    status_code=status,
-                )
+                raise http_status_error(response, status, retry_after_header)
 
             content_type = (
                 response.headers.get("Content-Type") or ""
@@ -313,5 +278,5 @@ def safe_http_post(
             status_code=200,
         )
 
-    return parsed_response
+    return JSONPostResponse(parsed_response, status, retry_after_header)
 

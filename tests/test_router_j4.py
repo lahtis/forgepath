@@ -69,6 +69,60 @@ def test_exponential_cooldown_for_server_errors(monkeypatch):
     assert h.cooldown_level == 2
 
 
+@pytest.mark.parametrize(
+    ("status", "provider_code", "fixed_cooldown"),
+    [
+        (402, "InsufficientBalanceError", 300.0),
+        (403, "model_requires_paid_plan", 86400.0),
+        (429, "FreeUsageLimitError", 86400.0),
+    ],
+)
+def test_fixed_cooldowns_do_not_increase_exponential_backoff(
+    monkeypatch, status, provider_code, fixed_cooldown
+):
+    ep = ProviderEndpoint("primary", "https://primary.example/v1", "m")
+    backup = ProviderEndpoint("backup", "https://backup.example/v1", "m")
+    router = ModelRouter(
+        {"coder": [ep, backup]}, cooldown_seconds=10, max_cooldown_seconds=300
+    )
+    now = 1000.0
+    events = []
+    primary_calls = 0
+
+    def fake_post(ep, api_key, system_prompt=None, user_prompt=None, temperature=0.1, messages=None):
+        nonlocal primary_calls
+        if ep.name == "backup":
+            return "backup response"
+        primary_calls += 1
+        if primary_calls == 2:
+            assert router._get_health(ep).half_open
+            error = _http_error(status, json.dumps({"error": {"code": provider_code}}))
+            error.headers = {"Retry-After": "60"} if status == 402 else None
+            raise error
+        raise _http_error(503, "service unavailable")
+
+    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("coding_agent.core.router.random.uniform", lambda *_: 1.0)
+    monkeypatch.setattr("coding_agent.core.router.time.monotonic", lambda: now)
+
+    assert router.complete("coder", "s", "u", on_event=events.append).provider_used == "backup"
+    health = router._get_health(ep)
+    assert (health.cooldown_level, health.open_until) == (1, now + 10)
+
+    now = health.open_until
+    assert router.complete("coder", "s", "u", on_event=events.append).provider_used == "backup"
+    assert (health.cooldown_level, health.open_until) == (1, now + fixed_cooldown)
+    assert not health.half_open
+    provider_down = [event for event in events if event["event"] == "provider_down"]
+    assert "provider_code=" not in provider_down[0]["detail"]
+    assert provider_down[1]["detail"].endswith(f"provider_code={provider_code}")
+    assert f"error={health.last_error_code}" in provider_down[1]["detail"]
+
+    now = health.open_until
+    assert router.complete("coder", "s", "u").provider_used == "backup"
+    assert (health.cooldown_level, health.open_until) == (2, now + 20)
+
+
 def test_half_open_trial_after_cooldown_expires(monkeypatch):
     ep1 = ProviderEndpoint("p1", "http://a/v1", "m1")
     ep2 = ProviderEndpoint("p2", "http://b/v1", "m2")

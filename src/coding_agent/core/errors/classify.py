@@ -8,11 +8,17 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import codes
+
 # Provider/transport failure classes
 PROVIDER_TRANSIENT = "provider_transient"
 PROVIDER_PERMANENT_MODEL = "provider_permanent_model"
 PROVIDER_AUTH = "provider_auth"
 PROVIDER_REQUEST_SHAPE = "provider_request_shape"
+PROVIDER_QUOTA = "provider_quota"
+PROVIDER_DAILY_LIMIT = "provider_daily_limit"
+PROVIDER_RATE_LIMIT = "provider_rate_limit"
+PROVIDER_CONCURRENCY_LIMIT = "provider_concurrency_limit"
 PROVIDER_UNKNOWN = "provider_unknown"
 
 # Content/format failure classes (orchestrator/validation)
@@ -24,17 +30,27 @@ CONTENT_INVALID_EDIT_JSON = "invalid_edit_json"
 CONTENT_EDIT_CHECK_FAILED = "edit_check_failed"
 CONTENT_COVERAGE_MISSING = "coverage_missing"
 
-PERMANENT_MODEL_CODES = {
-    "NOT_FOUND",
-    "MODEL_NOT_FOUND",
-    "INVALID_REQUEST",
-    "INVALID_REQUEST_ERROR",
-}
-AUTH_CODES = {
-    "AUTHENTICATION_ERROR",
-    "PERMISSION_DENIED",
-    "AUTH_FAILED",
-    "ACCESS_DENIED",
+PROVIDER_CODE_CLASSES = {
+    codes.NOT_FOUND: PROVIDER_PERMANENT_MODEL,
+    codes.MODEL_REQUIRES_PAID_PLAN: PROVIDER_PERMANENT_MODEL,
+    codes.MISSING_SESSION_ID: PROVIDER_AUTH,
+    codes.AUTH_FAILED: PROVIDER_AUTH,
+    codes.AUTH_EXPIRED: PROVIDER_AUTH,
+    codes.AUTH_BLOCKED: PROVIDER_AUTH,
+    codes.ACCESS_DENIED: PROVIDER_AUTH,
+    codes.INVALID_REQUEST: PROVIDER_REQUEST_SHAPE,
+    codes.REQUEST_TOO_LONG: PROVIDER_REQUEST_SHAPE,
+    codes.TEXT_TOO_LONG: PROVIDER_REQUEST_SHAPE,
+    codes.METHOD_NOT_ALLOWED: PROVIDER_REQUEST_SHAPE,
+    codes.ALREADY_EXISTS: PROVIDER_REQUEST_SHAPE,
+    codes.QUOTA_EXCEEDED: PROVIDER_QUOTA,
+    codes.DAILY_LIMIT_EXCEEDED: PROVIDER_DAILY_LIMIT,
+    codes.RATE_LIMIT_EXCEEDED: PROVIDER_RATE_LIMIT,
+    codes.CONCURRENCY_LIMIT_EXCEEDED: PROVIDER_CONCURRENCY_LIMIT,
+    codes.ENDPOINT_UNAVAILABLE: PROVIDER_TRANSIENT,
+    codes.NETWORK_ERROR: PROVIDER_TRANSIENT,
+    codes.SERVICE_UNAVAILABLE: PROVIDER_TRANSIENT,
+    codes.TIMEOUT: PROVIDER_TRANSIENT,
 }
 
 
@@ -45,13 +61,19 @@ def classify_provider_error(norm: Any) -> str:
     temporary = bool(getattr(norm, "temporary", False))
     retryable = bool(getattr(norm, "retryable", False))
 
-    if status == 404 or code in PERMANENT_MODEL_CODES or "MODEL_NOT_FOUND" in code:
+    if code in PROVIDER_CODE_CLASSES:
+        return PROVIDER_CODE_CLASSES[code]
+    if status in {402, 456}:
+        return PROVIDER_QUOTA
+    if status == 429:
+        return PROVIDER_RATE_LIMIT
+    if status == 404:
         return PROVIDER_PERMANENT_MODEL
-    if status in {401, 403} or code in AUTH_CODES:
+    if status in {401, 403}:
         return PROVIDER_AUTH
-    if status == 400 and not (temporary or retryable):
+    if status in {400, 405, 409, 413, 414, 422}:
         return PROVIDER_REQUEST_SHAPE
     is_5xx = isinstance(status, int) and 500 <= status < 600
-    if temporary or retryable or is_5xx or status == 429 or code == "UNKNOWN_ERROR":
+    if temporary or retryable or is_5xx or status == 408:
         return PROVIDER_TRANSIENT
     return PROVIDER_UNKNOWN

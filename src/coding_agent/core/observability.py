@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextvars
 import json
 import os
+import re
 import sys
 import time
 import uuid
@@ -24,10 +25,17 @@ def _trace_sink_path() -> str | None:
     return path or None
 
 
+def _llm_io_sink_path() -> str | None:
+    path = os.environ.get("CODING_AGENT_LLM_IO_FILE", "").strip()
+    return path or None
+
+
 _SENSITIVE_KEYS_EXACT = {
     "authorization",
+    "key",
     "api_key",
     "apikey",
+    "token",
     "access_token",
     "refresh_token",
     "id_token",
@@ -37,7 +45,7 @@ _SENSITIVE_KEYS_EXACT = {
     "cookie",
     "set-cookie",
 }
-_SENSITIVE_KEYS_SUBSTR = ("api_key", "apikey", "secret", "password", "authorization", "cookie")
+_SENSITIVE_KEYS_SUBSTR = ("api_key", "api-key", "apikey", "token", "secret", "password", "authorization", "cookie")
 _NON_SENSITIVE_KEYS = {"input_tokens", "output_tokens", "prompt_tokens", "completion_tokens", "total_tokens", "max_tokens", "ttft_ms"}
 
 
@@ -66,6 +74,71 @@ def _redact(obj: Any, depth: int = 0) -> Any:
     if isinstance(obj, str) and len(obj) > 4000:
         return obj[:4000] + "...(truncated)"
     return obj
+
+
+_SECRET_TEXT_PATTERNS = (
+    re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+"),
+    re.compile(r"(?i)(\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret)\b\s*[:=]\s*[\"']?)[^\s\"',;}]+"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{12,}\b"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{20,}\b"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
+    re.compile(r"\bAIza[A-Za-z0-9_-]{30,}\b"),
+    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
+)
+
+
+def _redact_llm_io(obj: Any, api_key: str = "", depth: int = 0) -> Any:
+    """Redact secret fields and common credential strings from opt-in LLM I/O logs."""
+    if depth > 12:
+        return "[truncated]"
+    if isinstance(obj, dict):
+        return {
+            k: "[REDACTED]" if _is_sensitive_key(str(k)) else _redact_llm_io(v, api_key, depth + 1)
+            for k, v in obj.items()
+        }
+    if isinstance(obj, list):
+        return [_redact_llm_io(v, api_key, depth + 1) for v in obj]
+    if isinstance(obj, str):
+        text = obj
+        env_secrets = [
+            value for key, value in os.environ.items()
+            if value and any(part in key.lower() for part in ("key", "token", "secret", "password", "credential"))
+        ]
+        for secret in sorted(env_secrets, key=len, reverse=True):
+            if len(secret) >= 8:
+                text = text.replace(secret, "[REDACTED_ENV_SECRET]")
+        if api_key:
+            text = text.replace(api_key, "[REDACTED_API_KEY]")
+        for pattern in _SECRET_TEXT_PATTERNS:
+            text = pattern.sub(lambda m: (m.group(1) + "[REDACTED]") if m.lastindex else "[REDACTED]", text)
+        return text
+    return obj
+
+
+def record_llm_io(*, phase: str, api_key: str = "", **fields: Any) -> None:
+    """Write full, secret-redacted provider messages/responses when explicitly enabled."""
+    sink = _llm_io_sink_path()
+    if not sink:
+        return
+    record = {"event": "llm_io", "phase": phase, **fields}
+    safe_record = _redact_llm_io(record, api_key=api_key)
+    try:
+        path = os.path.expanduser(sink)
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "a", encoding="utf-8") as f:
+                f.write(json.dumps(safe_record, default=str, ensure_ascii=False) + "\n")
+        except Exception:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            raise
+    except Exception:
+        # Debug logging must never break a model request.
+        return
 
 
 def _emit(record: dict[str, Any]) -> None:

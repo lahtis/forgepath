@@ -7,9 +7,13 @@ provider definitions and normalizes them into NormalizedError.
 """
 
 import json
+import math
 import socket
 import ssl
+import time
 import urllib.error
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, Mapping, Optional, Sequence, Union
 
 from .codes import (
@@ -19,6 +23,9 @@ from .codes import (
     AUTH_BLOCKED,
     AUTH_EXPIRED,
     AUTH_FAILED,
+    CONCURRENCY_LIMIT_EXCEEDED,
+    DAILY_LIMIT_EXCEEDED,
+    ENDPOINT_UNAVAILABLE,
     INVALID_CONTENT_TYPE,
     INVALID_REQUEST,
     INVALID_RESPONSE,
@@ -40,9 +47,20 @@ from .codes import (
 from .models import NormalizedError
 
 
+def is_http_error_status(value: object) -> bool:
+    """Recognize a 4xx or 5xx status in numeric or numeric-string form."""
+    if isinstance(value, str):
+        try:
+            value = int(value)
+        except ValueError:
+            return False
+    return isinstance(value, int) and 400 <= value <= 599
+
+
 DEFAULT_HTTP_CODES = {
     400: INVALID_REQUEST,
     401: AUTH_FAILED,
+    402: QUOTA_EXCEEDED,
     403: ACCESS_DENIED,
     404: NOT_FOUND,
     405: METHOD_NOT_ALLOWED,
@@ -50,11 +68,14 @@ DEFAULT_HTTP_CODES = {
     409: ALREADY_EXISTS,
     413: TEXT_TOO_LONG,
     414: REQUEST_TOO_LONG,
+    422: INVALID_REQUEST,
     429: RATE_LIMIT_EXCEEDED,
+    456: QUOTA_EXCEEDED,
     500: SERVICE_UNAVAILABLE,
     502: SERVICE_UNAVAILABLE,
     503: SERVICE_UNAVAILABLE,
     504: SERVICE_UNAVAILABLE,
+    529: SERVICE_UNAVAILABLE,
 }
 
 # Maps SafeHTTPError.kind values to provider-independent SHL codes.
@@ -74,6 +95,8 @@ HTTP_EXCEPTION_CODES = {
     "api_not_found": API_NOT_FOUND,
     "lang_pair_unsupported": LANG_PAIR_UNSUPPORTED,
 }
+
+GENERIC_RESPONSE_CODES = {ACCESS_DENIED, INVALID_REQUEST, RATE_LIMIT_EXCEEDED}
 
 
 class ErrorParser:
@@ -102,6 +125,13 @@ class ErrorParser:
         self.error_code_map = dict(
             self.config.get("error_codes", {})
         )
+        self.casefolded_error_codes = {
+            code.casefold(): mapped
+            for code, mapped in self.error_code_map.items()
+            if isinstance(code, str)
+        }
+        self.embedded_status_paths = self.config.get("embedded_status_paths")
+        self.status_messages = self.config.get("status_messages", {})
 
     def parse(
         self,
@@ -109,6 +139,7 @@ class ErrorParser:
         *,
         http_status: Optional[int] = None,
         exception: Optional[Exception] = None,
+        retry_after_header: Optional[str] = None,
     ) -> Optional[NormalizedError]:
         """
         Parse a provider response into a normalized SHL error.
@@ -132,55 +163,41 @@ class ErrorParser:
             ):
                 return None
 
-            return self._parse_invalid_response(http_status)
+            if isinstance(response, bytes):
+                response = response.decode("utf-8", errors="replace")
+            return self._parse_invalid_response(
+                http_status,
+                message=response if isinstance(response, str) else None,
+                retry_after=self._parse_retry_after(retry_after_header),
+            )
 
         failure_condition = self._find_failure_condition(payload)
-        provider_code = self._find_mapped_error_code(payload)
-        provider_error_code = self._find_error_code(payload)
+        provider_code, embedded_status = self._find_mapped_error_code(payload)
+        provider_error_code = provider_code or self._find_error_code(payload)
         message = self._find_message(payload)
-
-        if failure_condition is not None:
-            normalized_code = self._normalize_failure(
-                failure_condition,
-                provider_code,
-                http_status,
-            )
-
+        if (
+            failure_condition is not None
+            or provider_code is not None
+            or embedded_status is not None
+            or (http_status or 0) >= 400
+        ):
+            status = http_status
+            if embedded_status is not None and (status or 0) < 400:
+                status = embedded_status
+            condition_code = (failure_condition or {}).get("code")
+            if condition_code is not None:
+                normalized_code = str(condition_code)
+            else:
+                normalized_code = self._normalize_error_code(provider_code, status, message)
             return self._build_error(
                 normalized_code,
                 message=message,
-                http_status=http_status,
+                http_status=status,
                 provider_code=provider_error_code,
                 details=payload,
+                retry_after=self._parse_retry_after(retry_after_header),
+                response_http_status=http_status if status != http_status else None,
             )
-
-        if http_status is not None and http_status >= 400:
-            normalized_code = self._normalize_http_error(
-                provider_code,
-                http_status,
-            )
-
-            return self._build_error(
-                normalized_code,
-                message=message,
-                http_status=http_status,
-                provider_code=provider_error_code,
-                details=payload,
-            )
-
-        if provider_code is not None:
-            normalized_code = self._normalize_provider_code(
-                provider_code,
-            )
-
-            if normalized_code != UNKNOWN_ERROR:
-                return self._build_error(
-                    normalized_code,
-                    message=message,
-                    http_status=http_status,
-                    provider_code=provider_error_code,
-                    details=payload,
-                )
 
         if http_status is not None and 200 <= http_status < 400:
             return None
@@ -188,6 +205,7 @@ class ErrorParser:
         return self._parse_invalid_response(
             http_status,
             payload=payload,
+            retry_after=self._parse_retry_after(retry_after_header),
         )
 
     def _build_error(
@@ -198,6 +216,8 @@ class ErrorParser:
         http_status: Optional[int],
         provider_code: Optional[str],
         details: Optional[Mapping[str, Any]],
+        retry_after: Optional[float] = None,
+        response_http_status: Optional[int] = None,
     ) -> NormalizedError:
         """Build a normalized SHL error."""
         return NormalizedError(
@@ -209,55 +229,28 @@ class ErrorParser:
             http_status=http_status,
             provider_code=provider_code,
             details=details,
+            retry_after=retry_after,
+            response_http_status=response_http_status,
         )
 
-    def _normalize_failure(
-        self,
-        failure_condition: Mapping[str, Any],
-        provider_code: Optional[str],
-        http_status: Optional[int],
-    ) -> str:
-        """
-        Normalize a configured failure condition.
-
-        An explicit condition code has highest priority, followed by
-        a recognized provider code and finally the HTTP status.
-        """
-        condition_code = failure_condition.get("code")
-
-        if condition_code is not None:
-            return str(condition_code)
-
-        if provider_code is not None:
-            normalized = self._normalize_provider_code(provider_code)
-
-            if normalized != UNKNOWN_ERROR:
-                return normalized
-
-        if http_status is not None:
-            normalized = self._from_http_status_code(http_status)
-
-            if normalized != UNKNOWN_ERROR:
-                return normalized
-
-        return UNKNOWN_ERROR
-
-    def _normalize_http_error(
+    def _normalize_error_code(
         self,
         provider_code: Optional[str],
-        http_status: int,
+        status: Optional[int],
+        message: Optional[str],
     ) -> str:
-        """
-        Prefer a mapped provider response code, then the provider's
-        HTTP status mapping, and finally the common HTTP mapping.
-        """
-        if provider_code is not None:
-            normalized = self._normalize_provider_code(provider_code)
-
-            if normalized != UNKNOWN_ERROR:
-                return normalized
-
-        return self._from_http_status_code(http_status)
+        """Use a specific provider code, then a status-specific message or status."""
+        code = self._normalize_provider_code(provider_code) if provider_code is not None else UNKNOWN_ERROR
+        if status == 402:
+            return self._from_http_status_code(status)
+        if code in {UNKNOWN_ERROR, INVALID_REQUEST}:
+            normalized_message = (message or "").casefold()
+            for fragment, message_code in self.status_messages.get(status, {}).items():
+                if fragment in normalized_message:
+                    return message_code
+        if code == UNKNOWN_ERROR:
+            return self._from_http_status_code(status)
+        return code
 
     def _decode_payload(
         self,
@@ -365,35 +358,38 @@ class ErrorParser:
     def _find_mapped_error_code(
         self,
         payload: Mapping[str, Any],
-    ) -> Optional[str]:
+    ) -> tuple[Optional[str], Optional[int]]:
         """
-        Find the first provider code that has a configured SHL mapping.
+        Prefer a specific provider code to a general code or numeric status.
 
-        This prevents ordinary status fields such as MyMemory's
-        responseStatus=200 from being interpreted as provider errors.
+        Keep a numeric status from the body as a fallback when the HTTP
+        response itself indicates success.
         """
+        specific_code = None
+        generic_code = None
+        mapped_numeric_code = None
+        embedded_status = None
         for path in self.code_paths:
             value = self._get_path(payload, path)
-
-            if value is None:
+            if not isinstance(value, (str, int)):
                 continue
 
-            candidates = [value]
-
-            if isinstance(value, str):
-                coerced = self._coerce_code(value)
-
-                if coerced != value:
-                    candidates.append(coerced)
-
-            for candidate in candidates:
-                try:
-                    if candidate in self.error_code_map:
-                        return str(candidate)
-                except TypeError:
+            numeric_code = self._coerce_code(value)
+            if isinstance(numeric_code, int):
+                if is_http_error_status(numeric_code) and self.embedded_status_paths is not None:
+                    if embedded_status is None and path in self.embedded_status_paths:
+                        embedded_status = numeric_code
                     continue
+                if mapped_numeric_code is None and self._normalize_provider_code(value) != UNKNOWN_ERROR:
+                    mapped_numeric_code = str(value)
+                continue
+            code = self._normalize_provider_code(value)
+            if code in GENERIC_RESPONSE_CODES:
+                generic_code = generic_code or str(value)
+            elif code != UNKNOWN_ERROR:
+                specific_code = specific_code or str(value)
 
-        return None
+        return specific_code or generic_code or mapped_numeric_code, embedded_status
 
     def _find_message(
         self,
@@ -460,6 +456,8 @@ class ErrorParser:
         provider_code_str = str(provider_code)
 
         normalized = self.error_code_map.get(provider_code_str)
+        if normalized is None:
+            normalized = self.casefolded_error_codes.get(provider_code_str.casefold())
 
         if normalized is not None:
             return normalized
@@ -514,10 +512,13 @@ class ErrorParser:
         self,
         http_status: Optional[int],
         payload: Optional[Mapping[str, Any]] = None,
+        *,
+        message: Optional[str] = None,
+        retry_after: Optional[float] = None,
     ) -> NormalizedError:
         """Create an error for an invalid or undecodable response."""
         if http_status is not None and http_status >= 400:
-            code = self._from_http_status_code(http_status)
+            code = self._normalize_error_code(None, http_status, message)
 
             if code == UNKNOWN_ERROR:
                 code = INVALID_RESPONSE
@@ -526,10 +527,11 @@ class ErrorParser:
 
         return self._build_error(
             code,
-            message="Invalid or empty provider response.",
+            message=message or "Invalid or empty provider response.",
             http_status=http_status,
             provider_code=None,
-            details=payload,
+            details={"response": message} if message else payload,
+            retry_after=retry_after,
         )
 
     def _parse_exception(
@@ -574,6 +576,7 @@ class ErrorParser:
                 message=str(exception) or None,
                 http_status=http_status,
                 provider_code=None,
+                retry_after=self._parse_retry_after(getattr(exception, "retry_after_header", None)),
                 details={
                     "exception_type": type(exception).__name__,
                     "kind": kind,
@@ -610,6 +613,10 @@ class ErrorParser:
         Parse an HTTP exception using the provider's response and
         HTTP status mappings while preserving diagnostic details.
         """
+        retry_after_header = getattr(exception, "retry_after_header", None)
+        if isinstance(exception, urllib.error.HTTPError) and exception.headers is not None:
+            retry_after_header = exception.headers.get("Retry-After")
+        retry_after = self._parse_retry_after(retry_after_header)
         payload = self._decode_payload(response_body)
 
         if payload is not None:
@@ -632,6 +639,8 @@ class ErrorParser:
                         else http_status
                     ),
                     provider_code=parsed_error.provider_code,
+                    retry_after=retry_after,
+                    response_http_status=parsed_error.response_http_status,
                     details={
                         "response": payload,
                         "exception_type": type(exception).__name__,
@@ -640,17 +649,21 @@ class ErrorParser:
                     },
                 )
 
-        # Use the provider's HTTP mapping before generic defaults.
-        code = self._from_http_status_code(http_status)
+        if isinstance(response_body, bytes):
+            body_message = response_body.decode("utf-8", errors="replace")
+        else:
+            body_message = response_body if isinstance(response_body, str) else None
+        code = self._normalize_error_code(None, http_status, body_message)
 
         if code == UNKNOWN_ERROR:
             code = INVALID_RESPONSE
 
         return self._build_error(
             code,
-            message=str(exception) or None,
+            message=body_message or str(exception) or None,
             http_status=http_status,
             provider_code=None,
+            retry_after=retry_after,
             details={
                 "response": response_body,
                 "exception_type": type(exception).__name__,
@@ -660,6 +673,23 @@ class ErrorParser:
         )
 
     @staticmethod
+    def _parse_retry_after(value: Optional[str]) -> Optional[float]:
+        """Convert a Retry-After delay or HTTP date to seconds."""
+        if not value:
+            return None
+        value = value.strip()
+        if value.isascii() and value.isdecimal():
+            seconds = float(value)
+            return seconds if math.isfinite(seconds) else None
+        try:
+            date = parsedate_to_datetime(value)
+            if date.tzinfo is None:
+                date = date.replace(tzinfo=timezone.utc)
+            return max(0.0, date.timestamp() - time.time())
+        except (ValueError, TypeError, OverflowError, OSError):
+            return None
+
+    @staticmethod
     def _exception_to_code(exception: Exception) -> str:
         """Map common Python exceptions to SHL error codes."""
         if isinstance(exception, (TimeoutError, socket.timeout)):
@@ -667,12 +697,6 @@ class ErrorParser:
 
         if isinstance(exception, ssl.SSLError):
             return NETWORK_ERROR
-
-        if isinstance(exception, urllib.error.HTTPError):
-            return DEFAULT_HTTP_CODES.get(
-                exception.code,
-                UNKNOWN_ERROR,
-            )
 
         if isinstance(exception, urllib.error.URLError):
             reason = exception.reason
@@ -778,9 +802,11 @@ class ErrorParser:
         """Return whether an error is considered temporary."""
         return code in {
             RATE_LIMIT_EXCEEDED,
-            QUOTA_EXCEEDED,
+            CONCURRENCY_LIMIT_EXCEEDED,
+            DAILY_LIMIT_EXCEEDED,
             NETWORK_ERROR,
             SERVICE_UNAVAILABLE,
+            ENDPOINT_UNAVAILABLE,
             TIMEOUT,
         }
 
@@ -789,7 +815,9 @@ class ErrorParser:
         """Return whether an error can normally be retried."""
         return code in {
             RATE_LIMIT_EXCEEDED,
+            CONCURRENCY_LIMIT_EXCEEDED,
             NETWORK_ERROR,
             SERVICE_UNAVAILABLE,
+            ENDPOINT_UNAVAILABLE,
             TIMEOUT,
         }

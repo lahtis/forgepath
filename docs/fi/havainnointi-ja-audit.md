@@ -48,6 +48,16 @@ Trace voi sisältää mm.:
 
 Trace-tapahtumiin sovelletaan perus-redaktiota salaisuusmaisille kentille.
 
+### Mallien pyyntö- ja vastaussisältö (debug)
+
+Normaali trace ja audit eivät tallenna promptteja tai mallivastauksia. Testi- ja vianetsintäajoa varten sisällön voi tallentaa erilliseen JSONL-tiedostoon:
+
+```bash
+CODING_AGENT_LLM_IO_FILE=./llm-io.jsonl coding-agent "Tehtävä" --repo . --dry-run
+```
+
+Tiedosto sisältää providerille lähetetyt viestit ja siltä saadun vastauksen sekä roolin, mallin, providerin ja yrityksen. Tiedoston käyttöoikeudeksi asetetaan `0600`. Kirjaus ei sisällä HTTP-otsakkeita. Tunnettuja API-avaimia, credential-ympäristömuuttujien arvoja ja yleisiä token-muotoja peitetään automaattisesti. Redaktio ei voi tunnistaa kaikkia salaisuuksia tai luottamuksellisia arvoja; tarkista debug-tiedosto ja poista se testin jälkeen. Älä käytä toimintoa arkaluonteisissa repoissa.
+
 ## Trace-raportti
 
 ```bash

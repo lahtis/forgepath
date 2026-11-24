@@ -3,10 +3,125 @@ import json
 import time
 import urllib.error
 
+import pytest
+
 from coding_agent.core.config import AgentConfig
+from coding_agent.core.errors import NormalizedError
 from coding_agent.core.observability import end_request, start_request
 from coding_agent.core.pool import Node, NodePool, NodeState, PoolConfig
-from coding_agent.core.router import ModelRouter
+from coding_agent.core.providers.openai_compat import ProviderEndpoint
+from coding_agent.core.router import ModelRouter, RoleHint
+from coding_agent.core.utils.safe_http_common import JSONPostResponse
+
+
+def test_model_and_request_errors_leave_other_models_on_node_available():
+    pool = NodePool([Node(name="n1", endpoint="http://a/v1", models=["m1", "m2"])])
+    for code, status in [
+        ("MODEL_REQUIRES_PAID_PLAN", 403),
+        ("INVALID_REQUEST", 400),
+        ("DAILY_LIMIT_EXCEEDED", 429),
+        ("QUOTA_EXCEEDED", 402),
+        ("UNKNOWN_ERROR", 200),
+    ]:
+        slot = pool.acquire(model="m1")
+        assert slot is not None
+        pool.record_failure(slot, NormalizedError(code, "n1", http_status=status))
+        pool.release(slot)
+        assert slot.health.state == NodeState.CLOSED
+        assert slot.health.consecutive_failures == 0
+    slot = pool.acquire(model="m2")
+    assert slot is not None
+    pool.release(slot)
+
+
+def test_concurrency_limit_uses_short_node_cooldown(monkeypatch):
+    monkeypatch.setattr("coding_agent.core.pool.random.uniform", lambda *_: 1.0)
+    pool = NodePool(
+        [Node(name="n1", endpoint="http://a/v1", models=["m1"])],
+        PoolConfig(failure_threshold=1, base_cooldown_seconds=900),
+    )
+    slot = pool.acquire(model="m1")
+    assert slot is not None
+    pool.record_failure(slot, NormalizedError("CONCURRENCY_LIMIT_EXCEEDED", "n1", http_status=429))
+    pool.release(slot)
+    assert slot.health.state == NodeState.OPEN
+    assert slot.health.cooldown_seconds == 5.0
+
+
+@pytest.mark.parametrize(("base", "expected"), [(10, 30), (120, 120), (900, 300)])
+def test_rate_limit_cooldown_clamps_configured_base(monkeypatch, base, expected):
+    monkeypatch.setattr("coding_agent.core.pool.random.uniform", lambda *_: 1.0)
+    pool = NodePool(
+        [Node(name="n1", endpoint="http://a/v1", models=["m"])],
+        PoolConfig(failure_threshold=1, base_cooldown_seconds=base),
+    )
+    slot = pool.acquire(model="m")
+    assert slot is not None
+    pool.record_failure(slot, NormalizedError("RATE_LIMIT_EXCEEDED", "n1", http_status=429))
+    pool.release(slot)
+    assert slot.health.state == NodeState.OPEN
+    assert slot.health.cooldown_seconds == expected
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        RuntimeError("unclassified exception"),
+        NormalizedError("UNKNOWN_ERROR", "n1"),
+        NormalizedError("UNKNOWN_ERROR", "n1", http_status=418),
+    ],
+)
+def test_unknown_errors_leave_node_health_unchanged(error):
+    pool = NodePool(
+        [Node(name="n1", endpoint="http://a/v1", models=["m"])],
+        PoolConfig(failure_threshold=1),
+    )
+    slot = pool.acquire(model="m")
+    assert slot is not None
+    pool.record_failure(slot, error)
+    pool.release(slot)
+    assert slot.health.state == NodeState.CLOSED
+    assert slot.health.consecutive_failures == 0
+
+
+@pytest.mark.parametrize(("code", "status"), [("AUTH_FAILED", 401), ("UNKNOWN_ERROR", None)])
+def test_ignored_probe_result_releases_probe_without_opening_node(code, status):
+    pool = NodePool([Node(name="n1", endpoint="http://a/v1", models=["m"])])
+    slot = pool.slots["n1"]
+    slot.health.state = NodeState.OPEN
+    slot.health.open_until = time.monotonic() - 1
+    slot.health.consecutive_failures = 2
+    probe = pool.acquire(model="m")
+    assert probe is slot and slot.health.probe_in_flight
+
+    pool.record_failure(probe, NormalizedError(code, "n1", http_status=status))
+    assert not slot.health.probe_in_flight
+    assert slot.health.state == NodeState.HALF_OPEN
+    assert slot.health.consecutive_failures == 2
+    assert pool.acquire(model="m") is None
+    pool.release(probe)
+
+    next_probe = pool.acquire(model="m")
+    assert next_probe is slot and slot.health.probe_in_flight
+    pool.record_success(next_probe)
+    pool.release(next_probe)
+    assert slot.health.state == NodeState.CLOSED
+    assert slot.health.consecutive_failures == 0
+
+
+def test_retry_after_sets_minimum_node_cooldown(monkeypatch):
+    monkeypatch.setattr("coding_agent.core.pool.random.uniform", lambda *_: 0.8)
+    pool = NodePool(
+        [Node(name="n1", endpoint="http://a/v1", models=["m1"])],
+        PoolConfig(failure_threshold=1, base_cooldown_seconds=60, max_cooldown_seconds=300),
+    )
+    slot = pool.acquire(model="m1")
+    assert slot is not None
+    error = NormalizedError("SERVICE_UNAVAILABLE", "n1", http_status=503, retry_after=120.0)
+    pool.record_failure(slot, error)
+    pool.release(slot)
+    assert slot.health.state == NodeState.OPEN
+    assert slot.health.cooldown_seconds == 120.0
 
 
 def _http_error(code: int, body: str = "err") -> urllib.error.HTTPError:
@@ -17,6 +132,48 @@ def _http_error(code: int, body: str = "err") -> urllib.error.HTTPError:
         hdrs=None,
         fp=io.BytesIO(body.encode("utf-8")),
     )
+
+
+def test_quota_error_falls_back_without_blocking_other_models_on_same_node(monkeypatch, tmp_path):
+    trace_file = tmp_path / "trace.jsonl"
+    monkeypatch.setenv("CODING_AGENT_TRACE_FILE", str(trace_file))
+    pool = NodePool(
+        [Node(name="node", endpoint="https://node.example/v1", models=["limited", "available"])],
+        PoolConfig(failure_threshold=1),
+    )
+    backup = ProviderEndpoint("backup", "https://backup.example/v1", "spare")
+    router = ModelRouter({"coder": [backup]}, node_pool=pool)
+    calls = []
+
+    def fake_post(url, payload, **kwargs):
+        model = payload["model"]
+        calls.append(model)
+        if model == "limited":
+            raise _http_error(402, json.dumps({"error": {"code": "insufficient_balance"}}))
+        return JSONPostResponse({"choices": [{"message": {"content": model}}]})
+
+    monkeypatch.setattr(
+        "coding_agent.core.providers.openai_compat._post_json_via_safe_utils", fake_post
+    )
+    start_request("quota-failover")
+    try:
+        assert router.complete("coder", "system", "task").provider_used == "backup"
+        result = router.complete_messages(
+            "coder", [{"role": "user", "content": "task"}],
+            role_hint=RoleHint(role="coder", model="available"),
+        )
+    finally:
+        end_request()
+
+    assert (result.provider_used, result.model_used) == ("node", "available")
+    assert calls == ["limited", "spare", "available"]
+    assert pool.slots["node"].health.state == NodeState.CLOSED
+
+    records = [json.loads(line) for line in trace_file.read_text(encoding="utf-8").splitlines()]
+    [failure] = [record for record in records if record.get("outcome") == "failover"]
+    assert (failure["provider"], failure["model"], failure["node"]) == ("node", "limited", "node")
+    assert (failure["error_code"], failure["http_status"]) == ("QUOTA_EXCEEDED", 402)
+    assert failure["meta"]["provider_code"] == "insufficient_balance"
 
 
 def test_pool_selects_by_priority():
@@ -79,7 +236,7 @@ def test_pool_returns_none_when_no_eligible_nodes():
 def test_pool_circuit_breaker_opens_on_failures_and_resets_on_success():
     pool = NodePool([Node(name="n1", endpoint="http://a/v1", models=["m"])], PoolConfig(failure_threshold=2, base_cooldown_seconds=10))
     slot = pool.slots["n1"]
-    err = RuntimeError("boom")
+    err = NormalizedError("TIMEOUT", "n1")
     pool.record_failure(slot, error=err)
     assert slot.health.state == NodeState.CLOSED  # below threshold
     pool.record_failure(slot, error=err)
@@ -106,7 +263,7 @@ def test_half_open_probe_failure_reopens_and_increases_cooldown(monkeypatch):
     slot.health.consecutive_failures = 1
     probe = pool.acquire(model="m")
     assert probe is not None
-    pool.record_failure(probe, error=RuntimeError("still down"))
+    pool.record_failure(probe, error=NormalizedError("NETWORK_ERROR", "n1"))
     pool.release(probe)
     assert slot.health.state == NodeState.OPEN
     assert slot.health.cooldown_seconds >= 20.0  # doubled on probe failure path (bounded by cap logic)

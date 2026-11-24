@@ -11,18 +11,23 @@ Security model:
 - Response size limit, timeout, and Content-Type check
 """
 
+import http.client
 import json
 import ssl
 import urllib.error
 import urllib.request
-from typing import Iterable, NoReturn
+import warnings
+from typing import Iterable, NoReturn, cast
 from urllib.parse import urlsplit
 
 from .safe_http_common import (
     DEFAULT_TIMEOUT,
+    JSONPostResponse,
     MAX_RESPONSE_BYTES,
     SHL_USER_AGENT,
     SafeHTTPError,
+    extract_retry_after,
+    http_status_error,
     read_limited_response,
     resolve_all_ips,
 )
@@ -50,11 +55,6 @@ def _normalize_allowed_hosts(allowed_hosts: Iterable[str] | None) -> set[str]:
 def _normalize_allowed_ports(allowed_ports: Iterable[int] | None) -> set[int]:
     src = DEFAULT_ALLOWED_LOCAL_PORTS if allowed_ports is None else allowed_ports
     return {int(p) for p in src}
-
-# Cap on the length of response_body stored in SafeHTTPError,
-# matching the outbound path so both stay loggable.
-_MAX_ERROR_BODY_CHARS = 2048
-
 
 def _resolve_safe(
     hostname: str,
@@ -142,42 +142,9 @@ _opener = urllib.request.build_opener(
 )
 
 
-def _read_http_error_body(
-    error: urllib.error.HTTPError,
-) -> str | None:
-    """Read a bounded HTTP error body for provider-specific parsing.
-
-    The body is truncated to _MAX_ERROR_BODY_CHARS characters so it
-    stays loggable.
-    """
-    try:
-        raw = read_limited_response(error, MAX_RESPONSE_BYTES)
-    except SafeHTTPError as exc:
-        raise SafeHTTPError(
-            str(exc),
-            kind=exc.kind,
-            status_code=error.code,
-        ) from exc
-
-    if not raw:
-        return None
-
-    text = raw.decode("utf-8", errors="replace")
-    if len(text) > _MAX_ERROR_BODY_CHARS:
-        text = text[:_MAX_ERROR_BODY_CHARS] + "... (truncated)"
-    return text
-
-
 def _raise_http_error(error: urllib.error.HTTPError) -> NoReturn:
     """Convert HTTPError while preserving status and response body."""
-    body = _read_http_error_body(error)
-
-    raise SafeHTTPError(
-        f"API returned HTTP status {error.code}.",
-        kind="http_status",
-        status_code=error.code,
-        response_body=body,
-    ) from error
+    raise http_status_error(error, error.code, extract_retry_after(error.headers)) from error
 
 
 def _network_error(error: BaseException) -> SafeHTTPError:
@@ -213,7 +180,7 @@ def safe_local_urlopen(
     *,
     allowed_hosts: Iterable[str] | None = None,
     allowed_ports: Iterable[int] | None = None,
-):
+) -> http.client.HTTPResponse:
     """Open a request to an approved local/internal endpoint safely.
 
     Accepts a URL string or urllib.request.Request, preserving the
@@ -249,7 +216,7 @@ def safe_local_urlopen(
     except OSError as exc:
         raise _network_error(exc) from exc
 
-    return response
+    return cast(http.client.HTTPResponse, response)
 
 
 def safe_local_http_post(
@@ -261,9 +228,30 @@ def safe_local_http_post(
     allowed_hosts: Iterable[str] | None = None,
     allowed_ports: Iterable[int] | None = None,
 ) -> dict:
+    """Deprecated: use safe_local_http_post_response for response metadata."""
+    warnings.warn(
+        "safe_local_http_post is deprecated. Use safe_local_http_post_response.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return safe_local_http_post_response(
+        url, json_data, timeout=timeout, headers=headers,
+        allowed_hosts=allowed_hosts, allowed_ports=allowed_ports,
+    ).data
+
+
+def safe_local_http_post_response(
+    url: str,
+    json_data: dict,
+    timeout: float = DEFAULT_TIMEOUT,
+    headers: dict[str, str] | None = None,
+    *,
+    allowed_hosts: Iterable[str] | None = None,
+    allowed_ports: Iterable[int] | None = None,
+) -> JSONPostResponse:
     """POST JSON to an approved local/internal endpoint.
 
-    Returns a decoded JSON object. Raises SafeHTTPError on failure.
+    Returns the decoded JSON object and response metadata.
     Only HTTP 200 responses with a JSON object are accepted.
     Extra headers (e.g. Authorization) can be provided and will override defaults.
     """
@@ -308,13 +296,10 @@ def safe_local_http_post(
             allowed_ports=allowed_ports,
         ) as response:
             status = response.status
+            retry_after_header = extract_retry_after(response.headers)
 
             if status != 200:
-                raise SafeHTTPError(
-                    f"API returned HTTP status {status}.",
-                    kind="http_status",
-                    status_code=status,
-                )
+                raise http_status_error(response, status, retry_after_header)
 
             content_type = (
                 response.headers.get("Content-Type") or ""
@@ -355,5 +340,5 @@ def safe_local_http_post(
             status_code=200,
         )
 
-    return parsed_response
+    return JSONPostResponse(parsed_response, status, retry_after_header)
 

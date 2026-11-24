@@ -14,16 +14,18 @@ logger = logging.getLogger(__name__)
 from .config import AgentConfig, reload_global_dotenv_if_changed
 from .errors import ErrorParser, OPENAI_COMPATIBLE, PROVIDER_CONFIGS
 from .errors.classify import (
-    PROVIDER_AUTH,
+    PROVIDER_CONCURRENCY_LIMIT,
+    PROVIDER_DAILY_LIMIT,
     PROVIDER_PERMANENT_MODEL,
-    PROVIDER_REQUEST_SHAPE,
+    PROVIDER_QUOTA,
+    PROVIDER_RATE_LIMIT,
     PROVIDER_TRANSIENT,
     classify_provider_error,
 )
-from .observability import get_current_trace, record_event, trace_span
+from .observability import get_current_trace, record_event, record_llm_io, trace_span
 from .output_guard import guard_output
 from .pool import NodePool, nodes_from_config, pool_config_from_dict
-from .providers.openai_compat import ProviderEndpoint, post_chat_completion
+from .providers.openai_compat import ProviderEndpoint, ProviderResponseError, post_chat_completion
 
 try:
     from .providers.openai_compat import post_chat_completion_result  # type: ignore
@@ -64,6 +66,11 @@ class Needs:
 
 
 TIER_PRIORITY = {"local": 0, "free": 1, "paid": 2}
+EXPONENTIAL_COOLDOWN_CLASSES = frozenset({
+    PROVIDER_TRANSIENT,
+    PROVIDER_RATE_LIMIT,
+    PROVIDER_CONCURRENCY_LIMIT,
+})
 
 
 @dataclass
@@ -78,6 +85,8 @@ class ProviderHealth:
 
 def _provider_config_for_endpoint(ep: ProviderEndpoint):
     name = (ep.name or "").lower()
+    if name == "local" or name.startswith(("local-", "local_")):
+        return PROVIDER_CONFIGS["local"]
     base = (ep.base_url or "").lower()
     host = ""
     try:
@@ -85,6 +94,8 @@ def _provider_config_for_endpoint(ep: ProviderEndpoint):
     except Exception:
         host = ""
     for key, cfg in PROVIDER_CONFIGS.items():
+        if key == "local":
+            continue
         if key in name or key in base or (host and key in host):
             return cfg
     if "ollama" in name or "11434" in base or host in {"localhost", "127.0.0.1", "::1"}:
@@ -125,6 +136,7 @@ class ModelRouter:
             except Exception:
                 self._config_mtime_ns = None
         self._health: dict[tuple[str, str], ProviderHealth] = {}
+        self._parser_cache: dict[tuple[str, str], ErrorParser] = {}
         # legacy compatibility for tests/introspection
         self._cooldowns: dict[tuple[str, str], float] = {}
         self._run_call_counts: dict[str, int] = {}
@@ -252,6 +264,7 @@ class ModelRouter:
         self.role_chains = role_chains
         self.provider_endpoints = providers
         self.node_pool = node_pool
+        self._parser_cache.clear()
         self.cooldown_seconds = max(1, int(getattr(new_config, "cooldown_seconds", self.cooldown_seconds)))
         self.max_cooldown_seconds = int(getattr(new_config, "max_cooldown_seconds", self.max_cooldown_seconds))
         self.max_llm_calls_per_run = max(1, int(getattr(new_config, "max_llm_calls_per_run", self.max_llm_calls_per_run)))
@@ -358,36 +371,27 @@ class ModelRouter:
         self._cooldowns.pop(self._key(ep), None)
         return False
 
-    def _compute_cooldown(self, h: ProviderHealth, norm, exc: Exception) -> float:
-        status = getattr(norm, "http_status", None)
-        code_u = str(getattr(norm, "code", "") or "").upper()
-        failure_class = classify_provider_error(norm)
-
-        # Permanent config/model errors: quarantine to avoid hammering dead endpoints/models.
-        # Quarantine is keyed by (provider, model); other models/providers remain available.
+    def _compute_cooldown(self, h: ProviderHealth, norm, failure_class: str) -> float:
         if failure_class == PROVIDER_PERMANENT_MODEL:
             return 86400.0
-
-        # Auth/config errors: usually fixable by config/env; don't long-cooldown.
-        if failure_class == PROVIDER_AUTH:
-            return 0.0
-
-        # Request-shape/content-shape errors from provider: avoid long cooldown.
-        if failure_class == PROVIDER_REQUEST_SHAPE:
-            return 0.0
-
-        # Transient/provider-unhealthy: exponential backoff.
-        if failure_class != PROVIDER_TRANSIENT:
+        if failure_class == PROVIDER_DAILY_LIMIT:
+            delay = getattr(norm, "retry_after", None)
+            return 86400.0 if delay is None else max(1.0, min(delay, 86400.0))
+        if failure_class == PROVIDER_QUOTA:
+            return float(self.max_cooldown_seconds)
+        if failure_class not in EXPONENTIAL_COOLDOWN_CLASSES:
             return 0.0
 
         base = float(self.cooldown_seconds)
-        if status == 429 or code_u == "RATE_LIMIT_EXCEEDED":
+        if failure_class == PROVIDER_RATE_LIMIT:
             base = max(30.0, min(base, 300.0))
+        elif failure_class == PROVIDER_CONCURRENCY_LIMIT:
+            base = min(base, 5.0)
         level = max(1, h.cooldown_level + 1)
         exp = base * (2 ** max(0, level - 1))
-        cooldown = min(exp, float(self.max_cooldown_seconds))
         jitter = random.uniform(0.8, 1.2)
-        return max(1.0, cooldown * jitter)
+        retry_after = getattr(norm, "retry_after", None) or 0.0
+        return max(1.0, min(max(exp * jitter, retry_after), float(self.max_cooldown_seconds)))
 
     def _mark_success(self, ep: ProviderEndpoint, latency_ms: float | None = None) -> None:
         h = self._get_health(ep)
@@ -417,11 +421,14 @@ class ModelRouter:
         if latency_ms is not None:
             val = max(0.0, float(latency_ms))
             h.latency_ema_ms = val if h.latency_ema_ms <= 0 else (0.8 * h.latency_ema_ms + 0.2 * val)
-        cooldown = self._compute_cooldown(h, norm, exc)
+        failure_class = classify_provider_error(norm)
+        cooldown = self._compute_cooldown(h, norm, failure_class)
         if cooldown > 0:
-            h.cooldown_level = min(h.cooldown_level + 1, 10)
+            if failure_class in EXPONENTIAL_COOLDOWN_CLASSES:
+                h.cooldown_level = min(h.cooldown_level + 1, 10)
             h.open_until = time.monotonic() + cooldown
             h.half_open = False
+            provider_code = getattr(norm, "provider_code", None)
             record_event(
                 "circuit_open",
                 provider=ep.name,
@@ -429,12 +436,16 @@ class ModelRouter:
                 cooldown_seconds=round(cooldown, 2),
                 failures=h.failures,
                 error_code=h.last_error_code,
+                provider_code=provider_code,
             )
             logger.warning(
-                "Provider DOWN/RATE-LIMITED: %s/%s cooldown=%.0fs error=%s failures=%d",
+                "Provider on cooldown: %s/%s cooldown=%.0fs error=%s failures=%d",
                 ep.name, ep.model, cooldown, h.last_error_code, h.failures,
             )
-            self._emit_event(on_event, "provider_down", ep, attempt, f"cooldown={cooldown:.0f}s error={h.last_error_code}")
+            detail = f"cooldown={cooldown:.0f}s error={h.last_error_code}"
+            if provider_code:
+                detail += f" provider_code={provider_code}"
+            self._emit_event(on_event, "provider_down", ep, attempt, detail)
         else:
             # config/request-like errors: don't block provider for long; keep available
             h.open_until = 0.0
@@ -454,14 +465,13 @@ class ModelRouter:
             db = getattr(self, "state_db", None)
             if db is not None and hasattr(db, "record_model_stat"):
                 err_code = str(getattr(norm, "code", "") or "") or None
-                failure_class = err_code or type(exc).__name__
                 db.record_model_stat(
                     provider=ep.name,
                     model=ep.model,
                     success=False,
                     latency_ms=latency_ms,
                     error_code=err_code,
-                    failure_class=failure_class,
+                    failure_class=err_code or type(exc).__name__,
                 )
         except Exception:
             pass
@@ -475,7 +485,13 @@ class ModelRouter:
         self._sync_legacy_cooldown(ep)
 
     def _normalize_error(self, ep: ProviderEndpoint, exc: Exception):
-        parser = ErrorParser(provider=ep.name, config=_provider_config_for_endpoint(ep))
+        if isinstance(exc, ProviderResponseError):
+            return exc.normalized
+        key = (ep.name, ep.base_url)
+        parser = self._parser_cache.get(key)
+        if parser is None:
+            parser = ErrorParser(provider=ep.name, config=_provider_config_for_endpoint(ep))
+            self._parser_cache[key] = parser
         http_status = exc.code if isinstance(exc, urllib.error.HTTPError) else getattr(exc, "status_code", None)
         norm = parser.parse(exception=exc, http_status=http_status)
         if norm is not None:
@@ -488,19 +504,12 @@ class ModelRouter:
             details={"exception_type": type(exc).__name__},
         )
 
-    @staticmethod
-    def _should_cooldown(norm, exc: Exception) -> bool:
-        if isinstance(exc, urllib.error.HTTPError) and (exc.code == 429 or exc.code >= 500):
-            return True
-        status = norm.http_status
-        if status == 429 or (isinstance(status, int) and status >= 500):
-            return True
-        return norm.code in {"RATE_LIMIT_EXCEEDED", "SERVICE_UNAVAILABLE", "TIMEOUT"} or getattr(norm, "temporary", False)
-
     def _format_error(self, ep: ProviderEndpoint, norm) -> str:
         parts = [f"{ep.name}/{ep.model}", getattr(norm, "code", "UNKNOWN_ERROR")]
         if getattr(norm, "http_status", None) is not None:
             parts.append(f"HTTP {norm.http_status}")
+        if getattr(norm, "response_http_status", None) is not None:
+            parts.append(f"(response HTTP {norm.response_http_status})")
         if getattr(norm, "provider_code", None) is not None:
             parts.append(f"provider_code={norm.provider_code}")
         if getattr(norm, "message", None):
@@ -703,6 +712,7 @@ class ModelRouter:
                 )
 
         errors: list[str] = []
+        failed_endpoints: set[tuple[str, str, str]] = set()
         last_validation_provider: str | None = None
         attempt_no = 0
         effective_temperature = temperature
@@ -719,7 +729,23 @@ class ModelRouter:
                 if pool_slot is not None and self.node_pool is not None:
                     self.node_pool.release(pool_slot)
                 return None
+            api_key = "ollama"
+            if ep.api_key_env:
+                api_key = os.environ.get(ep.api_key_env, "")
+                if not api_key:
+                    errors.append(f"{ep.name}: ympäristömuuttuja {ep.api_key_env} puuttuu")
+                    self._emit_event(on_event, "missing_api_key", ep, attempt_no, ep.api_key_env)
+                    if pool_slot is not None and self.node_pool is not None:
+                        self.node_pool.release(pool_slot)
+                    return None
+
+            endpoint_key = (ep.base_url.rstrip("/"), ep.model, api_key)
+            if endpoint_key in failed_endpoints:
+                if pool_slot is not None and self.node_pool is not None:
+                    self.node_pool.release(pool_slot)
+                return None
             if self._is_on_cooldown(ep):
+                failed_endpoints.add(endpoint_key)
                 errors.append(f"{ep.name}/{ep.model}: jäähyllä (cooldown)")
                 record_event(
                     "provider_cooldown_skip",
@@ -731,19 +757,8 @@ class ModelRouter:
                 )
                 self._emit_event(on_event, "cooldown_skip", ep, attempt_no, "cooldown")
                 if pool_slot is not None and self.node_pool is not None:
-                    # do not count as pool failure; capacity released, health unchanged
                     self.node_pool.release(pool_slot)
                 return None
-
-            api_key = "ollama"
-            if ep.api_key_env:
-                api_key = os.environ.get(ep.api_key_env, "")
-                if not api_key:
-                    errors.append(f"{ep.name}: ympäristömuuttuja {ep.api_key_env} puuttuu")
-                    self._emit_event(on_event, "missing_api_key", ep, attempt_no, ep.api_key_env)
-                    if pool_slot is not None and self.node_pool is not None:
-                        self.node_pool.release(pool_slot)
-                    return None
 
             attempt_messages = list(messages)
             last_latency_ms: float | None = None
@@ -751,6 +766,20 @@ class ModelRouter:
                 self._check_and_inc_run_budget()
                 attempt_no += 1
                 start_perf = time.perf_counter()
+                trace_ctx = get_current_trace()
+                record_llm_io(
+                    phase="request",
+                    api_key=api_key,
+                    request_id=trace_ctx.request_id if trace_ctx else None,
+                    role=role,
+                    provider=ep.name,
+                    model=ep.model,
+                    attempt=attempt_no,
+                    selection_path=selection_path,
+                    node=node_name,
+                    temperature=effective_temperature,
+                    messages=attempt_messages,
+                )
                 with trace_span(
                     role=role,
                     provider=ep.name,
@@ -761,6 +790,18 @@ class ModelRouter:
                 ) as span:
                     try:
                         content, usage, finish_reason = self._call_provider(ep, api_key, attempt_messages, effective_temperature)
+                        record_llm_io(
+                            phase="response",
+                            api_key=api_key,
+                            request_id=trace_ctx.request_id if trace_ctx else None,
+                            role=role,
+                            provider=ep.name,
+                            model=ep.model,
+                            attempt=attempt_no,
+                            finish_reason=finish_reason,
+                            usage=usage,
+                            content=str(content),
+                        )
                         if isinstance(usage, dict):
                             in_t = usage.get("prompt_tokens") or usage.get("input_tokens")
                             out_t = usage.get("completion_tokens") or usage.get("output_tokens")
@@ -872,7 +913,19 @@ class ModelRouter:
                         return None
                     except Exception as e:
                         latency_ms = (time.perf_counter() - start_perf) * 1000.0
+                        record_llm_io(
+                            phase="error",
+                            api_key=api_key,
+                            request_id=trace_ctx.request_id if trace_ctx else None,
+                            role=role,
+                            provider=ep.name,
+                            model=ep.model,
+                            attempt=attempt_no,
+                            error_type=type(e).__name__,
+                            error=str(e),
+                        )
                         norm = self._normalize_error(ep, e)
+                        failed_endpoints.add(endpoint_key)
                         formatted = self._format_error(ep, norm)
                         errors.append(formatted)
                         self._mark_failure(ep, norm, e, latency_ms=latency_ms, on_event=on_event, attempt=attempt_no)
@@ -885,6 +938,12 @@ class ModelRouter:
                             http_status=getattr(norm, "http_status", None),
                             outcome="failover",
                         )
+                        if norm.provider_code is not None:
+                            span.record.meta["provider_code"] = norm.provider_code
+                        if norm.retry_after is not None:
+                            span.record.meta["retry_after"] = norm.retry_after
+                        if norm.response_http_status is not None:
+                            span.record.meta["response_http_status"] = norm.response_http_status
                         self._emit_event(on_event, "error", ep, attempt_no, str(e))
                         return None
 

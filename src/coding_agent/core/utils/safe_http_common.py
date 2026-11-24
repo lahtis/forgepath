@@ -7,34 +7,33 @@ and local/internal (safe_local_http.py) request paths.
 """
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import socket
+import ssl
+from collections.abc import Mapping
+from dataclasses import dataclass
+from email.message import Message
 from typing import Protocol
 
 from coding_agent._version import __version__
 
 
+@dataclass(frozen=True)
+class JSONPostResponse:
+    data: dict
+    http_status: int = 200
+    retry_after_header: str | None = None
+
+
 class SafeHTTPError(Exception):
-    """SHL exception for HTTP, transport, and security errors.
+    """An HTTP, transport, or security failure.
 
-    The `kind` attribute uses stable string values that
-    shl.engine.errors.parser maps to SHL error codes via its
-    HTTP_EXCEPTION_CODES table (see parser.py). Update both sides
-    together when adding a new kind — a mismatch means the parser
-    falls through to UNKNOWN_ERROR.
+    `coding_agent.core.errors.parser.HTTP_EXCEPTION_CODES` defines how
+    `kind` values are normalized. The parser handles `http_status`
+    separately using the HTTP status and provider response body.
 
-    Known kinds and their SHL code mappings:
-        "http_error"           → NETWORK_ERROR (default)
-        "transport"            → NETWORK_ERROR
-        "timeout"              → TIMEOUT
-        "security"             → SECURITY_VIOLATION
-        "invalid_response"     → INVALID_RESPONSE
-        "invalid_content_type" → INVALID_CONTENT_TYPE
-        "response_too_large"   → RESPONSE_TOO_LARGE
-        "http_status"          → resolved from `status_code` at parse time
-
-    `status_code` and `response_body` are optional; the parser reads
-    them when present and does not require them.
+    HTTP status, response body, and Retry-After are optional diagnostics.
     """
 
     def __init__(
@@ -44,17 +43,20 @@ class SafeHTTPError(Exception):
         kind: str = "http_error",
         status_code: int | None = None,
         response_body: str | None = None,
+        retry_after_header: str | None = None,
     ) -> None:
         super().__init__(message)
         self.kind = kind
         self.status_code = status_code
         self.response_body = response_body
+        self.retry_after_header = retry_after_header
 
 
 # Shared limits — both paths use the same values.
 MAX_RESPONSE_BYTES = 65536  # 64 KB
 MAX_REDIRECTS = 3
 DEFAULT_TIMEOUT = 10.0
+_MAX_ERROR_BODY_CHARS = 2048
 
 SHL_USER_AGENT = f"coding-agent/{__version__}"
 
@@ -67,6 +69,15 @@ class _ReadableResponse(Protocol):
     """
 
     def read(self, amt: int = ...) -> bytes: ...
+
+
+def extract_retry_after(headers: Mapping[str, str] | Message | None) -> str | None:
+    """Return the first Retry-After header value, regardless of casing."""
+    if headers is not None:
+        for name, value in headers.items():
+            if name.casefold() == "retry-after":
+                return value
+    return None
 
 
 def resolve_all_ips(
@@ -113,9 +124,11 @@ def read_limited_response(
     """
     try:
         raw = response.read(max_bytes + 1)
+    except ssl.SSLError as exc:
+        raise SafeHTTPError(f"TLS error reading HTTP response: {exc}", kind="security") from exc
+    except http.client.IncompleteRead as exc:
+        raise SafeHTTPError(f"Incomplete HTTP response: {exc}", kind="invalid_response") from exc
     except OSError as exc:
-        # TimeoutError and socket.timeout are both OSError subclasses
-        # in Python 3.10+ (our minimum), so a single handler covers them.
         kind = "timeout" if isinstance(exc, TimeoutError) else "transport"
         raise SafeHTTPError(
             f"Failed to read HTTP response: {exc}",
@@ -129,4 +142,32 @@ def read_limited_response(
         )
 
     return raw
+
+
+def http_status_error(
+    response: _ReadableResponse,
+    status_code: int,
+    retry_after_header: str | None,
+) -> SafeHTTPError:
+    """Capture a bounded error body or propagate a more specific read failure."""
+    try:
+        raw = read_limited_response(response)
+    except SafeHTTPError as exc:
+        raise SafeHTTPError(
+            str(exc),
+            kind=exc.kind,
+            status_code=status_code,
+            retry_after_header=retry_after_header,
+        ) from exc
+
+    body = raw.decode("utf-8", errors="replace")
+    if len(body) > _MAX_ERROR_BODY_CHARS:
+        body = body[:_MAX_ERROR_BODY_CHARS] + "... (truncated)"
+    return SafeHTTPError(
+        f"API returned HTTP status {status_code}.",
+        kind="http_status",
+        status_code=status_code,
+        response_body=body or None,
+        retry_after_header=retry_after_header,
+    )
 

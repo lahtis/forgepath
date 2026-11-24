@@ -28,6 +28,7 @@ Tämä hakemisto sisältää `coding-agent`-projektin käyttäjä- ja ylläpitod
    - [Turvallisuusrajat ja runnerit](./turvallisuus.md)
    - [Havainnointi ja auditointi](./havainnointi-ja-audit.md)
 6. **Viite**
+   - [Virhekoodit ja mallien reititys](./virhekoodit-ja-reititys.md)
    - [Rajoitukset ja tunnetut ongelmat](./rajoitukset-ja-tunnetut-ongelmat.md)
    - [Kehittäminen](./kehitys.md)
 

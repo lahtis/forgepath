@@ -13,9 +13,10 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] **Vaihe 5 toteutettu** (testit ja laatu)
 - [x] **Vaihe 6 toteutettu** (käytettävyys ja laajennus)
 - [x] **Jatkokehitys toteutettu** (turvalliset HTTP-apurit, virhenormalisointi ja lisätestit)
+- [x] **HTTP-virheiden reititys viimeistelty** (`402`, tarjoajien JSON-alakoodit, `Retry-After`, solmupoolin katkaisija ja jäljitysloki). [Virhekoodit ja reititys](docs/fi/virhekoodit-ja-reititys.md)
 - [x] **Agentti-/automaatioapuja lisätty** (`AGENTS.md`, `--json` event-tulostus CLI:hin)
 
-**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio), testikattavuutta laajennettu, lisätty agentti-/automaatioapuja sekä toteutettu Siftcode-pohjainen konfiguraatio/CLI/promptti-työ (A1/A2, integraatio, B, C). Runtime-riippuvuudet: `platformdirs`, `tomli-w` (kirjoitus/konfigihallinta). Viimeisin testikanta: **247 passed, 1 skipped**.
+**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio), testikattavuutta laajennettu, lisätty agentti-/automaatioapuja sekä toteutettu Siftcode-pohjainen konfiguraatio/CLI/promptti-työ (A1/A2, integraatio, B, C). Runtime-riippuvuudet: `platformdirs`, `tomli-w` (kirjoitus/konfigihallinta). Viimeisin testikanta: **398 passed, 1 skipped**.
 
 **Viimeaikaiset turvallisuuskorjaukset (2026-11-23):**
 - [x] **Context-polkurajaus:** `context.read_files_for_context`/`select_files_for_task` käyttävät `Path.is_relative_to`-tarkistusta (ei merkkijono-prefixiä); sibling/`..`/symlink-escape -regressiotestit lisätty context- ja builtin read/write/edit/list_dir -poluille. Grep-fallback ja semantic search -skannaus ohittavat repo-juuren ulkopuolelle resolveutuvat polut.
@@ -401,22 +402,21 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
 
 Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpointit, OpenAI-yhteensopivat) samanaikaisesti/ rinnakkain käytettävässä poolissa, vaihtaa palvelua luotettavasti virheissä ja hallita kustannus/latenssi/kontekstirajoja.
 
-**Nykytila (pohja):** roolikohtaiset ketjut/fallback, cooldown ja virhenormalisointi (`core/router.py`, `core/errors/`), OpenAI-yhteensopiva provider-kutsu + transient retry/backoff (`core/providers/openai_compat.py`). Oletuksena jatkossa **failover** (ei rinnakkaista saman pyynnön hedging-kilpailutusta tool-calling-virran aikana).
+**Nykytila:** roolikohtaiset ketjut, varamalliin siirtyminen, jäähyt ja virhenormalisointi (`core/router.py`, `core/errors/`). OpenAI-yhteensopiva sovitin tekee oletuksena yhden POST-yrityksen reitittimen kutsua kohti. Sovittimen suora kutsuja voi määrittää uudelleenyritykset erikseen. [Virhekoodit ja reititys](docs/fi/virhekoodit-ja-reititys.md)
 
 ### 1. Failover, retry ja circuit breaker
 
 - [ ] **Failover-malli**
   - Oletus: **failover** ennen ensimmäistä tokenia / pyynnön onnistumista (provider A epäonnistuu tai ei vastaa → B). Hedged request vain erikseen harkittuna tekstigenerointiin (ei tool-kutsuihin), kustannus/latenssi huomioiden.
   - Vaihto **vain ennen ensimmäistä tokenia**. Jos virta on jo alkanut, älä jatka eri providerilla keskeltä; raportoi virhe ja tarjoa hallittu uudelleenyritys.
-- [ ] **Retry vs failover (idempotenssi huomioiden)**
-  - Retry samalla providerilla: transientit (429, 5xx, timeout ennen ensimmäistä tokenia, yhteysvirheet) rajatulla eksponentiaalisella backoff+jitterillä.
-  - Failover toiselle: retryjen jälkeen tai ei-transientti virhe (esim. 401/403/404 mallille/400) luokittelun mukaan.
+- [ ] **Retry vs failover (jatkokehitys streamingille ja työkalukutsuille)**
+  - Streamingissä määritä, milloin tilapäisen virheen jälkeen voi kokeilla samaa tarjoajaa uudelleen ja milloin siirrytään varamalliin.
   - Jos sivuvaikutuksellinen työkalukutsu on jo suoritettu/lähetetty, ei automaattista failover-uudelleensuoritusta; palauta virhe hallitusti (työkalukohtainen idempotenssi-meta).
 - [ ] **Circuit breaker / provider health**
   - Seuraa per-provider (tai per-node) tilaa: peräkkäiset virheet, aukiolo (`open_until`), saatavuus ennen valintaa, reset onnistumisesta.
   - Eksponentiaalinen cooldown: `min(base * multiplier^(failures-threshold), max_cooldown)` + **jitter** (thundering herd -esto). Aseta eksplisiittinen `max_cooldown`.
   - **Half-open + probe:** cooldownin jälkeen kevyt kokeilu ennen täyttä liikennettä; epäonnistuessa takaisin open ja cooldown kasvaa.
-  - **Virhetyyppikohtainen käsittely:** 429 (Retry-After/lyhyempi), 5xx/timeout/reset (eksponentiaalinen), 401/403/404/400 tyypillisesti konfiguraatio-/pyyntövirheitä (ei sama automaattinen “paranee odottamalla” -cooldown; merkitse/ohita ohjatusti). Hyödynnä ja laajenna `core/errors`-luokittelua.
+  - [x] **Virhetyyppikohtainen käsittely:** reititin ja solmupooli käyttävät jaettua luokittelua. `402` ja JSON-alakoodit erottavat kiintiön, päivärajan ja kutsurajat. `Retry-After` välittyy paikalliselta ja julkiselta HTTP-polulta jäähyn laskentaan. Pysyvät mallivirheet saavat mallikohtaisen karanteenin, pyyntö- ja käyttöoikeusvirheet ohjaavat varamalliin ilman jäähyä.
   - Mahdollinen tilan pysyvyys (valinnainen, esim. cache-tiedosto) CLI-istuntojen yli; oletuksena yksinkertainen istuntokohtainen tila on hyväksyttävä.
 
 ### 2. Aikakatkaisut, streaming ja virran hallinta
@@ -470,7 +470,7 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 
 ## Jatkosuunnitelma (J1–J5, harnessin kehitys)
 
-**Nykytila:** vaiheet 1–6, kovennukset (safe HTTP/virhenormalisointi), agenttiapu (`AGENTS.md`, `--json`), Siftcode-siirrot (A1/A2 config + CLI-modulointi + promptit), J1–J3 ja J4/J5-osatoteutukset (resiliency/trace, J4 node-pooli perus, rooliorganisaatio/tester-automaatio, turvallisuus: keskitetty validointi, prompt/data-shielding, opt-in audit + `--confirm`) toteutettu inkrementaalisesti; testikanta **247 passed, 1 skipped**. Jatkokehitys keskittyy J4:n syventämiseen, J5:n laajennukseen ja avoimiin turvallisuus-/haku-/analyysikokonaisuuksiin.
+**Nykytila:** vaiheet 1–6, kovennukset (safe HTTP/virhenormalisointi), agenttiapu (`AGENTS.md`, `--json`), Siftcode-siirrot (A1/A2 config + CLI-modulointi + promptit), J1–J3 ja J4/J5-osatoteutukset (resiliency/trace, J4 node-pooli perus, rooliorganisaatio/tester-automaatio, turvallisuus: keskitetty validointi, prompt/data-shielding, opt-in audit + `--confirm`) toteutettu inkrementaalisesti. Jatkokehitys keskittyy J4:n syventämiseen, J5:n laajennukseen ja avoimiin turvallisuus-/haku-/analyysikokonaisuuksiin.
 
 ### J1 — Ohjaus, konteksti ja kevyt analyysi (nopea vaikutus)
 - [x] **Politiikka ja konteksti:** lisätty lähdeprioriteetti/freshness-ohjaus prompteihin (repo/konteksti ensisijainen, git-historia tukena; haettu sisältö datana) ja `repo_evidence`-konteksti coder/reviewer-vaiheisiin rajatulla budjetilla.
@@ -579,11 +579,11 @@ Tavoite: kirjata eteenpäin vietävät parannusideat, jotka täydentävät nykyi
 
 ### Provider extra_body ja virheluokittelun fallback (suunnitelma)
 
-**Tila:** suunnitelma, ei toteutettu. Yksityiskohta: `docs/suunnitelmat/provider-extra-body-ja-fallback.md`.
+**Tila:** virheluokittelu ja fallback toteutettu. `extra_body` on suunnitteilla. [Kehityssuunnitelma](docs/suunnitelmat/provider-extra-body-ja-fallback.md)
 
 **Tausta/havainnot (tarkistetut tiedostot):**
 - `core/errors/codes.py`: vakaat virhekoodit (RATE_LIMIT_EXCEEDED, NOT_FOUND, INVALID_REQUEST, ...).
-- `core/errors/models.py`: `NormalizedError(code, provider, message, temporary, retryable, http_status, provider_code, details)`.
+- `core/errors/models.py`: `NormalizedError` säilyttää normalisoidun virhekoodin, tarjoajan oman koodin, HTTP-statuksen ja mahdollisen `Retry-After`-viiveen. Todellinen vastausstatus säilyy erikseen, kun virhestatus luetaan JSON-rungosta.
 - `core/errors/parser.py`: deklaratiivinen HTTP/payload/exception-normalisointi; `temporary/retryable`-luokittelu.
 - `core/errors/providers.py`: `OPENAI_COMPATIBLE`/aliakset + koodimäppäykset (`model_not_found`, `rate_limit_exceeded`, `context_length_exceeded`).
 - `core/providers/openai_compat.py`: payload rakentuu vain `model/messages/temperature/stream` - kentistä; ei `extra_body`.
@@ -591,10 +591,10 @@ Tavoite: kirjata eteenpäin vietävät parannusideat, jotka täydentävät nykyi
 
 **Suunniteltu toteutus (pieni, vaiheittainen):**
 - [ ] **A. Provider request options:** lisää `extra_body` (dict) `ProviderConfig`/`ProviderEndpoint`/config-parse/to_dictiin; `openai_compat` yhdistää sen payloadiin, mutta ei saa ylikirjoittaa `model/messages/stream`. Audit/trace lokittaa vain avainnimet, ei arvoja. Huom: simple TOML dumpin nested-dict-tuki tarkistettava/testattava.
-- [ ] **B. Virheluokittelu + fallback:** käytä `ErrorParser/NormalizedError`-normalisointia policy-syötteenä. Erottele provider-unhealthy/transient (cooldown), permanent model/config (quarantine), auth/request-shape (ei pitkä cooldown), content/format failure (invalid diff/JSON/apply_check_failed). Content-failure: rajattu retry samalla mallilla, sitten eskalaatio chainissa; oletus esim. `max_diff_attempts_per_provider=3`. Ei pitkää quarantinea content-failuresta.
+- [x] **B. Virheluokittelu ja fallback:** `ErrorParser` ja `NormalizedError` ohjaavat palveluvirheiden käsittelyä. Sisältö- ja muotovirheissä orkestroija yrittää rajatusti samalla mallilla ja siirtyy tarvittaessa roolin ketjun seuraavaan tarjoajaan.
   - [x] Ensimmäinen siivu (diff-orkestrointi): `max_diff_attempts_per_provider` config, `router.complete/complete_messages(..., exclude_providers=...)`, diff-moodin content-failure-laskuri per provider, eskalaatio seuraavaan coder-provideriin puhtaalla peruskontekstilla, `provider_escalation` audit-event. Ei quarantinea content-failuresta.
   - [x] Edit-moodin validointivirhe-eskalaatio: sama per-provider-laskuri/eskalaatio edit JSON parse/validation/coverage-failureille; `exclude_providers` välitetään edit-mode coder-kutsuihin, clean context reset eskalaatiossa, `provider_escalation` audit. Router liittää `provider_used` validation_exhausted-virheeseen eskalaatiota varten.
-  - [x] Jaettu virheluokittelu: `core/errors/classify.py` (`classify_provider_error`) + router `_compute_cooldown` käyttää sitä; failure_class-taksonomia yhtenäistetty (provider_transient/permanent_model/auth/request_shape/unknown + content failure classes).
+  - [x] Jaettu virheluokittelu: reititin ja solmupooli käyttävät `classify_provider_error`-funktiota. Jäljitysloki säilyttää tarjoajan oman koodin, `Retry-After`-viiveen ja tarvittaessa erillisen vastausstatuksen. Testit tarkistavat varamallin valinnan, jäähyn ja levylle kirjoitetut virhetiedot.
 - [ ] **C. Observability:** trace/audit `fallback_reason`, `failure_class`, `attempt`, `escalated_to`, `outcome`; `trace report`-aggregointi. Lisää mallikohtainen virhe-/onnistumistilasto (opt-in, paikallinen) valinnan tueksi.
   - [x] Ensimmäinen siivu: `provider_escalation` ja `orchestrate_fallback` trace-eventit + `trace report` aggregoi eskalaatiot/fallbackit (total, by_reason, by_provider).
   - [x] Mallikohtaiset tilastot (opt-in): `state_db.model_stats` aggregaatit (calls/success/error/latency/failure_class_counts) per provider+model; router kirjaa onnistumiset/virheet; `coding-agent providers stats` näyttää tilastot. Ei promptteja/sisältöä.
@@ -658,3 +658,18 @@ temperature = 0.1
 - Ei vapaata tekstiä outputiksi.
 - Ei `enabled = true` oletuksena.
 - Ei keksittyjä provider-nimiä chainiin; käytä `[providers.*]`-avaimia.
+
+## Valinnainen tulevaisuuden MCP-integraatio
+
+[Kehityssuunnitelma](docs/suunnitelmat/mcp-integraatio.md) kuvaa SHL:stä sovellettavat ratkaisut, erillisen asennuslisän ja toteutusjärjestyksen.
+Suunnitelman [arkkitehtuuriehdotus](docs/suunnitelmat/mcp-integraatio.md#ehdotus-arkkitehtuuriksi) kuvaa Memory Managerin ja tarjoajien yhteisen rajapinnan. [Muistipalvelutaulukko](docs/suunnitelmat/mcp-integraatio.md#mahdolliset-muistipalvelut) kokoaa paikalliset ja ulkoiset vaihtoehdot.
+
+Model Context Protocol (MCP) voidaan lisätä erillisenä laajennuksena ulkoisille työkaluille ja muistipalveluille. Integraatio on oletuksena pois käytöstä, ja agentin perustoiminnot toimivat ilman sitä.
+
+- [ ] **Konfiguroitavat adapterit.** Määritä yhteinen adapterirajapinta MCP-palvelinten työkalujen löytämiseen ja kutsumiseen. Palvelimet, yhteystapa ja käyttöoikeudet määritellään palvelinkohtaisesti. Muistipalvelut, kuten GBrain, ovat erikseen käyttöön otettavia tarjoajia. Haulle ja tallennukselle annetaan omat oikeudet.
+- [ ] **Yhteystavat.** Tue paikallisia MCP-palvelimia `stdio`-yhteydellä. Tarjoa Streamable HTTP valinnaisena yhteystapana erikseen määritettyihin osoitteisiin.
+- [ ] **Työkalujen käyttöoikeudet ja projektieristys.** Vaadi nimenomainen lupa kullekin työkalulle projektikohtaisesti. Rajaa työkaluille välitettävät tiedostot ja muistihaku sekä -tallennus kyseiseen projektiin. Eristä projektien muistit ja välimuistit toisistaan myös silloin, kun ne käyttävät samaa palvelinta.
+- [ ] **Pilveen lähetettävä tieto.** Estä projektidatan lähetys oletuksena. Määritä palvelinkohtaisesti, mitä tietoluokkia saa lähettää, esimerkiksi tiedostosisältöä, polkuja tai muistimerkintöjä. Suodata salaisuudet ennen lähetystä ja tee kohde sekä lähetettävät tietoluokat näkyviksi ennen luvan antamista.
+- [ ] **Aikakatkaisut ja virheiden eristys.** Rajaa palvelimen käynnistyksen tai yhteyden muodostuksen, työkalujen löytämisen ja yksittäisten kutsujen kesto. Käsittele aikakatkaisut, yhteyskatkot ja virheelliset vastaukset palvelinkohtaisesti, jotta agentin muu työ voi jatkua.
+- [ ] **Auditointi.** Kirjaa käyttöoikeuspäätökset ja kutsujen tulokset olemassa olevaan audit-lokiin sen ollessa käytössä. Tallenna projekti, palvelin, työkalu, tiedonsiirron kohde, kesto ja lopputulos ilman salaisuuksia tai raakoja hyötykuormia.
+- [ ] **Testit.** Varmista oletuksena pois käytöstä oleva tila, eksplisiittiset käyttöoikeudet, projektien välinen eristys, pilvisiirtojen estot ja lokien suodatus. Testaa `stdio` ja Streamable HTTP paikallisilla testipalvelimilla sekä varmista ajon jatkuminen aikakatkaisun tai palvelinvirheen jälkeen.

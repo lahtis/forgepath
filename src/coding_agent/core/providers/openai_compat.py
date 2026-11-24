@@ -6,15 +6,19 @@ import socket
 import time
 import urllib.error
 from dataclasses import dataclass
+from email.message import Message
 from urllib.parse import urlsplit
 
+from coding_agent.core.errors import ErrorParser, NormalizedError, OPENAI_COMPATIBLE
+from coding_agent.core.errors.parser import is_http_error_status
 from coding_agent.core.utils import (
     SafeHTTPError,
     is_allowed_local_url,
     is_safe_url,
-    safe_http_post,
-    safe_local_http_post,
 )
+from coding_agent.core.utils.safe_http import safe_http_post_response
+from coding_agent.core.utils.safe_http_common import JSONPostResponse
+from coding_agent.core.utils.safe_local_http import safe_local_http_post_response
 
 
 @dataclass
@@ -40,15 +44,27 @@ class CompletionResult:
     finish_reason: str | None = None
 
 
+class ProviderResponseError(Exception):
+    """A provider reported a JSON error in an HTTP 200 response."""
+
+    def __init__(self, normalized: NormalizedError) -> None:
+        super().__init__(normalized.message or normalized.code)
+        self.normalized = normalized
+
+
 def _as_http_error(exc: SafeHTTPError) -> urllib.error.HTTPError | None:
+    """Carry status, bounded body, and Retry-After to the router's HTTP error parser."""
     if exc.kind != "http_status" or exc.status_code is None:
         return None
     body = (exc.response_body or "").encode("utf-8", errors="replace")
+    headers = Message()
+    if exc.retry_after_header is not None:
+        headers["Retry-After"] = exc.retry_after_header
     return urllib.error.HTTPError(
         url="",
         code=exc.status_code,
         msg=str(exc),
-        hdrs=None,
+        hdrs=headers,
         fp=io.BytesIO(body),
     )
 
@@ -60,7 +76,7 @@ def _post_json_via_safe_utils(
     api_key: str,
     timeout: int,
     allowed_local_ports: set[int] | None = None,
-) -> dict:
+) -> JSONPostResponse:
     headers = {"Authorization": f"Bearer {api_key}"}
 
     # Sisäiset/paikalliset endpointit (esim. Ollama)
@@ -77,11 +93,13 @@ def _post_json_via_safe_utils(
         local_ports.add(port)
 
     if is_allowed_local_url(url, allowed_ports=local_ports):
-        return safe_local_http_post(url, payload, timeout=timeout, headers=headers, allowed_ports=local_ports)
+        return safe_local_http_post_response(
+            url, payload, timeout=timeout, headers=headers, allowed_ports=local_ports
+        )
 
     # Ulkoiset/public endpointit (HTTPS + julkinen IP)
     if is_safe_url(url):
-        return safe_http_post(url, payload, timeout=timeout, headers=headers)
+        return safe_http_post_response(url, payload, timeout=timeout, headers=headers)
 
     raise ValueError(
         f"Endpoint-URL ei ole sallittu turvallisille HTTP-kutsuille: {url} "
@@ -106,7 +124,7 @@ def post_chat_completion_result(
     system_prompt: str | None = None,
     user_prompt: str | None = None,
     temperature: float = 0.1,
-    retries: int = 2,
+    retries: int = 0,
     backoff_seconds: float = 1.0,
     messages: list[dict] | None = None,
 ) -> CompletionResult:
@@ -122,21 +140,37 @@ def post_chat_completion_result(
     attempts = max(1, retries + 1)
     for attempt in range(attempts):
         try:
-            data = _post_json_via_safe_utils(
+            response = _post_json_via_safe_utils(
                 url,
                 payload,
                 api_key=api_key,
                 timeout=ep.timeout,
             )
-            choice0 = data["choices"][0] if isinstance(data, dict) and isinstance(data.get("choices"), list) and data["choices"] else {}
+            data = response.data
+            choices = data.get("choices")
+            if (
+                data.get("error") is not None
+                or data.get("type") == "error"
+                or not choices
+                or is_http_error_status(data.get("code"))
+                or is_http_error_status(data.get("status"))
+            ):
+                error = ErrorParser(ep.name, OPENAI_COMPATIBLE).parse(
+                    data,
+                    http_status=response.http_status,
+                    retry_after_header=response.retry_after_header,
+                )
+                if error is not None:
+                    raise ProviderResponseError(error)
+            choice0 = choices[0] if isinstance(choices, list) and choices else {}
             msg = choice0.get("message", {}) if isinstance(choice0, dict) else {}
             content = msg.get("content")
-            usage = data.get("usage") if isinstance(data, dict) else None
+            usage = data.get("usage")
             finish_reason = choice0.get("finish_reason") if isinstance(choice0, dict) else None
             return CompletionResult(
                 content=content if isinstance(content, str) else str(content or ""),
                 usage=usage if isinstance(usage, dict) else None,
-                raw=data if isinstance(data, dict) else None,
+                raw=data,
                 finish_reason=str(finish_reason) if finish_reason is not None else None,
             )
         except urllib.error.HTTPError:
@@ -169,7 +203,7 @@ def post_chat_completion(
     system_prompt: str | None = None,
     user_prompt: str | None = None,
     temperature: float = 0.1,
-    retries: int = 2,
+    retries: int = 0,
     backoff_seconds: float = 1.0,
     messages: list[dict] | None = None,
 ) -> str:

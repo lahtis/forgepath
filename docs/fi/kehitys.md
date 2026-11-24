@@ -59,6 +59,7 @@ coding-agent providers check --repo .
 - Käyttäjä-/käyttödokumentaatio: `docs/fi/`
 - Arkkitehtuuri: `docs/fi/arkkitehtuuri.md`
 - Suunnitelma/backlog: [BACKLOG.md](../../BACKLOG.md)
+- [Valinnaisen MCP-integraation kehityssuunnitelma](../suunnitelmat/mcp-integraatio.md)
 - Muutokset: [CHANGELOG.md](../../CHANGELOG.md)
 - Agentti/automaatio-ohjeet: [AGENTS.md](../../AGENTS.md)
 - Vertailuajot: [docs/compare-runs/README.md](../compare-runs/README.md)

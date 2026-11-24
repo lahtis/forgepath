@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Provider error diagnostics:** traces include the provider's original error code, `Retry-After` in seconds, and the actual HTTP response status when a JSON error supplies a different status. Added a [Finnish guide to error codes and routing](docs/fi/virhekoodit-ja-reititys.md) with a checklist for adding provider error mappings.
 - **Provider model validation/sync CLI:** `coding-agent providers check` queries provider `/v1/models`, normalizes model IDs (`models/<id>` == `<id>`), reports missing configured models, and can mark them in state_db; `providers sync` dry-runs by default and `--apply` updates `config.toml` with `.bak` backup (tomli-w rewrite; comments may be lost).
 - **Trace report quota summary:** `coding-agent trace report` now includes per-provider `429/rate_limit` and `cooldown_events` in JSON and formatted output.
 - **Compare run artifacts:** added `docs/compare-runs/1.10-1.13` with reports, audits, traces, and logs for diff vs edit regression tracking.
@@ -27,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Exec runner abstraction + OCI runner (opt-in):** `ExecSpec`/`ExecRunner` with `LocalRunner` and `OciRunner` (`docker` default executable, `podman` supported). New `[tools.exec]` config: `runner`, `oci_executable`, `oci_image`, `oci_network`, `oci_read_only_root`, `oci_memory`, `oci_cpus`, `oci_pids_limit`, `oci_extra_args`. OCI mounts repo at `/work`, defaults to `--network none` and read-only rootfs, passes env allowlist via `-e`, and reports `runner` in tool/audit results.
 
 ### Changed
+- **Provider request attempts:** the OpenAI-compatible adapter defaults to one POST attempt per router call so fallback, tracing, and call budgets reflect provider attempts. Direct callers can still opt into adapter retries.
 - **`run_shell` hardened (config gate + allowlist + env sanitization):** `run_shell` is registered only when `[tools.exec] enabled = true`. Default mode is `allowlist` (exact argv match, `shell=False`, env allowlist, timeout cap); `restricted-shell` is explicit opt-in. Env sanitization, policy/argv audit details, and docs/architecture/AGENTS updates included. Guardrails remain best-effort, not a security boundary; no sandbox isolation by default.
 - **`run_shell` runner support:** `run_shell` can execute via configured runner (`local` default, `oci` opt-in). Local behavior preserved by default; OCI is opt-in hardening, not a complete security boundary.
 - **Finnish documentation restructure:** user-facing Finnish docs reorganized under `docs/fi/` with topic-specific files and TOC; `docs/architecture.md` moved to `docs/fi/arkkitehtuuri.md` (old path kept as stub); root `README.md` reduced to a landing page linking to the FI docs.
@@ -35,7 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Edit coverage planning:** `_parse_coverage_plan` filters stopwords and accepts symbols present in task/plan extra context, allowing new symbols not yet in file content while reducing noisy coverage lists.
 - **Documentation/backlog:** README, AGENTS, architecture, and backlog updated for pool/audit/confirm/security status, provider health/model sync, compare-run evidence, and current test baseline.
 
+### Deprecated
+- **Local JSON POST helper:** `safe_local_http_post()` continues to return a dictionary. Use `safe_local_http_post_response()` to retain response metadata.
+
 ### Fixed
+- **Provider error normalization:** HTTP `402` maps to `QUOTA_EXCEEDED`. Recognized provider codes distinguish billing, daily limits, concurrency limits, and client restrictions. HTTP `422` availability errors and HTTP `529` overloads are treated as temporary failures.
+- **HTTP error handling:** JSON error details and `Retry-After` reach the router through both the public and local HTTP paths, including JSON errors carried in HTTP `200`, `201`, and `202` responses. TLS errors and incomplete response reads retain distinct error codes.
 - **Orchestrated apply robustness:** `git_ops.apply_patch` supports `check_only` (`git apply --check`), and the orchestrator now verifies generated diffs and retries coder fixes with `RETRY_APPLY_FAILED` context before confirmation/apply (separate apply-fix budget), so `--confirm` is requested only for check-passing diffs.
 - **Edit-mode prompt formatting:** escaped literal braces in edit prompt templates (`USER_CODER_EDIT`, `RETRY_EDIT_INVALID`) to prevent `str.format()` `KeyError` crashes during edit orchestration.
 - **Edit JSON retry prompt:** `RETRY_EDIT_INVALID` now explicitly requires a single JSON object with top-level `edits` array and rejects plan/markdown/bare-array responses, targeting `missing_edits` failures.
@@ -47,7 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Edit retry prompt:** near-match diagnostic now emits `RECOMMENDED_OLD_STRING` and `RETRY_EDIT_FAILED` instructs the model to copy it verbatim when present.
 - **Edit anchor auto-repair:** when `old_string_not_found` has a 100% normalized (non-empty line + quote) near-match and the exact file slice is unique, orchestrator auto-repairs the anchor and audits `edit_anchor_repair`.
 - **Edit prepend anchor:** empty `old_string` is accepted as a prepend-at-file-start edit anchor (schema + simulation/validation), fixing top-of-file insertion failures.
-- **Provider health quarantine:** permanent model/config errors (`NOT_FOUND`, `MODEL_NOT_FOUND`, `INVALID_REQUEST`) now trigger 24h circuit-breaker quarantine instead of immediate retry loops; auth errors remain non-long-cooldown.
+- **Provider and node cooldowns:** missing models and models requiring a paid plan trigger a 24-hour model quarantine. Request and access failures can fall back immediately. Quota, daily-limit, and permanent model failures no longer increase exponential backoff. The router and node pool use the same rate-limit base range of 30–300 seconds. Unknown errors leave the node circuit breaker alone, and an ignored half-open probe releases its reservation.
 - **Providers check UA/normalization:** added descriptive User-Agent for `/models` checks (Cloudflare 1010) and normalized `models/<id>` vs `<id>` to avoid false missing-model reports.
 - **Compare analyze semantic check:** `agent-compare-tools/analyze.sh` now applies semantic diffs with `--recount --whitespace=nowarn` and normalizes difflib-style patches missing `diff --git` headers; fixed false 04/05 apply_check_fail reports.
 - **Repo path containment:** `context.read_files_for_context`/`select_files_for_task` now use `Path.is_relative_to` instead of string prefix checks, closing sibling-directory escape (`/repo-sibling/...`). Added regression tests for sibling/`..`/symlink escapes in context and builtin read/write/edit/list_dir tools; hardened grep fallback and semantic search scanning to skip symlink-resolved paths outside repo root.

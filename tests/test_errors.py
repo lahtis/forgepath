@@ -1,23 +1,41 @@
 import io
 import json
 import urllib.error
+from email.message import Message
 
 import pytest
 
-from coding_agent.core.errors import ErrorParser, NormalizedError, OPENAI_COMPATIBLE, PROVIDER_CONFIGS
+from coding_agent.core.errors import (
+    DEFAULT_HTTP_CODES,
+    ErrorParser,
+    NormalizedError,
+    OPENAI_COMPATIBLE,
+    PROVIDER_CONFIGS,
+    QUOTA_EXCEEDED,
+)
 from coding_agent.core.errors.codes import (
+    ACCESS_DENIED,
+    ALREADY_EXISTS,
+    AUTH_BLOCKED,
     AUTH_FAILED,
+    CONCURRENCY_LIMIT_EXCEEDED,
+    DAILY_LIMIT_EXCEEDED,
+    ENDPOINT_UNAVAILABLE,
     INVALID_REQUEST,
     INVALID_RESPONSE,
+    METHOD_NOT_ALLOWED,
+    MISSING_SESSION_ID,
+    MODEL_REQUIRES_PAID_PLAN,
     NETWORK_ERROR,
     NOT_FOUND,
-    QUOTA_EXCEEDED,
     RATE_LIMIT_EXCEEDED,
     REQUEST_TOO_LONG,
     RESPONSE_TOO_LARGE,
     SECURITY_VIOLATION,
     SERVICE_UNAVAILABLE,
+    TEXT_TOO_LONG,
     TIMEOUT,
+    UNKNOWN_ERROR,
 )
 from coding_agent.core.utils import SafeHTTPError
 
@@ -62,7 +80,7 @@ def test_parse_openai_error_payload_maps_type_when_code_unmapped():
     assert err is not None
     assert err.code == RATE_LIMIT_EXCEEDED
     assert err.http_status == 429
-    assert err.provider_code in {None, "None", "rate_limit_exceeded"} or err.provider_code == "rate_limit_exceeded"
+    assert err.provider_code == "rate_limit_exceeded"
     assert err.retryable is True
     assert err.temporary is True
 
@@ -75,10 +93,101 @@ def test_parse_http_status_only_uses_provider_mapping():
     assert err.http_status == 503
 
 
+@pytest.mark.parametrize(
+    ("status", "body", "code", "provider_code", "retryable"),
+    [
+        (402, None, QUOTA_EXCEEDED, None, False),
+        (402, {"error": {"code": "insufficient_quota"}}, QUOTA_EXCEEDED, "insufficient_quota", False),
+        (402, {"error": {"code": "insufficient_balance"}}, QUOTA_EXCEEDED, "insufficient_balance", False),
+        (402, {"error": {"type": "insufficient_credits"}}, QUOTA_EXCEEDED, "insufficient_credits", False),
+        (402, {"type": "invalid_request_error"}, QUOTA_EXCEEDED, "invalid_request_error", False),
+        (402, {"error": {"code": "model_not_found"}}, QUOTA_EXCEEDED, "model_not_found", False),
+        (402, {"error": {"code": "InsufficientBalanceError"}}, QUOTA_EXCEEDED, "InsufficientBalanceError", False),
+        (403, {"type": "error", "error": {"type": "FREETIERERROR"}}, AUTH_BLOCKED, "FREETIERERROR", False),
+        (403, {"error": {"code": "model_requires_paid_plan"}}, MODEL_REQUIRES_PAID_PLAN, "model_requires_paid_plan", False),
+        (403, {"error": {"type": "permission_error"}}, ACCESS_DENIED, "permission_error", False),
+        (422, {"error": {"code": 422, "message": "Endpoint is unavailable."}}, ENDPOINT_UNAVAILABLE, "422", True),
+        (422, "Endpoint is unavailable", ENDPOINT_UNAVAILABLE, None, True),
+        (422, {"error": "The endpoint is unavailable for this model"}, ENDPOINT_UNAVAILABLE, None, True),
+        (422, {"error": {"message": "Invalid temperature"}}, INVALID_REQUEST, None, False),
+        (400, {"type": "error", "error": {"type": "MissingSessionID"}}, MISSING_SESSION_ID, "MissingSessionID", False),
+        (429, {"error": {"code": 429, "type": "free_daily_limit_reached"}}, DAILY_LIMIT_EXCEEDED, "free_daily_limit_reached", False),
+        (429, {"error": {"code": "rate_limit", "type": "free_daily_limit_reached"}}, DAILY_LIMIT_EXCEEDED, "free_daily_limit_reached", False),
+        (429, {"error": {"code": "rate_limit_error", "type": "FreeUsageLimitError"}}, DAILY_LIMIT_EXCEEDED, "FreeUsageLimitError", False),
+        (429, {"error": {"type": "payment_required"}}, QUOTA_EXCEEDED, "payment_required", False),
+        (429, {"error": {"code": "credit_balance_exhausted"}}, QUOTA_EXCEEDED, "credit_balance_exhausted", False),
+        (429, {"error": {"code": "future_error"}}, RATE_LIMIT_EXCEEDED, "future_error", True),
+        (429, {"code": "concurrency_limit_reached"}, CONCURRENCY_LIMIT_EXCEEDED, "concurrency_limit_reached", True),
+        (429, None, RATE_LIMIT_EXCEEDED, None, True),
+        (200, {"type": "MissingSessionID"}, MISSING_SESSION_ID, "MissingSessionID", False),
+        (200, {"error": {"code": 500}}, UNKNOWN_ERROR, "500", False),
+        (503, {"error": {"code": 429}}, SERVICE_UNAVAILABLE, "429", True),
+        (529, {"error": {"type": "overloaded_error"}}, SERVICE_UNAVAILABLE, "overloaded_error", True),
+    ],
+)
+def test_provider_status_and_json_codes(status, body, code, provider_code, retryable):
+    parser = ErrorParser("opencode", OPENAI_COMPATIBLE)
+    error = parser.parse(body, http_status=status)
+    assert error is not None
+    assert (error.code, error.http_status, error.provider_code) == (code, status, provider_code)
+    assert error.retryable is retryable
+
+
+@pytest.mark.parametrize("response_status", [None, 200])
+@pytest.mark.parametrize(
+    ("body", "status", "code", "provider_code"),
+    [
+        ({"code": 429}, 429, RATE_LIMIT_EXCEEDED, "429"),
+        ({"status": 429}, 429, RATE_LIMIT_EXCEEDED, "429"),
+        ({"code": 402, "error": {"type": "invalid_request_error"}}, 402, QUOTA_EXCEEDED, "invalid_request_error"),
+    ],
+)
+def test_embedded_status_is_used_when_transport_has_no_http_error(
+    response_status, body, status, code, provider_code
+):
+    error = ErrorParser("opencode", OPENAI_COMPATIBLE).parse(
+        body, http_status=response_status, retry_after_header="60"
+    )
+    assert error is not None
+    assert (error.code, error.provider_code) == (code, provider_code)
+    assert (error.http_status, error.response_http_status) == (status, response_status)
+    assert error.retry_after == 60.0
+    assert error.retryable is (status == 429)
+
+
+@pytest.mark.parametrize("config_name", ["openai_compatible", "local"])
+def test_nested_numeric_application_code_is_not_http_status(config_name):
+    parser = ErrorParser("provider", PROVIDER_CONFIGS[config_name])
+    error = parser.parse({"error": {"code": 500, "message": "Application rejected data"}}, http_status=200)
+    assert error is not None
+    assert (error.code, error.http_status, error.provider_code) == (UNKNOWN_ERROR, 200, "500")
+    assert not error.temporary and not error.retryable
+
+
+def test_quota_and_daily_limit_have_distinct_temporary_flags():
+    parser = ErrorParser("opencode", OPENAI_COMPATIBLE)
+    assert DEFAULT_HTTP_CODES[402] == QUOTA_EXCEEDED
+    quota = parser.parse(http_status=402)
+    daily = parser.parse({"error": {"code": "FreeUsageLimitError"}}, http_status=429)
+    assert quota is not None and daily is not None
+    assert (quota.temporary, quota.retryable) == (False, False)
+    assert (daily.temporary, daily.retryable) == (True, False)
+
+
 def test_parse_successful_http_response_returns_none():
     parser = ErrorParser("openai", OPENAI_COMPATIBLE)
     assert parser.parse({"ok": True}, http_status=200) is None
     assert parser.parse(None, http_status=204) is None
+    assert parser.parse({"type": 429}, http_status=200) is None
+
+
+def test_ollama_string_error_preserves_message_and_uses_http_status():
+    parser = ErrorParser("ollama", PROVIDER_CONFIGS["ollama"])
+    error = parser.parse({"error": "model 'test' not found"}, http_status=404)
+    assert error is not None
+    assert (error.code, error.message, error.provider_code) == (
+        NOT_FOUND, "model 'test' not found", None
+    )
 
 
 def test_parse_invalid_response():
@@ -151,6 +260,91 @@ def test_parse_urllib_httperror_without_parseable_body_falls_back_to_status():
     assert err.http_status == 500
 
 
+def test_unrecognized_plain_text_error_preserves_provider_diagnostics():
+    parser = ErrorParser("opencode", OPENAI_COMPATIBLE)
+    message = "Gateway returned a provider-specific error"
+    body = message.encode()
+    direct = parser.parse(body, http_status=418)
+    via_exception = parser.parse(exception=_http_error(418, message))
+    assert direct is not None and via_exception is not None
+    assert direct.message == via_exception.message == message
+    assert direct.details == {"response": message}
+    assert via_exception.details is not None and via_exception.details["response"] == body
+
+
+@pytest.mark.parametrize(
+    ("header", "delay"),
+    [
+        ("120", 120.0),
+        ("0", 0.0),
+        ("Thu, 01 Jan 1970 00:18:40 GMT", 120.0),
+        ("Thu Jan  1 00:18:40 1970", 120.0),
+        ("Thu, 01 Jan 1970 00:00:00 GMT", 0.0),
+        ("broken", None),
+        ("-1", None),
+    ],
+)
+def test_http_error_retry_after(monkeypatch, header, delay):
+    monkeypatch.setattr("coding_agent.core.errors.parser.time.time", lambda: 1000.0)
+    headers = Message()
+    headers["retry-after"] = header
+    exc = urllib.error.HTTPError("https://example.test", 503, "Busy", headers, io.BytesIO())
+    error = ErrorParser("provider", OPENAI_COMPATIBLE).parse(exception=exc)
+    assert error is not None
+    assert error.retry_after == delay
+
+
+@pytest.mark.parametrize(
+    ("status", "default_code", "compatible_code"),
+    [
+        (400, INVALID_REQUEST, INVALID_REQUEST),
+        (401, AUTH_FAILED, AUTH_FAILED),
+        (402, QUOTA_EXCEEDED, QUOTA_EXCEEDED),
+        (403, ACCESS_DENIED, ACCESS_DENIED),
+        (404, NOT_FOUND, NOT_FOUND),
+        (405, METHOD_NOT_ALLOWED, METHOD_NOT_ALLOWED),
+        (408, TIMEOUT, TIMEOUT),
+        (409, ALREADY_EXISTS, ALREADY_EXISTS),
+        (413, TEXT_TOO_LONG, REQUEST_TOO_LONG),
+        (414, REQUEST_TOO_LONG, REQUEST_TOO_LONG),
+        (422, INVALID_REQUEST, INVALID_REQUEST),
+        (429, RATE_LIMIT_EXCEEDED, RATE_LIMIT_EXCEEDED),
+        (456, QUOTA_EXCEEDED, QUOTA_EXCEEDED),
+        (500, SERVICE_UNAVAILABLE, SERVICE_UNAVAILABLE),
+        (502, SERVICE_UNAVAILABLE, SERVICE_UNAVAILABLE),
+        (503, SERVICE_UNAVAILABLE, SERVICE_UNAVAILABLE),
+        (504, SERVICE_UNAVAILABLE, SERVICE_UNAVAILABLE),
+        (529, SERVICE_UNAVAILABLE, SERVICE_UNAVAILABLE),
+    ],
+)
+def test_http_errors_without_json_body_map_for_default_and_compatible_providers(
+    status, default_code, compatible_code
+):
+    for config, expected in [(None, default_code), (OPENAI_COMPATIBLE, compatible_code)]:
+        parser = ErrorParser("provider", config)
+        error = parser.parse(exception=_http_error(status, "<html>Proxy error</html>"))
+        assert error is not None
+        assert (error.code, error.http_status, error.provider_code) == (expected, status, None)
+
+
+def test_local_provider_treats_bare_http_402_as_quota():
+    parser = ErrorParser("local", PROVIDER_CONFIGS["local"])
+    error = parser.parse(exception=_http_error(402))
+    assert error is not None
+    assert error.code == QUOTA_EXCEEDED
+    assert error.retryable is False
+
+
+def test_plain_text_422_endpoint_error_preserves_provider_message():
+    parser = ErrorParser("opencode", OPENAI_COMPATIBLE)
+    message = "Endpoint is unavailable."
+    error = parser.parse(exception=_http_error(422, message))
+    assert error is not None
+    assert (error.code, error.http_status, error.message) == (ENDPOINT_UNAVAILABLE, 422, message)
+    assert error.temporary is True
+    assert error.retryable is True
+
+
 def test_context_length_error_mapping():
     parser = ErrorParser("openai", OPENAI_COMPATIBLE)
     payload = {
@@ -175,22 +369,32 @@ def test_generic_exception_timeout_mapping():
     assert err.temporary is True
 
 
-def test_classify_provider_error_maps_policy_classes():
+def test_classify_provider_error_prioritizes_normalized_codes():
     from coding_agent.core.errors.classify import (
         PROVIDER_AUTH,
         PROVIDER_PERMANENT_MODEL,
         PROVIDER_REQUEST_SHAPE,
+        PROVIDER_RATE_LIMIT,
         PROVIDER_TRANSIENT,
+        classify_provider_error,
+    )
+
+    assert classify_provider_error(NormalizedError(code=NOT_FOUND, provider="p", http_status=400)) == PROVIDER_PERMANENT_MODEL
+    assert classify_provider_error(NormalizedError(code=AUTH_FAILED, provider="p", http_status=400)) == PROVIDER_AUTH
+    assert classify_provider_error(NormalizedError(code=INVALID_REQUEST, provider="p", http_status=503)) == PROVIDER_REQUEST_SHAPE
+    assert classify_provider_error(NormalizedError(code=RATE_LIMIT_EXCEEDED, provider="p", http_status=503)) == PROVIDER_RATE_LIMIT
+    assert classify_provider_error(NormalizedError(code=SERVICE_UNAVAILABLE, provider="p", http_status=400)) == PROVIDER_TRANSIENT
+
+
+def test_classify_provider_error_falls_back_to_http_status_for_unknown_code():
+    from coding_agent.core.errors.classify import (
+        PROVIDER_PERMANENT_MODEL,
+        PROVIDER_REQUEST_SHAPE,
         PROVIDER_UNKNOWN,
         classify_provider_error,
     )
-    from coding_agent.core.errors.models import NormalizedError
 
-    assert classify_provider_error(NormalizedError(code="NOT_FOUND", provider="p", message="", http_status=404)) == PROVIDER_PERMANENT_MODEL
-    assert classify_provider_error(NormalizedError(code="MODEL_NOT_FOUND", provider="p", message="", http_status=400)) == PROVIDER_PERMANENT_MODEL
-    assert classify_provider_error(NormalizedError(code="AUTHENTICATION_ERROR", provider="p", message="", http_status=401)) == PROVIDER_AUTH
-    assert classify_provider_error(NormalizedError(code="INVALID_REQUEST", provider="p", message="", http_status=400, temporary=False, retryable=False)) == PROVIDER_PERMANENT_MODEL
-    assert classify_provider_error(NormalizedError(code="INVALID_ARGUMENT", provider="p", message="", http_status=400, temporary=False, retryable=False)) == PROVIDER_REQUEST_SHAPE
-    assert classify_provider_error(NormalizedError(code="RATE_LIMIT_EXCEEDED", provider="p", message="", http_status=429, temporary=True, retryable=True)) == PROVIDER_TRANSIENT
-    assert classify_provider_error(NormalizedError(code="SERVICE_UNAVAILABLE", provider="p", message="", http_status=503, temporary=True, retryable=True)) == PROVIDER_TRANSIENT
-    assert classify_provider_error(NormalizedError(code="SOME_NEW", provider="p", message="", http_status=418, temporary=False, retryable=False)) == PROVIDER_UNKNOWN
+    assert classify_provider_error(NormalizedError(code=UNKNOWN_ERROR, provider="p", http_status=400)) == PROVIDER_REQUEST_SHAPE
+    assert classify_provider_error(NormalizedError(code=UNKNOWN_ERROR, provider="p", http_status=404)) == PROVIDER_PERMANENT_MODEL
+    assert classify_provider_error(NormalizedError(code=UNKNOWN_ERROR, provider="p", http_status=418)) == PROVIDER_UNKNOWN
+    assert classify_provider_error(NormalizedError(code=UNKNOWN_ERROR, provider="p")) == PROVIDER_UNKNOWN

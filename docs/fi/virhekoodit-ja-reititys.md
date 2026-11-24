@@ -1,0 +1,64 @@
+# Virhekoodit ja mallien reititys
+
+Reititin valitsee seuraavan käyttökelpoisen mallin, kun mallikutsu epäonnistuu. Virheen luokka määrää, ohitetaanko epäonnistunut malli vain tämän kutsun aikana vai asetetaanko se jäähylle (cooldown) myös tulevia kutsuja varten.
+
+HTTP-status kertoo kutsun lopputuloksen. JSON-rungon `error.code`, `error.type`, `code` tai `type` voi tarkentaa syyn. `ErrorParser` muuntaa syyn agentin omaksi virhekoodiksi ja säilyttää HTTP-statuksen sekä palvelun oman koodin, kun ne ovat saatavilla. Sama käsittely koskee myös JSON-virhettä, jonka palvelu palauttaa HTTP `200` -vastauksessa.
+
+## HTTP- ja JSON-virheet
+
+| HTTP | JSON-koodi tai viesti | Agentin koodi | Reitityspäätös |
+|---|---|---|---|
+| 400 | `invalid_request_error` tai pelkkä status | `INVALID_REQUEST` | Kokeile seuraavaa mallia. Pyynnön virhe ei aiheuta jäähyä. |
+| 400 tai muu | `MissingSessionID`, `missing_session_id` | `MISSING_SESSION_ID` | Kokeile seuraavaa mallia. Tarkista OpenCode-istunnon vaatimukset. |
+| 401 | `invalid_api_key`, `authentication_error` tai pelkkä status | `AUTH_FAILED` | Kokeile seuraavaa mallia ja tarkista tunnistautuminen. |
+| 402 | `InsufficientBalanceError`, `insufficient_quota`, `insufficient_balance`, `insufficient_credits` tai pelkkä status | `QUOTA_EXCEEDED` | Kokeile seuraavaa mallia. Käytä mallin jäähynä `agent.max_cooldown_seconds`-arvoa. |
+| 403 | `model_requires_paid_plan` | `MODEL_REQUIRES_PAID_PLAN` | Ohita kyseinen tarjoaja–mallipari 24 tunniksi ja kokeile seuraavaa mallia. |
+| 403 | `FreeTierError` | `AUTH_BLOCKED` | Kokeile seuraavaa mallia. Tarkista, salliiko palvelu käytetyn asiakkaan. |
+| 403 | `permission_error` tai pelkkä status | `ACCESS_DENIED` | Kokeile seuraavaa mallia ja tarkista palvelun käyttöoikeus. |
+| 404 | `model_not_found` tai pelkkä status | `NOT_FOUND` | Ohita tarjoaja–mallipari 24 tunniksi. Tarkista mallin tunniste ja API-osoite. |
+| 405, 409 | Pelkkä status | `METHOD_NOT_ALLOWED`, `ALREADY_EXISTS` | Pyyntöön liittyvä virhe. Kokeile seuraavaa mallia ilman jäähyä. |
+| 408 | Pelkkä status | `TIMEOUT` | Kokeile seuraavaa mallia ja käytä tilapäisen virheen jäähyä. |
+| 413, 414 | `context_length_exceeded` tai pelkkä status | `REQUEST_TOO_LONG` tai `TEXT_TOO_LONG` | Kokeile seuraavaa mallia ilman jäähyä. Tarkista pyynnön pituus, jos ongelma toistuu. |
+| 422 | Viesti `Endpoint is unavailable` tai koodi `endpoint_unavailable` | `ENDPOINT_UNAVAILABLE` | Kokeile seuraavaa mallia ja käytä tilapäisen virheen jäähyä. |
+| 422 | Muu viesti tai pelkkä status | `INVALID_REQUEST` | Kokeile seuraavaa mallia ilman jäähyä. |
+| 429 | `FreeUsageLimitError`, `free_daily_limit_reached` | `DAILY_LIMIT_EXCEEDED` | Käytä palvelun ilmoittamaa odotusaikaa, enintään 24 tuntia, ja kokeile seuraavaa mallia. Oletus on 24 tuntia. |
+| 429 | `payment_required`, `credit_balance_exhausted` tai muu tunnettu kiintiökoodi | `QUOTA_EXCEEDED` | Käsittele samalla kiintiöpolitiikalla kuin HTTP `402`. |
+| 429 | `concurrency_limit_reached` | `CONCURRENCY_LIMIT_EXCEEDED` | Kokeile seuraavaa mallia. Jäähy alkaa korkeintaan viiden sekunnin perusarvosta. |
+| 429 | `rate_limit_exceeded`, `rate_limit` tai pelkkä status | `RATE_LIMIT_EXCEEDED` | Kokeile seuraavaa mallia. Reitittimen jäähyn perusarvo on 30–300 sekuntia. |
+| 456 | Pelkkä status | `QUOTA_EXCEEDED` | Käsittele samoin kuin HTTP `402`. |
+| 500, 502, 503, 504, 529 | `server_error`, `overloaded_error` tai pelkkä status | `SERVICE_UNAVAILABLE` | Kokeile seuraavaa mallia ja käytä tilapäisen virheen jäähyä. |
+
+Tunnettu tarkentava JSON-koodi ratkaisee yleensä virheluokan. Esimerkiksi HTTP `429` ja `insufficient_quota` käsitellään kiintiövirheenä. HTTP `402` käsitellään kiintiövirheenä myös ristiriitaisella JSON-koodilla. Tavallinen HTTP `422` luokitellaan pyyntövirheeksi. Ilmaus `endpoint is unavailable` tunnistetaan myös osana pidempää viestiä tai pelkästä tekstirungosta.
+
+Jotkin API:t palauttavat HTTP `200` -vastauksessa numeerisen virhestatuksen JSON-kentässä. OpenAI-yhteensopivassa määrityksessä vain ylimmän tason `code` ja `status` voivat toimia HTTP-statuksen varalla. Tällöin `http_status` kertoo rungosta luetun virhestatuksen ja jäljityslokin `meta.response_http_status` säilyttää todellisen HTTP-statuksen. Sisäkkäinen `error.code` voidaan säilyttää diagnostiikassa myös silloin, kun se on numero. Ollaman merkkijonomuotoisessa `error`-kentässä teksti säilyy virheviestinä ja HTTP-status määrää luokan.
+
+Myös odottamattoman HTTP-statuksen, kuten `201` tai `202`, JSON-rungosta luetaan virhekoodi. Julkinen ja paikallinen HTTP-polku käyttävät samaa kokorajaa virherungolle ja välittävät myös `Retry-After`-otsakkeen.
+
+HTTP-virhettä välittäessään sovitin säilyttää statuksen, rajatun vastausrungon ja `Retry-After`-otsakkeen. `Retry-After` on ainoa parserille välitettävä HTTP-otsake.
+
+OpenCoden dokumentaatio rajaa ilmaistason keskustelumallit OpenCodeen. Ulkopuolinen asiakas voi saada HTTP `403` -vastauksen myös API-avaimella. Agentti käsittelee tämän käyttöoikeusvirheenä ja jatkaa seuraavaan konfiguroituun malliin. [OpenCode Inference API](https://opencode.ai/docs/console/api/inference/)
+
+## Jäähy, varamallit ja solmupooli
+
+- Reitittimen jäähy kuuluu konfiguroidulle tarjoaja–malliparille. Tilapäisen virheen jäähyn perusarvo on `agent.cooldown_seconds`. Toistuvat tilapäiset virheet pidentävät odotusta eksponentiaalisesti. Odotusaika vaihtelee hieman ja sitä rajaa `agent.max_cooldown_seconds`.
+- Kiintiö-, päivä- ja mallirajoitukset eivät kasvata eksponentiaalisen jäähyn tasoa. Saldon tai kiintiön loppuessa jäähy määräytyy `agent.max_cooldown_seconds`-asetuksesta, vaikka vastauksessa olisi `Retry-After`.
+- `Retry-After` luetaan sekunteina tai HTTP-päiväyksenä myös HTTP `200` -vastauksesta, jonka JSON-runko ilmoittaa virheestä. Tilapäisissä virheissä annettu viive toimii jäähyn alarajana konfiguroituun ylärajaan asti. Päivärajan oletus on 24 tuntia virheen havaitsemisesta. Otsake voi lyhentää odotusta.
+- `temporary` kertoo, voiko tilanne korjaantua odottamalla. `retryable` kertoo, voiko saman pyynnön uusia viiveen jälkeen. Päiväraja on tilapäinen ja ohjaa varamalliin. Saldon loppuminen edellyttää tilin tilanteen muuttumista ja ohjaa kiintiöpolitiikkaan.
+- Solmupooli käyttää samaa virheluokitusta. Tilapäiset solmuvirheet sekä kutsu- ja rinnakkaisuusrajat voivat laukaista solmun katkaisijan, kun `pool.failure_threshold` täyttyy. Pyyntö-, käyttöoikeus-, malli-, kiintiö- ja tuntemattomissa virheissä solmun muut mallit pysyvät käytettävissä. Tavallisessa kutsurajassa `pool.base_cooldown_seconds` rajataan 30–300 sekuntiin ennen muita jäähyn laskennan vaiheita.
+- Mallikutsu voi kokeilla solmupoolia, roolikohtaista valintaa ja roolin varaketjua. Epäonnistunutta yhdistelmää (API-osoite, malli ja tunnus) ei kutsuta uudelleen saman mallikutsun aikana. Varaketjun järjestys määrittää, mitä mallia kokeillaan seuraavaksi.
+- Reitittimen yksi mallipalveluyritys tekee oletuksena yhden POST-yrityksen. Suoraan kutsuttavalle OpenAI-sovittimelle voi antaa erikseen `retries`-arvon.
+
+## Vianhaku ja uuden koodin lisääminen
+
+1. Etsi epäonnistunut kutsu jäljityslokista. `error_code` kertoo agentin virhekoodin ja `http_status` virheen statuksen. Kun palvelu antaa oman virhekoodin tai kelvollisen `Retry-After`-otsakkeen, ne näkyvät kentissä `meta.provider_code` ja `meta.retry_after`. Jälkimmäinen kertoo palvelun pyytämän viiveen sekunteina. `circuit_open` kertoo reitittimen laskeman jäähyn keston ja `provider_cooldown_skip` kertoo, mikä malli ohitettiin jäähyn vuoksi. `provider_down`-tapahtuman yksityiskohdissa näkyy myös palvelun oma virhekoodi, kun se on saatavilla.
+2. Tarkista CLI:n poistumiskoodi erikseen. Jos varamalli onnistuu, yksittäinen API-virhe ei tee ajosta epäonnistunutta. Esimerkiksi HTTP `402` on palvelun vastaus, kun taas CLI:n poistumiskoodi `4` kertoo agenttiajon virheestä.
+
+**Uuden virhekoodin lisääminen.** Lisää tarvittaessa uusi normalisoitu vakio tiedostoon `core/errors/codes.py`. Määritä tarjoajan HTTP-statuksen ja JSON-alakoodin vastaavuudet tiedostossa `core/errors/providers.py` sekä mahdollinen yleinen HTTP-oletus tiedostossa `core/errors/parser.py`. Liitä vakio tarvittaessa reititysluokkaan tiedostossa `core/errors/classify.py`. Testaa pelkkä HTTP-status ja JSON-alakoodi tiedostossa `tests/test_errors.py` sekä odotettu varamallin valinta tai jäähy tiedostossa `tests/test_router.py`. Aja `PYTHONPATH=src python3 -m pytest -q` ja tarkista koeajon jäljityslokista (`CODING_AGENT_TRACE_FILE`), että uusi tapaus saa odotetun `error_code`-arvon ja että palvelun oma koodi näkyy kentässä `meta.provider_code`, jos palvelu ilmoitti sen. Tutki samalla koeajon uudet `UNKNOWN_ERROR`-merkinnät.
+
+[Konfiguraatio](./konfiguraatio.md#agent-asetukset) · [Havainnointi ja auditointi](./havainnointi-ja-audit.md) · [CLI:n poistumiskoodit](./kaytto.md#poistumiskoodit)
+
+### Paikallisen tarjoajan virhemääritys
+
+HTTP-virheiden käsittelyssä tarjoajan nimi `local` tai etuliite `local-` tai `local_` valitsee `LOCAL`-määrityksen. Muilla nimillä Ollama ja localhost-osoitteet käyttävät tavallista OpenAI-yhteensopivaa virhemääritystä.
+
+Paikallinen HTTP-polku hyväksyy loopback-osoitteet ja erikseen sallitut sisäiset isäntänimet. Tavalliset lähiverkon IP-osoitteet, kuten `192.168.x.x`, jäävät tämän sallintalistan ulkopuolelle. Julkisille tarjoajille käytetään HTTPS-polkuja.

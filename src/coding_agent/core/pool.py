@@ -7,6 +7,13 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from .errors.classify import (
+    PROVIDER_CONCURRENCY_LIMIT,
+    PROVIDER_RATE_LIMIT,
+    PROVIDER_TRANSIENT,
+    classify_provider_error,
+)
+
 
 class NodeState(str, Enum):
     CLOSED = "closed"        # healthy
@@ -208,7 +215,7 @@ class NodePool:
                         continue
                     if h.state == NodeState.OPEN:
                         continue
-                    if h.state == NodeState.HALF_OPEN and h.probe_in_flight:
+                    if h.state == NodeState.HALF_OPEN and (h.probe_in_flight or slot.active_count):
                         continue
                     if slot.available_capacity <= 0:
                         continue
@@ -242,7 +249,7 @@ class NodePool:
                 if chosen.health.state == NodeState.OPEN or chosen.available_capacity <= 0:
                     return None
                 if chosen.health.state == NodeState.HALF_OPEN:
-                    if chosen.health.probe_in_flight:
+                    if chosen.health.probe_in_flight or chosen.active_count:
                         return None
                     chosen.health.probe_in_flight = True
                 chosen.active_count += 1
@@ -253,6 +260,8 @@ class NodePool:
             return
         with slot.lock:
             slot.active_count = max(0, int(slot.active_count) - 1)
+            if slot.active_count == 0 and slot.health.state == NodeState.HALF_OPEN:
+                slot.health.probe_in_flight = False
 
     def record_success(self, slot: NodeSlot, latency_ms: float | None = None) -> None:
         with slot.lock:
@@ -273,45 +282,21 @@ class NodePool:
                     h.last_latency_ms = (0.7 * h.last_latency_ms) + (0.3 * val)
         self._persist_node_health(slot)
 
-    def _classify_error(self, error: Any) -> str:
-        # NormalizedError-like objects or raw exceptions
-        etype = str(getattr(error, "type", "") or "").lower()
-        code = str(getattr(error, "code", "") or "").upper()
-        status = getattr(error, "http_status", None)
-        msg = str(getattr(error, "message", "") or str(error or "")).lower()
-
-        if etype in {"auth", "authentication", "permission", "config", "invalid_request", "bad_request"}:
-            return "permanent"
-        if code in {"AUTHENTICATION_ERROR", "PERMISSION_DENIED", "INVALID_REQUEST", "NOT_FOUND"}:
-            return "permanent"
-        if status in {400, 401, 403, 404}:
-            return "permanent"
-        if status == 429 or "rate limit" in msg or code == "RATE_LIMIT_EXCEEDED" or etype == "rate_limit":
-            return "rate_limit"
-        return "transient"
-
     def record_failure(self, slot: NodeSlot, error: Any = None) -> None:
+        kind = classify_provider_error(error)
         with slot.lock:
             h = slot.health
-            # If this was a half-open probe, clear probe flag before deciding next state
-            was_probe = (h.state == NodeState.HALF_OPEN)
             h.probe_in_flight = False
-            h.consecutive_failures += 1
-            kind = self._classify_error(error)
-
-            if kind == "permanent":
-                # Config/auth/request errors: do not auto-cooldown as "retriable soon"
-                h.state = NodeState.OPEN
-                h.open_until = float("inf")
-                h.cooldown_seconds = float("inf")
-                self._persist_node_health(slot)
+            if kind not in {PROVIDER_TRANSIENT, PROVIDER_RATE_LIMIT, PROVIDER_CONCURRENCY_LIMIT}:
+                # The result does not establish the health of the node.
                 return
-
-            retry_after = getattr(error, "retry_after", None)
-            if kind == "rate_limit":
-                base = float(retry_after or 60.0)
-            else:
-                base = float(self.config.base_cooldown_seconds)
+            was_probe = h.state == NodeState.HALF_OPEN
+            h.consecutive_failures += 1
+            base = float(self.config.base_cooldown_seconds)
+            if kind == PROVIDER_RATE_LIMIT:
+                base = max(30.0, min(base, 300.0))
+            elif kind == PROVIDER_CONCURRENCY_LIMIT:
+                base = min(5.0, base)
 
             threshold = max(1, int(self.config.failure_threshold))
             if h.consecutive_failures >= threshold or was_probe:
@@ -319,8 +304,9 @@ class NodePool:
                 cooldown = base * (2 ** level)
                 if was_probe and h.cooldown_seconds and h.cooldown_seconds != float("inf"):
                     cooldown = max(cooldown, h.cooldown_seconds * 2)
+                retry_after = getattr(error, "retry_after", None) or 0.0
+                cooldown = max(cooldown * random.uniform(0.8, 1.2), retry_after)
                 cooldown = min(cooldown, float(self.config.max_cooldown_seconds))
-                cooldown *= random.uniform(0.8, 1.2)
                 h.cooldown_seconds = max(1.0, cooldown)
                 h.state = NodeState.OPEN
                 h.open_until = time.monotonic() + h.cooldown_seconds
