@@ -4,10 +4,10 @@
 
 ## Sisältö
 
-- [Mitä coding-agent tekee](#mita-coding-agent-tekee)
+- [Mitä coding-agent tekee](#mitä-coding-agent-tekee)
 - [Vaatimukset](#vaatimukset)
 - [Asennus](#asennus)
-- [Ensimmäinen konfiguraatio](#ensimmainen-konfiguraatio)
+- [Ensimmäinen konfiguraatio](#ensimmäinen-konfiguraatio)
 - [Nopea tarkistus](#nopea-tarkistus)
 - [Lisenssi](#lisenssi)
 

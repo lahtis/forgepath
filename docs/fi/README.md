@@ -6,7 +6,7 @@ Tämä hakemisto sisältää `coding-agent`-projektin käyttäjä- ja ylläpitod
 
 1. **Aloitus**
    - [Asennus ja vaatimukset](./aloitus.md)
-   - [Ensimmäinen konfiguraatio](./aloitus.md#ensimmainen-konfiguraatio)
+   - [Ensimmäinen konfiguraatio](./aloitus.md#ensimmäinen-konfiguraatio)
    - [Nopea tarkistus](./aloitus.md#nopea-tarkistus)
 2. **Käyttö**
    - [CLI-komennot ja liput](./kaytto.md)
@@ -22,7 +22,7 @@ Tämä hakemisto sisältää `coding-agent`-projektin käyttäjä- ja ylläpitod
    - [Termit](./konfiguraatio.md#termit)
 4. **Arkkitehtuuri ja työkalut**
    - [Arkkitehtuuri](./arkkitehtuuri.md)
-   - [Tietovirta ja roolit](./arkkitehtuuri.md#tietovirta-ja-roolit)
+   - [Tietovirta ja roolit](./arkkitehtuuri.md#roolit)
    - [Tiedonhaku ja työkalupolitiikka](./tiedonhaku-ja-tyokalut.md)
 5. **Turvallisuus ja havainnointi**
    - [Turvallisuusrajat ja runnerit](./turvallisuus.md)
@@ -38,7 +38,8 @@ Tämä hakemisto sisältää `coding-agent`-projektin käyttäjä- ja ylläpitod
 - [CHANGELOG.md](../../CHANGELOG.md) – muutoshistoria
 - [AGENTS.md](../../AGENTS.md) – ohjeet agentti-/automaatiotyölle repossa
 - [Compare runs](../compare-runs/README.md) – diff/edit-vertailuajot ja mittarit
-- [Suunnitelma: provider extra_body ja fallback](../suunnitelmat/provider-extra-body-ja-fallback.md) – vendor-parametrit ja virheluokittelun eskalaatio
+- [Kehityssuunnitelmat](../suunnitelmat/README.md) – tarjoajayhteensopivuus, arviointi ja projektimuisti
+- [Dokumentaation etusivu](../README.md) – myös kokeilut ja lähdekoodin kartta
 
 ## Huomautus kieliversioista
 

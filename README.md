@@ -16,6 +16,7 @@ coding-agent "Lisää lyhyt docstring funktioon X" --repo /polku/repoon --dry-ru
 
 ## Dokumentaatio
 
+- **[Dokumentaation etusivu](docs/README.md)**
 - **[Suomenkielinen dokumentaatio (TOC)](./docs/fi/README.md)**
   - [Aloitus](./docs/fi/aloitus.md)
   - [Käyttö](./docs/fi/kaytto.md)
@@ -30,6 +31,7 @@ coding-agent "Lisää lyhyt docstring funktioon X" --repo /polku/repoon --dry-ru
 ## Projektin sisäiset dokumentit
 
 - [BACKLOG.md](./BACKLOG.md)
+- [Kehityssuunnitelmat](docs/suunnitelmat/README.md)
 - [CHANGELOG.md](./CHANGELOG.md)
 - [AGENTS.md](./AGENTS.md)
 - [Suunta / visio](./docs/direction.md)

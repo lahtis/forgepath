@@ -4,6 +4,14 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 
 Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
+## Kehityssuunnitelmat
+
+- [Tarjoajakohtaiset pyyntöparametrit ja virheluokittelu](docs/suunnitelmat/provider-extra-body-ja-fallback.md)
+- [Inferenssipalvelimien yhteensopivuus ja arviointi](docs/suunnitelmat/provider-interoperability-and-evaluation.md)
+- [Valinnainen MCP-integraatio ja projektimuisti](docs/suunnitelmat/mcp-integraatio.md)
+
+[Suunnitelmahakemiston sisällysluettelo](docs/suunnitelmat/README.md).
+
 ## Tila
 
 - [x] **Vaihe 1 toteutettu** (perusta ja ajettavuus) — branch `feat/phase1-2-foundation`, commit `06c82bf`
@@ -426,6 +434,8 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 - [ ] **Fault isolation:** jokainen provider-kutsu omassa tehtävässään/rajassaan omalla timeoutilla; yksi hidas/rikki palvelu ei saa estää muita.
 
 ### 3. Työkalukutsut ja yhteensopivuus (moniprovider)
+
+[Inferenssipalvelimien yhteensopivuus- ja arviointisuunnitelma](docs/suunnitelmat/provider-interoperability-and-evaluation.md) kuvaa ominaisuustiedon hyödyntämistä reitityksessä ja yhteensopivuuden todentamista vertailuajoilla.
 
 - [ ] **Normalisointi:** sisäinen yhteinen `ToolCall`/tool-result -malli ja provider-adapterit (OpenAI `tool_calls`, Anthropic tool-use, Gemini function calls jne.) tai yhteiskirjaston (esim. LiteLLM/OpenRouter) hyödyntäminen harkiten.
 - [ ] **Testaa failover/rajapinnat provider-parien välillä:** tool calling -formaatit ja virhekäyttäytyminen vaihtelevat.

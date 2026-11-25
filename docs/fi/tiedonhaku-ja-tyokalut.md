@@ -4,10 +4,10 @@
 
 ## Sisältö
 
-- [Lähdeprioriteetti](#lahdeprioriteetti)
+- [Lähdeprioriteetti](#lähdeprioriteetti)
 - [Semanttinen haku ja indeksi](#semanttinen-haku-ja-indeksi)
 - [LSP ja staattinen analyysi](#lsp-ja-staattinen-analyysi)
-- [Web/docs/registry -työkalut](#webdocsregistry-tyokalut)
+- [Web/docs/registry -työkalut](#webdocsregistry--työkalut)
 - [Tool-loopin budjetointi ja havainnot](#tool-loopin-budjetointi-ja-havainnot)
 
 ## Lähdeprioriteetti

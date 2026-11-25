@@ -5,7 +5,7 @@
 ## Sisältö
 
 - [Perusperiaate](#perusperiaate)
-- [Työkalujen validointi ja rajaukset](#tyokalujen-validointi-ja-rajaukset)
+- [Työkalujen validointi ja rajaukset](#työkalujen-validointi-ja-rajaukset)
 - [run_shell ja exec-runnerit](#run_shell-ja-exec-runnerit)
 - [OCI-runner (opt-in)](#oci-runner-opt-in)
 - [Auditointi ja salaisuudet](#auditointi-ja-salaisuudet)

@@ -4,7 +4,7 @@
 
 ## Sisältö
 
-- [Peruskäyttö](#peruskaytto)
+- [Peruskäyttö](#peruskäyttö)
 - [CLI-liput](#cli-liput)
 - [Alakomennot](#alakomennot)
 - [JSON-tapahtumavirta](#json-tapahtumavirta)

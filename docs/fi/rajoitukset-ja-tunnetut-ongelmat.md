@@ -5,8 +5,8 @@
 ## Sisältö
 
 - [Nykyiset rajoitukset](#nykyiset-rajoitukset)
-- [Tunnetut ongelmat / riskialueet](#tunnetut-ongelmat-riskialueet)
-- [Käyttösuositukset](#kayttosuositukset)
+- [Tunnetut ongelmat / riskialueet](#tunnetut-ongelmat--riskialueet)
+- [Käyttösuositukset](#käyttösuositukset)
 
 ## Nykyiset rajoitukset
 

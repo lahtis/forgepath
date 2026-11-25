@@ -7,13 +7,13 @@ Tämä dokumentti kuvaa `coding-agent`-projektin rakenteen, ajovirran, konfigura
 ## Sisältö
 
 - [Yleiskuva](#yleiskuva)
-- [Pääkomponentit](#paakomponentit)
+- [Pääkomponentit](#pääkomponentit)
 - [Konfiguraatio](#konfiguraatio-resoluutio-ja-hallinta)
-- [Rooliorganisaatio ja pooli](#rooliorganisaatio-j5-kaynnissa-ja-j4-poolin-integraatio-perus)
+- [Rooliorganisaatio ja pooli](#rooliorganisaatio-j5-käynnissä-ja-j4-poolin-integraatio-perus)
 - [Promptit ja kontekstipolitiikka](#promptit-ja-kontekstipolitiikka-j1)
 - [Tapahtumavirta](#tapahtumavirta)
 - [Roolit](#roolit)
-- [Git-työnkulku](#git-tyonkulku)
+- [Git-työnkulku](#git-työnkulku)
 - [Konfiguraatio ja laajennuspisteet](#konfiguraatio-ja-laajennuspisteet)
 - [Provider-hallinta ja resilienssi](#provider-hallinta-ja-resilienssi)
 - [Tunnetut rajoitukset](#tunnetut-rajoitukset)

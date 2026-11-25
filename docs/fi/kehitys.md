@@ -4,7 +4,7 @@
 
 ## Sisältö
 
-- [Kehitysympäristö](#kehitysymparisto)
+- [Kehitysympäristö](#kehitysympäristö)
 - [Testit ja laadunvarmistus](#testit-ja-laadunvarmistus)
 - [Paikallinen ajo](#paikallinen-ajo)
 - [Dokumentaatio ja muutoshallinta](#dokumentaatio-ja-muutoshallinta)
