@@ -3,6 +3,7 @@
 ## Käyttö ja ylläpito
 
 - [Pikaopas](pikaopas.md)
+- [Paikalliset inferenssipalvelimet](fi/konfiguraatio.md#paikalliset-inferenssipalvelimet)
 - [Security-roolin käyttöönotto](pikaopas.md#valinnainen-tietoturvakatselmus)
 - [Suomenkielinen käyttö- ja ylläpito-opas](fi/README.md)
 - [Arkkitehtuuri](fi/arkkitehtuuri.md)

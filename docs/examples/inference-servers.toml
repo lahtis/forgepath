@@ -1,0 +1,28 @@
+# Keep the providers you want to use. Replace the model IDs with values
+# returned by each server's GET /v1/models.
+[providers.llamacpp]
+base_url = "http://127.0.0.1:8081/v1"
+model = "local-model"
+tier = "local"
+
+[providers.localai]
+base_url = "http://127.0.0.1:8080/v1"
+model = "local-model"
+tier = "local"
+
+[providers.vllm]
+base_url = "http://127.0.0.1:8000/v1"
+model = "local-model"
+tier = "local"
+
+[providers.sglang]
+base_url = "http://127.0.0.1:30000/v1"
+model = "local-model"
+tier = "local"
+
+# Set both chains to a provider retained above.
+[roles.planner]
+chain = ["llamacpp"]
+
+[roles.coder]
+chain = ["llamacpp"]

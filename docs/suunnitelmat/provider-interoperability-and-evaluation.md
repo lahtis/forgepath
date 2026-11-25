@@ -111,26 +111,7 @@ Erillinen sovitin toteutetaan silloin, kun palvelun protokolla tai toiminnallisu
 
 ### 5.1 Konfiguraatio
 
-Esimerkki tavoiteltavasta konfiguraatiosta:
-
-```toml
-[providers.llamacpp]
-base_url = "http://localhost:8080/v1"
-model = "local-model"
-timeout = 120
-
-[providers.vllm]
-base_url = "http://localhost:8000/v1"
-model = "local-model"
-timeout = 120
-
-[providers.localai]
-base_url = "http://localhost:8081/v1"
-model = "local-model"
-timeout = 120
-```
-
-Esimerkit sovitetaan nykyiseen konfiguraatioskeemaan.
+[TOML-esimerkki](../examples/inference-servers.toml) kattaa llama.cpp:n, LocalAI:n, vLLM:n ja SGLangin. [Käyttöönotto ja yhteensopivuustestit](../fi/konfiguraatio.md#paikalliset-inferenssipalvelimet) kuvaavat mallin tunnisteen, localhost- ja LAN-osoitteet sekä tarjoajan valinnan rooliketjuun.
 
 Portteja, mallien tunnisteita tai palvelinten osoitteita ei kovakoodata järjestelmän ytimeen.
 
@@ -562,7 +543,8 @@ Maksulliset testit edellyttävät käyttäjän nimenomaista käyttöönottoa.
 - [x] Lisää oletuksena tyhjä `[agent].lan_allowlist`. Yksittäiset yksityiset IPv4- ja IPv6 ULA -osoitteet voidaan sallia tarjoajien ja poolisolmujen mallipyynnöille sekä tarjoajien mallilistauksille. [Konfiguraatio ja esimerkki](../fi/konfiguraatio.md#lan-inferenssipalvelimet)
 
 - [ ] Yhtenäistä OpenAI-yhteensopivan rajapinnan käyttö.
-- [ ] Lisää paikallisten inferenssipalvelimien konfiguraatioesimerkit.
+- [x] Lisää konfiguraatioesimerkit llama.cpp:lle, LocalAI:lle, vLLM:lle ja SGLangille.
+- [x] Lisää simuloidut HTTP-sopimustestit ja valinnaiset ajot oikeita palvelimia vastaan. Varmennus kattaa mallilistauksen ja tavallisen chat-vastauksen.
 - [ ] Testaa llama.cpp.
 - [ ] Testaa LocalAI.
 - [ ] Testaa vLLM.
