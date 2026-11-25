@@ -3,6 +3,7 @@
 ## Käyttö ja ylläpito
 
 - [Pikaopas](pikaopas.md)
+- [Security-roolin käyttöönotto](pikaopas.md#valinnainen-tietoturvakatselmus)
 - [Suomenkielinen käyttö- ja ylläpito-opas](fi/README.md)
 - [Arkkitehtuuri](fi/arkkitehtuuri.md)
 - [Virhekoodit ja mallien reititys](fi/virhekoodit-ja-reititys.md)

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from pathlib import PurePosixPath
 from typing import Any, Callable
 
 from . import prompts
@@ -40,6 +41,87 @@ def _review_verdict(review_text: str) -> tuple[bool, str]:
         return False, content
     # Unclear: keep note but do not block by default
     return True, content
+
+
+def _parse_security_report(content: str) -> dict[str, Any]:
+    """Validate the bounded advisory response before showing or sharing it."""
+    if len(content) > 50_000:
+        raise ValueError("Security response is too large")
+    report = json.loads(content)
+    if not isinstance(report, dict) or set(report) != {"summary", "findings"}:
+        raise ValueError("Invalid security report")
+    if not _security_text(report["summary"], 500):
+        raise ValueError("Invalid security summary")
+    findings = report["findings"]
+    if not isinstance(findings, list) or len(findings) > 20:
+        raise ValueError("Invalid security findings list")
+
+    for finding in findings:
+        if not isinstance(finding, dict) or set(finding) != {
+            "severity", "path", "line", "category", "description", "suggestion"
+        }:
+            raise ValueError("Invalid security finding")
+        if finding["severity"] not in ("critical", "high", "medium", "low"):
+            raise ValueError("Invalid security severity")
+        if type(finding["line"]) is not int or finding["line"] < 1:
+            raise ValueError("Invalid security line number")
+        path = finding["path"]
+        if not _security_text(path, 512) or PurePosixPath(path).is_absolute() or ".." in PurePosixPath(path).parts:
+            raise ValueError("Invalid security path")
+        if not _security_text(finding["category"], 64) or not re.fullmatch(r"[a-z][a-z0-9_]*", finding["category"]):
+            raise ValueError("Invalid security category")
+        if not all(_security_text(finding[key], 1000) for key in ("description", "suggestion")):
+            raise ValueError("Invalid security finding text")
+    return report
+
+
+def _security_text(value: Any, limit: int) -> bool:
+    return isinstance(value, str) and len(value) <= limit and value.isprintable() and bool(value.strip())
+
+
+def _run_security_review(
+    engine, shared: SharedContext, emit: EventCallback,
+) -> dict[str, Any] | None:
+    """Report on the diff without changing orchestration decisions."""
+    role = Role.SECURITY
+    context = RoleContext(role=role, system_prompt=prompts.SYSTEM_SECURITY)
+    details: dict[str, Any] = {}
+    report = None
+    try:
+        response = engine.router.complete_messages(
+            role.value, context.build_messages(shared), temperature=0.1,
+            role_hint=_build_role_hint(engine, role), use_node_pool=False,
+        )
+    except Exception:
+        outcome, error_type = "error", "provider_error"
+        emit("status", "Security review unavailable. Continuing.")
+    else:
+        try:
+            report = _parse_security_report(response.content)
+        except (TypeError, ValueError, RecursionError):
+            outcome, error_type = "error", "invalid_security_report"
+            emit("status", "Security review returned an invalid report. Continuing.")
+        else:
+            findings = report["findings"]
+            outcome, error_type = "success", None
+            details = {
+                "findings_count": len(findings),
+                "findings": [
+                    {key: finding[key] for key in ("severity", "path", "line", "category")}
+                    for finding in findings
+                ],
+            }
+            lines = [f"Security review (advisory, {len(findings)} findings): {report['summary']}"]
+            for finding in findings:
+                lines.append(
+                    f"  [{finding['severity']}] {finding['path']}:{finding['line']} "
+                    f"({finding['category']}) {finding['description']} "
+                    f"Suggested fix: {finding['suggestion']}"
+                )
+            emit("status", "\n".join(lines), json.dumps(report))
+
+    engine._audit("security_review", outcome, tool="security", details=details, error_type=error_type)
+    return report
 
 
 def _build_role_hint(engine, role: Role) -> RoleHint | None:
@@ -573,8 +655,9 @@ def orchestrate_diff_task(
     Roles:
       - Planner: selects files and produces plan (no tools)
       - Coder: generates unified diff (tool-capable in future; currently diff generation path)
-      - Reviewer: evaluates diff independently (no tool results, no file contents)
-      - Tester (optional): runs validation observations (read-only/validation tools via engine helpers later)
+      - Tester (optional): runs validation tools and reports observations
+      - Security (opt-in): reports potential vulnerabilities in the proposed diff
+      - Reviewer (optional): evaluates the diff with test and security observations
 
     This is a concrete first-step skeleton integrated with current engine/router primitives.
     """
@@ -722,6 +805,10 @@ def orchestrate_diff_task(
                 enable_tester = bool(cfg.is_role_enabled("tester", default=False))
             except Exception:
                 pass
+
+        enable_security = bool(
+            cfg and hasattr(cfg, "is_role_enabled") and cfg.is_role_enabled(Role.SECURITY.value, default=False)
+        )
 
         max_attempts = 3
         apply_fix_attempts = 3
@@ -1406,7 +1493,10 @@ def orchestrate_diff_task(
                 else:
                     emit("status", f"Tester observation: {tr.summary.splitlines()[0] if tr.summary else 'ok'}")
 
-            # 5) Reviewer (independent: no file contents, no tool results; can see compact test observations)
+            # Security findings are advisory for this candidate only.
+            shared.security_report = _run_security_review(engine, shared, emit) if enable_security else None
+
+            # Reviewer evaluates the candidate with test and security observations.
             if enable_reviewer:
                 emit("status", "Reviewer is evaluating the diff...")
                 reviewer_ctx = RoleContext(role=Role.REVIEWER, system_prompt=prompts.SYSTEM_REVIEWER)

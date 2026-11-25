@@ -5,7 +5,7 @@ import os
 import random
 import time
 import urllib.error
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -117,6 +117,7 @@ class ModelRouter:
         hot_reload: bool = False,
         config_path: str | None = None,
         state_db: Any | None = None,
+        lan_allowlist: tuple[str, ...] = (),
     ):
         self.role_chains = role_chains
         self.cooldown_seconds = max(1, int(cooldown_seconds))
@@ -127,6 +128,7 @@ class ModelRouter:
         self.hot_reload = bool(hot_reload)
         self.config_path = str(config_path) if config_path else None
         self.state_db = state_db
+        self.lan_allowlist = lan_allowlist
         self._config_mtime_ns: int | None = None
         if self.config_path:
             try:
@@ -157,6 +159,7 @@ class ModelRouter:
                 tier=str(getattr(p, "tier", "paid") or "paid"),
                 cost_in=float(getattr(p, "cost_in", 0.0)),
                 cost_out=float(getattr(p, "cost_out", 0.0)),
+                lan_allowlist=config.lan_allowlist,
             )
             for name, p in config.providers.items()
         }
@@ -197,6 +200,7 @@ class ModelRouter:
             hot_reload=bool(getattr(config, "hot_reload", False)),
             config_path=str(getattr(config, "config_path", "") or "") or None,
             state_db=state_db,
+            lan_allowlist=config.lan_allowlist,
         )
 
     def _reload_config_if_changed(self) -> bool:
@@ -232,6 +236,7 @@ class ModelRouter:
                 tier=str(getattr(pc, "tier", "paid") or "paid"),
                 cost_in=float(getattr(pc, "cost_in", 0.0)),
                 cost_out=float(getattr(pc, "cost_out", 0.0)),
+                lan_allowlist=new_config.lan_allowlist,
             )
             for name, pc in new_config.providers.items()
         }
@@ -264,6 +269,7 @@ class ModelRouter:
         self.role_chains = role_chains
         self.provider_endpoints = providers
         self.node_pool = node_pool
+        self.lan_allowlist = new_config.lan_allowlist
         self._parser_cache.clear()
         self.cooldown_seconds = max(1, int(getattr(new_config, "cooldown_seconds", self.cooldown_seconds)))
         self.max_cooldown_seconds = int(getattr(new_config, "max_cooldown_seconds", self.max_cooldown_seconds))
@@ -616,19 +622,7 @@ class ModelRouter:
             if ep is None:
                 return None
             if hint.model and hint.model != ep.model:
-                ep = ProviderEndpoint(
-                    name=ep.name,
-                    base_url=ep.base_url,
-                    model=hint.model,
-                    api_key_env=ep.api_key_env,
-                    timeout=ep.timeout,
-                    max_ctx=int(getattr(ep, "max_ctx", 4096)),
-                    supports_tools=bool(getattr(ep, "supports_tools", False)),
-                    supports_json_mode=getattr(ep, "supports_json_mode", None),
-                    tier=str(getattr(ep, "tier", "paid") or "paid"),
-                    cost_in=float(getattr(ep, "cost_in", 0.0)),
-                    cost_out=float(getattr(ep, "cost_out", 0.0)),
-                )
+                ep = replace(ep, model=hint.model)
             return ep
         # Model-only hint: prefer matching endpoint in role chain
         if hint.model:
@@ -679,6 +673,7 @@ class ModelRouter:
         output_kind: str = "text",
         guard_schema: dict | None = None,
         exclude_providers: set[str] | list[str] | None = None,
+        use_node_pool: bool = True,
     ) -> ChatResponse:
         # Keys: reload .env when changed (cheap mtime check, override=True for keys in file).
         try:
@@ -700,16 +695,9 @@ class ModelRouter:
 
         if needs is not None:
             candidates = [ep for ep in candidates if self._meets_needs(ep, needs)]
-            if not candidates:
-                raise RuntimeError(
-                    f"Ei roolin '{role}' mallia joka täyttää vaatimukset: {needs}"
-                )
+        chain_meets_needs = bool(candidates)
         if excluded:
             candidates = [ep for ep in candidates if ep.name not in excluded]
-            if not candidates:
-                raise RuntimeError(
-                    f"Ei roolin '{role}' mallia käytettävissä (excluded_providers={sorted(excluded)!r})"
-                )
 
         errors: list[str] = []
         failed_endpoints: set[tuple[str, str, str]] = set()
@@ -952,10 +940,10 @@ class ModelRouter:
             return None
 
         # 0) Try node pool if configured (role/model/tag-aware). Fallback to existing logic if none usable.
-        if self.node_pool is not None:
+        if use_node_pool and self.node_pool is not None:
             prefer_tags = getattr(role_hint, "prefer_tags", None) if role_hint else None
             requested_model = getattr(role_hint, "model", None) if role_hint else None
-            excluded_nodes: set[str] = set()
+            excluded_nodes = set(excluded)
             max_pool_attempts = 0
             try:
                 max_pool_attempts = int(getattr(getattr(self.node_pool, "config", None), "max_attempts_per_request", 3) or 3)
@@ -989,6 +977,7 @@ class ModelRouter:
                     tier=str(getattr(node, "tier", "paid") or "paid"),
                     cost_in=float(getattr(node, "cost_in", 0.0)),
                     cost_out=float(getattr(node, "cost_out", 0.0)),
+                    lan_allowlist=self.lan_allowlist,
                 )
                 result = _attempt(ep, "node", pool_slot=slot, node_name=node.name)
                 if result is not None:
@@ -1035,6 +1024,13 @@ class ModelRouter:
             result = _attempt(ep, "chain")
             if result is not None:
                 return result
+
+        if not candidates and not errors:
+            if not chain_meets_needs:
+                raise RuntimeError(f"Ei roolin '{role}' mallia joka täyttää vaatimukset: {needs}")
+            raise RuntimeError(
+                f"Ei roolin '{role}' mallia käytettävissä (excluded_providers={sorted(excluded)!r})"
+            )
 
         err = RuntimeError(
             f"Kaikki roolin '{role}' mallit epäonnistuivat:\n  - " + "\n  - ".join(errors)

@@ -19,6 +19,7 @@ from coding_agent.core.utils import (
     safe_local_urlopen,
     safe_urlopen,
 )
+from coding_agent.core.utils.safe_local_http import model_local_http_options
 
 from ._helpers import EXIT_AGENT, EXIT_CONFIG, EXIT_INTERRUPTED, EXIT_REPO, emit_json_event, save_diff, setup_logging
 
@@ -44,8 +45,9 @@ def _validate_provider_models(config: AgentConfig) -> None:
             headers["Authorization"] = f"Bearer {api_key}"
         req = urllib.request.Request(url, headers=headers, method="GET")
         try:
-            if is_allowed_local_url(url):
-                resp_cm = safe_local_urlopen(req, timeout=5.0)
+            local_options = model_local_http_options(url, config.lan_allowlist)
+            if is_allowed_local_url(url, **local_options):
+                resp_cm = safe_local_urlopen(req, timeout=5.0, **local_options)
             elif is_safe_url(url):
                 resp_cm = safe_urlopen(req, timeout=5.0)
             else:

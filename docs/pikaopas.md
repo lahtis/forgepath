@@ -164,6 +164,26 @@ chain = ["ollama"]
 cooldown_seconds = 900
 ```
 
+### Valinnainen tietoturvakatselmus
+
+Lisää seuraava osio käytössä olevaan `config.toml`-tiedostoon. Esimerkki käyttää yllä määriteltyä `ollama`-tarjoajaa. Jos tarjoajasi nimi on toinen, vaihda se ketjuun.
+
+```toml
+[roles.security]
+enabled = true
+chain = ["ollama"]
+```
+
+Kokeile tarkistusta muutosesityksellä:
+
+```bash
+coding-agent "Lisää syötteen validointi" --repo . --orchestrate --dry-run
+```
+
+Security tarkastaa ehdotetun diffin mahdollisten haavoittuvuuksien varalta. Se näyttää löydöksen vakavuuden, tiedoston, rivin ja korjausehdotuksen. Löydökset ovat neuvoa-antavia, ja ajo jatkuu myös silloin, kun tarkistus epäonnistuu. Rooli on oletuksena pois käytöstä. Sen tarjoajalle lähetetään tehtävä ja diffi.
+
+[Tarkemmat asetukset ja auditointi](./fi/konfiguraatio.md#security-rooli)
+
 ### Esimerkkikonfiguraatiot
 
 #### A) Ilmainen pilvi ensin, Ollama fallback (yksinkertainen)

@@ -92,6 +92,10 @@ Rajoitukset:
 
 Katso: [Havainnointi ja auditointi](./havainnointi-ja-audit.md).
 
+## Koodimuutosten tietoturvakatselmus
+
+Valinnainen [Security-rooli](./konfiguraatio.md#security-rooli) etsii ehdotetusta diffistä mahdollisia haavoittuvuuksia. Se raportoi löydökset käyttäjälle ja antaa ne reviewerille itsenäisesti tarkistettaviksi. Löydökset perustuvat mallin arvioon ehdotetusta muutoksesta.
+
 ## Tunnetut rajat
 
 - Ei täyttä sandbox-eristystä oletuksena.

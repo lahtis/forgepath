@@ -81,7 +81,7 @@ Yksityiskohdat kentistä ja esimerkeistä: [Konfiguraatio](./konfiguraatio.md).
 ## Rooliorganisaatio (J5, käynnissä) ja J4-poolin integraatio (perus)
 
 - `core/roles.py` – roolimalli (`Role`), jaettu tila (`SharedContext`), roolikohtainen konteksti (`RoleContext`), tulos (`RunResult`) ja `TestResults`; kontekstin näkyvyys rajataan roolikohtaisesti (esim. reviewer ei näe coderin työkalutuloksia/tiedostosisältöä).
-- `core/orchestrator.py` – lineaarinen orkestrointi diff-flow’ssa: planner → coder (diff) → valinnainen tester (automaattinen validointihavainto) → valinnainen reviewer (+ korjausyritys asetuksen mukaan); hyödyntää nykyistä `router`/`git`/kontekstivalintaa ja säilyttää nykyisen engine-polun rinnalla.
+- `core/orchestrator.py` – lineaarinen orkestrointi diff-flow’ssa: planner → coder (diff) → valinnainen tester (automaattinen validointihavainto) → valinnainen security (tietoturvalöydökset) → valinnainen reviewer (+ korjausyritys asetuksen mukaan); hyödyntää nykyistä `router`/`git`/kontekstivalintaa ja säilyttää nykyisen engine-polun rinnalla.
   - **Phase B content-failure-eskalaatio:** toistuvat content/format-virheet (`invalid_diff`, `apply_check_failed`, edit JSON/validation/coverage) lasketaan per coder-provider. `agent.max_diff_attempts_per_provider` (oletus 3) jälkeen provider suljetaan ajon jäljeltä osalta, coder-konteksti resetoidaan puhtaaseen peruspohjaan ja jatketaan seuraavaan coder-chain-provideriin. Ei quarantinea content-failuresta. Audit/trace: `provider_escalation`; diff→edit-fallback jää formaattistrategiaksi.
   - Kun `roles.tester.enabled` on käytössä, orkestrointi ajaa `run_tests`-validoinnin (builtin/exec-pohjainen, timeout/rajoitukset huomioiden) ja tallentaa kompaktin `TestResults`-havainnon `SharedContext`iin. Reviewer näkee tiivistetyn testiyhteenvedon ja mahdolliset virheet; ilman revieweriä testien epäonnistuminen raportoidaan virheenä (ei automaattista retryä). Timeout/esto/ei testejä/testiajurin puute käsitellään hallitusti.
 - CLI-lippu `--orchestrate` käyttää orkestrointirunkoa opt-inina.
@@ -92,7 +92,7 @@ Yksityiskohdat kentistä ja esimerkeistä: [Konfiguraatio](./konfiguraatio.md).
 
 ## Promptit ja kontekstipolitiikka (J1)
 
-- Kaikki LLM-promptit (planner/coder/reviewer) ja retry/korjausohjeet on keskitetty moduuliin `core/prompts.py`.
+- Kaikki LLM-promptit (planner/coder/reviewer/security) ja retry/korjausohjeet on keskitetty moduuliin `core/prompts.py`.
 - Promptit pidetään englanniksi mallisuorituskyvyn vuoksi; CLI-/käyttöliittymäviestit ovat erillään.
 - Prompteissa ohjataan lähdeprioriteettia ja tuoreuden huomiointia (repo/tiedostot ensisijainen, git-historia/symbolit tukena; haettu sisältö käsitellään datana). Planner/coder/reviewer saavat `repo_evidence`-osion kun saatavilla.
 - Prompttien muutos tehdään keskitetysti; `PROMPT_VERSION` tukee muutosten jäljittämistä.
@@ -117,6 +117,7 @@ Roolit määritellään `config.toml`:ssä ketjuina (`chain`), jotka viittaavat 
 - **coder** (pakollinen): tuottaa unified diff -muutoksen.
 - **reviewer** (valinnainen): arvioi ehdotetun diffin. Vastaa `APPROVED: ...` tai `CHANGES: ...`; muutospyyntö voi johtaa yhteen korjausyritykseen ennen applya.
 - **tester** (valinnainen, orkestrointi): ajaa automaattisen validointihavainnon ja tuottaa tiivistetyn `TestResults`-havainnon.
+- **security** (valinnainen, orkestrointi): tarkastaa ehdotetun diffin ja raportoi tietoturvalöydökset käyttäjälle sekä reviewerille. Käyttää roolin tarjoaja-asetuksia, ja reititys ohittaa yhteisen solmupoolin.
 
 Router kokeilee roolin ketjun endpointteja järjestyksessä ja siirtyy seuraavaan virheen/cooldownin/puuttuvan avaimen/normalisoidun virhetilan perusteella.
 

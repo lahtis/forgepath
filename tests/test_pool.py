@@ -2,6 +2,7 @@ import io
 import json
 import time
 import urllib.error
+from unittest.mock import Mock
 
 import pytest
 
@@ -10,7 +11,7 @@ from coding_agent.core.errors import NormalizedError
 from coding_agent.core.observability import end_request, start_request
 from coding_agent.core.pool import Node, NodePool, NodeState, PoolConfig
 from coding_agent.core.providers.openai_compat import ProviderEndpoint
-from coding_agent.core.router import ModelRouter, RoleHint
+from coding_agent.core.router import ModelRouter, Needs, RoleHint
 from coding_agent.core.utils.safe_http_common import JSONPostResponse
 
 
@@ -345,3 +346,27 @@ def test_router_uses_pool_node_and_records_trace_node(monkeypatch, tmp_path):
     call_records = [r for r in trace if r.get("role") == "coder" and r.get("outcome") == "success"]
     assert call_records and call_records[0].get("selection_path") == "node"
     assert call_records[0].get("node") == "local-n1"
+
+
+@pytest.mark.parametrize("exclude_chain", [False, True])
+def test_pool_can_satisfy_needs_without_an_eligible_role_chain(monkeypatch, exclude_chain):
+    endpoint = ProviderEndpoint("chain", "http://localhost:8000/v1", "m",
+                                supports_json_mode=exclude_chain)
+    pool = NodePool([
+        Node(name="node", endpoint="http://localhost:8001/v1", models=["m"],
+             supports_json_mode=True),
+    ])
+    router = ModelRouter({"coder": [endpoint]}, node_pool=pool)
+    post = Mock(return_value='{"answer": "ok"}')
+    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", post)
+
+    response = router.complete_messages(
+        "coder",
+        [{"role": "user", "content": "Return JSON."}],
+        needs=Needs(json_output=True),
+        exclude_providers={"chain"} if exclude_chain else None,
+    )
+
+    assert response.provider_used == "node"
+    assert post.call_count == 1
+    assert pool.slots["node"].active_count == 0

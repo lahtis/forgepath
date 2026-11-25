@@ -35,4 +35,4 @@ Tallennetut `agent-compare-tools`-vertailuajot (`compare-run.sh` + `analyze.sh`)
 
 ## F6-päätös
 
-F6 jää odottamaan tehtävän 03 toistoajoa samalla konfiguraatiolla tai tarkempaa juurisyyanalyysiä. Ajossa 1.17 diff läpäisi kaikki kuusi tehtävää ja edit kaikki viisi ajettua tehtävää. Suunniteltu F6 on oletuksena pois käytöstä oleva raportointirooli (`enabled=false`, `strict_mode=false`, JSON-skeema ja auditointi).
+Raportoiva F6 on käytettävissä valinnaisena [Security-roolina](../fi/konfiguraatio.md#security-rooli). Tässä hakemistossa olevat 1.10–1.17-ajot kuvaavat diff/edit-vertailuja. Security-roolin löydökset, väärät positiiviset ja lisäkustannus arvioidaan erillisissä vertailuajoissa.

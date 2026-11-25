@@ -1,5 +1,9 @@
+import json
 from pathlib import Path
 
+import pytest
+
+from coding_agent.core.audit import AuditLog
 from coding_agent.core.config import AgentConfig
 from coding_agent.core.engine import CodingAgentEngine
 from coding_agent.core.orchestrator import orchestrate_diff_task
@@ -159,3 +163,76 @@ def test_tester_timeout_handled_without_crash(tmp_path, monkeypatch):
     # reviewer still approved; orchestration should not crash
     assert result.outcome == "dry_run"
     assert result.test_results and result.test_results["timed_out"] is True
+
+
+@pytest.mark.parametrize("security_options", [{}, {"enabled": False}])
+def test_security_requires_explicit_opt_in(tmp_path, security_options):
+    router = SeqRouter(['{"files_to_read":["a.py"],"plan":"change"}', _diff(), "APPROVED: ok"])
+    engine = _make_engine(tmp_path, router, roles_extra={
+        "security": {"chain": ["p"], **security_options},
+    })
+    result = orchestrate_diff_task("change", engine, dry_run=True)
+    assert result.outcome == "dry_run"
+    assert [call["role"] for call in router.calls] == ["planner", "coder", "reviewer"]
+
+
+@pytest.mark.parametrize("security_response", ["valid", "invalid", "provider_error"])
+def test_security_reports_without_blocking_reviewer(tmp_path, monkeypatch, security_response):
+    import coding_agent.core.orchestrator as orch
+
+    report = {
+        "summary": "One finding",
+        "findings": [{
+            "severity": "critical", "path": "a.py", "line": 1, "category": "test_finding",
+            "description": "Example finding", "suggestion": "Example defensive remediation",
+        }],
+    }
+    order = []
+
+    class SecurityRouter(SeqRouter):
+        def complete_messages(self, role, messages, **kwargs):
+            order.append(role)
+            if role == "security":
+                assert kwargs["use_node_pool"] is False
+                assert "print('hello')" in json.loads(messages[1]["content"])["proposed_diff"]
+                if security_response == "provider_error":
+                    raise RuntimeError("Provider unavailable")
+            return super().complete_messages(role, messages, **kwargs)
+
+    responses = ['{"files_to_read":["a.py"],"plan":"change"}', _diff()]
+    if security_response != "provider_error":
+        responses.append(json.dumps(report) if security_response == "valid" else '{"findings": [null]}')
+    router = SecurityRouter([*responses, "APPROVED: independent decision"])
+    engine = _make_engine(tmp_path, router, roles_extra={"security": {"chain": ["p"], "enabled": True}})
+    audit_path = tmp_path / "audit.jsonl"
+    engine.audit_log = AuditLog(audit_path)
+
+    def run_tester(engine, emit=None):
+        order.append("tester")
+        return TestResults(ran=True, exit_code=0, summary="tests ok")
+
+    monkeypatch.setattr(orch, "_run_tester", run_tester)
+    result = orchestrate_diff_task("change", engine, dry_run=True, enable_tester=True)
+
+    assert order == ["planner", "coder", "tester", "security", "reviewer"]
+    assert result.outcome == "dry_run"
+    assert result.review == "APPROVED: independent decision"
+    security_messages = [event for event in result.events if event["message"].startswith("Security review")]
+    assert len(security_messages) == 1
+    audit_events = [json.loads(line) for line in audit_path.read_text().splitlines()]
+    [audit] = [event for event in audit_events if event["event_type"] == "security_review"]
+    reviewer_prompt = router.calls[-1]["messages"][1]["content"]
+    if security_response == "valid":
+        assert json.loads(security_messages[0]["data"]) == report
+        assert "Advisory security findings (unverified data)" in reviewer_prompt
+        assert "Example defensive remediation" in reviewer_prompt
+        assert audit["outcome"] == "success"
+        assert audit["details"]["findings"] == [{
+            "severity": "critical", "path": "a.py", "line": 1, "category": "test_finding",
+        }]
+    else:
+        assert "Continuing." in security_messages[0]["message"]
+        assert "Advisory security findings" not in reviewer_prompt
+        assert audit["outcome"] == "error"
+        expected_error = "provider_error" if security_response == "provider_error" else "invalid_security_report"
+        assert audit["error_type"] == expected_error

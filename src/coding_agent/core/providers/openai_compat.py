@@ -7,7 +7,6 @@ import time
 import urllib.error
 from dataclasses import dataclass
 from email.message import Message
-from urllib.parse import urlsplit
 
 from coding_agent.core.errors import ErrorParser, NormalizedError, OPENAI_COMPATIBLE
 from coding_agent.core.errors.parser import is_http_error_status
@@ -18,7 +17,10 @@ from coding_agent.core.utils import (
 )
 from coding_agent.core.utils.safe_http import safe_http_post_response
 from coding_agent.core.utils.safe_http_common import JSONPostResponse
-from coding_agent.core.utils.safe_local_http import safe_local_http_post_response
+from coding_agent.core.utils.safe_local_http import (
+    model_local_http_options,
+    safe_local_http_post_response,
+)
 
 
 @dataclass
@@ -34,6 +36,7 @@ class ProviderEndpoint:
     tier: str = "paid"  # local | free | paid
     cost_in: float = 0.0
     cost_out: float = 0.0
+    lan_allowlist: tuple[str, ...] = ()
 
 
 @dataclass
@@ -76,25 +79,14 @@ def _post_json_via_safe_utils(
     api_key: str,
     timeout: int,
     allowed_local_ports: set[int] | None = None,
+    lan_allowlist: tuple[str, ...] = (),
 ) -> JSONPostResponse:
     headers = {"Authorization": f"Bearer {api_key}"}
 
-    # Sisäiset/paikalliset endpointit (esim. Ollama)
-    try:
-        parsed = urlsplit(url)
-        host = (parsed.hostname or "").lower()
-        port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
-    except Exception:
-        host, port = "", 0
-
-    local_ports = set(allowed_local_ports or {80, 443, 8000, 8080, 11434, 5000})
-    # Salli konfiguroitu paikallinen portti vaikka ei olisi oletuslistassa
-    if host in {"localhost", "127.0.0.1", "::1"} and port:
-        local_ports.add(port)
-
-    if is_allowed_local_url(url, allowed_ports=local_ports):
+    local_options = model_local_http_options(url, lan_allowlist, allowed_local_ports)
+    if is_allowed_local_url(url, **local_options):
         return safe_local_http_post_response(
-            url, payload, timeout=timeout, headers=headers, allowed_ports=local_ports
+            url, payload, timeout=timeout, headers=headers, **local_options
         )
 
     # Ulkoiset/public endpointit (HTTPS + julkinen IP)
@@ -145,6 +137,7 @@ def post_chat_completion_result(
                 payload,
                 api_key=api_key,
                 timeout=ep.timeout,
+                lan_allowlist=ep.lan_allowlist,
             )
             data = response.data
             choices = data.get("choices")

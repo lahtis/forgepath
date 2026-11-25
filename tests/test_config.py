@@ -453,3 +453,42 @@ def test_exec_runner_rejects_unknown():
     }
     with pytest.raises(ValueError, match="tools.exec.runner"):
         AgentConfig.from_dict(data)
+
+
+def test_lan_allowlist_round_trips_through_toml():
+    import tomllib
+
+    from coding_agent.core.config import _dump_simple_toml, default_config_dict
+
+    data = default_config_dict()
+    assert AgentConfig.from_dict(data).lan_allowlist == ()
+    data["agent"]["lan_allowlist"] = ["192.168.50.20", "fd00:0::20", "192.168.50.20"]
+    config = AgentConfig.from_dict(data)
+    saved = tomllib.loads(_dump_simple_toml(config.to_dict()))
+    assert AgentConfig.from_dict(saved).lan_allowlist == ("192.168.50.20", "fd00::20")
+
+
+@pytest.mark.parametrize("allowlist", [
+    "192.168.50.20",
+    ["192.168.50.0/24"],
+    ["inference.lan"],
+    ["8.8.8.8"],
+    ["169.254.169.254"],
+    ["fe80::1%eth0"],
+])
+def test_lan_allowlist_rejects_non_lan_literals(allowlist):
+    from coding_agent.core.config import default_config_dict
+
+    data = default_config_dict()
+    data["agent"]["lan_allowlist"] = allowlist
+    with pytest.raises(ValueError, match="agent.lan_allowlist"):
+        AgentConfig.from_dict(data)
+
+
+def test_security_strict_mode_is_not_supported():
+    from coding_agent.core.config import default_config_dict
+
+    data = default_config_dict()
+    data["roles"]["security"] = {"chain": ["ollama-local"], "enabled": True, "strict_mode": True}
+    with pytest.raises(ValueError, match="only supports reporting"):
+        AgentConfig.from_dict(data)

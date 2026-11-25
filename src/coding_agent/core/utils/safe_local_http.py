@@ -17,7 +17,8 @@ import ssl
 import urllib.error
 import urllib.request
 import warnings
-from typing import Iterable, NoReturn, cast
+from ipaddress import ip_address
+from typing import Iterable, NoReturn, TypedDict, cast
 from urllib.parse import urlsplit
 
 from .safe_http_common import (
@@ -120,6 +121,36 @@ def is_allowed_local_url(
     return True
 
 
+class ModelLocalHTTPOptions(TypedDict):
+    allowed_hosts: set[str]
+    allowed_ports: set[int]
+
+
+def model_local_http_options(
+    url: str,
+    lan_allowlist: Iterable[str] = (),
+    allowed_local_ports: Iterable[int] | None = None,
+) -> ModelLocalHTTPOptions:
+    """Return local HTTP options for a configured model endpoint."""
+    hosts = set(DEFAULT_ALLOWED_LOCAL_HOSTS)
+    ports = set(allowed_local_ports or DEFAULT_ALLOWED_LOCAL_PORTS)
+    try:
+        parsed = urlsplit(url)
+        host = (parsed.hostname or "").lower()
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    except ValueError:
+        return {"allowed_hosts": hosts, "allowed_ports": ports}
+    try:
+        is_listed_lan = str(ip_address(host)) in lan_allowlist
+    except ValueError:
+        is_listed_lan = False
+    if is_listed_lan:
+        hosts.add(host)
+    if is_listed_lan or host in {"localhost", *_LOOPBACK_LITERALS}:
+        ports.add(port)
+    return {"allowed_hosts": hosts, "allowed_ports": ports}
+
+
 class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Refuse to follow redirects on the local path."""
 
@@ -137,6 +168,13 @@ _SSL_CONTEXT = ssl.create_default_context()
 # enabled by default. Disable it only if a trusted deployment requires it.
 
 _opener = urllib.request.build_opener(
+    urllib.request.HTTPSHandler(context=_SSL_CONTEXT),
+    _NoRedirectHandler(),
+)
+
+
+_direct_opener = urllib.request.build_opener(
+    urllib.request.ProxyHandler({}),
     urllib.request.HTTPSHandler(context=_SSL_CONTEXT),
     _NoRedirectHandler(),
 )
@@ -208,7 +246,9 @@ def safe_local_urlopen(
         )
 
     try:
-        response = _opener.open(request, timeout=timeout)
+        host = (urlsplit(url).hostname or "").lower()
+        opener = _opener if host in DEFAULT_ALLOWED_LOCAL_HOSTS else _direct_opener
+        response = opener.open(request, timeout=timeout)
     except urllib.error.HTTPError as exc:
         _raise_http_error(exc)
     except urllib.error.URLError as exc:

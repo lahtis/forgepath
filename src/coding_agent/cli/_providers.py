@@ -5,12 +5,20 @@ import json
 import os
 import sys
 import time
-import urllib.error
 import urllib.request
 from pathlib import Path
 
 from coding_agent.core.config import AgentConfig, resolve_config_path, write_config_file
 from coding_agent.core.state_db import ProviderHealthRow, StateDB
+from coding_agent.core.utils import (
+    SafeHTTPError,
+    is_allowed_local_url,
+    is_safe_url,
+    safe_local_urlopen,
+    safe_urlopen,
+)
+from coding_agent.core.utils.safe_http_common import MAX_RESPONSE_BYTES, read_limited_response
+from coding_agent.core.utils.safe_local_http import model_local_http_options
 
 from ._helpers import EXIT_CONFIG
 
@@ -50,7 +58,9 @@ def _resolve(args: argparse.Namespace):
     return resolve_config_path(getattr(args, "config", None), repo_path=Path(repo).resolve())
 
 
-def _fetch_models(base_url: str, api_key: str, timeout: float) -> tuple[list[str] | None, str | None]:
+def _fetch_models(
+    base_url: str, api_key: str, timeout: float, *, lan_allowlist: tuple[str, ...] = (),
+) -> tuple[list[str] | None, str | None]:
     url = base_url.rstrip("/") + "/models"
     headers = {
         "Accept": "application/json",
@@ -60,15 +70,19 @@ def _fetch_models(base_url: str, api_key: str, timeout: float) -> tuple[list[str
         headers["Authorization"] = f"Bearer {api_key}"
     req = urllib.request.Request(url, headers=headers, method="GET")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as e:
-        body = ""
-        try:
-            body = e.read().decode("utf-8", errors="replace")[:200]
-        except Exception:
-            pass
-        return None, f"HTTP {e.code}: {body or e.reason}"
+        local_options = model_local_http_options(url, lan_allowlist)
+        if is_allowed_local_url(url, **local_options):
+            response = safe_local_urlopen(req, timeout=timeout, **local_options)
+        elif is_safe_url(url):
+            response = safe_urlopen(req, timeout=timeout)
+        else:
+            return None, f"URL not allowed: {url}"
+        with response as resp:
+            raw = read_limited_response(resp, MAX_RESPONSE_BYTES).decode("utf-8", errors="replace")
+    except SafeHTTPError as e:
+        if e.status_code is not None and e.response_body:
+            return None, f"HTTP {e.status_code}: {e.response_body[:200]}"
+        return None, str(e)
     except Exception as e:
         return None, str(e)
     try:
@@ -153,7 +167,9 @@ def cmd_check(args: argparse.Namespace) -> int:
             row.update({"status": "error", "error": "missing base_url"})
             results.append(row)
             continue
-        models, err = _fetch_models(base_url, api_key, float(getattr(args, "timeout", 15.0)))
+        models, err = _fetch_models(
+            base_url, api_key, float(getattr(args, "timeout", 15.0)), lan_allowlist=cfg.lan_allowlist,
+        )
         if err is not None:
             row.update({"status": "error", "error": err, "models_count": None, "model_available": None})
             results.append(row)
@@ -233,7 +249,9 @@ def cmd_sync(args: argparse.Namespace) -> int:
         api_key_env = str(getattr(p, "api_key_env", "") or "").strip()
         api_key = os.environ.get(api_key_env, "").strip() if api_key_env else ""
         row = {"provider": name, "configured_model": model}
-        models, err = _fetch_models(base_url, api_key, float(getattr(args, "timeout", 15.0)))
+        models, err = _fetch_models(
+            base_url, api_key, float(getattr(args, "timeout", 15.0)), lan_allowlist=cfg.lan_allowlist,
+        )
         if err is not None:
             row.update({"status": "error", "error": err})
             results.append(row)

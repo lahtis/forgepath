@@ -91,3 +91,40 @@ def test_http_status_error_preserves_size_limit_and_response_metadata():
     normalized = ErrorParser("provider").parse(exception=error)
     assert normalized is not None
     assert normalized.retry_after == 120.0
+
+
+def test_model_requests_require_explicit_lan_ip_and_use_direct_transport(monkeypatch):
+    from coding_agent.cli._providers import _fetch_models
+    from coding_agent.core.config import AgentConfig, default_config_dict
+    from coding_agent.core.providers.openai_compat import (
+        ProviderEndpoint,
+        post_chat_completion_result,
+    )
+    from coding_agent.core.router import ModelRouter
+
+    host = "192.168.50.20"
+    url = f"http://{host}:18080/v1"
+    direct_open = Mock()
+    monkeypatch.setattr("coding_agent.core.utils.safe_local_http._direct_opener.open", direct_open)
+
+    with pytest.raises(ValueError, match="Endpoint-URL"):
+        post_chat_completion_result(ProviderEndpoint("lan", url, "m"), "token", "s", "u")
+    assert _fetch_models(url, "token", 5)[0] is None
+    direct_open.assert_not_called()
+
+    config_data = default_config_dict()
+    config_data["agent"]["lan_allowlist"] = [host]
+    config_data["nodes"] = {"lan": {"endpoint": url, "models": ["m"]}}
+    config = AgentConfig.from_dict(config_data)
+    router = ModelRouter.from_config(config)
+    with io.BytesIO(b'{"choices":[{"message":{"content":"ok"}}]}') as reply:
+        reply.status = 200
+        reply.headers = {"Content-Type": "application/json"}
+        direct_open.return_value = reply
+        assert router.complete("coder", "s", "u").provider_used == "lan"
+        assert direct_open.call_args.args[0].full_url == url + "/chat/completions"
+
+    with io.BytesIO(b'{"data":[{"id":"m"}]}') as reply:
+        direct_open.return_value = reply
+        assert _fetch_models(url, "token", 5, lan_allowlist=config.lan_allowlist) == (["m"], None)
+        assert direct_open.call_args.args[0].full_url == url + "/models"

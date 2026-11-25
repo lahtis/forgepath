@@ -6,6 +6,7 @@
 
 - [Peruskäyttö](#peruskäyttö)
 - [CLI-liput](#cli-liput)
+- [Tietoturvakatselmus](#tietoturvakatselmus)
 - [Alakomennot](#alakomennot)
 - [JSON-tapahtumavirta](#json-tapahtumavirta)
 - [Poistumiskoodit](#poistumiskoodit)
@@ -58,6 +59,18 @@ coding-agent "Tehtäväkuvaus" --tool-loop
 coding-agent "Tehtäväkuvaus" --orchestrate
 coding-agent "Tehtäväkuvaus" --orchestrate --edit-mode
 ```
+
+## Tietoturvakatselmus
+
+Kun `[roles.security]` on otettu käyttöön, `--orchestrate` tarkastaa ehdotetun diffin. Tarkistus toimii myös `--dry-run`-ajossa.
+
+```bash
+coding-agent "Lisää syötteen validointi" --repo . --orchestrate --dry-run
+```
+
+Löydökset näkyvät komentorivillä. `--json`-tilassa onnistuneen tarkistuksen `status`-tapahtuman `data` sisältää JSON-raportin merkkijonona. `--audit-log` tallentaa `security_review`-tapahtuman ja löydösten metatiedot. Löydös tai tarkistuksen virhe ei itsessään muuta ajon lopputulosta.
+
+[Security-roolin asetukset](./konfiguraatio.md#security-rooli)
 
 ## Alakomennot
 

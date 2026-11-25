@@ -616,58 +616,13 @@ Tavoite: kirjata eteenpäin vietävät parannusideat, jotka täydentävät nykyi
 
 ### F6 — Security-rooli (raportoiva, opt-in)
 
-**Tila:** suunniteltu, ei toteutettu. Toteutus vasta kun edit-moodi on vakaa useamman ajon yli ja 2.4 (diff→edit fallback) on mitattu. 1.9 näytti edit 5/5 pytest_ok, mutta varianssi vaatii toistoja ennen laajennusta.
+**Tila:** ensimmäinen raportoiva versio toteutettu. Käyttöönotto vaatii `--orchestrate`-ajon ja asetuksen `[roles.security].enabled = true`. [Käyttöönotto](docs/fi/konfiguraatio.md#security-rooli)
 
-**Päätökset (sovittu):**
-
-- **Sijainti ketjussa:** `planner → coder → tester → security → reviewer`. Tester-rooli on olemassa configissa/orchestroinnissa; security sijoitetaan testerin jälkeen, ennen revieweria.
-- **Raportointi ensin, ei korjaussilmukkaa:** `strict_mode = false` aluksi. Security-rooli kirjoittaa löydökset audit/detailiin ja reviewerille tiedoksi; se ei keskeytä ajoa eikä palauta koodia coderille.
-- **Korjaussilmukka vasta datan jälkeen:** jos joskus lisätään, vaaditaan erillinen `max_security_fix_attempts` (1–2), selkeä järjestyssääntö (security ennen revieweria) ja esto loputtomalle uudelleenyritykselle. Huom: kolme hylkäyssilmukkaa (tester, security, reviewer) on kallis; `max_llm_calls_per_run = 40` voi täyttyä nopeasti.
-- **Jäsennelty JSON pakollinen:** vapaa teksti on virhe (käsitellään kuten `invalid_edits_schema`/guard schema failure). Skeema:
-
-```json
-{
-  "findings": [
-    {
-      "severity": "critical|high|medium|low",
-      "path": "...",
-      "line": 12,
-      "category": "command_injection",
-      "description": "...",
-      "suggestion": "..."
-    }
-  ],
-  "summary": "1 critical, 0 high"
-}
-```
-
-- **Config (oletus pois päältä):**
-
-```toml
-[roles.security]
-enabled = false          # oletuksena pois
-strict_mode = false      # ei keskeytä ajoa
-chain = ["openrouter", "ollama"]   # provider-avaimet [providers.*], ei keksittyjä nimiä
-temperature = 0.1
-```
-
-**Esivaatimus ennen toteutusta:**
-- [ ] **Tarkista orkestroinnin rakenne:** onko rooliketju data-vetoinen (configista luettu, yhteinen `run_role(name)`/handler-polku) vai kovakoodattu vaiheittainen flow (`step1(); step2(); ...`)? Jos kovakoodattu, refaktoroi yleiseksi rooliajo-kerrokseksi ensin; tämä on isompi työ mutta hyödyttää kaikkia tulevia rooleja.
-
-**Toteutusjärjestys (kun päätetään aloittaa):**
-- [ ] 1. Tarkista orkestroinnin rakenne (data-vetoinen vai ei).
-- [ ] 2. Jos ei, refaktoroi yleiseksi rooliketjuksi — tai tee osana 2.4:ää.
-- [ ] 3. Lisää `[roles.security]` configiin (`enabled = false`).
-- [ ] 4. Lisää security-prompti + JSON-skeema + parseri/guard-odotus (`output_kind`/schema).
-- [ ] 5. Kytke rooli ketjuun: `planner → coder → tester → security → reviewer`, `strict_mode=false`.
-- [ ] 6. Aja compare: montako löydöstä, montako false positivea, montako LLM-kutsua / vaikutus `max_llm_calls_per_run`.
-- [ ] 7. Vasta datan perusteella: harkitse `strict_mode`/korjaussilmukka.
-
-**Mitä ei tehdä:**
-- Ei korjaussilmukkaa alussa.
-- Ei vapaata tekstiä outputiksi.
-- Ei `enabled = true` oletuksena.
-- Ei keksittyjä provider-nimiä chainiin; käytä `[providers.*]`-avaimia.
+- [x] Valinnainen vaihe ketjussa `planner → coder → tester → security → reviewer`. Security tarkastaa soveltamiskelpoisen diffin.
+- [x] Englanninkielinen prompti ja jäsennellyn JSON-raportin validointi. Löydös sisältää vakavuuden, tiedoston, rivin, luokan, kuvauksen ja korjausehdotuksen.
+- [x] Raportoi löydökset käyttäjälle ja välitä ne reviewerille tarkistettaviksi. Valinnainen audit-loki tallentaa tilan ja löydösten metatiedot. Virheellinen raportti tai tarjoajan virhe kirjataan havaintona ja ajo jatkuu.
+- [ ] Mittaa vertailuajoissa löydökset, väärät positiiviset ja vaikutus LLM-kutsujen määrään.
+- [ ] Harkitse estävää tilaa tai rajattua korjaussilmukkaa vertailutulosten perusteella.
 
 ## Valinnainen tulevaisuuden MCP-integraatio
 

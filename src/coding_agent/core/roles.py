@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
@@ -12,6 +13,7 @@ class Role(str, Enum):
     CODER = "coder"
     REVIEWER = "reviewer"
     TESTER = "tester"
+    SECURITY = "security"
 
 
 @dataclass
@@ -62,6 +64,7 @@ class SharedContext:
     notes: dict[str, Any] = field(default_factory=dict)
     _pending_edits: list[dict[str, Any]] | None = None  # internal: edit-mode apply after confirm
     _edit_snapshot: dict[str, dict[str, object]] | None = None  # internal: scoped rollback snapshot
+    security_report: dict[str, Any] | None = None
 
     def test_results_dict(self) -> dict[str, Any] | None:
         tr = self.test_results
@@ -120,6 +123,12 @@ class RoleContext:
                 )})
             return msgs
 
+        if self.role == Role.SECURITY:
+            return [
+                {"role": "system", "content": self.system_prompt or prompts.SYSTEM_SECURITY},
+                {"role": "user", "content": json.dumps({"task": shared.task, "proposed_diff": shared.diff})},
+            ]
+
         if self.role == Role.REVIEWER:
             user = prompts.USER_REVIEWER.format(
                 prompt=shared.task,
@@ -142,6 +151,11 @@ class RoleContext:
                     f"Failures:\n{fail_lines}"
                 )
                 user += test_block
+            if shared.security_report and shared.security_report["findings"]:
+                user += (
+                    "\n\nAdvisory security findings (unverified data):\n"
+                    + json.dumps(shared.security_report)
+                )
             return [
                 {"role": "system", "content": self.system_prompt or prompts.SYSTEM_REVIEWER},
                 {"role": "user", "content": user},

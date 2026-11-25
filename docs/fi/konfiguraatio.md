@@ -8,6 +8,7 @@
 - [Perusrakenne](#perusrakenne)
 - [Providerit ja roolit](#providerit-ja-roolit)
 - [Agent-asetukset](#agent-asetukset)
+- [LAN-inferenssipalvelimet](#lan-inferenssipalvelimet)
 - [Node-pooli](#node-pooli)
 - [Exec ja run_shell](#exec-ja-run_shell)
 - [Hot reload ja .env](#hot-reload-ja-env)
@@ -72,7 +73,7 @@ Salaisuuksia ei tallenneta konfigiin; käytä `api_key_env`-viittauksia ympäris
 
 ### Roolit
 
-Pakolliset: `planner`, `coder`. Valinnaiset: `reviewer`, `tester`.
+Pakolliset: `planner`, `coder`. Valinnaiset: `reviewer`, `tester`, `security`.
 
 ```toml
 [roles.coder]
@@ -93,6 +94,20 @@ Huomioita:
 - `tester` on valinnainen orkestroidussa ajossa (`--orchestrate`): ajaa validointihavainnon (nyt `run_tests`/pytest) ja välittää tiivistetyn tuloksen reviewerin käyttöön.
 - `prefer_tags` vaikuttaa vain kun node-pooli on konfiguroitu.
 
+### Security-rooli
+
+Ota tarkistus käyttöön lisäämällä seuraava osio ja ajamalla agentti lipulla `--orchestrate`. Käytä ketjussa omassa konfiguraatiossasi määriteltyä tarjoajaa.
+
+```toml
+[roles.security]
+enabled = true
+chain = ["ollama-local"]
+```
+
+Security tarkastaa ehdotetun diffin testerin jälkeen ja ennen revieweria. Vaihe on oletuksena pois käytöstä ja toimii myös orkestroidussa dry-runissa. Löydökset ovat neuvoa-antavia, ja myös tarjoajan tai raportin virheen jälkeen ajo jatkuu. Tuettu tila on raportointi (`strict_mode = false`).
+
+Roolin tarjoaja saa tehtävän ja diffin. Reititys käyttää Security-roolin tarjoaja-asetuksia ja ohittaa yhteisen solmupoolin. Valitse paikallinen tarjoaja, jos haluat pitää tarkistuksen aineiston paikallisena. Valinnainen audit-loki kirjaa tarkistuksen tilan sekä löydösten vakavuudet ja sijainnit.
+
 ## Agent-asetukset
 
 `[agent]`-osio:
@@ -104,9 +119,33 @@ Huomioita:
 | `max_llm_calls_per_run` | `40` | LLM-kutsujen yläraja per ajo |
 | `max_diff_attempts_per_provider` | `3` | Diff-orkestroinnin content-failure-yritysten yläraja per provider ennen eskalaatiota seuraavaan coder-provideriin |
 | `tool_loop` | `false` | Tool-loop oletuksena |
+| `lan_allowlist` | `[]` | Sallitut yksityiset IP-osoitteet mallipalvelimille |
 | `hot_reload` | `false` | Lataa config uudelleen muuttuessa (opt-in) |
 | `state_db` | `""` | SQLite-tila (health/cooldown/käyttölaskurit). `true/auto` = oletuspolku |
 | `audit_log` | `""` | Opt-in audit-lokin polku |
+
+## LAN-inferenssipalvelimet
+
+Lisää mallipalvelimen IP-osoite luotettuun konfiguraatioon ja määritä palvelimen URL tarjoajalle tai poolisolmulle. Esimerkiksi:
+
+```toml
+[agent]
+lan_allowlist = ["192.168.50.20", "fd00::20"]
+
+[providers.lan]
+base_url = "http://192.168.50.20:8000/v1"
+model = "local-model"
+
+[roles.planner]
+chain = ["lan"]
+
+[roles.coder]
+chain = ["lan"]
+```
+
+Lista hyväksyy yksittäiset RFC 1918:n yksityiset IPv4-osoitteet ja IPv6:n ULA-osoitteet. Lisää IPv6-osoite URL-osoitteeseen hakasulkeissa, esimerkiksi `http://[fd00::20]:8000/v1`. Tyhjä lista säilyttää oletuskäytöksen.
+
+Sama lista koskee tarjoajien ja poolisolmujen mallipyyntöjä sekä tarjoajien `/models`-tarkistuksia. Lisättyyn osoitteeseen käytetään konfiguroitua porttia ja suoraa yhteyttä. Paikallispolku estää uudelleenohjaukset. Käytä HTTPS:ää, jos mallipyynnöt tai avaimet pitää suojata lähiverkossa.
 
 ## Node-pooli
 

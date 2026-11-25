@@ -559,6 +559,8 @@ Maksulliset testit edellyttävät käyttäjän nimenomaista käyttöönottoa.
 
 ### Vaihe B – Provider-yhteensopivuus
 
+- [x] Lisää oletuksena tyhjä `[agent].lan_allowlist`. Yksittäiset yksityiset IPv4- ja IPv6 ULA -osoitteet voidaan sallia tarjoajien ja poolisolmujen mallipyynnöille sekä tarjoajien mallilistauksille. [Konfiguraatio ja esimerkki](../fi/konfiguraatio.md#lan-inferenssipalvelimet)
+
 - [ ] Yhtenäistä OpenAI-yhteensopivan rajapinnan käyttö.
 - [ ] Lisää paikallisten inferenssipalvelimien konfiguraatioesimerkit.
 - [ ] Testaa llama.cpp.
@@ -569,6 +571,8 @@ Maksulliset testit edellyttävät käyttäjän nimenomaista käyttöönottoa.
 - [ ] Dokumentoi vahvistettu yhteensopivuus.
 
 ### Vaihe C – Capability discovery
+
+- [x] Korjaa reitittimen ennenaikainen keskeytys. Yhteensopiva poolisolmu voidaan valita, vaikka rooliketjun kaikki tarjoajat karsiutuvat ominaisuusvaatimusten tai poissulun vuoksi.
 
 - [ ] Määrittele yhteinen ominaisuustietorakenne.
 - [ ] Toteuta provider- ja mallikohtaiset ominaisuustiedot.

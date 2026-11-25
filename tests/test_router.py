@@ -448,6 +448,7 @@ chain = ["p1"]
 
 [agent]
 hot_reload = true
+lan_allowlist = ["192.168.50.20"]
 """.strip(),
         encoding="utf-8",
     )
@@ -456,6 +457,7 @@ hot_reload = true
     assert router.hot_reload is True
     assert [ep.name for ep in router.role_chains["coder"]] == ["p1"]
     old_endpoint = router.provider_endpoints["p1"]
+    assert router.lan_allowlist == old_endpoint.lan_allowlist == ("192.168.50.20",)
     router._normalize_error(old_endpoint, _http_error(503))
     assert router._parser_cache
 
@@ -483,6 +485,7 @@ hot_reload = true
     assert changed is True
     assert [ep.name for ep in router.role_chains["coder"]] == ["p2"]
     assert router.provider_endpoints["p2"].model == "m2"
+    assert router.lan_allowlist == router.provider_endpoints["p2"].lan_allowlist == ()
     assert not router._parser_cache
 
 

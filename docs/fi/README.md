@@ -25,6 +25,7 @@ Tämä hakemisto sisältää `coding-agent`-projektin käyttäjä- ja ylläpitod
    - [Tietovirta ja roolit](./arkkitehtuuri.md#roolit)
    - [Tiedonhaku ja työkalupolitiikka](./tiedonhaku-ja-tyokalut.md)
 5. **Turvallisuus ja havainnointi**
+   - [Security-roolin käyttöönotto](./konfiguraatio.md#security-rooli)
    - [Turvallisuusrajat ja runnerit](./turvallisuus.md)
    - [Havainnointi ja auditointi](./havainnointi-ja-audit.md)
 6. **Viite**

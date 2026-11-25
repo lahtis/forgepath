@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import tomllib
 from dataclasses import asdict, dataclass, field
+from ipaddress import ip_address, ip_network
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,27 @@ except Exception:  # pragma: no cover - fallback for minimal environments
 
 APP_NAME = "coding-agent"
 CONFIG_FILENAME = "config.toml"
+_LAN_NETWORKS = tuple(ip_network(network) for network in (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7",
+))
+
+
+def _parse_lan_allowlist(value: Any) -> tuple[str, ...]:
+    error = "agent.lan_allowlist must be an array of private IPv4 or IPv6 ULA address literals"
+    if not isinstance(value, (list, tuple)):
+        raise ValueError(error)
+    addresses = []
+    for entry in value:
+        if not isinstance(entry, str) or "%" in entry:
+            raise ValueError(error)
+        try:
+            address = ip_address(entry)
+        except ValueError:
+            raise ValueError(error) from None
+        if not any(address in network for network in _LAN_NETWORKS):
+            raise ValueError(error)
+        addresses.append(str(address))
+    return tuple(dict.fromkeys(addresses))
 
 
 def default_config_dict() -> dict[str, Any]:
@@ -184,6 +206,9 @@ def _dump_simple_toml(data: dict[str, Any]) -> str:
         lines.append(f"tool_loop = {'true' if bool(agent.get('tool_loop', False)) else 'false'}")
     if "hot_reload" in agent:
         lines.append(f"hot_reload = {'true' if bool(agent.get('hot_reload', False)) else 'false'}")
+    if agent.get("lan_allowlist"):
+        ips = ", ".join(_toml_quote(ip) for ip in agent["lan_allowlist"])
+        lines.append(f"lan_allowlist = [{ips}]")
     if agent.get("audit_log"):
         lines.append(f"audit_log = {_toml_quote(str(agent.get('audit_log')))}")
     if agent.get("state_db"):
@@ -479,6 +504,7 @@ class AgentConfig:
     oci_memory: str = ""
     oci_cpus: str = ""
     oci_pids_limit: int | None = None
+    lan_allowlist: tuple[str, ...] = ()
 
     @classmethod
     def load(cls, path: str | Path) -> "AgentConfig":
@@ -525,6 +551,11 @@ class AgentConfig:
                 rcfg = {"chain": rcfg}
             if not isinstance(rcfg, dict):
                 raise ValueError(f"Role '{role}' is invalid")
+            if role == "security":
+                if not isinstance(rcfg.get("enabled", False), bool):
+                    raise ValueError("roles.security.enabled must be a boolean")
+                if rcfg.get("strict_mode", False) is not False:
+                    raise ValueError("The security role only supports reporting (strict_mode = false)")
             chain = rcfg.get("chain", [])
             if not isinstance(chain, list) or not all(isinstance(x, str) for x in chain):
                 raise ValueError(f"Role '{role}' chain must be a list of strings")
@@ -539,7 +570,7 @@ class AgentConfig:
             role_settings[role] = RoleConfig(
                 name=str(role),
                 chain=chain_list,
-                enabled=bool(rcfg.get("enabled", True)),
+                enabled=bool(rcfg.get("enabled", role != "security")),
                 retry_on_changes=bool(rcfg.get("retry_on_changes", True)),
                 model=str(rcfg.get("model", "") or ""),
                 provider=str(rcfg.get("provider", "") or ""),
@@ -680,6 +711,7 @@ class AgentConfig:
             audit_log_path=audit_log_path,
             hot_reload=hot_reload,
             state_db_path=state_db_path,
+            lan_allowlist=_parse_lan_allowlist(agent_raw.get("lan_allowlist", [])),
             run_shell_enabled=run_shell_enabled,
             run_shell_mode=run_shell_mode,
             run_shell_allowlist=run_shell_allowlist,
@@ -699,6 +731,7 @@ class AgentConfig:
         return cfg
 
     def validate(self) -> None:
+        _parse_lan_allowlist(self.lan_allowlist)
         if not self.providers:
             raise ValueError("Configuration must define at least one provider")
         # Ensure role_settings/chains are consistent
@@ -761,6 +794,8 @@ class AgentConfig:
             "tool_loop": self.tool_loop_default,
             "hot_reload": self.hot_reload,
         }
+        if self.lan_allowlist:
+            agent["lan_allowlist"] = list(self.lan_allowlist)
         if self.audit_log_path:
             agent["audit_log"] = self.audit_log_path
         if self.state_db_path:
