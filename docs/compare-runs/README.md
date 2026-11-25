@@ -24,7 +24,7 @@ Tallennetut `agent-compare-tools`-vertailuajot (`compare-run.sh` + `analyze.sh`)
 | 1.14 | 5/6 | 5/5 | | Diff-tehtävä 03 ohitettiin semanttisessa tarkistuksessa. |
 | 1.15 | 5/6 | 5/5 | 01,06 onnistui | 03 diff apply_context_mismatch (4 check-virhettä); fallback ei laukaissut, koska exhaustion tuli viimeisellä outer attemptilla. Korjattu koodissa: last-outer-attempt fallback sallittu guardraileilla, fallback_prevented_reason auditoidaan, terminal_status ei maskeeraudu reviewer_rejectediksi. Edit stabiili 5/5. |
 | 1.16 | 5/6 | 5/5 | 01,06 onnistui | Sama 03-kuvio kuin 1.15: diff check_fail, fallback ei laukaissut; edit 5/5. |
-| 1.17 | 6/6 | 5/5 | ei laukaissut | 03 läpäisi testit ilman apply_check-virheitä ja reviewer hyväksyi muutoksen ensimmäisellä yrityksellä. 01 ja 02 toipuivat vaihtamalla tarjoajaa Groqista Geminiin. 06 toipui uudelleenyrityksellä. |
+| [1.17](1.17/results.md) | 6/6 | 5/5 | ei laukaissut | 03 läpäisi testit ilman apply_check-virheitä ja reviewer hyväksyi muutoksen ensimmäisellä yrityksellä. 01 ja 02 toipuivat vaihtamalla tarjoajaa Groqista Geminiin. 06 toipui uudelleenyrityksellä. |
 
 ## Johtopäätökset
 
