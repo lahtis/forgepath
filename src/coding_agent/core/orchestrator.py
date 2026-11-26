@@ -778,7 +778,11 @@ def orchestrate_diff_task(
             files_to_read = []
 
         # 2) Context selection (shared, but role visibility controlled later)
-        selected_files = select_files_for_task(repo_path, task, files_to_read, git, max_files=12)
+        selected_files = select_files_for_task(
+            repo_path, task, files_to_read, git, max_files=12,
+            atlas_path=getattr(engine, "atlas_path", None),
+            on_status=lambda message: emit("status", message),
+        )
         shared.selected_files = selected_files
         emit("status", f"Reading files into context ({len(selected_files)}): {selected_files if selected_files else 'no selected files'}")
         shared.file_context = (

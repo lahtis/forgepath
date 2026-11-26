@@ -41,6 +41,17 @@ coding-agent "Lisää lyhyt docstring funktioon X" --repo /polku/repoon --dry-ru
 
 Kokeellinen työkalu. Tarkista aina tuotetut muutokset (`git diff`), aja testit ja käytä `--dry-run` ennen mutaatiota. Oletusmuutospolku on diff-workflow; `--tool-loop` ja `--orchestrate` ovat opt-in.
 
+## Valinnainen Code Atlas
+
+```bash
+coding-agent "Update context selection" --repo /polku/repoon --dry-run \
+  --atlas /polku/code-atlas/atlas.py
+```
+
+`--atlas` käyttää erikseen asennettua, luotettua Code Atlasia diff- ja orkestrointiajoissa, myös edit-moodissa. Kun planner valitsee Python-tiedoston, Atlas voi lisätä enintään kolme siihen liittyvää tiedostoa nykyisen kontekstibudjetin sisällä. Ajon tilaviesti näyttää lisätyt tiedostot. Jos Atlas-ajo epäonnistuu, agentti jatkaa hakusanavalinnalla.
+
+Osoita `--atlas` analysoitavan repon ulkopuoliseen asennukseen. Atlas ajetaan väliaikaiselle kopiolle Gitin seuraamista Python-tiedostoista rajatulla ympäristöllä. Pilotin prosessi käyttää paikallisen käyttäjän oikeuksia, joten käytä luotettua Atlas-asennusta.
+
 ## Lisenssi
 
 - AGPL-3.0-or-later

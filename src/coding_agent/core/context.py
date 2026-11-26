@@ -1,8 +1,12 @@
 import ast
 import re
+import subprocess
+from collections.abc import Callable
 from fnmatch import fnmatch
 from pathlib import Path
 from dataclasses import dataclass
+
+from .atlas import find_related_files
 
 
 DEFAULT_IGNORE_DIRS = {
@@ -220,6 +224,9 @@ def select_files_for_task(
     planner_files: list[str],
     git_repo,
     max_files: int = 12,
+    *,
+    atlas_path: Path | None = None,
+    on_status: Callable[[str], None] | None = None,
 ) -> list[str]:
     root = repo_path.resolve()
     selected: list[str] = []
@@ -239,6 +246,25 @@ def select_files_for_task(
         add(f)
         if len(selected) >= max_files:
             return selected[:max_files]
+
+    if atlas_path and any(path.endswith(".py") for path in selected):
+        try:
+            neighbors = find_related_files(
+                atlas_path, root, git_repo, selected,
+                lambda path: _should_ignore(path, DEFAULT_IGNORE_DIRS, DEFAULT_IGNORE_GLOBS),
+                limit=min(3, max_files - len(selected)),
+            )
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+            if on_status:
+                on_status(f"Atlas analysis unavailable ({type(exc).__name__}). Continuing with keyword search.")
+        else:
+            first_neighbor = len(selected)
+            for neighbor in neighbors:
+                add(neighbor)
+            if on_status:
+                added = selected[first_neighbor:]
+                message = f"Atlas added related files {added}." if added else "Atlas found no eligible related files."
+                on_status(message)
 
     keywords = extract_task_keywords(prompt)
     for kw in keywords:

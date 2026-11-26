@@ -23,13 +23,17 @@ class AgentEvent:
 
 
 class CodingAgentEngine:
-    def __init__(self, repo_path: Path, router: ModelRouter, config: Any | None = None, audit_log: Any | None = None, confirm: bool = False):
+    def __init__(
+        self, repo_path: Path, router: ModelRouter, config: Any | None = None,
+        audit_log: Any | None = None, confirm: bool = False, *, atlas_path: Path | None = None,
+    ):
         self.repo_path = repo_path.resolve()
         self.git = GitRepo(self.repo_path)
         self.router = router
         self.config = config
         self.audit_log = audit_log
         self.confirm = bool(confirm)
+        self.atlas_path = atlas_path
 
     def _audit(
         self,
@@ -695,13 +699,18 @@ class CodingAgentEngine:
                 yield AgentEvent("plan", plan_desc)
 
         # 3. Select and read files for context
+        selection_status: list[str] = []
         selected_files = select_files_for_task(
             self.repo_path,
             prompt,
             files_to_read,
             self.git,
             max_files=12,
+            atlas_path=self.atlas_path,
+            on_status=selection_status.append,
         )
+        for message in selection_status:
+            yield AgentEvent("status", message)
         yield AgentEvent(
             "status",
             f"Reading files into context ({len(selected_files)}): {selected_files if selected_files else 'no selected files'}",

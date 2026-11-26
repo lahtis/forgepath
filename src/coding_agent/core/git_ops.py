@@ -17,7 +17,7 @@ class GitRepo:
     def __init__(self, repo_path: Path):
         self.repo_path = repo_path.resolve()
 
-    def _run(self, *args: str) -> GitResult:
+    def _run(self, *args: str, strip_output: bool = True) -> GitResult:
         res = subprocess.run(
             ["git", *args],
             cwd=self.repo_path,
@@ -26,7 +26,7 @@ class GitRepo:
         )
         return GitResult(
             success=(res.returncode == 0),
-            output=res.stdout.strip(),
+            output=res.stdout.strip() if strip_output else res.stdout,
             error=res.stderr.strip(),
         )
 
@@ -34,6 +34,12 @@ class GitRepo:
         """Tarkistaa, onko työhakemisto puhdas ennen agentin ajoa."""
         res = self._run("status", "--porcelain")
         return res.success and res.output == ""
+
+    def tracked_python_paths(self) -> list[str]:
+        result = self._run("ls-files", "-z", "--", ":(glob)**/*.py", strip_output=False)
+        if not result.success:
+            raise RuntimeError("Git could not list tracked Python files")
+        return result.output.rstrip("\0").split("\0") if result.output else []
 
     def current_branch(self) -> str:
         res = self._run("rev-parse", "--abbrev-ref", "HEAD")

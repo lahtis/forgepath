@@ -722,6 +722,8 @@ class ModelRouter:
                 api_key = os.environ.get(ep.api_key_env, "")
                 if not api_key:
                     errors.append(f"{ep.name}: ympäristömuuttuja {ep.api_key_env} puuttuu")
+                    record_event("provider_missing_api_key_skip", role=role, provider=ep.name, model=ep.model,
+                                 selection_path=selection_path, node=node_name)
                     self._emit_event(on_event, "missing_api_key", ep, attempt_no, ep.api_key_env)
                     if pool_slot is not None and self.node_pool is not None:
                         self.node_pool.release(pool_slot)
