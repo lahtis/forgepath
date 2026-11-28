@@ -30,6 +30,7 @@ def collect_events(engine: CodingAgentEngine, prompt: str, **kwargs):
 
 def test_engine_dry_run_success(temp_git_repo: Path):
     (temp_git_repo / "hello.py").write_text("print('hi')\n", encoding="utf-8")
+    (temp_git_repo / "caller.py").write_text("import hello\n", encoding="utf-8")
     planner = '{"files_to_read":["hello.py"],"plan":"muuta viesti"}'
     diff = """```diff
 --- a/hello.py
@@ -46,6 +47,7 @@ def test_engine_dry_run_success(temp_git_repo: Path):
     assert "patch" in types
     assert types[-1] == "success"
     assert "Dry run" in events[-1].message
+    assert any("Python graph added caller.py: import" in event.message for event in events)
     # tiedosto ei muuttunut
     assert "print('hi')" in (temp_git_repo / "hello.py").read_text(encoding="utf-8")
 

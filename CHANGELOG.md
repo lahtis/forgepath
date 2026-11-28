@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Native Python import and call graph for context selection in diff and edit workflows. It reuses the repository map's parsed trees, prioritizes call sites and related tests, and logs the relationship behind each added file.
 - Mistral AI support in the shared chat adapter, including text chunks, provider error subcodes, separate quota windows, and opt-in quota-aware routing. Trace reports distinguish provider capacity errors, quota errors, and HTTP 429 responses. Added an opt-in live check and offline routing tests. [Mistral setup](docs/fi/providerit/mistral.md)
 - Finnish Mistral AI setup guide covering Studio API keys, usage limits, and error diagnostics, plus an implementation plan for Mistral-specific error handling and quota-aware routing. [Setup guide](docs/fi/providerit/mistral.md) · [Implementation plan](docs/suunnitelmat/mistral-provider.md)
 - Finnish setup and configuration guides for Gemini, GroqCloud, OpenRouter, SambaCloud, Ollama, llama.cpp, LocalAI, vLLM, and SGLang. The guides include model lookup, a shared connection check, and configuration for other OpenAI-compatible endpoints. [Provider guides](docs/fi/providerit/README.md)

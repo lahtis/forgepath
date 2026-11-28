@@ -54,7 +54,9 @@ coding-agent "Update context selection" --repo /polku/repoon --dry-run \
   --atlas /polku/code-atlas/atlas.py
 ```
 
-`--atlas` käyttää erikseen asennettua, luotettua Code Atlasia diff- ja orkestrointiajoissa, myös edit-moodissa. Kun planner valitsee Python-tiedoston, Atlas voi lisätä enintään kolme siihen liittyvää tiedostoa nykyisen kontekstibudjetin sisällä. Ajon tilaviesti näyttää lisätyt tiedostot. Jos Atlas-ajo epäonnistuu, agentti jatkaa hakusanavalinnalla.
+Diff- ja edit-ajot käyttävät oletuksena coding-agentin omaa Pythonin tuonti- ja kutsugraafia. [Python-kontekstin valinta](docs/fi/kaytto.md#python-kontekstin-valinta)
+
+`--atlas` käyttää erikseen asennettua, luotettua Code Atlasia diff- ja orkestrointiajoissa, myös edit-moodissa. Python-lähtötiedoston perusteella Atlas voi lisätä enintään kolme siihen liittyvää tiedostoa nykyisen kontekstibudjetin sisällä. Ajon tilaviesti näyttää lisätyt tiedostot. Jos Atlas-ajo epäonnistuu, agentti jatkaa hakusanavalinnalla.
 
 Osoita `--atlas` analysoitavan repon ulkopuoliseen asennukseen. Atlas ajetaan väliaikaiselle kopiolle Gitin seuraamista Python-tiedostoista rajatulla ympäristöllä. Pilotin prosessi käyttää paikallisen käyttäjän oikeuksia, joten käytä luotettua Atlas-asennusta.
 

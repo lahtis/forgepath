@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from .atlas import find_related_files
 from .code_intel import PythonAstCache, parse_python
+from .python_graph import PythonGraph, build_python_graph, collect_facts
 
 
 DEFAULT_IGNORE_DIRS = {
@@ -26,6 +27,7 @@ class RepoMap:
     summary: str
     file_count: int
     python_file_count: int = 0
+    python_graph: PythonGraph | None = None
 
 
 def _is_binary_path(path: Path) -> bool:
@@ -110,6 +112,7 @@ def build_repo_map(
     file_count = 0
     python_file_count = 0
     root = repo_path.resolve()
+    python_facts = {}
 
     for path in sorted(root.rglob("*")):
         rel = path.relative_to(root)
@@ -140,6 +143,10 @@ def build_repo_map(
             except Exception as e:
                 lines.append(f"  [Parse error: {e}]")
                 continue
+            try:
+                python_facts[rel.as_posix()] = collect_facts(tree)
+            except RecursionError:
+                pass
             for node in tree.body:
                 if isinstance(node, ast.ClassDef):
                     try:
@@ -156,7 +163,10 @@ def build_repo_map(
         else:
             lines.append(_lightweight_summary(path, rel))
 
-    return RepoMap(summary="\n".join(lines), file_count=file_count, python_file_count=python_file_count)
+    return RepoMap(
+        summary="\n".join(lines), file_count=file_count, python_file_count=python_file_count,
+        python_graph=build_python_graph(python_facts),
+    )
 
 
 def read_files_for_context(
@@ -233,8 +243,11 @@ def select_files_for_task(
     max_files: int = 12,
     *,
     atlas_path: Path | None = None,
+    python_graph: PythonGraph | None = None,
     on_status: Callable[[str], None] | None = None,
 ) -> list[str]:
+    if max_files <= 0:
+        return []
     root = repo_path.resolve()
     selected: list[str] = []
     seen: set[str] = set()
@@ -257,7 +270,12 @@ def select_files_for_task(
         if len(selected) >= max_files:
             return selected[:max_files]
 
-    if atlas_path and any(path.endswith(".py") for path in selected):
+    keywords = extract_task_keywords(prompt)
+    if python_graph and not any(path in python_graph.files for path in selected):
+        seed = python_graph.seed(keywords)
+        if seed:
+            add(Path(seed))
+    if atlas_path and any(Path(path).suffix.lower() == ".py" for path in selected):
         try:
             neighbors = find_related_files(
                 atlas_path, root, git_repo, selected,
@@ -275,8 +293,14 @@ def select_files_for_task(
                 added = selected[first_neighbor:]
                 message = f"Atlas added related files {added}." if added else "Atlas found no eligible related files."
                 on_status(message)
+    elif python_graph:
+        for neighbor, edge in python_graph.neighbors(selected, min(3, max_files - len(selected)), keywords):
+            count = len(selected)
+            add(Path(neighbor))
+            if on_status and len(selected) > count:
+                symbol = f" ({edge.symbol})" if edge.symbol else ""
+                on_status(f"Python graph added {neighbor}: {edge.kind} {edge.source}:{edge.line} -> {edge.target}{symbol}.")
 
-    keywords = extract_task_keywords(prompt)
     grep_paths = getattr(git_repo, "grep_paths", None)
     for kw in keywords:
         if len(selected) >= max_files:

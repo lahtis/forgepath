@@ -711,6 +711,7 @@ class CodingAgentEngine:
             self.git,
             max_files=12,
             atlas_path=self.atlas_path,
+            python_graph=repo_map.python_graph,
             on_status=selection_status.append,
         )
         for message in selection_status:

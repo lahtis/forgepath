@@ -615,12 +615,12 @@ Tavoite: kirjata eteenpäin vietävät parannusideat, jotka täydentävät nykyi
 
 Toteutetaan riippuvuuksien ratkaisu Coding Agentissa Code Atlasin mallin pohjalta. Code Atlas on kolmannen osapuolen projekti. Sama analyysi palvelee agentin kontekstivalintaa ja valinnaista Atlas-visualisointia.
 
-1. [ ] **Jaa yksi jäsennys.** Kerää nykyisellä Pythonin `ast`-jäsentimellä yhdestä puusta symbolit, tuonnit ja kutsupaikat repo-kartan rakentamisen yhteydessä. Säilytä tiiviit tiedostokohtaiset tulokset ajon ajan, jotta symbolit ja suhteet ovat käytettävissä AST-välimuistin häädön jälkeen. [Python-analyysi](src/coding_agent/core/code_intel.py) · [Repo-kartta](src/coding_agent/core/context.py)
-2. [ ] **Ratkaise paikalliset riippuvuudet.** Muodosta moduulihakemisto ja tue absoluuttisia ja suhteellisia tuonteja, `src`-asettelua sekä tuontialiaksia. Lisää suora kutsusuhde, kun nimi voidaan yhdistää yksikäsitteisesti kohdesymboliin. Tallenna suhteelle lähde, kohde, tyyppi, varmuustaso ja lähderivi. Jätä dynaamiset tuonnit, uudelleensidotut nimet ja epäselvät metodikutsut ratkaisemattomiksi.
-3. [ ] **Kytke graafi kontekstivalintaan.** Priorisoi plannerin tiedostot ja lisää suoria kutsujia sekä niihin liittyviä testejä erityisesti nimeämisissä ja rajapintamuutoksissa. Noudata nykyisiä tiedosto- ja merkkirajoja, täydennä valintaa avainsanahaulla ja kirjaa valinnan perustellut suhteet ajolokiin. [Aiempi nimeämisvertailu](docs/compare-runs/atlas-real-test.md)
+1. [x] **Jaa yksi jäsennys.** Projektikartan Python-puista kerätään moduulitason määrittelyt, tuonnit ja kutsupaikat. Graafi säilyttää ratkaistut suhteet AST-välimuistin häädön jälkeen.
+2. [x] **Ratkaise paikalliset riippuvuudet.** Tuki absoluuttisille ja suhteellisille tuonneille, `src/`-asettelulle ja moduulitason tuontialiaksille. Suora kutsusuhde sisältää lähteen, kohteen, tyypin, varmuustason, symbolin ja lähderivin. [Python-graafi](src/coding_agent/core/python_graph.py)
+3. [x] **Kytke graafi kontekstivalintaan.** Diff- ja edit-ajot lisäävät enintään kolme suoraa naapuria ennen avainsanahakua. Ajoloki kertoo valinnan perusteet. [Käyttöohje](docs/fi/kaytto.md#python-kontekstin-valinta)
 4. [ ] **Vie valmis graafi valinnaiseen visualisointiin.** Muunna analyysitulos Atlasin `graph-index.json`-muotoon ja tuota näkymän tarvitsemat lisäindeksit samasta tuloksesta. Tarkista näkymän yhteensopivuus. Jos toteutukseen kopioidaan Atlasin koodia tai selainresursseja, varmista tuotavien osien lisenssit ja säilytä lisenssitekstit.
 
-**Ensimmäisen toteutuksen hyväksyntäkriteerit.** Testit osoittavat, että paikallinen tuonti ja aliaksen kautta tehty yksikäsitteinen kutsu löytyvät, epäselvä kutsu ei tuo tiedostoa kontekstiin ja sama muuttumaton Python-tiedosto jäsennetään ajossa kerran. Toista nimeämisvertailu samalla tehtävällä ja mallilla. Mittaa löydetyt kutsujat, kontekstitokenit ja analyysiaika. Arvioi pysyvän välimuistin ja muiden kielten sovittimien tarve mittausten jälkeen.
+**Varmennus ja jatkotyö.** Offline-testit kattavat aliaksen kautta ratkaistun kutsun, epäselvien kutsujen ohituksen ja projektikartan puiden uudelleenkäytön. Toista nimeämisvertailu samalla tehtävällä ja mallilla ja mittaa löydetyt kutsujat, kontekstitokenit ja analyysiaika. [Aiempi nimeämisvertailu](docs/compare-runs/atlas-real-test.md)
 
 ### F2 — Salaisuuksien ja API-avainten käsittelyn kovennus
 

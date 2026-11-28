@@ -306,3 +306,69 @@ def test_atlas_failure_preserves_keyword_selection(tmp_path, monkeypatch):
 
     assert result == ["app.py", "related.py"]
     assert "Continuing with keyword search" in statuses[0]
+
+
+def test_native_python_graph_reuses_map_and_finds_callers_and_tests(tmp_path, monkeypatch):
+    files = {
+        "src/pkg/__init__.py": "",
+        "src/pkg/service.py": "def process():\n    return 1\n",
+        "src/pkg/consumer.py": "from .service import process as run\n\ndef entry():\n    return run()\n",
+        "src/pkg/worker.py": "import pkg.service as service\nservice.process()\n",
+        "tests/test_service.py": "from pkg import service\nassert service.process() == 1\n",
+        "z-old.log": "service Update\n",
+    }
+    for name, source in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source, encoding="utf-8")
+    from coding_agent.core import context
+
+    parse = context.parse_python
+    parsed = []
+
+    def count_parse(source, path, **kwargs):
+        parsed.append(path)
+        return parse(source, path, **kwargs)
+
+    monkeypatch.setattr(context, "parse_python", count_parse)
+    graph = build_repo_map(tmp_path).python_graph
+    git = GitRepo(tmp_path)
+    monkeypatch.setattr(git, "grep_paths", lambda _: ["z-old.log"])
+    statuses = []
+    baseline = select_files_for_task(tmp_path, "Update service", ["src/pkg/service.py"], git)
+    selected = select_files_for_task(
+        tmp_path, "Update service", [], git, max_files=5, python_graph=graph, on_status=statuses.append,
+    )
+    assert baseline == ["src/pkg/service.py", "z-old.log"]
+    assert selected == [
+        "src/pkg/service.py", "src/pkg/worker.py", "tests/test_service.py",
+        "src/pkg/consumer.py", "z-old.log",
+    ]
+    assert len(parsed) == len(set(parsed)) == 5
+    assert all("call" in message and "service.py (process)" in message for message in statuses)
+    assert select_files_for_task(tmp_path, "Rename process", [], git, python_graph=graph)[:4] == selected[:4]
+
+
+def test_native_graph_omits_ambiguous_calls_and_module_names(tmp_path):
+    files = {
+        "service.py": "def run():\n    pass\n",
+        "duplicate.py": "def run():\n    pass\n",
+        "src/duplicate.py": "def run():\n    pass\n",
+        "user.py": (
+            "from service import run as execute\n"
+            "from duplicate import run as unresolved\n"
+            "def local(execute):\n    execute()\n"
+            "def dynamic(obj):\n    obj.run()\n"
+            "unresolved()\n"
+            "execute()\n"
+            "execute = lambda: None\n"
+        ),
+    }
+    for name, source in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source, encoding="utf-8")
+    graph = build_repo_map(tmp_path).python_graph
+    assert [(edge.source, edge.target, edge.kind, edge.line) for edge in graph.edges] == [
+        ("user.py", "service.py", "import", 1),
+    ]
