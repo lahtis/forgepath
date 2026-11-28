@@ -32,7 +32,7 @@ Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten 
 
 Diff- ja edit-ajoissa coding-agent rakentaa oman Pythonin tuonti- ja kutsugraafin projektikartan AST-puista. Plannerin tiedostot tulevat ensin. Jos planner ei valitse Python-tiedostoa, tehtävässä yksikäsitteisesti nimetty tiedosto tai symboli voi toimia lähtökohtana.
 
-Agentti lisää enintään kolme suoraan liittyvää tiedostoa ennen avainsanahakua. Tehtävässä nimettyyn symboliin liittyvät suhteet ja suorat kutsujat saavat etusijan. Ajoloki kertoo suhteen ja lähderivin. Tiedosto- ja merkkirajat pätevät myös graafin valintaan.
+Agentti lisää enintään kolme suoraan liittyvää tiedostoa ennen avainsanahakua. Ensin painavat tehtävässä nimetty symboli ja osumat symbolin nimen osiin. Esimerkiksi `selection` vastaa osaa `select` ja painaa enemmän kuin lähtötiedoston nimestä toistuva `context`. Tämän jälkeen suorat kutsujat saavat etusijan. Ajoloki kertoo suhteen ja lähderivin. Tiedosto- ja merkkirajat pätevät myös graafin valintaan.
 
 Analyysi tukee absoluuttisia ja suhteellisia tuonteja, `src/`-asettelua ja moduulitason tuontialiaksia. Kutsut ratkaistaan yksikäsitteisiin määrittelyihin. Dynaamiset tuonnit, uudelleensidotut nimet ja epäselvät metodikutsut jäävät ratkaisematta. Ulkoisen Code Atlasin valinnainen käyttötapa on kuvattu projektin etusivulla. [Code Atlas -integraatio](../../README.md)
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import PurePosixPath
@@ -208,7 +209,11 @@ class PythonGraph:
     def neighbors(self, seeds: list[str], limit: int, keywords: list[str]) -> list[tuple[str, Dependency]]:
         order = {path: index for index, path in enumerate(seeds)}
         terms = {word.casefold() for word in keywords}
-        ranked: dict[str, tuple[tuple[int, int, int, int, int], Dependency]] = {}
+        components = set(re.findall(r"[^\W_]+", " ".join(terms)))
+        # Match action nouns such as "selection" to identifier parts such as "select".
+        components |= {word[:-3] for word in components if len(word) >= 7 and word.endswith("ion")}
+        file_terms = {path: set(PurePosixPath(path).stem.casefold().split("_")) for path in seeds}
+        ranked: dict[str, tuple[tuple[int, int, int, int, int, int, int], Dependency]] = {}
         for edge in self.edges:
             if edge.target in order and edge.source not in order:
                 path, seed, direction = edge.source, edge.target, 0
@@ -216,8 +221,11 @@ class PythonGraph:
                 path, seed, direction = edge.target, edge.source, 1
             else:
                 continue
-            named = edge.symbol is not None and edge.symbol.casefold() in terms
-            rank = (not named, direction, edge.kind != "call", order[seed], edge.line)
+            symbol = (edge.symbol or "").casefold()
+            matches = components.intersection(symbol.split("_"))
+            specific_matches = matches - file_terms[seed]
+            rank = (symbol not in terms, -len(specific_matches), -len(matches),
+                    direction, edge.kind != "call", order[seed], edge.line)
             if path not in ranked or rank < ranked[path][0]:
                 ranked[path] = (rank, edge)
         paths = sorted(ranked, key=lambda path: (ranked[path][0], path))

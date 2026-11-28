@@ -372,3 +372,25 @@ def test_native_graph_omits_ambiguous_calls_and_module_names(tmp_path):
     assert [(edge.source, edge.target, edge.kind, edge.line) for edge in graph.edges] == [
         ("user.py", "service.py", "import", 1),
     ]
+
+
+def test_native_graph_prioritizes_task_related_symbols_over_earlier_helper_calls(tmp_path):
+    files = {
+        "context.py": (
+            "def select_files_for_task():\n    pass\n"
+            "def _should_ignore():\n    pass\n"
+            "def read_files_for_context():\n    pass\n"
+        ),
+        "search.py": "from context import _should_ignore\n_should_ignore()\n",
+        "index.py": "from context import _should_ignore\n_should_ignore()\n",
+        "reader.py": "from context import read_files_for_context\nread_files_for_context()\n",
+        "engine.py": "from context import select_files_for_task\n\ndef run():\n    select_files_for_task()\n",
+        "orchestrator.py": "from context import select_files_for_task\n\ndef run():\n    select_files_for_task()\n",
+        "test_context.py": "from context import select_files_for_task\n\ndef test_it():\n    select_files_for_task()\n",
+    }
+    for name, content in files.items():
+        (tmp_path / name).write_text(content, encoding="utf-8")
+    graph = build_repo_map(tmp_path).python_graph
+    task = "Update context selection"
+    result = select_files_for_task(tmp_path, task, ["context.py"], GitRepo(tmp_path), 4, python_graph=graph)
+    assert result == ["context.py", "engine.py", "orchestrator.py", "test_context.py"]

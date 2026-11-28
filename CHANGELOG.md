@@ -55,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Local JSON POST helper:** `safe_local_http_post()` continues to return a dictionary. Use `safe_local_http_post_response()` to retain response metadata.
 
 ### Fixed
+- Rank Python graph neighbors by how closely the referenced symbol matches the task, ahead of call-site line order.
 - The LSP protocol test uses a standalone stub server and runs without a project import path inherited by the subprocess.
 - The LSP client enforces stdio deadlines, reaps timed-out servers, and reopens documents after restart. Workspace edits use UTF-16 positions, preserve existing line endings, validate all changes before writing, and roll back attempted writes on failure.
 - `git_blame` forwards line ranges correctly. Rollback preserves symlinks and file modes, and edit-mode diffs include missing-final-newline markers. File context stays within its character budget. Repository maps and vector indexes skip symlinks that resolve outside the repository.
