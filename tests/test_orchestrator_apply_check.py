@@ -20,7 +20,10 @@ class SeqRouter:
 
     def complete_messages(self, role, messages, temperature=0.1, role_hint=None, **kwargs):
         self.calls.append({"role": role, "messages": list(messages)})
-        return ChatResponse(self.responses.pop(0) if self.responses else "", "mock", "mock")
+        response = self.responses.pop(0) if self.responses else ""
+        if isinstance(response, Exception):
+            raise response
+        return ChatResponse(response, "mock", "mock")
 
 
 def _init_repo(tmp_path: Path):
@@ -122,6 +125,49 @@ def test_apply_check_passes_dry_run_proceeds(tmp_path):
     assert result.diff and "+print('hello')" in result.diff
     coder_calls = [c for c in router.calls if c["role"] == "coder"]
     assert len(coder_calls) == 1
+
+
+def test_planner_retries_router_rejection_and_malformed_plan(tmp_path):
+    rejection = RuntimeError("INVALID_JSON")
+    rejection.validation_exhausted = True
+    router = SeqRouter([
+        rejection,
+        '{"files_to_read":"a.py","plan":"change"}',
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        _good_diff(),
+        "APPROVED",
+    ])
+    engine = _make_engine(tmp_path, router)
+    engine.config.max_planner_retries = 2
+
+    result = orchestrate_diff_task("change", engine, dry_run=True)
+
+    assert result.outcome == "dry_run"
+    assert [call["role"] for call in router.calls] == ["planner", "planner", "planner", "coder", "reviewer"]
+    assert "INVALID_JSON" in router.calls[1]["messages"][-1]["content"]
+    assert "files_to_read must be an array" in router.calls[2]["messages"][-1]["content"]
+    assert router.calls[2]["messages"][:-1] == router.calls[0]["messages"]
+
+
+def test_planner_retry_limit_stops_before_coder(tmp_path):
+    router = SeqRouter(["not JSON", "{}"])
+    engine = _make_engine(tmp_path, router)
+    engine.config.max_planner_retries = 1
+
+    result = orchestrate_diff_task("change", engine, dry_run=True)
+
+    assert result.outcome == "error"
+    assert result.diff is None
+    assert [call["role"] for call in router.calls] == ["planner", "planner"]
+    assert "Planner failed before coding (attempt 2/2)" in result.events[-1]["message"]
+
+
+def test_planner_repair_can_be_disabled(tmp_path):
+    router = SeqRouter(["not JSON"])
+    engine = _make_engine(tmp_path, router)
+    engine.config.max_planner_retries = 0
+    assert orchestrate_diff_task("change", engine, dry_run=True).outcome == "error"
+    assert [call["role"] for call in router.calls] == ["planner"]
 
 
 def test_apply_check_fails_then_retry_succeeds(tmp_path):

@@ -3,12 +3,28 @@ from pathlib import Path
 
 import pytest
 
-from coding_agent.core.config import AgentConfig, _dump_simple_toml, write_config_file
+from coding_agent.core.config import AgentConfig, _dump_simple_toml, default_config_dict, write_config_file
 
 
 def write_config(path: Path, body: str) -> Path:
     path.write_text(body, encoding="utf-8")
     return path
+
+
+@pytest.mark.parametrize("value", [-1, 1.5, True, "2"])
+def test_invalid_planner_retry_limit(value):
+    data = default_config_dict()
+    data["agent"]["max_planner_retries"] = value
+    with pytest.raises(ValueError, match="agent.max_planner_retries"):
+        AgentConfig.from_dict(data)
+
+
+def test_planner_retry_limit_roundtrip(tmp_path):
+    data = default_config_dict()
+    data["agent"]["max_planner_retries"] = 0
+    cfg = AgentConfig.from_dict(data)
+    path = write_config_file(tmp_path / "config.toml", cfg.to_dict())
+    assert AgentConfig.load(path).max_planner_retries == 0
 
 
 def test_fallback_toml_preserves_all_values():

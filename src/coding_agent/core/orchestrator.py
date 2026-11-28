@@ -8,6 +8,7 @@ from typing import Any, Callable
 
 from . import prompts
 from .code_intel import PythonAstCache
+from .config import DEFAULT_MAX_PLANNER_RETRIES
 from .context import build_repo_map, read_files_for_context, select_files_for_task
 from .roles import Role, RoleContext, RunResult, SharedContext, TestResults
 from .router import Needs, RoleHint
@@ -27,10 +28,13 @@ def _parse_plan_json(content: str) -> tuple[list[str], str]:
     data = extract_first_json_object(content or "")
     if not isinstance(data, dict):
         raise ValueError("Invalid plan JSON")
-    raw_files = data.get("files_to_read", [])
-    files_to_read = [str(x) for x in raw_files if isinstance(x, str)] if isinstance(raw_files, list) else []
-    plan_desc = str(data.get("plan", "No description"))
-    return files_to_read, plan_desc
+    files = data.get("files_to_read")
+    if not isinstance(files, list) or any(not isinstance(path, str) or not path.strip() for path in files):
+        raise ValueError("files_to_read must be an array of non-empty path strings")
+    plan = data.get("plan")
+    if not isinstance(plan, str) or not plan.strip():
+        raise ValueError("plan must be a non-empty string")
+    return files, plan
 
 
 def _review_verdict(review_text: str) -> tuple[bool, str]:
@@ -771,16 +775,43 @@ def orchestrate_diff_task(
         emit("status", "Planner is analyzing the task...")
         planner_ctx = RoleContext(role=Role.PLANNER, system_prompt=prompts.SYSTEM_PLANNER)
         planner_msgs = planner_ctx.build_messages(shared)
-        files_to_read: list[str] = []
-        try:
-            resp = router.complete_messages("planner", planner_msgs, temperature=0.1, role_hint=_build_role_hint(engine, Role.PLANNER), output_kind="json", on_event=_router_on_event)
-            files_to_read, plan_desc = _parse_plan_json(resp.content)
-            shared.plan = plan_desc
-            emit("plan", plan_desc)
-        except Exception as e:
-            shared.plan = f"Planner failed or returned unparseable output: {e}"
-            emit("status", shared.plan)
-            files_to_read = []
+        planner_hint = _build_role_hint(engine, Role.PLANNER)
+        retries = getattr(getattr(engine, "config", None), "max_planner_retries", DEFAULT_MAX_PLANNER_RETRIES)
+        messages = planner_msgs
+        for attempt in range(retries + 1):
+            try:
+                resp = router.complete_messages(
+                    "planner", messages, temperature=0.1, role_hint=planner_hint,
+                    output_kind="json", on_event=_router_on_event,
+                )
+            except Exception as exc:
+                reason = str(exc)
+                repairable = bool(getattr(exc, "validation_exhausted", False))
+            else:
+                try:
+                    files_to_read, shared.plan = _parse_plan_json(resp.content)
+                except ValueError as exc:
+                    reason = str(exc)
+                    repairable = True
+                else:
+                    emit("plan", shared.plan)
+                    break
+
+            if not repairable or attempt == retries:
+                emit("error", f"Planner failed before coding (attempt {attempt + 1}/{retries + 1}): {reason}")
+                return _finish(RunResult(
+                    diff=None, plan=shared.plan, review=None, test_results=None,
+                    outcome="error", events=events, shared=shared,
+                ))
+            emit("status", f"Planner output rejected. Repair attempt {attempt + 1}/{retries}: {reason}")
+            messages = [*planner_msgs, {
+                "role": "user",
+                "content": (
+                    f"The previous plan failed validation: {reason[:1000]}\n"
+                    "Return only a JSON object with files_to_read (an array of path strings) "
+                    "and plan (a non-empty string). Use the original task and repository map."
+                ),
+            }]
 
         # 2) Context selection (shared, but role visibility controlled later)
         selected_files = select_files_for_task(

@@ -31,6 +31,9 @@ class MockRouter:
             )
         return ChatResponse(content="APPROVED: ok", provider_used="mock", model_used="mock")
 
+    def complete_messages(self, role, messages, temperature=0.1, role_hint=None, **kwargs):
+        return self.complete(role, "", "", temperature=temperature, role_hint=role_hint, **kwargs)
+
 
 def _init_repo(tmp_path: Path):
     subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True)

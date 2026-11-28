@@ -685,22 +685,63 @@ class CodingAgentEngine:
         planner_user = prompts.USER_PLANNER.format(repo_map=repo_map.summary, prompt=prompt)
 
         yield AgentEvent("status", "Planner is analyzing the task...")
-        resp = None
-        try:
-            resp = self.router.complete("planner", planner_system, planner_user, role_hint=self._role_hint("planner"))
-            plan_data = extract_first_json_object(resp.content or "")
-            if not isinstance(plan_data, dict):
-                raise ValueError("Invalid plan JSON")
-            raw_files = plan_data.get("files_to_read", [])
-            files_to_read = [str(x) for x in raw_files if isinstance(x, str)] if isinstance(raw_files, list) else []
-            plan_desc = str(plan_data.get("plan", "No description"))
-            yield AgentEvent("plan", plan_desc)
-        except Exception as e:
-            yield AgentEvent("status", f"Failed to parse/fetch plan ({e}); continuing without a file list.")
-            files_to_read = []
-            plan_desc = resp.content if resp is not None else "No separate plan."
-            if plan_desc and plan_desc != "No separate plan.":
-                yield AgentEvent("plan", plan_desc)
+        from .config import DEFAULT_MAX_PLANNER_RETRIES
+        max_planner_retries = int(getattr(self.config, "max_planner_retries", DEFAULT_MAX_PLANNER_RETRIES))
+        planner_messages = [
+            {"role": "system", "content": planner_system},
+            {"role": "user", "content": planner_user},
+        ]
+        files_to_read: list[str] = []
+        plan_desc = "No separate plan."
+        for attempt in range(max_planner_retries + 1):
+            resp = None
+            try:
+                resp = self.router.complete_messages(
+                    "planner",
+                    planner_messages,
+                    temperature=0.1,
+                    role_hint=self._role_hint("planner"),
+                    output_kind="json",
+                )
+            except Exception as exc:
+                reason = str(exc)
+                repairable = bool(getattr(exc, "validation_exhausted", False))
+            else:
+                try:
+                    plan_data = extract_first_json_object(resp.content or "")
+                    if not isinstance(plan_data, dict):
+                        raise ValueError("Invalid plan JSON")
+                    raw_files = plan_data.get("files_to_read")
+                    if not isinstance(raw_files, list) or any(not isinstance(x, str) or not x.strip() for x in raw_files):
+                        raise ValueError("files_to_read must be an array of non-empty path strings")
+                    plan_value = plan_data.get("plan")
+                    if not isinstance(plan_value, str) or not plan_value.strip():
+                        raise ValueError("plan must be a non-empty string")
+                    files_to_read = [str(x) for x in raw_files]
+                    plan_desc = str(plan_value)
+                except Exception as exc:
+                    reason = str(exc)
+                    repairable = True
+                else:
+                    yield AgentEvent("plan", plan_desc)
+                    break
+
+            if not repairable or attempt == max_planner_retries:
+                yield AgentEvent("error", f"Planner failed before coding (attempt {attempt + 1}/{max_planner_retries + 1}): {reason}")
+                return
+            yield AgentEvent("status", f"Planner output rejected. Repair attempt {attempt + 1}/{max_planner_retries}: {reason}")
+            planner_messages = [
+                {"role": "system", "content": planner_system},
+                {"role": "user", "content": planner_user},
+                {
+                    "role": "user",
+                    "content": (
+                        f"The previous plan failed validation: {reason[:1000]}\n"
+                        "Return only a JSON object with files_to_read (an array of path strings) "
+                        "and plan (a non-empty string). Use the original task and repository map."
+                    ),
+                },
+            ]
 
         # 3. Select and read files for context
         selection_status: list[str] = []

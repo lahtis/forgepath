@@ -50,6 +50,9 @@ def _parse_lan_allowlist(value: Any) -> tuple[str, ...]:
     return tuple(dict.fromkeys(addresses))
 
 
+DEFAULT_MAX_PLANNER_RETRIES = 1
+
+
 def default_config_dict() -> dict[str, Any]:
     """Return a minimal starter config template (safe, no secrets)."""
     return {
@@ -69,6 +72,7 @@ def default_config_dict() -> dict[str, Any]:
             "cooldown_seconds": 900,
             "max_cooldown_seconds": 3600,
             "max_llm_calls_per_run": 40,
+            "max_planner_retries": DEFAULT_MAX_PLANNER_RETRIES,
             "tool_loop": False,
         },
         "tools": {
@@ -401,6 +405,7 @@ class AgentConfig:
     cooldown_seconds: int = 900
     max_cooldown_seconds: int = 3600
     max_llm_calls_per_run: int = 40
+    max_planner_retries: int = DEFAULT_MAX_PLANNER_RETRIES
     max_diff_attempts_per_provider: int = 3
     tool_loop_default: bool = False
     audit_log_path: str = ""
@@ -500,6 +505,7 @@ class AgentConfig:
         cooldown_seconds = int(agent_raw.get("cooldown_seconds", 900))
         max_cooldown_seconds = int(agent_raw.get("max_cooldown_seconds", max(cooldown_seconds * 8, 3600)))
         max_llm_calls_per_run = int(agent_raw.get("max_llm_calls_per_run", 40))
+        max_planner_retries = agent_raw.get("max_planner_retries", DEFAULT_MAX_PLANNER_RETRIES)
         max_diff_attempts_per_provider = max(1, int(agent_raw.get("max_diff_attempts_per_provider", 3)))
         tool_loop_default = bool(agent_raw.get("tool_loop", False))
         audit_log_path = str(agent_raw.get("audit_log", "") or agent_raw.get("audit_log_path", "") or "")
@@ -624,6 +630,7 @@ class AgentConfig:
             cooldown_seconds=cooldown_seconds,
             max_cooldown_seconds=max_cooldown_seconds,
             max_llm_calls_per_run=max_llm_calls_per_run,
+            max_planner_retries=max_planner_retries,
             max_diff_attempts_per_provider=max_diff_attempts_per_provider,
             tool_loop_default=tool_loop_default,
             audit_log_path=audit_log_path,
@@ -678,6 +685,8 @@ class AgentConfig:
             raise ValueError("agent.max_cooldown_seconds cannot be negative")
         if self.max_llm_calls_per_run < 1:
             raise ValueError("agent.max_llm_calls_per_run must be >= 1")
+        if type(self.max_planner_retries) is not int or self.max_planner_retries < 0:
+            raise ValueError("agent.max_planner_retries must be a non-negative integer")
         if self.max_diff_attempts_per_provider < 1:
             raise ValueError("agent.max_diff_attempts_per_provider must be >= 1")
 
@@ -709,6 +718,7 @@ class AgentConfig:
             "cooldown_seconds": self.cooldown_seconds,
             "max_cooldown_seconds": self.max_cooldown_seconds,
             "max_llm_calls_per_run": self.max_llm_calls_per_run,
+            "max_planner_retries": self.max_planner_retries,
             "max_diff_attempts_per_provider": self.max_diff_attempts_per_provider,
             "tool_loop": self.tool_loop_default,
             "hot_reload": self.hot_reload,

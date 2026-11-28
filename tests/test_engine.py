@@ -100,22 +100,15 @@ def test_engine_invalid_diff_then_retry_success(temp_git_repo: Path):
     assert "print('hei')" in (temp_git_repo / "hello.py").read_text(encoding="utf-8")
 
 
-def test_engine_planner_parse_failure_fallback(temp_git_repo: Path):
+def test_engine_planner_parse_failure_stops_before_coding(temp_git_repo: Path):
     (temp_git_repo / "hello.py").write_text("print('hi')\n", encoding="utf-8")
-    planner = "tämä ei ole json"
-    diff = """```diff
---- a/hello.py
-+++ b/hello.py
-@@ -1 +1 @@
--print('hi')
-+print('hei')
-```"""
-    router = FakeRouter([planner, diff])
+    router = FakeRouter(["tämä ei ole json", "{}"])
     engine = CodingAgentEngine(temp_git_repo, router)
     events = collect_events(engine, "muuta", dry_run=True)
-    # ei kaadu, saa suunnitelma/patch/success
-    assert any(e.type == "plan" for e in events)
-    assert events[-1].type == "success"
+    assert events[-1].type == "error"
+    assert "Planner failed before coding" in events[-1].message
+    assert not any(c[0] == "coder" for c in router.calls)
+    assert len([c for c in router.calls if c[0] == "planner"]) == 2
 
 
 def test_engine_tool_loop_reads_and_finishes(temp_git_repo: Path):

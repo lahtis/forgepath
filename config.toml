@@ -40,6 +40,7 @@ chain = ["groq", "gemini", "openrouter", "sambanova", "ollama"]
 [agent]
 cooldown_seconds = 900
 max_llm_calls_per_run = 40
+max_planner_retries = 1
 hot_reload = true
 state_db = "auto"
 

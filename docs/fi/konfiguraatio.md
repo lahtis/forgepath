@@ -120,6 +120,7 @@ Roolin tarjoaja saa tehtävän ja diffin. Reititys käyttää Security-roolin ta
 | `cooldown_seconds` | `900` | Provider/node-cooldownin perusarvo |
 | `max_cooldown_seconds` | `3600` | Cooldownin yläraja |
 | `max_llm_calls_per_run` | `40` | LLM-kutsujen yläraja per ajo |
+| `max_planner_retries` | `1` | Orkestroidun plannerin korjausyrityksiä ensimmäisen vastauksen jälkeen. Arvo `0` poistaa korjausyritykset. |
 | `max_diff_attempts_per_provider` | `3` | Diff-orkestroinnin content-failure-yritysten yläraja per provider ennen eskalaatiota seuraavaan coder-provideriin |
 | `tool_loop` | `false` | Tool-loop oletuksena |
 | `lan_allowlist` | `[]` | Sallitut yksityiset IP-osoitteet mallipalvelimille |
@@ -128,6 +129,8 @@ Roolin tarjoaja saa tehtävän ja diffin. Reititys käyttää Security-roolin ta
 | `audit_log` | `""` | Opt-in audit-lokin polku |
 
 `[agent.rate_limits]` määrittää kiintiöihin perustuvan mallivalinnan, 429-odotuksen ja uusinnat. [Asetukset ja käyttöesimerkki](./virhekoodit-ja-reititys.md#ennakoiva-reititys)
+
+Engine- ja orkestroiduissa diff/edit-ajoissa plannerin pitää palauttaa JSON-objekti, jossa `files_to_read` on lista tiedostopoluista ja `plan` on ei-tyhjä merkkijono. Jos vastaus hylätään, planner saa tarkistusvirheen palautteena seuraavassa yrityksessä. Kun `[agent].max_planner_retries` on käytetty tai mallikutsu epäonnistuu muusta kuin vastauksen validointivirheestä, ajo päättyy ennen coder-vaihetta.
 
 ## Paikalliset inferenssipalvelimet
 

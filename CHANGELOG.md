@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Exec runner abstraction + OCI runner (opt-in):** `ExecSpec`/`ExecRunner` with `LocalRunner` and `OciRunner` (`docker` default executable, `podman` supported). New `[tools.exec]` config: `runner`, `oci_executable`, `oci_image`, `oci_network`, `oci_read_only_root`, `oci_memory`, `oci_cpus`, `oci_pids_limit`, `oci_extra_args`. OCI mounts repo at `/work`, defaults to `--network none` and read-only rootfs, passes env allowlist via `-e`, and reports `runner` in tool/audit results.
 
 ### Changed
+- Planner runs require a valid plan response before coding in both engine and orchestrated flows. The new `agent.max_planner_retries` setting controls how many times the planner can repair invalid output, with a default of one retry.
 - Increase the local Ollama request timeout to 300 seconds in the repository configuration and newly generated configurations.
 - Repository maintenance instructions now require agents to update the relevant documentation and create a local commit after verification.
 - The evaluation and MCP plans now specify frozen benchmark releases, opt-out measurement for normal runs, stalled-progress detection, and project-memory lifecycle and cloud failover rules.
