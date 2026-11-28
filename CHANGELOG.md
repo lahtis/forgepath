@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Exec runner abstraction + OCI runner (opt-in):** `ExecSpec`/`ExecRunner` with `LocalRunner` and `OciRunner` (`docker` default executable, `podman` supported). New `[tools.exec]` config: `runner`, `oci_executable`, `oci_image`, `oci_network`, `oci_read_only_root`, `oci_memory`, `oci_cpus`, `oci_pids_limit`, `oci_extra_args`. OCI mounts repo at `/work`, defaults to `--network none` and read-only rootfs, passes env allowlist via `-e`, and reports `runner` in tool/audit results.
 
 ### Changed
+- Repository maintenance instructions now require agents to update the relevant documentation and create a local commit after verification.
 - The evaluation and MCP plans now specify frozen benchmark releases, opt-out measurement for normal runs, stalled-progress detection, and project-memory lifecycle and cloud failover rules.
 - The backlog now includes a three-phase plan for run and attempt tracing, reproducible benchmarks using the existing fixed acceptance-test approach, and optional SQLite checkpoints for interrupted runs.
 - The provider evaluation plan now describes opt-in analysis of multiple runs using deterministic metrics, filtered model input, and findings tied to source events.
