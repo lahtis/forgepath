@@ -8,7 +8,10 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 - [Tarjoajakohtaiset pyyntöparametrit ja virheluokittelu](docs/suunnitelmat/provider-extra-body-ja-fallback.md)
 - [Inferenssipalvelimien yhteensopivuus ja arviointi](docs/suunnitelmat/provider-interoperability-and-evaluation.md)
+- [Mistral AI:n provider-integraatio](docs/suunnitelmat/mistral-provider.md)
 - [Valinnainen MCP-integraatio ja projektimuisti](docs/suunnitelmat/mcp-integraatio.md)
+- [Pythonin riippuvuusgraafi ja Atlas-visualisointi](#pythonin-riippuvuusgraafi-ja-atlas-visualisointi)
+- [Ajojen jäljitettävyys, benchmark ja jatkaminen](#ajojen-jäljitettävyys-benchmark-ja-jatkaminen)
 
 [Suunnitelmahakemiston sisällysluettelo](docs/suunnitelmat/README.md).
 
@@ -23,8 +26,25 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] **Jatkokehitys toteutettu** (turvalliset HTTP-apurit, virhenormalisointi ja lisätestit)
 - [x] **HTTP-virheiden reititys viimeistelty** (`402`, tarjoajien JSON-alakoodit, `Retry-After`, solmupoolin katkaisija ja jäljitysloki). [Virhekoodit ja reititys](docs/fi/virhekoodit-ja-reititys.md)
 - [x] **Agentti-/automaatioapuja lisätty** (`AGENTS.md`, `--json` event-tulostus CLI:hin)
+- [x] `AGENTS.md` ohjeistaa päivittämään changelogin ja backlogin jokaisen toteutetun muutoksen yhteydessä sekä dokumentaation tarvittaessa.
+- [x] Suomenkieliset käyttöönotto-ohjeet kaikille yhdeksälle repon asetuksissa ja esimerkeissä nimetylle mallipalvelulle. [Mallipalvelut](docs/fi/providerit/README.md)
+- [x] Mistral AI:n Studio-avaimen, kiintiöiden, virheiden ja oman provider-määrityksen käyttöohje. [Mistral AI](docs/fi/providerit/mistral.md)
+- [x] Mistral AI:n vastausten ja virheiden alakoodien käsittely, kiintiöikkunat sekä kapasiteetin ja kiintiövirheiden erottelu reitityksessä ja jäljityksessä. [Toteutussuunnitelma](docs/suunnitelmat/mistral-provider.md)
+- [ ] Mistral AI:n live-varmennus Studio-avaimella ja toistettava reititysvertailu oman työtilan kiintiöhavainnoilla. [Live-testiohje](docs/fi/providerit/mistral.md#kiintiöt-ja-kulutusrajat)
 
-**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio), testikattavuutta laajennettu, lisätty agentti-/automaatioapuja sekä toteutettu Siftcode-pohjainen konfiguraatio/CLI/promptti-työ (A1/A2, integraatio, B, C). Runtime-riippuvuudet: `platformdirs`, `tomli-w` (kirjoitus/konfigihallinta). Viimeisin testikanta: **398 passed, 1 skipped**.
+**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio), testikattavuutta laajennettu, lisätty agentti-/automaatioapuja sekä toteutettu Siftcode-pohjainen konfiguraatio/CLI/promptti-työ (A1/A2, integraatio, B, C). Runtime-riippuvuudet: `platformdirs`, `tomli-w` (kirjoitus/konfigihallinta).
+
+### Katselmoinnissa toteutetut korjaukset (2026-11-27)
+
+- [x] LSP:n aikakatkaisu ja prosessin sulkeminen. UTF-16-sijainnit, rivinvaihtojen säilytys ja monen tiedoston muokkausten palautus kirjoitusvirheessä.
+- [x] LSP-protokollatestin palvelin toimii ilman aliprosessin `PYTHONPATH`-asetusta.
+- [x] `git_blame`-riviväli, Git-palautuksen linkit ja käyttöoikeudet sekä edit-moodin diff ilman tiedoston viimeistä rivinvaihtoa.
+- [x] Pythonin AST-välimuistin jakaminen, Tree-sitterin päällekkäisten lohkojen karsinta, tiedostokontekstin merkkiraja ja repon ulkopuolisten linkkien ohitus kartassa ja indeksissä.
+- [x] Mallitilastojen rinnakkaiskirjoitus SQLiteen ja muiden TOML-asetusten säilytys `providers sync --apply` -komennolla.
+- [x] JSON-vastausten jäsennysrajojen käsittely, jäljityksen tokenmäärät ja komentojen osittaisen tulosteen säilytys aikakatkaisussa.
+- [x] Kaikkien valinnaisten riippuvuusryhmien asennusohje yhdellä komennolla. [Asennus](docs/fi/aloitus.md#asennus)
+
+Testiajoissa läpäistiin **476 testiä** sekä järjestelmä-Pythonilla että virtuaaliympäristössä. Viisi testiä ohitettiin, neljä ilman live-inferenssin testiasetuksia ja yksi puuttuvan Jedin vuoksi.
 
 **Viimeaikaiset turvallisuuskorjaukset (2026-11-23):**
 - [x] **Context-polkurajaus:** `context.read_files_for_context`/`select_files_for_task` käyttävät `Path.is_relative_to`-tarkistusta (ei merkkijono-prefixiä); sibling/`..`/symlink-escape -regressiotestit lisätty context- ja builtin read/write/edit/list_dir -poluille. Grep-fallback ja semantic search -skannaus ohittavat repo-juuren ulkopuolelle resolveutuvat polut.
@@ -469,6 +489,33 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
   - **Testaus:** yksikkötestit sync/async-tracelle ja failover-skenaarioiden jäljitettävyydelle.
 - [ ] **Deterministiset failover-testit:** mock-transportilla skenaariot (500→ok, timeout→ok, kaikki rikki, virhetyypit, ei failoveria keskivirran/sivuvaikutuksellisen tool-suorituksen jälkeen).
 
+#### Kiintiöhallinta ja kehitysanalytiikka
+
+- [x] Poimi kiintiöotsakkeet onnistuneista ja epäonnistuneista vastauksista ja kirjaa saatavilla olevat tiedot traceen.
+- [x] Tallenna kaikkien tarjoajien normalisoidut kiintiöhavainnot ja tuodut kiintiörajat valinnaiseen SQLite-tilatietokantaan. Tunnista Groqin RPD- ja TPM-otsakkeiden aikajaksot.
+- [ ] Täydennä kutsulokin token- ja reititystiedot. Laajenna tarjoajakohtaisten aikajaksojen ja soveltamisalojen tunnistusta.
+- [x] Raportoi `provider_cooldown_skip` ja `provider_rate_limit_skip` erillisinä laskureina tarjoaja- ja solmukohtaisesti.
+- [ ] Tallenna toistettava vertailutaso ennen seuraavia reititysmuutoksia.
+- [ ] Vertaa dynaamista jäähyä, pyynnön tokenarviota ja rinnakkaisvarausta vertailutasoon.
+- [ ] Kokoa ja vertaa useiden ajojen mittarit nykyisistä trace- ja vertailuraporteista. Näytä havaintomäärät ja puuttuvan datan osuus.
+- [ ] Lisää valinnainen tekoälyavusteinen lokianalyysi. Malli tulkitsee suodatettua mittarikoostetta ja liittää havaintoihin lähdetapahtumat, epävarmuuden ja ehdotetun jatkotestin. [Lokianalyysin suunnitelma](docs/suunnitelmat/provider-interoperability-and-evaluation.md#tekoälyavusteinen-lokianalyysi)
+
+[Kiintiöhallinnan kehityssuunnitelma](docs/suunnitelmat/provider-interoperability-and-evaluation.md#kiintiöhallinta-ja-kehitysanalytiikka)
+
+#### Ajojen jäljitettävyys, benchmark ja jatkaminen
+
+Hyödynnä Coding Agentin nykyistä orkestrointia, JSONL-jäljitystä ja SQLite-tilaa. Toteuta vaiheet järjestyksessä, jotta mittareille on toistettava vertailutaso ennen jatkamisen lisäämistä.
+
+1. [ ] **Jäljitä ajot ja yritykset Trigger.dev:n mallin pohjalta.** Lisää trace- ja audit-tapahtumille yhteinen `run_id` sekä vaihe- ja yritystunnisteet nykyisen `request_id`:n rinnalle. Kirjaa vaiheen aloitus, tulos ja uusinnan syy. Mittaa mallikutsun kesto, kiintiöodotus ja uusintaviive erikseen silloin, kun ne voidaan havaita. Laajenna nykyistä `trace report` -komentoa ja säilytä vanhojen lokien tuki. Raportin havainnot voi yhdistää alkuperäisiin tapahtumiin. **Hyväksyntä:** simuloitu ajo, jossa kiintiöodotus johtaa uusintaan ja sitten onnistumiseen, näkyy yhtenä ajona, jonka yritykset, viiveet ja tulokset voi erottaa. [Nykyinen jäljitys](src/coding_agent/core/observability.py) · [Audit-loki](src/coding_agent/core/audit.py) · [Trigger.dev](https://github.com/triggerdotdev/trigger.dev)
+2. [ ] **Vakioi benchmark-tehtävät AutoGPT Classicin mallin pohjalta.** Määrittele tehtävälle versioitu tunniste, lähtöcommit, testiaineisto, aikaraja ja pakolliset tarkistukset. Hyödynnä `real-test-tool`-vertailussa jo käytettyä muuttumatonta hyväksyntätestiä. Vertailutyökalu käyttää samaa `rename_acceptance.py`-testiä molemmissa vertailuajoissa agentin muokattavan työpuun ulkopuolelta. Aja samat tehtävät ja toistot erillisissä työpuissa, kirjaa mallin ja asetusten tunnisteet ja yhdistä tulokset vaiheen 1 tapahtumiin. Raportoi patchin soveltuvuus, hyväksyntä- ja regressiotestit, uusinnat, latenssi ja saatavilla oleva tokenkäyttö. **Hyväksyntä.** Muuttumaton nimeämistesti hylkää alkuperäisen toteutuksen ja hyväksyy tunnetun oikean muutoksen. Puuttuva tai ajamaton pakollinen testi on arviointivirhe. Testiaineiston tai ajoasetusten muutos tuottaa uuden vertailutunnisteen, jotta vanhaa tulosta ei käytetä uudelleen. [Nykyinen nimeämisvertailu](docs/compare-runs/atlas-real-test.md) · [AutoGPT Classicin benchmark](https://github.com/Significant-Gravitas/AutoGPT/tree/master/classic/direct_benchmark)
+3. [ ] **Lisää valinnaiset SQLite-tarkistuspisteet Temporalin mallin pohjalta.** Tallenna aluksi orkestroidun diff-ajon plannerin tulos, coderin ehdotus ja hyväksytty `git apply --check` -tulos. Kirjaa vaiheen tila ja tuloksen viite samassa SQLite-transaktiossa. Jatka käyttäjän pyynnöstä viimeisestä kelvollisesta vaiheesta. Vertaa lähtöcommittia, olennaisten tiedostojen sisältöä ja ajoasetuksia tallennettuun tilaan. Tarkista patchin soveltuvuus uudelleen ennen muutoksia. **Hyväksyntä:** keskeytys ennen patchin soveltamista sallii jatkamisen ilman jo tallennetun mallikutsun toistoa. Muuttunut lähtötila mitätöi siihen sidotun tuloksen. Jos keskeytys tapahtui soveltamisen aikana, varmista ensin Gitin tila ja pyydä käyttäjän päätös, jos lopputulos jää epäselväksi. [Nykyinen SQLite-tila](src/coding_agent/core/state_db.py) · [Orkestrointi](src/coding_agent/core/orchestrator.py) · [Temporal](https://github.com/temporalio/temporal)
+
+Tee ensimmäinen vertailu paikallisilla testitapauksilla ja vakioiduilla mallivastauksilla. Mittaa raportoinnin kattavuus, vältetyt mallikutsut ja jatkamisen aika. Arvioi automaattinen jatkaminen kirjoittavissa vaiheissa ja ulkoisten orkestrointipalvelujen tarve vasta tulosten perusteella.
+
+- [ ] **Jäädytä benchmark-julkaisut.** Toimita kiinteä Core Benchmark ja laajeneva Extended Benchmark projektin mukana. Benchmarkin ajaminen on valinnaista. Lukitse tehtävänanto, lähtöaineisto, testit ja hyväksyntäkriteerit julkaistuun versioon tunnisteella ja SHA-256-tarkistussummilla. Säilytä vanha versio, kun testistä julkaistaan korjaus. [Benchmark-versiointi](docs/suunnitelmat/provider-interoperability-and-evaluation.md#95-jäädytetyt-benchmark-versiot)
+- [ ] **Kerää kevyet mittarit myös normaaliajossa.** Tarjoa poiskytkentä ja käytä normaali- ja benchmark-ajoissa samoja trace-kenttiä. Liitä ajon tunnisteeseen vaihe, yritys, kesto, lopputulos ja uusinnan syy. [Jatkuva mittauskerros](docs/suunnitelmat/provider-interoperability-and-evaluation.md#jatkuva-mittauskerros)
+- [ ] **Tunnista pysähtynyt eteneminen.** Mittaa samojen työkalukutsujen ja validointivirheiden toistoa. Varmenna tunnistus ennen kuin kokeilet kontekstin uudelleenmuodostusta, tehtävän jakamista tai mallin ja roolin mukaan mukautuvaa suoritusbudjettia. [Etenemisen tunnistus](docs/suunnitelmat/provider-interoperability-and-evaluation.md#etenemisen-tunnistus-ja-suoritusbudjetit)
+
 ### 7. Monimalli-yhteistyö (jatko)
 
 - [ ] **Roolijako (ensisijainen malli):** planner/executor/reviewer(/tester) vaiheittain, jaettu mutta roolikohtaisesti rajattu konteksti; yksi “pää” tekee/tool-kutsut ensin yksinkertaisuuden ja debugattavuuden vuoksi.
@@ -563,6 +610,17 @@ Tavoite: kirjata eteenpäin vietävät parannusideat, jotka täydentävät nykyi
 - [ ] **Integraatio ja käyttötapaukset:** täydennä `core/code_intel.py`/analyysityökaluja (ei korvaa tree-sitter/LSP:ää): turvallisuus- ja käytäntöauditoinnit (`subprocess`, `eval`, verkko/HTTP-kutsut), API-/työkalukäytön inventointi, kovakoodattujen arvojen/polkujen etsintä, tarkempi konteksti planner/coderille kuin pelkkä tekstihaku.
 - [ ] **Hyväksyntäkriteerit:** stdlib-riippuvuudet, yksikkötestit (literaalit, avainsanat, attribuuttikutsut, dynaamiset syyt, syntaksivirheet), selkeä JSON/rakenne tuloksille; monikielisyys myöhemmin tree-sitter-polun kautta.
 
+#### Pythonin riippuvuusgraafi ja Atlas-visualisointi
+
+Toteutetaan riippuvuuksien ratkaisu Coding Agentissa Code Atlasin mallin pohjalta. Code Atlas on kolmannen osapuolen projekti. Sama analyysi palvelee agentin kontekstivalintaa ja valinnaista Atlas-visualisointia.
+
+1. [ ] **Jaa yksi jäsennys.** Kerää nykyisellä Pythonin `ast`-jäsentimellä yhdestä puusta symbolit, tuonnit ja kutsupaikat repo-kartan rakentamisen yhteydessä. Säilytä tiiviit tiedostokohtaiset tulokset ajon ajan, jotta symbolit ja suhteet ovat käytettävissä AST-välimuistin häädön jälkeen. [Python-analyysi](src/coding_agent/core/code_intel.py) · [Repo-kartta](src/coding_agent/core/context.py)
+2. [ ] **Ratkaise paikalliset riippuvuudet.** Muodosta moduulihakemisto ja tue absoluuttisia ja suhteellisia tuonteja, `src`-asettelua sekä tuontialiaksia. Lisää suora kutsusuhde, kun nimi voidaan yhdistää yksikäsitteisesti kohdesymboliin. Tallenna suhteelle lähde, kohde, tyyppi, varmuustaso ja lähderivi. Jätä dynaamiset tuonnit, uudelleensidotut nimet ja epäselvät metodikutsut ratkaisemattomiksi.
+3. [ ] **Kytke graafi kontekstivalintaan.** Priorisoi plannerin tiedostot ja lisää suoria kutsujia sekä niihin liittyviä testejä erityisesti nimeämisissä ja rajapintamuutoksissa. Noudata nykyisiä tiedosto- ja merkkirajoja, täydennä valintaa avainsanahaulla ja kirjaa valinnan perustellut suhteet ajolokiin. [Aiempi nimeämisvertailu](docs/compare-runs/atlas-real-test.md)
+4. [ ] **Vie valmis graafi valinnaiseen visualisointiin.** Muunna analyysitulos Atlasin `graph-index.json`-muotoon ja tuota näkymän tarvitsemat lisäindeksit samasta tuloksesta. Tarkista näkymän yhteensopivuus. Jos toteutukseen kopioidaan Atlasin koodia tai selainresursseja, varmista tuotavien osien lisenssit ja säilytä lisenssitekstit.
+
+**Ensimmäisen toteutuksen hyväksyntäkriteerit.** Testit osoittavat, että paikallinen tuonti ja aliaksen kautta tehty yksikäsitteinen kutsu löytyvät, epäselvä kutsu ei tuo tiedostoa kontekstiin ja sama muuttumaton Python-tiedosto jäsennetään ajossa kerran. Toista nimeämisvertailu samalla tehtävällä ja mallilla. Mittaa löydetyt kutsujat, kontekstitokenit ja analyysiaika. Arvioi pysyvän välimuistin ja muiden kielten sovittimien tarve mittausten jälkeen.
+
 ### F2 — Salaisuuksien ja API-avainten käsittelyn kovennus
 
 - [ ] **Keskitetty maskaus/redaktio:** yhtenäinen apuri salaisuuksien peittämiseen (API-avaimet, tokenit, salasanat, authorization/cookie-arvot) ja sen käyttö kaikissa ulostulokanavissa: lokit, trace, audit, provider-/HTTP-virheet ja -vastaukset, `response_body`/`details`, poikkeusviestit sekä konfiguraatio- ja diagnostiikkatulosteet.
@@ -633,8 +691,10 @@ Model Context Protocol (MCP) voidaan lisätä erillisenä laajennuksena ulkoisil
 
 - [ ] **Konfiguroitavat adapterit.** Määritä yhteinen adapterirajapinta MCP-palvelinten työkalujen löytämiseen ja kutsumiseen. Palvelimet, yhteystapa ja käyttöoikeudet määritellään palvelinkohtaisesti. Muistipalvelut, kuten GBrain, ovat erikseen käyttöön otettavia tarjoajia. Haulle ja tallennukselle annetaan omat oikeudet.
 - [ ] **Yhteystavat.** Tue paikallisia MCP-palvelimia `stdio`-yhteydellä. Tarjoa Streamable HTTP valinnaisena yhteystapana erikseen määritettyihin osoitteisiin.
+- [ ] **Työkalujen tarvelataus.** Valitse paikallisesta luettelosta tehtävään sopivat työkalut, avaa tarvittavat yhteydet pyynnöstä ja lisää mallin kontekstiin vain aktivoidut määrittelyt. Rajaa välimuisti, yhteydet ja skeemojen tokenmäärä. Tue lisätyökalujen aktivointia ajon aikana ja mittaa valintojen osuvuutta. [Tarvelatauksen suunnitelma](docs/suunnitelmat/mcp-integraatio.md#työkalujen-dynaaminen-löytäminen-ja-tarvelataus)
 - [ ] **Työkalujen käyttöoikeudet ja projektieristys.** Vaadi nimenomainen lupa kullekin työkalulle projektikohtaisesti. Rajaa työkaluille välitettävät tiedostot ja muistihaku sekä -tallennus kyseiseen projektiin. Eristä projektien muistit ja välimuistit toisistaan myös silloin, kun ne käyttävät samaa palvelinta.
 - [ ] **Pilveen lähetettävä tieto.** Estä projektidatan lähetys oletuksena. Määritä palvelinkohtaisesti, mitä tietoluokkia saa lähettää, esimerkiksi tiedostosisältöä, polkuja tai muistimerkintöjä. Suodata salaisuudet ennen lähetystä ja tee kohde sekä lähetettävät tietoluokat näkyviksi ennen luvan antamista.
+- [ ] **Muistimerkintöjen elinkaari ja pilvisiirtymä.** Säilytä projektitunniste, lähde ja varmuus kullekin merkinnälle. Testaa poisto hausta ja indekseistä sekä varmuuskopion palautuksen jälkeen. Tarkista lupa jokaiselle mallikutsun kohteelle ja rakenna konteksti uudelleen paikallisen mallin vaihtuessa pilvimalliin. [Muistimerkinnän elinkaari ja pilvisiirtymä](docs/suunnitelmat/mcp-integraatio.md#muistimerkinnän-elinkaari-ja-pilvisiirtymä)
 - [ ] **Aikakatkaisut ja virheiden eristys.** Rajaa palvelimen käynnistyksen tai yhteyden muodostuksen, työkalujen löytämisen ja yksittäisten kutsujen kesto. Käsittele aikakatkaisut, yhteyskatkot ja virheelliset vastaukset palvelinkohtaisesti, jotta agentin muu työ voi jatkua.
 - [ ] **Auditointi.** Kirjaa käyttöoikeuspäätökset ja kutsujen tulokset olemassa olevaan audit-lokiin sen ollessa käytössä. Tallenna projekti, palvelin, työkalu, tiedonsiirron kohde, kesto ja lopputulos ilman salaisuuksia tai raakoja hyötykuormia.
 - [ ] **Testit.** Varmista oletuksena pois käytöstä oleva tila, eksplisiittiset käyttöoikeudet, projektien välinen eristys, pilvisiirtojen estot ja lokien suodatus. Testaa `stdio` ja Streamable HTTP paikallisilla testipalvelimilla sekä varmista ajon jatkuminen aikakatkaisun tai palvelinvirheen jälkeen.

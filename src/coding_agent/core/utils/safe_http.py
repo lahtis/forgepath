@@ -28,12 +28,12 @@ from urllib.parse import urlsplit
 from .safe_http_common import (
     JSONPostResponse,
     MAX_REDIRECTS,
-    MAX_RESPONSE_BYTES,
     SHL_USER_AGENT,
     SafeHTTPError,
+    extract_rate_limit_headers,
     extract_retry_after,
     http_status_error,
-    read_limited_response,
+    read_json_post_response,
     resolve_all_ips,
 )
 
@@ -96,7 +96,9 @@ _opener = urllib.request.build_opener(
 
 def _raise_http_error(error: urllib.error.HTTPError) -> NoReturn:
     """Convert HTTPError while preserving status and response body."""
-    raise http_status_error(error, error.code, extract_retry_after(error.headers)) from error
+    raise http_status_error(
+        error, error.code, extract_retry_after(error.headers), extract_rate_limit_headers(error.headers),
+    ) from error
 
 
 def _network_error(error: BaseException) -> SafeHTTPError:
@@ -231,28 +233,7 @@ def safe_http_post_response(
     # exceptions caught below, so it propagates on its own.
     try:
         with safe_urlopen(req, timeout=timeout) as response:
-            status = response.status
-            retry_after_header = extract_retry_after(response.headers)
-
-            if status != 200:
-                raise http_status_error(response, status, retry_after_header)
-
-            content_type = (
-                response.headers.get("Content-Type") or ""
-            ).lower()
-
-            if not content_type.startswith("application/json"):
-                raise SafeHTTPError(
-                    f"Unexpected Content-Type: {content_type!r}",
-                    kind="invalid_content_type",
-                    status_code=status,
-                )
-
-            raw = read_limited_response(
-                response,
-                MAX_RESPONSE_BYTES,
-            )
-
+            return read_json_post_response(response)
     except urllib.error.HTTPError as exc:
         _raise_http_error(exc)
     except urllib.error.URLError as exc:
@@ -261,22 +242,4 @@ def safe_http_post_response(
     # TimeoutError and any socket-level failures.
     except OSError as exc:
         raise _network_error(exc) from exc
-
-    try:
-        parsed_response = json.loads(raw.decode("utf-8"))
-    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        raise SafeHTTPError(
-            f"Failed to decode JSON response: {exc}",
-            kind="invalid_response",
-            status_code=200,
-        ) from exc
-
-    if not isinstance(parsed_response, dict):
-        raise SafeHTTPError(
-            "Invalid API response format: expected a JSON object.",
-            kind="invalid_response",
-            status_code=200,
-        )
-
-    return JSONPostResponse(parsed_response, status, retry_after_header)
 

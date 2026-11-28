@@ -203,6 +203,7 @@ def test_retry_after_survives_http_transport_and_controls_routing(
         headers = {"Content-Type": "application/json"}
         if request.full_url.startswith(primary_url):
             headers["rEtRy-AfTeR"] = delay
+            headers["X-RateLimit-Remaining-Tokens"] = "1024"
             response = io.BytesIO(json.dumps(body).encode())
             if status >= 400:
                 raise urllib.error.HTTPError(request.full_url, status, "Busy", headers, response)
@@ -228,6 +229,8 @@ def test_retry_after_survives_http_transport_and_controls_routing(
     trace = [json.loads(line) for line in trace_file.read_text(encoding="utf-8").splitlines()]
     [failure] = [entry for entry in trace if entry.get("outcome") == "failover"]
     assert failure["http_status"] == effective_status
+    assert failure["rate_limits"]["tokens_remaining"] == 1024
+    assert failure["rate_limits"]["raw_headers"]["x-ratelimit-remaining-tokens"] == "1024"
     assert failure["meta"]["retry_after"] == float(delay)
     assert failure["meta"].get("response_http_status") == (
         status if status != effective_status else None

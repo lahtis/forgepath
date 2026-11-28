@@ -10,6 +10,7 @@
 - [Trace-raportti](#trace-raportti)
 - [Audit-loki](#audit-loki)
 - [Providers check/sync/stats](#providers-checksyncstats)
+- [Kiintiöiden tallennus ja tarkastelu](#kiintiöiden-tallennus-ja-tarkastelu)
 
 ## Yleiskuva
 
@@ -48,6 +49,12 @@ Trace voi sisältää mm.:
 
 Trace-tapahtumiin sovelletaan perus-redaktiota salaisuusmaisille kentille.
 
+Jokaisella mallikutsurivillä on Unix-aikaleima `timestamp`, mallin ja tarjoajan tunnisteet, latenssi, lopputulos ja saatavilla oleva HTTP-status sekä token-käyttö. `rate_limits` sisältää normalisoidut kiintiöt sekä alkuperäiset kiintiöotsakkeet kentässä `raw_headers`. Puuttuvat tai tulkintakelvottomat arvot näkyvät muodossa `null`. Palautumisajat ovat Unix-aikaleimoja ja `retry_after` on viive sekunteina.
+
+Kiintiöotsakkeet luetaan onnistuneista ja epäonnistuneista vastauksista. Jäsennin tunnistaa OpenAI-, Groq-, Anthropic- ja Mistral-otsakkeita. Mistralin erilliset kiintiöikkunat näkyvät `rate_limits.windows`-listassa. Tunnistamattomat kiintiöotsakkeet näkyvät alkuperäisarvoissa. [OpenAI](https://developers.openai.com/api/docs/guides/rate-limits) · [Groq](https://console.groq.com/docs/rate-limits) · [Anthropic](https://platform.claude.com/docs/en/api/rate-limits) · [Mistral](./providerit/mistral.md#kiintiöt-ja-kulutusrajat)
+
+Ennakoiva reititys kirjaa kiintiöstä johtuvan mallin ohituksen tapahtumana `provider_rate_limit_skip` ja uusintaa edeltävän odotuksen tapahtumana `provider_rate_limit_wait`. [Ennakoiva reititys](./virhekoodit-ja-reititys.md#ennakoiva-reititys)
+
 ### Mallien pyyntö- ja vastaussisältö (debug)
 
 Normaali trace ja audit eivät tallenna promptteja tai mallivastauksia. Testi- ja vianetsintäajoa varten sisällön voi tallentaa erilliseen JSONL-tiedostoon:
@@ -69,13 +76,13 @@ Raportti kokoaa:
 
 - kutsut/pyynnöt
 - latenssi- ja TTFT-tilastot
-- tokenit
-- virheet/failoverit/cooldown-skipit
+- mallikutsujen syöte-, tuloste- ja kokonaistokenit saatavilla olevista arvoista
+- virheet ja varamalliin siirtymiset
 - `selection_path`-, provider- ja node-jakaumat
-- per-provider `429/rate_limit` ja `cooldown_events`
+- tarjoaja- ja solmukohtaiset `http_429`, `quota_errors`, `capacity_errors`, `rate_limit_429`, `cooldown_events`, `cooldown_skips` ja `rate_limit_skips`
 - provider-escalations ja diff→edit-fallbackit (`total`, `by_reason`, `by_provider`)
 
-Tämä on hyödyllinen pooli vs. fallback -analyysiin, provider-ongelmien diagnosointiin ja Phase B -eskalaation vaikutuksen mittaamiseen.
+`http_429` laskee toteutuneet HTTP 429 -vastaukset. `rate_limit_429` laskee virheluokan perusteella kutsu- ja rinnakkaisuusrajan virheet, ja `quota_errors` sisältää lisäksi budjetti- ja käyttökiintiövirheet. Vanhemmassa jäljityksessä ilman virheluokkaa laskenta käyttää HTTP-statusta tai virheen tunnistetta. `capacity_errors` laskee erikseen Mistralin tunnistetut kapasiteettivirheet. `rate_limit_skips` laskee kiintiön vuoksi ohitetut vaihtoehdot ennen kutsua ja `cooldown_skips` jäähyn vuoksi ohitetut vaihtoehdot. Nolla on kelvollinen mittaustulos.
 
 ## Audit-loki
 
@@ -123,3 +130,30 @@ coding-agent providers stats [--repo PATH] [--config FILE] [--json] [--provider 
 - `check`: vertaa konfiguroituja malleja providerin `/v1/models`-listaan, normalisoi ID:t, raportoi puuttuvat; voi merkitä `state_db`:hen.
 - `sync`: dry-run oletuksena; `--apply` päivittää configin ja luo `.bak`-varmuuskopion. Kommentit voivat hävitä toml-uudelleenkirjoituksessa.
 - `stats`: lukee opt-in `state_db.model_stats`-aggregaatiot (calls/successes/errors/error_rate/avg_latency_ms/failure_class_counts). Ei promptteja eikä sisältöä.
+
+## Kiintiöiden tallennus ja tarkastelu
+
+Kun `agent.state_db` on käytössä, agentti tallentaa kaikkien konfiguroitujen tarjoajien uusimmat normalisoidut kiintiöhavainnot SQLite-tietokannan `quota_limits`-tauluun. Havainto sisältää tarjoajan ja mallin, kiintiön aikajakson ja soveltamisalan niiden ollessa tiedossa sekä rajan, jäljellä olevan määrän ja palautumisajan. API-havainnon lähde on `response_header`. Havainto säilyy tarkasteltavana ajon päätyttyä.
+
+```bash
+coding-agent providers quotas --json
+coding-agent providers quotas --provider groq --model openai/gpt-oss-120b
+coding-agent providers quotas --import-limits ./limits.json
+```
+
+Tuo tunnetut rajat JSON-taulukkona. `scope_id` on paikallinen tunniste, jolla voi erottaa esimerkiksi saman tarjoajan eri organisaatiot ja projektit. `source` voi olla `console` tai `configuration`. `observed_at` on valinnainen Unix-aikaleima. Tuodun rajan jäljellä oleva määrä ja palautumisaika ovat tuntemattomia.
+
+```json
+[
+  {
+    "provider": "example",
+    "model": "coding-model",
+    "scope": "organization",
+    "scope_id": "example-org",
+    "source": "console",
+    "limits": {"rpm": 30, "rpd": 1000, "tpm": 8000, "tpd": 200000}
+  }
+]
+```
+
+Tuonti hyväksyy myös `rps`-, `itpm`-, `otpm`- ja `tokens_month`-rajat. Trace näyttää kiinteän aikajakson kentässä `rate_limits.windows[].period_seconds`. Tokenien kalenterikuukausi tunnistetaan arvosta `dimension = "tokens_month"`, ja sen kesto sekunteina jää tyhjäksi. Groqin dokumentoidut pyyntöotsakkeet ovat päiväkohtaisia ja tokenotsakkeet minuuttikohtaisia. Reitityksen ajantasaiset havainnot kertyvät API-vastauksista saman ajon aikana. [Groqin kiintiöotsakkeet](https://console.groq.com/docs/rate-limits)

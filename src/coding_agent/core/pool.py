@@ -3,6 +3,7 @@ from __future__ import annotations
 import random
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
@@ -195,6 +196,8 @@ class NodePool:
         prefer_tags: set[str] | frozenset[str] | list[str] | tuple[str, ...] | None = None,
         exclude: set[str] | frozenset[str] | list[str] | tuple[str, ...] | None = None,
         needs: Any | None = None,
+        routing_rank: Callable[[Node], tuple] | None = None,
+        on_cooldown: Callable[[Node, float], None] | None = None,
     ) -> NodeSlot | None:
         """Select best eligible node, or None if no node is currently usable."""
         pref = set(prefer_tags or [])
@@ -214,6 +217,8 @@ class NodePool:
                     if not slot.node.supports_needs(needs):
                         continue
                     if h.state == NodeState.OPEN:
+                        if on_cooldown is not None:
+                            on_cooldown(slot.node, h.open_until)
                         continue
                     if h.state == NodeState.HALF_OPEN and (h.probe_in_flight or slot.active_count):
                         continue
@@ -233,6 +238,7 @@ class NodePool:
             # Priority (asc), tier/cost/latency aware, least-loaded, stable name
             candidates.sort(
                 key=lambda s: (
+                    *(routing_rank(s.node) if routing_rank is not None else ()),
                     int(s.node.priority),
                     TIER_PRIORITY.get(str(s.node.tier), 9),
                     -int(s.available_capacity),
@@ -282,7 +288,9 @@ class NodePool:
                     h.last_latency_ms = (0.7 * h.last_latency_ms) + (0.3 * val)
         self._persist_node_health(slot)
 
-    def record_failure(self, slot: NodeSlot, error: Any = None) -> None:
+    def record_failure(
+        self, slot: NodeSlot, error: Any = None, *, provider_delay: float | None = None,
+    ) -> None:
         kind = classify_provider_error(error)
         with slot.lock:
             h = slot.health
@@ -308,6 +316,8 @@ class NodePool:
                 cooldown = max(cooldown * random.uniform(0.8, 1.2), retry_after)
                 cooldown = min(cooldown, float(self.config.max_cooldown_seconds))
                 h.cooldown_seconds = max(1.0, cooldown)
+                if provider_delay is not None:
+                    h.cooldown_seconds = max(0.05, provider_delay)
                 h.state = NodeState.OPEN
                 h.open_until = time.monotonic() + h.cooldown_seconds
             else:

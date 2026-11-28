@@ -5,11 +5,12 @@ import json
 import socket
 import time
 import urllib.error
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from email.message import Message
 
-from coding_agent.core.errors import ErrorParser, NormalizedError, OPENAI_COMPATIBLE
+from coding_agent.core.errors import OPENAI_COMPATIBLE, ErrorParser, NormalizedError
 from coding_agent.core.errors.parser import is_http_error_status
+from coding_agent.core.errors.providers import MISTRAL, provider_error_config
 from coding_agent.core.utils import (
     SafeHTTPError,
     is_allowed_local_url,
@@ -45,23 +46,29 @@ class CompletionResult:
     usage: dict | None = None
     raw: dict | None = None
     finish_reason: str | None = None
+    http_status: int | None = None
+    rate_limit_headers: dict[str, str] = field(default_factory=dict)
 
 
 class ProviderResponseError(Exception):
     """A provider reported a JSON error in an HTTP 200 response."""
 
-    def __init__(self, normalized: NormalizedError) -> None:
+    def __init__(self, normalized: NormalizedError, response: JSONPostResponse | None = None) -> None:
         super().__init__(normalized.message or normalized.code)
         self.normalized = normalized
+        self.status_code = response.http_status if response is not None else None
+        self.rate_limit_headers = response.rate_limit_headers if response is not None else {}
 
 
 def _as_http_error(exc: SafeHTTPError) -> urllib.error.HTTPError | None:
-    """Carry status, bounded body, and Retry-After to the router's HTTP error parser."""
-    if exc.kind != "http_status" or exc.status_code is None:
+    """Carry HTTP status, bounded body, and quota headers to the router."""
+    if exc.status_code is None or (exc.kind != "http_status" and exc.status_code != 429):
         return None
     body = (exc.response_body or "").encode("utf-8", errors="replace")
     headers = Message()
-    if exc.retry_after_header is not None:
+    for name, value in exc.rate_limit_headers.items():
+        headers[name] = value
+    if exc.retry_after_header is not None and "Retry-After" not in headers:
         headers["Retry-After"] = exc.retry_after_header
     return urllib.error.HTTPError(
         url="",
@@ -121,6 +128,7 @@ def post_chat_completion_result(
     messages: list[dict] | None = None,
 ) -> CompletionResult:
     url = f"{ep.base_url.rstrip('/')}/chat/completions"
+    is_mistral = provider_error_config(ep.name, ep.base_url) is MISTRAL
     payload = {
         "model": ep.model,
         "messages": _build_messages(system_prompt, user_prompt, messages),
@@ -147,17 +155,25 @@ def post_chat_completion_result(
                 or not choices
                 or is_http_error_status(data.get("code"))
                 or is_http_error_status(data.get("status"))
+                or (is_mistral and data.get("object") in ("error", "Error"))
             ):
-                error = ErrorParser(ep.name, OPENAI_COMPATIBLE).parse(
+                error = ErrorParser(ep.name, MISTRAL if is_mistral else OPENAI_COMPATIBLE).parse(
                     data,
                     http_status=response.http_status,
                     retry_after_header=response.retry_after_header,
                 )
                 if error is not None:
-                    raise ProviderResponseError(error)
+                    raise ProviderResponseError(error, response)
             choice0 = choices[0] if isinstance(choices, list) and choices else {}
             msg = choice0.get("message", {}) if isinstance(choice0, dict) else {}
             content = msg.get("content")
+            if is_mistral and isinstance(content, list):
+                content = "".join(
+                    part["text"] for part in content
+                    if isinstance(part, dict)
+                    and part.get("type") == "text"
+                    and isinstance(part.get("text"), str)
+                )
             usage = data.get("usage")
             finish_reason = choice0.get("finish_reason") if isinstance(choice0, dict) else None
             return CompletionResult(
@@ -165,6 +181,8 @@ def post_chat_completion_result(
                 usage=usage if isinstance(usage, dict) else None,
                 raw=data,
                 finish_reason=str(finish_reason) if finish_reason is not None else None,
+                http_status=response.http_status,
+                rate_limit_headers=response.rate_limit_headers,
             )
         except urllib.error.HTTPError:
             # HTTP-virheet (ml. 4xx/5xx) käsitellään routerin tasolla (cooldown/fallback)

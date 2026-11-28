@@ -1,10 +1,35 @@
 from __future__ import annotations
 
 import json
+import tomllib
 from pathlib import Path
 
 import coding_agent.core.config as config_mod
 from coding_agent.cli._parser import main
+from coding_agent.cli import _providers
+
+
+def test_provider_sync_preserves_configuration_other_than_updated_model(tmp_path, monkeypatch):
+    path = tmp_path / "config.toml"
+    original = b'''[providers."local.v1"]
+base_url = "http://localhost:11434/v1"
+model = "retired"
+max_ctx = 16384
+supports_tools = true
+[roles]
+planner = ["local.v1"]
+coder = ["local.v1"]
+[extension]
+custom = {enabled = true}
+'''
+    path.write_bytes(original)
+    monkeypatch.setattr(_providers, "_fetch_models", lambda *args, **kwargs: (["replacement"], None))
+
+    assert main(["providers", "sync", "--config", str(path), "--apply", "--no-mark", "--json"]) == 0
+    assert path.with_suffix(".toml.bak").read_bytes() == original
+    expected = tomllib.loads(original.decode())
+    expected["providers"]["local.v1"]["model"] = "replacement"
+    assert tomllib.loads(path.read_text()) == expected
 
 
 def write_valid_config(path: Path) -> Path:

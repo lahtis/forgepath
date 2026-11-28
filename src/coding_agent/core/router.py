@@ -1,18 +1,21 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import random
 import time
 import urllib.error
 from dataclasses import dataclass, replace
+from hashlib import sha256
 from pathlib import Path
-from urllib.parse import urlsplit
+from threading import Event, RLock
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
 from .config import AgentConfig, reload_global_dotenv_if_changed
-from .errors import ErrorParser, OPENAI_COMPATIBLE, PROVIDER_CONFIGS
+from .errors import ErrorParser
 from .errors.classify import (
     PROVIDER_CONCURRENCY_LIMIT,
     PROVIDER_DAILY_LIMIT,
@@ -22,10 +25,20 @@ from .errors.classify import (
     PROVIDER_TRANSIENT,
     classify_provider_error,
 )
+from .errors.codes import CONCURRENCY_LIMIT_EXCEEDED, QUOTA_EXCEEDED, RATE_LIMIT_EXCEEDED
+from .errors.providers import MISTRAL, MISTRAL_CAPACITY_CODES, provider_error_config
 from .observability import get_current_trace, record_event, record_llm_io, trace_span
 from .output_guard import guard_output
-from .pool import NodePool, nodes_from_config, pool_config_from_dict
+from .pool import Node, NodePool, NodeSlot, nodes_from_config, pool_config_from_dict
 from .providers.openai_compat import ProviderEndpoint, ProviderResponseError, post_chat_completion
+from .rate_limits import (
+    QuotaSnapshot,
+    RateLimitConfig,
+    RateLimitTracker,
+    extract_rate_limit_headers,
+    parse_token_count,
+)
+from .state_db import QuotaLimitRow
 
 try:
     from .providers.openai_compat import post_chat_completion_result  # type: ignore
@@ -83,28 +96,6 @@ class ProviderHealth:
     latency_ema_ms: float = 0.0
 
 
-def _provider_config_for_endpoint(ep: ProviderEndpoint):
-    name = (ep.name or "").lower()
-    if name == "local" or name.startswith(("local-", "local_")):
-        return PROVIDER_CONFIGS["local"]
-    base = (ep.base_url or "").lower()
-    host = ""
-    try:
-        host = (urlsplit(ep.base_url).hostname or "").lower()
-    except Exception:
-        host = ""
-    for key, cfg in PROVIDER_CONFIGS.items():
-        if key == "local":
-            continue
-        if key in name or key in base or (host and key in host):
-            return cfg
-    if "ollama" in name or "11434" in base or host in {"localhost", "127.0.0.1", "::1"}:
-        return PROVIDER_CONFIGS.get("ollama", OPENAI_COMPATIBLE)
-    if "openrouter" in name or "openrouter.ai" in base or "openrouter" in host:
-        return PROVIDER_CONFIGS.get("openrouter", OPENAI_COMPATIBLE)
-    return OPENAI_COMPATIBLE
-
-
 class ModelRouter:
     def __init__(
         self,
@@ -118,6 +109,7 @@ class ModelRouter:
         config_path: str | None = None,
         state_db: Any | None = None,
         lan_allowlist: tuple[str, ...] = (),
+        rate_limits: RateLimitConfig | None = None,
     ):
         self.role_chains = role_chains
         self.cooldown_seconds = max(1, int(cooldown_seconds))
@@ -129,6 +121,9 @@ class ModelRouter:
         self.config_path = str(config_path) if config_path else None
         self.state_db = state_db
         self.lan_allowlist = lan_allowlist
+        self.rate_limits = rate_limits if rate_limits is not None else RateLimitConfig()
+        self._quota = RateLimitTracker()
+        self._state_lock = RLock()
         self._config_mtime_ns: int | None = None
         if self.config_path:
             try:
@@ -201,6 +196,7 @@ class ModelRouter:
             config_path=str(getattr(config, "config_path", "") or "") or None,
             state_db=state_db,
             lan_allowlist=config.lan_allowlist,
+            rate_limits=config.rate_limits,
         )
 
     def _reload_config_if_changed(self) -> bool:
@@ -270,6 +266,7 @@ class ModelRouter:
         self.provider_endpoints = providers
         self.node_pool = node_pool
         self.lan_allowlist = new_config.lan_allowlist
+        self.rate_limits = new_config.rate_limits
         self._parser_cache.clear()
         self.cooldown_seconds = max(1, int(getattr(new_config, "cooldown_seconds", self.cooldown_seconds)))
         self.max_cooldown_seconds = int(getattr(new_config, "max_cooldown_seconds", self.max_cooldown_seconds))
@@ -420,67 +417,74 @@ class ModelRouter:
         except Exception:
             pass
 
-    def _mark_failure(self, ep: ProviderEndpoint, norm, exc: Exception, latency_ms: float | None = None, on_event=None, attempt: int = 0) -> None:
-        h = self._get_health(ep)
-        h.failures += 1
-        h.last_error_code = getattr(norm, "code", None)
-        if latency_ms is not None:
-            val = max(0.0, float(latency_ms))
-            h.latency_ema_ms = val if h.latency_ema_ms <= 0 else (0.8 * h.latency_ema_ms + 0.2 * val)
+    def _mark_failure(
+        self, ep: ProviderEndpoint, norm, exc: Exception, latency_ms: float | None = None,
+        on_event=None, attempt: int = 0, *, provider_delay: float | None = None,
+    ) -> float:
         failure_class = classify_provider_error(norm)
-        cooldown = self._compute_cooldown(h, norm, failure_class)
+        with self._state_lock:
+            health = self._get_health(ep)
+            health.failures += 1
+            health.last_error_code = norm.code
+            if latency_ms is not None:
+                value = max(0.0, latency_ms)
+                health.latency_ema_ms = (
+                    value if health.latency_ema_ms <= 0
+                    else 0.8 * health.latency_ema_ms + 0.2 * value
+                )
+            cooldown = (
+                max(0.05, provider_delay) if provider_delay is not None
+                else self._compute_cooldown(health, norm, failure_class)
+            )
+            if cooldown > 0 and failure_class in EXPONENTIAL_COOLDOWN_CLASSES:
+                health.cooldown_level = min(health.cooldown_level + 1, 10)
+            health.open_until = time.monotonic() + cooldown if cooldown > 0 else 0.0
+            health.half_open = False
+            failures = health.failures
+            self._sync_legacy_cooldown(ep)
+            self._persist_provider_health(ep)
         if cooldown > 0:
-            if failure_class in EXPONENTIAL_COOLDOWN_CLASSES:
-                h.cooldown_level = min(h.cooldown_level + 1, 10)
-            h.open_until = time.monotonic() + cooldown
-            h.half_open = False
-            provider_code = getattr(norm, "provider_code", None)
             record_event(
                 "circuit_open",
                 provider=ep.name,
                 model=ep.model,
                 cooldown_seconds=round(cooldown, 2),
-                failures=h.failures,
-                error_code=h.last_error_code,
-                provider_code=provider_code,
+                failures=failures,
+                error_code=norm.code,
+                provider_code=norm.provider_code,
             )
             logger.warning(
                 "Provider on cooldown: %s/%s cooldown=%.0fs error=%s failures=%d",
-                ep.name, ep.model, cooldown, h.last_error_code, h.failures,
+                ep.name, ep.model, cooldown, norm.code, failures,
             )
-            detail = f"cooldown={cooldown:.0f}s error={h.last_error_code}"
-            if provider_code:
-                detail += f" provider_code={provider_code}"
+            detail = f"cooldown={cooldown:.0f}s error={norm.code}"
+            if norm.provider_code:
+                detail += f" provider_code={norm.provider_code}"
             self._emit_event(on_event, "provider_down", ep, attempt, detail)
         else:
-            # config/request-like errors: don't block provider for long; keep available
-            h.open_until = 0.0
-            h.half_open = False
             record_event(
                 "provider_error_non_cooldown",
                 provider=ep.name,
                 model=ep.model,
-                failures=h.failures,
-                error_code=h.last_error_code,
+                failures=failures,
+                error_code=norm.code,
             )
-        self._sync_legacy_cooldown(ep)
-        self._persist_provider_health(ep)
         self._record_usage("llm_calls_total", 1)
         self._record_usage("llm_calls_failed", 1)
         try:
             db = getattr(self, "state_db", None)
             if db is not None and hasattr(db, "record_model_stat"):
-                err_code = str(getattr(norm, "code", "") or "") or None
                 db.record_model_stat(
                     provider=ep.name,
                     model=ep.model,
                     success=False,
                     latency_ms=latency_ms,
-                    error_code=err_code,
-                    failure_class=err_code or type(exc).__name__,
+                    error_code=norm.code,
+                    failure_class=norm.code or type(exc).__name__,
                 )
         except Exception:
             pass
+        return cooldown
 
     # compatibility with old behavior/tests
     def _set_cooldown(self, ep: ProviderEndpoint) -> None:
@@ -494,10 +498,11 @@ class ModelRouter:
         if isinstance(exc, ProviderResponseError):
             return exc.normalized
         key = (ep.name, ep.base_url)
-        parser = self._parser_cache.get(key)
-        if parser is None:
-            parser = ErrorParser(provider=ep.name, config=_provider_config_for_endpoint(ep))
-            self._parser_cache[key] = parser
+        with self._state_lock:
+            parser = self._parser_cache.get(key)
+            if parser is None:
+                parser = ErrorParser(provider=ep.name, config=provider_error_config(ep.name, ep.base_url))
+                self._parser_cache[key] = parser
         http_status = exc.code if isinstance(exc, urllib.error.HTTPError) else getattr(exc, "status_code", None)
         norm = parser.parse(exception=exc, http_status=http_status)
         if norm is not None:
@@ -553,18 +558,20 @@ class ModelRouter:
         except Exception:
             pass
 
-    def _check_and_inc_run_budget(self) -> None:
+    def _check_and_inc_run_budget(self, local_attempts: int | None = None) -> None:
         ctx = get_current_trace()
-        if not ctx:
+        if ctx is None and local_attempts is None:
             return
-        rid = ctx.request_id
-        count = self._run_call_counts.get(rid, 0) + 1
-        self._run_call_counts[rid] = count
-        # simple cap to avoid unbounded growth if many traces are created
-        if len(self._run_call_counts) > 1000:
-            for k in list(self._run_call_counts.keys())[:200]:
-                if k != rid:
-                    self._run_call_counts.pop(k, None)
+        rid = ctx.request_id if ctx else None
+        count = (local_attempts or 0) + 1
+        if rid is not None:
+            with self._state_lock:
+                count = self._run_call_counts.get(rid, 0) + 1
+                self._run_call_counts[rid] = count
+                if len(self._run_call_counts) > 1000:
+                    for k in list(self._run_call_counts)[:200]:
+                        if k != rid:
+                            self._run_call_counts.pop(k, None)
         if count > self.max_llm_calls_per_run:
             record_event("budget_exceeded", request_id=rid, limit=self.max_llm_calls_per_run, count=count)
             raise RuntimeError(
@@ -572,7 +579,7 @@ class ModelRouter:
             )
 
     def _call_provider(self, ep: ProviderEndpoint, api_key: str, messages: list[dict], temperature: float):
-        """Return (content, usage_dict_or_none, finish_reason_or_none).
+        """Return content, usage, finish reason, HTTP status and quota headers.
 
         Supports legacy monkeypatches of post_chat_completion.
         """
@@ -606,12 +613,56 @@ class ModelRouter:
                 getattr(out, "content"),
                 usage if isinstance(usage, dict) else None,
                 str(finish_reason) if finish_reason is not None else None,
+                getattr(out, "http_status", None),
+                getattr(out, "rate_limit_headers", {}),
             )
         if isinstance(out, tuple) and len(out) >= 1:
             usage = out[1] if len(out) > 1 and isinstance(out[1], dict) else None
             finish_reason = out[2] if len(out) > 2 and isinstance(out[2], str) else None
-            return out[0], usage, finish_reason
-        return out, None, None
+            return out[0], usage, finish_reason, None, {}
+        return out, None, None, None, {}
+
+    @staticmethod
+    def _quota_key(ep: ProviderEndpoint) -> tuple[str, str, str]:
+        return ep.base_url.rstrip("/"), ep.model, ep.api_key_env
+
+    def _persist_quota(self, ep: ProviderEndpoint, snapshot: QuotaSnapshot) -> None:
+        if self.state_db is None:
+            return
+        windows = snapshot.observed_windows()
+        if not windows:
+            return
+        scope_id = sha256(f"{ep.base_url.rstrip('/')}\0{ep.api_key_env}".encode()).hexdigest()
+        rows = [
+            QuotaLimitRow(
+                ep.name, ep.model, "unknown", scope_id, dimension, window.period_seconds,
+                window.limit, window.remaining, window.reset, "response_header", snapshot.observed_at,
+            )
+            for dimension, window in windows
+        ]
+        try:
+            self.state_db.save_quota_limits(rows)
+        except Exception as exc:
+            record_event(
+                "quota_state_write_error", provider=ep.name, model=ep.model,
+                error_type=type(exc).__name__,
+            )
+
+    def _quota_rank(
+        self, ep: ProviderEndpoint, policy: RateLimitConfig, priority: float,
+    ) -> tuple[bool, bool, float]:
+        hint = self._quota.hint(self._quota_key(ep), policy)
+        with self._state_lock:
+            health = self._health.get(self._key(ep))
+            latency = health.latency_ema_ms if health else 0.0
+        cost = ep.cost_in + ep.cost_out
+        score = (
+            hint.headroom + policy.priority_weight * priority
+            - policy.cost_weight * (1 - 1 / (cost + 1))
+            - policy.latency_weight * latency / (latency + 1000)
+            - policy.reset_weight * hint.reset_penalty
+        )
+        return hint.long_exhausted or hint.wait_seconds > 0, hint.below_reserve, -score
 
     def _resolve_role_specific_endpoint(self, role: str, hint: RoleHint) -> ProviderEndpoint | None:
         if not hint or (not hint.provider and not hint.model):
@@ -661,6 +712,28 @@ class ModelRouter:
             exclude_providers=exclude_providers,
         )
 
+    async def complete_async(
+        self, role: str, system_prompt: str, user_prompt: str, temperature: float = 0.1, **kwargs,
+    ) -> ChatResponse:
+        return await self.complete_messages_async(
+            role,
+            [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}],
+            temperature=temperature,
+            **kwargs,
+        )
+
+    async def complete_messages_async(
+        self, role: str, messages: list[dict], temperature: float = 0.1, **kwargs,
+    ) -> ChatResponse:
+        """Run the existing HTTP transport and routing without blocking the event loop."""
+        cancel = Event()
+        try:
+            return await asyncio.to_thread(
+                self.complete_messages, role, messages, temperature, _cancel=cancel, **kwargs,
+            )
+        finally:
+            cancel.set()
+
     def complete_messages(
         self,
         role: str,
@@ -674,6 +747,8 @@ class ModelRouter:
         guard_schema: dict | None = None,
         exclude_providers: set[str] | list[str] | None = None,
         use_node_pool: bool = True,
+        *,
+        _cancel: Event | None = None,
     ) -> ChatResponse:
         # Keys: reload .env when changed (cheap mtime check, override=True for keys in file).
         try:
@@ -681,13 +756,17 @@ class ModelRouter:
         except Exception:
             pass
         # Config: opt-in via agent.hot_reload to avoid surprising mid-run behavior changes.
-        if getattr(self, "hot_reload", False):
-            try:
-                self._reload_config_if_changed()
-            except Exception:
-                pass
-
-        candidates = list(self.role_chains.get(role) or [])
+        with self._state_lock:
+            if self.hot_reload:
+                try:
+                    self._reload_config_if_changed()
+                except Exception:
+                    pass
+            candidates = list(self.role_chains.get(role) or [])
+            policy = self.rate_limits
+            pool = self.node_pool if use_node_pool else None
+            preferred = self._resolve_role_specific_endpoint(role, role_hint) if role_hint else None
+            lan_allowlist = self.lan_allowlist
         if not candidates:
             raise ValueError(f"Tuntematon rooli: {role}")
 
@@ -701,6 +780,8 @@ class ModelRouter:
 
         errors: list[str] = []
         failed_endpoints: set[tuple[str, str, str]] = set()
+        retry_at: dict[tuple[str, str, str], float] = {}
+        deferred: list[tuple[ProviderEndpoint, str, str | None]] = []
         last_validation_provider: str | None = None
         attempt_no = 0
         effective_temperature = temperature
@@ -708,14 +789,32 @@ class ModelRouter:
             effective_temperature = float(role_hint.temperature)
         max_attempts_per_model = 2 if validator is not None else 1
 
-        def _attempt(ep: ProviderEndpoint, selection_path: str, *, pool_slot=None, node_name: str | None = None) -> ChatResponse | None:
+        def _check_cancelled() -> None:
+            if _cancel is not None and _cancel.is_set():
+                raise asyncio.CancelledError
+
+        def _set_call_usage(span, usage) -> None:
+            if not isinstance(usage, dict):
+                return
+            in_tokens = parse_token_count(usage.get("prompt_tokens", usage.get("input_tokens")))
+            out_tokens = parse_token_count(usage.get("completion_tokens", usage.get("output_tokens")))
+            span.set_usage(input_tokens=in_tokens, output_tokens=out_tokens)
+            if in_tokens is not None:
+                self._record_usage("tokens_input_total", in_tokens)
+            if out_tokens is not None:
+                self._record_usage("tokens_output_total", out_tokens)
+
+        def _attempt(
+            ep: ProviderEndpoint, selection_path: str, *,
+            pool_slot: NodeSlot | None = None, allow_reserve: bool = False,
+        ) -> ChatResponse | None:
             nonlocal attempt_no, last_validation_provider
+            _check_cancelled()
+            node_name = pool_slot.node.name if pool_slot is not None else None
             if ep.name in excluded:
                 errors.append(f"{ep.name}/{ep.model}: excluded (content-failure escalation)")
                 record_event("provider_excluded_skip", role=role, provider=ep.name, model=ep.model, selection_path=selection_path)
                 self._emit_event(on_event, "provider_excluded", ep, attempt_no, "excluded")
-                if pool_slot is not None and self.node_pool is not None:
-                    self.node_pool.release(pool_slot)
                 return None
             api_key = "ollama"
             if ep.api_key_env:
@@ -725,16 +824,47 @@ class ModelRouter:
                     record_event("provider_missing_api_key_skip", role=role, provider=ep.name, model=ep.model,
                                  selection_path=selection_path, node=node_name)
                     self._emit_event(on_event, "missing_api_key", ep, attempt_no, ep.api_key_env)
-                    if pool_slot is not None and self.node_pool is not None:
-                        self.node_pool.release(pool_slot)
                     return None
 
             endpoint_key = (ep.base_url.rstrip("/"), ep.model, api_key)
             if endpoint_key in failed_endpoints:
-                if pool_slot is not None and self.node_pool is not None:
-                    self.node_pool.release(pool_slot)
                 return None
-            if self._is_on_cooldown(ep):
+            quota_key = self._quota_key(ep)
+            is_mistral = provider_error_config(ep.name, ep.base_url) is MISTRAL
+            with self._state_lock:
+                cooling_down = self._is_on_cooldown(ep)
+                health = self._get_health(ep)
+                health_until = health.open_until
+                cooling_for_rate_limit = health.last_error_code in {
+                    RATE_LIMIT_EXCEEDED, CONCURRENCY_LIMIT_EXCEEDED,
+                }
+            if policy.enabled:
+                quota = self._quota.hint(quota_key, policy)
+                if quota.long_exhausted and not cooling_down:
+                    failed_endpoints.add(endpoint_key)
+                    retry_at.pop(endpoint_key, None)
+                    errors.append(f"{ep.name}/{ep.model}: zero or monthly quota exhausted")
+                    record_event(
+                        "provider_rate_limit_skip", role=role, provider=ep.name, model=ep.model,
+                        selection_path=selection_path, reason="zero_or_monthly_quota", node=node_name,
+                    )
+                    self._emit_event(on_event, "cooldown_skip", ep, attempt_no, "zero or monthly quota exhausted")
+                    return None
+                now = time.monotonic()
+                ready = max(now + quota.wait_seconds, health_until)
+                if ready > now and (not cooling_down or cooling_for_rate_limit):
+                    retry_at[endpoint_key] = max(retry_at.get(endpoint_key, 0.0), ready)
+                    errors.append(f"{ep.name}/{ep.model}: rate limit exhausted")
+                    record_event(
+                        "provider_rate_limit_skip", role=role, provider=ep.name, model=ep.model,
+                        selection_path=selection_path, wait_seconds=ready - now, node=node_name,
+                    )
+                    self._emit_event(on_event, "cooldown_skip", ep, attempt_no, "rate limit exhausted")
+                    return None
+                if quota.below_reserve and not (cooling_down or allow_reserve):
+                    deferred.append((ep, selection_path, node_name))
+                    return None
+            if cooling_down:
                 failed_endpoints.add(endpoint_key)
                 errors.append(f"{ep.name}/{ep.model}: jäähyllä (cooldown)")
                 record_event(
@@ -746,14 +876,22 @@ class ModelRouter:
                     node=node_name,
                 )
                 self._emit_event(on_event, "cooldown_skip", ep, attempt_no, "cooldown")
-                if pool_slot is not None and self.node_pool is not None:
-                    self.node_pool.release(pool_slot)
                 return None
 
             attempt_messages = list(messages)
             last_latency_ms: float | None = None
             for local_attempt in range(1, max_attempts_per_model + 1):
-                self._check_and_inc_run_budget()
+                _check_cancelled()
+                if policy.enabled and local_attempt > 1:
+                    quota = self._quota.hint(quota_key, policy)
+                    if quota.long_exhausted:
+                        failed_endpoints.add(endpoint_key)
+                        return None
+                    wait_seconds = quota.wait_seconds
+                    if wait_seconds > 0:
+                        retry_at[endpoint_key] = time.monotonic() + wait_seconds
+                        return None
+                self._check_and_inc_run_budget(attempt_no if policy.enabled else None)
                 attempt_no += 1
                 start_perf = time.perf_counter()
                 trace_ctx = get_current_trace()
@@ -779,7 +917,20 @@ class ModelRouter:
                     node=node_name,
                 ) as span:
                     try:
-                        content, usage, finish_reason = self._call_provider(ep, api_key, attempt_messages, effective_temperature)
+                        content, usage, finish_reason, status, headers = self._call_provider(
+                            ep, api_key, attempt_messages, effective_temperature,
+                        )
+                        latency_ms = (time.perf_counter() - start_perf) * 1000.0
+                        last_latency_ms = latency_ms
+                        headers = extract_rate_limit_headers(headers)
+                        snapshot = QuotaSnapshot.from_headers(
+                            headers, time.time(), endpoint=ep.base_url, mistral=is_mistral,
+                        )
+                        span.record.http_status = status
+                        span.set_rate_limits(snapshot, headers, api_key)
+                        if status is not None or headers:
+                            self._quota.observe(quota_key, snapshot, start_perf)
+                            self._persist_quota(ep, snapshot)
                         record_llm_io(
                             phase="response",
                             api_key=api_key,
@@ -792,18 +943,7 @@ class ModelRouter:
                             usage=usage,
                             content=str(content),
                         )
-                        if isinstance(usage, dict):
-                            in_t = usage.get("prompt_tokens") or usage.get("input_tokens")
-                            out_t = usage.get("completion_tokens") or usage.get("output_tokens")
-                            in_i = int(in_t) if isinstance(in_t, (int, float)) else None
-                            out_i = int(out_t) if isinstance(out_t, (int, float)) else None
-                            span.set_usage(input_tokens=in_i, output_tokens=out_i)
-                            if in_i is not None and in_i >= 0:
-                                self._record_usage("tokens_input_total", in_i)
-                            if out_i is not None and out_i >= 0:
-                                self._record_usage("tokens_output_total", out_i)
-                        latency_ms = (time.perf_counter() - start_perf) * 1000.0
-                        last_latency_ms = latency_ms
+                        _set_call_usage(span, usage)
                         text = str(content)
                         effective_kind = output_kind
                         if effective_kind == "text" and needs is not None and getattr(needs, "json_output", False):
@@ -839,10 +979,10 @@ class ModelRouter:
                             # Preserve validator side effects (e.g. orchestrator parse-failure capture)
                             self._is_valid(validator, text)
                         if guard.ok and self._is_valid(validator, text):
-                            self._mark_success(ep, latency_ms=latency_ms)
-                            if pool_slot is not None and self.node_pool is not None:
-                                self.node_pool.record_success(pool_slot, latency_ms=latency_ms)
-                                self.node_pool.release(pool_slot)
+                            with self._state_lock:
+                                self._mark_success(ep, latency_ms=latency_ms)
+                            if pool_slot is not None:
+                                pool.record_success(pool_slot, latency_ms=latency_ms)
                             span.record.outcome = "success"
                             self._emit_event(on_event, "ok", ep, attempt_no, None)
                             return ChatResponse(
@@ -863,6 +1003,7 @@ class ModelRouter:
                         span.set_error(
                             error_type="OutputGuardError" if not guard.ok else "ValidationError",
                             error_code=failure_code,
+                            http_status=status,
                             outcome="retry" if local_attempt < max_attempts_per_model else "failover",
                         )
                         self._emit_event(on_event, "invalid", ep, attempt_no, failure_code.lower())
@@ -884,10 +1025,10 @@ class ModelRouter:
                             ]
                             continue
 
-                        self._mark_success(ep, latency_ms=last_latency_ms)
-                        if pool_slot is not None and self.node_pool is not None:
-                            self.node_pool.record_success(pool_slot, latency_ms=last_latency_ms)
-                            self.node_pool.release(pool_slot)
+                        with self._state_lock:
+                            self._mark_success(ep, latency_ms=last_latency_ms)
+                        if pool_slot is not None:
+                            pool.record_success(pool_slot, latency_ms=last_latency_ms)
                         record_event(
                             "provider_validation_exhausted",
                             role=role,
@@ -914,20 +1055,72 @@ class ModelRouter:
                             error_type=type(e).__name__,
                             error=str(e),
                         )
+                        headers = extract_rate_limit_headers(
+                            e.headers if isinstance(e, urllib.error.HTTPError)
+                            else getattr(e, "rate_limit_headers", None)
+                        )
+                        snapshot = QuotaSnapshot.from_headers(
+                            headers, time.time(), endpoint=ep.base_url, mistral=is_mistral,
+                        )
                         norm = self._normalize_error(ep, e)
+                        if norm.code == RATE_LIMIT_EXCEEDED and snapshot.has_long_exhaustion():
+                            norm = replace(norm, code=QUOTA_EXCEEDED, temporary=False, retryable=False)
+                        capacity_error = is_mistral and (
+                            norm.provider_code in MISTRAL_CAPACITY_CODES
+                            or norm.provider_code == "backend_out_of_capacity"
+                        )
+                        failure_class = classify_provider_error(norm)
+                        status = (
+                            e.code if isinstance(e, urllib.error.HTTPError)
+                            else getattr(e, "status_code", None)
+                        )
+                        if isinstance(e, ProviderResponseError) and status is None:
+                            status = norm.response_http_status or norm.http_status
+                        payload = norm.details or {}
+                        if isinstance(payload.get("response"), dict):
+                            payload = payload["response"]
+                        _set_call_usage(span, payload.get("usage"))
+                        span.set_rate_limits(snapshot, headers, api_key)
                         failed_endpoints.add(endpoint_key)
                         formatted = self._format_error(ep, norm)
                         errors.append(formatted)
-                        self._mark_failure(ep, norm, e, latency_ms=latency_ms, on_event=on_event, attempt=attempt_no)
-                        if pool_slot is not None and self.node_pool is not None:
-                            self.node_pool.record_failure(pool_slot, error=norm)
-                            self.node_pool.release(pool_slot)
+                        limited = failure_class in {
+                            PROVIDER_RATE_LIMIT, PROVIDER_CONCURRENCY_LIMIT,
+                        }
+                        provider_delay = (
+                            snapshot.rate_limit_delay() if policy.enabled and limited else None
+                        )
+                        if policy.enabled and limited and provider_delay is None:
+                            provider_delay = norm.retry_after
+                        cooldown = self._mark_failure(
+                            ep, norm, e, latency_ms=latency_ms, on_event=on_event,
+                            attempt=attempt_no, provider_delay=provider_delay,
+                        )
+                        if not capacity_error and (status is not None or headers):
+                            self._quota.observe(
+                                quota_key, snapshot, start_perf, cooldown if limited else 0.0,
+                            )
+                            self._persist_quota(ep, snapshot)
+                        if pool_slot is not None and not capacity_error:
+                            pool.record_failure(pool_slot, error=norm, provider_delay=provider_delay)
+                        if policy.enabled and limited:
+                            wait_seconds = self._quota.hint(quota_key, policy).wait_seconds
+                            retry_at[endpoint_key] = time.monotonic() + wait_seconds
+                            if pool_slot is not None:
+                                with pool_slot.lock:
+                                    retry_at[endpoint_key] = max(
+                                        retry_at[endpoint_key], pool_slot.health.open_until,
+                                    )
                         span.set_error(
                             error_type=type(e).__name__,
                             error_code=getattr(norm, "code", None),
-                            http_status=getattr(norm, "http_status", None),
+                            http_status=norm.http_status if norm.http_status is not None else status,
                             outcome="failover",
                         )
+                        span.record.meta["failure_class"] = failure_class
+                        span.record.meta["retryable"] = norm.retryable
+                        if capacity_error:
+                            span.record.meta["provider_capacity"] = True
                         if norm.provider_code is not None:
                             span.record.meta["provider_code"] = norm.provider_code
                         if norm.retry_after is not None:
@@ -937,58 +1130,8 @@ class ModelRouter:
                         self._emit_event(on_event, "error", ep, attempt_no, str(e))
                         return None
 
-            if pool_slot is not None and self.node_pool is not None:
-                self.node_pool.release(pool_slot)
             return None
 
-        # 0) Try node pool if configured (role/model/tag-aware). Fallback to existing logic if none usable.
-        if use_node_pool and self.node_pool is not None:
-            prefer_tags = getattr(role_hint, "prefer_tags", None) if role_hint else None
-            requested_model = getattr(role_hint, "model", None) if role_hint else None
-            excluded_nodes = set(excluded)
-            max_pool_attempts = 0
-            try:
-                max_pool_attempts = int(getattr(getattr(self.node_pool, "config", None), "max_attempts_per_request", 3) or 3)
-            except Exception:
-                max_pool_attempts = 3
-            max_pool_attempts = max(1, min(max_pool_attempts, 10))
-            pool_tried = False
-            for _ in range(max_pool_attempts):
-                slot = self.node_pool.acquire(
-                    model=requested_model,
-                    role=role,
-                    prefer_tags=prefer_tags,
-                    exclude=excluded_nodes,
-                    needs=needs,
-                )
-                if slot is None:
-                    break
-                pool_tried = True
-                excluded_nodes.add(slot.node.name)
-                node = slot.node
-                model_name = requested_model if (requested_model and requested_model in node.models) else (node.models[0] if node.models else (requested_model or ""))
-                ep = ProviderEndpoint(
-                    name=node.name,
-                    base_url=node.endpoint,
-                    model=model_name,
-                    api_key_env=node.api_key_env or "",
-                    timeout=getattr(node, "timeout", 120),
-                    max_ctx=int(getattr(node, "max_ctx", 4096)),
-                    supports_tools=bool(getattr(node, "supports_tools", False)),
-                    supports_json_mode=getattr(node, "supports_json_mode", None),
-                    tier=str(getattr(node, "tier", "paid") or "paid"),
-                    cost_in=float(getattr(node, "cost_in", 0.0)),
-                    cost_out=float(getattr(node, "cost_out", 0.0)),
-                    lan_allowlist=self.lan_allowlist,
-                )
-                result = _attempt(ep, "node", pool_slot=slot, node_name=node.name)
-                if result is not None:
-                    return result
-            if pool_tried:
-                record_event("node_selection_fallback", role=role, reason="no_successful_node")
-
-        # 1) Try role-specific preferred endpoint first (if provided), then fallback to chain.
-        preferred = self._resolve_role_specific_endpoint(role, role_hint) if role_hint else None
         if preferred is not None and preferred.name in excluded:
             errors.append(f"{preferred.name}/{preferred.model}: excluded (content-failure escalation)")
             record_event(
@@ -1009,23 +1152,143 @@ class ModelRouter:
                 reason="needs_not_met",
             )
             preferred = None
-        if preferred is not None:
-            result = _attempt(preferred, "role_specific")
-            if result is not None:
-                return result
-            record_event(
-                "role_selection_fallback",
-                role=role,
-                requested_provider=getattr(role_hint, "provider", None),
-                requested_model=getattr(role_hint, "model", None),
-                reason="role_specific_failed",
-            )
-            # continue to normal chain (may retry same endpoint if present; cooldown/health rules still apply)
+        requested_model = role_hint.model if role_hint else None
+        prefer_tags = role_hint.prefer_tags if role_hint else None
+        max_pool_attempts = max(1, min(pool.config.max_attempts_per_request, 10)) if pool else 0
 
-        for ep in candidates:
-            result = _attempt(ep, "chain")
+        def _node_endpoint(node: Node) -> ProviderEndpoint:
+            return ProviderEndpoint(
+                name=node.name,
+                base_url=node.endpoint,
+                model=requested_model or (node.models[0] if node.models else ""),
+                api_key_env=node.api_key_env or "",
+                timeout=node.timeout,
+                max_ctx=node.max_ctx,
+                supports_tools=node.supports_tools,
+                supports_json_mode=node.supports_json_mode,
+                tier=node.tier,
+                cost_in=node.cost_in,
+                cost_out=node.cost_out,
+                lan_allowlist=lan_allowlist,
+            )
+
+        def _node_rank(node: Node) -> tuple[bool, bool, float]:
+            return self._quota_rank(_node_endpoint(node), policy, 1 / (1 + max(0, node.priority)))
+
+        def _note_node_cooldown(node: Node, open_until: float) -> None:
+            ep = _node_endpoint(node)
+            api_key = os.environ.get(ep.api_key_env, "") if ep.api_key_env else "ollama"
+            if not api_key:
+                return
+            hint = self._quota.hint(self._quota_key(ep), policy)
+            if not hint.long_exhausted and hint.wait_seconds > 0:
+                key = (ep.base_url.rstrip("/"), ep.model, api_key)
+                retry_at[key] = max(
+                    retry_at.get(key, 0.0), open_until, time.monotonic() + hint.wait_seconds,
+                )
+
+        def _try_node(slot: NodeSlot, *, allow_reserve: bool = False) -> ChatResponse | None:
+            try:
+                return _attempt(
+                    _node_endpoint(slot.node), "node", pool_slot=slot, allow_reserve=allow_reserve,
+                )
+            finally:
+                pool.release(slot)
+
+        def _route_once() -> ChatResponse | None:
+            pool_attempts = 0
+            if pool is not None:
+                excluded_nodes = set(excluded)
+                while pool_attempts < max_pool_attempts:
+                    _check_cancelled()
+                    slot = pool.acquire(
+                        model=requested_model,
+                        role=role,
+                        prefer_tags=prefer_tags,
+                        exclude=excluded_nodes,
+                        needs=needs,
+                        routing_rank=_node_rank if policy.enabled else None,
+                        on_cooldown=_note_node_cooldown if policy.enabled else None,
+                    )
+                    if slot is None:
+                        break
+                    excluded_nodes.add(slot.node.name)
+                    previous_attempt = attempt_no
+                    result = _try_node(slot)
+                    if result is not None:
+                        return result
+                    pool_attempts += int(not policy.enabled or attempt_no != previous_attempt)
+                if excluded_nodes != excluded:
+                    record_event("node_selection_fallback", role=role, reason="no_successful_node")
+
+            if preferred is not None:
+                result = _attempt(preferred, "role_specific")
+                if result is not None:
+                    return result
+                record_event(
+                    "role_selection_fallback",
+                    role=role,
+                    requested_provider=role_hint.provider,
+                    requested_model=role_hint.model,
+                    reason="role_specific_failed",
+                )
+
+            ordered = candidates
+            if policy.enabled:
+                ranked = sorted(
+                    enumerate(candidates),
+                    key=lambda item: self._quota_rank(item[1], policy, 1 / (item[0] + 1)),
+                )
+                ordered = [ep for _, ep in ranked]
+            for ep in ordered:
+                result = _attempt(ep, "chain")
+                if result is not None:
+                    return result
+
+            for ep, path, node_name in deferred:
+                if node_name is None:
+                    result = _attempt(ep, path, allow_reserve=True)
+                elif pool_attempts < max_pool_attempts:
+                    slot = pool.acquire(
+                        model=requested_model, role=role, needs=needs,
+                        exclude=set(pool.slots) - {node_name},
+                        on_cooldown=_note_node_cooldown,
+                    )
+                    if slot is None:
+                        continue
+                    previous_attempt = attempt_no
+                    result = _try_node(slot, allow_reserve=True)
+                    pool_attempts += int(attempt_no != previous_attempt)
+                else:
+                    continue
+                if result is not None:
+                    return result
+            return None
+
+        wait_remaining = policy.max_wait_seconds if policy.enabled else 0.0
+        for retry in range(policy.max_retries + 1 if policy.enabled else 1):
+            result = _route_once()
             if result is not None:
                 return result
+            if not retry_at or retry == policy.max_retries or wait_remaining <= 0:
+                break
+            next_retry = min(retry_at.values())
+            delay = max(0.0, next_retry - time.monotonic())
+            if delay > wait_remaining:
+                break
+            record_event("provider_rate_limit_wait", role=role, wait_seconds=delay, retry=retry + 1)
+            if _cancel is not None:
+                _cancel.wait(delay)
+                _check_cancelled()
+            else:
+                time.sleep(delay)
+            wait_remaining -= delay
+            now = time.monotonic()
+            ready_keys = [key for key, ready in retry_at.items() if ready <= now]
+            failed_endpoints.difference_update(ready_keys)
+            for key in ready_keys:
+                del retry_at[key]
+            deferred.clear()
 
         if not candidates and not errors:
             if not chain_meets_needs:

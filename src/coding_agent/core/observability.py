@@ -8,12 +8,16 @@ import sys
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
+from threading import Lock
 from typing import Any, Optional
+
+from .rate_limits import QUOTA_TRACE_KEYS, QuotaSnapshot
 
 
 _current_trace: contextvars.ContextVar[Optional["TraceContext"]] = contextvars.ContextVar(
     "coding_agent_current_trace", default=None
 )
+_trace_write_lock = Lock()
 
 
 def _now_ms() -> float:
@@ -58,16 +62,21 @@ def _is_sensitive_key(key: str) -> bool:
     return any(s in lk for s in _SENSITIVE_KEYS_SUBSTR)
 
 
-def _redact(obj: Any, depth: int = 0) -> Any:
+def _redact(obj: Any, depth: int = 0, *, quota: bool = False) -> Any:
     if depth > 6:
         return "[truncated]"
     if isinstance(obj, dict):
         out: dict[str, Any] = {}
         for k, v in obj.items():
-            if _is_sensitive_key(str(k)):
+            token_counts = (
+                k == "tokens" and isinstance(v, dict)
+                and v.keys() == {"input_tokens", "output_tokens", "total_tokens"}
+                and all(type(n) is int or n is None for n in v.values())
+            )
+            if _is_sensitive_key(str(k)) and not (token_counts or (quota and k in QUOTA_TRACE_KEYS)):
                 out[k] = "[REDACTED]"
             else:
-                out[k] = _redact(v, depth + 1)
+                out[k] = _redact(v, depth + 1, quota=quota or (depth == 0 and k == "rate_limits"))
         return out
     if isinstance(obj, list):
         return [_redact(v, depth + 1) for v in obj[:50]]
@@ -145,18 +154,19 @@ def _emit(record: dict[str, Any]) -> None:
     safe_record = _redact(record)
     line = json.dumps(safe_record, default=str, ensure_ascii=False)
     sink = _trace_sink_path()
-    try:
-        if sink:
-            with open(sink, "a", encoding="utf-8") as f:
-                f.write(line + "\n")
-        else:
-            print(line, file=sys.stderr, flush=True)
-    except Exception:
-        # Observability must never break the agent
+    with _trace_write_lock:
         try:
-            print(line, file=sys.stderr, flush=True)
+            if sink:
+                with open(sink, "a", encoding="utf-8") as f:
+                    f.write(line + "\n")
+            else:
+                print(line, file=sys.stderr, flush=True)
         except Exception:
-            pass
+            # Observability must never break the agent.
+            try:
+                print(line, file=sys.stderr, flush=True)
+            except Exception:
+                pass
 
 
 @dataclass
@@ -177,6 +187,8 @@ class LLMCallRecord:
     selection_path: str | None = None  # role_specific | chain | role_fallback | node | node_fallback
     node: str | None = None
     meta: dict[str, Any] = field(default_factory=dict)
+    timestamp: float = field(default_factory=time.time)
+    rate_limits: dict[str, Any] | None = None
 
 
 def _percentile(values: list[float], p: float) -> float | None:
@@ -376,6 +388,14 @@ class trace_span:
 
     def set_ttft(self, ttft_ms: float | None) -> None:
         self.record.ttft_ms = ttft_ms
+
+    def set_rate_limits(self, snapshot: QuotaSnapshot, headers: dict[str, str], api_key: str) -> None:
+        self.record.rate_limits = {
+            **snapshot.trace_fields(),
+            "raw_headers": {
+                name: _redact_llm_io(value, api_key=api_key) for name, value in headers.items()
+            },
+        }
 
     def set_error(self, error_type: str | None = None, error_code: str | None = None, http_status: int | None = None, outcome: str = "error") -> None:
         self.record.error_type = error_type

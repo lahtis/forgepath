@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from coding_agent.core.observability import end_request, start_request, trace_span
+from coding_agent.core.observability import end_request, record_event, start_request, trace_span
 from coding_agent.core.trace_report import aggregate_trace
 
 
@@ -74,6 +74,43 @@ def test_trace_span_sets_ttft_proxy_for_non_streaming_calls():
         assert span.record.meta.get("ttft_kind") == "total_proxy"
     finally:
         end_request()
+
+
+def test_trace_file_preserves_token_counts_and_redacts_credentials(tmp_path, monkeypatch):
+    trace = tmp_path / "trace.jsonl"
+    monkeypatch.setenv("CODING_AGENT_TRACE_FILE", str(trace))
+    start_request("req-tokens")
+    try:
+        with trace_span(role="coder", provider="p1", model="m1", node="n1") as span:
+            span.set_usage(0, 12)
+        record_event("example", tokens={"input_tokens": "credential", "output_tokens": None, "total_tokens": None})
+    finally:
+        end_request()
+    _, event, summary = [json.loads(line) for line in trace.read_text().splitlines()]
+    expected = {"input_tokens": 0, "output_tokens": 12, "total_tokens": 12}
+    assert summary["tokens"] == expected
+    assert summary["by_provider"]["p1"]["tokens"] == expected
+    assert summary["by_node"]["n1"]["tokens"] == expected
+    assert event["tokens"] == "[REDACTED]"
+
+
+def test_trace_report_handles_malformed_metrics_and_route_skips(tmp_path):
+    trace = tmp_path / "trace.jsonl"
+    records = [
+        {"request_id": ["invalid"], "event": ["invalid"]},
+        {"request_id": "r1", "role": "coder", "provider": "p1", "outcome": "success", "node": "n1",
+         "latency_ms": "invalid", "ttft_ms": "nan", "input_tokens": [], "output_tokens": "0"},
+        {"request_id": "r1", "event": "provider_cooldown_skip", "provider": "p1", "node": "n1"},
+        {"request_id": "r1", "event": "provider_rate_limit_skip", "provider": "p1", "node": "n1"},
+    ]
+    trace.write_text("\n".join(map(json.dumps, records)), encoding="utf-8")
+    report = aggregate_trace(trace)
+    assert report["request_ids"] == ["r1"]
+    assert report["latency"]["count"] == report["ttft"]["count"] == 0
+    assert report["tokens"] == {"input_tokens": None, "output_tokens": 0, "total_tokens": 0}
+    assert report["by_provider"]["p1"]["cooldown_skips"] == 1
+    assert report["by_node"]["n1"]["rate_limit_skips"] == 1
+    assert report["by_provider"]["p1"]["rate_limit_429"] == 0
 
 
 def test_trace_report_quota_summary_counts_rate_limits_and_cooldowns(tmp_path: Path):

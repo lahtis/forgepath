@@ -34,7 +34,7 @@ Jotkin API:t palauttavat HTTP `200` -vastauksessa numeerisen virhestatuksen JSON
 
 Myös odottamattoman HTTP-statuksen, kuten `201` tai `202`, JSON-rungosta luetaan virhekoodi. Julkinen ja paikallinen HTTP-polku käyttävät samaa kokorajaa virherungolle ja välittävät myös `Retry-After`-otsakkeen.
 
-HTTP-virhettä välittäessään sovitin säilyttää statuksen, rajatun vastausrungon ja `Retry-After`-otsakkeen. `Retry-After` on ainoa parserille välitettävä HTTP-otsake.
+HTTP-sovitin välittää statuksen, rajatun virherungon ja kiintiöotsakkeet. Virheparseri käyttää `Retry-After`-otsaketta, ja reititin käsittelee muut kiintiöotsakkeet.
 
 OpenCoden dokumentaatio rajaa ilmaistason keskustelumallit OpenCodeen. Ulkopuolinen asiakas voi saada HTTP `403` -vastauksen myös API-avaimella. Agentti käsittelee tämän käyttöoikeusvirheenä ja jatkaa seuraavaan konfiguroituun malliin. [OpenCode Inference API](https://opencode.ai/docs/console/api/inference/)
 
@@ -45,8 +45,32 @@ OpenCoden dokumentaatio rajaa ilmaistason keskustelumallit OpenCodeen. Ulkopuoli
 - `Retry-After` luetaan sekunteina tai HTTP-päiväyksenä myös HTTP `200` -vastauksesta, jonka JSON-runko ilmoittaa virheestä. Tilapäisissä virheissä annettu viive toimii jäähyn alarajana konfiguroituun ylärajaan asti. Päivärajan oletus on 24 tuntia virheen havaitsemisesta. Otsake voi lyhentää odotusta.
 - `temporary` kertoo, voiko tilanne korjaantua odottamalla. `retryable` kertoo, voiko saman pyynnön uusia viiveen jälkeen. Päiväraja on tilapäinen ja ohjaa varamalliin. Saldon loppuminen edellyttää tilin tilanteen muuttumista ja ohjaa kiintiöpolitiikkaan.
 - Solmupooli käyttää samaa virheluokitusta. Tilapäiset solmuvirheet sekä kutsu- ja rinnakkaisuusrajat voivat laukaista solmun katkaisijan, kun `pool.failure_threshold` täyttyy. Pyyntö-, käyttöoikeus-, malli-, kiintiö- ja tuntemattomissa virheissä solmun muut mallit pysyvät käytettävissä. Tavallisessa kutsurajassa `pool.base_cooldown_seconds` rajataan 30–300 sekuntiin ennen muita jäähyn laskennan vaiheita.
-- Mallikutsu voi kokeilla solmupoolia, roolikohtaista valintaa ja roolin varaketjua. Epäonnistunutta yhdistelmää (API-osoite, malli ja tunnus) ei kutsuta uudelleen saman mallikutsun aikana. Varaketjun järjestys määrittää, mitä mallia kokeillaan seuraavaksi.
+- Mallikutsu voi kokeilla solmupoolia, roolikohtaista valintaa ja roolin varaketjua. Oletuksena varaketjun järjestys määrää, mitä mallia kokeillaan seuraavaksi, ja epäonnistunut yhdistelmä ohitetaan saman kutsun ajan.
 - Reitittimen yksi mallipalveluyritys tekee oletuksena yhden POST-yrityksen. Suoraan kutsuttavalle OpenAI-sovittimelle voi antaa erikseen `retries`-arvon.
+
+## Ennakoiva reititys
+
+Ota kiintiöihin perustuva reititys käyttöön lisäämällä `config.toml`-tiedostoon nämä asetukset. Pelkkä `enabled = true` riittää käyttöönottoon. Muut arvot ovat oletuksia.
+
+```toml
+[agent.rate_limits]
+enabled = true
+reserve_fraction = 0.10
+min_requests = 0
+min_tokens = 0
+priority_weight = 0.10
+cost_weight = 0.10
+latency_weight = 0.10
+reset_weight = 0.05
+max_wait_seconds = 30.0
+max_retries = 2
+```
+
+Reititin arvioi solmuja ja varaketjun malleja jäljellä olevan kiintiön, palautumisajan, konfiguroidun prioriteetin ja hinnan sekä mitatun latenssin perusteella. Puskurin alittanut malli jää varalle. Tuntematon kiintiö sallii kutsun, ja nollaan kulunut kiintiö ohjaa varamalliin palautumiseen asti. Jos nollaan kulunut kiintiö on ainoa tieto, havainto vanhenee 60 sekunnissa. Kiintiöhavainnot kertyvät samaan reitittimeen API-osoitteen, mallin ja avaimen ympäristömuuttujan mukaan.
+
+Kun tilapäinen `429` estää kutsun, reititin kokeilee ensin muita käytettävissä olevia malleja. Jos mikään vaihtoehto ei onnistu, se voi odottaa aikaisintaan vapautuvaa mallia ja yrittää uudelleen. Se käyttää `Retry-After`-otsaketta ja loppuun kuluneiden kiintiöiden ilmoitettuja palautumisaikoja. Ilman näitä tietoja se käyttää tavallista jäähyä. `max_wait_seconds` rajaa saman kutsun yhteenlasketun odotusajan ja `max_retries` uusintakierrosten määrän. Saldon tai päiväbudjetin loppuminen käyttää edellä kuvattua virhepolitiikkaa.
+
+Pythonissa `await router.complete_async(role, system_prompt, user_prompt)` ja `await router.complete_messages_async(role, messages)` ajavat reitityksen ja HTTP-kutsut työntekijäsäikeessä. Peruutus keskeyttää odotuksen ja estää seuraavan yrityksen. Jo aloitettu HTTP-kutsu päättyy vastaukseen tai aikakatkaisuun.
 
 ## Vianhaku ja uuden koodin lisääminen
 

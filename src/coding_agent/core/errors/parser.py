@@ -7,14 +7,13 @@ provider definitions and normalizes them into NormalizedError.
 """
 
 import json
-import math
 import socket
 import ssl
 import time
 import urllib.error
-from datetime import timezone
-from email.utils import parsedate_to_datetime
 from typing import Any, Mapping, Optional, Sequence, Union
+
+from ..rate_limits import parse_retry_after
 
 from .codes import (
     ACCESS_DENIED,
@@ -131,6 +130,8 @@ class ErrorParser:
             if isinstance(code, str)
         }
         self.embedded_status_paths = self.config.get("embedded_status_paths")
+        self.marked_status_paths = self.config.get("marked_status_paths", ())
+        self.prefer_numeric_subcodes = self.config.get("prefer_numeric_subcodes", False)
         self.status_messages = self.config.get("status_messages", {})
 
     def parse(
@@ -173,7 +174,13 @@ class ErrorParser:
 
         failure_condition = self._find_failure_condition(payload)
         provider_code, embedded_status = self._find_mapped_error_code(payload)
-        provider_error_code = provider_code or self._find_error_code(payload)
+        raw_code = self._find_error_code(payload)
+        provider_error_code = provider_code or raw_code
+        if (
+            self.prefer_numeric_subcodes and raw_code and len(raw_code) == 4
+            and raw_code.isascii() and raw_code.isdecimal()
+        ):
+            provider_error_code = raw_code
         message = self._find_message(payload)
         if (
             failure_condition is not None
@@ -389,6 +396,15 @@ class ErrorParser:
             elif code != UNKNOWN_ERROR:
                 specific_code = specific_code or str(value)
 
+        for marker_path, status_path in self.marked_status_paths:
+            marker = self._get_path(payload, marker_path)
+            if isinstance(marker, Mapping) or marker in ("error", "Error"):
+                value = self._get_path(payload, status_path)
+                if is_http_error_status(value):
+                    embedded_status = int(value)
+                    break
+        if self.prefer_numeric_subcodes and mapped_numeric_code:
+            return mapped_numeric_code, embedded_status
         return specific_code or generic_code or mapped_numeric_code, embedded_status
 
     def _find_message(
@@ -675,19 +691,7 @@ class ErrorParser:
     @staticmethod
     def _parse_retry_after(value: Optional[str]) -> Optional[float]:
         """Convert a Retry-After delay or HTTP date to seconds."""
-        if not value:
-            return None
-        value = value.strip()
-        if value.isascii() and value.isdecimal():
-            seconds = float(value)
-            return seconds if math.isfinite(seconds) else None
-        try:
-            date = parsedate_to_datetime(value)
-            if date.tzinfo is None:
-                date = date.replace(tzinfo=timezone.utc)
-            return max(0.0, date.timestamp() - time.time())
-        except (ValueError, TypeError, OverflowError, OSError):
-            return None
+        return parse_retry_after(value, time.time())
 
     @staticmethod
     def _exception_to_code(exception: Exception) -> str:

@@ -61,6 +61,8 @@ Salaisuuksia ei tallenneta konfigiin; käytä `api_key_env`-viittauksia ympäris
 
 ## Providerit ja roolit
 
+Palvelukohtaiset osoitteet, avaimet ja TOML-esimerkit ovat [mallipalvelujen käyttöönotto-ohjeissa](./providerit/README.md).
+
 ### Provider
 
 | Kenttä | Tyyppi | Kuvaus |
@@ -90,7 +92,7 @@ temperature = 0.0   # valinnainen roolikohtainen oletus
 Huomioita:
 
 - `chain` määrittää fallback-järjestyksen roolille.
-- Jos `api_key_env` puuttuu/ei ole asetettu, kyseinen endpoint ohitetaan.
+- Jos `api_key_env` nimeää ympäristömuuttujan ja sen arvo puuttuu, kyseinen endpoint ohitetaan. Tyhjä `api_key_env` sopii palveluun, joka toimii ilman avainta.
 - `reviewer` on valinnainen: jos määritelty, diff katselmoidaan ennen applya/dry-run-hyväksyntää.
 - `tester` on valinnainen orkestroidussa ajossa (`--orchestrate`): ajaa validointihavainnon (nyt `run_tests`/pytest) ja välittää tiivistetyn tuloksen reviewerin käyttöön.
 - `prefer_tags` vaikuttaa vain kun node-pooli on konfiguroitu.
@@ -125,16 +127,18 @@ Roolin tarjoaja saa tehtävän ja diffin. Reititys käyttää Security-roolin ta
 | `state_db` | `""` | SQLite-tila (health/cooldown/käyttölaskurit). `true/auto` = oletuspolku |
 | `audit_log` | `""` | Opt-in audit-lokin polku |
 
+`[agent.rate_limits]` määrittää kiintiöihin perustuvan mallivalinnan, 429-odotuksen ja uusinnat. [Asetukset ja käyttöesimerkki](./virhekoodit-ja-reititys.md#ennakoiva-reititys)
+
 ## Paikalliset inferenssipalvelimet
 
 Kopioi [TOML-esimerkki](../examples/inference-servers.toml) omaan tiedostoon, esimerkiksi `inference.toml`. Säilytä ne `[providers.*]`-osiot, joiden palvelimet ovat käynnissä. Valitse yksi niistä planner- ja coder-ketjuihin. Kopioi mallin tunniste kunkin palvelimen `GET /v1/models` -vastauksesta.
 
 | Palvelin | Tarjoajan nimi | Esimerkin `base_url` | Palvelimen ohje |
 | --- | --- | --- | --- |
-| llama.cpp | `llamacpp` | `http://127.0.0.1:8081/v1` | [llama-server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) |
-| LocalAI | `localai` | `http://127.0.0.1:8080/v1` | [LocalAI:n API-ohje](https://localai.io/docs/features/coding-agents/index.print.html) |
-| vLLM | `vllm` | `http://127.0.0.1:8000/v1` | [vLLM:n palvelinohje](https://docs.vllm.ai/en/latest/serving/online_serving/openai_compatible_server/) |
-| SGLang | `sglang` | `http://127.0.0.1:30000/v1` | [SGLangin chat-rajapinta](https://docs.sglang.io/docs/basic_usage/openai_api_completions) |
+| llama.cpp | `llamacpp` | `http://127.0.0.1:8081/v1` | [Käyttöönotto](./providerit/llamacpp.md) |
+| LocalAI | `localai` | `http://127.0.0.1:8080/v1` | [Käyttöönotto](./providerit/localai.md) |
+| vLLM | `vllm` | `http://127.0.0.1:8000/v1` | [Käyttöönotto](./providerit/vllm.md) |
+| SGLang | `sglang` | `http://127.0.0.1:30000/v1` | [Käyttöönotto](./providerit/sglang.md) |
 
 Esimerkissä llama.cpp käyttää porttia `8081`, jotta se voi toimia yhtä aikaa LocalAI:n kanssa. Aseta llama.cpp:lle `--port 8081` tai muuta URL vastaamaan käynnissä olevaa palvelinta. Käytä chat-mallia ja sille sopivaa chat-templaattia. Jos palvelin vaatii avaimen, aseta `api_key_env` viittaamaan avaimesi ympäristömuuttujaan. Toisella koneella ajettava palvelin tarvitsee [LAN-sallintalistan](#lan-inferenssipalvelimet).
 

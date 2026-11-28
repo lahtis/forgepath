@@ -2,14 +2,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
+import sqlite3
 import sys
 import time
+import tomllib
 import urllib.request
+from dataclasses import asdict
 from pathlib import Path
 
 from coding_agent.core.config import AgentConfig, resolve_config_path, write_config_file
-from coding_agent.core.state_db import ProviderHealthRow, StateDB
+from coding_agent.core.state_db import ProviderHealthRow, QuotaLimitRow, StateDB
 from coding_agent.core.utils import (
     SafeHTTPError,
     is_allowed_local_url,
@@ -51,6 +55,15 @@ def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
     p_stats.add_argument("--provider", type=str, default=None, help="Filter by provider name")
     p_stats.add_argument("--model", type=str, default=None, help="Filter by model name")
     p_stats.set_defaults(func=cmd_stats)
+
+    p_quotas = sub.add_parser("quotas", help="Read or import quota limits in the state database")
+    p_quotas.add_argument("--repo", default=".", help="Repository path for config resolution")
+    p_quotas.add_argument("--config", help="Explicit config path")
+    p_quotas.add_argument("--import-limits", type=Path, metavar="FILE", help="Import baseline limits from JSON")
+    p_quotas.add_argument("--provider", help="Filter output by provider name")
+    p_quotas.add_argument("--model", help="Filter output by model name")
+    p_quotas.add_argument("--json", action="store_true", help="Output as JSON")
+    p_quotas.set_defaults(func=cmd_quotas)
 
 
 def _resolve(args: argparse.Namespace):
@@ -263,8 +276,6 @@ def cmd_sync(args: argparse.Namespace) -> int:
             row["suggested_model"] = suggested
             if suggested:
                 changes.append({"provider": name, "old": model, "new": suggested})
-                if getattr(args, "apply", False):
-                    cfg.providers[name].model = suggested
             if db is not None:
                 try:
                     db.save_provider_health(ProviderHealthRow(
@@ -283,8 +294,15 @@ def cmd_sync(args: argparse.Namespace) -> int:
     if changes and getattr(args, "apply", False):
         backup_path = Path(str(resolved.path) + ".bak")
         try:
-            backup_path.write_text(Path(resolved.path).read_text(encoding="utf-8"), encoding="utf-8")
-            write_config_file(resolved.path, cfg.to_dict())
+            original = resolved.path.read_bytes()
+            data = tomllib.loads(original.decode("utf-8"))
+            for change in changes:
+                provider = data.get("providers", {}).get(change["provider"])
+                if not isinstance(provider, dict) or str(provider.get("model", "")).strip() != change["old"]:
+                    raise RuntimeError(f"Model for {change['provider']} changed during sync")
+                provider["model"] = change["new"]
+            backup_path.write_bytes(original)
+            write_config_file(resolved.path, data)
             wrote = True
         except Exception as e:
             print(f"error: failed to write config: {e}", file=sys.stderr)
@@ -386,4 +404,95 @@ def cmd_stats(args: argparse.Namespace) -> int:
         )
         if s.get("failure_class_counts"):
             print(f"  failure_classes={json.dumps(s['failure_class_counts'], ensure_ascii=False, sort_keys=True)}")
+    return 0
+
+
+_QUOTA_METRICS = {
+    "rps": ("requests", 1),
+    "rpm": ("requests", 60),
+    "rpd": ("requests", 86400),
+    "tpm": ("tokens", 60),
+    "tpd": ("tokens", 86400),
+    "tokens_month": ("tokens_month", None),
+    "itpm": ("input_tokens", 60),
+    "otpm": ("output_tokens", 60),
+}
+
+
+def _read_quota_import(path: Path) -> list[QuotaLimitRow]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, list) or not data:
+        raise ValueError("Quota file must contain a non-empty JSON array")
+    rows: list[QuotaLimitRow] = []
+    seen: set[tuple] = set()
+    for entry in data:
+        if not isinstance(entry, dict):
+            raise ValueError("Each quota entry must be a JSON object")
+        required = [entry.get(field) for field in ("provider", "model", "scope", "scope_id")]
+        if any(not isinstance(value, str) or not value.strip() for value in required):
+            raise ValueError("Quota entries require provider, model, scope and scope_id")
+        provider, model, scope, scope_id = (value.strip() for value in required)
+        source = entry.get("source", "configuration")
+        if source not in ("configuration", "console"):
+            raise ValueError("Quota source must be configuration or console")
+        observed_at = entry.get("observed_at")
+        if observed_at is not None and (
+            type(observed_at) not in (int, float) or not 0 <= observed_at < math.inf
+        ):
+            raise ValueError("Quota observed_at must be a Unix timestamp or null")
+        limits = entry.get("limits")
+        if not isinstance(limits, dict) or not limits:
+            raise ValueError("Quota entries require a non-empty limits object")
+        for metric, limit in limits.items():
+            if metric not in _QUOTA_METRICS:
+                raise ValueError(f"Unknown quota metric: {metric}")
+            if type(limit) is not int or not 0 <= limit < 2**63:
+                raise ValueError(f"Quota metric {metric} must be a non-negative integer")
+            dimension, period = _QUOTA_METRICS[metric]
+            key = (provider, model, scope, scope_id, dimension, period, source)
+            if key in seen:
+                raise ValueError(f"Duplicate quota metric: {provider}/{model}/{metric}")
+            seen.add(key)
+            rows.append(QuotaLimitRow(
+                provider, model, scope, scope_id, dimension, period, limit, None, None,
+                source, observed_at,
+            ))
+    return rows
+
+
+def cmd_quotas(args: argparse.Namespace) -> int:
+    try:
+        config = AgentConfig.load(_resolve(args).path)
+        if not config.state_db_path:
+            raise ValueError("state_db is not configured (agent.state_db)")
+        imported = _read_quota_import(args.import_limits) if args.import_limits else []
+        db = StateDB(config.state_db_path)
+        changed = db.save_quota_limits(imported)
+        rows = db.load_quota_limits(provider=args.provider, model=args.model)
+    except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+        print(f"error: could not access quota limits: {exc}", file=sys.stderr)
+        return EXIT_CONFIG
+
+    if args.json:
+        print(json.dumps(
+            {"state_db_path": str(db.path), "updated": changed, "quotas": [asdict(row) for row in rows]},
+            ensure_ascii=False, indent=2,
+        ))
+        return 0
+
+    print(f"State DB: {db.path}")
+    if args.import_limits:
+        print(f"Updated quota limits: {changed}")
+    if not rows:
+        print("No quota limits recorded.")
+    for row in rows:
+        period = f"{row.period_seconds}s" if row.period_seconds is not None else "unknown"
+        if row.dimension == "tokens_month":
+            period = "month"
+        limit = row.limit if row.limit is not None else "unknown"
+        remaining = row.remaining if row.remaining is not None else "unknown"
+        print(
+            f"- {row.provider}/{row.model} {row.dimension}/{period} "
+            f"limit={limit} remaining={remaining} scope={row.scope}/{row.scope_id} source={row.source}"
+        )
     return 0

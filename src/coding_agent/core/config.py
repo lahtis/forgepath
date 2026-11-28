@@ -1,11 +1,18 @@
 from __future__ import annotations
 
+import json
 import os
+import re
+import stat
+import tempfile
 import tomllib
 from dataclasses import asdict, dataclass, field
+from datetime import date, time
 from ipaddress import ip_address, ip_network
 from pathlib import Path
 from typing import Any
+
+from .rate_limits import RateLimitConfig
 
 try:
     from platformdirs import user_config_dir
@@ -70,166 +77,76 @@ def default_config_dict() -> dict[str, Any]:
     }
 
 
-def _toml_quote(s: str) -> str:
-    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+def _toml_quote(value: str) -> str:
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", r"\u007f")
+
+
+def _toml_key(value: str) -> str:
+    return value if re.fullmatch(r"[A-Za-z0-9_-]+", value) else _toml_quote(value)
+
+
+def _toml_value(value: Any) -> str:
+    if isinstance(value, str):
+        return _toml_quote(value)
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, (date, time)):
+        return value.isoformat()
+    if isinstance(value, (list, tuple)):
+        return "[" + ", ".join(_toml_value(item) for item in value) + "]"
+    if isinstance(value, dict):
+        return "{ " + ", ".join(f"{_toml_key(key)} = {_toml_value(item)}" for key, item in value.items()) + " }"
+    raise TypeError(f"Unsupported TOML value type: {type(value).__name__}")
 
 
 def _dump_simple_toml(data: dict[str, Any]) -> str:
-    """Minimal TOML writer for coding-agent config structures (fallback)."""
-    lines: list[str] = []
-    providers = data.get("providers", {}) or {}
-    for name, p in providers.items():
-        lines.append(f"[providers.{name}]")
-        lines.append(f"base_url = {_toml_quote(str(p.get('base_url', '')))}")
-        lines.append(f"model = {_toml_quote(str(p.get('model', '')))}")
-        lines.append(f"api_key_env = {_toml_quote(str(p.get('api_key_env', '') or ''))}")
-        lines.append(f"timeout = {int(p.get('timeout', 120))}")
-        lines.append("")
-    roles = data.get("roles", {}) or {}
-    for role, rcfg in roles.items():
-        if isinstance(rcfg, list):
-            rcfg = {"chain": rcfg}
-        if not isinstance(rcfg, dict):
-            continue
-        chain = rcfg.get("chain", []) or []
-        chain_str = ", ".join(_toml_quote(str(x)) for x in chain)
-        lines.append(f"[roles.{role}]")
-        lines.append(f"chain = [{chain_str}]")
-        if "enabled" in rcfg:
-            lines.append(f"enabled = {'true' if bool(rcfg.get('enabled', True)) else 'false'}")
-        if "retry_on_changes" in rcfg:
-            lines.append(f"retry_on_changes = {'true' if bool(rcfg.get('retry_on_changes', True)) else 'false'}")
-        if rcfg.get("model"):
-            lines.append(f"model = {_toml_quote(str(rcfg.get('model')))}")
-        if rcfg.get("provider"):
-            lines.append(f"provider = {_toml_quote(str(rcfg.get('provider')))}")
-        if rcfg.get("temperature") is not None:
-            try:
-                lines.append(f"temperature = {float(rcfg.get('temperature'))}")
-            except Exception:
-                pass
-        if rcfg.get("prefer_tags"):
-            tags = rcfg.get("prefer_tags") or []
-            if isinstance(tags, list):
-                lines.append("prefer_tags = [" + ", ".join(_toml_quote(str(x)) for x in tags) + "]")
-        lines.append("")
-    nodes = data.get("nodes", {}) or {}
-    for name, n in nodes.items():
-        if not isinstance(n, dict):
-            continue
-        lines.append(f"[nodes.{name}]")
-        lines.append(f"endpoint = {_toml_quote(str(n.get('endpoint', '')))}")
-        lines.append(f"provider_type = {_toml_quote(str(n.get('provider_type', 'openai_compat')))}")
-        models = n.get("models") or []
-        if isinstance(models, list):
-            lines.append("models = [" + ", ".join(_toml_quote(str(x)) for x in models) + "]")
-        if n.get("api_key_env"):
-            lines.append(f"api_key_env = {_toml_quote(str(n.get('api_key_env')))}")
-        lines.append(f"max_concurrent = {int(n.get('max_concurrent', 4))}")
-        if n.get("rpm_limit") is not None:
-            lines.append(f"rpm_limit = {int(n.get('rpm_limit'))}")
-        lines.append(f"priority = {int(n.get('priority', 0))}")
-        tags = n.get("tags") or []
-        if isinstance(tags, list) and tags:
-            lines.append("tags = [" + ", ".join(_toml_quote(str(x)) for x in tags) + "]")
-        if "timeout" in n:
-            lines.append(f"timeout = {int(n.get('timeout', 120))}")
-        lines.append("")
+    """Serialize TOML values without dropping unknown configuration fields."""
+    sections: list[str] = []
 
-    pool = data.get("pool", {}) or {}
-    if pool:
-        lines.append("[pool]")
-        for k in ("max_attempts_per_request", "failure_threshold"):
-            if k in pool:
-                lines.append(f"{k} = {int(pool[k])}")
-        for k in ("base_cooldown_seconds", "max_cooldown_seconds"):
-            if k in pool:
-                lines.append(f"{k} = {float(pool[k])}")
-        lines.append("")
+    def add_table(table: dict[str, Any], keys: tuple[str, ...] = ()) -> None:
+        lines = [f"{_toml_key(key)} = {_toml_value(value)}" for key, value in table.items() if not isinstance(value, dict)]
+        if keys and (lines or not table):
+            lines.insert(0, "[" + ".".join(map(_toml_key, keys)) + "]")
+        if lines:
+            sections.append("\n".join(lines))
+        for key, value in table.items():
+            if isinstance(value, dict):
+                add_table(value, (*keys, key))
 
-    tools = data.get("tools", {}) or {}
-    exec_cfg = tools.get("exec", {}) or {} if isinstance(tools, dict) else {}
-    if isinstance(exec_cfg, dict) and exec_cfg:
-        lines.append("[tools.exec]")
-        if "enabled" in exec_cfg:
-            lines.append(f"enabled = {'true' if bool(exec_cfg.get('enabled')) else 'false'}")
-        if exec_cfg.get("mode"):
-            lines.append(f"mode = {_toml_quote(str(exec_cfg.get('mode')))}")
-        if "timeout_max" in exec_cfg:
-            lines.append(f"timeout_max = {int(exec_cfg.get('timeout_max', 300))}")
-        env_allow = exec_cfg.get("env_allowlist")
-        if isinstance(env_allow, list):
-            lines.append("env_allowlist = [" + ", ".join(_toml_quote(str(x)) for x in env_allow) + "]")
-        if exec_cfg.get("runner"):
-            lines.append(f"runner = {_toml_quote(str(exec_cfg.get('runner')))}")
-        if exec_cfg.get("oci_executable"):
-            lines.append(f"oci_executable = {_toml_quote(str(exec_cfg.get('oci_executable')))}")
-        if exec_cfg.get("oci_image"):
-            lines.append(f"oci_image = {_toml_quote(str(exec_cfg.get('oci_image')))}")
-        if exec_cfg.get("oci_network"):
-            lines.append(f"oci_network = {_toml_quote(str(exec_cfg.get('oci_network')))}")
-        if "oci_read_only_root" in exec_cfg:
-            lines.append(f"oci_read_only_root = {'true' if bool(exec_cfg.get('oci_read_only_root')) else 'false'}")
-        oci_extra = exec_cfg.get("oci_extra_args")
-        if isinstance(oci_extra, list):
-            lines.append("oci_extra_args = [" + ", ".join(_toml_quote(str(x)) for x in oci_extra) + "]")
-        if exec_cfg.get("oci_memory"):
-            lines.append(f"oci_memory = {_toml_quote(str(exec_cfg.get('oci_memory')))}")
-        if exec_cfg.get("oci_cpus"):
-            lines.append(f"oci_cpus = {_toml_quote(str(exec_cfg.get('oci_cpus')))}")
-        if exec_cfg.get("oci_pids_limit") is not None:
-            lines.append(f"oci_pids_limit = {int(exec_cfg.get('oci_pids_limit'))}")
-        commands = exec_cfg.get("commands")
-        if isinstance(commands, list) and commands:
-            cmd_items = []
-            for cmd in commands:
-                if isinstance(cmd, list):
-                    cmd_items.append("[" + ", ".join(_toml_quote(str(x)) for x in cmd) + "]")
-            if cmd_items:
-                lines.append("commands = [")
-                for i, ci in enumerate(cmd_items):
-                    suffix = "," if i < len(cmd_items) - 1 else ""
-                    lines.append(f"  {ci}{suffix}")
-                lines.append("]")
-        lines.append("")
-
-    agent = data.get("agent", {}) or {}
-    lines.append("[agent]")
-    lines.append(f"cooldown_seconds = {int(agent.get('cooldown_seconds', 900))}")
-    if "max_cooldown_seconds" in agent:
-        lines.append(f"max_cooldown_seconds = {int(agent.get('max_cooldown_seconds', 3600))}")
-    if "max_llm_calls_per_run" in agent:
-        lines.append(f"max_llm_calls_per_run = {int(agent.get('max_llm_calls_per_run', 40))}")
-    if "max_diff_attempts_per_provider" in agent:
-        lines.append(f"max_diff_attempts_per_provider = {int(agent.get('max_diff_attempts_per_provider', 3))}")
-    if "tool_loop" in agent:
-        lines.append(f"tool_loop = {'true' if bool(agent.get('tool_loop', False)) else 'false'}")
-    if "hot_reload" in agent:
-        lines.append(f"hot_reload = {'true' if bool(agent.get('hot_reload', False)) else 'false'}")
-    if agent.get("lan_allowlist"):
-        ips = ", ".join(_toml_quote(ip) for ip in agent["lan_allowlist"])
-        lines.append(f"lan_allowlist = [{ips}]")
-    if agent.get("audit_log"):
-        lines.append(f"audit_log = {_toml_quote(str(agent.get('audit_log')))}")
-    if agent.get("state_db"):
-        lines.append(f"state_db = {_toml_quote(str(agent.get('state_db')))}")
-    lines.append("")
-    return "\n".join(lines)
+    add_table(data)
+    return "\n\n".join(sections) + "\n"
 
 
 def write_config_file(path: str | Path, data: dict[str, Any]) -> Path:
-    """Write config dict as TOML (uses tomli_w when available)."""
-    p = Path(path)
-    p.parent.mkdir(parents=True, exist_ok=True)
+    """Serialize completely and atomically replace the config file."""
     try:
-        import tomli_w  # type: ignore
+        import tomli_w
+    except ImportError:
+        content = _dump_simple_toml(data)
+    else:
+        content = tomli_w.dumps(data)
 
-        with p.open("wb") as f:
-            tomli_w.dump(data, f)
-        return p
-    except Exception:
-        p.write_text(_dump_simple_toml(data), encoding="utf-8")
-        return p
+    path = Path(path)
+    target = path.resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        mode = stat.S_IMODE(target.stat().st_mode)
+    except FileNotFoundError:
+        mode = None
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="wb", dir=target.parent, delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(content.encode("utf-8"))
+        if mode is not None:
+            temporary.chmod(mode)
+        temporary.replace(target)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return path
 
 
 def masked_config_dict(cfg: AgentConfig) -> dict[str, Any]:
@@ -505,6 +422,7 @@ class AgentConfig:
     oci_cpus: str = ""
     oci_pids_limit: int | None = None
     lan_allowlist: tuple[str, ...] = ()
+    rate_limits: RateLimitConfig = field(default_factory=RateLimitConfig)
 
     @classmethod
     def load(cls, path: str | Path) -> "AgentConfig":
@@ -712,6 +630,7 @@ class AgentConfig:
             hot_reload=hot_reload,
             state_db_path=state_db_path,
             lan_allowlist=_parse_lan_allowlist(agent_raw.get("lan_allowlist", [])),
+            rate_limits=RateLimitConfig.from_dict(agent_raw.get("rate_limits", {})),
             run_shell_enabled=run_shell_enabled,
             run_shell_mode=run_shell_mode,
             run_shell_allowlist=run_shell_allowlist,
@@ -800,6 +719,8 @@ class AgentConfig:
             agent["audit_log"] = self.audit_log_path
         if self.state_db_path:
             agent["state_db"] = self.state_db_path
+        if self.rate_limits != RateLimitConfig():
+            agent["rate_limits"] = asdict(self.rate_limits)
         out: dict[str, Any] = {"providers": providers, "roles": roles, "agent": agent}
         exec_out: dict[str, Any] = {
             "enabled": bool(self.run_shell_enabled),

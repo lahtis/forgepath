@@ -9,14 +9,16 @@ from __future__ import annotations
 
 import http.client
 import ipaddress
+import json
 import socket
 import ssl
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from email.message import Message
 from typing import Protocol
 
 from coding_agent._version import __version__
+from coding_agent.core.rate_limits import extract_rate_limit_headers
 
 
 @dataclass(frozen=True)
@@ -24,6 +26,7 @@ class JSONPostResponse:
     data: dict
     http_status: int = 200
     retry_after_header: str | None = None
+    rate_limit_headers: dict[str, str] = field(default_factory=dict)
 
 
 class SafeHTTPError(Exception):
@@ -44,12 +47,14 @@ class SafeHTTPError(Exception):
         status_code: int | None = None,
         response_body: str | None = None,
         retry_after_header: str | None = None,
+        rate_limit_headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.kind = kind
         self.status_code = status_code
         self.response_body = response_body
         self.retry_after_header = retry_after_header
+        self.rate_limit_headers = rate_limit_headers or {}
 
 
 # Shared limits — both paths use the same values.
@@ -148,6 +153,7 @@ def http_status_error(
     response: _ReadableResponse,
     status_code: int,
     retry_after_header: str | None,
+    rate_limit_headers: dict[str, str] | None = None,
 ) -> SafeHTTPError:
     """Capture a bounded error body or propagate a more specific read failure."""
     try:
@@ -158,6 +164,7 @@ def http_status_error(
             kind=exc.kind,
             status_code=status_code,
             retry_after_header=retry_after_header,
+            rate_limit_headers=rate_limit_headers,
         ) from exc
 
     body = raw.decode("utf-8", errors="replace")
@@ -169,5 +176,44 @@ def http_status_error(
         status_code=status_code,
         response_body=body or None,
         retry_after_header=retry_after_header,
+        rate_limit_headers=rate_limit_headers,
     )
+
+
+def read_json_post_response(response: http.client.HTTPResponse) -> JSONPostResponse:
+    status = response.status
+    retry_after = extract_retry_after(response.headers)
+    quota_headers = extract_rate_limit_headers(response.headers)
+    if status != 200:
+        raise http_status_error(response, status, retry_after, quota_headers)
+
+    diagnostics = {
+        "status_code": status,
+        "retry_after_header": retry_after,
+        "rate_limit_headers": quota_headers,
+    }
+    content_type = (response.headers.get("Content-Type") or "").lower()
+    if not content_type.startswith("application/json"):
+        raise SafeHTTPError(
+            f"Unexpected Content-Type: {content_type!r}",
+            kind="invalid_content_type",
+            **diagnostics,
+        )
+    try:
+        raw = read_limited_response(response)
+    except SafeHTTPError as exc:
+        raise SafeHTTPError(str(exc), kind=exc.kind, **diagnostics) from exc
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except ValueError as exc:
+        raise SafeHTTPError(
+            f"Failed to decode JSON response: {exc}", kind="invalid_response", **diagnostics,
+        ) from exc
+    if not isinstance(data, dict):
+        raise SafeHTTPError(
+            "Invalid API response format: expected a JSON object.",
+            kind="invalid_response",
+            **diagnostics,
+        )
+    return JSONPostResponse(data, status, retry_after, quota_headers)
 

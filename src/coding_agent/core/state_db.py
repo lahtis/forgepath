@@ -1,8 +1,6 @@
 """Optional SQLite-backed persistence for limited runtime state.
 
-Opt-in only. Stores durable/non-secret state: provider/node cooldown-health and
-cumulative usage totals. Never stores secrets, prompts, responses, or raw file
-content.
+Opt-in only. Stores provider/node health, usage totals and normalized quotas.
 """
 
 from __future__ import annotations
@@ -11,7 +9,9 @@ import json
 import sqlite3
 import threading
 import time
-from dataclasses import dataclass
+from collections.abc import Iterable
+from contextlib import closing
+from dataclasses import astuple, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -60,7 +60,47 @@ CREATE TABLE IF NOT EXISTS model_stats (
   updated_at REAL NOT NULL DEFAULT 0,
   PRIMARY KEY (provider, model)
 );
+
+CREATE TABLE IF NOT EXISTS quota_limits (
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  scope TEXT NOT NULL,
+  scope_id TEXT NOT NULL,
+  dimension TEXT NOT NULL,
+  period_seconds INTEGER CHECK(period_seconds > 0),
+  quota_limit INTEGER CHECK(quota_limit >= 0),
+  remaining INTEGER CHECK(remaining >= 0),
+  reset_at REAL,
+  source TEXT NOT NULL,
+  observed_at REAL,
+  updated_at REAL NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS quota_limits_identity ON quota_limits (
+  provider, model, scope, scope_id, dimension, COALESCE(period_seconds, 0), source
+);
 """
+
+_QUOTA_COLUMNS = (
+    "provider, model, scope, scope_id, dimension, period_seconds, quota_limit, "
+    "remaining, reset_at, source, observed_at, updated_at"
+)
+
+
+@dataclass(frozen=True)
+class QuotaLimitRow:
+    provider: str
+    model: str
+    scope: str
+    scope_id: str
+    dimension: str
+    period_seconds: int | None
+    limit: int | None
+    remaining: int | None
+    reset_at: float | None
+    source: str
+    observed_at: float | None
+    updated_at: float = 0.0
 
 
 @dataclass
@@ -122,6 +162,46 @@ class StateDB:
     def close(self) -> None:
         # connections are per-operation; nothing persistent to close
         return None
+
+    def save_quota_limits(self, rows: Iterable[QuotaLimitRow]) -> int:
+        """Upsert the latest value per scope, window and source in one transaction."""
+        now = time.time()
+        values = [(*astuple(row)[:-1], now) for row in rows]
+        if not values:
+            return 0
+        with self._lock, closing(self._connect()) as conn, conn:
+            conn.executemany(
+                f"""
+                INSERT INTO quota_limits({_QUOTA_COLUMNS})
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(
+                    provider, model, scope, scope_id, dimension, COALESCE(period_seconds, 0), source
+                ) DO UPDATE SET
+                  quota_limit=excluded.quota_limit,
+                  remaining=excluded.remaining,
+                  reset_at=excluded.reset_at,
+                  observed_at=excluded.observed_at,
+                  updated_at=excluded.updated_at
+                WHERE quota_limits.observed_at IS NULL
+                  OR excluded.observed_at >= quota_limits.observed_at
+                """,
+                values,
+            )
+            return conn.total_changes
+
+    def load_quota_limits(
+        self, *, provider: str | None = None, model: str | None = None,
+    ) -> list[QuotaLimitRow]:
+        with self._lock, closing(self._connect()) as conn:
+            rows = conn.execute(
+                f"""
+                SELECT {_QUOTA_COLUMNS} FROM quota_limits
+                WHERE (? IS NULL OR provider = ?) AND (? IS NULL OR model = ?)
+                ORDER BY provider, model, scope, scope_id, dimension, period_seconds, source
+                """,
+                (provider, provider, model, model),
+            ).fetchall()
+        return [QuotaLimitRow(*row) for row in rows]
 
     # --- provider health ---
 
@@ -265,7 +345,8 @@ class StateDB:
         prov = str(provider or "")
         mdl = str(model or "")
         lat = max(0.0, float(latency_ms)) if latency_ms is not None else None
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
                 """
                 SELECT calls, successes, errors, total_latency_ms, latency_count, last_error_code, last_failure_class, failure_class_counts

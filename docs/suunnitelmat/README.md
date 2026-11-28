@@ -8,7 +8,8 @@
 | --- | --- |
 | [Tarjoajakohtaiset pyyntöparametrit ja virheluokittelu](provider-extra-body-ja-fallback.md) | Virheluokittelu ja failover ovat käytössä. Tarjoajakohtainen `extra_body` on suunnitteilla. |
 | [Inferenssipalvelimien yhteensopivuus ja arviointi](provider-interoperability-and-evaluation.md) | Suunnitelma kattaa paikalliset inferenssipalvelimet, mallien ominaisuustiedot, Cerebrasin arvioinnin ja diff/edit-regressiovertailut. |
-| [Valinnainen MCP-integraatio ja projektimuisti](mcp-integraatio.md) | Suunnitelma kuvaa yhteisen muistirajapinnan, konfiguraation ja ulkoisten muistipalvelujen liittämisen. |
+| [Mistral AI:n provider-integraatio](mistral-provider.md) | Virheiden, kiintiöiden ja reitityksen käsittely on toteutettu ja testattu offline. Live-varmennus odottaa Studio-avainta. |
+| [Valinnainen MCP-integraatio ja projektimuisti](mcp-integraatio.md) | Suunnitelma kuvaa MCP-työkalujen tarvelatauksen, yhteisen muistirajapinnan ja ulkoisten muistipalvelujen liittämisen. |
 
 - [Nykyinen arkkitehtuuri](../fi/arkkitehtuuri.md)
 - [Tallennetut vertailuajot](../compare-runs/README.md)

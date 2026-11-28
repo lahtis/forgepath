@@ -1,8 +1,34 @@
+import io
+import json
 import time
+import urllib.error
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 
-from coding_agent.core.providers.openai_compat import ProviderEndpoint
+from coding_agent.cli._parser import main
+from coding_agent.core.config import default_config_dict, write_config_file
+
+from coding_agent.core.providers.openai_compat import CompletionResult, ProviderEndpoint
 from coding_agent.core.router import ModelRouter
-from coding_agent.core.state_db import ProviderHealthRow, StateDB
+from coding_agent.core.state_db import ProviderHealthRow, QuotaLimitRow, StateDB
+
+
+def test_concurrent_model_stats_updates_across_database_instances(tmp_path):
+    path = tmp_path / "state.sqlite3"
+    databases = [StateDB(path) for _ in range(6)]
+
+    def record_calls(db):
+        for _ in range(30):
+            db.record_model_stat(provider="p1", model="m1", success=False, latency_ms=5, failure_class="timeout")
+
+    with ThreadPoolExecutor(max_workers=len(databases)) as pool:
+        list(pool.map(record_calls, databases))
+
+    row = databases[0].get_model_stats("p1", "m1")
+    assert row is not None
+    assert row.calls == row.errors == 180
+    assert row.total_latency_ms == 900
+    assert row.failure_class_counts == {"timeout": 180}
 
 
 def test_state_db_provider_health_roundtrip(tmp_path):
@@ -98,3 +124,86 @@ def test_router_records_model_stats(tmp_path, monkeypatch):
     assert s1 is not None and s1.calls == 1 and s1.errors == 1
     assert s1.last_failure_class is not None
     assert s2 is not None and s2.calls == 1 and s2.successes == 1
+
+
+def test_quota_upserts_preserve_sources_and_ignore_stale_observations(tmp_path):
+    path = tmp_path / "state.sqlite3"
+    db = StateDB(path)
+    observed = QuotaLimitRow(
+        "provider", "model", "unknown", "endpoint", "tokens", None, 100, 5, None,
+        "response_header", 200,
+    )
+    configured = replace(observed, source="configuration", limit=200, remaining=None, observed_at=None)
+    assert db.save_quota_limits([observed, configured]) == 2
+    assert db.save_quota_limits([replace(observed, observed_at=199, remaining=100)]) == 0
+    rows = {row.source: row for row in StateDB(path).load_quota_limits(provider="provider")}
+    assert rows["response_header"].remaining == 5
+    assert rows["response_header"].period_seconds is None
+    assert rows["configuration"].limit == 200
+    assert rows["configuration"].remaining is None
+
+
+def test_router_persists_quota_windows_from_successes_and_errors(tmp_path, monkeypatch):
+    db = StateDB(tmp_path / "state.sqlite3")
+    groq = ProviderEndpoint("hosted-alias", "https://api.groq.com/openai/v1", "m1")
+    other = ProviderEndpoint("other", "https://provider.example/v1", "m2")
+
+    def respond(ep, **kwargs):
+        if ep is groq:
+            headers = {
+                "X-RateLimit-Limit-Requests": "1000",
+                "X-RateLimit-Remaining-Requests": "0",
+                "X-RateLimit-Reset-Requests": "2m",
+                "X-RateLimit-Limit-Tokens": "8000",
+            }
+            raise urllib.error.HTTPError(ep.base_url, 429, "Throttled", headers, io.BytesIO())
+        return CompletionResult(
+            "ok", http_status=200, rate_limit_headers={"x-ratelimit-remaining-tokens": "9"},
+        )
+
+    monkeypatch.setattr("coding_agent.core.router.post_chat_completion_result", respond)
+    router = ModelRouter({"coder": [groq, other]}, state_db=db)
+    assert router.complete("coder", "s", "u").provider_used == "other"
+    rows = {(row.provider, row.dimension): row for row in db.load_quota_limits()}
+    requests = rows["hosted-alias", "requests"]
+    assert (requests.period_seconds, requests.limit, requests.remaining) == (86400, 1000, 0)
+    assert requests.reset_at == requests.observed_at + 120
+    assert rows["hosted-alias", "tokens"].period_seconds == 60
+    tokens = rows["other", "tokens"]
+    assert (tokens.period_seconds, tokens.limit, tokens.remaining, tokens.scope) == (None, None, 9, "unknown")
+
+
+def test_quota_cli_imports_provider_limits(tmp_path, capsys):
+    data = default_config_dict()
+    data["agent"]["state_db"] = str(tmp_path / "state.sqlite3")
+    config = write_config_file(tmp_path / "config.toml", data)
+    quota_file = tmp_path / "limits.json"
+    entries = [
+        {
+            "provider": "groq", "model": "openai/gpt-oss-120b",
+            "scope": "organization", "scope_id": "org", "source": "console",
+            "limits": {"rpm": 30, "rpd": 1000, "tpm": 8000, "tpd": 200000},
+        },
+        {
+            "provider": "other", "model": "other-model",
+            "scope": "project", "scope_id": "project-low", "limits": {"itpm": 5000},
+        },
+    ]
+    quota_file.write_text(json.dumps(entries), encoding="utf-8")
+    command = ["providers", "quotas", "--config", str(config), "--json"]
+    assert main([*command, "--import-limits", str(quota_file)]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["updated"] == 5
+    assert len(payload["quotas"]) == 5
+    assert all(row["observed_at"] is None and row["remaining"] is None for row in payload["quotas"])
+    assert main([*command, "--provider", "other"]) == 0
+    [row] = json.loads(capsys.readouterr().out)["quotas"]
+    assert (row["dimension"], row["period_seconds"], row["limit"]) == ("input_tokens", 60, 5000)
+
+    entries[0]["limits"]["rpm"] = 99
+    entries[1]["limits"]["tpm"] = True
+    quota_file.write_text(json.dumps(entries), encoding="utf-8")
+    assert main([*command, "--import-limits", str(quota_file)]) == 2
+    assert main([*command, "--provider", "groq"]) == 0
+    rows = json.loads(capsys.readouterr().out)["quotas"]
+    assert [row["limit"] for row in rows if row["dimension"] == "requests" and row["period_seconds"] == 60] == [30]

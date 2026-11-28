@@ -6,12 +6,13 @@ Includes generic OpenAI-compatible LLM API mappings.
 The generic ErrorParser uses these definitions declaratively.
 """
 
+from urllib.parse import urlsplit
+
+from ..rate_limits import MISTRAL_API_HOSTS
 from .codes import (
     ACCESS_DENIED,
     ALREADY_EXISTS,
-    API_NOT_FOUND,
     AUTH_BLOCKED,
-    AUTH_EXPIRED,
     AUTH_FAILED,
     CONCURRENCY_LIMIT_EXCEEDED,
     DAILY_LIMIT_EXCEEDED,
@@ -19,7 +20,6 @@ from .codes import (
     INVALID_REQUEST,
     MISSING_SESSION_ID,
     MODEL_REQUIRES_PAID_PLAN,
-    METHOD_NOT_ALLOWED,
     NOT_FOUND,
     QUOTA_EXCEEDED,
     RATE_LIMIT_EXCEEDED,
@@ -28,7 +28,6 @@ from .codes import (
     TEXT_TOO_LONG,
     TIMEOUT,
 )
-
 
 LOCAL = {
     "failure_conditions": [
@@ -139,10 +138,59 @@ OLLAMA = OPENAI_COMPATIBLE
 OPENROUTER = OPENAI_COMPATIBLE
 GENERIC = OPENAI_COMPATIBLE
 
+MISTRAL_CAPACITY_CODES = frozenset({"3505", "3801"})
+
+MISTRAL = {
+    **OPENAI_COMPATIBLE,
+    "failure_conditions": (
+        *OPENAI_COMPATIBLE["failure_conditions"],
+        {"path": ("object",), "operator": "in", "value": ("error", "Error")},
+        {"path": ("detail",), "operator": "exists"},
+    ),
+    "code_paths": (
+        ("error", "code"), ("code",), ("error", "type"), ("type",), ("status",),
+    ),
+    "prefer_numeric_subcodes": True,
+    "marked_status_paths": (
+        (("object",), ("raw_status_code",)),
+        (("error",), ("error", "raw_status_code")),
+    ),
+    "message_paths": (("error", "message"), ("message",), ("detail",), ("error",)),
+    "error_codes": {
+        **OPENAI_COMPATIBLE["error_codes"],
+        **dict.fromkeys(("1000", "1100", "3505", "3800", "3801"), SERVICE_UNAVAILABLE),
+        **dict.fromkeys(("2300", "2301", "2302", "2303", "2304", "2308"), QUOTA_EXCEEDED),
+        **dict.fromkeys(("1500", "3051", "3054"), INVALID_REQUEST),
+        "1300": RATE_LIMIT_EXCEEDED,
+        "3059": REQUEST_TOO_LONG,
+        "backend_out_of_capacity": SERVICE_UNAVAILABLE,
+        "rate_limited": RATE_LIMIT_EXCEEDED,
+    },
+}
+
 PROVIDER_CONFIGS = {
     "openai_compatible": OPENAI_COMPATIBLE,
     "ollama": OLLAMA,
     "openrouter": OPENROUTER,
     "generic": GENERIC,
     "local": LOCAL,
+    "mistral": MISTRAL,
 }
+
+
+def provider_error_config(name: str, base_url: str):
+    """Resolve provider rules for both HTTP failures and JSON error bodies."""
+    name = name.casefold()
+    base = base_url.casefold()
+    try:
+        host = urlsplit(base).hostname
+    except ValueError:
+        host = None
+    if host in MISTRAL_API_HOSTS:
+        return MISTRAL
+    if name == "local" or name.startswith(("local-", "local_")):
+        return LOCAL
+    for key in ("openai_compatible", "ollama", "openrouter", "generic"):
+        if key in name or key in base:
+            return PROVIDER_CONFIGS[key]
+    return MISTRAL if name == "mistral" else OPENAI_COMPATIBLE

@@ -1,13 +1,37 @@
+import tomllib
 from pathlib import Path
 
 import pytest
 
-from coding_agent.core.config import AgentConfig
+from coding_agent.core.config import AgentConfig, _dump_simple_toml, write_config_file
 
 
 def write_config(path: Path, body: str) -> Path:
     path.write_text(body, encoding="utf-8")
     return path
+
+
+def test_fallback_toml_preserves_all_values():
+    data = tomllib.loads('''
+enabled = true
+[providers."local.v1"]
+max_ctx = 16384
+supports_tools = true
+cost_in = 0.25
+[[extension.adapters]]
+name = "ääkköset\\nnext\\t\\u007f"
+created = 2026-11-27T08:30:00Z
+options = { "a.b" = [[1, 2], [3]] }
+[extension.empty]
+''')
+    assert tomllib.loads(_dump_simple_toml(data)) == data
+
+
+def test_failed_config_serialization_preserves_original(tmp_path):
+    path = write_config(tmp_path / "config.toml", "enabled = true\n")
+    with pytest.raises(TypeError):
+        write_config_file(path, {"invalid": object()})
+    assert path.read_text(encoding="utf-8") == "enabled = true\n"
 
 
 def test_load_valid_config(tmp_path: Path):

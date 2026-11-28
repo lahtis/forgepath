@@ -16,6 +16,7 @@ Tämä hakemisto sisältää `coding-agent`-projektin käyttäjä- ja ylläpitod
 3. **Konfiguraatio**
    - [Konfiguraation resoluutio](./konfiguraatio.md#resoluutio)
    - [Providerit ja roolit](./konfiguraatio.md#providerit-ja-roolit)
+   - [Mallipalvelujen käyttöönotto palveluittain](./providerit/README.md)
    - [Agent-asetukset](./konfiguraatio.md#agent-asetukset)
    - [Node-pooli](./konfiguraatio.md#node-pooli)
    - [Exec ja run_shell](./konfiguraatio.md#exec-ja-run_shell)

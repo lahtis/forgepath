@@ -42,3 +42,15 @@ cooldown_seconds = 900
 max_llm_calls_per_run = 40
 hot_reload = true
 state_db = "auto"
+
+[agent.rate_limits]
+enabled = true
+reserve_fraction = 0.10
+min_requests = 0
+min_tokens = 0
+priority_weight = 0.10
+cost_weight = 0.10
+latency_weight = 0.10
+reset_weight = 0.05
+max_wait_seconds = 30.0
+max_retries = 2
