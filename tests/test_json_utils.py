@@ -97,3 +97,13 @@ def test_extract_first_json_object_skips_non_dict():
     # Valid JSON but not a dict at top-level candidate -> continue search
     text = '[1,2,3] {"ok": true}'
     assert extract_first_json_object(text) == {"ok": True}
+
+
+def test_extract_first_json_object_recovers_after_decoder_limits():
+    limit = sys.get_int_max_str_digits()
+    if limit:
+        oversized = '{"number":' + '1' * (limit + 1) + '}'
+        assert extract_first_json_object(oversized + ' {"ok": true}') == {"ok": True}
+    deeply_nested = '{"items":' + '[' * 10000 + '0' + ']' * 10000 + '}'
+    assert extract_first_json_object(deeply_nested + ' {"ok": true}') == {"ok": True}
+import sys

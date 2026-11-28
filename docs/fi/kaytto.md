@@ -95,13 +95,15 @@ coding-agent hardware --json # koneystävällinen tuloste
 
 ```bash
 coding-agent providers check [--repo PATH] [--config FILE] [--no-mark]
-coding-agent providers sync  [--repo PATH] [--config FILE] [--apply]
+coding-agent providers sync  [--repo PATH] [--config FILE] [--apply] [--no-mark]
 coding-agent providers stats [--repo PATH] [--config FILE] [--json] [--provider NAME] [--model NAME]
+coding-agent providers quotas [--repo PATH] [--config FILE] [--import-limits FILE] [--provider NAME] [--model NAME] [--json]
 ```
 
 - `providers check`: kysyy providerin `/v1/models`-endpointista, normalisoi mallitunnukset ja raportoi puuttuvat konfiguroidut mallit; voi merkitä ne `state_db`:hen (`NOT_FOUND`) seuraavia ajoja varten.
-- `providers sync`: oletuksena dry-run; `--apply` kirjoittaa `config.toml`-päivityksen ja luo `.bak`-varmuuskopion.
+- `providers sync` näyttää oletuksena ehdotetut mallivaihdot. `--apply` vaihtaa kyseiset `model`-arvot, säilyttää muut TOML-arvot ja luo alkuperäisestä tiedostosta `.bak`-varmuuskopion. Kirjoitus voi muuttaa tiedoston muotoilua ja poistaa kommentteja. `--no-mark` estää puuttuvien mallien merkitsemisen tilatietokantaan.
 - `providers stats`: näyttää paikalliset, opt-in mallikohtaiset laatutilastot `state_db`:stä (kutsut/onnistumiset/virheet/latenssi/failure_class-jakauma). Ei tallenna promptteja tai sisältöä.
+- `providers quotas` näyttää kaikkien konfiguroitujen tarjoajien tilatietokantaan tallennetut kiintiöhavainnot ja tuodut rajat. [Kiintiöiden tallennus ja tuonti](./havainnointi-ja-audit.md#kiintiöiden-tallennus-ja-tarkastelu)
 
 ### Trace report
 

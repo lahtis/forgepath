@@ -121,6 +121,55 @@ def test_lsp_apply_workspace_edit_rejects_escape(tmp_path: Path):
     assert out.get("status") == "error"
 
 
+def test_lsp_workspace_edit_uses_utf16_preserves_crlf_and_orders_inserts(tmp_path):
+    path = tmp_path / "a.py"
+    path.write_bytes("😀abc\r\nlast\r\n".encode("utf-8"))
+    tool = create_builtin_tools(tmp_path).get("lsp_apply_workspace_edit")
+    start = {"line": 0, "character": 2}
+    end = {"line": 0, "character": 3}
+    changes = {path.as_uri(): [
+        {"range": {"start": start, "end": start}, "newText": "1"},
+        {"range": {"start": start, "end": start}, "newText": "2"},
+        {"range": {"start": start, "end": end}, "newText": "A"},
+    ]}
+    assert tool.run(workspace_edit={"changes": changes})["status"] == "ok"
+    assert path.read_bytes() == "😀12Abc\r\nlast\r\n".encode("utf-8")
+
+
+def test_lsp_workspace_edit_rolls_back_successful_and_partial_writes(tmp_path, monkeypatch):
+    a, b = (tmp_path / name for name in ("a.py", "b.py"))
+    a.write_bytes(b"old a\n")
+    b.write_bytes(b"old b\n")
+    real_write = Path.write_bytes
+
+    def fail_after_partial_write(path, data):
+        if path == b and data == b"new b\n":
+            real_write(path, b"partial")
+            raise OSError("test write failure")
+        return real_write(path, data)
+
+    monkeypatch.setattr(Path, "write_bytes", fail_after_partial_write)
+    tool = create_builtin_tools(tmp_path).get("lsp_apply_workspace_edit")
+    edit = {"range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 3}}, "newText": "new"}
+    result = tool.run(workspace_edit={"changes": {a.as_uri(): [edit], b.as_uri(): [edit]}})
+    assert result["status"] == "error"
+    assert a.read_bytes() == b"old a\n"
+    assert b.read_bytes() == b"old b\n"
+
+
+def test_lsp_workspace_edit_rejects_overlapping_edits_before_other_writes(tmp_path):
+    a, b = (tmp_path / name for name in ("a.py", "b.py"))
+    a.write_bytes(b"old a\n")
+    b.write_bytes(b"old b\n")
+    tool = create_builtin_tools(tmp_path).get("lsp_apply_workspace_edit")
+    edit = {"range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 3}}, "newText": "new"}
+    result = tool.run(workspace_edit={"changes": {a.as_uri(): [edit], b.as_uri(): [edit, edit]}})
+    assert result["status"] == "error"
+    assert "Overlapping" in result["error"]
+    assert a.read_bytes() == b"old a\n"
+    assert b.read_bytes() == b"old b\n"
+
+
 def test_run_eslint_returns_observation_structure(tmp_path: Path, monkeypatch):
     reg = create_builtin_tools(tmp_path)
     tool = reg.get("run_eslint")

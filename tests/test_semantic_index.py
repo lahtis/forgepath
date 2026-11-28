@@ -25,11 +25,28 @@ def test_semantic_index_build_and_vector_query(tmp_path: Path):
 
 
 def test_semantic_search_uses_vector_index_when_available(tmp_path: Path):
-    (tmp_path / "a.py").write_text("def parse_config(path):\n    return path\n", encoding="utf-8")
+    (tmp_path / "a.PY").write_text("def parse_config(path):\n    return path\n", encoding="utf-8-sig")
     build_semantic_index(tmp_path)
     out = semantic_search_repo(tmp_path, "parse config", top_k=5, mode="auto")
     assert out.get("backend") == "vector-index-hashing"
     assert out.get("results")
+    assert any(row["name"] == "parse_config" and row["lineno"] == 1 for row in out["results"])
+
+
+def test_semantic_index_skips_links_outside_repository(tmp_path: Path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    external = tmp_path / "external.py"
+    external.write_text("def external_marker():\n    pass\n", encoding="utf-8")
+    (root / "external.py").symlink_to(external)
+    local = root / "local.py"
+    local.write_text("def local_marker():\n    pass\n", encoding="utf-8")
+    index = SemanticIndex(root)
+    assert index.build()["files_indexed"] == 1
+    assert [row["path"] for row in index.query("local_marker")] == ["local.py"]
+    local.unlink()
+    local.symlink_to(external)
+    assert index.query("local_marker") == []
 
 
 def test_semantic_search_vector_mode_without_index_returns_error(tmp_path: Path):

@@ -12,6 +12,7 @@ Tallennetut `agent-compare-tools`-vertailuajot (`compare-run.sh` + `analyze.sh`)
 - [1.15](1.15/README.md)
 - [1.16](1.16/README.md)
 - [1.17](1.17/README.md)
+- [Atlas-vertailu, mallireititys ja GPU-mittaus](atlas-real-test.md)
 
 ## Yhteenveto
 

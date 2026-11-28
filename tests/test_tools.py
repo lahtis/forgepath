@@ -40,8 +40,11 @@ def test_exec_blocklist_and_truncate():
 def test_exec_run_subprocess_success_and_timeout(tmp_path: Path):
     res = run_subprocess(["python3", "-c", "print('hi')"], cwd=tmp_path, timeout=10, shell=False)
     assert res.success and "hi" in res.stdout
-    res2 = run_subprocess(["python3", "-c", "import time; time.sleep(2)"], cwd=tmp_path, timeout=1, shell=False)
+    script = "import sys, time; print('before', flush=True); print('stderr', file=sys.stderr, flush=True); time.sleep(2)"
+    res2 = run_subprocess(["python3", "-c", script], cwd=tmp_path, timeout=1, shell=False)
     assert not res2.success and res2.timed_out
+    assert res2.stdout == "before\n"
+    assert "stderr\nCommand timed out" in res2.stderr
 
 
 def test_builtin_tools_file_ops_and_safety(tmp_path: Path):
@@ -114,6 +117,9 @@ def test_builtin_tools_grep_and_analysis(tmp_path: Path):
     assert "needle" in syms
     val = reg.get("python_validate").run(path="m.py")
     assert val == "ok"
+    (tmp_path / "WIN.PY").write_text("def from_windows():\n    pass\n", encoding="utf-8-sig")
+    assert reg.get("python_validate").run(path="WIN.PY") == "ok"
+    assert "from_windows" in reg.get("python_symbols").run(path="WIN.PY")
     reg.get("write_file").run(path="bad.py", content="def x(:\n  pass")
     bad = reg.get("python_validate").run(path="bad.py")
     assert "syntax-error" in bad

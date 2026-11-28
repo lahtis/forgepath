@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import shlex
 import subprocess
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -33,13 +35,14 @@ def _read_message(stdout) -> dict | None:
     if length <= 0:
         return None
     body = stdout.read(length)
-    if not body:
+    if len(body) != length:
         return None
     if isinstance(body, (bytes, bytearray)):
         body = body.decode("utf-8", errors="replace")
     try:
-        return json.loads(body)
-    except Exception:
+        data = json.loads(body)
+        return data if isinstance(data, dict) else None
+    except (ValueError, RecursionError):
         return None
 
 
@@ -59,14 +62,19 @@ class SimpleLspClient:
         self.timeout = timeout
         self.proc: subprocess.Popen | None = None
         self._id = 0
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._opened: set[str] = set()
         self.diagnostics: dict[str, list[dict[str, Any]]] = {}
         self.notifications: list[dict[str, Any]] = []
 
     def start(self):
-        if self.proc:
+        with self._lock:
+            self._start()
+
+    def _start(self):
+        if self.proc is not None and self.proc.poll() is None:
             return
+        self._close_process()
         self.proc = subprocess.Popen(
             self.cfg.command,
             stdin=subprocess.PIPE,
@@ -86,47 +94,97 @@ class SimpleLspClient:
             },
             "workspace": {
                 "workspaceFolders": True,
-                "applyEdit": True,
+                "applyEdit": False,
                 "workspaceEdit": {"documentChanges": True},
             },
         }
-        self.request(
-            "initialize",
-            {
-                "processId": os.getpid(),
-                "rootUri": self.cfg.root_uri,
-                "capabilities": capabilities,
-                "workspaceFolders": [{"uri": self.cfg.root_uri, "name": Path(self.cfg.root_uri.replace("file://", "")).name or "workspace"}],
-            },
-        )
-        self.notify("initialized", {})
+        try:
+            self.request(
+                "initialize",
+                {
+                    "processId": os.getpid(),
+                    "rootUri": self.cfg.root_uri,
+                    "capabilities": capabilities,
+                    "workspaceFolders": [{"uri": self.cfg.root_uri, "name": Path(self.cfg.root_uri.replace("file://", "")).name or "workspace"}],
+                },
+            )
+            self.notify("initialized", {})
+        except BaseException:
+            self._close_process(force=True)
+            raise
 
     def stop(self):
-        if not self.proc:
+        with self._lock:
+            if not self.proc:
+                return
+            try:
+                self.request("shutdown", None)
+                self.notify("exit", None)
+            except (OSError, RuntimeError, ValueError):
+                pass
+            finally:
+                self._close_process()
+
+    def _close_process(self, *, force: bool = False, worker: threading.Thread | None = None) -> None:
+        proc, self.proc = self.proc, None
+        if proc is None:
             return
+        if force:
+            proc.kill()
         try:
-            self.request("shutdown", None)
-        except Exception:
-            pass
+            proc.wait(timeout=0.2)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+        self._opened.clear()
+        self.diagnostics.clear()
+        self.notifications.clear()
+        if worker is not None:
+            worker.join(timeout=0.1)
+        # Closing a buffered stream can block while an inherited pipe is active.
+        if worker is None or not worker.is_alive():
+            for pipe in (proc.stdin, proc.stdout):
+                if pipe is not None:
+                    try:
+                        pipe.close()
+                    except OSError:
+                        pass
+
+    def _run_io(self, method: str, operation: Callable[[], Any]) -> Any:
+        outcome: queue.Queue[tuple[bool, Any]] = queue.Queue(maxsize=1)
+
+        def run() -> None:
+            try:
+                outcome.put((True, operation()))
+            except Exception as exc:
+                outcome.put((False, exc))
+
+        worker = threading.Thread(target=run, daemon=True)
+        worker.start()
         try:
-            self.notify("exit", None)
-        except Exception:
-            pass
-        try:
-            self.proc.terminate()
-        except Exception:
-            pass
-        self.proc = None
+            ok, value = outcome.get(timeout=self.timeout)
+        except queue.Empty:
+            self._close_process(force=True, worker=worker)
+            raise TimeoutError(f"LSP method {method} timed out after {self.timeout:g}s") from None
+        except BaseException:
+            self._close_process(force=True, worker=worker)
+            raise
+        if not ok:
+            raise value
+        return value
 
     def notify(self, method: str, params: Any):
-        if not self.proc or not self.proc.stdin:
-            raise RuntimeError("LSP process not running")
-        _write_message(self.proc.stdin, {"jsonrpc": "2.0", "method": method, "params": params})
+        with self._lock:
+            if not self.proc or not self.proc.stdin:
+                raise RuntimeError("LSP process not running")
+            stdin = self.proc.stdin
+            payload = {"jsonrpc": "2.0", "method": method, "params": params}
+            self._run_io(method, lambda: _write_message(stdin, payload))
 
     def _handle_incoming(self, msg: dict[str, Any]) -> None:
         method = msg.get("method")
         params = msg.get("params") or {}
-        if method == "textDocument/publishDiagnostics":
+        if method == "textDocument/publishDiagnostics" and isinstance(params, dict):
             uri = params.get("uri")
             diags = params.get("diagnostics") or []
             if isinstance(uri, str):
@@ -137,44 +195,44 @@ class SimpleLspClient:
                 self.notifications[:] = self.notifications[-200:]
 
     def request(self, method: str, params: Any) -> Any:
-        if not self.proc or not self.proc.stdin or not self.proc.stdout:
-            raise RuntimeError("LSP process not running")
         with self._lock:
+            if not self.proc or not self.proc.stdin or not self.proc.stdout:
+                raise RuntimeError("LSP process not running")
+            stdin, stdout = self.proc.stdin, self.proc.stdout
             self._id += 1
             req_id = self._id
-            _write_message(self.proc.stdin, {"jsonrpc": "2.0", "id": req_id, "method": method, "params": params})
-            # simplistic synchronous read loop; captures notifications (e.g. diagnostics) while waiting
-            for _ in range(600):
-                msg = _read_message(self.proc.stdout)
-                if msg is None:
-                    break
-                if msg.get("id") == req_id:
-                    if "error" in msg:
-                        raise RuntimeError(f"LSP error: {msg['error']}")
-                    return msg.get("result")
-                # handle server->client notifications/requests (best-effort, no responses to server requests here)
-                if "id" not in msg and msg.get("method"):
-                    self._handle_incoming(msg)
-                elif "id" in msg and "method" in msg:
-                    # server request; minimal client cannot fulfill most requests, ignore
-                    pass
-            raise RuntimeError(f"No response for LSP method {method}")
+
+            def exchange() -> Any:
+                _write_message(stdin, {"jsonrpc": "2.0", "id": req_id, "method": method, "params": params})
+                while (msg := _read_message(stdout)) is not None:
+                    if "method" in msg:
+                        if "id" in msg:
+                            _write_message(stdin, {
+                                "jsonrpc": "2.0", "id": msg["id"],
+                                "error": {"code": -32601, "message": "Method not found"},
+                            })
+                        else:
+                            self._handle_incoming(msg)
+                    elif msg.get("id") == req_id:
+                        if "error" in msg:
+                            raise RuntimeError(f"LSP error: {msg['error']}")
+                        return msg.get("result")
+                raise RuntimeError(f"No response for LSP method {method}")
+
+            return self._run_io(method, exchange)
 
     def open_document(self, path: Path, language_id: str | None = None) -> str:
         p = path.resolve()
         uri = p.as_uri()
-        if uri in self._opened:
-            return uri
-        try:
-            text = p.read_text(encoding="utf-8")
-        except Exception:
-            text = p.read_text(encoding="utf-8", errors="replace")
-        lang = language_id or self.cfg.language_id or "plaintext"
-        self.notify(
-            "textDocument/didOpen",
-            {"textDocument": {"uri": uri, "languageId": lang, "version": 1, "text": text}},
-        )
-        self._opened.add(uri)
+        with self._lock:
+            if uri not in self._opened:
+                text = p.read_bytes().decode("utf-8", errors="replace")
+                lang = language_id or self.cfg.language_id or "plaintext"
+                self.notify(
+                    "textDocument/didOpen",
+                    {"textDocument": {"uri": uri, "languageId": lang, "version": 1, "text": text}},
+                )
+                self._opened.add(uri)
         return uri
 
     @staticmethod
@@ -207,7 +265,7 @@ class SimpleLspClient:
         # try to prompt server; diagnostics may arrive asynchronously but we capture seen notifications
         try:
             self.request("textDocument/documentSymbol", {"textDocument": {"uri": uri}})
-        except Exception:
+        except RuntimeError:
             pass
         return list(self.diagnostics.get(uri, []))
 

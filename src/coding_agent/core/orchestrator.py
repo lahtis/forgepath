@@ -7,6 +7,7 @@ from pathlib import PurePosixPath
 from typing import Any, Callable
 
 from . import prompts
+from .code_intel import PythonAstCache
 from .context import build_repo_map, read_files_for_context, select_files_for_task
 from .roles import Role, RoleContext, RunResult, SharedContext, TestResults
 from .router import Needs, RoleHint
@@ -525,7 +526,10 @@ def _simulate_diff_from_contents(original: dict[str, str], contents: dict[str, s
             fromfile=f"a/{path}",
             tofile=f"b/{path}",
         )
-        out_lines.extend(diff)
+        for line in diff:
+            out_lines.append(line)
+            if not line.endswith("\n"):
+                out_lines.append("\n\\ No newline at end of file\n")
     return "".join(out_lines)
 
 
@@ -758,7 +762,8 @@ def orchestrate_diff_task(
         emit("status", f"Current branch: {git.current_branch()}")
 
         emit("status", "Building repository map...")
-        repo_map = build_repo_map(repo_path)
+        ast_cache = PythonAstCache()
+        repo_map = build_repo_map(repo_path, ast_cache=ast_cache)
         shared.repo_map = repo_map.summary
         emit("status", f"Repository map ready: {repo_map.file_count} files (Python: {repo_map.python_file_count}).")
 
@@ -791,9 +796,11 @@ def orchestrate_diff_task(
             else "No separate files were read."
         )
         try:
-            shared.repo_evidence = engine._build_repo_evidence(task, selected_files)
+            shared.repo_evidence = engine._build_repo_evidence(task, selected_files, ast_cache=ast_cache)
         except Exception:
             shared.repo_evidence = "No additional repository evidence available (evidence collection failed)."
+        finally:
+            del ast_cache
 
         # 3) Coder (diff generation) with optional reviewer retry
         cfg = getattr(engine, "config", None)

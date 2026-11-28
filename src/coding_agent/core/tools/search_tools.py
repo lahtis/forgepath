@@ -77,7 +77,7 @@ def _lexical_search_repo(repo_path: Path, query: str, top_k: int = 10, max_files
             source = p.read_text(encoding="utf-8", errors="replace")
         except Exception:
             continue
-        if p.suffix == ".py":
+        if p.suffix.lower() == ".py":
             try:
                 chunks = chunk_by_ast(source, rel)
             except Exception:
@@ -92,7 +92,16 @@ def _lexical_search_repo(repo_path: Path, query: str, top_k: int = 10, max_files
                 snippet = text.strip()
                 if len(snippet) > 500:
                     snippet = snippet[:500] + "\n... (snippet truncated)"
-                results.append({"score": round(s, 4), "path": rel, "lineno": meta.get("lineno"), "end_lineno": meta.get("end_lineno"), "kind": meta.get("kind"), "name": meta.get("name"), "snippet": snippet})
+                results.append({
+                    "score": round(s, 4),
+                    "path": rel,
+                    "lineno": meta.get("lineno"),
+                    "end_lineno": meta.get("end_lineno"),
+                    "kind": meta.get("kind"),
+                    "name": meta.get("name"),
+                    "qualname": meta.get("qualname"),
+                    "snippet": snippet,
+                })
         else:
             lines = source.splitlines()
             for i, line in enumerate(lines, start=1):

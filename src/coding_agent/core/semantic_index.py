@@ -79,18 +79,15 @@ def _iter_repo_files(repo_path: Path, max_files: int = 2000) -> Iterable[Path]:
     for p in sorted(root.rglob("*")):
         if count >= max_files:
             break
-        if not p.is_file():
+        rel = p.relative_to(root)
+        if _should_ignore(rel, DEFAULT_IGNORE_DIRS, DEFAULT_IGNORE_GLOBS):
             continue
         try:
-            rel = p.relative_to(root)
-        except Exception:
-            continue
-        if _should_ignore(rel, set(DEFAULT_IGNORE_DIRS), set(DEFAULT_IGNORE_GLOBS)):
-            continue
-        try:
+            if not p.is_file() or (p.is_symlink() and not p.resolve().is_relative_to(root)):
+                continue
             if p.stat().st_size > 300_000:
                 continue
-        except Exception:
+        except (OSError, RuntimeError):
             continue
         if _is_binary_path(p):
             continue
@@ -103,7 +100,14 @@ def _chunk_file(path: Path, rel: str) -> list[dict[str, Any]]:
         source = path.read_text(encoding="utf-8", errors="replace")
     except Exception:
         return []
-    # Try tree-sitter (optional) for supported languages
+    if path.suffix.lower() == ".py":
+        try:
+            chunks = chunk_by_ast(source, rel)
+            if chunks:
+                return chunks
+        except Exception:
+            pass
+    # Fall back to optional tree-sitter grammars.
     try:
         from .tree_sitter_intel import chunk_with_tree_sitter
 
@@ -112,13 +116,6 @@ def _chunk_file(path: Path, rel: str) -> list[dict[str, Any]]:
             return ts_chunks
     except Exception:
         pass
-    if path.suffix == ".py":
-        try:
-            chunks = chunk_by_ast(source, rel)
-            if chunks:
-                return chunks
-        except Exception:
-            pass
     # generic text chunking by lines/windows
     lines = source.splitlines()
     out: list[dict[str, Any]] = []
@@ -199,7 +196,8 @@ class SemanticIndex:
                 for ch in file_chunks:
                     meta = ch.get("metadata") or {}
                     text = (ch.get("text") or "")[:4000]
-                    emb = self.embedder.embed(text + "\n" + str(meta.get("name") or "") + "\n" + rel)
+                    name = meta.get("qualname") or meta.get("name") or ""
+                    emb = self.embedder.embed(f"{text}\n{name}\n{rel}")
                     con.execute(
                         "INSERT INTO chunks(path, lineno, end_lineno, kind, name, text, mtime, embedding) VALUES (?,?,?,?,?,?,?,?)",
                         (
@@ -236,6 +234,11 @@ class SemanticIndex:
                 continue
             score = _cosine(q_emb, emb)
             if score <= 0:
+                continue
+            try:
+                if not (self.repo_path / path).resolve().is_relative_to(self.repo_path):
+                    continue
+            except (OSError, RuntimeError, ValueError):
                 continue
             snippet = (text or "").strip()
             if len(snippet) > 500:

@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import Any, Generator
 
 from . import prompts
+from .code_intel import PythonAstCache, analyze_file_symbols, format_symbol_summary
 from .context import build_repo_map, extract_task_keywords, read_files_for_context, select_files_for_task
-from .code_intel import analyze_file_symbols, format_symbol_summary
 from .git_ops import GitRepo
 from .json_utils import extract_first_json_object, strip_code_fences
 from .observability import end_request, start_request
@@ -174,7 +174,10 @@ class CodingAgentEngine:
         # Unclear response: approve but keep the note
         return True, content
 
-    def _build_repo_evidence(self, prompt: str, selected_files: list[str], max_chars: int = 6000) -> str:
+    def _build_repo_evidence(
+        self, prompt: str, selected_files: list[str], max_chars: int = 6000, *,
+        ast_cache: PythonAstCache | None = None,
+    ) -> str:
         """Collect lightweight repo evidence: git history and Python AST symbol summaries."""
         sections: list[str] = []
         total = 0
@@ -224,10 +227,10 @@ class CodingAgentEngine:
             if total >= max_chars:
                 break
             path = (self.repo_path / rel)
-            if path.suffix != ".py":
+            if path.suffix.lower() != ".py":
                 continue
             try:
-                symbols, err = analyze_file_symbols(path)
+                symbols, err = analyze_file_symbols(path, ast_cache=ast_cache)
             except Exception:
                 symbols, err = [], "analysis-error"
             if err and err != "not-python":
@@ -670,7 +673,8 @@ class CodingAgentEngine:
         yield AgentEvent("status", f"Current branch: {self.git.current_branch()}")
 
         yield AgentEvent("status", "Building repository map...")
-        repo_map = build_repo_map(self.repo_path)
+        ast_cache = PythonAstCache()
+        repo_map = build_repo_map(self.repo_path, ast_cache=ast_cache)
         yield AgentEvent(
             "status",
             f"Repository map ready: {repo_map.file_count} files (Python: {repo_map.python_file_count}).",
@@ -728,9 +732,11 @@ class CodingAgentEngine:
         )
         context_snippet = self._context_snippet(file_context)
         try:
-            repo_evidence = self._build_repo_evidence(prompt, selected_files)
+            repo_evidence = self._build_repo_evidence(prompt, selected_files, ast_cache=ast_cache)
         except Exception:
             repo_evidence = "No additional repository evidence available (evidence collection failed)."
+        finally:
+            del ast_cache
 
         # 4. Coder produces a patch
         coder_system = prompts.SYSTEM_CODER

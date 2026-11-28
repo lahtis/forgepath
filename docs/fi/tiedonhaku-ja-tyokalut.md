@@ -5,6 +5,7 @@
 ## Sisältö
 
 - [Lähdeprioriteetti](#lähdeprioriteetti)
+- [Repo-kartta ja Python-symbolit](#repo-kartta-ja-python-symbolit)
 - [Semanttinen haku ja indeksi](#semanttinen-haku-ja-indeksi)
 - [LSP ja staattinen analyysi](#lsp-ja-staattinen-analyysi)
 - [Web/docs/registry -työkalut](#webdocsregistry--työkalut)
@@ -22,6 +23,12 @@ Agentin tiedonhakupolitiikka suosii paikallista ja luotettavaa evidenssiä:
 
 Tavoite: välttää arvailua ja pitää muutokset repo-kontekstin mukaisina.
 
+## Repo-kartta ja Python-symbolit
+
+Repo-kartta tiivistää Python-tiedostojen määrittelyt Pythonin omalla AST-jäsentimellä. Tavallinen diff-ajo käyttää yhteistä rajattua AST-välimuistia kartan ja myöhemmin valittujen tiedostojen symboliyhteenvetojen muodostamiseen. `python_symbols` näyttää myös sisäkkäiset luokat, funktiot ja metodit sekä niiden täydet nimet. Python-analyysi hyväksyy UTF-8-tiedostot, joissa on BOM, sekä isot `.PY`-tiedostopäätteet.
+
+Repo-kartta ja vektori-indeksi ohittavat repon ulkopuolelle osoittavat symboliset linkit. Mallille kootun tiedostokontekstin merkkirajaan sisältyvät otsikot, erottimet ja lukuvirhe- tai ohitusilmoitukset.
+
 ## Semanttinen haku ja indeksi
 
 `semantic_search` tukee:
@@ -37,11 +44,10 @@ Indeksin rakennus:
 
 ## LSP ja staattinen analyysi
 
-Valinnaiset/best-effort työkalut:
-
-- **Tree-sitter**: chunkkaus indeksoinnissa kun saatavilla.
-- **LSP** (`CODING_AGENT_LSP_COMMAND`): `lsp_workspace_symbols`, `definition`, `references`, `hover`, `diagnostics`, `code_actions`, `rename`, sekä repo-rajattu `lsp_apply_workspace_edit` (mutaatiotyökalu, estetty dry-runissa).
-- **Validointi/analyysihavainnot**: `python_validate`, `run_tests`, `run_linter`, `run_typecheck`, `run_tsc`, `run_eslint`.
+- **Tree-sitter** jäsentää indeksoitavia tiedostoja, kun kielioppi on asennettu. Se käyttää uudelleen saman kielen jäsennintä ja välttää päällekkäiset lohkot esimerkiksi luokan ja sen metodien kohdalla. Katkaistun lohkon loppurivi vastaa tallennettua tekstiä. [Kielioppien asennus](./aloitus.md#asennus)
+- **LSP** käyttää `CODING_AGENT_LSP_COMMAND`-muuttujassa määritettyä stdio-kielipalvelinta symbolien, määritelmien, viittausten, hover-tietojen, diagnostiikan, kooditoimintojen ja uudelleennimeämisten hakuun. Yksittäisen stdio-pyynnön tai ilmoituksen oletusaikakatkaisu on 15 sekuntia, minkä jälkeen asiakas sulkee palvelinprosessin.
+- **`lsp_apply_workspace_edit`** soveltaa `changes`- ja `documentChanges`-kenttien tekstimuokkauksia repon sisällä. Se käyttää UTF-16-sijainteja, säilyttää olemassa olevat rivinvaihdot, validoi muokkaukset ensin ja yrittää palauttaa tiedostot kirjoitusvirheen jälkeen. Työkalu on käytettävissä kirjoittavassa ajossa.
+- **Validointityökaluihin** kuuluvat `python_validate`, `run_tests`, `run_linter`, `run_typecheck`, `run_tsc` ja `run_eslint`. Aikakatkaistun komennon tulos sisältää siihen asti kertyneen tulosteen.
 
 Nämä ovat ympäristöriippuvaisia havaintoja, eivät itsessään todistetta oikeellisuudesta.
 

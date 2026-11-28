@@ -36,67 +36,17 @@ def strip_code_fences(text: str) -> str:
 
 
 def extract_first_json_object(text: str) -> dict[str, Any] | None:
-    """Extract the first parseable top-level JSON object from text.
-
-    Scans for balanced {...} candidates while respecting JSON strings and
-    escapes. If a balanced candidate fails to parse or is not a dict, search
-    continues from the next '{'.
-    """
-    if not text:
-        return None
-
+    """Extract the first parseable JSON object starting at an opening brace."""
     cleaned = strip_code_fences(text)
-    n = len(cleaned)
-    search_from = 0
-
-    while search_from < n:
-        start = cleaned.find("{", search_from)
-        if start == -1:
-            return None
-
-        depth = 0
-        in_string = False
-        escaped = False
-        end = -1
-
-        for i in range(start, n):
-            ch = cleaned[i]
-            if in_string:
-                if escaped:
-                    escaped = False
-                elif ch == "\\":
-                    escaped = True
-                elif ch == '"':
-                    in_string = False
-                continue
-
-            if ch == '"':
-                in_string = True
-                continue
-            if ch == "{":
-                depth += 1
-            elif ch == "}":
-                depth -= 1
-                if depth == 0:
-                    end = i
-                    break
-
-        if end == -1:
-            search_from = start + 1
-            continue
-
-        candidate = cleaned[start : end + 1]
+    decoder = json.JSONDecoder()
+    start = cleaned.find("{")
+    while start != -1:
         try:
-            parsed = json.loads(candidate)
-        except json.JSONDecodeError:
-            search_from = start + 1
-            continue
-
-        if isinstance(parsed, dict):
+            parsed, _ = decoder.raw_decode(cleaned, start)
+        except (ValueError, RecursionError):
+            start = cleaned.find("{", start + 1)
+        else:
             return parsed
-
-        search_from = start + 1
-
     return None
 
 

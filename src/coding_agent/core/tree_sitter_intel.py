@@ -1,171 +1,162 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+import logging
+from importlib import import_module
 from pathlib import Path
+from threading import local
 from typing import Any
 
+logger = logging.getLogger(__name__)
 
-@dataclass
-class TreeSitterSymbol:
-    name: str
-    kind: str
-    lineno: int
-    end_lineno: int | None
-    text: str = ""
-
-    def to_chunk(self, path: str) -> dict[str, Any]:
-        return {
-            "text": self.text,
-            "metadata": {
-                "file": path,
-                "name": self.name,
-                "kind": self.kind,
-                "lineno": self.lineno,
-                "end_lineno": self.end_lineno,
-                "docstring": None,
-            },
-        }
+_LANGUAGES = {
+    ".py": "python",
+    ".js": "javascript",
+    ".jsx": "javascript",
+    ".ts": "typescript",
+    ".tsx": "tsx",
+    ".go": "go",
+    ".rs": "rust",
+    ".c": "c",
+    ".h": "c",
+    ".cpp": "cpp",
+    ".cc": "cpp",
+    ".cxx": "cpp",
+    ".hpp": "cpp",
+}
+_PARSERS = local()
+_MAX_CHARS = 4000
+_MAX_CHUNKS = 300
+_CONTAINERS = {"class_definition", "class_declaration", "impl_item", "interface_declaration"}
+_DECLARATIONS = _CONTAINERS | {
+    "function_definition",
+    "function_declaration",
+    "method_definition",
+    "struct_item",
+    "enum_item",
+    "type_alias_declaration",
+    "lexical_declaration",
+}
+_NAME_TYPES = {"identifier", "name", "type_identifier", "field_identifier", "property_identifier"}
 
 
 def _get_language_and_parser(suffix: str):
-    """Best-effort language/parser resolution across common tree-sitter packaging layouts."""
-    try:
-        import tree_sitter  # type: ignore
-    except Exception as e:
-        raise RuntimeError("tree_sitter not installed") from e
+    """Resolve an optional grammar and reuse its parser within the current thread."""
+    grammar = _LANGUAGES[suffix.lower()]
+    cache = getattr(_PARSERS, "by_grammar", None)
+    if cache is None:
+        cache = _PARSERS.by_grammar = {}
+    if grammar in cache:
+        return cache[grammar]
 
-    suffix = suffix.lower()
-    lang = None
-    # Newer bindings sometimes have Language/Parser differently; try common language packages
-    candidates = []
-    if suffix == ".py":
-        candidates = [("tree_sitter_python", "language"), ("tree_sitter_languages", "get_language:python")]
-    elif suffix in {".js", ".jsx"}:
-        candidates = [("tree_sitter_javascript", "language"), ("tree_sitter_languages", "get_language:javascript")]
-    elif suffix in {".ts"}:
-        candidates = [("tree_sitter_typescript", "language_typescript"), ("tree_sitter_languages", "get_language:typescript")]
-    elif suffix in {".tsx"}:
-        candidates = [("tree_sitter_typescript", "language_tsx"), ("tree_sitter_languages", "get_language:tsx")]
-    elif suffix == ".go":
-        candidates = [("tree_sitter_go", "language"), ("tree_sitter_languages", "get_language:go")]
-    elif suffix == ".rs":
-        candidates = [("tree_sitter_rust", "language"), ("tree_sitter_languages", "get_language:rust")]
-    elif suffix in {".c", ".h"}:
-        candidates = [("tree_sitter_c", "language"), ("tree_sitter_languages", "get_language:c")]
-    elif suffix in {".cpp", ".cc", ".cxx", ".hpp"}:
-        candidates = [("tree_sitter_cpp", "language"), ("tree_sitter_languages", "get_language:cpp")]
-
-    for mod_name, attr in candidates:
+    tree_sitter = import_module("tree_sitter")
+    package = "typescript" if grammar == "tsx" else grammar
+    method = {"typescript": "language_typescript", "tsx": "language_tsx"}.get(grammar, "language")
+    candidates = [
+        (f"tree_sitter_{package}", method, ()),
+        ("tree_sitter_languages", "get_language", (grammar,)),
+    ]
+    failures = []
+    for module_name, method, args in candidates:
         try:
-            mod = __import__(mod_name, fromlist=[attr.split(":")[0]])
-            if attr.startswith("get_language:"):
-                lang_name = attr.split(":", 1)[1]
-                get_language = getattr(mod, "get_language")
-                lang_obj = get_language(lang_name)
-            else:
-                lang_obj = getattr(mod, attr)()
-            # language() may return capsule or Language object depending on versions
-            if hasattr(tree_sitter, "Language") and not isinstance(lang_obj, tree_sitter.Language):
-                try:
-                    lang_obj = tree_sitter.Language(lang_obj)
-                except Exception:
-                    pass
-            lang = lang_obj
-            break
-        except Exception:
+            loader = getattr(import_module(module_name), method)
+            language = loader(*args)
+            language_type = getattr(tree_sitter, "Language", None)
+            if language_type is not None and not isinstance(language, language_type):
+                language = language_type(language)
+
+            try:
+                parser = tree_sitter.Parser(language)
+            except TypeError:
+                parser = tree_sitter.Parser()
+                if hasattr(parser, "set_language"):
+                    parser.set_language(language)
+                else:
+                    parser.language = language
+        except Exception as exc:
+            failures.append(f"{module_name}: {type(exc).__name__}: {exc}")
             continue
-    if lang is None:
-        raise RuntimeError(f"No tree-sitter language available for {suffix}")
 
-    # Parser init differs between versions
-    parser = None
-    if hasattr(tree_sitter, "Parser"):
-        try:
-            parser = tree_sitter.Parser(lang)  # newer API
-        except Exception:
-            parser = tree_sitter.Parser()
-            if hasattr(parser, "set_language"):
-                parser.set_language(lang)
-            elif hasattr(parser, "language"):
-                parser.language = lang
-    if parser is None:
-        raise RuntimeError("Unable to initialize tree-sitter parser")
-    return lang, parser
+        cache[grammar] = (language, parser)
+        return cache[grammar]
+
+    raise RuntimeError(f"No usable Tree-sitter grammar for {grammar} ({'; '.join(failures)})")
 
 
 def chunk_with_tree_sitter(path: Path, source: str) -> list[dict[str, Any]]:
-    """Extract coarse symbol/chunk spans using tree-sitter when available."""
+    """Extract non-overlapping declaration chunks when Tree-sitter is available."""
+    if path.suffix.lower() not in _LANGUAGES:
+        return []
     try:
         _, parser = _get_language_and_parser(path.suffix)
-    except Exception:
+    except Exception as exc:
+        logger.debug("Tree-sitter initialization failed for %s: %s", path, exc)
         return []
     try:
-        tree = parser.parse(bytes(source, "utf-8"))
-    except Exception:
+        source_bytes = source.encode("utf-8")
+        tree = parser.parse(source_bytes)
+        if tree is None:
+            logger.debug("Tree-sitter returned no tree for %s", path)
+            return []
+    except Exception as exc:
+        logger.debug("Tree-sitter parsing failed for %s: %s", path, exc)
         return []
-    root = tree.root_node
-    # Node types that commonly represent top-level/named symbols across languages
-    wanted = {
-        "function_definition",
-        "function_declaration",
-        "method_definition",
-        "class_definition",
-        "class_declaration",
-        "struct_item",
-        "enum_item",
-        "impl_item",
-        "interface_declaration",
-        "type_alias_declaration",
-        "lexical_declaration",
-        "export_statement",
-        "module",
-    }
+
     chunks: list[dict[str, Any]] = []
+    seen: set[tuple[int, int]] = set()
+
+    def source_span(node):
+        return source_bytes[node.start_byte:node.end_byte].decode("utf-8", errors="replace")
 
     def name_for(node):
-        for child in getattr(node, "children", []) or []:
-            if child.type in {"identifier", "name", "type_identifier", "field_identifier", "property_identifier"}:
-                try:
-                    return source[child.start_byte:child.end_byte]
-                except Exception:
-                    pass
-        # fallback: first named child text fragment
-        return None
+        name_field = getattr(node, "child_by_field_name", None)
+        name = name_field("name") if name_field else None
+        if name is None:
+            name = next((child for child in node.children if child.type in _NAME_TYPES), None)
+        return source_span(name) if name is not None else None
 
-    def walk(node):
-        if node.type in wanted:
-            start = node.start_point[0] + 1
-            end = node.end_point[0] + 1
-            text = source[node.start_byte:node.end_byte]
-            if text.strip():
-                chunks.append(
-                    {
-                        "text": text[:4000],
-                        "metadata": {
-                            "file": str(path),
-                            "name": name_for(node),
-                            "kind": node.type,
-                            "lineno": start,
-                            "end_lineno": end,
-                            "docstring": None,
-                            "backend": "tree-sitter",
-                        },
-                    }
-                )
-        for child in getattr(node, "children", []) or []:
+    def walk_children(node):
+        for child in node.children:
+            if len(chunks) >= _MAX_CHUNKS:
+                break
             walk(child)
 
-    walk(root)
-    if chunks:
-        # prefer larger/top-level-ish unique spans by start
-        chunks.sort(key=lambda c: (c["metadata"].get("lineno") or 0, -(c["metadata"].get("end_lineno") or 0)))
-        uniq = []
-        seen = set()
-        for c in chunks:
-            k = (c["metadata"].get("lineno"), c["metadata"].get("end_lineno"), c["metadata"].get("name"), c["metadata"].get("kind"))
-            if k in seen:
-                continue
-            seen.add(k)
-            uniq.append(c)
-        return uniq[:300]
-    return []
+    def walk(node):
+        if node.type not in _DECLARATIONS:
+            walk_children(node)
+            return
+
+        span = (node.start_byte, node.end_byte)
+        if span in seen:
+            return
+        seen.add(span)
+        source_text = source_span(node)
+        text = source_text[:_MAX_CHARS]
+        truncated = len(source_text) > _MAX_CHARS
+        if truncated and node.type in _CONTAINERS:
+            # Prefer members of a large container to an overlapping prefix.
+            before = len(chunks)
+            walk_children(node)
+            if len(chunks) > before:
+                return
+        if not text.strip():
+            return
+
+        start = node.start_point[0] + 1
+        chunks.append(
+            {
+                "text": text,
+                "metadata": {
+                    "file": str(path),
+                    "name": name_for(node),
+                    "kind": node.type,
+                    "lineno": start,
+                    "end_lineno": start + text[:-1].count("\n"),
+                    "docstring": None,
+                    "backend": "tree-sitter",
+                    "truncated": truncated,
+                },
+            }
+        )
+
+    walk(tree.root_node)
+    return chunks

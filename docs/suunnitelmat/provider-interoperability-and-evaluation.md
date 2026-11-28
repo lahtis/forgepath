@@ -361,6 +361,14 @@ Tehtävään soveltumattomia mittareita ei tulkita automaattisesti epäonnistumi
 
 Laatu, nopeus ja kustannukset raportoidaan myös erillisinä mittareina.
 
+### 9.5 Jäädytetyt benchmark-versiot
+
+Benchmark-aineisto kuuluu versionhallintaan ja toimitetaan Coding Agentin mukana. Sen ajaminen on valinnaista. Kiinteä **Core Benchmark** antaa pitkän aikavälin vertailutason. **Extended Benchmark** kasvaa uusien ominaisuuksien myötä ja voi sisältää esimerkiksi MCP-, muisti- ja ajon jatkamistapauksia.
+
+- Anna jokaiselle tehtävälle pysyvä tunniste ja versio. Tallenna manifestiin lähtöcommit tai lähtöaineiston tunniste sekä SHA-256-tarkistussummat tehtävänannolle, lähtöaineistolle, testeille ja hyväksyntäkriteereille.
+- Jäädytä julkaistun version sisältö. Julkaise korjattu tehtävä uutena versiona ja säilytä vanha versio vertailua varten. Tarkista tiivisteet ennen ajoa. Kirjaa tuloksen yhteyteen tehtäväversio, malli, inferenssimoottori, ajoasetukset ja toiston tunniste.
+- Aloita jokainen toisto puhtaasta lähtötilasta. Aja hyväksyntätestit agentin muokattavan työpuun ulkopuolelta. Puuttuva tai suorittamatta jäänyt pakollinen testi on arviointivirhe. Nykyinen `rename_acceptance.py`-käytäntö toimii ensimmäisenä vertailutapauksena. [Aiempi nimeämisvertailu](../compare-runs/atlas-real-test.md)
+
 ## 10. Suorituskyvyn mittaaminen
 
 Arviointiajoista voidaan kerätä:
@@ -384,6 +392,70 @@ Puuttuvaa kustannus- tai tokenitietoa ei merkitä nollaksi.
 Paikallisen inferenssin API-kustannus ja todellinen infrastruktuurikustannus käsitellään erillisinä asioina.
 
 Laitteistokohtainen telemetria voi olla valinnainen lisäominaisuus, mutta se ei kuulu provider-arkkitehtuurin pakollisiin vaatimuksiin.
+
+### Jatkuva mittauskerros
+
+Laajenna nykyistä JSONL-jäljitystä kevyillä rakenteisilla mittareilla, jotka kerätään oletuksena myös normaaliajossa. Tarjoa mittaukselle poiskytkentä. Kytke mittarit ajon, vaiheen ja yrityksen tunnisteisiin. Kerää mallikutsujen, työkalukutsujen ja vaiheiden lukumäärät, kestot, lopputulokset ja uusintojen syyt. Saatavilla oleva tokenkäyttö liitetään samaan aineistoon. Sisältölokitus säilyy erillisenä valinnaisena vianetsintätoimintona.
+
+Erikseen käynnistettävä benchmark käyttää samaa mittaritietomallia ja liittää tapahtumiin tehtäväversion sekä arviointitulokset. Mittareista voidaan jäljittää tapahtuma takaisin alkuperäiseen ajoon. Testaa, että poiskytkentä lopettaa mittaustapahtumien keruun ja että benchmark- ja normaaliajojen yhteiset kentät tulkitaan samalla tavalla.
+
+### Etenemisen tunnistus ja suoritusbudjetit
+
+Tunnista pysähtynyt eteneminen saman työkalun ja normalisoitujen argumenttien toistosta, saman validointivirheen toistumisesta sekä uusintakierroksista, joissa ratkaisuehdotus tai tarkistustulos ei muutu. Kirjaa havaittu syy ja jäljellä oleva kutsu- ja tokenbudjetti traceen. Todenna ensin havaintojen osuvuus tallennetuilla ja simuloiduilla ajoilla.
+
+Kokeile sen jälkeen rajattuja palautumistoimia vertailuajossa. Agentti voi koota kontekstin uudelleen, jakaa tehtävän pienempiin osiin tai päättää vaiheen selkeään tilaraporttiin. Suoritusbudjettia voi mukauttaa mallin, roolin ja havaitun etenemisen mukaan asetettujen enimmäisrajojen sisällä. Testaa sekä toistuva silmukka että hyödyllinen uusinta, jossa ehdotus tai tarkistustulos muuttuu. Vertaa myös tehtävien onnistumista ja API-kutsujen määrää.
+
+### Kiintiöhallinta ja kehitysanalytiikka
+
+Coding-agent kerää kiintiöotsakkeet myös HTTP 200 -vastauksista. `QuotaSnapshot` normalisoi pyyntö- ja tokenrajat, jäljellä olevat määrät ja palautumisajat. `LLMCallRecord` kirjaa kutsun tuloksen ja saatavilla olevan tokenkäytön sekä säilyttää suodatetut alkuperäisotsakkeet. Nykyinen kokeellinen reititys pisteyttää vaihtoehtoja kiintiön ja latenssin perusteella, käsittelee `Retry-After`-viiveitä ja säilyttää kiintiöhavainnot reitittimen muistissa. Valinnainen SQLite-tila tallentaa uudet normalisoidut havainnot ja käyttäjän tuomat kiintiörajat eri lähteillä. [Kiintiöhavainnot](../../src/coding_agent/core/rate_limits.py) · [Jäljitysloki](../../src/coding_agent/core/observability.py) · [Reititin](../../src/coding_agent/core/router.py) · [SQLite-tila](../../src/coding_agent/core/state_db.py)
+
+**Groq vertailutapauksena.** Seuraavat organisaation perusrajat ovat käyttäjän toimittamasta Groq-konsolin Limits-näkymästä. Projektin todelliset rajat ja mahdolliset mallien yhteiset kiintiöt tarkistetaan erikseen ennen niiden käyttämistä reitityksessä. Projektikohtainen raja voi olla organisaation rajaa alempi, ja projektit voivat yhdessä saavuttaa organisaation rajan. [Groqin projektirajat](https://console.groq.com/docs/projects)
+
+| Groq-mallin tunniste | RPM | RPD | TPM | TPD |
+| --- | ---: | ---: | ---: | ---: |
+| `openai/gpt-oss-120b` | 30 | 1 000 | 8 000 | 200 000 |
+| `openai/gpt-oss-20b` | 30 | 1 000 | 8 000 | 200 000 |
+| `qwen/qwen3.8-27b` | 30 | 1 000 | 8 000 | 200 000 |
+| `allam-2-7b` | 30 | 7 000 | 6 000 | 500 000 |
+
+Groqin `x-ratelimit-*-requests` kuvaa RPD:tä ja `x-ratelimit-*-tokens` TPM:ää. Normalisointi merkitsee nämä aikajaksot Groqin API-osoitteesta saatuihin havaintoihin. Pelkistä näistä otsakkeista RPM ja TPD jäävät tuntemattomiksi. Myös otsakkeen soveltamisala jää tuntemattomaksi, ellei sitä voida osoittaa. Groq jättää välimuistista luetut tokenit kiintiölaskennan ulkopuolelle. Jatkossa raportoitu kokonaiskäyttö ja arvio kiintiön kulutuksesta tallennetaan erillisinä tietoina. [Groqin käyttörajat ja otsakkeet](https://console.groq.com/docs/rate-limits)
+
+**Kiintiöhavainto.** Yhteinen tietomalli erottaa yksikön, aikajakson, raja-arvon, jäljellä olevan määrän, palautumisajan, lähteen, soveltamisalan ja havaintoajan. Lähteitä ovat esimerkiksi `response_header` ja `configuration`. Asetuksista saatu raja voidaan yhdistää havaintoon vain, kun aikajakso ja soveltamisala täsmäävät ja kummankin tiedon lähde säilyy. Käyttäjä määrittää tunnetut rajat ja kiintiöryhmät konfiguraatiossa. Puuttuvat tai epäselvät arvot tallennetaan `null`-arvoina. Vanhentunut havainto säilyy analyysissä, ja reititin käyttää tuoreita, soveltuviksi todennettuja havaintoja.
+
+| Jatkossa kerättävä tieto | Kentät |
+| --- | --- |
+| Kutsun tunnisteet | Aikaleima, ajon ja pyynnön tunnisteet, tarjoaja, malli, turvallinen endpoint-tunniste, rooli ja yritys. |
+| Kutsun tulos | HTTP-status, lopputulos ja latenssi sekä tarjoajan ja agentin virhekoodit. |
+| Tokenkäyttö | Syöte-, tuloste-, kokonais-, välimuisti- ja päättelytokenit palvelun ilmoittamina. |
+| Kiintiöt | RPD, RPM, TPM, TPD ja mahdolliset erilliset syöte- ja tulosterajat sekä niiden lähde, ikä, soveltamisala ja suodatetut alkuperäisotsakkeet. |
+| Reititys ja jäähy | Valittu ja ohitetut mallit perusteluineen, `Retry-After`, reitittimen laskema viive sekä jäähyn alku, loppu ja syy. |
+
+**Toteutusjärjestys.** Neljä ensimmäistä vaihetta laajentavat mittaamista. Niiden aikana nykyistä reitityspolitiikkaa käytetään vertailutasona.
+
+1. Täydennä nykyistä JSONL-kutsulokia. Erota ajon, pyynnön ja yrityksen tunnisteet. Kirjaa saatavilla oleva tokenkäytön erittely, valintaperusteet ja jäähytiedot. Säilytä lokien luku aiemmilla tiedostoilla.
+2. Laajenna Groqin RPD- ja TPM-normalisointia muiden tarjoajien dokumentoiduilla aikajaksoilla. Testaa onnistuneet vastaukset, 429:t sekä puuttuvat, epäselvät ja tuntemattomat otsakkeet.
+3. Hyödynnä `StateDB`-kiintiörekisteriä tilastoinnissa. Rekisteri tallentaa uusimman havainnon aikajaksoa ja lähdettä kohti sekä tukee rajojen tuontia. Ennen tietokantatietojen käyttöä reitityksessä testaa vanheneminen, uudelleenkäynnistys, yhtäaikaisten havaintojen järjestys ja projektien eristys. [Kiintiötietojen tuonti ja tarkastelu](../fi/havainnointi-ja-audit.md#kiintiöiden-tallennus-ja-tarkastelu)
+4. Laajenna komentoa `coding-agent trace report` ja compare-runs-raportointia. Näytä mittareiden havaintomäärät ja puuttuvan datan osuus. Tallenna ensimmäinen toistettava vertailutaso.
+5. Arvioi dynaamista jäähyä vertailutasoa vasten. Noudata tarjoajan ilmoittamia `Retry-After`- ja palautumisrajoja ja käytä nykyistä virheluokitusta, kun kiintiötieto puuttuu.
+6. Arvioi seuraavan pyynnön tarvitsemat syöte- ja tulostokenit. Hyödynnä nykyistä viestien tokenarviota lähtökohtana ja kalibroi arvio toteutuneista kutsuista. Vertaa arviota kuhunkin tunnettuun, soveltuvaan kiintiöön. Esimerkiksi 5 000 kiintiötokenin pyyntö sopii 7 200 tokenin jäännökseen. Vaihto auttaa, jos vaihtoehdon käytettävissä oleva kiintiö todella kattaa pyynnön.
+7. Varaa rinnakkaisten pyyntöjen arvioitu kulutus atomisesti tunnetussa kiintiöryhmässä. Sovita varaukset toteutuneeseen käyttöön ja vapauta ne virhe- ja peruutuspoluilla. Usean prosessin varaukset tarvitsevat yhteisen tilan.
+8. Vertaa uutta reititystä vertailutasoon samoilla tehtävillä ja toistettavilla vastauksilla. Testaa erityisesti jaettu kiintiö, väärä tokenarvio, vanhentunut havainto ja rinnakkaiset pyynnöt.
+9. Lisää valinnainen [tekoälyavusteinen lokianalyysi](#tekoälyavusteinen-lokianalyysi) determinististen mittarien päälle.
+
+Vertailu mittaa 429-virheiden, failoverien ja vältettävissä olevien jäähyjen määrät, käyttöasteen, tokenennusteen virheen, tehtävien onnistumisen ja kokonaislatenssin. Kiintiön hyödyntämistä ja menetettyä kapasiteettia arvioidaan vain ikkunoista, joiden soveltamisala ja käyttö tunnetaan. Tallenna vertailuun tehtävä, malliversiot, käytetty politiikka ja toistojen määrä.
+
+### Tekoälyavusteinen lokianalyysi
+
+Analyysi on erikseen käynnistettävä vain luku -toiminto. Se kokoaa useiden testiajojen poikkeamat ja ehdottaa, mitä kannattaa tutkia seuraavaksi. Kunkin havainnon pitää olla tarkistettavissa alkuperäisestä tapahtumasta tai tilastosta.
+
+1. **Kokoa aineisto.** Käytä nykyisiä JSONL-traceja, compare-runs-tuloksia ja tarvittaessa audit-tapahtumia. Yhdistä tapahtumat ajon ja pyynnön tunnisteilla, kun yhteys voidaan osoittaa. Säilytä paikallinen viite alkuperäiseen lokiriviin, myös silloin kun vanhalta riviltä puuttuu tapahtumatunniste.
+2. **Laske mittarit ohjelmallisesti.** Laajenna nykyisen trace-raportin laskentaa usean ajon vertailuun. Ryhmittele raportti tarjoajan, mallin ja roolin mukaan. Aloita HTTP 429 -virheistä, kiintiö- ja jäähyohituksista, varamalliin siirtymisistä, tokenkäytöstä, latenssista sekä testien tuloksista. Näytä lukumäärät, nimittäjät ja puuttuvan datan osuus. Vertaa keskenään ajoja, joiden tehtävä, malli ja reitityspolitiikka ovat tiedossa. [Nykyinen trace-raportti](../../src/coding_agent/core/trace_report.py)
+3. **Rajaa mallin syöte.** Muodosta kooste sallittujen, rakenteisten kenttien pohjalta. Syötteenä käytetään mittareita ja lähdeviitteitä. Promptit, mallivastaukset, henkilötiedot, avaimet ja raakaviestit jätetään pois. Paikallinen malli on ensisijainen. Pilvimallin käyttö valitaan erikseen.
+4. **Tarkista havainnot ja raportoi.** Pyydä mallilta kullekin havainnolle mittari, lähdeviite, epävarmuus ja ehdotettu jatkotesti. Tarkista viitteet ja luvut ohjelmallisesti ennen raportin julkaisua. Kehittäjä päättää raportin perusteella mahdollisista reititys- tai konfiguraatiomuutoksista.
+
+Ensimmäinen käyttöliittymäehdotus on `coding-agent diagnostics analyze`. Ensimmäinen versio voi tuottaa Markdown-raportin valituista ajoista. Ajo- ja tarjoajasuodattimet sekä kahden vertailusarjan rinnastus voidaan lisätä myöhemmin.
+
+**Hyväksyntäkriteerit.** Tallennetuilla testiajoilla sama aineisto tuottaa samat mittarit. Puuttuva arvo säilyy tuntemattomana. Raportin havainnosta pääsee alkuperäiseen tapahtumaan, ja aineistosta puuttuvat väitteet hylätään. Synteettinen avain, promptti ja mallivastaus jäävät mallille annettavan koosteen ulkopuolelle.
 
 ## 11. Inferenssipalvelimien vertailu
 
@@ -576,6 +648,7 @@ Maksulliset testit edellyttävät käyttäjän nimenomaista käyttöönottoa.
 ### Vaihe E – Evaluation Framework
 
 - [ ] Laajenna compare-runs-järjestelmää.
+- [ ] Julkaise ensimmäinen jäädytetty Core Benchmark ja määrittele Extended Benchmarkin lisäyskäytäntö.
 - [ ] Toteuta deterministiset arviointikriteerit.
 - [ ] Toteuta konfiguroitava pisteytys.
 - [ ] Toteuta yhtenäinen mittaritietorakenne.

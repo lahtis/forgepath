@@ -51,11 +51,14 @@ class OutputGuardError(ValueError):
 
 def _validate_schema(data: Any, schema: dict[str, Any]) -> str | None:
     """Minimal schema check (required keys only)."""
-    required = schema.get("required", []) if isinstance(schema, dict) else []
-    if isinstance(data, dict):
-        for key in required:
-            if key not in data:
-                return f"missing required key: {key}"
+    if not isinstance(schema, dict):
+        return None
+    required = schema.get("required", [])
+    if not isinstance(data, dict):
+        return "expected a JSON object" if required or schema.get("type") == "object" else None
+    for key in required:
+        if key not in data:
+            return f"missing required key: {key}"
     return None
 
 
@@ -116,7 +119,7 @@ def guard_output(
         else:
             try:
                 data = json.loads(raw)
-            except json.JSONDecodeError as exc:
+            except (ValueError, RecursionError) as exc:
                 if callable(extract_first_json_object):
                     data = extract_first_json_object(raw)
                 if data is None:
@@ -124,8 +127,11 @@ def guard_output(
                         if re.search(pat, raw, re.IGNORECASE):
                             details["pattern"] = pat
                             return GuardResult(False, "refusal", details, raw)
-                    details["pos"] = exc.pos
-                    details["msg"] = exc.msg
+                    if isinstance(exc, json.JSONDecodeError):
+                        details["pos"] = exc.pos
+                        details["msg"] = exc.msg
+                    else:
+                        details["reason"] = "decode_failed"
                     details["failure_class"] = "json_decode_error"
                     return GuardResult(False, "invalid_json", details, raw)
 

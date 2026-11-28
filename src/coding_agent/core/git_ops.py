@@ -1,4 +1,6 @@
+import os
 import re
+import stat
 import subprocess
 import tempfile
 from datetime import datetime
@@ -106,6 +108,14 @@ class GitRepo:
         """
         return self._run("checkout", "--", ".")
 
+    def _rollback_target(self, rel: str) -> Path:
+        path = self.repo_path / rel
+        parent = path.parent.resolve()
+        if path.name in {"", ".."} or not parent.is_relative_to(self.repo_path):
+            raise ValueError("path escapes repository root")
+        # The final component can be a symlink that must be captured or removed as-is.
+        return parent / path.name
+
     def snapshot_paths(self, paths: list[str]) -> dict[str, dict[str, object]]:
         """Capture file state for agent-scoped rollback.
 
@@ -113,20 +123,24 @@ class GitRepo:
         Paths are repo-relative.
         """
         snap: dict[str, dict[str, object]] = {}
-        root = self.repo_path
         for rel in paths:
-            p = (root / rel).resolve()
             try:
-                p.relative_to(root)
-            except Exception:
+                p = self._rollback_target(rel)
+                mode = p.lstat().st_mode
+                if stat.S_ISLNK(mode):
+                    entry: dict[str, object] = {"existed": True, "link": os.readlink(p)}
+                elif stat.S_ISREG(mode):
+                    entry = {"existed": True, "mode": stat.S_IMODE(mode)}
+                    try:
+                        entry["content"] = p.read_bytes()
+                    except OSError:
+                        entry["content"] = None
+                else:
+                    entry = {"existed": True}
+            except FileNotFoundError:
+                entry = {"existed": False}
+            except (OSError, RuntimeError, ValueError):
                 continue
-            existed = p.exists() and p.is_file()
-            entry: dict[str, object] = {"existed": existed}
-            if existed:
-                try:
-                    entry["content"] = p.read_bytes()
-                except Exception:
-                    entry["content"] = None
             snap[rel] = entry
         return snap
 
@@ -138,36 +152,32 @@ class GitRepo:
         Returns success if all operations succeeded; collects errors in output.
         """
         errors: list[str] = []
-        root = self.repo_path
         for rel, entry in snapshot.items():
-            p = (root / rel).resolve()
             try:
-                p.relative_to(root)
-            except Exception:
-                errors.append(f"{rel}: escapes repo root")
-                continue
-            existed = bool(entry.get("existed"))
-            if existed:
+                p = self._rollback_target(rel)
+                if not entry.get("existed"):
+                    p.unlink(missing_ok=True)
+                    continue
+                link = entry.get("link")
+                if isinstance(link, str):
+                    if not p.is_symlink() or os.readlink(p) != link:
+                        p.parent.mkdir(parents=True, exist_ok=True)
+                        p.unlink(missing_ok=True)
+                        p.symlink_to(link)
+                    continue
                 content = entry.get("content")
-                if content is None:
+                if not isinstance(content, bytes):
                     errors.append(f"{rel}: missing snapshot content")
                     continue
-                try:
-                    p.parent.mkdir(parents=True, exist_ok=True)
-                    with open(p, "wb") as f:
-                        f.write(content)  # type: ignore[arg-type]
-                except Exception as e:
-                    errors.append(f"{rel}: restore failed: {e}")
-            else:
-                # file did not exist before agent touched it
-                if p.exists() or p.is_symlink():
-                    try:
-                        if p.is_dir() and not p.is_symlink():
-                            errors.append(f"{rel}: expected file but found directory")
-                        else:
-                            p.unlink()
-                    except Exception as e:
-                        errors.append(f"{rel}: remove failed: {e}")
+                p.parent.mkdir(parents=True, exist_ok=True)
+                if p.is_symlink():
+                    p.unlink()
+                p.write_bytes(content)
+                mode = entry.get("mode")
+                if isinstance(mode, int):
+                    p.chmod(mode)
+            except (OSError, RuntimeError, ValueError) as exc:
+                errors.append(f"{rel}: restore failed: {exc}")
         if errors:
             return GitResult(success=False, output="", error="; ".join(errors))
         return GitResult(success=True, output="ok")
@@ -176,6 +186,17 @@ class GitRepo:
         """Etsii kaikki viittaukset funktioon tai muuttujaan koko projektista."""
         res = self._run("grep", "-n", symbol)
         return res.output if res.success else ""
+
+    def grep_paths(self, symbol: str) -> list[str]:
+        """Find tracked text files containing a literal symbol."""
+        res = subprocess.run(
+            ["git", "grep", "-I", "-l", "-z", "-F", "-e", symbol, "--"],
+            cwd=self.repo_path,
+            capture_output=True,
+        )
+        if res.returncode != 0:
+            return []
+        return [os.fsdecode(path) for path in res.stdout.split(b"\0") if path]
 
     def blame(self, rel_path: str, start: int | None = None, end: int | None = None) -> str:
         """Return git blame for a file or line range (best effort)."""

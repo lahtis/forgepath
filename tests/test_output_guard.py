@@ -24,6 +24,20 @@ def test_guard_invalid_json():
     assert r.failure_class == "json_decode_error"
 
 
+def test_guard_handles_json_decoder_limits():
+    text = '[' * 10000 + '0' + ']' * 10000
+    result = guard_output(text, expected="json")
+    assert not result.ok
+    assert result.failure_class == "json_decode_error"
+
+
+def test_guard_requires_an_object_for_required_keys():
+    result = guard_output("[1, 2]", expected="json", schema={"required": ["plan"]})
+    assert not result.ok
+    assert result.error_type == "schema_error"
+    assert guard_output("[1, 2]", expected="json").ok
+
+
 def test_guard_edit_json_missing_edits():
     r = guard_output('{"foo": 1}', role="coder", expected="edit_json")
     assert not r.ok and r.error_type == "schema_error"

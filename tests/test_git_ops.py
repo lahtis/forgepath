@@ -154,3 +154,25 @@ def test_rollback_paths_removes_file_that_did_not_exist(temp_git_repo: Path):
     rb = repo.rollback_paths(snap)
     assert rb.success is True, rb.error
     assert not (temp_git_repo / "ghost.txt").exists()
+
+
+def test_rollback_paths_preserves_symlinks_and_file_permissions(temp_git_repo):
+    repo = GitRepo(temp_git_repo)
+    original = temp_git_repo / "README.md"
+    original.chmod(0o755)
+    existing_link = temp_git_repo / "existing-link"
+    existing_link.symlink_to("missing")
+    new_link = temp_git_repo / "new-link"
+    snap = repo.snapshot_paths(["README.md", "existing-link", "new-link"])
+
+    new_link.symlink_to("README.md")
+    existing_link.unlink()
+    existing_link.write_text("replacement", encoding="utf-8")
+    original.chmod(0o644)
+
+    result = repo.rollback_paths(snap)
+    assert result.success, result.error
+    assert original.read_bytes() == b"hello\n"
+    assert original.stat().st_mode & 0o777 == 0o755
+    assert existing_link.readlink() == Path("missing")
+    assert not new_link.is_symlink()

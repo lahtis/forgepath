@@ -38,16 +38,27 @@ Lisäksi saatavilla on kokeelliset opt-in-polut: `--tool-loop` ja `--orchestrate
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e .
+python -m pip install -e .
 ```
 
-Kehitykseen:
+`pyproject.toml` määrittää pakolliset riippuvuudet kohdassa `[project].dependencies` ja lisäryhmät kohdassa `[project.optional-dependencies]`. Piste viittaa nykyiseen projektiin. `-e` tekee asennuksesta muokattavan, joten lähdekoodin muutokset näkyvät heti ajossa.
+
+Voit korvata perusasennuksen viimeisen komennon tällä, jos haluat kaikki nykyiset lisäryhmät kerralla.
 
 ```bash
-pip install -e ".[dev]"
-# Valinnainen GPU-tunnistus:
-pip install -e ".[hardware]"
+python -m pip install -e '.[dev,navigation,treesitter,semantic,hardware]'
 ```
+
+Jos tarvitset vain yhden ryhmän, käytä esimerkiksi komentoa `python -m pip install -e '.[dev]'`.
+
+| Ryhmä | Mitä se asentaa |
+| --- | --- |
+| `dev` | Pytest ja Ruff |
+| `navigation` | Jedi Python-navigointiin |
+| `treesitter`, `semantic` | Tree-sitter-jäsenninkirjasto |
+| `hardware` | GPU-tunnistuksen `gpu-detector` |
+
+Tree-sitter-jäsenninkirjaston lisäksi tarvitset käyttämiesi kielten kieliopit. JavaScriptin sekä TypeScriptin ja TSX:n saat komennolla `python -m pip install tree-sitter-javascript tree-sitter-typescript`. LSP-kielipalvelin ja [Code Atlas](../../README.md#valinnainen-code-atlas) asennetaan erikseen, jos otat ne käyttöön.
 
 ## Ensimmäinen konfiguraatio
 

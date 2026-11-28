@@ -17,11 +17,7 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-Valinnainen:
-
-```bash
-pip install -e ".[hardware]"
-```
+[Asennusohjeessa](./aloitus.md#asennus) on komento kaikkien valinnaisten ryhmien asentamiseen samalla kertaa sekä ohje Tree-sitterin kielioppien lisäämiseen.
 
 ## Testit ja laadunvarmistus
 

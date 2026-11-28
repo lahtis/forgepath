@@ -8,10 +8,16 @@ rajapintoja (esim. Ollama paikallisesti ja ilmaiset pilvi-API:t).
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e .
+python -m pip install -e .
 
 coding-agent config init --global
 coding-agent "Lisää lyhyt docstring funktioon X" --repo /polku/repoon --dry-run
+```
+
+Jos haluat kaikki valinnaiset riippuvuusryhmät, käytä seuraavaa asennuskomentoa. [Asennusohje](./docs/fi/aloitus.md#asennus)
+
+```bash
+python -m pip install -e '.[dev,navigation,treesitter,semantic,hardware]'
 ```
 
 ## Dokumentaatio

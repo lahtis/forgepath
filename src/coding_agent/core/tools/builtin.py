@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import fnmatch
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -183,75 +184,74 @@ def create_builtin_tools(
             return {"status": "error", "source_priority": "local-lsp", "freshness": "current-run", "method": method_name, **payload, "error": str(e)}
 
     def _uri_to_repo_path(uri: str) -> Path:
-        from urllib.parse import unquote, urlparse
+        from urllib.parse import urlparse
+        from urllib.request import url2pathname
 
         parsed = urlparse(uri)
-        if parsed.scheme != "file":
-            raise ValueError(f"Unsupported URI scheme for workspace edit: {uri}")
-        p = Path(unquote(parsed.path)).resolve()
-        root_res = root.resolve()
-        if p != root_res and root_res not in p.parents:
-            raise ValueError(f"LSP edit path escapes repository root: {p}")
-        return p
-
-    def _pos_to_offset(text: str, line: int, character: int) -> int:
-        lines = text.splitlines(keepends=True)
-        if line < 0:
-            line = 0
-        if line >= len(lines):
-            return len(text)
-        # compute start of target line
-        offset = sum(len(l) for l in lines[:line])
-        line_text = lines[line]
-        # character is UTF-16 code units in LSP spec, but approximate with Python chars for simplicity
-        c = max(0, min(int(character), len(line_text.rstrip("\r\n"))))
-        return offset + c
+        if parsed.scheme != "file" or parsed.netloc.lower() not in {"", "localhost"}:
+            raise ValueError(f"Unsupported file URI for workspace edit: {uri}")
+        return _resolve_in_repo(root, url2pathname(parsed.path))
 
     def _apply_text_edits_to_text(text: str, edits: list[dict[str, Any]]) -> str:
+        lines: list[tuple[int, int]] = []
+        line_start = 0
+        for newline in re.finditer(r"\r\n|\r|\n", text):
+            lines.append((line_start, newline.start()))
+            line_start = newline.end()
+        lines.append((line_start, len(text)))
+
+        def offset(position: dict[str, Any]) -> int:
+            line, character = position["line"], position["character"]
+            if type(line) is not int or type(character) is not int or line < 0 or character < 0 or line >= len(lines):
+                raise ValueError("Invalid LSP text edit position")
+            start, end = lines[line]
+            for index in range(start, end):
+                if character == 0:
+                    return index
+                character -= 2 if ord(text[index]) > 0xFFFF else 1
+                if character < 0:
+                    raise ValueError("LSP text edit position splits a UTF-16 surrogate pair")
+            return end
+
         items = []
-        for e in edits or []:
-            rng = e.get("range") or {}
-            start = rng.get("start") or {}
-            end = rng.get("end") or {}
-            s = _pos_to_offset(text, int(start.get("line", 0)), int(start.get("character", 0)))
-            en = _pos_to_offset(text, int(end.get("line", 0)), int(end.get("character", 0)))
-            if en < s:
-                s, en = en, s
-            items.append((s, en, str(e.get("newText", ""))))
-        # apply descending to keep offsets stable
-        for s, en, new_text in sorted(items, key=lambda x: (x[0], x[1]), reverse=True):
-            text = text[:s] + new_text + text[en:]
-        return text
+        for edit in edits:
+            edit_range = edit["range"]
+            start, end = offset(edit_range["start"]), offset(edit_range["end"])
+            new_text = edit["newText"]
+            if end < start or not isinstance(new_text, str):
+                raise ValueError("Invalid LSP text edit range or replacement")
+            items.append((start, end, new_text))
+        # Sorting is stable, so inserts at the same position retain their supplied order.
+        parts: list[str] = []
+        cursor = 0
+        for start, end, new_text in sorted(items, key=lambda item: (item[0], item[1])):
+            if start < cursor:
+                raise ValueError("Overlapping LSP text edits")
+            parts.extend((text[cursor:start], new_text))
+            cursor = end
+        parts.append(text[cursor:])
+        return "".join(parts)
 
     def _workspace_edit_to_file_changes(edit: dict[str, Any]) -> dict[Path, list[dict[str, Any]]]:
         out: dict[Path, list[dict[str, Any]]] = {}
-        if not isinstance(edit, dict):
-            return out
-        changes = edit.get("changes")
-        if isinstance(changes, dict):
-            for uri, edits in changes.items():
-                if not isinstance(edits, list):
-                    continue
-                p = _uri_to_repo_path(str(uri))
-                out.setdefault(p, []).extend([e for e in edits if isinstance(e, dict)])
-        for dc in edit.get("documentChanges") or []:
-            if not isinstance(dc, dict):
-                continue
-            if dc.get("kind"):  # resource operations not supported
-                raise ValueError(f"Unsupported documentChanges operation kind: {dc.get('kind')}")
-            text_doc = dc.get("textDocument") or {}
-            uri = text_doc.get("uri")
-            edits = dc.get("edits") or []
-            if not uri or not isinstance(edits, list):
-                continue
-            p = _uri_to_repo_path(str(uri))
-            for e in edits:
-                if isinstance(e, dict) and "range" in e and "newText" in e:
-                    out.setdefault(p, []).append(e)
-                elif isinstance(e, dict) and isinstance(e.get("edits"), list):  # annotated edits
-                    for ee in e.get("edits", []):
-                        if isinstance(ee, dict):
-                            out.setdefault(p, []).append(ee)
+
+        def add_edits(uri: str, edits: list[dict[str, Any]]) -> None:
+            if not isinstance(uri, str) or not isinstance(edits, list):
+                raise ValueError("Invalid LSP workspace edit file or edit list")
+            path = _uri_to_repo_path(uri)
+            if edits:
+                out.setdefault(path, []).extend(edits)
+
+        changes = edit.get("changes", {})
+        documents = edit.get("documentChanges", [])
+        if not isinstance(changes, dict) or not isinstance(documents, list):
+            raise ValueError("Invalid LSP workspace edit")
+        for uri, edits in changes.items():
+            add_edits(uri, edits)
+        for document in documents:
+            if document.get("kind"):  # resource operations not supported
+                raise ValueError(f"Unsupported documentChanges operation kind: {document['kind']}")
+            add_edits(document["textDocument"]["uri"], document["edits"])
         return out
 
     def lsp_workspace_symbols(query: str, limit: int = 20) -> dict[str, Any]:
@@ -311,13 +311,30 @@ def create_builtin_tools(
             file_changes = _workspace_edit_to_file_changes(edit)
             if not file_changes:
                 return {"status": "ok", "applied_files": [], "note": "No applicable text edits found in workspace edit."}
-            applied = []
-            for path, edits in file_changes.items():
-                original = path.read_text(encoding="utf-8") if path.exists() else ""
-                updated = _apply_text_edits_to_text(original, edits)
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(updated, encoding="utf-8")
-                applied.append({"path": str(path.relative_to(root).as_posix()), "edits": len(edits)})
+            changes = {path.relative_to(root).as_posix(): edits for path, edits in file_changes.items()}
+            snapshot = git.snapshot_paths(list(changes))
+            staged = {}
+            for rel, edits in changes.items():
+                entry = snapshot.get(rel)
+                if entry is None:
+                    raise RuntimeError(f"Could not capture workspace edit file: {rel}")
+                source = entry.get("content") if entry.get("existed") else b""
+                if not isinstance(source, bytes):
+                    raise RuntimeError(f"Could not read workspace edit file: {rel}")
+                staged[rel] = _apply_text_edits_to_text(source.decode("utf-8"), edits).encode("utf-8")
+            attempted = {}
+            try:
+                for rel, updated in staged.items():
+                    path = root / rel
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    attempted[rel] = snapshot[rel]
+                    path.write_bytes(updated)
+            except OSError as exc:
+                restored = git.rollback_paths(attempted)
+                if not restored.success:
+                    raise RuntimeError(f"{exc}. Rollback failed: {restored.error}") from exc
+                raise
+            applied = [{"path": rel, "edits": len(edits)} for rel, edits in changes.items()]
             return {
                 "status": "ok",
                 "source_priority": "local-lsp",
@@ -338,7 +355,7 @@ def create_builtin_tools(
     def git_blame(path: str, start_line: int = 1, end_line: int | None = None) -> str:
         """Show git blame for a file/range (local repository evidence). Use to trace authorship/history of specific lines."""
         _resolve_in_repo(root, path)
-        return git.blame(path, start_line=start_line, end_line=end_line) or "(no blame output)"
+        return git.blame(path, start=start_line, end=end_line) or "(no blame output)"
 
     def git_status() -> str:
         """Show git working tree status (porcelain + branch summary)."""
@@ -368,11 +385,15 @@ def create_builtin_tools(
     def python_validate(path: str) -> str:
         """Validate Python syntax for a file (AST parse)."""
         target = _resolve_in_repo(root, path)
-        if target.suffix != ".py":
+        if target.suffix.lower() != ".py":
             return "not a Python file"
         source = target.read_text(encoding="utf-8")
         ok, err = validate_python_syntax(source, str(target))
-        return "ok" if ok else f"syntax-error: {err}"
+        if ok:
+            return "ok"
+        if err and err.startswith("parse-error: "):
+            return err
+        return f"syntax-error: {err}"
 
     def run_shell(argv: list[str] | None = None, command: str | None = None, cwd: str = ".", timeout: int = 30) -> dict[str, Any]:
         """Run a command inside the repository (HIGH RISK, opt-in).

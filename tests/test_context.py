@@ -1,8 +1,11 @@
+import ast
 import json
+import os
 import subprocess
 from pathlib import Path
 
 from coding_agent.core import atlas
+from coding_agent.core.code_intel import PythonAstCache, analyze_file_symbols
 from coding_agent.core.context import (
     build_repo_map,
     extract_task_keywords,
@@ -39,6 +42,42 @@ def test_build_repo_map_respects_ignore_and_size(tmp_path: Path):
     assert "skipped: too large" in repo_map.summary
 
 
+def test_repo_map_parses_python_with_bom_and_uppercase_suffix(tmp_path):
+    (tmp_path / "MODULE.PY").write_text("def f():\n    pass\n", encoding="utf-8-sig")
+
+    result = build_repo_map(tmp_path, ast_cache=PythonAstCache())
+    assert result.python_file_count == 1
+    assert "FILE: MODULE.PY\n  def f()" in result.summary
+
+
+def test_repo_map_and_symbols_share_current_python_tree(tmp_path, monkeypatch):
+    path = tmp_path / "app.py"
+    path.write_text("def first():\n    pass\n", encoding="utf-8")
+    original_stat = path.stat()
+    real_parse = ast.parse
+    parsed_paths = []
+
+    def count_parse(source, *, filename):
+        parsed_paths.append(filename)
+        return real_parse(source, filename=filename)
+
+    monkeypatch.setattr(ast, "parse", count_parse)
+    cache = PythonAstCache()
+    assert "def first()" in build_repo_map(tmp_path, ast_cache=cache).summary
+    symbols, error = analyze_file_symbols(path, ast_cache=cache)
+    assert error is None
+    assert [symbol.name for symbol in symbols] == ["first"]
+    assert parsed_paths == [str(path)]
+
+    path.write_text("def other():\n    pass\n", encoding="utf-8")
+    os.utime(path, ns=(original_stat.st_atime_ns, original_stat.st_mtime_ns))
+    assert path.stat().st_size == original_stat.st_size
+    symbols, error = analyze_file_symbols(path, ast_cache=cache)
+    assert error is None
+    assert [symbol.name for symbol in symbols] == ["other"]
+    assert parsed_paths == [str(path), str(path)]
+
+
 def test_read_files_for_context_safety_and_limits(tmp_path: Path):
     (tmp_path / "a.txt").write_text("line1\nline2\n", encoding="utf-8")
     outside = tmp_path.parent / "outside.txt"
@@ -60,10 +99,39 @@ def test_read_files_for_context_truncation(tmp_path: Path):
     assert "lyhennetty" in out or "rajattu" in out
 
 
+def test_context_limit_counts_binary_blocks_and_separators(tmp_path):
+    for i in range(3):
+        (tmp_path / f"bin{i}").write_bytes(b"\x00")
+    out = read_files_for_context(tmp_path, ["malformed\x00path", "bin0", "bin1", "bin2"], max_total_chars=56)
+    assert len(out) == 56
+    assert "[Skipped: binary file]" in out
+    assert "bin2" not in out
+
+
+def test_repo_map_ignores_links_outside_the_repo(tmp_path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    external = tmp_path / "external.py"
+    external.write_text("def external_symbol():\n    pass\n", encoding="utf-8")
+    (root / "external.py").symlink_to(external)
+    (root / "local.py").write_text("def local_symbol():\n    pass\n", encoding="utf-8")
+    (root / "alias.py").symlink_to("local.py")
+
+    result = build_repo_map(root)
+    assert "external_symbol" not in result.summary
+    assert "FILE: alias.py" in result.summary
+
+
 def test_extract_task_keywords():
     kws = extract_task_keywords("Lisää funktio parse_config tiedostoon core/config.py", min_len=4)
     joined = " ".join(kws).lower()
     assert "parse_config" in joined or "config" in joined
+
+
+def test_extract_task_keywords_keeps_short_acronyms_and_dot_paths():
+    prompt = "Lisää api, db, llm ja cli. Korjaa .github/workflows/ci.yml."
+
+    assert extract_task_keywords(prompt) == ["api", "db", "llm", "cli", ".github/workflows/ci.yml"]
 
 
 def test_select_files_for_task_uses_planner_and_grep(tmp_path: Path, monkeypatch):
@@ -80,6 +148,38 @@ def test_select_files_for_task_uses_planner_and_grep(tmp_path: Path, monkeypatch
     selected = select_files_for_task(tmp_path, "muuta target funktiota", ["src/b.py"], FakeGit(), max_files=10)
     assert "src/b.py" in selected
     assert "src/a.py" in selected
+
+
+def test_select_files_for_task_preserves_dot_paths_and_rejects_parent_paths(tmp_path):
+    for name in (".github/workflows/ci.yml", "github/workflows/ci.yml", "src/app.py", "decoy.py"):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+
+    selected = select_files_for_task(
+        tmp_path, "", [".github/workflows/ci.yml", "./src/app.py", "../decoy.py", str(tmp_path / "decoy.py")],
+        GitRepo(tmp_path),
+    )
+
+    assert selected == [".github/workflows/ci.yml", "src/app.py"]
+
+
+def test_select_files_for_task_handles_nul_delimited_git_paths(temp_git_repo):
+    repo = temp_git_repo
+    subprocess.run(["git", "config", "core.quotePath", "true"], cwd=repo, check=True)
+    names = ["tiedostot/pää.py", "a spaced name.py"]
+    if os.name != "nt":
+        names.extend(["kolon:12:polku.py", "rivi\nvaihto.py", "nimi\\polku.py"])
+    for name in [*names, "decoy.py"]:
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        keyword = "target.py" if name in names else "targetXpy"
+        path.write_text(f"# use {keyword}\n", encoding="utf-8")
+    subprocess.run(["git", "add", "--", *names, "decoy.py"], cwd=repo, check=True)
+
+    selected = select_files_for_task(repo, "Korjaa target.py.", ["README.md"], GitRepo(repo))
+
+    assert selected == ["README.md", *sorted(names)]
 
 
 def test_read_files_for_context_blocks_sibling_prefix_escape(tmp_path: Path):
@@ -199,7 +299,7 @@ def test_atlas_failure_preserves_keyword_selection(tmp_path, monkeypatch):
     (repo / "app.py").touch()
     (repo / "related.py").touch()
     git = GitRepo(repo)
-    monkeypatch.setattr(git, "grep_symbol", lambda keyword: "related.py:1:def target():")
+    monkeypatch.setattr(git, "grep_paths", lambda keyword: ["related.py"])
     statuses = []
     result = select_files_for_task(repo, "target", ["app.py"], git,
                                    atlas_path=repo / "atlas.py", on_status=statuses.append)

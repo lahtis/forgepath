@@ -7,6 +7,7 @@ from pathlib import Path
 from dataclasses import dataclass
 
 from .atlas import find_related_files
+from .code_intel import PythonAstCache, parse_python
 
 
 DEFAULT_IGNORE_DIRS = {
@@ -93,6 +94,8 @@ def build_repo_map(
     ignore_dirs: set[str] | None = None,
     ignore_globs: set[str] | None = None,
     max_file_bytes: int = 200_000,
+    *,
+    ast_cache: PythonAstCache | None = None,
 ) -> RepoMap:
     """
     Rakentaa tiiviin projektikartan: Python-tiedostoille AST-yhteenveto,
@@ -106,19 +109,17 @@ def build_repo_map(
     lines: list[str] = []
     file_count = 0
     python_file_count = 0
+    root = repo_path.resolve()
 
-    for path in sorted(repo_path.rglob("*")):
-        if not path.is_file():
-            continue
-        try:
-            rel = path.relative_to(repo_path)
-        except Exception:
-            continue
+    for path in sorted(root.rglob("*")):
+        rel = path.relative_to(root)
         if _should_ignore(rel, ignore_dirs, ignore_globs):
             continue
         try:
+            if not path.is_file() or (path.is_symlink() and not path.resolve().is_relative_to(root)):
+                continue
             size = path.stat().st_size
-        except Exception:
+        except (OSError, RuntimeError):
             continue
         if size > max_file_bytes:
             lines.append(f"FILE: {rel} ({size}B, skipped: too large)")
@@ -130,12 +131,12 @@ def build_repo_map(
             continue
 
         file_count += 1
-        if path.suffix == ".py":
+        if path.suffix.lower() == ".py":
             python_file_count += 1
             lines.append(f"FILE: {rel}")
             try:
                 source = path.read_text(encoding="utf-8")
-                tree = ast.parse(source)
+                tree = parse_python(source, str(path), ast_cache=ast_cache)
             except Exception as e:
                 lines.append(f"  [Parse error: {e}]")
                 continue
@@ -176,40 +177,46 @@ def read_files_for_context(
         if rel in seen:
             continue
         seen.add(rel)
-        target = (root / rel).resolve()
-        if not target.is_relative_to(root) or not target.is_file():
+        remaining = max_total_chars - total - (2 if chunks else 0)
+        if remaining <= 0:
+            break
+        try:
+            target = (root / rel).resolve()
+            if not target.is_relative_to(root) or not target.is_file():
+                continue
+        except (OSError, RuntimeError, ValueError):
             continue
         try:
             if _is_binary_path(target):
-                chunks.append(f"=== {rel} ===\n[Skipped: binary file]")
-                continue
-            content = target.read_text(encoding="utf-8", errors="replace")
-        except Exception as e:
-            chunks.append(f"=== {rel} ===\n[Read error: {e}]")
-            continue
-        if len(content) > max_chars_per_file:
-            content = content[:max_chars_per_file] + "\n... (tiedosto lyhennetty)"
-        numbered = "\n".join(f"{i+1:4d} | {line}" for i, line in enumerate(content.splitlines()))
-        block = f"=== {rel} ===\n{numbered}"
-        if total + len(block) > max_total_chars:
-            remaining = max(0, max_total_chars - total)
-            block = block[:remaining] + "\n... (kokonaiskonteksti rajattu)"
-            chunks.append(block)
-            total += len(block)
+                body = "[Skipped: binary file]"
+            else:
+                with target.open(encoding="utf-8", errors="replace") as source:
+                    content = source.read(max_chars_per_file + 1)
+                if len(content) > max_chars_per_file:
+                    content = content[:max_chars_per_file] + "\n... (tiedosto lyhennetty)"
+                body = "\n".join(f"{i+1:4d} | {line}" for i, line in enumerate(content.splitlines()))
+        except OSError as e:
+            body = f"[Read error: {e}]"
+        block = f"=== {rel} ===\n{body}"
+        if len(block) > remaining:
+            marker = "\n... (kokonaiskonteksti rajattu)"
+            chunks.append(block[:remaining - len(marker)] + marker if remaining > len(marker) else block[:remaining])
             break
+        total += len(block) + (2 if chunks else 0)
         chunks.append(block)
-        total += len(block)
-    return "\n\n".join(chunks) if chunks else "Ei luettavia tiedostoja."
+    return "\n\n".join(chunks) if chunks else "Ei luettavia tiedostoja."[:max(0, max_total_chars)]
 
 
 def extract_task_keywords(prompt: str, min_len: int = 4, max_keywords: int = 8) -> list[str]:
-    words = re.findall(r"[A-Za-z0-9_./-]+", prompt)
+    words = re.findall(r"[\w./-]+", prompt)
     stop = {"that", "this", "with", "from", "file", "tiedosto", "lisää", "muuta", "korjaa", "function", "class"}
+    short_keywords = {"api", "cli", "db", "llm", "ocr"}
     out: list[str] = []
     seen: set[str] = set()
     for w in words:
+        w = w.rstrip(".")
         wl = w.lower().strip("./-")
-        if len(wl) < min_len or wl in stop or wl in seen:
+        if (len(wl) < min_len and wl not in short_keywords) or wl in stop or wl in seen:
             continue
         seen.add(wl)
         out.append(w)
@@ -232,18 +239,21 @@ def select_files_for_task(
     selected: list[str] = []
     seen: set[str] = set()
 
-    def add(rel: str | Path) -> None:
-        r = str(rel).replace("\\", "/").lstrip("./")
-        if not r or r in seen:
+    def add(rel: Path) -> None:
+        path = rel.as_posix()
+        if rel.is_absolute() or ".." in rel.parts or path in seen:
             return
-        target = (root / r).resolve()
+        try:
+            target = (root / rel).resolve()
+        except (OSError, RuntimeError, ValueError):
+            return
         if not target.is_relative_to(root) or not target.is_file():
             return
-        seen.add(r)
-        selected.append(r)
+        seen.add(path)
+        selected.append(path)
 
     for f in planner_files:
-        add(f)
+        add(Path(str(f).replace("\\", "/")))
         if len(selected) >= max_files:
             return selected[:max_files]
 
@@ -260,28 +270,27 @@ def select_files_for_task(
         else:
             first_neighbor = len(selected)
             for neighbor in neighbors:
-                add(neighbor)
+                add(Path(neighbor))
             if on_status:
                 added = selected[first_neighbor:]
                 message = f"Atlas added related files {added}." if added else "Atlas found no eligible related files."
                 on_status(message)
 
     keywords = extract_task_keywords(prompt)
+    grep_paths = getattr(git_repo, "grep_paths", None)
     for kw in keywords:
         if len(selected) >= max_files:
             break
         try:
-            out = git_repo.grep_symbol(kw)
+            if grep_paths is not None:
+                paths = grep_paths(kw)
+            else:
+                matches = re.finditer(r"^([^:\n]+):\d+:", git_repo.grep_symbol(kw), re.MULTILINE)
+                paths = [match.group(1) for match in matches]
         except Exception:
-            out = ""
-        if not out:
             continue
-        for line in out.splitlines():
-            # git grep -n: path:line:content
-            m = re.match(r"^([^:]+):\d+:", line)
-            if not m:
-                continue
-            add(m.group(1))
+        for path in paths:
+            add(Path(path))
             if len(selected) >= max_files:
                 break
 
@@ -293,9 +302,9 @@ def select_files_for_task(
                 if not p.is_file():
                     continue
                 rel = p.relative_to(root)
-                if _should_ignore(rel, set(DEFAULT_IGNORE_DIRS), set(DEFAULT_IGNORE_GLOBS)):
+                if _should_ignore(rel, DEFAULT_IGNORE_DIRS, DEFAULT_IGNORE_GLOBS):
                     continue
-                if p.suffix not in {".py", ".md", ".toml", ".json", ".yaml", ".yml", ".ts", ".js"}:
+                if p.suffix.lower() not in {".py", ".md", ".toml", ".json", ".yaml", ".yml", ".ts", ".js"}:
                     continue
                 try:
                     sz = p.stat().st_size
@@ -303,9 +312,9 @@ def select_files_for_task(
                     continue
                 if sz > 50_000:
                     continue
-                candidates.append((sz, str(rel).replace("\\", "/")))
+                candidates.append((sz, rel.as_posix()))
             for _, rel in sorted(candidates)[: min(5, max_files)]:
-                add(rel)
+                add(Path(rel))
         except Exception:
             pass
 

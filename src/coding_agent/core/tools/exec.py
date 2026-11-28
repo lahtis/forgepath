@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import locale
 import os
 import re
 import shlex
@@ -32,6 +33,18 @@ class ExecResult:
     timed_out: bool = False
     blocked: bool = False
     runner: str = "local"
+
+
+def _timeout_result(exc: subprocess.TimeoutExpired, max_chars: int, runner: str) -> ExecResult:
+    def decode(output: str | bytes | None) -> str:
+        if isinstance(output, bytes):
+            output = output.decode(locale.getpreferredencoding(False), errors="replace")
+        return (output or "").replace("\r\n", "\n").replace("\r", "\n")
+
+    stdout = truncate_output(decode(exc.stdout), max_chars=max_chars)
+    stderr = decode(exc.stderr).rstrip("\n")
+    stderr = truncate_output((stderr + "\nCommand timed out").lstrip("\n"), max_chars=max_chars)
+    return ExecResult(False, stdout, stderr, 124, timed_out=True, runner=runner)
 
 
 def is_command_blocked(command: str, extra_patterns: Sequence[str] | None = None) -> str | None:
@@ -146,10 +159,7 @@ class LocalRunner(ExecRunner):
             stderr = truncate_output(res.stderr or "", max_chars=spec.max_output_chars)
             return ExecResult(res.returncode == 0, stdout, stderr, res.returncode, runner=self.name)
         except subprocess.TimeoutExpired as e:
-            out = (e.stdout or "") if isinstance(e.stdout, str) else ""
-            err = (e.stderr or "") if isinstance(e.stderr, str) else ""
-            err_msg = truncate_output((err + "\nCommand timed out").strip(), max_chars=spec.max_output_chars)
-            return ExecResult(False, truncate_output(out, max_chars=spec.max_output_chars), err_msg, 124, timed_out=True, runner=self.name)
+            return _timeout_result(e, spec.max_output_chars, self.name)
         except Exception as e:
             return ExecResult(False, "", str(e), 1, runner=self.name)
 
@@ -249,10 +259,7 @@ class OciRunner(ExecRunner):
             stderr = truncate_output(res.stderr or "", max_chars=spec.max_output_chars)
             return ExecResult(res.returncode == 0, stdout, stderr, res.returncode, runner=self.name)
         except subprocess.TimeoutExpired as e:
-            out = (e.stdout or "") if isinstance(e.stdout, str) else ""
-            err = (e.stderr or "") if isinstance(e.stderr, str) else ""
-            err_msg = truncate_output((err + "\nCommand timed out").strip(), max_chars=spec.max_output_chars)
-            return ExecResult(False, truncate_output(out, max_chars=spec.max_output_chars), err_msg, 124, timed_out=True, runner=self.name)
+            return _timeout_result(e, spec.max_output_chars, self.name)
         except Exception as e:
             return ExecResult(False, "", str(e), 1, runner=self.name)
 

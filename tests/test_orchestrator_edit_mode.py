@@ -4,7 +4,8 @@ from pathlib import Path
 from coding_agent.core.audit import AuditLog
 from coding_agent.core.config import AgentConfig
 from coding_agent.core.engine import CodingAgentEngine
-from coding_agent.core.orchestrator import orchestrate_diff_task
+from coding_agent.core.git_ops import GitRepo
+from coding_agent.core.orchestrator import _simulate_diff_from_contents, orchestrate_diff_task
 from coding_agent.core.router import ChatResponse
 
 
@@ -57,6 +58,14 @@ def _read_events(path: Path):
 
 def _edits_json(edits):
     return json.dumps({"edits": edits})
+
+
+def test_edit_mode_preview_is_applicable_without_final_newline(temp_git_repo):
+    (temp_git_repo / "README.md").write_bytes(b"hello")
+    diff = _simulate_diff_from_contents({"README.md": "hello"}, {"README.md": "world"}, ["README.md"])
+    assert diff.count("\\ No newline at end of file\n") == 2
+    result = GitRepo(temp_git_repo).apply_patch(diff, check_only=True)
+    assert result.success, result.error
 
 
 def test_edit_mode_dry_run_dirty_tree_allowed_and_no_changes(tmp_path):

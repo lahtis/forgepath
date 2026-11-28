@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import ast
+from collections import OrderedDict
+from collections.abc import Iterator
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +17,10 @@ class SymbolInfo:
     end_lineno: int | None = None
     docstring: str | None = None
     decorators: list[str] | None = None
+    qualname: str | None = None
+    parent_qualname: str | None = None
+    column_utf8: int | None = None
+    end_column_utf8: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -23,7 +30,66 @@ class SymbolInfo:
             "end_lineno": self.end_lineno,
             "docstring": self.docstring,
             "decorators": self.decorators or [],
+            "qualname": self.qualname,
+            "parent_qualname": self.parent_qualname,
+            "column_utf8": self.column_utf8,
+            "end_column_utf8": self.end_column_utf8,
         }
+
+
+PythonDeclaration = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
+MAX_AST_CACHE_FILES = 64
+MAX_AST_CACHE_SOURCE_BYTES = 512 * 1024
+
+
+class PythonAstCache:
+    """Reuse parsed trees during one run, bounded by file count and input size."""
+
+    def __init__(self) -> None:
+        self._trees: OrderedDict[tuple[str, bytes], tuple[ast.Module, int]] = OrderedDict()
+        self._source_bytes = 0
+
+    def parse(self, source: str, path: str) -> ast.Module:
+        data = source.encode("utf-8")
+        size = len(data)
+        if size > MAX_AST_CACHE_SOURCE_BYTES:
+            return parse_python(source, path)
+        key = (path, sha256(data).digest())
+        cached = self._trees.get(key)
+        if cached is not None:
+            self._trees.move_to_end(key)
+            return cached[0]
+
+        tree = parse_python(source, path)
+        while (
+            len(self._trees) >= MAX_AST_CACHE_FILES
+            or self._source_bytes + size > MAX_AST_CACHE_SOURCE_BYTES
+        ):
+            _, (_, evicted_size) = self._trees.popitem(last=False)
+            self._source_bytes -= evicted_size
+        self._trees[key] = (tree, size)
+        self._source_bytes += size
+        return tree
+
+
+def parse_python(
+    source: str, path: str = "<unknown>", *, ast_cache: PythonAstCache | None = None,
+) -> ast.Module:
+    if ast_cache is not None:
+        return ast_cache.parse(source, path)
+    # A UTF-8 BOM is a file marker and is outside the AST's source coordinates.
+    return ast.parse(source.removeprefix("\ufeff"), filename=path)
+
+
+def _declarations(tree: ast.Module) -> Iterator[tuple[PythonDeclaration, str, str | None]]:
+    pending: list[tuple[ast.AST, str | None]] = [(tree, None)]
+    while pending:
+        node, parent = pending.pop()
+        if isinstance(node, PythonDeclaration):
+            qualname = f"{parent}.{node.name}" if parent else node.name
+            yield node, qualname, parent
+            parent = qualname
+        pending.extend((child, parent) for child in reversed(list(ast.iter_child_nodes(node))))
 
 
 def _decorators(node: ast.AST) -> list[str]:
@@ -37,74 +103,98 @@ def _decorators(node: ast.AST) -> list[str]:
     return out
 
 
+def _symbols_from_tree(tree: ast.Module) -> list[SymbolInfo]:
+    symbols = [
+        SymbolInfo(
+            name=node.name,
+            kind=type(node).__name__,
+            lineno=node.lineno,
+            end_lineno=node.end_lineno,
+            docstring=ast.get_docstring(node),
+            decorators=_decorators(node),
+            qualname=qualname,
+            parent_qualname=parent,
+            column_utf8=node.col_offset,
+            end_column_utf8=node.end_col_offset,
+        )
+        for node, qualname, parent in _declarations(tree)
+    ]
+    return sorted(symbols, key=lambda symbol: (symbol.lineno, symbol.name))
+
+
 def list_symbols(source: str, path: str = "<string>") -> list[SymbolInfo]:
-    """List top-level and nested functions/classes/methods from Python source (AST)."""
-    tree = ast.parse(source, filename=path)
-    out: list[SymbolInfo] = []
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            kind = type(node).__name__
-            out.append(
-                SymbolInfo(
-                    name=node.name,
-                    kind=kind,
-                    lineno=getattr(node, "lineno", 0),
-                    end_lineno=getattr(node, "end_lineno", None),
-                    docstring=ast.get_docstring(node),
-                    decorators=_decorators(node),
-                )
-            )
-    return sorted(out, key=lambda s: (s.lineno, s.name))
+    """List top-level and nested functions, classes and methods from Python source."""
+    return _symbols_from_tree(parse_python(source, path))
+
+
+def _format_syntax_error(error: SyntaxError | ValueError) -> str:
+    if isinstance(error, ValueError):
+        return str(error)
+    if not error.lineno:
+        return error.msg
+    column = f", col {error.offset}" if error.offset and error.offset > 0 else ""
+    return f"{error.msg} (line {error.lineno}{column})"
+
+
+def _format_parse_error(error: RecursionError | MemoryError) -> str:
+    detail = f": {error}" if str(error) else ""
+    return f"parse-error: {type(error).__name__}{detail}"
 
 
 def validate_python_syntax(source: str, path: str = "<string>") -> tuple[bool, str | None]:
     try:
-        ast.parse(source, filename=path)
+        parse_python(source, path)
         return True, None
-    except SyntaxError as e:
-        loc = f" (line {e.lineno}, col {e.offset})" if e.lineno else ""
-        return False, f"{e.msg}{loc}"
+    except (SyntaxError, ValueError) as e:
+        return False, _format_syntax_error(e)
+    except (RecursionError, MemoryError) as e:
+        return False, _format_parse_error(e)
 
 
 def chunk_by_ast(source: str, path: str) -> list[dict[str, Any]]:
     """Chunk Python source by function/class AST nodes for semantic/context use."""
-    tree = ast.parse(source, filename=path)
+    tree = parse_python(source, path)
+    source = source.removeprefix("\ufeff")
     chunks: list[dict[str, Any]] = []
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            try:
-                text = ast.get_source_segment(source, node) or ""
-            except Exception:
-                text = ""
-            chunks.append(
-                {
-                    "text": text,
-                    "metadata": {
-                        "file": path,
-                        "name": node.name,
-                        "kind": type(node).__name__,
-                        "lineno": getattr(node, "lineno", None),
-                        "end_lineno": getattr(node, "end_lineno", None),
-                        "docstring": ast.get_docstring(node),
-                    },
-                }
-            )
+    for node, qualname, parent in _declarations(tree):
+        chunks.append(
+            {
+                "text": ast.get_source_segment(source, node) or "",
+                "metadata": {
+                    "file": path,
+                    "name": node.name,
+                    "kind": type(node).__name__,
+                    "lineno": node.lineno,
+                    "end_lineno": node.end_lineno,
+                    "docstring": ast.get_docstring(node),
+                    "qualname": qualname,
+                    "parent_qualname": parent,
+                    "column_utf8": node.col_offset,
+                    "end_column_utf8": node.end_col_offset,
+                },
+            }
+        )
     return sorted(chunks, key=lambda c: (c["metadata"].get("lineno") or 0, c["metadata"].get("name") or ""))
 
 
-def analyze_file_symbols(path: Path) -> tuple[list[SymbolInfo], str | None]:
+def analyze_file_symbols(
+    path: Path, *, ast_cache: PythonAstCache | None = None,
+) -> tuple[list[SymbolInfo], str | None]:
     """Return (symbols, error). Non-Python or parse errors reported as error string."""
-    if path.suffix != ".py":
+    if path.suffix.lower() != ".py":
         return [], "not-python"
     try:
         source = path.read_text(encoding="utf-8")
     except Exception as e:
         return [], f"read-error: {e}"
-    ok, err = validate_python_syntax(source, str(path))
-    if not ok:
-        return [], f"syntax-error: {err}"
     try:
-        return list_symbols(source, str(path)), None
+        tree = parse_python(source, str(path), ast_cache=ast_cache)
+    except (SyntaxError, ValueError) as exc:
+        return [], f"syntax-error: {_format_syntax_error(exc)}"
+    except (RecursionError, MemoryError) as exc:
+        return [], _format_parse_error(exc)
+    try:
+        return _symbols_from_tree(tree), None
     except Exception as e:
         return [], f"parse-error: {e}"
 
@@ -116,7 +206,7 @@ def format_symbol_summary(symbols: list[SymbolInfo], max_items: int = 30) -> str
     for s in symbols[:max_items]:
         doc = (s.docstring or "").splitlines()[0].strip() if s.docstring else ""
         extra = f" - {doc[:80]}" if doc else ""
-        lines.append(f"- {s.kind} {s.name} (line {s.lineno}){extra}")
+        lines.append(f"- {s.kind} {s.qualname or s.name} (line {s.lineno}){extra}")
     if len(symbols) > max_items:
         lines.append(f"- ... ({len(symbols) - max_items} more)")
     return "\n".join(lines)

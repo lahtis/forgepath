@@ -27,6 +27,10 @@ For every repository change you implement, update [CHANGELOG.md](CHANGELOG.md) a
 
 After verification, review and stage the changes for the current task, including the documentation updates, and create a local Git commit before reporting completion. Keep unrelated changes outside the commit. Follow any user instruction to defer the commit. Push only when the user requests it.
 
+## Routing and telemetry
+
+Collect first. Analyze second. Optimize third. Verify through reproducible benchmarks. Never make routing decisions based on fabricated or unverified telemetry.
+
 ## Configuration
 
 - Config is read from `config.toml` with replace-priority resolution: explicit `--config` → `./config.toml` → `<repo>/config.toml` → global XDG `~/.config/coding-agent/config.toml` (if present).
