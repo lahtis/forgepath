@@ -58,7 +58,7 @@ def default_config_dict() -> dict[str, Any]:
                 "base_url": "http://localhost:11434/v1",
                 "model": "qwen2.5-coder:14b",
                 "api_key_env": "",
-                "timeout": 120,
+                "timeout": 300,
             }
         },
         "roles": {

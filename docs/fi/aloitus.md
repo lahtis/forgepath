@@ -79,7 +79,7 @@ Minimiesimerkki (Ollama + OpenRouter):
 base_url = "http://localhost:11434/v1"
 model = "qwen2.5-coder:32b"
 api_key_env = ""        # tyhjä = ei vaadita (Ollama)
-timeout = 120
+timeout = 300
 
 [providers.openrouter-free]
 base_url = "https://openrouter.ai/api/v1"

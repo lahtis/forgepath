@@ -26,7 +26,7 @@ timeout = 120
 base_url = "http://127.0.0.1:11434/v1"
 model = "qwen2.5-coder:14b"
 api_key_env = ""
-timeout = 120
+timeout = 300
 
 [roles.planner]
 chain = ["gemini", "groq", "openrouter", "sambanova", "ollama"]
