@@ -6,6 +6,7 @@
 
 - [Peruskäyttö](#peruskäyttö)
 - [Miten diff-ajo toimii](#miten-diff-ajo-toimii)
+- [Testaa ja katselmoi ehdotettu muutos](#testaa-ja-katselmoi-ehdotettu-muutos)
 - [CLI-liput](#cli-liput)
 - [Python-kontekstin valinta](#python-kontekstin-valinta)
 - [Tietoturvakatselmus](#tietoturvakatselmus)
@@ -52,6 +53,34 @@ flowchart TD
 ```
 
 Diff näyttää lisättävät ja poistettavat rivit. `--dry-run` päättää ajon esikatseluun ennen haaran luontia. `--confirm` pysäyttää saman ajon hyväksyntää varten, ja hyväksynnän jälkeen `git apply` soveltaa juuri näytetyn diffin. [CLI-liput ja käyttöesimerkit](#cli-liput)
+
+## Testaa ja katselmoi ehdotettu muutos
+
+Lisää alla olevat osiot ajossa käytettävään asetustiedostoon. Jos osiot ovat jo tiedostossa, päivitä niitä. Esimerkissä tarjoaja on määritetty nimellä `ollama`. Käytä omassa tiedostossasi olevaa nimeä, esimerkiksi `ollama-local`, jos loit asetukset komennolla `config init`.
+
+```toml
+[roles.reviewer]
+chain = ["ollama"]
+enabled = true
+retry_on_changes = true
+
+[roles.tester]
+chain = ["ollama"]
+enabled = true
+```
+
+Aja esimerkiksi `greet`-perustesti coding-agentin juuresta, kun `demo-compare` on sen rinnalla ja asetukset ovat tiedostossa `inference.toml`. Varmista, että pytest ja kohdeprojektin testiriippuvuudet ovat käytettävissä samassa Python-ympäristössä.
+
+```bash
+coding-agent \
+  --repo ../demo-compare --config ./inference.toml \
+  --orchestrate --dry-run \
+  "In app.py, rename the parameter name to who in the greet function and update the function body accordingly."
+```
+
+Tester soveltaa ehdotuksen väliaikaiseen tiedostokopioon ja ajaa siinä pytestin. Reviewer saa alkuperäisen tehtävän, Plannerin suunnitelman, diffin ja testiyhteenvedon. Jos Reviewer pyytää korjausta, Coder tarkistaa palautteen tehtävää ja diffiä vasten ennen uutta ehdotusta.
+
+Tässä perustestissä hyväksyttävä diff muuttaa sekä parametrin että funktion rungon käyttämään nimeä `who`. Jos runkoon jää `name`, `test_greet` epäonnistuu virheeseen `NameError`. Onnistuneessa ajossa näet testituloksen, Reviewerin hyväksynnän ja diffin. `--dry-run` jättää kohderepon tiedostot ennalleen. [Rooliasetukset](./konfiguraatio.md#roolit)
 
 ## Python-kontekstin valinta
 

@@ -97,6 +97,8 @@ Huomioita:
 - `tester` on valinnainen orkestroidussa ajossa (`--orchestrate`). Aseta `[roles.tester]`-osioon `enabled = true` ja määritä sen `chain` käyttämään olemassa olevaa tarjoajan nimeä. Tester soveltaa ehdotetun diffin väliaikaiseen kopioon, ajaa siinä paikallisen pytestin ja välittää yhteenvedon reviewerille. Tämä toimii myös `--dry-run`-ajossa. Kopio sisältää Gitin seuraamat tiedostot sekä seuraamattomat tiedostot, joita Git ei ohita. Gitin metatiedot jäävät repon työhakemistoon.
 - `prefer_tags` vaikuttaa vain kun node-pooli on konfiguroitu.
 
+[Reviewerin ja Testerin käyttöönottoesimerkki](./kaytto.md#testaa-ja-katselmoi-ehdotettu-muutos)
+
 ### Security-rooli
 
 Ota tarkistus käyttöön lisäämällä seuraava osio ja ajamalla agentti lipulla `--orchestrate`. Käytä ketjussa omassa konfiguraatiossasi määriteltyä tarjoajaa.

@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Review prompts check each task requirement against the resulting code, and retry prompts ask the coder to verify review feedback against the task and candidate diff. The opt-in orchestrator tester runs pytest on a temporary copy with the candidate applied.
+- The Finnish usage guide shows how to enable the reviewer and tester together and run the `greet` dry-run example.
 - The Finnish inference setup guide starts a dedicated test config with a single Ollama provider and explains how to add and troubleshoot other endpoints.
 - Added an editable Mermaid diagram to the Finnish usage guide for patch preview, confirmation, application, and retries. [Diff workflow](docs/fi/kaytto.md#miten-diff-ajo-toimii)
 - Clarified the Finnish documentation for run options, including when to preview, save, or approve a proposed patch and how the agent applies it. [CLI options](docs/fi/kaytto.md#cli-liput)
