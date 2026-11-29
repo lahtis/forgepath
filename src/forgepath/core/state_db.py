@@ -13,8 +13,6 @@ from collections.abc import Iterable
 from contextlib import closing
 from dataclasses import astuple, dataclass
 from pathlib import Path
-from typing import Any
-
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS provider_health (
@@ -400,6 +398,26 @@ class StateDB:
                     last_error_code, last_failure_class, json.dumps(counts, ensure_ascii=False, sort_keys=True), now,
                 ),
             )
+
+    def record_model_success(self, provider: str, model: str, latency_ms: float | None = None) -> None:
+        self.record_model_stat(provider=provider, model=model, success=True, latency_ms=latency_ms)
+
+    def record_model_error(
+        self,
+        provider: str,
+        model: str,
+        error_code: str | None = None,
+        failure_class: str | None = None,
+        latency_ms: float | None = None,
+    ) -> None:
+        self.record_model_stat(
+            provider=provider,
+            model=model,
+            success=False,
+            latency_ms=latency_ms,
+            error_code=error_code,
+            failure_class=failure_class,
+        )
 
     def get_model_stats(self, provider: str, model: str) -> ModelStatsRow | None:
         with self._lock, self._connect() as conn:

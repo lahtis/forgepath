@@ -413,6 +413,7 @@ class AgentConfig:
     tool_loop_default: bool = False
     audit_log_path: str = ""
     hot_reload: bool = False
+    auto_sync_models: str = "off"  # off | suggest | apply
     state_db_path: str = ""
     config_path: str = ""
     run_shell_enabled: bool = False
@@ -433,7 +434,7 @@ class AgentConfig:
     rate_limits: RateLimitConfig = field(default_factory=RateLimitConfig)
 
     @classmethod
-    def load(cls, path: str | Path) -> "AgentConfig":
+    def load(cls, path: str | Path) -> AgentConfig:
         p = Path(path)
         if not p.is_file():
             raise FileNotFoundError(f"Configuration file not found: {p}")
@@ -444,7 +445,7 @@ class AgentConfig:
         return cfg
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "AgentConfig":
+    def from_dict(cls, data: dict[str, Any]) -> AgentConfig:
         providers_raw = data.get("providers", {}) or {}
         providers: dict[str, ProviderConfig] = {}
         for name, cfg in providers_raw.items():
@@ -521,6 +522,9 @@ class AgentConfig:
             if state_db_path.lower() in {"1", "true", "auto", "default"}:
                 state_db_path = str(get_default_state_db_path())
         hot_reload = bool(agent_raw.get("hot_reload", False))
+        auto_sync_models = str(agent_raw.get("auto_sync_models", "off") or "off").strip().lower()
+        if auto_sync_models not in {"off", "suggest", "apply"}:
+            raise ValueError("agent.auto_sync_models must be 'off', 'suggest', or 'apply'")
 
         nodes_raw = data.get("nodes", {}) or {}
         nodes: dict[str, NodeConfig] = {}
@@ -639,6 +643,7 @@ class AgentConfig:
             tool_loop_default=tool_loop_default,
             audit_log_path=audit_log_path,
             hot_reload=hot_reload,
+            auto_sync_models=auto_sync_models,
             state_db_path=state_db_path,
             lan_allowlist=_parse_lan_allowlist(agent_raw.get("lan_allowlist", [])),
             rate_limits=RateLimitConfig.from_dict(agent_raw.get("rate_limits", {})),
@@ -733,6 +738,7 @@ class AgentConfig:
             "max_diff_attempts_per_provider": self.max_diff_attempts_per_provider,
             "tool_loop": self.tool_loop_default,
             "hot_reload": self.hot_reload,
+            "auto_sync_models": self.auto_sync_models,
         }
         if self.lan_allowlist:
             agent["lan_allowlist"] = list(self.lan_allowlist)

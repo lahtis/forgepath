@@ -3,7 +3,12 @@ from pathlib import Path
 
 import pytest
 
-from forgepath.core.config import AgentConfig, _dump_simple_toml, default_config_dict, write_config_file
+from forgepath.core.config import (
+    AgentConfig,
+    _dump_simple_toml,
+    default_config_dict,
+    write_config_file,
+)
 
 
 def write_config(path: Path, body: str) -> Path:
@@ -406,6 +411,7 @@ def test_load_global_dotenv_reads_from_config_dir(monkeypatch, tmp_path: Path):
 
 def test_reload_global_dotenv_if_changed(monkeypatch, tmp_path: Path):
     import os
+
     import forgepath.core.config as config_mod
 
     env_file = tmp_path / ".env"
@@ -549,4 +555,25 @@ def test_security_strict_mode_is_not_supported():
     data = default_config_dict()
     data["roles"]["security"] = {"chain": ["ollama-local"], "enabled": True, "strict_mode": True}
     with pytest.raises(ValueError, match="only supports reporting"):
+        AgentConfig.from_dict(data)
+
+
+def test_agent_auto_sync_models_defaults_and_validates():
+    from forgepath.core.config import default_config_dict
+
+    data = default_config_dict()
+    cfg = AgentConfig.from_dict(data)
+    assert cfg.auto_sync_models == "off"
+    assert cfg.to_dict()["agent"]["auto_sync_models"] == "off"
+
+    data["agent"]["auto_sync_models"] = "suggest"
+    cfg = AgentConfig.from_dict(data)
+    assert cfg.auto_sync_models == "suggest"
+
+    data["agent"]["auto_sync_models"] = "APPLY"
+    cfg = AgentConfig.from_dict(data)
+    assert cfg.auto_sync_models == "apply"
+
+    data["agent"]["auto_sync_models"] = "maybe"
+    with pytest.raises(ValueError, match="agent.auto_sync_models"):
         AgentConfig.from_dict(data)

@@ -155,13 +155,15 @@ forgepath hardware --json # koneystävällinen tuloste
 ### Providers
 
 ```bash
-forgepath providers check [--repo PATH] [--config FILE] [--no-mark]
-forgepath providers sync  [--repo PATH] [--config FILE] [--apply] [--no-mark]
-forgepath providers stats [--repo PATH] [--config FILE] [--json] [--provider NAME] [--model NAME]
-forgepath providers quotas [--repo PATH] [--config FILE] [--import-limits FILE] [--provider NAME] [--model NAME] [--json]
+forgepath providers check   [--repo PATH] [--config FILE] [--no-mark] [--suggest]
+forgepath providers suggest [--repo PATH] [--config FILE] [--no-mark]
+forgepath providers sync    [--repo PATH] [--config FILE] [--apply] [--no-mark]
+forgepath providers stats   [--repo PATH] [--config FILE] [--json] [--provider NAME] [--model NAME]
+forgepath providers quotas  [--repo PATH] [--config FILE] [--import-limits FILE] [--provider NAME] [--model NAME] [--json]
 ```
 
 - `providers check`: kysyy providerin `/v1/models`-endpointista, normalisoi mallitunnukset ja raportoi puuttuvat konfiguroidut mallit; voi merkitä ne `state_db`:hen (`NOT_FOUND`) seuraavia ajoja varten.
+- `providers check --suggest` / `providers suggest`: näyttää dataan perustuvia korvausehdotuksia (saatavuus + `state_db.model_stats` + provider_health/quarantine). Ei kirjoita configia. Jos evidenssi ei riitä, tulos on `low confidence`/`none` eikä korvausta esitetä varmana.
 - `providers sync` näyttää oletuksena ehdotetut mallivaihdot. `--apply` vaihtaa kyseiset `model`-arvot, säilyttää muut TOML-arvot ja luo alkuperäisestä tiedostosta `.bak`-varmuuskopion. Kirjoitus voi muuttaa tiedoston muotoilua ja poistaa kommentteja. `--no-mark` estää puuttuvien mallien merkitsemisen tilatietokantaan.
 - `providers stats`: näyttää paikalliset, opt-in mallikohtaiset laatutilastot `state_db`:stä (kutsut/onnistumiset/virheet/latenssi/failure_class-jakauma). Ei tallenna promptteja tai sisältöä.
 - `providers quotas` näyttää kaikkien konfiguroitujen tarjoajien tilatietokantaan tallennetut kiintiöhavainnot ja tuodut rajat. [Kiintiöiden tallennus ja tuonti](./havainnointi-ja-audit.md#kiintiöiden-tallennus-ja-tarkastelu)

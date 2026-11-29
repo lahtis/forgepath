@@ -37,7 +37,16 @@ def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
     p_check.add_argument("--json", action="store_true", help="Output as JSON")
     p_check.add_argument("--no-mark", action="store_true", help="Do not mark missing models in state DB")
     p_check.add_argument("--timeout", type=float, default=15.0, help="HTTP timeout seconds")
+    p_check.add_argument("--suggest", action="store_true", help="Show data-driven replacement suggestions (no writes)")
     p_check.set_defaults(func=cmd_check)
+
+    p_suggest = sub.add_parser("suggest", help="Show data-driven model replacement suggestions (no writes)")
+    p_suggest.add_argument("--repo", type=str, default=".", help="Repository path for config resolution")
+    p_suggest.add_argument("--config", type=str, default=None, help="Explicit config path")
+    p_suggest.add_argument("--json", action="store_true", help="Output as JSON")
+    p_suggest.add_argument("--no-mark", action="store_true", help="Do not mark missing models in state DB")
+    p_suggest.add_argument("--timeout", type=float, default=15.0, help="HTTP timeout seconds")
+    p_suggest.set_defaults(func=cmd_check, suggest=True)
 
     p_sync = sub.add_parser("sync", help="Sync configured provider models against live /models (dry-run by default)")
     p_sync.add_argument("--repo", type=str, default=".", help="Repository path for config resolution")
@@ -151,6 +160,144 @@ def _suggest_model(configured: str, models: list[str]) -> str | None:
         return suggestion if suggestion.startswith("models/") else f"models/{suggestion}"
     return suggestion.split("/", 1)[1] if suggestion.startswith("models/") else suggestion
 
+
+_SUGGEST_MIN_CALLS = 5
+_SUGGEST_MIN_SUCCESSES = 2
+
+
+def _family_key(model: str) -> str:
+    mid = _normalize_model_id(model)
+    if "/" in mid:
+        mid = mid.split("/", 1)[1]
+    if ":" in mid:
+        mid = mid.split(":", 1)[0]
+    # strip common version/size suffixes lightly for family grouping
+    for sep in ("-", "_"):
+        parts = mid.split(sep)
+        if len(parts) > 1 and parts[-1][:1].isdigit():
+            mid = sep.join(parts[:-1])
+    return mid.lower()
+
+
+def _health_by_model(rows: list[ProviderHealthRow], provider: str) -> dict[str, ProviderHealthRow]:
+    out: dict[str, ProviderHealthRow] = {}
+    for r in rows:
+        if r.provider == provider:
+            out[r.model] = r
+    return out
+
+
+def _stats_by_model(rows, provider: str) -> dict[str, object]:
+    out = {}
+    for r in rows:
+        if r.provider == provider:
+            out[r.model] = r
+    return out
+
+
+def _is_quarantined(health: ProviderHealthRow | None, now: float) -> bool:
+    if health is None:
+        return False
+    return float(getattr(health, "open_until", 0.0) or 0.0) > now
+
+
+def _build_suggestions(
+    *,
+    provider: str,
+    configured_model: str,
+    available_models: list[str],
+    all_stats: list,
+    all_health: list[ProviderHealthRow],
+    now: float,
+) -> dict[str, object]:
+    stats_map = _stats_by_model(all_stats, provider)
+    health_map = _health_by_model(all_health, provider)
+    configured_family = _family_key(configured_model)
+    configured_health = health_map.get(configured_model)
+    configured_quarantined = _is_quarantined(configured_health, now)
+
+    candidates = []
+    for mid in available_models:
+        norm = _normalize_model_id(mid)
+        if not norm or norm == _normalize_model_id(configured_model):
+            continue
+        st = stats_map.get(norm)
+        h = health_map.get(norm)
+        quarantined = _is_quarantined(h, now)
+        calls = int(getattr(st, "calls", 0) or 0) if st else 0
+        successes = int(getattr(st, "successes", 0) or 0) if st else 0
+        errors = int(getattr(st, "errors", 0) or 0) if st else 0
+        avg_latency = (
+            float(getattr(st, "total_latency_ms", 0.0) or 0.0) / int(getattr(st, "latency_count", 0) or 1)
+            if st and int(getattr(st, "latency_count", 0) or 0) > 0
+            else None
+        )
+        success_rate = (successes / calls) if calls else None
+        error_rate = (errors / calls) if calls else None
+        family_match = _family_key(norm) == configured_family
+        has_evidence = calls >= _SUGGEST_MIN_CALLS and successes >= _SUGGEST_MIN_SUCCESSES
+        # Score: data-driven only; no data => low score but still visible as unknown.
+        score = 0.0
+        if success_rate is not None:
+            score += success_rate * 100.0
+        if error_rate is not None:
+            score -= error_rate * 40.0
+        if avg_latency is not None:
+            score -= min(avg_latency / 1000.0, 20.0)
+        if family_match:
+            score += 15.0
+        if quarantined:
+            score -= 1000.0
+        if not has_evidence:
+            score -= 25.0
+        confidence = "high" if has_evidence and not quarantined else ("low" if calls > 0 else "none")
+        candidates.append({
+            "model": norm,
+            "family_match": family_match,
+            "quarantined": quarantined,
+            "calls": calls,
+            "successes": successes,
+            "errors": errors,
+            "success_rate": round(success_rate, 4) if success_rate is not None else None,
+            "error_rate": round(error_rate, 4) if error_rate is not None else None,
+            "avg_latency_ms": round(avg_latency, 2) if avg_latency is not None else None,
+            "last_failure_class": getattr(st, "last_failure_class", None) if st else None,
+            "last_error_code": getattr(st, "last_error_code", None) if st else None,
+            "updated_at": getattr(st, "updated_at", None) if st else None,
+            "score": round(score, 3),
+            "confidence": confidence,
+            "evidence_source": ["models_endpoint"] + (["model_stats"] if st else []) + (["provider_health"] if h else []),
+        })
+
+    candidates.sort(key=lambda c: (c["quarantined"], -c["score"], c["avg_latency_ms"] if c["avg_latency_ms"] is not None else 10**9, c["model"]))
+    top = candidates[0] if candidates else None
+    suggested = None
+    reason = None
+    if top and not top["quarantined"]:
+        # Data-driven selection: only suggest when we have evidence or it's the only available candidate.
+        if top["confidence"] in {"high", "low"} or len(candidates) == 1:
+            suggested = top["model"]
+            if top["confidence"] == "high":
+                reason = "best_evidence"
+            elif top["confidence"] == "low":
+                reason = "limited_evidence"
+            else:
+                reason = "single_available_candidate"
+        else:
+            reason = "insufficient_evidence"
+    elif top and top["quarantined"]:
+        reason = "all_candidates_quarantined"
+    else:
+        reason = "no_candidates"
+
+    return {
+        "configured_model_quarantined": configured_quarantined,
+        "suggested_model": suggested,
+        "suggestion_reason": reason,
+        "suggestion_confidence": (top.get("confidence") if suggested and top else "none"),
+        "candidates": candidates[:10],
+    }
+
 def cmd_check(args: argparse.Namespace) -> int:
     resolved = _resolve(args)
     try:
@@ -159,14 +306,17 @@ def cmd_check(args: argparse.Namespace) -> int:
         print(f"error: failed to load {resolved.path} ({resolved.source}): {e}", file=sys.stderr)
         return EXIT_CONFIG
 
+    do_suggest = bool(getattr(args, "suggest", False))
     db = None
-    if not getattr(args, "no_mark", False) and str(getattr(cfg, "state_db_path", "") or "").strip():
+    if str(getattr(cfg, "state_db_path", "") or "").strip() and (not getattr(args, "no_mark", False) or do_suggest):
         try:
             db = StateDB(cfg.state_db_path)
         except Exception as e:
             print(f"warning: could not open state db ({cfg.state_db_path}): {e}", file=sys.stderr)
             db = None
 
+    all_stats = db.get_all_model_stats() if (db is not None and do_suggest) else []
+    all_health = db.load_provider_health() if (db is not None and do_suggest) else []
     results = []
     now = time.time()
     for name, p in (cfg.providers or {}).items():
@@ -203,7 +353,17 @@ def cmd_check(args: argparse.Namespace) -> int:
             "model_available": available,
             "sample_models": models[:20],
         })
-        if available is False and db is not None and model:
+        if do_suggest and model:
+            suggestion = _build_suggestions(
+                provider=name,
+                configured_model=model,
+                available_models=models,
+                all_stats=all_stats,
+                all_health=all_health,
+                now=now,
+            )
+            row["suggestion"] = suggestion
+        if available is False and db is not None and model and not getattr(args, "no_mark", False):
             try:
                 db.save_provider_health(ProviderHealthRow(
                     provider=name,
@@ -222,7 +382,12 @@ def cmd_check(args: argparse.Namespace) -> int:
                 row["mark_error"] = str(e)
         results.append(row)
 
-    payload = {"config_path": str(resolved.path), "config_source": resolved.source, "results": results}
+    payload = {
+        "config_path": str(resolved.path),
+        "config_source": resolved.source,
+        "suggest": do_suggest,
+        "results": results,
+    }
     if getattr(args, "json", False):
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
@@ -238,11 +403,32 @@ def cmd_check(args: argparse.Namespace) -> int:
         avail = r.get("model_available")
         mark = " [marked NOT_FOUND in state_db]" if r.get("marked_in_state_db") else ""
         if avail is True:
-            print(f"- {prov}: OK model '{model}' available ({r.get('models_count')} models)")
+            print(f"- {prov}: OK model '{model}' available ({r.get('models_count')} models){mark}")
         elif avail is False:
             print(f"- {prov}: MISSING model '{model}' (provider returned {r.get('models_count')} models){mark}")
         else:
             print(f"- {prov}: OK ({r.get('models_count')} models), no configured model to check")
+        sug = r.get("suggestion")
+        if sug:
+            suggested = sug.get("suggested_model")
+            reason = sug.get("suggestion_reason")
+            conf = sug.get("suggestion_confidence")
+            quarantined = sug.get("configured_model_quarantined")
+            if quarantined:
+                print("  configured model is quarantined/cooldowned in state_db")
+            if suggested:
+                print(f"  suggest: {suggested} (reason={reason}, confidence={conf}, data-driven, no write)")
+            else:
+                print(f"  suggest: none (reason={reason}, confidence={conf})")
+            for c in sug.get("candidates", [])[:3]:
+                print(
+                    "  candidate: {model} score={score} conf={confidence} calls={calls} ok={successes} err={errors} "
+                    "success_rate={success_rate} avg_latency_ms={avg_latency_ms} quarantined={quarantined} family_match={family_match}".format(
+                        **c
+                    )
+                )
+            if suggested and not getattr(args, "no_mark", False):
+                print(f"  apply manually: forgepath providers sync --config {resolved.path} --apply  (review diff; sync is not data-ranked auto-apply)")
     return 0
 
 

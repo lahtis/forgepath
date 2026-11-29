@@ -122,12 +122,14 @@ Huomioita:
 Providerien mallien tarkistus, synkronointi ja paikalliset laatutilastot tukevat operatiivista havainnointia:
 
 ```bash
-forgepath providers check [--repo PATH] [--config FILE] [--no-mark]
-forgepath providers sync  [--repo PATH] [--config FILE] [--apply]
-forgepath providers stats [--repo PATH] [--config FILE] [--json] [--provider NAME] [--model NAME]
+forgepath providers check   [--repo PATH] [--config FILE] [--no-mark] [--suggest]
+forgepath providers suggest [--repo PATH] [--config FILE] [--no-mark]
+forgepath providers sync    [--repo PATH] [--config FILE] [--apply]
+forgepath providers stats   [--repo PATH] [--config FILE] [--json] [--provider NAME] [--model NAME]
 ```
 
 - `check`: vertaa konfiguroituja malleja providerin `/v1/models`-listaan, normalisoi ID:t, raportoi puuttuvat; voi merkitä `state_db`:hen.
+- `check --suggest` / `suggest`: dataan perustuva korvausehdotus (saatavuus + `model_stats` + provider_health/quarantine). Ei config-kirjoitusta; riittämätön evidenssi => low confidence/ei ehdotusta.
 - `sync`: dry-run oletuksena; `--apply` päivittää configin ja luo `.bak`-varmuuskopion. Kommentit voivat hävitä toml-uudelleenkirjoituksessa.
 - `stats`: lukee opt-in `state_db.model_stats`-aggregaatiot (calls/successes/errors/error_rate/avg_latency_ms/failure_class_counts). Ei promptteja eikä sisältöä.
 
