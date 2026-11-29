@@ -27,6 +27,24 @@ def test_planner_retry_limit_roundtrip(tmp_path):
     assert AgentConfig.load(path).max_planner_retries == 0
 
 
+@pytest.mark.parametrize("value", [0, -1, 1.5, True, "1048576", 16 * 1024 * 1024 + 1])
+def test_invalid_models_response_limit(value):
+    data = default_config_dict()
+    data["providers"]["ollama-local"]["models_response_max_bytes"] = value
+    with pytest.raises(ValueError, match=r"providers\.ollama-local\.models_response_max_bytes"):
+        AgentConfig.from_dict(data)
+
+
+def test_models_response_limit_roundtrip(tmp_path):
+    data = default_config_dict()
+    assert AgentConfig.from_dict(data).providers["ollama-local"].models_response_max_bytes == 65536
+
+    data["providers"]["ollama-local"]["models_response_max_bytes"] = 1048576
+    config = AgentConfig.from_dict(data)
+    path = write_config_file(tmp_path / "config.toml", config.to_dict())
+    assert AgentConfig.load(path).providers["ollama-local"].models_response_max_bytes == 1048576
+
+
 def test_fallback_toml_preserves_all_values():
     data = tomllib.loads('''
 enabled = true

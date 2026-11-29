@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import io
 import json
 import tomllib
 from pathlib import Path
+
+import pytest
 
 import forgepath.core.config as config_mod
 from forgepath.cli._parser import main
@@ -30,6 +33,37 @@ custom = {enabled = true}
     expected = tomllib.loads(original.decode())
     expected["providers"]["local.v1"]["model"] = "replacement"
     assert tomllib.loads(path.read_text()) == expected
+
+
+@pytest.mark.parametrize("command", ["check", "sync"])
+def test_model_listing_uses_per_provider_response_limit(command, tmp_path, monkeypatch, capsys):
+    path = tmp_path / "config.toml"
+    path.write_text(
+        """
+[providers.openrouter]
+base_url = "https://openrouter.ai/api/v1"
+model = "m"
+models_response_max_bytes = 1048576
+
+[providers.other]
+base_url = "https://example.com/v1"
+model = "m"
+
+[roles]
+planner = ["openrouter"]
+coder = ["openrouter"]
+""",
+        encoding="utf-8",
+    )
+    response = json.dumps({"data": [{"id": "m", "description": "x" * 70000}]}).encode()
+    monkeypatch.setattr(_providers, "is_safe_url", lambda url: True)
+    monkeypatch.setattr(_providers, "safe_urlopen", lambda *args, **kwargs: io.BytesIO(response))
+
+    assert main(["providers", command, "--config", str(path), "--no-mark", "--json"]) == 0
+    results = {item["provider"]: item for item in json.loads(capsys.readouterr().out)["results"]}
+    assert results["openrouter"]["model_available"] is True
+    assert results["other"]["status"] == "error"
+    assert results["other"]["error"] == "Response exceeds 65536 byte limit."
 
 
 def write_valid_config(path: Path) -> Path:

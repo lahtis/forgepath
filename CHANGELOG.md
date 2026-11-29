@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Project renamed to Forgepath:** package/import `coding_agent` → `forgepath`, CLI `forgepath` (deprecated `coding-agent` alias kept), config dir `~/.config/forgepath/`, env vars `FORGEPATH_*` with legacy `CODING_AGENT_*` fallback. Historical compare-run artifacts left unchanged as evidence.
 
 ### Added
+- Provider configs can override the bounded model-list response size for `providers check` and `providers sync` using `models_response_max_bytes`.
 - The source distribution ships the `demo-compare` diff/edit benchmark target and the `agent-compare-tools` comparison script, report generator, and six-task list.
 - Native Python import and call graph for context selection in diff and edit workflows. It reuses the repository map's parsed trees, prioritizes call sites and related tests, and logs the relationship behind each added file.
 - Mistral AI support in the shared chat adapter, including text chunks, provider error subcodes, separate quota windows, and opt-in quota-aware routing. Trace reports distinguish provider capacity errors, quota errors, and HTTP 429 responses. Added an opt-in live check and offline routing tests. [Mistral setup](docs/fi/providerit/mistral.md)

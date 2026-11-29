@@ -71,8 +71,15 @@ Palvelukohtaiset osoitteet, avaimet ja TOML-esimerkit ovat [mallipalvelujen käy
 | `model` | string | Mallin tunnus |
 | `api_key_env` | string | API-avaimen ympäristömuuttuja; tyhjä = ei vaadita |
 | `timeout` | int | Pyyntöaikakatkaisu sekunteina |
+| `models_response_max_bytes` | int | Mallilistan lukuraja tavuina komennoille `providers check` ja `providers sync`. Oletus 65 536 (64 KiB). Sallittu alue 1–16 777 216 tavua (enintään 16 MiB). |
 | `max_ctx` | int | Kontekstikokoarvio (oletus 4096) |
 | `supports_tools` | bool | Tool-calling -tuki (provider-riippuvainen) |
+
+Jos OpenRouterin mallilista ylittää oletusrajan, lisää olemassa olevaan `[providers.openrouter]`-osioon esimerkiksi seuraava rivi.
+
+```toml
+models_response_max_bytes = 1048576 # 1 MiB
+```
 
 ### Roolit
 

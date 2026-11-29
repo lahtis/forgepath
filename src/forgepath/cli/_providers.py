@@ -72,7 +72,12 @@ def _resolve(args: argparse.Namespace):
 
 
 def _fetch_models(
-    base_url: str, api_key: str, timeout: float, *, lan_allowlist: tuple[str, ...] = (),
+    base_url: str,
+    api_key: str,
+    timeout: float,
+    *,
+    lan_allowlist: tuple[str, ...] = (),
+    max_bytes: int = MAX_RESPONSE_BYTES,
 ) -> tuple[list[str] | None, str | None]:
     url = base_url.rstrip("/") + "/models"
     headers = {
@@ -91,7 +96,7 @@ def _fetch_models(
         else:
             return None, f"URL not allowed: {url}"
         with response as resp:
-            raw = read_limited_response(resp, MAX_RESPONSE_BYTES).decode("utf-8", errors="replace")
+            raw = read_limited_response(resp, max_bytes).decode("utf-8", errors="replace")
     except SafeHTTPError as e:
         if e.status_code is not None and e.response_body:
             return None, f"HTTP {e.status_code}: {e.response_body[:200]}"
@@ -181,7 +186,11 @@ def cmd_check(args: argparse.Namespace) -> int:
             results.append(row)
             continue
         models, err = _fetch_models(
-            base_url, api_key, float(getattr(args, "timeout", 15.0)), lan_allowlist=cfg.lan_allowlist,
+            base_url,
+            api_key,
+            float(getattr(args, "timeout", 15.0)),
+            lan_allowlist=cfg.lan_allowlist,
+            max_bytes=p.models_response_max_bytes,
         )
         if err is not None:
             row.update({"status": "error", "error": err, "models_count": None, "model_available": None})
@@ -263,7 +272,11 @@ def cmd_sync(args: argparse.Namespace) -> int:
         api_key = os.environ.get(api_key_env, "").strip() if api_key_env else ""
         row = {"provider": name, "configured_model": model}
         models, err = _fetch_models(
-            base_url, api_key, float(getattr(args, "timeout", 15.0)), lan_allowlist=cfg.lan_allowlist,
+            base_url,
+            api_key,
+            float(getattr(args, "timeout", 15.0)),
+            lan_allowlist=cfg.lan_allowlist,
+            max_bytes=p.models_response_max_bytes,
         )
         if err is not None:
             row.update({"status": "error", "error": err})

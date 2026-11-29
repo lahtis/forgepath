@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from .rate_limits import RateLimitConfig
+from .utils.safe_http_common import MAX_RESPONSE_BYTES
 
 try:
     from platformdirs import user_config_dir
@@ -27,6 +28,7 @@ except Exception:  # pragma: no cover - fallback for minimal environments
 
 APP_NAME = "forgepath"
 CONFIG_FILENAME = "config.toml"
+_MAX_MODELS_RESPONSE_BYTES = 16 * 1024 * 1024
 _LAN_NETWORKS = tuple(ip_network(network) for network in (
     "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7",
 ))
@@ -296,6 +298,7 @@ class ProviderConfig:
     tier: str = "paid"  # local | free | paid
     cost_in: float = 0.0
     cost_out: float = 0.0
+    models_response_max_bytes: int = MAX_RESPONSE_BYTES
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
@@ -463,6 +466,7 @@ class AgentConfig:
                 tier=str(cfg.get("tier", "paid") or "paid"),
                 cost_in=max(0.0, float(cfg.get("cost_in", 0.0))),
                 cost_out=max(0.0, float(cfg.get("cost_out", 0.0))),
+                models_response_max_bytes=cfg.get("models_response_max_bytes", MAX_RESPONSE_BYTES),
             )
 
         roles_raw = data.get("roles", {}) or {}
@@ -660,6 +664,13 @@ class AgentConfig:
         _parse_lan_allowlist(self.lan_allowlist)
         if not self.providers:
             raise ValueError("Configuration must define at least one provider")
+        for name, provider in self.providers.items():
+            limit = provider.models_response_max_bytes
+            if type(limit) is not int or not 1 <= limit <= _MAX_MODELS_RESPONSE_BYTES:
+                raise ValueError(
+                    f"providers.{name}.models_response_max_bytes must be an integer "
+                    f"between 1 and {_MAX_MODELS_RESPONSE_BYTES}"
+                )
         # Ensure role_settings/chains are consistent
         for role, chain in self.role_chains.items():
             rs = self.role_settings.get(role)
