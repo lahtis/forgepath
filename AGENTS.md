@@ -27,6 +27,12 @@ For every repository change you implement, update [CHANGELOG.md](CHANGELOG.md) a
 
 After verification, review and stage the changes for the current task, including the documentation updates, and create a local Git commit before reporting completion. Keep unrelated changes outside the commit. Follow any user instruction to defer the commit. Push only when the user requests it.
 
+### Versioning reminder
+
+- Keep the package version in `src/forgepath/_version.py` using SemVer `0.x.y` (default bump: patch).
+- Do not auto-bump the version silently. When `CHANGELOG.md` `Unreleased` has accumulated enough user-facing changes for a release, remind the programmer to consider a version bump.
+- When releasing, bump `src/forgepath/_version.py` and move the relevant `Unreleased` entries under a new `## [x.y.z] - YYYY-MM-DD` heading in `CHANGELOG.md`. Put the date in the CHANGELOG release heading, not in the version number.
+
 ## Routing and telemetry
 
 Collect first. Analyze second. Optimize third. Verify through reproducible benchmarks. Never make routing decisions based on fabricated or unverified telemetry.
