@@ -61,6 +61,19 @@ bash benchmarks/run-compare.sh --view-graph
 - **Diff 04 / 1.23:** `providers_unavailable`, fallback estyi `non_localized_paths`; edit 04 simulated_ok mutta pytest_fail (`rc=1`) - seuraa edit-apply/tester-copy ja semanttista validointia.
 - **Provider-health** näkyy trace/quota-yhteenvedoissa ja orchestrator-varoituksissa; 429/cooldown/failoverit selittävät osan latenssi-/vaihteluista.
 
+## Mallien onnistuminen tehtävittäin (1.17–1.23)
+
+Lähde: compare-runien `results.md` (osiot 6 ja 7), ajot 1.17, 1.19, 1.20, 1.21, 1.22, 1.23. Luku `ok/n` = mallin onnistuneet kutsut ajoissa, joissa tehtävä oli semanttisesti `pytest_ok` / kaikki ajot joissa malli esiintyi onnistuneena. Tämä on korrelaatio, ei kontrolloitu A/B-vertailu.
+
+| Tehtävä | Diff: paras/huomio | Edit: paras/huomio |
+|---|---|---|
+| in-app-py-add-this-docstring-to-the-greet-function | `openai/gpt-oss-120b` 6/6, `nvidia/nemotron-3-ultra-550b-a55b:free` 4/4, `gemini-3.8-flash` 1/1, `qwen2.5-coder:7b` 1/1 | `openai/gpt-oss-120b` 6/6, `nvidia/nemotron-3-ultra-550b-a55b:free` 3/3, `qwen2.5-coder:14b` 2/2, `gemini-3.8-flash` 1/1 |
+| at-the-top-of-app-py-add-the-line-from-typing-impo | `openai/gpt-oss-120b` 6/6, `nvidia/nemotron-3-ultra-550b-a55b:free` 3/3, `qwen2.5-coder:14b` 2/2, `gemini-3.8-flash` 1/1 | `openai/gpt-oss-120b` 6/6, `qwen2.5-coder:14b` 2/2, `gemini-3.8-flash` 1/1, `MiniMax-M3.1-Flash` 1/1 |
+| in-app-py-rename-the-parameter-name-to-who-in-the | `openai/gpt-oss-120b` 6/6, `nvidia/nemotron-3-ultra-550b-a55b:free` 4/4, `qwen2.5-coder:14b` 2/2, `gemini-3.8-flash` 1/1 | `openai/gpt-oss-120b` 6/6, `qwen2.5-coder:14b` 2/2, `gemini-3.8-flash` 1/1, `MiniMax-M3.1-Flash` 1/1 |
+| in-app-py-update-the-shout-function-if-name-is-not | `openai/gpt-oss-120b` 5/6, `qwen2.5-coder:14b` 3/4, `gemini-3.8-flash` 1/1, `nvidia/nemotron-3-ultra-550b-a55b:free` 1/1 | `openai/gpt-oss-120b` 5/6, `qwen2.5-coder:14b` 3/4, `nvidia/nemotron-3-ultra-550b-a55b:free` 2/2, `gemini-3.8-flash` 1/1 |
+| create-a-new-file-src-new-module-py-with-a-functio | `openai/gpt-oss-120b` 5/5, `gemini-3.8-flash` 1/1, `nvidia/nemotron-3-ultra-550b-a55b:free` 1/1, `qwen2.5-coder:7b` 1/1 | - |
+| refactor-app-py-add-a-helper-function-format-messa | `openai/gpt-oss-120b` 3/5, `nvidia/nemotron-3-ultra-550b-a55b:free` 3/3, `qwen2.5-coder:14b` 0/3, `gemini-3.8-flash` 1/1 | `openai/gpt-oss-120b` 4/5, `nvidia/nemotron-3-ultra-550b-a55b:free` 2/3, `qwen2.5-coder:14b` 3/3, `gemini-3.8-flash` 1/1 |
+
 ## F6-päätös
 
 Raportoiva F6 on käytettävissä valinnaisena [Security-roolina](../fi/konfiguraatio.md#security-rooli). Tässä hakemistossa olevat 1.10–1.17-ajot kuvaavat diff/edit-vertailuja. Security-roolin löydökset, väärät positiiviset ja lisäkustannus arvioidaan erillisissä vertailuajoissa.
