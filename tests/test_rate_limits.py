@@ -7,15 +7,15 @@ from threading import Event
 
 import pytest
 
-from coding_agent.core import rate_limits
-from coding_agent.core import router as router_module
-from coding_agent.core.config import AgentConfig, default_config_dict, write_config_file
-from coding_agent.core.pool import Node, NodePool, PoolConfig
-from coding_agent.core.providers.openai_compat import CompletionResult, ProviderEndpoint
-from coding_agent.core.rate_limits import QuotaSnapshot, RateLimitConfig, RateLimitTracker
-from coding_agent.core.router import ModelRouter, RoleHint
-from coding_agent.core.state_db import StateDB
-from coding_agent.core.trace_report import aggregate_trace
+from forgepath.core import rate_limits
+from forgepath.core import router as router_module
+from forgepath.core.config import AgentConfig, default_config_dict, write_config_file
+from forgepath.core.pool import Node, NodePool, PoolConfig
+from forgepath.core.providers.openai_compat import CompletionResult, ProviderEndpoint
+from forgepath.core.rate_limits import QuotaSnapshot, RateLimitConfig, RateLimitTracker
+from forgepath.core.router import ModelRouter, RoleHint
+from forgepath.core.state_db import StateDB
+from forgepath.core.trace_report import aggregate_trace
 
 
 class Clock:
@@ -61,7 +61,7 @@ def test_mistral_uses_fallback_and_reports_capacity_separately(
     primary = ProviderEndpoint("studio", "https://api.mistral.ai/v1", "model")
     backup = ProviderEndpoint("backup", "https://backup.example/v1", "model")
     trace = tmp_path / "trace.jsonl"
-    monkeypatch.setenv("CODING_AGENT_TRACE_FILE", str(trace))
+    monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace))
     database = StateDB(tmp_path / "state.db")
     calls = []
 
@@ -187,16 +187,16 @@ def test_rate_limit_configuration_round_trips(tmp_path):
 @pytest.mark.parametrize("local", [False, True])
 def test_successful_http_call_records_provider_quota_and_usage(monkeypatch, tmp_path, local):
     trace_file = tmp_path / "trace.jsonl"
-    monkeypatch.setenv("CODING_AGENT_TRACE_FILE", str(trace_file))
+    monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace_file))
     monkeypatch.setenv("RATE_LIMIT_TEST_API_KEY", "example_test_api_key")
     if local:
         url = "http://127.0.0.1:11434/v1"
-        opener = "coding_agent.core.utils.safe_local_http.safe_local_urlopen"
+        opener = "forgepath.core.utils.safe_local_http.safe_local_urlopen"
     else:
         url = "https://provider.example/v1"
-        opener = "coding_agent.core.utils.safe_http.safe_urlopen"
-        monkeypatch.setattr("coding_agent.core.providers.openai_compat.is_safe_url", lambda _: True)
-        monkeypatch.setattr("coding_agent.core.utils.safe_http.is_safe_url", lambda _: True)
+        opener = "forgepath.core.utils.safe_http.safe_urlopen"
+        monkeypatch.setattr("forgepath.core.providers.openai_compat.is_safe_url", lambda _: True)
+        monkeypatch.setattr("forgepath.core.utils.safe_http.is_safe_url", lambda _: True)
 
     def open_response(*args, **kwargs):
         data = {
@@ -299,7 +299,7 @@ def test_routing_weights_choose_an_alternative_at_equal_headroom(monkeypatch, cl
 
 def test_retries_earliest_429_then_waits_for_next_candidate(monkeypatch, clock, tmp_path):
     trace_file = tmp_path / "trace.jsonl"
-    monkeypatch.setenv("CODING_AGENT_TRACE_FILE", str(trace_file))
+    monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace_file))
     primary = ProviderEndpoint("primary", "https://primary.example/v1", "model")
     backup = ProviderEndpoint("backup", "https://backup.example/v1", "model")
     calls = []
@@ -374,7 +374,7 @@ def test_insufficient_quota_429_is_not_retried(monkeypatch, clock):
 
 
 def test_node_429_respects_retry_after_and_releases_slot(monkeypatch, clock):
-    from coding_agent.core import pool as pool_module
+    from forgepath.core import pool as pool_module
 
     monkeypatch.setattr(pool_module, "time", clock)
     node = Node("node", "https://node.example/v1", models=["model"], max_concurrent=1)

@@ -1,7 +1,7 @@
 import sys
 import types
 
-from coding_agent.core.hardware import collect_hardware_info, detect_gpus, get_cpu_info, recommend_profile
+from forgepath.core.hardware import collect_hardware_info, detect_gpus, get_cpu_info, recommend_profile
 
 
 def test_get_cpu_info_has_cores():

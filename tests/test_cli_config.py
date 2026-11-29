@@ -4,9 +4,9 @@ import json
 import tomllib
 from pathlib import Path
 
-import coding_agent.core.config as config_mod
-from coding_agent.cli._parser import main
-from coding_agent.cli import _providers
+import forgepath.core.config as config_mod
+from forgepath.cli._parser import main
+from forgepath.cli import _providers
 
 
 def test_provider_sync_preserves_configuration_other_than_updated_model(tmp_path, monkeypatch):
@@ -210,9 +210,9 @@ def test_config_init_repo_target(tmp_path, capsys):
 
 
 def test_config_init_global_target(tmp_path, monkeypatch, capsys):
-    import coding_agent.cli._config as cli_config_mod
+    import forgepath.cli._config as cli_config_mod
 
-    global_path = tmp_path / "global" / "coding-agent" / "config.toml"
+    global_path = tmp_path / "global" / "forgepath" / "config.toml"
     monkeypatch.setattr(config_mod, "get_global_config_path", lambda: global_path)
     monkeypatch.setattr(cli_config_mod, "get_global_config_path", lambda: global_path)
     code = main(["config", "init", "--global"])
@@ -224,7 +224,7 @@ def test_config_init_global_target(tmp_path, monkeypatch, capsys):
 
 def test_config_subcommand_dispatch_does_not_break_run_parser_help(capsys):
     # Ensure legacy run parser still builds and can show help for run usage context
-    from coding_agent.cli._parser import build_parser
+    from forgepath.cli._parser import build_parser
 
     parser = build_parser()
     help_text = parser.format_help()

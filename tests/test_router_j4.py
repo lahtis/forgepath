@@ -5,9 +5,9 @@ import urllib.error
 
 import pytest
 
-from coding_agent.core.observability import end_request, start_request
-from coding_agent.core.providers.openai_compat import ProviderEndpoint
-from coding_agent.core.router import ModelRouter
+from forgepath.core.observability import end_request, start_request
+from forgepath.core.providers.openai_compat import ProviderEndpoint
+from forgepath.core.router import ModelRouter
 
 
 def _http_error(code: int, body: str = "err") -> urllib.error.HTTPError:
@@ -34,8 +34,8 @@ def test_non_cooldown_for_auth_and_request_errors(monkeypatch):
             raise _http_error(401, "unauthorized")
         return "ok2"
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
-    monkeypatch.setattr("coding_agent.core.router.random.uniform", lambda a, b: 1.0)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.random.uniform", lambda a, b: 1.0)
 
     resp1 = router.complete("coder", "s", "u")
     assert resp1.provider_used == "p2"
@@ -50,9 +50,9 @@ def test_exponential_cooldown_for_server_errors(monkeypatch):
     ep1 = ProviderEndpoint("p1", "http://a/v1", "m1")
     router = ModelRouter({"coder": [ep1]}, cooldown_seconds=10)
 
-    monkeypatch.setattr("coding_agent.core.router.random.uniform", lambda a, b: 1.0)
+    monkeypatch.setattr("forgepath.core.router.random.uniform", lambda a, b: 1.0)
     t = {"now": 1000.0}
-    monkeypatch.setattr("coding_agent.core.router.time.monotonic", lambda: t["now"])
+    monkeypatch.setattr("forgepath.core.router.time.monotonic", lambda: t["now"])
 
     norm_exc = _http_error(503, "service unavailable")
     norm = router._normalize_error(ep1, norm_exc)
@@ -101,9 +101,9 @@ def test_fixed_cooldowns_do_not_increase_exponential_backoff(
             raise error
         raise _http_error(503, "service unavailable")
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
-    monkeypatch.setattr("coding_agent.core.router.random.uniform", lambda *_: 1.0)
-    monkeypatch.setattr("coding_agent.core.router.time.monotonic", lambda: now)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.random.uniform", lambda *_: 1.0)
+    monkeypatch.setattr("forgepath.core.router.time.monotonic", lambda: now)
 
     assert router.complete("coder", "s", "u", on_event=events.append).provider_used == "backup"
     health = router._get_health(ep)
@@ -138,11 +138,11 @@ def test_half_open_trial_after_cooldown_expires(monkeypatch):
             return "ok1"
         return "ok2"
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
-    monkeypatch.setattr("coding_agent.core.router.time.monotonic", lambda: 40.0)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.time.monotonic", lambda: 40.0)
     assert router._is_on_cooldown(ep1) is True
 
-    monkeypatch.setattr("coding_agent.core.router.time.monotonic", lambda: 60.1)
+    monkeypatch.setattr("forgepath.core.router.time.monotonic", lambda: 60.1)
     # expired cooldown should allow one trial attempt (not skipped)
     assert router._is_on_cooldown(ep1) is False
     assert h.half_open is True
@@ -156,7 +156,7 @@ def test_half_open_trial_after_cooldown_expires(monkeypatch):
 
 def test_trace_emission_to_file(monkeypatch, tmp_path):
     trace_file = tmp_path / "trace.jsonl"
-    monkeypatch.setenv("CODING_AGENT_TRACE_FILE", str(trace_file))
+    monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace_file))
 
     ep1 = ProviderEndpoint("p1", "http://a/v1", "m1")
     router = ModelRouter({"coder": [ep1]}, cooldown_seconds=60)
@@ -164,7 +164,7 @@ def test_trace_emission_to_file(monkeypatch, tmp_path):
     def fake_post(ep, api_key, system_prompt=None, user_prompt=None, temperature=0.1, messages=None):
         return "ok"
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
 
     start_request("req-test")
     try:
@@ -188,7 +188,7 @@ def test_max_llm_calls_budget_exceeded(monkeypatch):
     def fake_post(ep, api_key, system_prompt=None, user_prompt=None, temperature=0.1, messages=None):
         return "ok"
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
     start_request("req-budget")
     try:
         assert router.complete("coder", "s", "u").content == "ok"
@@ -200,7 +200,7 @@ def test_max_llm_calls_budget_exceeded(monkeypatch):
 
 def test_trace_usage_and_redaction(monkeypatch, tmp_path):
     trace_file = tmp_path / "trace.jsonl"
-    monkeypatch.setenv("CODING_AGENT_TRACE_FILE", str(trace_file))
+    monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace_file))
 
     ep1 = ProviderEndpoint("p1", "http://a/v1", "m1")
     router = ModelRouter({"coder": [ep1]}, cooldown_seconds=60)
@@ -212,12 +212,12 @@ def test_trace_usage_and_redaction(monkeypatch, tmp_path):
     def fake_post(ep, api_key, system_prompt=None, user_prompt=None, temperature=0.1, messages=None):
         return Res()
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
 
     start_request("req-usage")
     try:
         router.complete("coder", "s", "u")
-        from coding_agent.core.observability import record_event
+        from forgepath.core.observability import record_event
         record_event("test_sensitive", authorization="secret-token", nested={"api_key": "x"})
     finally:
         end_request()

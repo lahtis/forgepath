@@ -22,17 +22,17 @@ Konfiguraatio luetaan `config.toml`-tiedostosta. Resoluutio on **replace-priorit
 1. `--config <path>`
 2. `./config.toml` (cwd)
 3. `<repo>/config.toml`
-4. Globaali XDG: `~/.config/coding-agent/config.toml`
+4. Globaali XDG: `~/.config/forgepath/config.toml`
 
 Ensimmäinen löytyvä/valittu konfigi määrittää käytetyn asetuksen. Jos konfigia ei löydy, oletuspolku on `./config.toml` ja lataus epäonnistuu selkeästi (CLI exit-koodi `2`).
 
 Hallintakomennot:
 
 ```bash
-coding-agent config path [--repo PATH] [--config FILE]
-coding-agent config show [--repo PATH] [--config FILE] [--json]
-coding-agent config validate [--repo PATH] [--config FILE]
-coding-agent config init [--global | --repo PATH | --path FILE] [--force]
+forgepath config path [--repo PATH] [--config FILE]
+forgepath config show [--repo PATH] [--config FILE] [--json]
+forgepath config validate [--repo PATH] [--config FILE]
+forgepath config init [--global | --repo PATH | --path FILE] [--force]
 ```
 
 ## Perusrakenne
@@ -153,13 +153,13 @@ Esimerkissä llama.cpp käyttää porttia `8081` ja LocalAI porttia `8080`, jote
 Aja komennot repon juuressa samassa komentotulkissa. Jos paikalliset palvelimet on jo määritetty globaaleihin asetuksiisi, valitse olemassa oleva tiedosto.
 
 ```bash
-inference_config="$HOME/.config/coding-agent/config.toml"
+inference_config="$HOME/.config/forgepath/config.toml"
 ```
 
 Jos haluat testata Ollamaa erillisellä asetustiedostolla, luo tiedosto kerran. Komento luo yhden Ollama-tarjoajan mallille `qwen2.5-coder:14b` osoitteeseen `http://localhost:11434/v1`.
 
 ```bash
-coding-agent config init --path ./inference.toml
+forgepath config init --path ./inference.toml
 ```
 
 Valitse tiedosto. Jos `inference.toml` on jo olemassa, voit valita sen suoraan. Git ohittaa repon juuressa olevan `inference.toml`-tiedoston.
@@ -175,8 +175,8 @@ Jos Ollamassasi on käytössä toinen malli, katso tunnus komennolla `ollama lis
 Tarkista ensin, että agentti pystyy lukemaan valitun asetustiedoston. Aja sitten live-testi samalla tiedostolla.
 
 ```bash
-coding-agent config validate --config "$inference_config"
-CODING_AGENT_INFERENCE_CONFIG="$inference_config" \
+forgepath config validate --config "$inference_config"
+FORGEPATH_INFERENCE_CONFIG="$inference_config" \
   PYTHONPATH=src python3 -m pytest -q -rs tests/test_inference_compatibility.py
 ```
 
@@ -187,10 +187,10 @@ Jos saat virheen `Connection refused`, tarkista, että kyseinen palvelin on käy
 Jos haluat tarkistaa vain mallilistat, voit ajaa alla olevan komennon. Se kysyy mallilistan kaikilta asetustiedoston tarjoajilta, myös pilvipalveluilta. `--no-mark` estää puuttuvien mallien merkitsemisen tilatietokantaan.
 
 ```bash
-coding-agent providers check --config "$inference_config" --no-mark
+forgepath providers check --config "$inference_config" --no-mark
 ```
 
-Ilman `CODING_AGENT_INFERENCE_CONFIG`-muuttujaa pytest ajaa simuloidut testit ja ohittaa live-testin.
+Ilman `FORGEPATH_INFERENCE_CONFIG`-muuttujaa pytest ajaa simuloidut testit ja ohittaa live-testin.
 
 ## LAN-inferenssipalvelimet
 
@@ -275,7 +275,7 @@ Katso turvallisuusrajat: [Turvallisuus](./turvallisuus.md).
 
 ## Hot reload ja .env
 
-- **`.env`**: `~/.config/coding-agent/.env` tarkistetaan kevyesti (mtime) ja ladataan uudelleen muuttuessaan; tiedostossa olevat avaimet päivitetään (`override`).
+- **`.env`**: `~/.config/forgepath/.env` tarkistetaan kevyesti (mtime) ja ladataan uudelleen muuttuessaan; tiedostossa olevat avaimet päivitetään (`override`).
 - **Config hot reload**: aseta `[agent].hot_reload = true`, jos haluat configin uudelleenlatauksen kesken pitkän ajon. Virheellinen uusi config jätetään huomioimatta ja vanha config pysyy käytössä.
 
 ## Termit

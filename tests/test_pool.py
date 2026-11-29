@@ -6,13 +6,13 @@ from unittest.mock import Mock
 
 import pytest
 
-from coding_agent.core.config import AgentConfig
-from coding_agent.core.errors import NormalizedError
-from coding_agent.core.observability import end_request, start_request
-from coding_agent.core.pool import Node, NodePool, NodeState, PoolConfig
-from coding_agent.core.providers.openai_compat import ProviderEndpoint
-from coding_agent.core.router import ModelRouter, Needs, RoleHint
-from coding_agent.core.utils.safe_http_common import JSONPostResponse
+from forgepath.core.config import AgentConfig
+from forgepath.core.errors import NormalizedError
+from forgepath.core.observability import end_request, start_request
+from forgepath.core.pool import Node, NodePool, NodeState, PoolConfig
+from forgepath.core.providers.openai_compat import ProviderEndpoint
+from forgepath.core.router import ModelRouter, Needs, RoleHint
+from forgepath.core.utils.safe_http_common import JSONPostResponse
 
 
 def test_model_and_request_errors_leave_other_models_on_node_available():
@@ -36,7 +36,7 @@ def test_model_and_request_errors_leave_other_models_on_node_available():
 
 
 def test_concurrency_limit_uses_short_node_cooldown(monkeypatch):
-    monkeypatch.setattr("coding_agent.core.pool.random.uniform", lambda *_: 1.0)
+    monkeypatch.setattr("forgepath.core.pool.random.uniform", lambda *_: 1.0)
     pool = NodePool(
         [Node(name="n1", endpoint="http://a/v1", models=["m1"])],
         PoolConfig(failure_threshold=1, base_cooldown_seconds=900),
@@ -51,7 +51,7 @@ def test_concurrency_limit_uses_short_node_cooldown(monkeypatch):
 
 @pytest.mark.parametrize(("base", "expected"), [(10, 30), (120, 120), (900, 300)])
 def test_rate_limit_cooldown_clamps_configured_base(monkeypatch, base, expected):
-    monkeypatch.setattr("coding_agent.core.pool.random.uniform", lambda *_: 1.0)
+    monkeypatch.setattr("forgepath.core.pool.random.uniform", lambda *_: 1.0)
     pool = NodePool(
         [Node(name="n1", endpoint="http://a/v1", models=["m"])],
         PoolConfig(failure_threshold=1, base_cooldown_seconds=base),
@@ -111,7 +111,7 @@ def test_ignored_probe_result_releases_probe_without_opening_node(code, status):
 
 
 def test_retry_after_sets_minimum_node_cooldown(monkeypatch):
-    monkeypatch.setattr("coding_agent.core.pool.random.uniform", lambda *_: 0.8)
+    monkeypatch.setattr("forgepath.core.pool.random.uniform", lambda *_: 0.8)
     pool = NodePool(
         [Node(name="n1", endpoint="http://a/v1", models=["m1"])],
         PoolConfig(failure_threshold=1, base_cooldown_seconds=60, max_cooldown_seconds=300),
@@ -137,7 +137,7 @@ def _http_error(code: int, body: str = "err") -> urllib.error.HTTPError:
 
 def test_quota_error_falls_back_without_blocking_other_models_on_same_node(monkeypatch, tmp_path):
     trace_file = tmp_path / "trace.jsonl"
-    monkeypatch.setenv("CODING_AGENT_TRACE_FILE", str(trace_file))
+    monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace_file))
     pool = NodePool(
         [Node(name="node", endpoint="https://node.example/v1", models=["limited", "available"])],
         PoolConfig(failure_threshold=1),
@@ -154,7 +154,7 @@ def test_quota_error_falls_back_without_blocking_other_models_on_same_node(monke
         return JSONPostResponse({"choices": [{"message": {"content": model}}]})
 
     monkeypatch.setattr(
-        "coding_agent.core.providers.openai_compat._post_json_via_safe_utils", fake_post
+        "forgepath.core.providers.openai_compat._post_json_via_safe_utils", fake_post
     )
     start_request("quota-failover")
     try:
@@ -256,7 +256,7 @@ def test_pool_circuit_breaker_opens_on_failures_and_resets_on_success():
 
 
 def test_half_open_probe_failure_reopens_and_increases_cooldown(monkeypatch):
-    monkeypatch.setattr("coding_agent.core.pool.random.uniform", lambda a, b: 1.0)
+    monkeypatch.setattr("forgepath.core.pool.random.uniform", lambda a, b: 1.0)
     pool = NodePool([Node(name="n1", endpoint="http://a/v1", models=["m"])], PoolConfig(failure_threshold=1, base_cooldown_seconds=10))
     slot = pool.slots["n1"]
     slot.health.state = NodeState.HALF_OPEN
@@ -272,7 +272,7 @@ def test_half_open_probe_failure_reopens_and_increases_cooldown(monkeypatch):
 
 def test_router_pool_fallback_to_chain_when_no_eligible_nodes(monkeypatch, tmp_path):
     trace_file = tmp_path / "trace.jsonl"
-    monkeypatch.setenv("CODING_AGENT_TRACE_FILE", str(trace_file))
+    monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace_file))
     cfg = AgentConfig.from_dict({
         "providers": {"p1": {"base_url": "http://a/v1", "model": "m1"}},
         "roles": {"planner": {"chain": ["p1"]}, "coder": {"chain": ["p1"]}},
@@ -290,7 +290,7 @@ def test_router_pool_fallback_to_chain_when_no_eligible_nodes(monkeypatch, tmp_p
     def fake_post(ep, api_key, system_prompt=None, user_prompt=None, temperature=0.1, messages=None):
         calls.append((ep.name, ep.base_url))
         return "ok-chain"
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
 
     start_request("req-pool-fallback")
     try:
@@ -312,7 +312,7 @@ def test_no_nodes_config_keeps_existing_behavior(monkeypatch):
     def fake_post(ep, api_key, system_prompt=None, user_prompt=None, temperature=0.1, messages=None):
         calls.append(ep.name)
         return "ok"
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
     resp = router.complete_messages("coder", [{"role": "user", "content": "hi"}])
     assert resp.provider_used == "p1"
     assert calls == ["p1"]
@@ -320,7 +320,7 @@ def test_no_nodes_config_keeps_existing_behavior(monkeypatch):
 
 def test_router_uses_pool_node_and_records_trace_node(monkeypatch, tmp_path):
     trace_file = tmp_path / "trace.jsonl"
-    monkeypatch.setenv("CODING_AGENT_TRACE_FILE", str(trace_file))
+    monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace_file))
     cfg = AgentConfig.from_dict({
         "providers": {"p1": {"base_url": "http://a/v1", "model": "m1"}},
         "roles": {"planner": {"chain": ["p1"]}, "coder": {"chain": ["p1"]}},
@@ -333,7 +333,7 @@ def test_router_uses_pool_node_and_records_trace_node(monkeypatch, tmp_path):
     def fake_post(ep, api_key, system_prompt=None, user_prompt=None, temperature=0.1, messages=None):
         calls.append((ep.name, ep.model, ep.base_url))
         return "ok-node"
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
 
     start_request("req-node")
     try:
@@ -358,7 +358,7 @@ def test_pool_can_satisfy_needs_without_an_eligible_role_chain(monkeypatch, excl
     ])
     router = ModelRouter({"coder": [endpoint]}, node_pool=pool)
     post = Mock(return_value='{"answer": "ok"}')
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", post)
 
     response = router.complete_messages(
         "coder",

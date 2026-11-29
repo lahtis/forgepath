@@ -1,10 +1,10 @@
 # Valinnainen MCP-integraatio
 
-Tämä kehityssuunnitelma täydentää [backlogin MCP-kohtaa](../../BACKLOG.md#valinnainen-tulevaisuuden-mcp-integraatio). Model Context Protocol (MCP) toisi coding-agentin työkalusilmukkaan erikseen valittavia ulkoisia työkaluja ja muistipalveluita. Työ on itsenäinen tulevaisuuden optio. Perusasennus toimii ilman MCP-riippuvuuksia.
+Tämä kehityssuunnitelma täydentää [backlogin MCP-kohtaa](../../BACKLOG.md#valinnainen-tulevaisuuden-mcp-integraatio). Model Context Protocol (MCP) toisi forgepathin työkalusilmukkaan erikseen valittavia ulkoisia työkaluja ja muistipalveluita. Työ on itsenäinen tulevaisuuden optio. Perusasennus toimii ilman MCP-riippuvuuksia.
 
 ## Erillinen asennus ja käyttöönotto
 
-Ehdotettu jakelutapa on valinnainen `mcp`-asennuslisä nykyisten `hardware`- ja `navigation`-lisien tapaan. Toteutuksen jälkeen sen voisi asentaa komennolla `pip install 'coding-agent[mcp]'` tai kehitysympäristöön komennolla `pip install -e '.[mcp]'`. Nämä ovat suunniteltuja asennuskomentoja.
+Ehdotettu jakelutapa on valinnainen `mcp`-asennuslisä nykyisten `hardware`- ja `navigation`-lisien tapaan. Toteutuksen jälkeen sen voisi asentaa komennolla `pip install 'forgepath[mcp]'` tai kehitysympäristöön komennolla `pip install -e '.[mcp]'`. Nämä ovat suunniteltuja asennuskomentoja.
 
 Asennuslisä tuo MCP-asiakkaan riippuvuudet. Integraatio pysyy oletuksena pois käytöstä myös asennuksen jälkeen. Käyttöönotto vaatii palvelimen määrittämisen ja projektikohtaiset työkaluluvat. Käyttäjä asentaa tai määrittää haluamansa MCP-palvelimen erikseen. Jos MCP on konfiguroitu käyttöön mutta asennuslisä puuttuu, agentti ilmoittaa puuttuvasta lisästä ja muut työkalut pysyvät käytettävissä.
 
@@ -36,7 +36,7 @@ flowchart TD
 
 ## Työkalujen dynaaminen löytäminen ja tarvelataus
 
-Nykyinen työkalusilmukka muodostaa sisäisistä työkaluista rekisterin ja lähettää kaikki sen määrittelyt mallille kutsumalla `reg.specs()`. Työkalu suoritetaan, kun mallin palauttama nimi löytyy rekisteristä ja argumentit läpäisevät tarkistukset. Työkalujen `priority_group`-, `source_type`- ja `use_when`-metatietoja voidaan käyttää valinnan lähtötietoina. [Työkalusilmukka](../../src/coding_agent/core/engine.py) · [Työkalurekisteri](../../src/coding_agent/core/tools/registry.py)
+Nykyinen työkalusilmukka muodostaa sisäisistä työkaluista rekisterin ja lähettää kaikki sen määrittelyt mallille kutsumalla `reg.specs()`. Työkalu suoritetaan, kun mallin palauttama nimi löytyy rekisteristä ja argumentit läpäisevät tarkistukset. Työkalujen `priority_group`-, `source_type`- ja `use_when`-metatietoja voidaan käyttää valinnan lähtötietoina. [Työkalusilmukka](../../src/forgepath/core/engine.py) · [Työkalurekisteri](../../src/forgepath/core/tools/registry.py)
 
 Tarvelatauksen paikallisessa luettelossa on palvelintunnus, työkalun nimi, kategoriat ja lyhyt kuvaus. Luettelo kootaan konfiguraatiosta ja aikaisemman löydön välimuistista. Mallille näytettävä tunnus yhdistää konfiguroidun palvelintunnuksen ja kyseisen palvelimen työkalun nimen, esimerkiksi `gbrain.memory_search`. Kylmällä välimuistilla palvelimen konfiguroidut kategoriat auttavat valitsemaan, missä palvelimessa työkaluja kannattaa etsiä.
 
@@ -162,7 +162,7 @@ allow_cloud_context = false
 fail_open = true
 
 [memory.providers.sqlite]
-path = "~/.local/share/coding-agent/memory.db"
+path = "~/.local/share/forgepath/memory.db"
 
 [memory.providers.gbrain]
 server = "gbrain"
@@ -177,7 +177,7 @@ GBrain-esimerkissä käyttäjä asentaa MCP-asennuslisän ja GBrainin erikseen, 
 - SHL:n `TranslationProvider` määrittelee yhteisen rajapinnan ja `LocalTranslatorAdapter` muuntaa palvelukohtaisen vastauksen yhteiseen tulosmuotoon. MCP:ssä sama malli sopii yhteyden elinkaaren, työkalujen listauksen ja kutsujen kapselointiin. Tulos säilyttää palvelimen ja työkalun tunnisteet sekä kutsun tilan. SHL:n lähteet ovat `shl/engine/translation/providers/base.py` ja `providers/local_translator.py`.
 - SHL:n `MemoryManager` alustaa konfiguroidun palvelun vasta tarvittaessa ja erottaa haun tallennuksesta. Sen `ensure_space()` voi alustuksessa luoda tilan ja tallentaa tunnisteen konfiguraatioon. MCP:ssä projektin muistitila tulee luotetusta konfiguraatiosta ja hakukäyttö ei saa luoda tilaa tai tehdä muita kirjoituksia. GBrain on esimerkki erikseen käyttöön otettavasta muistipalvelusta. SHL:n lähde on `shl/engine/translation/memory/memory_manager.py`.
 - SHL:n `router.py` luokittelee palveluvirheitä ja ohittaa tilapäisesti poissa käytöstä olevia tarjoajia. MCP:ssä vastaava rajaus tehdään palvelinkohtaisesti. Aikakatkaisu voi tulla palvelimen tekemän kirjoituksen jälkeen, joten ensimmäisessä versiossa vältetään automaattisia uusintakutsuja ja siirtymistä toiseen palvelimeen.
-- Suoraan siirrettävää SHL-koodia on vähän. Käännöspyyntö, kieliparivälimuistit ja MyMemory-asiakas kuuluvat käännösalaan. Coding-agentissa suoraan hyödynnettäviä osia ovat [työkalurekisteri](../../src/coding_agent/core/tools/registry.py), [tulosten tiivistys](../../src/coding_agent/core/tools/result.py) ja [audit-loki](../../src/coding_agent/core/audit.py). Rekisterin nykyinen argumenttivalidointi kattaa vain perustarkistuksia, ja lokitus voi sisältää argumenttien tiivistelmän ja poikkeuksen tekstiä. MCP tarvitsee työkalun syöteskeeman validoinnin ja rajatun audit-sisällön.
+- Suoraan siirrettävää SHL-koodia on vähän. Käännöspyyntö, kieliparivälimuistit ja MyMemory-asiakas kuuluvat käännösalaan. Coding-agentissa suoraan hyödynnettäviä osia ovat [työkalurekisteri](../../src/forgepath/core/tools/registry.py), [tulosten tiivistys](../../src/forgepath/core/tools/result.py) ja [audit-loki](../../src/forgepath/core/audit.py). Rekisterin nykyinen argumenttivalidointi kattaa vain perustarkistuksia, ja lokitus voi sisältää argumenttien tiivistelmän ja poikkeuksen tekstiä. MCP tarvitsee työkalun syöteskeeman validoinnin ja rajatun audit-sisällön.
 
 ## Toteutusjärjestys
 

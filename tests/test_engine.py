@@ -1,8 +1,8 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from coding_agent.core.engine import CodingAgentEngine
-from coding_agent.core.router import ChatResponse
+from forgepath.core.engine import ForgepathEngine
+from forgepath.core.router import ChatResponse
 
 
 @dataclass
@@ -24,7 +24,7 @@ class FakeRouter:
         return ChatResponse(content=content, provider_used="fake", model_used="fake-model")
 
 
-def collect_events(engine: CodingAgentEngine, prompt: str, **kwargs):
+def collect_events(engine: ForgepathEngine, prompt: str, **kwargs):
     return list(engine.run_task(prompt, **kwargs))
 
 
@@ -40,7 +40,7 @@ def test_engine_dry_run_success(temp_git_repo: Path):
 +print('hello')
 ```"""
     router = FakeRouter([planner, diff])
-    engine = CodingAgentEngine(temp_git_repo, router)
+    engine = ForgepathEngine(temp_git_repo, router)
     events = collect_events(engine, "muuta viesti", dry_run=True, no_branch=True)
     types = [e.type for e in events]
     assert "plan" in types
@@ -67,7 +67,7 @@ def test_engine_apply_success_creates_branch_and_applies(temp_git_repo: Path):
 +print('hello')
 ```"""
     router = FakeRouter([planner, diff])
-    engine = CodingAgentEngine(temp_git_repo, router)
+    engine = ForgepathEngine(temp_git_repo, router)
     events = collect_events(engine, "muuta viesti", dry_run=False, no_branch=False)
     assert events[-1].type == "success"
     assert "print('hello')" in (temp_git_repo / "hello.py").read_text(encoding="utf-8")
@@ -93,7 +93,7 @@ def test_engine_invalid_diff_then_retry_success(temp_git_repo: Path):
 +print('hei')
 ```"""
     router = FakeRouter([planner, bad, good])
-    engine = CodingAgentEngine(temp_git_repo, router)
+    engine = ForgepathEngine(temp_git_repo, router)
     events = collect_events(engine, "muuta", no_branch=True)
     assert events[-1].type == "success"
     assert len([c for c in router.calls if c[0] == "coder"]) == 2
@@ -103,7 +103,7 @@ def test_engine_invalid_diff_then_retry_success(temp_git_repo: Path):
 def test_engine_planner_parse_failure_stops_before_coding(temp_git_repo: Path):
     (temp_git_repo / "hello.py").write_text("print('hi')\n", encoding="utf-8")
     router = FakeRouter(["tämä ei ole json", "{}"])
-    engine = CodingAgentEngine(temp_git_repo, router)
+    engine = ForgepathEngine(temp_git_repo, router)
     events = collect_events(engine, "muuta", dry_run=True)
     assert events[-1].type == "error"
     assert "Planner failed before coding" in events[-1].message
@@ -120,7 +120,7 @@ def test_engine_tool_loop_reads_and_finishes(temp_git_repo: Path):
     tool_call = '{"tool":"read_file","args":{"path":"hello.py"}}'
     final = '{"final":"Read the file."}'
     router = FakeRouter([tool_call, final])
-    engine = CodingAgentEngine(temp_git_repo, router)
+    engine = ForgepathEngine(temp_git_repo, router)
     events = collect_events(engine, "read hello.py", tool_loop=True, no_branch=True)
     assert events[-1].type == "success"
     assert "Read the file" in events[-1].message
@@ -137,7 +137,7 @@ def test_engine_tool_loop_dry_run_disables_mutating_tools(temp_git_repo: Path):
     write_call = '{"tool":"write_file","args":{"path":"hello.py","content":"print(\\\"x\\\")\\n"}}'
     final = '{"final":"Could not modify in dry-run."}'
     router = FakeRouter([write_call, final])
-    engine = CodingAgentEngine(temp_git_repo, router)
+    engine = ForgepathEngine(temp_git_repo, router)
     events = collect_events(engine, "change file", tool_loop=True, dry_run=True, no_branch=True)
     assert events[-1].type == "success"
     # file unchanged

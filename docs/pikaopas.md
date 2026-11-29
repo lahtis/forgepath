@@ -1,6 +1,6 @@
 # Pikaopas (suomeksi)
 
-Tämä opas auttaa pääsemään alkuun `coding-agent`in kanssa nopeasti ja turvallisesti. `coding-agent` on vapaa, avoimen lähdekoodin työkalu: voit ajaa sen paikallisesti, ilmaisilla pilvi-API:illa tai molempien hybridinä.
+Tämä opas auttaa pääsemään alkuun `forgepath`in kanssa nopeasti ja turvallisesti. `forgepath` on vapaa, avoimen lähdekoodin työkalu: voit ajaa sen paikallisesti, ilmaisilla pilvi-API:illa tai molempien hybridinä.
 
 ## 1. Vaatimukset
 
@@ -55,8 +55,8 @@ Sinun ei tarvitse tietää laitteistosta paljoa aloittaaksesi. Valinta riippuu s
 ### Tarkista laitteisto (valinnainen)
 
 ```bash
-coding-agent hardware
-coding-agent hardware --json
+forgepath hardware
+forgepath hardware --json
 ```
 
 Komento näyttää CPU-ytimet (loogiset/saatavilla), RAMin, OS:n, mahdolliset GPU:t ja karkean suosituksen (pilvi/pieni paikallinen/hybridi). GPU-tunnistus käyttää valinnaista `gpu-detector`-pakettia:
@@ -91,24 +91,24 @@ Valitse tapa laitteen, tehtävän ja yksityisyystarpeen mukaan.
 
 ### 4) Pieni, tarkka muutos olemassa olevaan tiedostoon
 **Milloin:** bugikorjaus, yksi funktio, pieni lisäys.
-**Miten:** `coding-agent --orchestrate --edit-mode --dry-run "..."` (tai `--confirm` kun haluat soveltaa).
+**Miten:** `forgepath --orchestrate --edit-mode --dry-run "..."` (tai `--confirm` kun haluat soveltaa).
 **Huom:** edit-moodi validoi soveltuvuuden; tarkista diff ja aja testit.
 
 ### 5) Laajempi muutos / refaktorointi / uudet tiedostot
 **Milloin:** uusi moduuli, rename, monipaikkainen muutos, refaktorointi.
-**Miten:** `coding-agent --orchestrate --dry-run "..."` (diff-polku oletuksena).
+**Miten:** `forgepath --orchestrate --dry-run "..."` (diff-polku oletuksena).
 **Huom:** pidä tehtävä rajattuna; dry-run ensin.
 
 ### 6) Automaatiokäyttö / CI / agentti
 **Milloin:** haluat koneystävän tulosteen tai skriptattavan ajon.
-**Miten:** `--json` event-virtaan, `--dry-run` turvalliseen arvioon, `coding-agent trace report`/audit lokiin.
+**Miten:** `--json` event-virtaan, `--dry-run` turvalliseen arvioon, `forgepath trace report`/audit lokiin.
 **Huom:** älä käytä `--confirm` ei-interaktiivisessa ajossa; tarkista poistumiskoodit.
 
 ## 4. Asennus
 
 ```bash
 git clone <repo-url>
-cd coding-agent
+cd forgepath
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e .
@@ -117,7 +117,7 @@ pip install -e .
 Tarkista asennus:
 
 ```bash
-coding-agent --help
+forgepath --help
 ```
 
 ## 5. Konfiguraatio
@@ -127,16 +127,16 @@ Agentti lukee asetukset `config.toml`-tiedostosta. Konfiguraatio ratkaistaan **r
 1. `--config <polku>`
 2. `./config.toml` (nykyinen hakemisto)
 3. `<repo>/config.toml`
-4. globaali `~/.config/coding-agent/config.toml` (XDG)
+4. globaali `~/.config/forgepath/config.toml` (XDG)
 
 ### Luo konfiguraatio
 
 ```bash
 # paikallinen (repo/cwd)
-coding-agent config init --path ./config.toml
+forgepath config init --path ./config.toml
 
-# tai globaali (XDG, Linux: ~/.config/coding-agent/config.toml)
-coding-agent config init --global
+# tai globaali (XDG, Linux: ~/.config/forgepath/config.toml)
+forgepath config init --global
 ```
 
 Globaali config on kätevä oletus, kun haluat samat asetukset useisiin repoihin. Se luetaan vain, jos `--config`-polkua ei anneta eikä `./config.toml` / `<repo>/config.toml` löydy (replace-prioriteetti, ei yhdistelyä).
@@ -177,7 +177,7 @@ chain = ["ollama"]
 Kokeile tarkistusta muutosesityksellä:
 
 ```bash
-coding-agent "Lisää syötteen validointi" --repo . --orchestrate --dry-run
+forgepath "Lisää syötteen validointi" --repo . --orchestrate --dry-run
 ```
 
 Security tarkastaa ehdotetun diffin mahdollisten haavoittuvuuksien varalta. Se näyttää löydöksen vakavuuden, tiedoston, rivin ja korjausehdotuksen. Löydökset ovat neuvoa-antavia, ja ajo jatkuu myös silloin, kun tarkistus epäonnistuu. Rooli on oletuksena pois käytöstä. Sen tarjoajalle lähetetään tehtävä ja diffi.
@@ -213,7 +213,7 @@ max_llm_calls_per_run = 40
 max_diff_attempts_per_provider = 3
 ```
 
-Lisää avain `~/.config/coding-agent/.env`:iin: `GEMINI_API_KEY=...`
+Lisää avain `~/.config/forgepath/.env`:iin: `GEMINI_API_KEY=...`
 
 #### B) Paikallinen ensin, Gemini fallback + node-pooli
 
@@ -263,19 +263,19 @@ max_diff_attempts_per_provider = 3
 ### Tarkista konfiguraatio
 
 ```bash
-coding-agent config path --repo .
-coding-agent config show --repo .
-coding-agent config validate --repo .
+forgepath config path --repo .
+forgepath config show --repo .
+forgepath config validate --repo .
 ```
 
 > Älä tallenna API-avaimia suoraan `config.toml`iin. Käytä `api_key_env`-kenttää ja ympäristömuuttujia.
 
 ### API-avaimet `.env`-tiedostosta (globaali)
 
-Voit tallentaa avaimet globaaliin tiedostoon `~/.config/coding-agent/.env` (sama kansio kuin globaali config). CLI lataa sen automaattisesti käynnistyessä; olemassa olevat ympäristömuuttujat eivät ylikirjoitu.
+Voit tallentaa avaimet globaaliin tiedostoon `~/.config/forgepath/.env` (sama kansio kuin globaali config). CLI lataa sen automaattisesti käynnistyessä; olemassa olevat ympäristömuuttujat eivät ylikirjoitu.
 
 ```bash
-# ~/.config/coding-agent/.env
+# ~/.config/forgepath/.env
 OPENROUTER_API_KEY=sk-or-...
 GROQ_API_KEY=gsk_...
 ```
@@ -297,10 +297,10 @@ Budjetit, provider/node-health ja cooldownit ovat oletuksena vain muistissa. Jos
 
 ```toml
 [agent]
-state_db = "auto"  # tai polku, esim. "~/.config/coding-agent/data/state.sqlite3"
+state_db = "auto"  # tai polku, esim. "~/.config/forgepath/data/state.sqlite3"
 ```
 
-`auto`/`true` käyttää oletuspolkua `~/.config/coding-agent/data/state.sqlite3`. Tietokantaan tallennetaan vain rajattu tila (health/cooldown, kumulatiiviset kutsu-/tokenilaskurit) — ei salaisuuksia, promptteja tai raakasisältöjä.
+`auto`/`true` käyttää oletuspolkua `~/.config/forgepath/data/state.sqlite3`. Tietokantaan tallennetaan vain rajattu tila (health/cooldown, kumulatiiviset kutsu-/tokenilaskurit) — ei salaisuuksia, promptteja tai raakasisältöjä.
 
 ### Helppo ohje: useampi API-avain käyttöön
 
@@ -309,8 +309,8 @@ Tämä esimerkki näyttää, miten laitat Gemini-, Groq- ja OpenRouter-avaimet k
 #### 1) Luo avaintiedosto
 
 ```bash
-mkdir -p ~/.config/coding-agent
-nano ~/.config/coding-agent/.env
+mkdir -p ~/.config/forgepath
+nano ~/.config/forgepath/.env
 ```
 
 Kirjoita tiedostoon (yksi avain per rivi):
@@ -324,12 +324,12 @@ OPENROUTER_API_KEY=liita_openrouter_avain_tahan
 Tallenna tiedosto ja suojaa se:
 
 ```bash
-chmod 600 ~/.config/coding-agent/.env
+chmod 600 ~/.config/forgepath/.env
 ```
 
 #### 2) Tee config.toml
 
-Luo tai muokkaa `~/.config/coding-agent/config.toml`:
+Luo tai muokkaa `~/.config/forgepath/config.toml`:
 
 ```toml
 [providers.gemini]
@@ -371,8 +371,8 @@ max_diff_attempts_per_provider = 3
 #### 3) Tarkista että config on kunnossa
 
 ```bash
-coding-agent config validate
-coding-agent config show
+forgepath config validate
+forgepath config show
 ```
 
 `config show` näyttää avainten nimet, mutta **ei** paljasta avainten arvoja.
@@ -380,7 +380,7 @@ coding-agent config show
 #### 4) Testaa pienellä dry-runilla
 
 ```bash
-coding-agent --repo /polku/repoon --dry-run "Lisää README.md-tiedostoon otsikko Testi"
+forgepath --repo /polku/repoon --dry-run "Lisää README.md-tiedostoon otsikko Testi"
 ```
 
 Jos jokin provider epäonnistuu (rate limit/virheellinen avain/malli), agentti kokeilee seuraavaa provideria chain-järjestyksessä.
@@ -390,13 +390,13 @@ Jos jokin provider epäonnistuu (rate limit/virheellinen avain/malli), agentti k
 Aja aina ensin **dry-run**, jotta näet suunnitelman ja ehdotetun diffin ilman muutoksia työpuuhun:
 
 ```bash
-coding-agent --repo /polku/repoon --dry-run "Kuvaa tehtävä selkeästi"
+forgepath --repo /polku/repoon --dry-run "Kuvaa tehtävä selkeästi"
 ```
 
 Esimerkki:
 
 ```bash
-coding-agent --repo . --dry-run "Lisää app.py:hyn funktio shout(name) joka palauttaa nimen isoilla kirjaimilla ja päivitä testit"
+forgepath --repo . --dry-run "Lisää app.py:hyn funktio shout(name) joka palauttaa nimen isoilla kirjaimilla ja päivitä testit"
 ```
 
 ## 7. Muutosten soveltaminen
@@ -404,7 +404,7 @@ coding-agent --repo . --dry-run "Lisää app.py:hyn funktio shout(name) joka pal
 Kun diffi näyttää hyvältä:
 
 ```bash
-coding-agent --repo . "Sama tehtäväkuvaus"
+forgepath --repo . "Sama tehtäväkuvaus"
 ```
 
 Hyödyllisiä valitsimia:
@@ -442,8 +442,8 @@ python3 -m pytest -q
 Esimerkki:
 
 ```bash
-coding-agent --repo . --orchestrate --confirm "Pieni, rajattu muutos"
-coding-agent --repo . --orchestrate --edit-mode --dry-run "Pieni muutos olemassa olevaan tiedostoon"
+forgepath --repo . --orchestrate --confirm "Pieni, rajattu muutos"
+forgepath --repo . --orchestrate --edit-mode --dry-run "Pieni muutos olemassa olevaan tiedostoon"
 ```
 
 ## 9. Havainnointi ja auditointi (opt-in)
@@ -451,10 +451,10 @@ coding-agent --repo . --orchestrate --edit-mode --dry-run "Pieni muutos olemassa
 ### Trace (suoritusjälki)
 
 ```bash
-CODING_AGENT_TRACE_FILE=./trace.jsonl \
-coding-agent --repo . --dry-run "Tehtävä"
+FORGEPATH_TRACE_FILE=./trace.jsonl \
+forgepath --repo . --dry-run "Tehtävä"
 
-coding-agent trace report ./trace.jsonl
+forgepath trace report ./trace.jsonl
 ```
 
 Trace-raportti näyttää mm. latenssit, valintapolut (`node`/chain/fallback), virheet ja tokenit (jos provider raportoi).
@@ -462,14 +462,14 @@ Trace-raportti näyttää mm. latenssit, valintapolut (`node`/chain/fallback), v
 ### Audit-loki
 
 ```bash
-coding-agent --repo . --confirm --audit-log ./audit.jsonl "Tehtävä"
+forgepath --repo . --confirm --audit-log ./audit.jsonl "Tehtävä"
 ```
 
 Audit-loki kirjaa JSONL-muodossa mm. haara-/apply-tapahtumat ja työkalukutsut (redaktoiduilla yhteenvedoilla). `--confirm`-hylkäys kirjautuu ohitettuna apply-tapahtumana.
 
 ## 10. Vianetsintä
 
-- **Konfiguraatiovirhe (exit 2):** `coding-agent config validate --repo .`
+- **Konfiguraatiovirhe (exit 2):** `forgepath config validate --repo .`
 - **Repo/Git-virhe (exit 3):** varmista että `--repo` osoittaa Git-repoon
 - **Patch ei sovellu:** tee muutokset pienemmissä paloissa, aja `--dry-run` uudelleen tuoreesta tilasta ja tarkista nykyinen tiedostosisältö; orkestroitu ajo yrittää nyt automaattisesti korjata soveltumattomia diff-ehdotuksia rajatusti
 - **Ei sopivaa mallia/provideria:** tarkista `base_url`, `model`, `api_key_env` ja että palvelu on käynnissä

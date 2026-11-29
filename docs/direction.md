@@ -1,8 +1,8 @@
-# coding-agent – suunta ja tavoitemalli
+# forgepath – suunta ja tavoitemalli
 
 ## Visio
 
-**coding-agent** on paikallinen, Git-tietoinen koodausagentti, joka toimii OpenAI-yhteensopivien mallien päällä (paikallinen Ollama ja pilvipalvelut samassa ketjussa/fallbackissa). Tavoite on olla **OpenCode-tyylinen työkalu, mutta hallittavampi ja läpinäkyvämpi**:
+**forgepath** on paikallinen, Git-tietoinen koodausagentti, joka toimii OpenAI-yhteensopivien mallien päällä (paikallinen Ollama ja pilvipalvelut samassa ketjussa/fallbackissa). Tavoite on olla **OpenCode-tyylinen työkalu, mutta hallittavampi ja läpinäkyvämpi**:
 
 - **Muokkaus ei ole yhden mallin varassa:** agentti tukee useita muokkausstrategioita (diff, rajattu edit, tuleva rakenteellinen muokkaus, kokotiedosto vain tarvittaessa) ja valitsee/ehdottaa niitä tehtävän ja datan mukaan.
 - **Turva ja jäljitettävyys ovat oletuksia:** muutokset kulkevat yhteisen esikatselu-, tarkistus-, hyväksyntä- ja Git-polun läpi (dry-run, branch, apply-check, confirm, audit/trace).

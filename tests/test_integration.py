@@ -1,8 +1,8 @@
 import subprocess
 from pathlib import Path
 
-from coding_agent.core.engine import CodingAgentEngine
-from coding_agent.core.router import ChatResponse
+from forgepath.core.engine import ForgepathEngine
+from forgepath.core.router import ChatResponse
 
 
 class MockRouter:
@@ -44,7 +44,7 @@ def test_integration_temp_repo_mocked_models_apply_diff(tmp_path: Path):
     subprocess.run(["git", "add", "app.py"], cwd=tmp_path, check=True)
     subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True, capture_output=True)
 
-    engine = CodingAgentEngine(tmp_path, MockRouter())
+    engine = ForgepathEngine(tmp_path, MockRouter())
     events = list(engine.run_task("päivitä tervehdys", dry_run=False, no_branch=True))
 
     assert events[-1].type == "success"

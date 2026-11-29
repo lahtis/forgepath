@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 
-from coding_agent.core.observability import end_request, record_event, start_request, trace_span
-from coding_agent.core.trace_report import aggregate_trace
+from forgepath.core.observability import end_request, record_event, start_request, trace_span
+from forgepath.core.trace_report import aggregate_trace
 
 
 def test_trace_report_aggregates_tokens_and_selection_paths(tmp_path: Path):
@@ -78,7 +78,7 @@ def test_trace_span_sets_ttft_proxy_for_non_streaming_calls():
 
 def test_trace_file_preserves_token_counts_and_redacts_credentials(tmp_path, monkeypatch):
     trace = tmp_path / "trace.jsonl"
-    monkeypatch.setenv("CODING_AGENT_TRACE_FILE", str(trace))
+    monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace))
     start_request("req-tokens")
     try:
         with trace_span(role="coder", provider="p1", model="m1", node="n1") as span:
@@ -163,7 +163,7 @@ def test_trace_report_aggregates_escalations_and_fallbacks(tmp_path: Path):
     assert report["fallbacks"]["total"] == 1
     assert report["fallbacks"]["by_reason"] == {"patch_check_failed": 1}
 
-    from coding_agent.core.trace_report import format_trace_report
+    from forgepath.core.trace_report import format_trace_report
     text = format_trace_report(report)
     assert "Escalations: total=1" in text
     assert "Fallbacks: total=1" in text

@@ -44,7 +44,7 @@ curl -sS -D - -o /dev/null https://api.mistral.ai/v1/chat/completions \
 Projektin valinnainen live-testi tarkistaa mallilistan, chat-vastauksen ja käyttöluvut. Se tulostaa havaitut kiintiöikkunat ja otsakkeiden nimet. Aja komento repon juuressa, kun `MISTRAL_API_KEY` on viety ympäristöön ja mallin käyttöoikeus tarkistettu.
 
 ```bash
-CODING_AGENT_MISTRAL_MODEL=mistral-small-2603 \
+FORGEPATH_MISTRAL_MODEL=mistral-small-2603 \
   PYTHONPATH=src python3 -m pytest -q -s tests/test_mistral_provider.py -k live
 ```
 
@@ -59,4 +59,4 @@ CODING_AGENT_MISTRAL_MODEL=mistral-small-2603 \
 | `429` tai `503`, koodi `3505` tai `3801` | Palvelimen kapasiteettiongelma. Kokeile myöhemmin tai valitse toinen malli. |
 | Muu `500`, `502`, `503` tai `504` | Tarkista palvelun tila. Tilapäisessä häiriössä kokeile viiveen jälkeen. |
 
-Jäljitys näyttää Mistralin alakoodin kentässä `meta.provider_code`. `coding-agent trace report` näyttää kapasiteetti- ja kiintiövirheet erillisinä myös silloin, kun ne palauttavat saman HTTP-statuksen. [Mistralin virhesanasto](https://docs.mistral.ai/resources/error-glossary) · [Palvelun tila](https://status.mistral.ai/) · [Agentin reititys](../virhekoodit-ja-reititys.md)
+Jäljitys näyttää Mistralin alakoodin kentässä `meta.provider_code`. `forgepath trace report` näyttää kapasiteetti- ja kiintiövirheet erillisinä myös silloin, kun ne palauttavat saman HTTP-statuksen. [Mistralin virhesanasto](https://docs.mistral.ai/resources/error-glossary) · [Palvelun tila](https://status.mistral.ai/) · [Agentin reititys](../virhekoodit-ja-reititys.md)

@@ -4,16 +4,16 @@
 
 ## Sisältö
 
-- [Mitä coding-agent tekee](#mitä-coding-agent-tekee)
+- [Mitä forgepath tekee](#mitä-forgepath-tekee)
 - [Vaatimukset](#vaatimukset)
 - [Asennus](#asennus)
 - [Ensimmäinen konfiguraatio](#ensimmäinen-konfiguraatio)
 - [Nopea tarkistus](#nopea-tarkistus)
 - [Lisenssi](#lisenssi)
 
-## Mitä coding-agent tekee
+## Mitä forgepath tekee
 
-`coding-agent` on paikallinen kokeellinen Git-koodausagentti, joka hyödyntää OpenAI-yhteensopivia rajapintoja (esim. Ollama paikallisesti ja ilmaiset pilvi-API:t).
+`forgepath` on paikallinen kokeellinen Git-koodausagentti, joka hyödyntää OpenAI-yhteensopivia rajapintoja (esim. Ollama paikallisesti ja ilmaiset pilvi-API:t).
 
 Oletuspolku:
 
@@ -62,14 +62,14 @@ Tree-sitter-jäsenninkirjaston lisäksi tarvitset käyttämiesi kielten kieliopi
 
 ## Ensimmäinen konfiguraatio
 
-Asetukset luetaan `config.toml`-tiedostosta. Oletusresoluutio (replace-prioriteetti, ei yhdistelyä): `--config` → `./config.toml` → `<repo>/config.toml` → globaali XDG `~/.config/coding-agent/config.toml`. Ensimmäinen löytyvä/valittu konfigi määrittää käytetyn asetuksen.
+Asetukset luetaan `config.toml`-tiedostosta. Oletusresoluutio (replace-prioriteetti, ei yhdistelyä): `--config` → `./config.toml` → `<repo>/config.toml` → globaali XDG `~/.config/forgepath/config.toml`. Ensimmäinen löytyvä/valittu konfigi määrittää käytetyn asetuksen.
 
 Luo konfigi:
 
 ```bash
-coding-agent config init --global
+forgepath config init --global
 # tai repo-kohtainen
-coding-agent config init --repo .
+forgepath config init --repo .
 ```
 
 Minimiesimerkki (Ollama + OpenRouter):
@@ -100,7 +100,7 @@ chain = ["openrouter-free", "ollama-local"]
 cooldown_seconds = 900
 ```
 
-API-avaimet voi asettaa ympäristömuuttujiin tai globaaliin `~/.config/coding-agent/.env`-tiedostoon. CLI lataa sen automaattisesti käynnistyessä; olemassa olevat ympäristömuuttujat eivät ylikirjoitu.
+API-avaimet voi asettaa ympäristömuuttujiin tai globaaliin `~/.config/forgepath/.env`-tiedostoon. CLI lataa sen automaattisesti käynnistyessä; olemassa olevat ympäristömuuttujat eivät ylikirjoitu.
 
 Lisää konfiguraatiosta: [Konfiguraatio](./konfiguraatio.md).
 
@@ -109,15 +109,15 @@ Lisää konfiguraatiosta: [Konfiguraatio](./konfiguraatio.md).
 Tarkista laitteisto ja konfiguraatio:
 
 ```bash
-coding-agent hardware
-coding-agent config validate --config ./config.toml
-coding-agent providers check --config ./config.toml
+forgepath hardware
+forgepath config validate --config ./config.toml
+forgepath providers check --config ./config.toml
 ```
 
 Aja turvallinen dry-run:
 
 ```bash
-coding-agent "Lisää lyhyt docstring funktioon X" --repo /polku/repoon --dry-run
+forgepath "Lisää lyhyt docstring funktioon X" --repo /polku/repoon --dry-run
 ```
 
 ## Lisenssi

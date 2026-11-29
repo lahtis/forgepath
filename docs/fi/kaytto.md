@@ -19,13 +19,13 @@
 Aja Git-repositoriossa (tai anna polku `--repo`):
 
 ```bash
-coding-agent "Lisää funktio X tiedostoon Y" --repo /polku/repoon
+forgepath "Lisää funktio X tiedostoon Y" --repo /polku/repoon
 ```
 
 Prompt voidaan antaa myös stdinistä:
 
 ```bash
-echo "Tehtäväkuvaus" | coding-agent --repo .
+echo "Tehtäväkuvaus" | forgepath --repo .
 ```
 
 Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten soveltamista (paitsi `--dry-run`-tilassa). Jos `roles.reviewer` on määritelty, diff katselmoidaan ennen soveltamista.
@@ -72,7 +72,7 @@ enabled = true
 Aja esimerkiksi diff/edit-benchmarkin `greet`-tehtävä lähdekoodipaketin mukana toimitettavalla `demo-compare`-projektilla. Benchmark-ohje luo lähtötiedostoista erillisen Git-repon ja asettaa sen polun muuttujaan `demo_repo`. Käytä samaa komentotulkkia alla olevaan ajoon. [demo-compare-benchmark](../../benchmarks/demo-compare/README.md)
 
 ```bash
-coding-agent \
+forgepath \
   --repo "$demo_repo" --config ./inference.toml \
   --orchestrate --dry-run \
   "In app.py, rename the parameter name to who in the greet function and update the function body accordingly."
@@ -84,7 +84,7 @@ Tässä perustestissä hyväksyttävä diff muuttaa sekä parametrin että funkt
 
 ## Python-kontekstin valinta
 
-Diff- ja edit-ajoissa coding-agent rakentaa oman Pythonin tuonti- ja kutsugraafin projektikartan AST-puista. Plannerin tiedostot tulevat ensin. Jos planner ei valitse Python-tiedostoa, tehtävässä yksikäsitteisesti nimetty tiedosto tai symboli voi toimia lähtökohtana.
+Diff- ja edit-ajoissa forgepath rakentaa oman Pythonin tuonti- ja kutsugraafin projektikartan AST-puista. Plannerin tiedostot tulevat ensin. Jos planner ei valitse Python-tiedostoa, tehtävässä yksikäsitteisesti nimetty tiedosto tai symboli voi toimia lähtökohtana.
 
 Agentti lisää enintään kolme suoraan liittyvää tiedostoa ennen avainsanahakua. Ensin painavat tehtävässä nimetty symboli ja osumat symbolin nimen osiin. Esimerkiksi `selection` vastaa osaa `select` ja painaa enemmän kuin lähtötiedoston nimestä toistuva `context`. Tämän jälkeen suorat kutsujat saavat etusijan. Ajoloki kertoo suhteen ja lähderivin. Tiedosto- ja merkkirajat pätevät myös graafin valintaan.
 
@@ -116,9 +116,9 @@ Liput ovat komentorivivalintoja. Esimerkiksi `--dry-run` toimii sellaisenaan, ja
 Ensimmäinen komento näyttää ehdotuksen, toinen tallentaa sen erilliseen patch-tiedostoon ja kolmas pyytää hyväksymään kyseisessä ajossa tuotetun ehdotuksen. Jokainen komento käynnistää uuden ajon ja voi tehdä mallikutsuja.
 
 ```bash
-coding-agent "Lisää kuvaus greet-funktiolle" --repo . --dry-run
-coding-agent "Lisää kuvaus greet-funktiolle" --repo . --dry-run --save-diff ehdotus.patch
-coding-agent "Lisää kuvaus greet-funktiolle" --repo . --confirm
+forgepath "Lisää kuvaus greet-funktiolle" --repo . --dry-run
+forgepath "Lisää kuvaus greet-funktiolle" --repo . --dry-run --save-diff ehdotus.patch
+forgepath "Lisää kuvaus greet-funktiolle" --repo . --confirm
 ```
 
 ## Tietoturvakatselmus
@@ -126,7 +126,7 @@ coding-agent "Lisää kuvaus greet-funktiolle" --repo . --confirm
 Kun `[roles.security]` on otettu käyttöön, `--orchestrate` tarkastaa ehdotetun diffin. Tarkistus toimii myös `--dry-run`-ajossa.
 
 ```bash
-coding-agent "Lisää syötteen validointi" --repo . --orchestrate --dry-run
+forgepath "Lisää syötteen validointi" --repo . --orchestrate --dry-run
 ```
 
 Löydökset näkyvät komentorivillä. `--json`-tilassa onnistuneen tarkistuksen `status`-tapahtuman `data` sisältää JSON-raportin merkkijonona. `--audit-log` tallentaa `security_review`-tapahtuman ja löydösten metatiedot. Löydös tai tarkistuksen virhe ei itsessään muuta ajon lopputulosta.
@@ -138,27 +138,27 @@ Löydökset näkyvät komentorivillä. `--json`-tilassa onnistuneen tarkistuksen
 ### Config
 
 ```bash
-coding-agent config path [--repo PATH] [--config FILE]
-coding-agent config show [--repo PATH] [--config FILE] [--json]
-coding-agent config validate [--repo PATH] [--config FILE]
-coding-agent config init [--global | --repo PATH | --path FILE] [--force]
+forgepath config path [--repo PATH] [--config FILE]
+forgepath config show [--repo PATH] [--config FILE] [--json]
+forgepath config validate [--repo PATH] [--config FILE]
+forgepath config init [--global | --repo PATH | --path FILE] [--force]
 ```
 
 ### Hardware
 
 ```bash
-coding-agent hardware        # CPU/RAM/OS, GPUt jos gpu-detector asennettu
-coding-agent hardware --json # koneystävällinen tuloste
+forgepath hardware        # CPU/RAM/OS, GPUt jos gpu-detector asennettu
+forgepath hardware --json # koneystävällinen tuloste
 # Valinnainen GPU-tunnistus: pip install -e .[hardware]
 ```
 
 ### Providers
 
 ```bash
-coding-agent providers check [--repo PATH] [--config FILE] [--no-mark]
-coding-agent providers sync  [--repo PATH] [--config FILE] [--apply] [--no-mark]
-coding-agent providers stats [--repo PATH] [--config FILE] [--json] [--provider NAME] [--model NAME]
-coding-agent providers quotas [--repo PATH] [--config FILE] [--import-limits FILE] [--provider NAME] [--model NAME] [--json]
+forgepath providers check [--repo PATH] [--config FILE] [--no-mark]
+forgepath providers sync  [--repo PATH] [--config FILE] [--apply] [--no-mark]
+forgepath providers stats [--repo PATH] [--config FILE] [--json] [--provider NAME] [--model NAME]
+forgepath providers quotas [--repo PATH] [--config FILE] [--import-limits FILE] [--provider NAME] [--model NAME] [--json]
 ```
 
 - `providers check`: kysyy providerin `/v1/models`-endpointista, normalisoi mallitunnukset ja raportoi puuttuvat konfiguroidut mallit; voi merkitä ne `state_db`:hen (`NOT_FOUND`) seuraavia ajoja varten.
@@ -169,8 +169,8 @@ coding-agent providers quotas [--repo PATH] [--config FILE] [--import-limits FIL
 ### Trace report
 
 ```bash
-coding-agent trace report <trace.jsonl>
-coding-agent trace report <trace.jsonl> --json
+forgepath trace report <trace.jsonl>
+forgepath trace report <trace.jsonl> --json
 ```
 
 Raportoi latenssi/TTFT/tokenit, virheet/failoverit/cooldownit, selection/provider/node-jakaumat sekä provider-escalations/fallbackit.
@@ -184,7 +184,7 @@ Tyypillisiä eventtejä: `status`, `plan`, `patch`, `success`, `error`.
 Suositus automaatioajoon:
 
 ```bash
-coding-agent "Tehtäväkuvaus" --repo . --dry-run --json
+forgepath "Tehtäväkuvaus" --repo . --dry-run --json
 ```
 
 Katso myös [Havainnointi ja auditointi](./havainnointi-ja-audit.md) ja [AGENTS.md](../../AGENTS.md).

@@ -2,9 +2,9 @@ import io
 import json
 import urllib.error
 
-from coding_agent.core.config import AgentConfig
-from coding_agent.core.observability import end_request, start_request
-from coding_agent.core.router import ModelRouter, RoleHint
+from forgepath.core.config import AgentConfig
+from forgepath.core.observability import end_request, start_request
+from forgepath.core.router import ModelRouter, RoleHint
 
 
 def _http_error(code: int, body: str = "err") -> urllib.error.HTTPError:
@@ -37,7 +37,7 @@ def _base_config():
 
 def test_role_specific_provider_selection_works(monkeypatch, tmp_path):
     trace_file = tmp_path / "trace.jsonl"
-    monkeypatch.setenv("CODING_AGENT_TRACE_FILE", str(trace_file))
+    monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace_file))
 
     cfg = AgentConfig.from_dict(_base_config())
     router = ModelRouter.from_config(cfg)
@@ -47,7 +47,7 @@ def test_role_specific_provider_selection_works(monkeypatch, tmp_path):
         calls.append((ep.name, ep.model, temperature))
         return f"ok-{ep.name}"
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
 
     start_request("req-role-specific")
     try:
@@ -72,7 +72,7 @@ def test_role_specific_provider_selection_works(monkeypatch, tmp_path):
 
 def test_role_specific_failure_falls_back_to_chain(monkeypatch, tmp_path):
     trace_file = tmp_path / "trace.jsonl"
-    monkeypatch.setenv("CODING_AGENT_TRACE_FILE", str(trace_file))
+    monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace_file))
 
     cfg = AgentConfig.from_dict(_base_config())
     router = ModelRouter.from_config(cfg)
@@ -84,7 +84,7 @@ def test_role_specific_failure_falls_back_to_chain(monkeypatch, tmp_path):
             raise RuntimeError("preferred down")
         return "ok-p1"
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
 
     start_request("req-fallback")
     try:
@@ -125,7 +125,7 @@ def test_no_role_specific_settings_uses_chain_unchanged(monkeypatch):
         calls.append(ep.name)
         return "ok"
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
     resp = router.complete_messages("coder", [{"role": "user", "content": "hi"}])
     assert resp.provider_used == "p1"
     assert calls == ["p1"]
@@ -133,7 +133,7 @@ def test_no_role_specific_settings_uses_chain_unchanged(monkeypatch):
 
 def test_cooled_down_preferred_provider_falls_back_without_retry(monkeypatch, tmp_path):
     trace_file = tmp_path / "trace.jsonl"
-    monkeypatch.setenv("CODING_AGENT_TRACE_FILE", str(trace_file))
+    monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace_file))
 
     cfg = AgentConfig.from_dict(_base_config())
     router = ModelRouter.from_config(cfg)
@@ -148,9 +148,9 @@ def test_cooled_down_preferred_provider_falls_back_without_retry(monkeypatch, tm
         calls.append(ep.name)
         return f"ok-{ep.name}"
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
     # keep p2 on cooldown
-    monkeypatch.setattr("coding_agent.core.router.time.monotonic", lambda: 100.0)
+    monkeypatch.setattr("forgepath.core.router.time.monotonic", lambda: 100.0)
 
     start_request("req-cooldown-pref")
     try:
@@ -179,7 +179,7 @@ def test_role_hint_temperature_overrides_call_temperature(monkeypatch):
         seen["temperature"] = temperature
         return "ok"
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
     resp = router.complete_messages(
         "coder",
         [{"role": "user", "content": "hi"}],

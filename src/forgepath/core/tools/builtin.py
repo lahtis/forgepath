@@ -1,0 +1,691 @@
+from __future__ import annotations
+
+import fnmatch
+import os
+import re
+from pathlib import Path
+from typing import Any
+
+from ..code_intel import analyze_file_symbols, format_symbol_summary, validate_python_syntax
+from ..git_ops import GitRepo
+from .exec import ExecSpec, OciRunnerConfig, build_exec_runner, is_argv_allowed, normalize_argv, run_subprocess
+from .info_tools import fetch_docs, package_info, web_search
+from .registry import Tool, ToolRegistry
+from .search_tools import build_semantic_index, semantic_search_repo
+
+
+def _resolve_in_repo(repo_path: Path, path: str) -> Path:
+    root = repo_path.resolve()
+    target = (root / path).resolve()
+    if target != root and root not in target.parents:
+        raise ValueError(f"Path escapes repository root: {path}")
+    return target
+
+
+def create_builtin_tools(
+    repo_path: Path,
+    git_repo: GitRepo | None = None,
+    *,
+    run_shell_enabled: bool = False,
+    run_shell_mode: str = "allowlist",
+    run_shell_allowlist: list[list[str]] | None = None,
+    run_shell_env_allowlist: list[str] | None = None,
+    run_shell_timeout_max: int = 300,
+    run_shell_runner: str = "local",
+    oci_executable: str = "docker",
+    oci_image: str = "python:3.12-slim",
+    oci_network: str = "none",
+    oci_read_only_root: bool = True,
+    oci_extra_args: list[str] | None = None,
+    oci_memory: str = "",
+    oci_cpus: str = "",
+    oci_pids_limit: int | None = None,
+) -> ToolRegistry:
+    """Create minimal built-in tools scoped to a repository (J2 foundation)."""
+    root = repo_path.resolve()
+    git = git_repo or GitRepo(root)
+    reg = ToolRegistry(repo_path=root)
+
+    def read_file(path: str, start_line: int | None = None, end_line: int | None = None, max_chars: int = 20000) -> str:
+        """Read a text file from the repository (primary source). Returns numbered lines. Use before editing or when exact code/content is needed."""
+        target = _resolve_in_repo(root, path)
+        if not target.is_file():
+            raise FileNotFoundError(f"File not found: {path}")
+        text = target.read_text(encoding="utf-8", errors="replace")
+        lines = text.splitlines()
+        if start_line is not None or end_line is not None:
+            s = max(1, start_line or 1)
+            e = min(len(lines), end_line or len(lines))
+            if e < s:
+                return "(empty range)"
+            selected = lines[s - 1 : e]
+            offset = s - 1
+        else:
+            selected = lines
+            offset = 0
+        out = "\n".join(f"{i + 1 + offset:4d} | {line}" for i, line in enumerate(selected))
+        if len(out) > max_chars:
+            out = out[:max_chars] + "\n... (truncated)"
+        return out
+
+    def write_file(path: str, content: str) -> str:
+        """Create or fully replace a file inside the repository. Prefer edit_file for existing files."""
+        target = _resolve_in_repo(root, path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        return f"wrote {path} ({len(content)} chars)"
+
+    def edit_file(path: str, old_string: str, new_string: str) -> str:
+        """Replace an exact unique text span in an existing file (safer targeted edit)."""
+        target = _resolve_in_repo(root, path)
+        if not target.is_file():
+            raise FileNotFoundError(f"File not found: {path}")
+        text = target.read_text(encoding="utf-8")
+        count = text.count(old_string)
+        if count == 0:
+            raise ValueError("old_string not found")
+        if count > 1:
+            raise ValueError(f"old_string is not unique ({count} matches)")
+        new_text = text.replace(old_string, new_string)
+        target.write_text(new_text, encoding="utf-8")
+        return f"edited {path}"
+
+    def list_dir(path: str = ".") -> str:
+        """List directory entries (non-recursive) inside the repository."""
+        target = _resolve_in_repo(root, path)
+        if not target.exists():
+            raise FileNotFoundError(f"Path not found: {path}")
+        if not target.is_dir():
+            raise NotADirectoryError(f"Not a directory: {path}")
+        entries = []
+        for p in sorted(target.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
+            rel = p.relative_to(root).as_posix()
+            suffix = "/" if p.is_dir() else ""
+            entries.append(rel + suffix)
+        return "\n".join(entries) if entries else "(empty)"
+
+    def grep(pattern: str, path: str = ".", glob: str | None = None, max_results: int = 200) -> str:
+        """Search exact text/keywords in repository files (primary/local source). Uses git grep when available, else bounded scan. Prefer this before external search for repo-local questions."""
+        # Prefer git grep for speed and ignore behavior
+        args = ["grep", "-n", "-I", "--", pattern]
+        if glob:
+            args.extend(["--", glob])  # best-effort pathspec; git grep behavior varies
+        res = run_subprocess(["git", "grep", "-n", "-I", "-e", pattern], cwd=root, timeout=20)
+        if res.success or res.stdout:
+            lines = res.stdout.splitlines()[:max_results]
+            return "\n".join(lines) if lines else "(no matches)"
+        # fallback: simple python scan (bounded)
+        search_root = _resolve_in_repo(root, path)
+        matches: list[str] = []
+        for p in sorted(search_root.rglob("*")):
+            if len(matches) >= max_results:
+                break
+            if not p.is_file():
+                continue
+            try:
+                if not p.resolve().is_relative_to(root):
+                    continue
+            except Exception:
+                continue
+            rel = p.relative_to(root).as_posix()
+            if glob and not fnmatch.fnmatch(p.name, glob) and not fnmatch.fnmatch(rel, glob):
+                continue
+            try:
+                if p.stat().st_size > 300_000:
+                    continue
+                data = p.read_bytes()
+                if b"\x00" in data[:2048]:
+                    continue
+                text = data.decode("utf-8", errors="ignore")
+            except Exception:
+                continue
+            for i, line in enumerate(text.splitlines(), start=1):
+                if pattern in line:
+                    matches.append(f"{rel}:{i}:{line}")
+                    if len(matches) >= max_results:
+                        break
+        return "\n".join(matches) if matches else "(no matches)"
+
+    def semantic_search(query: str, top_k: int = 10, mode: str = "auto") -> dict[str, Any]:
+        """Search relevant repository code chunks (primary/local source). mode=auto uses vector index if built, else lexical/AST fallback. Returns snippets with path and line metadata."""
+        return semantic_search_repo(root, query=query, top_k=top_k, mode=mode)
+
+    def semantic_index_build(max_files: int = 2000) -> dict[str, Any]:
+        """Build/rebuild local vector semantic index for the repository (SQLite + local hashing embeddings). Run to enable vector semantic search."""
+        return build_semantic_index(root, max_files=max_files)
+
+    def _run_lsp(method_name: str, fn, payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            from ..lsp_client import SimpleLspClient, lsp_config_from_env
+
+            cfg = lsp_config_from_env(root)
+            if not cfg:
+                return {
+                    "status": "not_configured",
+                    "source_priority": "local-lsp",
+                    "freshness": "current-run",
+                    "message": "Set FORGEPATH_LSP_COMMAND (and optional FORGEPATH_LSP_LANGUAGE) to enable LSP integration.",
+                }
+            client = SimpleLspClient(cfg)
+            client.start()
+            try:
+                res = fn(client)
+            finally:
+                client.stop()
+            return {
+                "status": "ok",
+                "source_priority": "local-lsp",
+                "freshness": "current-run",
+                "method": method_name,
+                **payload,
+                "results": res,
+            }
+        except Exception as e:
+            return {"status": "error", "source_priority": "local-lsp", "freshness": "current-run", "method": method_name, **payload, "error": str(e)}
+
+    def _uri_to_repo_path(uri: str) -> Path:
+        from urllib.parse import urlparse
+        from urllib.request import url2pathname
+
+        parsed = urlparse(uri)
+        if parsed.scheme != "file" or parsed.netloc.lower() not in {"", "localhost"}:
+            raise ValueError(f"Unsupported file URI for workspace edit: {uri}")
+        return _resolve_in_repo(root, url2pathname(parsed.path))
+
+    def _apply_text_edits_to_text(text: str, edits: list[dict[str, Any]]) -> str:
+        lines: list[tuple[int, int]] = []
+        line_start = 0
+        for newline in re.finditer(r"\r\n|\r|\n", text):
+            lines.append((line_start, newline.start()))
+            line_start = newline.end()
+        lines.append((line_start, len(text)))
+
+        def offset(position: dict[str, Any]) -> int:
+            line, character = position["line"], position["character"]
+            if type(line) is not int or type(character) is not int or line < 0 or character < 0 or line >= len(lines):
+                raise ValueError("Invalid LSP text edit position")
+            start, end = lines[line]
+            for index in range(start, end):
+                if character == 0:
+                    return index
+                character -= 2 if ord(text[index]) > 0xFFFF else 1
+                if character < 0:
+                    raise ValueError("LSP text edit position splits a UTF-16 surrogate pair")
+            return end
+
+        items = []
+        for edit in edits:
+            edit_range = edit["range"]
+            start, end = offset(edit_range["start"]), offset(edit_range["end"])
+            new_text = edit["newText"]
+            if end < start or not isinstance(new_text, str):
+                raise ValueError("Invalid LSP text edit range or replacement")
+            items.append((start, end, new_text))
+        # Sorting is stable, so inserts at the same position retain their supplied order.
+        parts: list[str] = []
+        cursor = 0
+        for start, end, new_text in sorted(items, key=lambda item: (item[0], item[1])):
+            if start < cursor:
+                raise ValueError("Overlapping LSP text edits")
+            parts.extend((text[cursor:start], new_text))
+            cursor = end
+        parts.append(text[cursor:])
+        return "".join(parts)
+
+    def _workspace_edit_to_file_changes(edit: dict[str, Any]) -> dict[Path, list[dict[str, Any]]]:
+        out: dict[Path, list[dict[str, Any]]] = {}
+
+        def add_edits(uri: str, edits: list[dict[str, Any]]) -> None:
+            if not isinstance(uri, str) or not isinstance(edits, list):
+                raise ValueError("Invalid LSP workspace edit file or edit list")
+            path = _uri_to_repo_path(uri)
+            if edits:
+                out.setdefault(path, []).extend(edits)
+
+        changes = edit.get("changes", {})
+        documents = edit.get("documentChanges", [])
+        if not isinstance(changes, dict) or not isinstance(documents, list):
+            raise ValueError("Invalid LSP workspace edit")
+        for uri, edits in changes.items():
+            add_edits(uri, edits)
+        for document in documents:
+            if document.get("kind"):  # resource operations not supported
+                raise ValueError(f"Unsupported documentChanges operation kind: {document['kind']}")
+            add_edits(document["textDocument"]["uri"], document["edits"])
+        return out
+
+    def lsp_workspace_symbols(query: str, limit: int = 20) -> dict[str, Any]:
+        """Query workspace symbols via configured LSP server (optional). Best-effort local analysis/navigation signal."""
+        out = _run_lsp("workspace/symbol", lambda c: c.workspace_symbol(query), {"query": query})
+        if out.get("status") == "ok" and isinstance(out.get("results"), list):
+            out["results"] = out["results"][: max(1, min(int(limit), 100))]
+        return out
+
+    def lsp_definition(path: str, line: int, column: int = 0) -> dict[str, Any]:
+        """Find definition via configured LSP server (optional). line/column are 1-based/0-based as provided; client normalizes."""
+        _resolve_in_repo(root, path)
+        target = (root / path).resolve()
+        return _run_lsp("textDocument/definition", lambda c: c.definition(target, line=line, column=column), {"path": path, "line": line, "column": column})
+
+    def lsp_references(path: str, line: int, column: int = 0, include_declaration: bool = True) -> dict[str, Any]:
+        """Find references via configured LSP server (optional)."""
+        _resolve_in_repo(root, path)
+        target = (root / path).resolve()
+        return _run_lsp("textDocument/references", lambda c: c.references(target, line=line, column=column, include_declaration=include_declaration), {"path": path, "line": line, "column": column, "include_declaration": include_declaration})
+
+    def lsp_hover(path: str, line: int, column: int = 0) -> dict[str, Any]:
+        """Get hover/type/documentation info via configured LSP server (optional)."""
+        _resolve_in_repo(root, path)
+        target = (root / path).resolve()
+        return _run_lsp("textDocument/hover", lambda c: c.hover(target, line=line, column=column), {"path": path, "line": line, "column": column})
+
+    def lsp_diagnostics(path: str) -> dict[str, Any]:
+        """Get publishDiagnostics for a file via configured LSP server (best-effort). Diagnostics may be asynchronous; returns currently observed diagnostics."""
+        _resolve_in_repo(root, path)
+        target = (root / path).resolve()
+        return _run_lsp("textDocument/publishDiagnostics", lambda c: c.diagnostics_for(target), {"path": path})
+
+    def lsp_code_actions(path: str, line: int, column: int = 0, diagnostics: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        """Request code actions for a position via configured LSP server (best-effort). Returns available actions/workspace edits as observations."""
+        _resolve_in_repo(root, path)
+        target = (root / path).resolve()
+        return _run_lsp("textDocument/codeAction", lambda c: c.code_actions(target, line=line, column=column, diagnostics=diagnostics), {"path": path, "line": line, "column": column})
+
+    def lsp_rename(path: str, line: int, column: int = 0, new_name: str = "") -> dict[str, Any]:
+        """Request rename workspace edit via configured LSP server (best-effort). Returns WorkspaceEdit/result for inspection or safe application."""
+        _resolve_in_repo(root, path)
+        target = (root / path).resolve()
+        if not new_name:
+            return {"status": "error", "source_priority": "local-lsp", "freshness": "current-run", "method": "textDocument/rename", "path": path, "line": line, "column": column, "error": "new_name is required"}
+        return _run_lsp("textDocument/rename", lambda c: c.rename(target, line=line, column=column, new_name=new_name), {"path": path, "line": line, "column": column, "new_name": new_name})
+
+    def lsp_apply_workspace_edit(workspace_edit: dict[str, Any] | None = None, rename_result: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Safely apply an LSP WorkspaceEdit inside the repository (high-risk mutating). Accepts workspace_edit directly or rename_result containing a WorkspaceEdit. Refuses paths outside repo."""
+        edit = workspace_edit
+        if edit is None and isinstance(rename_result, dict):
+            # allow passing tool result wrapper or raw workspace edit
+            edit = rename_result.get("results") if isinstance(rename_result.get("results"), dict) else rename_result
+        if not isinstance(edit, dict):
+            return {"status": "error", "error": "workspace_edit or rename_result with WorkspaceEdit is required"}
+        try:
+            file_changes = _workspace_edit_to_file_changes(edit)
+            if not file_changes:
+                return {"status": "ok", "applied_files": [], "note": "No applicable text edits found in workspace edit."}
+            changes = {path.relative_to(root).as_posix(): edits for path, edits in file_changes.items()}
+            snapshot = git.snapshot_paths(list(changes))
+            staged = {}
+            for rel, edits in changes.items():
+                entry = snapshot.get(rel)
+                if entry is None:
+                    raise RuntimeError(f"Could not capture workspace edit file: {rel}")
+                source = entry.get("content") if entry.get("existed") else b""
+                if not isinstance(source, bytes):
+                    raise RuntimeError(f"Could not read workspace edit file: {rel}")
+                staged[rel] = _apply_text_edits_to_text(source.decode("utf-8"), edits).encode("utf-8")
+            attempted = {}
+            try:
+                for rel, updated in staged.items():
+                    path = root / rel
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    attempted[rel] = snapshot[rel]
+                    path.write_bytes(updated)
+            except OSError as exc:
+                restored = git.rollback_paths(attempted)
+                if not restored.success:
+                    raise RuntimeError(f"{exc}. Rollback failed: {restored.error}") from exc
+                raise
+            applied = [{"path": rel, "edits": len(edits)} for rel, edits in changes.items()]
+            return {
+                "status": "ok",
+                "source_priority": "local-lsp",
+                "freshness": "current-run",
+                "applied_files": applied,
+            }
+        except Exception as e:
+            return {"status": "error", "source_priority": "local-lsp", "freshness": "current-run", "error": str(e)}
+
+    def git_log(path: str | None = None, max_count: int = 10) -> str:
+        """Show recent git commit history (local repository evidence). Use to understand why code changed."""
+        if path:
+            _resolve_in_repo(root, path)
+            return git.log_for_path(path, max_count=max_count) or "(no commits found)"
+        res = git._run("log", f"-n{max(1, min(int(max_count), 50))}", "--oneline", "--decorate")
+        return res.output or "(no commits found)"
+
+    def git_blame(path: str, start_line: int = 1, end_line: int | None = None) -> str:
+        """Show git blame for a file/range (local repository evidence). Use to trace authorship/history of specific lines."""
+        _resolve_in_repo(root, path)
+        return git.blame(path, start=start_line, end=end_line) or "(no blame output)"
+
+    def git_status() -> str:
+        """Show git working tree status (porcelain + branch summary)."""
+        branch = git.current_branch()
+        st = git._run("status", "--short", "--branch")
+        out = f"branch: {branch}\n{st.output or st.error}".strip()
+        return out or "(clean)"
+
+    def git_diff(path: str | None = None) -> str:
+        """Show uncommitted git diff (optionally for a path)."""
+        args = ["diff"]
+        if path:
+            _resolve_in_repo(root, path)  # validate
+            args.extend(["--", path])
+        res = git._run(*args)
+        return res.output if (res.output or res.error) else "(no diff)"
+
+    # Optional analysis helpers as tools (low risk, read-only)
+    def python_symbols(path: str) -> str:
+        """List Python symbols (AST) for a file. Useful before editing."""
+        target = _resolve_in_repo(root, path)
+        syms, err = analyze_file_symbols(target)
+        if err:
+            return f"error: {err}"
+        return format_symbol_summary(syms)
+
+    def python_validate(path: str) -> str:
+        """Validate Python syntax for a file (AST parse)."""
+        target = _resolve_in_repo(root, path)
+        if target.suffix.lower() != ".py":
+            return "not a Python file"
+        source = target.read_text(encoding="utf-8")
+        ok, err = validate_python_syntax(source, str(target))
+        if ok:
+            return "ok"
+        if err and err.startswith("parse-error: "):
+            return err
+        return f"syntax-error: {err}"
+
+    def run_shell(argv: list[str] | None = None, command: str | None = None, cwd: str = ".", timeout: int = 30) -> dict[str, Any]:
+        """Run a command inside the repository (HIGH RISK, opt-in).
+
+        Guardrails: cwd restricted to repo, timeout cap, stdin disabled, output truncation,
+        env allowlist sanitization, and allowlist/blocklist checks. These are best-effort
+        guardrails, NOT a security boundary. Default runner is local (no sandbox isolation).
+        OCI runner is opt-in ([tools.exec].runner="oci") and can use docker/podman.
+
+        In allowlist mode (default), provide `argv` and it must exactly match a configured allowlist entry.
+        In restricted-shell mode, `command` may be used but is still guarded and audited.
+        """
+        workdir = _resolve_in_repo(root, cwd)
+        if not workdir.is_dir():
+            raise NotADirectoryError(f"cwd is not a directory: {cwd}")
+        effective_timeout = min(max(1, int(timeout)), max(1, int(run_shell_timeout_max)))
+
+        mode = (run_shell_mode or "allowlist").strip().lower()
+        allowlist = run_shell_allowlist or []
+        env_allow = run_shell_env_allowlist
+        oci_cfg = OciRunnerConfig(
+            executable=oci_executable,
+            image=oci_image,
+            network=oci_network,
+            read_only_root=oci_read_only_root,
+            extra_args=list(oci_extra_args or []),
+            memory=oci_memory,
+            cpus=oci_cpus,
+            pids_limit=oci_pids_limit,
+        )
+        runner = build_exec_runner(run_shell_runner, oci_cfg)
+
+        def _run(spec: ExecSpec) -> dict[str, Any]:
+            res = runner.run(spec)
+            return {
+                "success": res.success,
+                "returncode": res.returncode,
+                "stdout": res.stdout,
+                "stderr": res.stderr,
+                "timed_out": res.timed_out,
+                "blocked": res.blocked,
+                "runner": res.runner,
+            }
+
+        if mode == "allowlist":
+            if command is not None and argv is None:
+                return {
+                    "success": False, "returncode": 126, "stdout": "", "stderr": "run_shell allowlist mode requires argv (no shell command string).", "timed_out": False, "blocked": True, "policy": "allowlist", "runner": runner.name,
+                }
+            if argv is None:
+                return {
+                    "success": False, "returncode": 126, "stdout": "", "stderr": "run_shell allowlist mode requires argv.", "timed_out": False, "blocked": True, "policy": "allowlist", "runner": runner.name,
+                }
+            norm_argv = normalize_argv(argv)
+            if not norm_argv:
+                return {
+                    "success": False, "returncode": 126, "stdout": "", "stderr": "Empty argv.", "timed_out": False, "blocked": True, "policy": "allowlist", "runner": runner.name,
+                }
+            if not is_argv_allowed(norm_argv, allowlist):
+                return {
+                    "success": False, "returncode": 126, "stdout": "", "stderr": "Command argv not in allowlist.", "timed_out": False, "blocked": True, "policy": "allowlist", "argv": norm_argv, "runner": runner.name,
+                }
+            out = _run(ExecSpec(
+                command=norm_argv,
+                cwd=workdir,
+                timeout=effective_timeout,
+                shell=False,
+                env_allowlist=env_allow,
+                repo_root=root,
+            ))
+            out["policy"] = "allowlist"
+            out["argv"] = norm_argv
+            return out
+
+        if mode == "restricted-shell":
+            if command is None and argv is not None:
+                command = " ".join(str(x) for x in argv)
+            if not command:
+                return {
+                    "success": False, "returncode": 126, "stdout": "", "stderr": "run_shell restricted-shell mode requires command or argv.", "timed_out": False, "blocked": True, "policy": "restricted-shell", "runner": runner.name,
+                }
+            out = _run(ExecSpec(
+                command=command,
+                cwd=workdir,
+                timeout=effective_timeout,
+                shell=True,
+                env_allowlist=env_allow,
+                repo_root=root,
+            ))
+            out["policy"] = "restricted-shell"
+            return out
+
+        return {
+            "success": False, "returncode": 126, "stdout": "", "stderr": f"Unknown run_shell mode: {mode}", "timed_out": False, "blocked": True, "policy": str(mode), "runner": runner.name,
+        }
+
+    def run_tests(path: str | None = None, timeout: int = 120) -> dict[str, Any]:
+        """Run pytest (best effort) inside the repository and return summarized output. Validation observation (local)."""
+        cmd = ["python3", "-m", "pytest", "-q"]
+        if path:
+            _resolve_in_repo(root, path)
+            cmd.append(path)
+        res = run_subprocess(cmd, cwd=root, timeout=timeout, shell=False)
+        return {
+            "tool": "run_tests",
+            "source_priority": "local-validation",
+            "freshness": "current-run",
+            "success": res.success,
+            "returncode": res.returncode,
+            "stdout": res.stdout,
+            "stderr": res.stderr,
+            "timed_out": res.timed_out,
+            "blocked": res.blocked,
+        }
+
+    def run_linter(path: str = ".", timeout: int = 120) -> dict[str, Any]:
+        """Run ruff if available (best effort) on a path inside the repository. Validation observation (local)."""
+        _resolve_in_repo(root, path)
+        res = run_subprocess(["python3", "-m", "ruff", "check", path], cwd=root, timeout=timeout, shell=False)
+        return {
+            "tool": "run_linter",
+            "source_priority": "local-validation",
+            "freshness": "current-run",
+            "success": res.success,
+            "returncode": res.returncode,
+            "stdout": res.stdout,
+            "stderr": res.stderr,
+            "timed_out": res.timed_out,
+            "blocked": res.blocked,
+        }
+
+    def run_typecheck(path: str = ".", timeout: int = 180) -> dict[str, Any]:
+        """Run static type checks as observations (best effort): tries basedpyright/pyright, then mypy. Use for validation, not as proof of correctness."""
+        _resolve_in_repo(root, path)
+        attempts = []
+        commands = [
+            (["python3", "-m", "basedpyright", path], "basedpyright"),
+            (["python3", "-m", "pyright", path], "pyright"),
+            (["python3", "-m", "mypy", path], "mypy"),
+        ]
+        for cmd, name in commands:
+            res = run_subprocess(cmd, cwd=root, timeout=timeout, shell=False)
+            attempts.append({
+                "tool": name,
+                "success": res.success,
+                "returncode": res.returncode,
+                "stdout": res.stdout,
+                "stderr": res.stderr,
+                "timed_out": res.timed_out,
+                "blocked": res.blocked,
+            })
+            # if command ran (not "module not found" style failure only), prefer returning it; but keep best-effort
+            if res.success or "No module named" not in (res.stderr or ""):
+                return {
+                    "source_priority": "local-static-analysis",
+                    "freshness": "current-run",
+                    "selected": name,
+                    "result": attempts[-1],
+                    "attempts": attempts,
+                }
+        return {
+            "source_priority": "local-static-analysis",
+            "freshness": "current-run",
+            "selected": None,
+            "result": None,
+            "attempts": attempts,
+            "note": "No supported type checker produced a usable run (install basedpyright/pyright/mypy to enable).",
+        }
+
+    def run_tsc(path: str = ".", timeout: int = 180) -> dict[str, Any]:
+        """Run TypeScript compiler check (tsc --noEmit) as a local validation observation when available."""
+        target = _resolve_in_repo(root, path)
+        if not target.exists():
+            raise FileNotFoundError(f"Path not found: {path}")
+        candidates = [
+            (["npx", "--no-install", "tsc", "--noEmit", "-p", path] if (target / "tsconfig.json").exists() or path.endswith("tsconfig.json") else ["npx", "--no-install", "tsc", "--noEmit"], "npx-tsc"),
+            (["tsc", "--noEmit", "-p", path] if (target / "tsconfig.json").exists() or path.endswith("tsconfig.json") else ["tsc", "--noEmit"], "tsc"),
+        ]
+        attempts = []
+        for cmd, name in candidates:
+            res = run_subprocess(cmd, cwd=root, timeout=timeout, shell=False)
+            attempts.append({
+                "tool": name,
+                "success": res.success,
+                "returncode": res.returncode,
+                "stdout": res.stdout,
+                "stderr": res.stderr,
+                "timed_out": res.timed_out,
+                "blocked": res.blocked,
+            })
+            if res.success or not any(x in (res.stderr or "").lower() for x in ["not found", "enoent", "no such file"]):
+                return {
+                    "source_priority": "local-static-analysis",
+                    "freshness": "current-run",
+                    "selected": name,
+                    "result": attempts[-1],
+                    "attempts": attempts,
+                }
+        return {
+            "source_priority": "local-static-analysis",
+            "freshness": "current-run",
+            "selected": None,
+            "result": None,
+            "attempts": attempts,
+            "note": "TypeScript check not available/executable in this environment (tsc/npx missing or project not configured).",
+        }
+
+    def run_eslint(path: str = ".", timeout: int = 180) -> dict[str, Any]:
+        """Run ESLint as a best-effort local static analysis observation when available (JS/TS projects)."""
+        target = _resolve_in_repo(root, path)
+        if not target.exists():
+            raise FileNotFoundError(f"Path not found: {path}")
+        candidates = [
+            (["npx", "--no-install", "eslint", path, "-f", "json"], "npx-eslint-json"),
+            (["npx", "--no-install", "eslint", path], "npx-eslint"),
+            (["eslint", path, "-f", "json"], "eslint-json"),
+            (["eslint", path], "eslint"),
+        ]
+        attempts = []
+        for cmd, name in candidates:
+            res = run_subprocess(cmd, cwd=root, timeout=timeout, shell=False)
+            attempts.append({
+                "tool": name,
+                "success": res.success,
+                "returncode": res.returncode,
+                "stdout": res.stdout,
+                "stderr": res.stderr,
+                "timed_out": res.timed_out,
+                "blocked": res.blocked,
+            })
+            if res.success or not any(x in (res.stderr or "").lower() for x in ["not found", "enoent", "no such file"]):
+                return {
+                    "source_priority": "local-static-analysis",
+                    "freshness": "current-run",
+                    "selected": name,
+                    "result": attempts[-1],
+                    "attempts": attempts,
+                }
+        return {
+            "source_priority": "local-static-analysis",
+            "freshness": "current-run",
+            "selected": None,
+            "result": None,
+            "attempts": attempts,
+            "note": "ESLint not available/executable in this environment (eslint/npx missing or project not configured).",
+        }
+
+    reg.register(Tool.from_func(read_file, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Read exact repository file contents/lines before reasoning or editing (primary source)."))
+    reg.register(Tool.from_func(write_file, risk="high", idempotent=False, priority_group="repo", source_type="local", use_when="Create or fully replace a repository file when necessary; prefer edit_file for targeted changes."))
+    reg.register(Tool.from_func(edit_file, risk="high", idempotent=False, priority_group="repo", source_type="local", use_when="Make targeted in-place edits to existing repository files."))
+    reg.register(Tool.from_func(list_dir, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Explore repository structure and locate files/directories."))
+    reg.register(Tool.from_func(grep, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find exact strings/symbols/usages in repository (primary search before external sources)."))
+    reg.register(Tool.from_func(semantic_search, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find related code when exact keywords are unknown (vector/lexical local search with path+line metadata)."))
+    reg.register(Tool.from_func(semantic_index_build, risk="medium", idempotent=True, priority_group="repo", source_type="local", use_when="Build or refresh local semantic vector index before vector-mode semantic search."))
+    reg.register(Tool.from_func(lsp_workspace_symbols, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Query symbols via configured LSP server when available for navigation/understanding."))
+    reg.register(Tool.from_func(lsp_definition, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find symbol definition via configured LSP server (best-effort, requires FORGEPATH_LSP_COMMAND)."))
+    reg.register(Tool.from_func(lsp_references, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find symbol references/usages via configured LSP server (best-effort)."))
+    reg.register(Tool.from_func(lsp_hover, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Get hover/type/documentation info via configured LSP server (best-effort)."))
+    reg.register(Tool.from_func(lsp_diagnostics, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Get observed LSP diagnostics for a file (best-effort, requires FORGEPATH_LSP_COMMAND)."))
+    reg.register(Tool.from_func(lsp_code_actions, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Request LSP code actions at a position and inspect suggested edits/fixes (best-effort)."))
+    reg.register(Tool.from_func(lsp_rename, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Request LSP rename WorkspaceEdit for inspection (best-effort) without applying it."))
+    reg.register(Tool.from_func(lsp_apply_workspace_edit, risk="high", idempotent=False, priority_group="repo", source_type="local", use_when="Apply a repo-scoped LSP WorkspaceEdit (e.g. from lsp_rename/lsp_code_actions) with path safety checks."))
+    reg.register(Tool.from_func(git_status, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Inspect current working tree/repo state."))
+    reg.register(Tool.from_func(git_diff, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Inspect uncommitted or path-specific changes."))
+    reg.register(Tool.from_func(git_log, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Understand recent changes/history for a file or repository."))
+    reg.register(Tool.from_func(git_blame, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Trace line-level history/authorship for specific code."))
+    reg.register(Tool.from_func(python_symbols, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="List Python AST symbols in a file for navigation and edit planning."))
+    reg.register(Tool.from_func(python_validate, risk="low", idempotent=True, priority_group="validation", source_type="local", use_when="Validate Python syntax locally (observation)."))
+    if run_shell_enabled:
+        reg.register(Tool.from_func(
+            run_shell,
+            risk="high",
+            idempotent=False,
+            priority_group="validation",
+            source_type="local",
+            use_when="HIGH RISK: opt-in command execution inside repo cwd. Default allowlist mode requires exact argv match (shell=False). Runner is configurable: local (default, no sandbox) or oci (docker/podman opt-in). Guardrails are best-effort, not a security boundary.",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "argv": {"type": "array", "items": {"type": "string"}, "description": "Command argv (preferred in allowlist mode)."},
+                    "command": {"type": "string", "description": "Shell command string (restricted-shell mode only)."},
+                    "cwd": {"type": "string", "default": ".", "description": "Working directory relative to repo root."},
+                    "timeout": {"type": "integer", "default": 30, "description": "Timeout seconds (capped by config)."},
+                },
+            },
+        ))
+    reg.register(Tool.from_func(run_tests, risk="medium", idempotent=False, priority_group="validation", source_type="local", use_when="Run tests to validate behavior (observation, not proof)."))
+    reg.register(Tool.from_func(run_linter, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run lint/static checks (e.g. ruff) as observations."))
+    reg.register(Tool.from_func(run_typecheck, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run type checking (basedpyright/pyright/mypy) as observations when available."))
+    reg.register(Tool.from_func(run_tsc, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run TypeScript compiler checks (tsc --noEmit) as observations when available."))
+    reg.register(Tool.from_func(run_eslint, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run ESLint static checks as observations for JS/TS projects when available."))
+    reg.register(Tool.from_func(package_info, risk="low", idempotent=True, priority_group="registry", source_type="external-registry", use_when="Verify package existence, versions, dependencies from registries before guessing or web search."))
+    reg.register(Tool.from_func(fetch_docs, risk="low", idempotent=True, priority_group="docs", source_type="external-docs", use_when="Get version-aware documentation/links for libraries after repo context and before web search."))
+    reg.register(Tool.from_func(web_search, risk="low", idempotent=True, priority_group="web", source_type="external-web", use_when="LAST RESORT only for external error messages/issues/examples; never for repo-local code/paths/secrets."))
+    return reg

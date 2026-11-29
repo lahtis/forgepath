@@ -1,12 +1,12 @@
 import json
 from pathlib import Path
 
-from coding_agent.core.audit import AuditLog
-from coding_agent.core.config import AgentConfig
-from coding_agent.core.engine import CodingAgentEngine
-from coding_agent.core.orchestrator import _extract_diff_paths, orchestrate_diff_task
-from coding_agent.core.roles import TestResults
-from coding_agent.core.router import ChatResponse
+from forgepath.core.audit import AuditLog
+from forgepath.core.config import AgentConfig
+from forgepath.core.engine import ForgepathEngine
+from forgepath.core.orchestrator import _extract_diff_paths, orchestrate_diff_task
+from forgepath.core.roles import TestResults
+from forgepath.core.router import ChatResponse
 
 
 class SeqRouter:
@@ -49,7 +49,7 @@ def _make_engine(tmp_path: Path, router, *, audit_log=None, roles_extra=None):
         "providers": {"p": {"base_url": "http://x/v1", "model": "m"}},
         "roles": roles,
     })
-    return CodingAgentEngine(tmp_path, router, config=cfg, audit_log=audit_log)
+    return ForgepathEngine(tmp_path, router, config=cfg, audit_log=audit_log)
 
 
 def _good_diff():

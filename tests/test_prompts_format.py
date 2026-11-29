@@ -17,7 +17,7 @@ import string
 
 import pytest
 
-from coding_agent.core import prompts
+from forgepath.core import prompts
 
 # --- Apurit ---
 

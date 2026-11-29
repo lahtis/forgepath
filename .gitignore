@@ -11,8 +11,8 @@ venv/
 .ruff_cache/
 .mypy_cache/
 .DS_Store
-coding_agent.egg-info/
-.coding_agent_index.sqlite3
-.coding_agent_index.sqlite3-wal
-.coding_agent_index.sqlite3-shm
+forgepath.egg-info/
+.forgepath_index.sqlite3
+.forgepath_index.sqlite3-wal
+.forgepath_index.sqlite3-shm
 /inference.toml

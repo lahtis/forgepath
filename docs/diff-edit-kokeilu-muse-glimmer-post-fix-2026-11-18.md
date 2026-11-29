@@ -6,7 +6,7 @@
 - **Kohderepo:** `../demo-compare` (disposable-kopio, skripti resetoi tehtävien välissä)
 - **Tehtävät:** `agent-compare-tools/task.txt` (6 tehtävää, EN)
 - **Malli/node:** `muse-glimmer:30b-q4_K_M` (`local-ollama-muse`, traceissa näkyy myös `local-ollama-32bq3` edit-06 yhteenvedossa)
-- **coding-agent commit (ajohetkellä):** `1914d2e624c89bcd4bc2c80500f5830d224b0e8b` (metadata; vertailu ajettiin prompti-/brace-korjausten jälkeen)
+- **forgepath commit (ajohetkellä):** `1914d2e624c89bcd4bc2c80500f5830d224b0e8b` (metadata; vertailu ajettiin prompti-/brace-korjausten jälkeen)
 - **Data:** `/home/lahtis/Asiakirjat/Oletusprojekti/agent-compare-tools/out-compare/` (`logs/*.out`, `diff/trace-*.jsonl`, `edit/trace-*.jsonl`, `edit/audit-06-*.jsonl`)
 
 ## Tausta ja validiteetti

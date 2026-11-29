@@ -38,16 +38,16 @@ Huom: osa validointityökaluista on ympäristöriippuvaisia; projektin oma CI/te
 ## Paikallinen ajo
 
 ```bash
-coding-agent "Tehtäväkuvaus" --repo . --dry-run
-coding-agent "Tehtäväkuvaus" --repo . --json
-coding-agent "Tehtäväkuvaus" --repo . --orchestrate --dry-run
+forgepath "Tehtäväkuvaus" --repo . --dry-run
+forgepath "Tehtäväkuvaus" --repo . --json
+forgepath "Tehtäväkuvaus" --repo . --orchestrate --dry-run
 ```
 
 Konfiguraation tarkistus:
 
 ```bash
-coding-agent config validate --repo .
-coding-agent providers check --repo .
+forgepath config validate --repo .
+forgepath providers check --repo .
 ```
 
 ## Dokumentaatio ja muutoshallinta

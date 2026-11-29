@@ -4,14 +4,14 @@ import urllib.error
 
 import pytest
 
-from coding_agent.core.providers.openai_compat import (
+from forgepath.core.providers.openai_compat import (
     ProviderEndpoint,
     ProviderResponseError,
     post_chat_completion_result,
 )
-from coding_agent.core.router import ModelRouter
-from coding_agent.core.utils import SafeHTTPError
-from coding_agent.core.utils.safe_http_common import JSONPostResponse
+from forgepath.core.router import ModelRouter
+from forgepath.core.utils import SafeHTTPError
+from forgepath.core.utils.safe_http_common import JSONPostResponse
 
 
 def _http_error(code: int, body: str = "err") -> urllib.error.HTTPError:
@@ -36,9 +36,9 @@ def test_successful_completion_with_metadata_skips_error_parser(monkeypatch):
     def unexpected_parser(*args, **kwargs):
         pytest.fail("The error parser was constructed for successful completion metadata")
 
-    monkeypatch.setattr("coding_agent.core.providers.openai_compat.ErrorParser", unexpected_parser)
+    monkeypatch.setattr("forgepath.core.providers.openai_compat.ErrorParser", unexpected_parser)
     monkeypatch.setattr(
-        "coding_agent.core.providers.openai_compat._post_json_via_safe_utils",
+        "forgepath.core.providers.openai_compat._post_json_via_safe_utils",
         lambda *_args, **_kwargs: JSONPostResponse(payload),
     )
     assert post_chat_completion_result(endpoint, "key", "s", "u").content == "ok"
@@ -58,7 +58,7 @@ def test_completion_with_choices_still_reports_explicit_error(
     endpoint = ProviderEndpoint("provider", "https://provider.example/v1", "m")
     payload = {"choices": [{"message": {"content": "partial"}}], **fields}
     monkeypatch.setattr(
-        "coding_agent.core.providers.openai_compat._post_json_via_safe_utils",
+        "forgepath.core.providers.openai_compat._post_json_via_safe_utils",
         lambda *_args, **_kwargs: JSONPostResponse(payload, retry_after_header="60"),
     )
 
@@ -89,7 +89,7 @@ def test_router_selects_local_error_mapping_by_explicit_provider_name(name, base
 
 
 def test_error_parser_is_reused_by_provider_name_and_url(monkeypatch):
-    from coding_agent.core.errors import ErrorParser
+    from forgepath.core.errors import ErrorParser
 
     created = []
 
@@ -97,7 +97,7 @@ def test_error_parser_is_reused_by_provider_name_and_url(monkeypatch):
         created.append(provider)
         return ErrorParser(provider, config)
 
-    monkeypatch.setattr("coding_agent.core.router.ErrorParser", create_parser)
+    monkeypatch.setattr("forgepath.core.router.ErrorParser", create_parser)
     endpoint = ProviderEndpoint("gateway", "https://primary.example/v1", "m")
     alternate_model = ProviderEndpoint(endpoint.name, endpoint.base_url, "other")
     moved = ProviderEndpoint(endpoint.name, "https://backup.example/v1", "m")
@@ -151,9 +151,9 @@ def test_provider_error_falls_back_with_matching_cooldown(monkeypatch, status, b
             )
         return JSONPostResponse({"choices": [{"message": {"content": "ok"}}]})
 
-    monkeypatch.setattr("coding_agent.core.providers.openai_compat._post_json_via_safe_utils", fake_post)
-    monkeypatch.setattr("coding_agent.core.router.random.uniform", lambda *_: 1.0)
-    monkeypatch.setattr("coding_agent.core.router.time.monotonic", lambda: 100_000.0)
+    monkeypatch.setattr("forgepath.core.providers.openai_compat._post_json_via_safe_utils", fake_post)
+    monkeypatch.setattr("forgepath.core.router.random.uniform", lambda *_: 1.0)
+    monkeypatch.setattr("forgepath.core.router.time.monotonic", lambda: 100_000.0)
 
     assert router.complete("coder", "s", "u").provider_used == "backup"
     assert calls == [f"{primary.base_url}/chat/completions", f"{backup.base_url}/chat/completions"]
@@ -186,15 +186,15 @@ def test_retry_after_survives_http_transport_and_controls_routing(
     monkeypatch, tmp_path, local, status, body, delay, effective_status, expected_cooldown
 ):
     trace_file = tmp_path / "trace.jsonl"
-    monkeypatch.setenv("CODING_AGENT_TRACE_FILE", str(trace_file))
+    monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace_file))
     if local:
         primary_url, backup_url = "http://127.0.0.1:11434/v1", "http://127.0.0.1:8000/v1"
-        opener = "coding_agent.core.utils.safe_local_http.safe_local_urlopen"
+        opener = "forgepath.core.utils.safe_local_http.safe_local_urlopen"
     else:
         primary_url, backup_url = "https://primary.example/v1", "https://backup.example/v1"
-        opener = "coding_agent.core.utils.safe_http.safe_urlopen"
-        monkeypatch.setattr("coding_agent.core.providers.openai_compat.is_safe_url", lambda _: True)
-        monkeypatch.setattr("coding_agent.core.utils.safe_http.is_safe_url", lambda _: True)
+        opener = "forgepath.core.utils.safe_http.safe_urlopen"
+        monkeypatch.setattr("forgepath.core.providers.openai_compat.is_safe_url", lambda _: True)
+        monkeypatch.setattr("forgepath.core.utils.safe_http.is_safe_url", lambda _: True)
 
     calls = []
 
@@ -215,8 +215,8 @@ def test_retry_after_survives_http_transport_and_controls_routing(
         return response
 
     monkeypatch.setattr(opener, fake_open)
-    monkeypatch.setattr("coding_agent.core.router.time.monotonic", lambda: 1000.0)
-    monkeypatch.setattr("coding_agent.core.router.random.uniform", lambda *_: 0.8)
+    monkeypatch.setattr("forgepath.core.router.time.monotonic", lambda: 1000.0)
+    monkeypatch.setattr("forgepath.core.router.random.uniform", lambda *_: 0.8)
     primary = ProviderEndpoint("primary", primary_url, "m")
     backup = ProviderEndpoint("backup", backup_url, "spare")
     router = ModelRouter(
@@ -252,8 +252,8 @@ def test_transport_failure_reaches_router_after_one_post(monkeypatch):
             raise SafeHTTPError("timed out", kind="timeout")
         return JSONPostResponse({"choices": [{"message": {"content": "ok"}}]})
 
-    monkeypatch.setattr("coding_agent.core.providers.openai_compat._post_json_via_safe_utils", fake_post)
-    monkeypatch.setattr("coding_agent.core.providers.openai_compat.time.sleep", lambda _: None)
+    monkeypatch.setattr("forgepath.core.providers.openai_compat._post_json_via_safe_utils", fake_post)
+    monkeypatch.setattr("forgepath.core.providers.openai_compat.time.sleep", lambda _: None)
 
     assert router.complete("coder", "system", "task").provider_used == "backup"
     assert calls == [f"{primary.base_url}/chat/completions", f"{backup.base_url}/chat/completions"]
@@ -272,7 +272,7 @@ def test_complete_uses_first_success(monkeypatch):
             return "ok1"
         return "ok2"
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
     resp = router.complete("coder", "s", "u")
     assert resp.content == "ok1"
     assert resp.provider_used == "p1"
@@ -287,7 +287,7 @@ def test_fallback_and_missing_env(monkeypatch):
     def fake_post(ep, api_key, system_prompt, user_prompt, temperature=0.1):
         return f"from-{ep.name}"
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
     resp = router.complete("planner", "s", "u")
     assert resp.provider_used == "p2"
 
@@ -305,7 +305,7 @@ def test_cooldown_on_rate_limit_then_fallback(monkeypatch):
             raise _http_error(429, "rate limit")
         return "ok2"
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
 
     resp1 = router.complete("coder", "s", "u")
     assert resp1.provider_used == "p2"
@@ -324,7 +324,7 @@ def test_all_fail_raises(monkeypatch):
     def fake_post(*a, **k):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
     with pytest.raises(RuntimeError, match="Kaikki roolin 'coder' mallit epäonnistuivat"):
         router.complete("coder", "s", "u")
 
@@ -336,7 +336,7 @@ def test_unknown_role():
 
 
 def test_needs_filters_candidates(monkeypatch):
-    from coding_agent.core.router import Needs
+    from forgepath.core.router import Needs
 
     ep1 = ProviderEndpoint("p1", "http://a/v1", "m1", supports_json_mode=False)
     ep2 = ProviderEndpoint("p2", "http://b/v1", "m2", supports_json_mode=True)
@@ -348,14 +348,14 @@ def test_needs_filters_candidates(monkeypatch):
         calls.append(ep.name)
         return '{"ok": true}'
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
     resp = router.complete("coder", "s", "u", needs=Needs(json_output=True))
     assert resp.provider_used == "p2"
     assert calls == ["p2"]
 
 
 def test_needs_raises_when_no_capable_model():
-    from coding_agent.core.router import Needs
+    from forgepath.core.router import Needs
 
     ep1 = ProviderEndpoint("p1", "http://a/v1", "m1", supports_tools=False)
     router = ModelRouter({"coder": [ep1]}, cooldown_seconds=60)
@@ -364,12 +364,12 @@ def test_needs_raises_when_no_capable_model():
 
 
 def test_needs_json_output_unknown_capability_is_allowed(monkeypatch):
-    from coding_agent.core.router import Needs
+    from forgepath.core.router import Needs
 
     ep = ProviderEndpoint("p1", "http://a/v1", "m1", supports_json_mode=None)
     router = ModelRouter({"coder": [ep]}, cooldown_seconds=60)
     monkeypatch.setattr(
-        "coding_agent.core.router.post_chat_completion",
+        "forgepath.core.router.post_chat_completion",
         lambda *a, **k: '{"ok": true}',
     )
     resp = router.complete("coder", "s", "u", needs=Needs(json_output=True))
@@ -377,7 +377,7 @@ def test_needs_json_output_unknown_capability_is_allowed(monkeypatch):
 
 
 def test_needs_json_output_explicit_false_is_rejected():
-    from coding_agent.core.router import Needs
+    from forgepath.core.router import Needs
 
     ep = ProviderEndpoint("p1", "http://a/v1", "m1", supports_json_mode=False)
     router = ModelRouter({"coder": [ep]}, cooldown_seconds=60)
@@ -396,7 +396,7 @@ def test_validator_repairs_then_succeeds(monkeypatch):
         seen_messages.append(messages)
         return next(outputs)
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
     resp = router.complete_messages(
         "coder",
         [{"role": "user", "content": "return json"}],
@@ -422,7 +422,7 @@ def test_validator_exhaustion_falls_back(monkeypatch):
             return "bad"
         return "good"
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
     resp = router.complete_messages(
         "coder",
         [{"role": "user", "content": "x"}],
@@ -434,8 +434,8 @@ def test_validator_exhaustion_falls_back(monkeypatch):
 
 
 def test_config_hot_reload_updates_router(tmp_path, monkeypatch):
-    from coding_agent.core.config import AgentConfig
-    from coding_agent.core.router import ModelRouter
+    from forgepath.core.config import AgentConfig
+    from forgepath.core.router import ModelRouter
 
     cfg_path = tmp_path / "config.toml"
     cfg_path.write_text(
@@ -502,7 +502,7 @@ def test_exclude_providers_skips_to_next(monkeypatch):
         calls.append(ep.name)
         return f"ok-{ep.name}"
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fake_post)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
     resp = router.complete_messages("coder", [{"role": "user", "content": "x"}], exclude_providers={"p1"})
     assert resp.provider_used == "p2"
     assert calls == ["p2"]
@@ -511,7 +511,7 @@ def test_exclude_providers_skips_to_next(monkeypatch):
 def test_exclude_providers_all_excluded_raises(monkeypatch):
     ep1 = ProviderEndpoint("p1", "http://a/v1", "m1")
     router = ModelRouter({"coder": [ep1]}, cooldown_seconds=60)
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", lambda *a, **k: "ok")
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", lambda *a, **k: "ok")
     with pytest.raises(RuntimeError, match="excluded_providers"):
         router.complete("coder", "s", "u", exclude_providers=["p1"])
 
@@ -520,7 +520,7 @@ def test_validation_exhausted_error_has_provider_used(monkeypatch):
     ep1 = ProviderEndpoint("p1", "http://a/v1", "m1")
     router = ModelRouter({"coder": [ep1]}, cooldown_seconds=60)
     monkeypatch.setattr(
-        "coding_agent.core.router.post_chat_completion",
+        "forgepath.core.router.post_chat_completion",
         lambda *a, **k: "bad",
     )
     with pytest.raises(RuntimeError) as ei:

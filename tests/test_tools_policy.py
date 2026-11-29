@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from coding_agent.core.tools.builtin import create_builtin_tools
-from coding_agent.core.tools.result import summarize_tool_result
+from forgepath.core.tools.builtin import create_builtin_tools
+from forgepath.core.tools.result import summarize_tool_result
 
 
 def test_tool_specs_include_routing_metadata(tmp_path: Path):
@@ -31,7 +31,7 @@ def test_run_typecheck_returns_observation_structure(tmp_path: Path, monkeypatch
     assert tool is not None
 
     # Force no usable type checker result path deterministically
-    from coding_agent.core.tools import builtin as builtin_mod
+    from forgepath.core.tools import builtin as builtin_mod
 
     class R:
         def __init__(self, success=False, returncode=1, stdout="", stderr="No module named pyright", timed_out=False, blocked=False):
@@ -74,7 +74,7 @@ def test_builtin_registers_deeper_lsp_and_tsc_tools(tmp_path: Path):
 
 
 def test_lsp_tools_return_not_configured_without_env(tmp_path: Path, monkeypatch):
-    monkeypatch.delenv("CODING_AGENT_LSP_COMMAND", raising=False)
+    monkeypatch.delenv("FORGEPATH_LSP_COMMAND", raising=False)
     reg = create_builtin_tools(tmp_path)
     for name in ("lsp_diagnostics", "lsp_code_actions", "lsp_rename"):
         tool = reg.get(name)
@@ -175,7 +175,7 @@ def test_run_eslint_returns_observation_structure(tmp_path: Path, monkeypatch):
     tool = reg.get("run_eslint")
     assert tool is not None
 
-    from coding_agent.core.tools import builtin as builtin_mod
+    from forgepath.core.tools import builtin as builtin_mod
 
     class R:
         def __init__(self, success=False, returncode=1, stdout="", stderr="not found", timed_out=False, blocked=False):
@@ -211,7 +211,7 @@ def test_reliability_warns_on_yanked_package():
 
 
 def test_detect_context_conflicts_versions_and_web_mix():
-    from coding_agent.core.tools.result import detect_context_conflicts
+    from forgepath.core.tools.result import detect_context_conflicts
 
     obs = [
         {"subject_type": "package_or_library", "ecosystem": "pypi", "subject": "demo", "version": "1.0.0", "source_priority": "package-registry"},

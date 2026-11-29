@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from coding_agent.core.git_ops import GitRepo
+from forgepath.core.git_ops import GitRepo
 
 
 def test_is_clean_and_branch(temp_git_repo: Path):

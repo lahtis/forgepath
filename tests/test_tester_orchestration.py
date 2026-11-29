@@ -3,12 +3,12 @@ from pathlib import Path
 
 import pytest
 
-from coding_agent.core.audit import AuditLog
-from coding_agent.core.config import AgentConfig
-from coding_agent.core.engine import CodingAgentEngine
-from coding_agent.core.orchestrator import orchestrate_diff_task
-from coding_agent.core.roles import TestResults
-from coding_agent.core.router import ChatResponse
+from forgepath.core.audit import AuditLog
+from forgepath.core.config import AgentConfig
+from forgepath.core.engine import ForgepathEngine
+from forgepath.core.orchestrator import orchestrate_diff_task
+from forgepath.core.roles import TestResults
+from forgepath.core.router import ChatResponse
 
 
 class SeqRouter:
@@ -45,7 +45,7 @@ def _make_engine(tmp_path: Path, router, roles_extra=None):
         "providers": {"p": {"base_url": "http://x/v1", "model": "m"}},
         "roles": roles,
     })
-    eng = CodingAgentEngine(tmp_path, router, config=cfg)
+    eng = ForgepathEngine(tmp_path, router, config=cfg)
     return eng
 
 
@@ -100,7 +100,7 @@ def test_tester_failure_triggers_reviewer_changes_then_retry(tmp_path, monkeypat
     ])
     eng = _make_engine(tmp_path, router, roles_extra={"tester": {"chain": ["p"], "enabled": True}})
 
-    import coding_agent.core.orchestrator as orch
+    import forgepath.core.orchestrator as orch
 
     results = [
         TestResults(ran=True, exit_code=1, summary="Tests failed.\nFAILED a.py::t", failures=["FAILED a.py::t"], command="python3 -m pytest -q", tool="run_tests"),
@@ -127,7 +127,7 @@ def test_tester_disabled_does_not_run(tmp_path, monkeypatch):
     ])
     eng = _make_engine(tmp_path, router, roles_extra={"tester": {"chain": ["p"], "enabled": False}})
 
-    import coding_agent.core.orchestrator as orch
+    import forgepath.core.orchestrator as orch
 
     called = {"n": 0}
 
@@ -151,7 +151,7 @@ def test_tester_timeout_handled_without_crash(tmp_path, monkeypatch):
     ])
     eng = _make_engine(tmp_path, router, roles_extra={"tester": {"chain": ["p"], "enabled": True}})
 
-    import coding_agent.core.orchestrator as orch
+    import forgepath.core.orchestrator as orch
 
     monkeypatch.setattr(
         orch,
@@ -181,7 +181,7 @@ def test_security_requires_explicit_opt_in(tmp_path, security_options):
 
 @pytest.mark.parametrize("security_response", ["valid", "invalid", "provider_error"])
 def test_security_reports_without_blocking_reviewer(tmp_path, monkeypatch, security_response):
-    import coding_agent.core.orchestrator as orch
+    import forgepath.core.orchestrator as orch
 
     report = {
         "summary": "One finding",

@@ -1,6 +1,6 @@
-# coding-agent – suomenkielinen dokumentaatio
+# forgepath – suomenkielinen dokumentaatio
 
-Tämä hakemisto sisältää `coding-agent`-projektin käyttäjä- ja ylläpitodokumentaation suomeksi.
+Tämä hakemisto sisältää `forgepath`-projektin käyttäjä- ja ylläpitodokumentaation suomeksi.
 
 ## Sisällysluettelo
 

@@ -5,7 +5,7 @@ from email.message import Message
 
 import pytest
 
-from coding_agent.core.errors import (
+from forgepath.core.errors import (
     DEFAULT_HTTP_CODES,
     ErrorParser,
     NormalizedError,
@@ -13,7 +13,7 @@ from coding_agent.core.errors import (
     PROVIDER_CONFIGS,
     QUOTA_EXCEEDED,
 )
-from coding_agent.core.errors.codes import (
+from forgepath.core.errors.codes import (
     ACCESS_DENIED,
     ALREADY_EXISTS,
     AUTH_BLOCKED,
@@ -37,7 +37,7 @@ from coding_agent.core.errors.codes import (
     TIMEOUT,
     UNKNOWN_ERROR,
 )
-from coding_agent.core.utils import SafeHTTPError
+from forgepath.core.utils import SafeHTTPError
 
 
 def test_provider_configs_include_openai_compatible_aliases():
@@ -285,7 +285,7 @@ def test_unrecognized_plain_text_error_preserves_provider_diagnostics():
     ],
 )
 def test_http_error_retry_after(monkeypatch, header, delay):
-    monkeypatch.setattr("coding_agent.core.errors.parser.time.time", lambda: 1000.0)
+    monkeypatch.setattr("forgepath.core.errors.parser.time.time", lambda: 1000.0)
     headers = Message()
     headers["retry-after"] = header
     exc = urllib.error.HTTPError("https://example.test", 503, "Busy", headers, io.BytesIO())
@@ -370,7 +370,7 @@ def test_generic_exception_timeout_mapping():
 
 
 def test_classify_provider_error_prioritizes_normalized_codes():
-    from coding_agent.core.errors.classify import (
+    from forgepath.core.errors.classify import (
         PROVIDER_AUTH,
         PROVIDER_PERMANENT_MODEL,
         PROVIDER_REQUEST_SHAPE,
@@ -387,7 +387,7 @@ def test_classify_provider_error_prioritizes_normalized_codes():
 
 
 def test_classify_provider_error_falls_back_to_http_status_for_unknown_code():
-    from coding_agent.core.errors.classify import (
+    from forgepath.core.errors.classify import (
         PROVIDER_PERMANENT_MODEL,
         PROVIDER_REQUEST_SHAPE,
         PROVIDER_UNKNOWN,

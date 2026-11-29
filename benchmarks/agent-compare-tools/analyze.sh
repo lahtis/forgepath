@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# analyze.sh — Analysoi compare-run.sh:n tuottama data (coding-agent audit-skeema).
+# analyze.sh — Analysoi compare-run.sh:n tuottama data (forgepath audit-skeema).
 # Käyttö: ./analyze.sh <output-dir>
 set -euo pipefail
 

@@ -2,7 +2,7 @@
 # compare-run.sh — Aja sama tehtäväpaketti diff- ja edit-polulla.
 # Käyttö: ./compare-run.sh <repo> <tasks.txt> <output-dir> [config.toml]
 # Esimerkki: ./compare-run.sh /tmp/demo tasks.txt /tmp/agent-compare
-# Esimerkki configilla: ./compare-run.sh /tmp/demo tasks.txt /tmp/agent-compare ~/.config/coding-agent/config.toml
+# Esimerkki configilla: ./compare-run.sh /tmp/demo tasks.txt /tmp/agent-compare ~/.config/forgepath/config.toml
 
 set -euo pipefail
 
@@ -10,11 +10,11 @@ REPO_RAW="${1:?Käyttö: $0 <repo> <tasks.txt> <output-dir> [config.toml]}"
 REPO="$(cd "$REPO_RAW" 2>/dev/null && pwd || echo "$REPO_RAW")"
 TASKS_FILE="${2:?Käyttö: $0 <repo> <tasks.txt> <output-dir> [config.toml]}"
 OUT_DIR="${3:?Käyttö: $0 <repo> <tasks.txt> <output-dir> [config.toml]}"
-CONFIG="${4:-${CODING_AGENT_CONFIG:-}}"
+CONFIG="${4:-${FORGEPATH_CONFIG:-}}"
 
 # Tarkista työkalut
 command -v git >/dev/null || { echo "git puuttuu"; exit 1; }
-command -v coding-agent >/dev/null || { echo "coding-agent puuttuu"; exit 1; }
+command -v forgepath >/dev/null || { echo "forgepath puuttuu"; exit 1; }
 command -v jq >/dev/null || { echo "jq puuttuu (asenna: apt install jq)"; exit 1; }
 
 # Tarkista repo
@@ -37,7 +37,7 @@ fi
     echo "repo=$REPO"
     echo "tasks_file=$TASKS_FILE"
     echo "config=${CONFIG:-default}"
-    echo "coding_agent_version=$(coding-agent --version 2>/dev/null || echo unknown)"
+    echo "forgepath_version=$(forgepath --version 2>/dev/null || echo unknown)"
     echo "git_commit=$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)"
 } > "$OUT_DIR/metadata.txt"
 
@@ -85,8 +85,8 @@ run_agent() {
         printf 'nvidia-smi not found\n' > "$errors"
     fi
 
-    CODING_AGENT_TRACE_FILE="$OUT_DIR/$mode/trace-$slug.jsonl" \
-    coding-agent --repo "$REPO" ${CONFIG_ARGS[@]+"${CONFIG_ARGS[@]}"} --orchestrate "$@" --dry-run \
+    FORGEPATH_TRACE_FILE="$OUT_DIR/$mode/trace-$slug.jsonl" \
+    forgepath --repo "$REPO" ${CONFIG_ARGS[@]+"${CONFIG_ARGS[@]}"} --orchestrate "$@" --dry-run \
         --audit-log "$OUT_DIR/$mode/audit-$slug.jsonl" \
         "$task" > "$OUT_DIR/logs/$mode-$slug.out" 2>&1 || true
 

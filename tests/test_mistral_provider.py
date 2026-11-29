@@ -3,17 +3,18 @@ import os
 
 import pytest
 
-from coding_agent.cli._providers import _fetch_models
-from coding_agent.core.errors import ErrorParser
-from coding_agent.core.errors.providers import MISTRAL, provider_error_config
-from coding_agent.core.providers import openai_compat
-from coding_agent.core.providers.openai_compat import (
+from forgepath.cli._providers import _fetch_models
+from forgepath.core.errors import ErrorParser
+from forgepath.core.errors.providers import MISTRAL, provider_error_config
+from forgepath.core.providers import openai_compat
+from forgepath.core.providers.openai_compat import (
     ProviderEndpoint,
     ProviderResponseError,
     post_chat_completion_result,
 )
-from coding_agent.core.rate_limits import QuotaSnapshot
-from coding_agent.core.utils.safe_http_common import JSONPostResponse
+from forgepath.core.rate_limits import QuotaSnapshot
+from forgepath.core.utils.safe_http_common import JSONPostResponse
+from forgepath.core.utils.env import get_env
 
 BASE_URL = "https://api.mistral.ai/v1"
 ENDPOINT = ProviderEndpoint("work-model", BASE_URL, "mistral-small-2603")
@@ -103,9 +104,9 @@ def test_mistral_window_units_require_explicit_headers():
 
 
 def test_live_mistral_chat():
-    model = os.environ.get("CODING_AGENT_MISTRAL_MODEL")
+    model = get_env("FORGEPATH_MISTRAL_MODEL")
     if not model:
-        pytest.skip("Set CODING_AGENT_MISTRAL_MODEL to opt in to a potentially billable Mistral test")
+        pytest.skip("Set FORGEPATH_MISTRAL_MODEL to opt in to a potentially billable Mistral test")
     key = os.environ.get("MISTRAL_API_KEY")
     if not key:
         pytest.fail("MISTRAL_API_KEY is required for the live Mistral test")

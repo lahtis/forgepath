@@ -3,10 +3,10 @@ import shutil
 
 import pytest
 
-from coding_agent.core.git_ops import GitRepo
-from coding_agent.core.tools import Tool, ToolRegistry
-from coding_agent.core.tools.builtin import create_builtin_tools
-from coding_agent.core.tools.exec import is_command_blocked, run_subprocess, truncate_output
+from forgepath.core.git_ops import GitRepo
+from forgepath.core.tools import Tool, ToolRegistry
+from forgepath.core.tools.builtin import create_builtin_tools
+from forgepath.core.tools.exec import is_command_blocked, run_subprocess, truncate_output
 
 
 def test_tool_from_func_and_registry_specs():
@@ -178,7 +178,7 @@ def test_run_shell_env_sanitization(tmp_path: Path, monkeypatch):
 
 
 def test_build_exec_runner_selects_local_and_oci():
-    from coding_agent.core.tools.exec import LocalRunner, OciRunner, build_exec_runner, OciRunnerConfig
+    from forgepath.core.tools.exec import LocalRunner, OciRunner, build_exec_runner, OciRunnerConfig
 
     local = build_exec_runner("local")
     assert isinstance(local, LocalRunner)
@@ -191,7 +191,7 @@ def test_build_exec_runner_selects_local_and_oci():
 
 
 def test_oci_runner_builds_command_and_env(tmp_path: Path, monkeypatch):
-    from coding_agent.core.tools.exec import ExecSpec, OciRunner, OciRunnerConfig
+    from forgepath.core.tools.exec import ExecSpec, OciRunner, OciRunnerConfig
 
     calls = []
 
@@ -206,8 +206,8 @@ def test_oci_runner_builds_command_and_env(tmp_path: Path, monkeypatch):
             stderr = ""
         return R()
 
-    monkeypatch.setattr("coding_agent.core.tools.exec.shutil.which", fake_which)
-    monkeypatch.setattr("coding_agent.core.tools.exec.subprocess.run", fake_run)
+    monkeypatch.setattr("forgepath.core.tools.exec.shutil.which", fake_which)
+    monkeypatch.setattr("forgepath.core.tools.exec.subprocess.run", fake_run)
     monkeypatch.setenv("SECRET_SHOULD_NOT_PASS", "x")
 
     runner = OciRunner(OciRunnerConfig(executable="podman", image="python:3.12-slim", network="none", read_only_root=True, memory="256m", cpus="1", pids_limit=64, extra_args=["--pull=never"]))
@@ -240,9 +240,9 @@ def test_oci_runner_builds_command_and_env(tmp_path: Path, monkeypatch):
 
 
 def test_oci_runner_missing_executable(tmp_path: Path, monkeypatch):
-    from coding_agent.core.tools.exec import ExecSpec, OciRunner, OciRunnerConfig
+    from forgepath.core.tools.exec import ExecSpec, OciRunner, OciRunnerConfig
 
-    monkeypatch.setattr("coding_agent.core.tools.exec.shutil.which", lambda exe: None)
+    monkeypatch.setattr("forgepath.core.tools.exec.shutil.which", lambda exe: None)
     runner = OciRunner(OciRunnerConfig(executable="docker-missing"))
     res = runner.run(ExecSpec(command=["echo", "hi"], cwd=tmp_path, repo_root=tmp_path, shell=False))
     assert res.success is False
@@ -267,7 +267,7 @@ def test_run_shell_reports_runner_local(tmp_path: Path):
 
 @pytest.mark.skipif(not shutil.which("docker") and not shutil.which("podman"), reason="no OCI runtime available")
 def test_oci_runner_smoke_if_available(tmp_path: Path):
-    from coding_agent.core.tools.exec import ExecSpec, OciRunner, OciRunnerConfig
+    from forgepath.core.tools.exec import ExecSpec, OciRunner, OciRunnerConfig
     import shutil as _shutil
 
     exe = "docker" if _shutil.which("docker") else "podman"

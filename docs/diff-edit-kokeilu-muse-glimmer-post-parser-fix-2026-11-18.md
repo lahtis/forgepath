@@ -7,7 +7,7 @@
 - **Tehtävät:** `agent-compare-tools/task.txt` (6 tehtävää, EN)
 - **Malli/node:** ensisijaisesti `muse-glimmer:30b-q4_K_M` (`local-ollama-muse`); edit-06:ssa timeout/failoverin jälkeen yrityksiä myös `qwen2.5-coder:32b-instruct-q3_K_M` (`local-ollama-32bq3`)
 - **Metadata git_commit:** `1914d2e624c89bcd4bc2c80500f5830d224b0e8b`
-- **Vertailun konteksti:** ajettu vankan JSON-eristyksen (`core/json_utils.py`, fence-strippaus + tasapainoinen top-level `{...}`-objekti + skeemavalidointi) integroinnin jälkeen (commit `276f723` `coding-agent`-repossa). Tavoite: laskea edit-moodin 1. yrityksen muotoretryt 5/5 → 0–1/5.
+- **Vertailun konteksti:** ajettu vankan JSON-eristyksen (`core/json_utils.py`, fence-strippaus + tasapainoinen top-level `{...}`-objekti + skeemavalidointi) integroinnin jälkeen (commit `276f723` `forgepath`-repossa). Tavoite: laskea edit-moodin 1. yrityksen muotoretryt 5/5 → 0–1/5.
 - **Data:** `/home/lahtis/Asiakirjat/Oletusprojekti/agent-compare-tools/out-compare/` (`logs/*.out`, `diff/audit-03-*.jsonl`, `diff/trace-*.jsonl`, `edit/trace-*.jsonl`, ei edit-audit-tiedostoja)
 
 ## Yhteenveto

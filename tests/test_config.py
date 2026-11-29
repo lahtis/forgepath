@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from coding_agent.core.config import AgentConfig, _dump_simple_toml, default_config_dict, write_config_file
+from forgepath.core.config import AgentConfig, _dump_simple_toml, default_config_dict, write_config_file
 
 
 def write_config(path: Path, body: str) -> Path:
@@ -160,7 +160,7 @@ def test_to_dict_roundtrip():
 
 
 def test_resolve_explicit_config(tmp_path: Path, monkeypatch):
-    from coding_agent.core.config import resolve_config_path
+    from forgepath.core.config import resolve_config_path
 
     monkeypatch.chdir(tmp_path)
     explicit = tmp_path / "custom.toml"
@@ -171,8 +171,8 @@ def test_resolve_explicit_config(tmp_path: Path, monkeypatch):
 
 
 def test_resolve_local_cwd_over_repo_and_global(tmp_path: Path, monkeypatch):
-    import coding_agent.core.config as config_mod
-    from coding_agent.core.config import resolve_config_path
+    import forgepath.core.config as config_mod
+    from forgepath.core.config import resolve_config_path
 
     cwd = tmp_path / "cwd"
     repo = tmp_path / "repo"
@@ -191,8 +191,8 @@ def test_resolve_local_cwd_over_repo_and_global(tmp_path: Path, monkeypatch):
 
 
 def test_resolve_repo_local_when_cwd_missing(tmp_path: Path, monkeypatch):
-    import coding_agent.core.config as config_mod
-    from coding_agent.core.config import resolve_config_path
+    import forgepath.core.config as config_mod
+    from forgepath.core.config import resolve_config_path
 
     cwd = tmp_path / "cwd"
     repo = tmp_path / "repo"
@@ -210,8 +210,8 @@ def test_resolve_repo_local_when_cwd_missing(tmp_path: Path, monkeypatch):
 
 
 def test_resolve_global_fallback_when_no_local(tmp_path: Path, monkeypatch):
-    import coding_agent.core.config as config_mod
-    from coding_agent.core.config import resolve_config_path
+    import forgepath.core.config as config_mod
+    from forgepath.core.config import resolve_config_path
 
     cwd = tmp_path / "cwd"
     repo = tmp_path / "repo"
@@ -229,8 +229,8 @@ def test_resolve_global_fallback_when_no_local(tmp_path: Path, monkeypatch):
 
 
 def test_resolve_default_missing_when_none_found(tmp_path: Path, monkeypatch):
-    import coding_agent.core.config as config_mod
-    from coding_agent.core.config import resolve_config_path
+    import forgepath.core.config as config_mod
+    from forgepath.core.config import resolve_config_path
 
     cwd = tmp_path / "cwd"
     repo = tmp_path / "repo"
@@ -333,7 +333,7 @@ def test_invalid_max_llm_calls_per_run():
 
 
 def test_load_dotenv_file_parses_and_does_not_override(monkeypatch, tmp_path: Path):
-    from coding_agent.core.config import load_dotenv_file
+    from forgepath.core.config import load_dotenv_file
 
     env_file = tmp_path / ".env"
     env_file.write_text(
@@ -368,9 +368,9 @@ EXISTING=fromfile
 
 
 def test_load_global_dotenv_reads_from_config_dir(monkeypatch, tmp_path: Path):
-    import coding_agent.core.config as config_mod
+    import forgepath.core.config as config_mod
 
-    global_dir = tmp_path / "coding-agent"
+    global_dir = tmp_path / "forgepath"
     global_dir.mkdir()
     env_file = global_dir / ".env"
     env_file.write_text("MY_TEST_KEY=abc123\n", encoding="utf-8")
@@ -388,7 +388,7 @@ def test_load_global_dotenv_reads_from_config_dir(monkeypatch, tmp_path: Path):
 
 def test_reload_global_dotenv_if_changed(monkeypatch, tmp_path: Path):
     import os
-    import coding_agent.core.config as config_mod
+    import forgepath.core.config as config_mod
 
     env_file = tmp_path / ".env"
     env_file.write_text("MY_KEY=old\n", encoding="utf-8")
@@ -498,7 +498,7 @@ def test_exec_runner_rejects_unknown():
 def test_lan_allowlist_round_trips_through_toml():
     import tomllib
 
-    from coding_agent.core.config import _dump_simple_toml, default_config_dict
+    from forgepath.core.config import _dump_simple_toml, default_config_dict
 
     data = default_config_dict()
     assert AgentConfig.from_dict(data).lan_allowlist == ()
@@ -517,7 +517,7 @@ def test_lan_allowlist_round_trips_through_toml():
     ["fe80::1%eth0"],
 ])
 def test_lan_allowlist_rejects_non_lan_literals(allowlist):
-    from coding_agent.core.config import default_config_dict
+    from forgepath.core.config import default_config_dict
 
     data = default_config_dict()
     data["agent"]["lan_allowlist"] = allowlist
@@ -526,7 +526,7 @@ def test_lan_allowlist_rejects_non_lan_literals(allowlist):
 
 
 def test_security_strict_mode_is_not_supported():
-    from coding_agent.core.config import default_config_dict
+    from forgepath.core.config import default_config_dict
 
     data = default_config_dict()
     data["roles"]["security"] = {"chain": ["ollama-local"], "enabled": True, "strict_mode": True}

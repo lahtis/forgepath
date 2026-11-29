@@ -3,7 +3,7 @@ requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "coding-agent"
+name = "forgepath"
 dynamic = ["version"]
 description = "Paikallinen Git-koodausagentti (Ollama + OpenAI-yhteensopivat API:t)"
 readme = "README.md"
@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [tool.setuptools.dynamic]
-version = {attr = "coding_agent._version.__version__"}
+version = {attr = "forgepath._version.__version__"}
 
 [project.optional-dependencies]
 dev = [
@@ -37,7 +37,8 @@ hardware = [
 ]
 
 [project.scripts]
-coding-agent = "coding_agent.cli.main:main"
+forgepath = "forgepath.cli.main:main"
+coding-agent = "forgepath.cli.main:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

@@ -2,7 +2,7 @@
 
 ← [Sisällysluettelo](./README.md)
 
-Tämä dokumentti kuvaa `coding-agent`-projektin rakenteen, ajovirran, konfiguraation, roolit ja laajennuspisteet.
+Tämä dokumentti kuvaa `forgepath`-projektin rakenteen, ajovirran, konfiguraation, roolit ja laajennuspisteet.
 
 ## Sisältö
 
@@ -35,7 +35,7 @@ Kokeellinen opt-in -polku (**`--tool-loop` / `agent.tool_loop`**, J2): tekstipoh
 ## Pääkomponentit
 
 - **CLI (modulaarinen paketti `cli/`)**
-  - `cli/main.py` – yhteensopivuus-shim (`build_parser`, `main`, `python -m coding_agent.cli.main` / entrypoint).
+  - `cli/main.py` – yhteensopivuus-shim (`build_parser`, `main`, `python -m forgepath.cli.main` / entrypoint).
   - `cli/_parser.py` – `build_parser()` ja `main(argv)`, dispatch: `config`-alipuu tai legacy-ajo.
   - `cli/_run.py` – ajologiikka (prompt, `--repo`, `--config`, `--dry-run`, `--no-branch`, `--confirm`, `--audit-log`, `--verbose`, `--save-diff`, `--json`, `--tool-loop`, `--orchestrate`), tapahtumien tulostus ja poistumiskoodit.
   - `cli/_config.py` – konfiguraation hallintakomennot (`config init/show/path/validate`).
@@ -47,17 +47,17 @@ Kokeellinen opt-in -polku (**`--tool-loop` / `agent.tool_loop`**, J2): tekstipoh
   - `core/router.py` – roolikohtainen endpoint-ketju, fallback, API-avaimen tarkistus, virheiden normalisointi ja provider-health/circuit breaker (eksponentiaalinen cooldown + jitter/max, half-open-kokeilu cooldownin jälkeen, virhetyyppikohtainen käsittely). Tukee valinnaista node-poolia: jos `NodePool` on konfiguroitu, router yrittää poolivalintaa (model/role/tag-preferenssit) ennen role-specific/chain-polkuja ja palaa nykyiseen chain-logiikkaan jos sopivaa nodea ei ole/ei onnistu.
   - `core/pool.py` – J4:n node-pooli (perus): `Node`, `NodeState`, `NodeHealth`, `NodeSlot`, `PoolConfig`, `NodePool` (synkroninen valinta prioriteetti + least-loaded + tagit, capacity/active_count, node-tason health/cooldown/circuit-breaker ja half-open-probe). Integraatio on opt-in ja taaksepäinyhteensopiva.
   - `core/providers/openai_compat.py` – OpenAI-yhteensopiva `/chat/completions`-kutsu, transienttien virheiden retry/backoff ja turvalliset HTTP-polut.
-  - `core/observability.py` – kevyt request-trace/havainnointi (`contextvars`, `trace_span`, JSONL-tapahtumat, perus-redaktio, valinnainen `CODING_AGENT_TRACE_FILE`-sinkki). Tallentaa mm. `selection_path`, `node`, token-käytön ja best-effort TTFT:n (non-streaming proxy) sekä rikastetut request-yhteenvedot.
-  - `core/trace_report.py` – trace-tiedostojen aggregointi/raportointi (latenssi/TTFT/tokenit, virheet/failoverit, selection/provider/node-jakaumat); CLI: `coding-agent trace report <trace.jsonl>`.
-  - `core/audit.py` – opt-in audit-loki (JSONL): `tool_call`/`branch`/`apply`-tapahtumat, `request_id`, `duration_ms`, `error_type`, redaktoidut argumenttiyhteenvedot ja best-effort kirjoitus (ei kaada ajoa). Konfigurointi CLI:llä, `agent.audit_log`illa tai `CODING_AGENT_AUDIT_LOG`illa.
+  - `core/observability.py` – kevyt request-trace/havainnointi (`contextvars`, `trace_span`, JSONL-tapahtumat, perus-redaktio, valinnainen `FORGEPATH_TRACE_FILE`-sinkki). Tallentaa mm. `selection_path`, `node`, token-käytön ja best-effort TTFT:n (non-streaming proxy) sekä rikastetut request-yhteenvedot.
+  - `core/trace_report.py` – trace-tiedostojen aggregointi/raportointi (latenssi/TTFT/tokenit, virheet/failoverit, selection/provider/node-jakaumat); CLI: `forgepath trace report <trace.jsonl>`.
+  - `core/audit.py` – opt-in audit-loki (JSONL): `tool_call`/`branch`/`apply`-tapahtumat, `request_id`, `duration_ms`, `error_type`, redaktoidut argumenttiyhteenvedot ja best-effort kirjoitus (ei kaada ajoa). Konfigurointi CLI:llä, `agent.audit_log`illa tai `FORGEPATH_AUDIT_LOG`illa.
   - `core/context.py` – projektikartta (Python AST ja kevyt yhteenveto muille), tiedosto- ja kokorajat sekä graafilla ja avainsanoilla täydennetty kontekstivalinta.
   - `core/python_graph.py` – projektikartan Python-puiden tuontien ja kutsujen ratkaisu sekä suoraan liittyvien tiedostojen järjestäminen.
   - `core/code_intel.py` – kevyt Python-koodianalyysi (AST-symbolit, syntaksivalidointi, AST-chunkkaus, symboliyhteenvedot).
   - `core/navigation.py` – valinnainen `jedi`-pohjainen navigaatio (`goto_definition`, `find_references`) ja kevyt työkalukuvausrajapinta (lazy/optional).
   - `core/tools/` – yhtenäinen työkalu-API (J2-pohja): `Tool`/`ToolRegistry`, parametriskeemojen muodostus, suoritusapurit (`exec.py`: `ExecSpec`/`ExecRunner`, `LocalRunner`, `OciRunner` opt-in; timeout, `stdin=DEVNULL`, env-allowlist-sanitointi, perus-blocklist, tulosteiden rajaus; best-effort guardrails), tulosten tiivistys (`result.py`) ja työkalut.
     - Repo/git/validointi: `read/write/edit_file`, `list_dir`, `grep`, `semantic_search` (`auto|vector|lexical`, paikallinen vektori-indeksi + fallback), `semantic_index_build`, `git_status/diff/log/blame`, `python_symbols/validate`, `run_tests/run_linter/run_typecheck/run_tsc/run_eslint`, `run_shell` (opt-in, `[tools.exec] enabled=true`; oletus `allowlist` täsmä-argv + `shell=False`, `restricted-shell` explicit; runner `local|oci`, OCI: docker/podman, repo `/work`, network none oletus, read-only rootfs).
-    - LSP (valinnainen, `CODING_AGENT_LSP_COMMAND`): `lsp_workspace_symbols/definition/references/hover/diagnostics/code_actions/rename` ja `lsp_apply_workspace_edit` (repo-rajattu mutaatio WorkspaceEditille, dry-runissa estetty).
-    - Docs/rekisterit/web (rajatut): `package_info`, `fetch_docs` (PyPI/npm/crates.io, versio/freshness/source-priority) ja `web_search` (opt-in, `CODING_AGENT_SEARCH_API_URL`, tiukat policy-rajaukset, last-resort).
+    - LSP (valinnainen, `FORGEPATH_LSP_COMMAND`): `lsp_workspace_symbols/definition/references/hover/diagnostics/code_actions/rename` ja `lsp_apply_workspace_edit` (repo-rajattu mutaatio WorkspaceEditille, dry-runissa estetty).
+    - Docs/rekisterit/web (rajatut): `package_info`, `fetch_docs` (PyPI/npm/crates.io, versio/freshness/source-priority) ja `web_search` (opt-in, `FORGEPATH_SEARCH_API_URL`, tiukat policy-rajaukset, last-resort).
     - Työkaluspeceissä mukana reititysmetatieto (`priority_group`, `source_type`, `use_when`); tulosmeta sisältää luotettavuus/epävarmuusarvion (`reliability`, `confidence`, `stale_risk`, varoitukset) ja tool-loop seuraa havaintoja ristiriitojen/vanhentumisriskien tunnistamiseksi.
   - `core/semantic_index.py` – paikallinen vektori-indeksi (SQLite, chunkkaus + hashing-embeddingit) ja haku; `core/tree_sitter_intel.py` valinnainen tree-sitter-chunkkaus; `core/lsp_client.py` valinnainen LSP-stdio-asiakas (navigaatio, diagnostiikka, code action/rename). Tool-loop käyttää token-arvioon perustuvaa konteksti-/tulosbudjetointia ja relevance-priorisoitua, pysyvämpää scratchpad-muistia pitkissä sessioissa.
   - `core/git_ops.py` – Git-operaatiot (tila, haara, agenttihaaran luonti, `git apply`, diff, rollback, grep) sekä historian haku kontekstiksi (`blame`, `log -S`, polun commit-historia).
@@ -71,10 +71,10 @@ Kokeellinen opt-in -polku (**`--tool-loop` / `agent.tool_loop`**, J2): tekstipoh
   1. Eksplisiittinen `--config <path>`
   2. Paikallinen `./config.toml` (cwd)
   3. Repo-konfigi `<repo>/config.toml`
-  4. Globaali XDG `~/.config/coding-agent/config.toml` (`platformdirs.user_config_dir("coding-agent")`)
+  4. Globaali XDG `~/.config/forgepath/config.toml` (`platformdirs.user_config_dir("forgepath")`)
   5. Jos ei löydy: oletuspolku `./config.toml` (default-missing) → selkeä latausvirhe ja exit-koodi 2
 - **Yhtenäinen integraatio:** CLI/ajopolku ratkaisee ja lataa konfigin `core/config.py`:n kautta; `ModelRouter` rakennetaan ladatusta `AgentConfig`ista. Jos `[nodes]` on määritelty, routerille muodostetaan `NodePool` (muuten `node_pool=None` ja käyttäytyminen säilyy nykyisenä).
-- **Hallintakomennot:** `coding-agent config path|show|validate|init`
+- **Hallintakomennot:** `forgepath config path|show|validate|init`
   - `show` tulostaa effective-konfiguraation lähteen/polun kanssa ja peittää salaisuudet (API-avaimia ei tallenneta konfigiin; env-viittaukset näytetään).
   - `init` luo oletuspohjan globaaliin, repo-hakemistoon tai annettuun polkuun (`--force` ylikirjoitukseen).
 
@@ -117,11 +117,11 @@ Coding Agent tukee monimallireititystä (Multi-Model Routing) ja monipalvelureit
 
 | Toteutustiedosto | Vastuu |
 |---|---|
-| [core/router.py](../../src/coding_agent/core/router.py) | Roolivalinta, varaketju, kiintiöreititys ja tarjoaja–malliparin katkaisija |
-| [core/pool.py](../../src/coding_agent/core/pool.py) | Solmuvalinta, kuormitus ja solmukohtainen katkaisija |
-| [core/errors/](../../src/coding_agent/core/errors/) | HTTP- ja tarjoajavirheiden normalisointi ja luokittelu |
-| [core/observability.py](../../src/coding_agent/core/observability.py) | Reititysvalintojen, virheiden ja mallikutsujen mittareiden jäljitys |
-| [core/providers/openai_compat.py](../../src/coding_agent/core/providers/openai_compat.py) | Yhteinen OpenAI-yhteensopiva sovitin paikallisille ja pilvipalveluille |
+| [core/router.py](../../src/forgepath/core/router.py) | Roolivalinta, varaketju, kiintiöreititys ja tarjoaja–malliparin katkaisija |
+| [core/pool.py](../../src/forgepath/core/pool.py) | Solmuvalinta, kuormitus ja solmukohtainen katkaisija |
+| [core/errors/](../../src/forgepath/core/errors/) | HTTP- ja tarjoajavirheiden normalisointi ja luokittelu |
+| [core/observability.py](../../src/forgepath/core/observability.py) | Reititysvalintojen, virheiden ja mallikutsujen mittareiden jäljitys |
+| [core/providers/openai_compat.py](../../src/forgepath/core/providers/openai_compat.py) | Yhteinen OpenAI-yhteensopiva sovitin paikallisille ja pilvipalveluille |
 | [config.toml](../../config.toml) | Tarjoajien, mallien, roolien ja kiintiöreitityksen asetukset |
 
 ### Havainto vertailuajosta 1.17
@@ -143,7 +143,7 @@ Suunniteltu kevyt mittauskerros kerryttää tietoa normaaliajoista. Valinnainen 
 
 ## Tapahtumavirta
 
-`CodingAgentEngine.run_task(...)` tuottaa `AgentEvent`-olioita:
+`ForgepathEngine.run_task(...)` tuottaa `AgentEvent`-olioita:
 
 - `status` – etenemistiedot/lokit (repo map, haara, valitut tiedostot, apply/retry, review).
 - `plan` – plannerin tuottama suunnitelma.
@@ -184,10 +184,10 @@ Router kokeilee roolin ketjun endpointteja järjestyksessä ja siirtyy seuraavaa
 
 ## Provider-hallinta ja resilienssi
 
-- **Mallien live-tarkistus (`providers check`):** `coding-agent providers check --config ...` hakee jokaisen konfiguroidun providerin `/v1/models`-listan ja vertaa konfiguroitua `model`-ID:tä. Malli-ID normalisoidaan (`models/<id>` == `<id>`), jotta OpenAI-yhteensopivat/Gemini-tyyppiset muodot eivät aiheuta väärää “puuttuu”-tulosta. Puuttuva konfiguroitu malli voidaan merkitä state_db:hen NOT_FOUND/quarantine-tilaan (`--no-mark` estää). `/models`-pyynnöissä käytetään kuvaavaa `User-Agent`-headeria (Cloudflare Browser Integrity Check / 1010).
+- **Mallien live-tarkistus (`providers check`):** `forgepath providers check --config ...` hakee jokaisen konfiguroidun providerin `/v1/models`-listan ja vertaa konfiguroitua `model`-ID:tä. Malli-ID normalisoidaan (`models/<id>` == `<id>`), jotta OpenAI-yhteensopivat/Gemini-tyyppiset muodot eivät aiheuta väärää “puuttuu”-tulosta. Puuttuva konfiguroitu malli voidaan merkitä state_db:hen NOT_FOUND/quarantine-tilaan (`--no-mark` estää). `/models`-pyynnöissä käytetään kuvaavaa `User-Agent`-headeria (Cloudflare Browser Integrity Check / 1010).
 - **Mallien synkronointi (`providers sync`):** `providers sync` on oletuksena dry-run. `--apply` päivittää puuttuvan `providers.<name>.model`-arvon ensimmäiseen live-listasta löytyvään ehdokkaaseen, luo `.bak`-varmuuskopion ja kirjoittaa configin `tomli-w`:llä. Huom: kommentit voivat hävitä uudelleenkirjoituksessa; siksi backup ja dry-run ovat oletusturva.
 - **Virhetyyppikohtainen jäähy.** Puuttuva tai maksullista tilausta edellyttävä malli saa 24 tunnin mallikohtaisen karanteenin. Virheellinen pyyntö tai yleinen käyttöoikeusvirhe ohjaa seuraavaan malliin ilman jäähyä. Kutsurajat ja tilapäiset virheet voivat pidentää jäähyä eksponentiaalisesti. [Virhekoodit ja mallien reititys](./virhekoodit-ja-reititys.md)
-- **Mallikohtaiset laatutilastot (opt-in):** kun `agent.state_db` on käytössä, router kirjaa per `(provider, model)` -aggregaatiot (`model_stats`: calls/successes/errors/latency/failure_class_counts) ilman promptteja tai sisältöä. `coding-agent providers stats` näyttää tilastot.
+- **Mallikohtaiset laatutilastot (opt-in):** kun `agent.state_db` on käytössä, router kirjaa per `(provider, model)` -aggregaatiot (`model_stats`: calls/successes/errors/latency/failure_class_counts) ilman promptteja tai sisältöä. `forgepath providers stats` näyttää tilastot.
 - **Näkyvyys:** kun provider menee cooldowniin tai failover tapahtuu, reititin kirjaa `circuit_open`/provider-health-tapahtumia ja orkestrointi emittoi selkeän status-varoituksen (`PROVIDER DOWN/RATE-LIMITED`, `Provider in cooldown, skipping`, `Trying fallback...`). Virhe-eventtiin liitetään deduplikoitu provider-issue-yhteenveto, jotta syy näkyy myös epäonnistuneessa ajossa. `trace report` näyttää per-provider `429/rate_limit` ja `cooldown_events` sekä provider-escalations/fallbackit.
 
 ## Tunnetut rajoitukset

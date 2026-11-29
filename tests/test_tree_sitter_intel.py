@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from coding_agent.core import tree_sitter_intel
-from coding_agent.core.semantic_index import SemanticIndex
+from forgepath.core import tree_sitter_intel
+from forgepath.core.semantic_index import SemanticIndex
 
 
 def _node(kind, source, text, children=()):

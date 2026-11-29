@@ -1,4 +1,4 @@
-import coding_agent.core.tools.info_tools as info_tools
+import forgepath.core.tools.info_tools as info_tools
 
 
 def test_package_info_pypi(monkeypatch):
@@ -46,8 +46,8 @@ def test_fetch_docs_pypi(monkeypatch):
 
 
 def test_web_search_not_configured(monkeypatch):
-    monkeypatch.delenv("CODING_AGENT_SEARCH_API_URL", raising=False)
-    monkeypatch.delenv("CODING_AGENT_SEARCH_API_KEY", raising=False)
+    monkeypatch.delenv("FORGEPATH_SEARCH_API_URL", raising=False)
+    monkeypatch.delenv("FORGEPATH_SEARCH_API_KEY", raising=False)
     out = info_tools.web_search("pytest assertion rewrite error")
     assert out["status"] == "not_configured"
     assert "policy" in out
@@ -59,8 +59,8 @@ def test_web_search_rejects_local_path_or_secret(monkeypatch):
 
 
 def test_web_search_configured_uses_safe_post(monkeypatch):
-    monkeypatch.setenv("CODING_AGENT_SEARCH_API_URL", "https://search.example/api")
-    monkeypatch.setenv("CODING_AGENT_SEARCH_API_KEY", "k")
+    monkeypatch.setenv("FORGEPATH_SEARCH_API_URL", "https://search.example/api")
+    monkeypatch.setenv("FORGEPATH_SEARCH_API_KEY", "k")
 
     called = {}
 
@@ -121,5 +121,5 @@ def test_fetch_docs_crates(monkeypatch):
 
 
 def test_web_search_rejects_repo_local_code_query(monkeypatch):
-    out = info_tools.web_search("how does src/coding_agent/core/router.py work")
+    out = info_tools.web_search("how does src/forgepath/core/router.py work")
     assert out.get("error") == "query_rejected"

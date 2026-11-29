@@ -4,15 +4,15 @@ import os
 import subprocess
 from pathlib import Path
 
-from coding_agent.core import atlas
-from coding_agent.core.code_intel import PythonAstCache, analyze_file_symbols
-from coding_agent.core.context import (
+from forgepath.core import atlas
+from forgepath.core.code_intel import PythonAstCache, analyze_file_symbols
+from forgepath.core.context import (
     build_repo_map,
     extract_task_keywords,
     read_files_for_context,
     select_files_for_task,
 )
-from coding_agent.core.git_ops import GitRepo
+from forgepath.core.git_ops import GitRepo
 
 
 def test_build_repo_map_python_ast_and_other_files(tmp_path: Path):
@@ -321,7 +321,7 @@ def test_native_python_graph_reuses_map_and_finds_callers_and_tests(tmp_path, mo
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(source, encoding="utf-8")
-    from coding_agent.core import context
+    from forgepath.core import context
 
     parse = context.parse_python
     parsed = []

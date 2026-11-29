@@ -1,0 +1,77 @@
+"""
+Error handling for forgepath (normalized errors, parsing, provider definitions).
+
+Adapted from utilities by Tuomas Lähteenmäki (MIT).
+Provides provider-independent normalization for HTTP/transport/response errors
+and configurable provider response parsing.
+"""
+
+from .codes import (
+    ACCESS_DENIED,
+    ALREADY_EXISTS,
+    API_NOT_FOUND,
+    AUTH_BLOCKED,
+    AUTH_EXPIRED,
+    AUTH_FAILED,
+    CONCURRENCY_LIMIT_EXCEEDED,
+    DAILY_LIMIT_EXCEEDED,
+    ENDPOINT_UNAVAILABLE,
+    INVALID_CONTENT_TYPE,
+    INVALID_REQUEST,
+    INVALID_RESPONSE,
+    LANG_PAIR_UNSUPPORTED,
+    LANG_UNSUPPORTED,
+    METHOD_NOT_ALLOWED,
+    MISSING_SESSION_ID,
+    MODEL_REQUIRES_PAID_PLAN,
+    NETWORK_ERROR,
+    NOT_FOUND,
+    QUOTA_EXCEEDED,
+    RATE_LIMIT_EXCEEDED,
+    REQUEST_TOO_LONG,
+    RESPONSE_TOO_LARGE,
+    SECURITY_VIOLATION,
+    SERVICE_UNAVAILABLE,
+    TEXT_TOO_LONG,
+    TIMEOUT,
+    UNKNOWN_ERROR,
+)
+from .models import NormalizedError
+from .parser import DEFAULT_HTTP_CODES, ErrorParser
+from .providers import OPENAI_COMPATIBLE, PROVIDER_CONFIGS
+
+__all__ = [
+    "ACCESS_DENIED",
+    "ALREADY_EXISTS",
+    "API_NOT_FOUND",
+    "AUTH_BLOCKED",
+    "AUTH_EXPIRED",
+    "AUTH_FAILED",
+    "CONCURRENCY_LIMIT_EXCEEDED",
+    "DAILY_LIMIT_EXCEEDED",
+    "DEFAULT_HTTP_CODES",
+    "ENDPOINT_UNAVAILABLE",
+    "INVALID_CONTENT_TYPE",
+    "INVALID_REQUEST",
+    "INVALID_RESPONSE",
+    "LANG_PAIR_UNSUPPORTED",
+    "LANG_UNSUPPORTED",
+    "METHOD_NOT_ALLOWED",
+    "MISSING_SESSION_ID",
+    "MODEL_REQUIRES_PAID_PLAN",
+    "NETWORK_ERROR",
+    "NOT_FOUND",
+    "QUOTA_EXCEEDED",
+    "RATE_LIMIT_EXCEEDED",
+    "REQUEST_TOO_LONG",
+    "RESPONSE_TOO_LARGE",
+    "SECURITY_VIOLATION",
+    "SERVICE_UNAVAILABLE",
+    "TEXT_TOO_LONG",
+    "TIMEOUT",
+    "UNKNOWN_ERROR",
+    "ErrorParser",
+    "NormalizedError",
+    "OPENAI_COMPATIBLE",
+    "PROVIDER_CONFIGS",
+]

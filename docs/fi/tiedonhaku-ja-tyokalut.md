@@ -39,13 +39,13 @@ Repo-kartta ja vektori-indeksi ohittavat repon ulkopuolelle osoittavat symbolise
 Indeksin rakennus:
 
 - tool-loopissa: `semantic_index_build`
-- oletuspolku: `.coding_agent_index.sqlite3`
-- ohitus: `CODING_AGENT_INDEX_PATH`
+- oletuspolku: `.forgepath_index.sqlite3`
+- ohitus: `FORGEPATH_INDEX_PATH`
 
 ## LSP ja staattinen analyysi
 
 - **Tree-sitter** jäsentää indeksoitavia tiedostoja, kun kielioppi on asennettu. Se käyttää uudelleen saman kielen jäsennintä ja välttää päällekkäiset lohkot esimerkiksi luokan ja sen metodien kohdalla. Katkaistun lohkon loppurivi vastaa tallennettua tekstiä. [Kielioppien asennus](./aloitus.md#asennus)
-- **LSP** käyttää `CODING_AGENT_LSP_COMMAND`-muuttujassa määritettyä stdio-kielipalvelinta symbolien, määritelmien, viittausten, hover-tietojen, diagnostiikan, kooditoimintojen ja uudelleennimeämisten hakuun. Yksittäisen stdio-pyynnön tai ilmoituksen oletusaikakatkaisu on 15 sekuntia, minkä jälkeen asiakas sulkee palvelinprosessin.
+- **LSP** käyttää `FORGEPATH_LSP_COMMAND`-muuttujassa määritettyä stdio-kielipalvelinta symbolien, määritelmien, viittausten, hover-tietojen, diagnostiikan, kooditoimintojen ja uudelleennimeämisten hakuun. Yksittäisen stdio-pyynnön tai ilmoituksen oletusaikakatkaisu on 15 sekuntia, minkä jälkeen asiakas sulkee palvelinprosessin.
 - **`lsp_apply_workspace_edit`** soveltaa `changes`- ja `documentChanges`-kenttien tekstimuokkauksia repon sisällä. Se käyttää UTF-16-sijainteja, säilyttää olemassa olevat rivinvaihdot, validoi muokkaukset ensin ja yrittää palauttaa tiedostot kirjoitusvirheen jälkeen. Työkalu on käytettävissä kirjoittavassa ajossa.
 - **Validointityökaluihin** kuuluvat `python_validate`, `run_tests`, `run_linter`, `run_typecheck`, `run_tsc` ja `run_eslint`. Aikakatkaistun komennon tulos sisältää siihen asti kertyneen tulosteen.
 
@@ -55,7 +55,7 @@ Nämä ovat ympäristöriippuvaisia havaintoja, eivät itsessään todistetta oi
 
 - `package_info`: paketin olemassaolo, versiot, riippuvuudet rekistereistä.
 - `fetch_docs`: versiotietoista dokumentaatiota/linkkejä (freshness/source-priority).
-- `web_search`: opt-in (`CODING_AGENT_SEARCH_API_URL`), tiukat policy-rajaukset, last-resort. Ei repo-lokaalien salaisuuksien/polkujen hakuun ulkoisesti.
+- `web_search`: opt-in (`FORGEPATH_SEARCH_API_URL`), tiukat policy-rajaukset, last-resort. Ei repo-lokaalien salaisuuksien/polkujen hakuun ulkoisesti.
 
 ## Tool-loopin budjetointi ja havainnot
 

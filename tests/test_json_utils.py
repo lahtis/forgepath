@@ -1,4 +1,4 @@
-from coding_agent.core.json_utils import (
+from forgepath.core.json_utils import (
     extract_first_json_object,
     parse_edits_json,
     parse_plan_dict,

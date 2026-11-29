@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from coding_agent.core.tools.builtin import create_builtin_tools
-from coding_agent.core.tools.search_tools import semantic_search_repo
+from forgepath.core.tools.builtin import create_builtin_tools
+from forgepath.core.tools.search_tools import semantic_search_repo
 
 
 def test_semantic_search_repo_finds_relevant_python_symbol(tmp_path: Path):

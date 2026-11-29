@@ -1,4 +1,4 @@
-# coding-agent
+# Forgepath
 
 Paikallinen kokeellinen Git-koodausagentti, joka hyödyntää OpenAI-yhteensopivia
 rajapintoja (esim. Ollama paikallisesti ja ilmaiset pilvi-API:t).
@@ -14,8 +14,8 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e .
 
-coding-agent config init --global
-coding-agent "Lisää lyhyt docstring funktioon X" --repo /polku/repoon --dry-run
+forgepath config init --global
+forgepath "Lisää lyhyt docstring funktioon X" --repo /polku/repoon --dry-run
 ```
 
 `--dry-run` näyttää ehdotetut rivimuutokset esikatseluna ja jättää työpuun ennalleen. [CLI-liput ja käyttöesimerkit](./docs/fi/kaytto.md#cli-liput)
@@ -57,11 +57,11 @@ Kokeellinen työkalu. Tarkista aina tuotetut muutokset (`git diff`), aja testit 
 ## Valinnainen Code Atlas
 
 ```bash
-coding-agent "Update context selection" --repo /polku/repoon --dry-run \
+forgepath "Update context selection" --repo /polku/repoon --dry-run \
   --atlas /polku/code-atlas/atlas.py
 ```
 
-Diff- ja edit-ajot käyttävät oletuksena coding-agentin omaa Pythonin tuonti- ja kutsugraafia. [Python-kontekstin valinta](docs/fi/kaytto.md#python-kontekstin-valinta)
+Diff- ja edit-ajot käyttävät oletuksena forgepathin omaa Pythonin tuonti- ja kutsugraafia. [Python-kontekstin valinta](docs/fi/kaytto.md#python-kontekstin-valinta)
 
 `--atlas` käyttää erikseen asennettua, luotettua Code Atlasia diff- ja orkestrointiajoissa, myös edit-moodissa. Python-lähtötiedoston perusteella Atlas voi lisätä enintään kolme siihen liittyvää tiedostoa nykyisen kontekstibudjetin sisällä. Ajon tilaviesti näyttää lisätyt tiedostot. Jos Atlas-ajo epäonnistuu, agentti jatkaa hakusanavalinnalla.
 

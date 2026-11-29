@@ -26,7 +26,7 @@ Lisäksi `--json` tulostaa CLI-eventit JSON Lines -muodossa automaatiolle.
 CLI:n `--json` tuottaa eventtejä kuten `status`, `plan`, `patch`, `success`, `error`. Tämä on tarkoitettu automaatiolle ja integraatioille.
 
 ```bash
-coding-agent "Tehtäväkuvaus" --repo . --dry-run --json
+forgepath "Tehtäväkuvaus" --repo . --dry-run --json
 ```
 
 Katso myös [Käyttö](./kaytto.md#json-tapahtumavirta).
@@ -36,7 +36,7 @@ Katso myös [Käyttö](./kaytto.md#json-tapahtumavirta).
 Trace tallentaa kevyitä JSONL-tapahtumia. Oletus: `stderr`. Ohjaus tiedostoon:
 
 ```bash
-CODING_AGENT_TRACE_FILE=/polku/trace.jsonl coding-agent "..." --repo .
+FORGEPATH_TRACE_FILE=/polku/trace.jsonl forgepath "..." --repo .
 ```
 
 Trace voi sisältää mm.:
@@ -60,7 +60,7 @@ Ennakoiva reititys kirjaa kiintiöstä johtuvan mallin ohituksen tapahtumana `pr
 Normaali trace ja audit eivät tallenna promptteja tai mallivastauksia. Testi- ja vianetsintäajoa varten sisällön voi tallentaa erilliseen JSONL-tiedostoon:
 
 ```bash
-CODING_AGENT_LLM_IO_FILE=./llm-io.jsonl coding-agent "Tehtävä" --repo . --dry-run
+FORGEPATH_LLM_IO_FILE=./llm-io.jsonl forgepath "Tehtävä" --repo . --dry-run
 ```
 
 Tiedosto sisältää providerille lähetetyt viestit ja siltä saadun vastauksen sekä roolin, mallin, providerin ja yrityksen. Tiedoston käyttöoikeudeksi asetetaan `0600`. Kirjaus ei sisällä HTTP-otsakkeita. Tunnettuja API-avaimia, credential-ympäristömuuttujien arvoja ja yleisiä token-muotoja peitetään automaattisesti. Redaktio ei voi tunnistaa kaikkia salaisuuksia tai luottamuksellisia arvoja; tarkista debug-tiedosto ja poista se testin jälkeen. Älä käytä toimintoa arkaluonteisissa repoissa.
@@ -68,8 +68,8 @@ Tiedosto sisältää providerille lähetetyt viestit ja siltä saadun vastauksen
 ## Trace-raportti
 
 ```bash
-coding-agent trace report <trace.jsonl>
-coding-agent trace report <trace.jsonl> --json
+forgepath trace report <trace.jsonl>
+forgepath trace report <trace.jsonl> --json
 ```
 
 Raportti kokoaa:
@@ -89,7 +89,7 @@ Raportti kokoaa:
 Audit-loki on opt-in. Käyttöönotto:
 
 ```bash
-coding-agent "..." --audit-log ./agent-audit.jsonl
+forgepath "..." --audit-log ./agent-audit.jsonl
 ```
 
 Tai konfigissa/ympäristössä:
@@ -100,7 +100,7 @@ audit_log = "./agent-audit.jsonl"
 ```
 
 ```bash
-export CODING_AGENT_AUDIT_LOG=./agent-audit.jsonl
+export FORGEPATH_AUDIT_LOG=./agent-audit.jsonl
 ```
 
 Audit-tapahtumia:
@@ -122,9 +122,9 @@ Huomioita:
 Providerien mallien tarkistus, synkronointi ja paikalliset laatutilastot tukevat operatiivista havainnointia:
 
 ```bash
-coding-agent providers check [--repo PATH] [--config FILE] [--no-mark]
-coding-agent providers sync  [--repo PATH] [--config FILE] [--apply]
-coding-agent providers stats [--repo PATH] [--config FILE] [--json] [--provider NAME] [--model NAME]
+forgepath providers check [--repo PATH] [--config FILE] [--no-mark]
+forgepath providers sync  [--repo PATH] [--config FILE] [--apply]
+forgepath providers stats [--repo PATH] [--config FILE] [--json] [--provider NAME] [--model NAME]
 ```
 
 - `check`: vertaa konfiguroituja malleja providerin `/v1/models`-listaan, normalisoi ID:t, raportoi puuttuvat; voi merkitä `state_db`:hen.
@@ -136,9 +136,9 @@ coding-agent providers stats [--repo PATH] [--config FILE] [--json] [--provider 
 Kun `agent.state_db` on käytössä, agentti tallentaa kaikkien konfiguroitujen tarjoajien uusimmat normalisoidut kiintiöhavainnot SQLite-tietokannan `quota_limits`-tauluun. Havainto sisältää tarjoajan ja mallin, kiintiön aikajakson ja soveltamisalan niiden ollessa tiedossa sekä rajan, jäljellä olevan määrän ja palautumisajan. API-havainnon lähde on `response_header`. Havainto säilyy tarkasteltavana ajon päätyttyä.
 
 ```bash
-coding-agent providers quotas --json
-coding-agent providers quotas --provider groq --model openai/gpt-oss-120b
-coding-agent providers quotas --import-limits ./limits.json
+forgepath providers quotas --json
+forgepath providers quotas --provider groq --model openai/gpt-oss-120b
+forgepath providers quotas --import-limits ./limits.json
 ```
 
 Tuo tunnetut rajat JSON-taulukkona. `scope_id` on paikallinen tunniste, jolla voi erottaa esimerkiksi saman tarjoajan eri organisaatiot ja projektit. `source` voi olla `console` tai `configuration`. `observed_at` on valinnainen Unix-aikaleima. Tuodun rajan jäljellä oleva määrä ja palautumisaika ovat tuntemattomia.

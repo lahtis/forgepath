@@ -7,14 +7,14 @@ from unittest.mock import Mock
 
 import pytest
 
-from coding_agent.core.errors import (
+from forgepath.core.errors import (
     INVALID_RESPONSE,
     NETWORK_ERROR,
     SECURITY_VIOLATION,
     TIMEOUT,
     ErrorParser,
 )
-from coding_agent.core.utils.safe_http_common import (
+from forgepath.core.utils.safe_http_common import (
     MAX_RESPONSE_BYTES,
     SafeHTTPError,
     extract_retry_after,
@@ -94,18 +94,18 @@ def test_http_status_error_preserves_size_limit_and_response_metadata():
 
 
 def test_model_requests_require_explicit_lan_ip_and_use_direct_transport(monkeypatch):
-    from coding_agent.cli._providers import _fetch_models
-    from coding_agent.core.config import AgentConfig, default_config_dict
-    from coding_agent.core.providers.openai_compat import (
+    from forgepath.cli._providers import _fetch_models
+    from forgepath.core.config import AgentConfig, default_config_dict
+    from forgepath.core.providers.openai_compat import (
         ProviderEndpoint,
         post_chat_completion_result,
     )
-    from coding_agent.core.router import ModelRouter
+    from forgepath.core.router import ModelRouter
 
     host = "192.168.50.20"
     url = f"http://{host}:18080/v1"
     direct_open = Mock()
-    monkeypatch.setattr("coding_agent.core.utils.safe_local_http._direct_opener.open", direct_open)
+    monkeypatch.setattr("forgepath.core.utils.safe_local_http._direct_opener.open", direct_open)
 
     with pytest.raises(ValueError, match="Endpoint-URL"):
         post_chat_completion_result(ProviderEndpoint("lan", url, "m"), "token", "s", "u")

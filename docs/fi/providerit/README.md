@@ -33,9 +33,9 @@ Palvelukohtaiset ohjeet kattavat repon [`config.toml`-tiedoston](../../../config
 3. Aja komennot testirepon juuressa. Ensimmäinen tarkistaa TOML-asetukset. Toinen hakee palvelun mallilistan ja tarkistaa mallin löytymisen. `--no-mark` estää puuttuvan mallin merkitsemisen tilatietokantaan. Kolmas tekee mallipyynnöt ja näyttää ehdotetun muutoksen. Pilvipalvelu voi veloittaa näistä mallipyynnöistä myös `--dry-run`-ajossa.
 
    ```bash
-   coding-agent config validate --config ./provider.toml
-   coding-agent providers check --config ./provider.toml --no-mark
-   coding-agent "Ehdota pientä selvennystä README-tiedoston aloitukseen." --config ./provider.toml --dry-run
+   forgepath config validate --config ./provider.toml
+   forgepath providers check --config ./provider.toml --no-mark
+   forgepath "Ehdota pientä selvennystä README-tiedoston aloitukseen." --config ./provider.toml --dry-run
    ```
 
 `providers check` käy läpi asetustiedoston kaikki tarjoajat. Mallin löytyminen listalta kertoo, että palvelu ilmoittaa tunnuksen. Varsinainen ajo tarkistaa samalla, että chat-pyyntö toimii ja että malli tuottaa agentin käyttöön sopivan vastauksen. Aja pilvipalvelun kokeilu repossa, jonka kontekstia voit lähettää palvelulle. [Mitä agentti lähettää mallille](../turvallisuus.md)

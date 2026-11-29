@@ -8,11 +8,12 @@ from unittest.mock import Mock
 
 import pytest
 
-from coding_agent.cli._providers import _fetch_models, _model_in_list
-from coding_agent.core.config import AgentConfig
-from coding_agent.core.providers.openai_compat import ProviderEndpoint, post_chat_completion_result
-from coding_agent.core.utils import is_allowed_local_url
-from coding_agent.core.utils.safe_local_http import model_local_http_options
+from forgepath.cli._providers import _fetch_models, _model_in_list
+from forgepath.core.config import AgentConfig
+from forgepath.core.providers.openai_compat import ProviderEndpoint, post_chat_completion_result
+from forgepath.core.utils import is_allowed_local_url
+from forgepath.core.utils.safe_local_http import model_local_http_options
+from forgepath.core.utils.env import get_env
 
 EXAMPLE_PROVIDERS = ("llamacpp", "localai", "vllm", "sglang", "ollama")
 EXAMPLE = Path(__file__).resolve().parents[1] / "docs/examples/inference-servers.toml"
@@ -73,7 +74,7 @@ def test_inference_example_contract(name, monkeypatch):
         reply.headers = {"Content-Type": "application/json"}
         replies.append(reply)
     opener = Mock(side_effect=replies)
-    monkeypatch.setattr("coding_agent.core.utils.safe_local_http._opener.open", opener)
+    monkeypatch.setattr("forgepath.core.utils.safe_local_http._opener.open", opener)
 
     _check_provider(config, name)
 
@@ -90,16 +91,16 @@ def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
     if "live_config" not in metafunc.fixturenames:
         return
     parameters = ("live_config", "provider_name")
-    path = os.environ.get("CODING_AGENT_INFERENCE_CONFIG")
+    path = get_env("FORGEPATH_INFERENCE_CONFIG")
     if not path:
-        skip = pytest.mark.skip(reason="Set CODING_AGENT_INFERENCE_CONFIG to run live inference checks")
+        skip = pytest.mark.skip(reason="Set FORGEPATH_INFERENCE_CONFIG to run live inference checks")
         metafunc.parametrize(parameters, [pytest.param(None, None, marks=skip, id="disabled")])
         return
 
     try:
         config = AgentConfig.load(Path(path).expanduser())
     except (OSError, ValueError) as exc:
-        error = ValueError(f"Cannot load CODING_AGENT_INFERENCE_CONFIG={path!r}: {exc}")
+        error = ValueError(f"Cannot load FORGEPATH_INFERENCE_CONFIG={path!r}: {exc}")
         metafunc.parametrize(parameters, [pytest.param(error, None, id="invalid-config")])
         return
     providers = [
@@ -118,6 +119,6 @@ def test_live_inference_server(
         pytest.fail(str(live_config), pytrace=False)
     assert provider_name is not None, (
         "Define at least one provider with a permitted local or LAN base_url "
-        "in CODING_AGENT_INFERENCE_CONFIG"
+        "in FORGEPATH_INFERENCE_CONFIG"
     )
     _check_provider(live_config, provider_name)

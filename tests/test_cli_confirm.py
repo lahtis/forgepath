@@ -3,9 +3,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from coding_agent.cli._parser import main
-from coding_agent.core.engine import CodingAgentEngine
-from coding_agent.core.router import ChatResponse
+from forgepath.cli._parser import main
+from forgepath.core.engine import ForgepathEngine
+from forgepath.core.router import ChatResponse
 
 
 class MockRouter:
@@ -96,12 +96,12 @@ def test_confirm_approved(monkeypatch, tmp_path):
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda: "y")
     # Use engine directly with mock router for deterministic end-to-end behavior
-    from coding_agent.core.config import AgentConfig
-    from coding_agent.core.audit import AuditLog
-    from coding_agent.core.router import ModelRouter
+    from forgepath.core.config import AgentConfig
+    from forgepath.core.audit import AuditLog
+    from forgepath.core.router import ModelRouter
     # Build engine manually to inject MockRouter while keeping config/audit behavior
     cfg = AgentConfig.load(tmp_path / "config.toml")
-    engine = CodingAgentEngine(tmp_path, MockRouter(), config=cfg, audit_log=AuditLog(audit_path), confirm=True)
+    engine = ForgepathEngine(tmp_path, MockRouter(), config=cfg, audit_log=AuditLog(audit_path), confirm=True)
     events = list(engine.run_task("update greeting", dry_run=False, no_branch=True, confirm=True))
     assert any(e.type == "success" for e in events)
     assert 'return "hello"' in (tmp_path / "app.py").read_text(encoding="utf-8")
@@ -117,10 +117,10 @@ def test_confirm_rejected(monkeypatch, tmp_path):
     _write_config(tmp_path, audit_path=audit_path)
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda: "n")
-    from coding_agent.core.config import AgentConfig
-    from coding_agent.core.audit import AuditLog
+    from forgepath.core.config import AgentConfig
+    from forgepath.core.audit import AuditLog
     cfg = AgentConfig.load(tmp_path / "config.toml")
-    engine = CodingAgentEngine(tmp_path, MockRouter(), config=cfg, audit_log=AuditLog(audit_path), confirm=True)
+    engine = ForgepathEngine(tmp_path, MockRouter(), config=cfg, audit_log=AuditLog(audit_path), confirm=True)
     events = list(engine.run_task("update greeting", dry_run=False, no_branch=True, confirm=True))
     assert any(e.type == "error" and "rejected" in e.message.lower() for e in events)
     assert 'return "hi"' in (tmp_path / "app.py").read_text(encoding="utf-8")
@@ -138,10 +138,10 @@ def test_confirm_dry_run_skips_prompt(monkeypatch, tmp_path):
     def _should_not_be_called():
         raise AssertionError("input() should not be called in dry-run")
     monkeypatch.setattr("builtins.input", _should_not_be_called)
-    from coding_agent.core.config import AgentConfig
-    from coding_agent.core.audit import AuditLog
+    from forgepath.core.config import AgentConfig
+    from forgepath.core.audit import AuditLog
     cfg = AgentConfig.load(tmp_path / "config.toml")
-    engine = CodingAgentEngine(tmp_path, MockRouter(), config=cfg, audit_log=AuditLog(audit_path), confirm=True)
+    engine = ForgepathEngine(tmp_path, MockRouter(), config=cfg, audit_log=AuditLog(audit_path), confirm=True)
     events = list(engine.run_task("update greeting", dry_run=True, no_branch=True, confirm=True))
     assert any(e.type == "success" and "dry run" in e.message.lower() for e in events)
     # no apply performed

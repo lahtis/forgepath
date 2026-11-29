@@ -1,12 +1,12 @@
 import json
 from pathlib import Path
 
-from coding_agent.core.audit import AuditLog
-from coding_agent.core.config import AgentConfig
-from coding_agent.core.engine import CodingAgentEngine
-from coding_agent.core.git_ops import GitRepo
-from coding_agent.core.orchestrator import _simulate_diff_from_contents, orchestrate_diff_task
-from coding_agent.core.router import ChatResponse
+from forgepath.core.audit import AuditLog
+from forgepath.core.config import AgentConfig
+from forgepath.core.engine import ForgepathEngine
+from forgepath.core.git_ops import GitRepo
+from forgepath.core.orchestrator import _simulate_diff_from_contents, orchestrate_diff_task
+from forgepath.core.router import ChatResponse
 
 
 class SeqRouter:
@@ -47,7 +47,7 @@ def _make_engine(tmp_path: Path, router, *, audit_log=None, roles_extra=None):
         "providers": {"p": {"base_url": "http://x/v1", "model": "m"}},
         "roles": roles,
     })
-    return CodingAgentEngine(tmp_path, router, config=cfg, audit_log=audit_log)
+    return ForgepathEngine(tmp_path, router, config=cfg, audit_log=audit_log)
 
 
 def _read_events(path: Path):
@@ -235,7 +235,7 @@ def test_edit_mode_apply_failure_rolls_back(tmp_path):
 
 
 def test_parse_coverage_plan_allows_task_context_symbols():
-    from coding_agent.core.orchestrator import _parse_coverage_plan
+    from forgepath.core.orchestrator import _parse_coverage_plan
 
     file_ctx = "def greet(name):\n    return f'Hello, {name}!'\n"
     # format_message not in file yet, but present in task/plan extra context
@@ -252,7 +252,7 @@ def test_parse_coverage_plan_allows_task_context_symbols():
 
 
 def test_near_match_hint_tolerates_quotes_and_blank_lines():
-    from coding_agent.core.orchestrator import _find_near_match_hint
+    from forgepath.core.orchestrator import _find_near_match_hint
 
     file_text = (
         "def greet(name: str) -> str:\n"

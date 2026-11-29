@@ -5,14 +5,14 @@
 
 ## Tarkistetut tiedostot
 
-- `src/coding_agent/core/errors/codes.py` – vakaat, provider-riippumattomat virhekoodit (`RATE_LIMIT_EXCEEDED`, `QUOTA_EXCEEDED`, `NOT_FOUND`, `INVALID_REQUEST`, `TIMEOUT`, `SERVICE_UNAVAILABLE`, ...).
-- `src/coding_agent/core/errors/models.py` – `NormalizedError(code, provider, message, temporary, retryable, http_status, provider_code, details)`.
-- `src/coding_agent/core/errors/__init__.py` – vie `ErrorParser`, `NormalizedError`, `OPENAI_COMPATIBLE`, `PROVIDER_CONFIGS`.
-- `src/coding_agent/core/errors/parser.py` – deklaratiivinen parseri: `failure_conditions`, `code_paths`, `message_paths`, `error_codes`; normalisoi HTTP/payload/exception -> `NormalizedError`; luokittelee `temporary/retryable`.
-- `src/coding_agent/core/errors/providers.py` – provider-mäppäykset (`LOCAL`, `OPENAI_COMPATIBLE`, aliakset `ollama/openrouter/generic`). Sisältää HTTP-statukset ja provider-koodit kuten `model_not_found`, `rate_limit_exceeded`, `context_length_exceeded`.
-- `src/coding_agent/core/providers/openai_compat.py` – rakentaa payloadin vain kentillä `model,messages,temperature,stream`; ei `extra_body`/vendor-parametreja.
-- `src/coding_agent/core/config.py` – `ProviderConfig` ei sisällä `extra_body`/`extra_headers`/provider-optioita.
-- `src/coding_agent/core/router.py` – käyttää `ErrorParser`ia, cooldown/quarantine-logiikkaa ja chain-failoveria; content-muotovirheiden eskalaatiopolitiikka ei ole vielä yhtenäinen “3 invalid diffiä -> vaihda malli”.
+- `src/forgepath/core/errors/codes.py` – vakaat, provider-riippumattomat virhekoodit (`RATE_LIMIT_EXCEEDED`, `QUOTA_EXCEEDED`, `NOT_FOUND`, `INVALID_REQUEST`, `TIMEOUT`, `SERVICE_UNAVAILABLE`, ...).
+- `src/forgepath/core/errors/models.py` – `NormalizedError(code, provider, message, temporary, retryable, http_status, provider_code, details)`.
+- `src/forgepath/core/errors/__init__.py` – vie `ErrorParser`, `NormalizedError`, `OPENAI_COMPATIBLE`, `PROVIDER_CONFIGS`.
+- `src/forgepath/core/errors/parser.py` – deklaratiivinen parseri: `failure_conditions`, `code_paths`, `message_paths`, `error_codes`; normalisoi HTTP/payload/exception -> `NormalizedError`; luokittelee `temporary/retryable`.
+- `src/forgepath/core/errors/providers.py` – provider-mäppäykset (`LOCAL`, `OPENAI_COMPATIBLE`, aliakset `ollama/openrouter/generic`). Sisältää HTTP-statukset ja provider-koodit kuten `model_not_found`, `rate_limit_exceeded`, `context_length_exceeded`.
+- `src/forgepath/core/providers/openai_compat.py` – rakentaa payloadin vain kentillä `model,messages,temperature,stream`; ei `extra_body`/vendor-parametreja.
+- `src/forgepath/core/config.py` – `ProviderConfig` ei sisällä `extra_body`/`extra_headers`/provider-optioita.
+- `src/forgepath/core/router.py` – käyttää `ErrorParser`ia, cooldown/quarantine-logiikkaa ja chain-failoveria; content-muotovirheiden eskalaatiopolitiikka ei ole vielä yhtenäinen “3 invalid diffiä -> vaihda malli”.
 
 ## Havainnot / gapit
 

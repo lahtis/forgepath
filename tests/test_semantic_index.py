@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from coding_agent.core.semantic_index import SemanticIndex
-from coding_agent.core.tools.builtin import create_builtin_tools
-from coding_agent.core.tools.search_tools import build_semantic_index, semantic_search_repo
+from forgepath.core.semantic_index import SemanticIndex
+from forgepath.core.tools.builtin import create_builtin_tools
+from forgepath.core.tools.search_tools import build_semantic_index, semantic_search_repo
 
 
 def test_semantic_index_build_and_vector_query(tmp_path: Path):
@@ -13,7 +13,7 @@ def test_semantic_index_build_and_vector_query(tmp_path: Path):
     )
     (tmp_path / "notes.txt").write_text("service startup instructions\n", encoding="utf-8")
 
-    idx = SemanticIndex(tmp_path, index_path=tmp_path / ".coding_agent_index.sqlite3")
+    idx = SemanticIndex(tmp_path, index_path=tmp_path / ".forgepath_index.sqlite3")
     stats = idx.build()
     assert stats["files_indexed"] >= 1
     assert stats["chunks_indexed"] >= 1

@@ -1,4 +1,4 @@
-# coding-agent – Toteutusbacklog
+# forgepath – Toteutusbacklog
 
 Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettava paikallinen Git-koodausagentti.
 
@@ -71,24 +71,24 @@ Testiajoissa läpäistiin **476 testiä** sekä järjestelmä-Pythonilla että v
 
 ### 1.1 Pakettirakenne ja asennus
 - [x] **Lisää** `pyproject.toml`
-  - Paketin nimi: `coding-agent`
+  - Paketin nimi: `forgepath`
   - `requires-python >= 3.11`
-  - Entry point: `coding-agent = "coding_agent.cli.main:main"`
+  - Entry point: `forgepath = "forgepath.cli.main:main"`
   - Minimiriippuvuudet (alkuperäinen MVP): stdlib; myöhemmin lisätty `platformdirs`, `tomli-w` (konfiguraatio/XDG/kirjoitus)
   - Dev-extrat: `pytest`, `ruff`
 - [x] **Lisää** Python-pakettitiedostot
-  - `src/coding_agent/__init__.py`
-  - `src/coding_agent/cli/__init__.py`
-  - `src/coding_agent/core/__init__.py`
-  - `src/coding_agent/core/providers/__init__.py`
+  - `src/forgepath/__init__.py`
+  - `src/forgepath/cli/__init__.py`
+  - `src/forgepath/core/__init__.py`
+  - `src/forgepath/core/providers/__init__.py`
 - [x] **Yhtenäistä hakemistorakenne**
-  - `src/coding-agent/` → `src/coding_agent/`
-  - Importit päivitetty (`coding_agent.core...` / suhteelliset importit)
+  - `src/forgepath/` → `src/forgepath/`
+  - Importit päivitetty (`forgepath.core...` / suhteelliset importit)
 - [x] **Hyväksyntäkriteerit**
-  - Pakettirakenne ja `pyproject.toml` valmiina (`pip install -e .` / `coding-agent --help` ympäristössä, jossa paketinhallinta on käytössä)
+  - Pakettirakenne ja `pyproject.toml` valmiina (`pip install -e .` / `forgepath --help` ympäristössä, jossa paketinhallinta on käytössä)
   - Lähdekoodi kääntyy: `PYTHONPATH=src python3 -m compileall -q src`
 
-**Tiedostot:** `pyproject.toml`, `src/coding_agent/**/__init__.py`, `src/coding_agent/cli/main.py`, `src/coding_agent/core/*.py`
+**Tiedostot:** `pyproject.toml`, `src/forgepath/**/__init__.py`, `src/forgepath/cli/main.py`, `src/forgepath/core/*.py`
 
 ### 1.2 Perusdokumentaatio
 - [x] **Lisää** `README.md`
@@ -105,7 +105,7 @@ Testiajoissa läpäistiin **476 testiä** sekä järjestelmä-Pythonilla että v
 ## Vaihe 2 — Konfiguraation yhtenäistäminen
 
 ### 2.1 Konfiguraation lataus ja malli
-- [x] **Lisää** `src/coding_agent/core/config.py`
+- [x] **Lisää** `src/forgepath/core/config.py`
   - Lukee `config.toml` (`tomllib`)
   - Dataluokat: `ProviderConfig`, `AgentConfig` (providers, role_chains, cooldown_seconds)
   - Lataus `AgentConfig.load(...)` ja validointi
@@ -113,7 +113,7 @@ Testiajoissa läpäistiin **476 testiä** sekä järjestelmä-Pythonilla että v
 - [x] **Päivitä** `config.toml` vastaamaan todellista skeemaa
   - `[providers.*]` + `[roles.*].chain` + `[agent].cooldown_seconds`
 
-**Tiedostot:** `config.toml`, `src/coding_agent/core/config.py`
+**Tiedostot:** `config.toml`, `src/forgepath/core/config.py`
 
 ### 2.2 CLI ja router käyttämään konfigia
 - [x] **Päivitä** `cli/main.py`
@@ -123,7 +123,7 @@ Testiajoissa läpäistiin **476 testiä** sekä järjestelmä-Pythonilla että v
 - [x] **Päivitä** `core/router.py`
   - `ModelRouter.from_config(config)` ja yhteensopivuus config-latauksen kanssa
 
-**Tiedostot:** `src/coding_agent/cli/main.py`, `src/coding_agent/core/router.py`
+**Tiedostot:** `src/forgepath/cli/main.py`, `src/forgepath/core/router.py`
 
 ### 2.3 Provider-abstraktio (kevyt)
 - [x] **Lisää** `core/providers/openai_compat.py`
@@ -132,7 +132,7 @@ Testiajoissa läpäistiin **476 testiä** sekä järjestelmä-Pythonilla että v
 - [x] **Hyväksyntäkriteerit**
   - Malli-/provider-valinnat tulevat `config.toml`:sta ilman koodimuutoksia
 
-**Tiedostot:** `src/coding_agent/core/providers/openai_compat.py`, `src/coding_agent/core/router.py`
+**Tiedostot:** `src/forgepath/core/providers/openai_compat.py`, `src/forgepath/core/router.py`
 
 ---
 
@@ -146,7 +146,7 @@ Testiajoissa läpäistiin **476 testiä** sekä järjestelmä-Pythonilla että v
 - [x] **Lisää** `--dry-run` / vahvistuspolku
   - `--dry-run` tuottaa suunnitelman ja ehdotetun diffin ilman haaraa tai applya
 
-**Tiedostot:** `src/coding_agent/core/engine.py`, `src/coding_agent/core/git_ops.py`, `src/coding_agent/cli/main.py`
+**Tiedostot:** `src/forgepath/core/engine.py`, `src/forgepath/core/git_ops.py`, `src/forgepath/cli/main.py`
 
 ### 3.2 Diffin ja suunnitelman virheenkestävyys
 - [x] **Päivitä** `core/engine.py`
@@ -156,14 +156,14 @@ Testiajoissa läpäistiin **476 testiä** sekä järjestelmä-Pythonilla että v
 - [x] **Hyväksyntäkriteerit**
   - Virheellinen/muotoilematon mallivastaus käsitellään hallitusti (retry/virheilmoitus)
 
-**Tiedostot:** `src/coding_agent/core/engine.py`
+**Tiedostot:** `src/forgepath/core/engine.py`
 
 ### 3.3 Verkon ja rajapintojen kestävyys
 - [x] **Päivitä** `core/router.py` / provider
   - Transientit verkko-/timeout-/yhteysvirheet ja viallinen JSON käsitellään provider-kutsussa
   - Järkevä backoff/retry samalle endpointille ennen fallbackia seuraavaan endpointiin
 
-**Tiedostot:** `src/coding_agent/core/router.py`, `src/coding_agent/core/providers/openai_compat.py`
+**Tiedostot:** `src/forgepath/core/router.py`, `src/forgepath/core/providers/openai_compat.py`
 
 ---
 
@@ -171,19 +171,19 @@ Testiajoissa läpäistiin **476 testiä** sekä järjestelmä-Pythonilla että v
 
 ### 4.1 Monikielisempi projektikartta
 - [x] **Päivitä/lisää** `_version.py` ja kytke se projektirakenteeseen
-  - `src/coding_agent/_version.py` lisätty, `__init__` ja `pyproject.toml` käyttävät sitä version lähteenä
+  - `src/forgepath/_version.py` lisätty, `__init__` ja `pyproject.toml` käyttävät sitä version lähteenä
 - [x] **Päivitä** `core/context.py`
   - Pythonille säilytetty AST-kartta; muille tiedostoille lisätty kevyt listaus/yhteenveto (polku, koko, vihje)
   - Ignore-säännöt ja tiedostokokorajat (binääri-/suuret tiedostot ohitetaan tai merkitään)
 
-**Tiedostot:** `src/coding_agent/_version.py`, `src/coding_agent/__init__.py`, `pyproject.toml`, `src/coding_agent/core/context.py`
+**Tiedostot:** `src/forgepath/_version.py`, `src/forgepath/__init__.py`, `pyproject.toml`, `src/forgepath/core/context.py`
 
 ### 4.2 Parempi tiedostovalinta
 - [x] **Päivitä** `core/engine.py` / `core/context.py`
   - Tehtävän avainsanat ja `git_ops.grep_symbol` -tulokset täydentävät plannerin valitsemia tiedostoja
   - Luettavien tiedostojen määrä ja kontekstin koko rajattu (max tiedostot/merkit)
 
-**Tiedostot:** `src/coding_agent/core/engine.py`, `src/coding_agent/core/context.py`
+**Tiedostot:** `src/forgepath/core/engine.py`, `src/forgepath/core/context.py`
 
 ---
 
@@ -236,7 +236,7 @@ Testiajoissa läpäistiin **476 testiä** sekä järjestelmä-Pythonilla että v
   - `tests/test_errors.py`: parserin/normalisoinnin ja provider-mäppäysten testit (SafeHTTPError/HTTPError/payload-tapaukset)
   - Kokonaisuus: **39 passed** (`pytest`)
 
-**Tiedostot:** `src/coding_agent/core/utils/*`, `src/coding_agent/core/providers/openai_compat.py`, `src/coding_agent/core/errors/*`, `src/coding_agent/core/router.py`, `src/coding_agent/cli/main.py`, `tests/test_errors.py`, `AGENTS.md`
+**Tiedostot:** `src/forgepath/core/utils/*`, `src/forgepath/core/providers/openai_compat.py`, `src/forgepath/core/errors/*`, `src/forgepath/core/router.py`, `src/forgepath/cli/main.py`, `tests/test_errors.py`, `AGENTS.md`
 
 ---
 
@@ -257,10 +257,10 @@ Testiajoissa läpäistiin **476 testiä** sekä järjestelmä-Pythonilla että v
 ## Siftcode-analyysin pohjalta: suunnitelma (konfiguraatio, CLI, promptit)
 
 **Lähdeanalyysi:** `/home/lahtis/koodi/repo/siftcode/` (luettu paikallisesti).  
-**Tavoite:** parantaa `coding-agent`in ylläpidettävyyttä ja konfiguroitavuutta ottamalla mallia Siftcoden rakenteista, mutta **rajaamalla** ominaisuudet tämän projektin tarpeisiin (ei Siftcoden analyysi-/projektirekisteridomainia: ei `projects add/list/show/delete`, ei mallivaihe-/spec/guiden generointia).
+**Tavoite:** parantaa `forgepath`in ylläpidettävyyttä ja konfiguroitavuutta ottamalla mallia Siftcoden rakenteista, mutta **rajaamalla** ominaisuudet tämän projektin tarpeisiin (ei Siftcoden analyysi-/projektirekisteridomainia: ei `projects add/list/show/delete`, ei mallivaihe-/spec/guiden generointia).
 
 ### Lukitut päätökset
-- [x] **Konfigitiedoston nimi ja polut:** oletuksena säilyy `config.toml` (taaksepäinyhteensopivuus nykyiseen koodiin/testeihin). Lisätään XDG-globaali konfiguraatio: `platformdirs.user_config_dir("coding-agent") / config.toml`.
+- [x] **Konfigitiedoston nimi ja polut:** oletuksena säilyy `config.toml` (taaksepäinyhteensopivuus nykyiseen koodiin/testeihin). Lisätään XDG-globaali konfiguraatio: `platformdirs.user_config_dir("forgepath") / config.toml`.
 - [x] **Prioriteetti ja semantiikka:** **replace**-prioriteetti (ei automaattista mergeä/”haamuasetuksia”). Järjestys: eksplisiittinen `--config` → paikallinen/repo-konfigi (`config.toml`, nykyinen resoluutiologiikka säilyttäen) → globaali XDG `config.toml`. Ensimmäinen löytyvä/valittu lähde määrittää käytetyn konfiguraation.
 - [x] **Scope nyt:** vaihe 1 = vakaa **luku, resoluutio ja validointi** (`config.toml` + XDG-fallback). Vaihe 2 = kirjoitustuki ja hallintakomennot (`tomli_w`, `config init/show/path/validate`) vasta kun luku/resoluutio on testattu.
 - [x] **Profiilit/presetit:** ei nyt. Pidetään ydin kevyenä (nykyiset `providers`/`roles`/`agent` riittävät).
@@ -269,11 +269,11 @@ Testiajoissa läpäistiin **476 testiä** sekä järjestelmä-Pythonilla että v
 - **Konfiguraatio (`core/config.py`)**: XDG-polut `platformdirs`illa (`user_config_dir`/`user_cache_dir`), selkeät vakiot (`APP_NAME`, `CONFIG_DIR`, `CACHE_DIR`), dataclass-mallit + `validate()` + `from_dict`/`to_dict`, TOML-luku (`tomllib`) ja -kirjoitus (`tomli_w`), eksplisiittinen virheenkäsittely.
 - **CLI-rakenne (`cli/`)**: vastuunjako `_parser.py` (`build_parser`, `main`, dispatch `args.func`), `_helpers.py` (lokitus, resoluutio, validaattorit kuten `_positive_int`, yhteiset apurit), komento-/toimintomoduulit erillään, ohut `cli/__init__.py` re-exporteilla ja `__all__`.
 - **Promptit (`core/prompts.py`)**: kaikki mallipromptit keskitettyinä, `str.format()`-pohjat, selkeät system/user-vakiot, `PROMPT_VERSION`.
-- **Apurit (`core/utils/safe_*`)**: eriytetyt turvalliset HTTP-polut sisäisille/ulkoisille kutsuille (jo sovitettu osin `coding-agent`iin).
+- **Apurit (`core/utils/safe_*`)**: eriytetyt turvalliset HTTP-polut sisäisille/ulkoisille kutsuille (jo sovitettu osin `forgepath`iin).
 
 ### A. Konfiguraation modernisointi (ensisijainen)
 - [x] **Vaihe A1 — Polut, resoluutio ja luku (`core/config.py`)**
-  - Lisätty `platformdirs`-riippuvuus (ja fallback XDG-polun muodostukseen), globaali polku `~/.config/coding-agent/config.toml`, yhtenäinen resolveri + lähteen raportointi.
+  - Lisätty `platformdirs`-riippuvuus (ja fallback XDG-polun muodostukseen), globaali polku `~/.config/forgepath/config.toml`, yhtenäinen resolveri + lähteen raportointi.
   - Toteutettu lukittu **replace**-prioriteetti: `--config` → paikallinen `./config.toml` → `<repo>/config.toml` → globaali XDG `config.toml`.
   - Säilytetty taaksepäinyhteensopivuus: nykyinen skeema, `--config`-käyttö, oletuspolut ja virhekäyttäytyminen/exit-koodi 2 konfigivirheissä.
 - [x] **Vaihe A1 — Malli ja validointi**
@@ -287,19 +287,19 @@ Testiajoissa läpäistiin **476 testiä** sekä järjestelmä-Pythonilla että v
 
 ### B. CLI:n modulointi (Siftcode-henkinen, kevyesti)
 - [x] **Paketointi (vaiheittain, `config`-komentojen yhteydessä)**
-  - `src/coding_agent/cli/__init__.py`: re-export (`main`, `build_parser`), `__all__`.
-  - `src/coding_agent/cli/_parser.py`: `build_parser()` ja `main(argv=None)` (dispatch: `config`-alipuu tai legacy-ajo).
-  - `src/coding_agent/cli/_helpers.py`: yhteiset apurit (lokitus, event/exit-apurit).
-  - `src/coding_agent/cli/_run.py`: nykyinen ajo (`prompt`, `--repo`, `--config`, `--dry-run`, `--no-branch`, `--verbose`, `--save-diff`, `--json`) erillään parserista.
-  - `src/coding_agent/cli/_config.py`: `config init/show/path/validate`.
-  - `src/coding_agent/cli/main.py`: yhteensopivuus-shim (`build_parser`/`main`, `python -m coding_agent.cli.main`).
+  - `src/forgepath/cli/__init__.py`: re-export (`main`, `build_parser`), `__all__`.
+  - `src/forgepath/cli/_parser.py`: `build_parser()` ja `main(argv=None)` (dispatch: `config`-alipuu tai legacy-ajo).
+  - `src/forgepath/cli/_helpers.py`: yhteiset apurit (lokitus, event/exit-apurit).
+  - `src/forgepath/cli/_run.py`: nykyinen ajo (`prompt`, `--repo`, `--config`, `--dry-run`, `--no-branch`, `--verbose`, `--save-diff`, `--json`) erillään parserista.
+  - `src/forgepath/cli/_config.py`: `config init/show/path/validate`.
+  - `src/forgepath/cli/main.py`: yhteensopivuus-shim (`build_parser`/`main`, `python -m forgepath.cli.main`).
 - [x] **Yhteensopivuus**
-  - Säilytetty entrypoint `coding-agent = coding_agent.cli.main:main` ja `python -m coding_agent.cli.main`.
+  - Säilytetty entrypoint `forgepath = forgepath.cli.main:main` ja `python -m forgepath.cli.main`.
   - Säilytetty nykyiset ajoliput, `--json`-eventtimuoto (JSONL) ja poistumiskoodit (`0/2/3/4/130`).
 - [x] **Rajaus:** ei Siftcoden `hardware/models/cache/projects/analyze`-komentoja.
 
 ### C. Prompttien keskittäminen
-- [x] **Lisää `src/coding_agent/core/prompts.py`**
+- [x] **Lisää `src/forgepath/core/prompts.py`**
   - Siirretty `core/engine.py`:n planner/coder/reviewer -system/user-promptit ja retry-ohjeet nimetyiksi vakioiksi/pohjiksi (`str.format()`), englanniksi.
   - Lisätty kevyt `PROMPT_VERSION` ja `__all__`.
 - [x] **Refaktoroi `core/engine.py`** käyttämään `prompts.py`:tä ilman toiminnallista muutosta (roolit, eventit, dry-run/apply/reviewer-logiikka säilyvät).
@@ -325,7 +325,7 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
 ### 1. Tiedonlähteiden prioriteetti
 
 - [x] **1.1 Oma koodikanta (ensisijainen)** *(perustoteutus, laajennettavissa)*
-  - [x] Hyödynnetään repo map + tiedostovalintaa, tekstihaku (`grep`), symbolit (AST/`python_symbols`) ja rajattu tiedostojen luku/kirjoitus. Lisätty valinnainen tree-sitter-pohjainen chunkkaus/symbolierottelu (`core/tree_sitter_intel.py`, käytössä indeksoinnissa kun saatavilla) ja valinnainen LSP-työkaluintegraatio (`lsp_workspace_symbols`, `CODING_AGENT_LSP_COMMAND` / `CODING_AGENT_LSP_LANGUAGE`, stdio JSON-RPC).
+  - [x] Hyödynnetään repo map + tiedostovalintaa, tekstihaku (`grep`), symbolit (AST/`python_symbols`) ja rajattu tiedostojen luku/kirjoitus. Lisätty valinnainen tree-sitter-pohjainen chunkkaus/symbolierottelu (`core/tree_sitter_intel.py`, käytössä indeksoinnissa kun saatavilla) ja valinnainen LSP-työkaluintegraatio (`lsp_workspace_symbols`, `FORGEPATH_LSP_COMMAND` / `FORGEPATH_LSP_LANGUAGE`, stdio JSON-RPC).
   - [x] Lisätty varsinainen paikallinen vektoripohjainen semanttinen haku/indeksi (`core/semantic_index.py`): SQLite-indeksi + deterministiset paikalliset hashing-embeddingit, `semantic_index_build` ja `semantic_search` (mode `auto|vector|lexical`, fallback leksikaaliseen/AST-hakuun). Tuloksissa polku/rivialue/metadata.
   - [x] Git-historia kontekstina ja työkaluina: `git_log`, `git_blame`, `git log -S`/polkuhistoria ja commit-viestit käytettävissä (`repo_evidence` + builtin-työkalut), rajatusti.
 - [~] **1.2 Dokumentaatio (kohdennettu, versiotarkka)**
@@ -350,7 +350,7 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
   - [x] Työkalutuloksiin lisätty/standardisoitu metatietoja (esim. `source_priority`, `freshness`, `version`, `status`, `backend`, lähdehuomiot, varoitukset) ja engine lisää tool-loopissa tulosmetarivin sekä yhtenäisen tiivistyksen/trunkkauksen.
   - [x] Lisätty lähdekohtainen (heuristinen) luottamuspisteytys ja epävarmuusmeta (`reliability`, `confidence`, `stale_risk`, `reliability_warnings`) sekä automaattinen vanhentuneisuuden/kontekstiristiriitojen käsittely (esim. yankattu/versioimaton tieto, versioristiriidat havaintojen välillä, web+repo-ristiriitahuomiot) tool-loopin havaintoseurantaan/scratchpadiin.
 - [~] **LSP ja staattiset analyysit työkaluna**
-  - [x] LSP-integraatiota syvennetty (valinnainen stdio-palvelin, `CODING_AGENT_LSP_COMMAND`): `lsp_workspace_symbols`, `lsp_definition`, `lsp_references`, `lsp_hover`, `lsp_diagnostics`, `lsp_code_actions`, `lsp_rename` sekä turvallinen repo-rajattu `lsp_apply_workspace_edit` (WorkspaceEdit-haku/sovelluspolku mutaatiotyökalusäännöillä, estetty dry-runissa). `SimpleLspClient` kerää `publishDiagnostics`-notifikaatioita ja tukee codeAction/rename-pyyntöjä.
+  - [x] LSP-integraatiota syvennetty (valinnainen stdio-palvelin, `FORGEPATH_LSP_COMMAND`): `lsp_workspace_symbols`, `lsp_definition`, `lsp_references`, `lsp_hover`, `lsp_diagnostics`, `lsp_code_actions`, `lsp_rename` sekä turvallinen repo-rajattu `lsp_apply_workspace_edit` (WorkspaceEdit-haku/sovelluspolku mutaatiotyökalusäännöillä, estetty dry-runissa). `SimpleLspClient` kerää `publishDiagnostics`-notifikaatioita ja tukee codeAction/rename-pyyntöjä.
   - [x] Laajennettu paikallisia staattisia analyysi-/validointihavaintoja (best-effort): `python_validate`, `run_tests`, `run_linter`, `run_typecheck`, `run_tsc`, `run_eslint` (ympäristöriippuvainen saatavuus).
   - [ ] Syvempi diagnostinen LSP-tuki ja agenttikoordinaatio (esim. server-pyyntöjen täysi käsittely, monimutkaisemmat `documentChanges`/resurssioperaatiot, laajempi tsserver-/kielipalvelinkohtainen integraatio).
 - [x] **Tulosten rajaus ja kontekstibudjetti**
@@ -365,7 +365,7 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
   - [ ] Laajemmat/konfiguroitavat allow/deny-listat ja työkalukohtainen verkko- ja tiedostojärjestelmäpääsyn rajaus.
 - [~] **Muutosten hyväksyntä ennen persistointia**
   - [x] `--dry-run` tuottaa suunnitelman/ehdotetun diffin ilman haaraa tai applya; `--save-diff` mahdollistaa diffin tarkastelun/tallennuksen; oletuksena muutokset kohdistuvat agenttihaaraan (ei suora commitointi).
-  - [x] Opt-in audit-loki (JSONL) lisätty (`core/audit.py`): tallentaa työkalukutsut (keskitetysti `ToolRegistry.execute`) sekä git-haara/apply-tapahtumat (engine/orchestrator) redaktoiduilla argumenttiyhteenvedoilla ja request-id:llä. Käyttöönotto `--audit-log` tai `agent.audit_log` / `CODING_AGENT_AUDIT_LOG`. Orkestroinnin `git apply --check` -epäonnistumiset kirjataan per yritys `apply_check`-tapahtumina (`patch_check_failed`, virhe/yritys/diff-polut) ja edit-moodin validointi/sovellus `edit_check`/`edit_apply`-tapahtumina.
+  - [x] Opt-in audit-loki (JSONL) lisätty (`core/audit.py`): tallentaa työkalukutsut (keskitetysti `ToolRegistry.execute`) sekä git-haara/apply-tapahtumat (engine/orchestrator) redaktoiduilla argumenttiyhteenvedoilla ja request-id:llä. Käyttöönotto `--audit-log` tai `agent.audit_log` / `FORGEPATH_AUDIT_LOG`. Orkestroinnin `git apply --check` -epäonnistumiset kirjataan per yritys `apply_check`-tapahtumina (`patch_check_failed`, virhe/yritys/diff-polut) ja edit-moodin validointi/sovellus `edit_check`/`edit_apply`-tapahtumina.
   - [x] Opt-in interaktiivinen hyväksyntä ennen applya (`--confirm`, interaktiivinen terminaali, ei yhdistelmässä `--json`in kanssa; `--dry-run` ohittaa promptin): hyväksytty → apply + audit `outcome=success`, hylätty → ei applya + audit `outcome=skipped` (diff/engine/orchestrator-polut).
   - [ ] Kattavampi auditointi kaikista relevanteista toiminnoista/lähteistä (mukaan lukien laajempi konteksti ja yhtenäinen tapahtumamalli).
 - [~] **Syötteiden ja työkalukutsujen validointi**
@@ -428,7 +428,7 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
   - **Suoritus ja palaute:** streamaa pitkien ajojen (testit/buildit) ulostulo rivittäin, mahdollista keskeytys; tiivistä tulosteet kontekstiin.
   - **Poistumiskoodit:** säilytä/selkeytä eksplisiittiset koodit skriptattavuutta varten (`0` ok, konfiguraatio-/repo-/ajo-/keskeytysvirheet eroteltuna; nykytila `0/2/3/4/130`).
   - **Konfiguraatio:** valinnaisten työkalujen ja malliasetusten hallinta `config.toml`/XDG-polkujen kautta (yhdenmukaisesti nykyisen resolverin kanssa).
-  - **Stdin-moodi:** harkitse `echo "kysymys" | coding-agent` -käyttöä (putkitys/testaus) erillisen ytimen ja CLI-kuoren ansiosta.
+  - **Stdin-moodi:** harkitse `echo "kysymys" | forgepath` -käyttöä (putkitys/testaus) erillisen ytimen ja CLI-kuoren ansiosta.
 - [ ] **5.8 Analyysiagentti/työkalut ja jaettu ydin (eriytys)**
   - **Roolierotus:** agentti tarvitsee nopeita, kohdennettuja kyselyitä (matala latenssi); analysaattori tarvitsee kattavia repo-tason analyysejä (voi olla hitaampi, tausta-ajo/välimuisti).
   - **Analyysityökalut (ensisijaisesti analysaattorille, valikoiden agentille):** `networkx` (riippuvuusgraafi/syklit/vaikutusanalyysi), `radon` (kompleksisuus/ylläpidettävyys), `vulture` (kuollut koodi), `bandit` (turva-antipatternit), `semgrep` (pattern-analyysi), `pyflakes` (kevyt nopeatarkistus) — agentille vain kevyet/kohdennetut tarkistukset tarvittaessa (esim. ennen commitia).
@@ -519,9 +519,9 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 
 Hyödynnä Coding Agentin nykyistä orkestrointia, JSONL-jäljitystä ja SQLite-tilaa. Toteuta vaiheet järjestyksessä, jotta mittareille on toistettava vertailutaso ennen jatkamisen lisäämistä.
 
-1. [ ] **Jäljitä ajot ja yritykset Trigger.dev:n mallin pohjalta.** Lisää trace- ja audit-tapahtumille yhteinen `run_id` sekä vaihe- ja yritystunnisteet nykyisen `request_id`:n rinnalle. Kirjaa vaiheen aloitus, tulos ja uusinnan syy. Mittaa mallikutsun kesto, kiintiöodotus ja uusintaviive erikseen silloin, kun ne voidaan havaita. Laajenna nykyistä `trace report` -komentoa ja säilytä vanhojen lokien tuki. Raportin havainnot voi yhdistää alkuperäisiin tapahtumiin. **Hyväksyntä:** simuloitu ajo, jossa kiintiöodotus johtaa uusintaan ja sitten onnistumiseen, näkyy yhtenä ajona, jonka yritykset, viiveet ja tulokset voi erottaa. [Nykyinen jäljitys](src/coding_agent/core/observability.py) · [Audit-loki](src/coding_agent/core/audit.py) · [Trigger.dev](https://github.com/triggerdotdev/trigger.dev)
+1. [ ] **Jäljitä ajot ja yritykset Trigger.dev:n mallin pohjalta.** Lisää trace- ja audit-tapahtumille yhteinen `run_id` sekä vaihe- ja yritystunnisteet nykyisen `request_id`:n rinnalle. Kirjaa vaiheen aloitus, tulos ja uusinnan syy. Mittaa mallikutsun kesto, kiintiöodotus ja uusintaviive erikseen silloin, kun ne voidaan havaita. Laajenna nykyistä `trace report` -komentoa ja säilytä vanhojen lokien tuki. Raportin havainnot voi yhdistää alkuperäisiin tapahtumiin. **Hyväksyntä:** simuloitu ajo, jossa kiintiöodotus johtaa uusintaan ja sitten onnistumiseen, näkyy yhtenä ajona, jonka yritykset, viiveet ja tulokset voi erottaa. [Nykyinen jäljitys](src/forgepath/core/observability.py) · [Audit-loki](src/forgepath/core/audit.py) · [Trigger.dev](https://github.com/triggerdotdev/trigger.dev)
 2. [ ] **Vakioi benchmark-tehtävät AutoGPT Classicin mallin pohjalta.** Määrittele tehtävälle versioitu tunniste, lähtöcommit, testiaineisto, aikaraja ja pakolliset tarkistukset. Hyödynnä `real-test-tool`-vertailussa jo käytettyä muuttumatonta hyväksyntätestiä. Vertailutyökalu käyttää samaa `rename_acceptance.py`-testiä molemmissa vertailuajoissa agentin muokattavan työpuun ulkopuolelta. Aja samat tehtävät ja toistot erillisissä työpuissa, kirjaa mallin ja asetusten tunnisteet ja yhdistä tulokset vaiheen 1 tapahtumiin. Raportoi patchin soveltuvuus, hyväksyntä- ja regressiotestit, uusinnat, latenssi ja saatavilla oleva tokenkäyttö. **Hyväksyntä.** Muuttumaton nimeämistesti hylkää alkuperäisen toteutuksen ja hyväksyy tunnetun oikean muutoksen. Puuttuva tai ajamaton pakollinen testi on arviointivirhe. Testiaineiston tai ajoasetusten muutos tuottaa uuden vertailutunnisteen, jotta vanhaa tulosta ei käytetä uudelleen. [Nykyinen nimeämisvertailu](docs/compare-runs/atlas-real-test.md) · [AutoGPT Classicin benchmark](https://github.com/Significant-Gravitas/AutoGPT/tree/master/classic/direct_benchmark)
-3. [ ] **Lisää valinnaiset SQLite-tarkistuspisteet Temporalin mallin pohjalta.** Tallenna aluksi orkestroidun diff-ajon plannerin tulos, coderin ehdotus ja hyväksytty `git apply --check` -tulos. Kirjaa vaiheen tila ja tuloksen viite samassa SQLite-transaktiossa. Jatka käyttäjän pyynnöstä viimeisestä kelvollisesta vaiheesta. Vertaa lähtöcommittia, olennaisten tiedostojen sisältöä ja ajoasetuksia tallennettuun tilaan. Tarkista patchin soveltuvuus uudelleen ennen muutoksia. **Hyväksyntä:** keskeytys ennen patchin soveltamista sallii jatkamisen ilman jo tallennetun mallikutsun toistoa. Muuttunut lähtötila mitätöi siihen sidotun tuloksen. Jos keskeytys tapahtui soveltamisen aikana, varmista ensin Gitin tila ja pyydä käyttäjän päätös, jos lopputulos jää epäselväksi. [Nykyinen SQLite-tila](src/coding_agent/core/state_db.py) · [Orkestrointi](src/coding_agent/core/orchestrator.py) · [Temporal](https://github.com/temporalio/temporal)
+3. [ ] **Lisää valinnaiset SQLite-tarkistuspisteet Temporalin mallin pohjalta.** Tallenna aluksi orkestroidun diff-ajon plannerin tulos, coderin ehdotus ja hyväksytty `git apply --check` -tulos. Kirjaa vaiheen tila ja tuloksen viite samassa SQLite-transaktiossa. Jatka käyttäjän pyynnöstä viimeisestä kelvollisesta vaiheesta. Vertaa lähtöcommittia, olennaisten tiedostojen sisältöä ja ajoasetuksia tallennettuun tilaan. Tarkista patchin soveltuvuus uudelleen ennen muutoksia. **Hyväksyntä:** keskeytys ennen patchin soveltamista sallii jatkamisen ilman jo tallennetun mallikutsun toistoa. Muuttunut lähtötila mitätöi siihen sidotun tuloksen. Jos keskeytys tapahtui soveltamisen aikana, varmista ensin Gitin tila ja pyydä käyttäjän päätös, jos lopputulos jää epäselväksi. [Nykyinen SQLite-tila](src/forgepath/core/state_db.py) · [Orkestrointi](src/forgepath/core/orchestrator.py) · [Temporal](https://github.com/temporalio/temporal)
 
 Tee ensimmäinen vertailu paikallisilla testitapauksilla ja vakioiduilla mallivastauksilla. Mittaa raportoinnin kattavuus, vältetyt mallikutsut ja jatkamisen aika. Arvioi automaattinen jatkaminen kirjoittavissa vaiheissa ja ulkoisten orkestrointipalvelujen tarve vasta tulosten perusteella.
 
@@ -557,11 +557,11 @@ Tee ensimmäinen vertailu paikallisilla testitapauksilla ja vakioiduilla malliva
 ### J3 — Validointi ja ulkoiset lähteet hallitusti
 - [x] **Validointityökalut:** saatavilla havaintotyökaluina (`run_tests`, `run_linter`, `python_validate`) ja ohjattu tool-loop -käyttöön; valinnainen `basedpyright --outputjson`/syvempi MCP-integraatio jatkossa.
 - [x] **Paketit ja dokumentaatio:** lisätty `package_info` ja `fetch_docs` (rekisteripohjainen, versiotieto/freshness-huomiot; PyPI/npm), käytettävissä ennen arvailua/web-hakua.
-- [x] **Web-haku rajattuna:** lisätty `web_search` opt-in/konfiguroituna (`CODING_AGENT_SEARCH_API_URL` + valinnainen avain), policy-rajaukset (ei repo-polut/salaisuudet), last-resort/freshness-viestit. (Ei oletuksena käytössä ilman konfiguraatiota.)
+- [x] **Web-haku rajattuna:** lisätty `web_search` opt-in/konfiguroituna (`FORGEPATH_SEARCH_API_URL` + valinnainen avain), policy-rajaukset (ei repo-polut/salaisuudet), last-resort/freshness-viestit. (Ei oletuksena käytössä ilman konfiguraatiota.)
 
 ### J4 — Moniprovider-resiliency, pooli ja havainnointi
 - [x] **Failover/circuit breaker (perus):** parannettu provider-health/circuit breaker -käyttäytyminen (`core/router.py`): virhetyyppikohtainen käsittely (ei pitkä cooldown 4xx-konfiguraatio/pyyntövirheille), eksponentiaalinen cooldown + `max_cooldown` + jitter, cooldownin jälkeinen half-open -kokeilu, failover ennen 1. tokenia säilyy, sekä trace-tapahtumat cooldown/virhetiloista. (Laajempi probe-politiikka, streaming-rajat ja täydellinen fault isolation/poolitaso jatkossa.)
-- [x] **Havainnointi (perus):** lisätty `core/observability.py` (`contextvars`/request trace, `trace_span`, JSONL-tapahtumat request/provider/latenssi/virheluokka/outcome, token-käyttö kun saatavilla) ja kytketty routeriin + engine-ajon elinkaareen; valinnainen tallennus `CODING_AGENT_TRACE_FILE`-ympäristömuuttujalla (oletus stderr). Lisätty perus-salaisuuksien redaktio trace-tapahtumiin ja pooli-node/selection-havainnointi (`node`, `selection_path` kuten `node`/`node_fallback`). Lisätty universaali LLM output guard (`core/output_guard.py`) router-chokepointiin: `llm_output_guard`-event jokaisesta vastauksesta (ok/error_type/role/provider/model/expected/finish_reason), guard-virheet osallistuvat samaan retry/failover-polkuun. (TTFT-täydennys, syvempi token-budjetointi ja laajempi redaktio jatkossa.)
+- [x] **Havainnointi (perus):** lisätty `core/observability.py` (`contextvars`/request trace, `trace_span`, JSONL-tapahtumat request/provider/latenssi/virheluokka/outcome, token-käyttö kun saatavilla) ja kytketty routeriin + engine-ajon elinkaareen; valinnainen tallennus `FORGEPATH_TRACE_FILE`-ympäristömuuttujalla (oletus stderr). Lisätty perus-salaisuuksien redaktio trace-tapahtumiin ja pooli-node/selection-havainnointi (`node`, `selection_path` kuten `node`/`node_fallback`). Lisätty universaali LLM output guard (`core/output_guard.py`) router-chokepointiin: `llm_output_guard`-event jokaisesta vastauksesta (ok/error_type/role/provider/model/expected/finish_reason), guard-virheet osallistuvat samaan retry/failover-polkuun. (TTFT-täydennys, syvempi token-budjetointi ja laajempi redaktio jatkossa.)
 - [~] **Budjetit ja konfigurointi (osittain):** lisätty agenttikonfigiin `max_cooldown_seconds` ja `max_llm_calls_per_run` (per request/run -raja routerissa). Lisätty opt-in `[nodes.*]`/`[pool]`-konfiguraatio (`core/config.py`, `core/pool.py`) node-pohjaista valintaa ja health/cooldown-asetuksia varten (taaksepäinyhteensopiva; ilman nodeja nykykäyttäytyminen säilyy). (Kattavammat token/session-budjetit, kerroksittainen config ja kululaskenta jatkossa.)
 - [~] **Pooli ja rinnakkaisuus (perusarkkitehtuuri toteutettu):** lisätty `core/pool.py` (`Node`, `NodePool`, synkroninen valinta prioriteetti + least-loaded + tag-preferenssi, capacity/active_count, node-tason health/cooldown/circuit-breaker ja half-open-probe acquire-yhteydessä). `ModelRouter` voi käyttää poolia kun `[nodes]` on konfiguroitu (node-valinta ensin, fallback nykyiseen role-specific/chain-logiikkaan; provider-tason circuit breaker säilyy). `RoleHint.prefer_tags` välitetään engine/orkestroinnista routerille ja pooliin (opt-in; varsinainen poolikäyttö edellyttää node-konfiguraatiota). (Jatkossa: RPM/token bucket, tarkempi probe/latenssi/virheluokitus ja healthin pysyvyys tarvittaessa, laajempi node/valintapolitiikka, sekä `asyncio`/`httpx.AsyncClient`-pohjainen rinnakkaisuus ja streaming-tuki.)
 - [x] **Deterministiset testit (jatkettu):** `tests/test_router_j4.py` kattaa mm. ei-cooldown 4xx, eksponentiaalisen cooldownin, half-open-kokeilun, trace-tiedoston, per-run LLM-call budjetin ja usage/redaktio-tapaukset. Lisätty `tests/test_pool.py` (poolin valinta prioriteetti/least-loaded/tagit, cooldown-ohitus, circuit breaker + half-open, router-poolifallback chainiin ja node-trace). (Laajemmat mock-transport-skenaariot, “ei vaihto kesken virran/sivuvaikutuksen”, streaming/tool-sivuvaikutukset jatkossa.)
@@ -582,10 +582,10 @@ Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käytt
 
 - [~] **1. Kerää vertailudataa (jatkuva)**
   - [x] Tallennettu vertailuajot 1.10–1.13 `docs/compare-runs/1.10-1.13/` (results, metadata, logs, diff/edit audit+trace). Yhteenveto: `docs/compare-runs/README.md`.
-  - [ ] Aja tehtäviä sekä diff- että `--edit-mode`-polulla (missä soveltuu) ja tallenna erillisiin tiedostoihin: `CODING_AGENT_TRACE_FILE=./trace-<ajo>.jsonl` ja `--audit-log ./audit-<ajo>.jsonl`.
+  - [ ] Aja tehtäviä sekä diff- että `--edit-mode`-polulla (missä soveltuu) ja tallenna erillisiin tiedostoihin: `FORGEPATH_TRACE_FILE=./trace-<ajo>.jsonl` ja `--audit-log ./audit-<ajo>.jsonl`.
   - [ ] Seuraa erityisesti: `apply_check` (diff) vs `edit_check`/`edit_apply` (edit) — ensiyrityksen onnistuminen, retryjen määrä, yleisimmät virhe-/syykoodit ja kohdepolut.
   - [ ] Seuraa lokipohjaisesti edit-moodin 1. yrityksen JSON-muotovirheitä (parse/retry ennen validointia), koska ne eivät näy `edit_check`-auditissa.
-  - [ ] Vertaa `coding-agent trace report ...` -tuloksia (valintapolut, failoverit, latenssi, tokenit kun saatavilla) ja tee lyhyt yhteenveto havaituista pullonkauloista.
+  - [ ] Vertaa `forgepath trace report ...` -tuloksia (valintapolut, failoverit, latenssi, tokenit kun saatavilla) ja tee lyhyt yhteenveto havaituista pullonkauloista.
 
 - [~] **2. Päivitys datan perusteella (post-fix vertailut 2026-11-18–21, compare 1.10–1.13)**
   - [x] Promptin format-kaatuminen (`KeyError` escapettamattomista `{}`) korjattu ja validoitu uudella ajolla.
@@ -629,7 +629,7 @@ Tavoite: kirjata eteenpäin vietävät parannusideat, jotka täydentävät nykyi
 Toteutetaan riippuvuuksien ratkaisu Coding Agentissa Code Atlasin mallin pohjalta. Code Atlas on kolmannen osapuolen projekti. Sama analyysi palvelee agentin kontekstivalintaa ja valinnaista Atlas-visualisointia.
 
 1. [x] **Jaa yksi jäsennys.** Projektikartan Python-puista kerätään moduulitason määrittelyt, tuonnit ja kutsupaikat. Graafi säilyttää ratkaistut suhteet AST-välimuistin häädön jälkeen.
-2. [x] **Ratkaise paikalliset riippuvuudet.** Tuki absoluuttisille ja suhteellisille tuonneille, `src/`-asettelulle ja moduulitason tuontialiaksille. Suora kutsusuhde sisältää lähteen, kohteen, tyypin, varmuustason, symbolin ja lähderivin. [Python-graafi](src/coding_agent/core/python_graph.py)
+2. [x] **Ratkaise paikalliset riippuvuudet.** Tuki absoluuttisille ja suhteellisille tuonneille, `src/`-asettelulle ja moduulitason tuontialiaksille. Suora kutsusuhde sisältää lähteen, kohteen, tyypin, varmuustason, symbolin ja lähderivin. [Python-graafi](src/forgepath/core/python_graph.py)
 3. [x] **Kytke graafi kontekstivalintaan.** Diff- ja edit-ajot lisäävät enintään kolme suoraa naapuria ennen avainsanahakua. Ajoloki kertoo valinnan perusteet. [Käyttöohje](docs/fi/kaytto.md#python-kontekstin-valinta)
    - [x] Laveassa tehtävässä tehtävän sanat vaikuttavat symbolien järjestykseen ennen kutsuriviä. Regressiotesti kattaa kontekstivalinnan kutsujat.
 4. [ ] **Vie valmis graafi valinnaiseen visualisointiin.** Muunna analyysitulos Atlasin `graph-index.json`-muotoon ja tuota näkymän tarvitsemat lisäindeksit samasta tuloksesta. Tarkista näkymän yhteensopivuus. Jos toteutukseen kopioidaan Atlasin koodia tai selainresursseja, varmista tuotavien osien lisenssit ja säilytä lisenssitekstit.
@@ -644,7 +644,7 @@ Toteutetaan riippuvuuksien ratkaisu Coding Agentissa Code Atlasin mallin pohjalt
 
 ### F3 — Salaisuudet erilliseen sijaintiin (valinnainen `.env`-tuki)
 
-- [ ] **Erillinen salaisuustiedosto:** valinnainen `.env`-lataus erillisestä, käyttäjäkohtaisesta sijainnista (esim. XDG `~/.config/coding-agent/.env` tai vastaava), erillään projektin/jaettavan `config.toml`:sta.
+- [ ] **Erillinen salaisuustiedosto:** valinnainen `.env`-lataus erillisestä, käyttäjäkohtaisesta sijainnista (esim. XDG `~/.config/forgepath/.env` tai vastaava), erillään projektin/jaettavan `config.toml`:sta.
 - [ ] **Malli ja prioriteetti:** säilytä `api_key_env`-käytäntö (konfigissa vain muuttujan nimi). Määrittele ja dokumentoi selkeä lataus-/etusijajärjestys (ympäristömuuttujat vs. salaisuustiedosto), älä ylikirjoita yllättäen; älä koskaan kirjoita tai lokita avainarvoja.
 - [ ] **Turva:** tiukat oikeudet/polut huomioiden, parseri ilman ulkoisia riippuvuuksia, virhetilanteissa selkeä ohjeistus ilman salaisuuksien paljastamista.
 
@@ -680,7 +680,7 @@ Toteutetaan riippuvuuksien ratkaisu Coding Agentissa Code Atlasin mallin pohjalt
   - [x] Jaettu virheluokittelu: reititin ja solmupooli käyttävät `classify_provider_error`-funktiota. Jäljitysloki säilyttää tarjoajan oman koodin, `Retry-After`-viiveen ja tarvittaessa erillisen vastausstatuksen. Testit tarkistavat varamallin valinnan, jäähyn ja levylle kirjoitetut virhetiedot.
 - [ ] **C. Observability:** trace/audit `fallback_reason`, `failure_class`, `attempt`, `escalated_to`, `outcome`; `trace report`-aggregointi. Lisää mallikohtainen virhe-/onnistumistilasto (opt-in, paikallinen) valinnan tueksi.
   - [x] Ensimmäinen siivu: `provider_escalation` ja `orchestrate_fallback` trace-eventit + `trace report` aggregoi eskalaatiot/fallbackit (total, by_reason, by_provider).
-  - [x] Mallikohtaiset tilastot (opt-in): `state_db.model_stats` aggregaatit (calls/success/error/latency/failure_class_counts) per provider+model; router kirjaa onnistumiset/virheet; `coding-agent providers stats` näyttää tilastot. Ei promptteja/sisältöä.
+  - [x] Mallikohtaiset tilastot (opt-in): `state_db.model_stats` aggregaatit (calls/success/error/latency/failure_class_counts) per provider+model; router kirjaa onnistumiset/virheet; `forgepath providers stats` näyttää tilastot. Ei promptteja/sisältöä.
   - [x] Kenttien yhdenmukaistus: `provider_escalation`/`orchestrate_fallback` audit+trace sisältävät `failure_class`, `fallback_reason`, `attempt`, `escalated_to`, `outcome` (yhteensopiva `reason` säilytetty).
 - [ ] **D. Testit:** config roundtrip + kielletyt override-avaimet; openai_compat payload merge mockilla; router cooldown vs. quarantine vs. content-escalation; orchestrator 3 invalid diffiä -> seuraava provider puhtaalla kontekstilla.
   - [x] Ensimmäinen siivu: router `exclude_providers` skip/all-excluded + validation_exhausted `provider_used`; orchestrator diff/edit escalation, all-providers-exhausted fallback, unknown-provider-not-in-chain regressiotesti.

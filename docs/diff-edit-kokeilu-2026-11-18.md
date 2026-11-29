@@ -1,6 +1,6 @@
 # Diff vs edit -moodin kokeiluvertailu (2026-11-18)
 
-Tämä dokumentti tiivistää yhden kokeilukierroksen havainnot `coding-agent`in orkestrointipoluista:
+Tämä dokumentti tiivistää yhden kokeilukierroksen havainnot `forgepath`in orkestrointipoluista:
 - **diff-polku**: `--orchestrate --dry-run`
 - **edit-polku**: `--orchestrate --edit-mode --dry-run`
 
@@ -10,7 +10,7 @@ Vertailu tehtiin ulkoisella ajoskriptillä (`compare-run.sh`) ja analysoitiin lo
 
 - **Kohderepo:** `demo-compare` (kopio demo-projektista), haara `agent/20261117-211135-lis-app-py-hyn-funktio-title-c`, commit `1914d2e624c89bcd4bc2c80500f5830d224b0e8b`
 - **Lähdetiedosto (`app.py`):** `greet(name)`, `farewell(name)`, `shout(name)`; testit `test_app.py`
-- **Ajo:** `coding-agent --repo <repo> --orchestrate [--edit-mode] --dry-run --audit-log ...`, `CODING_AGENT_TRACE_FILE` per ajo; repo resetoitiin tehtävien välissä (`git checkout -- . && git clean -fd`)
+- **Ajo:** `forgepath --repo <repo> --orchestrate [--edit-mode] --dry-run --audit-log ...`, `FORGEPATH_TRACE_FILE` per ajo; repo resetoitiin tehtävien välissä (`git checkout -- . && git clean -fd`)
 - **Mallit (Ollama, OpenAI-yhteensopiva endpoint):** `qwen2.5-coder:32b-instruct-q3_K_M`, `qwen3-coder:30b`, `qwen2.5-coder:14b`
 - **Huomio analyysistä:** `apply_check`/`edit_check` kirjataan audit-lokiin vain epäonnistumisista. `simulated_ok` (dry-run tuotti muutoksen ilman check-virheitä) ei takaa sisällön oikeellisuutta; simuloitu diffi on tarkistettava lokeista. `details.fix_attempt` kuvaa korjausyritystä (1–3).
 
@@ -90,4 +90,4 @@ Merkinnät: **OK** = simuloitu muutos sisällöllisesti oikea, **Fail** = ei hyv
 
 - Vertailuajurit: `agent-compare-tools/compare-run.sh`, `agent-compare-tools/analyze.sh`
 - Datan lähteet: `out-compare/logs/*.out`, `out-compare/diff|edit/audit-*.jsonl`, `out-compare/diff|edit/trace-*.jsonl`, `out-compare/results.md`
-- Taustasuunnitelma: `coding-agent/BACKLOG.md` (“Seuraava kokeilu- ja priorisointisuunnitelma (diff vs edit, dataohjattu)”)
+- Taustasuunnitelma: `forgepath/BACKLOG.md` (“Seuraava kokeilu- ja priorisointisuunnitelma (diff vs edit, dataohjattu)”)

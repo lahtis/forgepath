@@ -1,6 +1,6 @@
 import pytest
 
-from coding_agent.core.output_guard import guard_output
+from forgepath.core.output_guard import guard_output
 
 
 def test_guard_empty_response():
@@ -70,14 +70,14 @@ def test_guard_too_short():
 
 
 def test_router_guard_failure_sets_validation_exhausted(monkeypatch):
-    from coding_agent.core.providers.openai_compat import ProviderEndpoint
-    from coding_agent.core.router import ModelRouter, Needs
+    from forgepath.core.providers.openai_compat import ProviderEndpoint
+    from forgepath.core.router import ModelRouter, Needs
 
     ep = ProviderEndpoint("p1", "http://a/v1", "m1")
     router = ModelRouter({"coder": [ep]}, cooldown_seconds=60)
 
     monkeypatch.setattr(
-        "coding_agent.core.router.post_chat_completion",
+        "forgepath.core.router.post_chat_completion",
         lambda *a, **k: "not json",
     )
 

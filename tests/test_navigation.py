@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from coding_agent.core.navigation import navigation_tool_specs
+from forgepath.core.navigation import navigation_tool_specs
 
 
 def test_navigation_tool_specs_shape():
@@ -17,10 +17,10 @@ def test_navigation_tool_specs_shape():
 
 def test_navigation_missing_jedi_raises_runtimeerror(monkeypatch):
     # simulate missing optional dependency
-    import coding_agent.core.navigation as nav
+    import forgepath.core.navigation as nav
 
     def boom():
-        raise RuntimeError("jedi is not installed. Install optional dependency: pip install coding-agent[navigation]")
+        raise RuntimeError("jedi is not installed. Install optional dependency: pip install forgepath[navigation]")
 
     monkeypatch.setattr(nav, "_load_jedi", boom)
     with pytest.raises(RuntimeError, match="jedi is not installed"):
@@ -34,7 +34,7 @@ def test_goto_definition_and_find_references_with_jedi(tmp_path: Path):
     p = tmp_path / "m.py"
     p.write_text(src, encoding="utf-8")
 
-    from coding_agent.core.navigation import find_references, goto_definition
+    from forgepath.core.navigation import find_references, goto_definition
 
     # 'foo' in call on line 4: "value = foo(3)"
     line = 4

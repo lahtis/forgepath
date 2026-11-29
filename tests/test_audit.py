@@ -1,10 +1,10 @@
 import json
 from pathlib import Path
 
-from coding_agent.core.audit import AuditEvent, AuditLog, now_iso
-from coding_agent.core.engine import CodingAgentEngine
-from coding_agent.core.router import ModelRouter
-from coding_agent.core.tools import ToolRegistry
+from forgepath.core.audit import AuditEvent, AuditLog, now_iso
+from forgepath.core.engine import ForgepathEngine
+from forgepath.core.router import ModelRouter
+from forgepath.core.tools import ToolRegistry
 
 
 def _read_events(path: Path):
@@ -86,7 +86,7 @@ def test_audit_apply_and_branch(tmp_path):
     # Integration-style check via engine audit helper (records same event schema/fields used by engine/orchestrator paths)
     audit_path = tmp_path / "audit.jsonl"
     audit = AuditLog(audit_path)
-    engine = CodingAgentEngine(tmp_path, ModelRouter(role_chains={}), audit_log=audit)
+    engine = ForgepathEngine(tmp_path, ModelRouter(role_chains={}), audit_log=audit)
     engine._audit("branch", "success", tool="git_checkout", args_summary="{branch='agent/test'}", details={"branch": "agent/test"}, duration_ms=12)
     engine._audit("apply", "error", tool="git_apply", args_summary="{diff_bytes=123}", details={"error": "patch failed"}, error_type="git_apply_failed", duration_ms=34)
     events = _read_events(audit_path)

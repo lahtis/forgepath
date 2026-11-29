@@ -5,12 +5,12 @@ import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
-from coding_agent.cli._parser import main
-from coding_agent.core.config import default_config_dict, write_config_file
+from forgepath.cli._parser import main
+from forgepath.core.config import default_config_dict, write_config_file
 
-from coding_agent.core.providers.openai_compat import CompletionResult, ProviderEndpoint
-from coding_agent.core.router import ModelRouter
-from coding_agent.core.state_db import ProviderHealthRow, QuotaLimitRow, StateDB
+from forgepath.core.providers.openai_compat import CompletionResult, ProviderEndpoint
+from forgepath.core.router import ModelRouter
+from forgepath.core.state_db import ProviderHealthRow, QuotaLimitRow, StateDB
 
 
 def test_concurrent_model_stats_updates_across_database_instances(tmp_path):
@@ -69,7 +69,7 @@ def test_router_persists_and_loads_provider_health(tmp_path, monkeypatch):
             raise RuntimeError("boom")
         return "ok"
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fail_then_ok)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fail_then_ok)
     resp = router.complete("coder", "s", "u")
     assert resp.provider_used == "p2"
 
@@ -115,7 +115,7 @@ def test_router_records_model_stats(tmp_path, monkeypatch):
             raise RuntimeError("boom")
         return "ok"
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion", fail_then_ok)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fail_then_ok)
     resp = router.complete("coder", "s", "u")
     assert resp.provider_used == "p2"
 
@@ -161,7 +161,7 @@ def test_router_persists_quota_windows_from_successes_and_errors(tmp_path, monke
             "ok", http_status=200, rate_limit_headers={"x-ratelimit-remaining-tokens": "9"},
         )
 
-    monkeypatch.setattr("coding_agent.core.router.post_chat_completion_result", respond)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion_result", respond)
     router = ModelRouter({"coder": [groq, other]}, state_db=db)
     assert router.complete("coder", "s", "u").provider_used == "other"
     rows = {(row.provider, row.dimension): row for row in db.load_quota_limits()}

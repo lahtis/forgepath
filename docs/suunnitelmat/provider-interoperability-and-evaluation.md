@@ -1,6 +1,6 @@
 # Inferenssipalvelimien yhteensopivuus, arviointijärjestelmä ja yhteisölähtöinen arkkitehtuuri
 
-**Projekti:** coding-agent  
+**Projekti:** forgepath  
 **Päivämäärä:** 25.11.2026  
 **Tila:** Suunnitelma  
 **Lisenssi:** AGPL  
@@ -60,7 +60,7 @@ Monikielisen dokumentaation ylläpito ei saa tässä kehitysvaiheessa muodostua 
 
 ## 4. Paikallisten inferenssipalvelimien laajentaminen
 
-Ollama on yksi tuettu inferenssipalvelin, ei coding-agentin arkkitehtuurin perusta.
+Ollama on yksi tuettu inferenssipalvelin, ei forgepathin arkkitehtuurin perusta.
 
 Mahdollisia tuettavia inferenssipalvelimia:
 
@@ -275,7 +275,7 @@ Cerebrasia ei oletusarvoisesti luokitella pysyvästi maksuttomaksi provideriksi.
 
 ## 9. Evaluation & Benchmark Framework
 
-OpenRouterin Ori Eval tarjoaa hyödyllisen vertailukohdan coding-agentin oman arviointijärjestelmän kehittämiseen.
+OpenRouterin Ori Eval tarjoaa hyödyllisen vertailukohdan forgepathin oman arviointijärjestelmän kehittämiseen.
 
 Keskeinen periaate:
 
@@ -407,7 +407,7 @@ Kokeile sen jälkeen rajattuja palautumistoimia vertailuajossa. Agentti voi koot
 
 ### Kiintiöhallinta ja kehitysanalytiikka
 
-Coding-agent kerää kiintiöotsakkeet myös HTTP 200 -vastauksista. `QuotaSnapshot` normalisoi pyyntö- ja tokenrajat, jäljellä olevat määrät ja palautumisajat. `LLMCallRecord` kirjaa kutsun tuloksen ja saatavilla olevan tokenkäytön sekä säilyttää suodatetut alkuperäisotsakkeet. Nykyinen kokeellinen reititys pisteyttää vaihtoehtoja kiintiön ja latenssin perusteella, käsittelee `Retry-After`-viiveitä ja säilyttää kiintiöhavainnot reitittimen muistissa. Valinnainen SQLite-tila tallentaa uudet normalisoidut havainnot ja käyttäjän tuomat kiintiörajat eri lähteillä. [Kiintiöhavainnot](../../src/coding_agent/core/rate_limits.py) · [Jäljitysloki](../../src/coding_agent/core/observability.py) · [Reititin](../../src/coding_agent/core/router.py) · [SQLite-tila](../../src/coding_agent/core/state_db.py)
+Coding-agent kerää kiintiöotsakkeet myös HTTP 200 -vastauksista. `QuotaSnapshot` normalisoi pyyntö- ja tokenrajat, jäljellä olevat määrät ja palautumisajat. `LLMCallRecord` kirjaa kutsun tuloksen ja saatavilla olevan tokenkäytön sekä säilyttää suodatetut alkuperäisotsakkeet. Nykyinen kokeellinen reititys pisteyttää vaihtoehtoja kiintiön ja latenssin perusteella, käsittelee `Retry-After`-viiveitä ja säilyttää kiintiöhavainnot reitittimen muistissa. Valinnainen SQLite-tila tallentaa uudet normalisoidut havainnot ja käyttäjän tuomat kiintiörajat eri lähteillä. [Kiintiöhavainnot](../../src/forgepath/core/rate_limits.py) · [Jäljitysloki](../../src/forgepath/core/observability.py) · [Reititin](../../src/forgepath/core/router.py) · [SQLite-tila](../../src/forgepath/core/state_db.py)
 
 **Groq vertailutapauksena.** Seuraavat organisaation perusrajat ovat käyttäjän toimittamasta Groq-konsolin Limits-näkymästä. Projektin todelliset rajat ja mahdolliset mallien yhteiset kiintiöt tarkistetaan erikseen ennen niiden käyttämistä reitityksessä. Projektikohtainen raja voi olla organisaation rajaa alempi, ja projektit voivat yhdessä saavuttaa organisaation rajan. [Groqin projektirajat](https://console.groq.com/docs/projects)
 
@@ -435,7 +435,7 @@ Groqin `x-ratelimit-*-requests` kuvaa RPD:tä ja `x-ratelimit-*-tokens` TPM:ää
 1. Täydennä nykyistä JSONL-kutsulokia. Erota ajon, pyynnön ja yrityksen tunnisteet. Kirjaa saatavilla oleva tokenkäytön erittely, valintaperusteet ja jäähytiedot. Säilytä lokien luku aiemmilla tiedostoilla.
 2. Laajenna Groqin RPD- ja TPM-normalisointia muiden tarjoajien dokumentoiduilla aikajaksoilla. Testaa onnistuneet vastaukset, 429:t sekä puuttuvat, epäselvät ja tuntemattomat otsakkeet.
 3. Hyödynnä `StateDB`-kiintiörekisteriä tilastoinnissa. Rekisteri tallentaa uusimman havainnon aikajaksoa ja lähdettä kohti sekä tukee rajojen tuontia. Ennen tietokantatietojen käyttöä reitityksessä testaa vanheneminen, uudelleenkäynnistys, yhtäaikaisten havaintojen järjestys ja projektien eristys. [Kiintiötietojen tuonti ja tarkastelu](../fi/havainnointi-ja-audit.md#kiintiöiden-tallennus-ja-tarkastelu)
-4. Laajenna komentoa `coding-agent trace report` ja compare-runs-raportointia. Näytä mittareiden havaintomäärät ja puuttuvan datan osuus. Tallenna ensimmäinen toistettava vertailutaso.
+4. Laajenna komentoa `forgepath trace report` ja compare-runs-raportointia. Näytä mittareiden havaintomäärät ja puuttuvan datan osuus. Tallenna ensimmäinen toistettava vertailutaso.
 5. Arvioi dynaamista jäähyä vertailutasoa vasten. Noudata tarjoajan ilmoittamia `Retry-After`- ja palautumisrajoja ja käytä nykyistä virheluokitusta, kun kiintiötieto puuttuu.
 6. Arvioi seuraavan pyynnön tarvitsemat syöte- ja tulostokenit. Hyödynnä nykyistä viestien tokenarviota lähtökohtana ja kalibroi arvio toteutuneista kutsuista. Vertaa arviota kuhunkin tunnettuun, soveltuvaan kiintiöön. Esimerkiksi 5 000 kiintiötokenin pyyntö sopii 7 200 tokenin jäännökseen. Vaihto auttaa, jos vaihtoehdon käytettävissä oleva kiintiö todella kattaa pyynnön.
 7. Varaa rinnakkaisten pyyntöjen arvioitu kulutus atomisesti tunnetussa kiintiöryhmässä. Sovita varaukset toteutuneeseen käyttöön ja vapauta ne virhe- ja peruutuspoluilla. Usean prosessin varaukset tarvitsevat yhteisen tilan.
@@ -449,11 +449,11 @@ Vertailu mittaa 429-virheiden, failoverien ja vältettävissä olevien jäähyje
 Analyysi on erikseen käynnistettävä vain luku -toiminto. Se kokoaa useiden testiajojen poikkeamat ja ehdottaa, mitä kannattaa tutkia seuraavaksi. Kunkin havainnon pitää olla tarkistettavissa alkuperäisestä tapahtumasta tai tilastosta.
 
 1. **Kokoa aineisto.** Käytä nykyisiä JSONL-traceja, compare-runs-tuloksia ja tarvittaessa audit-tapahtumia. Yhdistä tapahtumat ajon ja pyynnön tunnisteilla, kun yhteys voidaan osoittaa. Säilytä paikallinen viite alkuperäiseen lokiriviin, myös silloin kun vanhalta riviltä puuttuu tapahtumatunniste.
-2. **Laske mittarit ohjelmallisesti.** Laajenna nykyisen trace-raportin laskentaa usean ajon vertailuun. Ryhmittele raportti tarjoajan, mallin ja roolin mukaan. Aloita HTTP 429 -virheistä, kiintiö- ja jäähyohituksista, varamalliin siirtymisistä, tokenkäytöstä, latenssista sekä testien tuloksista. Näytä lukumäärät, nimittäjät ja puuttuvan datan osuus. Vertaa keskenään ajoja, joiden tehtävä, malli ja reitityspolitiikka ovat tiedossa. [Nykyinen trace-raportti](../../src/coding_agent/core/trace_report.py)
+2. **Laske mittarit ohjelmallisesti.** Laajenna nykyisen trace-raportin laskentaa usean ajon vertailuun. Ryhmittele raportti tarjoajan, mallin ja roolin mukaan. Aloita HTTP 429 -virheistä, kiintiö- ja jäähyohituksista, varamalliin siirtymisistä, tokenkäytöstä, latenssista sekä testien tuloksista. Näytä lukumäärät, nimittäjät ja puuttuvan datan osuus. Vertaa keskenään ajoja, joiden tehtävä, malli ja reitityspolitiikka ovat tiedossa. [Nykyinen trace-raportti](../../src/forgepath/core/trace_report.py)
 3. **Rajaa mallin syöte.** Muodosta kooste sallittujen, rakenteisten kenttien pohjalta. Syötteenä käytetään mittareita ja lähdeviitteitä. Promptit, mallivastaukset, henkilötiedot, avaimet ja raakaviestit jätetään pois. Paikallinen malli on ensisijainen. Pilvimallin käyttö valitaan erikseen.
 4. **Tarkista havainnot ja raportoi.** Pyydä mallilta kullekin havainnolle mittari, lähdeviite, epävarmuus ja ehdotettu jatkotesti. Tarkista viitteet ja luvut ohjelmallisesti ennen raportin julkaisua. Kehittäjä päättää raportin perusteella mahdollisista reititys- tai konfiguraatiomuutoksista.
 
-Ensimmäinen käyttöliittymäehdotus on `coding-agent diagnostics analyze`. Ensimmäinen versio voi tuottaa Markdown-raportin valituista ajoista. Ajo- ja tarjoajasuodattimet sekä kahden vertailusarjan rinnastus voidaan lisätä myöhemmin.
+Ensimmäinen käyttöliittymäehdotus on `forgepath diagnostics analyze`. Ensimmäinen versio voi tuottaa Markdown-raportin valituista ajoista. Ajo- ja tarjoajasuodattimet sekä kahden vertailusarjan rinnastus voidaan lisätä myöhemmin.
 
 **Hyväksyntäkriteerit.** Tallennetuilla testiajoilla sama aineisto tuottaa samat mittarit. Puuttuva arvo säilyy tuntemattomana. Raportin havainnosta pääsee alkuperäiseen tapahtumaan, ja aineistosta puuttuvat väitteet hylätään. Synteettinen avain, promptti ja mallivastaus jäävät mallille annettavan koosteen ulkopuolelle.
 
@@ -535,10 +535,10 @@ evals/
 Mahdolliset CLI-komennot:
 
 ```bash
-coding-agent eval run
-coding-agent eval compare
-coding-agent eval report
-coding-agent eval regression
+forgepath eval run
+forgepath eval compare
+forgepath eval report
+forgepath eval regression
 ```
 
 Ennen uusien komentojen toteuttamista selvitetään, voidaanko nykyisiä compare-runs-komentoja laajentaa.

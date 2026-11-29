@@ -1,12 +1,12 @@
 # Diff vs edit -kokeilu: `muse-glimmer:30b-q4_K_M` (2026-11-18)
 
-Tämä dokumentti tiivistää kokeiluajon, jossa `coding-agent`in diff- ja edit-orkestrointipolkuja vertailtiin paikallisella **`muse-glimmer:30b-q4_K_M`** -mallilla (Ollama, OpenAI-yhteensopiva endpoint). Analyysi perustuu `compare-run.sh`/`analyze.sh` -tuotoksiin ja lokien sisällölliseen tarkistukseen (`out-compare/logs/*.out`, `audit-*.jsonl`, `trace-*.jsonl`, `results.md`).
+Tämä dokumentti tiivistää kokeiluajon, jossa `forgepath`in diff- ja edit-orkestrointipolkuja vertailtiin paikallisella **`muse-glimmer:30b-q4_K_M`** -mallilla (Ollama, OpenAI-yhteensopiva endpoint). Analyysi perustuu `compare-run.sh`/`analyze.sh` -tuotoksiin ja lokien sisällölliseen tarkistukseen (`out-compare/logs/*.out`, `audit-*.jsonl`, `trace-*.jsonl`, `results.md`).
 
 ## Koeympäristö
 
 - **Kohderepo:** `demo-compare` (kopio demo-projektista), haara `agent/20261117-211135-lis-app-py-hyn-funktio-title-c`, commit `1914d2e624c89bcd4bc2c80500f5830d224b0e8b`
 - **Lähdetiedosto (`app.py`):** `greet(name)`, `farewell(name)`, `shout(name)`; testit `test_app.py`
-- **Ajo:** `coding-agent --repo <repo> --orchestrate [--edit-mode] --dry-run --audit-log ...`, `CODING_AGENT_TRACE_FILE` per ajo; repo resetoitiin tehtävien välissä (`git checkout -- . && git clean -fd`)
+- **Ajo:** `forgepath --repo <repo> --orchestrate [--edit-mode] --dry-run --audit-log ...`, `FORGEPATH_TRACE_FILE` per ajo; repo resetoitiin tehtävien välissä (`git checkout -- . && git clean -fd`)
 - **Tehtävälista:** `task.txt` (6 englanninkielistä tehtävää), vertailu diff- ja edit-polulla
 - **Malli:** `muse-glimmer:30b-q4_K_M` (ensisijainen node/pooli-konfiguraatiossa kokeiluhetkellä; metadata ei tallenna mallinimeä erikseen)
 - **Ajankohta:** metadata `2026-11-18T20:24:41+02:00`, raportti `2026-11-18T20:57:12+02:00` (koko ajo ~32,5 min, 11 ajoa lokien mukaan)

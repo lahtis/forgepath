@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from coding_agent.core.lsp_client import LspServerConfig, SimpleLspClient
+from forgepath.core.lsp_client import LspServerConfig, SimpleLspClient
 
 
 def test_silent_lsp_is_timed_out_and_reaped(tmp_path, monkeypatch):

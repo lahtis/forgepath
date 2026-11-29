@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from coding_agent.core import tree_sitter_intel
-from coding_agent.core.code_intel import (
+from forgepath.core import tree_sitter_intel
+from forgepath.core.code_intel import (
     analyze_file_symbols,
     chunk_by_ast,
     format_symbol_summary,
