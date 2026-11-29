@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Documented the benchmark launcher, output layout, and the distinction between dry-run and semantic results.
 - **Project renamed to Forgepath:** package/import `coding_agent` → `forgepath`, CLI `forgepath` (deprecated `coding-agent` alias kept), config dir `~/.config/forgepath/`, env vars `FORGEPATH_*` with legacy `CODING_AGENT_*` fallback. Historical compare-run artifacts left unchanged as evidence.
 - **AGENTS.md versioning reminder:** agents should remind the programmer to consider a SemVer `0.x.y` bump when `Unreleased` has enough user-facing changes. Release dates belong in the CHANGELOG heading `## [x.y.z] - YYYY-MM-DD`, not in the version number; no silent auto-bump.
 

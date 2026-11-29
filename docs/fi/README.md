@@ -40,7 +40,8 @@ Tämä hakemisto sisältää `forgepath`-projektin käyttäjä- ja ylläpitodoku
 - [BACKLOG.md](../../BACKLOG.md) – vaiheistus, nykytila ja avoimet työt
 - [CHANGELOG.md](../../CHANGELOG.md) – muutoshistoria
 - [AGENTS.md](../../AGENTS.md) – ohjeet agentti-/automaatiotyölle repossa
-- [Compare runs](../compare-runs/README.md) – diff/edit-vertailuajot ja mittarit
+- [Diff/edit-benchmark](../../benchmarks/demo-compare/README.md) – käynnistys, asetukset ja raportin tulkinta
+- [Aiemmat vertailuajot](../compare-runs/README.md) – raportit ja mittarit
 - [Kehityssuunnitelmat](../suunnitelmat/README.md) – tarjoajayhteensopivuus, arviointi ja projektimuisti
 - [Dokumentaation etusivu](../README.md) – myös kokeilut ja lähdekoodin kartta
 

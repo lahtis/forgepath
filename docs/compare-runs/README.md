@@ -1,8 +1,14 @@
 # Compare runs: diff vs edit
 
-Tallennetut `agent-compare-tools`-vertailuajot (`compare-run.sh` + `analyze.sh`) `demo-compare`-repoon. Jokaisessa hakemistossa: `results.md`, `metadata.txt`, `logs/`, `diff/` (audit/trace), `edit/` (audit/trace).
+Tässä hakemistossa ovat Forgepathin diff/edit-benchmarkin tallennetut ajoraportit. Lähdekoodipaketti sisältää kohderepon lähtötiedostot, tehtävälistan, käynnistysskriptin ja analyysin.
 
-Lähdekoodipaketissa ovat `demo-compare`-benchmarkin lähtötiedostot sekä `agent-compare-tools`-repon tehtävälista, ajoskripti ja analyysiskripti. Näillä voit luoda uuden testirepon, ajaa diff/edit-vertailun ja tuottaa raportin. [demo-compare-benchmark](../../benchmarks/demo-compare/README.md)
+Aja uusi vertailu Forgepathin juuresta.
+
+```bash
+./benchmarks/run-compare.sh
+```
+
+Käynnistin varaa seuraavan `docs/compare-runs/1.x`-hakemiston ja luo sen sisään `results.md`-raportin. Paketoidun demon uusissa ajoissa tuloshakemisto sisältää myös `baseline.bundle`-tiedoston, lähtöversion metatiedot sekä lokit, audit-tapahtumat ja trace-tiedostot. [Benchmarkin käyttö ja tulosten tulkinta](../../benchmarks/demo-compare/README.md)
 
 ## Ajoraportit
 

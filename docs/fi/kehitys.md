@@ -7,6 +7,7 @@
 - [Kehitysympäristö](#kehitysympäristö)
 - [Testit ja laadunvarmistus](#testit-ja-laadunvarmistus)
 - [Paikallinen ajo](#paikallinen-ajo)
+- [Diff/edit-benchmark](#diffedit-benchmark)
 - [Dokumentaatio ja muutoshallinta](#dokumentaatio-ja-muutoshallinta)
 
 ## Kehitysympäristö
@@ -49,6 +50,10 @@ Konfiguraation tarkistus:
 forgepath config validate --repo .
 forgepath providers check --repo .
 ```
+
+## Diff/edit-benchmark
+
+Benchmark vertaa samoja tehtäviä diff- ja edit-ajotavoilla. Käynnistä vertailu Forgepathin juuresta komennolla `./benchmarks/run-compare.sh`. Käytä toistoissa samaa tehtävälistaa, lähtöversiota ja tarjoajaketjuja, kun vertailet tuloksia. Skripti tallentaa jokaisen ajon omaan numeroituun hakemistoonsa. [Benchmarkin käyttö ja tulosten tulkinta](../../benchmarks/demo-compare/README.md)
 
 ## Dokumentaatio ja muutoshallinta
 
