@@ -134,7 +134,7 @@ Engine- ja orkestroiduissa diff/edit-ajoissa plannerin pitää palauttaa JSON-ob
 
 ## Paikalliset inferenssipalvelimet
 
-Kopioi [TOML-esimerkki](../examples/inference-servers.toml) omaan tiedostoon, esimerkiksi `inference.toml`. Säilytä ne `[providers.*]`-osiot, joiden palvelimet ovat käynnissä. Valitse yksi niistä planner- ja coder-ketjuihin. Kopioi mallin tunniste kunkin palvelimen `GET /v1/models` -vastauksesta.
+Voit määrittää samaan asetustiedostoon useita paikallisia mallipalvelimia. Anna jokaiselle palvelimelle tai mallille oma `[providers.*]`-osio, jossa on sen `base_url` ja `model`. Esimerkiksi kaksi Ollama-instanssia voivat käyttää nimiä `ollama-tyoasema` ja `ollama-palvelin`. [TOML-esimerkki](../examples/inference-servers.toml)
 
 | Palvelin | Esimerkin tarjoajan nimi | Esimerkin `base_url` | Palvelimen ohje |
 | --- | --- | --- | --- |
@@ -144,23 +144,44 @@ Kopioi [TOML-esimerkki](../examples/inference-servers.toml) omaan tiedostoon, es
 | SGLang | `sglang` | `http://127.0.0.1:30000/v1` | [Käyttöönotto](./providerit/sglang.md) |
 | Ollama | `ollama` | `http://127.0.0.1:11434/v1` | [Käyttöönotto](./providerit/ollama.md) |
 
-Esimerkissä llama.cpp käyttää porttia `8081`, jotta se voi toimia yhtä aikaa LocalAI:n kanssa. Aseta llama.cpp:lle `--port 8081` tai muuta URL vastaamaan käynnissä olevaa palvelinta. Käytä chat-mallia ja sille sopivaa chat-templaattia. Jos palvelin vaatii avaimen, aseta `api_key_env` viittaamaan avaimesi ympäristömuuttujaan. Toisella koneella ajettava palvelin tarvitsee [LAN-sallintalistan](#lan-inferenssipalvelimet).
+Esimerkissä llama.cpp käyttää porttia `8081` ja LocalAI porttia `8080`, joten ne voivat toimia samalla koneella yhtä aikaa. Käynnistä llama.cpp valitsimella `--port 8081` tai aseta `base_url` vastaamaan käytössä olevaa porttia. Käytä chat-mallia ja sille sopivaa chat-templaattia. Jos palvelin vaatii avaimen, aseta `api_key_env` viittaamaan avaimesi ympäristömuuttujaan. Lisää toisella koneella toimivan palvelimen IP-osoite LAN-sallintalistaan. [LAN-asetukset](#lan-inferenssipalvelimet)
+
+### Valitse asetustiedosto
+
+Aja komennot repon juuressa samassa komentotulkissa. Jos paikalliset palvelimet on jo määritetty globaaleihin asetuksiisi, valitse olemassa oleva tiedosto.
+
+```bash
+inference_config="$HOME/.config/coding-agent/config.toml"
+```
+
+Jos haluat käyttää erillistä testitiedostoa, luo se esimerkistä ja valitse sen polku.
+
+```bash
+cp -i docs/examples/inference-servers.toml ./inference.toml
+inference_config=./inference.toml
+```
+
+Säilytä kopiossa vain ne `[providers.*]`-osiot, joiden palvelimet ovat käynnissä. Aseta kunkin osion `base_url` vastaamaan palvelimen osoitetta ja kopioi `model`-kenttään tunnus palvelimen `GET /v1/models` -vastauksesta. Aseta `[roles.planner]`- ja `[roles.coder]`-ketjuihin tiedostoon jäävän tarjoajan nimi. Jos käytät vain Ollamaa, aseta kumpaankin `chain = ["ollama"]`.
 
 ### Yhteensopivuuden tarkistus
 
-```bash
-coding-agent config validate --config ./inference.toml
-coding-agent providers check --config ./inference.toml --no-mark
-```
-
-Aja repon juuressa lisäksi valinnainen palvelintesti. Jos paikallinen tarjoaja on jo määritetty globaaleihin asetuksiin, käytä alla olevaa komentoa. Jos loit erillisen tiedoston edellä olevasta esimerkistä, vaihda muuttujan arvoksi sen polku, esimerkiksi `./inference.toml`. Testi tarkistaa mallin löytymisen `/v1/models`-vastauksesta ja pyytää lyhyen tekstivastauksen `/v1/chat/completions`-rajapinnasta samalla sovittimella, jota agentti käyttää.
+Tarkista ensin, että agentti pystyy lukemaan valitun asetustiedoston. Aja sitten live-testi samalla tiedostolla.
 
 ```bash
-CODING_AGENT_INFERENCE_CONFIG="$HOME/.config/coding-agent/config.toml" \
+coding-agent config validate --config "$inference_config"
+CODING_AGENT_INFERENCE_CONFIG="$inference_config" \
   PYTHONPATH=src python3 -m pytest -q -rs tests/test_inference_compatibility.py
 ```
 
-Ilman ympäristömuuttujaa ajetaan simuloidut sopimustestit. Kun muuttuja on asetettu, testi ajaa yhden testitapauksen kullekin `[providers.*]`-osiolle, jonka `base_url` on sallittu paikallinen osoite tai sallittu LAN-osoite. Voit nimetä saman palvelinohjelman eri instanssit esimerkiksi `[providers.ollama-tyoasema]` ja `[providers.ollama-palvelin]`. Jokainen testitapaus tarkistaa oman osoitteensa ja mallinsa. Jos tiedostossa on vain pilvipalveluja, live-testi ilmoittaa, että sallitut paikalliset osoitteet puuttuvat.
+Live-testi tarkistaa kunkin sallitun paikallis- tai LAN-osoitteen mallin `/v1/models`-rajapinnasta ja pyytää lyhyen tekstivastauksen `/v1/chat/completions`-rajapinnasta agentin omalla sovittimella. Yhdellä paikallisella tarjoajalla onnistunut ajo antaa tuloksen `6 passed` eli viisi simuloitua testiä ja yhden live-testin. Jos haluat nähdä kunkin testatun tarjoajan nimen, vaihda `-q` valitsimeen `-v`.
+
+Jos haluat tarkistaa vain mallilistat, voit ajaa alla olevan komennon. Se kysyy mallilistan kaikilta asetustiedoston tarjoajilta, myös pilvipalveluilta. `--no-mark` estää puuttuvien mallien merkitsemisen tilatietokantaan.
+
+```bash
+coding-agent providers check --config "$inference_config" --no-mark
+```
+
+Ilman `CODING_AGENT_INFERENCE_CONFIG`-muuttujaa pytest ajaa simuloidut testit ja ohittaa live-testin.
 
 ## LAN-inferenssipalvelimet
 
