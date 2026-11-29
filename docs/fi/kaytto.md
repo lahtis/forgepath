@@ -69,7 +69,7 @@ chain = ["ollama"]
 enabled = true
 ```
 
-Aja esimerkiksi `greet`-perustesti lähdekoodipaketin mukana toimitettavalla `demo-compare`-projektilla. Ohje luo projektitiedostoista erillisen Git-repon ja asettaa sen polun muuttujaan `demo_repo`. Käytä samaa komentotulkkia alla olevaan ajoon. [demo-compare-käyttöönotto](../../examples/demo-compare/README.md)
+Aja esimerkiksi diff/edit-benchmarkin `greet`-tehtävä lähdekoodipaketin mukana toimitettavalla `demo-compare`-projektilla. Benchmark-ohje luo lähtötiedostoista erillisen Git-repon ja asettaa sen polun muuttujaan `demo_repo`. Käytä samaa komentotulkkia alla olevaan ajoon. [demo-compare-benchmark](../../benchmarks/demo-compare/README.md)
 
 ```bash
 coding-agent \

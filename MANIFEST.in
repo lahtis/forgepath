@@ -1,4 +1,4 @@
-graft examples/demo-compare
+graft benchmarks/demo-compare
 include docs/examples/inference-servers.toml
 include tests/conftest.py
 global-exclude *.py[cod]
