@@ -1,0 +1,20 @@
+Trace report: /tmp/forgepath-atl-v1-o01qlk91/atlas/03/trace.jsonl
+Requests: 5  Call records: 5  Summaries: 5
+Latency (ms): avg=27037.74 p50=33518.68 p95=40846.67 min=3958.65 max=41317.97
+TTFT (ms):    avg=27037.74 p50=33518.68 p95=40846.67 min=3958.65 max=41317.97
+TTFT note: TTFT values may be total-latency proxies for non-streaming calls (ttft_kind=total_proxy) unless provider reports true TTFT.
+Tokens: input=29353 output=2075 total=31428
+Outcomes: {"success": 5}
+Selection paths: {"chain": 5}
+Roles: {"coder": 4, "planner": 1}
+Escalations: total=0 by_reason={} by_provider={}
+Fallbacks: total=1 by_reason={"apply_context_mismatch": 1}
+Model sync suggestions: total=0 by_provider={} by_reason={}
+
+Quota summary (per provider):
+- ollama: calls=5 http_429=0 quota_errors=0 capacity_errors=0 cooldown_events=0
+
+By provider:
+- ollama: calls=5 errors=0 failovers=0 cooldown_skips=0 429/rate_limit=0 rate_limit_skips=0 cooldown_events=0 error_rate=0.0 lat_avg=27037.74 lat_p95=40846.67 ttft_avg=27037.74 tokens_in=29353 tokens_out=2075 tokens_total=31428
+
+By node: (none)

@@ -1,0 +1,1 @@
+Expose the file-selection entry point in selection/context.py as select_context_files and remove its previous name. Update every caller and test. Preserve selection order, per-workflow file budgets, and recovery when the optional analyser fails.

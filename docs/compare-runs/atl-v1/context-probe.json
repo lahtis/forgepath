@@ -1,0 +1,26 @@
+{
+  "forgepath": {
+    "files": [
+      "selection/context.py",
+      "selection/diff_workflow.py",
+      "selection/edit_workflow.py",
+      "selection/atlas.py"
+    ],
+    "messages": [
+      "Python graph added selection/diff_workflow.py: call selection/diff_workflow.py:5 -> selection/context.py (select_files_for_task).",
+      "Python graph added selection/edit_workflow.py: call selection/edit_workflow.py:5 -> selection/context.py (select_files_for_task).",
+      "Python graph added selection/atlas.py: call selection/context.py:252 -> selection/atlas.py (find_related_files)."
+    ]
+  },
+  "atlas": {
+    "files": [
+      "selection/context.py",
+      "selection/diff_workflow.py",
+      "selection/edit_workflow.py",
+      "selection/atlas.py"
+    ],
+    "messages": [
+      "Atlas added related files ['selection/diff_workflow.py', 'selection/edit_workflow.py', 'selection/atlas.py']."
+    ]
+  }
+}
