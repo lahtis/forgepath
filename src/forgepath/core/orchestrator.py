@@ -186,22 +186,98 @@ def _extract_test_failures(stdout: str, stderr: str, max_items: int = 8) -> list
     return picks[:max_items]
 
 
+def _diff_path_headers(diff_text: str, limit: int = 8) -> list[str]:
+    out: list[str] = []
+    for ln in (diff_text or "").splitlines():
+        if ln.startswith(("diff --git ", "--- ", "+++ ")):
+            out.append(ln[:300])
+            if len(out) >= limit:
+                break
+    return out
+
+
+def _normalize_diff_path(raw: str) -> str:
+    p = str(raw or "").strip()
+    if len(p) >= 2 and p[0] == '"' and p[-1] == '"':
+        p = p[1:-1]
+    p = p.replace("\\", "/")
+    # strip only leading a/ or b/
+    if p.startswith("a/") or p.startswith("b/"):
+        p = p[2:]
+    p = p.strip()
+    if not p or p in {".", "..", "/dev/null"}:
+        return ""
+    if p.startswith("/dev/null"):
+        return ""
+    return p
+
+
 def _extract_diff_paths(diff_text: str) -> list[str]:
-    """Extract target file paths from +++ b/<path> lines, excluding /dev/null."""
+    """Extract target file paths from diff headers, excluding /dev/null.
+
+    Recognizes diff --git, +++ and --- headers. Accepts b/a-prefixed and plain
+    paths. Skips deleted files (+++ /dev/null). Returns deduped paths in
+    first-seen order.
+    """
     paths: list[str] = []
     seen: set[str] = set()
-    for line in (diff_text or "").splitlines():
-        if line.startswith('+++ "b/'):
-            p = line[7:].rstrip()
-            if p.endswith('"'):
-                p = p[:-1]
-        elif line.startswith("+++ b/"):
-            p = line[6:].strip()
-        else:
-            continue
-        if p and p != "/dev/null" and p not in seen:
+
+    def add(raw: str) -> None:
+        p = _normalize_diff_path(raw)
+        if p and p not in seen:
             seen.add(p)
             paths.append(p)
+
+    pending_git_target: str | None = None  # target from diff --git, may be invalidated by +++ /dev/null
+    for line in (diff_text or "").splitlines():
+        if line.startswith("diff --git "):
+            # Flush previous pending git target
+            if pending_git_target is not None:
+                add(pending_git_target)
+                pending_git_target = None
+            m = re.match(r'^diff --git (?:"a/(.+?)"|a/(.+?)) (?:"b/(.+?)"|b/(.+?))\s*$', line.rstrip())
+            if m:
+                b_path = m.group(3) if m.group(3) is not None else m.group(4)
+                a_path = m.group(1) if m.group(1) is not None else m.group(2)
+                target = b_path if b_path and b_path != "/dev/null" else a_path
+                pending_git_target = target
+            else:
+                parts = line.rstrip().split()
+                if len(parts) >= 4:
+                    pending_git_target = parts[-1]
+            continue
+
+        if line.startswith("+++ "):
+            raw = line[4:].rstrip().split("\t", 1)[0].strip()
+            if raw in {"/dev/null", '" /dev/null"'} or _normalize_diff_path(raw) == "":
+                # deleted file: invalidate pending git target
+                if raw.strip().strip('"') == "/dev/null":
+                    pending_git_target = None
+                # do not add /dev/null
+                if pending_git_target is not None:
+                    # +++ /dev/null means delete; don't add pending target
+                    # but only if this belongs to current git block - be conservative
+                    pass
+                continue
+            # real +++ target
+            if pending_git_target is not None:
+                # prefer the explicit +++ path, flush git target only if different? keep both deduped
+                add(pending_git_target)
+                pending_git_target = None
+            add(raw)
+            continue
+
+        if line.startswith("--- "):
+            raw = line[4:].rstrip().split("\t", 1)[0].strip()
+            if raw.strip().strip('"') == "/dev/null":
+                # new file - keep pending git target
+                continue
+            # If we have no git target pending and no +++ seen yet for this path, we can tentatively add
+            # But better wait for +++ to be authoritative. Skip --- as primary.
+            continue
+
+    if pending_git_target is not None:
+        add(pending_git_target)
     return paths
 
 
@@ -1243,6 +1319,7 @@ def orchestrate_diff_task(
                                         "provider_content_failures": count,
                                         "max_content_attempts_per_provider": max_content_attempts_per_provider,
                                         "diff_paths": _extract_diff_paths(diff_for_ctx)[:10],
+                                        "diff_path_headers": _diff_path_headers(diff_for_ctx)[:8],
                                         "orchestrated": True,
                                     },
                                     error_type=failure_class,
@@ -1364,6 +1441,7 @@ def orchestrate_diff_task(
                         fallback_allowed = False
                         fallback_prevented_reason = "max_fallback_attempts"
                     diff_paths = _extract_diff_paths(diff_text)
+                    diff_path_headers = _diff_path_headers(diff_text)
                     if fallback_allowed:
                         has_devnull = any(
                             line.startswith(("--- /dev/null", "+++ /dev/null"))
@@ -1374,14 +1452,17 @@ def orchestrate_diff_task(
                             fallback_prevented_reason = "devnull_or_new_file"
                     if fallback_allowed:
                         existing_paths = []
-                        for p in diff_paths:
+                        for pth in diff_paths:
                             try:
-                                tp = (engine.repo_path.resolve() / p).resolve()
+                                tp = (engine.repo_path.resolve() / pth).resolve()
                                 if tp.is_file() and (engine.repo_path.resolve() in tp.parents or tp == engine.repo_path.resolve()):
-                                    existing_paths.append(p)
+                                    existing_paths.append(pth)
                             except Exception:
                                 pass
-                        if not diff_paths or len(existing_paths) != len(diff_paths) or len(diff_paths) > 4:
+                        if not diff_paths:
+                            fallback_allowed = False
+                            fallback_prevented_reason = "unparsed_diff_paths" if diff_path_headers else "no_diff_paths"
+                        elif len(existing_paths) != len(diff_paths) or len(diff_paths) > 4:
                             fallback_allowed = False
                             fallback_prevented_reason = "non_localized_paths"
 
@@ -1413,6 +1494,7 @@ def orchestrate_diff_task(
                                         "reason": failure_class,
                                         "trigger": fallback_trigger,
                                         "diff_paths": diff_paths[:10],
+                                        "diff_path_headers": diff_path_headers[:8],
                                         "attempt": attempt,
                                         "max_fallback_attempts": max_fallback_attempts,
                                         "orchestrated": True,
@@ -1432,6 +1514,7 @@ def orchestrate_diff_task(
                                 attempt=attempt,
                                 outcome="fallback",
                                 diff_paths=diff_paths[:10],
+                                diff_path_headers=diff_path_headers[:8],
                             )
                         except Exception:
                             pass
@@ -1466,6 +1549,7 @@ def orchestrate_diff_task(
                                         "max_attempts": max_attempts,
                                         "fix_attempt": fix_attempt,
                                         "diff_paths": diff_paths[:10],
+                                        "diff_path_headers": diff_path_headers[:8],
                                         "orchestrated": True,
                                     },
                                     error_type="fallback_prevented",
@@ -1485,6 +1569,7 @@ def orchestrate_diff_task(
                                 attempt=attempt,
                                 outcome="prevented",
                                 diff_paths=diff_paths[:10],
+                                diff_path_headers=diff_path_headers[:8],
                             )
                         except Exception:
                             pass

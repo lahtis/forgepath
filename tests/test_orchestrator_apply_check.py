@@ -6,7 +6,7 @@ import pytest
 from forgepath.core.audit import AuditLog
 from forgepath.core.config import AgentConfig
 from forgepath.core.engine import ForgepathEngine
-from forgepath.core.orchestrator import _extract_diff_paths, orchestrate_diff_task
+from forgepath.core.orchestrator import _diff_path_headers, _extract_diff_paths, orchestrate_diff_task
 from forgepath.core.roles import TestResults
 from forgepath.core.router import ChatResponse, ProvidersUnavailableError
 
@@ -547,3 +547,76 @@ def test_fallback_allowed_on_last_outer_attempt(tmp_path):
     fallbacks = [e for e in evs if e.get("event_type") == "orchestrate_fallback"]
     assert any(e.get("outcome") == "fallback" for e in fallbacks)
     assert not any(e.get("outcome") == "prevented" and e.get("details", {}).get("fallback_prevented_reason") == "last_outer_attempt" for e in fallbacks)
+
+
+def test_extract_diff_paths_no_b_prefix():
+    diff = """--- app.py
++++ app.py
+@@ -1 +1 @@
+-a
++b
+"""
+    assert _extract_diff_paths(diff) == ["app.py"]
+
+
+def test_extract_diff_paths_from_git_header_only():
+    diff = """diff --git a/src/app.py b/src/app.py
+index 111..222 100644
+--- a/src/app.py
++++ b/src/app.py
+@@ -1 +1 @@
+-a
++b
+"""
+    assert _extract_diff_paths(diff) == ["src/app.py"]
+
+
+def test_extract_diff_paths_quoted_b_prefix():
+    diff = '''--- "a/app.py"
++++ "b/app.py"
+@@ -1 +1 @@
+-a
++b
+'''
+    assert _extract_diff_paths(diff) == ["app.py"]
+
+
+def test_extract_diff_paths_mixed_headers_collect_valid_only():
+    diff = """garbage
+--- 
++++ app.py
+@@ -1 +1 @@
+-a
++b
+"""
+    # "+++ app.py" is valid; "--- " normalizes to empty and is ignored
+    assert _extract_diff_paths(diff) == ["app.py"]
+
+
+def test_diff_path_headers_truncated():
+    diff = "\n".join([f"--- a/f{i}.py" for i in range(10)])
+    headers = _diff_path_headers(diff, limit=8)
+    assert len(headers) == 8
+    assert headers[0] == "--- a/f0.py"
+
+
+def test_extract_diff_paths_unparsed_headers_returns_empty():
+    diff = """--- 
++++ 
+@@ -1 +1 @@
+-a
++b
+"""
+    assert _extract_diff_paths(diff) == []
+    assert _diff_path_headers(diff) == ["--- ", "+++ "]
+
+
+def test_extract_diff_paths_mixed_git_and_plain_prefers_valid():
+    diff = """diff --git a/app.py b/app.py
+--- a/app.py
++++ b/app.py
+@@ -1 +1 @@
+-a
++b
+"""
+    assert _extract_diff_paths(diff) == ["app.py"]
