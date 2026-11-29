@@ -5,6 +5,7 @@
 ## Sisältö
 
 - [Peruskäyttö](#peruskäyttö)
+- [Miten diff-ajo toimii](#miten-diff-ajo-toimii)
 - [CLI-liput](#cli-liput)
 - [Python-kontekstin valinta](#python-kontekstin-valinta)
 - [Tietoturvakatselmus](#tietoturvakatselmus)
@@ -27,6 +28,30 @@ echo "Tehtäväkuvaus" | coding-agent --repo .
 ```
 
 Oletuksena agentti luo erillisen `agent/<timestamp>-...`-haaran ennen muutosten soveltamista (paitsi `--dry-run`-tilassa). Jos `roles.reviewer` on määritelty, diff katselmoidaan ennen soveltamista.
+
+## Miten diff-ajo toimii
+
+```mermaid
+flowchart TD
+    task["Käyttäjä antaa tehtävän"] --> plan["Agentti valitsee olennaiset tiedostot ja suunnittelee muutoksen"]
+    plan --> diff["Malli ehdottaa rivimuutoksia diffissä"]
+    diff --> review["Agentti katselmoi diffin, jos reviewer on käytössä"]
+    review --> preview{"Onko --dry-run käytössä?"}
+    preview -->|Kyllä| shown["Näytä diff ja lopeta soveltamatta muutosta"]
+    preview -->|Ei| branch["Valmistele agenttihaara tarvittaessa. --no-branch käyttää nykyistä haaraa."]
+    branch --> confirmation{"Onko --confirm käytössä?"}
+    confirmation -->|Kyllä| approval{"Käyttäjä näkee diffin. Hyväksyykö hän sen?"}
+    approval -->|Hylkää| stop["Lopeta soveltamatta muutosta"]
+    approval -->|Hyväksyy| apply["git apply vie rivimuutokset tiedostoihin"]
+    confirmation -->|Ei| apply
+    apply -->|Onnistuu| done["Muutos näkyy työpuussa"]
+    apply -->|Epäonnistuu| retry{"Onko korjausyrityksiä jäljellä?"}
+    retry -->|Kyllä| fix["Anna soveltamisvirhe mallille"]
+    fix --> diff
+    retry -->|Ei| error["Ilmoita virheestä"]
+```
+
+Diff näyttää lisättävät ja poistettavat rivit. `--dry-run` päättää ajon esikatseluun ennen haaran luontia. `--confirm` pysäyttää saman ajon hyväksyntää varten, ja hyväksynnän jälkeen `git apply` soveltaa juuri näytetyn diffin. [CLI-liput ja käyttöesimerkit](#cli-liput)
 
 ## Python-kontekstin valinta
 
