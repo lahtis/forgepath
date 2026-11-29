@@ -638,7 +638,7 @@ Forgepathin oma Python-graafi palvelee agentin kontekstivalintaa ja tiedostoon t
 2. [x] **Ratkaise paikalliset riippuvuudet.** Tuki absoluuttisille ja suhteellisille tuonneille, `src/`-asettelulle ja moduulitason tuontialiaksille. Suora kutsusuhde sisältää lähteen, kohteen, tyypin, varmuustason, symbolin ja lähderivin. [Python-graafi](src/forgepath/core/python_graph.py)
 3. [x] **Kytke graafi kontekstivalintaan.** Diff- ja edit-ajot lisäävät enintään kolme suoraa naapuria ennen avainsanahakua. Ajoloki kertoo valinnan perusteet. [Käyttöohje](docs/fi/kaytto.md#python-kontekstin-valinta)
    - [x] Laveassa tehtävässä tehtävän sanat vaikuttavat symbolien järjestykseen ennen kutsuriviä. Regressiotesti kattaa kontekstivalinnan kutsujat.
-4. [x] **Vie valmis graafi Forgepathin omaan JSON-muotoon.** Version 1 kentät ja lajittelujärjestys ovat dokumentoituja. Testi varmistaa tavutasolla, että syöttöjärjestys ei vaikuta tulokseen. [JSON-vientimuoto](docs/graph-export.md)
+4. [x] **Vie valmis graafi Forgepathin omaan JSON-muotoon.** Vienti toimii ilman Atlas-asennusta. Version 1 kentät ja lajittelujärjestys ovat dokumentoituja. Testi varmistaa tavutasolla, että syöttöjärjestys ei vaikuta tulokseen. [JSON-vientimuoto](docs/graph-export.md)
 
 **Varmennus ja jatkotyö.** Offline-testit kattavat aliaksen kautta ratkaistun kutsun, epäselvien kutsujen ohituksen ja projektikartan puiden uudelleenkäytön. Toista nimeämisvertailu samalla tehtävällä ja mallilla ja mittaa löydetyt kutsujat, kontekstitokenit ja analyysiaika. [Aiempi nimeämisvertailu](docs/compare-runs/atlas-real-test.md)
 

@@ -2,6 +2,10 @@
 
 `forgepath.core.graph_export.export_graph(graph, output_path)` kirjoittaa `PythonGraph`-graafin UTF-8-koodattuun JSON-tiedostoon ja palauttaa tiedoston polun. Voit käyttää `build_repo_map()`-funktion jo rakentamaa `python_graph`-graafia.
 
+JSON-vienti toimii ilman Code Atlas -asennusta. Se käyttää Forgepathin omaa graafia ja Pythonin standardikirjastoa. Forgepathin vientikoodi kuuluu projektin AGPL-3.0-or-later-lisenssin piiriin. [Lisenssi](../LICENSE)
+
+Erikseen asennettavan Atlasin voi valita kontekstivertailuun CLI-valitsimella `--atlas`.
+
 ## Versio 1
 
 ```json

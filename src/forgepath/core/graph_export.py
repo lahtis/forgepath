@@ -1,5 +1,8 @@
 """Forgepath's version 1 JSON export for its Python dependency graph.
 
+The exporter uses Forgepath's PythonGraph and the standard library.
+It runs without a Code Atlas installation.
+
 Files and edge endpoints use the paths in the graph. Definitions index
 casefold-normalized symbol names by file path. Original symbol spelling and
 definition line numbers require separate data.
