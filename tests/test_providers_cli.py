@@ -85,3 +85,43 @@ def test_providers_check_suggest_no_write_without_apply(tmp_path, monkeypatch, c
     assert rc == 0
     after = cfg_path.read_text(encoding="utf-8")
     assert after == before
+
+
+def test_providers_check_suggest_prefers_task_class_stats(tmp_path, monkeypatch, capsys):
+    cfg_path = _write_cfg(tmp_path)
+    cfg = AgentConfig.load(cfg_path)
+    db = StateDB(cfg.state_db_path)
+    # Globally model-b looks better
+    for _ in range(6):
+        db.record_model_success("groq", "new-model-b", latency_ms=100)
+    for _ in range(6):
+        db.record_model_success("groq", "new-model-a", latency_ms=100)
+    db.record_model_error("groq", "new-model-a", "ERR", "content_failure", latency_ms=100)
+    # But for rename task class, model-a is clearly better
+    for _ in range(6):
+        db.record_model_success("groq", "new-model-a", latency_ms=90, task_class="rename")
+    for _ in range(6):
+        db.record_model_error("groq", "new-model-b", "ERR", "content_failure", latency_ms=200, task_class="rename")
+
+    monkeypatch.setattr(
+        "forgepath.cli._providers._fetch_models",
+        lambda *a, **k: (["new-model-a", "new-model-b"], None),
+    )
+
+    args = SimpleNamespace(
+        repo=str(tmp_path),
+        config=str(cfg_path),
+        json=True,
+        no_mark=True,
+        timeout=5.0,
+        suggest=True,
+        task_class="rename",
+    )
+    rc = cmd_check(args)
+    assert rc == 0
+    out = json.loads(capsys.readouterr().out)
+    sug = out["results"][0]["suggestion"]
+    assert out["task_class"] == "rename"
+    assert sug["suggested_model"] == "new-model-a"
+    assert sug["candidates"][0]["task_class"] == "rename"
+    assert "model_task_stats" in sug["candidates"][0]["evidence_source"]

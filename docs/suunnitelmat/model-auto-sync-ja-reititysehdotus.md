@@ -74,8 +74,8 @@ Jos ehto ei täyty: palauta `suggest` ja selitä miksi. Ei korvausta ilman dataa
 ## Toteutusvaiheet
 
 - [x] **A. Suggest-only CLI:** `providers suggest`/`providers check --suggest` näyttää saatavuus + model_stats -perusteen; ei kirjoitusta. Toteutus: `cli/_providers.py`, `agent.auto_sync_models` config (`off|suggest|apply`, oletus `off`), testit `tests/test_providers_cli.py` ja `tests/test_config.py`.
-- [ ] **B. Task-class/benchmark-dimensio:** lisää opt-in `task_class` tai `benchmark_id` model_statsiin/ rinnakkaistauluun; compare-runner voi merkitä luokan.
-- [x] **C. Config opt-in (skeema):** `agent.auto_sync_models=off|suggest|apply`, validointi, docs. Varsinainen ajonaikainen `suggest/apply`-käyttäytyminen vielä vaiheissa A/D/E.
+- [x] **B. Task-class/benchmark-dimensio:** lisätty `model_stats_task_class`-rinnakkaistaulu StateDB:hen, `record_model_stat(..., task_class=...)` ja `FORGEPATH_TASK_CLASS` env fallback. `compare-run.sh` merkitsee luokan (rename/refactor/docstring/import/guardrail/new_file/small_edit). `providers suggest/check --task-class` ja `providers stats --task-class` käyttävät task-class-aggregaattia.
+- [x] **C. Config opt-in (skeema):** `agent.auto_sync_models=off|suggest|apply`, validointi, docs. Varsinainen ajonaikainen `suggest/apply`-käyttäytyminen vielä vaiheissa D/E.
 - [ ] **D. Safe apply:** vain 1:1, `.bak`, audit, ei CI/JSON, kommenttisäilyttävä päivityspolku.
 - [ ] **E. Router-integraatio:** käytä dataa vain ehdotus/signaali-tasolla ensin; automaattinen ketjun uudelleenjärjestys vasta erillisellä mittauksella.
 

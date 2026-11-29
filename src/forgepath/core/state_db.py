@@ -6,6 +6,7 @@ Opt-in only. Stores provider/node health, usage totals and normalized quotas.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -57,6 +58,22 @@ CREATE TABLE IF NOT EXISTS model_stats (
   failure_class_counts TEXT NOT NULL DEFAULT '{}',
   updated_at REAL NOT NULL DEFAULT 0,
   PRIMARY KEY (provider, model)
+);
+
+CREATE TABLE IF NOT EXISTS model_stats_task_class (
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  task_class TEXT NOT NULL,
+  calls INTEGER NOT NULL DEFAULT 0,
+  successes INTEGER NOT NULL DEFAULT 0,
+  errors INTEGER NOT NULL DEFAULT 0,
+  total_latency_ms REAL NOT NULL DEFAULT 0,
+  latency_count INTEGER NOT NULL DEFAULT 0,
+  last_error_code TEXT,
+  last_failure_class TEXT,
+  failure_class_counts TEXT NOT NULL DEFAULT '{}',
+  updated_at REAL NOT NULL DEFAULT 0,
+  PRIMARY KEY (provider, model, task_class)
 );
 
 CREATE TABLE IF NOT EXISTS quota_limits (
@@ -129,6 +146,22 @@ class NodeHealthRow:
 class ModelStatsRow:
     provider: str
     model: str
+    calls: int = 0
+    successes: int = 0
+    errors: int = 0
+    total_latency_ms: float = 0.0
+    latency_count: int = 0
+    last_error_code: str | None = None
+    last_failure_class: str | None = None
+    failure_class_counts: dict[str, int] | None = None
+    updated_at: float = 0.0
+
+
+@dataclass
+class ModelTaskStatsRow:
+    provider: str
+    model: str
+    task_class: str
     calls: int = 0
     successes: int = 0
     errors: int = 0
@@ -338,11 +371,16 @@ class StateDB:
         latency_ms: float | None = None,
         error_code: str | None = None,
         failure_class: str | None = None,
+        task_class: str | None = None,
     ) -> None:
         now = time.time()
         prov = str(provider or "")
         mdl = str(model or "")
         lat = max(0.0, float(latency_ms)) if latency_ms is not None else None
+        tc = str(task_class or os.environ.get("FORGEPATH_TASK_CLASS", "") or "").strip().lower()
+        if len(tc) > 64:
+            tc = tc[:64]
+        task_class = tc or None
         with self._lock, closing(self._connect()) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
@@ -398,9 +436,63 @@ class StateDB:
                     last_error_code, last_failure_class, json.dumps(counts, ensure_ascii=False, sort_keys=True), now,
                 ),
             )
+            if task_class:
+                row_tc = conn.execute(
+                    """
+                    SELECT calls, successes, errors, total_latency_ms, latency_count, last_error_code, last_failure_class, failure_class_counts
+                    FROM model_stats_task_class WHERE provider=? AND model=? AND task_class=?
+                    """,
+                    (prov, mdl, task_class),
+                ).fetchone()
+                if row_tc:
+                    tc_calls = int(row_tc[0] or 0) + 1
+                    tc_successes = int(row_tc[1] or 0) + (1 if success else 0)
+                    tc_errors = int(row_tc[2] or 0) + (0 if success else 1)
+                    tc_total_latency_ms = float(row_tc[3] or 0.0) + (lat if lat is not None else 0.0)
+                    tc_latency_count = int(row_tc[4] or 0) + (1 if lat is not None else 0)
+                    tc_last_error_code = (None if success else (str(error_code) if error_code else row_tc[5]))
+                    tc_last_failure_class = (None if success else (str(failure_class) if failure_class else row_tc[6]))
+                    try:
+                        tc_counts = json.loads(row_tc[7] or "{}")
+                        if not isinstance(tc_counts, dict):
+                            tc_counts = {}
+                    except Exception:
+                        tc_counts = {}
+                else:
+                    tc_calls = 1
+                    tc_successes = 1 if success else 0
+                    tc_errors = 0 if success else 1
+                    tc_total_latency_ms = lat if lat is not None else 0.0
+                    tc_latency_count = 1 if lat is not None else 0
+                    tc_last_error_code = None if success else (str(error_code) if error_code else None)
+                    tc_last_failure_class = None if success else (str(failure_class) if failure_class else None)
+                    tc_counts = {}
+                if not success and failure_class:
+                    k = str(failure_class)
+                    tc_counts[k] = int(tc_counts.get(k, 0) or 0) + 1
+                conn.execute(
+                    """
+                    INSERT INTO model_stats_task_class(provider, model, task_class, calls, successes, errors, total_latency_ms, latency_count, last_error_code, last_failure_class, failure_class_counts, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(provider, model, task_class) DO UPDATE SET
+                      calls=excluded.calls,
+                      successes=excluded.successes,
+                      errors=excluded.errors,
+                      total_latency_ms=excluded.total_latency_ms,
+                      latency_count=excluded.latency_count,
+                      last_error_code=excluded.last_error_code,
+                      last_failure_class=excluded.last_failure_class,
+                      failure_class_counts=excluded.failure_class_counts,
+                      updated_at=excluded.updated_at
+                    """,
+                    (
+                        prov, mdl, task_class, tc_calls, tc_successes, tc_errors, tc_total_latency_ms, tc_latency_count,
+                        tc_last_error_code, tc_last_failure_class, json.dumps(tc_counts, ensure_ascii=False, sort_keys=True), now,
+                    ),
+                )
 
-    def record_model_success(self, provider: str, model: str, latency_ms: float | None = None) -> None:
-        self.record_model_stat(provider=provider, model=model, success=True, latency_ms=latency_ms)
+    def record_model_success(self, provider: str, model: str, latency_ms: float | None = None, task_class: str | None = None) -> None:
+        self.record_model_stat(provider=provider, model=model, success=True, latency_ms=latency_ms, task_class=task_class)
 
     def record_model_error(
         self,
@@ -409,6 +501,7 @@ class StateDB:
         error_code: str | None = None,
         failure_class: str | None = None,
         latency_ms: float | None = None,
+        task_class: str | None = None,
     ) -> None:
         self.record_model_stat(
             provider=provider,
@@ -417,6 +510,7 @@ class StateDB:
             latency_ms=latency_ms,
             error_code=error_code,
             failure_class=failure_class,
+            task_class=task_class,
         )
 
     def get_model_stats(self, provider: str, model: str) -> ModelStatsRow | None:
@@ -468,5 +562,51 @@ class StateDB:
                 last_failure_class=(str(row[8]) if row[8] is not None else None),
                 failure_class_counts={str(k): int(v) for k, v in counts.items()},
                 updated_at=float(row[10] or 0.0),
+            ))
+        return out
+
+    def get_all_model_task_stats(
+        self,
+        *,
+        provider: str | None = None,
+        model: str | None = None,
+        task_class: str | None = None,
+    ) -> list[ModelTaskStatsRow]:
+        q = """
+            SELECT provider, model, task_class, calls, successes, errors, total_latency_ms, latency_count, last_error_code, last_failure_class, failure_class_counts, updated_at
+            FROM model_stats_task_class
+        """
+        where = []
+        params: list[object] = []
+        if provider:
+            where.append("provider=?")
+            params.append(str(provider))
+        if model:
+            where.append("model=?")
+            params.append(str(model))
+        if task_class:
+            where.append("task_class=?")
+            params.append(str(task_class))
+        if where:
+            q += " WHERE " + " AND ".join(where)
+        q += " ORDER BY provider, model, task_class"
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(q, tuple(params)).fetchall()
+        out: list[ModelTaskStatsRow] = []
+        for row in rows:
+            try:
+                counts = json.loads(row[10] or "{}")
+                if not isinstance(counts, dict):
+                    counts = {}
+            except Exception:
+                counts = {}
+            out.append(ModelTaskStatsRow(
+                provider=str(row[0]), model=str(row[1]), task_class=str(row[2]),
+                calls=int(row[3] or 0), successes=int(row[4] or 0), errors=int(row[5] or 0),
+                total_latency_ms=float(row[6] or 0.0), latency_count=int(row[7] or 0),
+                last_error_code=(str(row[8]) if row[8] is not None else None),
+                last_failure_class=(str(row[9]) if row[9] is not None else None),
+                failure_class_counts={str(k): int(v) for k, v in counts.items()},
+                updated_at=float(row[11] or 0.0),
             ))
         return out

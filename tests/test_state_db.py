@@ -7,7 +7,6 @@ from dataclasses import replace
 
 from forgepath.cli._parser import main
 from forgepath.core.config import default_config_dict, write_config_file
-
 from forgepath.core.providers.openai_compat import CompletionResult, ProviderEndpoint
 from forgepath.core.router import ModelRouter
 from forgepath.core.state_db import ProviderHealthRow, QuotaLimitRow, StateDB
@@ -207,3 +206,30 @@ def test_quota_cli_imports_provider_limits(tmp_path, capsys):
     assert main([*command, "--provider", "groq"]) == 0
     rows = json.loads(capsys.readouterr().out)["quotas"]
     assert [row["limit"] for row in rows if row["dimension"] == "requests" and row["period_seconds"] == 60] == [30]
+
+
+def test_model_task_stats_are_recorded_by_task_class(tmp_path, monkeypatch):
+    from forgepath.core.state_db import StateDB
+
+    db = StateDB(tmp_path / "state.sqlite3")
+    monkeypatch.setenv("FORGEPATH_TASK_CLASS", "rename")
+    db.record_model_success("groq", "m1", latency_ms=100)
+    db.record_model_error("groq", "m1", "TIMEOUT", "provider_temporary", latency_ms=200)
+    monkeypatch.setenv("FORGEPATH_TASK_CLASS", "refactor")
+    db.record_model_success("groq", "m1", latency_ms=50)
+
+    rows = db.get_all_model_task_stats(provider="groq", model="m1")
+    by_class = {r.task_class: r for r in rows}
+    assert set(by_class) == {"rename", "refactor"}
+    assert by_class["rename"].calls == 2
+    assert by_class["rename"].successes == 1
+    assert by_class["rename"].errors == 1
+    assert by_class["refactor"].calls == 1
+    assert by_class["refactor"].successes == 1
+
+    # aggregate model_stats still includes all calls
+    agg = db.get_model_stats("groq", "m1")
+    assert agg is not None
+    assert agg.calls == 3
+    assert agg.successes == 2
+    assert agg.errors == 1

@@ -38,6 +38,7 @@ def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
     p_check.add_argument("--no-mark", action="store_true", help="Do not mark missing models in state DB")
     p_check.add_argument("--timeout", type=float, default=15.0, help="HTTP timeout seconds")
     p_check.add_argument("--suggest", action="store_true", help="Show data-driven replacement suggestions (no writes)")
+    p_check.add_argument("--task-class", type=str, default=None, help="Prefer model_stats for this task class (e.g. rename, refactor)")
     p_check.set_defaults(func=cmd_check)
 
     p_suggest = sub.add_parser("suggest", help="Show data-driven model replacement suggestions (no writes)")
@@ -46,6 +47,7 @@ def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
     p_suggest.add_argument("--json", action="store_true", help="Output as JSON")
     p_suggest.add_argument("--no-mark", action="store_true", help="Do not mark missing models in state DB")
     p_suggest.add_argument("--timeout", type=float, default=15.0, help="HTTP timeout seconds")
+    p_suggest.add_argument("--task-class", type=str, default=None, help="Prefer model_stats for this task class (e.g. rename, refactor)")
     p_suggest.set_defaults(func=cmd_check, suggest=True)
 
     p_sync = sub.add_parser("sync", help="Sync configured provider models against live /models (dry-run by default)")
@@ -63,6 +65,7 @@ def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
     p_stats.add_argument("--json", action="store_true", help="Output as JSON")
     p_stats.add_argument("--provider", type=str, default=None, help="Filter by provider name")
     p_stats.add_argument("--model", type=str, default=None, help="Filter by model name")
+    p_stats.add_argument("--task-class", type=str, default=None, help="Show task-class breakdown/filter (requires task-class stats)")
     p_stats.set_defaults(func=cmd_stats)
 
     p_quotas = sub.add_parser("quotas", help="Read or import quota limits in the state database")
@@ -209,8 +212,14 @@ def _build_suggestions(
     all_stats: list,
     all_health: list[ProviderHealthRow],
     now: float,
+    all_task_stats: list | None = None,
+    task_class: str | None = None,
 ) -> dict[str, object]:
     stats_map = _stats_by_model(all_stats, provider)
+    task_stats_map = {}
+    for r in (all_task_stats or []):
+        if getattr(r, "provider", None) == provider:
+            task_stats_map[getattr(r, "model", "")] = r
     health_map = _health_by_model(all_health, provider)
     configured_family = _family_key(configured_model)
     configured_health = health_map.get(configured_model)
@@ -222,14 +231,18 @@ def _build_suggestions(
         if not norm or norm == _normalize_model_id(configured_model):
             continue
         st = stats_map.get(norm)
+        tst = task_stats_map.get(norm)
+        # Prefer task-class-specific evidence when requested and available.
+        evidence_stats = tst if (task_class and tst) else st
+        evidence_label = "model_task_stats" if (task_class and tst) else ("model_stats" if st else None)
         h = health_map.get(norm)
         quarantined = _is_quarantined(h, now)
-        calls = int(getattr(st, "calls", 0) or 0) if st else 0
-        successes = int(getattr(st, "successes", 0) or 0) if st else 0
-        errors = int(getattr(st, "errors", 0) or 0) if st else 0
+        calls = int(getattr(evidence_stats, "calls", 0) or 0) if evidence_stats else 0
+        successes = int(getattr(evidence_stats, "successes", 0) or 0) if evidence_stats else 0
+        errors = int(getattr(evidence_stats, "errors", 0) or 0) if evidence_stats else 0
         avg_latency = (
-            float(getattr(st, "total_latency_ms", 0.0) or 0.0) / int(getattr(st, "latency_count", 0) or 1)
-            if st and int(getattr(st, "latency_count", 0) or 0) > 0
+            float(getattr(evidence_stats, "total_latency_ms", 0.0) or 0.0) / int(getattr(evidence_stats, "latency_count", 0) or 1)
+            if evidence_stats and int(getattr(evidence_stats, "latency_count", 0) or 0) > 0
             else None
         )
         success_rate = (successes / calls) if calls else None
@@ -250,9 +263,21 @@ def _build_suggestions(
             score -= 1000.0
         if not has_evidence:
             score -= 25.0
+        if task_class and tst:
+            score += 10.0  # small boost: evidence matches requested task class
+        if task_class and not tst:
+            score -= 5.0  # mild penalty: no task-class evidence for requested class
         confidence = "high" if has_evidence and not quarantined else ("low" if calls > 0 else "none")
+        sources = ["models_endpoint"]
+        if evidence_label:
+            sources.append(evidence_label)
+        if h:
+            sources.append("provider_health")
+        if task_class and tst and st and evidence_label != "model_stats":
+            sources.append("model_stats")  # aggregate also available
         candidates.append({
             "model": norm,
+            "task_class": task_class,
             "family_match": family_match,
             "quarantined": quarantined,
             "calls": calls,
@@ -261,12 +286,12 @@ def _build_suggestions(
             "success_rate": round(success_rate, 4) if success_rate is not None else None,
             "error_rate": round(error_rate, 4) if error_rate is not None else None,
             "avg_latency_ms": round(avg_latency, 2) if avg_latency is not None else None,
-            "last_failure_class": getattr(st, "last_failure_class", None) if st else None,
-            "last_error_code": getattr(st, "last_error_code", None) if st else None,
-            "updated_at": getattr(st, "updated_at", None) if st else None,
+            "last_failure_class": getattr(evidence_stats, "last_failure_class", None) if evidence_stats else None,
+            "last_error_code": getattr(evidence_stats, "last_error_code", None) if evidence_stats else None,
+            "updated_at": getattr(evidence_stats, "updated_at", None) if evidence_stats else None,
             "score": round(score, 3),
             "confidence": confidence,
-            "evidence_source": ["models_endpoint"] + (["model_stats"] if st else []) + (["provider_health"] if h else []),
+            "evidence_source": sources,
         })
 
     candidates.sort(key=lambda c: (c["quarantined"], -c["score"], c["avg_latency_ms"] if c["avg_latency_ms"] is not None else 10**9, c["model"]))
@@ -315,8 +340,12 @@ def cmd_check(args: argparse.Namespace) -> int:
             print(f"warning: could not open state db ({cfg.state_db_path}): {e}", file=sys.stderr)
             db = None
 
+    task_class = str(getattr(args, "task_class", "") or "").strip().lower() or os.environ.get("FORGEPATH_TASK_CLASS", "").strip().lower() or None
     all_stats = db.get_all_model_stats() if (db is not None and do_suggest) else []
     all_health = db.load_provider_health() if (db is not None and do_suggest) else []
+    all_task_stats = (
+        db.get_all_model_task_stats(task_class=task_class) if (db is not None and do_suggest and hasattr(db, "get_all_model_task_stats")) else []
+    )
     results = []
     now = time.time()
     for name, p in (cfg.providers or {}).items():
@@ -360,6 +389,8 @@ def cmd_check(args: argparse.Namespace) -> int:
                 available_models=models,
                 all_stats=all_stats,
                 all_health=all_health,
+                all_task_stats=all_task_stats,
+                task_class=task_class,
                 now=now,
             )
             row["suggestion"] = suggestion
@@ -386,6 +417,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         "config_path": str(resolved.path),
         "config_source": resolved.source,
         "suggest": do_suggest,
+        "task_class": task_class,
         "results": results,
     }
     if getattr(args, "json", False):
@@ -416,6 +448,8 @@ def cmd_check(args: argparse.Namespace) -> int:
             quarantined = sug.get("configured_model_quarantined")
             if quarantined:
                 print("  configured model is quarantined/cooldowned in state_db")
+            if task_class:
+                print(f"  task_class: {task_class}")
             if suggested:
                 print(f"  suggest: {suggested} (reason={reason}, confidence={conf}, data-driven, no write)")
             else:
@@ -554,24 +588,29 @@ def cmd_stats(args: argparse.Namespace) -> int:
             print(msg)
         return 0
 
+    prov_filter = str(getattr(args, "provider", "") or "").strip()
+    model_filter = str(getattr(args, "model", "") or "").strip()
+    task_class_filter = str(getattr(args, "task_class", "") or "").strip().lower() or None
     try:
         db = StateDB(db_path)
-        rows = db.get_all_model_stats()
+        if task_class_filter:
+            rows = db.get_all_model_task_stats(provider=prov_filter or None, model=model_filter or None, task_class=task_class_filter)
+        else:
+            rows = db.get_all_model_stats()
     except Exception as e:
         print(f"error: failed to read state db ({db_path}): {e}", file=sys.stderr)
         return EXIT_CONFIG
 
-    prov_filter = str(getattr(args, "provider", "") or "").strip()
-    model_filter = str(getattr(args, "model", "") or "").strip()
     out = []
     for r in rows:
-        if prov_filter and r.provider != prov_filter:
-            continue
-        if model_filter and r.model != model_filter:
-            continue
+        if not task_class_filter:
+            if prov_filter and r.provider != prov_filter:
+                continue
+            if model_filter and r.model != model_filter:
+                continue
         avg_latency = (r.total_latency_ms / r.latency_count) if r.latency_count else None
         error_rate = (r.errors / r.calls) if r.calls else 0.0
-        out.append({
+        item = {
             "provider": r.provider,
             "model": r.model,
             "calls": r.calls,
@@ -583,21 +622,27 @@ def cmd_stats(args: argparse.Namespace) -> int:
             "last_failure_class": r.last_failure_class,
             "failure_class_counts": r.failure_class_counts or {},
             "updated_at": r.updated_at,
-        })
+        }
+        if task_class_filter:
+            item["task_class"] = getattr(r, "task_class", task_class_filter)
+        out.append(item)
 
-    payload = {"config_path": str(resolved.path), "config_source": resolved.source, "state_db_path": db_path, "enabled": True, "stats": out}
+    payload = {"config_path": str(resolved.path), "config_source": resolved.source, "state_db_path": db_path, "enabled": True, "task_class": task_class_filter, "stats": out}
     if getattr(args, "json", False):
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
 
     print(f"Config: {resolved.path} (source={resolved.source})")
     print(f"State DB: {db_path}")
+    if task_class_filter:
+        print(f"Task class: {task_class_filter}")
     if not out:
-        print("No model stats recorded yet.")
+        print("No model stats recorded yet." if not task_class_filter else f"No model stats recorded yet for task_class={task_class_filter}.")
         return 0
     for s in out:
+        tc = f" task_class={s['task_class']}" if s.get("task_class") else ""
         print(
-            f"- {s['provider']}/{s['model']}: calls={s['calls']} ok={s['successes']} err={s['errors']} "
+            f"- {s['provider']}/{s['model']}{tc}: calls={s['calls']} ok={s['successes']} err={s['errors']} "
             f"error_rate={s['error_rate']} avg_latency_ms={s['avg_latency_ms']} "
             f"last_failure={s.get('last_failure_class') or s.get('last_error_code') or '-'}"
         )

@@ -122,16 +122,18 @@ Huomioita:
 Providerien mallien tarkistus, synkronointi ja paikalliset laatutilastot tukevat operatiivista havainnointia:
 
 ```bash
-forgepath providers check   [--repo PATH] [--config FILE] [--no-mark] [--suggest]
-forgepath providers suggest [--repo PATH] [--config FILE] [--no-mark]
+forgepath providers check   [--repo PATH] [--config FILE] [--no-mark] [--suggest] [--task-class CLASS]
+forgepath providers suggest [--repo PATH] [--config FILE] [--no-mark] [--task-class CLASS]
 forgepath providers sync    [--repo PATH] [--config FILE] [--apply]
-forgepath providers stats   [--repo PATH] [--config FILE] [--json] [--provider NAME] [--model NAME]
+forgepath providers stats   [--repo PATH] [--config FILE] [--json] [--provider NAME] [--model NAME] [--task-class CLASS]
 ```
 
 - `check`: vertaa konfiguroituja malleja providerin `/v1/models`-listaan, normalisoi ID:t, raportoi puuttuvat; voi merkitä `state_db`:hen.
-- `check --suggest` / `suggest`: dataan perustuva korvausehdotus (saatavuus + `model_stats` + provider_health/quarantine). Ei config-kirjoitusta; riittämätön evidenssi => low confidence/ei ehdotusta.
+- `check --suggest` / `suggest`: dataan perustuva korvausehdotus (saatavuus + `model_stats` + provider_health/quarantine). `--task-class` käyttää `model_stats_task_class`-evidenssiä. Ei config-kirjoitusta; riittämätön evidenssi => low confidence/ei ehdotusta.
 - `sync`: dry-run oletuksena; `--apply` päivittää configin ja luo `.bak`-varmuuskopion. Kommentit voivat hävitä toml-uudelleenkirjoituksessa.
-- `stats`: lukee opt-in `state_db.model_stats`-aggregaatiot (calls/successes/errors/error_rate/avg_latency_ms/failure_class_counts). Ei promptteja eikä sisältöä.
+- `stats`: lukee opt-in `state_db.model_stats`-aggregaatiot (calls/successes/errors/error_rate/avg_latency_ms/failure_class_counts). `--task-class` lukee `model_stats_task_class`-aggregaatiot. Ei promptteja eikä sisältöä.
+
+Task-luokan voi merkitä ajonaikaisesti `FORGEPATH_TASK_CLASS`-ympäristömuuttujalla (esim. `rename`, `refactor`); `compare-run.sh` asettaa sen automaattisesti benchmark-tehtäville.
 
 ## Kiintiöiden tallennus ja tarkastelu
 

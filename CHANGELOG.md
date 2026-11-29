@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - A benchmark launcher reserves the next numbered output directory and runs comparison and analysis with one command.
 - **Model auto-sync Phase A (suggest-only):** `forgepath providers suggest` and `providers check --suggest` show data-driven replacement candidates using `/models` availability, local `state_db.model_stats`, and provider health/quarantine signals. Suggestions include confidence/evidence and never write config. Added `agent.auto_sync_models` config (`off|suggest|apply`, default `off`) for future opt-in behavior.
+- **Model auto-sync Phase B (task-class stats):** `state_db` records optional per-task-class aggregates in `model_stats_task_class` (same aggregate shape as `model_stats`), keyed by `(provider, model, task_class)`. `FORGEPATH_TASK_CLASS` tags recordings; `compare-run.sh` classifies benchmark tasks. `providers suggest/check --task-class` and `providers stats --task-class` expose task-class evidence.
 - Provider configs can override the bounded model-list response size for `providers check` and `providers sync` using `models_response_max_bytes`.
 - The source distribution ships the `demo-compare` diff/edit benchmark target and the `agent-compare-tools` comparison script, report generator, and six-task list.
 - Native Python import and call graph for context selection in diff and edit workflows. It reuses the repository map's parsed trees, prioritizes call sites and related tests, and logs the relationship behind each added file.

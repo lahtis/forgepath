@@ -96,6 +96,19 @@ is_new_file_task() {
     return 1
 }
 
+task_class_for() {
+    local t="$1"
+    local lower
+    lower="$(echo "$t" | tr '[:upper:]' '[:lower:]')"
+    if is_new_file_task "$t"; then echo "new_file"; return; fi
+    if [[ "$lower" == *"rename"* ]]; then echo "rename"; return; fi
+    if [[ "$lower" == *"refactor"* ]]; then echo "refactor"; return; fi
+    if [[ "$lower" == *"docstring"* ]]; then echo "docstring"; return; fi
+    if [[ "$lower" == *"import"* ]]; then echo "import"; return; fi
+    if [[ "$lower" == *"typeerror"* || "$lower" == *"raise "* || "$lower" == *"validate"* ]]; then echo "guardrail"; return; fi
+    echo "small_edit"
+}
+
 run_agent() {
     local mode="$1" slug="$2" task="$3"
     shift 3
@@ -114,7 +127,10 @@ run_agent() {
         printf 'nvidia-smi not found\n' > "$errors"
     fi
 
+    local task_class
+    task_class="$(task_class_for "$task")"
     FORGEPATH_TRACE_FILE="$OUT_DIR/$mode/trace-$slug.jsonl" \
+    FORGEPATH_TASK_CLASS="$task_class" \
     forgepath --repo "$repo" ${CONFIG_ARGS[@]+"${CONFIG_ARGS[@]}"} --orchestrate "$@" --dry-run \
         --audit-log "$OUT_DIR/$mode/audit-$slug.jsonl" \
         "$task" > "$OUT_DIR/logs/$mode-$slug.out" 2>&1 || true
