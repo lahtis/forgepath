@@ -162,7 +162,7 @@ Jos haluat testata Ollamaa erillisellä asetustiedostolla, luo tiedosto kerran. 
 coding-agent config init --path ./inference.toml
 ```
 
-Valitse tiedosto. Jos `inference.toml` on jo olemassa, voit valita sen suoraan.
+Valitse tiedosto. Jos `inference.toml` on jo olemassa, voit valita sen suoraan. Git ohittaa repon juuressa olevan `inference.toml`-tiedoston.
 
 ```bash
 inference_config=./inference.toml
