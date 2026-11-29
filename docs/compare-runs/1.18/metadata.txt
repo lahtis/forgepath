@@ -1,0 +1,7 @@
+date=2026-11-29T18:39:15+02:00
+repo=/home/lahtis/Asiakirjat/Oletusprojekti/forgepath/benchmarks/demo-compare
+tasks_file=/home/lahtis/Asiakirjat/Oletusprojekti/forgepath/benchmarks/agent-compare-tools/task.txt
+config=/home/lahtis/.config/forgepath/config.toml
+forgepath_version=unknown
+git_commit=HEAD
+unknown
