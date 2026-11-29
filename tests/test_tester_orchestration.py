@@ -59,7 +59,7 @@ def _diff():
 ```"""
 
 
-def test_tester_runs_success_and_reviewer_sees_results(tmp_path, monkeypatch):
+def test_tester_runs_candidate_and_reviewer_sees_results(tmp_path):
     router = SeqRouter([
         '{"files_to_read":["a.py"],"plan":"change"}',
         _diff(),
@@ -67,18 +67,21 @@ def test_tester_runs_success_and_reviewer_sees_results(tmp_path, monkeypatch):
     ])
     eng = _make_engine(tmp_path, router, roles_extra={"tester": {"chain": ["p"], "enabled": True}})
 
-    import coding_agent.core.orchestrator as orch
-
-    monkeypatch.setattr(
-        orch,
-        "_run_tester",
-        lambda engine, emit=None: TestResults(ran=True, exit_code=0, summary="Tests passed.\n1 passed", failures=[], command="python3 -m pytest -q", tool="run_tests"),
+    test_file = tmp_path / "test_candidate.py"
+    test_file.write_text(
+        "from runpy import run_path\n\n"
+        "def test_message(capsys):\n"
+        "    run_path('a.py')\n"
+        "    assert capsys.readouterr().out == 'hello\\n'\n",
+        encoding="utf-8",
     )
 
     result = orchestrate_diff_task("change", eng, dry_run=True, enable_tester=True)
     assert result.outcome == "dry_run"
     assert result.test_results and result.test_results["ran"] is True
     assert result.test_results["exit_code"] == 0
+    assert "1 passed" in result.test_results["summary"]
+    assert (tmp_path / "a.py").read_text() == "print('hi')\n"
 
     reviewer_calls = [c for c in router.calls if c["role"] == "reviewer"]
     assert reviewer_calls, "reviewer should be called"
@@ -104,7 +107,7 @@ def test_tester_failure_triggers_reviewer_changes_then_retry(tmp_path, monkeypat
         TestResults(ran=True, exit_code=0, summary="Tests passed.\n1 passed", failures=[], command="python3 -m pytest -q", tool="run_tests"),
     ]
 
-    def fake_run(engine, emit=None):
+    def fake_run(git, diff, emit=None):
         return results.pop(0)
 
     monkeypatch.setattr(orch, "_run_tester", fake_run)
@@ -128,7 +131,7 @@ def test_tester_disabled_does_not_run(tmp_path, monkeypatch):
 
     called = {"n": 0}
 
-    def fake_run(engine, emit=None):
+    def fake_run(git, diff, emit=None):
         called["n"] += 1
         return TestResults(ran=True, exit_code=0, summary="should not run")
 
@@ -153,7 +156,7 @@ def test_tester_timeout_handled_without_crash(tmp_path, monkeypatch):
     monkeypatch.setattr(
         orch,
         "_run_tester",
-        lambda engine, emit=None: TestResults(
+        lambda git, diff, emit=None: TestResults(
             ran=True, exit_code=124, summary="Tests timed out.", failures=[], timed_out=True,
             command="python3 -m pytest -q", tool="run_tests"
         ),
@@ -207,7 +210,7 @@ def test_security_reports_without_blocking_reviewer(tmp_path, monkeypatch, secur
     audit_path = tmp_path / "audit.jsonl"
     engine.audit_log = AuditLog(audit_path)
 
-    def run_tester(engine, emit=None):
+    def run_tester(git, diff, emit=None):
         order.append("tester")
         return TestResults(ran=True, exit_code=0, summary="tests ok")
 

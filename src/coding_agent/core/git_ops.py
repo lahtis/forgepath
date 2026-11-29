@@ -1,5 +1,6 @@
 import os
 import re
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -42,6 +43,34 @@ class GitRepo:
         if not result.success:
             raise RuntimeError("Git could not list tracked Python files")
         return result.output.rstrip("\0").split("\0") if result.output else []
+
+    def copy_working_files_to(self, destination: Path) -> None:
+        """Copy present tracked and non-ignored untracked files into a private directory."""
+        destination = destination.resolve()
+        result = self._run("ls-files", "-z", "--cached", "--others", "--exclude-standard", strip_output=False)
+        if not result.success:
+            raise RuntimeError(f"Git could not list working files: {result.error}")
+
+        for relative in dict.fromkeys(result.output.rstrip("\0").split("\0")):
+            if not relative:
+                continue
+            source = self.repo_path / relative
+            if source.parent.resolve() != source.parent:
+                continue
+            target = destination / relative
+            if source.is_symlink():
+                link = source.readlink()
+                target_path = Path(os.path.normpath(target.parent / link))
+                if (
+                    not link.is_absolute()
+                    and target_path.is_relative_to(destination)
+                    and source.resolve().is_relative_to(self.repo_path)
+                ):
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.symlink_to(link)
+            elif source.is_file():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target)
 
     def current_branch(self) -> str:
         res = self._run("rev-parse", "--abbrev-ref", "HEAD")

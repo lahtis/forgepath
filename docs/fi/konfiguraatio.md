@@ -93,8 +93,8 @@ Huomioita:
 
 - `chain` määrittää fallback-järjestyksen roolille.
 - Jos `api_key_env` nimeää ympäristömuuttujan ja sen arvo puuttuu, kyseinen endpoint ohitetaan. Tyhjä `api_key_env` sopii palveluun, joka toimii ilman avainta.
-- `reviewer` on valinnainen: jos määritelty, diff katselmoidaan ennen applya/dry-run-hyväksyntää.
-- `tester` on valinnainen orkestroidussa ajossa (`--orchestrate`): ajaa validointihavainnon (nyt `run_tests`/pytest) ja välittää tiivistetyn tuloksen reviewerin käyttöön.
+- `reviewer` tarkistaa ehdotetun lopputuloksen alkuperäistä tehtävää ja suunnitelmaa vasten ennen soveltamista tai dry-run-hyväksyntää. Mahdollisella korjauskierroksella coder tarkistaa palautteen tehtävää ja diffiä vasten.
+- `tester` on valinnainen orkestroidussa ajossa (`--orchestrate`). Aseta `[roles.tester]`-osioon `enabled = true` ja määritä sen `chain` käyttämään olemassa olevaa tarjoajan nimeä. Tester soveltaa ehdotetun diffin väliaikaiseen kopioon, ajaa siinä paikallisen pytestin ja välittää yhteenvedon reviewerille. Tämä toimii myös `--dry-run`-ajossa. Kopio sisältää Gitin seuraamat tiedostot sekä seuraamattomat tiedostot, joita Git ei ohita. Gitin metatiedot jäävät repon työhakemistoon.
 - `prefer_tags` vaikuttaa vain kun node-pooli on konfiguroitu.
 
 ### Security-rooli

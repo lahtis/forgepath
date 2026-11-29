@@ -438,6 +438,7 @@ def test_reviewer_retry_prompt_includes_task_and_context(tmp_path):
     assert any("review feedback" in t.lower() for t in user_texts)
     assert any("rename parameter carefully" in t.lower() for t in user_texts)
     assert any("current file context" in t.lower() or "authoritative" in t.lower() for t in user_texts)
+    assert any("Current proposed diff" in t and "Verify each review claim" in t for t in user_texts)
 
 
 def test_fallback_prevented_reason_recorded(tmp_path):

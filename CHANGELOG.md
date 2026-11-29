@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Exec runner abstraction + OCI runner (opt-in):** `ExecSpec`/`ExecRunner` with `LocalRunner` and `OciRunner` (`docker` default executable, `podman` supported). New `[tools.exec]` config: `runner`, `oci_executable`, `oci_image`, `oci_network`, `oci_read_only_root`, `oci_memory`, `oci_cpus`, `oci_pids_limit`, `oci_extra_args`. OCI mounts repo at `/work`, defaults to `--network none` and read-only rootfs, passes env allowlist via `-e`, and reports `runner` in tool/audit results.
 
 ### Changed
+- Review prompts check each task requirement against the resulting code, and retry prompts ask the coder to verify review feedback against the task and candidate diff. The opt-in orchestrator tester runs pytest on a temporary copy with the candidate applied.
 - The Finnish inference setup guide starts a dedicated test config with a single Ollama provider and explains how to add and troubleshoot other endpoints.
 - Added an editable Mermaid diagram to the Finnish usage guide for patch preview, confirmation, application, and retries. [Diff workflow](docs/fi/kaytto.md#miten-diff-ajo-toimii)
 - Clarified the Finnish documentation for run options, including when to preview, save, or approve a proposed patch and how the agent applies it. [CLI options](docs/fi/kaytto.md#cli-liput)

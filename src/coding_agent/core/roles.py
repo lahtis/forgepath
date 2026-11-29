@@ -119,6 +119,7 @@ class RoleContext:
                 msgs.append({"role": "user", "content": prompts.RETRY_REVIEW_FEEDBACK.format(
                     feedback=feedback,
                     task=shared.task or "",
+                    diff_text=shared.diff or "",
                     context_snippet=(shared.file_context or "")[:12000],
                 )})
             return msgs
@@ -141,7 +142,7 @@ class RoleContext:
                 failures = tr.get("failures") or []
                 fail_lines = "\n".join(f"- {f}" for f in failures[:10]) if failures else "- (none extracted)"
                 test_block = (
-                    "\n\nAutomated test/validation observations (compact):\n"
+                    "\n\nAutomated test/validation observations for the proposed changes:\n"
                     f"Tool: {tr.get('tool') or 'unknown'}\n"
                     f"Command: {tr.get('command') or 'unknown'}\n"
                     f"Exit code: {tr.get('exit_code')}\n"

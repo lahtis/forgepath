@@ -823,6 +823,7 @@ class CodingAgentEngine:
                         coder_user += prompts.RETRY_REVIEW_FEEDBACK.format(
                             feedback=feedback,
                             task=prompt,
+                            diff_text=diff_text,
                             context_snippet=file_context[:12000],
                         )
                         continue

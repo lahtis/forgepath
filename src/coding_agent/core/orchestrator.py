@@ -3,13 +3,15 @@ from __future__ import annotations
 import json
 import re
 import time
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
+from tempfile import TemporaryDirectory
 from typing import Any, Callable
 
 from . import prompts
 from .code_intel import PythonAstCache
 from .config import DEFAULT_MAX_PLANNER_RETRIES
 from .context import build_repo_map, read_files_for_context, select_files_for_task
+from .git_ops import GitRepo
 from .roles import Role, RoleContext, RunResult, SharedContext, TestResults
 from .router import Needs, RoleHint
 from .json_utils import diagnose_edits_json, extract_first_json_object, parse_edits_json
@@ -537,48 +539,23 @@ def _simulate_diff_from_contents(original: dict[str, str], contents: dict[str, s
     return "".join(out_lines)
 
 
-def _run_tester(engine, emit: EventCallback | None = None) -> TestResults:
+def _run_tester(git: GitRepo, diff: str, emit: EventCallback | None = None) -> TestResults:
     start = time.perf_counter()
     try:
-        # Prefer builtin validation tools (reuse exec/timeouts/truncation)
         from .tools.builtin import create_builtin_tools
 
-        git = getattr(engine, "git", None)
-        repo_path = getattr(engine, "repo_path", None)
-        cfg = getattr(engine, "config", None)
-        reg = create_builtin_tools(
-            repo_path,
-            git_repo=git,
-            run_shell_enabled=bool(getattr(cfg, "run_shell_enabled", False)),
-            run_shell_mode=str(getattr(cfg, "run_shell_mode", "allowlist") or "allowlist"),
-            run_shell_allowlist=list(getattr(cfg, "run_shell_allowlist", []) or []),
-            run_shell_env_allowlist=list(getattr(cfg, "run_shell_env_allowlist", []) or []),
-            run_shell_timeout_max=int(getattr(cfg, "run_shell_timeout_max", 300) or 300),
-            run_shell_runner=str(getattr(cfg, "run_shell_runner", "local") or "local"),
-            oci_executable=str(getattr(cfg, "oci_executable", "docker") or "docker"),
-            oci_image=str(getattr(cfg, "oci_image", "python:3.12-slim") or "python:3.12-slim"),
-            oci_network=str(getattr(cfg, "oci_network", "none") or "none"),
-            oci_read_only_root=bool(getattr(cfg, "oci_read_only_root", True)),
-            oci_extra_args=list(getattr(cfg, "oci_extra_args", []) or []),
-            oci_memory=str(getattr(cfg, "oci_memory", "") or ""),
-            oci_cpus=str(getattr(cfg, "oci_cpus", "") or ""),
-            oci_pids_limit=getattr(cfg, "oci_pids_limit", None),
-        )
-        tool = reg.get("run_tests")
-        if tool is None:
-            duration_ms = int((time.perf_counter() - start) * 1000)
-            return TestResults(
-                ran=False,
-                exit_code=None,
-                summary="Tester unavailable: run_tests tool not registered.",
-                failures=[],
-                duration_ms=duration_ms,
-                command="run_tests",
-                tool="run_tests",
-            )
-        if emit:
-            emit("status", "Tester is running automated validation (run_tests)...", "")
-        out = tool.run()  # default pytest -q in repo
+        with TemporaryDirectory(prefix="coding-agent-candidate-") as directory:
+            candidate = GitRepo(Path(directory))
+            git.copy_working_files_to(candidate.repo_path)
+            result = candidate.apply_patch(diff)
+            if not result.success:
+                raise RuntimeError(f"Could not apply the proposed changes to the test copy: {result.error}")
+            tool = create_builtin_tools(candidate.repo_path, git_repo=candidate).get("run_tests")
+            if tool is None:
+                raise RuntimeError("run_tests tool not registered")
+            if emit:
+                emit("status", "Tester is running pytest on the proposed changes...", "")
+            out = tool.run()
         duration_ms = int((time.perf_counter() - start) * 1000)
         if not isinstance(out, dict):
             return TestResults(
@@ -1519,7 +1496,7 @@ def orchestrate_diff_task(
             # 4) Tester (optional, before reviewer so reviewer can consider observations)
             tests_failed = False
             if enable_tester:
-                shared.test_results = _run_tester(engine, emit=emit)
+                shared.test_results = _run_tester(git, applicable_diff, emit=emit)
                 tr = shared.test_results
                 non_failing_codes = {0, None, 5}  # 5=no tests collected
                 summary_l = (tr.summary or "").lower()
@@ -1558,7 +1535,6 @@ def orchestrate_diff_task(
                 if shared.review_approved is False:
                     reviewer_feedback_count += 1
                 if shared.review_approved is False and reviewer_retry and attempt < effective_max_attempts:
-                    coder_messages.append({"role": "assistant", "content": coder_resp.content})
                     feedback = shared.review or "Requested changes."
                     if edit_mode:
                         coder_messages.append({
@@ -1567,8 +1543,8 @@ def orchestrate_diff_task(
                                 f"Review feedback:\n{feedback}\n\n"
                                 f"Original task (preserve scope; do not expand beyond it):\n{task}\n\n"
                                 f"Current proposed diff (for reference):\n```diff\n{shared.diff or ''}\n```\n\n"
-                                "Produce corrected edit JSON that addresses ALL reviewer feedback against the original task and current files. "
-                                "Include every required edit (do not drop edits that were already correct). "
+                                f"{prompts.REVIEW_FEEDBACK_GUIDANCE}\n"
+                                "Produce corrected edit JSON containing every required edit against the current files. "
                                 "Return only the JSON object."
                             ),
                         })
@@ -1576,6 +1552,7 @@ def orchestrate_diff_task(
                         coder_messages.append({"role": "user", "content": prompts.RETRY_REVIEW_FEEDBACK.format(
                             feedback=feedback,
                             task=task,
+                            diff_text=shared.diff or "",
                             context_snippet=(shared.file_context or "")[:12000],
                         )})
                     shared._pending_edits = None
