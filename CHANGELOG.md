@@ -33,7 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Exec runner abstraction + OCI runner (opt-in):** `ExecSpec`/`ExecRunner` with `LocalRunner` and `OciRunner` (`docker` default executable, `podman` supported). New `[tools.exec]` config: `runner`, `oci_executable`, `oci_image`, `oci_network`, `oci_read_only_root`, `oci_memory`, `oci_cpus`, `oci_pids_limit`, `oci_extra_args`. OCI mounts repo at `/work`, defaults to `--network none` and read-only rootfs, passes env allowlist via `-e`, and reports `runner` in tool/audit results.
 
 ### Changed
-- The Finnish inference setup guide shows how to select or create a config and use the same file for validation, live tests, and model listing.
+- The Finnish inference setup guide starts a dedicated test config with a single Ollama provider and explains how to add and troubleshoot other endpoints.
 - Added an editable Mermaid diagram to the Finnish usage guide for patch preview, confirmation, application, and retries. [Diff workflow](docs/fi/kaytto.md#miten-diff-ajo-toimii)
 - Clarified the Finnish documentation for run options, including when to preview, save, or approve a proposed patch and how the agent applies it. [CLI options](docs/fi/kaytto.md#cli-liput)
 - Documented multi-model and multi-provider routing, the 1.17 trace evidence for HTTP 429 cooldown and failover, and the roadmap for adaptive model selection. The overview records existing opt-in quota-aware routing. [Routing architecture](docs/fi/arkkitehtuuri.md#monimalli--ja-monipalvelureititys)

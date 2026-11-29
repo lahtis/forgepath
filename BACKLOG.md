@@ -34,6 +34,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] Paikallisen inferenssin yhteensopivuustesti tunnistaa sallitut paikallis- ja LAN-osoitteet asetuksista ja testaa jokaisen tarjoajan omalla nimellään. [Testiohje](docs/fi/konfiguraatio.md#yhteensopivuuden-tarkistus)
 - [x] Puuttuva tai virheellinen inferenssitestien asetustiedosto näkyy live-testin virheenä. Simuloidut testit ajetaan silti. [Testiohje](docs/fi/konfiguraatio.md#yhteensopivuuden-tarkistus)
 - [x] Inferenssipalvelinten ohjeessa valitaan tai luodaan asetustiedosto ennen tarkistuksia, ja samaa polkua käytetään kaikissa komennoissa. [Asetustiedoston valinta](docs/fi/konfiguraatio.md#valitse-asetustiedosto)
+- [x] Erillinen inferenssitestiasetus aloitetaan yhdellä Ollama-tarjoajalla. Ohje kertoo, miten muut palvelimet lisätään ja miten yhteysvirheet selvitetään. [Testiohje](docs/fi/konfiguraatio.md#yhteensopivuuden-tarkistus)
 - [x] Planner saa validointivirheen palautteena ja korjausyritysten määrä on säädettävissä sekä engine- että orkestroidussa ajossa. Ajo päättyy ennen coder-vaihetta, jos suunnitelma jää kelvottomaksi. [Agent-asetukset](docs/fi/konfiguraatio.md#agent-asetukset)
 - [x] Suomenkieliset käyttöönotto-ohjeet kaikille yhdeksälle repon asetuksissa ja esimerkeissä nimetylle mallipalvelulle. [Mallipalvelut](docs/fi/providerit/README.md)
 - [x] Mistral AI:n Studio-avaimen, kiintiöiden, virheiden ja oman provider-määrityksen käyttöohje. [Mistral AI](docs/fi/providerit/mistral.md)

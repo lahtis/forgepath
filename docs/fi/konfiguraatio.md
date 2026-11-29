@@ -154,14 +154,19 @@ Aja komennot repon juuressa samassa komentotulkissa. Jos paikalliset palvelimet 
 inference_config="$HOME/.config/coding-agent/config.toml"
 ```
 
-Jos haluat käyttää erillistä testitiedostoa, luo se esimerkistä ja valitse sen polku.
+Jos haluat testata Ollamaa erillisellä asetustiedostolla, luo tiedosto kerran. Komento luo yhden Ollama-tarjoajan mallille `qwen2.5-coder:14b` osoitteeseen `http://localhost:11434/v1`.
 
 ```bash
-cp -i docs/examples/inference-servers.toml ./inference.toml
+coding-agent config init --path ./inference.toml
+```
+
+Valitse tiedosto. Jos `inference.toml` on jo olemassa, voit valita sen suoraan.
+
+```bash
 inference_config=./inference.toml
 ```
 
-Säilytä kopiossa vain ne `[providers.*]`-osiot, joiden palvelimet ovat käynnissä. Aseta kunkin osion `base_url` vastaamaan palvelimen osoitetta ja kopioi `model`-kenttään tunnus palvelimen `GET /v1/models` -vastauksesta. Aseta `[roles.planner]`- ja `[roles.coder]`-ketjuihin tiedostoon jäävän tarjoajan nimi. Jos käytät vain Ollamaa, aseta kumpaankin `chain = ["ollama"]`.
+Jos Ollamassasi on käytössä toinen malli, katso tunnus komennolla `ollama list` ja päivitä tiedoston `model`-kenttä. Jos haluat testata muita palvelimia, lisää niille omat `[providers.*]`-osiot TOML-esimerkistä sitä mukaa kuin otat ne käyttöön. Aseta `base_url` vastaamaan palvelimen osoitetta ja kopioi `model`-kenttään tunnus palvelimen `GET /v1/models` -vastauksesta. Jos poistat Ollaman tiedostosta, aseta `[roles.planner]`- ja `[roles.coder]`-ketjuihin tiedostoon jäävän tarjoajan nimi. [TOML-esimerkki](../examples/inference-servers.toml)
 
 ### Yhteensopivuuden tarkistus
 
@@ -174,6 +179,8 @@ CODING_AGENT_INFERENCE_CONFIG="$inference_config" \
 ```
 
 Live-testi tarkistaa kunkin sallitun paikallis- tai LAN-osoitteen mallin `/v1/models`-rajapinnasta ja pyytää lyhyen tekstivastauksen `/v1/chat/completions`-rajapinnasta agentin omalla sovittimella. Yhdellä paikallisella tarjoajalla onnistunut ajo antaa tuloksen `6 passed` eli viisi simuloitua testiä ja yhden live-testin. Jos haluat nähdä kunkin testatun tarjoajan nimen, vaihda `-q` valitsimeen `-v`.
+
+Jos saat virheen `Connection refused`, tarkista, että kyseinen palvelin on käynnissä asetetussa osoitteessa ja portissa. Jos `/v1/models` palauttaa `404`, tarkista, että osoite kuuluu mallipalvelimelle ja että `base_url` sisältää sen API-polun. Jos otit asetukset monen palvelimen esimerkistä, poista testitiedostosta käyttämättömät tarjoajat ja niiden nimet rooliketjuista.
 
 Jos haluat tarkistaa vain mallilistat, voit ajaa alla olevan komennon. Se kysyy mallilistan kaikilta asetustiedoston tarjoajilta, myös pilvipalveluilta. `--no-mark` estää puuttuvien mallien merkitsemisen tilatietokantaan.
 
