@@ -110,6 +110,7 @@ class ModelRouter:
         state_db: Any | None = None,
         lan_allowlist: tuple[str, ...] = (),
         rate_limits: RateLimitConfig | None = None,
+        auto_sync_models: str = "off",
     ):
         self.role_chains = role_chains
         self.cooldown_seconds = max(1, int(cooldown_seconds))
@@ -122,6 +123,7 @@ class ModelRouter:
         self.state_db = state_db
         self.lan_allowlist = lan_allowlist
         self.rate_limits = rate_limits if rate_limits is not None else RateLimitConfig()
+        self.auto_sync_models = str(auto_sync_models or "off").strip().lower()
         self._quota = RateLimitTracker()
         self._state_lock = RLock()
         self._config_mtime_ns: int | None = None
@@ -137,10 +139,11 @@ class ModelRouter:
         # legacy compatibility for tests/introspection
         self._cooldowns: dict[tuple[str, str], float] = {}
         self._run_call_counts: dict[str, int] = {}
+        self._model_sync_suggested_at: dict[tuple[str, str, str], float] = {}
         self._load_persisted_health()
 
     @classmethod
-    def from_config(cls, config: AgentConfig) -> "ModelRouter":
+    def from_config(cls, config: AgentConfig) -> ModelRouter:
         providers = {
             name: ProviderEndpoint(
                 name=p.name,
@@ -197,6 +200,7 @@ class ModelRouter:
             state_db=state_db,
             lan_allowlist=config.lan_allowlist,
             rate_limits=config.rate_limits,
+            auto_sync_models=str(getattr(config, "auto_sync_models", "off") or "off"),
         )
 
     def _reload_config_if_changed(self) -> bool:
@@ -272,6 +276,7 @@ class ModelRouter:
         self.max_cooldown_seconds = int(getattr(new_config, "max_cooldown_seconds", self.max_cooldown_seconds))
         self.max_llm_calls_per_run = max(1, int(getattr(new_config, "max_llm_calls_per_run", self.max_llm_calls_per_run)))
         self.hot_reload = bool(getattr(new_config, "hot_reload", self.hot_reload))
+        self.auto_sync_models = str(getattr(new_config, "auto_sync_models", getattr(self, "auto_sync_models", "off")) or "off").strip().lower()
         self._config_mtime_ns = mtime_ns
         record_event("config_reloaded", path=str(p))
         return True
@@ -417,6 +422,52 @@ class ModelRouter:
         except Exception:
             pass
 
+    def _maybe_emit_model_sync_suggestion(self, ep: ProviderEndpoint, norm, failure_class: str) -> None:
+        mode = str(getattr(self, "auto_sync_models", "off") or "off").strip().lower()
+        if mode not in {"suggest", "apply"}:
+            return
+        if failure_class != PROVIDER_PERMANENT_MODEL:
+            return
+        now = time.monotonic()
+        key = (ep.name, ep.model, failure_class)
+        last = float(self._model_sync_suggested_at.get(key, 0.0) or 0.0)
+        if now - last < 300.0:
+            return
+        self._model_sync_suggested_at[key] = now
+        best = None
+        try:
+            db = getattr(self, "state_db", None)
+            if db is not None and hasattr(db, "get_all_model_stats"):
+                rows = db.get_all_model_stats()
+                candidates = []
+                for r in rows:
+                    if r.provider != ep.name or r.model == ep.model:
+                        continue
+                    calls = int(r.calls or 0)
+                    successes = int(r.successes or 0)
+                    if calls < 5 or successes < 2:
+                        continue
+                    success_rate = successes / calls if calls else 0.0
+                    avg_latency = (r.total_latency_ms / r.latency_count) if r.latency_count else None
+                    candidates.append((success_rate, -(avg_latency or 10**9), r.model, calls, successes, avg_latency))
+                if candidates:
+                    candidates.sort(reverse=True)
+                    c = candidates[0]
+                    best = {"model": c[2], "calls": c[3], "successes": c[4], "success_rate": round(c[0], 4), "avg_latency_ms": round(c[5], 2) if c[5] is not None else None}
+        except Exception:
+            best = None
+        record_event(
+            "model_sync_suggestion",
+            provider=ep.name,
+            model=ep.model,
+            failure_class=failure_class,
+            error_code=getattr(norm, "code", None),
+            suggested_model=(best or {}).get("model"),
+            suggestion_confidence=("low" if best else "none"),
+            evidence=best,
+            hint="Run: forgepath providers suggest --suggest --task-class <class> (no config write)",
+        )
+
     def _mark_failure(
         self, ep: ProviderEndpoint, norm, exc: Exception, latency_ms: float | None = None,
         on_event=None, attempt: int = 0, *, provider_delay: float | None = None,
@@ -469,6 +520,10 @@ class ModelRouter:
                 failures=failures,
                 error_code=norm.code,
             )
+        try:
+            self._maybe_emit_model_sync_suggestion(ep, norm, failure_class)
+        except Exception:
+            pass
         self._record_usage("llm_calls_total", 1)
         self._record_usage("llm_calls_failed", 1)
         try:
@@ -529,7 +584,7 @@ class ModelRouter:
         return ": ".join(parts[:2]) + (" " + " ".join(parts[2:]) if len(parts) > 2 else "")
 
     @staticmethod
-    def _meets_needs(ep: ProviderEndpoint, needs: "Needs | None") -> bool:
+    def _meets_needs(ep: ProviderEndpoint, needs: Needs | None) -> bool:
         if needs is None:
             return True
         if int(getattr(ep, "max_ctx", 4096)) < int(getattr(needs, "max_ctx", 0) or 0):
@@ -610,7 +665,7 @@ class ModelRouter:
             usage = getattr(out, "usage", None)
             finish_reason = getattr(out, "finish_reason", None)
             return (
-                getattr(out, "content"),
+                out.content,
                 usage if isinstance(usage, dict) else None,
                 str(finish_reason) if finish_reason is not None else None,
                 getattr(out, "http_status", None),
@@ -688,8 +743,8 @@ class ModelRouter:
         system_prompt: str,
         user_prompt: str,
         temperature: float = 0.1,
-        role_hint: "RoleHint | None" = None,
-        needs: "Needs | None" = None,
+        role_hint: RoleHint | None = None,
+        needs: Needs | None = None,
         validator=None,
         on_event=None,
         output_kind: str = "text",
@@ -739,8 +794,8 @@ class ModelRouter:
         role: str,
         messages: list[dict],
         temperature: float = 0.1,
-        role_hint: "RoleHint | None" = None,
-        needs: "Needs | None" = None,
+        role_hint: RoleHint | None = None,
+        needs: Needs | None = None,
         validator=None,
         on_event=None,
         output_kind: str = "text",

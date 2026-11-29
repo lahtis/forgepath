@@ -77,7 +77,7 @@ Jos ehto ei täyty: palauta `suggest` ja selitä miksi. Ei korvausta ilman dataa
 - [x] **B. Task-class/benchmark-dimensio:** lisätty `model_stats_task_class`-rinnakkaistaulu StateDB:hen, `record_model_stat(..., task_class=...)` ja `FORGEPATH_TASK_CLASS` env fallback. `compare-run.sh` merkitsee luokan (rename/refactor/docstring/import/guardrail/new_file/small_edit). `providers suggest/check --task-class` ja `providers stats --task-class` käyttävät task-class-aggregaattia.
 - [x] **C. Config opt-in (skeema):** `agent.auto_sync_models=off|suggest|apply`, validointi, docs. Varsinainen ajonaikainen `suggest/apply`-käyttäytyminen vielä vaiheessa E.
 - [x] **D. Safe apply:** `providers suggest/check --apply` tekee dataan perustuvan 1:1-korvauksen vain kun `agent.auto_sync_models=apply`, malli on puuttuva/quarantined, ehdokas on high-confidence + best_evidence + family_match + riittävä otos + ei-ambigu, ja kohde on `/models`-listassa. Kirjoitus: `.bak`, kommenttisäilyttävä TOML-rivipatch, tomllib-validointi, audit `config_model_sync` (provider/from/to/reason/applied/source/evidence). Estetty `--json`/CI ilman `--force-apply`.
-- [ ] **E. Router-integraatio:** käytä dataa vain ehdotus/signaali-tasolla ensin; automaattinen ketjun uudelleenjärjestys vasta erillisellä mittauksella.
+- [x] **E. Router-integraatio (signaalitaso):** kun `agent.auto_sync_models` on `suggest/apply` ja router havaitsee pysyvän mallivirheen (`PROVIDER_PERMANENT_MODEL`), se emittoi `model_sync_suggestion`-trace-eventin (provider/model/failure_class/suggested_model/evidence/hint). Ei config-kirjoitusta, ei ketjun uudelleenjärjestystä. `trace report` aggregoi ehdotukset.
 
 ## Riskit
 

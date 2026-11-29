@@ -532,3 +532,29 @@ def test_validation_exhausted_error_has_provider_used(monkeypatch):
     err = ei.value
     assert getattr(err, "validation_exhausted", False) is True
     assert getattr(err, "provider_used", None) == "p1"
+
+
+def test_router_emits_model_sync_suggestion_signal(monkeypatch, tmp_path):
+    from forgepath.core import router as router_mod
+    from forgepath.core.state_db import StateDB
+
+    db = StateDB(tmp_path / "state.sqlite3")
+    for _ in range(6):
+        db.record_model_success("p1", "m2", latency_ms=100)
+    ep1 = ProviderEndpoint("p1", "http://a/v1", "m1")
+    router = ModelRouter({"coder": [ep1]}, cooldown_seconds=60, state_db=db, auto_sync_models="suggest")
+    events = []
+
+    def fake_record_event(name, **kwargs):
+        events.append((name, kwargs))
+
+    monkeypatch.setattr(router_mod, "record_event", fake_record_event)
+
+    # Simulate permanent model not found
+    class E(Exception):
+        pass
+    from forgepath.core.errors.parser import ErrorParser
+    parser = ErrorParser(provider="p1", config={"error_codes": {"model_not_found": "NOT_FOUND"}, "message_patterns": {"model_not_found": ["not found"]}})
+    norm = parser._build_error("NOT_FOUND", message="model not found", http_status=404, provider_code="model_not_found", details={})
+    router._mark_failure(ep1, norm, E("not found"))
+    assert any(e[0] == "model_sync_suggestion" and e[1].get("provider") == "p1" and e[1].get("suggested_model") == "m2" for e in events)

@@ -167,3 +167,27 @@ def test_trace_report_aggregates_escalations_and_fallbacks(tmp_path: Path):
     text = format_trace_report(report)
     assert "Escalations: total=1" in text
     assert "Fallbacks: total=1" in text
+
+
+def test_trace_report_aggregates_model_sync_suggestions(tmp_path: Path):
+    trace = tmp_path / "trace.jsonl"
+    lines = [
+        {
+            "request_id": "r1", "role": "coder", "provider": "p1", "model": "m1", "attempt": 1,
+            "latency_ms": 10.0, "ttft_ms": 10.0, "outcome": "error", "selection_path": "chain",
+            "error_code": "NOT_FOUND",
+        },
+        {
+            "event": "model_sync_suggestion", "provider": "p1", "model": "m1",
+            "failure_class": "provider_permanent_model", "suggested_model": "m2",
+            "suggestion_confidence": "low", "hint": "Run: forgepath providers suggest",
+        },
+    ]
+    trace.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+    report = aggregate_trace(trace)
+    assert report["model_sync_suggestions"]["total"] == 1
+    assert report["model_sync_suggestions"]["by_provider"] == {"p1": 1}
+    assert report["model_sync_suggestions"]["by_reason"] == {"provider_permanent_model": 1}
+    from forgepath.core.trace_report import format_trace_report
+    text = format_trace_report(report)
+    assert "Model sync suggestions: total=1" in text

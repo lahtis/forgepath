@@ -115,6 +115,9 @@ def aggregate_trace(path: str | Path) -> dict[str, Any]:
     escalations_by_provider: dict[str, int] = defaultdict(int)
     fallbacks_total = 0
     fallbacks_by_reason: dict[str, int] = defaultdict(int)
+    model_sync_suggestions_total = 0
+    model_sync_suggestions_by_provider: dict[str, int] = defaultdict(int)
+    model_sync_suggestions_by_reason: dict[str, int] = defaultdict(int)
 
     for c in calls:
         prov = str(c.get("provider") or "unknown")
@@ -188,6 +191,12 @@ def aggregate_trace(path: str | Path) -> dict[str, Any]:
             fallbacks_total += 1
             reason = str(r.get("reason") or "unknown")
             fallbacks_by_reason[reason] += 1
+        elif ev == "model_sync_suggestion":
+            model_sync_suggestions_total += 1
+            prov = str(r.get("provider") or "unknown")
+            reason = str(r.get("failure_class") or r.get("error_code") or "unknown")
+            model_sync_suggestions_by_provider[prov] += 1
+            model_sync_suggestions_by_reason[reason] += 1
 
     def compact(g: dict[str, Any]) -> dict[str, Any]:
         in_t, out_t = g["input_tokens"], g["output_tokens"]
@@ -238,6 +247,11 @@ def aggregate_trace(path: str | Path) -> dict[str, Any]:
             "total": fallbacks_total,
             "by_reason": dict(sorted(fallbacks_by_reason.items())),
         },
+        "model_sync_suggestions": {
+            "total": model_sync_suggestions_total,
+            "by_provider": dict(sorted(model_sync_suggestions_by_provider.items())),
+            "by_reason": dict(sorted(model_sync_suggestions_by_reason.items())),
+        },
     }
 
 
@@ -262,6 +276,10 @@ def format_trace_report(report: dict[str, Any]) -> str:
     )
     lines.append(
         f"Fallbacks: total={fb.get('total', 0)} by_reason={json.dumps(fb.get('by_reason', {}), ensure_ascii=False)}"
+    )
+    mss = report.get("model_sync_suggestions") or {}
+    lines.append(
+        f"Model sync suggestions: total={mss.get('total', 0)} by_provider={json.dumps(mss.get('by_provider', {}), ensure_ascii=False)} by_reason={json.dumps(mss.get('by_reason', {}), ensure_ascii=False)}"
     )
 
     lines.append("\nQuota summary (per provider):")
