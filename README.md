@@ -18,6 +18,8 @@ coding-agent config init --global
 coding-agent "Lisää lyhyt docstring funktioon X" --repo /polku/repoon --dry-run
 ```
 
+`--dry-run` näyttää ehdotetut rivimuutokset esikatseluna ja jättää työpuun ennalleen. [CLI-liput ja käyttöesimerkit](./docs/fi/kaytto.md#cli-liput)
+
 Jos haluat kaikki valinnaiset riippuvuusryhmät, käytä seuraavaa asennuskomentoa. [Asennusohje](./docs/fi/aloitus.md#asennus)
 
 ```bash

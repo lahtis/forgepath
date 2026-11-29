@@ -26,6 +26,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] **Jatkokehitys toteutettu** (turvalliset HTTP-apurit, virhenormalisointi ja lisätestit)
 - [x] **HTTP-virheiden reititys viimeistelty** (`402`, tarjoajien JSON-alakoodit, `Retry-After`, solmupoolin katkaisija ja jäljitysloki). [Virhekoodit ja reititys](docs/fi/virhekoodit-ja-reititys.md)
 - [x] **Agentti-/automaatioapuja lisätty** (`AGENTS.md`, `--json` event-tulostus CLI:hin)
+- [x] **Ajolippujen käyttöohje täsmennetty.** Jokaiselle ajolipulle on kuvaus ja käyttötarkoitus. Esimerkit näyttävät muutoksen esikatselun, tallennuksen ja hyväksynnän. [CLI-liput](docs/fi/kaytto.md#cli-liput)
 - [x] `AGENTS.md` ohjeistaa päivittämään changelogin ja backlogin jokaisen toteutetun muutoksen yhteydessä sekä dokumentaation tarvittaessa.
 - [x] `AGENTS.md` ohjeistaa tekemään tarkistetusta työstä paikallisen commitin, johon sisältyvät myös dokumentaatiomuutokset.
 - [x] Paikallisen Ollaman pyyntöaikaraja on 300 sekuntia repon asetuksissa ja `config init` -komennon luomassa asetuksessa. [Ollama](docs/fi/providerit/ollama.md)

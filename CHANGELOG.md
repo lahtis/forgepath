@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Exec runner abstraction + OCI runner (opt-in):** `ExecSpec`/`ExecRunner` with `LocalRunner` and `OciRunner` (`docker` default executable, `podman` supported). New `[tools.exec]` config: `runner`, `oci_executable`, `oci_image`, `oci_network`, `oci_read_only_root`, `oci_memory`, `oci_cpus`, `oci_pids_limit`, `oci_extra_args`. OCI mounts repo at `/work`, defaults to `--network none` and read-only rootfs, passes env allowlist via `-e`, and reports `runner` in tool/audit results.
 
 ### Changed
+- Clarified the Finnish documentation for run options, including when to preview, save, or approve a proposed patch and how the agent applies it. [CLI options](docs/fi/kaytto.md#cli-liput)
 - Documented multi-model and multi-provider routing, the 1.17 trace evidence for HTTP 429 cooldown and failover, and the roadmap for adaptive model selection. The overview records existing opt-in quota-aware routing. [Routing architecture](docs/fi/arkkitehtuuri.md#monimalli--ja-monipalvelureititys)
 - Planner runs require a valid plan response before coding in both engine and orchestrated flows. The new `agent.max_planner_retries` setting controls how many times the planner can repair invalid output, with a default of one retry.
 - Increase the local Ollama request timeout to 300 seconds in the repository configuration and newly generated configurations.

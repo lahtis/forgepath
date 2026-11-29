@@ -38,35 +38,33 @@ Analyysi tukee absoluuttisia ja suhteellisia tuonteja, `src/`-asettelua ja moduu
 
 ## CLI-liput
 
-| Lippu | Kuvaus |
-|---|---|
-| `--repo PATH` | Kohderepositorio (oletus: nykyinen hakemisto) |
-| `--config FILE` | Käytettävä `config.toml` |
-| `--dry-run` | Luo suunnitelman ja diff-ehdotuksen ilman muutoksia |
-| `--no-branch` | Sovella muutokset nykyiseen haaraan |
-| `--confirm` | Kysy hyväksyntä ennen `git apply`a (interaktiivinen, ei `--json`) |
-| `--verbose` | Yksityiskohtaisempi lokitus (stderr) |
-| `--save-diff FILE` | Tallenna viimeisin diff tiedostoon |
-| `--json` | Tulosta eventit JSON Lines -muodossa |
-| `--audit-log FILE` | Opt-in JSONL audit-loki |
-| `--tool-loop` | Kokeellinen tool-calling -silmukka (opt-in) |
-| `--orchestrate` | Roolipohjainen orkestrointi diff-flow’ssa (opt-in, J5-runko) |
-| `--edit-mode` | Edit-moodi orkestroinnissa: JSON-muokkaukset olemassa oleviin tiedostoihin (`--orchestrate` mukana) |
+Liput ovat komentorivivalintoja. Esimerkiksi `--dry-run` toimii sellaisenaan, ja `--repo PATH` tarvitsee arvoksi repositorion polun. `--repo .` tarkoittaa nykyistä hakemistoa.
 
-Esimerkkejä:
+| Lippu | Mitä se tekee | Milloin käytät sitä |
+|---|---|---|
+| `-h`, `--help` | Näyttää ajokomennon ohjeen ja poistuu. | Tarkista käytettävissä olevat liput ja niiden arvot. |
+| `--repo PATH` | Valitsee kohderepositorion. Oletus on nykyinen hakemisto. | Aja agenttia toisessa repositoriossa vaihtamatta hakemistoa. |
+| `--config FILE` | Käyttää antamaasi asetustiedostoa. | Valitse tietty malli- tai tarjoajakokoonpano ajoa varten. |
+| `--dry-run` | Tuottaa normaalissa diff-ajossa suunnitelman ja diff-esikatselun. Ehdotusta ei sovelleta eikä agentti luo Git-haaraa. | Katso, mitä rivejä agentti ehdottaa lisättäväksi tai poistettavaksi. |
+| `--confirm` | Näyttää muutoksen ja pyytää hyväksynnän ennen sen soveltamista diff- ja edit-ajossa. Vaatii interaktiivisen päätteen. `--json` on yhteensopimaton, ja `--dry-run` ohittaa kysymyksen. | Tarkista ja hyväksy saman ajon ehdotus ennen tiedostojen muuttamista. |
+| `--no-branch` | Ohittaa automaattisen agenttihaaran luonnin. Sovellettavat muutokset tulevat nykyisen haaran työpuuhun. | Käytä haaraa, jonka olet jo valinnut tehtävää varten. |
+| `--save-diff FILE` | Kirjoittaa viimeisimmän saatavilla olevan diffin tiedostoon. Toimii myös esikatselussa. | Säilytä ehdotus myöhempää tarkastelua varten. |
+| `--verbose` | Tulostaa yksityiskohtaisempia lokiviestejä virhevirtaan (stderr). | Selvitä esimerkiksi, missä vaiheessa ajo pysähtyi. |
+| `--json` | Kirjoittaa ajon tapahtumat vakiotulosteeseen, yhden JSON-objektin riville. | Käsittele suunnitelma, diff ja virheet skriptissä. |
+| `--audit-log FILE` | Lisää auditointitapahtumia annettuun JSONL-tiedostoon. | Tarkista jälkikäteen esimerkiksi työkalukutsut ja muutosten soveltamisen tulos. |
+| `--tool-loop` | Käyttää kokeellista ajotapaa, jossa malli voi pyytää työkaluja vaiheittain. | Kokeile tehtävää, jossa seuraava vaihe riippuu työkalun tuloksesta. |
+| `--orchestrate` | Käyttää roolipohjaista diff-ajoa. Planner suunnittelee, coder tuottaa muutoksen ja asetukset määräävät valinnaiset tarkistusvaiheet. | Aja esimerkiksi asetuksissa käyttöön otettu testaus tai tietoturvakatselmus osana tehtävää. |
+| `--edit-mode` | Tuottaa kohdennettuja JSON-muokkauksia olemassa oleviin tiedostoihin. Käytä yhdessä `--orchestrate`-lipun kanssa. Soveltaminen edellyttää puhdasta työpuuta. | Kokeile rajattua tekstimuutosta olemassa olevaan tiedostoon. |
+| `--atlas ATLAS_PY` | Käyttää luotettua paikallista Code Atlas -asennusta liittyvien Python-tiedostojen hakuun diff-työnkulussa. | Hyödynnä Code Atlasin hakutuloksia Python-kontekstin valinnassa. |
+
+### Esikatsele, tallenna tai hyväksy muutos
+
+Ensimmäinen komento näyttää ehdotuksen, toinen tallentaa sen erilliseen patch-tiedostoon ja kolmas pyytää hyväksymään kyseisessä ajossa tuotetun ehdotuksen. Jokainen komento käynnistää uuden ajon ja voi tehdä mallikutsuja.
 
 ```bash
-coding-agent "Tehtäväkuvaus" --repo . --config ./config.toml
-coding-agent "Tehtäväkuvaus" --dry-run
-coding-agent "Tehtäväkuvaus" --no-branch
-coding-agent "Tehtäväkuvaus" --verbose
-coding-agent "Tehtäväkuvaus" --save-diff out.patch
-coding-agent "Tehtäväkuvaus" --json
-coding-agent "Tehtäväkuvaus" --confirm
-coding-agent "Tehtäväkuvaus" --audit-log audit.jsonl
-coding-agent "Tehtäväkuvaus" --tool-loop
-coding-agent "Tehtäväkuvaus" --orchestrate
-coding-agent "Tehtäväkuvaus" --orchestrate --edit-mode
+coding-agent "Lisää kuvaus greet-funktiolle" --repo . --dry-run
+coding-agent "Lisää kuvaus greet-funktiolle" --repo . --dry-run --save-diff ehdotus.patch
+coding-agent "Lisää kuvaus greet-funktiolle" --repo . --confirm
 ```
 
 ## Tietoturvakatselmus

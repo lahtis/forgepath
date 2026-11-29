@@ -28,7 +28,7 @@ Agentti suorittaa koodausmuutoksia Git-repositoriossa käyttäen OpenAI-yhteenso
 2. **Planner** – tuottaa suunnitelman ja tiedostoehdotukset (JSON).
 3. **Coder** – tuottaa unified diff -muutoksen.
 4. **Reviewer** *(valinnainen)* – arvioi diffiä ennen soveltamista.
-5. **Git apply** – soveltaa diff, yrittää korjata epäonnistumisia, tai `--dry-run` tulostaa ehdotuksen.
+5. **Muutoksen soveltaminen.** Agentti vie diffin rivimuutokset tiedostoihin komennolla `git apply`. Jos diff ei sovi tiedostojen nykyiseen sisältöön, agentti voi pyytää mallilta korjatun ehdotuksen. `--dry-run` näyttää ehdotuksen esikatseluna ja jättää työpuun ennalleen. [CLI-liput](./kaytto.md#cli-liput)
 
 Kokeellinen opt-in -polku (**`--tool-loop` / `agent.tool_loop`**, J2): tekstipohjainen JSON-työkalusilmukka (repo-kartta + `repo_evidence` + builtin-työkalut), jossa malli pyytää työkaluja vaiheittain ja lopettaa `final`-vastauksella. Mutaatiotyökalut on estetty `--dry-run`-tilassa.
 
