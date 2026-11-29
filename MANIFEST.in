@@ -1,3 +1,4 @@
+include benchmarks/run-compare.sh
 include benchmarks/demo-compare/.gitignore
 include benchmarks/demo-compare/README.md
 include benchmarks/demo-compare/app.py

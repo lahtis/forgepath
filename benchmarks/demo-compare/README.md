@@ -19,6 +19,16 @@ python3 -m pytest -q "$demo_repo/test_app.py"
 
 ## Aja diff/edit-vertailu
 
+Aja forgepathin juuressa seuraava komento. Se valitsee seuraavan vapaan `docs/compare-runs/1.x`-hakemiston, ajaa vertailun ja kirjoittaa raportin samaan hakemistoon. Esimerkiksi `1.19`-ajon jälkeen tulos menee kansioon `1.20`. Nimet, joissa on pääte kuten `1.18-retry`, eivät vaikuta numerointiin.
+
+```bash
+./benchmarks/run-compare.sh
+```
+
+Oletus on Forgepathin globaali asetustiedosto. Anna halutessasi toinen polku komennolla `./benchmarks/run-compare.sh ./inference.toml`. Skripti käyttää projektin `.venv`-ympäristöä, jos se on olemassa.
+
+### Valitse tuloshakemisto itse
+
 Tarvitset Gitin, pytestin, `forgepath`-komennon ja `jq`-komennon. Aja vertailu suoraan mukana toimitetuista lähtötiedostoista forgepathin juuressa. Ajoskripti luo jokaista ajoa varten tuoreen väliaikaisen Git-kopion. Jos annat oman Git-repon, kopio perustuu sen nykyiseen committiin. Valitse uusi tai tyhjä tuloshakemisto. Paketoidun demon tarkka lähtöversio tallentuu tulosten mukana tiedostoon `baseline.bundle` analyysia varten.
 
 ```bash

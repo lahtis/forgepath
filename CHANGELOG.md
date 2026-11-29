@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **AGENTS.md versioning reminder:** agents should remind the programmer to consider a SemVer `0.x.y` bump when `Unreleased` has enough user-facing changes. Release dates belong in the CHANGELOG heading `## [x.y.z] - YYYY-MM-DD`, not in the version number; no silent auto-bump.
 
 ### Added
+- A benchmark launcher reserves the next numbered output directory and runs comparison and analysis with one command.
 - Provider configs can override the bounded model-list response size for `providers check` and `providers sync` using `models_response_max_bytes`.
 - The source distribution ships the `demo-compare` diff/edit benchmark target and the `agent-compare-tools` comparison script, report generator, and six-task list.
 - Native Python import and call graph for context selection in diff and edit workflows. It reuses the repository map's parsed trees, prioritizes call sites and related tests, and logs the relationship behind each added file.

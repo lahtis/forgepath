@@ -81,3 +81,45 @@ def test_benchmark_runs_in_private_copies(tmp_path, bundled):
     assert retry.returncode != 0
     assert "jo käytössä" in retry.stderr
     assert (output / "metadata.txt").read_bytes() == metadata
+
+
+def test_benchmark_launcher_numbers_runs_and_uses_same_output_for_report(tmp_path):
+    root = tmp_path / "source with spaces"
+    benchmarks = root / "benchmarks"
+    tools = benchmarks / "agent-compare-tools"
+    tools.mkdir(parents=True)
+    launcher = benchmarks / "run-compare.sh"
+    shutil.copy2(BENCHMARKS / launcher.name, launcher)
+
+    reports = root / "docs" / "compare-runs"
+    for name in ("1.9", "1.19", "1.99-retry"):
+        (reports / name).mkdir(parents=True)
+        (reports / name / "keep").touch()
+
+    config = tmp_path / "local settings.toml"
+    config.touch()
+    (tools / "compare-run.sh").write_text(
+        'set -eu\n'
+        '[[ "$1" == "$PWD/benchmarks/demo-compare" ]]\n'
+        '[[ "$2" == "$PWD/benchmarks/agent-compare-tools/task.txt" ]]\n'
+        '[[ "$4" == "$EXPECTED_CONFIG" ]]\n'
+        'printf "%s\\n" "$3" > "$3/run-output"\n',
+        encoding="utf-8",
+    )
+    (tools / "analyze.sh").write_text(
+        'set -eu\n'
+        '[[ "$(cat -- "$1/run-output")" == "$1" ]]\n'
+        'touch -- "$1/results.md"\n',
+        encoding="utf-8",
+    )
+
+    env = dict(os.environ, EXPECTED_CONFIG=str(config))
+    for number in (20, 21):
+        result = subprocess.run(
+            ["bash", str(launcher), config.name],
+            cwd=tmp_path, env=env, capture_output=True, text=True,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert (reports / f"1.{number}" / "results.md").is_file()
+    for name in ("1.9", "1.19", "1.99-retry"):
+        assert (reports / name / "keep").is_file()
