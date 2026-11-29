@@ -587,6 +587,7 @@ Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käytt
 - [~] **1. Kerää vertailudataa (jatkuva)**
   - [x] Tallennettu vertailuajot 1.10–1.13 `docs/compare-runs/1.10-1.13/` (results, metadata, logs, diff/edit audit+trace). Yhteenveto: `docs/compare-runs/README.md`.
   - [x] Tallennettu vertailuajo 1.19 `docs/compare-runs/1.19/` (diff 6/6 pytest_ok, edit 5/5 pytest_ok; task 03 diff recovered 3 apply_check-virheen jälkeen, ei fallbackia). Yhteenveto päivitetty `docs/compare-runs/README.md`.
+  - [x] Tallennettu vertailuajo 1.20 `docs/compare-runs/1.20/` (diff 6/6 pytest_ok, edit 4/5 pytest_ok; task 03 diff puhdas 0 apply_check; edit 06 reviewer_rejected+check_fail). Yhteenveto päivitetty `docs/compare-runs/README.md`.
   - [ ] Aja tehtäviä sekä diff- että `--edit-mode`-polulla (missä soveltuu) ja tallenna erillisiin tiedostoihin: `FORGEPATH_TRACE_FILE=./trace-<ajo>.jsonl` ja `--audit-log ./audit-<ajo>.jsonl`.
   - [ ] Seuraa erityisesti: `apply_check` (diff) vs `edit_check`/`edit_apply` (edit) — ensiyrityksen onnistuminen, retryjen määrä, yleisimmät virhe-/syykoodit ja kohdepolut.
   - [ ] Seuraa lokipohjaisesti edit-moodin 1. yrityksen JSON-muotovirheitä (parse/retry ennen validointia), koska ne eivät näy `edit_check`-auditissa.
