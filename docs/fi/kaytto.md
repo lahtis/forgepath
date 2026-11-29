@@ -69,18 +69,16 @@ chain = ["ollama"]
 enabled = true
 ```
 
-Aja esimerkiksi `greet`-perustesti coding-agentin juuresta, kun `demo-compare` on sen rinnalla ja asetukset ovat tiedostossa `inference.toml`. Varmista, että pytest ja kohdeprojektin testiriippuvuudet ovat käytettävissä samassa Python-ympäristössä.
+Tavallisessa agenttiajossa ota testaus ja katselmointi käyttöön valitsemalla asetustiedosto sekä liput `--orchestrate --dry-run`. Tester soveltaa ehdotusta väliaikaiseen tiedostokopioon ja ajaa siellä pytestin. Reviewer saa alkuperäisen tehtävän, Plannerin suunnitelman, diffin ja testiyhteenvedon. Jos Reviewer pyytää korjausta, Coder tarkistaa palautteen tehtävää ja diffiä vasten ennen uutta ehdotusta.
+
+`greet`-perustesti luo oman väliaikaisen Git-repon. Voit ajaa sen paikallisella mallilla coding-agentin lähdekoodin juuresta. Valitse yllä määritetyt Reviewer-asetukset sisältävä tiedosto, esimerkiksi `./inference.toml`.
 
 ```bash
-coding-agent \
-  --repo ../demo-compare --config ./inference.toml \
-  --orchestrate --dry-run \
-  "In app.py, rename the parameter name to who in the greet function and update the function body accordingly."
+CODING_AGENT_GREET_CONFIG=./inference.toml \
+  python3 -m pytest -q tests/test_tester_orchestration.py::test_live_greet_orchestration
 ```
 
-Tester soveltaa ehdotuksen väliaikaiseen tiedostokopioon ja ajaa siinä pytestin. Reviewer saa alkuperäisen tehtävän, Plannerin suunnitelman, diffin ja testiyhteenvedon. Jos Reviewer pyytää korjausta, Coder tarkistaa palautteen tehtävää ja diffiä vasten ennen uutta ehdotusta.
-
-Tässä perustestissä hyväksyttävä diff muuttaa sekä parametrin että funktion rungon käyttämään nimeä `who`. Jos runkoon jää `name`, `test_greet` epäonnistuu virheeseen `NameError`. Onnistuneessa ajossa näet testituloksen, Reviewerin hyväksynnän ja diffin. `--dry-run` jättää kohderepon tiedostot ennalleen. [Rooliasetukset](./konfiguraatio.md#roolit)
+Hyväksyttävä diff muuttaa sekä parametrin että funktion rungon käyttämään nimeä `who`. Testi varmistaa, että ehdotettu versio läpäisee pytestin ja että Reviewer hyväksyy diffin. Automaattinen regressiotesti ajaa saman tehtävän simuloiduilla mallivastauksilla osana tavallista testisarjaa. [Testien ajo-ohje](../../tests/README.md)
 
 ## Python-kontekstin valinta
 

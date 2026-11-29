@@ -36,6 +36,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] Inferenssipalvelinten ohjeessa valitaan tai luodaan asetustiedosto ennen tarkistuksia, ja samaa polkua käytetään kaikissa komennoissa. [Asetustiedoston valinta](docs/fi/konfiguraatio.md#valitse-asetustiedosto)
 - [x] Erillinen inferenssitestiasetus aloitetaan yhdellä Ollama-tarjoajalla. Ohje kertoo, miten muut palvelimet lisätään ja miten yhteysvirheet selvitetään. [Testiohje](docs/fi/konfiguraatio.md#yhteensopivuuden-tarkistus)
 - [x] Reviewer tarkistaa tehtävän vaatimukset ehdotetusta lopputuloksesta, Coder arvioi palautteen ennen korjausta ja valinnainen Tester testaa ehdotetun version väliaikaisessa kopiossa. [Käyttöönotto ja `greet`-perustesti](docs/fi/kaytto.md#testaa-ja-katselmoi-ehdotettu-muutos)
+- [x] Lähdekoodipaketti sisältää pytest-testit ja niiden tarvitsemat inferenssiasetukset. `greet`-perustesti käyttää väliaikaista Git-repoa simuloiduilla tai oikeilla mallivastauksilla. [Testien ajo](tests/README.md)
 - [x] Planner saa validointivirheen palautteena ja korjausyritysten määrä on säädettävissä sekä engine- että orkestroidussa ajossa. Ajo päättyy ennen coder-vaihetta, jos suunnitelma jää kelvottomaksi. [Agent-asetukset](docs/fi/konfiguraatio.md#agent-asetukset)
 - [x] Suomenkieliset käyttöönotto-ohjeet kaikille yhdeksälle repon asetuksissa ja esimerkeissä nimetylle mallipalvelulle. [Mallipalvelut](docs/fi/providerit/README.md)
 - [x] Mistral AI:n Studio-avaimen, kiintiöiden, virheiden ja oman provider-määrityksen käyttöohje. [Mistral AI](docs/fi/providerit/mistral.md)

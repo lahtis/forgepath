@@ -1,0 +1,3 @@
+graft tests
+include docs/examples/inference-servers.toml
+global-exclude *.py[cod]
