@@ -93,6 +93,25 @@ def test_http_status_error_preserves_size_limit_and_response_metadata():
     assert normalized.retry_after == 120.0
 
 
+@pytest.mark.parametrize("connecting", [True, False])
+def test_local_transport_distinguishes_connect_timeout_from_response_timeout(monkeypatch, connecting):
+    from forgepath.core.errors.codes import LOCAL_CONNECTION_FAILED
+    from forgepath.core.utils.safe_local_http import safe_local_urlopen
+
+    def connect(connection):
+        if connecting:
+            raise TimeoutError("connect timed out")
+        connection.sock = Mock()
+
+    monkeypatch.setattr(http.client.HTTPConnection, "connect", connect)
+    monkeypatch.setattr(http.client.HTTPConnection, "getresponse", Mock(side_effect=TimeoutError("read timed out")))
+    with pytest.raises(SafeHTTPError) as error:
+        safe_local_urlopen("http://127.0.0.1:11434/v1/models")
+    normalized = ErrorParser("ollama").parse(exception=error.value)
+    assert normalized is not None
+    assert normalized.code == (LOCAL_CONNECTION_FAILED if connecting else TIMEOUT)
+
+
 def test_model_requests_require_explicit_lan_ip_and_use_direct_transport(monkeypatch):
     from forgepath.cli._providers import _fetch_models
     from forgepath.core.config import AgentConfig, default_config_dict

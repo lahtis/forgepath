@@ -5,10 +5,12 @@ import urllib.error
 
 import pytest
 
+from forgepath.core.errors.codes import LOCAL_CONNECTION_FAILED
 from forgepath.core.observability import end_request, start_request
 from forgepath.core.providers.openai_compat import ProviderEndpoint
 from forgepath.core.router import ModelRouter
 from forgepath.core.state_db import ProviderHealthRow, StateDB
+from forgepath.core.utils.safe_http_common import SafeHTTPError
 
 
 def _http_error(code: int, body: str = "err") -> urllib.error.HTTPError:
@@ -22,7 +24,8 @@ def _http_error(code: int, body: str = "err") -> urllib.error.HTTPError:
 
 
 @pytest.mark.parametrize(("name", "port"), [("ollama-lan", 12345), ("worker", 11434)])
-def test_ollama_ignores_saved_cooldown_and_retries_on_the_next_call(monkeypatch, tmp_path, name, port):
+@pytest.mark.parametrize("read_timeout", [False, True])
+def test_ollama_ignores_saved_cooldown_and_retries_on_the_next_call(monkeypatch, tmp_path, name, port, read_timeout):
     ollama = ProviderEndpoint(name, f"http://127.0.0.1:{port}/v1", "local-model")
     backup = ProviderEndpoint("backup", "https://backup.example/v1", "backup-model")
     db = StateDB(tmp_path / "state.db")
@@ -35,6 +38,8 @@ def test_ollama_ignores_saved_cooldown_and_retries_on_the_next_call(monkeypatch,
     def fake_post(ep, *args, **kwargs):
         calls.append(ep.name)
         if ep is ollama and len(calls) == 1:
+            if read_timeout:
+                raise SafeHTTPError("read timed out", kind="timeout")
             raise _http_error(503)
         return "ok"
 
@@ -44,6 +49,32 @@ def test_ollama_ignores_saved_cooldown_and_retries_on_the_next_call(monkeypatch,
     assert next(row for row in db.load_provider_health() if row.provider == name).open_until == 0
     assert router.complete("coder", "System", "Task").provider_used == name
     assert calls == [name, "backup", name]
+
+
+def test_unreachable_ollama_falls_through_to_lan_instance_during_cooldown(monkeypatch, tmp_path):
+    local = ProviderEndpoint("ollama-local", "http://127.0.0.1:11434/v1", "model")
+    lan = ProviderEndpoint("ollama-lan", "http://192.168.50.20:11434/v1", "model")
+    db = StateDB(tmp_path / "state.db")
+    calls = []
+
+    def fake_post(ep, **kwargs):
+        calls.append(ep.name)
+        if ep is local:
+            raise SafeHTTPError("connection refused", kind="local_connection")
+        return "ok"
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
+    chains = {"coder": [local, lan]}
+    router = ModelRouter(chains, state_db=db)
+    assert router.complete("coder", "System", "Task").provider_used == lan.name
+    health = next(row for row in db.load_provider_health() if row.provider == local.name)
+    assert health.last_error_code == LOCAL_CONNECTION_FAILED
+    assert health.open_until > time.time()
+
+    router = ModelRouter(chains, state_db=db)
+    assert router.complete("coder", "System", "Task").provider_used == lan.name
+    assert not router._is_on_cooldown(lan)
+    assert calls == [local.name, lan.name, lan.name]
 
 
 def test_non_cooldown_for_auth_and_request_errors(monkeypatch):

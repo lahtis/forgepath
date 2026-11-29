@@ -25,7 +25,7 @@ from .errors.classify import (
     PROVIDER_TRANSIENT,
     classify_provider_error,
 )
-from .errors.codes import CONCURRENCY_LIMIT_EXCEEDED, QUOTA_EXCEEDED, RATE_LIMIT_EXCEEDED
+from .errors.codes import CONCURRENCY_LIMIT_EXCEEDED, LOCAL_CONNECTION_FAILED, QUOTA_EXCEEDED, RATE_LIMIT_EXCEEDED
 from .errors.providers import MISTRAL, MISTRAL_CAPACITY_CODES, provider_error_config
 from .observability import get_current_trace, record_event, record_llm_io, trace_span
 from .output_guard import guard_output
@@ -370,7 +370,7 @@ class ModelRouter:
 
     def _is_on_cooldown(self, ep: ProviderEndpoint) -> bool:
         h = self._get_health(ep)
-        if ep.is_ollama:
+        if ep.is_ollama and h.last_error_code != LOCAL_CONNECTION_FAILED:
             if h.open_until or h.half_open or h.cooldown_level:
                 h.open_until = 0.0
                 h.half_open = False
@@ -496,7 +496,7 @@ class ModelRouter:
                     else 0.8 * health.latency_ema_ms + 0.2 * value
                 )
             cooldown = 0.0
-            if not ep.is_ollama:
+            if not ep.is_ollama or norm.code == LOCAL_CONNECTION_FAILED:
                 cooldown = (
                     max(0.05, provider_delay) if provider_delay is not None
                     else self._compute_cooldown(health, norm, failure_class)
@@ -1302,7 +1302,9 @@ class ModelRouter:
                     result = _try_node(slot)
                     if result is not None:
                         return result
-                    pool_attempts += int(not policy.enabled or attempt_no != previous_attempt)
+                    # The router tracks cooldowns for Ollama nodes, so a skipped
+                    # Ollama node must leave room to try the next pool candidate.
+                    pool_attempts += int(attempt_no != previous_attempt or (not policy.enabled and not slot.node.is_ollama))
                 if excluded_nodes != excluded:
                     record_event("node_selection_fallback", role=role, reason="no_successful_node")
 

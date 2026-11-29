@@ -167,15 +167,49 @@ _SSL_CONTEXT = ssl.create_default_context()
 # Internal services often use self-signed certificates. Verification stays
 # enabled by default. Disable it only if a trusted deployment requires it.
 
+class _LocalConnectionError(OSError):
+    """A connection failed before the local HTTP request could be sent."""
+
+
+class _TrackLocalConnection:
+    def connect(self) -> None:
+        try:
+            super().connect()
+        except ssl.SSLError:
+            raise
+        except OSError as exc:
+            raise _LocalConnectionError(str(exc)) from exc
+
+
+class _LocalHTTPConnection(_TrackLocalConnection, http.client.HTTPConnection):
+    pass
+
+
+class _LocalHTTPSConnection(_TrackLocalConnection, http.client.HTTPSConnection):
+    pass
+
+
+class _LocalHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_LocalHTTPConnection, req)
+
+
+class _LocalHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_LocalHTTPSConnection, req, context=_SSL_CONTEXT)
+
+
 _opener = urllib.request.build_opener(
-    urllib.request.HTTPSHandler(context=_SSL_CONTEXT),
+    _LocalHTTPHandler(),
+    _LocalHTTPSHandler(),
     _NoRedirectHandler(),
 )
 
 
 _direct_opener = urllib.request.build_opener(
     urllib.request.ProxyHandler({}),
-    urllib.request.HTTPSHandler(context=_SSL_CONTEXT),
+    _LocalHTTPHandler(),
+    _LocalHTTPSHandler(),
     _NoRedirectHandler(),
 )
 
@@ -189,20 +223,11 @@ def _raise_http_error(error: urllib.error.HTTPError) -> NoReturn:
 
 def _network_error(error: BaseException) -> SafeHTTPError:
     """Convert a network exception into an SHL HTTP error."""
-    if isinstance(error, TimeoutError):
-        return SafeHTTPError(
-            f"Local HTTP request timed out: {error}",
-            kind="timeout",
-        )
-
-    if isinstance(error, urllib.error.URLError):
-        reason = error.reason
-
-        if isinstance(reason, TimeoutError):
-            return SafeHTTPError(
-                f"Local HTTP request timed out: {reason}",
-                kind="timeout",
-            )
+    reason = error.reason if isinstance(error, urllib.error.URLError) else error
+    if isinstance(reason, _LocalConnectionError):
+        return SafeHTTPError(f"Local HTTP connection failed: {reason}", kind="local_connection")
+    if isinstance(reason, TimeoutError):
+        return SafeHTTPError(f"Local HTTP request timed out: {reason}", kind="timeout")
 
     return SafeHTTPError(
         f"Local HTTP transport failure: {error}",
