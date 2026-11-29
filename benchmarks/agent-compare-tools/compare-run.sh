@@ -109,6 +109,27 @@ task_class_for() {
     echo "small_edit"
 }
 
+view_dir="${FORGEPATH_BENCHMARK_VIEW_DIR:-}"
+publish_view() {
+    [[ -n "$view_dir" ]] || return 0
+    local state="$view_dir/state.json" next="$view_dir/state.next"
+    local input="$state"
+    [[ -f "$state" ]] || input=/dev/null
+    if jq -s --arg id "$1" --arg number "${1%%-*}" --arg task "$2" \
+        --arg mode "$3" --arg phase "$4" --slurpfile graph "${5:-/dev/null}" '
+        (.[0] // {runs: []}) | .active = $id |
+        if $phase == "running" then
+            .runs += [{id: $id, number: $number, task: $task, mode: $mode, phase: $phase}]
+        else
+            .runs |= map(if .id == $id then .phase = $phase | .graph = $graph[0] else . end)
+        end
+    ' "$input" > "$next" && mv -f -- "$next" "$state"; then
+        return 0
+    fi
+    printf 'Could not update the benchmark graph viewer.\n' >&2
+    view_dir=""
+}
+
 run_agent() {
     local mode="$1" slug="$2" task="$3"
     shift 3
@@ -127,15 +148,37 @@ run_agent() {
         printf 'nvidia-smi not found\n' > "$errors"
     fi
 
-    local task_class
+    local task_class result=0
+    local patch="$WORK_DIR/$mode-$slug.patch"
+    local viewer_args=()
+    if [[ -n "$view_dir" ]]; then
+        publish_view "$slug-$mode" "$task" "$mode" running
+        viewer_args=(--save-diff "$patch")
+    fi
     task_class="$(task_class_for "$task")"
     FORGEPATH_TRACE_FILE="$OUT_DIR/$mode/trace-$slug.jsonl" \
     FORGEPATH_TASK_CLASS="$task_class" \
     forgepath --repo "$repo" ${CONFIG_ARGS[@]+"${CONFIG_ARGS[@]}"} --orchestrate "$@" --dry-run \
-        --audit-log "$OUT_DIR/$mode/audit-$slug.jsonl" \
-        "$task" > "$OUT_DIR/logs/$mode-$slug.out" 2>&1 || true
+        --audit-log "$OUT_DIR/$mode/audit-$slug.jsonl" "${viewer_args[@]}" \
+        "$task" > "$OUT_DIR/logs/$mode-$slug.out" 2>&1 || result=$?
 
     stop_gpu_monitor
+    if [[ -n "$view_dir" ]]; then
+        local phase=failed candidate=""
+        if (( result == 0 )); then
+            if [[ ! -s "$patch" ]]; then
+                phase=no_patch
+            elif ! git -C "$repo" apply --recount --whitespace=nowarn -- "$patch" >/dev/null 2>&1; then
+                phase=apply_failed
+            elif forgepath graph export --repo "$repo" -o "$WORK_DIR/candidate.json" >/dev/null; then
+                phase=preview
+                candidate="$WORK_DIR/candidate.json"
+            else
+                phase=export_failed
+            fi
+        fi
+        publish_view "$slug-$mode" "$task" "$mode" "$phase" "$candidate"
+    fi
     rm -rf -- "$repo"
 }
 
@@ -162,6 +205,8 @@ while IFS= read -r task || [ -n "$task" ]; do
         run_agent edit "$prefix-$slug" "$task" --edit-mode
     else
         echo "  → edit (ohitettu: uusi tiedosto)"
+        publish_view "$prefix-$slug-edit" "$task" edit running
+        publish_view "$prefix-$slug-edit" "$task" edit skipped
     fi
 done < "$TASKS_FILE"
 

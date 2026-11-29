@@ -588,6 +588,7 @@ Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käytt
   - [x] Tallennettu vertailuajot 1.10–1.13 `docs/compare-runs/1.10-1.13/` (results, metadata, logs, diff/edit audit+trace). Yhteenveto: `docs/compare-runs/README.md`.
   - [x] Tallennettu vertailuajo 1.19 `docs/compare-runs/1.19/` (diff 6/6 pytest_ok, edit 5/5 pytest_ok; task 03 diff recovered 3 apply_check-virheen jälkeen, ei fallbackia). Yhteenveto päivitetty `docs/compare-runs/README.md`.
   - [x] Tallennettu vertailuajo 1.20 `docs/compare-runs/1.20/` (diff 6/6 pytest_ok, edit 4/5 pytest_ok; task 03 diff puhdas 0 apply_check; edit 06 reviewer_rejected+check_fail). Yhteenveto päivitetty `docs/compare-runs/README.md`.
+  - [x] Tallennettu vertailuajo 1.21 `docs/compare-runs/1.21/` (diff 5/6 pytest_ok, edit 5/5 pytest_ok; task 03 diff recovered 3 apply_check; diff 06 check_fail, 6 apply_check, 2 provider_escalation, ei fallbackia, provider-exhaustion/cooldown-lopetus). Yhteenveto päivitetty `docs/compare-runs/README.md`.
   - [ ] Aja tehtäviä sekä diff- että `--edit-mode`-polulla (missä soveltuu) ja tallenna erillisiin tiedostoihin: `FORGEPATH_TRACE_FILE=./trace-<ajo>.jsonl` ja `--audit-log ./audit-<ajo>.jsonl`.
   - [ ] Seuraa erityisesti: `apply_check` (diff) vs `edit_check`/`edit_apply` (edit) — ensiyrityksen onnistuminen, retryjen määrä, yleisimmät virhe-/syykoodit ja kohdepolut.
   - [ ] Seuraa lokipohjaisesti edit-moodin 1. yrityksen JSON-muotovirheitä (parse/retry ennen validointia), koska ne eivät näy `edit_check`-auditissa.
@@ -640,7 +641,7 @@ Forgepathin oma Python-graafi palvelee agentin kontekstivalintaa ja tiedostoon t
    - [x] Laveassa tehtävässä tehtävän sanat vaikuttavat symbolien järjestykseen ennen kutsuriviä. Regressiotesti kattaa kontekstivalinnan kutsujat.
 4. [x] **Vie valmis graafi Forgepathin omaan JSON-muotoon.** Vienti toimii ilman Atlas-asennusta. Version 1 kentät ja lajittelujärjestys ovat dokumentoituja. Testi varmistaa tavutasolla, että syöttöjärjestys ei vaikuta tulokseen. [JSON-vientimuoto](docs/graph-export.md)
 
-5. [x] **Avaa graafi kokeellisessa 3D-katselimessa.** Komento `forgepath graph export` kirjoittaa version 1 tiedoston. Käynnistin `sh docs/view-graph.sh` vie graafin ja avaa sen selaimeen yhdellä komennolla. Benchmarkin `--view-graph` avaa katselimen ajon rinnalle. [Vienti ja katselu](docs/graph-export.md#vienti-ja-katselu)
+5. [x] **Avaa graafi kokeellisessa 3D-katselimessa.** Komento `forgepath graph export` kirjoittaa version 1 tiedoston. Käynnistin `sh docs/view-graph.sh` vie graafin ja avaa sen selaimeen yhdellä komennolla. Benchmarkin `--view-graph` seuraa tehtävän ja ajotilan vaihtumista sekä näyttää soveltuvien ehdotusten graafimuutokset. [Vienti ja katselu](docs/graph-export.md#vienti-ja-katselu)
 6. [x] **Vertaa kontekstipolkuja samalla ATL-tehtävällä.** ATL-v1 sisältää kolme toistoa polkua kohti samalla mallilla, hyväksyntäkriteerit, trace-lokit ja kiinteän lähtötiedoston kontekstikokeen. [ATL-v1-tulokset](docs/compare-runs/atl-v1/README.md)
 
 **Varmennus ja jatkotyö.** Offline-testit kattavat aliaksen kautta ratkaistun kutsun, epäselvien kutsujen ohituksen ja projektikartan puiden uudelleenkäytön. Koko nimeämistehtävän laatua voi vertailla, kun molemmilta poluilta saadaan riittävästi hyväksyntätestattavia diffejä. [Aiempi nimeämisvertailu](docs/compare-runs/atlas-real-test.md)

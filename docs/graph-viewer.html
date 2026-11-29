@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Forgepathin graafikatselin</title>
+  <link rel="icon" href="data:,">
   <style>
     :root {
       color-scheme: dark;
@@ -39,6 +40,11 @@
     header { border-bottom: 1px solid var(--line); }
     h1 { margin: 0; font-size: clamp(1.3rem, 3vw, 1.8rem); }
     .identity p, #status, #selection { margin: 0; color: var(--muted); }
+    #benchmark { width: 100%; border-top: 1px solid var(--line); padding-top: .75rem; }
+    #benchmark p { margin: .25rem 0; overflow-wrap: anywhere; }
+    #benchmark label { color: var(--muted); }
+    #benchmark select { font: inherit; max-width: 100%; margin-left: .4rem; }
+    #benchmark .controls { margin-top: .5rem; }
     .controls, .legend { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; }
     button, input::file-selector-button {
       border: 1px solid #456485;
@@ -90,6 +96,17 @@
       <input id="file" type="file" accept=".json,application/json" aria-label="Avaa graafin JSON-tiedosto">
       <button id="fit" type="button" disabled>Sovita näkymään</button>
     </div>
+    <section id="benchmark" aria-label="Benchmark" hidden>
+      <p id="benchmark-current" role="status">Odotetaan benchmarkin ensimmäistä tehtävää.</p>
+      <p id="benchmark-task"></p>
+      <div class="controls">
+        <label for="benchmark-run">Tehtävähistoria
+          <select id="benchmark-run"><option value="">Seuraa käynnissä olevaa ajoa</option></select>
+        </label>
+        <button id="benchmark-baseline" type="button" disabled>Näytä lähtögraafi</button>
+      </div>
+      <p id="benchmark-result"></p>
+    </section>
   </header>
   <main aria-label="Graafin 3D-näkymä">
     <div id="graph"></div>
@@ -157,17 +174,45 @@
             !nodes.has(fileId(edge.source)) || !nodes.has(fileId(edge.target))) {
           throw new Error('Särmän tiedosto puuttuu tiedostoluettelosta.');
         }
-        links.push({ source: fileId(edge.source), target: fileId(edge.target), kind: edge.kind });
+        links.push({ source: fileId(edge.source), target: fileId(edge.target), kind: edge.kind, symbol: edge.symbol });
       }
       return { nodes: [...nodes.values()], links };
+    }
+
+    function linkKey(link) {
+      return JSON.stringify([link.source, link.target, link.kind, link.symbol ?? null]);
+    }
+
+    function compare(before, after) {
+      const oldNodes = new Set(before.nodes.map(node => node.id));
+      const newNodes = new Set(after.nodes.map(node => node.id));
+      const counts = new Map();
+      for (const link of before.links) {
+        const key = linkKey(link);
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      for (const node of after.nodes) node.added = !oldNodes.has(node.id);
+      for (const link of after.links) {
+        const key = linkKey(link);
+        const count = counts.get(key) ?? 0;
+        link.added = count === 0;
+        if (count) counts.set(key, count - 1);
+      }
+      return {
+        nodesAdded: after.nodes.filter(node => node.added).length,
+        nodesRemoved: before.nodes.filter(node => !newNodes.has(node.id)).length,
+        linksAdded: after.links.filter(link => link.added).length,
+        linksRemoved: [...counts.values()].reduce((sum, count) => sum + count, 0),
+      };
     }
 
     function resize() {
       if (graph) graph.width(container.clientWidth).height(container.clientHeight);
     }
 
-    function showGraph(payload) {
+    function showGraph(payload, baseline) {
       const data = makeGraphData(payload);
+      const changes = baseline ? compare(makeGraphData(baseline), data) : null;
       if (!graph && data.nodes.length) {
         if (typeof window.ForceGraph3D !== 'function') {
           throw new Error('3D-kirjastoa ei voitu ladata CDN:stä.');
@@ -175,14 +220,15 @@
         try {
           graph = window.ForceGraph3D()(container)
             .backgroundColor('#0b1018')
-            .nodeColor(node => colors[node.type])
+            .nodeColor(node => node.added ? '#fce676' : colors[node.type])
             .nodeVal(node => node.type === 'file' ? 4 : 1)
             .nodeLabel(node => {
               const label = document.createElement('span');
               label.textContent = node.type === 'file' ? node.file : node.label + ' · ' + node.file;
               return label.innerHTML;
             })
-            .linkColor(link => Object.hasOwn(colors, link.kind) ? colors[link.kind] : colors.import)
+            .linkColor(link => link.added ? '#fce676' :
+              (Object.hasOwn(colors, link.kind) ? colors[link.kind] : colors.import))
             .linkCurvature(link => link.source === link.target ? .35 : 0)
             .linkDirectionalParticles(link => !reducedMotion.matches && link.kind !== 'defines' ? 1 : 0)
             .linkDirectionalParticleSpeed(.006)
@@ -201,6 +247,7 @@
       prompt.hidden = Boolean(data.nodes.length);
       prompt.textContent = 'Tässä viennissä ei ole Python-tiedostoja.';
       setStatus(data.nodes.length + ' solmua · ' + data.links.length + ' särmää');
+      return changes;
     }
 
     new ResizeObserver(resize).observe(container);
@@ -218,7 +265,114 @@
       }
     });
 
-    if (location.protocol === 'http:' || location.protocol === 'https:') {
+    async function watchBenchmark() {
+      const panel = document.querySelector('#benchmark');
+      const current = document.querySelector('#benchmark-current');
+      const task = document.querySelector('#benchmark-task');
+      const history = document.querySelector('#benchmark-run');
+      const baselineButton = document.querySelector('#benchmark-baseline');
+      const result = document.querySelector('#benchmark-result');
+      const phaseLabels = {
+        running: 'Käynnissä',
+        preview: 'Muutosehdotuksen graafi',
+        no_patch: 'Ajo valmistui ilman tallennettua diffiä',
+        apply_failed: 'Diff ei soveltunut testikopioon',
+        export_failed: 'Ehdotuksen graafivienti epäonnistui',
+        failed: 'Forgepath-ajo epäonnistui',
+        skipped: 'Ohitettu: uuden tiedoston tehtävä',
+      };
+      panel.hidden = false;
+      picker.hidden = true;
+      prompt.textContent = 'Odotetaan testikohteen graafia.';
+      let baseline;
+      let state;
+      let previousKey;
+      let drawnGraph = '';
+      let selectedId;
+      let showBaseline = false;
+      const describe = run => 'Tehtävä ' + run.number + ' · ' + run.mode + ' · ' + phaseLabels[run.phase];
+
+      function update() {
+        if (!state) return;
+        const active = state.runs.find(run => run.id === state.active);
+        const selected = state.runs.find(run => run.id === history.value) ?? active;
+        if (!selected) return;
+        const activeLabel = describe(active);
+        if (current.textContent !== activeLabel) current.textContent = activeLabel;
+        if (task.textContent !== selected.task) task.textContent = selected.task;
+        if (selectedId !== selected.id) {
+          selectedId = selected.id;
+          showBaseline = false;
+        }
+        for (const [index, run] of state.runs.entries()) {
+          const label = describe(run);
+          const option = history.options[index + 1];
+          if (!option) history.add(new Option(label, run.id));
+          else if (option.text !== label) option.text = label;
+        }
+        baselineButton.disabled = !selected.graph;
+        baselineButton.textContent = showBaseline && selected.graph
+          ? 'Näytä ehdotuksen graafi' : 'Näytä lähtögraafi';
+        const key = selected.id + ':' + selected.phase + ':' + showBaseline;
+        if (key === previousKey) return;
+        previousKey = key;
+        result.textContent = phaseLabels[selected.phase];
+        try {
+          const proposed = showBaseline ? null : selected.graph;
+          const visual = proposed ? selected.id : 'baseline';
+          let changes = null;
+          if (visual !== drawnGraph) {
+            changes = showGraph(proposed ?? baseline, proposed ? baseline : null);
+            drawnGraph = visual;
+          }
+          if (!changes && selected.graph) {
+            changes = compare(makeGraphData(baseline), makeGraphData(selected.graph));
+          }
+          if (changes) {
+            const { nodesAdded, nodesRemoved, linksAdded, linksRemoved } = changes;
+            result.textContent = nodesAdded || nodesRemoved || linksAdded || linksRemoved
+              ? `Muutos lähtötilanteesta: solmut +${nodesAdded} / −${nodesRemoved}, särmät +${linksAdded} / −${linksRemoved}. Lisäykset näkyvät keltaisina ehdotuksen graafissa.`
+              : 'Muutosehdotus ei muuttanut riippuvuusgraafia.';
+          }
+        } catch (error) {
+          setStatus(error.message, true);
+        }
+      }
+
+      history.addEventListener('change', () => { showBaseline = false; update(); });
+      baselineButton.addEventListener('click', () => { showBaseline = !showBaseline; update(); });
+      try {
+        const response = await fetch('graph-export.json');
+        if (!response.ok) throw new Error('Lähtögraafia ei löytynyt.');
+        baseline = await response.json();
+        showGraph(baseline);
+        drawnGraph = 'baseline';
+      } catch (error) {
+        setStatus(error.message, true);
+        if (!baseline) return;
+      }
+
+      async function poll() {
+        try {
+          const response = await fetch('state.json', { cache: 'no-store' });
+          if (response.ok) {
+            state = await response.json();
+            update();
+          }
+        } catch {
+          const message = state
+            ? 'Tilayhteys päättyi. Tehtävähistoria on edelleen käytettävissä.'
+            : 'Benchmarkin tilayhteys katkesi.';
+          if (current.textContent !== message) current.textContent = message;
+        }
+        setTimeout(poll, 1000);
+      }
+      poll();
+    }
+
+    if (new URLSearchParams(location.search).get('live') === '1') {
+      watchBenchmark();
+    } else if (location.protocol === 'http:' || location.protocol === 'https:') {
       const request = loadId;
       fetch('graph-export.json')
         .then(response => response.ok ? response.json() : null)

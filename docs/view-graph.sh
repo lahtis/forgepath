@@ -22,8 +22,10 @@ if [ ! -x "$forgepath" ]; then
 fi
 
 exec python3 - "$docs_dir/graph-viewer.html" "$forgepath" "${1:-.}" <<'PY'
+from contextlib import nullcontext
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import os
 from pathlib import Path
 from shutil import copyfile
 import signal
@@ -40,14 +42,23 @@ def stop(_signum, _frame):
 
 signal.signal(signal.SIGTERM, stop)
 viewer, forgepath, repo = sys.argv[1:]
+live_directory = os.environ.get("FORGEPATH_BENCHMARK_VIEW_DIR")
+workspace = nullcontext(live_directory) if live_directory else TemporaryDirectory(prefix="forgepath-graph-")
+
+class ViewerHandler(SimpleHTTPRequestHandler):
+    def log_request(self, code="-", size="-"):
+        pass
+
 try:
-    with TemporaryDirectory(prefix="forgepath-graph-") as directory:
+    with workspace as directory:
         output = Path(directory, "graph-export.json")
         subprocess.run([forgepath, "graph", "export", "--repo", repo, "-o", str(output)], check=True)
         copyfile(viewer, Path(directory, "graph-viewer.html"))
-        handler = partial(SimpleHTTPRequestHandler, directory=directory)
+        handler = partial(ViewerHandler, directory=directory)
         with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
             url = f"http://127.0.0.1:{server.server_port}/graph-viewer.html"
+            if live_directory:
+                url += "?live=1"
             print(f"Open {url} (Ctrl+C to stop)", flush=True)
             Thread(target=webbrowser.open, args=(url,), daemon=True).start()
             server.serve_forever()

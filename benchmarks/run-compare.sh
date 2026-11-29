@@ -58,11 +58,14 @@ done
 
 tools_dir="$benchmarks_dir/agent-compare-tools"
 if [[ "$view_graph" == true ]]; then
+    FORGEPATH_BENCHMARK_VIEW_DIR="$(mktemp -d "${TMPDIR:-/tmp}/forgepath-benchmark-view-XXXXXX")"
+    export FORGEPATH_BENCHMARK_VIEW_DIR
     sh docs/view-graph.sh "$benchmarks_dir/demo-compare" &
     viewer_pid=$!
     stop_viewer() {
         kill "$viewer_pid" 2>/dev/null || true
         wait "$viewer_pid" 2>/dev/null || true
+        rm -rf -- "$FORGEPATH_BENCHMARK_VIEW_DIR"
     }
     trap stop_viewer EXIT
 fi
