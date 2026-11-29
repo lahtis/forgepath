@@ -58,6 +58,10 @@ class ChatResponse:
     usage: dict | None = None
 
 
+class ProvidersUnavailableError(RuntimeError):
+    """Cooldown or rate limits prevented any model request for this routing call."""
+
+
 @dataclass
 class RoleHint:
     """Role-specific provider/model preferences for a single router call."""
@@ -838,6 +842,8 @@ class ModelRouter:
         retry_at: dict[tuple[str, str, str], float] = {}
         deferred: list[tuple[ProviderEndpoint, str, str | None]] = []
         last_validation_provider: str | None = None
+        missing_credentials = False
+        blocked_before_request = False
         attempt_no = 0
         effective_temperature = temperature
         if role_hint and role_hint.temperature is not None:
@@ -863,7 +869,7 @@ class ModelRouter:
             ep: ProviderEndpoint, selection_path: str, *,
             pool_slot: NodeSlot | None = None, allow_reserve: bool = False,
         ) -> ChatResponse | None:
-            nonlocal attempt_no, last_validation_provider
+            nonlocal attempt_no, last_validation_provider, missing_credentials, blocked_before_request
             _check_cancelled()
             node_name = pool_slot.node.name if pool_slot is not None else None
             if ep.name in excluded:
@@ -875,6 +881,7 @@ class ModelRouter:
             if ep.api_key_env:
                 api_key = os.environ.get(ep.api_key_env, "")
                 if not api_key:
+                    missing_credentials = True
                     errors.append(f"{ep.name}: ympäristömuuttuja {ep.api_key_env} puuttuu")
                     record_event("provider_missing_api_key_skip", role=role, provider=ep.name, model=ep.model,
                                  selection_path=selection_path, node=node_name)
@@ -896,6 +903,7 @@ class ModelRouter:
             if policy.enabled:
                 quota = self._quota.hint(quota_key, policy)
                 if quota.long_exhausted and not cooling_down:
+                    blocked_before_request = True
                     failed_endpoints.add(endpoint_key)
                     retry_at.pop(endpoint_key, None)
                     errors.append(f"{ep.name}/{ep.model}: zero or monthly quota exhausted")
@@ -908,6 +916,7 @@ class ModelRouter:
                 now = time.monotonic()
                 ready = max(now + quota.wait_seconds, health_until)
                 if ready > now and (not cooling_down or cooling_for_rate_limit):
+                    blocked_before_request = True
                     retry_at[endpoint_key] = max(retry_at.get(endpoint_key, 0.0), ready)
                     errors.append(f"{ep.name}/{ep.model}: rate limit exhausted")
                     record_event(
@@ -920,6 +929,7 @@ class ModelRouter:
                     deferred.append((ep, selection_path, node_name))
                     return None
             if cooling_down:
+                blocked_before_request = True
                 failed_endpoints.add(endpoint_key)
                 errors.append(f"{ep.name}/{ep.model}: jäähyllä (cooldown)")
                 record_event(
@@ -1231,9 +1241,14 @@ class ModelRouter:
             return self._quota_rank(_node_endpoint(node), policy, 1 / (1 + max(0, node.priority)))
 
         def _note_node_cooldown(node: Node, open_until: float) -> None:
+            nonlocal blocked_before_request, missing_credentials
             ep = _node_endpoint(node)
             api_key = os.environ.get(ep.api_key_env, "") if ep.api_key_env else "ollama"
             if not api_key:
+                missing_credentials = True
+                return
+            blocked_before_request = True
+            if not policy.enabled:
                 return
             hint = self._quota.hint(self._quota_key(ep), policy)
             if not hint.long_exhausted and hint.wait_seconds > 0:
@@ -1263,7 +1278,7 @@ class ModelRouter:
                         exclude=excluded_nodes,
                         needs=needs,
                         routing_rank=_node_rank if policy.enabled else None,
-                        on_cooldown=_note_node_cooldown if policy.enabled else None,
+                        on_cooldown=_note_node_cooldown,
                     )
                     if slot is None:
                         break
@@ -1344,6 +1359,12 @@ class ModelRouter:
             for key in ready_keys:
                 del retry_at[key]
             deferred.clear()
+
+        if attempt_no == 0 and blocked_before_request and not missing_credentials:
+            raise ProvidersUnavailableError(
+                f"No providers available for role '{role}' due to cooldown or rate limits."
+                + ("\n  - " + "\n  - ".join(errors) if errors else "")
+            )
 
         if not candidates and not errors:
             if not chain_meets_needs:

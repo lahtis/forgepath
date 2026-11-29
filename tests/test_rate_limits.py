@@ -13,7 +13,7 @@ from forgepath.core.config import AgentConfig, default_config_dict, write_config
 from forgepath.core.pool import Node, NodePool, PoolConfig
 from forgepath.core.providers.openai_compat import CompletionResult, ProviderEndpoint
 from forgepath.core.rate_limits import QuotaSnapshot, RateLimitConfig, RateLimitTracker
-from forgepath.core.router import ModelRouter, RoleHint
+from forgepath.core.router import ModelRouter, ProvidersUnavailableError, RoleHint
 from forgepath.core.state_db import StateDB
 from forgepath.core.trace_report import aggregate_trace
 
@@ -353,6 +353,8 @@ def test_429_delay_above_wait_budget_leaves_fallback_available(monkeypatch, cloc
     )
     with pytest.raises(RuntimeError, match="RATE_LIMIT_EXCEEDED"):
         router.complete("primary", "system", "task")
+    with pytest.raises(ProvidersUnavailableError, match="rate limit exhausted"):
+        router.complete("coder", "system", "task", exclude_providers={"backup"})
     assert router.complete("coder", "system", "task").provider_used == "backup"
     assert calls == ["primary", "backup"]
     assert clock.waits == []

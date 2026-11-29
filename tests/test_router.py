@@ -9,7 +9,7 @@ from forgepath.core.providers.openai_compat import (
     ProviderResponseError,
     post_chat_completion_result,
 )
-from forgepath.core.router import ModelRouter
+from forgepath.core.router import ModelRouter, ProvidersUnavailableError
 from forgepath.core.utils import SafeHTTPError
 from forgepath.core.utils.safe_http_common import JSONPostResponse
 
@@ -314,6 +314,8 @@ def test_cooldown_on_rate_limit_then_fallback(monkeypatch):
     # p1 should be on cooldown now, so not called again
     resp2 = router.complete("coder", "s", "u")
     assert resp2.provider_used == "p2"
+    with pytest.raises(ProvidersUnavailableError, match="cooldown"):
+        router.complete("coder", "s", "u", exclude_providers={"p2"})
     assert state["count"] == 1
 
 

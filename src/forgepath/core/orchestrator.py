@@ -13,7 +13,7 @@ from .config import DEFAULT_MAX_PLANNER_RETRIES
 from .context import build_repo_map, read_files_for_context, select_files_for_task
 from .git_ops import GitRepo
 from .roles import Role, RoleContext, RunResult, SharedContext, TestResults
-from .router import Needs, RoleHint
+from .router import Needs, ProvidersUnavailableError, RoleHint
 from .json_utils import diagnose_edits_json, extract_first_json_object, parse_edits_json
 from .observability import record_event as trace_event
 
@@ -704,8 +704,8 @@ def orchestrate_diff_task(
         except Exception:
             pass
 
-    def _finish(result: RunResult) -> RunResult:
-        terminal_status = str(getattr(result, "outcome", "error") or "error")
+    def _finish(result: RunResult, *, terminal_status: str | None = None) -> RunResult:
+        terminal_status = terminal_status or result.outcome
         # Preserve real execution/apply errors; only mark reviewer_rejected when
         # the run actually ended due to reviewer rejection.
         if shared.review_approved is False and terminal_status == "rejected":
@@ -736,6 +736,14 @@ def orchestrate_diff_task(
         except Exception:
             pass
         return result
+
+    def _coder_call_failed(exc: Exception) -> RunResult:
+        emit("error", f"Coder model call failed: {exc}")
+        return _finish(
+            RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results,
+                      outcome="error", events=events, shared=shared),
+            terminal_status="providers_unavailable" if isinstance(exc, ProvidersUnavailableError) else None,
+        )
 
     try:
         if not git.is_clean():
@@ -1075,8 +1083,7 @@ def orchestrate_diff_task(
                                 continue
                             emit("error", f"The model response was not valid edit JSON ({failure_class}).")
                             return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
-                        emit("error", f"Coder model call failed: {e}")
-                        return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
+                        return _coder_call_failed(e)
 
                     edits = _parse_edits_json(coder_resp.content)
                     if edits is None:
@@ -1180,6 +1187,7 @@ def orchestrate_diff_task(
             else:
                 # Diff mode: produce a unified diff that also passes `git apply --check`
                 fallback_triggered = False
+                last_patch_failure: tuple[str, str, str] | None = None
                 fix_attempt = 0
                 total_fix_cap = max(apply_fix_attempts, max_content_attempts_per_provider * 4)
                 while fix_attempt < total_fix_cap:
@@ -1189,6 +1197,7 @@ def orchestrate_diff_task(
                     else:
                         emit("status", f"Coder apply-fix retry {fix_attempt}/{total_fix_cap}...")
 
+                    routing_error = None
                     try:
                         coder_resp = router.complete_messages(
                             "coder",
@@ -1198,12 +1207,16 @@ def orchestrate_diff_task(
                             on_event=_router_on_event,
                             exclude_providers=excluded_content_providers or None,
                         )
-                    except Exception as e:
-                        emit("error", f"Coder model call failed: {e}")
-                        return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
-
-                    provider_used = str(getattr(coder_resp, "provider_used", "") or "")
-                    diff_text = engine._extract_diff(coder_resp.content)
+                    except ProvidersUnavailableError as exc:
+                        if last_patch_failure is None or not excluded_content_providers:
+                            return _coder_call_failed(exc)
+                        routing_error = exc
+                        diff_text, failure_class, detail = last_patch_failure
+                    except Exception as exc:
+                        return _coder_call_failed(exc)
+                    else:
+                        diff_text = engine._extract_diff(coder_resp.content)
+                        provider_used = str(getattr(coder_resp, "provider_used", "") or "")
 
                     def _handle_content_failure(failure_class: str, detail: str, *, diff_for_ctx: str = "") -> bool:
                         """Record content failure; return True if should continue retry loop."""
@@ -1318,25 +1331,28 @@ def orchestrate_diff_task(
                         emit("status", f"{label} ({failure_class}) from {provider_used or 'unknown'}; asking coder to fix...")
                         return True
 
-                    if not engine._looks_like_unified_diff(diff_text):
-                        detail = "Coder response was not a valid unified diff."
-                        if fix_attempt < total_fix_cap:
-                            if _handle_content_failure("invalid_diff", detail, diff_for_ctx=""):
-                                continue
-                        emit("error", "The model response did not look like a valid unified diff.")
-                        return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
+                    if routing_error is None:
+                        if not engine._looks_like_unified_diff(diff_text):
+                            last_patch_failure = None
+                            detail = "Coder response was not a valid unified diff."
+                            if fix_attempt < total_fix_cap:
+                                if _handle_content_failure("invalid_diff", detail, diff_for_ctx=""):
+                                    continue
+                            emit("error", "The model response did not look like a valid unified diff.")
+                            return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
 
-                    check = git.apply_patch(diff_text, check_only=True)
-                    if check.success:
-                        applicable_diff = diff_text
-                        break
+                        check = git.apply_patch(diff_text, check_only=True)
+                        if check.success:
+                            applicable_diff = diff_text
+                            break
 
-                    failure_class = _classify_patch_check_failure(check.error or check.output or "", diff_text)
-                    detail = check.error or check.output or "patch does not apply"
+                        failure_class = _classify_patch_check_failure(check.error or check.output or "", diff_text)
+                        detail = check.error or check.output or "patch does not apply"
+                        last_patch_failure = (diff_text, failure_class, detail)
 
-                    # 2.4: diff->edit fallback for localized existing-file failures.
-                    # Allow fallback even if all providers were content-excluded in diff mode:
-                    # edit mode is a different format/strategy.
+                    # Check the last rejected patch if routing stopped a subsequent diff retry.
+                    fallback_trigger = "providers_unavailable" if routing_error else "patch_check_exhausted"
+                    # Diff-to-edit fallback is bounded to existing files.
                     fallback_prevented_reason = ""
                     fallback_eligible_class = failure_class in {"patch_check_failed", "empty_patch", "apply_context_mismatch"}
                     fallback_allowed = (not edit_mode) and fallback_eligible_class
@@ -1370,7 +1386,7 @@ def orchestrate_diff_task(
                             fallback_prevented_reason = "non_localized_paths"
 
                     all_coder_providers_excluded = bool(coder_chain_names) and len(excluded_content_providers) >= len(set(coder_chain_names))
-                    if fix_attempt < total_fix_cap and not all_coder_providers_excluded:
+                    if routing_error is None and fix_attempt < total_fix_cap and not all_coder_providers_excluded:
                         if _handle_content_failure(failure_class, detail, diff_for_ctx=diff_text):
                             continue
 
@@ -1395,6 +1411,7 @@ def orchestrate_diff_task(
                                         "from": "diff",
                                         "to": "edit",
                                         "reason": failure_class,
+                                        "trigger": fallback_trigger,
                                         "diff_paths": diff_paths[:10],
                                         "attempt": attempt,
                                         "max_fallback_attempts": max_fallback_attempts,
@@ -1411,6 +1428,7 @@ def orchestrate_diff_task(
                                 reason=failure_class,
                                 failure_class=failure_class,
                                 fallback_reason=failure_class,
+                                trigger=fallback_trigger,
                                 attempt=attempt,
                                 outcome="fallback",
                                 diff_paths=diff_paths[:10],
@@ -1443,6 +1461,7 @@ def orchestrate_diff_task(
                                         "failure_class": failure_class,
                                         "fallback_reason": failure_class,
                                         "fallback_prevented_reason": fallback_prevented_reason,
+                                        "trigger": fallback_trigger,
                                         "attempt": attempt,
                                         "max_attempts": max_attempts,
                                         "fix_attempt": fix_attempt,
@@ -1462,12 +1481,15 @@ def orchestrate_diff_task(
                                 failure_class=failure_class,
                                 fallback_reason=failure_class,
                                 fallback_prevented_reason=fallback_prevented_reason,
+                                trigger=fallback_trigger,
                                 attempt=attempt,
                                 outcome="prevented",
                                 diff_paths=diff_paths[:10],
                             )
                         except Exception:
                             pass
+                    if routing_error is not None:
+                        return _coder_call_failed(routing_error)
                     emit("error", f"Patch does not apply after {fix_attempt} attempts: {detail}")
                     return _finish(RunResult(diff=diff_text, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
 

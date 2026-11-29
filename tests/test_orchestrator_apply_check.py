@@ -1,12 +1,14 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from forgepath.core.audit import AuditLog
 from forgepath.core.config import AgentConfig
 from forgepath.core.engine import ForgepathEngine
 from forgepath.core.orchestrator import _extract_diff_paths, orchestrate_diff_task
 from forgepath.core.roles import TestResults
-from forgepath.core.router import ChatResponse
+from forgepath.core.router import ChatResponse, ProvidersUnavailableError
 
 
 class SeqRouter:
@@ -354,6 +356,57 @@ def test_diff_content_failure_all_providers_exhausted(tmp_path):
     providers = [e.get("details", {}).get("provider") for e in escalations]
     assert "p1" in providers
     assert set(providers).issubset({"p1", "p2"})
+
+
+@pytest.mark.parametrize(
+    ("patch", "edit_can_route", "outcome", "fallback"),
+    [
+        (_bad_diff(), True, "dry_run", "fallback"),
+        (_bad_diff(), False, "error", "fallback"),
+        (_bad_diff().replace("a.py", "missing.py"), True, "error", "prevented"),
+    ],
+)
+def test_diff_escalation_fallback_when_providers_are_unavailable(tmp_path, patch, edit_can_route, outcome, fallback):
+    audit_path = tmp_path / "audit.jsonl"
+    unavailable = ProvidersUnavailableError("remaining providers are in cooldown or rate-limited")
+    calls = []
+
+    class ProviderRouter:
+        def complete_messages(self, role, messages, *, exclude_providers=None, output_kind=None, **kwargs):
+            if role == "planner":
+                return ChatResponse('{"files_to_read":["a.py"],"plan":"change"}', "planner", "planner")
+            calls.append((set(exclude_providers or []), output_kind))
+            if len(calls) == 1:
+                return ChatResponse(patch, "p1", "m1")
+            if len(calls) == 2 or not edit_can_route:
+                raise unavailable
+            if output_kind == "edit_json":
+                edit = {"path": "a.py", "old_string": "print('hi')", "new_string": "print('hello')"}
+                return ChatResponse(json.dumps({"edits": [edit]}), "p1", "m1")
+            return ChatResponse('{"symbols":[]}', "p1", "m1")
+
+    eng = _make_engine(tmp_path, ProviderRouter(), audit_log=AuditLog(audit_path))
+    eng.config.role_chains["coder"] = ["p1", "p2"]
+    eng.config.max_diff_attempts_per_provider = 1
+
+    result = orchestrate_diff_task("change", eng, dry_run=True, enable_reviewer=False)
+
+    assert result.outcome == outcome
+    assert result.terminal_status == ("dry_run" if outcome == "dry_run" else "providers_unavailable")
+    assert calls[:2] == [(set(), None), ({"p1"}, None)]
+    if fallback == "fallback":
+        assert calls[2:] == [(set(), None), (set(), "edit_json")]
+    else:
+        assert len(calls) == 2
+    events = _read_events(audit_path)
+    decisions = [event for event in events if event["event_type"] == "orchestrate_fallback"]
+    assert len(decisions) == 1
+    assert decisions[0]["outcome"] == fallback
+    assert decisions[0]["details"]["trigger"] == "providers_unavailable"
+    if fallback == "prevented":
+        assert decisions[0]["details"]["fallback_prevented_reason"] == "non_localized_paths"
+    assert events[-1]["details"]["terminal_status"] == result.terminal_status
+    assert events[-1]["details"]["fallback_succeeded"] is (outcome == "dry_run")
 
 
 def test_diff_content_failure_unknown_provider_no_escalation(tmp_path):

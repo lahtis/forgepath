@@ -32,18 +32,26 @@ collect_slugs() {
   } | sed '/^$/d' | sort -u
 }
 
-# diff-status: check_fail(err,fixes) | simulated_ok | simulated_ok(fallback_recovered,...) | no_run
+terminal_status() {
+  jq -s -r '[.[] | select(.event_type=="orchestrate") | .details.terminal_status // empty] | last // ""' "$1" 2>/dev/null
+}
+
+# diff-status: providers_unavailable | check_fail(err,fixes) | simulated_ok | simulated_ok(fallback_recovered,...) | no_run
 diff_status() {
   local slug="$1"
   local af="$OUT_DIR/diff/audit-$slug.jsonl"
   local lf="$LOG_DIR/diff-$slug.out"
   local err fixes
   if [ -f "$af" ]; then
+    local term
+    term=$(terminal_status "$af" || true)
+    if [ "$term" = "providers_unavailable" ]; then
+      echo "$term"; return
+    fi
     err=$(jq -r 'select(.event_type=="apply_check" and .outcome=="error") | 1' "$af" 2>/dev/null | wc -l | tr -d ' ')
     if [ "${err:-0}" -gt 0 ]; then
       fixes=$(jq -r 'select(.event_type=="apply_check" and .outcome=="error") | (.details.fix_attempt // "?")' "$af" 2>/dev/null | paste -sd, -)
-      local term fb_used fb_reason fb_succ
-      term=$(jq -s -r '[.[] | select(.event_type=="orchestrate") | .details.terminal_status // empty] | last // ""' "$af" 2>/dev/null || echo "")
+      local fb_used fb_reason fb_succ
       fb_used=$(jq -s -r '[.[] | select(.event_type=="orchestrate") | .details.fallback_used // empty] | last // "false"' "$af" 2>/dev/null || echo "false")
       fb_reason=$(jq -s -r '[.[] | select(.event_type=="orchestrate") | .details.fallback_reason // empty] | last // ""' "$af" 2>/dev/null || echo "")
       fb_succ=$(jq -s -r '[.[] | select(.event_type=="orchestrate") | .details.fallback_succeeded // empty] | last // "false"' "$af" 2>/dev/null || echo "false")
@@ -74,7 +82,7 @@ diff_status() {
   fi
 }
 
-# edit-status: reviewer_rejected[+check_fail] | check_fail(err,reason,fixes) | simulated_ok | invalid_json | no_run | ran(see-log)
+# edit-status: providers_unavailable | reviewer_rejected[+check_fail] | check_fail(err,reason,fixes) | simulated_ok | invalid_json | no_run | ran(see-log)
 edit_status() {
   local slug="$1"
   local af="$OUT_DIR/edit/audit-$slug.jsonl"
@@ -84,6 +92,9 @@ edit_status() {
     echo "no_run"; return
   fi
   if [ -f "$af" ]; then
+    if [ "$(terminal_status "$af" || true)" = "providers_unavailable" ]; then
+      echo "providers_unavailable"; return
+    fi
     err=$(jq -r 'select(.event_type=="edit_check" and .outcome=="error") | 1' "$af" 2>/dev/null | wc -l | tr -d ' ')
   fi
   if [ -f "$lf" ]; then
