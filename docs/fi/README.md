@@ -19,6 +19,7 @@ Tämä hakemisto sisältää `coding-agent`-projektin käyttäjä- ja ylläpitod
    - [Mallipalvelujen käyttöönotto palveluittain](./providerit/README.md)
    - [Agent-asetukset](./konfiguraatio.md#agent-asetukset)
    - [Node-pooli](./konfiguraatio.md#node-pooli)
+   - [Monimalli- ja monipalvelureititys](./arkkitehtuuri.md#monimalli--ja-monipalvelureititys)
    - [Exec ja run_shell](./konfiguraatio.md#exec-ja-run_shell)
    - [Termit](./konfiguraatio.md#termit)
 4. **Arkkitehtuuri ja työkalut**

@@ -10,6 +10,7 @@ Tämä dokumentti kuvaa `coding-agent`-projektin rakenteen, ajovirran, konfigura
 - [Pääkomponentit](#pääkomponentit)
 - [Konfiguraatio](#konfiguraatio-resoluutio-ja-hallinta)
 - [Rooliorganisaatio ja pooli](#rooliorganisaatio-j5-käynnissä-ja-j4-poolin-integraatio-perus)
+- [Monimalli- ja monipalvelureititys](#monimalli--ja-monipalvelureititys)
 - [Promptit ja kontekstipolitiikka](#promptit-ja-kontekstipolitiikka-j1)
 - [Tapahtumavirta](#tapahtumavirta)
 - [Roolit](#roolit)
@@ -91,6 +92,48 @@ Yksityiskohdat kentistä ja esimerkeistä: [Konfiguraatio](./konfiguraatio.md).
   - `ModelRouter` yrittää ensin poolivalintaa (jos `[nodes]`/pooli on käytössä ja ehdokas kelpaa), sitten roolikohtaista provider/model-valintaa ja lopuksi normaalia chain-failoveria. Provider-tason circuit breaker/health ja run-budjetti säilyvät; node-tasolla pooli ylläpitää omaa health/cooldown-tilaa ja fallbackia.
   - Trace tukee valintapolun havainnointia (`selection_path` esim. `node`, `node_fallback`, `role_specific`, `chain`) sekä `role_selection_fallback`/cooldown-tapahtumia ja `node`-kenttää. `prefer_tags` vaikuttaa poolivalintaan vain kun node-pooli on konfiguroitu (opt-in).
 
+## Monimalli- ja monipalvelureititys
+
+Coding Agent tukee monimallireititystä (Multi-Model Routing) ja monipalvelureititystä (Multi-Provider Routing). Saman roolin ketju voi sisältää useita malleja samalta tai eri tarjoajilta. Paikallinen Ollama ja OpenAI-yhteensopivat pilvipalvelut voivat kuulua samaan ketjuun. [Konfiguraatioesimerkki](../../config.toml) · [Tarjoajakohtaiset ohjeet](./providerit/README.md)
+
+### Ominaisuudet ja tila
+
+| Ominaisuus | Tila |
+|---|---|
+| Monimallireititys | Toteutettu |
+| Useiden palveluntarjoajien tuki | Toteutettu |
+| Paikalliset Ollama-mallit | Toteutettu |
+| Pilvipalveluiden mallit | Toteutettu OpenAI-yhteensopiville rajapinnoille |
+| Roolipohjainen mallivalinta | Toteutettu roolikohtaisilla asetuksilla ja ketjuilla |
+| Automaattinen failover | Toteutettu siirtymällä seuraavaan käyttökelpoiseen malliin |
+| Jäähy (cooldown) | Toteutettu tarjoaja–mallipareille ja solmuille |
+| Katkaisija (circuit breaker) | Toteutettu. Jäähyn jälkeen sallitaan kokeilukutsu (half-open). |
+| Mallipooli (Model Pool) | Toteutettu valinnaisena solmupoolina |
+| Virhekoodipohjainen reititys | Toteutettu HTTP-statusten ja tarjoajien virhekoodien perusteella |
+| Kiintiöitä ennakoiva reititys | Perustoteutus käytettävissä asetuksella `[agent.rate_limits]` ja `enabled = true`. Kiintiöikkunoiden tunnistus ja pyynnön tokenarvio ovat jatkotyötä. |
+| Benchmark-pohjainen mallivalinta | Suunnitteilla |
+
+`ModelRouter` kokeilee solmupoolia, kun se on käytössä kyseiselle kutsulle, sitten erikseen määritettyä roolikohtaista tarjoajaa tai mallia ja lopuksi roolin `chain`-ketjua. Pooli huomioi esimerkiksi solmun prioriteetin, kuormituksen ja roolin suosimat tunnisteet. Kun kiintiöreititys on käytössä, jäljellä oleva kiintiö, palautumisaika, määritetty prioriteetti ja hinta sekä mitattu latenssi voivat vaikuttaa poolin ja ketjun järjestykseen. [Solmupoolin asetukset](./konfiguraatio.md#node-pooli) · [Ennakoiva reititys](./virhekoodit-ja-reititys.md#ennakoiva-reititys)
+
+| Toteutustiedosto | Vastuu |
+|---|---|
+| [core/router.py](../../src/coding_agent/core/router.py) | Roolivalinta, varaketju, kiintiöreititys ja tarjoaja–malliparin katkaisija |
+| [core/pool.py](../../src/coding_agent/core/pool.py) | Solmuvalinta, kuormitus ja solmukohtainen katkaisija |
+| [core/errors/](../../src/coding_agent/core/errors/) | HTTP- ja tarjoajavirheiden normalisointi ja luokittelu |
+| [core/observability.py](../../src/coding_agent/core/observability.py) | Reititysvalintojen, virheiden ja mallikutsujen mittareiden jäljitys |
+| [core/providers/openai_compat.py](../../src/coding_agent/core/providers/openai_compat.py) | Yhteinen OpenAI-yhteensopiva sovitin paikallisille ja pilvipalveluille |
+| [config.toml](../../config.toml) | Tarjoajien, mallien, roolien ja kiintiöreitityksen asetukset |
+
+### Havainto vertailuajosta 1.17
+
+Diff-ajon tehtävässä 06 Groqin coder-kutsu palautti HTTP 429:n. Trace kirjasi `RATE_LIMIT_EXCEEDED`-virheen, jäähyn käynnistävän `circuit_open`-tapahtuman ja `failover`-tuloksen. Reititin ohitti jäähyllä olleen Geminin, ja seuraava yritys OpenRouterilla onnistui. Myöhemmässä reviewer-kutsussa Groq ohitettiin jäähyn vuoksi. [Tehtävän 06 trace](../compare-runs/1.17/diff/trace-06-refactor-app-py-add-a-helper-function-format-messa.jsonl) · [Vertailuraportti](../compare-runs/1.17/results.md#9-provider-vaihdot-429rate_limit-ja-cooldown-trace)
+
+### Adaptiivinen monimallireititys
+
+Suunniteltu adaptiivinen monimallireititys (Adaptive Multi-Model Routing) laajentaa nykyistä reititintä tehtäväkohtaisella mallivalinnalla. Valinnassa on tarkoitus hyödyntää tehtävän vaikeutta, mallin aiempaa onnistumisastetta vastaavissa tehtävissä, toistettavien benchmarkien tuloksia, vastausnopeutta, jäljellä olevia API-kiintiöitä, käyttökustannuksia ja paikallisen laitteiston resursseja.
+
+Suunniteltu kevyt mittauskerros kerryttää tietoa normaaliajoista. Valinnainen Evaluation & Benchmark Framework mittaa mallien soveltuvuutta vakioiduissa tehtävissä samoilla mittarikentillä. Mittarit kerätään ja analysoidaan ennen reititysvalintojen muuttamista. Muutoksen vaikutus varmennetaan toistettavilla vertailuajoilla. [Jatkuva mittauskerros](../suunnitelmat/provider-interoperability-and-evaluation.md#jatkuva-mittauskerros) · [Evaluation & Benchmark Framework](../suunnitelmat/provider-interoperability-and-evaluation.md#9-evaluation--benchmark-framework) · [Backlog](../../BACKLOG.md#ajojen-jäljitettävyys-benchmark-ja-jatkaminen)
+
 ## Promptit ja kontekstipolitiikka (J1)
 
 - Kaikki LLM-promptit (planner/coder/reviewer/security) ja retry/korjausohjeet on keskitetty moduuliin `core/prompts.py`.
@@ -143,7 +186,7 @@ Router kokeilee roolin ketjun endpointteja järjestyksessä ja siirtyy seuraavaa
 
 - **Mallien live-tarkistus (`providers check`):** `coding-agent providers check --config ...` hakee jokaisen konfiguroidun providerin `/v1/models`-listan ja vertaa konfiguroitua `model`-ID:tä. Malli-ID normalisoidaan (`models/<id>` == `<id>`), jotta OpenAI-yhteensopivat/Gemini-tyyppiset muodot eivät aiheuta väärää “puuttuu”-tulosta. Puuttuva konfiguroitu malli voidaan merkitä state_db:hen NOT_FOUND/quarantine-tilaan (`--no-mark` estää). `/models`-pyynnöissä käytetään kuvaavaa `User-Agent`-headeria (Cloudflare Browser Integrity Check / 1010).
 - **Mallien synkronointi (`providers sync`):** `providers sync` on oletuksena dry-run. `--apply` päivittää puuttuvan `providers.<name>.model`-arvon ensimmäiseen live-listasta löytyvään ehdokkaaseen, luo `.bak`-varmuuskopion ja kirjoittaa configin `tomli-w`:llä. Huom: kommentit voivat hävitä uudelleenkirjoituksessa; siksi backup ja dry-run ovat oletusturva.
-- **Pysyvät virheet vs. transientit:** `ModelRouter` erottelee virheet provider-healthissa. `404 / NOT_FOUND / MODEL_NOT_FOUND / INVALID_REQUEST` asetetaan pitkään quarantine/circuit-breakeriin (24h) toistuvan 121x-hyökkäyksen estämiseksi. Auth-virheet (401/403) eivät saa pitkää cooldownia; 429/rate-limit ja transientit virheet käyttävät eksponentiaalista backoffia + jitteriä.
+- **Virhetyyppikohtainen jäähy.** Puuttuva tai maksullista tilausta edellyttävä malli saa 24 tunnin mallikohtaisen karanteenin. Virheellinen pyyntö tai yleinen käyttöoikeusvirhe ohjaa seuraavaan malliin ilman jäähyä. Kutsurajat ja tilapäiset virheet voivat pidentää jäähyä eksponentiaalisesti. [Virhekoodit ja mallien reititys](./virhekoodit-ja-reititys.md)
 - **Mallikohtaiset laatutilastot (opt-in):** kun `agent.state_db` on käytössä, router kirjaa per `(provider, model)` -aggregaatiot (`model_stats`: calls/successes/errors/latency/failure_class_counts) ilman promptteja tai sisältöä. `coding-agent providers stats` näyttää tilastot.
 - **Näkyvyys:** kun provider menee cooldowniin tai failover tapahtuu, reititin kirjaa `circuit_open`/provider-health-tapahtumia ja orkestrointi emittoi selkeän status-varoituksen (`PROVIDER DOWN/RATE-LIMITED`, `Provider in cooldown, skipping`, `Trying fallback...`). Virhe-eventtiin liitetään deduplikoitu provider-issue-yhteenveto, jotta syy näkyy myös epäonnistuneessa ajossa. `trace report` näyttää per-provider `429/rate_limit` ja `cooldown_events` sekä provider-escalations/fallbackit.
 

@@ -3,6 +3,10 @@
 Paikallinen kokeellinen Git-koodausagentti, joka hyödyntää OpenAI-yhteensopivia
 rajapintoja (esim. Ollama paikallisesti ja ilmaiset pilvi-API:t).
 
+Roolikohtainen monimalli- ja monipalvelureititys voi yhdistää paikallisia ja
+pilvimalleja samaan varaketjuun ja vaihtaa automaattisesti seuraavaan
+käyttökelpoiseen malliin. [Reitityksen arkkitehtuuri](./docs/fi/arkkitehtuuri.md#monimalli--ja-monipalvelureititys)
+
 ## Pika-aloitus
 
 ```bash

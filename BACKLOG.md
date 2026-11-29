@@ -433,7 +433,7 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
 
 Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpointit, OpenAI-yhteensopivat) samanaikaisesti/ rinnakkain käytettävässä poolissa, vaihtaa palvelua luotettavasti virheissä ja hallita kustannus/latenssi/kontekstirajoja.
 
-**Nykytila:** roolikohtaiset ketjut, varamalliin siirtyminen, jäähyt ja virhenormalisointi (`core/router.py`, `core/errors/`). OpenAI-yhteensopiva sovitin tekee oletuksena yhden POST-yrityksen reitittimen kutsua kohti. Sovittimen suora kutsuja voi määrittää uudelleenyritykset erikseen. [Virhekoodit ja reititys](docs/fi/virhekoodit-ja-reititys.md)
+**Nykytila.** Monimalli- ja monipalvelureititys tukee paikallisten ja pilvimallien roolikohtaisia ketjuja, automaattista failoveria, jäähyjä, katkaisijaa ja valinnaista solmupoolia. Kiintiöitä ennakoiva reititys on käytettävissä valinnaisena perustoteutuksena. OpenAI-yhteensopiva sovitin tekee oletuksena yhden POST-yrityksen reitittimen tarjoajayritystä kohti. Sovittimen suora kutsuja voi määrittää uudelleenyritykset erikseen. [Reitityksen arkkitehtuuri](docs/fi/arkkitehtuuri.md#monimalli--ja-monipalvelureititys) · [Virhekoodit ja reititys](docs/fi/virhekoodit-ja-reititys.md)
 
 ### 1. Failover, retry ja circuit breaker
 
@@ -498,6 +498,7 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 - [x] Tallenna kaikkien tarjoajien normalisoidut kiintiöhavainnot ja tuodut kiintiörajat valinnaiseen SQLite-tilatietokantaan. Tunnista Groqin RPD- ja TPM-otsakkeiden aikajaksot.
 - [ ] Täydennä kutsulokin token- ja reititystiedot. Laajenna tarjoajakohtaisten aikajaksojen ja soveltamisalojen tunnistusta.
 - [x] Raportoi `provider_cooldown_skip` ja `provider_rate_limit_skip` erillisinä laskureina tarjoaja- ja solmukohtaisesti.
+- [x] Reititä valinnaisesti havaittujen kiintiöiden perusteella. Siirrä loppuun käytetty malli sivuun ja rajaa uusintojen määrä sekä kokonaisodotusaika. [Ennakoiva reititys](docs/fi/virhekoodit-ja-reititys.md#ennakoiva-reititys)
 - [ ] Tallenna toistettava vertailutaso ennen seuraavia reititysmuutoksia.
 - [ ] Vertaa dynaamista jäähyä, pyynnön tokenarviota ja rinnakkaisvarausta vertailutasoon.
 - [ ] Kokoa ja vertaa useiden ajojen mittarit nykyisistä trace- ja vertailuraporteista. Näytä havaintomäärät ja puuttuvan datan osuus.
@@ -517,6 +518,7 @@ Tee ensimmäinen vertailu paikallisilla testitapauksilla ja vakioiduilla malliva
 
 - [ ] **Jäädytä benchmark-julkaisut.** Toimita kiinteä Core Benchmark ja laajeneva Extended Benchmark projektin mukana. Benchmarkin ajaminen on valinnaista. Lukitse tehtävänanto, lähtöaineisto, testit ja hyväksyntäkriteerit julkaistuun versioon tunnisteella ja SHA-256-tarkistussummilla. Säilytä vanha versio, kun testistä julkaistaan korjaus. [Benchmark-versiointi](docs/suunnitelmat/provider-interoperability-and-evaluation.md#95-jäädytetyt-benchmark-versiot)
 - [ ] **Kerää kevyet mittarit myös normaaliajossa.** Tarjoa poiskytkentä ja käytä normaali- ja benchmark-ajoissa samoja trace-kenttiä. Liitä ajon tunnisteeseen vaihe, yritys, kesto, lopputulos ja uusinnan syy. [Jatkuva mittauskerros](docs/suunnitelmat/provider-interoperability-and-evaluation.md#jatkuva-mittauskerros)
+- [ ] **Laajenna reititys adaptiiviseen mallivalintaan.** Kerää ja analysoi normaaliajojen ja valinnaisten benchmarkien mittarit ennen valintaperusteiden muuttamista. Arvioi tehtävän vaikeuden ja mallin aiemman onnistumisasteen vaikutus yhdessä benchmark-tulosten, latenssin, API-kiintiöiden, kustannusten ja paikallisten resurssien kanssa. Varmenna muutokset toistettavissa vertailuajoissa. [Adaptiivinen monimallireititys](docs/fi/arkkitehtuuri.md#adaptiivinen-monimallireititys)
 - [ ] **Tunnista pysähtynyt eteneminen.** Mittaa samojen työkalukutsujen ja validointivirheiden toistoa. Varmenna tunnistus ennen kuin kokeilet kontekstin uudelleenmuodostusta, tehtävän jakamista tai mallin ja roolin mukaan mukautuvaa suoritusbudjettia. [Etenemisen tunnistus](docs/suunnitelmat/provider-interoperability-and-evaluation.md#etenemisen-tunnistus-ja-suoritusbudjetit)
 
 ### 7. Monimalli-yhteistyö (jatko)
