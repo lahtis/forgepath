@@ -14,17 +14,20 @@ from coding_agent.core.providers.openai_compat import ProviderEndpoint, post_cha
 from coding_agent.core.utils import is_allowed_local_url
 from coding_agent.core.utils.safe_local_http import model_local_http_options
 
-PROVIDERS = ("llamacpp", "localai", "vllm", "sglang", "ollama")
-LIVE_PROVIDERS = (*PROVIDERS, "ollama-local")
+EXAMPLE_PROVIDERS = ("llamacpp", "localai", "vllm", "sglang", "ollama")
 EXAMPLE = Path(__file__).resolve().parents[1] / "docs/examples/inference-servers.toml"
 
 
+def _is_local_provider(config: AgentConfig, name: str) -> bool:
+    url = config.providers[name].base_url
+    return is_allowed_local_url(url, **model_local_http_options(url, config.lan_allowlist))
+
+
 def _check_provider(config: AgentConfig, name: str) -> None:
-    provider = config.providers[name]
-    options = model_local_http_options(provider.base_url, config.lan_allowlist)
-    assert is_allowed_local_url(provider.base_url, **options), (
+    assert _is_local_provider(config, name), (
         f"{name} must use a permitted local or LAN address for this check"
     )
+    provider = config.providers[name]
     api_key = os.environ.get(provider.api_key_env, "") if provider.api_key_env else ""
     assert api_key or not provider.api_key_env, f"Missing environment variable {provider.api_key_env}"
 
@@ -54,7 +57,7 @@ def _check_provider(config: AgentConfig, name: str) -> None:
     assert result.content == content
 
 
-@pytest.mark.parametrize("name", PROVIDERS)
+@pytest.mark.parametrize("name", EXAMPLE_PROVIDERS)
 def test_inference_example_contract(name, monkeypatch):
     config = AgentConfig.load(EXAMPLE)
     provider = config.providers[name]
@@ -83,19 +86,28 @@ def test_inference_example_contract(name, monkeypatch):
     assert [message["role"] for message in payload["messages"]] == ["system", "user"]
 
 
-@pytest.fixture(scope="module")
-def inference_config():
+def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
+    if "live_config" not in metafunc.fixturenames:
+        return
+    parameters = ("live_config", "provider_name")
     path = os.environ.get("CODING_AGENT_INFERENCE_CONFIG")
     if not path:
-        pytest.skip("Set CODING_AGENT_INFERENCE_CONFIG to run live inference checks")
+        skip = pytest.mark.skip(reason="Set CODING_AGENT_INFERENCE_CONFIG to run live inference checks")
+        metafunc.parametrize(parameters, [pytest.param(None, None, marks=skip, id="disabled")])
+        return
+
     config = AgentConfig.load(Path(path).expanduser())
-    if not any(name in config.providers for name in LIVE_PROVIDERS):
-        pytest.fail("Define at least one of these providers: " + ", ".join(LIVE_PROVIDERS))
-    return config
+    providers = [
+        pytest.param(config, name, id=name)
+        for name in config.providers
+        if _is_local_provider(config, name)
+    ]
+    metafunc.parametrize(parameters, providers or [pytest.param(config, None, id="no-local-providers")])
 
 
-@pytest.mark.parametrize("name", LIVE_PROVIDERS)
-def test_live_inference_server(inference_config, name):
-    if name not in inference_config.providers:
-        pytest.skip(f"{name} is not configured for this run")
-    _check_provider(inference_config, name)
+def test_live_inference_server(live_config, provider_name):
+    assert provider_name is not None, (
+        "Define at least one provider with a permitted local or LAN base_url "
+        "in CODING_AGENT_INFERENCE_CONFIG"
+    )
+    _check_provider(live_config, provider_name)

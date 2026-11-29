@@ -136,13 +136,13 @@ Engine- ja orkestroiduissa diff/edit-ajoissa plannerin pitää palauttaa JSON-ob
 
 Kopioi [TOML-esimerkki](../examples/inference-servers.toml) omaan tiedostoon, esimerkiksi `inference.toml`. Säilytä ne `[providers.*]`-osiot, joiden palvelimet ovat käynnissä. Valitse yksi niistä planner- ja coder-ketjuihin. Kopioi mallin tunniste kunkin palvelimen `GET /v1/models` -vastauksesta.
 
-| Palvelin | Tarjoajan nimi | Esimerkin `base_url` | Palvelimen ohje |
+| Palvelin | Esimerkin tarjoajan nimi | Esimerkin `base_url` | Palvelimen ohje |
 | --- | --- | --- | --- |
 | llama.cpp | `llamacpp` | `http://127.0.0.1:8081/v1` | [Käyttöönotto](./providerit/llamacpp.md) |
 | LocalAI | `localai` | `http://127.0.0.1:8080/v1` | [Käyttöönotto](./providerit/localai.md) |
 | vLLM | `vllm` | `http://127.0.0.1:8000/v1` | [Käyttöönotto](./providerit/vllm.md) |
 | SGLang | `sglang` | `http://127.0.0.1:30000/v1` | [Käyttöönotto](./providerit/sglang.md) |
-| Ollama | `ollama` tai `ollama-local` | `http://127.0.0.1:11434/v1` | [Käyttöönotto](./providerit/ollama.md) |
+| Ollama | `ollama` | `http://127.0.0.1:11434/v1` | [Käyttöönotto](./providerit/ollama.md) |
 
 Esimerkissä llama.cpp käyttää porttia `8081`, jotta se voi toimia yhtä aikaa LocalAI:n kanssa. Aseta llama.cpp:lle `--port 8081` tai muuta URL vastaamaan käynnissä olevaa palvelinta. Käytä chat-mallia ja sille sopivaa chat-templaattia. Jos palvelin vaatii avaimen, aseta `api_key_env` viittaamaan avaimesi ympäristömuuttujaan. Toisella koneella ajettava palvelin tarvitsee [LAN-sallintalistan](#lan-inferenssipalvelimet).
 
@@ -160,7 +160,7 @@ CODING_AGENT_INFERENCE_CONFIG=./inference.toml \
   PYTHONPATH=src python3 -m pytest -q -rs tests/test_inference_compatibility.py
 ```
 
-Ilman ympäristömuuttujaa ajetaan simuloidut sopimustestit. Kun muuttuja on asetettu, palvelintesti ajetaan jokaiselle taulukossa mainitulle nimelle, joka löytyy asetustiedostosta. Voit käyttää myös olemassa olevaa asetustiedostoasi, jos siinä on esimerkiksi `[providers.ollama]` tai `config init` -komennon luoma `[providers.ollama-local]`. Ajo ohittaa puuttuvat tarjoajat ja ilmoittaa konfiguroidun palvelimen virheestä. Tarkistus kattaa mallilistauksen ja tavallisen chat-vastauksen ilman suoratoistoa.
+Ilman ympäristömuuttujaa ajetaan simuloidut sopimustestit. Kun muuttuja on asetettu, testi ajaa yhden testitapauksen kullekin `[providers.*]`-osiolle, jonka `base_url` on sallittu paikallinen osoite tai sallittu LAN-osoite. Voit nimetä saman palvelinohjelman eri instanssit esimerkiksi `[providers.ollama-tyoasema]` ja `[providers.ollama-palvelin]`. Jokainen testitapaus tarkistaa oman osoitteensa ja mallinsa. Jos tiedostossa on vain pilvipalveluja, live-testi ilmoittaa, että sallitut paikalliset osoitteet puuttuvat.
 
 ## LAN-inferenssipalvelimet
 
