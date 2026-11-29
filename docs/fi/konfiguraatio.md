@@ -134,7 +134,7 @@ Roolin tarjoaja saa tehtävän ja diffin. Reititys käyttää Security-roolin ta
 | `tool_loop` | `false` | Tool-loop oletuksena |
 | `lan_allowlist` | `[]` | Sallitut yksityiset IP-osoitteet mallipalvelimille |
 | `hot_reload` | `false` | Lataa config uudelleen muuttuessa (opt-in) |
-| `auto_sync_models` | `"off"` | Mallikorvausehdotusten tila: `off`, `suggest`, `apply`. `suggest` näyttää dataan perustuvia ehdotuksia ilman config-kirjoitusta; `apply` on varattu turvalliselle 1:1-opt-in-kirjoitukselle. |
+| `auto_sync_models` | `"off"` | Mallikorvausehdotusten tila: `off`, `suggest`, `apply`. `suggest` näyttää dataan perustuvia ehdotuksia ilman config-kirjoitusta. `apply` sallii datavetoisen 1:1-korvauksen vain `providers suggest/check --apply` -komennolla guardrailien läpäistyä (`.bak`, kommenttisäilyttävä patch, audit, ei `--json`/CI ilman `--force-apply`). |
 | `state_db` | `""` | SQLite-tila (health/cooldown/käyttölaskurit). `true/auto` = oletuspolku |
 | `audit_log` | `""` | Opt-in audit-lokin polku |
 

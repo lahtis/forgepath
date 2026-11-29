@@ -155,15 +155,15 @@ forgepath hardware --json # koneystävällinen tuloste
 ### Providers
 
 ```bash
-forgepath providers check   [--repo PATH] [--config FILE] [--no-mark] [--suggest] [--task-class CLASS]
-forgepath providers suggest [--repo PATH] [--config FILE] [--no-mark] [--task-class CLASS]
+forgepath providers check   [--repo PATH] [--config FILE] [--no-mark] [--suggest] [--task-class CLASS] [--apply] [--force-apply]
+forgepath providers suggest [--repo PATH] [--config FILE] [--no-mark] [--task-class CLASS] [--apply] [--force-apply]
 forgepath providers sync    [--repo PATH] [--config FILE] [--apply] [--no-mark]
 forgepath providers stats   [--repo PATH] [--config FILE] [--json] [--provider NAME] [--model NAME] [--task-class CLASS]
 forgepath providers quotas  [--repo PATH] [--config FILE] [--import-limits FILE] [--provider NAME] [--model NAME] [--json]
 ```
 
 - `providers check`: kysyy providerin `/v1/models`-endpointista, normalisoi mallitunnukset ja raportoi puuttuvat konfiguroidut mallit; voi merkitä ne `state_db`:hen (`NOT_FOUND`) seuraavia ajoja varten.
-- `providers check --suggest` / `providers suggest`: näyttää dataan perustuvia korvausehdotuksia (saatavuus + `state_db.model_stats` + provider_health/quarantine). `--task-class` painottaa task-luokkakohtaista evidenssiä (`model_stats_task_class`, esim. `rename`, `refactor`). Ei kirjoita configia. Jos evidenssi ei riitä, tulos on `low confidence`/`none` eikä korvausta esitetä varmana.
+- `providers check --suggest` / `providers suggest`: näyttää dataan perustuvia korvausehdotuksia (saatavuus + `state_db.model_stats` + provider_health/quarantine). `--task-class` painottaa task-luokkakohtaista evidenssiä (`model_stats_task_class`, esim. `rename`, `refactor`). Ei kirjoita configia oletuksena. `--apply` tekee datavetoisen 1:1-korvauksen vain kun `agent.auto_sync_models=apply`, malli on puuttuva/quarantined, ehdokas on high-confidence/best_evidence/family_match/riittävä otos eikä ambigu, ja kohde löytyy `/models`-listasta. Kirjoitus tekee `.bak`-kopion, kommenttisäilyttävän TOML-rivipäivityksen ja `config_model_sync`-audit-eventin. `--json`/CI-vaatii `--force-apply`.
 - `providers sync` näyttää oletuksena ehdotetut mallivaihdot. `--apply` vaihtaa kyseiset `model`-arvot, säilyttää muut TOML-arvot ja luo alkuperäisestä tiedostosta `.bak`-varmuuskopion. Kirjoitus voi muuttaa tiedoston muotoilua ja poistaa kommentteja. `--no-mark` estää puuttuvien mallien merkitsemisen tilatietokantaan.
 - `providers stats`: näyttää paikalliset, opt-in mallikohtaiset laatutilastot `state_db`:stä (kutsut/onnistumiset/virheet/latenssi/failure_class-jakauma). `--task-class` näyttää task-luokkakohtaiset aggregaatit. Ei tallenna promptteja tai sisältöä.
 - `providers quotas` näyttää kaikkien konfiguroitujen tarjoajien tilatietokantaan tallennetut kiintiöhavainnot ja tuodut rajat. [Kiintiöiden tallennus ja tuonti](./havainnointi-ja-audit.md#kiintiöiden-tallennus-ja-tarkastelu)

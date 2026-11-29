@@ -12,6 +12,7 @@ import urllib.request
 from dataclasses import asdict
 from pathlib import Path
 
+from forgepath.core.audit import AuditEvent, audit_log_from_config, get_request_id, now_iso
 from forgepath.core.config import AgentConfig, resolve_config_path, write_config_file
 from forgepath.core.state_db import ProviderHealthRow, QuotaLimitRow, StateDB
 from forgepath.core.utils import (
@@ -39,6 +40,8 @@ def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
     p_check.add_argument("--timeout", type=float, default=15.0, help="HTTP timeout seconds")
     p_check.add_argument("--suggest", action="store_true", help="Show data-driven replacement suggestions (no writes)")
     p_check.add_argument("--task-class", type=str, default=None, help="Prefer model_stats for this task class (e.g. rename, refactor)")
+    p_check.add_argument("--apply", action="store_true", help="Apply data-driven 1:1 suggestion (requires agent.auto_sync_models=apply)")
+    p_check.add_argument("--force-apply", action="store_true", help="Allow apply in --json/CI contexts (still requires guardrails)")
     p_check.set_defaults(func=cmd_check)
 
     p_suggest = sub.add_parser("suggest", help="Show data-driven model replacement suggestions (no writes)")
@@ -48,6 +51,8 @@ def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
     p_suggest.add_argument("--no-mark", action="store_true", help="Do not mark missing models in state DB")
     p_suggest.add_argument("--timeout", type=float, default=15.0, help="HTTP timeout seconds")
     p_suggest.add_argument("--task-class", type=str, default=None, help="Prefer model_stats for this task class (e.g. rename, refactor)")
+    p_suggest.add_argument("--apply", action="store_true", help="Apply data-driven 1:1 suggestion (requires agent.auto_sync_models=apply)")
+    p_suggest.add_argument("--force-apply", action="store_true", help="Allow apply in --json/CI contexts (still requires guardrails)")
     p_suggest.set_defaults(func=cmd_check, suggest=True)
 
     p_sync = sub.add_parser("sync", help="Sync configured provider models against live /models (dry-run by default)")
@@ -323,6 +328,135 @@ def _build_suggestions(
         "candidates": candidates[:10],
     }
 
+
+def _is_ci_env() -> bool:
+    for k in ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE", "JENKINS_URL", "CIRCLECI", "TF_BUILD"):
+        v = os.environ.get(k, "")
+        if v and str(v).lower() not in {"0", "false", "no", ""}:
+            return True
+    return False
+
+
+def _safe_patch_provider_model_toml(text: str, provider: str, old_model: str, new_model: str) -> tuple[str | None, str | None]:
+    """Conservatively patch providers.<provider>.model in TOML text, preserving comments/formatting.
+    Returns (new_text, error)."""
+    import re
+
+    # Find [providers.<provider>] section header
+    prov = re.escape(provider)
+    header_re = re.compile(rf"(?m)^\[providers\.{prov}\]\s*(?:#.*)?$")
+    m = header_re.search(text)
+    if not m:
+        # Try quoted key: [providers."name"]
+        prov_q = re.escape(json.dumps(provider))
+        header_re = re.compile(rf"(?m)^\[providers\.{prov_q}\]\s*(?:#.*)?$")
+        m = header_re.search(text)
+    if not m:
+        return None, f"provider section [providers.{provider}] not found"
+    section_start = m.end()
+    # section ends at next table header
+    next_header = re.compile(r"(?m)^\[")
+    m2 = next_header.search(text, section_start)
+    section_end = m2.start() if m2 else len(text)
+    section = text[section_start:section_end]
+
+    # Match model = "..." or '...' on its own line
+    line_re = re.compile(rf"""(?m)^(\s*model\s*=\s*)(["'])({re.escape(old_model)})\2(\s*(?:#.*)?)$""")
+    matches = list(line_re.finditer(section))
+    if not matches:
+        return None, f"model='{old_model}' not found uniquely in [providers.{provider}]"
+    if len(matches) > 1:
+        return None, f"multiple model lines matched in [providers.{provider}]"
+    mm = matches[0]
+    quote = mm.group(2)
+    # Keep same quote style; escape minimally for TOML basic string
+    if quote == '"':
+        new_escaped = new_model.replace("\\", "\\\\").replace('"', '\\"')
+    else:
+        if "'" in new_model:
+            return None, "new model contains single quote incompatible with existing TOML quoting"
+        new_escaped = new_model
+    replacement = f"{mm.group(1)}{quote}{new_escaped}{quote}{mm.group(4)}"
+    new_section = section[:mm.start()] + replacement + section[mm.end():]
+    return text[:section_start] + new_section + text[section_end:], None
+
+
+def _auto_apply_guardrails(
+    *,
+    cfg: AgentConfig,
+    args: argparse.Namespace,
+    provider: str,
+    configured_model: str,
+    suggestion: dict[str, object],
+    available_models: list[str],
+    model_available: bool | None,
+    configured_model_quarantined: bool,
+) -> tuple[bool, str, dict[str, object]]:
+    evidence: dict[str, object] = {
+        "provider": provider,
+        "configured_model": configured_model,
+        "auto_sync_models": getattr(cfg, "auto_sync_models", "off"),
+        "model_available": model_available,
+        "configured_model_quarantined": configured_model_quarantined,
+    }
+    if str(getattr(cfg, "auto_sync_models", "off")).strip().lower() != "apply":
+        return False, "auto_sync_models_not_apply", evidence
+    if getattr(args, "json", False) and not getattr(args, "force_apply", False):
+        return False, "json_requires_force_apply", evidence
+    if _is_ci_env() and not getattr(args, "force_apply", False):
+        return False, "ci_requires_force_apply", evidence
+    if model_available is True and not configured_model_quarantined:
+        return False, "configured_model_healthy", evidence
+
+    suggested = str(suggestion.get("suggested_model") or "").strip()
+    reason = str(suggestion.get("suggestion_reason") or "")
+    confidence = str(suggestion.get("suggestion_confidence") or "")
+    candidates = suggestion.get("candidates") or []
+    top = candidates[0] if isinstance(candidates, list) and candidates else None
+    evidence.update({
+        "suggested_model": suggested,
+        "suggestion_reason": reason,
+        "suggestion_confidence": confidence,
+        "candidate_count": len(candidates) if isinstance(candidates, list) else 0,
+    })
+    if not suggested or not top:
+        return False, "no_data_backed_candidate", evidence
+    if str(top.get("model") or "") != suggested:
+        return False, "top_candidate_mismatch", evidence
+    if top.get("quarantined"):
+        return False, "candidate_quarantined", evidence
+    if confidence != "high" or reason != "best_evidence":
+        return False, "insufficient_confidence", evidence
+    if not top.get("family_match"):
+        return False, "family_mismatch", evidence
+    if int(top.get("calls") or 0) < _SUGGEST_MIN_CALLS or int(top.get("successes") or 0) < _SUGGEST_MIN_SUCCESSES:
+        return False, "insufficient_sample", evidence
+    if suggested not in set(available_models):
+        return False, "candidate_not_in_models_endpoint", evidence
+    # Ambiguity guard: if second candidate is also high confidence and close score, do not auto-apply.
+    if isinstance(candidates, list) and len(candidates) > 1:
+        second = candidates[1]
+        if not second.get("quarantined") and second.get("confidence") == "high":
+            top_score = float(top.get("score") or 0.0)
+            second_score = float(second.get("score") or 0.0)
+            if top_score - second_score < 10.0:
+                evidence["second_candidate"] = {"model": second.get("model"), "score": second_score, "confidence": second.get("confidence")}
+                return False, "ambiguous_candidates", evidence
+    evidence["selected_candidate"] = {
+        "model": top.get("model"),
+        "score": top.get("score"),
+        "confidence": top.get("confidence"),
+        "calls": top.get("calls"),
+        "successes": top.get("successes"),
+        "errors": top.get("errors"),
+        "success_rate": top.get("success_rate"),
+        "avg_latency_ms": top.get("avg_latency_ms"),
+        "evidence_source": top.get("evidence_source"),
+        "task_class": top.get("task_class"),
+    }
+    return True, "ok", evidence
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     resolved = _resolve(args)
     try:
@@ -331,7 +465,8 @@ def cmd_check(args: argparse.Namespace) -> int:
         print(f"error: failed to load {resolved.path} ({resolved.source}): {e}", file=sys.stderr)
         return EXIT_CONFIG
 
-    do_suggest = bool(getattr(args, "suggest", False))
+    do_apply = bool(getattr(args, "apply", False))
+    do_suggest = bool(getattr(args, "suggest", False)) or do_apply
     db = None
     if str(getattr(cfg, "state_db_path", "") or "").strip() and (not getattr(args, "no_mark", False) or do_suggest):
         try:
@@ -381,6 +516,7 @@ def cmd_check(args: argparse.Namespace) -> int:
             "models_count": len(models),
             "model_available": available,
             "sample_models": models[:20],
+            "_available_models": models,
         })
         if do_suggest and model:
             suggestion = _build_suggestions(
@@ -413,11 +549,99 @@ def cmd_check(args: argparse.Namespace) -> int:
                 row["mark_error"] = str(e)
         results.append(row)
 
+    apply_report: list[dict[str, object]] = []
+    if do_apply:
+        audit_log = audit_log_from_config(cfg)
+        config_text = resolved.path.read_text(encoding="utf-8")
+        pending_text = config_text
+        backup_path: Path | None = None
+        for r in results:
+            if r.get("status") != "ok" or not r.get("suggestion"):
+                continue
+            model = str(r.get("configured_model") or "")
+            sug = r["suggestion"]
+            ok, why, evidence = _auto_apply_guardrails(
+                cfg=cfg,
+                args=args,
+                provider=str(r["provider"]),
+                configured_model=model,
+                suggestion=sug,
+                available_models=r.get("_available_models") or r.get("sample_models") or [],
+                model_available=r.get("model_available"),
+                configured_model_quarantined=bool((sug or {}).get("configured_model_quarantined")),
+            )
+            rec: dict[str, object] = {
+                "provider": r["provider"],
+                "from": model,
+                "to": sug.get("suggested_model"),
+                "applied": False,
+                "reason": why,
+                "evidence": evidence,
+            }
+            if ok:
+                new_model = str(sug.get("suggested_model") or "")
+                patched, err = _safe_patch_provider_model_toml(pending_text, str(r["provider"]), model, new_model)
+                if err or patched is None:
+                    rec["reason"] = "toml_patch_failed"
+                    rec["patch_error"] = err
+                    rec["applied"] = False
+                    if audit_log:
+                        audit_log.record(AuditEvent(
+                            timestamp=now_iso(), request_id=get_request_id(), event_type="config_model_sync",
+                            tool="providers_suggest_apply", outcome="error", source="providers_cli",
+                            details={**rec, "config_path": str(resolved.path)},
+                        ))
+                    apply_report.append(rec)
+                    r["apply"] = rec
+                    continue
+                # validate patched toml parses
+                try:
+                    tomllib.loads(patched)
+                except Exception as e:
+                    rec["reason"] = "toml_parse_after_patch_failed"
+                    rec["patch_error"] = str(e)
+                    if audit_log:
+                        audit_log.record(AuditEvent(
+                            timestamp=now_iso(), request_id=get_request_id(), event_type="config_model_sync",
+                            tool="providers_suggest_apply", outcome="error", source="providers_cli",
+                            details={**rec, "config_path": str(resolved.path)},
+                        ))
+                    apply_report.append(rec)
+                    r["apply"] = rec
+                    continue
+                if backup_path is None:
+                    backup_path = Path(str(resolved.path) + ".bak")
+                    backup_path.write_text(config_text, encoding="utf-8")
+                resolved.path.write_text(patched, encoding="utf-8")
+                pending_text = patched
+                rec["applied"] = True
+                rec["reason"] = "applied_data_driven_1to1"
+                rec["backup_path"] = str(backup_path)
+                if audit_log:
+                    audit_log.record(AuditEvent(
+                        timestamp=now_iso(), request_id=get_request_id(), event_type="config_model_sync",
+                        tool="providers_suggest_apply", outcome="success", source="providers_cli",
+                        details={**rec, "config_path": str(resolved.path)},
+                    ))
+            else:
+                if audit_log:
+                    audit_log.record(AuditEvent(
+                        timestamp=now_iso(), request_id=get_request_id(), event_type="config_model_sync",
+                        tool="providers_suggest_apply", outcome="skipped", source="providers_cli",
+                        details={**rec, "config_path": str(resolved.path)},
+                    ))
+            apply_report.append(rec)
+            r["apply"] = rec
+
+    for r in results:
+        r.pop("_available_models", None)
     payload = {
         "config_path": str(resolved.path),
         "config_source": resolved.source,
         "suggest": do_suggest,
         "task_class": task_class,
+        "apply": do_apply,
+        "apply_report": apply_report,
         "results": results,
     }
     if getattr(args, "json", False):
@@ -461,8 +685,16 @@ def cmd_check(args: argparse.Namespace) -> int:
                         **c
                     )
                 )
-            if suggested and not getattr(args, "no_mark", False):
-                print(f"  apply manually: forgepath providers sync --config {resolved.path} --apply  (review diff; sync is not data-ranked auto-apply)")
+            ar = r.get("apply")
+            if ar:
+                if ar.get("applied"):
+                    print(f"  apply: APPLIED {ar.get('from')} -> {ar.get('to')} (reason={ar.get('reason')}, backup={ar.get('backup_path')})")
+                else:
+                    print(f"  apply: SKIPPED/FAILED {ar.get('from')} -> {ar.get('to')} (reason={ar.get('reason')})")
+                    if ar.get("patch_error"):
+                        print(f"  apply_error: {ar.get('patch_error')}")
+            elif suggested and not getattr(args, "no_mark", False):
+                print("  apply manually: review suggestion; automatic apply requires --apply and agent.auto_sync_models=apply")
     return 0
 
 
