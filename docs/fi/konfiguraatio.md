@@ -142,6 +142,7 @@ Kopioi [TOML-esimerkki](../examples/inference-servers.toml) omaan tiedostoon, es
 | LocalAI | `localai` | `http://127.0.0.1:8080/v1` | [Käyttöönotto](./providerit/localai.md) |
 | vLLM | `vllm` | `http://127.0.0.1:8000/v1` | [Käyttöönotto](./providerit/vllm.md) |
 | SGLang | `sglang` | `http://127.0.0.1:30000/v1` | [Käyttöönotto](./providerit/sglang.md) |
+| Ollama | `ollama` tai `ollama-local` | `http://127.0.0.1:11434/v1` | [Käyttöönotto](./providerit/ollama.md) |
 
 Esimerkissä llama.cpp käyttää porttia `8081`, jotta se voi toimia yhtä aikaa LocalAI:n kanssa. Aseta llama.cpp:lle `--port 8081` tai muuta URL vastaamaan käynnissä olevaa palvelinta. Käytä chat-mallia ja sille sopivaa chat-templaattia. Jos palvelin vaatii avaimen, aseta `api_key_env` viittaamaan avaimesi ympäristömuuttujaan. Toisella koneella ajettava palvelin tarvitsee [LAN-sallintalistan](#lan-inferenssipalvelimet).
 
@@ -159,7 +160,7 @@ CODING_AGENT_INFERENCE_CONFIG=./inference.toml \
   PYTHONPATH=src python3 -m pytest -q -rs tests/test_inference_compatibility.py
 ```
 
-Ilman ympäristömuuttujaa ajetaan simuloidut sopimustestit. Kun muuttuja on asetettu, palvelintesti ajetaan jokaiselle neljästä tuetusta nimestä, joka löytyy konfiguraatiosta. Ajo ohittaa puuttuvat tarjoajat ja ilmoittaa konfiguroidun palvelimen virheestä. Tarkistus kattaa mallilistauksen ja tavallisen chat-vastauksen ilman suoratoistoa.
+Ilman ympäristömuuttujaa ajetaan simuloidut sopimustestit. Kun muuttuja on asetettu, palvelintesti ajetaan jokaiselle taulukossa mainitulle nimelle, joka löytyy asetustiedostosta. Voit käyttää myös olemassa olevaa asetustiedostoasi, jos siinä on esimerkiksi `[providers.ollama]` tai `config init` -komennon luoma `[providers.ollama-local]`. Ajo ohittaa puuttuvat tarjoajat ja ilmoittaa konfiguroidun palvelimen virheestä. Tarkistus kattaa mallilistauksen ja tavallisen chat-vastauksen ilman suoratoistoa.
 
 ## LAN-inferenssipalvelimet
 

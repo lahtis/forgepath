@@ -20,6 +20,12 @@ base_url = "http://127.0.0.1:30000/v1"
 model = "local-model"
 tier = "local"
 
+[providers.ollama]
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen2.5-coder:14b"
+timeout = 300
+tier = "local"
+
 # Set both chains to a provider retained above.
 [roles.planner]
 chain = ["llamacpp"]

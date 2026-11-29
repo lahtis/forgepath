@@ -111,7 +111,7 @@ Erillinen sovitin toteutetaan silloin, kun palvelun protokolla tai toiminnallisu
 
 ### 5.1 Konfiguraatio
 
-[TOML-esimerkki](../examples/inference-servers.toml) kattaa llama.cpp:n, LocalAI:n, vLLM:n ja SGLangin. [Käyttöönotto ja yhteensopivuustestit](../fi/konfiguraatio.md#paikalliset-inferenssipalvelimet) kuvaavat mallin tunnisteen, localhost- ja LAN-osoitteet sekä tarjoajan valinnan rooliketjuun.
+[TOML-esimerkki](../examples/inference-servers.toml) kattaa llama.cpp:n, LocalAI:n, vLLM:n, SGLangin ja Ollaman. [Käyttöönotto ja yhteensopivuustestit](../fi/konfiguraatio.md#paikalliset-inferenssipalvelimet) kuvaavat mallin tunnisteen, localhost- ja LAN-osoitteet sekä tarjoajan valinnan rooliketjuun.
 
 Portteja, mallien tunnisteita tai palvelinten osoitteita ei kovakoodata järjestelmän ytimeen.
 

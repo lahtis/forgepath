@@ -14,7 +14,8 @@ from coding_agent.core.providers.openai_compat import ProviderEndpoint, post_cha
 from coding_agent.core.utils import is_allowed_local_url
 from coding_agent.core.utils.safe_local_http import model_local_http_options
 
-PROVIDERS = ("llamacpp", "localai", "vllm", "sglang")
+PROVIDERS = ("llamacpp", "localai", "vllm", "sglang", "ollama")
+LIVE_PROVIDERS = (*PROVIDERS, "ollama-local")
 EXAMPLE = Path(__file__).resolve().parents[1] / "docs/examples/inference-servers.toml"
 
 
@@ -88,12 +89,12 @@ def inference_config():
     if not path:
         pytest.skip("Set CODING_AGENT_INFERENCE_CONFIG to run live inference checks")
     config = AgentConfig.load(Path(path).expanduser())
-    if not any(name in config.providers for name in PROVIDERS):
-        pytest.fail("Define at least one of these providers: " + ", ".join(PROVIDERS))
+    if not any(name in config.providers for name in LIVE_PROVIDERS):
+        pytest.fail("Define at least one of these providers: " + ", ".join(LIVE_PROVIDERS))
     return config
 
 
-@pytest.mark.parametrize("name", PROVIDERS)
+@pytest.mark.parametrize("name", LIVE_PROVIDERS)
 def test_live_inference_server(inference_config, name):
     if name not in inference_config.providers:
         pytest.skip(f"{name} is not configured for this run")
