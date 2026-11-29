@@ -14,6 +14,7 @@ Lähdekoodipaketissa ovat `demo-compare`-benchmarkin lähtötiedostot sekä `age
 - [1.15](1.15/README.md)
 - [1.16](1.16/README.md)
 - [1.17](1.17/README.md)
+- [1.19](1.19/README.md)
 - [Atlas-vertailu, mallireititys ja GPU-mittaus](atlas-real-test.md)
 
 ## Yhteenveto
@@ -28,12 +29,13 @@ Lähdekoodipaketissa ovat `demo-compare`-benchmarkin lähtötiedostot sekä `age
 | 1.15 | 5/6 | 5/5 | 01,06 onnistui | 03 diff apply_context_mismatch (4 check-virhettä); fallback ei laukaissut, koska exhaustion tuli viimeisellä outer attemptilla. Korjattu koodissa: last-outer-attempt fallback sallittu guardraileilla, fallback_prevented_reason auditoidaan, terminal_status ei maskeeraudu reviewer_rejectediksi. Edit stabiili 5/5. |
 | 1.16 | 5/6 | 5/5 | 01,06 onnistui | Sama 03-kuvio kuin 1.15: diff check_fail, fallback ei laukaissut; edit 5/5. |
 | [1.17](1.17/results.md) | 6/6 | 5/5 | ei laukaissut | 03 läpäisi testit ilman apply_check-virheitä ja reviewer hyväksyi muutoksen ensimmäisellä yrityksellä. 01 ja 02 toipuivat vaihtamalla tarjoajaa Groqista Geminiin. 06 toipui uudelleenyrityksellä. |
+| [1.19](1.19/results.md) | 6/6 | 5/5 | ei laukaissut | 03 diff pytest_ok, mutta toipui 3 apply_check-virheen jälkeen (recovered, fix 1-3); edit 03 pytest_ok. Kaikki diff-tehtävät 6/6 ja edit 5/5 semanttisesti ok. |
 
 ## Johtopäätökset
 
-- **Edit-moodi** on ollut stabiili 5/5 pytest_ok kaikissa ajoissa 1.10–1.17 tehtävissä 01-04,06 (05 on uusi tiedosto, edit ohitetaan).
+- **Edit-moodi** on ollut stabiili 5/5 pytest_ok kaikissa ajoissa 1.10–1.19 tehtävissä 01-04,06 (05 on uusi tiedosto, edit ohitetaan).
 - **Diff→edit-fallback 2.4** voi käynnistyä, kun diff-yritykset on käytetty loppuun virheeseen `patch_check_failed`, `empty_patch` tai `apply_context_mismatch`. Muutoksen pitää kohdistua 1–4 olemassa olevaan tiedostoon, diffin on oltava ilman `/dev/null`-polkua ja ketjussa pitää olla käytettävä coder-tarjoaja. Ehdot täyttävä fallback saa yhden edit-yrityksen myös viimeisen ulomman diff-yrityksen jälkeen. Aiemmissa ajoissa fallback onnistui tehtävissä 01 ja 06.
-- **Diff-varianssi 03** (rename name→who): 1.15/1.16 check_fail (`apply_context_mismatch`), fallback estyi viimeisellä outer attemptilla ja terminal_status maskautui. Korjaukset 141305a:ssa (guardrail-fallback + prevented-reason, terminal_status, vahvemmat retry-promptit). 1.17: 03 diff pytest_ok (0 apply_check, reviewer APPROVED), diff 6/6 kokonaan; syytä ei voi vahvistaa yksittäisestä ajosta, toista comparea.
+- **Diff-varianssi 03** (rename name→who): 1.15/1.16 check_fail (`apply_context_mismatch`), fallback estyi viimeisellä outer attemptilla ja terminal_status maskautui. Korjaukset 141305a:ssa (guardrail-fallback + prevented-reason, terminal_status, vahvemmat retry-promptit). 1.17: 03 diff pytest_ok (0 apply_check, reviewer APPROVED), diff 6/6 kokonaan. 1.19: 03 diff pytest_ok, mutta recovered 3 apply_check-virheen jälkeen (fix 1-3) — 03 läpäisee nykyisellä ajolla, mutta puhtaus/varianssi on vielä epävarma; jatka toistoja tarvittaessa.
 - **Provider-health** näkyy trace/quota-yhteenvedoissa ja orchestrator-varoituksissa; 429/cooldown/failoverit selittävät osan latenssi-/vaihteluista.
 
 ## F6-päätös
