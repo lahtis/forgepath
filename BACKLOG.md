@@ -632,7 +632,7 @@ Tavoite: kirjata eteenpäin vietävät parannusideat, jotka täydentävät nykyi
 
 #### Pythonin riippuvuusgraafi ja JSON-vienti
 
-Forgepathin oma Python-graafi palvelee agentin kontekstivalintaa ja tiedostoon tehtävää JSON-vientiä.
+Forgepathin oma Python-graafi palvelee agentin kontekstivalintaa ja tiedostoon tehtävää JSON-vientiä. `--atlas` valitsee vaihtoehtoisen kontekstipolun vertailuajoihin. [Vertailun käyttöohje](docs/fi/kaytto.md#vertaa-python-graafia-ja-atlasia)
 
 1. [x] **Jaa yksi jäsennys.** Projektikartan Python-puista kerätään moduulitason määrittelyt, tuonnit ja kutsupaikat. Graafi säilyttää ratkaistut suhteet AST-välimuistin häädön jälkeen.
 2. [x] **Ratkaise paikalliset riippuvuudet.** Tuki absoluuttisille ja suhteellisille tuonneille, `src/`-asettelulle ja moduulitason tuontialiaksille. Suora kutsusuhde sisältää lähteen, kohteen, tyypin, varmuustason, symbolin ja lähderivin. [Python-graafi](src/forgepath/core/python_graph.py)

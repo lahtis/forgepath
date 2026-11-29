@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Forgepath exports its Python dependency graph as deterministic, versioned JSON. [Export format](docs/graph-export.md)
+- The optional `--atlas` context selector is available for benchmark comparisons with the native Python graph. [Comparison guide](docs/fi/kaytto.md#vertaa-python-graafia-ja-atlasia)
 - A benchmark launcher reserves the next numbered output directory and runs comparison and analysis with one command.
 - **Model auto-sync Phase A (suggest-only):** `forgepath providers suggest` and `providers check --suggest` show data-driven replacement candidates using `/models` availability, local `state_db.model_stats`, and provider health/quarantine signals. Suggestions include confidence/evidence and never write config. Added `agent.auto_sync_models` config (`off|suggest|apply`, default `off`) for future opt-in behavior.
 - **Model auto-sync Phase B (task-class stats):** `state_db` records optional per-task-class aggregates in `model_stats_task_class` (same aggregate shape as `model_stats`), keyed by `(provider, model, task_class)`. `FORGEPATH_TASK_CLASS` tags recordings; `compare-run.sh` classifies benchmark tasks. `providers suggest/check --task-class` and `providers stats --task-class` expose task-class evidence.
@@ -104,9 +105,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Compare analyze semantic check:** `agent-compare-tools/analyze.sh` now applies semantic diffs with `--recount --whitespace=nowarn` and normalizes difflib-style patches missing `diff --git` headers; fixed false 04/05 apply_check_fail reports.
 - **Repo path containment:** `context.read_files_for_context`/`select_files_for_task` now use `Path.is_relative_to` instead of string prefix checks, closing sibling-directory escape (`/repo-sibling/...`). Added regression tests for sibling/`..`/symlink escapes in context and builtin read/write/edit/list_dir tools; hardened grep fallback and semantic search scanning to skip symlink-resolved paths outside repo root.
 - **Scoped agent rollback:** added `GitRepo.snapshot_paths`/`rollback_paths` for agent-scoped recovery. Orchestrator edit/diff apply failures now restore only agent-touched paths (and remove agent-created untracked files) instead of `git checkout -- .`, preserving unrelated dirty tracked user changes. Edit-mode snapshots are captured at validation time to restore the validated baseline.
-
-### Removed
-- Removed the Code Atlas integration and the `--atlas` CLI flag. Diff and edit workflows use Forgepath's native Python graph for context selection.
 
 ## [0.1.0] - 2026-11-15
 

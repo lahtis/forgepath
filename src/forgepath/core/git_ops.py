@@ -38,6 +38,12 @@ class GitRepo:
         res = self._run("status", "--porcelain")
         return res.success and res.output == ""
 
+    def tracked_python_paths(self) -> list[str]:
+        result = self._run("ls-files", "-z", "--", ":(glob)**/*.py", strip_output=False)
+        if not result.success:
+            raise RuntimeError("Git could not list tracked Python files")
+        return result.output.rstrip("\0").split("\0") if result.output else []
+
     def copy_working_files_to(self, destination: Path) -> None:
         """Copy present tracked and non-ignored untracked files into a private directory."""
         destination = destination.resolve()

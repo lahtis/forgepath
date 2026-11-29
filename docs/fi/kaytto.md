@@ -90,6 +90,22 @@ Agentti lisää enintään kolme suoraan liittyvää tiedostoa ennen avainsanaha
 
 Analyysi tukee absoluuttisia ja suhteellisia tuonteja, `src/`-asettelua ja moduulitason tuontialiaksia. Kutsut ratkaistaan yksikäsitteisiin määrittelyihin. Dynaamiset tuonnit, uudelleensidotut nimet ja epäselvät metodikutsut jäävät ratkaisematta. Samasta Python-graafista voi tehdä version 1 JSON-viennin. [JSON-vientimuoto](../graph-export.md)
 
+### Vertaa Python-graafia ja Atlasia
+
+Aja sama tehtävä samasta lähtöversiosta ja samoilla malliasetuksilla. Ensimmäinen ajo käyttää Forgepathin omaa Python-graafia. Toisessa ajossa `--atlas` ottaa käyttöön luotetun paikallisen Code Atlas -asennuksen. Aseta alla olevat polut vastaamaan omaa ympäristöäsi. Atlasin on sijaittava kohderepon ulkopuolella.
+
+```bash
+repo=/polku/testirepoon
+config="$HOME/.config/forgepath/config.toml"
+atlas=/polku/code-atlas/atlas.py
+task='In app.py, rename the parameter name to who in the greet function and update the function body accordingly.'
+
+forgepath "$task" --repo "$repo" --config "$config" --orchestrate --dry-run
+forgepath "$task" --repo "$repo" --config "$config" --orchestrate --dry-run --atlas "$atlas"
+```
+
+Vertaa valittuja kontekstitiedostoja ja muutosehdotuksen tulosta samalla hyväksyntätestillä. Tarkista toteutuneet mallit tracesta, jos asetuksissa on useita tarjoajia. Atlas analysoi väliaikaista kopiota Gitin seuraamista Python-tiedostoista. Jos Atlas-analyysi epäonnistuu, ajo jatkuu avainsanahaulla ja kirjaa syyn lokiin. [Aiempi vertailu](../compare-runs/atlas-real-test.md)
+
 ## CLI-liput
 
 Liput ovat komentorivivalintoja. Esimerkiksi `--dry-run` toimii sellaisenaan, ja `--repo PATH` tarvitsee arvoksi repositorion polun. `--repo .` tarkoittaa nykyistä hakemistoa.
@@ -109,6 +125,7 @@ Liput ovat komentorivivalintoja. Esimerkiksi `--dry-run` toimii sellaisenaan, ja
 | `--tool-loop` | Käyttää kokeellista ajotapaa, jossa malli voi pyytää työkaluja vaiheittain. | Kokeile tehtävää, jossa seuraava vaihe riippuu työkalun tuloksesta. |
 | `--orchestrate` | Käyttää roolipohjaista diff-ajoa. Planner suunnittelee, coder tuottaa muutoksen ja asetukset määräävät valinnaiset tarkistusvaiheet. | Aja esimerkiksi asetuksissa käyttöön otettu testaus tai tietoturvakatselmus osana tehtävää. |
 | `--edit-mode` | Tuottaa kohdennettuja JSON-muokkauksia olemassa oleviin tiedostoihin. Käytä yhdessä `--orchestrate`-lipun kanssa. Soveltaminen edellyttää puhdasta työpuuta. | Kokeile rajattua tekstimuutosta olemassa olevaan tiedostoon. |
+| `--atlas ATLAS_PY` | Käyttää luotettua paikallista Code Atlasia Python-kontekstin valintaan diff- ja edit-ajoissa. | Aja vertailupari Forgepathin oman Python-graafin kanssa. |
 
 ### Esikatsele, tallenna tai hyväksy muutos
 

@@ -56,7 +56,9 @@ Kokeellinen työkalu. Tarkista aina tuotetut muutokset (`git diff`), aja testit 
 
 ## Python-riippuvuusgraafi
 
-Diff- ja edit-ajot käyttävät Forgepathin omaa Pythonin tuonti- ja kutsugraafia. Saman graafin voi viedä Forgepathin version 1 JSON-muotoon. [Python-kontekstin valinta](docs/fi/kaytto.md#python-kontekstin-valinta) · [JSON-vientimuoto](docs/graph-export.md)
+Diff- ja edit-ajot käyttävät oletuksena Forgepathin omaa Pythonin tuonti- ja kutsugraafia. Saman graafin voi viedä Forgepathin version 1 JSON-muotoon. [Python-kontekstin valinta](docs/fi/kaytto.md#python-kontekstin-valinta) · [JSON-vientimuoto](docs/graph-export.md)
+
+Atlas on valinnainen vertailupolku kontekstivalinnalle. [Native- ja Atlas-vertailu](docs/fi/kaytto.md#vertaa-python-graafia-ja-atlasia)
 
 ## Lisenssi
 
