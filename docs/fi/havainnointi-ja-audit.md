@@ -137,6 +137,8 @@ forgepath providers stats   [--repo PATH] [--config FILE] [--json] [--provider N
 
 Task-luokan voi merkitä ajonaikaisesti `FORGEPATH_TASK_CLASS`-ympäristömuuttujalla (esim. `rename`, `refactor`); `compare-run.sh` asettaa sen automaattisesti benchmark-tehtäville.
 
+Kun `docs/compare-runs/`-evidenssi päivittyy, päivitä tehtäväkohtainen mallimenestysyhteenveto ja pylväskaavio: `python3 docs/compare-runs/update_model_success.py`. Yhteenveto perustuu compare-runien `results.md`-osion 6 (onnistuneet mallit) ja osion 7 (semanttinen `pytest_ok`) korrelaatioon; se ei korvaa kontrolloitua A/B-vertailua.
+
 ## Kiintiöiden tallennus ja tarkastelu
 
 Kun `agent.state_db` on käytössä, agentti tallentaa kaikkien konfiguroitujen tarjoajien uusimmat normalisoidut kiintiöhavainnot SQLite-tietokannan `quota_limits`-tauluun. Havainto sisältää tarjoajan ja mallin, kiintiön aikajakson ja soveltamisalan niiden ollessa tiedossa sekä rajan, jäljellä olevan määrän ja palautumisajan. API-havainnon lähde on `response_header`. Havainto säilyy tarkasteltavana ajon päätyttyä.
