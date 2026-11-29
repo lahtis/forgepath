@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="880" viewBox="0 0 1100 880" font-family="sans-serif">
+<style>text{fill:#222}</style>
+<text x="550.0" y="24" font-size="18" text-anchor="middle" font-weight="bold">Mallien pytest_ok-onnistuminen tehtävittäin (1.10–1.23)</text>
+<text x="220" y="48" font-size="14" font-family="sans-serif" font-weight="bold">Diff</text>
+<line x1="220" y1="360.0" x2="1070" y2="360.0" stroke="#ddd" />
+<text x="212" y="364.0" font-size="10" text-anchor="end" font-family="sans-serif">0%</text>
+<line x1="220" y1="285.0" x2="1070" y2="285.0" stroke="#ddd" />
+<text x="212" y="289.0" font-size="10" text-anchor="end" font-family="sans-serif">25%</text>
+<line x1="220" y1="210.0" x2="1070" y2="210.0" stroke="#ddd" />
+<text x="212" y="214.0" font-size="10" text-anchor="end" font-family="sans-serif">50%</text>
+<line x1="220" y1="135.0" x2="1070" y2="135.0" stroke="#ddd" />
+<text x="212" y="139.0" font-size="10" text-anchor="end" font-family="sans-serif">75%</text>
+<line x1="220" y1="60.0" x2="1070" y2="60.0" stroke="#ddd" />
+<text x="212" y="64.0" font-size="10" text-anchor="end" font-family="sans-serif">100%</text>
+<text x="290.8" y="378" font-size="9" text-anchor="middle" font-family="sans-serif">in-app-py-add-this</text>
+<rect x="222.0" y="60.0" width="14.7" height="300.0" fill="#4C78A8"><title>gpt-oss-120b in-app-py-add-this diff: 100%</title></rect>
+<rect x="239.7" y="60.0" width="14.7" height="300.0" fill="#F58518"><title>nemotron-3-ultra-550b... in-app-py-add-this diff: 100%</title></rect>
+<rect x="257.4" y="60.0" width="14.7" height="300.0" fill="#54A24B"><title>qwen2.5-coder:14b in-app-py-add-this diff: 100%</title></rect>
+<rect x="275.1" y="60.0" width="14.7" height="300.0" fill="#E45756"><title>gemini-3.8-flash in-app-py-add-this diff: 100%</title></rect>
+<rect x="292.8" y="358" width="14.7" height="2" fill="#eee"><title>MiniMax-M3.1-Flash in-app-py-add-this diff: n/a</title></rect>
+<rect x="310.5" y="60.0" width="14.7" height="300.0" fill="#EECA3B"><title>qwen2.5-coder:7b in-app-py-add-this diff: 100%</title></rect>
+<rect x="328.2" y="60.0" width="14.7" height="300.0" fill="#B279A2"><title>gemma4:e4b in-app-py-add-this diff: 100%</title></rect>
+<text x="432.5" y="378" font-size="9" text-anchor="middle" font-family="sans-serif">at-the-top-of-app-</text>
+<rect x="363.7" y="83.1" width="14.7" height="276.9" fill="#4C78A8"><title>gpt-oss-120b at-the-top-of-app- diff: 92%</title></rect>
+<rect x="381.4" y="93.3" width="14.7" height="266.7" fill="#F58518"><title>nemotron-3-ultra-550b... at-the-top-of-app- diff: 88%</title></rect>
+<rect x="399.1" y="110.0" width="14.7" height="250.0" fill="#54A24B"><title>qwen2.5-coder:14b at-the-top-of-app- diff: 83%</title></rect>
+<rect x="416.8" y="97.5" width="14.7" height="262.5" fill="#E45756"><title>gemini-3.8-flash at-the-top-of-app- diff: 87%</title></rect>
+<rect x="434.5" y="60.0" width="14.7" height="300.0" fill="#72B7B2"><title>MiniMax-M3.1-Flash at-the-top-of-app- diff: 100%</title></rect>
+<rect x="452.2" y="60.0" width="14.7" height="300.0" fill="#EECA3B"><title>qwen2.5-coder:7b at-the-top-of-app- diff: 100%</title></rect>
+<rect x="469.9" y="358" width="14.7" height="2" fill="#eee"><title>gemma4:e4b at-the-top-of-app- diff: n/a</title></rect>
+<text x="574.2" y="378" font-size="9" text-anchor="middle" font-family="sans-serif">in-app-py-rename-t</text>
+<rect x="505.3" y="175.4" width="14.7" height="184.6" fill="#4C78A8"><title>gpt-oss-120b in-app-py-rename-t diff: 61%</title></rect>
+<rect x="523.0" y="196.4" width="14.7" height="163.6" fill="#F58518"><title>nemotron-3-ultra-550b... in-app-py-rename-t diff: 54%</title></rect>
+<rect x="540.8" y="231.4" width="14.7" height="128.6" fill="#54A24B"><title>qwen2.5-coder:14b in-app-py-rename-t diff: 42%</title></rect>
+<rect x="558.5" y="247.5" width="14.7" height="112.5" fill="#E45756"><title>gemini-3.8-flash in-app-py-rename-t diff: 37%</title></rect>
+<rect x="576.2" y="360.0" width="14.7" height="0.0" fill="#72B7B2"><title>MiniMax-M3.1-Flash in-app-py-rename-t diff: 0%</title></rect>
+<rect x="593.9" y="60.0" width="14.7" height="300.0" fill="#EECA3B"><title>qwen2.5-coder:7b in-app-py-rename-t diff: 100%</title></rect>
+<rect x="611.6" y="60.0" width="14.7" height="300.0" fill="#B279A2"><title>gemma4:e4b in-app-py-rename-t diff: 100%</title></rect>
+<text x="715.8" y="378" font-size="9" text-anchor="middle" font-family="sans-serif">in-app-py-update-t</text>
+<rect x="647.0" y="106.2" width="14.7" height="253.8" fill="#4C78A8"><title>gpt-oss-120b in-app-py-update-t diff: 84%</title></rect>
+<rect x="664.7" y="97.5" width="14.7" height="262.5" fill="#F58518"><title>nemotron-3-ultra-550b... in-app-py-update-t diff: 87%</title></rect>
+<rect x="682.4" y="120.0" width="14.7" height="240.0" fill="#54A24B"><title>qwen2.5-coder:14b in-app-py-update-t diff: 80%</title></rect>
+<rect x="700.1" y="97.5" width="14.7" height="262.5" fill="#E45756"><title>gemini-3.8-flash in-app-py-update-t diff: 87%</title></rect>
+<rect x="717.8" y="60.0" width="14.7" height="300.0" fill="#72B7B2"><title>MiniMax-M3.1-Flash in-app-py-update-t diff: 100%</title></rect>
+<rect x="735.5" y="60.0" width="14.7" height="300.0" fill="#EECA3B"><title>qwen2.5-coder:7b in-app-py-update-t diff: 100%</title></rect>
+<rect x="753.2" y="360.0" width="14.7" height="0.0" fill="#B279A2"><title>gemma4:e4b in-app-py-update-t diff: 0%</title></rect>
+<text x="857.5" y="378" font-size="9" text-anchor="middle" font-family="sans-serif">create-a-new-file-</text>
+<rect x="788.7" y="60.0" width="14.7" height="300.0" fill="#4C78A8"><title>gpt-oss-120b create-a-new-file- diff: 100%</title></rect>
+<rect x="806.4" y="60.0" width="14.7" height="300.0" fill="#F58518"><title>nemotron-3-ultra-550b... create-a-new-file- diff: 100%</title></rect>
+<rect x="824.1" y="60.0" width="14.7" height="300.0" fill="#54A24B"><title>qwen2.5-coder:14b create-a-new-file- diff: 100%</title></rect>
+<rect x="841.8" y="60.0" width="14.7" height="300.0" fill="#E45756"><title>gemini-3.8-flash create-a-new-file- diff: 100%</title></rect>
+<rect x="859.5" y="60.0" width="14.7" height="300.0" fill="#72B7B2"><title>MiniMax-M3.1-Flash create-a-new-file- diff: 100%</title></rect>
+<rect x="877.2" y="60.0" width="14.7" height="300.0" fill="#EECA3B"><title>qwen2.5-coder:7b create-a-new-file- diff: 100%</title></rect>
+<rect x="894.9" y="358" width="14.7" height="2" fill="#eee"><title>gemma4:e4b create-a-new-file- diff: n/a</title></rect>
+<text x="999.2" y="378" font-size="9" text-anchor="middle" font-family="sans-serif">refactor-app-py-ad</text>
+<rect x="930.3" y="110.0" width="14.7" height="250.0" fill="#4C78A8"><title>gpt-oss-120b refactor-app-py-ad diff: 83%</title></rect>
+<rect x="948.0" y="60.0" width="14.7" height="300.0" fill="#F58518"><title>nemotron-3-ultra-550b... refactor-app-py-ad diff: 100%</title></rect>
+<rect x="965.7" y="160.0" width="14.7" height="200.0" fill="#54A24B"><title>qwen2.5-coder:14b refactor-app-py-ad diff: 66%</title></rect>
+<rect x="983.5" y="60.0" width="14.7" height="300.0" fill="#E45756"><title>gemini-3.8-flash refactor-app-py-ad diff: 100%</title></rect>
+<rect x="1001.2" y="60.0" width="14.7" height="300.0" fill="#72B7B2"><title>MiniMax-M3.1-Flash refactor-app-py-ad diff: 100%</title></rect>
+<rect x="1018.9" y="360.0" width="14.7" height="0.0" fill="#EECA3B"><title>qwen2.5-coder:7b refactor-app-py-ad diff: 0%</title></rect>
+<rect x="1036.6" y="360.0" width="14.7" height="0.0" fill="#B279A2"><title>gemma4:e4b refactor-app-py-ad diff: 0%</title></rect>
+<text x="220" y="488" font-size="14" font-family="sans-serif" font-weight="bold">Edit</text>
+<line x1="220" y1="800.0" x2="1070" y2="800.0" stroke="#ddd" />
+<text x="212" y="804.0" font-size="10" text-anchor="end" font-family="sans-serif">0%</text>
+<line x1="220" y1="725.0" x2="1070" y2="725.0" stroke="#ddd" />
+<text x="212" y="729.0" font-size="10" text-anchor="end" font-family="sans-serif">25%</text>
+<line x1="220" y1="650.0" x2="1070" y2="650.0" stroke="#ddd" />
+<text x="212" y="654.0" font-size="10" text-anchor="end" font-family="sans-serif">50%</text>
+<line x1="220" y1="575.0" x2="1070" y2="575.0" stroke="#ddd" />
+<text x="212" y="579.0" font-size="10" text-anchor="end" font-family="sans-serif">75%</text>
+<line x1="220" y1="500.0" x2="1070" y2="500.0" stroke="#ddd" />
+<text x="212" y="504.0" font-size="10" text-anchor="end" font-family="sans-serif">100%</text>
+<text x="290.8" y="818" font-size="9" text-anchor="middle" font-family="sans-serif">in-app-py-add-this</text>
+<rect x="222.0" y="500.0" width="14.7" height="300.0" fill="#4C78A8"><title>gpt-oss-120b in-app-py-add-this edit: 100%</title></rect>
+<rect x="239.7" y="500.0" width="14.7" height="300.0" fill="#F58518"><title>nemotron-3-ultra-550b... in-app-py-add-this edit: 100%</title></rect>
+<rect x="257.4" y="500.0" width="14.7" height="300.0" fill="#54A24B"><title>qwen2.5-coder:14b in-app-py-add-this edit: 100%</title></rect>
+<rect x="275.1" y="500.0" width="14.7" height="300.0" fill="#E45756"><title>gemini-3.8-flash in-app-py-add-this edit: 100%</title></rect>
+<rect x="292.8" y="500.0" width="14.7" height="300.0" fill="#72B7B2"><title>MiniMax-M3.1-Flash in-app-py-add-this edit: 100%</title></rect>
+<rect x="310.5" y="500.0" width="14.7" height="300.0" fill="#EECA3B"><title>qwen2.5-coder:7b in-app-py-add-this edit: 100%</title></rect>
+<rect x="328.2" y="798" width="14.7" height="2" fill="#eee"><title>gemma4:e4b in-app-py-add-this edit: n/a</title></rect>
+<text x="432.5" y="818" font-size="9" text-anchor="middle" font-family="sans-serif">at-the-top-of-app-</text>
+<rect x="363.7" y="500.0" width="14.7" height="300.0" fill="#4C78A8"><title>gpt-oss-120b at-the-top-of-app- edit: 100%</title></rect>
+<rect x="381.4" y="500.0" width="14.7" height="300.0" fill="#F58518"><title>nemotron-3-ultra-550b... at-the-top-of-app- edit: 100%</title></rect>
+<rect x="399.1" y="500.0" width="14.7" height="300.0" fill="#54A24B"><title>qwen2.5-coder:14b at-the-top-of-app- edit: 100%</title></rect>
+<rect x="416.8" y="500.0" width="14.7" height="300.0" fill="#E45756"><title>gemini-3.8-flash at-the-top-of-app- edit: 100%</title></rect>
+<rect x="434.5" y="500.0" width="14.7" height="300.0" fill="#72B7B2"><title>MiniMax-M3.1-Flash at-the-top-of-app- edit: 100%</title></rect>
+<rect x="452.2" y="500.0" width="14.7" height="300.0" fill="#EECA3B"><title>qwen2.5-coder:7b at-the-top-of-app- edit: 100%</title></rect>
+<rect x="469.9" y="798" width="14.7" height="2" fill="#eee"><title>gemma4:e4b at-the-top-of-app- edit: n/a</title></rect>
+<text x="574.2" y="818" font-size="9" text-anchor="middle" font-family="sans-serif">in-app-py-rename-t</text>
+<rect x="505.3" y="500.0" width="14.7" height="300.0" fill="#4C78A8"><title>gpt-oss-120b in-app-py-rename-t edit: 100%</title></rect>
+<rect x="523.0" y="500.0" width="14.7" height="300.0" fill="#F58518"><title>nemotron-3-ultra-550b... in-app-py-rename-t edit: 100%</title></rect>
+<rect x="540.8" y="500.0" width="14.7" height="300.0" fill="#54A24B"><title>qwen2.5-coder:14b in-app-py-rename-t edit: 100%</title></rect>
+<rect x="558.5" y="500.0" width="14.7" height="300.0" fill="#E45756"><title>gemini-3.8-flash in-app-py-rename-t edit: 100%</title></rect>
+<rect x="576.2" y="500.0" width="14.7" height="300.0" fill="#72B7B2"><title>MiniMax-M3.1-Flash in-app-py-rename-t edit: 100%</title></rect>
+<rect x="593.9" y="500.0" width="14.7" height="300.0" fill="#EECA3B"><title>qwen2.5-coder:7b in-app-py-rename-t edit: 100%</title></rect>
+<rect x="611.6" y="798" width="14.7" height="2" fill="#eee"><title>gemma4:e4b in-app-py-rename-t edit: n/a</title></rect>
+<text x="715.8" y="818" font-size="9" text-anchor="middle" font-family="sans-serif">in-app-py-update-t</text>
+<rect x="647.0" y="523.1" width="14.7" height="276.9" fill="#4C78A8"><title>gpt-oss-120b in-app-py-update-t edit: 92%</title></rect>
+<rect x="664.7" y="500.0" width="14.7" height="300.0" fill="#F58518"><title>nemotron-3-ultra-550b... in-app-py-update-t edit: 100%</title></rect>
+<rect x="682.4" y="527.3" width="14.7" height="272.7" fill="#54A24B"><title>qwen2.5-coder:14b in-app-py-update-t edit: 90%</title></rect>
+<rect x="700.1" y="500.0" width="14.7" height="300.0" fill="#E45756"><title>gemini-3.8-flash in-app-py-update-t edit: 100%</title></rect>
+<rect x="717.8" y="500.0" width="14.7" height="300.0" fill="#72B7B2"><title>MiniMax-M3.1-Flash in-app-py-update-t edit: 100%</title></rect>
+<rect x="735.5" y="500.0" width="14.7" height="300.0" fill="#EECA3B"><title>qwen2.5-coder:7b in-app-py-update-t edit: 100%</title></rect>
+<rect x="753.2" y="800.0" width="14.7" height="0.0" fill="#B279A2"><title>gemma4:e4b in-app-py-update-t edit: 0%</title></rect>
+<text x="857.5" y="818" font-size="9" text-anchor="middle" font-family="sans-serif">create-a-new-file-</text>
+<rect x="788.7" y="798" width="14.7" height="2" fill="#eee"><title>gpt-oss-120b create-a-new-file- edit: n/a</title></rect>
+<rect x="806.4" y="798" width="14.7" height="2" fill="#eee"><title>nemotron-3-ultra-550b... create-a-new-file- edit: n/a</title></rect>
+<rect x="824.1" y="798" width="14.7" height="2" fill="#eee"><title>qwen2.5-coder:14b create-a-new-file- edit: n/a</title></rect>
+<rect x="841.8" y="798" width="14.7" height="2" fill="#eee"><title>gemini-3.8-flash create-a-new-file- edit: n/a</title></rect>
+<rect x="859.5" y="798" width="14.7" height="2" fill="#eee"><title>MiniMax-M3.1-Flash create-a-new-file- edit: n/a</title></rect>
+<rect x="877.2" y="798" width="14.7" height="2" fill="#eee"><title>qwen2.5-coder:7b create-a-new-file- edit: n/a</title></rect>
+<rect x="894.9" y="798" width="14.7" height="2" fill="#eee"><title>gemma4:e4b create-a-new-file- edit: n/a</title></rect>
+<text x="999.2" y="818" font-size="9" text-anchor="middle" font-family="sans-serif">refactor-app-py-ad</text>
+<rect x="930.3" y="525.0" width="14.7" height="275.0" fill="#4C78A8"><title>gpt-oss-120b refactor-app-py-ad edit: 91%</title></rect>
+<rect x="948.0" y="530.0" width="14.7" height="270.0" fill="#F58518"><title>nemotron-3-ultra-550b... refactor-app-py-ad edit: 90%</title></rect>
+<rect x="965.7" y="500.0" width="14.7" height="300.0" fill="#54A24B"><title>qwen2.5-coder:14b refactor-app-py-ad edit: 100%</title></rect>
+<rect x="983.5" y="500.0" width="14.7" height="300.0" fill="#E45756"><title>gemini-3.8-flash refactor-app-py-ad edit: 100%</title></rect>
+<rect x="1001.2" y="500.0" width="14.7" height="300.0" fill="#72B7B2"><title>MiniMax-M3.1-Flash refactor-app-py-ad edit: 100%</title></rect>
+<rect x="1018.9" y="500.0" width="14.7" height="300.0" fill="#EECA3B"><title>qwen2.5-coder:7b refactor-app-py-ad edit: 100%</title></rect>
+<rect x="1036.6" y="500.0" width="14.7" height="300.0" fill="#B279A2"><title>gemma4:e4b refactor-app-py-ad edit: 100%</title></rect>
+<rect x="220" y="850" width="12" height="12" fill="#4C78A8" />
+<text x="236" y="860" font-size="11">gpt-oss-120b</text>
+<rect x="390" y="850" width="12" height="12" fill="#F58518" />
+<text x="406" y="860" font-size="11">nemotron-3-ultra-550b...</text>
+<rect x="560" y="850" width="12" height="12" fill="#54A24B" />
+<text x="576" y="860" font-size="11">qwen2.5-coder:14b</text>
+<rect x="730" y="850" width="12" height="12" fill="#E45756" />
+<text x="746" y="860" font-size="11">gemini-3.8-flash</text>
+<rect x="900" y="850" width="12" height="12" fill="#72B7B2" />
+<text x="916" y="860" font-size="11">MiniMax-M3.1-Flash</text>
+<rect x="220" y="868" width="12" height="12" fill="#EECA3B" />
+<text x="236" y="878" font-size="11">qwen2.5-coder:7b</text>
+<rect x="390" y="868" width="12" height="12" fill="#B279A2" />
+<text x="406" y="878" font-size="11">gemma4:e4b</text>
+</svg>

@@ -4,11 +4,12 @@
 Usage:
   python3 docs/compare-runs/update_model_success.py
 
-Scans docs/compare-runs/*/results.md (1.17+) for:
+Scans docs/compare-runs/*/results.md for:
 - section 6: "Tehtäväkohtainen aika ja malli" (successful models per task)
 - section 7: "Semanttinen tarkistus" (pytest_ok/skip/fail per task/mode)
 
-Replaces the "## Mallien onnistuminen tehtävittäin (...)" section in README.md.
+Replaces the "## Mallien onnistuminen tehtävittäin (...)" section in README.md
+and regenerates the SVG bar chart. Model/run selection is data-driven.
 """
 from __future__ import annotations
 
@@ -112,7 +113,22 @@ def build_section(data):
     return "\n".join(lines)
 
 
-def build_svg(data):
+PALETTE = [
+    "#4C78A8", "#F58518", "#54A24B", "#E45756", "#72B7B2",
+    "#EECA3B", "#B279A2", "#FF9DA6", "#9D755D", "#BAB0AC",
+]
+
+
+def _short_model(name: str) -> str:
+    s = name.split("/")[-1]
+    return s if len(s) <= 24 else s[:21] + "..."
+
+
+def _model_colors(models: list[str]) -> dict[str, str]:
+    return {m: PALETTE[i % len(PALETTE)] for i, m in enumerate(models)}
+
+
+def _collect_stats(data):
     agg = defaultdict(Counter)
     total = defaultdict(Counter)
     for d in data:
@@ -122,31 +138,25 @@ def build_svg(data):
             total[key][model] += 1
             if ok:
                 agg[key][model] += 1
+    return agg, total
+
+
+def _top_models(total, limit: int = 8) -> list[str]:
+    counts = Counter()
+    for models in total.values():
+        counts.update(models)
+    return [m for m, _ in counts.most_common(limit)]
+
+
+def build_svg(data):
+    agg, total = _collect_stats(data)
     tasks = sorted({d["task"] for d in data})
     runs = sorted({d["run"] for d in data})
     run_range = f"{runs[0]}–{runs[-1]}" if runs else "n/a"
     task_labels = [t.split("-", 1)[1][:18] for t in tasks]
-    models = [
-        "openai/gpt-oss-120b",
-        "qwen2.5-coder:14b",
-        "nvidia/nemotron-3-ultra-550b-a55b:free",
-        "qwen2.5-coder:7b",
-        "gemma4:e4b",
-    ]
-    colors = {
-        "openai/gpt-oss-120b": "#4C78A8",
-        "qwen2.5-coder:14b": "#F58518",
-        "nvidia/nemotron-3-ultra-550b-a55b:free": "#54A24B",
-        "qwen2.5-coder:7b": "#E45756",
-        "gemma4:e4b": "#72B7B2",
-    }
-    short = {
-        "openai/gpt-oss-120b": "gpt-oss-120b",
-        "qwen2.5-coder:14b": "qwen2.5-coder:14b",
-        "nvidia/nemotron-3-ultra-550b-a55b:free": "nemotron-ultra",
-        "qwen2.5-coder:7b": "qwen2.5-coder:7b",
-        "gemma4:e4b": "gemma4:e4b",
-    }
+    models = _top_models(total)
+    colors = _model_colors(models)
+    short = {m: _short_model(m) for m in models}
 
     def rate(task, mode, model):
         c = total[(task, mode)][model]
@@ -187,20 +197,26 @@ def build_svg(data):
     parts += svg_bar("edit", H + 80, "Edit")
     lx, ly = ml, H * 2 + 20
     for i, m in enumerate(models):
-        x = lx + i * 170
-        parts.append(f'<rect x="{x}" y="{ly-10}" width="12" height="12" fill="{colors[m]}" />')
-        parts.append(f'<text x="{x+16}" y="{ly}" font-size="11">{short[m]}</text>')
+        x = lx + (i % 5) * 170
+        y = ly + (i // 5) * 18
+        parts.append(f'<rect x="{x}" y="{y-10}" width="12" height="12" fill="{colors[m]}" />')
+        parts.append(f'<text x="{x+16}" y="{y}" font-size="11">{short[m]}</text>')
     parts.append("</svg>")
     return "\n".join(parts), run_range
 
 
 def main():
     paths = sorted(ROOT.glob("1.*/results.md"))
-    paths = [p for p in paths if re.search(r"/1\.(1[7-9]|2\d)/", str(p))]
     data = []
+    used_paths = []
     for p in paths:
+        text = p.read_text(encoding="utf-8")
+        if "### Tehtäväkohtainen aika ja malli" not in text or "## 7. Semanttinen tarkistus" not in text:
+            continue
         _, rows = parse_results(p)
-        data.extend(rows)
+        if rows:
+            data.extend(rows)
+            used_paths.append(p)
     section = build_section(data)
     readme = README.read_text(encoding="utf-8")
     if not SECTION_RE.search(readme):
@@ -209,7 +225,7 @@ def main():
     svg, run_range = build_svg(data)
     svg_path = ROOT / f"model-success-{run_range.replace('–', '-')}.svg"
     svg_path.write_text(svg, encoding="utf-8")
-    print(f"Updated {README} and {svg_path} from {len(paths)} runs, {len(data)} rows")
+    print(f"Updated {README} and {svg_path} from {len(used_paths)} runs, {len(data)} rows")
 
 
 if __name__ == "__main__":
