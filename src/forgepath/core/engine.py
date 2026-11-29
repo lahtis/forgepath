@@ -25,7 +25,7 @@ class AgentEvent:
 class ForgepathEngine:
     def __init__(
         self, repo_path: Path, router: ModelRouter, config: Any | None = None,
-        audit_log: Any | None = None, confirm: bool = False, *, atlas_path: Path | None = None,
+        audit_log: Any | None = None, confirm: bool = False,
     ):
         self.repo_path = repo_path.resolve()
         self.git = GitRepo(self.repo_path)
@@ -33,7 +33,6 @@ class ForgepathEngine:
         self.config = config
         self.audit_log = audit_log
         self.confirm = bool(confirm)
-        self.atlas_path = atlas_path
 
     def _audit(
         self,
@@ -751,7 +750,6 @@ class ForgepathEngine:
             files_to_read,
             self.git,
             max_files=12,
-            atlas_path=self.atlas_path,
             python_graph=repo_map.python_graph,
             on_status=selection_status.append,
         )

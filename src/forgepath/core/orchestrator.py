@@ -793,7 +793,6 @@ def orchestrate_diff_task(
         # 2) Context selection (shared, but role visibility controlled later)
         selected_files = select_files_for_task(
             repo_path, task, files_to_read, git, max_files=12,
-            atlas_path=getattr(engine, "atlas_path", None),
             python_graph=repo_map.python_graph,
             on_status=lambda message: emit("status", message),
         )

@@ -8,5 +8,6 @@ include benchmarks/agent-compare-tools/analyze.sh
 include benchmarks/agent-compare-tools/compare-run.sh
 include benchmarks/agent-compare-tools/task.txt
 include docs/examples/inference-servers.toml
+include docs/graph-export.md
 include tests/conftest.py
 global-exclude *.py[cod]

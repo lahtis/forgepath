@@ -1,10 +1,8 @@
 import ast
-import json
 import os
 import subprocess
 from pathlib import Path
 
-from forgepath.core import atlas
 from forgepath.core.code_intel import PythonAstCache, analyze_file_symbols
 from forgepath.core.context import (
     build_repo_map,
@@ -237,75 +235,6 @@ def test_select_files_for_task_blocks_sibling_prefix_escape(tmp_path: Path):
     assert "a.py" in selected
     assert not any("secret" in s for s in selected)
     assert not any("repo-sibling" in s for s in selected)
-
-
-def test_atlas_selects_related_files_from_a_tracked_snapshot(tmp_path, monkeypatch):
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    tracked = [
-        "app.py", "caller.py", "worker.py", "helper.py", "test_a.py", "test_app.py",
-        "candidate.py", "settings.json", ".hidden.py",
-    ]
-    for name in [*tracked, "untracked.py"]:
-        (repo / name).write_text("", encoding="utf-8")
-    subprocess.run(["git", "-C", str(repo), "add", "--", *tracked], check=True)
-    script = tmp_path / "atlas.py"
-    script.touch()
-    monkeypatch.setenv("ATLAS_TEST_SECRET", "secret")
-    run = subprocess.run
-
-    def run_atlas(command, **kwargs):
-        if command[0] == "git":
-            return run(command, **kwargs)
-        snapshot = Path(command[-3])
-        assert {path.name for path in snapshot.iterdir()} == {
-            "app.py", "caller.py", "worker.py", "helper.py", "test_a.py", "test_app.py", "candidate.py",
-        }
-        assert "ATLAS_TEST_SECRET" not in kwargs["env"]
-        output = Path(command[-1])
-        output.mkdir()
-        edges = [
-            {"source": name, "target": "app.py", "type": relation, "confidence_v3": confidence}
-            for name, relation, confidence in [
-                ("caller.py", "symbol_calls", "resolved_static"),
-                ("worker.py", "symbol_calls", "resolved_static"),
-                ("helper.py", "symbol_calls", "resolved_static"),
-                ("test_a.py", "symbol_calls", "resolved_static"),
-                ("test_app.py", "import", "resolved_static"),
-                ("untracked.py", "symbol_calls", "resolved_static"),
-                ("../outside.py", "symbol_calls", "resolved_static"),
-                ("candidate.py", "symbol_calls", "candidate"),
-            ]
-        ]
-        (output / "GRAPH_INTEGRITY.json").write_text('{"valid":true}', encoding="utf-8")
-        (output / "graph-index.json").write_text(
-            json.dumps({"schema_version": 3, "edges": edges}), encoding="utf-8",
-        )
-
-    monkeypatch.setattr(atlas.subprocess, "run", run_atlas)
-    git = GitRepo(repo)
-    statuses = []
-    result = select_files_for_task(repo, "", ["app.py"], git, max_files=4,
-                                   atlas_path=script, on_status=statuses.append)
-
-    assert result == ["app.py", "caller.py", "helper.py", "test_app.py"]
-    assert "test_app.py" in statuses[0]
-
-
-def test_atlas_failure_preserves_keyword_selection(tmp_path, monkeypatch):
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    (repo / "app.py").touch()
-    (repo / "related.py").touch()
-    git = GitRepo(repo)
-    monkeypatch.setattr(git, "grep_paths", lambda keyword: ["related.py"])
-    statuses = []
-    result = select_files_for_task(repo, "target", ["app.py"], git,
-                                   atlas_path=repo / "atlas.py", on_status=statuses.append)
-
-    assert result == ["app.py", "related.py"]
-    assert "Continuing with keyword search" in statuses[0]
 
 
 def test_native_python_graph_reuses_map_and_finds_callers_and_tests(tmp_path, monkeypatch):

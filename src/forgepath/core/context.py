@@ -1,12 +1,10 @@
 import ast
 import re
-import subprocess
 from collections.abc import Callable
 from fnmatch import fnmatch
 from pathlib import Path
 from dataclasses import dataclass
 
-from .atlas import find_related_files
 from .code_intel import PythonAstCache, parse_python
 from .python_graph import PythonGraph, build_python_graph, collect_facts
 
@@ -242,7 +240,6 @@ def select_files_for_task(
     git_repo,
     max_files: int = 12,
     *,
-    atlas_path: Path | None = None,
     python_graph: PythonGraph | None = None,
     on_status: Callable[[str], None] | None = None,
 ) -> list[str]:
@@ -275,25 +272,7 @@ def select_files_for_task(
         seed = python_graph.seed(keywords)
         if seed:
             add(Path(seed))
-    if atlas_path and any(Path(path).suffix.lower() == ".py" for path in selected):
-        try:
-            neighbors = find_related_files(
-                atlas_path, root, git_repo, selected,
-                lambda path: _should_ignore(path, DEFAULT_IGNORE_DIRS, DEFAULT_IGNORE_GLOBS),
-                limit=min(3, max_files - len(selected)),
-            )
-        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
-            if on_status:
-                on_status(f"Atlas analysis unavailable ({type(exc).__name__}). Continuing with keyword search.")
-        else:
-            first_neighbor = len(selected)
-            for neighbor in neighbors:
-                add(Path(neighbor))
-            if on_status:
-                added = selected[first_neighbor:]
-                message = f"Atlas added related files {added}." if added else "Atlas found no eligible related files."
-                on_status(message)
-    elif python_graph:
+    if python_graph:
         for neighbor, edge in python_graph.neighbors(selected, min(3, max_files - len(selected)), keywords):
             count = len(selected)
             add(Path(neighbor))

@@ -88,7 +88,7 @@ Diff- ja edit-ajoissa forgepath rakentaa oman Pythonin tuonti- ja kutsugraafin p
 
 Agentti lisää enintään kolme suoraan liittyvää tiedostoa ennen avainsanahakua. Ensin painavat tehtävässä nimetty symboli ja osumat symbolin nimen osiin. Esimerkiksi `selection` vastaa osaa `select` ja painaa enemmän kuin lähtötiedoston nimestä toistuva `context`. Tämän jälkeen suorat kutsujat saavat etusijan. Ajoloki kertoo suhteen ja lähderivin. Tiedosto- ja merkkirajat pätevät myös graafin valintaan.
 
-Analyysi tukee absoluuttisia ja suhteellisia tuonteja, `src/`-asettelua ja moduulitason tuontialiaksia. Kutsut ratkaistaan yksikäsitteisiin määrittelyihin. Dynaamiset tuonnit, uudelleensidotut nimet ja epäselvät metodikutsut jäävät ratkaisematta. Ulkoisen Code Atlasin valinnainen käyttötapa on kuvattu projektin etusivulla. [Code Atlas -integraatio](../../README.md)
+Analyysi tukee absoluuttisia ja suhteellisia tuonteja, `src/`-asettelua ja moduulitason tuontialiaksia. Kutsut ratkaistaan yksikäsitteisiin määrittelyihin. Dynaamiset tuonnit, uudelleensidotut nimet ja epäselvät metodikutsut jäävät ratkaisematta. Samasta Python-graafista voi tehdä version 1 JSON-viennin. [JSON-vientimuoto](../graph-export.md)
 
 ## CLI-liput
 
@@ -109,7 +109,6 @@ Liput ovat komentorivivalintoja. Esimerkiksi `--dry-run` toimii sellaisenaan, ja
 | `--tool-loop` | Käyttää kokeellista ajotapaa, jossa malli voi pyytää työkaluja vaiheittain. | Kokeile tehtävää, jossa seuraava vaihe riippuu työkalun tuloksesta. |
 | `--orchestrate` | Käyttää roolipohjaista diff-ajoa. Planner suunnittelee, coder tuottaa muutoksen ja asetukset määräävät valinnaiset tarkistusvaiheet. | Aja esimerkiksi asetuksissa käyttöön otettu testaus tai tietoturvakatselmus osana tehtävää. |
 | `--edit-mode` | Tuottaa kohdennettuja JSON-muokkauksia olemassa oleviin tiedostoihin. Käytä yhdessä `--orchestrate`-lipun kanssa. Soveltaminen edellyttää puhdasta työpuuta. | Kokeile rajattua tekstimuutosta olemassa olevaan tiedostoon. |
-| `--atlas ATLAS_PY` | Käyttää luotettua paikallista Code Atlas -asennusta liittyvien Python-tiedostojen hakuun diff-työnkulussa. | Hyödynnä Code Atlasin hakutuloksia Python-kontekstin valinnassa. |
 
 ### Esikatsele, tallenna tai hyväksy muutos
 

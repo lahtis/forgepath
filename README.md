@@ -54,18 +54,9 @@ python -m pip install -e '.[dev,navigation,treesitter,semantic,hardware]'
 
 Kokeellinen työkalu. Tarkista aina tuotetut muutokset (`git diff`), aja testit ja käytä `--dry-run` ennen mutaatiota. Oletusmuutospolku on diff-workflow; `--tool-loop` ja `--orchestrate` ovat opt-in.
 
-## Valinnainen Code Atlas
+## Python-riippuvuusgraafi
 
-```bash
-forgepath "Update context selection" --repo /polku/repoon --dry-run \
-  --atlas /polku/code-atlas/atlas.py
-```
-
-Diff- ja edit-ajot käyttävät oletuksena forgepathin omaa Pythonin tuonti- ja kutsugraafia. [Python-kontekstin valinta](docs/fi/kaytto.md#python-kontekstin-valinta)
-
-`--atlas` käyttää erikseen asennettua, luotettua Code Atlasia diff- ja orkestrointiajoissa, myös edit-moodissa. Python-lähtötiedoston perusteella Atlas voi lisätä enintään kolme siihen liittyvää tiedostoa nykyisen kontekstibudjetin sisällä. Ajon tilaviesti näyttää lisätyt tiedostot. Jos Atlas-ajo epäonnistuu, agentti jatkaa hakusanavalinnalla.
-
-Osoita `--atlas` analysoitavan repon ulkopuoliseen asennukseen. Atlas ajetaan väliaikaiselle kopiolle Gitin seuraamista Python-tiedostoista rajatulla ympäristöllä. Pilotin prosessi käyttää paikallisen käyttäjän oikeuksia, joten käytä luotettua Atlas-asennusta.
+Diff- ja edit-ajot käyttävät Forgepathin omaa Pythonin tuonti- ja kutsugraafia. Saman graafin voi viedä Forgepathin version 1 JSON-muotoon. [Python-kontekstin valinta](docs/fi/kaytto.md#python-kontekstin-valinta) · [JSON-vientimuoto](docs/graph-export.md)
 
 ## Lisenssi
 

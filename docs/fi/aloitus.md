@@ -58,7 +58,7 @@ Jos tarvitset vain yhden ryhmän, käytä esimerkiksi komentoa `python -m pip in
 | `treesitter`, `semantic` | Tree-sitter-jäsenninkirjasto |
 | `hardware` | GPU-tunnistuksen `gpu-detector` |
 
-Tree-sitter-jäsenninkirjaston lisäksi tarvitset käyttämiesi kielten kieliopit. JavaScriptin sekä TypeScriptin ja TSX:n saat komennolla `python -m pip install tree-sitter-javascript tree-sitter-typescript`. LSP-kielipalvelin ja [Code Atlas](../../README.md#valinnainen-code-atlas) asennetaan erikseen, jos otat ne käyttöön.
+Tree-sitter-jäsenninkirjaston lisäksi tarvitset käyttämiesi kielten kieliopit. JavaScriptin sekä TypeScriptin ja TSX:n saat komennolla `python -m pip install tree-sitter-javascript tree-sitter-typescript`. LSP-kielipalvelin asennetaan erikseen, jos otat sen käyttöön.
 
 ## Ensimmäinen konfiguraatio
 

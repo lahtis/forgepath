@@ -132,12 +132,6 @@ def add_run_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParse
         help="Use role-based orchestrator (J5 skeleton: planner/coder/reviewer) for diff workflow",
     )
     parser.add_argument(
-        "--atlas",
-        type=Path,
-        metavar="ATLAS_PY",
-        help="Use a trusted local Code Atlas installation to find related Python files in the diff workflow",
-    )
-    parser.add_argument(
         "--audit-log",
         type=str,
         default=None,
@@ -212,14 +206,6 @@ def run_with_args(args: argparse.Namespace) -> int:
 
     tool_loop = bool(getattr(args, "tool_loop", False) or getattr(config, "tool_loop_default", False))
     orchestrate = bool(getattr(args, "orchestrate", False))
-    atlas_path = getattr(args, "atlas", None)
-    if atlas_path and tool_loop:
-        msg = "Error: --atlas requires the diff workflow. Disable tool-loop mode to use Atlas."
-        if args.json:
-            emit_json_event(AgentEvent("error", msg))
-        else:
-            print(msg, file=sys.stderr)
-        return EXIT_CONFIG
 
     _validate_provider_models(config)
 
@@ -227,7 +213,7 @@ def run_with_args(args: argparse.Namespace) -> int:
     audit_log = audit_log_from_config(config, cli_path=getattr(args, "audit_log", None))
     engine = ForgepathEngine(
         repo_path, router, config=config, audit_log=audit_log,
-        confirm=bool(getattr(args, "confirm", False)), atlas_path=atlas_path,
+        confirm=bool(getattr(args, "confirm", False)),
     )
 
     if not args.json:

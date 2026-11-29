@@ -10,7 +10,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [Inferenssipalvelimien yhteensopivuus ja arviointi](docs/suunnitelmat/provider-interoperability-and-evaluation.md)
 - [Mistral AI:n provider-integraatio](docs/suunnitelmat/mistral-provider.md)
 - [Valinnainen MCP-integraatio ja projektimuisti](docs/suunnitelmat/mcp-integraatio.md)
-- [Pythonin riippuvuusgraafi ja Atlas-visualisointi](#pythonin-riippuvuusgraafi-ja-atlas-visualisointi)
+- [Pythonin riippuvuusgraafi ja JSON-vienti](#pythonin-riippuvuusgraafi-ja-json-vienti)
 - [Ajojen jäljitettävyys, benchmark ja jatkaminen](#ajojen-jäljitettävyys-benchmark-ja-jatkaminen)
 
 [Suunnitelmahakemiston sisällysluettelo](docs/suunnitelmat/README.md).
@@ -630,15 +630,15 @@ Tavoite: kirjata eteenpäin vietävät parannusideat, jotka täydentävät nykyi
 - [ ] **Integraatio ja käyttötapaukset:** täydennä `core/code_intel.py`/analyysityökaluja (ei korvaa tree-sitter/LSP:ää): turvallisuus- ja käytäntöauditoinnit (`subprocess`, `eval`, verkko/HTTP-kutsut), API-/työkalukäytön inventointi, kovakoodattujen arvojen/polkujen etsintä, tarkempi konteksti planner/coderille kuin pelkkä tekstihaku.
 - [ ] **Hyväksyntäkriteerit:** stdlib-riippuvuudet, yksikkötestit (literaalit, avainsanat, attribuuttikutsut, dynaamiset syyt, syntaksivirheet), selkeä JSON/rakenne tuloksille; monikielisyys myöhemmin tree-sitter-polun kautta.
 
-#### Pythonin riippuvuusgraafi ja Atlas-visualisointi
+#### Pythonin riippuvuusgraafi ja JSON-vienti
 
-Toteutetaan riippuvuuksien ratkaisu Coding Agentissa Code Atlasin mallin pohjalta. Code Atlas on kolmannen osapuolen projekti. Sama analyysi palvelee agentin kontekstivalintaa ja valinnaista Atlas-visualisointia.
+Forgepathin oma Python-graafi palvelee agentin kontekstivalintaa ja tiedostoon tehtävää JSON-vientiä.
 
 1. [x] **Jaa yksi jäsennys.** Projektikartan Python-puista kerätään moduulitason määrittelyt, tuonnit ja kutsupaikat. Graafi säilyttää ratkaistut suhteet AST-välimuistin häädön jälkeen.
 2. [x] **Ratkaise paikalliset riippuvuudet.** Tuki absoluuttisille ja suhteellisille tuonneille, `src/`-asettelulle ja moduulitason tuontialiaksille. Suora kutsusuhde sisältää lähteen, kohteen, tyypin, varmuustason, symbolin ja lähderivin. [Python-graafi](src/forgepath/core/python_graph.py)
 3. [x] **Kytke graafi kontekstivalintaan.** Diff- ja edit-ajot lisäävät enintään kolme suoraa naapuria ennen avainsanahakua. Ajoloki kertoo valinnan perusteet. [Käyttöohje](docs/fi/kaytto.md#python-kontekstin-valinta)
    - [x] Laveassa tehtävässä tehtävän sanat vaikuttavat symbolien järjestykseen ennen kutsuriviä. Regressiotesti kattaa kontekstivalinnan kutsujat.
-4. [ ] **Vie valmis graafi valinnaiseen visualisointiin.** Muunna analyysitulos Atlasin `graph-index.json`-muotoon ja tuota näkymän tarvitsemat lisäindeksit samasta tuloksesta. Tarkista näkymän yhteensopivuus. Jos toteutukseen kopioidaan Atlasin koodia tai selainresursseja, varmista tuotavien osien lisenssit ja säilytä lisenssitekstit.
+4. [x] **Vie valmis graafi Forgepathin omaan JSON-muotoon.** Version 1 kentät ja lajittelujärjestys ovat dokumentoituja. Testi varmistaa tavutasolla, että syöttöjärjestys ei vaikuta tulokseen. [JSON-vientimuoto](docs/graph-export.md)
 
 **Varmennus ja jatkotyö.** Offline-testit kattavat aliaksen kautta ratkaistun kutsun, epäselvien kutsujen ohituksen ja projektikartan puiden uudelleenkäytön. Toista nimeämisvertailu samalla tehtävällä ja mallilla ja mittaa löydetyt kutsujat, kontekstitokenit ja analyysiaika. [Aiempi nimeämisvertailu](docs/compare-runs/atlas-real-test.md)
 
