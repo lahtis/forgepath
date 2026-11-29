@@ -116,12 +116,18 @@ publish_view() {
     local input="$state"
     [[ -f "$state" ]] || input=/dev/null
     if jq -s --arg id "$1" --arg number "${1%%-*}" --arg task "$2" \
-        --arg mode "$3" --arg phase "$4" --slurpfile graph "${5:-/dev/null}" '
+        --arg mode "$3" --arg phase "$4" --slurpfile graph "${5:-/dev/null}" \
+        --rawfile changed "${6:-/dev/null}" --rawfile patch "${7:-/dev/null}" '
         (.[0] // {runs: []}) | .active = $id |
         if $phase == "running" then
             .runs += [{id: $id, number: $number, task: $task, mode: $mode, phase: $phase}]
         else
-            .runs |= map(if .id == $id then .phase = $phase | .graph = $graph[0] else . end)
+            .runs |= map(if .id == $id then
+                .phase = $phase |
+                .graph = $graph[0] |
+                .files = ($changed | split("\u0000") | map(select(length > 0))) |
+                .patch = $patch
+            else . end)
         end
     ' "$input" > "$next" && mv -f -- "$next" "$state"; then
         return 0
@@ -164,30 +170,52 @@ run_agent() {
 
     stop_gpu_monitor
     if [[ -n "$view_dir" ]]; then
-        local phase=failed candidate=""
+        local phase=failed candidate="" changed="" preview=""
         if (( result == 0 )); then
             if [[ ! -s "$patch" ]]; then
                 phase=no_patch
-            elif ! git -C "$repo" apply --recount --whitespace=nowarn -- "$patch" >/dev/null 2>&1; then
+            elif ! git -C "$repo" apply --index --recount --whitespace=nowarn -- "$patch" >/dev/null 2>&1; then
                 phase=apply_failed
-            elif forgepath graph export --repo "$repo" -o "$WORK_DIR/candidate.json" >/dev/null; then
-                phase=preview
-                candidate="$WORK_DIR/candidate.json"
             else
-                phase=export_failed
+                if git -C "$repo" diff --cached --name-only -z > "$WORK_DIR/changed-files" &&
+                    git -C "$repo" diff --cached --no-color --no-ext-diff --no-textconv > "$WORK_DIR/preview.patch"; then
+                    changed="$WORK_DIR/changed-files"
+                    preview="$WORK_DIR/preview.patch"
+                fi
+                if forgepath graph export --repo "$repo" -o "$WORK_DIR/candidate.json" >/dev/null; then
+                    phase=preview
+                    candidate="$WORK_DIR/candidate.json"
+                else
+                    phase=export_failed
+                fi
             fi
         fi
-        publish_view "$slug-$mode" "$task" "$mode" "$phase" "$candidate"
+        publish_view "$slug-$mode" "$task" "$mode" "$phase" "$candidate" "$changed" "$preview"
     fi
     rm -rf -- "$repo"
 }
 
-TASK_NUM=0
-while IFS= read -r task || [ -n "$task" ]; do
-    task="$(echo "$task" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-    [ -z "$task" ] && continue
-    [[ "$task" == \#* ]] && continue  # kommentit
+mapfile -t tasks < "$TASKS_FILE"
+for i in "${!tasks[@]}"; do
+    task="${tasks[i]}"
+    task="${task#"${task%%[![:space:]]*}"}"
+    task="${task%"${task##*[![:space:]]}"}"
+    if [[ -z "$task" || "$task" == \#* ]]; then
+        unset 'tasks[i]'
+    else
+        tasks[i]="$task"
+    fi
+done
+if [[ -n "$view_dir" ]]; then
+    if ! jq -n --args '{tasks: $ARGS.positional, runs: []}' "${tasks[@]}" > "$view_dir/state.next" ||
+        ! mv -f -- "$view_dir/state.next" "$view_dir/state.json"; then
+        printf 'Could not initialize the benchmark task list.\n' >&2
+        view_dir=""
+    fi
+fi
 
+TASK_NUM=0
+for task in "${tasks[@]}"; do
     TASK_NUM=$((TASK_NUM + 1))
     slug=$(slugify "$task")
     prefix=$(printf "%02d" "$TASK_NUM")
@@ -208,7 +236,7 @@ while IFS= read -r task || [ -n "$task" ]; do
         publish_view "$prefix-$slug-edit" "$task" edit running
         publish_view "$prefix-$slug-edit" "$task" edit skipped
     fi
-done < "$TASKS_FILE"
+done
 
 # Yhteenveto ajoista
 DIFF_COUNT=$(find "$OUT_DIR/diff" -name "audit-*.jsonl" | wc -l)

@@ -17,6 +17,8 @@
       --muted: #a6b5c9;
       --file: #7fb7ff;
       --symbol: #63e0bc;
+      --changed: #d39bff;
+      --added: #fce676;
       --call: #ffbf75;
     }
     * { box-sizing: border-box; }
@@ -45,6 +47,20 @@
     #benchmark label { color: var(--muted); }
     #benchmark select { font: inherit; max-width: 100%; margin-left: .4rem; }
     #benchmark .controls { margin-top: .5rem; }
+    #benchmark-diff { margin-top: .6rem; }
+    #benchmark-diff summary { cursor: pointer; color: var(--changed); overflow-wrap: anywhere; }
+    #benchmark-diff pre {
+      margin: .4rem 0 0;
+      max-height: 10rem;
+      overflow: auto;
+      padding: .5rem .75rem;
+      border: 1px solid var(--line);
+      border-radius: .45rem;
+      background: var(--canvas);
+      font: .85rem/1.5 ui-monospace, monospace;
+    }
+    .diff-added { color: #a6efc6; background: #142a22; }
+    .diff-removed { color: #ffc0be; background: #322025; }
     .controls, .legend { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; }
     button, input::file-selector-button {
       border: 1px solid #456485;
@@ -64,7 +80,28 @@
     button:disabled { opacity: .55; cursor: default; }
     button:focus-visible, input:focus-visible { outline: 2px solid var(--file); outline-offset: 3px; }
     main { min-width: 0; min-height: 0; position: relative; overflow: hidden; background: var(--canvas); }
+    main.live { display: grid; grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr); }
+    #benchmark-sidebar { min-height: 0; overflow: auto; padding: .85rem; background: var(--panel); }
+    #benchmark-sidebar h2 { margin: 0 0 .55rem; font-size: 1rem; }
+    #benchmark-tasks { display: grid; gap: .45rem; list-style: none; margin: 0; padding: 0; }
+    #benchmark-tasks button { width: 100%; text-align: left; overflow-wrap: anywhere; font-size: .85rem; }
+    #benchmark-tasks button[aria-current] { border-color: var(--changed); background: #2b2141; }
+    #benchmark-tasks button[aria-pressed="true"] { outline: 2px solid var(--file); outline-offset: -3px; }
+    .task-detail { display: block; margin-top: .2rem; color: var(--muted); }
+    .graph-viewport { position: relative; min-height: 0; min-width: 0; height: 100%; }
     #graph { position: absolute; inset: 0; }
+    #route-target {
+      position: absolute; top: .75rem; right: .75rem; z-index: 1; max-width: 90%;
+      border: 1px solid var(--changed); border-radius: .45rem; padding: .3rem .55rem;
+      background: var(--panel); color: var(--changed); overflow-wrap: anywhere; pointer-events: none;
+    }
+    #task-route { position: absolute; height: 2px; z-index: 2; background: var(--changed); transform-origin: left center; pointer-events: none; }
+    #task-route span {
+      position: absolute; top: 50%; width: .65rem; height: .65rem; border-radius: 50%;
+      background: var(--added); transform: translate(-50%, -50%); animation: travel 1.6s linear infinite;
+    }
+    @keyframes travel { from { left: 0; } to { left: 100%; } }
+    @media (prefers-reduced-motion: reduce) { #task-route span { animation: none; left: 100%; } }
     #prompt {
       position: absolute;
       inset: 0;
@@ -83,6 +120,8 @@
     @media (max-width: 38rem) {
       header, footer { align-items: flex-start; }
       .controls { width: 100%; }
+      main.live { grid-template-columns: 1fr; grid-template-rows: auto minmax(16rem, 1fr); }
+      #benchmark-sidebar { max-height: 11rem; }
     }
   </style>
 </head>
@@ -106,11 +145,23 @@
         <button id="benchmark-baseline" type="button" disabled>Näytä lähtögraafi</button>
       </div>
       <p id="benchmark-result"></p>
+      <details id="benchmark-diff" open hidden>
+        <summary id="benchmark-files"></summary>
+        <pre id="benchmark-code" tabindex="0" aria-label="Testikopioon sovellettu diff"></pre>
+      </details>
     </section>
   </header>
   <main aria-label="Graafin 3D-näkymä">
-    <div id="graph"></div>
-    <div id="prompt">Valitse Forgepathilla viety JSON-tiedosto.</div>
+    <aside id="benchmark-sidebar" hidden aria-label="Benchmarkin tehtävät">
+      <h2>Tehtävät</h2>
+      <ol id="benchmark-tasks"></ol>
+    </aside>
+    <div class="graph-viewport">
+      <div id="graph"></div>
+      <div id="prompt">Valitse Forgepathilla viety JSON-tiedosto.</div>
+      <output id="route-target" hidden></output>
+    </div>
+    <div id="task-route" hidden aria-hidden="true"><span></span></div>
   </main>
   <footer>
     <div class="legend" aria-label="Graafin selite">
@@ -118,6 +169,8 @@
       <span><i class="swatch" style="--color: var(--symbol)"></i>Symboli</span>
       <span><i class="swatch" style="--color: #889eb9"></i>Tuonti</span>
       <span><i class="swatch" style="--color: var(--call)"></i>Kutsu</span>
+      <span id="legend-changes" hidden><i class="swatch" style="--color: var(--changed)"></i>Muokattu tiedosto</span>
+      <span id="legend-additions" hidden><i class="swatch" style="--color: var(--added)"></i>Lisäys graafiin</span>
     </div>
     <p id="status" role="status">Odottaa tiedostoa</p>
     <p id="selection"></p>
@@ -132,7 +185,10 @@
     const selection = document.querySelector('#selection');
     const prompt = document.querySelector('#prompt');
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-    const colors = { file: '#7fb7ff', symbol: '#63e0bc', import: '#889eb9', call: '#ffbf75', defines: '#375662' };
+    const colors = {
+      file: '#7fb7ff', symbol: '#63e0bc', import: '#889eb9', call: '#ffbf75',
+      defines: '#375662', changed: '#d39bff', added: '#fce676',
+    };
     let graph;
     let loadId = 0;
 
@@ -210,9 +266,15 @@
       if (graph) graph.width(container.clientWidth).height(container.clientHeight);
     }
 
-    function showGraph(payload, baseline) {
+    function showGraph(payload, baseline, changedFiles = []) {
       const data = makeGraphData(payload);
       const changes = baseline ? compare(makeGraphData(baseline), data) : null;
+      const changed = new Set(changedFiles);
+      for (const node of data.nodes) {
+        node.changed = node.type === 'file' && changed.has(node.file);
+      }
+      document.querySelector('#legend-changes').hidden = !data.nodes.some(node => node.changed && !node.added);
+      document.querySelector('#legend-additions').hidden = !changes || !(changes.nodesAdded || changes.linksAdded);
       if (!graph && data.nodes.length) {
         if (typeof window.ForceGraph3D !== 'function') {
           throw new Error('3D-kirjastoa ei voitu ladata CDN:stä.');
@@ -220,14 +282,14 @@
         try {
           graph = window.ForceGraph3D()(container)
             .backgroundColor('#0b1018')
-            .nodeColor(node => node.added ? '#fce676' : colors[node.type])
-            .nodeVal(node => node.type === 'file' ? 4 : 1)
+            .nodeColor(node => colors[node.added ? 'added' : node.changed ? 'changed' : node.type])
+            .nodeVal(node => node.changed ? 7 : node.type === 'file' ? 4 : 1)
             .nodeLabel(node => {
               const label = document.createElement('span');
               label.textContent = node.type === 'file' ? node.file : node.label + ' · ' + node.file;
               return label.innerHTML;
             })
-            .linkColor(link => link.added ? '#fce676' :
+            .linkColor(link => link.added ? colors.added :
               (Object.hasOwn(colors, link.kind) ? colors[link.kind] : colors.import))
             .linkCurvature(link => link.source === link.target ? .35 : 0)
             .linkDirectionalParticles(link => !reducedMotion.matches && link.kind !== 'defines' ? 1 : 0)
@@ -272,6 +334,15 @@
       const history = document.querySelector('#benchmark-run');
       const baselineButton = document.querySelector('#benchmark-baseline');
       const result = document.querySelector('#benchmark-result');
+      const diffPanel = document.querySelector('#benchmark-diff');
+      const files = document.querySelector('#benchmark-files');
+      const code = document.querySelector('#benchmark-code');
+      const workspace = document.querySelector('main');
+      const sidebar = document.querySelector('#benchmark-sidebar');
+      const taskList = document.querySelector('#benchmark-tasks');
+      const route = document.querySelector('#task-route');
+      const destination = document.querySelector('#route-target');
+      const taskCards = new Map();
       const phaseLabels = {
         running: 'Käynnissä',
         preview: 'Muutosehdotuksen graafi',
@@ -282,6 +353,8 @@
         skipped: 'Ohitettu: uuden tiedoston tehtävä',
       };
       panel.hidden = false;
+      sidebar.hidden = false;
+      workspace.classList.add('live');
       picker.hidden = true;
       prompt.textContent = 'Odotetaan testikohteen graafia.';
       let baseline;
@@ -289,19 +362,124 @@
       let previousKey;
       let drawnGraph = '';
       let selectedId;
+      let displayedPatch;
       let showBaseline = false;
+      let routeCard;
+      let routeFile;
+      let routeFrame;
       const describe = run => 'Tehtävä ' + run.number + ' · ' + run.mode + ' · ' + phaseLabels[run.phase];
+
+      function showPatch(run) {
+        if (run.patch === displayedPatch) return;
+        displayedPatch = run.patch;
+        diffPanel.hidden = !run.patch;
+        files.textContent = (run.files ?? []).join(', ');
+        const lines = document.createDocumentFragment();
+        for (const line of (run.patch ?? '').trimEnd().split('\n')) {
+          const row = document.createElement('span');
+          if (line.startsWith('+') && !line.startsWith('+++ ')) row.className = 'diff-added';
+          if (line.startsWith('-') && !line.startsWith('--- ')) row.className = 'diff-removed';
+          row.textContent = line + '\n';
+          lines.append(row);
+        }
+        code.replaceChildren(lines);
+        code.scrollTop = 0;
+      }
+
+      function drawRoute() {
+        routeFrame = undefined;
+        if (!routeCard || !routeFile) return;
+        const origin = routeCard.getBoundingClientRect();
+        const pane = container.getBoundingClientRect();
+        const frame = workspace.getBoundingClientRect();
+        const badge = destination.getBoundingClientRect();
+        const node = graph?.graphData().nodes.find(item => item.type === 'file' && item.file === routeFile);
+        const point = Number.isFinite(node?.x) && Number.isFinite(node?.y) && Number.isFinite(node?.z)
+          ? graph.graph2ScreenCoords(node.x, node.y, node.z) : null;
+        const inView = point && point.x >= 0 && point.x <= pane.width && point.y >= 0 && point.y <= pane.height;
+        const stacked = pane.left < origin.right;
+        const startX = stacked ? (origin.left + origin.right) / 2 : origin.right;
+        const startY = stacked ? origin.bottom : (origin.top + origin.bottom) / 2;
+        const endX = inView ? pane.left + point.x : badge.left + badge.width / 2;
+        const endY = inView ? pane.top + point.y : badge.top + badge.height / 2;
+        const deltaX = endX - startX;
+        const deltaY = endY - startY;
+        route.hidden = origin.bottom < frame.top || origin.top > pane.bottom;
+        route.style.left = (startX - frame.left) + 'px';
+        route.style.top = (startY - frame.top) + 'px';
+        route.style.width = Math.hypot(deltaX, deltaY) + 'px';
+        route.style.transform = `rotate(${Math.atan2(deltaY, deltaX)}rad)`;
+        routeFrame = requestAnimationFrame(drawRoute);
+      }
+
+      function updateTaskList(active, selected) {
+        const tasks = state.tasks ?? [...new Map(state.runs.map(run => [run.number, run.task])).values()];
+        for (const [index, title] of tasks.entries()) {
+          const number = String(index + 1).padStart(2, '0');
+          let card = taskCards.get(number);
+          if (!card) {
+            const item = document.createElement('li');
+            const button = document.createElement('button');
+            const detail = document.createElement('span');
+            button.type = 'button';
+            button.textContent = number + ' · ' + title;
+            detail.className = 'task-detail';
+            button.append(detail);
+            button.addEventListener('click', () => {
+              const last = state.runs.findLast(run => run.number === number);
+              history.value = number === activeNumber() ? '' : (last?.id ?? '');
+              update();
+            });
+            item.append(button);
+            taskList.append(item);
+            card = { button, detail };
+            taskCards.set(number, card);
+          }
+          const last = state.runs.findLast(run => run.number === number);
+          const label = last ? last.mode + ' · ' + phaseLabels[last.phase] : 'Odottaa';
+          if (card.detail.textContent !== label) card.detail.textContent = label;
+          card.button.disabled = !last;
+          if (active?.number === number) card.button.setAttribute('aria-current', 'step');
+          else card.button.removeAttribute('aria-current');
+          card.button.setAttribute('aria-pressed', String(Boolean(history.value && selected?.number === number)));
+        }
+
+        const target = active?.phase === 'running' &&
+          (active.task.match(/[\w./-]+\.py\b/g) ?? [])[0];
+        const filename = target ? (baseline.files.find(path => path === target || path.endsWith('/' + target)) ?? target) : '';
+        const card = filename ? taskCards.get(active.number)?.button : null;
+        if (card && routeCard !== card) card.scrollIntoView({ block: 'nearest' });
+        routeCard = card;
+        routeFile = filename;
+        destination.hidden = !card;
+        if (card) {
+          destination.textContent = filename;
+          if (routeFrame === undefined) routeFrame = requestAnimationFrame(drawRoute);
+        } else {
+          route.hidden = true;
+          if (routeFrame !== undefined) cancelAnimationFrame(routeFrame);
+          routeFrame = undefined;
+        }
+      }
+
+      function activeNumber() {
+        return state.runs.find(run => run.id === state.active)?.number;
+      }
 
       function update() {
         if (!state) return;
         const active = state.runs.find(run => run.id === state.active);
         const selected = state.runs.find(run => run.id === history.value) ?? active;
+        updateTaskList(active, selected);
         if (!selected) return;
         const activeLabel = describe(active);
         if (current.textContent !== activeLabel) current.textContent = activeLabel;
         if (task.textContent !== selected.task) task.textContent = selected.task;
-        if (selectedId !== selected.id) {
-          selectedId = selected.id;
+        const preview = !history.value && selected.phase === 'running'
+          ? (state.runs.findLast(run => run.graph || run.patch) ?? selected)
+          : selected;
+        if (selectedId !== preview.id) {
+          selectedId = preview.id;
           showBaseline = false;
         }
         for (const [index, run] of state.runs.entries()) {
@@ -310,29 +488,32 @@
           if (!option) history.add(new Option(label, run.id));
           else if (option.text !== label) option.text = label;
         }
-        baselineButton.disabled = !selected.graph;
-        baselineButton.textContent = showBaseline && selected.graph
+        baselineButton.disabled = !preview.graph;
+        baselineButton.textContent = showBaseline && preview.graph
           ? 'Näytä ehdotuksen graafi' : 'Näytä lähtögraafi';
-        const key = selected.id + ':' + selected.phase + ':' + showBaseline;
+        const key = [selected.id, selected.phase, preview.id, preview.phase, showBaseline].join(':');
         if (key === previousKey) return;
         previousKey = key;
-        result.textContent = phaseLabels[selected.phase];
+        showPatch(preview);
+        const previewLabel = preview.id === selected.id
+          ? '' : `Edellinen ehdotus · tehtävä ${preview.number} · ${preview.mode}. `;
+        result.textContent = previewLabel + phaseLabels[preview.phase];
         try {
-          const proposed = showBaseline ? null : selected.graph;
-          const visual = proposed ? selected.id : 'baseline';
+          const proposed = showBaseline ? null : preview.graph;
+          const visual = proposed ? preview.id : 'baseline';
           let changes = null;
           if (visual !== drawnGraph) {
-            changes = showGraph(proposed ?? baseline, proposed ? baseline : null);
+            changes = showGraph(proposed ?? baseline, proposed ? baseline : null, proposed ? preview.files : []);
             drawnGraph = visual;
           }
-          if (!changes && selected.graph) {
-            changes = compare(makeGraphData(baseline), makeGraphData(selected.graph));
+          if (!changes && preview.graph) {
+            changes = compare(makeGraphData(baseline), makeGraphData(preview.graph));
           }
           if (changes) {
             const { nodesAdded, nodesRemoved, linksAdded, linksRemoved } = changes;
-            result.textContent = nodesAdded || nodesRemoved || linksAdded || linksRemoved
-              ? `Muutos lähtötilanteesta: solmut +${nodesAdded} / −${nodesRemoved}, särmät +${linksAdded} / −${linksRemoved}. Lisäykset näkyvät keltaisina ehdotuksen graafissa.`
-              : 'Muutosehdotus ei muuttanut riippuvuusgraafia.';
+            result.textContent = previewLabel + (nodesAdded || nodesRemoved || linksAdded || linksRemoved
+              ? `Muutos lähtötilanteesta: solmut +${nodesAdded} / −${nodesRemoved}, särmät +${linksAdded} / −${linksRemoved}.`
+              : 'Riippuvuudet ennallaan.');
           }
         } catch (error) {
           setStatus(error.message, true);
@@ -360,6 +541,7 @@
             update();
           }
         } catch {
+          if (state) updateTaskList(null, state.runs.find(run => run.id === history.value));
           const message = state
             ? 'Tilayhteys päättyi. Tehtävähistoria on edelleen käytettävissä.'
             : 'Benchmarkin tilayhteys katkesi.';

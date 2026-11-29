@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- The benchmark viewer highlights edited files, shows their code diff and keeps the previous proposal visible while the next run is in progress. A task sidebar and animated route show where the active task is headed.
 - The diff/edit benchmark viewer follows tasks and shows the dependency graph of applicable proposals, with task history available during the run.
 - Documented the benchmark launcher, output layout, and the distinction between dry-run and semantic results.
 - **Project renamed to Forgepath:** package/import `coding_agent` → `forgepath`, CLI `forgepath` (deprecated `coding-agent` alias kept), config dir `~/.config/forgepath/`, env vars `FORGEPATH_*` with legacy `CODING_AGENT_*` fallback. Historical compare-run artifacts left unchanged as evidence.

@@ -10,7 +10,7 @@ Aja uusi vertailu Forgepathin juuresta.
 
 Käynnistin varaa seuraavan `docs/compare-runs/1.x`-hakemiston ja luo sen sisään `results.md`-raportin. Paketoidun demon uusissa ajoissa tuloshakemisto sisältää myös `baseline.bundle`-tiedoston, lähtöversion metatiedot sekä lokit, audit-tapahtumat ja trace-tiedostot. [Benchmarkin käyttö ja tulosten tulkinta](../../benchmarks/demo-compare/README.md)
 
-Valitsin avaa benchmark-katselimen, joka seuraa tehtävää, diff- tai edit-tilaa ja ajon vaihetta. Kun muutosehdotus voidaan soveltaa testikopioon, katselin näyttää graafin sekä solmujen ja särmien muutokset. Tehtävähistoriasta voit palata aiempaan ehdotukseen ajon aikana. Paikallinen katselupalvelin sulkeutuu ajon päättyessä.
+Valitsin avaa benchmark-katselimen, joka seuraa tehtävää, diff- tai edit-tilaa ja ajon vaihetta. Kun muutosehdotus voidaan soveltaa testikopioon, katselin näyttää koodidiffin, korostaa muokatut tiedostot violetilla ja graafin lisäykset keltaisella. Vasemman reunan tehtävälistasta näkyy vuorossa oleva ajo. Piste kulkee aktiivisesta tehtävästä kohti tehtävänannossa mainittua Python-tiedostoa. Edellinen ehdotus jää näkyviin seuraavan ajon ajaksi. Tehtävähistoriasta voit palata aiempaan ehdotukseen ajon aikana. Paikallinen katselupalvelin sulkeutuu ajon päättyessä.
 
 ```bash
 bash benchmarks/run-compare.sh --view-graph
@@ -29,6 +29,7 @@ bash benchmarks/run-compare.sh --view-graph
 - [1.19](1.19/README.md)
 - [1.20](1.20/README.md)
 - [1.21](1.21/results.md)
+- [1.22](1.22/results.md)
 - [ATL-v1: Forgepathin Python-graafi ja Atlas](atl-v1/README.md)
 - [Atlas-vertailu, mallireititys ja GPU-mittaus](atlas-real-test.md)
 
@@ -47,6 +48,7 @@ bash benchmarks/run-compare.sh --view-graph
 | [1.19](1.19/results.md) | 6/6 | 5/5 | ei laukaissut | 03 diff pytest_ok, mutta toipui 3 apply_check-virheen jälkeen (recovered, fix 1-3); edit 03 pytest_ok. Kaikki diff-tehtävät 6/6 ja edit 5/5 semanttisesti ok. |
 | [1.20](1.20/results.md) | 6/6 | 4/5 | ei laukaissut | 03 diff pytest_ok puhtaasti (0 apply_check). Diff 6/6; edit 06 reviewer_rejected+check_fail (coverage_missing/old_string_not_found), muut edit 4/4 pytest_ok. |
 | [1.21](1.21/results.md) | 5/6 | 5/5 | ei laukaissut | 03 diff pytest_ok recovered (3 apply_check). Diff 06 check_fail (6 apply_check, 2 provider_escalation, fallback ei laukaissut; päätyi provider-exhaustion/cooldown-tilanteeseen). Edit 5/5 pytest_ok, edit 06 palautui. |
+| [1.22](1.22/results.md) | 5/6 | 5/5 | 03,04,06 onnistui | Diff fallback 2.4 käynnistyi 3 tehtävässä ja tuotti simulated_ok; diff 06 kuitenkin `pytest_fail(rc=1)` semanttitarkistuksessa (muutti myös `test_app.py`:n ja viittasi `format_message` ilman importia). Edit 5/5 pytest_ok. |
 
 ## Johtopäätökset
 
