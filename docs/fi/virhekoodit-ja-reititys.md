@@ -72,6 +72,17 @@ Kun tilapäinen `429` estää kutsun, reititin kokeilee ensin muita käytettävi
 
 Pythonissa `await router.complete_async(role, system_prompt, user_prompt)` ja `await router.complete_messages_async(role, messages)` ajavat reitityksen ja HTTP-kutsut työntekijäsäikeessä. Peruutus keskeyttää odotuksen ja estää seuraavan yrityksen. Jo aloitettu HTTP-kutsu päättyy vastaukseen tai aikakatkaisuun.
 
+## Mallien auto-sync-signaali (opt-in)
+
+Kun `agent.auto_sync_models` on `suggest` tai `apply`, router voi lähettää `model_sync_suggestion`-trace-eventin pysyvän mallivirheen (`PROVIDER_PERMANENT_MODEL`, esim. `NOT_FOUND`/malli poistunut) yhteydessä. Eventti on pelkkä signaali: se ei muuta configia eikä reititysketjua.
+
+- **Kentät:** `provider`, `model`, `failure_class`, `error_code`, `suggested_model`, `suggestion_confidence`, `evidence`, `hint`.
+- **Evidenssi:** paikallinen `state_db.model_stats` (sama provider, eri malli, vähimmäisotos). Ei `/models`-kutsua routerissa.
+- **Dedupe:** sama `(provider, model, failure_class)` korkeintaan kerran / 300s.
+- **Seuraava askel:** aja `forgepath providers suggest --task-class <luokka>` tai `check --suggest`; `--apply` vain kun `agent.auto_sync_models=apply` ja guardrailit täyttyvät.
+
+`trace report` aggregoi signaalit kenttään `model_sync_suggestions` (`total`, `by_provider`, `by_reason`).
+
 ## Vianhaku ja uuden koodin lisääminen
 
 1. Etsi epäonnistunut kutsu jäljityslokista. `error_code` kertoo agentin virhekoodin ja `http_status` virheen statuksen. Kun palvelu antaa oman virhekoodin tai kelvollisen `Retry-After`-otsakkeen, ne näkyvät kentissä `meta.provider_code` ja `meta.retry_after`. Jälkimmäinen kertoo palvelun pyytämän viiveen sekunteina. `circuit_open` kertoo reitittimen laskeman jäähyn keston ja `provider_cooldown_skip` kertoo, mikä malli ohitettiin jäähyn vuoksi. `provider_down`-tapahtuman yksityiskohdissa näkyy myös palvelun oma virhekoodi, kun se on saatavilla.

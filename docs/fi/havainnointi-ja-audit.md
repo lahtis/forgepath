@@ -81,6 +81,7 @@ Raportti kokoaa:
 - `selection_path`-, provider- ja node-jakaumat
 - tarjoaja- ja solmukohtaiset `http_429`, `quota_errors`, `capacity_errors`, `rate_limit_429`, `cooldown_events`, `cooldown_skips` ja `rate_limit_skips`
 - provider-escalations ja diff→edit-fallbackit (`total`, `by_reason`, `by_provider`)
+- model auto-sync -signaalit (`model_sync_suggestions`: `total`, `by_provider`, `by_reason`)
 
 `http_429` laskee toteutuneet HTTP 429 -vastaukset. `rate_limit_429` laskee virheluokan perusteella kutsu- ja rinnakkaisuusrajan virheet, ja `quota_errors` sisältää lisäksi budjetti- ja käyttökiintiövirheet. Vanhemmassa jäljityksessä ilman virheluokkaa laskenta käyttää HTTP-statusta tai virheen tunnistetta. `capacity_errors` laskee erikseen Mistralin tunnistetut kapasiteettivirheet. `rate_limit_skips` laskee kiintiön vuoksi ohitetut vaihtoehdot ennen kutsua ja `cooldown_skips` jäähyn vuoksi ohitetut vaihtoehdot. Nolla on kelvollinen mittaustulos.
 
@@ -108,6 +109,7 @@ Audit-tapahtumia:
 - `tool_call` – työkalukutsut
 - `branch` – git-haaraoperaatiot
 - `apply` – git apply/check -toiminnot
+- `config_model_sync` – datavetoisen mallikorvauksen apply/skip/error (provider/from/to/reason/evidence)
 
 Tyypillisiä kenttiä: `request_id`, `tool`, `outcome`, `duration_ms`, `error_type`, redaktoitu `args_summary`, rajattu `details`.
 
