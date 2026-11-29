@@ -620,3 +620,51 @@ def test_extract_diff_paths_mixed_git_and_plain_prefers_valid():
 +b
 """
     assert _extract_diff_paths(diff) == ["app.py"]
+
+
+def test_generic_coder_exception_triggers_fallback_with_last_patch_failure(tmp_path):
+    # 2 bad diffs produce last_patch_failure, next coder call raises generic Exception
+    # -> fallback to edit (same eligibility rules as ProvidersUnavailableError path).
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        _bad_diff(),
+        _bad_diff(),
+        RuntimeError("transient coder error"),
+        "",  # coverage planning response
+        '{"edits":[{"path":"a.py","old_string":"print(\'hi\')\\n","new_string":"print(\'hello\')\\n"}]}',
+        "APPROVED",
+    ])
+    eng = _make_engine(tmp_path, router)
+    result = orchestrate_diff_task("change", eng, dry_run=True)
+    assert result.outcome == "dry_run"
+    assert result.diff and "+print('hello')" in result.diff
+
+
+def test_generic_coder_exception_without_last_patch_failure_is_error(tmp_path):
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        RuntimeError("boom"),
+    ])
+    eng = _make_engine(tmp_path, router)
+    result = orchestrate_diff_task("change", eng, dry_run=True)
+    assert result.outcome == "error"
+
+
+def test_generic_coder_exception_no_fallback_on_devnull(tmp_path):
+    # Delete-file diff has /dev/null; even with last_patch_failure, fallback must be prevented.
+    bad_delete = """```diff
+--- a/a.py
++++ /dev/null
+@@ -1 +0,0 @@
+-print('WRONG')
+```"""
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"delete file"}',
+        bad_delete,
+        bad_delete,
+        bad_delete,
+        RuntimeError("transient coder error"),
+    ])
+    eng = _make_engine(tmp_path, router)
+    result = orchestrate_diff_task("change", eng, dry_run=True)
+    assert result.outcome == "error"

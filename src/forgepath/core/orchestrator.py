@@ -1289,7 +1289,13 @@ def orchestrate_diff_task(
                         routing_error = exc
                         diff_text, failure_class, detail = last_patch_failure
                     except Exception as exc:
-                        return _coder_call_failed(exc)
+                        # Resilience: if a prior diff already failed, evaluate the same
+                        # bounded fallback path before aborting on a generic coder-call error.
+                        # Do not mask bugs when there is no last_patch_failure.
+                        if last_patch_failure is None:
+                            return _coder_call_failed(exc)
+                        routing_error = exc
+                        diff_text, failure_class, detail = last_patch_failure
                     else:
                         diff_text = engine._extract_diff(coder_resp.content)
                         provider_used = str(getattr(coder_resp, "provider_used", "") or "")
@@ -1428,7 +1434,12 @@ def orchestrate_diff_task(
                         last_patch_failure = (diff_text, failure_class, detail)
 
                     # Check the last rejected patch if routing stopped a subsequent diff retry.
-                    fallback_trigger = "providers_unavailable" if routing_error else "patch_check_exhausted"
+                    if routing_error is None:
+                        fallback_trigger = "patch_check_exhausted"
+                    elif isinstance(routing_error, ProvidersUnavailableError):
+                        fallback_trigger = "providers_unavailable"
+                    else:
+                        fallback_trigger = "coder_exception"
                     # Diff-to-edit fallback is bounded to existing files.
                     fallback_prevented_reason = ""
                     fallback_eligible_class = failure_class in {"patch_check_failed", "empty_patch", "apply_context_mismatch"}
