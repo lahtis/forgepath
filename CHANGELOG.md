@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The source distribution ships the standalone `demo-compare` project with its original example code, tests, and instructions for preparing a fresh Git repository.
 - Native Python import and call graph for context selection in diff and edit workflows. It reuses the repository map's parsed trees, prioritizes call sites and related tests, and logs the relationship behind each added file.
 - Mistral AI support in the shared chat adapter, including text chunks, provider error subcodes, separate quota windows, and opt-in quota-aware routing. Trace reports distinguish provider capacity errors, quota errors, and HTTP 429 responses. Added an opt-in live check and offline routing tests. [Mistral setup](docs/fi/providerit/mistral.md)
 - Finnish Mistral AI setup guide covering Studio API keys, usage limits, and error diagnostics, plus an implementation plan for Mistral-specific error handling and quota-aware routing. [Setup guide](docs/fi/providerit/mistral.md) · [Implementation plan](docs/suunnitelmat/mistral-provider.md)
@@ -33,7 +34,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Exec runner abstraction + OCI runner (opt-in):** `ExecSpec`/`ExecRunner` with `LocalRunner` and `OciRunner` (`docker` default executable, `podman` supported). New `[tools.exec]` config: `runner`, `oci_executable`, `oci_image`, `oci_network`, `oci_read_only_root`, `oci_memory`, `oci_cpus`, `oci_pids_limit`, `oci_extra_args`. OCI mounts repo at `/work`, defaults to `--network none` and read-only rootfs, passes env allowlist via `-e`, and reports `runner` in tool/audit results.
 
 ### Changed
-- The source distribution includes the pytest suite and inference example it needs. The `greet` orchestration regression and opt-in live test create their own temporary Git repositories.
 - Review prompts check each task requirement against the resulting code, and retry prompts ask the coder to verify review feedback against the task and candidate diff. The opt-in orchestrator tester runs pytest on a temporary copy with the candidate applied.
 - The Finnish usage guide shows how to enable the reviewer and tester together and run the `greet` dry-run example.
 - The Finnish inference setup guide starts a dedicated test config with a single Ollama provider and explains how to add and troubleshoot other endpoints.

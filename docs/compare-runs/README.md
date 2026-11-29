@@ -2,6 +2,8 @@
 
 Tallennetut `agent-compare-tools`-vertailuajot (`compare-run.sh` + `analyze.sh`) `demo-compare`-repoon. Jokaisessa hakemistossa: `results.md`, `metadata.txt`, `logs/`, `diff/` (audit/trace), `edit/` (audit/trace).
 
+Lähdekoodipaketti sisältää `demo-compare`-projektin lähtötiedostot. Niistä voi luoda uuden Git-repon agenttiajoja varten. [demo-compare-käyttöönotto](../../examples/demo-compare/README.md)
+
 ## Ajoraportit
 
 - [1.10](1.10/README.md)

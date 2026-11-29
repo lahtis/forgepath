@@ -1,20 +1,9 @@
 # Testit
 
-Aja testit repon tai puretun lähdekoodipaketin juuressa. Asenna ensin tarvittaessa kehitysriippuvuudet komennolla `python3 -m pip install -e '.[dev]'`. Osassa testeistä tarvitaan Git.
+Aja testit repon juuressa. Asenna tarvittaessa ensin kehitysriippuvuudet komennolla `python3 -m pip install -e '.[dev]'`.
 
 ```bash
 PYTHONPATH=src python3 -m pytest -q
-```
-
-## Orkestroinnin perustesti
-
-`test_greet_review_repairs_failed_candidate` luo väliaikaisen Git-repon ja varmistaa, että Tester havaitsee rikkinäisen ehdotuksen ja tarkistaa korjatun version ennen toista katselmointia. Testi käyttää simuloituja mallivastauksia.
-
-Voit ajaa saman tehtävän oikealla mallilla. Valitse tiedosto, jossa Planner, Coder ja Reviewer käyttävät haluamaasi tarjoajaa. Live-testi ottaa Testerin käyttöön automaattisesti. Muuttujan puuttuessa live-testi ohitetaan.
-
-```bash
-CODING_AGENT_GREET_CONFIG=./inference.toml \
-  python3 -m pytest -q tests/test_tester_orchestration.py::test_live_greet_orchestration
 ```
 
 ## Sisällysluettelo

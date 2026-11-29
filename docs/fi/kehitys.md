@@ -27,8 +27,6 @@ Aja testit:
 PYTHONPATH=src python3 -m pytest -q
 ```
 
-Lähdekoodijakelu (`.tar.gz`, sdist) sisältää `tests/`-hakemiston ja inferenssitestien tarvitsemat esimerkkiasetukset. Pura arkisto, asenna testiriippuvuudet komennolla `python3 -m pip install -e '.[dev]'` ja aja sama pytest-komento puretun paketin juuresta. Wheel-asennus sisältää ajonaikaisen agentin. [Testien ajo-ohje](../../tests/README.md)
-
 Lint (jos käytössä ympäristössä):
 
 ```bash

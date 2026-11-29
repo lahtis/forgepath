@@ -48,6 +48,7 @@ python -m pip install -e '.[dev,navigation,treesitter,semantic,hardware]'
 - [AGENTS.md](./AGENTS.md)
 - [Suunta / visio](./docs/direction.md)
 - [Compare runs](./docs/compare-runs/README.md)
+- [demo-compare-testiprojekti](./examples/demo-compare/README.md)
 
 ## Tila
 
