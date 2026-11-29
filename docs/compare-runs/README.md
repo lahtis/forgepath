@@ -65,6 +65,8 @@ bash benchmarks/run-compare.sh --view-graph
 
 Lähde: compare-runien `results.md` (osiot 6 ja 7), ajot 1.17, 1.19, 1.20, 1.21, 1.22, 1.23. Luku `ok/n` = mallin onnistuneet kutsut ajoissa, joissa tehtävä oli semanttisesti `pytest_ok` / kaikki ajot joissa malli esiintyi onnistuneena. Tämä on korrelaatio, ei kontrolloitu A/B-vertailu. Päivitä: `python3 docs/compare-runs/update_model_success.py`.
 
+![Mallien pytest_ok-onnistuminen tehtävittäin (1.17–1.23)](model-success-1.17-1.23.svg)
+
 | Tehtävä | Diff: paras/huomio | Edit: paras/huomio |
 |---|---|---|
 | in-app-py-add-this-docstring-to-the-greet-function | `openai/gpt-oss-120b` 6/6, `nvidia/nemotron-3-ultra-550b-a55b:free` 4/4, `gemini-3.8-flash` 1/1, `qwen2.5-coder:7b` 1/1 | `openai/gpt-oss-120b` 6/6, `nvidia/nemotron-3-ultra-550b-a55b:free` 3/3, `qwen2.5-coder:14b` 2/2, `gemini-3.8-flash` 1/1 |
