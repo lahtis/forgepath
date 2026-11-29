@@ -1,6 +1,6 @@
 # demo-compare-benchmark
 
-`demo-compare` on coding-agentin diff/edit-benchmarkin kohderepo. Tässä hakemistossa ovat alkuperäisen kohderepon lähdekoodi ja testit commitista `1914d2e624c89bcd4bc2c80500f5830d224b0e8b`. `tasks.txt` sisältää samat kuusi tehtävää kuin `agent-compare-tools`-repon `task.txt` commitissa `cc88a3db876c81d8dedb6847471e10984f7219a3`. `greet`-parametrin uudelleennimeäminen on tehtävä 03.
+`demo-compare` on coding-agentin diff/edit-benchmarkin kohderepo. Tässä hakemistossa ovat alkuperäisen kohderepon lähdekoodi ja testit commitista `1914d2e624c89bcd4bc2c80500f5830d224b0e8b`. Lähdekoodipaketti sisältää myös `agent-compare-tools`-repon ajo- ja analyysiskriptit sekä kuuden tehtävän listan commitista `cc88a3db876c81d8dedb6847471e10984f7219a3`. `greet`-parametrin uudelleennimeäminen on tehtävä 03. [Tehtävälista](../agent-compare-tools/task.txt)
 
 ## Valmistele testirepo
 
@@ -19,14 +19,14 @@ python3 -m pytest -q "$demo_repo/test_app.py"
 
 ## Aja diff/edit-vertailu
 
-Tarvitset myös `agent-compare-tools`-repon ja `jq`-komennon. Aseta `compare_tools` osoittamaan skriptien sijaintiin ja `benchmark_config` käyttämääsi asetustiedostoon. Käytä juuri luotua testirepoa, sillä ajoskripti palauttaa sen tiedostot ja poistaa seuraamattomat tiedostot tehtävien välissä.
+Tarvitset lisäksi `jq`-komennon. Molemmat skriptit löytyvät samasta lähdekoodipaketista. Aseta `benchmark_config` käyttämääsi asetustiedostoon. Käytä juuri luotua testirepoa, sillä ajoskripti palauttaa sen tiedostot ja poistaa seuraamattomat tiedostot tehtävien välissä.
 
 ```bash
-compare_tools="$PWD/../agent-compare-tools"
+compare_tools="$PWD/benchmarks/agent-compare-tools"
 benchmark_config="$HOME/.config/coding-agent/config.toml"
 benchmark_out="$(mktemp -d)"
 bash "$compare_tools/compare-run.sh" \
-  "$demo_repo" "$benchmark_dir/tasks.txt" "$benchmark_out" "$benchmark_config"
+  "$demo_repo" "$compare_tools/task.txt" "$benchmark_out" "$benchmark_config"
 bash "$compare_tools/analyze.sh" "$benchmark_out"
 ```
 

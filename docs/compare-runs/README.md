@@ -2,7 +2,7 @@
 
 Tallennetut `agent-compare-tools`-vertailuajot (`compare-run.sh` + `analyze.sh`) `demo-compare`-repoon. Jokaisessa hakemistossa: `results.md`, `metadata.txt`, `logs/`, `diff/` (audit/trace), `edit/` (audit/trace).
 
-Lähdekoodipaketissa ovat `demo-compare`-benchmarkin kohderepon lähtötiedostot ja kuuden tehtävän lista. Samassa ohjeessa on komennot uuden testirepon luomiseen, diff/edit-vertailuun ja raportin laatimiseen. [demo-compare-benchmark](../../benchmarks/demo-compare/README.md)
+Lähdekoodipaketissa ovat `demo-compare`-benchmarkin lähtötiedostot sekä `agent-compare-tools`-repon tehtävälista, ajoskripti ja analyysiskripti. Näillä voit luoda uuden testirepon, ajaa diff/edit-vertailun ja tuottaa raportin. [demo-compare-benchmark](../../benchmarks/demo-compare/README.md)
 
 ## Ajoraportit
 

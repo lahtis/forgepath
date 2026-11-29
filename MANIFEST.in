@@ -1,4 +1,11 @@
-graft benchmarks/demo-compare
+include benchmarks/demo-compare/.gitignore
+include benchmarks/demo-compare/README.md
+include benchmarks/demo-compare/app.py
+include benchmarks/demo-compare/test_app.py
+include benchmarks/agent-compare-tools/.gitignore
+include benchmarks/agent-compare-tools/analyze.sh
+include benchmarks/agent-compare-tools/compare-run.sh
+include benchmarks/agent-compare-tools/task.txt
 include docs/examples/inference-servers.toml
 include tests/conftest.py
 global-exclude *.py[cod]
