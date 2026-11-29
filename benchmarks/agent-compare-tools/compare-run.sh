@@ -7,7 +7,9 @@
 set -euo pipefail
 
 REPO_RAW="${1:?Käyttö: $0 <repo> <tasks.txt> <output-dir> [config.toml]}"
-REPO="$(cd "$REPO_RAW" 2>/dev/null && pwd || echo "$REPO_RAW")"
+SOURCE_REPO="$(cd -P -- "$REPO_RAW" && pwd -P)" || exit 1
+SCRIPT_DIR="$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+BUNDLED_DEMO="$(dirname -- "$SCRIPT_DIR")/demo-compare"
 TASKS_FILE="${2:?Käyttö: $0 <repo> <tasks.txt> <output-dir> [config.toml]}"
 OUT_DIR="${3:?Käyttö: $0 <repo> <tasks.txt> <output-dir> [config.toml]}"
 CONFIG="${4:-${FORGEPATH_CONFIG:-}}"
@@ -17,14 +19,53 @@ command -v git >/dev/null || { echo "git puuttuu"; exit 1; }
 command -v forgepath >/dev/null || { echo "forgepath puuttuu"; exit 1; }
 command -v jq >/dev/null || { echo "jq puuttuu (asenna: apt install jq)"; exit 1; }
 
-# Tarkista repo
-if [ ! -d "$REPO/.git" ]; then
-    echo "VIRHE: $REPO ei ole git-repositorio"
+# Benchmark a committed Git tree or the bundled fixture.
+if [[ "$SOURCE_REPO" != "$BUNDLED_DEMO" ]]; then
+    top_level="$(git -C "$SOURCE_REPO" rev-parse --show-toplevel 2>/dev/null || true)"
+    if [[ "$top_level" != "$SOURCE_REPO" ]] || ! git -C "$SOURCE_REPO" rev-parse --verify HEAD >/dev/null 2>&1; then
+        echo "VIRHE: $SOURCE_REPO ei ole Git-repon juuri, jossa on vähintään yksi commit." >&2
+        exit 1
+    fi
+fi
+if [[ -e "$OUT_DIR" ]] && { [[ ! -d "$OUT_DIR" ]] || [[ -n "$(find "$OUT_DIR" -mindepth 1 -maxdepth 1 -print -quit)" ]]; }; then
+    echo "VIRHE: tuloshakemisto $OUT_DIR on jo käytössä. Valitse tyhjä tai uusi hakemisto." >&2
     exit 1
 fi
 
-mkdir -p "$OUT_DIR"/{diff,edit}
-mkdir -p "$OUT_DIR/logs" "$OUT_DIR/gpu"
+gpu_pid=""
+stop_gpu_monitor() {
+    if [[ -n $gpu_pid ]]; then
+        kill "$gpu_pid" 2>/dev/null || true
+        wait "$gpu_pid" 2>/dev/null || true
+        gpu_pid=""
+    fi
+}
+
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/forgepath-compare-XXXXXX")"
+cleanup() {
+    stop_gpu_monitor
+    rm -rf -- "$WORK_DIR"
+}
+trap cleanup EXIT
+
+BASE_REPO="$WORK_DIR/base"
+if [[ "$SOURCE_REPO" == "$BUNDLED_DEMO" ]]; then
+    mkdir -- "$BASE_REPO"
+    cp "$SOURCE_REPO"/{.gitignore,app.py,test_app.py} "$BASE_REPO"/
+    git -C "$BASE_REPO" init -q -b benchmark-base
+    git -C "$BASE_REPO" add -- .gitignore app.py test_app.py
+    GIT_AUTHOR_DATE=2000-01-01T00:00:00Z GIT_COMMITTER_DATE=2000-01-01T00:00:00Z \
+        git -C "$BASE_REPO" -c user.name="Forgepath Benchmark" \
+        -c user.email="benchmark@example.invalid" -c commit.gpgsign=false \
+        commit -qm "Initial demo-compare snapshot"
+else
+    git clone --quiet --no-local -- "$SOURCE_REPO" "$BASE_REPO"
+fi
+
+mkdir -p "$OUT_DIR"/{diff,edit,logs,gpu}
+if [[ "$SOURCE_REPO" == "$BUNDLED_DEMO" ]]; then
+    git -C "$BASE_REPO" bundle create "$(cd -- "$OUT_DIR" && pwd -P)/baseline.bundle" benchmark-base
+fi
 
 CONFIG_ARGS=()
 if [ -n "$CONFIG" ]; then
@@ -34,17 +75,12 @@ fi
 # Tallennetaan metadata
 {
     echo "date=$(date -Iseconds)"
-    echo "repo=$REPO"
+    echo "repo=$SOURCE_REPO"
     echo "tasks_file=$TASKS_FILE"
     echo "config=${CONFIG:-default}"
     echo "forgepath_version=$(forgepath --version 2>/dev/null || echo unknown)"
-    echo "git_commit=$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)"
+    echo "git_commit=$(git -C "$BASE_REPO" rev-parse HEAD)"
 } > "$OUT_DIR/metadata.txt"
-
-reset_repo() {
-    git -C "$REPO" checkout -- . 2>/dev/null || true
-    git -C "$REPO" clean -fd 2>/dev/null || true
-}
 
 slugify() {
     echo "$1" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | cut -c1-50 | sed 's/-$//'
@@ -60,21 +96,14 @@ is_new_file_task() {
     return 1
 }
 
-gpu_pid=""
-stop_gpu_monitor() {
-    if [[ -n $gpu_pid ]]; then
-        kill "$gpu_pid" 2>/dev/null || true
-        wait "$gpu_pid" 2>/dev/null || true
-        gpu_pid=""
-    fi
-}
-trap stop_gpu_monitor EXIT
-
 run_agent() {
     local mode="$1" slug="$2" task="$3"
     shift 3
     local samples="$OUT_DIR/gpu/$mode-$slug.csv"
     local errors="$OUT_DIR/gpu/$mode-$slug.err"
+    local repo
+    repo="$(mktemp -d "$WORK_DIR/run-XXXXXX")"
+    git clone --quiet --shared -- "$BASE_REPO" "$repo"
 
     if command -v nvidia-smi >/dev/null; then
         nvidia-smi --query-gpu=timestamp,index,utilization.gpu --format=csv,noheader,nounits -l 1 \
@@ -86,11 +115,12 @@ run_agent() {
     fi
 
     FORGEPATH_TRACE_FILE="$OUT_DIR/$mode/trace-$slug.jsonl" \
-    forgepath --repo "$REPO" ${CONFIG_ARGS[@]+"${CONFIG_ARGS[@]}"} --orchestrate "$@" --dry-run \
+    forgepath --repo "$repo" ${CONFIG_ARGS[@]+"${CONFIG_ARGS[@]}"} --orchestrate "$@" --dry-run \
         --audit-log "$OUT_DIR/$mode/audit-$slug.jsonl" \
         "$task" > "$OUT_DIR/logs/$mode-$slug.out" 2>&1 || true
 
     stop_gpu_monitor
+    rm -rf -- "$repo"
 }
 
 TASK_NUM=0
@@ -107,13 +137,11 @@ while IFS= read -r task || [ -n "$task" ]; do
     echo "=== [$prefix] $task"
 
     # --- Diff-polku ---
-    reset_repo
     echo "  → diff..."
     run_agent diff "$prefix-$slug" "$task"
 
     # --- Edit-polku (ohita selvästi uudet tiedostot) ---
     if ! is_new_file_task "$task"; then
-        reset_repo
         echo "  → edit..."
         run_agent edit "$prefix-$slug" "$task" --edit-mode
     else

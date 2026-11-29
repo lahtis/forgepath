@@ -223,15 +223,11 @@ _semantic_repo() {
   local r
   r=$(grep '^repo=' "$OUT_DIR/metadata.txt" 2>/dev/null | head -1 | cut -d= -f2- || true)
   [ -n "$r" ] || return 1
-  if [ -d "$r/.git" ]; then (cd "$r" && pwd); return; fi
-  if [ -d "$OUT_DIR/$r/.git" ]; then (cd "$OUT_DIR/$r" && pwd); return; fi
-  local base
-  base=$(dirname "$OUT_DIR")
-  if [ -d "$base/$r/.git" ]; then (cd "$base/$r" && pwd); return; fi
-  local bn
-  bn=$(basename "$r")
-  if [ -d "/home/lahtis/Asiakirjat/Oletusprojekti/$bn/.git" ]; then echo "/home/lahtis/Asiakirjat/Oletusprojekti/$bn"; return; fi
-  (cd "$r" 2>/dev/null && pwd) || echo "$r"
+  local candidate
+  for candidate in "$r" "$OUT_DIR/$r" "$(dirname -- "$OUT_DIR")/$r"; do
+    if [ -e "$candidate/.git" ]; then (cd "$candidate" && pwd -P); return; fi
+  done
+  return 1
 }
 
 _extract_diff_from_log() {
@@ -262,9 +258,15 @@ semantic_check_one() {
   local mode="$1" slug="$2" status="$3"
   case "$status" in simulated_ok*) ;; *) echo "skip"; return ;; esac
   local log="$LOG_DIR/${mode}-${slug}.out"
-  local repo
-  repo=$(_semantic_repo 2>/dev/null) || { echo "no_repo"; return; }
-  [ -d "$repo/.git" ] || { echo "no_repo"; return; }
+  local repo commit
+  local -a clone_args=(--no-local)
+  if [ -f "$OUT_DIR/baseline.bundle" ]; then
+    repo="$OUT_DIR/baseline.bundle"
+    clone_args=(--branch benchmark-base)
+  else
+    repo=$(_semantic_repo 2>/dev/null) || { echo "no_repo"; return; }
+  fi
+  commit=$(sed -n 's/^git_commit=//p' "$OUT_DIR/metadata.txt" 2>/dev/null | head -1)
   local diff
   diff=$(_extract_diff_from_log "$log" 2>/dev/null) || { echo "no_diff"; return; }
   diff=$(printf '%s\n' "$diff" | python3 -c '
@@ -299,9 +301,13 @@ sys.stdout.write("".join(out))
 ')
   local tmp
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/compare-sem-XXXXXX")
-  cp -a "$repo/." "$tmp/" 2>/dev/null || { rm -rf "$tmp"; echo "copy_fail"; return; }
-  git -C "$tmp" checkout -- . >/dev/null 2>&1 || true
-  git -C "$tmp" clean -fd >/dev/null 2>&1 || true
+  if ! git clone -q "${clone_args[@]}" -- "$repo" "$tmp" 2>/dev/null; then
+    rm -rf -- "$tmp"; echo "copy_fail"; return
+  fi
+  if [[ "$commit" =~ ^[[:xdigit:]]{40}([[:xdigit:]]{24})?$ ]] &&
+      ! git -C "$tmp" checkout --detach -q "$commit" 2>/dev/null; then
+    rm -rf -- "$tmp"; echo "baseline_unavailable"; return
+  fi
   if ! printf '%s\n' "$diff" | git -C "$tmp" apply --recount --whitespace=nowarn --check >/dev/null 2>&1; then
     rm -rf "$tmp"; echo "apply_check_fail"; return
   fi

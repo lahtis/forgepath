@@ -2,9 +2,9 @@
 
 `demo-compare` on forgepathin diff/edit-benchmarkin kohderepo. Tässä hakemistossa ovat alkuperäisen kohderepon lähdekoodi ja testit commitista `1914d2e624c89bcd4bc2c80500f5830d224b0e8b`. Lähdekoodipaketti sisältää myös `agent-compare-tools`-repon ajo- ja analyysiskriptit sekä kuuden tehtävän listan commitista `cc88a3db876c81d8dedb6847471e10984f7219a3`. `greet`-parametrin uudelleennimeäminen on tehtävä 03. [Tehtävälista](../agent-compare-tools/task.txt)
 
-## Valmistele testirepo
+## Valmistele testirepo yksittäisajoa varten
 
-Aja komennot forgepathin lähdekoodin tai puretun lähdekoodipaketin juuresta. Tarvitset Gitin, pytestin ja asennetun `forgepath`-komennon.
+Aja tämä vaihe, jos haluat luoda oman repon yksittäisajoa varten. Aja komennot forgepathin lähdekoodin tai puretun lähdekoodipaketin juuresta. Tarvitset Gitin, pytestin ja asennetun `forgepath`-komennon.
 
 ```bash
 benchmark_dir="$PWD/benchmarks/demo-compare"
@@ -19,14 +19,14 @@ python3 -m pytest -q "$demo_repo/test_app.py"
 
 ## Aja diff/edit-vertailu
 
-Tarvitset lisäksi `jq`-komennon. Molemmat skriptit löytyvät samasta lähdekoodipaketista. Aseta `benchmark_config` käyttämääsi asetustiedostoon. Käytä juuri luotua testirepoa, sillä ajoskripti palauttaa sen tiedostot ja poistaa seuraamattomat tiedostot tehtävien välissä.
+Tarvitset Gitin, pytestin, `forgepath`-komennon ja `jq`-komennon. Aja vertailu suoraan mukana toimitetuista lähtötiedostoista forgepathin juuressa. Ajoskripti luo jokaista ajoa varten tuoreen väliaikaisen Git-kopion. Jos annat oman Git-repon, kopio perustuu sen nykyiseen committiin. Valitse uusi tai tyhjä tuloshakemisto. Paketoidun demon tarkka lähtöversio tallentuu tulosten mukana tiedostoon `baseline.bundle` analyysia varten.
 
 ```bash
 compare_tools="$PWD/benchmarks/agent-compare-tools"
 benchmark_config="$HOME/.config/forgepath/config.toml"
 benchmark_out="$(mktemp -d)"
 bash "$compare_tools/compare-run.sh" \
-  "$demo_repo" "$compare_tools/task.txt" "$benchmark_out" "$benchmark_config"
+  "$PWD/benchmarks/demo-compare" "$compare_tools/task.txt" "$benchmark_out" "$benchmark_config"
 bash "$compare_tools/analyze.sh" "$benchmark_out"
 ```
 

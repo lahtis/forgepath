@@ -39,6 +39,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] Mallilistavastauksen lukuraja on tarjoajakohtainen komennoissa `providers check` ja `providers sync`. [Tarjoajan asetukset](docs/fi/konfiguraatio.md#provider)
 - [x] Repon juuressa oleva paikallinen `inference.toml` ohitetaan Gitissä. [Asetustiedoston valinta](docs/fi/konfiguraatio.md#valitse-asetustiedosto)
 - [x] Reviewer tarkistaa tehtävän vaatimukset ehdotetusta lopputuloksesta, Coder arvioi palautteen ennen korjausta ja valinnainen Tester testaa ehdotetun version väliaikaisessa kopiossa. [Käyttöönotto ja `greet`-perustesti](docs/fi/kaytto.md#testaa-ja-katselmoi-ehdotettu-muutos)
+- [x] Diff/edit-benchmark ajaa jokaisen tehtävän väliaikaisessa Git-kopiossa. Paketoidun demon lähtöversio tallennetaan raportointia varten. [Benchmark-ohje](benchmarks/demo-compare/README.md)
 - [x] Coding-agentin lähdekoodipaketti sisältää diff/edit-benchmarkin `demo-compare`-lähtöaineiston ja `agent-compare-tools`-repon ajo- ja analyysiskriptit sekä kuuden tehtävän listan. [demo-compare-benchmark](benchmarks/demo-compare/README.md)
 - [x] Planner saa validointivirheen palautteena ja korjausyritysten määrä on säädettävissä sekä engine- että orkestroidussa ajossa. Ajo päättyy ennen coder-vaihetta, jos suunnitelma jää kelvottomaksi. [Agent-asetukset](docs/fi/konfiguraatio.md#agent-asetukset)
 - [x] Suomenkieliset käyttöönotto-ohjeet kaikille yhdeksälle repon asetuksissa ja esimerkeissä nimetylle mallipalvelulle. [Mallipalvelut](docs/fi/providerit/README.md)
