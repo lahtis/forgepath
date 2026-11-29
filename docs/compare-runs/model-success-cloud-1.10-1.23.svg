@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="900" viewBox="0 0 1160 900" font-family="sans-serif">
+<style>text{fill:#222}</style>
+<text x="580.0" y="24" font-size="18" text-anchor="middle" font-weight="bold">Pilvimallit: pytest_ok/fail/skip tehtävittäin (1.10–1.23)</text>
+<text x="220" y="48" font-size="14" font-family="sans-serif" font-weight="bold">Diff</text>
+<line x1="220" y1="350.0" x2="1130" y2="350.0" stroke="#ddd" />
+<text x="212" y="354.0" font-size="10" text-anchor="end" font-family="sans-serif">0%</text>
+<line x1="220" y1="277.5" x2="1130" y2="277.5" stroke="#ddd" />
+<text x="212" y="281.5" font-size="10" text-anchor="end" font-family="sans-serif">25%</text>
+<line x1="220" y1="205.0" x2="1130" y2="205.0" stroke="#ddd" />
+<text x="212" y="209.0" font-size="10" text-anchor="end" font-family="sans-serif">50%</text>
+<line x1="220" y1="132.5" x2="1130" y2="132.5" stroke="#ddd" />
+<text x="212" y="136.5" font-size="10" text-anchor="end" font-family="sans-serif">75%</text>
+<line x1="220" y1="60.0" x2="1130" y2="60.0" stroke="#ddd" />
+<text x="212" y="64.0" font-size="10" text-anchor="end" font-family="sans-serif">100%</text>
+<text x="295.8" y="368" font-size="9" text-anchor="middle" font-family="sans-serif">in-app-py-add-this</text>
+<rect x="222.0" y="60.0" width="27.3" height="290.0" fill="#4C78A8"><title>gpt-oss-120b in-app-py-add-this diff: ok=13 fail=0 skip=0 n=13</title></rect>
+<rect x="252.3" y="60.0" width="27.3" height="290.0" fill="#F58518"><title>nemotron-3-ultra-550b... in-app-py-add-this diff: ok=6 fail=0 skip=0 n=6</title></rect>
+<rect x="282.7" y="60.0" width="27.3" height="290.0" fill="#54A24B"><title>gemini-3.8-flash in-app-py-add-this diff: ok=8 fail=0 skip=0 n=8</title></rect>
+<rect x="313.0" y="348" width="27.3" height="2" fill="#eee"><title>MiniMax-M3.1-Flash in-app-py-add-this diff: n/a</title></rect>
+<text x="447.5" y="368" font-size="9" text-anchor="middle" font-family="sans-serif">at-the-top-of-app-</text>
+<rect x="373.7" y="327.7" width="27.3" height="22.3" fill="#d73027"><title>gpt-oss-120b at-the-top-of-app- diff: ok=12 fail=1 skip=0 n=13</title></rect>
+<rect x="373.7" y="60.0" width="27.3" height="267.7" fill="#4C78A8"><title>gpt-oss-120b at-the-top-of-app- diff: ok=12 fail=1 skip=0 n=13</title></rect>
+<rect x="404.0" y="317.8" width="27.3" height="32.2" fill="#d73027"><title>nemotron-3-ultra-550b... at-the-top-of-app- diff: ok=8 fail=1 skip=0 n=9</title></rect>
+<rect x="404.0" y="60.0" width="27.3" height="257.8" fill="#F58518"><title>nemotron-3-ultra-550b... at-the-top-of-app- diff: ok=8 fail=1 skip=0 n=9</title></rect>
+<rect x="434.3" y="313.8" width="27.3" height="36.2" fill="#d73027"><title>gemini-3.8-flash at-the-top-of-app- diff: ok=7 fail=1 skip=0 n=8</title></rect>
+<rect x="434.3" y="60.0" width="27.3" height="253.8" fill="#54A24B"><title>gemini-3.8-flash at-the-top-of-app- diff: ok=7 fail=1 skip=0 n=8</title></rect>
+<rect x="464.7" y="60.0" width="27.3" height="290.0" fill="#E45756"><title>MiniMax-M3.1-Flash at-the-top-of-app- diff: ok=2 fail=0 skip=0 n=2</title></rect>
+<text x="599.2" y="368" font-size="9" text-anchor="middle" font-family="sans-serif">in-app-py-rename-t</text>
+<rect x="525.3" y="238.5" width="27.3" height="111.5" fill="#bbbbbb"><title>gpt-oss-120b in-app-py-rename-t diff: ok=8 fail=0 skip=5 n=13</title></rect>
+<rect x="525.3" y="60.0" width="27.3" height="178.5" fill="#4C78A8"><title>gpt-oss-120b in-app-py-rename-t diff: ok=8 fail=0 skip=5 n=13</title></rect>
+<rect x="555.7" y="218.2" width="27.3" height="131.8" fill="#bbbbbb"><title>nemotron-3-ultra-550b... in-app-py-rename-t diff: ok=6 fail=0 skip=5 n=11</title></rect>
+<rect x="555.7" y="60.0" width="27.3" height="158.2" fill="#F58518"><title>nemotron-3-ultra-550b... in-app-py-rename-t diff: ok=6 fail=0 skip=5 n=11</title></rect>
+<rect x="586.0" y="168.8" width="27.3" height="181.2" fill="#bbbbbb"><title>gemini-3.8-flash in-app-py-rename-t diff: ok=3 fail=0 skip=5 n=8</title></rect>
+<rect x="586.0" y="60.0" width="27.3" height="108.8" fill="#54A24B"><title>gemini-3.8-flash in-app-py-rename-t diff: ok=3 fail=0 skip=5 n=8</title></rect>
+<rect x="616.3" y="60.0" width="27.3" height="290.0" fill="#bbbbbb"><title>MiniMax-M3.1-Flash in-app-py-rename-t diff: ok=0 fail=0 skip=4 n=4</title></rect>
+<text x="750.8" y="368" font-size="9" text-anchor="middle" font-family="sans-serif">in-app-py-update-t</text>
+<rect x="677.0" y="327.7" width="27.3" height="22.3" fill="#bbbbbb"><title>gpt-oss-120b in-app-py-update-t diff: ok=11 fail=1 skip=1 n=13</title></rect>
+<rect x="677.0" y="305.4" width="27.3" height="22.3" fill="#d73027"><title>gpt-oss-120b in-app-py-update-t diff: ok=11 fail=1 skip=1 n=13</title></rect>
+<rect x="677.0" y="60.0" width="27.3" height="245.4" fill="#4C78A8"><title>gpt-oss-120b in-app-py-update-t diff: ok=11 fail=1 skip=1 n=13</title></rect>
+<rect x="707.3" y="313.8" width="27.3" height="36.2" fill="#d73027"><title>nemotron-3-ultra-550b... in-app-py-update-t diff: ok=7 fail=1 skip=0 n=8</title></rect>
+<rect x="707.3" y="60.0" width="27.3" height="253.8" fill="#F58518"><title>nemotron-3-ultra-550b... in-app-py-update-t diff: ok=7 fail=1 skip=0 n=8</title></rect>
+<rect x="737.7" y="313.8" width="27.3" height="36.2" fill="#d73027"><title>gemini-3.8-flash in-app-py-update-t diff: ok=7 fail=1 skip=0 n=8</title></rect>
+<rect x="737.7" y="60.0" width="27.3" height="253.8" fill="#54A24B"><title>gemini-3.8-flash in-app-py-update-t diff: ok=7 fail=1 skip=0 n=8</title></rect>
+<rect x="768.0" y="60.0" width="27.3" height="290.0" fill="#E45756"><title>MiniMax-M3.1-Flash in-app-py-update-t diff: ok=5 fail=0 skip=0 n=5</title></rect>
+<text x="902.5" y="368" font-size="9" text-anchor="middle" font-family="sans-serif">create-a-new-file-</text>
+<rect x="828.7" y="60.0" width="27.3" height="290.0" fill="#4C78A8"><title>gpt-oss-120b create-a-new-file- diff: ok=12 fail=0 skip=0 n=12</title></rect>
+<rect x="859.0" y="60.0" width="27.3" height="290.0" fill="#F58518"><title>nemotron-3-ultra-550b... create-a-new-file- diff: ok=8 fail=0 skip=0 n=8</title></rect>
+<rect x="889.3" y="60.0" width="27.3" height="290.0" fill="#54A24B"><title>gemini-3.8-flash create-a-new-file- diff: ok=8 fail=0 skip=0 n=8</title></rect>
+<rect x="919.7" y="60.0" width="27.3" height="290.0" fill="#E45756"><title>MiniMax-M3.1-Flash create-a-new-file- diff: ok=5 fail=0 skip=0 n=5</title></rect>
+<text x="1054.2" y="368" font-size="9" text-anchor="middle" font-family="sans-serif">refactor-app-py-ad</text>
+<rect x="980.3" y="325.8" width="27.3" height="24.2" fill="#bbbbbb"><title>gpt-oss-120b refactor-app-py-ad diff: ok=10 fail=1 skip=1 n=12</title></rect>
+<rect x="980.3" y="301.7" width="27.3" height="24.2" fill="#d73027"><title>gpt-oss-120b refactor-app-py-ad diff: ok=10 fail=1 skip=1 n=12</title></rect>
+<rect x="980.3" y="60.0" width="27.3" height="241.7" fill="#4C78A8"><title>gpt-oss-120b refactor-app-py-ad diff: ok=10 fail=1 skip=1 n=12</title></rect>
+<rect x="1010.7" y="60.0" width="27.3" height="290.0" fill="#F58518"><title>nemotron-3-ultra-550b... refactor-app-py-ad diff: ok=10 fail=0 skip=0 n=10</title></rect>
+<rect x="1041.0" y="60.0" width="27.3" height="290.0" fill="#54A24B"><title>gemini-3.8-flash refactor-app-py-ad diff: ok=8 fail=0 skip=0 n=8</title></rect>
+<rect x="1071.3" y="60.0" width="27.3" height="290.0" fill="#E45756"><title>MiniMax-M3.1-Flash refactor-app-py-ad diff: ok=5 fail=0 skip=0 n=5</title></rect>
+<text x="220" y="488" font-size="14" font-family="sans-serif" font-weight="bold">Edit</text>
+<line x1="220" y1="790.0" x2="1130" y2="790.0" stroke="#ddd" />
+<text x="212" y="794.0" font-size="10" text-anchor="end" font-family="sans-serif">0%</text>
+<line x1="220" y1="717.5" x2="1130" y2="717.5" stroke="#ddd" />
+<text x="212" y="721.5" font-size="10" text-anchor="end" font-family="sans-serif">25%</text>
+<line x1="220" y1="645.0" x2="1130" y2="645.0" stroke="#ddd" />
+<text x="212" y="649.0" font-size="10" text-anchor="end" font-family="sans-serif">50%</text>
+<line x1="220" y1="572.5" x2="1130" y2="572.5" stroke="#ddd" />
+<text x="212" y="576.5" font-size="10" text-anchor="end" font-family="sans-serif">75%</text>
+<line x1="220" y1="500.0" x2="1130" y2="500.0" stroke="#ddd" />
+<text x="212" y="504.0" font-size="10" text-anchor="end" font-family="sans-serif">100%</text>
+<text x="295.8" y="808" font-size="9" text-anchor="middle" font-family="sans-serif">in-app-py-add-this</text>
+<rect x="222.0" y="500.0" width="27.3" height="290.0" fill="#4C78A8"><title>gpt-oss-120b in-app-py-add-this edit: ok=13 fail=0 skip=0 n=13</title></rect>
+<rect x="252.3" y="500.0" width="27.3" height="290.0" fill="#F58518"><title>nemotron-3-ultra-550b... in-app-py-add-this edit: ok=10 fail=0 skip=0 n=10</title></rect>
+<rect x="282.7" y="500.0" width="27.3" height="290.0" fill="#54A24B"><title>gemini-3.8-flash in-app-py-add-this edit: ok=8 fail=0 skip=0 n=8</title></rect>
+<rect x="313.0" y="500.0" width="27.3" height="290.0" fill="#E45756"><title>MiniMax-M3.1-Flash in-app-py-add-this edit: ok=7 fail=0 skip=0 n=7</title></rect>
+<text x="447.5" y="808" font-size="9" text-anchor="middle" font-family="sans-serif">at-the-top-of-app-</text>
+<rect x="373.7" y="500.0" width="27.3" height="290.0" fill="#4C78A8"><title>gpt-oss-120b at-the-top-of-app- edit: ok=13 fail=0 skip=0 n=13</title></rect>
+<rect x="404.0" y="500.0" width="27.3" height="290.0" fill="#F58518"><title>nemotron-3-ultra-550b... at-the-top-of-app- edit: ok=8 fail=0 skip=0 n=8</title></rect>
+<rect x="434.3" y="500.0" width="27.3" height="290.0" fill="#54A24B"><title>gemini-3.8-flash at-the-top-of-app- edit: ok=8 fail=0 skip=0 n=8</title></rect>
+<rect x="464.7" y="500.0" width="27.3" height="290.0" fill="#E45756"><title>MiniMax-M3.1-Flash at-the-top-of-app- edit: ok=7 fail=0 skip=0 n=7</title></rect>
+<text x="599.2" y="808" font-size="9" text-anchor="middle" font-family="sans-serif">in-app-py-rename-t</text>
+<rect x="525.3" y="500.0" width="27.3" height="290.0" fill="#4C78A8"><title>gpt-oss-120b in-app-py-rename-t edit: ok=13 fail=0 skip=0 n=13</title></rect>
+<rect x="555.7" y="500.0" width="27.3" height="290.0" fill="#F58518"><title>nemotron-3-ultra-550b... in-app-py-rename-t edit: ok=8 fail=0 skip=0 n=8</title></rect>
+<rect x="586.0" y="500.0" width="27.3" height="290.0" fill="#54A24B"><title>gemini-3.8-flash in-app-py-rename-t edit: ok=8 fail=0 skip=0 n=8</title></rect>
+<rect x="616.3" y="500.0" width="27.3" height="290.0" fill="#E45756"><title>MiniMax-M3.1-Flash in-app-py-rename-t edit: ok=7 fail=0 skip=0 n=7</title></rect>
+<text x="750.8" y="808" font-size="9" text-anchor="middle" font-family="sans-serif">in-app-py-update-t</text>
+<rect x="677.0" y="767.7" width="27.3" height="22.3" fill="#d73027"><title>gpt-oss-120b in-app-py-update-t edit: ok=12 fail=1 skip=0 n=13</title></rect>
+<rect x="677.0" y="500.0" width="27.3" height="267.7" fill="#4C78A8"><title>gpt-oss-120b in-app-py-update-t edit: ok=12 fail=1 skip=0 n=13</title></rect>
+<rect x="707.3" y="500.0" width="27.3" height="290.0" fill="#F58518"><title>nemotron-3-ultra-550b... in-app-py-update-t edit: ok=9 fail=0 skip=0 n=9</title></rect>
+<rect x="737.7" y="500.0" width="27.3" height="290.0" fill="#54A24B"><title>gemini-3.8-flash in-app-py-update-t edit: ok=8 fail=0 skip=0 n=8</title></rect>
+<rect x="768.0" y="500.0" width="27.3" height="290.0" fill="#E45756"><title>MiniMax-M3.1-Flash in-app-py-update-t edit: ok=7 fail=0 skip=0 n=7</title></rect>
+<text x="902.5" y="808" font-size="9" text-anchor="middle" font-family="sans-serif">create-a-new-file-</text>
+<rect x="828.7" y="788" width="27.3" height="2" fill="#eee"><title>gpt-oss-120b create-a-new-file- edit: n/a</title></rect>
+<rect x="859.0" y="788" width="27.3" height="2" fill="#eee"><title>nemotron-3-ultra-550b... create-a-new-file- edit: n/a</title></rect>
+<rect x="889.3" y="788" width="27.3" height="2" fill="#eee"><title>gemini-3.8-flash create-a-new-file- edit: n/a</title></rect>
+<rect x="919.7" y="788" width="27.3" height="2" fill="#eee"><title>MiniMax-M3.1-Flash create-a-new-file- edit: n/a</title></rect>
+<text x="1054.2" y="808" font-size="9" text-anchor="middle" font-family="sans-serif">refactor-app-py-ad</text>
+<rect x="980.3" y="765.8" width="27.3" height="24.2" fill="#bbbbbb"><title>gpt-oss-120b refactor-app-py-ad edit: ok=11 fail=0 skip=1 n=12</title></rect>
+<rect x="980.3" y="500.0" width="27.3" height="265.8" fill="#4C78A8"><title>gpt-oss-120b refactor-app-py-ad edit: ok=11 fail=0 skip=1 n=12</title></rect>
+<rect x="1010.7" y="761.0" width="27.3" height="29.0" fill="#bbbbbb"><title>nemotron-3-ultra-550b... refactor-app-py-ad edit: ok=9 fail=0 skip=1 n=10</title></rect>
+<rect x="1010.7" y="500.0" width="27.3" height="261.0" fill="#F58518"><title>nemotron-3-ultra-550b... refactor-app-py-ad edit: ok=9 fail=0 skip=1 n=10</title></rect>
+<rect x="1041.0" y="500.0" width="27.3" height="290.0" fill="#54A24B"><title>gemini-3.8-flash refactor-app-py-ad edit: ok=8 fail=0 skip=0 n=8</title></rect>
+<rect x="1071.3" y="500.0" width="27.3" height="290.0" fill="#E45756"><title>MiniMax-M3.1-Flash refactor-app-py-ad edit: ok=7 fail=0 skip=0 n=7</title></rect>
+<rect x="220" y="850" width="12" height="12" fill="#4C78A8" />
+<text x="236" y="860" font-size="11">gpt-oss-120b (ok)</text>
+<rect x="390" y="850" width="12" height="12" fill="#F58518" />
+<text x="406" y="860" font-size="11">nemotron-3-ultra-550b... (ok)</text>
+<rect x="560" y="850" width="12" height="12" fill="#54A24B" />
+<text x="576" y="860" font-size="11">gemini-3.8-flash (ok)</text>
+<rect x="730" y="850" width="12" height="12" fill="#E45756" />
+<text x="746" y="860" font-size="11">MiniMax-M3.1-Flash (ok)</text>
+<rect x="220" y="874" width="12" height="12" fill="#d73027" />
+<text x="236" y="884" font-size="11">fail (pytest_fail)</text>
+<rect x="390" y="874" width="12" height="12" fill="#bbbbbb" />
+<text x="406" y="884" font-size="11">skip/no_run/unavailable</text>
+</svg>

@@ -8,11 +8,15 @@ Scans docs/compare-runs/*/results.md for:
 - section 6: "Tehtäväkohtainen aika ja malli" (successful models per task)
 - section 7: "Semanttinen tarkistus" (pytest_ok/skip/fail per task/mode)
 
+Optionally enriches model->provider mapping from local trace*.jsonl files
+(gitignored raw artifacts may still exist on disk).
+
 Replaces the "## Mallien onnistuminen tehtävittäin (...)" section in README.md
-and regenerates the SVG bar chart. Model/run selection is data-driven.
+and regenerates SVG bar charts. Model/run selection is data-driven.
 """
 from __future__ import annotations
 
+import json
 import re
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -23,6 +27,80 @@ SECTION_RE = re.compile(
     r"## Mallien onnistuminen tehtävittäin \(.*?\)\n.*?(?=\n## |\Z)",
     re.S,
 )
+
+PALETTE = [
+    "#4C78A8", "#F58518", "#54A24B", "#E45756", "#72B7B2",
+    "#EECA3B", "#B279A2", "#FF9DA6", "#9D755D", "#BAB0AC",
+]
+FAIL_COLOR = "#d73027"
+SKIP_COLOR = "#bbbbbb"
+
+LOCAL_PROVIDERS = {
+    "ollama", "ollama-2", "llama.cpp", "llamacpp", "localai", "vllm", "sglang", "lmstudio",
+}
+
+
+def _is_local(provider: str, model: str = "") -> bool:
+    p = (provider or "").lower()
+    m = (model or "").lower()
+    if p in LOCAL_PROVIDERS:
+        return True
+    if any(x in p for x in ("ollama", "llama.cpp", "localai", "vllm", "sglang", "lmstudio")):
+        return True
+    # Heuristic when provider unknown: ollama-style tags usually have ':' and no org prefix.
+    if not p and ":" in m and "/" not in m:
+        return True
+    return False
+
+
+def _short_model(name: str) -> str:
+    s = name.split("/")[-1]
+    return s if len(s) <= 24 else s[:21] + "..."
+
+
+def _model_colors(models: list[str]) -> dict[str, str]:
+    return {m: PALETTE[i % len(PALETTE)] for i, m in enumerate(models)}
+
+
+def _semantic_kind(semantic: str) -> str:
+    s = (semantic or "").strip().lower()
+    if "pytest_ok" in s:
+        return "ok"
+    if "pytest_fail" in s or s == "fail":
+        return "fail"
+    if "skip" in s or "no_run" in s or "providers_unavailable" in s or not s or s == "-":
+        return "skip"
+    return "fail"
+
+
+def _parse_trace_providers(run_dir: Path) -> dict[tuple[str, str, str], str]:
+    """Map (task, mode, model) -> provider from local trace jsonl files."""
+    out: dict[tuple[str, str, str], str] = {}
+    for trace in run_dir.glob("*/trace-*.jsonl"):
+        mode = trace.parent.name  # diff/edit
+        name = trace.name
+        m = re.match(r"trace-\d+-(.+)\.jsonl$", name)
+        if not m:
+            continue
+        task = m.group(1)
+        # normalize task slug to match results.md task column by prefix match later; keep full
+        try:
+            with trace.open(encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line or '"provider"' not in line or '"model"' not in line:
+                        continue
+                    try:
+                        obj = json.loads(line)
+                    except Exception:
+                        continue
+                    provider = obj.get("provider")
+                    model = obj.get("model")
+                    if isinstance(provider, str) and isinstance(model, str) and provider and model:
+                        out[(task, mode, model)] = provider
+        except Exception:
+            continue
+    return out
 
 
 def parse_results(path: Path):
@@ -41,6 +119,8 @@ def parse_results(path: Path):
             cols = [c.strip() for c in line.strip().strip("|").split("|")]
             if len(cols) >= 3 and re.match(r"^\d", cols[0]):
                 sem[cols[0]] = {"diff": cols[1], "edit": cols[2]}
+
+    trace_providers = _parse_trace_providers(path.parent)
 
     rows = []
     mt = re.search(
@@ -69,105 +149,140 @@ def parse_results(path: Path):
                 continue
             s = sem.get(task, {}).get(mode, "")
             models = [x.strip() for x in cols[idx].split(",") if x.strip() and x.strip() != "-"]
-            rows.append({"run": run, "task": task, "mode": mode, "models": models, "semantic": s})
+            providers = {}
+            for model in models:
+                # trace filenames contain slug without leading NN-? in our matcher we kept full suffix after NN-
+                task_slug = task.split("-", 1)[1] if "-" in task else task
+                prov = trace_providers.get((task_slug, mode, model))
+                if not prov:
+                    # try exact task key as stored
+                    prov = trace_providers.get((task, mode, model))
+                providers[model] = prov or ""
+            rows.append({"run": run, "task": task, "mode": mode, "models": models, "semantic": s, "providers": providers})
     return run, rows
 
 
-def build_section(data):
-    agg = defaultdict(Counter)
-    total = defaultdict(Counter)
+def _collect_stats(data):
+    # key: (scope, task, mode, model) -> Counter(ok/fail/skip)
+    stats = defaultdict(lambda: Counter(ok=0, fail=0, skip=0, n=0))
+    providers = {}
     for d in data:
-        key = (d["task"], d["mode"])
-        ok = "pytest_ok" in d["semantic"]
+        kind = _semantic_kind(d["semantic"])
         for model in d["models"]:
-            total[key][model] += 1
-            if ok:
-                agg[key][model] += 1
-    runs = sorted({d["run"] for d in data})
-    tasks = sorted({d["task"] for d in data})
-    run_range = f"{runs[0]}–{runs[-1]}" if runs else "n/a"
-    svg_name = f"model-success-{run_range.replace('–', '-')}.svg"
+            prov = (d.get("providers") or {}).get(model, "")
+            if prov:
+                providers[model] = prov
+            scope = "local" if _is_local(providers.get(model, ""), model) else "cloud"
+            key = (scope, d["task"], d["mode"], model)
+            stats[key][kind] += 1
+            stats[key]["n"] += 1
+    return stats, providers
+
+
+def _top_models(stats, scope: str, limit: int = 8) -> list[str]:
+    counts = Counter()
+    for (sc, _task, _mode, model), c in stats.items():
+        if sc == scope:
+            counts[model] += c["n"]
+    return [m for m, _ in counts.most_common(limit)]
+
+
+def _rate(c):
+    return (c["ok"] / c["n"]) if c["n"] else 0.0
+
+
+def _fmt_model(model, c):
+    return f"`{_short_model(model)}` {c['ok']}/{c['n']} (f={c['fail']},s={c['skip']})"
+
+
+def _format_cell(stats, scope, task, mode) -> str:
+    rows = []
+    for (sc, t, md, model), c in stats.items():
+        if sc != scope or t != task or md != mode:
+            continue
+        rows.append((model, c))
+    if not rows:
+        return "-"
+    rows.sort(key=lambda x: (-_rate(x[1]), -x[1]["n"], x[0]))
+    best_model, best_c = rows[0]
+    worst_model, worst_c = rows[-1]
+    best = _fmt_model(best_model, best_c)
+    if len(rows) == 1:
+        return f"paras: {best}"
+    worst = _fmt_model(worst_model, worst_c)
+    if best_model == worst_model:
+        return f"paras: {best}"
+    return f"paras: {best} · heikoin: {worst}"
+
+
+def _build_scope_section(stats, scope: str, tasks: list[str], run_range: str, runs: list[str], svg_name: str) -> list[str]:
+    title = "Paikalliset mallit" if scope == "local" else "Pilvimallit"
     lines = [
-        f"## Mallien onnistuminen tehtävittäin ({run_range})",
+        f"### {title}",
         "",
-        f"Lähde: compare-runien `results.md` (osiot 6 ja 7), ajot {', '.join(runs)}. "
-        "Luku `ok/n` = mallin onnistuneet kutsut ajoissa, joissa tehtävä oli semanttisesti `pytest_ok` / kaikki ajot joissa malli esiintyi onnistuneena. "
-        "Tämä on korrelaatio, ei kontrolloitu A/B-vertailu. Päivitä: `python3 docs/compare-runs/update_model_success.py`.",
+        f"![{title} pytest_ok-onnistuminen tehtävittäin ({run_range})]({svg_name})",
         "",
-        f"![Mallien pytest_ok-onnistuminen tehtävittäin ({run_range})]({svg_name})",
-        "",
-        "| Tehtävä | Diff: paras/huomio | Edit: paras/huomio |",
+        "| Tehtävä | Diff: paras / heikoin | Edit: paras / heikoin |",
         "|---|---|---|",
     ]
     for task in tasks:
         short = task.split("-", 1)[1] if "-" in task else task
-        cells = {}
-        for mode in ("diff", "edit"):
-            rows = []
-            for model, c in total[(task, mode)].most_common():
-                ok = agg[(task, mode)][model]
-                rows.append(f"`{model}` {ok}/{c}")
-            cells[mode] = ", ".join(rows[:4]) if rows else "-"
-        lines.append(f"| {short} | {cells['diff']} | {cells['edit']} |")
+        diff = _format_cell(stats, scope, task, "diff")
+        edit = _format_cell(stats, scope, task, "edit")
+        lines.append(f"| {short} | {diff} | {edit} |")
     lines.append("")
+    return lines
+
+
+def build_section(data):
+    stats, _providers = _collect_stats(data)
+    runs = sorted({d["run"] for d in data})
+    tasks = sorted({d["task"] for d in data})
+    run_range = f"{runs[0]}–{runs[-1]}" if runs else "n/a"
+    local_svg = f"model-success-local-{run_range.replace('–', '-')}.svg"
+    cloud_svg = f"model-success-cloud-{run_range.replace('–', '-')}.svg"
+
+    lines = [
+        f"## Mallien onnistuminen tehtävittäin ({run_range})",
+        "",
+        f"Lähde: compare-runien `results.md` (osiot 6 ja 7), ajot {', '.join(runs)}. "
+        "Luku `ok/n (f=fail,s=skip)` = tehtävät, joissa malli esiintyi osion 6 onnistuneiden mallien joukossa: "
+        "`ok` = semanttinen `pytest_ok`, `f` = semanttinen `pytest_fail`, `s` = `skip/no_run/providers_unavailable`. "
+        "Epäonnistumiset ovat mukana nimittäjässä ja eriteltyinä. Tämä ei laske mallikutsuja, jotka epäonnistuivat ennen kuin malli pääsi osion 6 onnistuneiden listalle; "
+        "paikalliset trace-tiedostot voivat sisältää tarkemman kutsutason virhedatan. "
+        "Tämä on korrelaatio, ei kontrolloitu A/B-vertailu. Päivitä: `python3 docs/compare-runs/update_model_success.py`.",
+        "",
+    ]
+    lines += _build_scope_section(stats, "cloud", tasks, run_range, runs, cloud_svg)
+    lines += _build_scope_section(stats, "local", tasks, run_range, runs, local_svg)
     return "\n".join(lines)
 
 
-PALETTE = [
-    "#4C78A8", "#F58518", "#54A24B", "#E45756", "#72B7B2",
-    "#EECA3B", "#B279A2", "#FF9DA6", "#9D755D", "#BAB0AC",
-]
-
-
-def _short_model(name: str) -> str:
-    s = name.split("/")[-1]
-    return s if len(s) <= 24 else s[:21] + "..."
-
-
-def _model_colors(models: list[str]) -> dict[str, str]:
-    return {m: PALETTE[i % len(PALETTE)] for i, m in enumerate(models)}
-
-
-def _collect_stats(data):
-    agg = defaultdict(Counter)
-    total = defaultdict(Counter)
-    for d in data:
-        key = (d["task"], d["mode"])
-        ok = "pytest_ok" in d["semantic"]
-        for model in d["models"]:
-            total[key][model] += 1
-            if ok:
-                agg[key][model] += 1
-    return agg, total
-
-
-def _top_models(total, limit: int = 8) -> list[str]:
-    counts = Counter()
-    for models in total.values():
-        counts.update(models)
-    return [m for m, _ in counts.most_common(limit)]
-
-
-def build_svg(data):
-    agg, total = _collect_stats(data)
+def _build_scope_svg(data, scope: str):
+    stats, _ = _collect_stats(data)
     tasks = sorted({d["task"] for d in data})
     runs = sorted({d["run"] for d in data})
     run_range = f"{runs[0]}–{runs[-1]}" if runs else "n/a"
     task_labels = [t.split("-", 1)[1][:18] for t in tasks]
-    models = _top_models(total)
+    models = _top_models(stats, scope)
+    if not models:
+        # empty placeholder
+        svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="80"><text x="20" y="40" font-family="sans-serif" font-size="14">Ei {scope}-mallidataa</text></svg>'
+        return svg, run_range
     colors = _model_colors(models)
     short = {m: _short_model(m) for m in models}
 
-    def rate(task, mode, model):
-        c = total[(task, mode)][model]
-        ok = agg[(task, mode)][model]
-        return (ok / c * 100) if c else None
+    def counts(task, mode, model):
+        c = stats.get((scope, task, mode, model))
+        if not c or c["n"] == 0:
+            return None
+        return c
 
-    W, H = 1100, 420
-    ml, mr, mt, mb = 220, 30, 50, 70
+    W, H = 1160, 420
+    ml, mr, mt, mb = 220, 30, 50, 80
     pw, ph = W - ml - mr, H - mt - mb
-    n = len(tasks)
-    group_w = pw / max(n, 1)
+    n_tasks = len(tasks)
+    group_w = pw / max(n_tasks, 1)
     bar_w = group_w / (len(models) + 1)
 
     def svg_bar(mode, y0, title):
@@ -180,27 +295,51 @@ def build_svg(data):
             gx = ml + i * group_w
             parts.append(f'<text x="{gx+group_w/2:.1f}" y="{y0+ph+18}" font-size="9" text-anchor="middle" font-family="sans-serif">{task_labels[i]}</text>')
             for j, m in enumerate(models):
-                r = rate(task, mode, m)
+                c = counts(task, mode, m)
                 x = gx + j * bar_w + 2
-                if r is None:
-                    parts.append(f'<rect x="{x:.1f}" y="{y0+ph-2}" width="{bar_w-3:.1f}" height="2" fill="#eee"><title>{short[m]} {task_labels[i]} {mode}: n/a</title></rect>')
-                else:
-                    h = r / 100 * ph
-                    y = y0 + ph - h
-                    parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{bar_w-3:.1f}" height="{h:.1f}" fill="{colors[m]}"><title>{short[m]} {task_labels[i]} {mode}: {int(r)}%</title></rect>')
+                bw = bar_w - 3
+                if c is None:
+                    parts.append(f'<rect x="{x:.1f}" y="{y0+ph-2}" width="{bw:.1f}" height="2" fill="#eee"><title>{short[m]} {task_labels[i]} {mode}: n/a</title></rect>')
+                    continue
+                total = c["n"]
+                # stacked: ok (model color), fail (red), skip (gray)
+                ok_h = (c["ok"] / total) * ph
+                fail_h = (c["fail"] / total) * ph
+                skip_h = (c["skip"] / total) * ph
+                y = y0 + ph
+                # draw from bottom up: skip, fail, ok
+                segments = [
+                    (skip_h, SKIP_COLOR, "skip"),
+                    (fail_h, FAIL_COLOR, "fail"),
+                    (ok_h, colors[m], "ok"),
+                ]
+                title_txt = f"{short[m]} {task_labels[i]} {mode}: ok={c['ok']} fail={c['fail']} skip={c['skip']} n={total}"
+                for h, color, _label in segments:
+                    if h <= 0:
+                        continue
+                    y -= h
+                    parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{bw:.1f}" height="{h:.1f}" fill="{color}"><title>{title_txt}</title></rect>')
         return parts
 
-    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H*2+40}" viewBox="0 0 {W} {H*2+40}" font-family="sans-serif">']
+    scope_title = "Paikalliset mallit" if scope == "local" else "Pilvimallit"
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H*2+60}" viewBox="0 0 {W} {H*2+60}" font-family="sans-serif">']
     parts.append('<style>text{fill:#222}</style>')
-    parts.append(f'<text x="{W/2}" y="24" font-size="18" text-anchor="middle" font-weight="bold">Mallien pytest_ok-onnistuminen tehtävittäin ({run_range})</text>')
+    parts.append(f'<text x="{W/2}" y="24" font-size="18" text-anchor="middle" font-weight="bold">{scope_title}: pytest_ok/fail/skip tehtävittäin ({run_range})</text>')
     parts += svg_bar("diff", 60, "Diff")
     parts += svg_bar("edit", H + 80, "Edit")
+    # legend: models + outcome colors
     lx, ly = ml, H * 2 + 20
     for i, m in enumerate(models):
         x = lx + (i % 5) * 170
-        y = ly + (i // 5) * 18
-        parts.append(f'<rect x="{x}" y="{y-10}" width="12" height="12" fill="{colors[m]}" />')
-        parts.append(f'<text x="{x+16}" y="{y}" font-size="11">{short[m]}</text>')
+        yy = ly + (i // 5) * 18
+        parts.append(f'<rect x="{x}" y="{yy-10}" width="12" height="12" fill="{colors[m]}" />')
+        parts.append(f'<text x="{x+16}" y="{yy}" font-size="11">{short[m]} (ok)</text>')
+    # outcome legend
+    oy = ly + ((len(models) - 1) // 5 + 1) * 18 + 6
+    parts.append(f'<rect x="{ml}" y="{oy-10}" width="12" height="12" fill="{FAIL_COLOR}" />')
+    parts.append(f'<text x="{ml+16}" y="{oy}" font-size="11">fail (pytest_fail)</text>')
+    parts.append(f'<rect x="{ml+170}" y="{oy-10}" width="12" height="12" fill="{SKIP_COLOR}" />')
+    parts.append(f'<text x="{ml+186}" y="{oy}" font-size="11">skip/no_run/unavailable</text>')
     parts.append("</svg>")
     return "\n".join(parts), run_range
 
@@ -222,10 +361,22 @@ def main():
     if not SECTION_RE.search(readme):
         raise SystemExit("Model success section not found in README.md")
     README.write_text(SECTION_RE.sub(section, readme), encoding="utf-8")
-    svg, run_range = build_svg(data)
-    svg_path = ROOT / f"model-success-{run_range.replace('–', '-')}.svg"
-    svg_path.write_text(svg, encoding="utf-8")
-    print(f"Updated {README} and {svg_path} from {len(used_paths)} runs, {len(data)} rows")
+
+    runs = sorted({d["run"] for d in data})
+    run_range = f"{runs[0]}–{runs[-1]}" if runs else "n/a"
+    for scope in ("cloud", "local"):
+        svg, _ = _build_scope_svg(data, scope)
+        svg_path = ROOT / f"model-success-{scope}-{run_range.replace('–', '-')}.svg"
+        svg_path.write_text(svg, encoding="utf-8")
+        print(f"Wrote {svg_path}")
+
+    # Remove old single-chart file if present
+    old = ROOT / f"model-success-{run_range.replace('–', '-')}.svg"
+    if old.exists():
+        old.unlink()
+        print(f"Removed old {old}")
+
+    print(f"Updated {README} from {len(used_paths)} runs, {len(data)} rows")
 
 
 if __name__ == "__main__":
