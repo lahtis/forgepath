@@ -63,7 +63,7 @@ bash benchmarks/run-compare.sh --view-graph
 
 ## Mallien onnistuminen tehtävittäin (1.17–1.23)
 
-Lähde: compare-runien `results.md` (osiot 6 ja 7), ajot 1.17, 1.19, 1.20, 1.21, 1.22, 1.23. Luku `ok/n` = mallin onnistuneet kutsut ajoissa, joissa tehtävä oli semanttisesti `pytest_ok` / kaikki ajot joissa malli esiintyi onnistuneena. Tämä on korrelaatio, ei kontrolloitu A/B-vertailu.
+Lähde: compare-runien `results.md` (osiot 6 ja 7), ajot 1.17, 1.19, 1.20, 1.21, 1.22, 1.23. Luku `ok/n` = mallin onnistuneet kutsut ajoissa, joissa tehtävä oli semanttisesti `pytest_ok` / kaikki ajot joissa malli esiintyi onnistuneena. Tämä on korrelaatio, ei kontrolloitu A/B-vertailu. Päivitä: `python3 docs/compare-runs/update_model_success.py`.
 
 | Tehtävä | Diff: paras/huomio | Edit: paras/huomio |
 |---|---|---|
