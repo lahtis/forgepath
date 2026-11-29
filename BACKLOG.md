@@ -640,7 +640,7 @@ Forgepathin oma Python-graafi palvelee agentin kontekstivalintaa ja tiedostoon t
    - [x] Laveassa tehtävässä tehtävän sanat vaikuttavat symbolien järjestykseen ennen kutsuriviä. Regressiotesti kattaa kontekstivalinnan kutsujat.
 4. [x] **Vie valmis graafi Forgepathin omaan JSON-muotoon.** Vienti toimii ilman Atlas-asennusta. Version 1 kentät ja lajittelujärjestys ovat dokumentoituja. Testi varmistaa tavutasolla, että syöttöjärjestys ei vaikuta tulokseen. [JSON-vientimuoto](docs/graph-export.md)
 
-5. [x] **Avaa graafi kokeellisessa 3D-katselimessa.** Komento `forgepath graph export` kirjoittaa version 1 tiedoston. [Vienti ja katselu](docs/graph-export.md#vienti-ja-katselu)
+5. [x] **Avaa graafi kokeellisessa 3D-katselimessa.** Komento `forgepath graph export` kirjoittaa version 1 tiedoston. Käynnistin `sh docs/view-graph.sh` vie graafin ja avaa sen selaimeen yhdellä komennolla. Benchmarkin `--view-graph` avaa katselimen ajon rinnalle. [Vienti ja katselu](docs/graph-export.md#vienti-ja-katselu)
 6. [x] **Vertaa kontekstipolkuja samalla ATL-tehtävällä.** ATL-v1 sisältää kolme toistoa polkua kohti samalla mallilla, hyväksyntäkriteerit, trace-lokit ja kiinteän lähtötiedoston kontekstikokeen. [ATL-v1-tulokset](docs/compare-runs/atl-v1/README.md)
 
 **Varmennus ja jatkotyö.** Offline-testit kattavat aliaksen kautta ratkaistun kutsun, epäselvien kutsujen ohituksen ja projektikartan puiden uudelleenkäytön. Koko nimeämistehtävän laatua voi vertailla, kun molemmilta poluilta saadaan riittävästi hyväksyntätestattavia diffejä. [Aiempi nimeämisvertailu](docs/compare-runs/atlas-real-test.md)

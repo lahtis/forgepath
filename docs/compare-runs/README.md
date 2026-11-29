@@ -10,6 +10,12 @@ Aja uusi vertailu Forgepathin juuresta.
 
 Käynnistin varaa seuraavan `docs/compare-runs/1.x`-hakemiston ja luo sen sisään `results.md`-raportin. Paketoidun demon uusissa ajoissa tuloshakemisto sisältää myös `baseline.bundle`-tiedoston, lähtöversion metatiedot sekä lokit, audit-tapahtumat ja trace-tiedostot. [Benchmarkin käyttö ja tulosten tulkinta](../../benchmarks/demo-compare/README.md)
 
+Käytä alla olevaa valitsinta, kun haluat nähdä benchmarkin testikohteen riippuvuusgraafin ajon aikana. Selain avautuu ajon alussa ja paikallinen katselupalvelin sulkeutuu ajon päättyessä.
+
+```bash
+bash benchmarks/run-compare.sh --view-graph
+```
+
 ## Ajoraportit
 
 - [1.10](1.10/README.md)

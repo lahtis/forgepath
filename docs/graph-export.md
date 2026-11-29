@@ -8,13 +8,21 @@ Erikseen asennettavan Atlasin voi valita kontekstivertailuun CLI-valitsimella `-
 
 ## Vienti ja katselu
 
-Vie graafi projektihakemistosta.
+Aja Forgepathin lähdekoodihakemistossa.
+
+```sh
+sh docs/view-graph.sh
+```
+
+Käynnistin vie nykyisen hakemiston graafin väliaikaiseen hakemistoon ja avaa selaimessa paikallisen HTTP-osoitteen. Katselin lataa graafin automaattisesti. Pidä käynnistin käynnissä katselun ajan ja pysäytä se terminaalissa painamalla Ctrl+C. Jos selain ei avaudu, kopioi tulostettu HTTP-osoite selaimeen. Voit antaa tarkasteltavan projektin polun esimerkiksi komennolla `sh docs/view-graph.sh ../toinen-projekti`.
+
+Jos haluat tallentaa JSON-tiedoston myöhempää käyttöä varten, vie se erikseen.
 
 ```bash
 forgepath graph export --repo . -o graph-export.json
 ```
 
-Oletuskohde on `graph-export.json` nykyisessä hakemistossa. Avaa katselinsivu selaimessa ja valitse juuri luotu tiedosto. HTTP-palvelimella sivu yrittää avata myös samassa hakemistossa olevan `graph-export.json`-tiedoston. Katselin lataa 3D-kirjaston verkosta ja lukee valitun JSONin selaimessa. [3D-katselin](graph-viewer.html)
+Oletuskohde on `graph-export.json` nykyisessä hakemistossa. Kun avaat HTML-sivun suoraan levyltä, voit valita aiemmin viedyn graafin tiedostovalitsimella. Katselin lataa 3D-kirjaston verkosta ja lukee graafin selaimessa. [3D-katselin](graph-viewer.html)
 
 ## Versio 1
 

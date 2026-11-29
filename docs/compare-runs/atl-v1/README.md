@@ -23,6 +23,11 @@ config="$PWD/docs/compare-runs/atl-v1/ollama.toml"
 task="$(cat docs/compare-runs/atl-v1/task.md)"
 bash "$tools/prepare-fixture.sh" ../real-test "$work/fixture"
 
+# Valinnainen katselin toimii vertailuajojen rinnalla.
+# sh docs/view-graph.sh "$work/fixture" &
+# viewer_pid=$!
+# trap 'kill "$viewer_pid" 2>/dev/null || true' EXIT
+
 for mode in forgepath atlas; do
   out="$work/$mode"
   mkdir "$out"

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **AGENTS.md versioning reminder:** agents should remind the programmer to consider a SemVer `0.x.y` bump when `Unreleased` has enough user-facing changes. Release dates belong in the CHANGELOG heading `## [x.y.z] - YYYY-MM-DD`, not in the version number; no silent auto-bump.
 
 ### Added
+- Added a shell launcher that exports the Python graph and opens it in the 3D viewer automatically, including during a benchmark run with `--view-graph`. [Graph viewer](docs/graph-export.md#vienti-ja-katselu)
 - Recorded three local Ollama repeats per context path for the ATL-v1 rename task, with fixed acceptance tests and trace evidence. [ATL-v1 report](docs/compare-runs/atl-v1/README.md)
 - Added `forgepath graph export` and a standalone 3D viewer for Forgepath's version 1 dependency graph. [Graph export and viewer](docs/graph-export.md)
 - Forgepath exports its Python dependency graph as deterministic, versioned JSON without requiring Atlas. [Export format](docs/graph-export.md)

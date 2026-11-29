@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+view_graph=false
+if [[ "${1:-}" == --view-graph ]]; then
+    view_graph=true
+    shift
+fi
 if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
-    printf 'Usage: %s [config.toml]\n' "$0"
+    printf 'Usage: %s [--view-graph] [config.toml]\n' "$0"
     exit 0
 fi
 if (( $# > 1 )); then
-    printf 'Usage: %s [config.toml]\n' "$0" >&2
+    printf 'Usage: %s [--view-graph] [config.toml]\n' "$0" >&2
     exit 2
 fi
 
@@ -52,6 +57,16 @@ while :; do
 done
 
 tools_dir="$benchmarks_dir/agent-compare-tools"
+if [[ "$view_graph" == true ]]; then
+    sh docs/view-graph.sh "$benchmarks_dir/demo-compare" &
+    viewer_pid=$!
+    stop_viewer() {
+        kill "$viewer_pid" 2>/dev/null || true
+        wait "$viewer_pid" 2>/dev/null || true
+    }
+    trap stop_viewer EXIT
+fi
+
 printf 'Benchmark output: %s/%s\n' "$PWD" "$output"
 bash "$tools_dir/compare-run.sh" \
     "$benchmarks_dir/demo-compare" "$tools_dir/task.txt" "$output" "$config"
