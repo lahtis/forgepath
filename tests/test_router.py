@@ -188,7 +188,7 @@ def test_retry_after_survives_http_transport_and_controls_routing(
     trace_file = tmp_path / "trace.jsonl"
     monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace_file))
     if local:
-        primary_url, backup_url = "http://127.0.0.1:11434/v1", "http://127.0.0.1:8000/v1"
+        primary_url, backup_url = "http://127.0.0.1:8080/v1", "http://127.0.0.1:8000/v1"
         opener = "forgepath.core.utils.safe_local_http.safe_local_urlopen"
     else:
         primary_url, backup_url = "https://primary.example/v1", "https://backup.example/v1"

@@ -360,6 +360,28 @@ def test_429_delay_above_wait_budget_leaves_fallback_available(monkeypatch, cloc
     assert clock.waits == []
 
 
+def test_ollama_preserves_server_retry_after_without_opening_a_cooldown(monkeypatch, clock):
+    endpoint = ProviderEndpoint("ollama", "http://localhost:11434/v1", "model")
+    calls = []
+
+    def respond(ep, **kwargs):
+        calls.append(ep.name)
+        if len(calls) == 1:
+            raise throttled(ep, {"Retry-After": "6"})
+        return CompletionResult("ok")
+
+    monkeypatch.setattr(router_module, "post_chat_completion_result", respond)
+    router = ModelRouter({"coder": [endpoint]}, rate_limits=RateLimitConfig(enabled=True, max_wait_seconds=5))
+    with pytest.raises(RuntimeError, match="RATE_LIMIT_EXCEEDED"):
+        router.complete("coder", "System", "Task")
+    assert router._get_health(endpoint).open_until == 0
+    with pytest.raises(ProvidersUnavailableError, match="rate limit exhausted"):
+        router.complete("coder", "System", "Task")
+    clock.sleep(6)
+    assert router.complete("coder", "System", "Task").provider_used == "ollama"
+    assert calls == ["ollama", "ollama"]
+
+
 def test_insufficient_quota_429_is_not_retried(monkeypatch, clock):
     endpoint = ProviderEndpoint("primary", "https://primary.example/v1", "model")
 

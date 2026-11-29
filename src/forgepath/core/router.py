@@ -370,6 +370,14 @@ class ModelRouter:
 
     def _is_on_cooldown(self, ep: ProviderEndpoint) -> bool:
         h = self._get_health(ep)
+        if ep.is_ollama:
+            if h.open_until or h.half_open or h.cooldown_level:
+                h.open_until = 0.0
+                h.half_open = False
+                h.cooldown_level = 0
+                self._cooldowns.pop(self._key(ep), None)
+                self._persist_provider_health(ep)
+            return False
         now = time.monotonic()
         if now < h.open_until:
             self._sync_legacy_cooldown(ep)
@@ -487,10 +495,12 @@ class ModelRouter:
                     value if health.latency_ema_ms <= 0
                     else 0.8 * health.latency_ema_ms + 0.2 * value
                 )
-            cooldown = (
-                max(0.05, provider_delay) if provider_delay is not None
-                else self._compute_cooldown(health, norm, failure_class)
-            )
+            cooldown = 0.0
+            if not ep.is_ollama:
+                cooldown = (
+                    max(0.05, provider_delay) if provider_delay is not None
+                    else self._compute_cooldown(health, norm, failure_class)
+                )
             if cooldown > 0 and failure_class in EXPONENTIAL_COOLDOWN_CLASSES:
                 health.cooldown_level = min(health.cooldown_level + 1, 10)
             health.open_until = time.monotonic() + cooldown if cooldown > 0 else 0.0
@@ -547,6 +557,8 @@ class ModelRouter:
 
     # compatibility with old behavior/tests
     def _set_cooldown(self, ep: ProviderEndpoint) -> None:
+        if ep.is_ollama:
+            return
         h = self._get_health(ep)
         h.cooldown_level = max(1, h.cooldown_level)
         h.open_until = time.monotonic() + float(self.cooldown_seconds)
@@ -1162,8 +1174,10 @@ class ModelRouter:
                             attempt=attempt_no, provider_delay=provider_delay,
                         )
                         if not capacity_error and (status is not None or headers):
+                            # Ollama still honors actual upstream Retry-After with quota routing enabled.
+                            quota_delay = (provider_delay or 0.0) if ep.is_ollama else cooldown
                             self._quota.observe(
-                                quota_key, snapshot, start_perf, cooldown if limited else 0.0,
+                                quota_key, snapshot, start_perf, quota_delay if limited else 0.0,
                             )
                             self._persist_quota(ep, snapshot)
                         if pool_slot is not None and not capacity_error:
@@ -1235,6 +1249,7 @@ class ModelRouter:
                 cost_in=node.cost_in,
                 cost_out=node.cost_out,
                 lan_allowlist=lan_allowlist,
+                provider_type=node.provider_type,
             )
 
         def _node_rank(node: Node) -> tuple[bool, bool, float]:

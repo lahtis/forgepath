@@ -19,4 +19,6 @@ timeout = 300
 
 Paikallisen Ollaman kanssa `api_key_env` voi olla tyhjä. Repon esimerkki käyttää nimeä `ollama` ja `forgepath config init` nimeä `ollama-local`. Käytä rooliketjuissa samaa nimeä kuin asetustiedostossa ja aja [yhteyden tarkistus](README.md#valitse-palvelu-ja-testaa-yhteys).
 
+Forgepath ei aseta Ollama-tarjoajille tai -solmuille jäähyaikaa. Ollama tunnistetaan tarjoajan nimestä, URL:n `ollama`-nimiosasta tai oletusportista `11434`. Jos käytät mielivaltaista nimeä ja muuta porttia, lisää tarjoajan nimeen `ollama` tai aseta solmulle `provider_type = "ollama"`. Käytössä oleva kiintiöreititys noudattaa edelleen palvelimen ilmoittamia käyttörajoja. Diff- ja edit-orkestrointi voi vaihtaa tarjoajaa saman ajon sisällä toistuvien sisältövirheiden vuoksi.
+
 Repon asetuksissa ja `config init` -komennon luomassa asetuksessa Ollaman pyyntöaikaraja on 300 sekuntia. Jos käytät ennestään omaa konfiguraatiota, aseta siinä paikallisen tarjoajan kohdalle `timeout = 300`. Samaa tarjoajakohtaista asetusta voi käyttää muiden paikallisten mallipalvelinten kanssa.

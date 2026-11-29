@@ -15,6 +15,29 @@ from forgepath.core.router import ModelRouter, Needs, RoleHint
 from forgepath.core.utils.safe_http_common import JSONPostResponse
 
 
+def test_ollama_node_ignores_old_cooldown_and_stays_available_after_503(monkeypatch):
+    node = Node(name="workstation", endpoint="http://localhost:15000/v1", provider_type="ollama", models=["m"])
+    pool = NodePool([node], PoolConfig(failure_threshold=1))
+    slot = pool.slots[node.name]
+    slot.health.state = NodeState.OPEN
+    slot.health.open_until = time.monotonic() + 600
+    backup = ProviderEndpoint("backup", "http://backup.example/v1", "backup-model")
+    router = ModelRouter({"coder": [backup]}, node_pool=pool)
+    calls = []
+
+    def fake_post(ep, *args, **kwargs):
+        calls.append(ep.name)
+        if ep.name == node.name and len(calls) == 1:
+            raise urllib.error.HTTPError(ep.base_url, 503, "Unavailable", None, io.BytesIO(b""))
+        return "ok"
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
+    assert router.complete("coder", "System", "Task").provider_used == "backup"
+    assert slot.health.state == NodeState.CLOSED
+    assert router.complete("coder", "System", "Task").provider_used == node.name
+    assert calls == [node.name, "backup", node.name]
+
+
 def test_model_and_request_errors_leave_other_models_on_node_available():
     pool = NodePool([Node(name="n1", endpoint="http://a/v1", models=["m1", "m2"])])
     for code, status in [

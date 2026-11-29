@@ -83,6 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Local JSON POST helper:** `safe_local_http_post()` continues to return a dictionary. Use `safe_local_http_post_response()` to retain response metadata.
 
 ### Fixed
+- Ollama providers and pool nodes bypass Forgepath's cooldowns, including previously saved cooldowns. Quota routing still honors limits reported by the server.
 - Orchestrated diff runs can try edit mode when the remaining providers are blocked by cooldown or rate limits after content escalation, using the existing path guardrails. Coder routing failures of this kind are reported as `providers_unavailable` in the audit log and benchmark summary.
 - Benchmark runs use fresh temporary Git copies and accept the bundled demo directly. The report uses the saved demo baseline, and existing output directories with data are preserved.
 - A missing or invalid inference test config fails the live check with the configured path while the simulated checks still run.

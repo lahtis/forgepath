@@ -14,6 +14,7 @@ from .errors.classify import (
     PROVIDER_TRANSIENT,
     classify_provider_error,
 )
+from .errors.providers import is_ollama_endpoint
 
 
 class NodeState(str, Enum):
@@ -45,6 +46,10 @@ class Node:
     tier: str = "paid"  # local | free | paid
     cost_in: float = 0.0
     cost_out: float = 0.0
+
+    @property
+    def is_ollama(self) -> bool:
+        return is_ollama_endpoint(self.name, self.endpoint, provider_type=self.provider_type)
 
     def supports_model(self, model: str | None) -> bool:
         if not model:
@@ -183,6 +188,12 @@ class NodePool:
     def _refresh_state(self, slot: NodeSlot, now: float | None = None) -> None:
         now = time.monotonic() if now is None else now
         h = slot.health
+        if slot.node.is_ollama:
+            h.state = NodeState.CLOSED
+            h.open_until = 0.0
+            h.cooldown_seconds = 0.0
+            h.probe_in_flight = False
+            return
         if h.state == NodeState.OPEN and h.open_until != float("inf") and now >= h.open_until:
             h.state = NodeState.HALF_OPEN
             h.open_until = 0.0
@@ -291,6 +302,8 @@ class NodePool:
     def record_failure(
         self, slot: NodeSlot, error: Any = None, *, provider_delay: float | None = None,
     ) -> None:
+        if slot.node.is_ollama:
+            return
         kind = classify_provider_error(error)
         with slot.lock:
             h = slot.health

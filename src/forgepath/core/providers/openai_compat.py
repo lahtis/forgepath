@@ -10,7 +10,7 @@ from email.message import Message
 
 from forgepath.core.errors import OPENAI_COMPATIBLE, ErrorParser, NormalizedError
 from forgepath.core.errors.parser import is_http_error_status
-from forgepath.core.errors.providers import MISTRAL, provider_error_config
+from forgepath.core.errors.providers import MISTRAL, is_ollama_endpoint, provider_error_config
 from forgepath.core.utils import (
     SafeHTTPError,
     is_allowed_local_url,
@@ -38,6 +38,11 @@ class ProviderEndpoint:
     cost_in: float = 0.0
     cost_out: float = 0.0
     lan_allowlist: tuple[str, ...] = ()
+    provider_type: str = ""
+
+    @property
+    def is_ollama(self) -> bool:
+        return is_ollama_endpoint(self.name, self.base_url, provider_type=self.provider_type)
 
 
 @dataclass

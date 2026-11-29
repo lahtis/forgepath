@@ -178,6 +178,17 @@ PROVIDER_CONFIGS = {
 }
 
 
+def is_ollama_endpoint(name: str, base_url: str, *, provider_type: str = "") -> bool:
+    """Identify Ollama by its configured type, name, hostname or default port."""
+    if provider_type.casefold() == "ollama" or "ollama" in name.casefold():
+        return True
+    try:
+        url = urlsplit(base_url)
+        return "ollama" in (url.hostname or "").split(".") or url.port == 11434
+    except ValueError:
+        return False
+
+
 def provider_error_config(name: str, base_url: str):
     """Resolve provider rules for both HTTP failures and JSON error bodies."""
     name = name.casefold()

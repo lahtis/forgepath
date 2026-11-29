@@ -8,6 +8,7 @@ import pytest
 from forgepath.core.observability import end_request, start_request
 from forgepath.core.providers.openai_compat import ProviderEndpoint
 from forgepath.core.router import ModelRouter
+from forgepath.core.state_db import ProviderHealthRow, StateDB
 
 
 def _http_error(code: int, body: str = "err") -> urllib.error.HTTPError:
@@ -18,6 +19,31 @@ def _http_error(code: int, body: str = "err") -> urllib.error.HTTPError:
         hdrs=None,
         fp=io.BytesIO(body.encode("utf-8")),
     )
+
+
+@pytest.mark.parametrize(("name", "port"), [("ollama-lan", 12345), ("worker", 11434)])
+def test_ollama_ignores_saved_cooldown_and_retries_on_the_next_call(monkeypatch, tmp_path, name, port):
+    ollama = ProviderEndpoint(name, f"http://127.0.0.1:{port}/v1", "local-model")
+    backup = ProviderEndpoint("backup", "https://backup.example/v1", "backup-model")
+    db = StateDB(tmp_path / "state.db")
+    db.save_provider_health(ProviderHealthRow(
+        name, ollama.model, 2, time.time() + 600, False, "SERVICE_UNAVAILABLE", 2, 0.0, time.time(),
+    ))
+    router = ModelRouter({"coder": [ollama, backup]}, state_db=db)
+    calls = []
+
+    def fake_post(ep, *args, **kwargs):
+        calls.append(ep.name)
+        if ep is ollama and len(calls) == 1:
+            raise _http_error(503)
+        return "ok"
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
+    assert router.complete("coder", "System", "Task").provider_used == "backup"
+    assert router._get_health(ollama).open_until == 0
+    assert next(row for row in db.load_provider_health() if row.provider == name).open_until == 0
+    assert router.complete("coder", "System", "Task").provider_used == name
+    assert calls == [name, "backup", name]
 
 
 def test_non_cooldown_for_auth_and_request_errors(monkeypatch):
