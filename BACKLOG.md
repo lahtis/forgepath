@@ -32,6 +32,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] `AGENTS.md` ohjeistaa tekemään tarkistetusta työstä paikallisen commitin, johon sisältyvät myös dokumentaatiomuutokset.
 - [x] Paikallisen Ollaman pyyntöaikaraja on 300 sekuntia repon asetuksissa ja `config init` -komennon luomassa asetuksessa. [Ollama](docs/fi/providerit/ollama.md)
 - [x] Paikallisen inferenssin yhteensopivuustesti tunnistaa sallitut paikallis- ja LAN-osoitteet asetuksista ja testaa jokaisen tarjoajan omalla nimellään. [Testiohje](docs/fi/konfiguraatio.md#yhteensopivuuden-tarkistus)
+- [x] Puuttuva tai virheellinen inferenssitestien asetustiedosto näkyy live-testin virheenä. Simuloidut testit ajetaan silti. [Testiohje](docs/fi/konfiguraatio.md#yhteensopivuuden-tarkistus)
 - [x] Planner saa validointivirheen palautteena ja korjausyritysten määrä on säädettävissä sekä engine- että orkestroidussa ajossa. Ajo päättyy ennen coder-vaihetta, jos suunnitelma jää kelvottomaksi. [Agent-asetukset](docs/fi/konfiguraatio.md#agent-asetukset)
 - [x] Suomenkieliset käyttöönotto-ohjeet kaikille yhdeksälle repon asetuksissa ja esimerkeissä nimetylle mallipalvelulle. [Mallipalvelut](docs/fi/providerit/README.md)
 - [x] Mistral AI:n Studio-avaimen, kiintiöiden, virheiden ja oman provider-määrityksen käyttöohje. [Mistral AI](docs/fi/providerit/mistral.md)

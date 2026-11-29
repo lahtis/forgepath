@@ -59,6 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Local JSON POST helper:** `safe_local_http_post()` continues to return a dictionary. Use `safe_local_http_post_response()` to retain response metadata.
 
 ### Fixed
+- A missing or invalid inference test config fails the live check with the configured path while the simulated checks still run.
 - The opt-in inference compatibility suite tests each provider with an allowed local or LAN URL, including multiple instances of the same server under custom names.
 - Rank Python graph neighbors by how closely the referenced symbol matches the task, ahead of call-site line order.
 - The LSP protocol test uses a standalone stub server and runs without a project import path inherited by the subprocess.

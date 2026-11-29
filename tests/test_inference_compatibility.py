@@ -96,7 +96,12 @@ def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
         metafunc.parametrize(parameters, [pytest.param(None, None, marks=skip, id="disabled")])
         return
 
-    config = AgentConfig.load(Path(path).expanduser())
+    try:
+        config = AgentConfig.load(Path(path).expanduser())
+    except (OSError, ValueError) as exc:
+        error = ValueError(f"Cannot load CODING_AGENT_INFERENCE_CONFIG={path!r}: {exc}")
+        metafunc.parametrize(parameters, [pytest.param(error, None, id="invalid-config")])
+        return
     providers = [
         pytest.param(config, name, id=name)
         for name in config.providers
@@ -105,7 +110,12 @@ def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
     metafunc.parametrize(parameters, providers or [pytest.param(config, None, id="no-local-providers")])
 
 
-def test_live_inference_server(live_config, provider_name):
+def test_live_inference_server(
+    live_config: AgentConfig | ValueError,
+    provider_name: str | None,
+) -> None:
+    if isinstance(live_config, ValueError):
+        pytest.fail(str(live_config), pytrace=False)
     assert provider_name is not None, (
         "Define at least one provider with a permitted local or LAN base_url "
         "in CODING_AGENT_INFERENCE_CONFIG"

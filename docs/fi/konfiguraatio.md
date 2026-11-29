@@ -153,10 +153,10 @@ coding-agent config validate --config ./inference.toml
 coding-agent providers check --config ./inference.toml --no-mark
 ```
 
-Aja repon juuressa lisäksi valinnainen palvelintesti. Se tarkistaa mallin löytymisen `/v1/models`-vastauksesta ja pyytää lyhyen tekstivastauksen `/v1/chat/completions`-rajapinnasta samalla sovittimella, jota agentti käyttää.
+Aja repon juuressa lisäksi valinnainen palvelintesti. Jos paikallinen tarjoaja on jo määritetty globaaleihin asetuksiin, käytä alla olevaa komentoa. Jos loit erillisen tiedoston edellä olevasta esimerkistä, vaihda muuttujan arvoksi sen polku, esimerkiksi `./inference.toml`. Testi tarkistaa mallin löytymisen `/v1/models`-vastauksesta ja pyytää lyhyen tekstivastauksen `/v1/chat/completions`-rajapinnasta samalla sovittimella, jota agentti käyttää.
 
 ```bash
-CODING_AGENT_INFERENCE_CONFIG=./inference.toml \
+CODING_AGENT_INFERENCE_CONFIG="$HOME/.config/coding-agent/config.toml" \
   PYTHONPATH=src python3 -m pytest -q -rs tests/test_inference_compatibility.py
 ```
 
