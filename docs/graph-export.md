@@ -6,6 +6,16 @@ JSON-vienti toimii ilman Code Atlas -asennusta. Se käyttää Forgepathin omaa g
 
 Erikseen asennettavan Atlasin voi valita kontekstivertailuun CLI-valitsimella `--atlas`.
 
+## Vienti ja katselu
+
+Vie graafi projektihakemistosta.
+
+```bash
+forgepath graph export --repo . -o graph-export.json
+```
+
+Oletuskohde on `graph-export.json` nykyisessä hakemistossa. Avaa katselinsivu selaimessa ja valitse juuri luotu tiedosto. HTTP-palvelimella sivu yrittää avata myös samassa hakemistossa olevan `graph-export.json`-tiedoston. Katselin lataa 3D-kirjaston verkosta ja lukee valitun JSONin selaimessa. [3D-katselin](graph-viewer.html)
+
 ## Versio 1
 
 ```json

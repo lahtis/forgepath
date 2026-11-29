@@ -640,6 +640,8 @@ Forgepathin oma Python-graafi palvelee agentin kontekstivalintaa ja tiedostoon t
    - [x] Laveassa tehtävässä tehtävän sanat vaikuttavat symbolien järjestykseen ennen kutsuriviä. Regressiotesti kattaa kontekstivalinnan kutsujat.
 4. [x] **Vie valmis graafi Forgepathin omaan JSON-muotoon.** Vienti toimii ilman Atlas-asennusta. Version 1 kentät ja lajittelujärjestys ovat dokumentoituja. Testi varmistaa tavutasolla, että syöttöjärjestys ei vaikuta tulokseen. [JSON-vientimuoto](docs/graph-export.md)
 
+5. [x] **Avaa graafi kokeellisessa 3D-katselimessa.** Komento `forgepath graph export` kirjoittaa version 1 tiedoston. [Vienti ja katselu](docs/graph-export.md#vienti-ja-katselu)
+
 **Varmennus ja jatkotyö.** Offline-testit kattavat aliaksen kautta ratkaistun kutsun, epäselvien kutsujen ohituksen ja projektikartan puiden uudelleenkäytön. Toista nimeämisvertailu samalla tehtävällä ja mallilla ja mittaa löydetyt kutsujat, kontekstitokenit ja analyysiaika. [Aiempi nimeämisvertailu](docs/compare-runs/atlas-real-test.md)
 
 ### F2 — Salaisuuksien ja API-avainten käsittelyn kovennus

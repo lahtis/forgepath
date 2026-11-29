@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Forgepathin graafikatselin</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 16px/1.5 system-ui, sans-serif;
+      --page: #0e141e;
+      --canvas: #0b1018;
+      --panel: #151e2b;
+      --line: #26364a;
+      --text: #ebf2fa;
+      --muted: #a6b5c9;
+      --file: #7fb7ff;
+      --symbol: #63e0bc;
+      --call: #ffbf75;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: grid;
+      grid-template-rows: auto minmax(24rem, 1fr) auto;
+      background: var(--page);
+      color: var(--text);
+    }
+    header, footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: .75rem 1.5rem;
+      padding: 1rem clamp(1rem, 4vw, 3rem);
+    }
+    header { border-bottom: 1px solid var(--line); }
+    h1 { margin: 0; font-size: clamp(1.3rem, 3vw, 1.8rem); }
+    .identity p, #status, #selection { margin: 0; color: var(--muted); }
+    .controls, .legend { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; }
+    button, input::file-selector-button {
+      border: 1px solid #456485;
+      border-radius: .45rem;
+      background: var(--panel);
+      padding: .45rem .75rem;
+      color: var(--text);
+      font: inherit;
+      cursor: pointer;
+    }
+    input[type=file] { max-width: 100%; font: inherit; }
+    input::file-selector-button {
+      margin-right: .6rem;
+      background: var(--file);
+      color: #0b1523;
+    }
+    button:disabled { opacity: .55; cursor: default; }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--file); outline-offset: 3px; }
+    main { min-width: 0; min-height: 0; position: relative; overflow: hidden; background: var(--canvas); }
+    #graph { position: absolute; inset: 0; }
+    #prompt {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 1.5rem;
+      text-align: center;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    #prompt[hidden] { display: none; }
+    footer { border-top: 1px solid var(--line); font-size: .9rem; }
+    #status.error { color: #ff9f9f; }
+    #selection { max-width: 100%; overflow-wrap: anywhere; }
+    .swatch { display: inline-block; width: .6rem; height: .6rem; margin-right: .35rem; border-radius: 50%; background: var(--color); }
+    @media (max-width: 38rem) {
+      header, footer { align-items: flex-start; }
+      .controls { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="identity">
+      <h1>Python-riippuvuusgraafi</h1>
+      <p>Forgepath</p>
+    </div>
+    <div class="controls">
+      <input id="file" type="file" accept=".json,application/json" aria-label="Avaa graafin JSON-tiedosto">
+      <button id="fit" type="button" disabled>Sovita näkymään</button>
+    </div>
+  </header>
+  <main aria-label="Graafin 3D-näkymä">
+    <div id="graph"></div>
+    <div id="prompt">Valitse Forgepathilla viety JSON-tiedosto.</div>
+  </main>
+  <footer>
+    <div class="legend" aria-label="Graafin selite">
+      <span><i class="swatch" style="--color: var(--file)"></i>Tiedosto</span>
+      <span><i class="swatch" style="--color: var(--symbol)"></i>Symboli</span>
+      <span><i class="swatch" style="--color: #889eb9"></i>Tuonti</span>
+      <span><i class="swatch" style="--color: var(--call)"></i>Kutsu</span>
+    </div>
+    <p id="status" role="status">Odottaa tiedostoa</p>
+    <p id="selection"></p>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/3d-force-graph@1.73.0/dist/3d-force-graph.min.js" integrity="sha384-RVJW4dJGo0ZcKn5786L3F59X867QWiwZe/dtY/PukzLv9yWBMkwFosnV3xmqc6Kf" crossorigin="anonymous"></script>
+  <script>
+    const container = document.querySelector('#graph');
+    const picker = document.querySelector('#file');
+    const fit = document.querySelector('#fit');
+    const statusElement = document.querySelector('#status');
+    const selection = document.querySelector('#selection');
+    const prompt = document.querySelector('#prompt');
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const colors = { file: '#7fb7ff', symbol: '#63e0bc', import: '#889eb9', call: '#ffbf75', defines: '#375662' };
+    let graph;
+    let loadId = 0;
+
+    function setStatus(message, error = false) {
+      statusElement.textContent = message;
+      statusElement.classList.toggle('error', error);
+    }
+
+    function makeGraphData(payload) {
+      if (payload?.version !== 1 || !Array.isArray(payload.files) || !Array.isArray(payload.edges) ||
+          !payload.definitions || typeof payload.definitions !== 'object' || Array.isArray(payload.definitions)) {
+        throw new Error('Valitse Forgepathin version 1 graafivienti.');
+      }
+
+      const nodes = new Map();
+      const links = [];
+      const fileId = path => JSON.stringify(['file', path]);
+      for (const path of payload.files) {
+        if (typeof path !== 'string') throw new Error('Virheellinen tiedostopolku.');
+        const id = fileId(path);
+        nodes.set(id, { id, file: path, label: path.split('/').pop(), type: 'file' });
+      }
+
+      for (const [name, paths] of Object.entries(payload.definitions)) {
+        if (!Array.isArray(paths)) throw new Error('Virheellinen symbolihakemisto.');
+        for (const path of paths) {
+          if (typeof path !== 'string' || !nodes.has(fileId(path))) {
+            throw new Error('Symbolin tiedosto puuttuu tiedostoluettelosta.');
+          }
+          const id = JSON.stringify(['symbol', path, name]);
+          if (nodes.has(id)) continue;
+          nodes.set(id, { id, file: path, label: name, type: 'symbol' });
+          links.push({ source: fileId(path), target: id, kind: 'defines' });
+        }
+      }
+
+      for (const edge of payload.edges) {
+        if (typeof edge?.source !== 'string' || typeof edge.target !== 'string' ||
+            !nodes.has(fileId(edge.source)) || !nodes.has(fileId(edge.target))) {
+          throw new Error('Särmän tiedosto puuttuu tiedostoluettelosta.');
+        }
+        links.push({ source: fileId(edge.source), target: fileId(edge.target), kind: edge.kind });
+      }
+      return { nodes: [...nodes.values()], links };
+    }
+
+    function resize() {
+      if (graph) graph.width(container.clientWidth).height(container.clientHeight);
+    }
+
+    function showGraph(payload) {
+      const data = makeGraphData(payload);
+      if (!graph && data.nodes.length) {
+        if (typeof window.ForceGraph3D !== 'function') {
+          throw new Error('3D-kirjastoa ei voitu ladata CDN:stä.');
+        }
+        try {
+          graph = window.ForceGraph3D()(container)
+            .backgroundColor('#0b1018')
+            .nodeColor(node => colors[node.type])
+            .nodeVal(node => node.type === 'file' ? 4 : 1)
+            .nodeLabel(node => {
+              const label = document.createElement('span');
+              label.textContent = node.type === 'file' ? node.file : node.label + ' · ' + node.file;
+              return label.innerHTML;
+            })
+            .linkColor(link => Object.hasOwn(colors, link.kind) ? colors[link.kind] : colors.import)
+            .linkCurvature(link => link.source === link.target ? .35 : 0)
+            .linkDirectionalParticles(link => !reducedMotion.matches && link.kind !== 'defines' ? 1 : 0)
+            .linkDirectionalParticleSpeed(.006)
+            .onNodeClick(node => {
+              selection.textContent = node.type === 'file' ? node.file : node.label + ' · ' + node.file;
+            })
+            .onBackgroundClick(() => { selection.textContent = ''; });
+        } catch {
+          throw new Error('3D-näkymän käynnistys epäonnistui. Tarkista selaimen WebGL-tuki.');
+        }
+        resize();
+      }
+      if (graph) graph.graphData(data);
+      fit.disabled = !data.nodes.length;
+      selection.textContent = '';
+      prompt.hidden = Boolean(data.nodes.length);
+      prompt.textContent = 'Tässä viennissä ei ole Python-tiedostoja.';
+      setStatus(data.nodes.length + ' solmua · ' + data.links.length + ' särmää');
+    }
+
+    new ResizeObserver(resize).observe(container);
+    fit.addEventListener('click', () => graph?.zoomToFit(reducedMotion.matches ? 0 : 400, 40));
+
+    picker.addEventListener('change', async () => {
+      const file = picker.files[0];
+      if (!file) return;
+      const request = ++loadId;
+      try {
+        const data = JSON.parse(await file.text());
+        if (request === loadId) showGraph(data);
+      } catch (error) {
+        if (request === loadId) setStatus('Tiedoston avaaminen epäonnistui. ' + error.message, true);
+      }
+    });
+
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      const request = loadId;
+      fetch('graph-export.json')
+        .then(response => response.ok ? response.json() : null)
+        .then(data => { if (data && request === loadId) showGraph(data); })
+        .catch(error => { if (request === loadId) setStatus('Automaattinen lataus epäonnistui. ' + error.message, true); });
+    }
+  </script>
+</body>
+</html>

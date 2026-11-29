@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **AGENTS.md versioning reminder:** agents should remind the programmer to consider a SemVer `0.x.y` bump when `Unreleased` has enough user-facing changes. Release dates belong in the CHANGELOG heading `## [x.y.z] - YYYY-MM-DD`, not in the version number; no silent auto-bump.
 
 ### Added
+- Added `forgepath graph export` and a standalone 3D viewer for Forgepath's version 1 dependency graph. [Graph export and viewer](docs/graph-export.md)
 - Forgepath exports its Python dependency graph as deterministic, versioned JSON without requiring Atlas. [Export format](docs/graph-export.md)
 - The optional `--atlas` context selector is available for benchmark comparisons with the native Python graph. [Comparison guide](docs/fi/kaytto.md#vertaa-python-graafia-ja-atlasia)
 - A benchmark launcher reserves the next numbered output directory and runs comparison and analysis with one command.
