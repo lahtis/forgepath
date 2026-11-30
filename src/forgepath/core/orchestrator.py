@@ -806,7 +806,8 @@ def _run_required_tester(
                 tool = create_builtin_tools(candidate.repo_path, git_repo=candidate).get(tool_name)
                 if tool is None:
                     raise RuntimeError(f"{tool_name} tool not registered")
-                out = tool.run()
+                options = {"checker": name} if tool_name == "run_typecheck" else {}
+                out = tool.run(**options)
 
             status = out["status"]
             exit_code = out["returncode"]

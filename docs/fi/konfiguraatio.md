@@ -119,7 +119,19 @@ enabled = true
 required_checks = ["pytest", "ruff"]
 ```
 
-Valitse listaan `pytest` (`python3 -m pytest -q`) ja/tai `ruff` (`python3 -m ruff check .`). Jokainen tarkistus ajetaan omassa väliaikaisessa kopiossaan, johon ehdotettu muutos on sovellettu. Käytössä oleva reviewer saa jokaisen tarkistuksen tilan ja lyhyen yhteenvedon. Jos tarkistus epäonnistuu, aikakatkaistaan tai jää ajamatta, ajo päättyy virheeseen ennen soveltamista, vaikka reviewer hyväksyisi muutoksen. Pytestin tyhjä testikokoelma lasketaan ajamatta jääneeksi. Tämä koskee myös dry-run-ajoa ja diff-ajon automaattista siirtymistä edit-tilaan. Kun `required_checks` puuttuu tai ajo käynnistetään suoraan `--edit-mode`-lipulla, testeri käyttää tavallista pytest-havaintoa.
+Voit valita listaan yhden tai useamman tarkistuksen.
+
+| Nimi | Tarkistus |
+| --- | --- |
+| `pytest` | `python3 -m pytest -q` |
+| `ruff` | `python3 -m ruff check .` |
+| `mypy` | `python3 -m mypy .` |
+| `pyright` | `python3 -m pyright .` |
+| `eslint` | ESLint projektin juuressa. Työkalu etsitään ensin `npx --no-install` -komennolla ja sitten `PATH`-hakupolusta. |
+
+Python-työkalujen pitää olla käytettävissä sillä `python3`:lla, jolla testeri ajaa tarkistukset. ESLint ja sen tarvitsemat riippuvuudet pitää olla saatavilla myös väliaikaisesta kopiosta. Gitin ohittamat polut, kuten tyypillinen `node_modules/`, jäävät pois kopiosta.
+
+Jokainen tarkistus ajetaan omassa väliaikaisessa kopiossaan, johon ehdotettu muutos on sovellettu. Käytössä oleva reviewer saa jokaisen tarkistuksen tilan ja lyhyen yhteenvedon. Jos tarkistus epäonnistuu, aikakatkaistaan tai jää ajamatta, ajo päättyy virheeseen ennen soveltamista, vaikka reviewer hyväksyisi muutoksen. Pytestin tyhjä testikokoelma lasketaan ajamatta jääneeksi. Tämä koskee myös dry-run-ajoa ja diff-ajon automaattista siirtymistä edit-tilaan. Kun `required_checks` puuttuu tai ajo käynnistetään suoraan `--edit-mode`-lipulla, testeri käyttää tavallista pytest-havaintoa.
 
 ### Security-rooli
 

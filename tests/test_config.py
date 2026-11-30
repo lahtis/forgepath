@@ -471,12 +471,12 @@ def test_required_tester_checks_roundtrip_without_provider():
         "roles": {
             "planner": ["p"],
             "coder": ["p"],
-            "tester": {"required_checks": ["ruff", "pytest"]},
+            "tester": {"required_checks": ["ruff", "pytest", "mypy", "pyright", "eslint"]},
         },
     })
     restored = AgentConfig.from_dict(config.to_dict())
     assert restored.is_role_enabled("tester")
-    assert restored.role_settings["tester"].required_checks == ["ruff", "pytest"]
+    assert restored.role_settings["tester"].required_checks == ["ruff", "pytest", "mypy", "pyright", "eslint"]
     assert restored.role_chains["tester"] == []
 
 

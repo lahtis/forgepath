@@ -899,16 +899,15 @@ def create_builtin_tools(
             extra={"command": cmd},
         )
 
-    def run_typecheck(path: str = ".", timeout: int = 180) -> dict[str, Any]:
-        """Run static type checks as observations (best effort): tries basedpyright/pyright, then mypy. Use for validation, not as proof of correctness."""
+    def run_typecheck(path: str = ".", timeout: int = 180, checker: str | None = None) -> dict[str, Any]:
+        """Run one type checker, or try basedpyright, pyright, and mypy in order when omitted."""
         _resolve_in_repo(root, path)
+        supported = ("basedpyright", "pyright", "mypy")
+        if checker is not None and checker not in supported:
+            raise ValueError(f"Unknown type checker; expected one of {', '.join(supported)}.")
         attempts = []
-        commands = [
-            (["python3", "-m", "basedpyright", path], "basedpyright"),
-            (["python3", "-m", "pyright", path], "pyright"),
-            (["python3", "-m", "mypy", path], "mypy"),
-        ]
-        for cmd, name in commands:
+        for name in (checker,) if checker is not None else supported:
+            cmd = ["python3", "-m", name, path]
             res = run_subprocess(cmd, cwd=root, timeout=timeout, shell=False)
             attempts.append({
                 "tool": name,
@@ -920,7 +919,8 @@ def create_builtin_tools(
                 "blocked": res.blocked,
                 "command": cmd,
             })
-            if res.success or "No module named" not in (res.stderr or ""):
+            missing_module = "No module named" if checker is None else f"No module named {name}"
+            if res.success or res.timed_out or res.blocked or missing_module not in (res.stderr or ""):
                 return _validation_observation(
                     tool="run_typecheck",
                     success=res.success,
@@ -941,7 +941,11 @@ def create_builtin_tools(
             source_priority="local-static-analysis",
             selected=None,
             attempts=attempts,
-            note="No supported type checker produced a usable run (install basedpyright/pyright/mypy to enable).",
+            note=(
+                f"{checker} is unavailable to python3."
+                if checker is not None
+                else "No supported type checker produced a usable run (install basedpyright/pyright/mypy to enable)."
+            ),
             extra={"result": None},
         )
 

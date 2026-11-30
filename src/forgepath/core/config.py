@@ -29,7 +29,13 @@ except Exception:  # pragma: no cover - fallback for minimal environments
 
 APP_NAME = "forgepath"
 CONFIG_FILENAME = "config.toml"
-TESTER_CHECK_TOOLS = {"pytest": "run_tests", "ruff": "run_linter"}
+TESTER_CHECK_TOOLS = {
+    "pytest": "run_tests",
+    "ruff": "run_linter",
+    "mypy": "run_typecheck",
+    "pyright": "run_typecheck",
+    "eslint": "run_eslint",
+}
 _MAX_MODELS_RESPONSE_BYTES = 16 * 1024 * 1024
 _LAN_NETWORKS = tuple(ip_network(network) for network in (
     "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7",
@@ -992,7 +998,10 @@ class AgentConfig:
                     or any(not isinstance(check, str) or check not in TESTER_CHECK_TOOLS for check in required_checks)
                     or len(set(required_checks)) != len(required_checks)
                 ):
-                    raise ValueError("roles.tester.required_checks must be a non-empty list of unique check names (pytest, ruff)")
+                    supported_checks = ", ".join(TESTER_CHECK_TOOLS)
+                    raise ValueError(
+                        f"roles.tester.required_checks must be a non-empty list of unique check names ({supported_checks})"
+                    )
             role_settings[role] = RoleConfig(
                 name=str(role),
                 chain=chain_list,

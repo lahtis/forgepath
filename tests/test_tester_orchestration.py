@@ -218,6 +218,53 @@ def test_required_tester_checks_gate_apply(
         assert checks["ruff"]["summary"] in reviewer_prompt
 
 
+@pytest.mark.parametrize("check", ["mypy", "pyright", "eslint"])
+@pytest.mark.parametrize("status", ["passed", "failed", "unavailable"])
+def test_required_named_static_check_runs_only_the_requested_tool(tmp_path, monkeypatch, check, status):
+    from forgepath.core.tools import builtin
+
+    router = SeqRouter(['{"files_to_read":["a.py"],"plan":"change"}', _diff(), "APPROVED"])
+    engine = _make_engine(tmp_path, router, roles_extra={"tester": {"required_checks": [check]}})
+    commands = []
+    missing = "eslint not found" if check == "eslint" else f"No module named {check}"
+    responses = {
+        "passed": ExecResult(True, "", "", 0),
+        "failed": ExecResult(False, "Example finding in a.py", "", 1),
+        "unavailable": ExecResult(False, "", missing, 1),
+    }
+
+    def run_check(command, *, cwd, timeout, shell):
+        assert cwd != tmp_path
+        assert (cwd / "a.py").read_text() == "print('hello')\n"
+        assert shell is False
+        commands.append(command)
+        return responses[status]
+
+    monkeypatch.setattr(builtin, "run_subprocess", run_check)
+    result = orchestrate_diff_task("change", engine, no_branch=True)
+
+    if check == "eslint":
+        assert commands[0] == ["npx", "--no-install", "eslint", ".", "-f", "json"]
+        if status == "unavailable":
+            assert commands[-1] == ["eslint", "."]
+        else:
+            assert len(commands) == 1
+    else:
+        assert commands == [["python3", "-m", check, "."]]
+
+    assert result.test_results["checks"][check]["status"] == status
+    reviewer_prompt = router.calls[-1]["messages"][1]["content"]
+    assert f"{check}: {status}" in reviewer_prompt
+    if status == "failed":
+        assert "Example finding in a.py" in reviewer_prompt
+    if status == "passed":
+        assert result.outcome == "applied"
+        assert (tmp_path / "a.py").read_text() == "print('hello')\n"
+    else:
+        assert result.terminal_status == "required_checks_failed"
+        assert (tmp_path / "a.py").read_text() == "print('hi')\n"
+
+
 @pytest.mark.parametrize("security_options", [{}, {"enabled": False}])
 def test_security_requires_explicit_opt_in(tmp_path, security_options):
     router = SeqRouter(['{"files_to_read":["a.py"],"plan":"change"}', _diff(), "APPROVED: ok"])
