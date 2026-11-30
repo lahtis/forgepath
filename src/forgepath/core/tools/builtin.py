@@ -395,6 +395,67 @@ def create_builtin_tools(
             return err
         return f"syntax-error: {err}"
 
+    def python_call_sites(
+        path: str = ".",
+        specs: list[dict[str, Any]] | None = None,
+        include_globs: list[str] | None = None,
+        ignore_dirs: list[str] | None = None,
+        max_matches: int = 500,
+    ) -> dict[str, Any]:
+        """Scan Python files for configured call sites (AST-only, no execution/import).
+
+        specs: [{name, positional?, keywords?, label?}] e.g. [{"name":"subprocess.run","keywords":["shell"]}].
+        Matches by exact name or attribute-chain suffix. Extracts literal args; reports dynamic args with reason codes.
+        """
+        if not specs:
+            return {
+                "status": "error",
+                "error": "specs is required (list of {name, positional?, keywords?, label?})",
+            }
+        try:
+            from ..call_site_scanner import scan_paths
+        except Exception as e:
+            return {"status": "error", "error": f"scanner unavailable: {e}"}
+
+        target = _resolve_in_repo(root, path)
+        try:
+            result = scan_paths(
+                [target],
+                specs,
+                ignore_dirs=ignore_dirs,
+                include_globs=include_globs,
+            )
+        except Exception as e:
+            return {"status": "error", "error": str(e), "path": path}
+
+        out = result.to_dict()
+        # Normalize file paths to repo-relative when possible
+        root_resolved = root.resolve()
+        for m in out.get("matches", []):
+            try:
+                rp = Path(m.get("file", "")).resolve()
+                m["file"] = rp.relative_to(root_resolved).as_posix()
+            except Exception:
+                pass
+        for e in out.get("errors", []):
+            try:
+                rp = Path(e.get("file", "")).resolve()
+                e["file"] = rp.relative_to(root_resolved).as_posix()
+            except Exception:
+                pass
+        out["skipped_dirs"] = sorted(set(out.get("skipped_dirs", [])))
+        limit = max(1, min(int(max_matches), 5000))
+        total = len(out.get("matches", []))
+        if total > limit:
+            out["matches"] = out["matches"][:limit]
+            out["truncated"] = True
+            out["truncated_matches"] = total - limit
+        out["status"] = "ok"
+        out["path"] = path
+        out["source_priority"] = "local-static-analysis"
+        out["freshness"] = "current-run"
+        return out
+
     def run_shell(argv: list[str] | None = None, command: str | None = None, cwd: str = ".", timeout: int = 30) -> dict[str, Any]:
         """Run a command inside the repository (HIGH RISK, opt-in).
 
@@ -662,6 +723,29 @@ def create_builtin_tools(
     reg.register(Tool.from_func(git_blame, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Trace line-level history/authorship for specific code."))
     reg.register(Tool.from_func(python_symbols, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="List Python AST symbols in a file for navigation and edit planning."))
     reg.register(Tool.from_func(python_validate, risk="low", idempotent=True, priority_group="validation", source_type="local", use_when="Validate Python syntax locally (observation)."))
+    reg.register(Tool.from_func(
+        python_call_sites,
+        risk="low",
+        idempotent=True,
+        priority_group="repo",
+        source_type="local",
+        use_when="Scan Python code for configured call sites (AST-only). Use for security/API audits, hardcoded value discovery, or precise call inventory when grep is too noisy.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "default": ".", "description": "File or directory path relative to repo root."},
+                "specs": {
+                    "type": "array",
+                    "description": "Call specs: [{name, positional?: [int], keywords?: [str], label?: str}]",
+                    "items": {"type": "object"},
+                },
+                "include_globs": {"type": "array", "items": {"type": "string"}, "description": "Optional fnmatch globs relative to scanned root."},
+                "ignore_dirs": {"type": "array", "items": {"type": "string"}, "description": "Optional directory names to skip (defaults include .git,.venv,__pycache__,node_modules)."},
+                "max_matches": {"type": "integer", "default": 500, "description": "Max matches returned (cap 5000)."},
+            },
+            "required": ["specs"],
+        },
+    ))
     if run_shell_enabled:
         reg.register(Tool.from_func(
             run_shell,

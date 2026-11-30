@@ -367,16 +367,16 @@ Tavoite: kirjata eteenpäin vietävät parannusideat, jotka täydentävät nykyi
 
 ### F1 — AST-pohjainen kutsupaikkaskannaus ja koodifaktojen poiminta (Python, stdlib)
 
-- [ ] **Geneerinen call-site -skanneri (inspiroidtu SHL `extract/scanner.py` -mallista):** lisää `ast`-pohjainen, turvallinen (ei koodin ajoa/importia) utili/työkalu, joka etsii konfiguroitujen funktio-/API-nimien kutsut (mukaan lukien attribuuttiketjun loppuosuma, esim. `obj.func`) ja poimii literaaliargumentit määritetyistä positio-/avainsanaparametreista.
-  - **Riippuvuus:** Riippuvuus: Python AST/code_intel **valmis**; vaatii scanner-moduulin ja testit.
-- [ ] **Dynaamisten tapausten raportointi:** kirjaa ei-staattisesti ratkeavat tapaukset syykoodilla (esim. f-string, muuttuja, konkatenointi, attribuutti, funktiokutsu, puuttuva argumentti) virheiden nostamisen sijaan, jotta tulokset ovat auditoitavia ja epävarmuus näkyy.
-  - **Riippuvuus:** call-site scanner **ei valmis**; riippuu F1:n geneerisestä call-site -skannerista.
-- [ ] **Tulokset ja rajaus:** tiedostokohtaiset osumat + virheet (luku/dekoodaus/syntaksi), hakemisto-ohitukset (esim. `.git`, `.venv`, `__pycache__`, `node_modules`), deterministinen järjestys; valinnainen yhdistäminen/konfliktien tunnistus.
-  - **Riippuvuus:** call-site scanner **ei valmis**; riippuu F1:n geneerisestä call-site -skannerista.
-- [ ] **Integraatio ja käyttötapaukset:** täydennä `core/code_intel.py`/analyysityökaluja (ei korvaa tree-sitter/LSP:ää): turvallisuus- ja käytäntöauditoinnit (`subprocess`, `eval`, verkko/HTTP-kutsut), API-/työkalukäytön inventointi, kovakoodattujen arvojen/polkujen etsintä, tarkempi konteksti planner/coderille kuin pelkkä tekstihaku.
-  - **Riippuvuus:** Riippuvuus: call-site scanner ja code_intel **osittain valmis**; riippuu kohdista 283–285.
-- [ ] **Hyväksyntäkriteerit:** stdlib-riippuvuudet, yksikkötestit (literaalit, avainsanat, attribuuttikutsut, dynaamiset syyt, syntaksivirheet), selkeä JSON/rakenne tuloksille; monikielisyys myöhemmin tree-sitter-polun kautta.
-  - **Riippuvuus:** Riippuvuus: scanner-implementaatio **ei valmis**; riippuu kohdista 283–286.
+- [x] **Geneerinen call-site -skanneri (inspiroidtu SHL `extract/scanner.py` -mallista):** lisätty `core/call_site_scanner.py` (`ast`-pohjainen, ei koodin ajoa/importia). Etsii konfiguroitujen funktio-/API-nimien kutsut (myös attribuuttiketjun loppuosuma, esim. `obj.func`) ja poimii literaaliargumentit määritetyistä positio-/avainsanaparametreista.
+  - **Riippuvuus:** Python AST/code_intel **valmis**.
+- [x] **Dynaamisten tapausten raportointi:** ei-staattisesti ratkeavat tapaukset raportoidaan syykoodilla (`f_string`, `variable`, `concatenation`, `attribute`, `function_call`, `missing_argument`, jne.) virheiden nostamisen sijaan.
+  - **Riippuvuus:** toteutettu call-site-skannerissa.
+- [x] **Tulokset ja rajaus:** tiedostokohtaiset osumat + virheet (read/decode/syntax/scan), hakemisto-ohitukset (`.git`, `.venv`, `__pycache__`, `node_modules`, ...), deterministinen järjestys; `merge_results` ja `find_conflicts` valinnaiseen yhdistämiseen/konfliktitunnistukseen.
+  - **Riippuvuus:** toteutettu call-site-skannerissa.
+- [x] **Integraatio ja käyttötapaukset:** lisätty `core/code_intel.scan_python_call_sites` ja builtin-työkalu `python_call_sites` (read-only, local static analysis). Käyttötapauksia: turvallisuus-/käytäntöauditoinnit (`subprocess`, `eval`, HTTP-kutsut), API-/työkalukäytön inventointi, kovakoodattujen arvojen/polkujen etsintä.
+  - **Riippuvuus:** call-site scanner ja code_intel **valmis**.
+- [x] **Hyväksyntäkriteerit:** stdlib-riippuvuudet, yksikkötestit (literaalit, avainsanat, attribuuttikutsut, dynaamiset syyt, syntaksivirheet, hakemisto-ohitukset/determinismi, merge/conflicts, tool/code_intel-integraatio), selkeä JSON-rakenne tuloksille; monikielisyys myöhemmin tree-sitter-polun kautta.
+  - **Riippuvuus:** toteutettu.
 
 #### Pythonin riippuvuusgraafi ja JSON-vienti
 

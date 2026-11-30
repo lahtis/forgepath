@@ -210,3 +210,24 @@ def format_symbol_summary(symbols: list[SymbolInfo], max_items: int = 30) -> str
     if len(symbols) > max_items:
         lines.append(f"- ... ({len(symbols) - max_items} more)")
     return "\n".join(lines)
+
+
+# --- Call-site scanning (F1) ---
+
+def scan_python_call_sites(
+    paths: list[str] | tuple[str, ...],
+    specs: list[dict[str, Any]] | tuple[dict[str, Any], ...],
+    *,
+    ignore_dirs: list[str] | tuple[str, ...] | None = None,
+    include_globs: list[str] | tuple[str, ...] | None = None,
+) -> dict[str, Any]:
+    """Scan Python files for configured call sites (AST, no execution/import)."""
+    from .call_site_scanner import scan_paths
+
+    result = scan_paths(
+        paths,
+        specs,
+        ignore_dirs=ignore_dirs,
+        include_globs=include_globs,
+    )
+    return result.to_dict()
