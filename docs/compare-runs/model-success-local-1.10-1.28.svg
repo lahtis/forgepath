@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1160" height="900" viewBox="0 0 1160 900" font-family="sans-serif">
 <style>text{fill:#222}</style>
-<text x="580.0" y="24" font-size="18" text-anchor="middle" font-weight="bold">Paikalliset mallit: pytest_ok/fail/skip tehtävittäin (1.10–1.27)</text>
+<text x="580.0" y="24" font-size="18" text-anchor="middle" font-weight="bold">Paikalliset mallit: pytest_ok/fail/skip tehtävittäin (1.10–1.28)</text>
 <text x="220" y="48" font-size="14" font-family="sans-serif" font-weight="bold">Diff</text>
 <line x1="220" y1="350.0" x2="1130" y2="350.0" stroke="#ddd" />
 <text x="212" y="354.0" font-size="10" text-anchor="end" font-family="sans-serif">0%</text>
@@ -15,33 +15,35 @@
 <text x="295.8" y="368" font-size="9" text-anchor="middle" font-family="sans-serif">in-app-py-add-this</text>
 <rect x="222.0" y="60.0" width="34.9" height="290.0" fill="#4C78A8"><title>qwen2.5-coder:14b in-app-py-add-this diff: ok=4 fail=0 skip=0 n=4</title></rect>
 <rect x="259.9" y="60.0" width="34.9" height="290.0" fill="#F58518"><title>qwen2.5-coder:7b in-app-py-add-this diff: ok=1 fail=0 skip=0 n=1</title></rect>
-<rect x="297.8" y="60.0" width="34.9" height="290.0" fill="#54A24B"><title>gemma4:e4b in-app-py-add-this diff: ok=1 fail=0 skip=0 n=1</title></rect>
+<rect x="297.8" y="60.0" width="34.9" height="290.0" fill="#54A24B"><title>gemma4:e4b in-app-py-add-this diff: ok=2 fail=0 skip=0 n=2</title></rect>
 <text x="447.5" y="368" font-size="9" text-anchor="middle" font-family="sans-serif">at-the-top-of-app-</text>
-<rect x="373.7" y="313.8" width="34.9" height="36.2" fill="#d73027"><title>qwen2.5-coder:14b at-the-top-of-app- diff: ok=7 fail=1 skip=0 n=8</title></rect>
-<rect x="373.7" y="60.0" width="34.9" height="253.8" fill="#4C78A8"><title>qwen2.5-coder:14b at-the-top-of-app- diff: ok=7 fail=1 skip=0 n=8</title></rect>
+<rect x="373.7" y="317.8" width="34.9" height="32.2" fill="#d73027"><title>qwen2.5-coder:14b at-the-top-of-app- diff: ok=8 fail=1 skip=0 n=9</title></rect>
+<rect x="373.7" y="60.0" width="34.9" height="257.8" fill="#4C78A8"><title>qwen2.5-coder:14b at-the-top-of-app- diff: ok=8 fail=1 skip=0 n=9</title></rect>
 <rect x="411.6" y="60.0" width="34.9" height="290.0" fill="#F58518"><title>qwen2.5-coder:7b at-the-top-of-app- diff: ok=1 fail=0 skip=0 n=1</title></rect>
 <rect x="449.5" y="348" width="34.9" height="2" fill="#eee"><title>gemma4:e4b at-the-top-of-app- diff: n/a</title></rect>
 <text x="599.2" y="368" font-size="9" text-anchor="middle" font-family="sans-serif">in-app-py-rename-t</text>
-<rect x="525.3" y="205.0" width="34.9" height="145.0" fill="#bbbbbb"><title>qwen2.5-coder:14b in-app-py-rename-t diff: ok=5 fail=0 skip=5 n=10</title></rect>
-<rect x="525.3" y="60.0" width="34.9" height="145.0" fill="#4C78A8"><title>qwen2.5-coder:14b in-app-py-rename-t diff: ok=5 fail=0 skip=5 n=10</title></rect>
+<rect x="525.3" y="218.2" width="34.9" height="131.8" fill="#bbbbbb"><title>qwen2.5-coder:14b in-app-py-rename-t diff: ok=6 fail=0 skip=5 n=11</title></rect>
+<rect x="525.3" y="60.0" width="34.9" height="158.2" fill="#4C78A8"><title>qwen2.5-coder:14b in-app-py-rename-t diff: ok=6 fail=0 skip=5 n=11</title></rect>
 <rect x="563.2" y="60.0" width="34.9" height="290.0" fill="#F58518"><title>qwen2.5-coder:7b in-app-py-rename-t diff: ok=1 fail=0 skip=0 n=1</title></rect>
-<rect x="601.2" y="60.0" width="34.9" height="290.0" fill="#54A24B"><title>gemma4:e4b in-app-py-rename-t diff: ok=1 fail=0 skip=0 n=1</title></rect>
+<rect x="601.2" y="60.0" width="34.9" height="290.0" fill="#54A24B"><title>gemma4:e4b in-app-py-rename-t diff: ok=2 fail=0 skip=0 n=2</title></rect>
 <text x="750.8" y="368" font-size="9" text-anchor="middle" font-family="sans-serif">in-app-py-update-t</text>
-<rect x="677.0" y="327.7" width="34.9" height="22.3" fill="#bbbbbb"><title>qwen2.5-coder:14b in-app-py-update-t diff: ok=11 fail=1 skip=1 n=13</title></rect>
-<rect x="677.0" y="305.4" width="34.9" height="22.3" fill="#d73027"><title>qwen2.5-coder:14b in-app-py-update-t diff: ok=11 fail=1 skip=1 n=13</title></rect>
-<rect x="677.0" y="60.0" width="34.9" height="245.4" fill="#4C78A8"><title>qwen2.5-coder:14b in-app-py-update-t diff: ok=11 fail=1 skip=1 n=13</title></rect>
+<rect x="677.0" y="329.3" width="34.9" height="20.7" fill="#bbbbbb"><title>qwen2.5-coder:14b in-app-py-update-t diff: ok=12 fail=1 skip=1 n=14</title></rect>
+<rect x="677.0" y="308.6" width="34.9" height="20.7" fill="#d73027"><title>qwen2.5-coder:14b in-app-py-update-t diff: ok=12 fail=1 skip=1 n=14</title></rect>
+<rect x="677.0" y="60.0" width="34.9" height="248.6" fill="#4C78A8"><title>qwen2.5-coder:14b in-app-py-update-t diff: ok=12 fail=1 skip=1 n=14</title></rect>
 <rect x="714.9" y="60.0" width="34.9" height="290.0" fill="#F58518"><title>qwen2.5-coder:7b in-app-py-update-t diff: ok=1 fail=0 skip=0 n=1</title></rect>
-<rect x="752.8" y="60.0" width="34.9" height="290.0" fill="#bbbbbb"><title>gemma4:e4b in-app-py-update-t diff: ok=0 fail=0 skip=1 n=1</title></rect>
+<rect x="752.8" y="205.0" width="34.9" height="145.0" fill="#bbbbbb"><title>gemma4:e4b in-app-py-update-t diff: ok=1 fail=0 skip=1 n=2</title></rect>
+<rect x="752.8" y="60.0" width="34.9" height="145.0" fill="#54A24B"><title>gemma4:e4b in-app-py-update-t diff: ok=1 fail=0 skip=1 n=2</title></rect>
 <text x="902.5" y="368" font-size="9" text-anchor="middle" font-family="sans-serif">create-a-new-file-</text>
 <rect x="828.7" y="60.0" width="34.9" height="290.0" fill="#4C78A8"><title>qwen2.5-coder:14b create-a-new-file- diff: ok=10 fail=0 skip=0 n=10</title></rect>
 <rect x="866.6" y="60.0" width="34.9" height="290.0" fill="#F58518"><title>qwen2.5-coder:7b create-a-new-file- diff: ok=1 fail=0 skip=0 n=1</title></rect>
 <rect x="904.5" y="348" width="34.9" height="2" fill="#eee"><title>gemma4:e4b create-a-new-file- diff: n/a</title></rect>
 <text x="1054.2" y="368" font-size="9" text-anchor="middle" font-family="sans-serif">refactor-app-py-ad</text>
-<rect x="980.3" y="301.7" width="34.9" height="48.3" fill="#bbbbbb"><title>qwen2.5-coder:14b refactor-app-py-ad diff: ok=9 fail=1 skip=2 n=12</title></rect>
-<rect x="980.3" y="277.5" width="34.9" height="24.2" fill="#d73027"><title>qwen2.5-coder:14b refactor-app-py-ad diff: ok=9 fail=1 skip=2 n=12</title></rect>
-<rect x="980.3" y="60.0" width="34.9" height="217.5" fill="#4C78A8"><title>qwen2.5-coder:14b refactor-app-py-ad diff: ok=9 fail=1 skip=2 n=12</title></rect>
+<rect x="980.3" y="305.4" width="34.9" height="44.6" fill="#bbbbbb"><title>qwen2.5-coder:14b refactor-app-py-ad diff: ok=10 fail=1 skip=2 n=13</title></rect>
+<rect x="980.3" y="283.1" width="34.9" height="22.3" fill="#d73027"><title>qwen2.5-coder:14b refactor-app-py-ad diff: ok=10 fail=1 skip=2 n=13</title></rect>
+<rect x="980.3" y="60.0" width="34.9" height="223.1" fill="#4C78A8"><title>qwen2.5-coder:14b refactor-app-py-ad diff: ok=10 fail=1 skip=2 n=13</title></rect>
 <rect x="1018.2" y="60.0" width="34.9" height="290.0" fill="#d73027"><title>qwen2.5-coder:7b refactor-app-py-ad diff: ok=0 fail=1 skip=0 n=1</title></rect>
-<rect x="1056.2" y="60.0" width="34.9" height="290.0" fill="#bbbbbb"><title>gemma4:e4b refactor-app-py-ad diff: ok=0 fail=0 skip=1 n=1</title></rect>
+<rect x="1056.2" y="205.0" width="34.9" height="145.0" fill="#bbbbbb"><title>gemma4:e4b refactor-app-py-ad diff: ok=1 fail=0 skip=1 n=2</title></rect>
+<rect x="1056.2" y="60.0" width="34.9" height="145.0" fill="#54A24B"><title>gemma4:e4b refactor-app-py-ad diff: ok=1 fail=0 skip=1 n=2</title></rect>
 <text x="220" y="488" font-size="14" font-family="sans-serif" font-weight="bold">Edit</text>
 <line x1="220" y1="790.0" x2="1130" y2="790.0" stroke="#ddd" />
 <text x="212" y="794.0" font-size="10" text-anchor="end" font-family="sans-serif">0%</text>
@@ -58,8 +60,8 @@
 <rect x="259.9" y="500.0" width="34.9" height="290.0" fill="#F58518"><title>qwen2.5-coder:7b in-app-py-add-this edit: ok=1 fail=0 skip=0 n=1</title></rect>
 <rect x="297.8" y="788" width="34.9" height="2" fill="#eee"><title>gemma4:e4b in-app-py-add-this edit: n/a</title></rect>
 <text x="447.5" y="808" font-size="9" text-anchor="middle" font-family="sans-serif">at-the-top-of-app-</text>
-<rect x="373.7" y="765.8" width="34.9" height="24.2" fill="#bbbbbb"><title>qwen2.5-coder:14b at-the-top-of-app- edit: ok=11 fail=0 skip=1 n=12</title></rect>
-<rect x="373.7" y="500.0" width="34.9" height="265.8" fill="#4C78A8"><title>qwen2.5-coder:14b at-the-top-of-app- edit: ok=11 fail=0 skip=1 n=12</title></rect>
+<rect x="373.7" y="767.7" width="34.9" height="22.3" fill="#bbbbbb"><title>qwen2.5-coder:14b at-the-top-of-app- edit: ok=12 fail=0 skip=1 n=13</title></rect>
+<rect x="373.7" y="500.0" width="34.9" height="267.7" fill="#4C78A8"><title>qwen2.5-coder:14b at-the-top-of-app- edit: ok=12 fail=0 skip=1 n=13</title></rect>
 <rect x="411.6" y="500.0" width="34.9" height="290.0" fill="#F58518"><title>qwen2.5-coder:7b at-the-top-of-app- edit: ok=1 fail=0 skip=0 n=1</title></rect>
 <rect x="449.5" y="788" width="34.9" height="2" fill="#eee"><title>gemma4:e4b at-the-top-of-app- edit: n/a</title></rect>
 <text x="599.2" y="808" font-size="9" text-anchor="middle" font-family="sans-serif">in-app-py-rename-t</text>

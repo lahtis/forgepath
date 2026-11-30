@@ -70,35 +70,35 @@ bash benchmarks/run-compare.sh --view-graph
 - **Diff 04 / 1.23:** `providers_unavailable`, fallback estyi `non_localized_paths`; edit 04 simulated_ok mutta pytest_fail (`rc=1`) - seuraa edit-apply/tester-copy ja semanttista validointia.
 - **Provider-health** näkyy trace/quota-yhteenvedoissa ja orchestrator-varoituksissa; 429/cooldown/failoverit selittävät osan latenssi-/vaihteluista.
 
-## Mallien onnistuminen tehtävittäin (1.10–1.27)
+## Mallien onnistuminen tehtävittäin (1.10–1.28)
 
-Lähde: compare-runien `results.md` (osiot 6 ja 7), ajot 1.10, 1.11, 1.12, 1.13, 1.14, 1.15, 1.16, 1.17, 1.19, 1.20, 1.21, 1.22, 1.23, 1.24, 1.25, 1.26, 1.27. Luku `ok/n (f=fail,s=skip)` = tehtävät, joissa malli esiintyi osion 6 onnistuneiden mallien joukossa: `ok` = semanttinen `pytest_ok`, `f` = semanttinen `pytest_fail`, `s` = `skip/no_run/providers_unavailable`. Epäonnistumiset ovat mukana nimittäjässä ja eriteltyinä. Tämä ei laske mallikutsuja, jotka epäonnistuivat ennen kuin malli pääsi osion 6 onnistuneiden listalle; paikalliset trace-tiedostot voivat sisältää tarkemman kutsutason virhedatan. Tämä on korrelaatio, ei kontrolloitu A/B-vertailu. Päivitä: `python3 docs/compare-runs/update_model_success.py`.
+Lähde: compare-runien `results.md` (osiot 6 ja 7), ajot 1.10, 1.11, 1.12, 1.13, 1.14, 1.15, 1.16, 1.17, 1.19, 1.20, 1.21, 1.22, 1.23, 1.24, 1.25, 1.26, 1.27, 1.28. Luku `ok/n (f=fail,s=skip)` = tehtävät, joissa malli esiintyi osion 6 onnistuneiden mallien joukossa: `ok` = semanttinen `pytest_ok`, `f` = semanttinen `pytest_fail`, `s` = `skip/no_run/providers_unavailable`. Epäonnistumiset ovat mukana nimittäjässä ja eriteltyinä. Tämä ei laske mallikutsuja, jotka epäonnistuivat ennen kuin malli pääsi osion 6 onnistuneiden listalle; paikalliset trace-tiedostot voivat sisältää tarkemman kutsutason virhedatan. Tämä on korrelaatio, ei kontrolloitu A/B-vertailu. Päivitä: `python3 docs/compare-runs/update_model_success.py`.
 
 ### Pilvimallit
 
-![Pilvimallit pytest_ok-onnistuminen tehtävittäin (1.10–1.27)](model-success-cloud-1.10-1.27.svg)
+![Pilvimallit pytest_ok-onnistuminen tehtävittäin (1.10–1.28)](model-success-cloud-1.10-1.28.svg)
 
 | Tehtävä | Diff: paras / heikoin | Edit: paras / heikoin |
 |---|---|---|
-| in-app-py-add-this-docstring-to-the-greet-function | paras: `gpt-oss-120b` 16/16 (f=0,s=0) · heikoin: `nemotron-3-ultra-550b...` 7/7 (f=0,s=0) | paras: `gpt-oss-120b` 15/15 (f=0,s=0) · heikoin: `MiniMax-M3.1-Flash` 7/7 (f=0,s=0) |
-| at-the-top-of-app-py-add-the-line-from-typing-impo | paras: `MiniMax-M3.1-Flash` 2/2 (f=0,s=0) · heikoin: `gemini-3.8-flash` 7/8 (f=1,s=0) | paras: `nemotron-3-ultra-550b...` 9/9 (f=0,s=0) · heikoin: `gpt-oss-120b` 13/14 (f=0,s=1) |
-| in-app-py-rename-the-parameter-name-to-who-in-the | paras: `nemotron-3-ultra-550b...` 7/12 (f=0,s=5) · heikoin: `MiniMax-M3.1-Flash` 0/4 (f=0,s=4) | paras: `gpt-oss-120b` 13/13 (f=0,s=0) · heikoin: `MiniMax-M3.1-Flash` 7/7 (f=0,s=0) |
-| in-app-py-update-the-shout-function-if-name-is-not | paras: `MiniMax-M3.1-Flash` 5/5 (f=0,s=0) · heikoin: `gpt-oss-120b` 11/13 (f=1,s=1) | paras: `nemotron-3-ultra-550b...` 10/10 (f=0,s=0) · heikoin: `gpt-oss-120b` 12/13 (f=1,s=0) |
-| create-a-new-file-src-new-module-py-with-a-functio | paras: `gpt-oss-120b` 12/12 (f=0,s=0) · heikoin: `MiniMax-M3.1-Flash` 5/5 (f=0,s=0) | - |
-| refactor-app-py-add-a-helper-function-format-messa | paras: `nemotron-3-ultra-550b...` 11/11 (f=0,s=0) · heikoin: `gpt-oss-120b` 11/13 (f=1,s=1) | paras: `gemini-3.8-flash` 8/8 (f=0,s=0) · heikoin: `gpt-oss-120b` 11/12 (f=0,s=1) |
+| in-app-py-add-this-docstring-to-the-greet-function | paras: `gpt-oss-120b` 17/17 (f=0,s=0) · heikoin: `nemotron-3-ultra-550b...` 7/7 (f=0,s=0) | paras: `gpt-oss-120b` 16/16 (f=0,s=0) · heikoin: `MiniMax-M3.1-Flash` 7/7 (f=0,s=0) |
+| at-the-top-of-app-py-add-the-line-from-typing-impo | paras: `MiniMax-M3.1-Flash` 2/2 (f=0,s=0) · heikoin: `gemini-3.8-flash` 7/8 (f=1,s=0) | paras: `nemotron-3-ultra-550b...` 9/9 (f=0,s=0) · heikoin: `gpt-oss-120b` 14/15 (f=0,s=1) |
+| in-app-py-rename-the-parameter-name-to-who-in-the | paras: `gpt-oss-120b` 9/15 (f=0,s=6) · heikoin: `MiniMax-M3.1-Flash` 0/4 (f=0,s=4) | paras: `gpt-oss-120b` 14/14 (f=0,s=0) · heikoin: `MiniMax-M3.1-Flash` 7/7 (f=0,s=0) |
+| in-app-py-update-the-shout-function-if-name-is-not | paras: `MiniMax-M3.1-Flash` 5/5 (f=0,s=0) · heikoin: `gpt-oss-120b` 12/14 (f=1,s=1) | paras: `nemotron-3-ultra-550b...` 10/10 (f=0,s=0) · heikoin: `gpt-oss-120b` 13/14 (f=1,s=0) |
+| create-a-new-file-src-new-module-py-with-a-functio | paras: `gpt-oss-120b` 13/13 (f=0,s=0) · heikoin: `MiniMax-M3.1-Flash` 5/5 (f=0,s=0) | - |
+| refactor-app-py-add-a-helper-function-format-messa | paras: `nemotron-3-ultra-550b...` 11/11 (f=0,s=0) · heikoin: `gpt-oss-120b` 12/14 (f=1,s=1) | paras: `gemini-3.8-flash` 8/8 (f=0,s=0) · heikoin: `nemotron-3-ultra-550b...` 11/12 (f=0,s=1) |
 
 ### Paikalliset mallit
 
-![Paikalliset mallit pytest_ok-onnistuminen tehtävittäin (1.10–1.27)](model-success-local-1.10-1.27.svg)
+![Paikalliset mallit pytest_ok-onnistuminen tehtävittäin (1.10–1.28)](model-success-local-1.10-1.28.svg)
 
 | Tehtävä | Diff: paras / heikoin | Edit: paras / heikoin |
 |---|---|---|
 | in-app-py-add-this-docstring-to-the-greet-function | paras: `qwen2.5-coder:14b` 4/4 (f=0,s=0) · heikoin: `qwen2.5-coder:7b` 1/1 (f=0,s=0) | paras: `qwen2.5-coder:14b` 11/11 (f=0,s=0) · heikoin: `qwen2.5-coder:7b` 1/1 (f=0,s=0) |
-| at-the-top-of-app-py-add-the-line-from-typing-impo | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 7/8 (f=1,s=0) | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 11/12 (f=0,s=1) |
-| in-app-py-rename-the-parameter-name-to-who-in-the | paras: `gemma4:e4b` 1/1 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 5/10 (f=0,s=5) | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 9/12 (f=0,s=3) |
-| in-app-py-update-the-shout-function-if-name-is-not | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `gemma4:e4b` 0/1 (f=0,s=1) | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `gemma4:e4b` 0/1 (f=1,s=0) |
+| at-the-top-of-app-py-add-the-line-from-typing-impo | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 8/9 (f=1,s=0) | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 12/13 (f=0,s=1) |
+| in-app-py-rename-the-parameter-name-to-who-in-the | paras: `gemma4:e4b` 2/2 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 6/11 (f=0,s=5) | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 9/12 (f=0,s=3) |
+| in-app-py-update-the-shout-function-if-name-is-not | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `gemma4:e4b` 1/2 (f=0,s=1) | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `gemma4:e4b` 0/1 (f=1,s=0) |
 | create-a-new-file-src-new-module-py-with-a-functio | paras: `qwen2.5-coder:14b` 10/10 (f=0,s=0) · heikoin: `qwen2.5-coder:7b` 1/1 (f=0,s=0) | - |
-| refactor-app-py-add-a-helper-function-format-messa | paras: `qwen2.5-coder:14b` 9/12 (f=1,s=2) · heikoin: `qwen2.5-coder:7b` 0/1 (f=1,s=0) | paras: `qwen2.5-coder:14b` 13/13 (f=0,s=0) · heikoin: `qwen2.5-coder:7b` 1/1 (f=0,s=0) |
+| refactor-app-py-add-a-helper-function-format-messa | paras: `qwen2.5-coder:14b` 10/13 (f=1,s=2) · heikoin: `qwen2.5-coder:7b` 0/1 (f=1,s=0) | paras: `qwen2.5-coder:14b` 13/13 (f=0,s=0) · heikoin: `qwen2.5-coder:7b` 1/1 (f=0,s=0) |
 
 ## F6-päätös
 
