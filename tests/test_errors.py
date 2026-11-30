@@ -465,3 +465,29 @@ def test_classify_request_cancelled_as_transient():
 
     err = NormalizedError(code=REQUEST_CANCELLED, provider="cohere", http_status=499, temporary=True, retryable=True)
     assert classify_provider_error(err) == PROVIDER_TRANSIENT
+
+
+def test_cohere_400_subtype_message_mappings():
+    from forgepath.core.errors.providers import COHERE
+
+    parser = ErrorParser("cohere", COHERE)
+    cases = [
+        ("invalid json syntax: invalid character '\\a' in string literal", INVALID_REQUEST),
+        ("schema must be an object", INVALID_REQUEST),
+        ("required field name not found in properties", INVALID_REQUEST),
+        ("property title must have a type", INVALID_REQUEST),
+        ("invalid request: response_format is not supported with RAG.", INVALID_REQUEST),
+        ("invalid request: finetuned model is not compatible with RAG functionality", INVALID_REQUEST),
+        ("finetuned model with name xyz is not ready for serving", ENDPOINT_UNAVAILABLE),
+        ("connectors failed with continue on failure disabled: connector xyz failed with message 'failed to get auth token: user is not authenticated for connector xyz'", ACCESS_DENIED),
+        ("too many tokens: size limit exceeded by 11326 tokens. Try using shorter or fewer inputs, or setting prompt_truncation='AUTO'.", REQUEST_TOO_LONG),
+    ]
+    for msg, expected in cases:
+        err = parser.parse({"message": msg}, http_status=400)
+        assert err is not None, msg
+        assert err.code == expected, msg
+    # endpoint unavailable subtype should be retryable/transient
+    err = parser.parse({"message": "finetuned model with name xyz is not ready for serving"}, http_status=400)
+    assert err is not None
+    assert err.temporary is True
+    assert err.retryable is True
