@@ -32,3 +32,13 @@ Diff/edit-agentissa kontekstin pitää olla riittävän suuri. Ollama voi käytt
 - Turva-analyysiin pieni paikallinen malli ei ole luotettava (ks. [Turvallisuus](../turvallisuus.md#koodimuutosten-tietoturvakatselmus)).
 
 **Käytännön mallihuomioita (2026, laitteistosta riippuen):** 24 Gt -luokalle usein järkevä oletus on Qwen3-Coder 30B -tyyppinen MoE-koodimalli; 64 Gt+ -koneella suurempi agenttimalli voi parantaa pitkän horisontin tehtävissä. Valitse malli oman RAM/VRAM-budjetin, kontekstin ja työkalukutsutuen mukaan ja validoi vertailuajolla ennen oletusvalintaa.
+
+### 24 Gt GPU (esim. Quadro P6000 / Pascal)
+
+Pascal-luokan 24 Gt -kortti on muistiltaan riittävä, mutta ilman tensor-ytimiä ja uusimpia inferenssioptimointeja. Käytännön seuraukset:
+
+- **MoE voi olla parempi kuin dense.** MoE-malli (esim. Qwen3-Coder 30B-A3B, Q4_K_M ~19.5 Gt) aktivoi per token vain osan parametreista, mikä voi sopia paremmin muistikaista-/FP32-rajoitteiseen korttiin kuin saman kokoluokan dense-malli.
+- **Konteksti on VRAM-budjettia.** Mallipainot + KV-cache jakavat saman 24 Gt:n. 256K kontekstia ei yleensä kannata tavoitella tältä kortilta; 32K on usein järkevä kompromissi agenttikäyttöön. Jos OOM tulee, laske kontekstia (esim. 16K) tai käytä pienempää kvantisointia.
+- **Pidä promptit tiiviinä.** Diff/edit-agentissa vain tarvittavat tiedostot ja diffit kontekstiin, ei koko repoa.
+- **Älä oleta Flash Attention / vLLM-tukea Pascalille.** Ollama/llama.cpp-tyylinen paikallinen ajo on yleensä suoraviivaisin polku; tarkista ajuri/CUDA-yhteensopivuus omassa ympäristössä.
+- **Fallback:** jos 30B-luokka on liian hidas agenttilooppiin, kokeile pienempää koodimallia (esim. 14B Q5-luokka) ja vertaile edit-laatua vs. latenssi omalla tehtäväsarjalla.
