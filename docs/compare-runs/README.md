@@ -55,8 +55,8 @@ bash benchmarks/run-compare.sh --view-graph
 | [1.22](1.22/results.md) | 5/6 | 5/5 | 03,04,06 onnistui | Diff fallback 2.4 käynnistyi 3 tehtävässä ja tuotti simulated_ok; diff 06 kuitenkin `pytest_fail(rc=1)` semanttitarkistuksessa (muutti myös `test_app.py`:n ja viittasi `format_message` ilman importia). Edit 5/5 pytest_ok. |
 | [1.23](1.23/results.md) | 4/6 | 4/5 | 04,06 estetty (non_localized_paths) | Diff 04,06 päättyivät `providers_unavailable`; fallback 2.4 estyi `non_localized_paths` (fb_events=1, fallback_used=false). Diff 01-03,05 pytest_ok. Edit 04 simulated_ok mutta pytest_fail(rc=1); edit 01-03,06 pytest_ok. |
 | [1.24](1.24/results.md) | 5/6 | 3/5 | 03 check_fail/error | Diff 06: fallback 2.4 laukesi ja onnistui (`apply_context_mismatch`, edit-anchor-repairit), pytest_ok - validoi ba67194-polkuparannuksen. Diff 04 pytest_ok ilman fallbackia. Diff 03 päätyi erroriin reviewer-rejectin jälkeen geneerisellä coder-poikkeuksella ennen fallback-arviointia (korjattu ec633a1, ajo tehty ennen korjausta). Edit 02,03 `providers_unavailable/skip`. |
-| [1.25](1.25/results.md) | 6/6 | 4/5 | edit 03 providers_unavailable | Uusintaajo samalla vanhalla koodilla (`0eb5502`, ei ba67194/ec633a1) - varianssiaalto, ei post-fix-evidenssi. Diff 03,06 fallbackit onnistuivat; edit 03 `providers_unavailable/skip`. |
-| [1.26](1.26/results.md) | 6/6 | 4/5 | edit 03 providers_unavailable | Uusintaajo samalla vanhalla koodilla (`0eb5502`, ei ba67194/ec633a1) - varianssiaalto, ei post-fix-evidenssi. Diff 03,06 fallbackit onnistuivat; edit 03 `providers_unavailable/skip`. |
+| [1.25](1.25/results.md) | 6/6 | 4/5 | edit 03 providers_unavailable | Post-fix ba67194 mukana (`diff_path_headers` näkyy), mutta `coder_exception`-triggeriä ei havaittu; diff 03,06 fallbackit onnistuivat. Varianssiajo, ei ec633a1-validointi. |
+| [1.26](1.26/results.md) | 6/6 | 4/5 | edit 03 providers_unavailable | **Post-fix-validointi (ba67194+ec633a1).** Diff 03 fallback laukesi `trigger=coder_exception` ja onnistui (pytest_ok); diff 06 fallback onnistui anchor-repaireilla. Edit 03 `providers_unavailable/skip`. |
 
 ## Johtopäätökset
 

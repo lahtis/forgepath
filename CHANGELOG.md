@@ -44,8 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Documented prioritized diff anchoring, edit validation, and benchmark follow-ups from run 1.23.
 - **Compare-run model success summary:** `docs/compare-runs/update_model_success.py` now generates data-driven local/cloud split tables and stacked SVG bar charts from `results.md` sections 6/7, accounting explicitly for semantic failures (`ok/fail/skip`) and showing best/weakest models per task/mode.
 - **Compare run evidence:** added `docs/compare-runs/1.24` (diff 5/6 pytest_ok, edit 3/5; diff 06 fallback succeeded with anchor repairs validating ba67194; diff 03 ended error after reviewer-reject + generic coder exception bypassing fallback evaluation, fixed in ec633a1 after the run).
-- **Compare run evidence:** added `docs/compare-runs/1.25` (diff 6/6 pytest_ok, edit 4/5; rerun on same pre-fix commit `0eb5502` as 1.24, variance run - not post-fix evidence).
-- **Compare run evidence:** added `docs/compare-runs/1.26` (diff 6/6 pytest_ok, edit 4/5; rerun on same pre-fix commit `0eb5502`, variance run - not post-fix evidence).
+- **Compare run evidence:** added `docs/compare-runs/1.25` (diff 6/6 pytest_ok, edit 4/5; ba67194 markers present, no `coder_exception` trigger observed - variance run, not ec633a1 validation).
+- **Compare run evidence:** added `docs/compare-runs/1.26` (diff 6/6 pytest_ok, edit 4/5; post-fix validation for ba67194+ec633a1 - diff 03 fallback triggered with `trigger=coder_exception` and succeeded, diff 06 fallback succeeded with anchor repairs).
 - **AGENTS.md:** compare-run evidence workflow now explicitly requires committing trackable analysis artifacts after refreshing the model success summary.
 
 ### Fixed
