@@ -399,6 +399,204 @@ class PoolConfigData:
 
 
 @dataclass
+class McpDiscoveryConfig:
+    enabled: bool = True
+    cache_enabled: bool = True
+    refresh_on_startup: bool = False
+
+    @classmethod
+    def from_dict(cls, data: Any) -> "McpDiscoveryConfig":
+        if data is None:
+            return cls()
+        if not isinstance(data, dict):
+            raise ValueError("mcp.discovery must be a table")
+        return cls(
+            enabled=bool(data.get("enabled", True)),
+            cache_enabled=bool(data.get("cache_enabled", True)),
+            refresh_on_startup=bool(data.get("refresh_on_startup", False)),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "enabled": bool(self.enabled),
+            "cache_enabled": bool(self.cache_enabled),
+            "refresh_on_startup": bool(self.refresh_on_startup),
+        }
+
+
+@dataclass
+class McpSelectionConfig:
+    strategy: str = "hybrid"  # rules | hybrid
+    allow_dynamic_loading: bool = True
+    max_dynamic_loads: int = 3
+
+    @classmethod
+    def from_dict(cls, data: Any) -> "McpSelectionConfig":
+        if data is None:
+            return cls()
+        if not isinstance(data, dict):
+            raise ValueError("mcp.selection must be a table")
+        strategy = str(data.get("strategy", "hybrid") or "hybrid").strip().lower()
+        if strategy not in {"rules", "hybrid"}:
+            raise ValueError("mcp.selection.strategy must be 'rules' or 'hybrid'")
+        return cls(
+            strategy=strategy,
+            allow_dynamic_loading=bool(data.get("allow_dynamic_loading", True)),
+            max_dynamic_loads=max(0, int(data.get("max_dynamic_loads", 3))),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "strategy": str(self.strategy),
+            "allow_dynamic_loading": bool(self.allow_dynamic_loading),
+            "max_dynamic_loads": int(self.max_dynamic_loads),
+        }
+
+
+@dataclass
+class McpServerConfig:
+    name: str
+    enabled: bool = True
+    autoload: bool = False
+    transport: str = "stdio"  # stdio | streamable-http
+    command: str = ""
+    args: list[str] = field(default_factory=list)
+    url: str = ""
+    categories: list[str] = field(default_factory=list)
+    allowed_tools: list[str] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, name: str, data: Any) -> "McpServerConfig":
+        if not isinstance(data, dict):
+            raise ValueError(f"mcp.servers.{name} must be a table")
+        transport = str(data.get("transport", "stdio") or "stdio").strip().lower()
+        if transport not in {"stdio", "streamable-http"}:
+            raise ValueError(f"mcp.servers.{name}.transport must be 'stdio' or 'streamable-http'")
+        args = data.get("args", []) or []
+        if not isinstance(args, list) or not all(isinstance(x, str) for x in args):
+            raise ValueError(f"mcp.servers.{name}.args must be a list of strings")
+        categories = data.get("categories", []) or []
+        if not isinstance(categories, list) or not all(isinstance(x, str) for x in categories):
+            raise ValueError(f"mcp.servers.{name}.categories must be a list of strings")
+        allowed_tools = data.get("allowed_tools", []) or []
+        if not isinstance(allowed_tools, list) or not all(isinstance(x, str) for x in allowed_tools):
+            raise ValueError(f"mcp.servers.{name}.allowed_tools must be a list of strings")
+        return cls(
+            name=str(name),
+            enabled=bool(data.get("enabled", True)),
+            autoload=bool(data.get("autoload", False)),
+            transport=transport,
+            command=str(data.get("command", "") or ""),
+            args=[str(x) for x in args],
+            url=str(data.get("url", "") or ""),
+            categories=[str(x) for x in categories],
+            allowed_tools=[str(x) for x in allowed_tools],
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "enabled": bool(self.enabled),
+            "autoload": bool(self.autoload),
+            "transport": str(self.transport),
+        }
+        if self.command:
+            out["command"] = str(self.command)
+        if self.args:
+            out["args"] = list(self.args)
+        if self.url:
+            out["url"] = str(self.url)
+        if self.categories:
+            out["categories"] = list(self.categories)
+        if self.allowed_tools:
+            out["allowed_tools"] = list(self.allowed_tools)
+        return out
+
+
+@dataclass
+class McpConfig:
+    enabled: bool = False
+    loading_strategy: str = "lazy"  # eager | lazy | manual | hybrid | disabled
+    max_active_servers: int = 3
+    max_active_tools: int = 8
+    max_tool_schema_tokens: int = 2400
+    discovery_cache_ttl: int = 3600
+    idle_timeout: int = 300
+    discovery: McpDiscoveryConfig = field(default_factory=McpDiscoveryConfig)
+    selection: McpSelectionConfig = field(default_factory=McpSelectionConfig)
+    servers: dict[str, McpServerConfig] = field(default_factory=dict)
+
+    @classmethod
+    def from_dict(cls, data: Any) -> "McpConfig":
+        if data is None:
+            return cls()
+        if not isinstance(data, dict):
+            raise ValueError("mcp must be a table")
+        loading_strategy = str(data.get("loading_strategy", "lazy") or "lazy").strip().lower()
+        if loading_strategy not in {"eager", "lazy", "manual", "hybrid", "disabled"}:
+            raise ValueError("mcp.loading_strategy must be 'eager', 'lazy', 'manual', 'hybrid', or 'disabled'")
+        discovery = McpDiscoveryConfig.from_dict(data.get("discovery"))
+        selection = McpSelectionConfig.from_dict(data.get("selection"))
+        servers_raw = data.get("servers", {}) or {}
+        if not isinstance(servers_raw, dict):
+            raise ValueError("mcp.servers must be a table")
+        servers: dict[str, McpServerConfig] = {}
+        for name, scfg in servers_raw.items():
+            servers[str(name)] = McpServerConfig.from_dict(str(name), scfg)
+        return cls(
+            enabled=bool(data.get("enabled", False)),
+            loading_strategy=loading_strategy,
+            max_active_servers=max(0, int(data.get("max_active_servers", 3))),
+            max_active_tools=max(0, int(data.get("max_active_tools", 8))),
+            max_tool_schema_tokens=max(0, int(data.get("max_tool_schema_tokens", 2400))),
+            discovery_cache_ttl=max(0, int(data.get("discovery_cache_ttl", 3600))),
+            idle_timeout=max(0, int(data.get("idle_timeout", 300))),
+            discovery=discovery,
+            selection=selection,
+            servers=servers,
+        )
+
+    def validate(self) -> None:
+        if self.loading_strategy not in {"eager", "lazy", "manual", "hybrid", "disabled"}:
+            raise ValueError("mcp.loading_strategy must be 'eager', 'lazy', 'manual', 'hybrid', or 'disabled'")
+        for name, val in (
+            ("max_active_servers", self.max_active_servers),
+            ("max_active_tools", self.max_active_tools),
+            ("max_tool_schema_tokens", self.max_tool_schema_tokens),
+            ("discovery_cache_ttl", self.discovery_cache_ttl),
+            ("idle_timeout", self.idle_timeout),
+        ):
+            if type(val) is not int or val < 0:
+                raise ValueError(f"mcp.{name} must be a non-negative integer")
+        if self.selection.strategy not in {"rules", "hybrid"}:
+            raise ValueError("mcp.selection.strategy must be 'rules' or 'hybrid'")
+        if type(self.selection.max_dynamic_loads) is not int or self.selection.max_dynamic_loads < 0:
+            raise ValueError("mcp.selection.max_dynamic_loads must be a non-negative integer")
+        for sname, srv in self.servers.items():
+            if srv.transport not in {"stdio", "streamable-http"}:
+                raise ValueError(f"mcp.servers.{sname}.transport must be 'stdio' or 'streamable-http'")
+            if srv.transport == "stdio" and not srv.command.strip():
+                raise ValueError(f"mcp.servers.{sname}.command is required for stdio transport")
+            if srv.transport == "streamable-http" and not srv.url.strip():
+                raise ValueError(f"mcp.servers.{sname}.url is required for streamable-http transport")
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "enabled": bool(self.enabled),
+            "loading_strategy": str(self.loading_strategy),
+            "max_active_servers": int(self.max_active_servers),
+            "max_active_tools": int(self.max_active_tools),
+            "max_tool_schema_tokens": int(self.max_tool_schema_tokens),
+            "discovery_cache_ttl": int(self.discovery_cache_ttl),
+            "idle_timeout": int(self.idle_timeout),
+            "discovery": self.discovery.to_dict(),
+            "selection": self.selection.to_dict(),
+        }
+        if self.servers:
+            out["servers"] = {name: s.to_dict() for name, s in self.servers.items()}
+        return out
+
+
+@dataclass
 class AgentConfig:
     providers: dict[str, ProviderConfig] = field(default_factory=dict)
     role_chains: dict[str, list[str]] = field(default_factory=dict)
@@ -432,6 +630,7 @@ class AgentConfig:
     oci_pids_limit: int | None = None
     lan_allowlist: tuple[str, ...] = ()
     rate_limits: RateLimitConfig = field(default_factory=RateLimitConfig)
+    mcp: McpConfig = field(default_factory=McpConfig)
 
     @classmethod
     def load(cls, path: str | Path) -> AgentConfig:
@@ -629,6 +828,8 @@ class AgentConfig:
         oci_pids_raw = exec_raw.get("oci_pids_limit", None)
         oci_pids_limit = int(oci_pids_raw) if oci_pids_raw is not None and str(oci_pids_raw) != "" else None
 
+        mcp = McpConfig.from_dict(data.get("mcp"))
+
         cfg = cls(
             providers=providers,
             role_chains=role_chains,
@@ -647,6 +848,7 @@ class AgentConfig:
             state_db_path=state_db_path,
             lan_allowlist=_parse_lan_allowlist(agent_raw.get("lan_allowlist", [])),
             rate_limits=RateLimitConfig.from_dict(agent_raw.get("rate_limits", {})),
+            mcp=mcp,
             run_shell_enabled=run_shell_enabled,
             run_shell_mode=run_shell_mode,
             run_shell_allowlist=run_shell_allowlist,
@@ -705,6 +907,7 @@ class AgentConfig:
             raise ValueError("agent.max_planner_retries must be a non-negative integer")
         if self.max_diff_attempts_per_provider < 1:
             raise ValueError("agent.max_diff_attempts_per_provider must be >= 1")
+        self.mcp.validate()
 
     def role_config(self, role: str) -> RoleConfig | None:
         return self.role_settings.get(role)
@@ -773,6 +976,8 @@ class AgentConfig:
             out["pool"] = self.pool.to_dict()
         elif self.pool != PoolConfigData():
             out["pool"] = self.pool.to_dict()
+        if self.mcp != McpConfig():
+            out["mcp"] = self.mcp.to_dict()
         return out
 
 
