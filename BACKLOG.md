@@ -28,7 +28,7 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [ ] **bwrap sandbox runner (myöhempi opt-in):** kevyt Linux-sandbox vaihtoehto OCI:lle; oma profiili/mount/policy, sama `ExecRunner`-rajapinta.
   - **Riippuvuus:** Riippuvuus: ExecRunner-rajapinta ja OCI-runner **valmis**; vaatii Linux bwrap/namespace-ympäristön ja security-hyväksynnän.
 - [ ] **Oletus sandbox valittuihin rooleihin/CI + local-restricted-shellin karsiminen (myöhempi):** kun sandbox-runner on vakaa, tee siitä oletus CI:lle ja valituille rooleille/työkaluille; pidä `local`/`restricted-shell` vain eksplisiittisenä opt-inina luotetuille ympäristöille. **Ei vielä nyt:** vaatii vakaat runnerit, migraatiopolun ja käyttäjäkonfigien yhteensopivuuden.
-  - **Riippuvuus:** Riippuvuus: bwrap/OCI sandbox-runnerit ja migraatiopolku; riippuu kohdasta 26.
+  - **Riippuvuus:** bwrap/OCI sandbox-runnerit ja migraatiopolku; riippuu edellisestä bwrap sandbox runner -kohdasta.
 
 ## Määritelmä “valmis” (ensimmäinen toimiva iteraatio)
 - Projekti asentuu (`pip install -e .`) ja CLI käynnistyy.
@@ -370,9 +370,9 @@ Tavoite: kirjata eteenpäin vietävät parannusideat, jotka täydentävät nykyi
 - [ ] **Geneerinen call-site -skanneri (inspiroidtu SHL `extract/scanner.py` -mallista):** lisää `ast`-pohjainen, turvallinen (ei koodin ajoa/importia) utili/työkalu, joka etsii konfiguroitujen funktio-/API-nimien kutsut (mukaan lukien attribuuttiketjun loppuosuma, esim. `obj.func`) ja poimii literaaliargumentit määritetyistä positio-/avainsanaparametreista.
   - **Riippuvuus:** Riippuvuus: Python AST/code_intel **valmis**; vaatii scanner-moduulin ja testit.
 - [ ] **Dynaamisten tapausten raportointi:** kirjaa ei-staattisesti ratkeavat tapaukset syykoodilla (esim. f-string, muuttuja, konkatenointi, attribuutti, funktiokutsu, puuttuva argumentti) virheiden nostamisen sijaan, jotta tulokset ovat auditoitavia ja epävarmuus näkyy.
-  - **Riippuvuus:** Riippuvuus: call-site scanner **ei valmis**; riippuu kohdasta 283.
+  - **Riippuvuus:** call-site scanner **ei valmis**; riippuu F1:n geneerisestä call-site -skannerista.
 - [ ] **Tulokset ja rajaus:** tiedostokohtaiset osumat + virheet (luku/dekoodaus/syntaksi), hakemisto-ohitukset (esim. `.git`, `.venv`, `__pycache__`, `node_modules`), deterministinen järjestys; valinnainen yhdistäminen/konfliktien tunnistus.
-  - **Riippuvuus:** Riippuvuus: call-site scanner **ei valmis**; riippuu kohdasta 283.
+  - **Riippuvuus:** call-site scanner **ei valmis**; riippuu F1:n geneerisestä call-site -skannerista.
 - [ ] **Integraatio ja käyttötapaukset:** täydennä `core/code_intel.py`/analyysityökaluja (ei korvaa tree-sitter/LSP:ää): turvallisuus- ja käytäntöauditoinnit (`subprocess`, `eval`, verkko/HTTP-kutsut), API-/työkalukäytön inventointi, kovakoodattujen arvojen/polkujen etsintä, tarkempi konteksti planner/coderille kuin pelkkä tekstihaku.
   - **Riippuvuus:** Riippuvuus: call-site scanner ja code_intel **osittain valmis**; riippuu kohdista 283–285.
 - [ ] **Hyväksyntäkriteerit:** stdlib-riippuvuudet, yksikkötestit (literaalit, avainsanat, attribuuttikutsut, dynaamiset syyt, syntaksivirheet), selkeä JSON/rakenne tuloksille; monikielisyys myöhemmin tree-sitter-polun kautta.
@@ -396,9 +396,9 @@ Forgepathin oma Python-graafi palvelee agentin kontekstivalintaa ja tiedostoon t
 - [ ] **Keskitetty maskaus/redaktio:** yhtenäinen apuri salaisuuksien peittämiseen (API-avaimet, tokenit, salasanat, authorization/cookie-arvot) ja sen käyttö kaikissa ulostulokanavissa: lokit, trace, audit, provider-/HTTP-virheet ja -vastaukset, `response_body`/`details`, poikkeusviestit sekä konfiguraatio- ja diagnostiikkatulosteet.
   - **Riippuvuus:** Riippuvuus: audit/trace redaktio-osat **osittain valmis**; vaatii keskitetyn redaction-apurin ja kattavuuden.
 - [ ] **Nykytilan yhtenäistäminen:** varmista ja laajenna olemassa olevaa redaktiota (`core/audit.py`, `core/observability.py`, `config show` -maskaus, työkalupolitiikat) niin, ettei salaisuuksia vuoda mallikontekstiin tai tallennettuihin tapahtumiin.
-  - **Riippuvuus:** Riippuvuus: redaction-apuri **ei valmis**; riippuu kohdasta 304.
+  - **Riippuvuus:** redaction-apuri **ei valmis**; riippuu F2:n keskitetystä redaktiosta.
 - [ ] **Testit ja käytännöt:** deterministiset testit maskaukselle/allow-deny-kentille; dokumentoi “ei salaisuuksia konfigiin/lokeihin/traceen”.
-  - **Riippuvuus:** Riippuvuus: redaction-apuri **ei valmis**; riippuu kohdasta 304.
+  - **Riippuvuus:** redaction-apuri **ei valmis**; riippuu F2:n keskitetystä redaktiosta.
 
 ### F3 — Salaisuudet erilliseen sijaintiin (valinnainen `.env`-tuki)
 
@@ -409,18 +409,18 @@ Valmiit osat siirretty: [totetutusbacklogready.md](totetutusbacklogready.md#f3--
 - [ ] **Turvallinen uudelleenlataus:** mtime-pohjainen (tai vastaava) konfigin seuranta ja lataus säilyttäen viimeisin kelvollinen konfiguraatio; korruptoituneen/virheellisen tiedoston hallittu käsittely (recovery/varoitus, ei ajon kaatumista).
   - **Riippuvuus:** Riippuvuus: config load/validation **valmis**; vaatii turvallisen reload-mekanismin ja last-known-good -tilan.
 - [ ] **Elinkaari ja rajaus:** eksplisiittinen käynnistys/pysäytys (ei import-aikaisia sivuvaikutuksia), säikeisturvallisuus ja muutosten soveltaminen vain turvallisissa rajapinnoissa (esim. ajon/pyynnön välillä) determinismin, auditoinnin ja jäljitettävyyden säilyttämiseksi.
-  - **Riippuvuus:** Riippuvuus: reload-mekanismi **ei valmis**; riippuu kohdasta 316.
+  - **Riippuvuus:** reload-mekanismi **ei valmis**; riippuu F4:n turvallisesta uudelleenlatauksesta (last-known-good).
 - [ ] **Käyttötapaukset:** opt-in ominaisuus daemon-/interaktiiviseen/watch-käyttöön; oletus CLI-ajossa säilyy nykyisenä (konfigi luetaan ajon alussa).
-  - **Riippuvuus:** Riippuvuus: reload-mekanismi **ei valmis**; riippuu kohdasta 316.
+  - **Riippuvuus:** reload-mekanismi **ei valmis**; riippuu F4:n turvallisesta uudelleenlatauksesta (last-known-good).
 
 ### F5 — Provider-/malli- ja node-policyn hot-reload (opt-in)
 
 - [ ] **Valintapolicyn päivitys lennossa:** tuki päivittää provider-/malli-/node-/pooliasetuksia ja valintasääntöjä (ketjut, prefer_tags, prioriteetit, timeout/retry-asetukset) ilman prosessin uudelleenkäynnistystä, kun pitkäkestoinen tila sitä vaatii.
-  - **Riippuvuus:** Riippuvuus: config hot-reload perusta **ei valmis**; riippuu kohdasta 316 ja router/pool-hookeista.
+  - **Riippuvuus:** config hot-reload perusta **ei valmis**; riippuu F4:n turvallisesta uudelleenlatauksesta ja router/pool-hookeista.
 - [ ] **Turvallisuusrajoitteet:** ei muutoksia kesken orkestroinnin/tool-ketjun/virran; päivitys astuu voimaan seuraavassa ajossa/pyynnössä. Tarjoa `on_reload`-tyylinen callback/hook-komponenttien (router/pooli/valinta) päivittämiseen hallitusti.
-  - **Riippuvuus:** Riippuvuus: hot-reload perusta **ei valmis**; riippuu kohdasta 322.
+  - **Riippuvuus:** hot-reload perusta **ei valmis**; riippuu F5:n valintapolicyn päivityksestä lennossa.
 - [ ] **Yhteensopivuus J4:n kanssa:** huomioi olemassa oleva health/cooldown/circuit-breaker -tila, node-valinta ja selection_path/trace-jäljitettävyys niin, että dynaaminen päivitys ei riko havainnointia tai failover-logiikkaa.
-  - **Riippuvuus:** Riippuvuus: J4 health/cooldown/pooli **osittain valmis**; riippuu kohdasta 322.
+  - **Riippuvuus:** J4 health/cooldown/pooli **osittain valmis**; riippuu F5:n valintapolicyn päivityksestä lennossa.
 
 ### UI-kerros ja vaihdettava käyttöliittymä (suunnitelma)
 
@@ -472,7 +472,7 @@ Tavoite: pitää core/CLI erillään käyttöliittymästä. UI on vaihdettava as
 - [ ] Mittaa vertailuajoissa löydökset, väärät positiiviset ja vaikutus LLM-kutsujen määrään.
   - **Riippuvuus:** Riippuvuus: security-vertailubenchmark ja trace **osittain valmis**; vaatii mittaussetin ja arviointikriteerit.
 - [ ] Harkitse estävää tilaa tai rajattua korjaussilmukkaa vertailutulosten perusteella.
-  - **Riippuvuus:** Riippuvuus: security-mittausdata **ei valmis**; riippuu kohdasta 354.
+  - **Riippuvuus:** security-mittausdata **ei valmis**; riippuu F6:n benchmark/reportaasi-kohdasta.
 
 ## Valinnainen tulevaisuuden MCP-integraatio
 
