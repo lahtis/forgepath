@@ -118,6 +118,13 @@ chain = ["ollama-local"]
 
 Security tarkastaa ehdotetun diffin testerin jälkeen ja ennen revieweria. Vaihe on oletuksena pois käytöstä ja toimii myös orkestroidussa dry-runissa. Löydökset ovat neuvoa-antavia, ja myös tarjoajan tai raportin virheen jälkeen ajo jatkuu. Tuettu tila on raportointi (`strict_mode = false`).
 
+**Arkkitehtuuriperiaate (SAST + LLM triage, ei LLM-only):**
+
+- Mikään malli ei “tunne” Python-turvallisuutta luotettavasti itsessään. Pienet paikallismallit eivät sovellu ensisijaiseen haavoittuvuusanalyysiin.
+- Suositeltu putki: deterministiset työkalut (`bandit`, `ruff check --select S`, `semgrep`, tarvittaessa riippuvuusaudit) tuottavat löydökset → LLM triageaa ne (konteksti, prioriteetti, korjaus, “needs human review”). Ilman työkalun/lähteen tukea LLM ei saa esittää varmaa haavoittuvuutta.
+- Jos riittävää mallikapasiteettia ei ole, käytä deterministic-only-tarkistusta äläkä luota pienen mallin turva-analyysiin.
+- LLM:n tuottama koodi/patch/selitys ja triage ovat epäluotettavaa dataa, kunnes validointi, testit ja review hyväksyvät ne.
+
 Roolin tarjoaja saa tehtävän ja diffin. Reititys käyttää Security-roolin tarjoaja-asetuksia ja ohittaa yhteisen solmupoolin. Valitse paikallinen tarjoaja, jos haluat pitää tarkistuksen aineiston paikallisena. Valinnainen audit-loki kirjaa tarkistuksen tilan sekä löydösten vakavuudet ja sijainnit.
 
 ## Agent-asetukset

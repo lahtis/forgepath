@@ -715,9 +715,14 @@ Forgepathin oma Python-graafi palvelee agentin kontekstivalintaa ja tiedostoon t
 
 **Tila:** ensimmäinen raportoiva versio toteutettu. Käyttöönotto vaatii `--orchestrate`-ajon ja asetuksen `[roles.security].enabled = true`. [Käyttöönotto](docs/fi/konfiguraatio.md#security-rooli)
 
+**Arkkitehtuuriperiaate:** mikään malli ei "tunne" Python-turvallisuutta luotettavasti itsessään. Pienet paikallismallit eivät sovellu ensisijaiseen haavoittuvuusanalyysiin; ne voivat tuottaa paljon vääriä hälytyksiä ja jättää löydöksiä huomaamatta. Security-rooli ei saa olla LLM-only-skanneri.
+
 - [x] Valinnainen vaihe ketjussa `planner → coder → tester → security → reviewer`. Security tarkastaa soveltamiskelpoisen diffin.
 - [x] Englanninkielinen prompti ja jäsennellyn JSON-raportin validointi. Löydös sisältää vakavuuden, tiedoston, rivin, luokan, kuvauksen ja korjausehdotuksen.
 - [x] Raportoi löydökset käyttäjälle ja välitä ne reviewerille tarkistettaviksi. Valinnainen audit-loki tallentaa tilan ja löydösten metatiedot. Virheellinen raportti tai tarjoajan virhe kirjataan havaintona ja ajo jatkuu.
+- [ ] **SAST + LLM triage -putki:** aja deterministiset työkalut ensin (`bandit`, `ruff check --select S`, `semgrep`, tarvittaessa riippuvuusaudit). LLM triageaa löydökset: selittää kontekstin, priorisoi, ehdottaa korjausta ja merkitsee “needs human review” jos tukea ei ole. Ilman työkalun/lähteen tukea LLM ei saa esittää varmaa haavoittuvuutta.
+- [ ] **Mallipolitiikka:** Security/triage vaatii riittävän mallikapasiteetin tai deterministic-only-tilan. Pieni paikallinen malli (<32B-luokka käytännön nyrkkisääntönä, konfiguroitava) ei saa olla oletus security-analyysiroolissa; sallittu vain selittämään jo tuotettuja SAST-löydöksiä tai disabled by policy.
+- [ ] **Untrusted-by-default:** LLM:n tuottama koodi, patch, komento, selitys ja SAST-triage ovat epäluotettavaa dataa kunnes validointi/testi/review hyväksyy. Mallitiedostot/syötteet/workspace ovat osa hyökkäpintaa.
 - [ ] Mittaa vertailuajoissa löydökset, väärät positiiviset ja vaikutus LLM-kutsujen määrään.
 - [ ] Harkitse estävää tilaa tai rajattua korjaussilmukkaa vertailutulosten perusteella.
 
