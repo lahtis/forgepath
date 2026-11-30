@@ -23,6 +23,14 @@ dev = [
   "pytest>=8.0",
   "ruff>=0.6.0",
 ]
+typecheck = [
+  "mypy>=1.10.0",
+  "basedpyright>=1.18.0",
+  "pyright>=1.1.350",
+]
+validation = [
+  "forgepath[dev,typecheck]",
+]
 navigation = [
   "jedi>=0.19",
 ]
