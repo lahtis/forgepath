@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Cleared 215 `ruff check src tests` errors (imports, typing modernization, UP/B/E/F lint fixes, and small safe refactors) while keeping the test suite green (`630 passed, 3 skipped`).
-- **Redaction coverage pass (F2/242, partial):** scrubbed secrets in ErrorParser error messages/details (including response/exception payloads), SafeHTTPError messages/repr, trace emission strings, audit record args/details, CLI stderr/JSON event output, and logging filter output. Added regression tests for response-body/exception/trace/audit redaction.
+- **Redaction coverage pass (F2/242, partial):** scrubbed secrets in ErrorParser error messages/details (including response/exception payloads), SafeHTTPError messages/repr, trace emission strings, audit record args/details, CLI stderr/JSON event output, and logging filter output including `exc_info` tracebacks. Scrubbed tool-loop tool results before model context. Added allow/deny and channel regression tests; updated security/observability docs.
 
 ### Changed
 - The benchmark viewer highlights edited files, shows their code diff and keeps the previous proposal visible while the next run is in progress. A task sidebar and animated route show where the active task is headed.

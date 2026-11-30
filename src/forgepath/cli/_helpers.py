@@ -21,6 +21,13 @@ class _RedactingFilter(logging.Filter):
             if redacted != msg:
                 record.msg = redacted
                 record.args = ()
+            if record.exc_info:
+                import traceback
+
+                exc_text = "".join(traceback.format_exception(*record.exc_info))
+                record.exc_text = scrub_secret_text(exc_text)
+            elif record.exc_text:
+                record.exc_text = scrub_secret_text(record.exc_text)
         except Exception:
             pass
         return True
@@ -36,8 +43,7 @@ def setup_logging(verbose: bool) -> None:
     f = _RedactingFilter()
     for h in root.handlers:
         h.addFilter(f)
-    if not root.handlers:
-        root.addFilter(f)
+    root.addFilter(f)
 
 
 def scrub_cli_text(text: str) -> str:

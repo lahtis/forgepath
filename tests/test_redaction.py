@@ -128,3 +128,64 @@ def test_trace_emit_scrubs_secret_strings(monkeypatch, tmp_path):
     data = trace_file.read_text(encoding="utf-8")
     assert "sk-12345678901234567890" not in data
     assert "[REDACTED]" in data or "REDACTED_SECRET" in data
+
+
+def test_redaction_allow_deny_matrix():
+    from forgepath.core.redaction import redact_mapping
+
+    obj = {
+        "api_key": "secret",
+        "authorization": "Bearer abc",
+        "response_body": '{"token":"x"}',
+        "password": "pw",
+        "api_key_env": "OPENAI_API_KEY",
+        "input_tokens": 12,
+        "output_tokens": 3,
+        "total_tokens": 15,
+        "max_tool_schema_tokens": 8000,
+        "model": "gpt-x",
+        "detail": "ok",
+    }
+    red = redact_mapping(obj, redact_secrets_in_strings=True)
+    # deny/leakage
+    assert red["api_key"] == "[REDACTED]"
+    assert red["authorization"] == "[REDACTED]"
+    assert red["response_body"] == "[REDACTED]"
+    assert red["password"] == "[REDACTED]"
+    # allow
+    assert red["api_key_env"] == "OPENAI_API_KEY"
+    assert red["input_tokens"] == 12
+    assert red["output_tokens"] == 3
+    assert red["total_tokens"] == 15
+    assert red["max_tool_schema_tokens"] == 8000
+    assert red["model"] == "gpt-x"
+
+
+def test_cli_json_event_scrubs(monkeypatch, capsys):
+    from forgepath.cli._helpers import emit_json_event
+    from forgepath.core.engine import AgentEvent
+
+    emit_json_event(AgentEvent("error", "bad sk-12345678901234567890", "body sk-12345678901234567890"))
+    out = capsys.readouterr().out
+    assert "sk-12345678901234567890" not in out
+    assert "[REDACTED]" in out
+
+
+def test_logging_filter_scrubs_exc_info(capsys):
+    import logging
+
+    from forgepath.cli._helpers import _RedactingFilter
+
+    logger = logging.getLogger("test.redaction.exc")
+    logger.handlers[:] = []
+    logger.propagate = False
+    logger.setLevel(logging.INFO)
+    h = logging.StreamHandler()
+    h.addFilter(_RedactingFilter())
+    logger.addHandler(h)
+    try:
+        raise RuntimeError("Bearer sk-12345678901234567890")
+    except RuntimeError:
+        logger.exception("boom")
+    err = capsys.readouterr().err
+    assert "sk-12345678901234567890" not in err

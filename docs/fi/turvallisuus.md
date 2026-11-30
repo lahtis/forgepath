@@ -92,6 +92,7 @@ Rajoitukset:
 - Audit-loki on opt-in (`--audit-log`, `agent.audit_log`, `FORGEPATH_AUDIT_LOG`).
 - Audit kirjaa työkalu/git-tapahtumia ja metadataa; argumentit ja details-kentät redaktoidaan/scrubbataan best-effort-periaatteella.
 - Trace/CLI/logit käyttävät salaisuusscrubbausta; silti älä kirjaa salaisuuksia, API-avaimia, täysiä HTTP-bodyja tai koko tiedostosisältöjä lokiin. Redaktio ei korvaa salaisten arvojen pitämistä pois konfigista ja tulosteista.
+- **Käytäntö:** ei salaisuuksia konfigiin, lokeihin, traceen, audit-tapahtumiin, CLI-tulosteisiin tai mallikontekstiin. Uusien tietopolkujen on käytettävä keskitettyä redaktiota/scrubbausta ja regressiotestejä.
 - API-avaimet annetaan env-muuttujina/`.env`:ssä, ei `config.toml`:iin. `.env` ladataan vain käyttäjäkohtaisesta turvallisesta polusta (oletus `~/.config/forgepath/.env`), ei projektireposta; liian avoimista oikeuksista varoitetaan.
 
 Katso: [Havainnointi ja auditointi](./havainnointi-ja-audit.md).
