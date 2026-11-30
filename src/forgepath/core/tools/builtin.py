@@ -22,6 +22,74 @@ def _resolve_in_repo(repo_path: Path, path: str) -> Path:
     return target
 
 
+def _tail_summary(stdout: str = "", stderr: str = "", max_lines: int = 8, max_chars: int = 800) -> str:
+    lines = [ln for ln in (stdout + "\n" + stderr).splitlines() if ln.strip()]
+    text = "\n".join(lines[-max_lines:])
+    if len(text) > max_chars:
+        text = text[-max_chars:]
+    return text
+
+
+def _validation_observation(
+    *,
+    tool: str,
+    success: bool | None,
+    returncode: int | None,
+    stdout: str = "",
+    stderr: str = "",
+    timed_out: bool = False,
+    blocked: bool = False,
+    source_priority: str = "local-validation",
+    selected: str | None = None,
+    attempts: list[dict[str, Any]] | None = None,
+    note: str | None = None,
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    if timed_out:
+        status = "timeout"
+        summary = f"{tool} timed out."
+    elif blocked:
+        status = "blocked"
+        summary = f"{tool} was blocked by policy."
+    elif success is True:
+        status = "passed"
+        summary = f"{tool} passed."
+    elif success is False:
+        status = "failed"
+        summary = f"{tool} failed (exit {returncode})."
+    else:
+        status = "unavailable"
+        summary = note or f"{tool} did not produce a usable observation."
+    tail = _tail_summary(stdout, stderr)
+    if tail and status in {"failed", "timeout", "blocked"}:
+        summary = (summary + "\n" + tail)[:1200]
+    out: dict[str, Any] = {
+        "kind": "validation_observation",
+        "observation": True,
+        "tool": tool,
+        "status": status,
+        "success": bool(success) if success is not None else False,
+        "available": success is not None,
+        "returncode": returncode,
+        "stdout": stdout,
+        "stderr": stderr,
+        "timed_out": bool(timed_out),
+        "blocked": bool(blocked),
+        "summary": summary,
+        "source_priority": source_priority,
+        "freshness": "current-run",
+    }
+    if selected is not None:
+        out["selected"] = selected
+    if attempts is not None:
+        out["attempts"] = attempts
+    if note:
+        out["note"] = note
+    if extra:
+        out.update(extra)
+    return out
+
+
 def create_builtin_tools(
     repo_path: Path,
     git_repo: GitRepo | None = None,
@@ -558,33 +626,32 @@ def create_builtin_tools(
             _resolve_in_repo(root, path)
             cmd.append(path)
         res = run_subprocess(cmd, cwd=root, timeout=timeout, shell=False)
-        return {
-            "tool": "run_tests",
-            "source_priority": "local-validation",
-            "freshness": "current-run",
-            "success": res.success,
-            "returncode": res.returncode,
-            "stdout": res.stdout,
-            "stderr": res.stderr,
-            "timed_out": res.timed_out,
-            "blocked": res.blocked,
-        }
+        return _validation_observation(
+            tool="run_tests",
+            success=res.success,
+            returncode=res.returncode,
+            stdout=res.stdout,
+            stderr=res.stderr,
+            timed_out=res.timed_out,
+            blocked=res.blocked,
+            extra={"command": cmd},
+        )
 
     def run_linter(path: str = ".", timeout: int = 120) -> dict[str, Any]:
         """Run ruff if available (best effort) on a path inside the repository. Validation observation (local)."""
         _resolve_in_repo(root, path)
-        res = run_subprocess(["python3", "-m", "ruff", "check", path], cwd=root, timeout=timeout, shell=False)
-        return {
-            "tool": "run_linter",
-            "source_priority": "local-validation",
-            "freshness": "current-run",
-            "success": res.success,
-            "returncode": res.returncode,
-            "stdout": res.stdout,
-            "stderr": res.stderr,
-            "timed_out": res.timed_out,
-            "blocked": res.blocked,
-        }
+        cmd = ["python3", "-m", "ruff", "check", path]
+        res = run_subprocess(cmd, cwd=root, timeout=timeout, shell=False)
+        return _validation_observation(
+            tool="run_linter",
+            success=res.success,
+            returncode=res.returncode,
+            stdout=res.stdout,
+            stderr=res.stderr,
+            timed_out=res.timed_out,
+            blocked=res.blocked,
+            extra={"command": cmd},
+        )
 
     def run_typecheck(path: str = ".", timeout: int = 180) -> dict[str, Any]:
         """Run static type checks as observations (best effort): tries basedpyright/pyright, then mypy. Use for validation, not as proof of correctness."""
@@ -605,24 +672,32 @@ def create_builtin_tools(
                 "stderr": res.stderr,
                 "timed_out": res.timed_out,
                 "blocked": res.blocked,
+                "command": cmd,
             })
-            # if command ran (not "module not found" style failure only), prefer returning it; but keep best-effort
             if res.success or "No module named" not in (res.stderr or ""):
-                return {
-                    "source_priority": "local-static-analysis",
-                    "freshness": "current-run",
-                    "selected": name,
-                    "result": attempts[-1],
-                    "attempts": attempts,
-                }
-        return {
-            "source_priority": "local-static-analysis",
-            "freshness": "current-run",
-            "selected": None,
-            "result": None,
-            "attempts": attempts,
-            "note": "No supported type checker produced a usable run (install basedpyright/pyright/mypy to enable).",
-        }
+                return _validation_observation(
+                    tool="run_typecheck",
+                    success=res.success,
+                    returncode=res.returncode,
+                    stdout=res.stdout,
+                    stderr=res.stderr,
+                    timed_out=res.timed_out,
+                    blocked=res.blocked,
+                    source_priority="local-static-analysis",
+                    selected=name,
+                    attempts=attempts,
+                    extra={"result": attempts[-1]},
+                )
+        return _validation_observation(
+            tool="run_typecheck",
+            success=None,
+            returncode=None,
+            source_priority="local-static-analysis",
+            selected=None,
+            attempts=attempts,
+            note="No supported type checker produced a usable run (install basedpyright/pyright/mypy to enable).",
+            extra={"result": None},
+        )
 
     def run_tsc(path: str = ".", timeout: int = 180) -> dict[str, Any]:
         """Run TypeScript compiler check (tsc --noEmit) as a local validation observation when available."""
@@ -644,23 +719,32 @@ def create_builtin_tools(
                 "stderr": res.stderr,
                 "timed_out": res.timed_out,
                 "blocked": res.blocked,
+                "command": cmd,
             })
             if res.success or not any(x in (res.stderr or "").lower() for x in ["not found", "enoent", "no such file"]):
-                return {
-                    "source_priority": "local-static-analysis",
-                    "freshness": "current-run",
-                    "selected": name,
-                    "result": attempts[-1],
-                    "attempts": attempts,
-                }
-        return {
-            "source_priority": "local-static-analysis",
-            "freshness": "current-run",
-            "selected": None,
-            "result": None,
-            "attempts": attempts,
-            "note": "TypeScript check not available/executable in this environment (tsc/npx missing or project not configured).",
-        }
+                return _validation_observation(
+                    tool="run_tsc",
+                    success=res.success,
+                    returncode=res.returncode,
+                    stdout=res.stdout,
+                    stderr=res.stderr,
+                    timed_out=res.timed_out,
+                    blocked=res.blocked,
+                    source_priority="local-static-analysis",
+                    selected=name,
+                    attempts=attempts,
+                    extra={"result": attempts[-1]},
+                )
+        return _validation_observation(
+            tool="run_tsc",
+            success=None,
+            returncode=None,
+            source_priority="local-static-analysis",
+            selected=None,
+            attempts=attempts,
+            note="TypeScript check not available/executable in this environment (tsc/npx missing or project not configured).",
+            extra={"result": None},
+        )
 
     def run_eslint(path: str = ".", timeout: int = 180) -> dict[str, Any]:
         """Run ESLint as a best-effort local static analysis observation when available (JS/TS projects)."""
@@ -684,23 +768,32 @@ def create_builtin_tools(
                 "stderr": res.stderr,
                 "timed_out": res.timed_out,
                 "blocked": res.blocked,
+                "command": cmd,
             })
             if res.success or not any(x in (res.stderr or "").lower() for x in ["not found", "enoent", "no such file"]):
-                return {
-                    "source_priority": "local-static-analysis",
-                    "freshness": "current-run",
-                    "selected": name,
-                    "result": attempts[-1],
-                    "attempts": attempts,
-                }
-        return {
-            "source_priority": "local-static-analysis",
-            "freshness": "current-run",
-            "selected": None,
-            "result": None,
-            "attempts": attempts,
-            "note": "ESLint not available/executable in this environment (eslint/npx missing or project not configured).",
-        }
+                return _validation_observation(
+                    tool="run_eslint",
+                    success=res.success,
+                    returncode=res.returncode,
+                    stdout=res.stdout,
+                    stderr=res.stderr,
+                    timed_out=res.timed_out,
+                    blocked=res.blocked,
+                    source_priority="local-static-analysis",
+                    selected=name,
+                    attempts=attempts,
+                    extra={"result": attempts[-1]},
+                )
+        return _validation_observation(
+            tool="run_eslint",
+            success=None,
+            returncode=None,
+            source_priority="local-static-analysis",
+            selected=None,
+            attempts=attempts,
+            note="ESLint not available/executable in this environment (eslint/npx missing or project not configured).",
+            extra={"result": None},
+        )
 
     reg.register(Tool.from_func(read_file, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Read exact repository file contents/lines before reasoning or editing (primary source)."))
     reg.register(Tool.from_func(write_file, risk="high", idempotent=False, priority_group="repo", source_type="local", use_when="Create or fully replace a repository file when necessary; prefer edit_file for targeted changes."))

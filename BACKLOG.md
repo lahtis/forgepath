@@ -302,6 +302,8 @@ Tee ensimmäinen vertailu paikallisilla testitapauksilla ja vakioiduilla malliva
 
 ### J3 — Validointi ja ulkoiset lähteet hallitusti
 
+- [x] **Validointityökalut agentin havaintoina:** `run_tests`, `run_linter`, `run_typecheck`, `run_tsc`, `run_eslint` palauttavat normalisoidun validation-observation-rakenteen (`kind=validation_observation`, `status`, `summary`, `available`, `observation`) säilyttäen taaksepäinyhteensopivat tuloskentät (success/returncode/stdout/stderr/selected/result/attempts).
+
 ### J4 — Moniprovider-resiliency, pooli ja havainnointi
 - [~] **Budjetit ja konfigurointi (osittain):** lisätty agenttikonfigiin `max_cooldown_seconds` ja `max_llm_calls_per_run` (per request/run -raja routerissa). Lisätty opt-in `[nodes.*]`/`[pool]`-konfiguraatio (`core/config.py`, `core/pool.py`) node-pohjaista valintaa ja health/cooldown-asetuksia varten (taaksepäinyhteensopiva; ilman nodeja nykykäyttäytyminen säilyy). (Kattavammat token/session-budjetit, kerroksittainen config ja kululaskenta jatkossa.)
   - **Riippuvuus:** Riippuvuus: router-run-budjetit ja node/pool config **valmis**; jatko vaatii token/session-budjetit ja kerroksellisen configin.

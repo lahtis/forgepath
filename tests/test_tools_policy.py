@@ -44,9 +44,37 @@ def test_run_typecheck_returns_observation_structure(tmp_path: Path, monkeypatch
 
     monkeypatch.setattr(builtin_mod, "run_subprocess", lambda *a, **k: R())
     out = tool.run(path=".")
+    assert out["kind"] == "validation_observation"
+    assert out["observation"] is True
+    assert out["status"] == "unavailable"
+    assert out["available"] is False
     assert out["source_priority"] == "local-static-analysis"
     assert out["freshness"] == "current-run"
     assert "attempts" in out
+
+
+def test_run_tests_returns_validation_observation(tmp_path: Path, monkeypatch):
+    reg = create_builtin_tools(tmp_path)
+    tool = reg.get("run_tests")
+    assert tool is not None
+    from forgepath.core.tools import builtin as builtin_mod
+
+    class R:
+        success = True
+        returncode = 0
+        stdout = "1 passed"
+        stderr = ""
+        timed_out = False
+        blocked = False
+
+    monkeypatch.setattr(builtin_mod, "run_subprocess", lambda *a, **k: R())
+    out = tool.run(path=None)
+    assert out["kind"] == "validation_observation"
+    assert out["observation"] is True
+    assert out["status"] == "passed"
+    assert out["success"] is True
+    assert out["returncode"] == 0
+    assert "summary" in out
 
 
 def test_summarize_tool_result_adds_reliability_meta():
