@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1160" height="900" viewBox="0 0 1160 900" font-family="sans-serif">
 <style>text{fill:#222}</style>
-<text x="580.0" y="24" font-size="18" text-anchor="middle" font-weight="bold">Pilvimallit: pytest_ok/fail/skip tehtävittäin (1.10–1.24)</text>
+<text x="580.0" y="24" font-size="18" text-anchor="middle" font-weight="bold">Pilvimallit: pytest_ok/fail/skip tehtävittäin (1.10–1.25)</text>
 <text x="220" y="48" font-size="14" font-family="sans-serif" font-weight="bold">Diff</text>
 <line x1="220" y1="350.0" x2="1130" y2="350.0" stroke="#ddd" />
 <text x="212" y="354.0" font-size="10" text-anchor="end" font-family="sans-serif">0%</text>
@@ -13,7 +13,7 @@
 <line x1="220" y1="60.0" x2="1130" y2="60.0" stroke="#ddd" />
 <text x="212" y="64.0" font-size="10" text-anchor="end" font-family="sans-serif">100%</text>
 <text x="295.8" y="368" font-size="9" text-anchor="middle" font-family="sans-serif">in-app-py-add-this</text>
-<rect x="222.0" y="60.0" width="27.3" height="290.0" fill="#4C78A8"><title>gpt-oss-120b in-app-py-add-this diff: ok=14 fail=0 skip=0 n=14</title></rect>
+<rect x="222.0" y="60.0" width="27.3" height="290.0" fill="#4C78A8"><title>gpt-oss-120b in-app-py-add-this diff: ok=15 fail=0 skip=0 n=15</title></rect>
 <rect x="252.3" y="60.0" width="27.3" height="290.0" fill="#F58518"><title>nemotron-3-ultra-550b... in-app-py-add-this diff: ok=6 fail=0 skip=0 n=6</title></rect>
 <rect x="282.7" y="60.0" width="27.3" height="290.0" fill="#54A24B"><title>gemini-3.8-flash in-app-py-add-this diff: ok=8 fail=0 skip=0 n=8</title></rect>
 <rect x="313.0" y="348" width="27.3" height="2" fill="#eee"><title>MiniMax-M3.1-Flash in-app-py-add-this diff: n/a</title></rect>
