@@ -126,24 +126,58 @@ class Tool:
 class ToolRegistry:
     def __init__(self, *, repo_path: Path | None = None, audit_log: Any | None = None) -> None:
         self._tools: dict[str, Tool] = {}
+        self._factories: dict[str, Callable[[], Tool | None]] = {}
         self.repo_path = repo_path
         self.audit_log = audit_log
 
     def register(self, tool: Tool) -> None:
         self._tools[tool.name] = tool
+        self._factories.pop(tool.name, None)
 
     def register_func(self, func: Callable[..., Any], **kwargs: Any) -> Tool:
         tool = Tool.from_func(func, **kwargs)
         self.register(tool)
         return tool
 
+    def register_lazy(self, name: str, factory: Callable[[], Tool | None]) -> None:
+        """Register a tool factory that is materialized on first access (get/list/specs/execute)."""
+        if name not in self._tools:
+            self._factories[name] = factory
+
+    def _materialize(self, name: str) -> Tool | None:
+        if name in self._tools:
+            return self._tools[name]
+        factory = self._factories.get(name)
+        if factory is None:
+            return None
+        try:
+            tool = factory()
+        except Exception:
+            # Optional tool failed to load; remove factory to avoid repeated failures.
+            self._factories.pop(name, None)
+            return None
+        self._factories.pop(name, None)
+        if tool is not None:
+            self._tools[tool.name] = tool
+            return self._tools.get(name)
+        return None
+
+    def _materialize_all(self) -> None:
+        for name in list(self._factories.keys()):
+            self._materialize(name)
+
     def get(self, name: str) -> Tool | None:
-        return self._tools.get(name)
+        tool = self._tools.get(name)
+        if tool is not None:
+            return tool
+        return self._materialize(name)
 
     def list(self) -> list[Tool]:
+        self._materialize_all()
         return [self._tools[k] for k in sorted(self._tools)]
 
     def specs(self, provider_format: str = "internal") -> list[dict[str, Any]]:
+        self._materialize_all()
         return [t.to_provider(provider_format) for t in self.list()]
 
     def execute(self, name: str, args: dict[str, Any] | None = None, *, repo_path: Path | None = None) -> Any:

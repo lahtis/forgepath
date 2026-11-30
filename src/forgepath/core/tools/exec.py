@@ -6,7 +6,8 @@ import re
 import shlex
 import shutil
 import subprocess
-from collections.abc import Sequence
+import threading
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -21,6 +22,16 @@ DEFAULT_BLOCKED_PATTERNS = [
     r"\bchmod\s+777\b",
     r":\(\)\s*\{\s*:|:\s*&\s*\}\s*;\s*:",
 ]
+
+_OUTPUT_CALLBACK: threading.local = threading.local()
+
+
+def set_output_callback(cb: Callable[[str, str], None] | None) -> None:
+    _OUTPUT_CALLBACK.cb = cb
+
+
+def get_output_callback() -> Callable[[str, str], None] | None:
+    return getattr(_OUTPUT_CALLBACK, "cb", None)
 
 
 @dataclass
@@ -120,6 +131,7 @@ class ExecSpec:
     max_output_chars: int = 12000
     allow_blocked: bool = False
     repo_root: str | Path | None = None
+    on_output: Callable[[str, str], None] | None = None  # (stream, line)
 
 
 class ExecRunner:
@@ -127,6 +139,93 @@ class ExecRunner:
 
     def run(self, spec: ExecSpec) -> ExecResult:
         raise NotImplementedError
+
+
+def _run_popen_streaming(
+    *,
+    popen_args: str | Sequence[str],
+    cwd: str | Path | None,
+    shell: bool,
+    timeout: int,
+    env: dict[str, str] | None,
+    max_output_chars: int,
+    runner: str,
+    on_output: Callable[[str, str], None] | None,
+) -> ExecResult:
+    try:
+        proc = subprocess.Popen(
+            popen_args,
+            cwd=str(cwd) if cwd is not None else None,
+            shell=shell,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            env=env,
+            bufsize=1,
+        )
+    except Exception as e:
+        return ExecResult(False, "", str(e), 1, runner=runner)
+
+    out_buf: list[str] = []
+    err_buf: list[str] = []
+    lock = threading.Lock()
+
+    def _reader(stream, name: str, buf: list[str]) -> None:
+        try:
+            for line in iter(stream.readline, ""):
+                with lock:
+                    buf.append(line)
+                if on_output is not None:
+                    try:
+                        on_output(name, line.rstrip("\n"))
+                    except Exception:
+                        pass
+        finally:
+            try:
+                stream.close()
+            except Exception:
+                pass
+
+    threads = [
+        threading.Thread(target=_reader, args=(proc.stdout, "stdout", out_buf), daemon=True),
+        threading.Thread(target=_reader, args=(proc.stderr, "stderr", err_buf), daemon=True),
+    ]
+    for t in threads:
+        t.start()
+
+    timed_out = False
+    try:
+        proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        try:
+            proc.wait(timeout=2)
+        except Exception:
+            pass
+    except Exception as e:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        for t in threads:
+            t.join(timeout=1)
+        return ExecResult(False, "", str(e), 1, runner=runner)
+
+    for t in threads:
+        t.join(timeout=2)
+
+    stdout = truncate_output("".join(out_buf), max_chars=max_output_chars)
+    stderr_text = "".join(err_buf)
+    if timed_out:
+        stderr_text = (stderr_text.rstrip("\n") + "\nCommand timed out").lstrip("\n")
+    stderr = truncate_output(stderr_text, max_chars=max_output_chars)
+    rc = proc.returncode if proc.returncode is not None else 1
+    return ExecResult((rc == 0) and not timed_out, stdout, stderr, rc, timed_out=timed_out, runner=runner)
 
 
 class LocalRunner(ExecRunner):
@@ -142,6 +241,18 @@ class LocalRunner(ExecRunner):
         effective_env = spec.env
         if effective_env is None and spec.env_allowlist is not None:
             effective_env = build_sanitized_env(spec.env_allowlist)
+
+        if spec.on_output is not None:
+            return _run_popen_streaming(
+                popen_args=spec.command,
+                cwd=spec.cwd,
+                shell=shell,
+                timeout=spec.timeout,
+                env=effective_env,
+                max_output_chars=spec.max_output_chars,
+                runner=self.name,
+                on_output=spec.on_output,
+            )
 
         try:
             res = subprocess.run(
@@ -243,6 +354,18 @@ class OciRunner(ExecRunner):
             argv = [str(x) for x in spec.command] if isinstance(spec.command, (list, tuple)) else normalize_argv(spec.command)
             docker_cmd.extend(argv)
 
+        if spec.on_output is not None:
+            return _run_popen_streaming(
+                popen_args=docker_cmd,
+                cwd=repo_root,
+                shell=False,
+                timeout=spec.timeout,
+                env=os.environ.copy(),
+                max_output_chars=spec.max_output_chars,
+                runner=self.name,
+                on_output=spec.on_output,
+            )
+
         try:
             res = subprocess.run(
                 docker_cmd,
@@ -285,12 +408,14 @@ def run_subprocess(
     env_allowlist: Sequence[str] | None = None,
     max_output_chars: int = 12000,
     allow_blocked: bool = False,
+    on_output: Callable[[str, str], None] | None = None,
 ) -> ExecResult:
     """Run a subprocess with timeout, stdin disabled, and basic command blocking.
 
     Best-effort guardrail only, not a security boundary. No sandbox isolation.
     For shell=False, pass a sequence. For shell=True, pass a string.
     """
+    effective_on_output = on_output if on_output is not None else get_output_callback()
     spec = ExecSpec(
         command=command,
         cwd=cwd,
@@ -300,5 +425,6 @@ def run_subprocess(
         env_allowlist=env_allowlist,
         max_output_chars=max_output_chars,
         allow_blocked=allow_blocked,
+        on_output=effective_on_output,
     )
     return LocalRunner().run(spec)

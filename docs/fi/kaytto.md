@@ -126,6 +126,9 @@ Liput ovat komentorivivalintoja. Esimerkiksi `--dry-run` toimii sellaisenaan, ja
 | `--orchestrate` | Käyttää roolipohjaista diff-ajoa. Planner suunnittelee, coder tuottaa muutoksen ja asetukset määräävät valinnaiset tarkistusvaiheet. | Aja esimerkiksi asetuksissa käyttöön otettu testaus tai tietoturvakatselmus osana tehtävää. |
 | `--edit-mode` | Tuottaa kohdennettuja JSON-muokkauksia olemassa oleviin tiedostoihin. Käytä yhdessä `--orchestrate`-lipun kanssa. Soveltaminen edellyttää puhdasta työpuuta. | Kokeile rajattua tekstimuutosta olemassa olevaan tiedostoon. |
 | `--atlas ATLAS_PY` | Käyttää luotettua paikallista Code Atlasia Python-kontekstin valintaan diff- ja edit-ajoissa. | Aja vertailupari Forgepathin oman Python-graafin kanssa. |
+| `--enable-typecheck` / `--disable-typecheck` | Ottaa valinnaisen `python_pyright`-työkalun käyttöön tai pois (ohittaa `tools.optional.pyright`). | Käytä kun haluat typecheck-työkalun saataville vain tietyssä ajossa. |
+| `--enable-jedi` / `--disable-jedi` | Ottaa valinnaiset `python_goto_definition`/`python_find_references`-työkalut käyttöön tai pois. | Käytä kun jedi-navigaatio halutaan pakottaa päälle/pois. |
+| `--enable-libcst` / `--disable-libcst` | Ottaa valinnaisen `python_cst_parse`-työkalun käyttöön tai pois. | Käytä kun LibCST-rakennejäsennys halutaan pakottaa päälle/pois. |
 
 ### Esikatsele, tallenna tai hyväksy muutos
 

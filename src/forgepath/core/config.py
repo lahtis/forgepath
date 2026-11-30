@@ -80,6 +80,7 @@ def default_config_dict() -> dict[str, Any]:
         },
         "tools": {
             "exec": {"enabled": False},
+            "optional": {"jedi": "auto", "pyright": "auto", "libcst": "auto"},
         },
     }
 
@@ -881,6 +882,9 @@ class AgentConfig:
     oci_memory: str = ""
     oci_cpus: str = ""
     oci_pids_limit: int | None = None
+    optional_tools_jedi: str = "auto"  # auto | enabled | disabled
+    optional_tools_pyright: str = "auto"  # auto | enabled | disabled
+    optional_tools_libcst: str = "auto"  # auto | enabled | disabled
     lan_allowlist: tuple[str, ...] = ()
     rate_limits: RateLimitConfig = field(default_factory=RateLimitConfig)
     mcp: McpConfig = field(default_factory=McpConfig)
@@ -1044,6 +1048,19 @@ class AgentConfig:
         exec_raw = tools_raw.get("exec", {}) or {} if isinstance(tools_raw, dict) else {}
         if not isinstance(exec_raw, dict):
             exec_raw = {}
+        opt_raw = tools_raw.get("optional", {}) or {} if isinstance(tools_raw, dict) else {}
+        if not isinstance(opt_raw, dict):
+            opt_raw = {}
+
+        def _opt_mode(key: str) -> str:
+            val = str(opt_raw.get(key, "auto") or "auto").strip().lower()
+            if val not in {"auto", "enabled", "disabled"}:
+                raise ValueError(f"tools.optional.{key} must be 'auto', 'enabled', or 'disabled'")
+            return val
+
+        optional_tools_jedi = _opt_mode("jedi")
+        optional_tools_pyright = _opt_mode("pyright")
+        optional_tools_libcst = _opt_mode("libcst")
         run_shell_enabled = bool(exec_raw.get("enabled", False))
         # Backward-compat alias (explicit opt-in only)
         if not run_shell_enabled:
@@ -1141,6 +1158,9 @@ class AgentConfig:
             oci_memory=oci_memory,
             oci_cpus=oci_cpus,
             oci_pids_limit=oci_pids_limit,
+            optional_tools_jedi=optional_tools_jedi,
+            optional_tools_pyright=optional_tools_pyright,
+            optional_tools_libcst=optional_tools_libcst,
         )
         cfg.validate()
         return cfg
@@ -1266,7 +1286,12 @@ class AgentConfig:
             exec_out["oci_pids_limit"] = int(self.oci_pids_limit)
         if self.run_shell_allowlist:
             exec_out["commands"] = [list(x) for x in self.run_shell_allowlist]
-        out["tools"] = {"exec": exec_out}
+        opt_out: dict[str, Any] = {
+            "jedi": str(self.optional_tools_jedi),
+            "pyright": str(self.optional_tools_pyright),
+            "libcst": str(self.optional_tools_libcst),
+        }
+        out["tools"] = {"exec": exec_out, "optional": opt_out}
         if self.nodes:
             out["nodes"] = {name: n.to_dict() for name, n in self.nodes.items()}
             out["pool"] = self.pool.to_dict()

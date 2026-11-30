@@ -160,6 +160,12 @@ def add_run_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParse
         action="store_true",
         help="Use targeted edit-mode (JSON edits to existing files) instead of unified diff in orchestrated diff workflow. Requires clean working tree for apply. Opt-in.",
     )
+    parser.add_argument("--enable-typecheck", action="store_true", help="Enable optional pyright/basedpyright tool (overrides config tools.optional.pyright=enabled).")
+    parser.add_argument("--disable-typecheck", action="store_true", help="Disable optional pyright/basedpyright tool.")
+    parser.add_argument("--enable-jedi", action="store_true", help="Enable optional jedi navigation tools.")
+    parser.add_argument("--disable-jedi", action="store_true", help="Disable optional jedi navigation tools.")
+    parser.add_argument("--enable-libcst", action="store_true", help="Enable optional LibCST tool.")
+    parser.add_argument("--disable-libcst", action="store_true", help="Disable optional LibCST tool.")
     return parser
 
 
@@ -205,6 +211,20 @@ def run_with_args(args: argparse.Namespace) -> int:
         else:
             print(msg, file=sys.stderr)
         return EXIT_CONFIG
+
+    # CLI overrides for optional tools (5.7)
+    if getattr(args, "enable_typecheck", False):
+        config.optional_tools_pyright = "enabled"
+    if getattr(args, "disable_typecheck", False):
+        config.optional_tools_pyright = "disabled"
+    if getattr(args, "enable_jedi", False):
+        config.optional_tools_jedi = "enabled"
+    if getattr(args, "disable_jedi", False):
+        config.optional_tools_jedi = "disabled"
+    if getattr(args, "enable_libcst", False):
+        config.optional_tools_libcst = "enabled"
+    if getattr(args, "disable_libcst", False):
+        config.optional_tools_libcst = "disabled"
 
     prompt = args.prompt
     if (prompt is None or prompt == "-") and not sys.stdin.isatty():
@@ -254,6 +274,14 @@ def run_with_args(args: argparse.Namespace) -> int:
         print()
 
     last_diff: str | None = None
+    from forgepath.core.tools.exec import set_output_callback
+
+    def _stream_output(stream: str, line: str) -> None:
+        # Stream long-running subprocess output to stderr; keep stdout clean for --json.
+        prefix = "stdout" if stream == "stdout" else "stderr"
+        print(f"[{prefix}] {line}", file=sys.stderr, flush=True)
+
+    set_output_callback(_stream_output)
     try:
         if orchestrate and not tool_loop:
             from forgepath.core.orchestrator import orchestrate_diff_task
@@ -331,4 +359,6 @@ def run_with_args(args: argparse.Namespace) -> int:
         else:
             print("\nInterrupted by user.", file=sys.stderr)
         return EXIT_INTERRUPTED
+    finally:
+        set_output_callback(None)
     return 0

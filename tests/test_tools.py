@@ -357,11 +357,73 @@ def test_builtin_tools_python_outline_and_optional_nav(tmp_path: Path):
     assert out["summary"]["imports"] >= 1
     assert "f" in out["calls_by_caller"]
 
-    gd = reg.get("python_goto_definition").run(path="m.py", line=4, column=11)
-    assert gd["status"] in {"ok", "unavailable", "error"}
-    refs = reg.get("python_find_references").run(path="m.py", line=3, column=4)
-    assert refs["status"] in {"ok", "unavailable", "error"}
-    pyright = reg.get("python_pyright").run(path="m.py")
-    assert pyright["status"] in {"ok", "unavailable", "error"}
-    cst = reg.get("python_cst_parse").run(path="m.py")
-    assert cst["status"] in {"ok", "unavailable", "error"}
+    gd_tool = reg.get("python_goto_definition")
+    if gd_tool is not None:
+        gd = gd_tool.run(path="m.py", line=4, column=11)
+        assert gd["status"] in {"ok", "unavailable", "error"}
+    refs_tool = reg.get("python_find_references")
+    if refs_tool is not None:
+        refs = refs_tool.run(path="m.py", line=3, column=4)
+        assert refs["status"] in {"ok", "unavailable", "error"}
+    pyright_tool = reg.get("python_pyright")
+    if pyright_tool is not None:
+        pyright = pyright_tool.run(path="m.py")
+        assert pyright["status"] in {"ok", "unavailable", "error"}
+    cst_tool = reg.get("python_cst_parse")
+    if cst_tool is not None:
+        cst = cst_tool.run(path="m.py")
+        assert cst["status"] in {"ok", "unavailable", "error"}
+
+
+def test_registry_lazy_loading():
+    from forgepath.core.tools.registry import Tool, ToolRegistry
+
+    reg = ToolRegistry()
+    calls = {"n": 0}
+
+    def factory():
+        calls["n"] += 1
+        return Tool.from_func(lambda x: x, name="lazy_tool", description="lazy")
+
+    reg.register_lazy("lazy_tool", factory)
+    assert calls["n"] == 0
+    assert reg.get("lazy_tool") is not None
+    assert calls["n"] == 1
+    assert reg.get("lazy_tool") is not None
+    assert calls["n"] == 1  # cached
+    assert any(s["name"] == "lazy_tool" for s in reg.specs())
+
+
+def test_optional_tools_disabled_not_registered(tmp_path: Path):
+    reg = create_builtin_tools(tmp_path, GitRepo(tmp_path), optional_jedi="disabled", optional_pyright="disabled", optional_libcst="disabled")
+    assert reg.get("python_goto_definition") is None
+    assert reg.get("python_find_references") is None
+    assert reg.get("python_pyright") is None
+    assert reg.get("python_cst_parse") is None
+
+
+def test_optional_tools_enabled_registered_even_if_unavailable(tmp_path: Path, monkeypatch):
+    import forgepath.core.tools.builtin as builtin_mod
+
+    monkeypatch.setattr(builtin_mod, "_module_available", lambda name: False)
+    monkeypatch.setattr(builtin_mod.shutil, "which", lambda name: None)
+    reg = create_builtin_tools(tmp_path, GitRepo(tmp_path), optional_jedi="enabled", optional_pyright="enabled", optional_libcst="enabled")
+    assert reg.get("python_goto_definition") is not None
+    assert reg.get("python_pyright") is not None
+    assert reg.get("python_cst_parse") is not None
+
+
+def test_run_subprocess_streaming_callback(tmp_path: Path):
+    from forgepath.core.tools.exec import run_subprocess
+
+    lines = []
+    res = run_subprocess(
+        ["python3", "-c", "print('a'); print('b')"],
+        cwd=tmp_path,
+        timeout=10,
+        shell=False,
+        on_output=lambda stream, line: lines.append((stream, line)),
+    )
+    assert res.success is True
+    assert ("stdout", "a") in lines
+    assert ("stdout", "b") in lines

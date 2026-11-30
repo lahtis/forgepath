@@ -146,8 +146,9 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
   4. `semantic_search`
   5. `run_tests`, `run_linter`
   6. `package_info`, `fetch_docs`, `web_search` (hallittu/viimeinen keino)
-- [ ] **5.7 CLI- ja suoritusmoottorin käytännöt (työkalupakille)**
+- [~] **5.7 CLI- ja suoritusmoottorin käytännöt (työkalupakille)**
   - **Riippuvuus:** Riippuvuus: CLI-modulointi ja config-resolver **valmis**; vaatii valinnaistyökalujen laiska lataus -suunnittelun.
+  - **Tila (2026-11-30):** ToolRegistry tukee `register_lazy/get`-materialisointia (cache). Valinnaiset `jedi`/`pyright`/`libcst`-työkalut rekisteröidään laiskasti ja config-tilan mukaan (`tools.optional.*`: `auto|enabled|disabled`, oletus auto). CLI: `--enable/--disable-typecheck|jedi|libcst`. `run_subprocess`/exec tukee rivittäistä ulostulovirtaa (`on_output` + thread-local callback) ja CLI streamaa subprocess-ulostulon stderr:iin. Stdin-moodi (`echo ... | forgepath`, prompt `-`) ja eksplisiittiset exit-koodit (`0/2/3/4/130`) olivat jo olemassa. Jäljellä: hienojakoisempi streamaus/json-tapahtumat, keskeytyksen eteneminen käynnissä olevaan työkaluun kaikissa poluissa, ja valinnaistyökalujen specs-only metadata ilman täyttä materialisointia.
   - **Laiska lataus ja valinnaiset työkalut:** pidä kevyet (`ast`) aina saatavilla; lataa raskaammat (esim. `jedi`, `basedpyright`/Node-prosessi) vasta käytössä (`get_tool`/cache). Rekisteröi valinnaiset työkalut vain jos riippuvuus on asennettu ja/tai käytössä (config-lippu, esim. `--enable-typecheck` tai asetus `config.toml`/`pyproject.toml`), jotta ydin toimii ilman niitä.
   - **Aliprosessit:** `subprocess.run` timeoutilla, `stdin=DEVNULL` (ei interaktiivisia jumeja), selkeä cwd/hiekkalaatikko; sovellu erityisesti `run_shell`/testi/lint-työkaluihin.
   - **Suoritus ja palaute:** streamaa pitkien ajojen (testit/buildit) ulostulo rivittäin, mahdollista keskeytys; tiivistä tulosteet kontekstiin.

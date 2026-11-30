@@ -458,6 +458,9 @@ class ForgepathEngine:
             oci_memory=str(getattr(cfg, "oci_memory", "") or ""),
             oci_cpus=str(getattr(cfg, "oci_cpus", "") or ""),
             oci_pids_limit=getattr(cfg, "oci_pids_limit", None),
+            optional_jedi=str(getattr(cfg, "optional_tools_jedi", "auto") or "auto"),
+            optional_pyright=str(getattr(cfg, "optional_tools_pyright", "auto") or "auto"),
+            optional_libcst=str(getattr(cfg, "optional_tools_libcst", "auto") or "auto"),
         )
         # attach audit logger if available
         try:

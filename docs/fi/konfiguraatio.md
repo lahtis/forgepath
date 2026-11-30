@@ -287,6 +287,19 @@ oci_extra_args = []
 | `commands` | Allowlist-argv-komennot (täsmäosuma) |
 | `oci_*` | OCI-runnerin asetukset (image, verkko, rajat, read-only rootfs) |
 
+## Valinnaiset työkalut
+
+Osa raskaammista/valinnaisista työkaluista (jedi, pyright/basedpyright, LibCST) voidaan ohjata configilla. `auto` (oletus) rekisteröi työkalun vain jos riippuvuus on saatavilla; `enabled` rekisteröi aina; `disabled` piilottaa työkalun.
+
+```toml
+[tools.optional]
+jedi = "auto"      # auto | enabled | disabled
+pyright = "auto"   # auto | enabled | disabled
+libcst = "auto"    # auto | enabled | disabled
+```
+
+CLI-ohitukset: `--enable-typecheck`/`--disable-typecheck`, `--enable-jedi`/`--disable-jedi`, `--enable-libcst`/`--disable-libcst`.
+
 Katso turvallisuusrajat: [Turvallisuus](./turvallisuus.md).
 
 ## Muisti

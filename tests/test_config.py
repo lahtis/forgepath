@@ -643,3 +643,30 @@ def test_provider_extra_body_rejects_non_dict():
     data["providers"]["ollama-local"]["extra_body"] = "nope"
     with pytest.raises(ValueError, match="extra_body must be a table/dict"):
         AgentConfig.from_dict(data)
+
+
+def test_tools_optional_config_round_trip(tmp_path):
+    from forgepath.core.config import write_config_file
+
+    data = default_config_dict()
+    data.setdefault("tools", {}).setdefault("optional", {})
+    data["tools"]["optional"]["jedi"] = "enabled"
+    data["tools"]["optional"]["pyright"] = "disabled"
+    data["tools"]["optional"]["libcst"] = "auto"
+    cfg = AgentConfig.from_dict(data)
+    assert cfg.optional_tools_jedi == "enabled"
+    assert cfg.optional_tools_pyright == "disabled"
+    assert cfg.optional_tools_libcst == "auto"
+    path = tmp_path / "config.toml"
+    write_config_file(path, cfg.to_dict())
+    loaded = AgentConfig.load(path)
+    assert loaded.optional_tools_jedi == "enabled"
+    assert loaded.optional_tools_pyright == "disabled"
+    assert loaded.optional_tools_libcst == "auto"
+
+
+def test_tools_optional_config_rejects_bad_value():
+    data = default_config_dict()
+    data.setdefault("tools", {}).setdefault("optional", {})["jedi"] = "maybe"
+    with pytest.raises(ValueError, match="tools.optional.jedi"):
+        AgentConfig.from_dict(data)
