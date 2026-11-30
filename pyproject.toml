@@ -31,6 +31,9 @@ typecheck = [
 validation = [
   "forgepath[dev,typecheck]",
 ]
+all = [
+  "forgepath[dev,typecheck,navigation,treesitter,semantic,hardware]",
+]
 navigation = [
   "jedi>=0.19",
 ]

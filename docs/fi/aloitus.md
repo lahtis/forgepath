@@ -43,20 +43,23 @@ python -m pip install -e .
 
 `pyproject.toml` määrittää pakolliset riippuvuudet kohdassa `[project].dependencies` ja lisäryhmät kohdassa `[project.optional-dependencies]`. Piste viittaa nykyiseen projektiin. `-e` tekee asennuksesta muokattavan, joten lähdekoodin muutokset näkyvät heti ajossa.
 
-Voit korvata perusasennuksen viimeisen komennon tällä, jos haluat kaikki nykyiset lisäryhmät kerralla.
+Voit korvata perusasennuksen viimeisen komennon tällä, jos haluat kaikki valinnaiset lisäryhmät kerralla.
 
 ```bash
-python -m pip install -e '.[dev,navigation,treesitter,semantic,hardware]'
+python -m pip install -e '.[all]'
 ```
 
-Jos tarvitset vain yhden ryhmän, käytä esimerkiksi komentoa `python -m pip install -e '.[dev]'`.
+Jos tarvitset vain tietyn ryhmän, käytä esimerkiksi komentoa `python -m pip install -e '.[dev]'`.
 
 | Ryhmä | Mitä se asentaa |
 | --- | --- |
 | `dev` | Pytest ja Ruff |
+| `typecheck` | Python-typecheckerit: mypy, basedpyright, pyright |
+| `validation` | `dev` + `typecheck` (Python-validointityökalut) |
 | `navigation` | Jedi Python-navigointiin |
 | `treesitter`, `semantic` | Tree-sitter-jäsenninkirjasto |
 | `hardware` | GPU-tunnistuksen `gpu-detector` |
+| `all` | Kaikki yllä olevat valinnaiset ryhmät |
 
 Tree-sitter-jäsenninkirjaston lisäksi tarvitset käyttämiesi kielten kieliopit. JavaScriptin sekä TypeScriptin ja TSX:n saat komennolla `python -m pip install tree-sitter-javascript tree-sitter-typescript`. LSP-kielipalvelin ja valinnainen Code Atlas asennetaan erikseen. [Atlasin käyttö vertailussa](./kaytto.md#vertaa-python-graafia-ja-atlasia)
 
