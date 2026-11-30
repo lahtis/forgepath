@@ -17,6 +17,7 @@ Tämä hakemisto sisältää `forgepath`-projektin käyttäjä- ja ylläpitodoku
    - [Konfiguraation resoluutio](./konfiguraatio.md#resoluutio)
    - [Providerit ja roolit](./konfiguraatio.md#providerit-ja-roolit)
    - [Mallipalvelujen käyttöönotto palveluittain](./providerit/README.md)
+     - [Cohere](./providerit/cohere.md)
    - [Agent-asetukset](./konfiguraatio.md#agent-asetukset)
    - [Node-pooli](./konfiguraatio.md#node-pooli)
    - [Monimalli- ja monipalvelureititys](./arkkitehtuuri.md#monimalli--ja-monipalvelureititys)
