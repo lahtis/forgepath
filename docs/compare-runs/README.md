@@ -31,6 +31,7 @@ bash benchmarks/run-compare.sh --view-graph
 - [1.21](1.21/results.md)
 - [1.22](1.22/results.md)
 - [1.23](1.23/results.md)
+- [1.24](1.24/results.md)
 - [ATL-v1: Forgepathin Python-graafi ja Atlas](atl-v1/README.md)
 - [Atlas-vertailu, mallireititys ja GPU-mittaus](atlas-real-test.md)
 
@@ -51,45 +52,47 @@ bash benchmarks/run-compare.sh --view-graph
 | [1.21](1.21/results.md) | 5/6 | 5/5 | ei laukaissut | 03 diff pytest_ok recovered (3 apply_check). Diff 06 check_fail (6 apply_check, 2 provider_escalation, fallback ei laukaissut; päätyi provider-exhaustion/cooldown-tilanteeseen). Edit 5/5 pytest_ok, edit 06 palautui. |
 | [1.22](1.22/results.md) | 5/6 | 5/5 | 03,04,06 onnistui | Diff fallback 2.4 käynnistyi 3 tehtävässä ja tuotti simulated_ok; diff 06 kuitenkin `pytest_fail(rc=1)` semanttitarkistuksessa (muutti myös `test_app.py`:n ja viittasi `format_message` ilman importia). Edit 5/5 pytest_ok. |
 | [1.23](1.23/results.md) | 4/6 | 4/5 | 04,06 estetty (non_localized_paths) | Diff 04,06 päättyivät `providers_unavailable`; fallback 2.4 estyi `non_localized_paths` (fb_events=1, fallback_used=false). Diff 01-03,05 pytest_ok. Edit 04 simulated_ok mutta pytest_fail(rc=1); edit 01-03,06 pytest_ok. |
+| [1.24](1.24/results.md) | 5/6 | 3/5 | 03 check_fail/error | Diff 06: fallback 2.4 laukesi ja onnistui (`apply_context_mismatch`, edit-anchor-repairit), pytest_ok - validoi ba67194-polkuparannuksen. Diff 04 pytest_ok ilman fallbackia. Diff 03 päätyi erroriin reviewer-rejectin jälkeen geneerisellä coder-poikkeuksella ennen fallback-arviointia (korjattu ec633a1, ajo tehty ennen korjausta). Edit 02,03 `providers_unavailable/skip`. |
 
 ## Johtopäätökset
 
 - **Edit-moodi** oli stabiili 5/5 pytest_ok ajoissa 1.10–1.19 tehtävissä 01-04,06 (05 on uusi tiedosto, edit ohitetaan). 1.20:ssa edit 06 epäonnistui (`reviewer_rejected+check_fail`, coverage_missing/old_string_not_found), muut edit-tehtävät 4/4 pytest_ok. 1.21:ssa edit palautui 5/5 — 06-varianssi jatkuu seurannassa.
 - **Diff→edit-fallback 2.4** voi käynnistyä, kun diff-yritykset on käytetty loppuun virheeseen `patch_check_failed`, `empty_patch` tai `apply_context_mismatch`. Muutoksen pitää kohdistua 1–4 olemassa olevaan tiedostoon, diffin on oltava ilman `/dev/null`-polkua ja ketjussa pitää olla käytettävä coder-tarjoaja. Ehdot täyttävä fallback saa yhden edit-yrityksen myös viimeisen ulomman diff-yrityksen jälkeen. Aiemmissa ajoissa fallback onnistui tehtävissä 01 ja 06.
 - **Diff 03** (rename name→who): 1.15/1.16 check_fail (`apply_context_mismatch`), fallback estyi viimeisellä outer attemptilla ja terminal_status maskautui. Korjaukset 141305a:ssa (guardrail-fallback + prevented-reason, terminal_status, vahvemmat retry-promptit). 1.17: pass (0 apply_check), 1.19: pass recovered (3 apply_check), 1.20: pass puhtaasti (0 apply_check), 1.21: pass recovered (3 apply_check). Neljä peräkkäistä semanttista läpäisyä, mutta satunnaista apply_check-retryä esiintyy yhä.
-- **Diff 06** (1.21–1.23): 1.21 check_fail provider-exhaustion ilman fallbackia. 1.22 fallback 2.4 tuotti simulated_ok-diffin, mutta pytest_fail (`rc=1`) koska patch muutti `test_app.py`:tä ja viittasi `format_message`en ilman importia. 1.23 diff 06 päätyi `providers_unavailable`; fallback estyi `non_localized_paths`. Seuranta: provider-exhaustion → fallback -polku, fallbackin path-eligibility/ankkurointi, ja testimuutosten esto/review.
+- **Diff 06** (1.21–1.24): 1.21 check_fail provider-exhaustion ilman fallbackia. 1.22 fallback tuotti simulated_ok-diffin mutta pytest_fail (testimuutos/import). 1.23 fallback estyi `non_localized_paths` (`diff_paths=[]`). 1.24 fallback laukesi ja onnistui (`diff_paths`+`diff_path_headers` ok, anchor-repairit) - ba67194 validoitui; seuranta: testimuutosten esto/review.
+- **Diff 03 / 1.24:** check_fail/error reviewer-rejectin jälkeen; geneerinen coder-poikkeus ohitti fallback-arvioinnin. Korjattu ec633a1:ssa (`trigger=coder_exception`); tarvitsee re-ajon.
 - **Diff 04 / 1.23:** `providers_unavailable`, fallback estyi `non_localized_paths`; edit 04 simulated_ok mutta pytest_fail (`rc=1`) - seuraa edit-apply/tester-copy ja semanttista validointia.
 - **Provider-health** näkyy trace/quota-yhteenvedoissa ja orchestrator-varoituksissa; 429/cooldown/failoverit selittävät osan latenssi-/vaihteluista.
 
-## Mallien onnistuminen tehtävittäin (1.10–1.23)
+## Mallien onnistuminen tehtävittäin (1.10–1.24)
 
-Lähde: compare-runien `results.md` (osiot 6 ja 7), ajot 1.10, 1.11, 1.12, 1.13, 1.14, 1.15, 1.16, 1.17, 1.19, 1.20, 1.21, 1.22, 1.23. Luku `ok/n (f=fail,s=skip)` = tehtävät, joissa malli esiintyi osion 6 onnistuneiden mallien joukossa: `ok` = semanttinen `pytest_ok`, `f` = semanttinen `pytest_fail`, `s` = `skip/no_run/providers_unavailable`. Epäonnistumiset ovat mukana nimittäjässä ja eriteltyinä. Tämä ei laske mallikutsuja, jotka epäonnistuivat ennen kuin malli pääsi osion 6 onnistuneiden listalle; paikalliset trace-tiedostot voivat sisältää tarkemman kutsutason virhedatan. Tämä on korrelaatio, ei kontrolloitu A/B-vertailu. Päivitä: `python3 docs/compare-runs/update_model_success.py`.
+Lähde: compare-runien `results.md` (osiot 6 ja 7), ajot 1.10, 1.11, 1.12, 1.13, 1.14, 1.15, 1.16, 1.17, 1.19, 1.20, 1.21, 1.22, 1.23, 1.24. Luku `ok/n (f=fail,s=skip)` = tehtävät, joissa malli esiintyi osion 6 onnistuneiden mallien joukossa: `ok` = semanttinen `pytest_ok`, `f` = semanttinen `pytest_fail`, `s` = `skip/no_run/providers_unavailable`. Epäonnistumiset ovat mukana nimittäjässä ja eriteltyinä. Tämä ei laske mallikutsuja, jotka epäonnistuivat ennen kuin malli pääsi osion 6 onnistuneiden listalle; paikalliset trace-tiedostot voivat sisältää tarkemman kutsutason virhedatan. Tämä on korrelaatio, ei kontrolloitu A/B-vertailu. Päivitä: `python3 docs/compare-runs/update_model_success.py`.
 
 ### Pilvimallit
 
-![Pilvimallit pytest_ok-onnistuminen tehtävittäin (1.10–1.23)](model-success-cloud-1.10-1.23.svg)
+![Pilvimallit pytest_ok-onnistuminen tehtävittäin (1.10–1.24)](model-success-cloud-1.10-1.24.svg)
 
 | Tehtävä | Diff: paras / heikoin | Edit: paras / heikoin |
 |---|---|---|
-| in-app-py-add-this-docstring-to-the-greet-function | paras: `gpt-oss-120b` 13/13 (f=0,s=0) · heikoin: `nemotron-3-ultra-550b...` 6/6 (f=0,s=0) | paras: `gpt-oss-120b` 13/13 (f=0,s=0) · heikoin: `MiniMax-M3.1-Flash` 7/7 (f=0,s=0) |
-| at-the-top-of-app-py-add-the-line-from-typing-impo | paras: `MiniMax-M3.1-Flash` 2/2 (f=0,s=0) · heikoin: `gemini-3.8-flash` 7/8 (f=1,s=0) | paras: `gpt-oss-120b` 13/13 (f=0,s=0) · heikoin: `MiniMax-M3.1-Flash` 7/7 (f=0,s=0) |
-| in-app-py-rename-the-parameter-name-to-who-in-the | paras: `gpt-oss-120b` 8/13 (f=0,s=5) · heikoin: `MiniMax-M3.1-Flash` 0/4 (f=0,s=4) | paras: `gpt-oss-120b` 13/13 (f=0,s=0) · heikoin: `MiniMax-M3.1-Flash` 7/7 (f=0,s=0) |
+| in-app-py-add-this-docstring-to-the-greet-function | paras: `gpt-oss-120b` 14/14 (f=0,s=0) · heikoin: `nemotron-3-ultra-550b...` 6/6 (f=0,s=0) | paras: `gpt-oss-120b` 14/14 (f=0,s=0) · heikoin: `MiniMax-M3.1-Flash` 7/7 (f=0,s=0) |
+| at-the-top-of-app-py-add-the-line-from-typing-impo | paras: `MiniMax-M3.1-Flash` 2/2 (f=0,s=0) · heikoin: `gemini-3.8-flash` 7/8 (f=1,s=0) | paras: `gemini-3.8-flash` 8/8 (f=0,s=0) · heikoin: `gpt-oss-120b` 13/14 (f=0,s=1) |
+| in-app-py-rename-the-parameter-name-to-who-in-the | paras: `gpt-oss-120b` 8/14 (f=0,s=6) · heikoin: `MiniMax-M3.1-Flash` 0/4 (f=0,s=4) | paras: `gpt-oss-120b` 13/13 (f=0,s=0) · heikoin: `MiniMax-M3.1-Flash` 7/7 (f=0,s=0) |
 | in-app-py-update-the-shout-function-if-name-is-not | paras: `MiniMax-M3.1-Flash` 5/5 (f=0,s=0) · heikoin: `gpt-oss-120b` 11/13 (f=1,s=1) | paras: `nemotron-3-ultra-550b...` 9/9 (f=0,s=0) · heikoin: `gpt-oss-120b` 12/13 (f=1,s=0) |
 | create-a-new-file-src-new-module-py-with-a-functio | paras: `gpt-oss-120b` 12/12 (f=0,s=0) · heikoin: `MiniMax-M3.1-Flash` 5/5 (f=0,s=0) | - |
 | refactor-app-py-add-a-helper-function-format-messa | paras: `nemotron-3-ultra-550b...` 10/10 (f=0,s=0) · heikoin: `gpt-oss-120b` 10/12 (f=1,s=1) | paras: `gemini-3.8-flash` 8/8 (f=0,s=0) · heikoin: `nemotron-3-ultra-550b...` 9/10 (f=0,s=1) |
 
 ### Paikalliset mallit
 
-![Paikalliset mallit pytest_ok-onnistuminen tehtävittäin (1.10–1.23)](model-success-local-1.10-1.23.svg)
+![Paikalliset mallit pytest_ok-onnistuminen tehtävittäin (1.10–1.24)](model-success-local-1.10-1.24.svg)
 
 | Tehtävä | Diff: paras / heikoin | Edit: paras / heikoin |
 |---|---|---|
 | in-app-py-add-this-docstring-to-the-greet-function | paras: `qwen2.5-coder:14b` 2/2 (f=0,s=0) · heikoin: `qwen2.5-coder:7b` 1/1 (f=0,s=0) | paras: `qwen2.5-coder:14b` 9/9 (f=0,s=0) · heikoin: `qwen2.5-coder:7b` 1/1 (f=0,s=0) |
-| at-the-top-of-app-py-add-the-line-from-typing-impo | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 5/6 (f=1,s=0) | paras: `qwen2.5-coder:14b` 9/9 (f=0,s=0) · heikoin: `qwen2.5-coder:7b` 1/1 (f=0,s=0) |
-| in-app-py-rename-the-parameter-name-to-who-in-the | paras: `gemma4:e4b` 1/1 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 3/7 (f=0,s=4) | paras: `qwen2.5-coder:14b` 9/9 (f=0,s=0) · heikoin: `qwen2.5-coder:7b` 1/1 (f=0,s=0) |
+| at-the-top-of-app-py-add-the-line-from-typing-impo | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 5/6 (f=1,s=0) | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 9/10 (f=0,s=1) |
+| in-app-py-rename-the-parameter-name-to-who-in-the | paras: `gemma4:e4b` 1/1 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 3/8 (f=0,s=5) | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 9/10 (f=0,s=1) |
 | in-app-py-update-the-shout-function-if-name-is-not | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `gemma4:e4b` 0/1 (f=0,s=1) | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `gemma4:e4b` 0/1 (f=1,s=0) |
-| create-a-new-file-src-new-module-py-with-a-functio | paras: `qwen2.5-coder:14b` 7/7 (f=0,s=0) · heikoin: `qwen2.5-coder:7b` 1/1 (f=0,s=0) | - |
-| refactor-app-py-add-a-helper-function-format-messa | paras: `qwen2.5-coder:14b` 6/9 (f=1,s=2) · heikoin: `qwen2.5-coder:7b` 0/1 (f=1,s=0) | paras: `qwen2.5-coder:14b` 10/10 (f=0,s=0) · heikoin: `qwen2.5-coder:7b` 1/1 (f=0,s=0) |
+| create-a-new-file-src-new-module-py-with-a-functio | paras: `qwen2.5-coder:14b` 8/8 (f=0,s=0) · heikoin: `qwen2.5-coder:7b` 1/1 (f=0,s=0) | - |
+| refactor-app-py-add-a-helper-function-format-messa | paras: `qwen2.5-coder:14b` 7/10 (f=1,s=2) · heikoin: `qwen2.5-coder:7b` 0/1 (f=1,s=0) | paras: `qwen2.5-coder:14b` 11/11 (f=0,s=0) · heikoin: `qwen2.5-coder:7b` 1/1 (f=0,s=0) |
 
 ## F6-päätös
 

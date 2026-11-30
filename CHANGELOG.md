@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Compare run evidence:** added `docs/compare-runs/1.23` (diff 4/6 pytest_ok, edit 4/5; diff 04/06 ended `providers_unavailable` with fallback prevented by `non_localized_paths`; edit 04 simulated_ok but pytest_fail rc=1).
 - Documented prioritized diff anchoring, edit validation, and benchmark follow-ups from run 1.23.
 - **Compare-run model success summary:** `docs/compare-runs/update_model_success.py` now generates data-driven local/cloud split tables and stacked SVG bar charts from `results.md` sections 6/7, accounting explicitly for semantic failures (`ok/fail/skip`) and showing best/weakest models per task/mode.
+- **Compare run evidence:** added `docs/compare-runs/1.24` (diff 5/6 pytest_ok, edit 3/5; diff 06 fallback succeeded with anchor repairs validating ba67194; diff 03 ended error after reviewer-reject + generic coder exception bypassing fallback evaluation, fixed in ec633a1 after the run).
 
 ### Fixed
 - **Diff fallback path extraction:** broadened `_extract_diff_paths` to recognize `diff --git`, `+++`/`---` headers with or without `a/`/`b/` prefixes, and quoted paths; added `diff_path_headers` audit/trace diagnostics. Fallback eligibility now distinguishes `unparsed_diff_paths`/`no_diff_paths` from `non_localized_paths`, fixing 1.23 cases where empty extraction prevented diff→edit fallback.
