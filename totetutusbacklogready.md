@@ -239,3 +239,53 @@ Siirretty `BACKLOG.md`:stä: valmiit toteutusosiot.
 
 ---
 
+## Tila
+
+- [x] **Vaihe 1 toteutettu** (perusta ja ajettavuus) — branch `feat/phase1-2-foundation`, commit `06c82bf`
+- [x] **Vaihe 2 toteutettu** (konfiguraation yhtenäistäminen) — commit `06c82bf`
+- [x] **Vaihe 3 toteutettu** (luotettavuus ja turvallinen Git-työnkulku)
+- [x] **Vaihe 4 toteutettu** (konteksti ja laajempi projektituki)
+- [x] **Vaihe 5 toteutettu** (testit ja laatu)
+- [x] **Vaihe 6 toteutettu** (käytettävyys ja laajennus)
+- [x] **Jatkokehitys toteutettu** (turvalliset HTTP-apurit, virhenormalisointi ja lisätestit)
+- [x] **HTTP-virheiden reititys viimeistelty** (`402`, tarjoajien JSON-alakoodit, `Retry-After`, solmupoolin katkaisija ja jäljitysloki). [Virhekoodit ja reititys](docs/fi/virhekoodit-ja-reititys.md)
+- [x] **Agentti-/automaatioapuja lisätty** (`AGENTS.md`, `--json` event-tulostus CLI:hin)
+- [x] **Ajolippujen käyttöohje täsmennetty.** Jokaiselle ajolipulle on kuvaus ja käyttötarkoitus. Esimerkit näyttävät muutoksen esikatselun, tallennuksen ja hyväksynnän. [CLI-liput](docs/fi/kaytto.md#cli-liput)
+- [x] **Diff-ajon toimintakaavio lisätty käyttöohjeeseen.** Markdownissa muokattava Mermaid-kaavio näyttää esikatselun, hyväksynnän, soveltamisen ja virheestä toipumisen. [Diff-ajon kulku](docs/fi/kaytto.md#miten-diff-ajo-toimii)
+- [x] `AGENTS.md` ohjeistaa päivittämään changelogin ja backlogin jokaisen toteutetun muutoksen yhteydessä sekä dokumentaation tarvittaessa.
+- [x] `AGENTS.md` ohjeistaa tekemään tarkistetusta työstä paikallisen commitin, johon sisältyvät myös dokumentaatiomuutokset.
+- [x] `AGENTS.md` sisältää versionointimuistutuksen: SemVer `0.x.y` patch-bump harkintaan, kun `Unreleased` on kertynyt riittävästi; julkaisupäivä CHANGELOG-otsikkoon `## [x.y.z] - YYYY-MM-DD`, ei versionumeroon.
+- [x] Paikallisen Ollaman pyyntöaikaraja on 300 sekuntia repon asetuksissa ja `config init` -komennon luomassa asetuksessa. [Ollama](docs/fi/providerit/ollama.md)
+- [x] Paikallisen inferenssin yhteensopivuustesti tunnistaa sallitut paikallis- ja LAN-osoitteet asetuksista ja testaa jokaisen tarjoajan omalla nimellään. [Testiohje](docs/fi/konfiguraatio.md#yhteensopivuuden-tarkistus)
+- [x] Puuttuva tai virheellinen inferenssitestien asetustiedosto näkyy live-testin virheenä. Simuloidut testit ajetaan silti. [Testiohje](docs/fi/konfiguraatio.md#yhteensopivuuden-tarkistus)
+- [x] Inferenssipalvelinten ohjeessa valitaan tai luodaan asetustiedosto ennen tarkistuksia, ja samaa polkua käytetään kaikissa komennoissa. [Asetustiedoston valinta](docs/fi/konfiguraatio.md#valitse-asetustiedosto)
+- [x] Erillinen inferenssitestiasetus aloitetaan yhdellä Ollama-tarjoajalla. Ohje kertoo, miten muut palvelimet lisätään ja miten yhteysvirheet selvitetään. [Testiohje](docs/fi/konfiguraatio.md#yhteensopivuuden-tarkistus)
+- [x] Mallilistavastauksen lukuraja on tarjoajakohtainen komennoissa `providers check` ja `providers sync`. [Tarjoajan asetukset](docs/fi/konfiguraatio.md#provider)
+- [x] Repon juuressa oleva paikallinen `inference.toml` ohitetaan Gitissä. [Asetustiedoston valinta](docs/fi/konfiguraatio.md#valitse-asetustiedosto)
+- [x] Reviewer tarkistaa tehtävän vaatimukset ehdotetusta lopputuloksesta, Coder arvioi palautteen ennen korjausta ja valinnainen Tester testaa ehdotetun version väliaikaisessa kopiossa. [Käyttöönotto ja `greet`-perustesti](docs/fi/kaytto.md#testaa-ja-katselmoi-ehdotettu-muutos)
+- [x] Benchmarkin käynnistysskripti varaa seuraavan numeroidun tuloshakemiston ja ajaa vertailun sekä analyysin. Ohje kattaa asetustiedoston valinnan, tuloshakemiston sisällön ja raportin tulkinnan. [Benchmark-ohje](benchmarks/demo-compare/README.md)
+- [x] Diff/edit-benchmark ajaa jokaisen tehtävän väliaikaisessa Git-kopiossa. Paketoidun demon lähtöversio tallennetaan raportointia varten. [Benchmark-ohje](benchmarks/demo-compare/README.md)
+- [x] Coding-agentin lähdekoodipaketti sisältää diff/edit-benchmarkin `demo-compare`-lähtöaineiston ja `agent-compare-tools`-repon ajo- ja analyysiskriptit sekä kuuden tehtävän listan. [demo-compare-benchmark](benchmarks/demo-compare/README.md)
+- [x] Planner saa validointivirheen palautteena ja korjausyritysten määrä on säädettävissä sekä engine- että orkestroidussa ajossa. Ajo päättyy ennen coder-vaihetta, jos suunnitelma jää kelvottomaksi. [Agent-asetukset](docs/fi/konfiguraatio.md#agent-asetukset)
+- [x] Suomenkieliset käyttöönotto-ohjeet kaikille yhdeksälle repon asetuksissa ja esimerkeissä nimetylle mallipalvelulle. [Mallipalvelut](docs/fi/providerit/README.md)
+- [x] Mistral AI:n Studio-avaimen, kiintiöiden, virheiden ja oman provider-määrityksen käyttöohje. [Mistral AI](docs/fi/providerit/mistral.md)
+- [x] Mistral AI:n vastausten ja virheiden alakoodien käsittely, kiintiöikkunat sekä kapasiteetin ja kiintiövirheiden erottelu reitityksessä ja jäljityksessä. [Toteutussuunnitelma](docs/suunnitelmat/mistral-provider.md)
+**Huom:** Vaiheet 1–6 toteutettu. Lisäksi HTTP-kutsut ja virheenkäsittely kovennettu (safe HTTP utils, `core/errors`/`ErrorParser`, router-integraatio), testikattavuutta laajennettu, lisätty agentti-/automaatioapuja sekä toteutettu Siftcode-pohjainen konfiguraatio/CLI/promptti-työ (A1/A2, integraatio, B, C). Runtime-riippuvuudet: `platformdirs`, `tomli-w` (kirjoitus/konfigihallinta).
+### Katselmoinnissa toteutetut korjaukset (2026-11-27)
+
+- [x] LSP:n aikakatkaisu ja prosessin sulkeminen. UTF-16-sijainnit, rivinvaihtojen säilytys ja monen tiedoston muokkausten palautus kirjoitusvirheessä.
+- [x] LSP-protokollatestin palvelin toimii ilman aliprosessin `PYTHONPATH`-asetusta.
+- [x] `git_blame`-riviväli, Git-palautuksen linkit ja käyttöoikeudet sekä edit-moodin diff ilman tiedoston viimeistä rivinvaihtoa.
+- [x] Pythonin AST-välimuistin jakaminen, Tree-sitterin päällekkäisten lohkojen karsinta, tiedostokontekstin merkkiraja ja repon ulkopuolisten linkkien ohitus kartassa ja indeksissä.
+- [x] Mallitilastojen rinnakkaiskirjoitus SQLiteen ja muiden TOML-asetusten säilytys `providers sync --apply` -komennolla.
+- [x] JSON-vastausten jäsennysrajojen käsittely, jäljityksen tokenmäärät ja komentojen osittaisen tulosteen säilytys aikakatkaisussa.
+- [x] Kaikkien valinnaisten riippuvuusryhmien asennusohje yhdellä komennolla. [Asennus](docs/fi/aloitus.md#asennus)
+
+Testiajoissa läpäistiin **476 testiä** sekä järjestelmä-Pythonilla että virtuaaliympäristössä. Viisi testiä ohitettiin, neljä ilman live-inferenssin testiasetuksia ja yksi puuttuvan Jedin vuoksi.
+
+**Viimeaikaiset turvallisuuskorjaukset (2026-11-23):**
+- [x] **Context-polkurajaus:** `context.read_files_for_context`/`select_files_for_task` käyttävät `Path.is_relative_to`-tarkistusta (ei merkkijono-prefixiä); sibling/`..`/symlink-escape -regressiotestit lisätty context- ja builtin read/write/edit/list_dir -poluille. Grep-fallback ja semantic search -skannaus ohittavat repo-juuren ulkopuolelle resolveutuvat polut.
+- [x] **Scoped rollback agentin muutoksiin:** `GitRepo.snapshot_paths/rollback_paths` palauttaa vain agentin koskemat polut ja poistaa agentin luomat uudet tiedostot; ei enää `git checkout -- .` -kokonaisrollbackia apply-virheessä. Edit-snapshot otetaan validointibasemäärästä. Testit: käyttäjän likaiset tracked-muutokset säilyvät, agentin untracked poistuu.
+- [x] **Exec-policy/config gate (lyhyt aikaväli, osa 1):** `run_shell` oletuksena pois (`[tools.exec] enabled=false`), rekisteröinti vain opt-inina; docstringit/dokumentaatio päivitetty (“best-effort guardrail, ei turvallisuusraja, ei sandboxia”). Konfigi, to_dict/default/init ja testit päivitetty.
+- [x] **Exec allowlist + env-siivous + audit (lyhyt aikaväli, osa 2):** `tools.exec` tukee `mode=allowlist|restricted-shell`, `timeout_max`, `env_allowlist`, `commands` (täsmä-argv). Allowlist-moodissa `run_shell` vaatii `argv`, ajaa `shell=False`, tarkistaa allowlistin, rajoittaa timeoutin ja siivoaa envin. Audit/trace-detailiin policy+argv. Testit lisätty.
+- [x] **Runner-abstraktio + OCI sandbox opt-in (keskipitkä, osa 3):** `ExecSpec`/`ExecRunner`-rajapinta, `LocalRunner` ja `OciRunner` toteutettu. `[tools.exec].runner="local|oci"`, `oci_executable` (docker oletus, podman tuettu), image/network/read-only/memory/cpu/pids/extra args -config. Repo mount `/work`, cwd-escape esto, env-allowlist `-e`, `--network none` oletus, read-only rootfs + `/tmp` tmpfs. `run_shell` käyttää runneria; audit sisältää `runner`. Testit: config roundtrip/validointi, runner-valinta, OCI-komennon muodostus (mock), puuttuva executable, optional Docker/Podman smoke.
