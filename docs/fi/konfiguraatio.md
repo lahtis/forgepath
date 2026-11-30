@@ -17,12 +17,14 @@
 
 ## Resoluutio
 
-Konfiguraatio luetaan `config.toml`-tiedostosta. Resoluutio on **replace-prioriteetti** (ei yhdistelyä):
+Konfiguraatio luetaan `config.toml`-tiedostosta tai `pyproject.toml`:n `[tool.forgepath]`-osiosta. Resoluutio on **replace-prioriteetti** (ei yhdistelyä):
 
-1. `--config <path>`
+1. `--config <path>` (jos tiedosto on `pyproject.toml`, luetaan `[tool.forgepath]`)
 2. `./config.toml` (cwd)
-3. `<repo>/config.toml`
-4. Globaali XDG: `~/.config/forgepath/config.toml`
+3. `./pyproject.toml` jos sisältää `[tool.forgepath]`
+4. `<repo>/config.toml`
+5. `<repo>/pyproject.toml` jos sisältää `[tool.forgepath]`
+6. Globaali XDG: `~/.config/forgepath/config.toml`
 
 Ensimmäinen löytyvä/valittu konfigi määrittää käytetyn asetuksen. Jos konfigia ei löydy, oletuspolku on `./config.toml` ja lataus epäonnistuu selkeästi (CLI exit-koodi `2`).
 

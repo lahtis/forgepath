@@ -670,3 +670,72 @@ def test_tools_optional_config_rejects_bad_value():
     data.setdefault("tools", {}).setdefault("optional", {})["jedi"] = "maybe"
     with pytest.raises(ValueError, match="tools.optional.jedi"):
         AgentConfig.from_dict(data)
+
+
+def test_load_config_from_pyproject_toml(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        """
+[project]
+name = "demo"
+
+[tool.forgepath.providers.ollama-local]
+base_url = "http://localhost:11434/v1"
+model = "qwen2.5-coder:14b"
+
+[tool.forgepath.roles.planner]
+chain = ["ollama-local"]
+
+[tool.forgepath.roles.coder]
+chain = ["ollama-local"]
+
+[tool.forgepath.tools.optional]
+jedi = "enabled"
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+    cfg = AgentConfig.load(pyproject)
+    assert cfg.providers["ollama-local"].model == "qwen2.5-coder:14b"
+    assert cfg.optional_tools_jedi == "enabled"
+
+
+def test_resolve_config_path_prefers_config_toml_over_pyproject(tmp_path):
+    from forgepath.core.config import resolve_config_path
+
+    (tmp_path / "config.toml").write_text("[providers]\n[roles]\n", encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.forgepath.providers.p]\nbase_url='http://x/v1'\nmodel='m'\n[tool.forgepath.roles.coder]\nchain=['p']\n",
+        encoding="utf-8",
+    )
+    resolved = resolve_config_path(None, repo_path=tmp_path, cwd=tmp_path)
+    assert resolved.path.name == "config.toml"
+
+
+def test_resolve_config_path_finds_pyproject_forgepath(tmp_path):
+    from forgepath.core.config import resolve_config_path
+
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.forgepath.providers.p]\nbase_url='http://x/v1'\nmodel='m'\n[tool.forgepath.roles.coder]\nchain=['p']\n",
+        encoding="utf-8",
+    )
+    resolved = resolve_config_path(None, repo_path=tmp_path, cwd=tmp_path)
+    assert resolved.path.name == "pyproject.toml"
+    assert resolved.source == "local"
+
+
+def test_load_pyproject_without_forgepath_section_raises(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text("[project]\nname='demo'\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="tool.forgepath"):
+        AgentConfig.load(pyproject)
+
+
+def test_resolve_config_path_ignores_pyproject_without_forgepath(tmp_path, monkeypatch):
+    from forgepath.core import config as config_mod
+
+    monkeypatch.setattr(config_mod, "get_global_config_path", lambda: tmp_path / "no-global-config.toml")
+    (tmp_path / "pyproject.toml").write_text("[project]\nname='demo'\n", encoding="utf-8")
+    resolved = config_mod.resolve_config_path(None, repo_path=tmp_path, cwd=tmp_path)
+    assert resolved.path.name == "config.toml"
+    assert resolved.source == "default-missing"

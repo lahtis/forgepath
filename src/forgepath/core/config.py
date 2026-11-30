@@ -897,6 +897,12 @@ class AgentConfig:
             raise FileNotFoundError(f"Configuration file not found: {p}")
         with p.open("rb") as f:
             data = tomllib.load(f)
+        if p.name == "pyproject.toml":
+            tool = data.get("tool")
+            fp = tool.get("forgepath") if isinstance(tool, dict) else None
+            if not isinstance(fp, dict):
+                raise ValueError(f"No [tool.forgepath] section found in {p}")
+            data = fp
         cfg = cls.from_dict(data)
         cfg.config_path = str(p.resolve())
         try:
@@ -1310,6 +1316,18 @@ class ResolvedConfigPath:
     source: str  # explicit | local | global | default-missing
 
 
+def _pyproject_has_forgepath(path: Path) -> bool:
+    try:
+        if not path.is_file():
+            return False
+        with path.open("rb") as f:
+            data = tomllib.load(f)
+        tool = data.get("tool")
+        return isinstance(tool, dict) and isinstance(tool.get("forgepath"), dict)
+    except Exception:
+        return False
+
+
 def resolve_config_path(
     config_arg: str | None,
     repo_path: str | Path | None = None,
@@ -1317,9 +1335,11 @@ def resolve_config_path(
 ) -> ResolvedConfigPath:
     """Resolve config path with replace-priority: explicit > local > global.
 
-    Local candidates (when not explicit), preserving existing behavior:
+    Local candidates (when not explicit):
     - ./config.toml (cwd)
+    - ./pyproject.toml with [tool.forgepath]
     - <repo>/config.toml
+    - <repo>/pyproject.toml with [tool.forgepath]
     If neither exists locally, fall back to global XDG config.toml if present.
     If nothing exists, return ./config.toml as default-missing for a clear load error.
     """
@@ -1333,10 +1353,17 @@ def resolve_config_path(
     if cwd_config.is_file():
         return ResolvedConfigPath(path=cwd_config.resolve(), source="local")
 
+    cwd_pyproject = cwd_path / "pyproject.toml"
+    if _pyproject_has_forgepath(cwd_pyproject):
+        return ResolvedConfigPath(path=cwd_pyproject.resolve(), source="local")
+
     if repo_path is not None:
         repo_config = Path(repo_path) / CONFIG_FILENAME
         if repo_config.is_file():
             return ResolvedConfigPath(path=repo_config.resolve(), source="local")
+        repo_pyproject = Path(repo_path) / "pyproject.toml"
+        if _pyproject_has_forgepath(repo_pyproject):
+            return ResolvedConfigPath(path=repo_pyproject.resolve(), source="local")
 
     global_config = get_global_config_path()
     if global_config.is_file():
