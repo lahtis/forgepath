@@ -5,7 +5,12 @@ import re
 from pathlib import Path
 from typing import Any
 
-from ..code_intel import analyze_file_symbols, format_symbol_summary, validate_python_syntax
+from ..code_intel import (
+    analyze_file_symbols,
+    analyze_python_outline,
+    format_symbol_summary,
+    validate_python_syntax,
+)
 from ..git_ops import GitRepo
 from .exec import (
     ExecSpec,
@@ -504,6 +509,190 @@ def create_builtin_tools(
             return err
         return f"syntax-error: {err}"
 
+    def python_outline(path: str, max_calls: int = 400) -> dict[str, Any]:
+        """Report Python file outline: imports, symbol declarations, and in-file call hierarchy (stdlib AST, no execution)."""
+        target = _resolve_in_repo(root, path)
+        if target.suffix.lower() != ".py":
+            return {"status": "error", "path": path, "error": "not a Python file"}
+        try:
+            source = target.read_text(encoding="utf-8")
+        except Exception as e:
+            return {"status": "error", "path": path, "error": f"read-error: {e}"}
+        try:
+            rel = target.relative_to(root).as_posix()
+            outline = analyze_python_outline(source, rel, max_calls=max(1, min(int(max_calls), 2000)))
+            return {"status": "ok", **outline}
+        except (SyntaxError, ValueError) as e:
+            return {"status": "error", "path": path, "error": f"syntax-error: {e}"}
+        except Exception as e:
+            return {"status": "error", "path": path, "error": f"parse-error: {e}"}
+
+    def _jedi_script(path: str):
+        try:
+            import jedi  # type: ignore
+        except Exception:
+            return None, {"status": "unavailable", "error": "jedi not installed"}
+        target = _resolve_in_repo(root, path)
+        if target.suffix.lower() != ".py":
+            return None, {"status": "error", "path": path, "error": "not a Python file"}
+        try:
+            source = target.read_text(encoding="utf-8")
+        except Exception as e:
+            return None, {"status": "error", "path": path, "error": f"read-error: {e}"}
+        try:
+            script = jedi.Script(code=source, path=str(target))
+            return script, None
+        except Exception as e:
+            return None, {"status": "error", "path": path, "error": f"jedi-error: {e}"}
+
+    def python_goto_definition(path: str, line: int, column: int = 0, max_results: int = 20) -> dict[str, Any]:
+        """Find Python definition(s) at position using jedi if installed (optional dep)."""
+        script, err = _jedi_script(path)
+        if err:
+            return err
+        try:
+            defs = script.goto(line=max(1, int(line)), column=max(0, int(column)))
+        except Exception:
+            try:
+                defs = script.infer(line=max(1, int(line)), column=max(0, int(column)))
+            except Exception as e:
+                return {"status": "error", "path": path, "error": f"jedi-error: {e}"}
+        out = []
+        for d in (defs or [])[: max(1, min(int(max_results), 100))]:
+            try:
+                mod_path = str(getattr(d, "module_path", "") or "")
+                rp = None
+                if mod_path:
+                    try:
+                        rp = Path(mod_path).resolve().relative_to(root).as_posix()
+                    except Exception:
+                        rp = mod_path
+                out.append(
+                    {
+                        "name": getattr(d, "name", None),
+                        "type": getattr(d, "type", None),
+                        "line": getattr(d, "line", None),
+                        "column": getattr(d, "column", None),
+                        "module_path": rp,
+                        "description": str(getattr(d, "description", "") or "")[:200],
+                    }
+                )
+            except Exception:
+                continue
+        return {"status": "ok", "path": path, "line": line, "column": column, "definitions": out}
+
+    def python_find_references(path: str, line: int, column: int = 0, max_results: int = 50) -> dict[str, Any]:
+        """Find Python references at position using jedi if installed (optional dep)."""
+        script, err = _jedi_script(path)
+        if err:
+            return err
+        try:
+            refs = script.get_references(line=max(1, int(line)), column=max(0, int(column)))
+        except Exception as e:
+            return {"status": "error", "path": path, "error": f"jedi-error: {e}"}
+        out = []
+        for r in (refs or [])[: max(1, min(int(max_results), 200))]:
+            try:
+                mod_path = str(getattr(r, "module_path", "") or "")
+                rp = None
+                if mod_path:
+                    try:
+                        rp = Path(mod_path).resolve().relative_to(root).as_posix()
+                    except Exception:
+                        rp = mod_path
+                out.append(
+                    {
+                        "name": getattr(r, "name", None),
+                        "line": getattr(r, "line", None),
+                        "column": getattr(r, "column", None),
+                        "module_path": rp,
+                        "description": str(getattr(r, "description", "") or "")[:200],
+                    }
+                )
+            except Exception:
+                continue
+        return {"status": "ok", "path": path, "line": line, "column": column, "references": out}
+
+    def python_pyright(path: str = ".", timeout: int = 60) -> dict[str, Any]:
+        """Run basedpyright/pyright CLI for Python type diagnostics if installed (optional, best-effort)."""
+        import json as _json
+        import shutil
+
+        target = _resolve_in_repo(root, path)
+        exe = shutil.which("basedpyright") or shutil.which("pyright")
+        if not exe:
+            return {"status": "unavailable", "error": "basedpyright/pyright not installed"}
+        cmd = [exe, "--outputjson", str(target)]
+        res = run_subprocess(cmd, cwd=root, timeout=max(5, min(int(timeout), 300)))
+        raw = (res.stdout or "").strip()
+        payload: dict[str, Any] | None = None
+        if raw:
+            try:
+                payload = _json.loads(raw)
+            except Exception:
+                payload = None
+        diagnostics = []
+        summary = {}
+        if isinstance(payload, dict):
+            summary = payload.get("summary") if isinstance(payload.get("summary"), dict) else {}
+            for d in (payload.get("generalDiagnostics") or [])[:200]:
+                if not isinstance(d, dict):
+                    continue
+                rng = d.get("range") or {}
+                start = rng.get("start") or {}
+                diagnostics.append(
+                    {
+                        "file": d.get("file"),
+                        "severity": d.get("severity"),
+                        "message": str(d.get("message") or "")[:300],
+                        "line": (start.get("line") + 1) if isinstance(start.get("line"), int) else None,
+                        "rule": d.get("rule"),
+                    }
+                )
+        return {
+            "status": "ok" if res.success or payload is not None else "error",
+            "tool": Path(exe).name,
+            "returncode": res.returncode,
+            "summary": summary,
+            "diagnostics": diagnostics,
+            "stderr_tail": _tail_summary("", res.stderr),
+        }
+
+    def python_cst_parse(path: str, max_nodes: int = 200) -> dict[str, Any]:
+        """Parse Python with LibCST if installed (optional). Preserves formatting metadata; useful for structural refactor planning."""
+        try:
+            import libcst as cst  # type: ignore
+        except Exception:
+            return {"status": "unavailable", "error": "libcst not installed"}
+        target = _resolve_in_repo(root, path)
+        if target.suffix.lower() != ".py":
+            return {"status": "error", "path": path, "error": "not a Python file"}
+        try:
+            source = target.read_text(encoding="utf-8")
+        except Exception as e:
+            return {"status": "error", "path": path, "error": f"read-error: {e}"}
+        try:
+            mod = cst.parse_module(source)
+        except Exception as e:
+            return {"status": "error", "path": path, "error": f"libcst-parse-error: {e}"}
+        nodes: list[dict[str, Any]] = []
+        for n in mod.body:
+            if len(nodes) >= max(1, min(int(max_nodes), 1000)):
+                break
+            kind = type(n).__name__
+            item: dict[str, Any] = {"kind": kind}
+            name = getattr(n, "name", None)
+            if name is not None and hasattr(name, "value"):
+                item["name"] = name.value
+            nodes.append(item)
+        return {
+            "status": "ok",
+            "path": target.relative_to(root).as_posix(),
+            "module_type": type(mod).__name__,
+            "body_nodes": nodes,
+            "has_trailing_newline": bool(getattr(mod, "has_trailing_newline", False)),
+        }
+
     def python_call_sites(
         path: str = ".",
         specs: list[dict[str, Any]] | None = None,
@@ -858,6 +1047,11 @@ def create_builtin_tools(
     reg.register(Tool.from_func(git_log, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Understand recent changes/history for a file or repository."))
     reg.register(Tool.from_func(git_blame, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Trace line-level history/authorship for specific code."))
     reg.register(Tool.from_func(python_symbols, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="List Python AST symbols in a file for navigation and edit planning."))
+    reg.register(Tool.from_func(python_outline, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Get Python file outline: imports, declarations, and in-file call hierarchy (AST-only)."))
+    reg.register(Tool.from_func(python_goto_definition, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find Python definition at line/column using jedi (optional dependency; returns unavailable if not installed)."))
+    reg.register(Tool.from_func(python_find_references, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find Python references at line/column using jedi (optional dependency; returns unavailable if not installed)."))
+    reg.register(Tool.from_func(python_pyright, risk="low", idempotent=True, priority_group="validation", source_type="local", use_when="Run basedpyright/pyright CLI for type diagnostics if installed (optional dependency)."))
+    reg.register(Tool.from_func(python_cst_parse, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Parse Python with LibCST if installed to preserve formatting/structure for refactor planning (optional dependency)."))
     reg.register(Tool.from_func(python_validate, risk="low", idempotent=True, priority_group="validation", source_type="local", use_when="Validate Python syntax locally (observation)."))
     reg.register(Tool.from_func(
         python_call_sites,

@@ -142,16 +142,26 @@ def chunk_with_tree_sitter(path: Path, source: str) -> list[dict[str, Any]]:
             return
 
         start = node.start_point[0] + 1
+        end_point = getattr(node, "end_point", None)
+        try:
+            actual_end = int(end_point[0]) + 1 if end_point is not None else start + text[:-1].count("\n")
+        except Exception:
+            actual_end = start + text[:-1].count("\n")
+        sig = next((ln.strip()[:200] for ln in source_text.splitlines() if ln.strip()), None)
         chunks.append(
             {
                 "text": text,
                 "metadata": {
                     "file": str(path),
                     "name": name_for(node),
+                    "qualname": name_for(node),
+                    "parent_qualname": None,
                     "kind": node.type,
                     "lineno": start,
-                    "end_lineno": start + text[:-1].count("\n"),
+                    "end_lineno": actual_end,
                     "docstring": None,
+                    "decorators": [],
+                    "signature": sig,
                     "backend": "tree-sitter",
                     "truncated": truncated,
                 },

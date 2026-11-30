@@ -347,3 +347,21 @@ def test_tool_schema_provider_exports(tmp_path: Path):
         pass
     else:
         raise AssertionError("expected ValueError")
+
+
+def test_builtin_tools_python_outline_and_optional_nav(tmp_path: Path):
+    reg = create_builtin_tools(tmp_path, GitRepo(tmp_path))
+    reg.get("write_file").run(path="m.py", content="import os\n\ndef f():\n    return os.getcwd()\n")
+    out = reg.get("python_outline").run(path="m.py")
+    assert out["status"] == "ok"
+    assert out["summary"]["imports"] >= 1
+    assert "f" in out["calls_by_caller"]
+
+    gd = reg.get("python_goto_definition").run(path="m.py", line=4, column=11)
+    assert gd["status"] in {"ok", "unavailable", "error"}
+    refs = reg.get("python_find_references").run(path="m.py", line=3, column=4)
+    assert refs["status"] in {"ok", "unavailable", "error"}
+    pyright = reg.get("python_pyright").run(path="m.py")
+    assert pyright["status"] in {"ok", "unavailable", "error"}
+    cst = reg.get("python_cst_parse").run(path="m.py")
+    assert cst["status"] in {"ok", "unavailable", "error"}

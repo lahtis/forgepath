@@ -228,3 +228,29 @@ def test_chunk_by_ast_includes_module_context_decorators_and_signature():
     assert "FunctionDef greet (line 6-8) [decorator]" in summary
     assert "FunctionDef C.value" in summary
     assert "[property]" in summary
+
+
+def test_analyze_python_outline_collects_imports_calls_and_symtable():
+    from forgepath.core.code_intel import analyze_python_outline
+
+    source = (
+        "import os\n"
+        "from math import sqrt as sq\n"
+        "\n"
+        "def f(x):\n"
+        "    return sq(x)\n"
+        "\n"
+        "class C:\n"
+        "    def m(self):\n"
+        "        os.getcwd()\n"
+        "        return f(1)\n"
+    )
+    out = analyze_python_outline(source, "x.py")
+    assert out["summary"]["imports"] == 2
+    assert any(i["module"] == "os" for i in out["imports"])
+    callers = out["calls_by_caller"]
+    assert "f" in callers
+    assert any("sq" in c for c in callers["f"])
+    assert "C.m" in callers
+    assert any("os.getcwd" in c or "getcwd" in c for c in callers["C.m"])
+    assert out["summary"]["scopes"] >= 1

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import symtable
 from collections import OrderedDict
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -216,7 +217,30 @@ def chunk_by_ast(source: str, path: str) -> list[dict[str, Any]]:
                 },
             }
         )
-    return sorted(chunks, key=lambda c: (c["metadata"].get("lineno") or 0, c["metadata"].get("name") or ""))
+    # Refine oversized chunks for token/embedding budgets.
+    max_chars = 4000
+    overlap = 200
+    refined: list[dict[str, Any]] = []
+    for ch in chunks:
+        text = ch.get("text") or ""
+        if len(text) <= max_chars:
+            refined.append(ch)
+            continue
+        meta = dict(ch.get("metadata") or {})
+        start = 0
+        part = 1
+        while start < len(text) and len(refined) < 500:
+            end = min(len(text), start + max_chars)
+            sub = text[start:end]
+            sub_meta = dict(meta)
+            sub_meta["part"] = part
+            sub_meta["truncated"] = end < len(text)
+            refined.append({"text": sub, "metadata": sub_meta})
+            if end >= len(text):
+                break
+            start = max(0, end - overlap)
+            part += 1
+    return sorted(refined, key=lambda c: (c["metadata"].get("lineno") or 0, c["metadata"].get("part") or 0, c["metadata"].get("name") or ""))
 
 
 def analyze_file_symbols(
@@ -255,6 +279,159 @@ def format_symbol_summary(symbols: list[SymbolInfo], max_items: int = 30) -> str
     if len(symbols) > max_items:
         lines.append(f"- ... ({len(symbols) - max_items} more)")
     return "\n".join(lines)
+
+
+def _call_name(node: ast.AST) -> str | None:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        parts: list[str] = []
+        cur: ast.AST | None = node
+        while isinstance(cur, ast.Attribute):
+            parts.append(cur.attr)
+            cur = cur.value
+        if isinstance(cur, ast.Name):
+            parts.append(cur.id)
+        elif isinstance(cur, ast.Call):
+            inner = _call_name(cur.func)
+            parts.append(f"{inner}()" if inner else "<call>")
+        else:
+            return None
+        return ".".join(reversed(parts))
+    if isinstance(node, ast.Call):
+        return _call_name(node.func)
+    return None
+
+
+def _symtable_scopes(source: str, path: str) -> list[dict[str, Any]]:
+    try:
+        st = symtable.symtable(source, path, "exec")
+    except Exception:
+        return []
+    out: list[dict[str, Any]] = []
+
+    def walk(table: symtable.SymbolTable, depth: int = 0) -> None:
+        if depth > 4 or len(out) >= 200:
+            return
+        syms = []
+        for s in table.get_symbols():
+            if len(syms) >= 50:
+                break
+            syms.append(
+                {
+                    "name": s.get_name(),
+                    "is_global": s.is_global(),
+                    "is_local": s.is_local(),
+                    "is_imported": s.is_imported(),
+                    "is_parameter": s.is_parameter(),
+                }
+            )
+        out.append(
+            {
+                "name": table.get_name(),
+                "type": table.get_type(),
+                "lineno": table.get_lineno(),
+                "symbols": syms,
+            }
+        )
+        for child in table.get_children():
+            walk(child, depth + 1)
+
+    walk(st)
+    return out
+
+
+def analyze_python_outline(
+    source: str, path: str = "<string>", *, max_calls: int = 400
+) -> dict[str, Any]:
+    """Collect imports, declarations, and in-file call edges (stdlib AST + symtable)."""
+    tree = parse_python(source, path)
+    source = source.removeprefix("\ufeff")
+    imports: list[dict[str, Any]] = []
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                imports.append(
+                    {
+                        "kind": "import",
+                        "module": alias.name,
+                        "name": alias.asname or alias.name.split(".")[-1],
+                        "lineno": node.lineno,
+                    }
+                )
+        elif isinstance(node, ast.ImportFrom):
+            mod = "." * int(getattr(node, "level", 0) or 0) + (node.module or "")
+            for alias in node.names:
+                imports.append(
+                    {
+                        "kind": "from",
+                        "module": mod,
+                        "name": alias.asname or alias.name,
+                        "imported": alias.name,
+                        "lineno": node.lineno,
+                    }
+                )
+
+    symbols = [s.to_dict() for s in _symbols_from_tree(tree)]
+    calls: list[dict[str, Any]] = []
+    scope_stack: list[str] = []
+
+    class _Visitor(ast.NodeVisitor):
+        def _enter(self, node: PythonDeclaration) -> None:
+            scope_stack.append(node.name)
+            self.generic_visit(node)
+            scope_stack.pop()
+
+        def visit_FunctionDef(self, node: ast.FunctionDef) -> None:  # noqa: N802
+            self._enter(node)
+
+        def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:  # noqa: N802
+            self._enter(node)
+
+        def visit_ClassDef(self, node: ast.ClassDef) -> None:  # noqa: N802
+            self._enter(node)
+
+        def visit_Call(self, node: ast.Call) -> None:  # noqa: N802
+            if len(calls) < max_calls:
+                callee = _call_name(node.func)
+                if callee:
+                    calls.append(
+                        {
+                            "caller": ".".join(scope_stack) if scope_stack else "<module>",
+                            "callee": callee,
+                            "lineno": getattr(node, "lineno", None),
+                        }
+                    )
+            self.generic_visit(node)
+
+    _Visitor().visit(tree)
+
+    by_caller: dict[str, list[str]] = {}
+    for edge in calls:
+        caller = str(edge.get("caller") or "<module>")
+        callee = str(edge.get("callee") or "")
+        if not callee:
+            continue
+        bucket = by_caller.setdefault(caller, [])
+        if callee not in bucket:
+            bucket.append(callee)
+
+    scopes = _symtable_scopes(source, path)
+    return {
+        "path": path,
+        "imports": imports,
+        "symbols": symbols,
+        "calls": calls,
+        "calls_by_caller": by_caller,
+        "scopes": scopes,
+        "summary": {
+            "imports": len(imports),
+            "symbols": len(symbols),
+            "calls": len(calls),
+            "callers": len(by_caller),
+            "scopes": len(scopes),
+        },
+    }
 
 
 # --- Call-site scanning (F1) ---
