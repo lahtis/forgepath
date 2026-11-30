@@ -723,6 +723,8 @@ Forgepathin oma Python-graafi palvelee agentin kontekstivalintaa ja tiedostoon t
 - [ ] **SAST + LLM triage -putki:** aja deterministiset työkalut ensin (`bandit`, `ruff check --select S`, `semgrep`, tarvittaessa riippuvuusaudit). LLM triageaa löydökset: selittää kontekstin, priorisoi, ehdottaa korjausta ja merkitsee “needs human review” jos tukea ei ole. Ilman työkalun/lähteen tukea LLM ei saa esittää varmaa haavoittuvuutta.
 - [ ] **Mallipolitiikka:** Security/triage vaatii riittävän mallikapasiteetin tai deterministic-only-tilan. Pieni paikallinen malli (<32B-luokka käytännön nyrkkisääntönä, konfiguroitava) ei saa olla oletus security-analyysiroolissa; sallittu vain selittämään jo tuotettuja SAST-löydöksiä tai disabled by policy.
 - [ ] **Untrusted-by-default:** LLM:n tuottama koodi, patch, komento, selitys ja SAST-triage ovat epäluotettavaa dataa kunnes validointi/testi/review hyväksyy. Mallitiedostot/syötteet/workspace ovat osa hyökkäpintaa.
+- [ ] **Muutokset eristetysti ja deterministinen tarkistus ennen mergeä:** agentti ajaa branchissa/worktreessä, diff käy determinististen tarkistimien läpi (`ruff`, `bandit`, `semgrep`, testit) ennen mergeä; malli ei mergeä itse.
+- [ ] **Ollama/paikallismalli-agentin kontekstiguardrail:** dokumentoi ja tarvittaessa tarkista `OLLAMA_CONTEXT_LENGTH`/kontekstiasetus (vähintään 64K agenttikäyttöön); pieni konteksti voi katketa hiljaa ja aiheuttaa looppeja/unohtuneita tiedostoja.
 - [ ] Mittaa vertailuajoissa löydökset, väärät positiiviset ja vaikutus LLM-kutsujen määrään.
 - [ ] Harkitse estävää tilaa tai rajattua korjaussilmukkaa vertailutulosten perusteella.
 

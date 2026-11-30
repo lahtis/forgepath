@@ -15,6 +15,10 @@
 
 `forgepath` käyttää **best-effort guardraileja**, ei täydellistä turvallisuusrajaa. Työkalusuoritus, komentorajaukset ja prompttien data-erottelu vähentävät riskiä, mutta ne eivät korvaa sandboxia, käyttöoikeusrajoja tai ihmisen tarkistusta.
 
+- **Mallin ulostulo on epäluotettava syöte.** Diff, patch, komento, selitys ja triage voivat olla virheellisiä tai haitallisia. Älä mergeä mallin muutosta suoraan ilman tarkistusta.
+- **Eristä muutos:** aja agentti puhtaassa branchissa/worktreessä. Tarkista `git diff`, aja testit ja deterministiset tarkistimet (esim. `ruff`, `bandit`, `semgrep`, projektin omat testit) ennen mergeä.
+- **Ihminen hyväksyy merge:n.** Malli ei saa olla automaattinen merge-auktoriteetti tuotantokoodiin.
+
 ## Työkalujen validointi ja rajaukset
 
 - Työkalujen suoritus käyttää keskitettyä argumenttivalidointia (`ToolRegistry.execute`/validointi).
