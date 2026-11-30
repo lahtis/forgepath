@@ -472,3 +472,9 @@ Testiajoissa läpäistiin **476 testiä** sekä järjestelmä-Pythonilla että v
   - [x] Kytkentä agentin kontekstiin/tool loopiin: `memory_search` read-only tool + konservatiivinen muistitodiste tool-loop promptiin (cloud-guard).
   - [x] Muistimerkinnän elinkaari: delete + audit, backup-restore-testit.
   - [x] Cloud-context-suodatus mallikohteen mukaan: `model_target_cloud` managerissa + konservatiivinen role-chain guard.
+
+### F3 — Salaisuudet erilliseen sijaintiin (valinnainen `.env`-tuki)
+
+- [x] **Erillinen salaisuustiedosto:** valinnainen `.env`-lataus erillisestä, käyttäjäkohtaisesta sijainnista (oletus XDG `~/.config/forgepath/.env`), erillään projektin/jaettavan `config.toml`:sta. AgentConfig tukee `agent.load_dotenv` ja `agent.dotenv_path`; CLI/AgentConfig.load/router huomioivat asetukset.
+- [x] **Malli ja prioriteetti:** `api_key_env`-käytäntö säilytetty. Latausjärjestys: olemassa olevat ympäristömuuttujat voittavat oletuksena; reload ylikirjoittaa vain dotenv-hallittuja avaimia. Salaisuusarvoja ei kirjoiteta lokiin/virheilmoituksiin.
+- [x] **Turva:** dotenv-polku sallitaan vain käyttäjäkohtaisesta turvallisesta sijainnista (ei git-repon sisällä), parseri ilman ulkoisia riippuvuuksia, liian avoimista oikeuksista annetaan varoitus, virhetilanteissa selkeä ohjeistus ilman salaisuuksia. Testit lisätty (`tests/test_dotenv_config.py`, päivitetyt config-testit).

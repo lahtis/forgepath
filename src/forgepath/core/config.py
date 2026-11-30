@@ -4,6 +4,7 @@ import json
 import os
 import re
 import stat
+import sys
 import tempfile
 import tomllib
 from dataclasses import asdict, dataclass, field
@@ -214,75 +215,172 @@ def _parse_dotenv_line(line: str) -> tuple[str, str] | None:
     return key, value
 
 
-def load_dotenv_file(path: str | Path, *, override: bool = False) -> dict[str, str]:
+def _dotenv_file_permission_warning(path: Path) -> str | None:
+    """Return warning when .env permissions are too open (Unix)."""
+    try:
+        mode = stat.S_IMODE(path.stat().st_mode)
+    except Exception:
+        return None
+    if mode & (stat.S_IRWXG | stat.S_IRWXO):
+        return (
+            f"Secrets file has permissive permissions ({oct(mode)}): {path}. "
+            "Recommended: chmod 600 on the file and 700 on its directory."
+        )
+    return None
+
+
+def is_safe_dotenv_path(path: str | Path) -> bool:
+    """Allow .env only from user-specific locations, not project/shared config dirs."""
+    try:
+        p = Path(path).expanduser().resolve()
+    except Exception:
+        return False
+    home = Path.home().resolve()
+    try:
+        p.relative_to(home)
+    except Exception:
+        return False
+    # Disallow loading .env from inside a git repo working tree by default safety rule.
+    # Caller can still point to ~/.config/forgepath/.env (outside repos).
+    cur = p.parent
+    for parent in [cur, *cur.parents]:
+        if (parent / ".git").exists():
+            return False
+        if parent == home:
+            break
+    return True
+
+
+def load_dotenv_file(
+    path: str | Path,
+    *,
+    override: bool = False,
+    allowed_keys: set[str] | None = None,
+) -> dict[str, str]:
     """Load KEY=VALUE pairs from a .env file into os.environ.
 
-    Returns loaded keys/values (values should be treated as secrets). Existing
-    environment variables win by default (override=False).
+    Existing environment variables win by default (override=False). When
+    allowed_keys is provided, override=True only applies to keys in that set
+    (used for safe reload of previously dotenv-managed keys). Returns loaded
+    key/value pairs; callers must not log values.
     """
-    p = Path(path)
+    p = Path(path).expanduser()
     if not p.is_file():
         return {}
+    perm_warning = _dotenv_file_permission_warning(p)
+    if perm_warning:
+        print(f"Warning: {perm_warning}", file=sys.stderr)
     loaded: dict[str, str] = {}
     try:
         text = p.read_text(encoding="utf-8")
-    except Exception:
+    except Exception as exc:
+        print(f"Warning: Could not read dotenv file {p}: {exc.__class__.__name__}", file=sys.stderr)
         return {}
     for line in text.splitlines():
         parsed = _parse_dotenv_line(line)
         if parsed is None:
             continue
         key, value = parsed
-        if not override and key in os.environ:
-            continue
+        if key in os.environ:
+            if not override:
+                continue
+            if allowed_keys is not None and key not in allowed_keys:
+                continue
         os.environ[key] = value
         loaded[key] = value
     return loaded
 
 
-_DOTENV_STATE: dict[str, Any] = {"path": None, "mtime_ns": None}
+_DOTENV_STATE: dict[str, Any] = {"path": None, "mtime_ns": None, "loaded_keys": set()}
 
 
-def load_global_dotenv(*, override: bool = False) -> Path | None:
-    """Load ~/.config/forgepath/.env if present. Returns path when loaded."""
-    path = get_global_env_path()
-    if not path.is_file():
-        _DOTENV_STATE["path"] = str(path)
-        _DOTENV_STATE["mtime_ns"] = None
-        return None
-    load_dotenv_file(path, override=override)
-    try:
-        _DOTENV_STATE["path"] = str(path)
-        _DOTENV_STATE["mtime_ns"] = path.stat().st_mtime_ns
-    except Exception:
-        pass
-    return path
+def _resolve_dotenv_path(path: str | Path | None = None) -> Path:
+    if path is None or str(path).strip() == "":
+        return get_global_env_path()
+    return Path(str(path)).expanduser()
 
 
-def reload_global_dotenv_if_changed(*, override: bool = True) -> bool:
-    """Reload global .env when its mtime changes.
+def load_global_dotenv(
+    *,
+    override: bool = False,
+    path: str | Path | None = None,
+    enabled: bool = True,
+) -> Path | None:
+    """Load a user-specific dotenv file (default: ~/.config/forgepath/.env).
 
-    Uses override=True by default so updated key values take effect. Only keys
-    present in the .env file are updated. Returns True when a reload happened.
+    Optional and safe by default: existing environment variables win. The file
+    must be outside git repositories and under the user's home directory.
     """
-    path = get_global_env_path()
+    if not enabled:
+        return None
+    p = _resolve_dotenv_path(path)
+    if not is_safe_dotenv_path(p):
+        print(
+            f"Warning: Ignoring dotenv path outside a user-specific safe location: {p}",
+            file=sys.stderr,
+        )
+        return None
+    if not p.is_file():
+        _DOTENV_STATE["path"] = str(p)
+        _DOTENV_STATE["mtime_ns"] = None
+        _DOTENV_STATE["loaded_keys"] = set()
+        return None
+    loaded = load_dotenv_file(p, override=override)
     try:
-        exists = path.is_file()
-        mtime_ns = path.stat().st_mtime_ns if exists else None
+        _DOTENV_STATE["path"] = str(p)
+        _DOTENV_STATE["mtime_ns"] = p.stat().st_mtime_ns
+        _DOTENV_STATE["loaded_keys"] = set(loaded.keys())
+    except Exception:
+        _DOTENV_STATE["loaded_keys"] = set(loaded.keys())
+    return p
+
+
+def reload_global_dotenv_if_changed(
+    *,
+    override: bool = True,
+    path: str | Path | None = None,
+    enabled: bool = True,
+) -> bool:
+    """Reload dotenv when its mtime changes.
+
+    Uses override=True only for keys previously loaded from dotenv (or keys now
+    present in the dotenv file when no prior managed-key set exists), so
+    unrelated shell environment variables are not overwritten unexpectedly.
+    """
+    if not enabled:
+        return False
+    p = _resolve_dotenv_path(path)
+    if not is_safe_dotenv_path(p):
+        return False
+    try:
+        exists = p.is_file()
+        mtime_ns = p.stat().st_mtime_ns if exists else None
     except Exception:
         return False
 
     prev_path = _DOTENV_STATE.get("path")
     prev_mtime = _DOTENV_STATE.get("mtime_ns")
-    if str(path) == prev_path and mtime_ns == prev_mtime:
+    if str(p) == prev_path and mtime_ns == prev_mtime:
         return False
 
-    _DOTENV_STATE["path"] = str(path)
+    _DOTENV_STATE["path"] = str(p)
     _DOTENV_STATE["mtime_ns"] = mtime_ns
     if not exists:
+        _DOTENV_STATE["loaded_keys"] = set()
         return False
-    load_dotenv_file(path, override=override)
+    allowed = set(_DOTENV_STATE.get("loaded_keys") or set())
+    loaded = load_dotenv_file(p, override=override, allowed_keys=allowed if allowed else None)
+    _DOTENV_STATE["loaded_keys"] = set(loaded.keys()) | allowed
     return True
+
+
+def load_dotenv_for_config(cfg: "AgentConfig") -> Path | None:
+    """Load dotenv according to agent config (optional, user-specific path only)."""
+    return load_global_dotenv(
+        enabled=bool(getattr(cfg, "load_dotenv", True)),
+        path=str(getattr(cfg, "dotenv_path", "") or "") or None,
+        override=False,
+    )
 
 
 @dataclass
@@ -753,6 +851,8 @@ class AgentConfig:
     hot_reload: bool = False
     auto_sync_models: str = "off"  # off | suggest | apply
     state_db_path: str = ""
+    load_dotenv: bool = True
+    dotenv_path: str = ""
     config_path: str = ""
     run_shell_enabled: bool = False
     run_shell_mode: str = "allowlist"  # allowlist | restricted-shell
@@ -782,6 +882,10 @@ class AgentConfig:
             data = tomllib.load(f)
         cfg = cls.from_dict(data)
         cfg.config_path = str(p.resolve())
+        try:
+            load_dotenv_for_config(cfg)
+        except Exception:
+            pass
         return cfg
 
     @classmethod
@@ -865,6 +969,13 @@ class AgentConfig:
         auto_sync_models = str(agent_raw.get("auto_sync_models", "off") or "off").strip().lower()
         if auto_sync_models not in {"off", "suggest", "apply"}:
             raise ValueError("agent.auto_sync_models must be 'off', 'suggest', or 'apply'")
+        load_dotenv = bool(agent_raw.get("load_dotenv", True))
+        raw_dotenv_path = agent_raw.get("dotenv_path", "")
+        if raw_dotenv_path is None:
+            raw_dotenv_path = ""
+        if not isinstance(raw_dotenv_path, str):
+            raise ValueError("agent.dotenv_path must be a string")
+        dotenv_path = raw_dotenv_path.strip()
 
         nodes_raw = data.get("nodes", {}) or {}
         nodes: dict[str, NodeConfig] = {}
@@ -988,6 +1099,8 @@ class AgentConfig:
             hot_reload=hot_reload,
             auto_sync_models=auto_sync_models,
             state_db_path=state_db_path,
+            load_dotenv=load_dotenv,
+            dotenv_path=dotenv_path,
             lan_allowlist=_parse_lan_allowlist(agent_raw.get("lan_allowlist", [])),
             rate_limits=RateLimitConfig.from_dict(agent_raw.get("rate_limits", {})),
             mcp=mcp,
@@ -1050,6 +1163,12 @@ class AgentConfig:
             raise ValueError("agent.max_planner_retries must be a non-negative integer")
         if self.max_diff_attempts_per_provider < 1:
             raise ValueError("agent.max_diff_attempts_per_provider must be >= 1")
+        if not isinstance(self.load_dotenv, bool):
+            raise ValueError("agent.load_dotenv must be a boolean")
+        if not isinstance(self.dotenv_path, str):
+            raise ValueError("agent.dotenv_path must be a string")
+        if self.dotenv_path and not is_safe_dotenv_path(self.dotenv_path):
+            raise ValueError("agent.dotenv_path must be a user-specific path outside git repositories")
         self.mcp.validate()
         self.memory.validate()
 
@@ -1086,7 +1205,10 @@ class AgentConfig:
             "tool_loop": self.tool_loop_default,
             "hot_reload": self.hot_reload,
             "auto_sync_models": self.auto_sync_models,
+            "load_dotenv": bool(self.load_dotenv),
         }
+        if self.dotenv_path:
+            agent["dotenv_path"] = self.dotenv_path
         if self.lan_allowlist:
             agent["lan_allowlist"] = list(self.lan_allowlist)
         if self.audit_log_path:

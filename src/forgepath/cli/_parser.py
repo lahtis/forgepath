@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 from forgepath.core.config import load_global_dotenv
@@ -32,7 +33,9 @@ def main(argv: list[str] | None = None) -> int:
     command = argv[0] if argv else ""
     if command != "graph":
         try:
-            load_global_dotenv()
+            load_dotenv = os.environ.get("FORGEPATH_LOAD_DOTENV", "1").strip().lower() not in {"0", "false", "no", "off"}
+            if load_dotenv:
+                load_global_dotenv()
         except Exception:
             pass
     # Dispatch subcommands while preserving legacy run CLI.

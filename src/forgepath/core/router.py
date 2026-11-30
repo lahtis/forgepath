@@ -115,6 +115,8 @@ class ModelRouter:
         lan_allowlist: tuple[str, ...] = (),
         rate_limits: RateLimitConfig | None = None,
         auto_sync_models: str = "off",
+        load_dotenv: bool = True,
+        dotenv_path: str = "",
     ):
         self.role_chains = role_chains
         self.cooldown_seconds = max(1, int(cooldown_seconds))
@@ -128,6 +130,8 @@ class ModelRouter:
         self.lan_allowlist = lan_allowlist
         self.rate_limits = rate_limits if rate_limits is not None else RateLimitConfig()
         self.auto_sync_models = str(auto_sync_models or "off").strip().lower()
+        self.load_dotenv = bool(load_dotenv)
+        self.dotenv_path = str(dotenv_path or "")
         self._quota = RateLimitTracker()
         self._state_lock = RLock()
         self._config_mtime_ns: int | None = None
@@ -205,6 +209,8 @@ class ModelRouter:
             lan_allowlist=config.lan_allowlist,
             rate_limits=config.rate_limits,
             auto_sync_models=str(getattr(config, "auto_sync_models", "off") or "off"),
+            load_dotenv=bool(getattr(config, "load_dotenv", True)),
+            dotenv_path=str(getattr(config, "dotenv_path", "") or ""),
         )
 
     def _reload_config_if_changed(self) -> bool:
@@ -281,7 +287,13 @@ class ModelRouter:
         self.max_llm_calls_per_run = max(1, int(getattr(new_config, "max_llm_calls_per_run", self.max_llm_calls_per_run)))
         self.hot_reload = bool(getattr(new_config, "hot_reload", self.hot_reload))
         self.auto_sync_models = str(getattr(new_config, "auto_sync_models", getattr(self, "auto_sync_models", "off")) or "off").strip().lower()
+        self.load_dotenv = bool(getattr(new_config, "load_dotenv", getattr(self, "load_dotenv", True)))
+        self.dotenv_path = str(getattr(new_config, "dotenv_path", getattr(self, "dotenv_path", "")) or "")
         self._config_mtime_ns = mtime_ns
+        try:
+            reload_global_dotenv_if_changed(enabled=self.load_dotenv, path=self.dotenv_path or None)
+        except Exception:
+            pass
         record_event("config_reloaded", path=str(p))
         return True
 
@@ -821,9 +833,12 @@ class ModelRouter:
         *,
         _cancel: Event | None = None,
     ) -> ChatResponse:
-        # Keys: reload .env when changed (cheap mtime check, override=True for keys in file).
+        # Keys: reload .env when changed (cheap mtime check, override only dotenv-managed keys).
         try:
-            reload_global_dotenv_if_changed()
+            reload_global_dotenv_if_changed(
+                enabled=bool(getattr(self, "load_dotenv", True)),
+                path=str(getattr(self, "dotenv_path", "") or "") or None,
+            )
         except Exception:
             pass
         # Config: opt-in via agent.hot_reload to avoid surprising mid-run behavior changes.

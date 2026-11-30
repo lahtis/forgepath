@@ -336,7 +336,10 @@ tool = ""
 
 ## Hot reload ja .env
 
-- **`.env`**: `~/.config/forgepath/.env` tarkistetaan kevyesti (mtime) ja ladataan uudelleen muuttuessaan; tiedostossa olevat avaimet päivitetään (`override`).
+- **`.env` (valinnainen):** oletuksena `~/.config/forgepath/.env` (XDG-käyttäjäkohtainen). Tiedosto ladataan vain käyttäjäkohtaisesta turvallisesta polusta, ei projektin/jaetun repon `.env`:stä.
+- **Asetukset:** `[agent].load_dotenv = true|false` (oletus `true`), `[agent].dotenv_path = "/home/user/.config/forgepath/.env"` (oletus tyhjä = XDG-oletuspolku). CLI-käynnistyksen voi estää myös `FORGEPATH_LOAD_DOTENV=0`.
+- **Prioriteetti:** olemassa olevat ympäristömuuttujat voittavat oletuksena. Hot-reload/reload päivittää vain dotenv-tiedostosta ladattuja/siinä olevia avaimia, ei ylikirjoita muita shell-ympäristömuuttujia yllättäen.
+- **Turva:** salaisuusarvoja ei kirjoiteta lokiin/traceen/virheilmoituksiin. Käytä `api_key_env`-viittauksia konfigissa. Suositus: `chmod 600 ~/.config/forgepath/.env`. Liian avoimista oikeuksista annetaan varoitus.
 - **Config hot reload**: aseta `[agent].hot_reload = true`, jos haluat configin uudelleenlatauksen kesken pitkän ajon. Virheellinen uusi config jätetään huomioimatta ja vanha config pysyy käytössä.
 
 ## Termit

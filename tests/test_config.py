@@ -393,14 +393,17 @@ EXISTING=fromfile
 def test_load_global_dotenv_reads_from_config_dir(monkeypatch, tmp_path: Path):
     import forgepath.core.config as config_mod
 
-    global_dir = tmp_path / "forgepath"
-    global_dir.mkdir()
+    home = tmp_path / "home"
+    global_dir = home / ".config" / "forgepath"
+    global_dir.mkdir(parents=True)
     env_file = global_dir / ".env"
     env_file.write_text("MY_TEST_KEY=abc123\n", encoding="utf-8")
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
     monkeypatch.setattr(config_mod, "get_global_env_path", lambda: env_file)
     monkeypatch.delenv("MY_TEST_KEY", raising=False)
     config_mod._DOTENV_STATE["path"] = None
     config_mod._DOTENV_STATE["mtime_ns"] = None
+    config_mod._DOTENV_STATE["loaded_keys"] = set()
 
     loaded_path = config_mod.load_global_dotenv()
 
@@ -414,12 +417,17 @@ def test_reload_global_dotenv_if_changed(monkeypatch, tmp_path: Path):
 
     import forgepath.core.config as config_mod
 
-    env_file = tmp_path / ".env"
+    home = tmp_path / "home"
+    global_dir = home / ".config" / "forgepath"
+    global_dir.mkdir(parents=True)
+    env_file = global_dir / ".env"
     env_file.write_text("MY_KEY=old\n", encoding="utf-8")
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
     monkeypatch.setattr(config_mod, "get_global_env_path", lambda: env_file)
     monkeypatch.delenv("MY_KEY", raising=False)
     config_mod._DOTENV_STATE["path"] = None
     config_mod._DOTENV_STATE["mtime_ns"] = None
+    config_mod._DOTENV_STATE["loaded_keys"] = set()
 
     config_mod.load_global_dotenv()
     assert os.environ["MY_KEY"] == "old"

@@ -401,12 +401,7 @@ Forgepathin oma Python-graafi palvelee agentin kontekstivalintaa ja tiedostoon t
 
 ### F3 — Salaisuudet erilliseen sijaintiin (valinnainen `.env`-tuki)
 
-- [ ] **Erillinen salaisuustiedosto:** valinnainen `.env`-lataus erillisestä, käyttäjäkohtaisesta sijainnista (esim. XDG `~/.config/forgepath/.env` tai vastaava), erillään projektin/jaettavan `config.toml`:sta.
-  - **Riippuvuus:** Riippuvuus: config-resolver ja env-lataus **osittain valmis**; vaatii turvallisen .env-polun ja prioriteettisäännöt.
-- [ ] **Malli ja prioriteetti:** säilytä `api_key_env`-käytäntö (konfigissa vain muuttujan nimi). Määrittele ja dokumentoi selkeä lataus-/etusijajärjestys (ympäristömuuttujat vs. salaisuustiedosto), älä ylikirjoita yllättäen; älä koskaan kirjoita tai lokita avainarvoja.
-  - **Riippuvuus:** Riippuvuus: .env-latauspolitiikka **ei valmis**; riippuu kohdasta 310.
-- [ ] **Turva:** tiukat oikeudet/polut huomioiden, parseri ilman ulkoisia riippuvuuksia, virhetilanteissa selkeä ohjeistus ilman salaisuuksien paljastamista.
-  - **Riippuvuus:** Riippuvuus: .env-latauspolitiikka **ei valmis**; riippuu kohdasta 310.
+Valmiit osat siirretty: [totetutusbacklogready.md](totetutusbacklogready.md#f3--salaisuudet-erilliseen-sijaintiin-valinnainen-env-tuki)
 
 ### F4 — Konfiguraation hot-reload (opt-in, pitkäkestoisia käyttötapoja varten)
 
