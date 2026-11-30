@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .redaction import is_sensitive_key, redact_extra_body_keys, redact_value
 from .utils.env import get_env
 
 
@@ -24,55 +25,11 @@ class AuditEvent:
     details: dict[str, Any] | None = None
 
 
-_SENSITIVE_KEY_PARTS = (
-    "key", "token", "secret", "password", "passwd", "authorization", "cookie",
-    "session", "credential", "private_key", "apikey", "api_key", "bearer", "auth",
-)
-_SENSITIVE_DATA_KEYS = {"body", "payload", "data", "headers", "content", "old_string", "new_string", "workspace_edit", "rename_result"}
-
-
-def _is_sensitive_key(key: str) -> bool:
-    k = (key or "").lower()
-    return any(s in k for s in _SENSITIVE_KEY_PARTS) or k in _SENSITIVE_DATA_KEYS
-
-
-def _redact_extra_body_keys(value: Any, depth: int = 0) -> Any:
-    if depth > 6:
-        return "[truncated]"
-    if isinstance(value, dict):
-        return {str(k): _redact_extra_body_keys(v, depth + 1) for k, v in value.items()}
-    if isinstance(value, list):
-        return ["[REDACTED]" for _ in value[:50]]
-    return "[REDACTED]"
-
-
-def _redact_value(key: str, value: Any, *, tool_name: str | None = None) -> Any:
-    k = (key or "").lower()
-    if k == "extra_body" and isinstance(value, dict):
-        return _redact_extra_body_keys(value)
-    # Never log potential secrets/credentials or raw request/file bodies/content by key.
-    if _is_sensitive_key(k):
-        if isinstance(value, str):
-            return f"[REDACTED len={len(value)}]"
-        if isinstance(value, (list, dict)):
-            try:
-                size = len(value)
-            except Exception:
-                size = "?"
-            return f"[REDACTED {type(value).__name__} size={size}]"
-        return "[REDACTED]"
-    if isinstance(value, str):
-        # Keep useful context but avoid large payloads (including possible sensitive prefixes)
-        if len(value) > 160:
-            return value[:80] + f"...(+{len(value)-80} chars)"
-        return value
-    if isinstance(value, (int, float, bool)) or value is None:
-        return value
-    if isinstance(value, list):
-        return f"[list len={len(value)}]"
-    if isinstance(value, dict):
-        return f"[dict keys={len(value)}]"
-    return str(type(value).__name__)
+# Redaction helpers are centralized in core.redaction. Keep local aliases for
+# compatibility with internal callers/tests that may reference them.
+_is_sensitive_key = is_sensitive_key
+_redact_extra_body_keys = redact_extra_body_keys
+_redact_value = redact_value
 
 
 def _tool_specific_summary(tool_name: str | None, args: dict[str, Any]) -> dict[str, Any] | None:

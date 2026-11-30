@@ -395,12 +395,12 @@ Forgepathin oma Python-graafi palvelee agentin kontekstivalintaa ja tiedostoon t
 
 ### F2 — Salaisuuksien ja API-avainten käsittelyn kovennus
 
-- [ ] **Keskitetty maskaus/redaktio:** yhtenäinen apuri salaisuuksien peittämiseen (API-avaimet, tokenit, salasanat, authorization/cookie-arvot) ja sen käyttö kaikissa ulostulokanavissa: lokit, trace, audit, provider-/HTTP-virheet ja -vastaukset, `response_body`/`details`, poikkeusviestit sekä konfiguraatio- ja diagnostiikkatulosteet.
-  - **Riippuvuus:** Riippuvuus: audit/trace redaktio-osat **osittain valmis**; vaatii keskitetyn redaction-apurin ja kattavuuden.
-- [ ] **Nykytilan yhtenäistäminen:** varmista ja laajenna olemassa olevaa redaktiota (`core/audit.py`, `core/observability.py`, `config show` -maskaus, työkalupolitiikat) niin, ettei salaisuuksia vuoda mallikontekstiin tai tallennettuihin tapahtumiin.
-  - **Riippuvuus:** redaction-apuri **ei valmis**; riippuu F2:n keskitetystä redaktiosta.
-- [ ] **Testit ja käytännöt:** deterministiset testit maskaukselle/allow-deny-kentille; dokumentoi “ei salaisuuksia konfigiin/lokeihin/traceen”.
-  - **Riippuvuus:** redaction-apuri **ei valmis**; riippuu F2:n keskitetystä redaktiosta.
+- [~] **Keskitetty maskaus/redaktio:** lisätty `core/redaction.py` (sensitive-key-tunnistus, `extra_body`-arvojen redaktio avainten säilyttäen, salaisuustekstin scrubbaus, rekursiivinen mapping-redaktio) ja kytketty `audit.py`:hin, `observability.py`:n trace/LLM-I/O-redaktioon sekä `config.masked_config_dict`:iin. Jäljellä: kattavampi käyttö kaikissa ulostulokanavissa (provider-/HTTP-virheet/vastaukset, `response_body`/`details`, poikkeusviestit, CLI/diagnostiikkatulosteet) ja yhtenäinen käytäntö kaikille uusille tietopoluille.
+  - **Riippuvuus:** redaction-apuri **osittain valmis**; vaatii kattavuuden kaikkiin ulostulokanaviin ja virhepolkuihin.
+- [~] **Nykytilan yhtenäistäminen:** audit/observability käyttävät yhteistä redaktiota; config-maskaus tekee defensiivisen rekursiivisen redaktion ja palauttaa `api_key_env`-viitenimet. Jäljellä: varmista tool-result/exception/provider-error -polkujen kattavuus, mallikontekstin vuotosuojaus ja laajempi untrusted-data-hardening.
+  - **Riippuvuus:** redaction-apuri **osittain valmis**; vaatii auditoinnin kattavuusläpäisyn ja lisätestit.
+- [~] **Testit ja käytännöt:** lisätty `tests/test_redaction.py` ja olemassa olevat audit/trace/rate-limit-redaktiotestit pysyvät vihreinä. Jäljellä: laajemmat deterministiset allow/deny-kenttätestit, response body/exception -redaktiotestit ja dokumentointi “ei salaisuuksia konfigiin/lokeihin/traceen” kaikkien kanavien osalta.
+  - **Riippuvuus:** redaction-apuri **osittain valmis**; vaatii kattavuus- ja dokumentaatiotäydennyksen.
 
 ### F3 — Salaisuudet erilliseen sijaintiin (valinnainen `.env`-tuki)
 

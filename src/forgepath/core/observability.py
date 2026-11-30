@@ -3,7 +3,6 @@ from __future__ import annotations
 import contextvars
 import json
 import os
-import re
 import sys
 import time
 import uuid
@@ -12,6 +11,7 @@ from threading import Lock
 from typing import Any
 
 from .rate_limits import QUOTA_TRACE_KEYS, QuotaSnapshot
+from .redaction import is_sensitive_key, redact_extra_body_keys, redact_mapping, scrub_secret_text
 from .utils.env import get_env
 
 _current_trace: contextvars.ContextVar[TraceContext | None] = contextvars.ContextVar(
@@ -34,79 +34,22 @@ def _llm_io_sink_path() -> str | None:
     return path or None
 
 
-_SENSITIVE_KEYS_EXACT = {
-    "authorization",
-    "key",
-    "api_key",
-    "apikey",
-    "token",
-    "access_token",
-    "refresh_token",
-    "id_token",
-    "secret",
-    "password",
-    "bearer",
-    "cookie",
-    "set-cookie",
-}
-_SENSITIVE_KEYS_SUBSTR = ("api_key", "api-key", "apikey", "token", "secret", "password", "authorization", "cookie")
-_NON_SENSITIVE_KEYS = {"input_tokens", "output_tokens", "prompt_tokens", "completion_tokens", "total_tokens", "max_tokens", "ttft_ms"}
-
-
-def _is_sensitive_key(key: str) -> bool:
-    lk = str(key).lower()
-    if lk in _NON_SENSITIVE_KEYS:
-        return False
-    if lk in _SENSITIVE_KEYS_EXACT:
-        return True
-    return any(s in lk for s in _SENSITIVE_KEYS_SUBSTR)
-
-
-def _redact_extra_body_keys(obj: Any, depth: int = 0) -> Any:
-    """Redact extra_body values but preserve key names for audit/trace."""
-    if depth > 6:
-        return "[truncated]"
-    if isinstance(obj, dict):
-        return {str(k): _redact_extra_body_keys(v, depth + 1) for k, v in obj.items()}
-    if isinstance(obj, list):
-        return ["[REDACTED]" for _ in obj[:50]]
-    return "[REDACTED]"
+# Backward-compatible aliases
+_is_sensitive_key = is_sensitive_key
+_redact_extra_body_keys = redact_extra_body_keys
 
 
 def _redact(obj: Any, depth: int = 0, *, quota: bool = False) -> Any:
-    if depth > 6:
-        return "[truncated]"
-    if isinstance(obj, dict):
-        out: dict[str, Any] = {}
-        for k, v in obj.items():
-            token_counts = (
-                k == "tokens" and isinstance(v, dict)
-                and v.keys() == {"input_tokens", "output_tokens", "total_tokens"}
-                and all(type(n) is int or n is None for n in v.values())
-            )
-            if str(k) == "extra_body" and isinstance(v, dict):
-                out[k] = _redact_extra_body_keys(v, depth + 1)
-            elif _is_sensitive_key(str(k)) and not (token_counts or (quota and k in QUOTA_TRACE_KEYS)):
-                out[k] = "[REDACTED]"
-            else:
-                out[k] = _redact(v, depth + 1, quota=quota or (depth == 0 and k == "rate_limits"))
-        return out
-    if isinstance(obj, list):
-        return [_redact(v, depth + 1) for v in obj[:50]]
-    if isinstance(obj, str) and len(obj) > 4000:
-        return obj[:4000] + "...(truncated)"
-    return obj
-
-
-_SECRET_TEXT_PATTERNS = (
-    re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+"),
-    re.compile(r"(?i)(\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret)\b\s*[:=]\s*[\"']?)[^\s\"',;}]+"),
-    re.compile(r"\bsk-[A-Za-z0-9_-]{12,}\b"),
-    re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{20,}\b"),
-    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
-    re.compile(r"\bAIza[A-Za-z0-9_-]{30,}\b"),
-    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
-)
+    return redact_mapping(
+        obj,
+        depth,
+        quota=quota,
+        quota_keys=QUOTA_TRACE_KEYS,
+        max_depth=6,
+        max_list=50,
+        max_str=4000,
+        redact_secrets_in_strings=False,
+    )
 
 
 def _redact_llm_io(obj: Any, api_key: str = "", depth: int = 0) -> Any:
@@ -117,8 +60,8 @@ def _redact_llm_io(obj: Any, api_key: str = "", depth: int = 0) -> Any:
         out = {}
         for k, v in obj.items():
             if str(k) == "extra_body" and isinstance(v, dict):
-                out[k] = _redact_extra_body_keys(v, 0)
-            elif _is_sensitive_key(str(k)):
+                out[k] = redact_extra_body_keys(v, 0)
+            elif is_sensitive_key(str(k)):
                 out[k] = "[REDACTED]"
             else:
                 out[k] = _redact_llm_io(v, api_key, depth + 1)
@@ -126,19 +69,14 @@ def _redact_llm_io(obj: Any, api_key: str = "", depth: int = 0) -> Any:
     if isinstance(obj, list):
         return [_redact_llm_io(v, api_key, depth + 1) for v in obj]
     if isinstance(obj, str):
-        text = obj
-        env_secrets = [
-            value for key, value in os.environ.items()
-            if value and any(part in key.lower() for part in ("key", "token", "secret", "password", "credential"))
-        ]
-        for secret in sorted(env_secrets, key=len, reverse=True):
-            if len(secret) >= 8:
-                text = text.replace(secret, "[REDACTED_ENV_SECRET]")
-        if api_key:
-            text = text.replace(api_key, "[REDACTED_API_KEY]")
-        for pattern in _SECRET_TEXT_PATTERNS:
-            text = pattern.sub(lambda m: (m.group(1) + "[REDACTED]") if m.lastindex else "[REDACTED]", text)
-        return text
+        secrets = [api_key] if api_key else []
+        return scrub_secret_text(
+            obj,
+            extra_secrets=secrets,
+            scan_env=True,
+            secret_placeholder="[REDACTED_API_KEY]",
+            env_placeholder="[REDACTED_ENV_SECRET]",
+        )
     return obj
 
 

@@ -168,7 +168,17 @@ def masked_config_dict(cfg: AgentConfig) -> dict[str, Any]:
         env = p.get("api_key_env", "")
         # keep env reference name, but normalize empty; never include secret values
         p["api_key_env"] = env or ""
-    return data
+
+    # Defensive redaction for any unexpected sensitive fields in config dumps.
+    from .redaction import redact_mapping
+
+    redacted = redact_mapping(data, redact_secrets_in_strings=False)
+    # Restore env var reference names (they are references, not secrets).
+    for name, p in providers.items():
+        rp = redacted.get("providers", {}).get(name, {})
+        if isinstance(rp, dict):
+            rp["api_key_env"] = p.get("api_key_env", "")
+    return redacted
 
 
 ENV_FILENAME = ".env"
