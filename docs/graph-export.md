@@ -24,7 +24,17 @@ forgepath graph export --repo . -o graph-export.json
 
 Oletuskohde on `graph-export.json` nykyisessä hakemistossa. Kun avaat HTML-sivun suoraan levyltä, voit valita aiemmin viedyn graafin tiedostovalitsimella. Katselin lataa 3D-kirjaston verkosta ja lukee graafin selaimessa. [3D-katselin](graph-viewer.html)
 
-Komento `bash benchmarks/run-compare.sh --view-graph` käynnistää benchmarkin katselimella. Katselin näyttää tehtävän tilan ja muodostaa graafin soveltuvista muutosehdotuksista.
+Benchmarkin voi ajaa ilman katselinta tai katselimen kanssa:
+
+```bash
+# Diff/edit-benchmark ilman graafikatselinta
+./benchmarks/run-compare.sh ~/.config/forgepath/config.toml
+
+# Sama benchmark graafikatselimen kanssa
+./benchmarks/run-compare.sh --view-graph ~/.config/forgepath/config.toml
+```
+
+`--view-graph` käynnistää `docs/view-graph.sh`:n taustalle, vie demo-compare-repon graafin, avaa paikallisen selainkatselimen (`127.0.0.1`, `?live=1`) ja näyttää tehtävän tilan sekä soveltuvista muutosehdotuksista muodostetun graafin.
 
 ## Versio 1
 
