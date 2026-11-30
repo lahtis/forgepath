@@ -329,8 +329,8 @@ def test_auto_anchor_repair_on_quote_mismatch(tmp_path):
     assert result.diff and "hello" in result.diff
 
 
-@pytest.mark.parametrize("required_checks", [False, True])
-def test_diff_fallback_to_edit_on_patch_check_failure(tmp_path, monkeypatch, required_checks):
+@pytest.mark.parametrize("tester_outcome", [None, "unavailable", "repaired"])
+def test_diff_fallback_to_edit_on_patch_check_failure(tmp_path, monkeypatch, tester_outcome):
     bad_diff = """diff --git a/a.py b/a.py
 --- a/a.py
 +++ b/a.py
@@ -341,7 +341,7 @@ def test_diff_fallback_to_edit_on_patch_check_failure(tmp_path, monkeypatch, req
 +    return 2
 """
     audit_path = tmp_path / "audit.jsonl"
-    router = SeqRouter([
+    responses = [
         '{"files_to_read":["a.py"],"plan":"change"}',
         bad_diff,
         bad_diff,
@@ -349,29 +349,47 @@ def test_diff_fallback_to_edit_on_patch_check_failure(tmp_path, monkeypatch, req
         "FILES:\n- a.py: f, return",  # coverage planning after fallback
         _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 2"}]),
         "APPROVED: ok",
-    ])
+    ]
+    if tester_outcome == "repaired":
+        responses.extend([
+            _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 3"}]),
+            "APPROVED: ok",
+        ])
+    router = SeqRouter(responses)
     roles_extra = None
-    if required_checks:
+    if tester_outcome:
         from forgepath.core.tools import builtin
 
         roles_extra = {"tester": {"required_checks": ["ruff"]}}
 
         def run_check(command, *, cwd, timeout, shell):
             assert command == ["python3", "-m", "ruff", "check", "."]
-            assert (cwd / "a.py").read_text() == "def f():\n    return 2\n"
-            return ExecResult(False, "Lint failure", "", 1)
+            source = (cwd / "a.py").read_text()
+            if tester_outcome == "unavailable":
+                assert source == "def f():\n    return 2\n"
+                return ExecResult(False, "", "No module named ruff", 1)
+            if source == "def f():\n    return 2\n":
+                return ExecResult(False, "Lint failure", "", 1)
+            assert source == "def f():\n    return 3\n"
+            return ExecResult(True, "", "", 0)
 
         monkeypatch.setattr(builtin, "run_subprocess", run_check)
 
     eng = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path), roles_extra=roles_extra)
     result = orchestrate_diff_task("change", eng, dry_run=True, edit_mode=False)
-    if required_checks:
+    if tester_outcome == "unavailable":
         assert result.outcome == "error"
         assert result.terminal_status == "required_checks_failed"
-        assert result.test_results["checks"]["ruff"]["status"] == "failed"
+        assert result.test_results["checks"]["ruff"]["status"] == "unavailable"
     else:
         assert result.outcome == "dry_run"
-    assert result.diff and "return 2" in result.diff
+    if tester_outcome == "repaired":
+        assert result.diff and "return 3" in result.diff
+        repair = [call for call in router.calls if call["role"] == "coder"][-1]["messages"][-1]["content"]
+        assert "Lint failure" in repair
+        assert "Return only the complete edit JSON object." in repair
+    else:
+        assert result.diff and "return 2" in result.diff
 
     evs = _read_events(audit_path)
     fallback_evs = [e for e in evs if e.get("event_type") == "orchestrate_fallback"]
@@ -381,7 +399,7 @@ def test_diff_fallback_to_edit_on_patch_check_failure(tmp_path, monkeypatch, req
     assert orch_evs
     details = orch_evs[-1].get("details", {})
     assert details.get("fallback_used") is True
-    assert details.get("fallback_succeeded") is (not required_checks)
+    assert details.get("fallback_succeeded") is (tester_outcome != "unavailable")
     assert details.get("fallback_reason") in {"patch_check_failed", "apply_context_mismatch", "empty_patch"}
 
 

@@ -164,6 +164,7 @@ def test_system_prompts_have_no_unintended_format_fields():
             {"repo_map", "repo_evidence", "file_context", "plan_desc", "prompt"},
         ),
         (prompts.RETRY_REVIEW_FEEDBACK, {"feedback", "task", "diff_text", "context_snippet"}),
+        (prompts.RETRY_TESTER_FEEDBACK, {"task", "evidence", "response_format"}),
         (prompts.RETRY_APPLY_FAILED, {"error", "context_snippet"}),
         (prompts.RETRY_EDIT_INVALID, set()),
         (prompts.RETRY_EDIT_FAILED, {"path", "reason", "old_string", "context_snippet"}),

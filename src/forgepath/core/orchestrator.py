@@ -1153,6 +1153,21 @@ def orchestrate_diff_task(
         excluded_content_providers: set[str] = set()
         coder_chain_names = list((getattr(getattr(engine, "config", None), "role_chains", {}) or {}).get("coder", []))
         base_coder_messages = [dict(m) for m in coder_messages]
+        tester_feedback = ""
+
+        def _coder_messages_for_attempt() -> list[dict[str, str]]:
+            if not tester_feedback:
+                return coder_messages
+            response_format = (
+                "Return only the complete edit JSON object."
+                if edit_mode
+                else "Return only a unified diff in a diff code block."
+            )
+            content = prompts.RETRY_TESTER_FEEDBACK.format(
+                task=task, evidence=tester_feedback, response_format=response_format,
+            )
+            return [*coder_messages, {"role": "user", "content": scrub_secret_text(content)}]
+
         attempt = 1
         effective_max_attempts = max_attempts
         while attempt <= effective_max_attempts:
@@ -1301,7 +1316,7 @@ def orchestrate_diff_task(
                     try:
                         coder_resp = router.complete_messages(
                             "coder",
-                            coder_messages,
+                            _coder_messages_for_attempt(),
                             temperature=0.1,
                             role_hint=coder_hint,
                             needs=Needs(json_output=True),
@@ -1458,7 +1473,7 @@ def orchestrate_diff_task(
                     try:
                         coder_resp = router.complete_messages(
                             "coder",
-                            coder_messages,
+                            _coder_messages_for_attempt(),
                             temperature=0.1,
                             role_hint=coder_hint,
                             on_event=_router_on_event,
@@ -1858,47 +1873,68 @@ def orchestrate_diff_task(
                     shared.review_approved = True
                     emit("status", shared.review)
 
-                if shared.review_approved is False:
-                    reviewer_feedback_count += 1
-                if shared.review_approved is False and reviewer_retry and attempt < effective_max_attempts:
-                    feedback = shared.review or "Requested changes."
-                    if edit_mode:
-                        coder_messages.append({
-                            "role": "user",
-                            "content": scrub_secret_text(
-                                f"Review feedback:\n{feedback}\n\n"
-                                f"Original task (preserve scope; do not expand beyond it):\n{task}\n\n"
-                                f"Current proposed diff (for reference):\n```diff\n{shared.diff or ''}\n```\n\n"
-                                f"{prompts.REVIEW_FEEDBACK_GUIDANCE}\n"
-                                "Produce corrected edit JSON containing every required edit against the current files. "
-                                "Return only the JSON object."
-                            ),
-                        })
-                    else:
-                        coder_messages.append({"role": "user", "content": scrub_secret_text(prompts.RETRY_REVIEW_FEEDBACK.format(
-                            feedback=feedback,
-                            task=task,
-                            diff_text=shared.diff or "",
-                            context_snippet=(shared.file_context or "")[:12000],
-                        ))})
-                    shared._pending_edits = None
-                    shared._edit_snapshot = None
-                    emit("status", "Reviewer requested changes; requesting a revised diff..." if not edit_mode else "Reviewer requested changes; requesting revised edits...")
-                    attempt += 1
-                    continue
-            else:
-                # No reviewer: report test failures to user, no automatic retry (yet)
-                if tests_failed:
-                    trd = shared.test_results.to_dict() if isinstance(shared.test_results, TestResults) else (shared.test_results or {})
-                    emit("error", f"Automated tests failed (no reviewer configured). {trd.get('summary','')}".strip())
-                    return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared))
+            review_rejected = shared.review_approved is False
+            if review_rejected:
+                reviewer_feedback_count += 1
+            retry_review = review_rejected and reviewer_retry and attempt < effective_max_attempts
 
+            tester_feedback = ""
             if required_checks and shared.test_results.exit_code != 0:
-                emit("error", f"Required checks did not pass. {shared.test_results.summary}.")
-                return _finish(RunResult(
-                    diff=shared.diff, plan=shared.plan, review=shared.review,
-                    test_results=shared.test_results.to_dict(), outcome="error", events=events, shared=shared,
-                ), terminal_status="required_checks_failed")
+                checks = shared.test_results.checks
+                failed_checks = {name: check for name, check in checks.items() if check["status"] == "failed"}
+                can_repair = (
+                    bool(failed_checks)
+                    and all(check["status"] in {"passed", "failed"} for check in checks.values())
+                    and attempt < effective_max_attempts
+                    and (not review_rejected or retry_review)
+                )
+                if not can_repair:
+                    emit("error", f"Required checks did not pass. {shared.test_results.summary}.")
+                    return _finish(RunResult(
+                        diff=shared.diff, plan=shared.plan, review=shared.review,
+                        test_results=shared.test_results.to_dict(), outcome="error", events=events, shared=shared,
+                    ), terminal_status="required_checks_failed")
+
+                tester_feedback = json.dumps({
+                    "failed_checks": failed_checks,
+                    "candidate_diff": applicable_diff[:12000],
+                }, ensure_ascii=False, indent=2).replace("<", r"\u003c")
+
+            if retry_review:
+                feedback = shared.review or "Requested changes."
+                if edit_mode:
+                    coder_messages.append({
+                        "role": "user",
+                        "content": scrub_secret_text(
+                            f"Review feedback:\n{feedback}\n\n"
+                            f"Original task (preserve scope; do not expand beyond it):\n{task}\n\n"
+                            f"Current proposed diff (for reference):\n```diff\n{shared.diff or ''}\n```\n\n"
+                            f"{prompts.REVIEW_FEEDBACK_GUIDANCE}\n"
+                            "Produce corrected edit JSON containing every required edit against the current files. "
+                            "Return only the JSON object."
+                        ),
+                    })
+                else:
+                    coder_messages.append({"role": "user", "content": scrub_secret_text(prompts.RETRY_REVIEW_FEEDBACK.format(
+                        feedback=feedback,
+                        task=task,
+                        diff_text=shared.diff or "",
+                        context_snippet=(shared.file_context or "")[:12000],
+                    ))})
+                emit("status", "Reviewer requested changes; requesting a revised diff..." if not edit_mode else "Reviewer requested changes; requesting revised edits...")
+            if tester_feedback:
+                emit("status", "Required checks failed; requesting a revision with tester feedback.")
+
+            if retry_review or tester_feedback:
+                shared._pending_edits = None
+                shared._edit_snapshot = None
+                attempt += 1
+                continue
+
+            if tests_failed and not enable_reviewer:
+                trd = shared.test_results_dict() or {}
+                emit("error", f"Automated tests failed (no reviewer configured). {trd.get('summary','')}".strip())
+                return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared))
 
             break
 
