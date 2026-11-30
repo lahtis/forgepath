@@ -12,6 +12,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [Inferenssipalvelimien yhteensopivuus ja arviointi](docs/suunnitelmat/provider-interoperability-and-evaluation.md)
 - [Mistral AI:n provider-integraatio](docs/suunnitelmat/mistral-provider.md)
 - [Valinnainen MCP-integraatio ja projektimuisti](docs/suunnitelmat/mcp-integraatio.md)
+- [UI-kerros ja vaihdettava käyttöliittymä](docs/suunnitelmat/ui-kerros.md)
 - [Pythonin riippuvuusgraafi ja JSON-vienti](#pythonin-riippuvuusgraafi-ja-json-vienti)
 - [Ajojen jäljitettävyys, benchmark ja jatkaminen](#ajojen-jäljitettävyys-benchmark-ja-jatkaminen)
 
@@ -420,6 +421,17 @@ Valmiit osat siirretty: [totetutusbacklogready.md](totetutusbacklogready.md#f3--
   - **Riippuvuus:** Riippuvuus: hot-reload perusta **ei valmis**; riippuu kohdasta 322.
 - [ ] **Yhteensopivuus J4:n kanssa:** huomioi olemassa oleva health/cooldown/circuit-breaker -tila, node-valinta ja selection_path/trace-jäljitettävyys niin, että dynaaminen päivitys ei riko havainnointia tai failover-logiikkaa.
   - **Riippuvuus:** Riippuvuus: J4 health/cooldown/pooli **osittain valmis**; riippuu kohdasta 322.
+
+### UI-kerros ja vaihdettava käyttöliittymä (suunnitelma)
+
+Tavoite: pitää core/CLI erillään käyttöliittymästä. UI on vaihdettava asiakas, joka käyttää ytimen vakaita rajapintoja. [Suunnitelma](docs/suunnitelmat/ui-kerros.md)
+
+- [ ] **Ytimen rajapintasopimus:** määrittele ja dokumentoi UI:lle vakaat sopimukset: CLI/komennot, `--json` JSONL-eventit, exit-koodit, virheluokat, trace/audit-skeemat ja config-skeema. Versioi/taaksepäinyhteensopivuus huomioitava.
+  - **Riippuvuus:** `--json`, trace/audit ja config **osittain valmiita**; vaatii skeemadokumentaation ja yhteensopivuuskäytännön.
+- [ ] **Paikallinen API/daemon (tarvittaessa):** arvioi kevyt paikallinen API pitkille UI-istunnoille, reaaliaikaiselle streamaukselle ja etäohjaukselle. Ei pakollinen ennen ensimmäistä UI:ta.
+  - **Riippuvuus:** ytimen rajapintasopimus; vaatii turvallisen paikallisen auth/transport-päätöksen.
+- [ ] **Ensimmäinen erillinen UI-asiakas:** toteuta erillisenä projektina/kerroksena (ei core-oletuspolku). Ensimmäinen kohde voi olla TUI, web-dashboard tai muu; käyttää vain julkisia ydinrajapintoja.
+  - **Riippuvuus:** rajapintasopimus ja valittu UI-teknologia; core/CLI ei saa saada UI-kohtaista logiikkaa.
 
 ### Provider extra_body ja virheluokittelun fallback (suunnitelma)
 

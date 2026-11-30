@@ -1,0 +1,60 @@
+# UI-kerros ja vaihdettava käyttöliittymä
+
+Tila: suunnitelma. Tarkoitus on pitää Forgepathin ydin ja CLI erillään käyttöliittymistä, jotta UI voidaan vaihtaa tai rakentaa myöhemmin ilman ydinlogiikan uudelleenkirjoitusta.
+
+## Periaate
+
+- **Core/CLI on tuote-ytimen vakaa osa.** Agenttilogiikka, provider/reititys, työkalut, turvallisuus, audit/trace, Git-työnkulku, konfiguraatio ja eval/benchmark kuuluvat ytimeen.
+- **UI on vaihdettava asiakas.** Desktop-, web-, mobiili-, voice- tai muu käyttöliittymä käyttää ydintä rajapinnan kautta. Jos käyttäjä ei ole tyytyväinen UI:hin, sen voi vaihtaa toiseen.
+- **Ei erikoiskohtelua UI:lle ytimessä.** UI ei saa vaatia ydinlogiikan haarautumista tiettyä käyttöliittymää varten. Ydin tarjoaa yleiset sopimukset; UI tulkitsee ja esittää ne.
+
+## Ytimen vastuulla
+
+- Ajopolut: `run`, `--dry-run`, `--edit-mode`, `--tool-loop`, `--orchestrate`, config/provider/trace/graph-komennot.
+- Turva ja hallinta: repo-rajaukset, `--confirm`, audit, salaisuuksien käsittely, tool-policy, sandbox/runner-asetukset.
+- Havainnointi: JSONL-eventit, trace, audit, exit-koodit, virheluokat, provider/model-tilastot.
+- Konfiguraatio: `config.toml`, resoluutio, validointi, replace-prioriteetti.
+
+## UI-kerroksen vastuulla
+
+- Esittäminen ja vuorovaikutus: chat, diff-esikatselu, hyväksynnät, lokit, dashboardit, hälytykset.
+- Käyttäjäkokemus: desktop/web/mobile/voice/TUI, tilan visualisointi, asetusten muokkaus.
+- Valinnaiset tuoteominaisuudet: live-havainnointi, agenttien välinen viestintänäkymä, blueprint/Canvas-tyylinen muokkaus, puhekäyttö, Android-asiakas.
+
+Nämä eivät kuulu suoraan ytimeen. Ne rakennetaan erillisinä sovelluksina tai kerroksina, jotka käyttävät ytimen rajapintoja.
+
+## Vakaa sopimus (tavoite)
+
+UI-kerros saa luottaa seuraaviin rajapintoihin:
+
+| Rajapinta | Tarkoitus | Nykytila |
+|---|---|---|
+| CLI-komennot ja liput | Deterministinen ajo ja hallinta | Käytössä |
+| `--json` JSONL-eventit | Koneellisesti luettava ajovirta | Käytössä |
+| Exit-koodit ja virheluokat | Automaatio ja virheenkäsittely | Käytössä |
+| Trace JSONL / `trace report` | Havainnointi, latenssi, valintapolut | Käytössä |
+| Audit JSONL | Turva- ja muutosjälki | Käytössä (opt-in) |
+| Config-skeema/resoluutio | Yhteinen asetusten malli | Käytössä |
+| Paikallinen API/daemon | Pitkäkestoiset UI-istunnot, streamaus, ohjaus | Suunnitteilla |
+
+## Mahdolliset tulevat UI-kerrokset
+
+- **TUI/desktop:** kevyt terminaali- tai desktop-näkymä ajolle, diffille, hyväksynnälle ja lokeille.
+- **Web/dashboard:** reaaliaikainen havainnointi agenttien toiminnasta, virheistä, kiintiöistä, tehtävistä ja suorituskyvystä.
+- **Agenttien välinen viestintä UI:** näkyvä näkymä delegointiin, viesteihin ja tulosten tarkistukseen; itse viestintäprotokolla ja oikeudet erillisessä runtime/adapterikerroksessa.
+- **Mobiili/voice:** etäohjaus ja ilmoitukset; voi käyttää samaa paikallista API:a tai etärelettä.
+- **Blueprint/Canvas:** muokkausnäkymä, joka esittää muutokset ennen applya; varsinainen muutos kulkee ytimen normaalin validointi/apply-polun läpi.
+
+## Ei-tavoitteet
+
+- Ei UI-kohtaista logiikkaa ytimeen.
+- Ei salaisuuksien tai käyttöoikeuksien ohitusta UI:n vuoksi.
+- Ei toista muutospolkua, joka ohittaa diff/edit-validoinnin, confirm-, audit- tai Git-säännöt.
+- Ei “kaikki yhdessä” -sovellusta ytimen sisällä; ydin pysyy modulaarisena.
+
+## Seuraavat askeleet
+
+1. Määrittele UI:n tarvitsemat ydinsopimukset (event-skeema, virheet, tila, komennot).
+2. Pidä `--json`, trace ja audit taaksepäinyhteensopivina ja versioituina tarvittaessa.
+3. Arvioi kevyt paikallinen daemon/API, kun ensimmäinen UI tarvitsee pitkäkestoista istuntoa tai reaaliaikaista streamausta.
+4. Toteuta ensimmäinen UI erillisenä projektina/kerroksena, ei core-hakemistoon kytkettynä oletuspolkuna.

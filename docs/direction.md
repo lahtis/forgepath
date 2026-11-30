@@ -75,6 +75,7 @@ Tavoite: antaa mallille tarkoituksenmukainen muokkausrajapinta ilman, että mik�
 - **Selkeämpi palaute:** paremmat syyt virheille, retryn vaiheille ja valinnoille (miksi diff/edit, miksi toipui/epäonnistui), sekä luettavammat dry-run/esikatseluraportit.
 - **Interaktiivisuus:** sujuvampi `--confirm`/hyväksyntävirta, vapaaehtoinen hylkäyssyy (kun toteutettu), ja jatkossa mahdollinen rikkaampi terminaali-/TUI-kokemus.
 - **Integraatiot:** pidä CLI ja `--json`-rajapinta ensiluokkaisina, jotta editori- ja automaatiokäyttö (esim. putkitus, CI, ulkoiset työkalut) pysyy luotettavana.
+- **Vaihdettava UI-kerros:** core/CLI pysyvät erillään käyttöliittymästä. Tulevat UI:t (desktop/web/mobiili/voice/TUI) rakennetaan erillisinä asiakkaina vakaan sopimuksen päälle; käyttäjä voi vaihtaa UI:n ilman ydinlogiikan muutosta. [Suunnitelma](suunnitelmat/ui-kerros.md)
 
 ## Ei-tavoitteet (nyt)
 

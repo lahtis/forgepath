@@ -26,6 +26,7 @@ Tämä hakemisto sisältää `forgepath`-projektin käyttäjä- ja ylläpitodoku
    - [Arkkitehtuuri](./arkkitehtuuri.md)
    - [Tietovirta ja roolit](./arkkitehtuuri.md#roolit)
    - [Tiedonhaku ja työkalupolitiikka](./tiedonhaku-ja-tyokalut.md)
+   - [UI-kerros ja vaihdettava käyttöliittymä](../suunnitelmat/ui-kerros.md)
 5. **Turvallisuus ja havainnointi**
    - [Security-roolin käyttöönotto](./konfiguraatio.md#security-rooli)
    - [Turvallisuusrajat ja runnerit](./turvallisuus.md)
