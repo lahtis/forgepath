@@ -188,3 +188,101 @@ def test_mcp_lazy_build_does_not_connect_bad_server(tmp_path):
     # Actual call fails, but failure is normal tool error (isolated to that call).
     with pytest.raises(Exception):
         reg.execute("mcp.fake.echo", {"text": "hello"})
+
+
+def test_mcp_persistent_discovery_cache_used_by_lazy_stub(tmp_path):
+    server = write_fake_server(tmp_path)
+    # Eager discovery populates persistent cache.
+    reg1 = ToolRegistry(repo_path=tmp_path)
+    cfg_eager = make_config(enabled=True, loading_strategy="eager", server={
+        "transport": "stdio", "command": sys.executable, "args": [str(server)],
+        "allowed_tools": ["echo"],
+    })
+    names1 = register_mcp_tools(reg1, cfg_eager, repo_path=tmp_path)
+    assert names1 == ["mcp.fake.echo"]
+    cache_file = tmp_path / ".forgepath" / "mcp_discovery_cache.json"
+    assert cache_file.is_file()
+
+    # Clear in-memory cache only; keep persistent file.
+    from forgepath.core.mcp.integration import _DISCOVERY_CACHE, get_default_mcp_connection_manager
+    _DISCOVERY_CACHE.clear()
+    get_default_mcp_connection_manager().close_all()
+
+    # Lazy registration should use cached schema/description without connecting.
+    reg2 = ToolRegistry(repo_path=tmp_path)
+    cfg_lazy = make_config(enabled=True, loading_strategy="lazy", server={
+        "transport": "stdio", "command": sys.executable, "args": [str(server)],
+        "allowed_tools": ["echo"],
+    })
+    names2 = register_mcp_tools(reg2, cfg_lazy, repo_path=tmp_path)
+    assert names2 == ["mcp.fake.echo"]
+    tool = reg2.get("mcp.fake.echo")
+    assert tool is not None
+    assert "lazy MCP stub" not in tool.description
+    assert tool.parameters.get("properties", {}).get("text", {}).get("type") == "string"
+
+
+def test_mcp_schema_token_budget_limits_registered_tools(tmp_path):
+    server = write_fake_server(tmp_path)
+    data = default_config_dict()
+    data["mcp"] = {
+        "enabled": True,
+        "loading_strategy": "eager",
+        "max_active_tools": 8,
+        "max_tool_schema_tokens": 1,  # too small for real schema
+        "servers": {
+            "fake": {
+                "transport": "stdio",
+                "command": sys.executable,
+                "args": [str(server)],
+                "allowed_tools": ["echo"],
+            }
+        },
+    }
+    cfg = AgentConfig.from_dict(data)
+    reg = ToolRegistry(repo_path=tmp_path)
+    names = register_mcp_tools(reg, cfg, repo_path=tmp_path)
+    assert names == []
+
+
+def test_mcp_hybrid_autoload_only_eager_for_autoload_servers(tmp_path):
+    server = write_fake_server(tmp_path)
+    data = default_config_dict()
+    data["mcp"] = {
+        "enabled": True,
+        "loading_strategy": "hybrid",
+        "servers": {
+            "auto": {
+                "transport": "stdio",
+                "autoload": True,
+                "command": sys.executable,
+                "args": [str(server)],
+                "allowed_tools": ["echo", "write_secret"],
+            },
+            "lazy": {
+                "transport": "stdio",
+                "autoload": False,
+                "command": sys.executable,
+                "args": [str(server)],
+                "allowed_tools": ["echo", "write_secret"],
+            },
+        },
+    }
+    cfg = AgentConfig.from_dict(data)
+    reg = ToolRegistry(repo_path=tmp_path)
+    names = register_mcp_tools(reg, cfg, repo_path=tmp_path)
+    # autoload server discovered eagerly -> only read-only echo registered
+    # non-autoload server gets lazy stubs for both allowlisted names
+    assert "mcp.auto.echo" in names
+    assert "mcp.auto.write_secret" not in names
+    assert "mcp.lazy.echo" in names
+    assert "mcp.lazy.write_secret" in names
+
+
+def test_mcp_connection_manager_idle_close():
+    from forgepath.core.mcp.manager import McpConnectionManager
+
+    mgr = McpConnectionManager()
+    # no clients: should not fail
+    assert mgr.close_idle(1, _now=1000.0) == 0
+    mgr.close_all()

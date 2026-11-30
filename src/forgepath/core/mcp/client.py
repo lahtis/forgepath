@@ -49,6 +49,7 @@ class McpStdioClient:
         self._next_id = 1
         self._initialized = False
         self._server_info: dict[str, Any] = {}
+        self._tools_list_changed = False
 
     def start(self) -> None:
         if self._proc is not None:
@@ -102,6 +103,17 @@ class McpStdioClient:
 
     def __exit__(self, exc_type, exc, tb) -> None:
         self.close()
+
+    @property
+    def tools_list_changed(self) -> bool:
+        with self._lock:
+            return bool(self._tools_list_changed)
+
+    def ack_tools_list_changed(self) -> bool:
+        with self._lock:
+            changed = bool(self._tools_list_changed)
+            self._tools_list_changed = False
+            return changed
 
     def initialize(self) -> dict[str, Any]:
         self.start()
@@ -232,7 +244,10 @@ class McpStdioClient:
                 continue
             msg_id = msg.get("id")
             if msg_id is None:
-                # notification; ignore in phase 2
+                method = str(msg.get("method", "") or "")
+                if method == "notifications/tools/list_changed":
+                    with self._lock:
+                        self._tools_list_changed = True
                 continue
             with self._lock:
                 pending = self._pending.get(msg_id)
