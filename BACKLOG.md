@@ -248,6 +248,7 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
   - **Instrumentointi:** `trace_span`-context manager router/provider-kutsujen ympärille (automaattinen latenssi/virhe, manuaalinen TTFT ja token-käyttö; failover-yritykset samalle request-id:lle).
   - **Tulostus:** JSON-rivit (JSONL) erilliseen virtaan/tiedostoon (esim. stderr) stdoutin/agentin tuloksen säilyttämiseksi; myöhemmin laajennettavissa (aggregointi jq/pandas, OpenTelemetry-export).
   - **Testaus:** yksikkötestit sync/async-tracelle ja failover-skenaarioiden jäljitettävyydelle.
+  - **Laatu vs saatavuus -erottelu (virhejäljitys):** merkitse trace/audit-tapahtumiin erikseen `quality_signal` (tehtävä/validointi onnistui, output guard, korjauskelpoisuus) ja `availability_signal` (429/quota, timeout, 5xx, cooldown, concurrency). 429/quota ei saa alentaa mallin koodauslaatupistettä; se vaikuttaa saatavuus-/kapasiteettiprofiiliin ja exploration-budjettiin.
 - [ ] **Deterministiset failover-testit:** mock-transportilla skenaariot (500→ok, timeout→ok, kaikki rikki, virhetyypit, ei failoveria keskivirran/sivuvaikutuksellisen tool-suorituksen jälkeen).
   - **Riippuvuus:** Riippuvuus: mock-transport/testikehys **osittain valmis**; vaatii deterministiset failover-skenaariot.
 
@@ -280,8 +281,15 @@ Tee ensimmäinen vertailu paikallisilla testitapauksilla ja vakioiduilla malliva
   - **Riippuvuus:** Riippuvuus: benchmark-harness ja compare-run-käytäntö **valmis**; vaatii julkaisuversioinnin ja SHA-256-manifestin.
 - [ ] **Kerää kevyet mittarit myös normaaliajossa.** Tarjoa poiskytkentä ja käytä normaali- ja benchmark-ajoissa samoja trace-kenttiä. Liitä ajon tunnisteeseen vaihe, yritys, kesto, lopputulos ja uusinnan syy. [Jatkuva mittauskerros](docs/suunnitelmat/provider-interoperability-and-evaluation.md#jatkuva-mittauskerros)
   - **Riippuvuus:** Riippuvuus: trace/audit **valmis**; vaatii kevyen opt-in mittauskerroksen ja yksityisyysrajat.
-- [ ] **Laajenna reititys adaptiiviseen mallivalintaan.** Kerää ja analysoi normaaliajojen ja valinnaisten benchmarkien mittarit ennen valintaperusteiden muuttamista. Arvioi tehtävän vaikeuden ja mallin aiemman onnistumisasteen vaikutus yhdessä benchmark-tulosten, latenssin, API-kiintiöiden, kustannusten ja paikallisten resurssien kanssa. Varmenna muutokset toistettavissa vertailuajoissa. [Adaptiivinen monimallireititys](docs/fi/arkkitehtuuri.md#adaptiivinen-monimallireititys)
+- [ ] **Laajenna reititys adaptiiviseen mallivalintaan (cold start / exploration-exploitation).** Kerää ja analysoi normaaliajojen ja valinnaisten benchmarkien mittarit ennen valintaperusteiden muuttamista. Uusi malli on alussa cold start -tilassa: valmistajan metadata/benchmarkit voivat antaa alhaisen luottamuksen priorin, mutta reititys oppii käytöstä. [Adaptiivinen monimallireititys](docs/fi/arkkitehtuuri.md#adaptiivinen-monimallireititys)
   - **Riippuvuus:** Riippuvuus: mittarit + trace/benchmark-data **osittain valmis**; vaatii toistettavat vertailut ennen reititysmuutoksia.
+  - **Mallin elinkaari:** tuntematon → kokeiluvaihe (rajattu liikenne) → mittaus (onnistumiset, virheet, latenssi, kiintiökulutus) → tehtäväkohtainen suorituskykyprofiili → adaptiivinen reititys → jatkuva uudelleenarviointi (mallipäivitys/drift).
+  - **Luottamustaso/otoskoko:** valinta huomioi näytemäärän; pieni otos (esim. 2/2) ei saa ohittaa suurta otosta (esim. 470/500). Raportoi onnistumisaste, tehtävämäärä ja luottamustaso.
+  - **Exploration vs exploitation:** kokeile uusia/vähän käytettyjä malleja hallitusti (esim. Multi-Armed Bandit: Thompson Sampling/UCB), mutta hyödynnä toimiviksi osoittautuneita. Exploration-budjetti erillinen exploitationista.
+  - **Quota-aware exploration:** kokeilu ei saa kuluttaa kohtuuttomasti rajallisia API-kiintiöitä; rajoita kokeiluja budjetilla, halvoihin/free/local-malleihin tai kiintiötilanteen mukaan.
+  - **Laatu vs saatavuus erillään:** 429/quota/timeout/cooldown ovat saatavuus-/kapasiteettisignaaleja, eivät heikennä mallin koodauslaadun laatupisteitä. Erota `quality_score`, `availability_score`, `cost/latency`.
+  - **Task-class/role-profiili:** profiilit tehtäväluokan ja roolin tasolla (rename/refactor/suunnittelu/testi); sama malli voi olla vahva yhdessä ja heikko toisessa.
+  - **Varmistus:** benchmark-baseline + A/B-vertailu ennen oletusreitityksen muuttamista; ei päätöksiä keksitystä/varmentamattomasta telemetriasta.
 - [ ] **Tunnista pysähtynyt eteneminen.** Mittaa samojen työkalukutsujen ja validointivirheiden toistoa. Varmenna tunnistus ennen kuin kokeilet kontekstin uudelleenmuodostusta, tehtävän jakamista tai mallin ja roolin mukaan mukautuvaa suoritusbudjettia. [Etenemisen tunnistus](docs/suunnitelmat/provider-interoperability-and-evaluation.md#etenemisen-tunnistus-ja-suoritusbudjetit)
   - **Riippuvuus:** Riippuvuus: trace/tool-loop havainnointi **osittain valmis**; vaatii pysähtymisheuristiikat ja varmistusmittarit.
 
