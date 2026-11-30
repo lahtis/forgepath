@@ -41,6 +41,7 @@ from .rate_limits import (
     extract_rate_limit_headers,
     parse_token_count,
 )
+from .redaction import scrub_secret_text
 from .state_db import QuotaLimitRow
 
 try:
@@ -823,6 +824,30 @@ class ModelRouter:
         finally:
             cancel.set()
 
+    @staticmethod
+    def _scrub_messages_for_model(messages: list[dict]) -> list[dict]:
+        scrubbed: list[dict] = []
+        for m in messages or []:
+            if not isinstance(m, dict):
+                scrubbed.append(m)
+                continue
+            mm = dict(m)
+            c = mm.get("content")
+            if isinstance(c, str):
+                mm["content"] = scrub_secret_text(c)
+            elif isinstance(c, list):
+                new_c = []
+                for part in c:
+                    if isinstance(part, dict) and isinstance(part.get("text"), str):
+                        np = dict(part)
+                        np["text"] = scrub_secret_text(np["text"])
+                        new_c.append(np)
+                    else:
+                        new_c.append(part)
+                mm["content"] = new_c
+            scrubbed.append(mm)
+        return scrubbed
+
     def complete_messages(
         self,
         role: str,
@@ -847,6 +872,7 @@ class ModelRouter:
             )
         except Exception:
             pass
+        messages = self._scrub_messages_for_model(messages)
         # Config: opt-in via agent.hot_reload to avoid surprising mid-run behavior changes.
         with self._state_lock:
             if self.hot_reload:
@@ -1118,7 +1144,7 @@ class ModelRouter:
                                     "Vastaa vain korjattu sisältö, ei selityksiä."
                                 )
                             attempt_messages = list(attempt_messages) + [
-                                {"role": "assistant", "content": text},
+                                {"role": "assistant", "content": scrub_secret_text(text) if isinstance(text, str) else text},
                                 {"role": "user", "content": repair_msg},
                             ]
                             continue

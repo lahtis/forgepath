@@ -541,3 +541,35 @@ def test_allow_deny_tool_arg_matrix_common_tools():
     assert "a.py" in summary
     assert "OPENAI_API_KEY" in summary
     assert "30" in summary
+
+
+def test_role_context_build_messages_scrubs_secrets():
+    from forgepath.core.roles import Role, RoleContext, SharedContext
+
+    shared = SharedContext(
+        task=f"fix {SECRET}",
+        repo_map="map",
+        repo_evidence=f"evidence {BEARER}",
+        file_context=f"content {SECRET}",
+        plan="plan",
+        diff=f"diff {SECRET}",
+    )
+    for role in [Role.PLANNER, Role.CODER, Role.REVIEWER, Role.SECURITY, Role.TESTER]:
+        ctx = RoleContext(role=role, system_prompt="sys")
+        msgs = ctx.build_messages(shared)
+        blob = str(msgs)
+        _assert_no_secret(blob)
+
+
+def test_router_scrub_messages_for_model_redacts_strings():
+    from forgepath.core.router import ModelRouter
+
+    messages = [
+        {"role": "system", "content": "sys"},
+        {"role": "user", "content": f"secret {SECRET} {BEARER}"},
+        {"role": "assistant", "content": [{"type": "text", "text": f"leak {SECRET}"}]},
+    ]
+    scrubbed = ModelRouter._scrub_messages_for_model(messages)
+    blob = str(scrubbed)
+    _assert_no_secret(blob)
+    assert scrubbed[0]["content"] == "sys"
