@@ -46,9 +46,11 @@ def _install_redacting_filter() -> None:
             lg.addFilter(f)
             for h in lg.handlers:
                 h.addFilter(f)
-    # Ensure future handlers get the filter.
+    # Ensure future handlers get the filter, and prevent accidental removal.
     if not getattr(logging.Logger, "_forgepath_redaction_patched", False):
         orig_add_handler = logging.Logger.addHandler
+        orig_logger_remove = logging.Logger.removeFilter
+        orig_handler_remove = logging.Handler.removeFilter
 
         def _add_handler(self, hdlr):  # type: ignore[no-untyped-def]
             try:
@@ -57,7 +59,19 @@ def _install_redacting_filter() -> None:
                 pass
             return orig_add_handler(self, hdlr)
 
+        def _logger_remove_filter(self, flt):  # type: ignore[no-untyped-def]
+            if isinstance(flt, _RedactingFilter):
+                return
+            return orig_logger_remove(self, flt)
+
+        def _handler_remove_filter(self, flt):  # type: ignore[no-untyped-def]
+            if isinstance(flt, _RedactingFilter):
+                return
+            return orig_handler_remove(self, flt)
+
         logging.Logger.addHandler = _add_handler  # type: ignore[assignment]
+        logging.Logger.removeFilter = _logger_remove_filter  # type: ignore[assignment]
+        logging.Handler.removeFilter = _handler_remove_filter  # type: ignore[assignment]
         logging.Logger._forgepath_redaction_patched = True  # type: ignore[attr-defined]
 
 

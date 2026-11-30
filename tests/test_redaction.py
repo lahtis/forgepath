@@ -596,3 +596,66 @@ def test_router_scrub_messages_for_model_redacts_strings():
     blob = str(scrubbed)
     _assert_no_secret(blob)
     assert scrubbed[0]["content"] == "sys"
+
+
+def test_logging_redacting_filter_cannot_be_removed():
+    import logging
+
+    from forgepath.cli._helpers import _install_redacting_filter, _RedactingFilter
+
+    _install_redacting_filter()
+    root = logging.getLogger()
+    before = [x for x in root.filters if isinstance(x, _RedactingFilter)]
+    assert before
+    for f in list(before):
+        root.removeFilter(f)
+    after = [x for x in root.filters if isinstance(x, _RedactingFilter)]
+    assert after  # removal ignored for _RedactingFilter
+
+    h = logging.StreamHandler()
+    h.addFilter(_RedactingFilter())
+    for f in list(h.filters):
+        if isinstance(f, _RedactingFilter):
+            h.removeFilter(f)
+    assert any(isinstance(x, _RedactingFilter) for x in h.filters)
+
+
+def test_allow_deny_all_builtin_tools_scrub_sensitive_args(tmp_path):
+    from forgepath.core.audit import summarize_args
+    from forgepath.core.tools.builtin import create_builtin_tools
+
+    reg = create_builtin_tools(repo_path=tmp_path)
+    tool_names = sorted(reg._tools.keys())
+    assert tool_names  # sanity
+    sensitive_args = {
+        "api_key": SECRET,
+        "token": SECRET,
+        "authorization": BEARER,
+        "password": SECRET,
+        "secret": SECRET,
+        "content": f"bearer {SECRET}",
+    }
+    for name in tool_names:
+        summary = summarize_args(dict(sensitive_args), tool_name=name)
+        _assert_no_secret(summary)
+
+
+def test_redaction_guard_no_print_in_core_outside_allowlist():
+    """Guard: core modules should not add raw print() calls outside reviewed allowlist."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "src" / "forgepath" / "core"
+    allowed = {
+        "config.py",          # scrubbed stderr warnings
+        "engine.py",          # scrubbed interactive diff preview/prompt
+        "observability.py",   # redacted trace fallback to stderr
+    }
+    offenders = []
+    for p in root.rglob("*.py"):
+        rel = p.relative_to(root).as_posix()
+        if rel in allowed:
+            continue
+        if re.search(r"\bprint\s*\(", p.read_text(encoding="utf-8")):
+            offenders.append(rel)
+    assert offenders == [], f"Raw print() in core outside allowlist: {sorted(offenders)}"
