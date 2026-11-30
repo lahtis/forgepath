@@ -68,3 +68,20 @@ target-version = "py311"
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 ignore = ["E501"]
+
+# Select this configuration with --config pyproject.toml when config.toml is present.
+[tool.forgepath.providers.ollama]
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen2.5-coder:14b"
+timeout = 300
+
+[tool.forgepath.roles.planner]
+chain = ["ollama"]
+
+[tool.forgepath.roles.coder]
+chain = ["ollama"]
+
+[tool.forgepath.roles.tester]
+enabled = true
+# ESLint requires an executable and configuration available in the candidate copy.
+required_checks = ["pytest", "ruff", "mypy", "pyright", "eslint"]

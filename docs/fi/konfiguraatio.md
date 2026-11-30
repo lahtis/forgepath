@@ -119,6 +119,8 @@ enabled = true
 required_checks = ["pytest", "ruff"]
 ```
 
+Jos käytät `pyproject.toml`-tiedostoa, testerin otsikko on `[tool.forgepath.roles.tester]`. Määritä tarjoajat sekä planner- ja coder-roolit samaan tiedostoon `tool.forgepath`-etuliitteellä. Forgepathin oma `pyproject.toml` sisältää esimerkin paikallisella Ollamalla ja kaikilla viidellä tarkistuksella. Kun samassa hakemistossa on myös `config.toml`, valitse `pyproject.toml` ajossa lipulla `--config pyproject.toml`.
+
 Voit valita listaan yhden tai useamman tarkistuksen.
 
 | Nimi | Tarkistus |
