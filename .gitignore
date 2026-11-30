@@ -15,6 +15,7 @@ forgepath.egg-info/
 .forgepath_index.sqlite3
 .forgepath_index.sqlite3-wal
 .forgepath_index.sqlite3-shm
+.forgepath/
 /inference.toml
 
 # Compare-run raw artifacts (keep analysis results tracked: results.md, README.md, metadata.txt)

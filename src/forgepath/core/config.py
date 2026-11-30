@@ -597,6 +597,96 @@ class McpConfig:
 
 
 @dataclass
+class MemorySqliteConfig:
+    path: str = "~/.local/share/forgepath/memory.db"
+
+    @classmethod
+    def from_dict(cls, data: Any) -> "MemorySqliteConfig":
+        if data is None:
+            return cls()
+        if not isinstance(data, dict):
+            raise ValueError("memory.providers.sqlite must be a table")
+        return cls(path=str(data.get("path", cls.path) or cls.path))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"path": str(self.path)}
+
+
+@dataclass
+class MemoryProvidersConfig:
+    sqlite: MemorySqliteConfig = field(default_factory=MemorySqliteConfig)
+
+    @classmethod
+    def from_dict(cls, data: Any) -> "MemoryProvidersConfig":
+        if data is None:
+            return cls()
+        if not isinstance(data, dict):
+            raise ValueError("memory.providers must be a table")
+        sqlite = MemorySqliteConfig.from_dict(data.get("sqlite"))
+        return cls(sqlite=sqlite)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"sqlite": self.sqlite.to_dict()}
+
+
+@dataclass
+class MemoryConfig:
+    enabled: bool = False
+    provider: str = "none"  # none | sqlite
+    max_context_tokens: int = 4096
+    max_results: int = 10
+    project_isolation: bool = True
+    allow_cloud_context: bool = False
+    fail_open: bool = True
+    providers: MemoryProvidersConfig = field(default_factory=MemoryProvidersConfig)
+
+    @classmethod
+    def from_dict(cls, data: Any) -> "MemoryConfig":
+        if data is None:
+            return cls()
+        if not isinstance(data, dict):
+            raise ValueError("memory must be a table")
+        provider = str(data.get("provider", "none") or "none").strip().lower()
+        if provider not in {"none", "sqlite"}:
+            raise ValueError("memory.provider must be 'none' or 'sqlite'")
+        return cls(
+            enabled=bool(data.get("enabled", False)),
+            provider=provider,
+            max_context_tokens=max(0, int(data.get("max_context_tokens", 4096))),
+            max_results=max(0, int(data.get("max_results", 10))),
+            project_isolation=bool(data.get("project_isolation", True)),
+            allow_cloud_context=bool(data.get("allow_cloud_context", False)),
+            fail_open=bool(data.get("fail_open", True)),
+            providers=MemoryProvidersConfig.from_dict(data.get("providers")),
+        )
+
+    def validate(self) -> None:
+        if self.provider not in {"none", "sqlite"}:
+            raise ValueError("memory.provider must be 'none' or 'sqlite'")
+        for name, val in (("max_context_tokens", self.max_context_tokens), ("max_results", self.max_results)):
+            if type(val) is not int or val < 0:
+                raise ValueError(f"memory.{name} must be a non-negative integer")
+        if self.provider == "sqlite":
+            path = str(self.providers.sqlite.path or "").strip()
+            if not path:
+                raise ValueError("memory.providers.sqlite.path must be non-empty")
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "enabled": bool(self.enabled),
+            "provider": str(self.provider),
+            "max_context_tokens": int(self.max_context_tokens),
+            "max_results": int(self.max_results),
+            "project_isolation": bool(self.project_isolation),
+            "allow_cloud_context": bool(self.allow_cloud_context),
+            "fail_open": bool(self.fail_open),
+        }
+        if self.providers != MemoryProvidersConfig():
+            out["providers"] = self.providers.to_dict()
+        return out
+
+
+@dataclass
 class AgentConfig:
     providers: dict[str, ProviderConfig] = field(default_factory=dict)
     role_chains: dict[str, list[str]] = field(default_factory=dict)
@@ -631,6 +721,7 @@ class AgentConfig:
     lan_allowlist: tuple[str, ...] = ()
     rate_limits: RateLimitConfig = field(default_factory=RateLimitConfig)
     mcp: McpConfig = field(default_factory=McpConfig)
+    memory: MemoryConfig = field(default_factory=MemoryConfig)
 
     @classmethod
     def load(cls, path: str | Path) -> AgentConfig:
@@ -829,6 +920,7 @@ class AgentConfig:
         oci_pids_limit = int(oci_pids_raw) if oci_pids_raw is not None and str(oci_pids_raw) != "" else None
 
         mcp = McpConfig.from_dict(data.get("mcp"))
+        memory = MemoryConfig.from_dict(data.get("memory"))
 
         cfg = cls(
             providers=providers,
@@ -849,6 +941,7 @@ class AgentConfig:
             lan_allowlist=_parse_lan_allowlist(agent_raw.get("lan_allowlist", [])),
             rate_limits=RateLimitConfig.from_dict(agent_raw.get("rate_limits", {})),
             mcp=mcp,
+            memory=memory,
             run_shell_enabled=run_shell_enabled,
             run_shell_mode=run_shell_mode,
             run_shell_allowlist=run_shell_allowlist,
@@ -908,6 +1001,7 @@ class AgentConfig:
         if self.max_diff_attempts_per_provider < 1:
             raise ValueError("agent.max_diff_attempts_per_provider must be >= 1")
         self.mcp.validate()
+        self.memory.validate()
 
     def role_config(self, role: str) -> RoleConfig | None:
         return self.role_settings.get(role)
@@ -978,6 +1072,8 @@ class AgentConfig:
             out["pool"] = self.pool.to_dict()
         if self.mcp != McpConfig():
             out["mcp"] = self.mcp.to_dict()
+        if self.memory != MemoryConfig():
+            out["memory"] = self.memory.to_dict()
         return out
 
 
