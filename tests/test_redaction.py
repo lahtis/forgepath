@@ -501,3 +501,43 @@ def test_allow_deny_trace_exception_message_scrubbed(tmp_path, monkeypatch):
     observability.record_event("error", exception_message=f"fail {SECRET}", detail=BEARER)
     data = trace_file.read_text(encoding="utf-8")
     _assert_no_secret(data)
+
+
+def test_logging_filter_covers_non_propagating_logger(capsys):
+    import logging
+
+    from forgepath.cli._helpers import _install_redacting_filter
+
+    _install_redacting_filter()
+    logger = logging.getLogger("test.redaction.nonprop")
+    logger.handlers[:] = []
+    logger.propagate = False
+    logger.setLevel(logging.INFO)
+    h = logging.StreamHandler()
+    logger.addHandler(h)  # should get redaction filter via monkeypatch
+    logger.info("token=%s", SECRET)
+    err = capsys.readouterr().err
+    _assert_no_secret(err)
+
+
+def test_allow_deny_tool_arg_matrix_common_tools():
+    from forgepath.core.audit import summarize_args
+
+    cases = [
+        ("run_shell", {"command": f"curl -H 'Authorization: Bearer {SECRET}'", "cwd": "/tmp"}),
+        ("write_file", {"path": "a.txt", "content": f"api_key={SECRET}"}),
+        ("edit_file", {"path": "a.txt", "old_string": f"token={SECRET}", "new_string": "safe"}),
+        ("web_fetch", {"url": "https://example.com", "headers": {"Authorization": f"Bearer {SECRET}"}}),
+        ("http_request", {"url": "https://example.com", "api_key": SECRET}),
+        ("git_show", {"ref": "HEAD", "token": SECRET}),
+        ("python_pyright", {"path": "src", "extra_env": {"API_KEY": SECRET}}),
+    ]
+    for tool, args in cases:
+        summary = summarize_args(args, tool_name=tool)
+        _assert_no_secret(summary)
+
+    # allow-list sanity for common safe fields (non-tool-specific summary path)
+    summary = summarize_args({"path": "a.py", "timeout": 30, "max_tokens": 200, "api_key_env": "OPENAI_API_KEY"}, tool_name="unknown_tool")
+    assert "a.py" in summary
+    assert "OPENAI_API_KEY" in summary
+    assert "30" in summary

@@ -631,7 +631,7 @@ class ForgepathEngine:
 
                 action, raw = self._parse_tool_action(resp.content)
 
-                messages.append({"role": "assistant", "content": resp.content})
+                messages.append({"role": "assistant", "content": scrub_secret_text(str(resp.content or ""))})
 
                 if not action:
 
@@ -799,7 +799,7 @@ class ForgepathEngine:
 
                             warn_text = "Context reliability warnings/conflicts (automatic):\n- " + "\n- ".join(conflicts[:5])
 
-                            messages.append({"role": "user", "content": warn_text[:3000]})
+                            messages.append({"role": "user", "content": scrub_secret_text(str(warn_text or ""))[:3000]})
 
                             for c in conflicts[:3]:
 

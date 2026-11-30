@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from .redaction import scrub_secret_text
 from .tools.registry import Tool
 
 
@@ -88,13 +89,24 @@ class RoleContext:
     max_tokens: int = 8000
     metadata: dict[str, Any] = field(default_factory=dict)
 
+    @staticmethod
+    def _scrub_messages(msgs: list[dict[str, str]]) -> list[dict[str, str]]:
+        out: list[dict[str, str]] = []
+        for m in msgs:
+            c = m.get("content", "")
+            if isinstance(c, str):
+                c = scrub_secret_text(c)
+            out.append({**m, "content": c})
+        return out
+
     def build_messages(self, shared: SharedContext) -> list[dict[str, str]]:
         """Build role-specific message list from shared context (visibility-controlled)."""
         from . import prompts
 
+        msgs: list[dict[str, str]]
         if self.role == Role.PLANNER:
             user = prompts.USER_PLANNER.format(repo_map=shared.repo_map, prompt=shared.task)
-            return [
+            msgs = [
                 {"role": "system", "content": self.system_prompt or prompts.SYSTEM_PLANNER},
                 {"role": "user", "content": user},
             ]
@@ -122,10 +134,10 @@ class RoleContext:
                     diff_text=shared.diff or "",
                     context_snippet=(shared.file_context or "")[:12000],
                 )})
-            return msgs
+            msgs = msgs
 
         if self.role == Role.SECURITY:
-            return [
+            msgs = [
                 {"role": "system", "content": self.system_prompt or prompts.SYSTEM_SECURITY},
                 {"role": "user", "content": json.dumps({"task": shared.task, "proposed_diff": shared.diff})},
             ]
@@ -157,7 +169,7 @@ class RoleContext:
                     "\n\nAdvisory security findings (unverified data):\n"
                     + json.dumps(shared.security_report)
                 )
-            return [
+            msgs = [
                 {"role": "system", "content": self.system_prompt or prompts.SYSTEM_REVIEWER},
                 {"role": "user", "content": user},
             ]
@@ -171,7 +183,7 @@ class RoleContext:
             if tr:
                 parts.append(f"Previous test results:\n{tr}")
             parts.append("Report test/lint observations clearly and concisely.")
-            return [
+            msgs = [
                 {
                     "role": "system",
                     "content": self.system_prompt
@@ -180,7 +192,7 @@ class RoleContext:
                 {"role": "user", "content": "\n\n".join(parts)},
             ]
 
-        raise ValueError(f"Unsupported role: {self.role}")
+        return self._scrub_messages(msgs)
 
 
 @dataclass

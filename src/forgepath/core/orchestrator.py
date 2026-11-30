@@ -1053,7 +1053,7 @@ def orchestrate_diff_task(
                     extra_context=((task or "") + "\n" + (shared.plan or "")),
                 )
                 if coverage_symbols:
-                    messages.append({"role": "assistant", "content": getattr(cov_resp, "content", "")})
+                    messages.append({"role": "assistant", "content": scrub_secret_text(str(getattr(cov_resp, "content", "") or ""))})
                     messages.append({
                         "role": "user",
                         "content": (
@@ -1268,9 +1268,9 @@ def orchestrate_diff_task(
                             if action in {"escalated", "retry"} and fix_attempt < total_fix_cap:
                                 if action == "retry":
                                     if raw_content:
-                                        coder_messages.append({"role": "assistant", "content": raw_content})
+                                        coder_messages.append({"role": "assistant", "content": scrub_secret_text(str(raw_content or ""))})
                                     retry_prompt = prompts.RETRY_EDIT_MISSING_EDITS if failure_class == "missing_edits" else prompts.RETRY_EDIT_INVALID
-                                    coder_messages.append({"role": "user", "content": retry_prompt})
+                                    coder_messages.append({"role": "user", "content": scrub_secret_text(str(retry_prompt or ""))})
                                     emit("status", f"Coder response was not valid edit JSON ({failure_class}); retrying...")
                                 continue
                             emit("error", f"The model response was not valid edit JSON ({failure_class}).")
@@ -1294,9 +1294,9 @@ def orchestrate_diff_task(
                         )
                         if action in {"escalated", "retry"} and fix_attempt < total_fix_cap:
                             if action == "retry":
-                                coder_messages.append({"role": "assistant", "content": coder_resp.content})
+                                coder_messages.append({"role": "assistant", "content": scrub_secret_text(str(getattr(coder_resp, "content", "") or ""))})
                                 retry_prompt = prompts.RETRY_EDIT_MISSING_EDITS if failure_class == "missing_edits" else prompts.RETRY_EDIT_INVALID
-                                coder_messages.append({"role": "user", "content": retry_prompt})
+                                coder_messages.append({"role": "user", "content": scrub_secret_text(str(retry_prompt or ""))})
                                 emit("status", f"Coder response was not valid edit JSON ({failure_class}); retrying...")
                             continue
                         emit("error", f"The model response was not valid edit JSON ({failure_class}).")
@@ -1324,10 +1324,10 @@ def orchestrate_diff_task(
                             )
                             if action in {"escalated", "retry"}:
                                 if action == "retry":
-                                    coder_messages.append({"role": "assistant", "content": coder_resp.content})
+                                    coder_messages.append({"role": "assistant", "content": scrub_secret_text(str(getattr(coder_resp, "content", "") or ""))})
                                     coder_messages.append({
                                         "role": "user",
-                                        "content": prompts.RETRY_EDIT_COVERAGE_MISSING.format(missing=", ".join(missing_cov[:12])),
+                                        "content": scrub_secret_text(prompts.RETRY_EDIT_COVERAGE_MISSING.format(missing=", ".join(missing_cov[:12]))),
                                     })
                                     emit("status", f"Coverage check: missing symbols {missing_cov[:5]}; asking coder to fix...")
                                 continue
@@ -1359,18 +1359,18 @@ def orchestrate_diff_task(
                     )
                     if action in {"escalated", "retry"} and fix_attempt < total_fix_cap:
                         if action == "retry":
-                            coder_messages.append({"role": "assistant", "content": coder_resp.content})
+                            coder_messages.append({"role": "assistant", "content": scrub_secret_text(str(getattr(coder_resp, "content", "") or ""))})
                             failed_old = str((failed_edit or {}).get("old_string", "") or "")
                             if len(failed_old) > 1200:
                                 failed_old = failed_old[:1200] + "\n... (truncated)"
                             coder_messages.append({
                                 "role": "user",
-                                "content": prompts.RETRY_EDIT_FAILED.format(
+                                "content": scrub_secret_text(prompts.RETRY_EDIT_FAILED.format(
                                     path=(failed_edit or {}).get("path", ""),
                                     reason=reason,
                                     old_string=failed_old,
                                     context_snippet=snippet or "",
-                                ),
+                                )),
                             })
                             emit("status", f"Edit validation failed ({reason}); asking coder to fix...")
                         continue
@@ -1530,17 +1530,17 @@ def orchestrate_diff_task(
                             context_snippet = _build_apply_context(
                                 engine, diff_for_ctx, fallback=shared.file_context or "", error_text=str(detail or err_text)
                             )
-                            coder_messages.append({"role": "assistant", "content": coder_resp.content})
+                            coder_messages.append({"role": "assistant", "content": scrub_secret_text(str(getattr(coder_resp, "content", "") or ""))})
                             coder_messages.append({
                                 "role": "user",
-                                "content": prompts.RETRY_APPLY_FAILED.format(
+                                "content": scrub_secret_text(prompts.RETRY_APPLY_FAILED.format(
                                     error=err_text,
                                     context_snippet=context_snippet,
-                                ),
+                                )),
                             })
                         else:
-                            coder_messages.append({"role": "assistant", "content": coder_resp.content})
-                            coder_messages.append({"role": "user", "content": prompts.RETRY_INVALID_DIFF})
+                            coder_messages.append({"role": "assistant", "content": scrub_secret_text(str(getattr(coder_resp, "content", "") or ""))})
+                            coder_messages.append({"role": "user", "content": scrub_secret_text(prompts.RETRY_INVALID_DIFF)})
                         label = "Patch check failed" if failure_class in {"patch_check_failed", "apply_context_mismatch", "empty_patch"} else "Content failure"
                         emit("status", f"{label} ({failure_class}) from {provider_used or 'unknown'}; asking coder to fix...")
                         return True
@@ -1798,7 +1798,7 @@ def orchestrate_diff_task(
                     if edit_mode:
                         coder_messages.append({
                             "role": "user",
-                            "content": (
+                            "content": scrub_secret_text(
                                 f"Review feedback:\n{feedback}\n\n"
                                 f"Original task (preserve scope; do not expand beyond it):\n{task}\n\n"
                                 f"Current proposed diff (for reference):\n```diff\n{shared.diff or ''}\n```\n\n"
@@ -1808,12 +1808,12 @@ def orchestrate_diff_task(
                             ),
                         })
                     else:
-                        coder_messages.append({"role": "user", "content": prompts.RETRY_REVIEW_FEEDBACK.format(
+                        coder_messages.append({"role": "user", "content": scrub_secret_text(prompts.RETRY_REVIEW_FEEDBACK.format(
                             feedback=feedback,
                             task=task,
                             diff_text=shared.diff or "",
                             context_snippet=(shared.file_context or "")[:12000],
-                        )})
+                        ))})
                     shared._pending_edits = None
                     shared._edit_snapshot = None
                     emit("status", "Reviewer requested changes; requesting a revised diff..." if not edit_mode else "Reviewer requested changes; requesting revised edits...")

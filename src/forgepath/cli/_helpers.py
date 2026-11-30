@@ -33,17 +33,41 @@ class _RedactingFilter(logging.Filter):
         return True
 
 
+def _install_redacting_filter() -> None:
+    """Install redaction filter on all loggers/handlers (best-effort)."""
+    f = _RedactingFilter()
+    root = logging.getLogger()
+    root.addFilter(f)
+    for h in root.handlers:
+        h.addFilter(f)
+    # Cover existing non-root loggers/handlers.
+    for lg in list(logging.Logger.manager.loggerDict.values()):
+        if isinstance(lg, logging.Logger):
+            lg.addFilter(f)
+            for h in lg.handlers:
+                h.addFilter(f)
+    # Ensure future handlers get the filter.
+    if not getattr(logging.Logger, "_forgepath_redaction_patched", False):
+        orig_add_handler = logging.Logger.addHandler
+
+        def _add_handler(self, hdlr):  # type: ignore[no-untyped-def]
+            try:
+                hdlr.addFilter(f)
+            except Exception:
+                pass
+            return orig_add_handler(self, hdlr)
+
+        logging.Logger.addHandler = _add_handler  # type: ignore[assignment]
+        logging.Logger._forgepath_redaction_patched = True  # type: ignore[attr-defined]
+
+
 def setup_logging(verbose: bool) -> None:
     logging.basicConfig(
         level=logging.DEBUG if verbose else logging.INFO,
         format="%(levelname)s %(name)s: %(message)s",
         stream=sys.stderr,
     )
-    root = logging.getLogger()
-    f = _RedactingFilter()
-    for h in root.handlers:
-        h.addFilter(f)
-    root.addFilter(f)
+    _install_redacting_filter()
 
 
 def scrub_cli_text(text: str) -> str:
