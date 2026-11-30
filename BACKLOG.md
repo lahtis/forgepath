@@ -46,53 +46,26 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
 
 ### 1. Tiedonlähteiden prioriteetti
 
-- [x] **1.1 Oma koodikanta (ensisijainen)** *(perustoteutus, laajennettavissa)*
-  - [x] Hyödynnetään repo map + tiedostovalintaa, tekstihaku (`grep`), symbolit (AST/`python_symbols`) ja rajattu tiedostojen luku/kirjoitus. Lisätty valinnainen tree-sitter-pohjainen chunkkaus/symbolierottelu (`core/tree_sitter_intel.py`, käytössä indeksoinnissa kun saatavilla) ja valinnainen LSP-työkaluintegraatio (`lsp_workspace_symbols`, `FORGEPATH_LSP_COMMAND` / `FORGEPATH_LSP_LANGUAGE`, stdio JSON-RPC).
-  - [x] Lisätty varsinainen paikallinen vektoripohjainen semanttinen haku/indeksi (`core/semantic_index.py`): SQLite-indeksi + deterministiset paikalliset hashing-embeddingit, `semantic_index_build` ja `semantic_search` (mode `auto|vector|lexical`, fallback leksikaaliseen/AST-hakuun). Tuloksissa polku/rivialue/metadata.
-  - [x] Git-historia kontekstina ja työkaluina: `git_log`, `git_blame`, `git log -S`/polkuhistoria ja commit-viestit käytettävissä (`repo_evidence` + builtin-työkalut), rajatusti.
 - [~] **1.2 Dokumentaatio (kohdennettu, versiotarkka)**
-  - [x] Lisätty `fetch_docs` (rekisteripohjainen, versiotieto/freshness/source-priority-metatieto) ja prompt/työkaluohjaus versiotietoiseen käyttöön ennen web-hakua.
   - [ ] Erillinen MCP/Context7-tyylinen docs-palveluintegraatio ja paikallinen docs-cache/scrape (esim. viralliset docsit + `pip show`/`npm view`) laajempana ratkaisuna.
-  - [x] Docs/pakettituloksiin merkitty versio, tuoreus ja lähde/varoitukset vanhentumisesta.
 - [~] **1.3 Pakettirekisterit**
-  - [x] `package_info` hakee versiot/riippuvuudet/metatiedot suoraan rekisteri-API:sta (PyPI, npm, crates.io) ennen yleistä web-hakua.
   - [ ] Laajennus muihin ekosysteemeihin (esim. Maven jne.) ja syvempi julkaisu-/yhteensopivuusanalyysi.
-  - [x] Vähennetään virheellisiä oletuksia paketeista rekisterivarmistuksella ja versio/freshness-metatiedolla.
 - [~] **1.4 Ulkoinen verkkohaku (viimeinen keino)**
-  - [x] `web_search` rajattu opt-in/konfiguroituun käyttöön ja ohjattu virheilmoitus/issue/esimerkki-tapauksiin (last-resort), freshness/source-priority-metatiedolla.
   - [ ] Erillinen hallittu GitHub-koodihaku (token/rate limit/rajaukset).
-  - [x] Tiukennettu rajoituksia: ei repo-spesifisille poluille/koodikyselyille tai salaisuusmaiselle sisällölle; policy-viestit palautetaan.
 
 ### 2. Käytännön arkkitehtuuri- ja ohjausperiaatteet
 
-- [x] **Eksplisiittinen reititys ja työkalukuvaukset**
-  - Promptit ja tool-loop ohjaavat eksplisiittiseen prioriteettiin: oma koodi → git-historia → versiodocs → paketit → web (last-resort).
-  - Työkaluspesifikaatioihin lisätty reititysmetatieto (`priority_group`, `source_type`, `use_when`) ja kuvauksia tarkennettu valinnan ohjaamiseksi (ei pelkkä lista).
-- [x] **Freshness/luotettavuusmetatieto**
-  - [x] Työkalutuloksiin lisätty/standardisoitu metatietoja (esim. `source_priority`, `freshness`, `version`, `status`, `backend`, lähdehuomiot, varoitukset) ja engine lisää tool-loopissa tulosmetarivin sekä yhtenäisen tiivistyksen/trunkkauksen.
-  - [x] Lisätty lähdekohtainen (heuristinen) luottamuspisteytys ja epävarmuusmeta (`reliability`, `confidence`, `stale_risk`, `reliability_warnings`) sekä automaattinen vanhentuneisuuden/kontekstiristiriitojen käsittely (esim. yankattu/versioimaton tieto, versioristiriidat havaintojen välillä, web+repo-ristiriitahuomiot) tool-loopin havaintoseurantaan/scratchpadiin.
 - [~] **LSP ja staattiset analyysit työkaluna**
-  - [x] LSP-integraatiota syvennetty (valinnainen stdio-palvelin, `FORGEPATH_LSP_COMMAND`): `lsp_workspace_symbols`, `lsp_definition`, `lsp_references`, `lsp_hover`, `lsp_diagnostics`, `lsp_code_actions`, `lsp_rename` sekä turvallinen repo-rajattu `lsp_apply_workspace_edit` (WorkspaceEdit-haku/sovelluspolku mutaatiotyökalusäännöillä, estetty dry-runissa). `SimpleLspClient` kerää `publishDiagnostics`-notifikaatioita ja tukee codeAction/rename-pyyntöjä.
-  - [x] Laajennettu paikallisia staattisia analyysi-/validointihavaintoja (best-effort): `python_validate`, `run_tests`, `run_linter`, `run_typecheck`, `run_tsc`, `run_eslint` (ympäristöriippuvainen saatavuus).
   - [ ] Syvempi diagnostinen LSP-tuki ja agenttikoordinaatio (esim. server-pyyntöjen täysi käsittely, monimutkaisemmat `documentChanges`/resurssioperaatiot, laajempi tsserver-/kielipalvelinkohtainen integraatio).
-- [x] **Tulosten rajaus ja kontekstibudjetti**
-  - [x] Tool-tulokset tiivistetään/rajataan (`core/tools/result.py`, engine) head/tail-trunkkauksella ja metatiedon säilytyksellä; tool-loop käyttää vaiheittain ja token-arvioon perustuvaa tulos-/kontekstibudjetointia.
-  - [x] Scratchpad-muisti on relevance-priorisoitu ja pysyvämpi pitkissä sessioissa (deduplikaatio, tärkeiden havaintojen/faktojen/ristiriitojen säilytys, kompaktin muistin syöttö ja viestihistorian tiivistys budjetin puitteissa).
 
 ### 3. Turvallisuus ja suoritusrajat (kriittinen)
 
 - [~] **Kirjoitusoikeudet ja komentoajon hallinta**
-  - [x] Peruskomentojen blocklist ja suoritusrajat toteutettu (`core/tools/exec.py`: mm. `rm -rf /`, `curl|wget|sh`, `git push --force/-f`, `sudo`, fork bomb -kuvioita; timeout, `stdin=DEVNULL`, tulosteiden rajaus/tiivistys). Työkalut ajetaan repo-kontekstissa ja mutaatiotyökalut estetty dry-run/tool-loop -rajoituksin.
   - [ ] Oletuksena eristetty suoritusympäristö/hiekkalaatikko (esim. erillinen työhakemisto, mahdollisesti Docker/bwrap) työkaluille ja testeille.
   - [ ] Laajemmat/konfiguroitavat allow/deny-listat ja työkalukohtainen verkko- ja tiedostojärjestelmäpääsyn rajaus.
 - [~] **Muutosten hyväksyntä ennen persistointia**
-  - [x] `--dry-run` tuottaa suunnitelman/ehdotetun diffin ilman haaraa tai applya; `--save-diff` mahdollistaa diffin tarkastelun/tallennuksen; oletuksena muutokset kohdistuvat agenttihaaraan (ei suora commitointi).
-  - [x] Opt-in audit-loki (JSONL) lisätty (`core/audit.py`): tallentaa työkalukutsut (keskitetysti `ToolRegistry.execute`) sekä git-haara/apply-tapahtumat (engine/orchestrator) redaktoiduilla argumenttiyhteenvedoilla ja request-id:llä. Käyttöönotto `--audit-log` tai `agent.audit_log` / `FORGEPATH_AUDIT_LOG`. Orkestroinnin `git apply --check` -epäonnistumiset kirjataan per yritys `apply_check`-tapahtumina (`patch_check_failed`, virhe/yritys/diff-polut) ja edit-moodin validointi/sovellus `edit_check`/`edit_apply`-tapahtumina.
-  - [x] Opt-in interaktiivinen hyväksyntä ennen applya (`--confirm`, interaktiivinen terminaali, ei yhdistelmässä `--json`in kanssa; `--dry-run` ohittaa promptin): hyväksytty → apply + audit `outcome=success`, hylätty → ei applya + audit `outcome=skipped` (diff/engine/orchestrator-polut).
   - [ ] Kattavampi auditointi kaikista relevanteista toiminnoista/lähteistä (mukaan lukien laajempi konteksti ja yhtenäinen tapahtumamalli).
 - [~] **Syötteiden ja työkalukutsujen validointi**
-  - [x] Keskitetty työkaluargumenttien perusvalidointi lisätty (`core/tools/validation.py`, `ToolRegistry.execute`/`Tool.validate`): argumenttityyppi- ja kokorajoja sekä repo-juureen sidottu polkuturva (esim. `path`/`cwd`/`paths`) ennen suoritusta; tool-loop käyttää keskitettyä suoritusta. Työkalukohtaiset tarkistukset (esim. builtin/LSP-polkuvalidointi, safe HTTP -rajat) säilyvät.
-  - [x] Prompt-injektioriskiä pienennetty erottamalla data ja ohjeet: promptit ja tool-loopin konteksti merkitsevät haetun/repo-/tiedosto-/työkaludatan eksplisiittisesti dataksi (`retrieved_data`/DATA, ei ohjeita).
   - [ ] Syvempi skeemavalidointi (työkalukohtaiset argumenttiskeemat/tarkemmat tyypit), laajempi untrusted-input -käsittely ja kattavampi prompt-injektio-/data-exfiltration -hardening eri lähteille.
 
 ### 4. Ehdotettu etenemisjärjestys
@@ -178,8 +151,6 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
   - Seuraa per-provider (tai per-node) tilaa: peräkkäiset virheet, aukiolo (`open_until`), saatavuus ennen valintaa, reset onnistumisesta.
   - Eksponentiaalinen cooldown: `min(base * multiplier^(failures-threshold), max_cooldown)` + **jitter** (thundering herd -esto). Aseta eksplisiittinen `max_cooldown`.
   - **Half-open + probe:** cooldownin jälkeen kevyt kokeilu ennen täyttä liikennettä; epäonnistuessa takaisin open ja cooldown kasvaa.
-  - [x] **Virhetyyppikohtainen käsittely:** reititin ja solmupooli käyttävät jaettua luokittelua. `402` ja JSON-alakoodit erottavat kiintiön, päivärajan ja kutsurajat. `Retry-After` välittyy paikalliselta ja julkiselta HTTP-polulta jäähyn laskentaan. Pysyvät mallivirheet saavat mallikohtaisen karanteenin, pyyntö- ja käyttöoikeusvirheet ohjaavat varamalliin ilman jäähyä.
-  - Mahdollinen tilan pysyvyys (valinnainen, esim. cache-tiedosto) CLI-istuntojen yli; oletuksena yksinkertainen istuntokohtainen tila on hyväksyttävä.
 
 ### 2. Aikakatkaisut, streaming ja virran hallinta
 
@@ -225,11 +196,7 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 
 #### Kiintiöhallinta ja kehitysanalytiikka
 
-- [x] Poimi kiintiöotsakkeet onnistuneista ja epäonnistuneista vastauksista ja kirjaa saatavilla olevat tiedot traceen.
-- [x] Tallenna kaikkien tarjoajien normalisoidut kiintiöhavainnot ja tuodut kiintiörajat valinnaiseen SQLite-tilatietokantaan. Tunnista Groqin RPD- ja TPM-otsakkeiden aikajaksot.
 - [ ] Täydennä kutsulokin token- ja reititystiedot. Laajenna tarjoajakohtaisten aikajaksojen ja soveltamisalojen tunnistusta.
-- [x] Raportoi `provider_cooldown_skip` ja `provider_rate_limit_skip` erillisinä laskureina tarjoaja- ja solmukohtaisesti.
-- [x] Reititä valinnaisesti havaittujen kiintiöiden perusteella. Siirrä loppuun käytetty malli sivuun ja rajaa uusintojen määrä sekä kokonaisodotusaika. [Ennakoiva reititys](docs/fi/virhekoodit-ja-reititys.md#ennakoiva-reititys)
 - [ ] Tallenna toistettava vertailutaso ennen seuraavia reititysmuutoksia.
 - [ ] Vertaa dynaamista jäähyä, pyynnön tokenarviota ja rinnakkaisvarausta vertailutasoon.
 - [ ] Kokoa ja vertaa useiden ajojen mittarit nykyisistä trace- ja vertailuraporteista. Näytä havaintomäärät ja puuttuvan datan osuus.
@@ -266,28 +233,14 @@ Tee ensimmäinen vertailu paikallisilla testitapauksilla ja vakioiduilla malliva
 **Nykytila:** vaiheet 1–6, kovennukset (safe HTTP/virhenormalisointi), agenttiapu (`AGENTS.md`, `--json`), Siftcode-siirrot (A1/A2 config + CLI-modulointi + promptit), J1–J3 ja J4/J5-osatoteutukset (resiliency/trace, J4 node-pooli perus, rooliorganisaatio/tester-automaatio, turvallisuus: keskitetty validointi, prompt/data-shielding, opt-in audit + `--confirm`) toteutettu inkrementaalisesti. Jatkokehitys keskittyy J4:n syventämiseen, J5:n laajennukseen ja avoimiin turvallisuus-/haku-/analyysikokonaisuuksiin.
 
 ### J1 — Ohjaus, konteksti ja kevyt analyysi (nopea vaikutus)
-- [x] **Politiikka ja konteksti:** lisätty lähdeprioriteetti/freshness-ohjaus prompteihin (repo/konteksti ensisijainen, git-historia tukena; haettu sisältö datana) ja `repo_evidence`-konteksti coder/reviewer-vaiheisiin rajatulla budjetilla.
-- [x] **Koodikannan ymmärrys (kevyt, Python-first):** lisätty git-historia-apurit (`git_ops`: `blame`, `log_for_path`, `log_search`/`git log -S`, `show_commit`) ja `core/code_intel.py` (`list_symbols`, syntaksivalidointi, AST-chunkkaus, symboliyhteenvedot); lisätty valinnainen `jedi`-navigaatio (`core/navigation.py`: `goto_definition`, `find_references`, työkalukuvaukset, lazy/optional-riippuvuus).
-- [x] **Dokumentaatio ja testit:** lisätty deterministiset testit (`tests/test_code_intel.py`, git-historiatestit `tests/test_git_ops.py`), päivitetty arkkitehtuurikuvaus. (63 testiä vihreänä.)
 
 ### J2 — Työkaluarkkitehtuuri ja turvallinen suoritus
-- [x] **Yhtenäinen työkalu-API:** lisätty `core/tools/` (`Tool`/`ToolRegistry`, parametriskeemojen muodostus) ja minimityökalut repo-rajattuna: `read_file`, `write_file`, `edit_file`, `list_dir`, `grep`, `git_status`, `git_diff` (+ `python_symbols`, `python_validate`).
-- [x] **Turvallinen suoritus (perustaso):** lisätty `exec.py` (timeout, `stdin=DEVNULL`, peruskomentojen blocklist, tulosteiden rajaus/tiivistys) ja työkalut `run_shell`, `run_tests`, `run_linter` (cwd repo-juureen/validointi, risk/idempotenssi-metadata). Täysi sandbox-eristys (esim. bwrap/Docker) ja laajempi allow/deny-politiikka jäävät jatkovaiheeseen.
-- [x] **Engine-integraatio:** lisätty ensimmäinen yhteensopiva opt-in tool-calling -ajopolku (`--tool-loop`, `engine.run_tool_loop`, tekstipohjainen JSON-työkaluprotokolla, `complete_messages`-tuki router/provider-kerroksessa) nykyisen diff-flow’n rinnalle säilyttäen `--dry-run`, `--json`, exit-koodit ja oletuskäyttäytymisen.
-- [x] **CLI-käytännöt (perus):** lisätty `--tool-loop`, stdin-promptin tuki (putkitus), sekä konfiguroitava oletus `agent.tool_loop` (valinnainen). Raskaiden työkalujen laiska lataus/erilliset feature-liput laajenevat jatkossa tarpeen mukaan.
 
 ### J3 — Validointi ja ulkoiset lähteet hallitusti
-- [x] **Validointityökalut:** saatavilla havaintotyökaluina (`run_tests`, `run_linter`, `python_validate`) ja ohjattu tool-loop -käyttöön; valinnainen `basedpyright --outputjson`/syvempi MCP-integraatio jatkossa.
-- [x] **Paketit ja dokumentaatio:** lisätty `package_info` ja `fetch_docs` (rekisteripohjainen, versiotieto/freshness-huomiot; PyPI/npm), käytettävissä ennen arvailua/web-hakua.
-- [x] **Web-haku rajattuna:** lisätty `web_search` opt-in/konfiguroituna (`FORGEPATH_SEARCH_API_URL` + valinnainen avain), policy-rajaukset (ei repo-polut/salaisuudet), last-resort/freshness-viestit. (Ei oletuksena käytössä ilman konfiguraatiota.)
 
 ### J4 — Moniprovider-resiliency, pooli ja havainnointi
-- [x] **Failover/circuit breaker (perus):** parannettu provider-health/circuit breaker -käyttäytyminen (`core/router.py`): virhetyyppikohtainen käsittely (ei pitkä cooldown 4xx-konfiguraatio/pyyntövirheille), eksponentiaalinen cooldown + `max_cooldown` + jitter, cooldownin jälkeinen half-open -kokeilu, failover ennen 1. tokenia säilyy, sekä trace-tapahtumat cooldown/virhetiloista. (Laajempi probe-politiikka, streaming-rajat ja täydellinen fault isolation/poolitaso jatkossa.)
-- [x] **Havainnointi (perus):** lisätty `core/observability.py` (`contextvars`/request trace, `trace_span`, JSONL-tapahtumat request/provider/latenssi/virheluokka/outcome, token-käyttö kun saatavilla) ja kytketty routeriin + engine-ajon elinkaareen; valinnainen tallennus `FORGEPATH_TRACE_FILE`-ympäristömuuttujalla (oletus stderr). Lisätty perus-salaisuuksien redaktio trace-tapahtumiin ja pooli-node/selection-havainnointi (`node`, `selection_path` kuten `node`/`node_fallback`). Lisätty universaali LLM output guard (`core/output_guard.py`) router-chokepointiin: `llm_output_guard`-event jokaisesta vastauksesta (ok/error_type/role/provider/model/expected/finish_reason), guard-virheet osallistuvat samaan retry/failover-polkuun. (TTFT-täydennys, syvempi token-budjetointi ja laajempi redaktio jatkossa.)
 - [~] **Budjetit ja konfigurointi (osittain):** lisätty agenttikonfigiin `max_cooldown_seconds` ja `max_llm_calls_per_run` (per request/run -raja routerissa). Lisätty opt-in `[nodes.*]`/`[pool]`-konfiguraatio (`core/config.py`, `core/pool.py`) node-pohjaista valintaa ja health/cooldown-asetuksia varten (taaksepäinyhteensopiva; ilman nodeja nykykäyttäytyminen säilyy). (Kattavammat token/session-budjetit, kerroksittainen config ja kululaskenta jatkossa.)
 - [~] **Pooli ja rinnakkaisuus (perusarkkitehtuuri toteutettu):** lisätty `core/pool.py` (`Node`, `NodePool`, synkroninen valinta prioriteetti + least-loaded + tag-preferenssi, capacity/active_count, node-tason health/cooldown/circuit-breaker ja half-open-probe acquire-yhteydessä). `ModelRouter` voi käyttää poolia kun `[nodes]` on konfiguroitu (node-valinta ensin, fallback nykyiseen role-specific/chain-logiikkaan; provider-tason circuit breaker säilyy). `RoleHint.prefer_tags` välitetään engine/orkestroinnista routerille ja pooliin (opt-in; varsinainen poolikäyttö edellyttää node-konfiguraatiota). (Jatkossa: RPM/token bucket, tarkempi probe/latenssi/virheluokitus ja healthin pysyvyys tarvittaessa, laajempi node/valintapolitiikka, sekä `asyncio`/`httpx.AsyncClient`-pohjainen rinnakkaisuus ja streaming-tuki.)
-- [x] **Ollaman jäähyt:** reititin asettaa Ollamalle jäähyn vain, kun paikallista HTTP-yhteyttä ei saada muodostettua. Jäähy on tarjoajakohtainen myös solmupoolissa. Palvelimen ilmoittamia käyttörajoja noudatetaan, kun kiintiöreititys on käytössä.
-- [x] **Deterministiset testit (jatkettu):** `tests/test_router_j4.py` kattaa mm. ei-cooldown 4xx, eksponentiaalisen cooldownin, half-open-kokeilun, trace-tiedoston, per-run LLM-call budjetin ja usage/redaktio-tapaukset. Lisätty `tests/test_pool.py` (poolin valinta prioriteetti/least-loaded/tagit, cooldown-ohitus, circuit breaker + half-open, router-poolifallback chainiin ja node-trace). (Laajemmat mock-transport-skenaariot, “ei vaihto kesken virran/sivuvaikutuksen”, streaming/tool-sivuvaikutukset jatkossa.)
 
 ### J5 — Edistynyt analyysi ja monimalli-yhteistyö
 - [~] **Roolipohjainen orkestrointi (J5, käynnissä):** lisätty `core/roles.py` (`Role`, `SharedContext`, `RoleContext`, `RunResult`, `TestResults`, roolikohtainen kontekstin näkyvyys) ja `core/orchestrator.py` (lineaarinen diff-orkestrointi: planner → coder → valinnainen tester → valinnainen reviewer/retry), CLI `--orchestrate` (opt-in). Lisätty taaksepäinyhteensopiva roolikohtainen konfiguraatio (`roles.<name>`: `chain` + `enabled`, `retry_on_changes`, `model`/`provider`-metatieto, `prefer_tags`, `temperature`) ja ajonaikainen käyttö: router/orchestrator/engine yrittävät roolikohtaista `provider`/`model`/`temperature`-valintaa ensin ja palaavat chainiin virheessä/jäähyllä (circuit breaker huomioiden); trace tukee `selection_path`/fallback-tapahtumia. `prefer_tags` on yhä passiivista metatietoa (poolia varten). **Testerin automaatio (aluksi):** kun `roles.tester.enabled` on käytössä orkestroinnissa, suoritetaan automaattinen validointihavainto (nyt `run_tests`/pytest builtin-työkalun kautta) kompaktisti `SharedContext.test_results`-kenttään; reviewer näkee tiivistetyn testiyhteenvedon/virheet ja voi pyytää muutoksia, ilman revieweriä testien epäonnistuminen raportoidaan virheenä (ei automaattista retryä). Timeout/esto/ei testejä/testiajurin puute käsitellään hallitusti havainnoina. **Apply-kestävyys (orkestrointi):** `git_ops.apply_patch` tukee `--check`-tilaa (`check_only`) ja orkestroija varmistaa diffin soveltuvuuden ennen `--confirm`/applya, yrittäen tarvittaessa rajatusti coder-korjausta `RETRY_APPLY_FAILED`-kontekstilla (ei yhtä yritystä). **Edit-moodi (opt-in, `--edit-mode`):** vaihtoehtoinen JSON-pohjainen muokkauspolku olemassa oleville tiedostoille (simuloitu dry-run/esikatselu, `--confirm` ennen mutaatiota, apply vain puhtaassa työpuussa, transaktio+rollback, `edit_check`/`edit_apply`-audit). Jatkossa: laajempi tester-komentokonfiguraatio/lint-integraatio, tool-loop-orkestrointi ja pooli-integraatio.
@@ -304,21 +257,6 @@ Tee ensimmäinen vertailu paikallisilla testitapauksilla ja vakioiduilla malliva
 Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käyttää sitä päätöksentekoon (moodivalinta, promptti/konteksti, parseri, J4/J5-priorisointi).
 
 - [~] **1. Kerää vertailudataa (jatkuva)**
-  - [x] Tallennettu vertailuajot 1.10–1.13 `docs/compare-runs/1.10-1.13/` (results, metadata, logs, diff/edit audit+trace). Yhteenveto: `docs/compare-runs/README.md`.
-  - [x] Tallennettu vertailuajo 1.19 `docs/compare-runs/1.19/` (diff 6/6 pytest_ok, edit 5/5 pytest_ok; task 03 diff recovered 3 apply_check-virheen jälkeen, ei fallbackia). Yhteenveto päivitetty `docs/compare-runs/README.md`.
-  - [x] Tallennettu vertailuajo 1.20 `docs/compare-runs/1.20/` (diff 6/6 pytest_ok, edit 4/5 pytest_ok; task 03 diff puhdas 0 apply_check; edit 06 reviewer_rejected+check_fail). Yhteenveto päivitetty `docs/compare-runs/README.md`.
-  - [x] Tallennettu vertailuajo 1.21 `docs/compare-runs/1.21/` (diff 5/6 pytest_ok, edit 5/5 pytest_ok; task 03 diff recovered 3 apply_check; diff 06 check_fail, 6 apply_check, 2 provider_escalation, ei fallbackia, provider-exhaustion/cooldown-lopetus). Yhteenveto päivitetty `docs/compare-runs/README.md`.
-  - [x] Tallennettu vertailuajo 1.22 `docs/compare-runs/1.22/` (diff 5/6 pytest_ok, edit 5/5 pytest_ok; fallback 2.4 onnistui 03/04/06; diff 06 simulated_ok mutta pytest_fail rc=1 koska fallback-patch muutti `test_app.py`:tä ja viittasi `format_message` ilman importia). Yhteenveto päivitetty `docs/compare-runs/README.md`.
-  - [x] Tallennettu vertailuajo 1.23 `docs/compare-runs/1.23/` (diff 4/6 pytest_ok, edit 4/5 pytest_ok; diff 04/06 `providers_unavailable`, fallback estyi `non_localized_paths`; edit 04 simulated_ok mutta pytest_fail rc=1). Yhteenveto päivitetty `docs/compare-runs/README.md`.
-  - [x] Diff 06:n poistumispolulle lisätty `providers_unavailable` ja rajattu edit-fallback sisältöeskalaation jälkeen. Testit erottavat palautumisen ja eston. 1.21 säilyy alkuperäisenä vertailuajona.
-
-  **Jatkotoimet ajon 1.23 perusteella.** Diff on oletuspolku. Auditissa oli 17 `apply_context_mismatch`- ja 11 `empty_patch`-tapausta. Editissä oli seitsemän `missing_edits`- ja neljä `coverage_missing`-tapausta. [Vertailuraportti](docs/compare-runs/1.23/results.md)
-
-  1. [x] **Tunnista diff 04:n ja 06:n kohteet luotettavasti.** Laajennettu `_extract_diff_paths` tunnistamaan `diff --git`/`+++`/`---`-headerit myös ilman `a/`/`b/`-etuliitettä ja lainausmerkeillä; lisätty `diff_path_headers` audit/trace-diagnostiikka. Eligibility erottaa `unparsed_diff_paths`/`no_diff_paths` `non_localized_paths`-syystä. Regressiotestit lisätty; seuraavat compare-ajot varmistavat vaikutuksen.
-  2. [x] **Korjaa diff-fallback geneerisen coder-poikkeuksen polussa (1.24 diff 03).** Kun `last_patch_failure` on olemassa ja fallback on eligible, geneerinen coder-call `Exception` arvioi saman rajatun diff→edit-fallbackin (`trigger=coder_exception`) eikä keskeytä ajoa suoraan. Ei fallbackia ilman `last_patch_failure`a; ohjelmavirheet ilman patch-kontekstia näkyvät edelleen virheenä.
-  3. [ ] **Paranna diffien ankkurointia.** Syötä korjauspyyntöön viimeisimmän epäonnistuneen hunkin ympäriltä tiedoston tarkat rivit ja Gitin virhe. Erota diagnostiikassa tyhjä mallivastaus syötteestä, josta Git ei löydä kelvollista patchia. Testaa `app.py`:n tapauksella, että oikeat rivit päätyvät korjauspyyntöön ja korjattu diff läpäisee `git apply --check`.
-  4. [ ] **Erota editin rakenne- ja kattavuuskorjaukset.** Anna `missing_edits`-korjauspyynnössä vaadittu `edits`-rakenne. Pyydä kattavuusvirheessä täydentämään puuttuva muutos, esimerkiksi `format_message`:n määrittely ja molempien kutsujien päivitys. Hyväksyntätesti erottaa raakamuodon hylkäyksen ja kelvollisen mutta vajaan ehdotuksen. Tehtävässä 06 tarkistetaan lopputulos pytestillä.
-  5. [ ] **Mittaa vaikutus samalla benchmarkilla.** Toista 04 ja 06 samalla lähtöversiolla, malliketjuilla ja budjeteilla. Vertaa soveltuvuusvirheitä, fallbackin päätöksiä, pytest-tulosta, Reviewer-kierroksia, mallikutsuja ja toteutunutta seinäkelloaikaa. Kirjaa mallikutsujen yhteenlaskettu latenssi ja mahdolliset aikakatkaisut erikseen. Vertailutaso edit 06:lle on 23 kutsua, 185 s mallikutsuaikaa ja `pytest_ok`.
 
   - [ ] Aja tehtäviä sekä diff- että `--edit-mode`-polulla (missä soveltuu) ja tallenna erillisiin tiedostoihin: `FORGEPATH_TRACE_FILE=./trace-<ajo>.jsonl` ja `--audit-log ./audit-<ajo>.jsonl`.
   - [ ] Seuraa erityisesti: `apply_check` (diff) vs `edit_check`/`edit_apply` (edit) — ensiyrityksen onnistuminen, retryjen määrä, yleisimmät virhe-/syykoodit ja kohdepolut.
@@ -326,22 +264,8 @@ Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käytt
   - [ ] Vertaa `forgepath trace report ...` -tuloksia (valintapolut, failoverit, latenssi, tokenit kun saatavilla) ja tee lyhyt yhteenveto havaituista pullonkauloista.
 
 - [~] **2. Päivitys datan perusteella (post-fix vertailut 2026-11-18–21, compare 1.10–1.13)**
-  - [x] Promptin format-kaatuminen (`KeyError` escapettamattomista `{}`) korjattu ja validoitu uudella ajolla.
-  - [x] JSON-eristys/parseridiagnoosi: `diagnose_edits_json`/`parse_edits_json` integroituna; `edit_json_parse`-audit sisältää `failure_class/detail/raw_preview`.
-  - [x] Edit-anchor-diagnostiikka: `edit_check` sisältää `failed_old_string` + `near_match_found`; near-match normalisoi whitespace+lainausmerkit ja näyttää `RECOMMENDED_OLD_STRING`-näytteen.
-  - [x] Coverage-suunnittelu: stopword-suodatus + extra_context (task/plan) sallii uudet symbolit; coverage-lista auditoidaan orchestrate-eventtiin.
-  - [x] Tyhjä `old_string` -prepend: skeema sallii, validointi/simulaatio käsittelee prepend-at-file-start -ankkurina (kohdistuu 02-tyyppiseen top-of-file insertiin).
-  - [x] Deterministinen anchor auto-repair: `old_string_not_found` + 100% normalisoitu near-match + uniikki exact slice → automaattinen korjaus, auditoitu `edit_anchor_repair`.
-  - [x] Vaikutusmittaus 1.7 (`/tmp/compare-out-1.7`): edit 5/5 simulated_ok ja 5/5 pytest_ok (01,02,03,04,06; 05 no_run). 02 prepend toipui; 04/06 saivat `edit_anchor_repair` (score 1.0, uniikki slice) ja läpäisivät semantiikan. Diff 4/6 simulated_ok (02-05), semanttisesti 2/6 pytest_ok (03,05); 01/06 diff edelleen check_fail.
 
 - [~] **3. Seuraavat kehitysaskeleet (priorisoitu)**
-  - [x] **JSON-eristys parseriin (korkein prioriteetti):** toteutettu `core/json_utils.py` + integraatio orchestrator/engine; testit `tests/test_json_utils.py`.
-  - [x] **Edit-ankkuroinnin diagnostiikka ja auto-repair:** `failed_old_string`/`near_match_found`/`raw_preview` auditissa; 100% normalisoitu uniikki near-match korjataan deterministisesti ja auditoidaan.
-  - [x] **Tyhjän `old_string` prepend-tuki:** sallittu skeemassa ja käsitelty turvallisesti simulaatiossa/validoinnissa.
-  - [x] **Mittaa vaikutus (1.7):** 02 prepend ok, 06 auto-repair ok, 04 ok, 01/03/05 vakaat; edit 5/5 pytest_ok. Varianssi yhä mahdollista — toista satunnaisesti ennen isompia päätöksiä.
-  - [x] **Compare 1.10–1.13 tallennettu:** edit 5/5 pytest_ok kaikissa (01-04,06). Diff 1.12: 6/6, 1.13: 5/6 (03 reviewer_rejected/check_fail, ei fallback-kelpoinen). 2.4 fallback laukaissut 01/06 ja onnistunut. `analyze.sh` semantic_check korjattu (`--recount --whitespace=nowarn`, difflib header-normalisointi). Raportit: `docs/compare-runs/README.md`.
-  - [x] **Diff→edit fallback (2.4, mitattu 1.10–1.13, päivitetty 1.15-jälkikorjauksilla):** diff-orkestroija fallbackkaa kerran edit-moodiin localized existing-file `apply_context_mismatch`/`patch_check_failed`/`empty_patch` -tapauksissa (ei `/dev/null`, ei >4 non-localized pathia). Viimeinen outer attempt sallitaan guardraileilla ja saa yhden ylimääräisen edit-passiin (`effective_max_attempts+1`, `max_fallback_attempts=1`). Estetty fallback kirjataan `orchestrate_fallback` outcome `prevented` + `fallback_prevented_reason`. **1.10–1.13:** fallback onnistui 01/06. **1.15 (ei commitoitu):** diff 5/6 pytest_ok, edit 5/5; 03 fallback ei laukaissut, koska exhaustion tuli viimeisellä outer attemptilla — tämän policy/observability-korjaus tehty.
-  - [x] **Orkestroijan terminaalitila ja retry-konteksti (1.15-jälkikorjaus):** `_finish` ei enää maskeeraa myöhempää apply/ajo-virhettä `reviewer_rejected`-tilaksi aiemman reviewer-hylkäyksen jälkeen; `reviewer_rejected` vain kun outcome on `rejected`. Reviewer-retry ja apply-fix -promptit sisältävät alkuperäisen tehtävän rajauksen ja autoritatiivisen nykyisen tiedostokontekstin (diff ja edit-retry-polut). Testit lisätty.
   - [~] **03 diff-varianssi (reviewer_rejected/check_fail):** 1.15: diff check_fail (4 `apply_context_mismatch`, app.py), edit pytest_ok. Juurisyy: viimeisen outer attemptin exhaustion esti fallbackin; lisäksi aiempi reviewer-hylkäys maskasi terminal_statuksen. Molemmat korjattu guardraileilla + observabilitylla. Seuraava askel: toista compare ja mittaa, paraneeko 03 diff-fallbackin avulla; harkitse erillistä rename-heuristiikkaa vain mittauksen perusteella, ei automaattista moodivalintaa ilman dataa.
   - [ ] **Refaktorointi ja monipaikkaiset muutokset:** älä pakota edit-moodiin. Uusi tiedosto/refaktorointi/rename/monimuutos → **diff** oletuksena; edit vain pieniin paikallisiin muutoksiin olemassa olevassa tiedostossa.
   - [ ] **Automaattinen/ehdottava moodivalinta:** vasta mittauksen jälkeen, ehdottavana heuristiikkana (ei pakollinen oletus).
@@ -369,8 +293,6 @@ Forgepathin oma Python-graafi palvelee agentin kontekstivalintaa ja tiedostoon t
 1. [x] **Jaa yksi jäsennys.** Projektikartan Python-puista kerätään moduulitason määrittelyt, tuonnit ja kutsupaikat. Graafi säilyttää ratkaistut suhteet AST-välimuistin häädön jälkeen.
 2. [x] **Ratkaise paikalliset riippuvuudet.** Tuki absoluuttisille ja suhteellisille tuonneille, `src/`-asettelulle ja moduulitason tuontialiaksille. Suora kutsusuhde sisältää lähteen, kohteen, tyypin, varmuustason, symbolin ja lähderivin. [Python-graafi](src/forgepath/core/python_graph.py)
 3. [x] **Kytke graafi kontekstivalintaan.** Diff- ja edit-ajot lisäävät enintään kolme suoraa naapuria ennen avainsanahakua. Ajoloki kertoo valinnan perusteet. [Käyttöohje](docs/fi/kaytto.md#python-kontekstin-valinta)
-   - [x] Laveassa tehtävässä tehtävän sanat vaikuttavat symbolien järjestykseen ennen kutsuriviä. Regressiotesti kattaa kontekstivalinnan kutsujat.
-4. [x] **Vie valmis graafi Forgepathin omaan JSON-muotoon.** Vienti toimii ilman Atlas-asennusta. Version 1 kentät ja lajittelujärjestys ovat dokumentoituja. Testi varmistaa tavutasolla, että syöttöjärjestys ei vaikuta tulokseen. [JSON-vientimuoto](docs/graph-export.md)
 
 5. [x] **Avaa graafi kokeellisessa 3D-katselimessa.** Komento `forgepath graph export` kirjoittaa version 1 tiedoston. Käynnistin `sh docs/view-graph.sh` vie graafin ja avaa sen selaimeen yhdellä komennolla. Benchmarkin `--view-graph` seuraa tehtävän ja ajotilan vaihtumista sekä näyttää soveltuvien ehdotusten koodidiffit, muokatut tiedostot ja graafimuutokset. [Vienti ja katselu](docs/graph-export.md#vienti-ja-katselu)
 6. [x] **Vertaa kontekstipolkuja samalla ATL-tehtävällä.** ATL-v1 sisältää kolme toistoa polkua kohti samalla mallilla, hyväksyntäkriteerit, trace-lokit ja kiinteän lähtötiedoston kontekstikokeen. [ATL-v1-tulokset](docs/compare-runs/atl-v1/README.md)
@@ -415,19 +337,8 @@ Forgepathin oma Python-graafi palvelee agentin kontekstivalintaa ja tiedostoon t
 
 **Suunniteltu toteutus (pieni, vaiheittainen):**
 - [ ] **A. Provider request options:** lisää `extra_body` (dict) `ProviderConfig`/`ProviderEndpoint`/config-parse/to_dictiin; `openai_compat` yhdistää sen payloadiin, mutta ei saa ylikirjoittaa `model/messages/stream`. Audit/trace lokittaa vain avainnimet, ei arvoja. Huom: simple TOML dumpin nested-dict-tuki tarkistettava/testattava.
-- [x] **B. Virheluokittelu ja fallback:** `ErrorParser` ja `NormalizedError` ohjaavat palveluvirheiden käsittelyä. Sisältö- ja muotovirheissä orkestroija yrittää rajatusti samalla mallilla ja siirtyy tarvittaessa roolin ketjun seuraavaan tarjoajaan.
-  - [x] Ensimmäinen siivu (diff-orkestrointi): `max_diff_attempts_per_provider` config, `router.complete/complete_messages(..., exclude_providers=...)`, diff-moodin content-failure-laskuri per provider, eskalaatio seuraavaan coder-provideriin puhtaalla peruskontekstilla, `provider_escalation` audit-event. Ei quarantinea content-failuresta.
-  - [x] Edit-moodin validointivirhe-eskalaatio: sama per-provider-laskuri/eskalaatio edit JSON parse/validation/coverage-failureille; `exclude_providers` välitetään edit-mode coder-kutsuihin, clean context reset eskalaatiossa, `provider_escalation` audit. Router liittää `provider_used` validation_exhausted-virheeseen eskalaatiota varten.
-  - [x] Jaettu virheluokittelu: reititin ja solmupooli käyttävät `classify_provider_error`-funktiota. Jäljitysloki säilyttää tarjoajan oman koodin, `Retry-After`-viiveen ja tarvittaessa erillisen vastausstatuksen. Testit tarkistavat varamallin valinnan, jäähyn ja levylle kirjoitetut virhetiedot.
 - [ ] **C. Observability:** trace/audit `fallback_reason`, `failure_class`, `attempt`, `escalated_to`, `outcome`; `trace report`-aggregointi. Lisää mallikohtainen virhe-/onnistumistilasto (opt-in, paikallinen) valinnan tueksi.
-  - [x] Ensimmäinen siivu: `provider_escalation` ja `orchestrate_fallback` trace-eventit + `trace report` aggregoi eskalaatiot/fallbackit (total, by_reason, by_provider).
-  - [x] Mallikohtaiset tilastot (opt-in): `state_db.model_stats` aggregaatit (calls/success/error/latency/failure_class_counts) per provider+model; router kirjaa onnistumiset/virheet; `forgepath providers stats` näyttää tilastot. Ei promptteja/sisältöä.
-  - [x] Kenttien yhdenmukaistus: `provider_escalation`/`orchestrate_fallback` audit+trace sisältävät `failure_class`, `fallback_reason`, `attempt`, `escalated_to`, `outcome` (yhteensopiva `reason` säilytetty).
-  - [x] Mallien auto-sync ja reititysehdotukset (suunnitelma): `agent.auto_sync_models=off|suggest|apply`, oletus `off`. **Phase A–E toteutettu:** dataan perustuva suggest (`/models` + `model_stats` + task_class + provider_health/quarantine), turvallinen 1:1 apply (opt-in, guardrailit, `.bak`, kommenttisäilyttävä patch, audit `config_model_sync`, ei `--json`/CI ilman `--force-apply`), ja routerin signaalitaso (`model_sync_suggestion` trace-event pysyvissä mallivirheissä, ei ketjun uudelleenjärjestystä). [Suunnitelma](docs/suunnitelmat/model-auto-sync-ja-reititysehdotus.md)
 - [ ] **D. Testit:** config roundtrip + kielletyt override-avaimet; openai_compat payload merge mockilla; router cooldown vs. quarantine vs. content-escalation; orchestrator 3 invalid diffiä -> seuraava provider puhtaalla kontekstilla.
-  - [x] Ensimmäinen siivu: router `exclude_providers` skip/all-excluded + validation_exhausted `provider_used`; orchestrator diff/edit escalation, all-providers-exhausted fallback, unknown-provider-not-in-chain regressiotesti.
-
-**Huom:** Venice-esimerkki vaatii vendor-parametrin system promptin ohitukseen; tarkista ajantasainen Venicen API-parametrin nimi ennen kovakoodausta/dokumentointia.
 
 ### F6 — Security-rooli (raportoiva, opt-in)
 
@@ -435,9 +346,6 @@ Forgepathin oma Python-graafi palvelee agentin kontekstivalintaa ja tiedostoon t
 
 **Arkkitehtuuriperiaate:** mikään malli ei "tunne" Python-turvallisuutta luotettavasti itsessään. Pienet paikallismallit eivät sovellu ensisijaiseen haavoittuvuusanalyysiin; ne voivat tuottaa paljon vääriä hälytyksiä ja jättää löydöksiä huomaamatta. Security-rooli ei saa olla LLM-only-skanneri.
 
-- [x] Valinnainen vaihe ketjussa `planner → coder → tester → security → reviewer`. Security tarkastaa soveltamiskelpoisen diffin.
-- [x] Englanninkielinen prompti ja jäsennellyn JSON-raportin validointi. Löydös sisältää vakavuuden, tiedoston, rivin, luokan, kuvauksen ja korjausehdotuksen.
-- [x] Raportoi löydökset käyttäjälle ja välitä ne reviewerille tarkistettaviksi. Valinnainen audit-loki tallentaa tilan ja löydösten metatiedot. Virheellinen raportti tai tarjoajan virhe kirjataan havaintona ja ajo jatkuu.
 - [ ] **SAST + LLM triage -putki:** aja deterministiset työkalut ensin (`bandit`, `ruff check --select S`, `semgrep`, tarvittaessa riippuvuusaudit). LLM triageaa löydökset: selittää kontekstin, priorisoi, ehdottaa korjausta ja merkitsee “needs human review” jos tukea ei ole. Ilman työkalun/lähteen tukea LLM ei saa esittää varmaa haavoittuvuutta.
 - [ ] **Mallipolitiikka:** Security/triage vaatii riittävän mallikapasiteetin tai deterministic-only-tilan. Pieni paikallinen malli (<32B-luokka käytännön nyrkkisääntönä, konfiguroitava) ei saa olla oletus security-analyysiroolissa; sallittu vain selittämään jo tuotettuja SAST-löydöksiä tai disabled by policy.
 - [ ] **Untrusted-by-default:** LLM:n tuottama koodi, patch, komento, selitys ja SAST-triage ovat epäluotettavaa dataa kunnes validointi/testi/review hyväksyy. Mallitiedostot/syötteet/workspace ovat osa hyökkäpintaa.
@@ -454,27 +362,14 @@ Suunnitelman [arkkitehtuuriehdotus](docs/suunnitelmat/mcp-integraatio.md#ehdotus
 Model Context Protocol (MCP) voidaan lisätä erillisenä laajennuksena ulkoisille työkaluille ja muistipalveluille. Integraatio on oletuksena pois käytöstä, ja agentin perustoiminnot toimivat ilman sitä.
 
 - [~] **Konfiguroitavat adapterit.** Määritä yhteinen adapterirajapinta MCP-palvelinten työkalujen löytämiseen ja kutsumiseen. Palvelimet, yhteystapa ja käyttöoikeudet määritellään palvelinkohtaisesti. Muistipalvelut, kuten GBrain, ovat erikseen käyttöön otettavia tarjoajia. Haulle ja tallennukselle annetaan omat oikeudet.
-  - [x] Vaihe 1 (pohja): `[mcp]`-config-skeema parsitaan ja validoidaan (`AgentConfig.mcp`, oletus pois, ei runtime-käyttäytymistä).
 - [~] **Yhteystavat.** Tue paikallisia MCP-palvelimia `stdio`-yhteydellä. Tarjoa Streamable HTTP valinnaisena yhteystapana erikseen määritettyihin osoitteisiin.
-  - [x] Vaihe 2 (pohja): `core/mcp/`-rajapinnat ja minimaalinen stdio JSON-RPC -asiakas (`initialize`, `tools/list`, read-only-gated `tools/call`).
-  - [x] Vaihe 2 (kytkentä): sallitut read-only MCP stdio -työkalut rekisteröidään `ToolRegistry`yn opt-inina, eksplisiittisellä server+tool allowlistilla, `readOnlyHint=true`-vaatimuksella, auditin kautta ja MCP-virheet eristettynä.
 - [~] **Työkalujen tarvelataus.** Valitse paikallisesta luettelosta tehtävään sopivat työkalut, avaa tarvittavat yhteydet pyynnöstä ja lisää mallin kontekstiin vain aktivoidut määrittelyt. Rajaa välimuisti, yhteydet ja skeemojen tokenmäärä. Tue lisätyökalujen aktivointia ajon aikana ja mittaa valintojen osuvuutta. [Tarvelatauksen suunnitelma](docs/suunnitelmat/mcp-integraatio.md#työkalujen-dynaaminen-löytäminen-ja-tarvelataus)
-  - [x] Perus `loading_strategy`-semantiikka: `eager` discovery buildissa; `lazy/manual/hybrid` rekisteröi allowlist-stubit ilman build-yhteyttä ja varmistaa `readOnlyHint` kutsuhetkellä.
-  - [x] Perus muistissa oleva discovery-cache (`discovery_cache_ttl`) ja `max_active_servers`/`max_active_tools`-rajat rekisteröinnissä.
-  - [x] Projektikohtainen pysyvä discovery-cache (`.forgepath/mcp_discovery_cache.json`), perus `notifications/tools/list_changed` -invalidaatio aktiivisissa hallituissa yhteyksissä, `McpConnectionManager` + `idle_timeout`-sulkeminen, ja `max_tool_schema_tokens`-budjetti rekisteröinnissä.
-  - [x] `hybrid` autoload: `autoload=true` palvelimet discovery/build eager-polulla, muut lazy-stubeina.
   - [ ] `manual` käyttäjävalinnan UI/flow (nyt manual käyttäytyy lazy-stubina ilman automaattista build-discoverya).
   - [ ] Mallin kesken ajon pyytämä lisätyökaluaktivointi/valintapolitiikka (tool specs kiinnitetään nykyisessä tool loopissa promptin alussa; vaatii spec-refresh/aktivointityökalun).
 - [ ] **Työkalujen käyttöoikeudet ja projektieristys.** Vaadi nimenomainen lupa kullekin työkalulle projektikohtaisesti. Rajaa työkaluille välitettävät tiedostot ja muistihaku sekä -tallennus kyseiseen projektiin. Eristä projektien muistit ja välimuistit toisistaan myös silloin, kun ne käyttävät samaa palvelinta.
 - [ ] **Pilveen lähetettävä tieto.** Estä projektidatan lähetys oletuksena. Määritä palvelinkohtaisesti, mitä tietoluokkia saa lähettää, esimerkiksi tiedostosisältöä, polkuja tai muistimerkintöjä. Suodata salaisuudet ennen lähetystä ja tee kohde sekä lähetettävät tietoluokat näkyviksi ennen luvan antamista.
 - [ ] **Muistimerkintöjen elinkaari ja pilvisiirtymä.** Säilytä projektitunniste, lähde ja varmuus kullekin merkinnälle. Testaa poisto hausta ja indekseistä sekä varmuuskopion palautuksen jälkeen. Tarkista lupa jokaiselle mallikutsun kohteelle ja rakenna konteksti uudelleen paikallisen mallin vaihtuessa pilvimalliin. [Muistimerkinnän elinkaari ja pilvisiirtymä](docs/suunnitelmat/mcp-integraatio.md#muistimerkinnän-elinkaari-ja-pilvisiirtymä)
 - [~] **Muistinhallinta.** Yhteinen `MemoryProvider`-rajapinta, `NullMemory` oletuksena, paikallinen projektikohtainen SQLite-provider, `[memory]`-config oletuksena pois, haku/luku ja tiukasti rajattu write erillisellä `allow_write`-luvalla, projektieristys, fail-open vain provider-virheissä, auditointi.
-  - [x] Config-skeema (`[memory]`, oletus disabled/none, `allow_write`, gbrain/mcp provider-hookit).
-  - [x] `MemoryProvider`/`MemoryManager` + `NullMemory` + `SqliteMemoryProvider`.
-  - [x] Testit: config roundtrip, search/write gate, projektieristys, fail-open, audit.
-  - [x] Kytkentä agentin kontekstiin/tool loopiin: `memory_search` read-only tool + konservatiivinen muistitodiste tool-loop promptiin (cloud-guard).
-  - [x] Muistimerkinnän elinkaari: delete + audit, backup-restore-testit.
-  - [x] Cloud-context-suodatus mallikohteen mukaan: `model_target_cloud` managerissa + konservatiivinen role-chain guard.
   - [~] GBrain/MCP-memory adapterit erillisluvilla: config-hookit ja turvallinen runtime-fallback/esto; varsinainen ulkoinen adapteri toteuttamatta.
 - [ ] **Aikakatkaisut ja virheiden eristys.** Rajaa palvelimen käynnistyksen tai yhteyden muodostuksen, työkalujen löytämisen ja yksittäisten kutsujen kesto. Käsittele aikakatkaisut, yhteyskatkot ja virheelliset vastaukset palvelinkohtaisesti, jotta agentin muu työ voi jatkua.
 - [ ] **Auditointi.** Kirjaa käyttöoikeuspäätökset ja kutsujen tulokset olemassa olevaan audit-lokiin sen ollessa käytössä. Tallenna projekti, palvelin, työkalu, tiedonsiirron kohde, kesto ja lopputulos ilman salaisuuksia tai raakoja hyötykuormia.
