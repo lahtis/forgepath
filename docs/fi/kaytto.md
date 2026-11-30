@@ -219,4 +219,4 @@ Katso myös [Havainnointi ja auditointi](./havainnointi-ja-audit.md) ja [AGENTS.
 | `2` | Konfiguraatiovirhe |
 | `3` | Repo/Git-virhe |
 | `4` | Agentin/ajon virhe |
-| `130` | Keskeytys |
+| `130` | Keskeytys (Ctrl+C: ensimmäinen pyyntö yrittää siistin lopetuksen, toinen pakottaa keskeytyksen) |

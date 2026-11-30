@@ -457,3 +457,18 @@ def test_registry_lazy_specs_without_materialization():
     assert specs[0]["name"] == "lazy_tool"
     assert reg.get("lazy_tool") is not None
     assert calls["n"] == 1
+
+
+def test_engine_cancel_event():
+    import threading
+
+    from forgepath.core.engine import ForgepathEngine
+
+    class DummyRouter:
+        pass
+
+    ev = threading.Event()
+    engine = ForgepathEngine(Path("."), DummyRouter(), cancel_event=ev)
+    assert engine.is_cancelled() is False
+    ev.set()
+    assert engine.is_cancelled() is True

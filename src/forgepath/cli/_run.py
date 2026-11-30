@@ -276,9 +276,32 @@ def run_with_args(args: argparse.Namespace) -> int:
 
     router = ModelRouter.from_config(config)
     audit_log = audit_log_from_config(config, cli_path=getattr(args, "audit_log", None))
+    import signal
+    import threading
+
+    cancel_event = threading.Event()
+    prev_sigint = signal.getsignal(signal.SIGINT)
+
+    def _sigint_handler(signum, frame):
+        if cancel_event.is_set():
+            # Second Ctrl+C: force interrupt
+            raise KeyboardInterrupt()
+        cancel_event.set()
+        msg = "Cancellation requested; finishing current step cleanly. Press Ctrl+C again to force interrupt."
+        if args.json:
+            emit_json_event(AgentEvent("status", msg))
+        else:
+            print(f"\n{msg}", file=sys.stderr, flush=True)
+
+    try:
+        signal.signal(signal.SIGINT, _sigint_handler)
+    except Exception:
+        prev_sigint = None
+
     engine = ForgepathEngine(
         repo_path, router, config=config, audit_log=audit_log,
         confirm=bool(getattr(args, "confirm", False)), atlas_path=atlas_path,
+        cancel_event=cancel_event,
     )
 
     if not args.json:
@@ -387,4 +410,9 @@ def run_with_args(args: argparse.Namespace) -> int:
         return EXIT_INTERRUPTED
     finally:
         set_output_callback(None)
+        try:
+            if prev_sigint is not None:
+                signal.signal(signal.SIGINT, prev_sigint)
+        except Exception:
+            pass
     return 0

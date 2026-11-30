@@ -841,6 +841,20 @@ def orchestrate_diff_task(
         events.append({"type": typ, "message": msg, "data": data})
         _emit(on_event, typ, msg, data)
 
+    def _cancelled_result() -> RunResult:
+        emit("error", "Orchestration cancelled by user.")
+        return _finish(
+            RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=shared.test_results,
+                      outcome="error", events=events, shared=shared),
+            terminal_status="interrupted",
+        )
+
+    def _is_cancelled() -> bool:
+        try:
+            return bool(getattr(engine, "is_cancelled", lambda: False)())
+        except Exception:
+            return False
+
     def _router_on_event(ev: dict) -> None:
         try:
             kind = str(ev.get("event") or "")
@@ -919,6 +933,8 @@ def orchestrate_diff_task(
         emit("status", f"Repository map ready: {repo_map.file_count} files (Python: {repo_map.python_file_count}).")
 
         # 1) Planner
+        if _is_cancelled():
+            return _cancelled_result()
         emit("status", "Planner is analyzing the task...")
         planner_ctx = RoleContext(role=Role.PLANNER, system_prompt=prompts.SYSTEM_PLANNER)
         planner_msgs = planner_ctx.build_messages(shared)
@@ -961,6 +977,8 @@ def orchestrate_diff_task(
             }]
 
         # 2) Context selection (shared, but role visibility controlled later)
+        if _is_cancelled():
+            return _cancelled_result()
         selected_files = select_files_for_task(
             repo_path, task, files_to_read, git, max_files=12,
             atlas_path=getattr(engine, "atlas_path", None),
@@ -982,6 +1000,8 @@ def orchestrate_diff_task(
             del ast_cache
 
         # 3) Coder (diff generation) with optional reviewer retry
+        if _is_cancelled():
+            return _cancelled_result()
         cfg = getattr(engine, "config", None)
         if enable_reviewer is None:
             enable_reviewer = engine._has_role("reviewer")
@@ -1071,6 +1091,8 @@ def orchestrate_diff_task(
         attempt = 1
         effective_max_attempts = max_attempts
         while attempt <= effective_max_attempts:
+            if _is_cancelled():
+                return _cancelled_result()
             coder_resp = None
             applicable_diff: str | None = None
             valid_edits: list[dict] | None = None
@@ -1726,6 +1748,8 @@ def orchestrate_diff_task(
                 shared._edit_snapshot = None
 
             # 4) Tester (optional, before reviewer so reviewer can consider observations)
+            if _is_cancelled():
+                return _cancelled_result()
             tests_failed = False
             if enable_tester:
                 shared.test_results = _run_tester(git, applicable_diff, emit=emit)
@@ -1749,6 +1773,8 @@ def orchestrate_diff_task(
             shared.security_report = _run_security_review(engine, shared, emit) if enable_security else None
 
             # Reviewer evaluates the candidate with test and security observations.
+            if _is_cancelled():
+                return _cancelled_result()
             if enable_reviewer:
                 emit("status", "Reviewer is evaluating the diff...")
                 reviewer_ctx = RoleContext(role=Role.REVIEWER, system_prompt=prompts.SYSTEM_REVIEWER)
@@ -1964,6 +1990,8 @@ def orchestrate_diff_task(
         emit("error", f"Patch failed: {apply_error}")
         return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared))
 
+    except KeyboardInterrupt:
+        return _cancelled_result()
     except Exception as e:
         emit("error", f"Orchestration failed: {e}")
         return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
