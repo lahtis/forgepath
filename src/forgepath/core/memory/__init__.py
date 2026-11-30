@@ -1,4 +1,4 @@
-from .manager import MemoryManager, MemoryAccessDecision
+from .manager import MemoryAccessDecision, MemoryManager
 from .providers.base import MemoryProvider, MemoryRecord, MemorySearchResult
 from .providers.null import NullMemoryProvider
 from .providers.sqlite import SqliteMemoryProvider

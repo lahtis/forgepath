@@ -7,9 +7,10 @@ dynamic/unresolvable arguments with reason codes instead of raising.
 from __future__ import annotations
 
 import ast
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any
 
 DEFAULT_IGNORE_DIRS = {
     ".git",
@@ -38,7 +39,7 @@ class CallSpec:
     label: str = ""
 
     @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> "CallSpec":
+    def from_dict(cls, data: Mapping[str, Any]) -> CallSpec:
         name = str(data.get("name") or "").strip()
         if not name:
             raise ValueError("CallSpec.name is required")
@@ -199,7 +200,7 @@ def _literal_value(node: ast.AST) -> tuple[bool, Any, str | None]:
         return True, vals, None
     if isinstance(node, ast.Dict):
         out: dict[Any, Any] = {}
-        for k_node, v_node in zip(node.keys, node.values):
+        for k_node, v_node in zip(node.keys, node.values, strict=True):
             if k_node is None or v_node is None:
                 return False, None, "non_literal_dict"
             ok_k, k, reason_k = _literal_value(k_node)

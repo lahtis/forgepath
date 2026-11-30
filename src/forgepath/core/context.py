@@ -2,14 +2,13 @@ import ast
 import re
 import subprocess
 from collections.abc import Callable
+from dataclasses import dataclass
 from fnmatch import fnmatch
 from pathlib import Path
-from dataclasses import dataclass
 
 from .atlas import find_related_files
 from .code_intel import PythonAstCache, parse_python
 from .python_graph import PythonGraph, build_python_graph, collect_facts
-
 
 DEFAULT_IGNORE_DIRS = {
     ".git", "__pycache__", "venv", ".venv", "env", "build", "dist",

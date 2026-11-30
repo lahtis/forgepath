@@ -13,7 +13,6 @@ from forgepath.core.config import AgentConfig, resolve_config_path
 from forgepath.core.engine import AgentEvent, ForgepathEngine
 from forgepath.core.router import ModelRouter
 from forgepath.core.utils import (
-    SafeHTTPError,
     is_allowed_local_url,
     is_safe_url,
     safe_local_urlopen,
@@ -21,7 +20,15 @@ from forgepath.core.utils import (
 )
 from forgepath.core.utils.safe_local_http import model_local_http_options
 
-from ._helpers import EXIT_AGENT, EXIT_CONFIG, EXIT_INTERRUPTED, EXIT_REPO, emit_json_event, save_diff, setup_logging
+from ._helpers import (
+    EXIT_AGENT,
+    EXIT_CONFIG,
+    EXIT_INTERRUPTED,
+    EXIT_REPO,
+    emit_json_event,
+    save_diff,
+    setup_logging,
+)
 
 logger = logging.getLogger("forgepath")
 

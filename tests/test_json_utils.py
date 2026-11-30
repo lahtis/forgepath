@@ -1,3 +1,5 @@
+import sys
+
 from forgepath.core.json_utils import (
     extract_first_json_object,
     parse_edits_json,
@@ -106,4 +108,3 @@ def test_extract_first_json_object_recovers_after_decoder_limits():
         assert extract_first_json_object(oversized + ' {"ok": true}') == {"ok": True}
     deeply_nested = '{"items":' + '[' * 10000 + '0' + ']' * 10000 + '}'
     assert extract_first_json_object(deeply_nested + ' {"ok": true}') == {"ok": True}
-import sys

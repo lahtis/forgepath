@@ -17,14 +17,15 @@ import ssl
 import urllib.error
 import urllib.request
 import warnings
+from collections.abc import Iterable
 from ipaddress import ip_address
-from typing import Iterable, NoReturn, TypedDict, cast
+from typing import NoReturn, TypedDict, cast
 from urllib.parse import urlsplit
 
 from .safe_http_common import (
     DEFAULT_TIMEOUT,
-    JSONPostResponse,
     SHL_USER_AGENT,
+    JSONPostResponse,
     SafeHTTPError,
     extract_rate_limit_headers,
     extract_retry_after,
@@ -32,7 +33,6 @@ from .safe_http_common import (
     read_json_post_response,
     resolve_all_ips,
 )
-
 
 DEFAULT_ALLOWED_LOCAL_HOSTS = {
     "localhost",

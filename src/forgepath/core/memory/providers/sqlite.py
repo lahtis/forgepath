@@ -9,7 +9,6 @@ from pathlib import Path
 
 from .base import MemoryRecord, MemorySearchResult
 
-
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS memory_records (
   id TEXT PRIMARY KEY,

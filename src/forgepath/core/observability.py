@@ -9,13 +9,12 @@ import time
 import uuid
 from dataclasses import asdict, dataclass, field
 from threading import Lock
-from typing import Any, Optional
+from typing import Any
 
 from .rate_limits import QUOTA_TRACE_KEYS, QuotaSnapshot
 from .utils.env import get_env
 
-
-_current_trace: contextvars.ContextVar[Optional["TraceContext"]] = contextvars.ContextVar(
+_current_trace: contextvars.ContextVar[TraceContext | None] = contextvars.ContextVar(
     "forgepath_current_trace", default=None
 )
 _trace_write_lock = Lock()

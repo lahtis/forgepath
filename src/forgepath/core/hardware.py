@@ -11,7 +11,6 @@ import platform
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-
 # Apple Silicon unified memory: report ~70% as realistically usable for model workloads.
 _APPLE_UNIFIED_MEMORY_FACTOR = 0.7
 

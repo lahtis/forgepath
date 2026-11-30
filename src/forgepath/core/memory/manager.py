@@ -81,7 +81,7 @@ class MemoryManager:
         if not audit or not getattr(audit, "enabled", False):
             return
         try:
-            from ..audit import AuditEvent, now_iso, get_request_id
+            from ..audit import AuditEvent, get_request_id, now_iso
             event = AuditEvent(
                 timestamp=now_iso(),
                 request_id=get_request_id(),

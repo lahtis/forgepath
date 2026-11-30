@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 import forgepath.core.config as config_mod
-from forgepath.cli._parser import main
 from forgepath.cli import _providers
+from forgepath.cli._parser import main
 
 
 def test_provider_sync_preserves_configuration_other_than_updated_model(tmp_path, monkeypatch):

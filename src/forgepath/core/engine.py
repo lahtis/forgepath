@@ -1,12 +1,18 @@
 import json
 import re
+from collections.abc import Generator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Generator
+from typing import Any
 
 from . import prompts
 from .code_intel import PythonAstCache, analyze_file_symbols, format_symbol_summary
-from .context import build_repo_map, extract_task_keywords, read_files_for_context, select_files_for_task
+from .context import (
+    build_repo_map,
+    extract_task_keywords,
+    read_files_for_context,
+    select_files_for_task,
+)
 from .git_ops import GitRepo
 from .json_utils import extract_first_json_object, strip_code_fences
 from .observability import end_request, start_request
@@ -907,7 +913,7 @@ class ForgepathEngine:
 
                 if getattr(self, "confirm", False) and not dry_run:
                     if not self._confirm_apply(diff_text):
-                        self._audit("apply", "skipped", tool="git_apply", args_summary="{diff_bytes=%d}" % len(diff_text.encode('utf-8', errors='ignore')), details={"reason": "user_rejected", "attempt": attempt + 1}, error_type="user_rejected")
+                        self._audit("apply", "skipped", tool="git_apply", args_summary=f"{{diff_bytes={len(diff_text.encode('utf-8', errors='ignore'))}}}", details={"reason": "user_rejected", "attempt": attempt + 1}, error_type="user_rejected")
                         yield AgentEvent("error", "Diff rejected by user.")
                         return
 
@@ -918,13 +924,13 @@ class ForgepathEngine:
                 _dur = int((_time.monotonic() - _t0) * 1000)
 
                 if res.success:
-                    self._audit("apply", "success", tool="git_apply", args_summary="{diff_bytes=%d}" % len(diff_text.encode('utf-8', errors='ignore')), details={"attempt": attempt + 1}, duration_ms=_dur)
+                    self._audit("apply", "success", tool="git_apply", args_summary=f"{{diff_bytes={len(diff_text.encode('utf-8', errors='ignore'))}}}", details={"attempt": attempt + 1}, duration_ms=_dur)
                     diff_output = self.git.get_diff()
                     yield AgentEvent("patch", "Changes applied successfully.", diff_output)
                     yield AgentEvent("success", "Task complete.")
                     return
 
-                self._audit("apply", "error", tool="git_apply", args_summary="{diff_bytes=%d}" % len(diff_text.encode('utf-8', errors='ignore')), details={"attempt": attempt + 1, "error": str(res.error)[:300]}, error_type="git_apply_failed", duration_ms=_dur)
+                self._audit("apply", "error", tool="git_apply", args_summary=f"{{diff_bytes={len(diff_text.encode('utf-8', errors='ignore'))}}}", details={"attempt": attempt + 1, "error": str(res.error)[:300]}, error_type="git_apply_failed", duration_ms=_dur)
                 if attempt < max_retries - 1:
                     yield AgentEvent(
                         "status",

@@ -10,7 +10,7 @@ from ._config import add_config_parser
 from ._graph import add_graph_parser
 from ._hardware import add_hardware_parser
 from ._providers import add_providers_parser
-from ._run import add_run_arguments, build_run_parser, run_with_args
+from ._run import build_run_parser, run_with_args
 from ._trace import add_trace_parser
 
 

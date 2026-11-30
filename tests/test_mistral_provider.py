@@ -13,8 +13,8 @@ from forgepath.core.providers.openai_compat import (
     post_chat_completion_result,
 )
 from forgepath.core.rate_limits import QuotaSnapshot
-from forgepath.core.utils.safe_http_common import JSONPostResponse
 from forgepath.core.utils.env import get_env
+from forgepath.core.utils.safe_http_common import JSONPostResponse
 
 BASE_URL = "https://api.mistral.ai/v1"
 ENDPOINT = ProviderEndpoint("work-model", BASE_URL, "mistral-small-2603")

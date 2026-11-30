@@ -1,14 +1,20 @@
 from __future__ import annotations
 
 import fnmatch
-import os
 import re
 from pathlib import Path
 from typing import Any
 
 from ..code_intel import analyze_file_symbols, format_symbol_summary, validate_python_syntax
 from ..git_ops import GitRepo
-from .exec import ExecSpec, OciRunnerConfig, build_exec_runner, is_argv_allowed, normalize_argv, run_subprocess
+from .exec import (
+    ExecSpec,
+    OciRunnerConfig,
+    build_exec_runner,
+    is_argv_allowed,
+    normalize_argv,
+    run_subprocess,
+)
 from .info_tools import fetch_docs, package_info, web_search
 from .registry import Tool, ToolRegistry
 from .search_tools import build_semantic_index, semantic_search_repo

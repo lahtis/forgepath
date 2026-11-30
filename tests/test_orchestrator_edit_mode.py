@@ -527,7 +527,6 @@ def test_edit_mode_missing_edits_vs_coverage_missing_acceptance(tmp_path):
     assert "caller" in coverage_prompt.lower() or "usages" in coverage_prompt.lower()
 
     # final result should be semantically correct for task 06
-    app_text = None
     # dry-run does not write file; verify simulated diff contains expected refactor
     assert "def format_message(name: str, kind: str) -> str:" in (result.diff or "")
     assert "return format_message(name, \"Hello\")" in (result.diff or "")

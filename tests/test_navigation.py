@@ -1,4 +1,3 @@
-import importlib
 from pathlib import Path
 
 import pytest
@@ -28,7 +27,7 @@ def test_navigation_missing_jedi_raises_runtimeerror(monkeypatch):
 
 
 def test_goto_definition_and_find_references_with_jedi(tmp_path: Path):
-    jedi = pytest.importorskip("jedi")
+    pytest.importorskip("jedi")
     # simple same-file definition/reference case
     src = "def foo(x):\n    return x + 1\n\nvalue = foo(3)\n"
     p = tmp_path / "m.py"

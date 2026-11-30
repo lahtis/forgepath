@@ -1,6 +1,5 @@
 import http.client
 import io
-import socket
 import ssl
 from email.message import Message
 from unittest.mock import Mock
@@ -46,7 +45,7 @@ def test_extract_retry_after_accepts_http_header_objects():
     [
         (ssl.SSLError("TLS failure"), "security", SECURITY_VIOLATION),
         (http.client.IncompleteRead(b"partial", 2), "invalid_response", INVALID_RESPONSE),
-        (socket.timeout("timed out"), "timeout", TIMEOUT),
+        (TimeoutError("timed out"), "timeout", TIMEOUT),
         (ConnectionResetError("connection reset"), "transport", NETWORK_ERROR),
     ],
 )

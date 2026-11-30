@@ -9,7 +9,6 @@ from ..code_intel import chunk_by_ast
 from ..context import DEFAULT_IGNORE_DIRS, DEFAULT_IGNORE_GLOBS, _is_binary_path, _should_ignore
 from ..semantic_index import SemanticIndex, default_index_path
 
-
 _TOKEN_RE = re.compile(r"[A-Za-z0-9_]+")
 
 

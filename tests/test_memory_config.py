@@ -1,6 +1,6 @@
 import pytest
 
-from forgepath.core.config import AgentConfig, MemoryConfig, default_config_dict
+from forgepath.core.config import AgentConfig, default_config_dict
 
 
 def test_memory_default_disabled():

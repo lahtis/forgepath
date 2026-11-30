@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Cleared 215 `ruff check src tests` errors (imports, typing modernization, UP/B/E/F lint fixes, and small safe refactors) while keeping the test suite green (`630 passed, 3 skipped`).
+
 ### Changed
 - The benchmark viewer highlights edited files, shows their code diff and keeps the previous proposal visible while the next run is in progress. A task sidebar and animated route show where the active task is headed.
 - The diff/edit benchmark viewer follows tasks and shows the dependency graph of applicable proposals, with task history available during the run.

@@ -1,14 +1,10 @@
 import os
-import stat
 from pathlib import Path
-
-import pytest
 
 from forgepath.core.config import (
     AgentConfig,
     is_safe_dotenv_path,
     load_dotenv_file,
-    load_dotenv_for_config,
     load_global_dotenv,
     reload_global_dotenv_if_changed,
 )

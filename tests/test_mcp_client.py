@@ -1,11 +1,9 @@
-import json
 import sys
 import textwrap
 
 import pytest
 
 from forgepath.core.mcp.client import McpClientError, McpStdioClient
-
 
 FAKE_SERVER = r'''
 import json, sys

@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
 from .utils.env import get_env
 
 
@@ -239,9 +240,9 @@ class SimpleLspClient:
     @staticmethod
     def _pos(line: int, column: int) -> dict[str, int]:
         # accepts 1-based line or 0-based; column treated as 0-based
-        l = max(0, int(line) - 1) if int(line) > 0 else 0
+        ln = max(0, int(line) - 1) if int(line) > 0 else 0
         c = max(0, int(column))
-        return {"line": l, "character": c}
+        return {"line": ln, "character": c}
 
     def definition(self, path: Path, line: int, column: int) -> Any:
         uri = self.open_document(path)

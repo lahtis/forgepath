@@ -385,7 +385,7 @@ def test_router_uses_pool_node_and_records_trace_node(monkeypatch, tmp_path):
         end_request()
     assert resp.provider_used == "local-n1"
     assert calls[0][1] == "m-local"
-    trace = [json.loads(l) for l in trace_file.read_text(encoding="utf-8").splitlines() if l.strip()]
+    trace = [json.loads(line) for line in trace_file.read_text(encoding="utf-8").splitlines() if line.strip()]
     call_records = [r for r in trace if r.get("role") == "coder" and r.get("outcome") == "success"]
     assert call_records and call_records[0].get("selection_path") == "node"
     assert call_records[0].get("node") == "local-n1"

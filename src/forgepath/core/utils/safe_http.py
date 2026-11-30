@@ -26,9 +26,9 @@ from typing import NoReturn, cast
 from urllib.parse import urlsplit
 
 from .safe_http_common import (
-    JSONPostResponse,
     MAX_REDIRECTS,
     SHL_USER_AGENT,
+    JSONPostResponse,
     SafeHTTPError,
     extract_rate_limit_headers,
     extract_retry_after,

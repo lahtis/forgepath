@@ -70,7 +70,7 @@ max_llm_calls_per_run = 20{audit_line}
 def _audit_events(path: Path):
     if not path.exists():
         return []
-    return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def test_confirm_requires_tty(monkeypatch, tmp_path, capsys):
@@ -96,9 +96,8 @@ def test_confirm_approved(monkeypatch, tmp_path):
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda: "y")
     # Use engine directly with mock router for deterministic end-to-end behavior
-    from forgepath.core.config import AgentConfig
     from forgepath.core.audit import AuditLog
-    from forgepath.core.router import ModelRouter
+    from forgepath.core.config import AgentConfig
     # Build engine manually to inject MockRouter while keeping config/audit behavior
     cfg = AgentConfig.load(tmp_path / "config.toml")
     engine = ForgepathEngine(tmp_path, MockRouter(), config=cfg, audit_log=AuditLog(audit_path), confirm=True)
@@ -117,8 +116,8 @@ def test_confirm_rejected(monkeypatch, tmp_path):
     _write_config(tmp_path, audit_path=audit_path)
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda: "n")
-    from forgepath.core.config import AgentConfig
     from forgepath.core.audit import AuditLog
+    from forgepath.core.config import AgentConfig
     cfg = AgentConfig.load(tmp_path / "config.toml")
     engine = ForgepathEngine(tmp_path, MockRouter(), config=cfg, audit_log=AuditLog(audit_path), confirm=True)
     events = list(engine.run_task("update greeting", dry_run=False, no_branch=True, confirm=True))
@@ -138,8 +137,8 @@ def test_confirm_dry_run_skips_prompt(monkeypatch, tmp_path):
     def _should_not_be_called():
         raise AssertionError("input() should not be called in dry-run")
     monkeypatch.setattr("builtins.input", _should_not_be_called)
-    from forgepath.core.config import AgentConfig
     from forgepath.core.audit import AuditLog
+    from forgepath.core.config import AgentConfig
     cfg = AgentConfig.load(tmp_path / "config.toml")
     engine = ForgepathEngine(tmp_path, MockRouter(), config=cfg, audit_log=AuditLog(audit_path), confirm=True)
     events = list(engine.run_task("update greeting", dry_run=True, no_branch=True, confirm=True))

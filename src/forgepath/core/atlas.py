@@ -10,7 +10,6 @@ from tempfile import TemporaryDirectory
 
 from .git_ops import GitRepo
 
-
 MAX_SOURCE_BYTES = 2_000_000
 MAX_SNAPSHOT_BYTES = 32_000_000
 MAX_SNAPSHOT_FILES = 1_500

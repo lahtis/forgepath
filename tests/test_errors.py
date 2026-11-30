@@ -7,11 +7,11 @@ import pytest
 
 from forgepath.core.errors import (
     DEFAULT_HTTP_CODES,
-    ErrorParser,
-    NormalizedError,
     OPENAI_COMPATIBLE,
     PROVIDER_CONFIGS,
     QUOTA_EXCEEDED,
+    ErrorParser,
+    NormalizedError,
 )
 from forgepath.core.errors.codes import (
     ACCESS_DENIED,
@@ -373,8 +373,8 @@ def test_classify_provider_error_prioritizes_normalized_codes():
     from forgepath.core.errors.classify import (
         PROVIDER_AUTH,
         PROVIDER_PERMANENT_MODEL,
-        PROVIDER_REQUEST_SHAPE,
         PROVIDER_RATE_LIMIT,
+        PROVIDER_REQUEST_SHAPE,
         PROVIDER_TRANSIENT,
         classify_provider_error,
     )

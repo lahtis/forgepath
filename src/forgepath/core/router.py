@@ -12,8 +12,6 @@ from pathlib import Path
 from threading import Event, RLock
 from typing import Any
 
-logger = logging.getLogger(__name__)
-
 from .config import AgentConfig, reload_global_dotenv_if_changed
 from .errors import ErrorParser
 from .errors.classify import (
@@ -25,7 +23,12 @@ from .errors.classify import (
     PROVIDER_TRANSIENT,
     classify_provider_error,
 )
-from .errors.codes import CONCURRENCY_LIMIT_EXCEEDED, LOCAL_CONNECTION_FAILED, QUOTA_EXCEEDED, RATE_LIMIT_EXCEEDED
+from .errors.codes import (
+    CONCURRENCY_LIMIT_EXCEEDED,
+    LOCAL_CONNECTION_FAILED,
+    QUOTA_EXCEEDED,
+    RATE_LIMIT_EXCEEDED,
+)
 from .errors.providers import MISTRAL, MISTRAL_CAPACITY_CODES, provider_error_config
 from .observability import get_current_trace, record_event, record_llm_io, trace_span
 from .output_guard import guard_output
@@ -44,6 +47,8 @@ try:
     from .providers.openai_compat import post_chat_completion_result  # type: ignore
 except Exception:  # pragma: no cover
     post_chat_completion_result = None  # type: ignore
+
+logger = logging.getLogger(__name__)
 
 _ORIG_POST_CHAT_COMPLETION = post_chat_completion
 _ORIG_POST_CHAT_COMPLETION_RESULT = post_chat_completion_result

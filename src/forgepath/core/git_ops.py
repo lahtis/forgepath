@@ -4,9 +4,9 @@ import shutil
 import stat
 import subprocess
 import tempfile
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from dataclasses import dataclass
 
 
 @dataclass

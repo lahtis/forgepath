@@ -5,7 +5,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 from .errors.classify import (
@@ -17,7 +17,7 @@ from .errors.classify import (
 from .errors.providers import is_ollama_endpoint
 
 
-class NodeState(str, Enum):
+class NodeState(StrEnum):
     CLOSED = "closed"        # healthy
     OPEN = "open"            # cooling down / unavailable
     HALF_OPEN = "half_open"  # probe allowed

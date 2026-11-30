@@ -151,7 +151,7 @@ def test_lsp_apply_workspace_edit_rejects_escape(tmp_path: Path):
 
 def test_lsp_workspace_edit_uses_utf16_preserves_crlf_and_orders_inserts(tmp_path):
     path = tmp_path / "a.py"
-    path.write_bytes("😀abc\r\nlast\r\n".encode("utf-8"))
+    path.write_bytes("😀abc\r\nlast\r\n".encode())
     tool = create_builtin_tools(tmp_path).get("lsp_apply_workspace_edit")
     start = {"line": 0, "character": 2}
     end = {"line": 0, "character": 3}
@@ -161,7 +161,7 @@ def test_lsp_workspace_edit_uses_utf16_preserves_crlf_and_orders_inserts(tmp_pat
         {"range": {"start": start, "end": end}, "newText": "A"},
     ]}
     assert tool.run(workspace_edit={"changes": changes})["status"] == "ok"
-    assert path.read_bytes() == "😀12Abc\r\nlast\r\n".encode("utf-8")
+    assert path.read_bytes() == "😀12Abc\r\nlast\r\n".encode()
 
 
 def test_lsp_workspace_edit_rolls_back_successful_and_partial_writes(tmp_path, monkeypatch):

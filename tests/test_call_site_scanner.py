@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from forgepath.core.call_site_scanner import (
     CallSpec,
     find_conflicts,

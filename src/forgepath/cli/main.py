@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import sys
 
-from ._parser import build_parser, main as _main
+from ._parser import build_parser
+from ._parser import main as _main
 
 
 def main() -> None:

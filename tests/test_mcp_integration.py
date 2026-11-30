@@ -6,10 +6,10 @@ import pytest
 
 from forgepath.core.audit import AuditLog
 from forgepath.core.config import AgentConfig, default_config_dict
+from forgepath.core.mcp.client import McpClientError
 from forgepath.core.mcp.integration import clear_mcp_discovery_cache, register_mcp_tools
 from forgepath.core.tools.builtin import create_builtin_tools
 from forgepath.core.tools.registry import ToolRegistry
-
 
 FAKE_SERVER = r'''
 import json, sys
@@ -186,7 +186,7 @@ def test_mcp_lazy_build_does_not_connect_bad_server(tmp_path):
     assert names == ["mcp.fake.echo"]
     assert reg.get("mcp.fake.echo") is not None
     # Actual call fails, but failure is normal tool error (isolated to that call).
-    with pytest.raises(Exception):
+    with pytest.raises(McpClientError):
         reg.execute("mcp.fake.echo", {"text": "hello"})
 
 

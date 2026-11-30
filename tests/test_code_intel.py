@@ -169,7 +169,7 @@ def test_tree_sitter_extracts_names_and_chunks_using_utf8_byte_offsets(monkeypat
     identifier = SimpleNamespace(
         type="identifier",
         start_byte=name_start,
-        end_byte=name_start + len("lähetä".encode("utf-8")),
+        end_byte=name_start + len("lähetä".encode()),
         children=[],
     )
     function = SimpleNamespace(

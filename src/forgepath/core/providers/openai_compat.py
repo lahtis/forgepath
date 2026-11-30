@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import io
 import json
-import socket
 import time
 import urllib.error
 from dataclasses import dataclass, field
 from email.message import Message
+from typing import Any
 
 from forgepath.core.errors import OPENAI_COMPATIBLE, ErrorParser, NormalizedError
 from forgepath.core.errors.parser import is_http_error_status
@@ -211,7 +211,7 @@ def post_chat_completion_result(
                 time.sleep(backoff_seconds * (2 ** attempt))
                 continue
             raise
-        except (urllib.error.URLError, TimeoutError, socket.timeout, ConnectionError, OSError, json.JSONDecodeError, ValueError, KeyError) as e:
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, json.JSONDecodeError, ValueError, KeyError) as e:
             last_exc = e
             if attempt < attempts - 1:
                 time.sleep(backoff_seconds * (2 ** attempt))

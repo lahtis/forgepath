@@ -47,7 +47,7 @@ def test_audit_blocked_by_validation(tmp_path):
     # path escaping repo should be blocked by centralized validation
     try:
         reg.execute("read_file", {"path": "../outside.txt"})
-        assert False, "expected validation error"
+        raise AssertionError("expected validation error")
     except Exception:
         pass
     events = _read_events(audit_path)
@@ -70,7 +70,7 @@ def test_audit_error_in_tool(tmp_path):
     reg.register_func(boom, name="boom_tool", description="boom")
     try:
         reg.execute("boom_tool", {})
-        assert False, "expected exception"
+        raise AssertionError("expected exception")
     except RuntimeError:
         pass
     events = _read_events(audit_path)

@@ -374,7 +374,7 @@ def reload_global_dotenv_if_changed(
     return True
 
 
-def load_dotenv_for_config(cfg: "AgentConfig") -> Path | None:
+def load_dotenv_for_config(cfg: AgentConfig) -> Path | None:
     """Load dotenv according to agent config (optional, user-specific path only)."""
     return load_global_dotenv(
         enabled=bool(getattr(cfg, "load_dotenv", True)),
@@ -506,7 +506,7 @@ class McpDiscoveryConfig:
     refresh_on_startup: bool = False
 
     @classmethod
-    def from_dict(cls, data: Any) -> "McpDiscoveryConfig":
+    def from_dict(cls, data: Any) -> McpDiscoveryConfig:
         if data is None:
             return cls()
         if not isinstance(data, dict):
@@ -532,7 +532,7 @@ class McpSelectionConfig:
     max_dynamic_loads: int = 3
 
     @classmethod
-    def from_dict(cls, data: Any) -> "McpSelectionConfig":
+    def from_dict(cls, data: Any) -> McpSelectionConfig:
         if data is None:
             return cls()
         if not isinstance(data, dict):
@@ -567,7 +567,7 @@ class McpServerConfig:
     allowed_tools: list[str] = field(default_factory=list)
 
     @classmethod
-    def from_dict(cls, name: str, data: Any) -> "McpServerConfig":
+    def from_dict(cls, name: str, data: Any) -> McpServerConfig:
         if not isinstance(data, dict):
             raise ValueError(f"mcp.servers.{name} must be a table")
         transport = str(data.get("transport", "stdio") or "stdio").strip().lower()
@@ -627,7 +627,7 @@ class McpConfig:
     servers: dict[str, McpServerConfig] = field(default_factory=dict)
 
     @classmethod
-    def from_dict(cls, data: Any) -> "McpConfig":
+    def from_dict(cls, data: Any) -> McpConfig:
         if data is None:
             return cls()
         if not isinstance(data, dict):
@@ -702,7 +702,7 @@ class MemorySqliteConfig:
     path: str = "~/.local/share/forgepath/memory.db"
 
     @classmethod
-    def from_dict(cls, data: Any) -> "MemorySqliteConfig":
+    def from_dict(cls, data: Any) -> MemorySqliteConfig:
         if data is None:
             return cls()
         if not isinstance(data, dict):
@@ -718,7 +718,7 @@ class MemoryGBrainConfig:
     server: str = ""
 
     @classmethod
-    def from_dict(cls, data: Any) -> "MemoryGBrainConfig":
+    def from_dict(cls, data: Any) -> MemoryGBrainConfig:
         if data is None:
             return cls()
         if not isinstance(data, dict):
@@ -735,7 +735,7 @@ class MemoryMcpConfig:
     tool: str = ""
 
     @classmethod
-    def from_dict(cls, data: Any) -> "MemoryMcpConfig":
+    def from_dict(cls, data: Any) -> MemoryMcpConfig:
         if data is None:
             return cls()
         if not isinstance(data, dict):
@@ -758,7 +758,7 @@ class MemoryProvidersConfig:
     mcp: MemoryMcpConfig = field(default_factory=MemoryMcpConfig)
 
     @classmethod
-    def from_dict(cls, data: Any) -> "MemoryProvidersConfig":
+    def from_dict(cls, data: Any) -> MemoryProvidersConfig:
         if data is None:
             return cls()
         if not isinstance(data, dict):
@@ -790,7 +790,7 @@ class MemoryConfig:
     providers: MemoryProvidersConfig = field(default_factory=MemoryProvidersConfig)
 
     @classmethod
-    def from_dict(cls, data: Any) -> "MemoryConfig":
+    def from_dict(cls, data: Any) -> MemoryConfig:
         if data is None:
             return cls()
         if not isinstance(data, dict):

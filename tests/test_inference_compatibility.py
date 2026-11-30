@@ -12,8 +12,8 @@ from forgepath.cli._providers import _fetch_models, _model_in_list
 from forgepath.core.config import AgentConfig
 from forgepath.core.providers.openai_compat import ProviderEndpoint, post_chat_completion_result
 from forgepath.core.utils import is_allowed_local_url
-from forgepath.core.utils.safe_local_http import model_local_http_options
 from forgepath.core.utils.env import get_env
+from forgepath.core.utils.safe_local_http import model_local_http_options
 
 EXAMPLE_PROVIDERS = ("llamacpp", "localai", "vllm", "sglang", "ollama")
 EXAMPLE = Path(__file__).resolve().parents[1] / "docs/examples/inference-servers.toml"

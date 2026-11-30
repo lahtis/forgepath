@@ -1,5 +1,5 @@
-from pathlib import Path
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -178,7 +178,7 @@ def test_run_shell_env_sanitization(tmp_path: Path, monkeypatch):
 
 
 def test_build_exec_runner_selects_local_and_oci():
-    from forgepath.core.tools.exec import LocalRunner, OciRunner, build_exec_runner, OciRunnerConfig
+    from forgepath.core.tools.exec import LocalRunner, OciRunner, OciRunnerConfig, build_exec_runner
 
     local = build_exec_runner("local")
     assert isinstance(local, LocalRunner)
@@ -267,8 +267,9 @@ def test_run_shell_reports_runner_local(tmp_path: Path):
 
 @pytest.mark.skipif(not shutil.which("docker") and not shutil.which("podman"), reason="no OCI runtime available")
 def test_oci_runner_smoke_if_available(tmp_path: Path):
-    from forgepath.core.tools.exec import ExecSpec, OciRunner, OciRunnerConfig
     import shutil as _shutil
+
+    from forgepath.core.tools.exec import ExecSpec, OciRunner, OciRunnerConfig
 
     exe = "docker" if _shutil.which("docker") else "podman"
     runner = OciRunner(OciRunnerConfig(executable=exe, image="python:3.12-slim", network="none"))

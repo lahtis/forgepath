@@ -6,8 +6,11 @@ import pytest
 from forgepath.core.audit import AuditLog
 from forgepath.core.config import AgentConfig
 from forgepath.core.engine import ForgepathEngine
-from forgepath.core.orchestrator import _diff_path_headers, _extract_diff_paths, orchestrate_diff_task
-from forgepath.core.roles import TestResults
+from forgepath.core.orchestrator import (
+    _diff_path_headers,
+    _extract_diff_paths,
+    orchestrate_diff_task,
+)
 from forgepath.core.router import ChatResponse, ProvidersUnavailableError
 
 

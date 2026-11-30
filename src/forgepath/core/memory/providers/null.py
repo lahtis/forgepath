@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .base import MemoryProvider, MemoryRecord, MemorySearchResult
+from .base import MemoryRecord, MemorySearchResult
 
 
 class NullMemoryProvider:

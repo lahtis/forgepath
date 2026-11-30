@@ -4,7 +4,6 @@ import json
 import os
 import subprocess
 import threading
-import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -97,7 +96,7 @@ class McpStdioClient:
                 p.event.set()
             self._pending.clear()
 
-    def __enter__(self) -> "McpStdioClient":
+    def __enter__(self) -> McpStdioClient:
         self.start()
         return self
 

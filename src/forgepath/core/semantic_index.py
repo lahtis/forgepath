@@ -3,17 +3,16 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import os
 import re
 import sqlite3
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
-from .context import DEFAULT_IGNORE_DIRS, DEFAULT_IGNORE_GLOBS, _is_binary_path, _should_ignore
 from .code_intel import chunk_by_ast
+from .context import DEFAULT_IGNORE_DIRS, DEFAULT_IGNORE_GLOBS, _is_binary_path, _should_ignore
 from .utils.env import get_env
-
 
 _TOKEN_RE = re.compile(r"[A-Za-z0-9_]+")
 DEFAULT_DIM = 256

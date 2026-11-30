@@ -8,7 +8,6 @@ from typing import Any
 
 from ..config import AgentConfig, McpServerConfig
 from ..tools.registry import Tool, ToolRegistry
-from .client import McpStdioClient
 from .manager import McpConnectionManager
 from .types import McpTool
 

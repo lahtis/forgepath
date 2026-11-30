@@ -3,20 +3,20 @@ from __future__ import annotations
 import json
 import re
 import time
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
-from typing import Any, Callable
+from typing import Any
 
 from . import prompts
 from .code_intel import PythonAstCache
 from .config import DEFAULT_MAX_PLANNER_RETRIES
 from .context import build_repo_map, read_files_for_context, select_files_for_task
 from .git_ops import GitRepo
-from .roles import Role, RoleContext, RunResult, SharedContext, TestResults
-from .router import Needs, ProvidersUnavailableError, RoleHint
 from .json_utils import diagnose_edits_json, extract_first_json_object, parse_edits_json
 from .observability import record_event as trace_event
-
+from .roles import Role, RoleContext, RunResult, SharedContext, TestResults
+from .router import Needs, ProvidersUnavailableError, RoleHint
 
 EventCallback = Callable[[str, str, str], None]  # (type, message, data)
 
@@ -505,7 +505,7 @@ def _find_near_match_hint(text: str, old_string: str) -> str:
         max_start = max(0, len(file_norm) - win + 1)
         for j in range(0, max_start):
             window = [file_norm[j + k][1] for k in range(win)]
-            matches = sum(1 for a, b in zip(old_norm, window) if a == b and a)
+            matches = sum(1 for a, b in zip(old_norm, window, strict=False) if a == b and a)
             score = matches / win
             if score > best_score:
                 best_score = score
@@ -513,7 +513,7 @@ def _find_near_match_hint(text: str, old_string: str) -> str:
         # also allow partial window near end
         if max_start == 0 and file_norm:
             window = [x[1] for x in file_norm[:win]]
-            matches = sum(1 for a, b in zip(old_norm, window) if a == b and a)
+            matches = sum(1 for a, b in zip(old_norm, window, strict=False) if a == b and a)
             best_score = max(best_score, matches / win)
             best_j = 0
         if best_j >= 0 and best_score >= 0.6:
@@ -558,14 +558,14 @@ def _auto_repair_old_string(text: str, old_string: str) -> tuple[str, float] | N
         max_start = max(0, len(file_norm) - win + 1)
         for j in range(0, max_start):
             window = [file_norm[j + k][1] for k in range(win)]
-            matches = sum(1 for a, b in zip(old_norm, window) if a == b and a)
+            matches = sum(1 for a, b in zip(old_norm, window, strict=False) if a == b and a)
             score = matches / win
             if score > best_score:
                 best_score = score
                 best_j = j
         if max_start == 0 and file_norm:
             window = [x[1] for x in file_norm[:win]]
-            matches = sum(1 for a, b in zip(old_norm, window) if a == b and a)
+            matches = sum(1 for a, b in zip(old_norm, window, strict=False) if a == b and a)
             score = matches / win
             if score > best_score:
                 best_score = score
@@ -647,7 +647,7 @@ def _validate_and_simulate_edits(
                             "edit_anchor_repair",
                             "repaired",
                             tool="edit_file",
-                            args_summary="{path=%s,score=%.2f}" % (path, rep_score),
+                            args_summary=f"{{path={path},score={rep_score:.2f}}}",
                             details={
                                 "path": path,
                                 "score": rep_score,
@@ -880,7 +880,7 @@ def orchestrate_diff_task(
                     "orchestrate",
                     "ok" if terminal_status in {"applied", "dry_run", "planned"} else "error",
                     tool="orchestrator",
-                    args_summary="{edit_mode=%s}" % bool(edit_mode),
+                    args_summary=f"{{edit_mode={bool(edit_mode)}}}",
                     details={
                         "terminal_status": terminal_status,
                         "outcome": str(getattr(result, "outcome", "")),
@@ -1088,6 +1088,9 @@ def orchestrate_diff_task(
                 audit_args_summary: str,
                 audit_details: dict,
                 error_type: str,
+                attempt: int = attempt,
+                total_fix_cap: int = total_fix_cap,
+                base_coder_messages: list[dict[str, str]] = base_coder_messages,
             ) -> str:
                 """Return 'escalated', 'no_alternative', or 'retry'."""
                 nonlocal coder_messages
@@ -1140,7 +1143,7 @@ def orchestrate_diff_task(
                                 "provider_escalation",
                                 "escalated",
                                 tool="orchestrate",
-                                args_summary="{provider=%s,reason=%s}" % (provider_used, failure_class),
+                                args_summary=f"{{provider={provider_used},reason={failure_class}}}",
                                 details={
                                     "provider": provider_used,
                                     "reason": failure_class,
@@ -1194,7 +1197,10 @@ def orchestrate_diff_task(
                         emit("status", f"Coder edit-fix retry {fix_attempt}/{total_fix_cap}...")
                     last_parse_failure: dict[str, str | None] = {"class": None, "detail": None, "content": None}
 
-                    def _validate_edit_json(text: str) -> bool:
+                    def _validate_edit_json(
+                        text: str,
+                        last_parse_failure: dict[str, str | None] = last_parse_failure,
+                    ) -> bool:
                         edits_candidate, cls, detail = diagnose_edits_json(text)
                         last_parse_failure["content"] = text
                         if cls:
@@ -1230,7 +1236,7 @@ def orchestrate_diff_task(
                                 fix_attempt=fix_attempt,
                                 audit_event="edit_json_parse",
                                 audit_tool="edit_file",
-                                audit_args_summary="{parse_failure=%s}" % failure_class,
+                                audit_args_summary=f"{{parse_failure={failure_class}}}",
                                 audit_details={
                                     "raw_preview": (raw_content[:500] + ("\n... (truncated)" if len(raw_content) > 500 else "")),
                                 },
@@ -1259,7 +1265,7 @@ def orchestrate_diff_task(
                             fix_attempt=fix_attempt,
                             audit_event="edit_json_parse",
                             audit_tool="edit_file",
-                            audit_args_summary="{parse_failure=%s}" % failure_class,
+                            audit_args_summary=f"{{parse_failure={failure_class}}}",
                             audit_details={},
                             error_type="edit_json_parse_failed",
                         )
@@ -1289,7 +1295,7 @@ def orchestrate_diff_task(
                                 fix_attempt=fix_attempt,
                                 audit_event="edit_check",
                                 audit_tool="edit_file",
-                                audit_args_summary="{edits=%d}" % len(edits),
+                                audit_args_summary=f"{{edits={len(edits)}}}",
                                 audit_details={"reason": "coverage_missing", "missing": missing_cov[:12]},
                                 error_type="coverage_missing",
                             )
@@ -1319,7 +1325,7 @@ def orchestrate_diff_task(
                         fix_attempt=fix_attempt,
                         audit_event="edit_check",
                         audit_tool="edit_file",
-                        audit_args_summary="{edits=%d}" % len(edits),
+                        audit_args_summary=f"{{edits={len(edits)}}}",
                         audit_details={
                             "reason": reason,
                             "path": (failed_edit or {}).get("path", ""),
@@ -1388,7 +1394,18 @@ def orchestrate_diff_task(
                         diff_text = engine._extract_diff(coder_resp.content)
                         provider_used = str(getattr(coder_resp, "provider_used", "") or "")
 
-                    def _handle_content_failure(failure_class: str, detail: str, *, diff_for_ctx: str = "") -> bool:
+                    def _handle_content_failure(
+                        failure_class: str,
+                        detail: str,
+                        *,
+                        diff_for_ctx: str = "",
+                        provider_used: str = provider_used,
+                        attempt: int = attempt,
+                        fix_attempt: int = fix_attempt,
+                        total_fix_cap: int = total_fix_cap,
+                        base_coder_messages: list[dict[str, str]] = base_coder_messages,
+                        coder_resp: Any = coder_resp,
+                    ) -> bool:
                         """Record content failure; return True if should continue retry loop."""
                         nonlocal coder_messages
                         if provider_used:
@@ -1402,7 +1419,7 @@ def orchestrate_diff_task(
                                     "apply_check",
                                     "error",
                                     tool="git_apply",
-                                    args_summary="{diff_bytes=%d}" % len((diff_for_ctx or "").encode("utf-8", errors="ignore")),
+                                    args_summary=f"{{diff_bytes={len((diff_for_ctx or '').encode('utf-8', errors='ignore'))}}}",
                                     details={
                                         "error": str(detail or "")[:300],
                                         "failure_class": failure_class,
@@ -1441,7 +1458,7 @@ def orchestrate_diff_task(
                                         "provider_escalation",
                                         "escalated",
                                         tool="orchestrate",
-                                        args_summary="{provider=%s,reason=%s}" % (provider_used, failure_class),
+                                        args_summary=f"{{provider={provider_used},reason={failure_class}}}",
                                         details={
                                             "provider": provider_used,
                                             "reason": failure_class,
@@ -1644,7 +1661,7 @@ def orchestrate_diff_task(
                                     "orchestrate_fallback",
                                     "prevented",
                                     tool="orchestrate",
-                                    args_summary="{from=diff,to=edit,prevented=%s}" % fallback_prevented_reason,
+                                    args_summary=f"{{from=diff,to=edit,prevented={fallback_prevented_reason}}}",
                                     details={
                                         "from": "diff",
                                         "to": "edit",
@@ -1836,7 +1853,7 @@ def orchestrate_diff_task(
             if not approved:
                 try:
                     if getattr(engine, "_audit", None):
-                        engine._audit("apply", "skipped", tool="git_apply", args_summary="{diff_bytes=%d}" % len(shared.diff.encode('utf-8', errors='ignore')), details={"reason": "user_rejected", "orchestrated": True, "edit_mode": bool(edit_mode)}, error_type="user_rejected")
+                        engine._audit("apply", "skipped", tool="git_apply", args_summary=f"{{diff_bytes={len(shared.diff.encode('utf-8', errors='ignore'))}}}", details={"reason": "user_rejected", "orchestrated": True, "edit_mode": bool(edit_mode)}, error_type="user_rejected")
                 except Exception:
                     pass
                 emit("error", "Diff rejected by user.")
@@ -1886,7 +1903,7 @@ def orchestrate_diff_task(
                             "edit_apply",
                             "error",
                             tool="edit_file",
-                            args_summary="{edits=%d}" % len(pending),
+                            args_summary=f"{{edits={len(pending)}}}",
                             details={"error": apply_error[:300], "path": failed_path, "orchestrated": True},
                             error_type="edit_apply_failed",
                             duration_ms=_dur,
@@ -1902,7 +1919,7 @@ def orchestrate_diff_task(
                         "edit_apply",
                         "success",
                         tool="edit_file",
-                        args_summary="{edits=%d}" % len(pending),
+                        args_summary=f"{{edits={len(pending)}}}",
                         details={"orchestrated": True},
                         duration_ms=_dur,
                     )
@@ -1923,7 +1940,7 @@ def orchestrate_diff_task(
         if res.success:
             try:
                 if getattr(engine, "_audit", None):
-                    engine._audit("apply", "success", tool="git_apply", args_summary="{diff_bytes=%d}" % len(shared.diff.encode('utf-8', errors='ignore')), details={"orchestrated": True}, duration_ms=_dur)
+                    engine._audit("apply", "success", tool="git_apply", args_summary=f"{{diff_bytes={len(shared.diff.encode('utf-8', errors='ignore'))}}}", details={"orchestrated": True}, duration_ms=_dur)
             except Exception:
                 pass
             diff_output = git.get_diff()
@@ -1941,7 +1958,7 @@ def orchestrate_diff_task(
             apply_error = f"{apply_error}; rollback failed: {rb_exc}"
         try:
             if getattr(engine, "_audit", None):
-                engine._audit("apply", "error", tool="git_apply", args_summary="{diff_bytes=%d}" % len(shared.diff.encode('utf-8', errors='ignore')), details={"error": apply_error[:300], "orchestrated": True}, error_type="git_apply_failed", duration_ms=_dur)
+                engine._audit("apply", "error", tool="git_apply", args_summary=f"{{diff_bytes={len(shared.diff.encode('utf-8', errors='ignore'))}}}", details={"error": apply_error[:300], "orchestrated": True}, error_type="git_apply_failed", duration_ms=_dur)
         except Exception:
             pass
         emit("error", f"Patch failed: {apply_error}")

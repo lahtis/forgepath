@@ -6,8 +6,8 @@ import sys
 from pathlib import Path
 
 from forgepath.core.config import (
-    AgentConfig,
     CONFIG_FILENAME,
+    AgentConfig,
     default_config_dict,
     get_global_config_path,
     masked_config_dict,
@@ -62,7 +62,7 @@ def cmd_path(args: argparse.Namespace) -> int:
     print(f"global:   {global_path}")
     print(f"resolved: {resolved.path} (source={resolved.source})")
     if getattr(args, "config", None):
-        print(f"explicit: {getattr(args, 'config')}")
+        print(f"explicit: {args.config}")
     return 0
 
 

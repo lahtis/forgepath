@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-
 BENCHMARKS = Path(__file__).resolve().parents[1] / "benchmarks"
 REPO_FILES = (".gitignore", "README.md", "app.py", "test_app.py")
 

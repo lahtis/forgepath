@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import inspect
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from .spec import build_parameters_schema
 from .validation import ToolValidationError, validate_tool_args
@@ -47,7 +48,7 @@ class Tool:
         priority_group: str = "",
         source_type: str = "",
         use_when: str = "",
-    ) -> "Tool":
+    ) -> Tool:
         return cls(
             name=name or func.__name__,
             description=(description or inspect.getdoc(func) or "").strip(),
