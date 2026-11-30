@@ -280,3 +280,36 @@ def test_oci_runner_smoke_if_available(tmp_path: Path):
     else:
         assert res.returncode != 0
         assert isinstance(res.stderr, str)
+
+
+def test_builtin_tools_glob_files(tmp_path: Path):
+    reg = create_builtin_tools(tmp_path, GitRepo(tmp_path))
+    (tmp_path / "a.py").write_text("print(1)\n", encoding="utf-8")
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "b.py").write_text("print(2)\n", encoding="utf-8")
+    (tmp_path / "pkg" / "c.txt").write_text("x\n", encoding="utf-8")
+    out = reg.get("glob_files").run(pattern="**/*.py")
+    assert "a.py" in out.splitlines()
+    assert "pkg/b.py" in out.splitlines()
+    assert "pkg/c.txt" not in out
+    none = reg.get("glob_files").run(pattern="**/*.md")
+    assert none == "(no matches)"
+    with pytest.raises(ValueError):
+        reg.get("glob_files").run(pattern="../*")
+
+
+def test_builtin_tools_git_show(tmp_path: Path):
+    root = tmp_path
+    repo = GitRepo(root)
+    repo._run("init")
+    repo._run("config", "user.email", "test@example.com")
+    repo._run("config", "user.name", "Test User")
+    (root / "f.txt").write_text("hello\n", encoding="utf-8")
+    repo._run("add", "f.txt")
+    repo._run("commit", "-m", "init")
+    reg = create_builtin_tools(root, repo)
+    log = reg.get("git_log").run()
+    rev = log.split()[0]
+    out = reg.get("git_show").run(rev=rev)
+    assert "init" in out
+    assert "f.txt" in out

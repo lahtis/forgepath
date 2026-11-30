@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Centralized redaction core (F2 partial):** added `core/redaction.py` with shared sensitive-key detection, `extra_body` value redaction (key names preserved), secret-text scrubbing, and recursive mapping redaction. Wired into `audit.py`, `observability.py` trace/LLM-I/O redaction, and defensive `config.masked_config_dict`; added `tests/test_redaction.py`.
+- **Tool-pack additions (backlog 5.1):** added builtin `glob_files(pattern, path='.', max_results=200)` and `git_show(rev, max_chars=4000)` tools, registered them in the default tool registry, and added tests/docs coverage.
 - **MCP config skeleton (phase 1):** parse and validate `[mcp]` config (enabled/loading strategy/limits/discovery/selection/servers) in `AgentConfig`; defaults disabled, no runtime MCP behavior yet. [MCP plan](docs/suunnitelmat/mcp-integraatio.md)
 - **MCP stdio client skeleton (phase 2 start):** added `core/mcp/` interfaces and a minimal newline-delimited JSON-RPC stdio client supporting `initialize`, `tools/list`, and read-only-gated `tools/call` (`readOnlyHint` required).
 - **MCP tool registry wiring (phase 2):** register allowed read-only MCP stdio tools into `ToolRegistry` when `[mcp].enabled`, strategy is not `disabled`, server is enabled/stdio with explicit `allowed_tools`, and tool has `readOnlyHint=true`. MCP failures are isolated; calls go through normal registry validation/audit.

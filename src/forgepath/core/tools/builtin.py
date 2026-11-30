@@ -178,6 +178,36 @@ def create_builtin_tools(
             entries.append(rel + suffix)
         return "\n".join(entries) if entries else "(empty)"
 
+    def glob_files(pattern: str, path: str = ".", max_results: int = 200) -> str:
+        """Find repository files matching a glob pattern (e.g. **/*.py, src/**/*.toml). Returns repo-relative paths."""
+        search_root = _resolve_in_repo(root, path)
+        if not search_root.exists():
+            raise FileNotFoundError(f"Path not found: {path}")
+        if not search_root.is_dir():
+            raise NotADirectoryError(f"Not a directory: {path}")
+        pat = (pattern or "").strip()
+        if not pat:
+            raise ValueError("pattern is required")
+        if ".." in Path(pat).parts:
+            raise ValueError("pattern must not contain '..'")
+        max_results = max(1, min(int(max_results), 2000))
+        matches: list[str] = []
+        # Path.glob handles **; constrain results to repo root.
+        for p in sorted(search_root.glob(pat)):
+            try:
+                rp = p.resolve()
+            except Exception:
+                continue
+            if root not in rp.parents and rp != root:
+                continue
+            if not rp.is_file():
+                continue
+            rel = rp.relative_to(root).as_posix()
+            matches.append(rel)
+            if len(matches) >= max_results:
+                break
+        return "\n".join(matches) if matches else "(no matches)"
+
     def grep(pattern: str, path: str = ".", glob: str | None = None, max_results: int = 200) -> str:
         """Search exact text/keywords in repository files (primary/local source). Uses git grep when available, else bounded scan. Prefer this before external search for repo-local questions."""
         # Prefer git grep for speed and ignore behavior
@@ -446,6 +476,11 @@ def create_builtin_tools(
             args.extend(["--", path])
         res = git._run(*args)
         return res.output if (res.output or res.error) else "(no diff)"
+
+    def git_show(rev: str, max_chars: int = 4000) -> str:
+        """Show a git commit (summary + patch, truncated). Use for local history/evidence."""
+        out = git.show_commit(rev, max_chars=max(200, min(int(max_chars), 20000)))
+        return out or "(no output)"
 
     # Optional analysis helpers as tools (low risk, read-only)
     def python_symbols(path: str) -> str:
@@ -806,6 +841,7 @@ def create_builtin_tools(
     reg.register(Tool.from_func(edit_file, risk="high", idempotent=False, priority_group="repo", source_type="local", use_when="Make targeted in-place edits to existing repository files."))
     reg.register(Tool.from_func(list_dir, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Explore repository structure and locate files/directories."))
     reg.register(Tool.from_func(grep, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find exact strings/symbols/usages in repository (primary search before external sources)."))
+    reg.register(Tool.from_func(glob_files, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find repository files by glob pattern (e.g. **/*.py) when path/name is unknown."))
     reg.register(Tool.from_func(semantic_search, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find related code when exact keywords are unknown (vector/lexical local search with path+line metadata)."))
     reg.register(Tool.from_func(semantic_index_build, risk="medium", idempotent=True, priority_group="repo", source_type="local", use_when="Build or refresh local semantic vector index before vector-mode semantic search."))
     reg.register(Tool.from_func(lsp_workspace_symbols, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Query symbols via configured LSP server when available for navigation/understanding."))
@@ -818,6 +854,7 @@ def create_builtin_tools(
     reg.register(Tool.from_func(lsp_apply_workspace_edit, risk="high", idempotent=False, priority_group="repo", source_type="local", use_when="Apply a repo-scoped LSP WorkspaceEdit (e.g. from lsp_rename/lsp_code_actions) with path safety checks."))
     reg.register(Tool.from_func(git_status, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Inspect current working tree/repo state."))
     reg.register(Tool.from_func(git_diff, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Inspect uncommitted or path-specific changes."))
+    reg.register(Tool.from_func(git_show, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Inspect a specific commit (summary/patch) as local repository evidence."))
     reg.register(Tool.from_func(git_log, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Understand recent changes/history for a file or repository."))
     reg.register(Tool.from_func(git_blame, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Trace line-level history/authorship for specific code."))
     reg.register(Tool.from_func(python_symbols, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="List Python AST symbols in a file for navigation and edit planning."))

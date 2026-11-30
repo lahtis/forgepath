@@ -15,8 +15,8 @@
 
 Agentin tiedonhakupolitiikka suosii paikallista ja luotettavaa evidenssiä:
 
-1. **Repo-tiedostot ja paikallinen konteksti** (`read_file`, `grep`, `semantic_search`, symbolit)
-2. **Git-historia** (`git_log`, `git_blame`, repo-evidence)
+1. **Repo-tiedostot ja paikallinen konteksti** (`read_file`, `list_dir`, `glob_files`, `grep`, `semantic_search`, symbolit)
+2. **Git-historia** (`git_status`, `git_diff`, `git_log`, `git_blame`, `git_show`, repo-evidence)
 3. **Versiotarkka dokumentaatio** (`fetch_docs`)
 4. **Pakettirekisterit** (`package_info`: PyPI/npm/crates.io)
 5. **Web-haku** (`web_search`) vain viimeisenä keinona, opt-in ja rajoitettu
