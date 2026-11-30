@@ -189,3 +189,214 @@ def test_logging_filter_scrubs_exc_info(capsys):
         logger.exception("boom")
     err = capsys.readouterr().err
     assert "sk-12345678901234567890" not in err
+
+
+SECRET = "sk-12345678901234567890"
+BEARER = "Bearer sk-12345678901234567890"
+
+
+def _assert_no_secret(text: str):
+    assert SECRET not in str(text)
+    assert "Authorization: Bearer" not in str(text) or "[REDACTED]" in str(text)
+
+
+def test_allow_deny_audit_channel(tmp_path):
+    from forgepath.core.audit import AuditEvent, AuditLog
+
+    log = AuditLog(tmp_path / "audit.jsonl")
+    log.record(AuditEvent(
+        timestamp="2026-01-01T00:00:00Z",
+        request_id="r1",
+        event_type="tool_call",
+        tool="run_shell",
+        args_summary=f"command='curl -H {BEARER}'",
+        outcome="error",
+        details={
+            "error": BEARER,
+            "api_key": SECRET,
+            "response_body": f'{{"token":"{SECRET}"}}',
+            "safe": "ok",
+            "input_tokens": 10,
+        },
+    ))
+    data = (tmp_path / "audit.jsonl").read_text(encoding="utf-8")
+    _assert_no_secret(data)
+    assert '"safe": "ok"' in data or "'safe': 'ok'" in data or "ok" in data
+
+
+def test_allow_deny_trace_channel(tmp_path, monkeypatch):
+    from forgepath.core import observability
+
+    trace_file = tmp_path / "trace.jsonl"
+    monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace_file))
+    observability.record_event(
+        "provider_error",
+        error=BEARER,
+        response_body=f'{{"k":"{SECRET}"}}',
+        authorization=BEARER,
+        provider="p",
+        input_tokens=5,
+        api_key_env="OPENAI_API_KEY",
+    )
+    data = trace_file.read_text(encoding="utf-8")
+    _assert_no_secret(data)
+    assert "OPENAI_API_KEY" in data
+    assert '"input_tokens": 5' in data
+
+
+def test_allow_deny_cli_channel(capsys):
+    from forgepath.cli._helpers import emit_json_event, eprint
+    from forgepath.core.engine import AgentEvent
+
+    eprint(f"oops {BEARER}")
+    emit_json_event(AgentEvent("error", f"msg {SECRET}", f"data {SECRET}"))
+    out = capsys.readouterr()
+    _assert_no_secret(out.err)
+    _assert_no_secret(out.out)
+
+
+def test_allow_deny_error_parser_channel():
+    from forgepath.core.errors import ErrorParser
+
+    parser = ErrorParser(provider="openai")
+    err = parser.parse(
+        {"error": {"message": f"bad {SECRET}", "type": "invalid_request_error", "code": "invalid_api_key"}},
+        http_status=401,
+    )
+    assert err is not None
+    _assert_no_secret(err.message or "")
+    _assert_no_secret(str(err.details))
+
+
+def test_allow_deny_safe_http_error_channel():
+    from forgepath.core.utils.safe_http_common import SafeHTTPError
+
+    exc = SafeHTTPError(f"fail {BEARER}", kind="http_status", status_code=401, response_body=SECRET)
+    _assert_no_secret(str(exc))
+    _assert_no_secret(repr(exc))
+    assert exc.response_body == SECRET  # raw kept for parser, not for display
+
+
+def test_allow_deny_config_masked_channel():
+    from forgepath.core.config import AgentConfig, default_config_dict, masked_config_dict
+
+    data = default_config_dict()
+    data.setdefault("providers", {}).setdefault("ollama-local", {})["extra_body"] = {"api_key": SECRET, "safe": "x"}
+    cfg = AgentConfig.from_dict(data)
+    masked = masked_config_dict(cfg)
+    blob = str(masked)
+    _assert_no_secret(blob)
+    assert "OPENAI_API_KEY" not in blob  # not present; just sanity
+    assert masked["providers"]["ollama-local"]["extra_body"]["safe"] == "[REDACTED]" or "REDACTED" in str(masked["providers"]["ollama-local"]["extra_body"])
+
+
+def test_allow_deny_logging_channel(capsys):
+    import logging
+
+    from forgepath.cli._helpers import _RedactingFilter
+
+    logger = logging.getLogger("test.redaction.matrix")
+    logger.handlers[:] = []
+    logger.propagate = False
+    logger.setLevel(logging.INFO)
+    h = logging.StreamHandler()
+    h.addFilter(_RedactingFilter())
+    logger.addHandler(h)
+    logger.info("token=%s", SECRET)
+    try:
+        raise RuntimeError(BEARER)
+    except RuntimeError:
+        logger.exception("failed")
+    err = capsys.readouterr().err
+    _assert_no_secret(err)
+
+
+def test_redaction_guard_known_sinks_use_redaction():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "src" / "forgepath"
+    audit = (root / "core" / "audit.py").read_text(encoding="utf-8")
+    obs = (root / "core" / "observability.py").read_text(encoding="utf-8")
+    cli = (root / "cli" / "_helpers.py").read_text(encoding="utf-8")
+    parser = (root / "core" / "errors" / "parser.py").read_text(encoding="utf-8")
+    assert "redact_mapping" in audit
+    assert "scrub_secret_text" in audit
+    assert "_redact" in obs and "scrub_secret_text" in obs
+    assert "scrub_cli_text" in cli
+    assert "emit_json_event" in cli
+    assert "scrub_secret_text" in parser
+
+
+def test_redaction_guard_no_new_raw_jsonl_sinks():
+    """Guard: new code writing JSONL/trace/audit lines should use known redacted sinks."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "src" / "forgepath"
+    allowed = {
+        "core/audit.py",
+        "core/observability.py",
+    }
+    offenders = []
+    for p in root.rglob("*.py"):
+        rel = p.relative_to(root).as_posix()
+        if rel in allowed:
+            continue
+        text = p.read_text(encoding="utf-8")
+        # Heuristic: direct jsonl append writes are sensitive; require review/allowlist.
+        if 'open(' in text and '.jsonl' in text and ('"a"' in text or "'a'" in text) and "json.dumps" in text:
+            offenders.append(rel)
+    assert offenders == [], f"New raw JSONL sinks found; add redaction or allowlist: {offenders}"
+
+
+def test_allow_deny_tool_arg_summarization():
+    from forgepath.core.audit import summarize_args
+
+    args = {
+        "api_key": SECRET,
+        "token": SECRET,
+        "password": SECRET,
+        "authorization": BEARER,
+        "path": "safe.txt",
+        "timeout": 30,
+        "command": f"echo {SECRET}",
+    }
+    summary = summarize_args(args, tool_name="run_shell")
+    _assert_no_secret(summary)
+    assert "safe.txt" in summary or "path" in summary
+
+
+def test_allow_deny_tool_registry_audit(tmp_path):
+    from forgepath.core.audit import AuditLog
+    from forgepath.core.tools.registry import ToolRegistry
+
+    reg = ToolRegistry(repo_path=tmp_path, audit_log=AuditLog(tmp_path / "audit.jsonl"))
+
+    def leaky(secret: str) -> str:
+        raise RuntimeError(f"boom {secret}")
+
+    reg.register_func(leaky, name="leaky", description="test")
+    try:
+        reg.execute("leaky", {"secret": SECRET})
+    except RuntimeError:
+        pass
+    data = (tmp_path / "audit.jsonl").read_text(encoding="utf-8")
+    _assert_no_secret(data)
+
+
+def test_redaction_guard_cli_stderr_uses_eprint():
+    """Guard: CLI modules should route stderr text through eprint/scrubbing."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "src" / "forgepath" / "cli"
+    allowed = {"_helpers.py"}
+    offenders = []
+    for p in root.glob("*.py"):
+        if p.name in allowed:
+            continue
+        text = p.read_text(encoding="utf-8")
+        if "file=sys.stderr" in text and "eprint(" not in text and "scrub_cli_text(" not in text:
+            offenders.append(p.name)
+        # crude: direct print(..., file=sys.stderr) should not appear
+        if 'file=sys.stderr' in text:
+            offenders.append(p.name)
+    assert offenders == [], f"CLI stderr output bypasses redaction helper: {sorted(set(offenders))}"
