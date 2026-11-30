@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Compare-run model success summary:** `docs/compare-runs/update_model_success.py` now generates data-driven local/cloud split tables and stacked SVG bar charts from `results.md` sections 6/7, accounting explicitly for semantic failures (`ok/fail/skip`) and showing best/weakest models per task/mode.
 - **Compare run evidence:** added `docs/compare-runs/1.24` (diff 5/6 pytest_ok, edit 3/5; diff 06 fallback succeeded with anchor repairs validating ba67194; diff 03 ended error after reviewer-reject + generic coder exception bypassing fallback evaluation, fixed in ec633a1 after the run).
 - **Compare run evidence:** added `docs/compare-runs/1.25` (diff 6/6 pytest_ok, edit 4/5; rerun on same pre-fix commit `0eb5502` as 1.24, variance run - not post-fix evidence).
+- **Compare run evidence:** added `docs/compare-runs/1.26` (diff 6/6 pytest_ok, edit 4/5; rerun on same pre-fix commit `0eb5502`, variance run - not post-fix evidence).
 - **AGENTS.md:** compare-run evidence workflow now explicitly requires committing trackable analysis artifacts after refreshing the model success summary.
 
 ### Fixed
