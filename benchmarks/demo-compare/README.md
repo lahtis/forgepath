@@ -13,7 +13,11 @@ Tarvitset Bashin, Gitin, `jq`-komennon, pytestin ja asennetun `forgepath`-komenn
 Voit antaa oman asetustiedoston argumenttina. Ilman argumenttia skripti käyttää `FORGEPATH_CONFIG`-muuttujaa, jos se on asetettu, tai globaalia tiedostoa `${XDG_CONFIG_HOME:-$HOME/.config}/forgepath/config.toml`. Skripti lisää projektin `.venv/bin`-hakemiston hakupolun alkuun, jos se on olemassa.
 
 ```bash
-./benchmarks/run-compare.sh ./inference.toml
+# Diff/edit-benchmark ilman graafikatselinta
+./benchmarks/run-compare.sh ~/.config/forgepath/config.toml
+
+# Sama benchmark graafikatselimen kanssa
+./benchmarks/run-compare.sh --view-graph ~/.config/forgepath/config.toml
 ```
 
 Skripti varaa seuraavan `docs/compare-runs/1.x`-hakemiston. Esimerkiksi `1.19`-hakemiston jälkeen vuorossa on `1.20`. Nimet kuten `1.18-retry` eivät vaikuta numerointiin. Käynnistyksen `Benchmark output` -rivi näyttää polun. Keskeytetty ajo säilyttää varaamansa hakemiston ja siihen jo kirjoitetut tiedostot.
