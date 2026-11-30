@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 from forgepath.core.trace_report import aggregate_trace, format_trace_report
 
-from ._helpers import EXIT_CONFIG, eprint
+from ._helpers import EXIT_CONFIG, eprint, print_json
 
 
 def add_trace_parser(subparsers: argparse._SubParsersAction) -> None:
@@ -30,7 +29,7 @@ def cmd_report(args: argparse.Namespace) -> int:
         eprint(f"error: failed to read trace report {path}: {e}")
         return EXIT_CONFIG
     if getattr(args, "json", False):
-        print(json.dumps(report, ensure_ascii=False, indent=2))
+        print_json(report)
     else:
         print(format_trace_report(report))
     return 0

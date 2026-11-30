@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Cleared 215 `ruff check src tests` errors (imports, typing modernization, UP/B/E/F lint fixes, and small safe refactors) while keeping the test suite green (`630 passed, 3 skipped`).
-- **Redaction coverage pass (F2/242, partial):** scrubbed secrets in ErrorParser error messages/details (including response/exception payloads), SafeHTTPError messages/repr, trace emission strings, audit record args/details, CLI stderr/JSON event output, and logging filter output including `exc_info` tracebacks. Scrubbed tool-loop tool results before model context. Added allow/deny channel/tool-arg regression tests and automatic guard tests for known redaction sinks, raw JSONL sinks, and CLI stderr scrubbing; updated security/observability docs.
+- **Redaction coverage pass (F2/242, partial):** scrubbed secrets in ErrorParser error messages/details (including response/exception payloads), SafeHTTPError messages/repr, trace emission strings, audit record args/details, CLI stderr/JSON event output, CLI JSON stdout output, logging filter output including `exc_info` tracebacks, and config/core warning/engine preview stderr paths. Scrubbed tool-loop tool results before model context. Added allow/deny channel/tool-arg/LLM-IO/provider-error regression tests and automatic guard tests for known redaction sinks, raw JSONL sinks, CLI stderr scrubbing, src stderr allowlist, and CLI stdout JSON scrubbing; updated security/observability docs.
 
 ### Changed
 - The benchmark viewer highlights edited files, shows their code diff and keeps the previous proposal visible while the next run is in progress. A task sidebar and animated route show where the active task is headed.

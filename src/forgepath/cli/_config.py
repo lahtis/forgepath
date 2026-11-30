@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 from forgepath.core.config import (
@@ -14,7 +13,7 @@ from forgepath.core.config import (
     write_config_file,
 )
 
-from ._helpers import EXIT_CONFIG, eprint
+from ._helpers import EXIT_CONFIG, eprint, print_json
 
 
 def add_config_parser(subparsers: argparse._SubParsersAction) -> None:
@@ -86,14 +85,14 @@ def cmd_show(args: argparse.Namespace) -> int:
     effective = masked_config_dict(cfg)
     payload = {"source": resolved.source, "path": str(resolved.path), "config": effective}
     if getattr(args, "json", False):
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        print_json(payload)
         return 0
     print(f"# Effective configuration (source={resolved.source}, path={resolved.path})")
     # simple readable output
     for section in ("providers", "roles", "agent"):
         print(f"[{section}]")
         val = effective.get(section)
-        print(json.dumps(val, ensure_ascii=False, indent=2))
+        print_json(val)
     return 0
 
 

@@ -64,6 +64,13 @@ def emit_json_event(event: AgentEvent) -> None:
     print(json.dumps(obj, ensure_ascii=False), flush=True)
 
 
+def print_json(obj: object, *, indent: int | None = 2) -> None:
+    import json
+
+    text = json.dumps(obj, ensure_ascii=False, indent=indent)
+    print(scrub_cli_text(text), flush=True)
+
+
 def eprint(msg: str, *, flush: bool = False) -> None:
     print(scrub_cli_text(msg), file=sys.stderr, flush=flush)
 

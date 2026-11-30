@@ -108,7 +108,7 @@ class ForgepathEngine:
         try:
             print("\n=== Proposed diff ===", file=sys.stderr)
             if preview:
-                print(preview, file=sys.stderr)
+                print(scrub_secret_text(preview), file=sys.stderr)
             else:
                 print("(empty diff)", file=sys.stderr)
             print("\nApply this diff? [y/N]: ", end="", file=sys.stderr, flush=True)

@@ -394,9 +394,110 @@ def test_redaction_guard_cli_stderr_uses_eprint():
         if p.name in allowed:
             continue
         text = p.read_text(encoding="utf-8")
-        if "file=sys.stderr" in text and "eprint(" not in text and "scrub_cli_text(" not in text:
-            offenders.append(p.name)
-        # crude: direct print(..., file=sys.stderr) should not appear
         if 'file=sys.stderr' in text:
             offenders.append(p.name)
     assert offenders == [], f"CLI stderr output bypasses redaction helper: {sorted(set(offenders))}"
+
+
+def test_redaction_guard_stderr_allowlist_in_src():
+    """Guard: raw stderr prints only in known-safe locations; others must be reviewed."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "src" / "forgepath"
+    allowed = {
+        "cli/_helpers.py",  # eprint implementation
+        "core/observability.py",  # emits already-redacted trace lines
+        "core/config.py",  # scrubbed warning prints
+        "core/engine.py",  # scrubbed interactive diff preview / prompts
+    }
+    offenders = []
+    for p in root.rglob("*.py"):
+        rel = p.relative_to(root).as_posix()
+        if rel in allowed:
+            continue
+        if "file=sys.stderr" in p.read_text(encoding="utf-8"):
+            offenders.append(rel)
+    assert offenders == [], f"Raw stderr prints outside allowlist; add scrubbing or allowlist: {sorted(offenders)}"
+
+
+def test_redaction_guard_cli_stdout_json_uses_print_json():
+    """Guard: CLI JSON stdout should go through print_json/scrubbed helper."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "src" / "forgepath" / "cli"
+    allowed = {"_helpers.py"}
+    offenders = []
+    for p in root.glob("*.py"):
+        if p.name in allowed:
+            continue
+        text = p.read_text(encoding="utf-8")
+        if "print(json.dumps(" in text:
+            offenders.append(p.name)
+    assert offenders == [], f"CLI JSON stdout bypasses print_json scrub: {sorted(set(offenders))}"
+
+
+def test_allow_deny_tool_args_all_sensitive_keys_scrubbed():
+    from forgepath.core.audit import summarize_args
+
+    sensitive = {
+        "api_key": SECRET,
+        "apikey": SECRET,
+        "token": SECRET,
+        "access_token": SECRET,
+        "refresh_token": SECRET,
+        "password": SECRET,
+        "secret": SECRET,
+        "authorization": BEARER,
+        "cookie": f"session={SECRET}",
+        "session": SECRET,
+        "credential": SECRET,
+        "private_key": SECRET,
+    }
+    summary = summarize_args(sensitive, tool_name="any_tool")
+    _assert_no_secret(summary)
+    for k in sensitive:
+        assert k in summary  # key names kept
+
+    safe = {"api_key_env": "OPENAI_API_KEY", "path": "x.py", "timeout": 10, "max_tokens": 100}
+    summary2 = summarize_args(safe)
+    assert "OPENAI_API_KEY" in summary2
+    assert "x.py" in summary2
+    assert "10" in summary2
+
+
+def test_allow_deny_observability_llm_io_scrubs(tmp_path, monkeypatch):
+    from forgepath.core import observability
+
+    sink = tmp_path / "llm.jsonl"
+    monkeypatch.setenv("FORGEPATH_LLM_IO_FILE", str(sink))
+    observability.record_llm_io(
+        phase="request",
+        api_key=SECRET,
+        messages=[{"role": "user", "content": f"use {BEARER}"}],
+        response={"token": SECRET, "ok": True},
+    )
+    data = sink.read_text(encoding="utf-8")
+    _assert_no_secret(data)
+
+
+def test_allow_deny_provider_error_body_scrubbed():
+    from forgepath.core.errors import ErrorParser
+
+    parser = ErrorParser(provider="openai")
+    err = parser.parse(
+        {"error": {"message": f"bad {SECRET}", "metadata": {"leaked": BEARER}, "code": "invalid_api_key"}},
+        http_status=401,
+    )
+    assert err is not None
+    blob = str(err.details) + str(err.message)
+    _assert_no_secret(blob)
+
+
+def test_allow_deny_trace_exception_message_scrubbed(tmp_path, monkeypatch):
+    from forgepath.core import observability
+
+    trace_file = tmp_path / "trace.jsonl"
+    monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace_file))
+    observability.record_event("error", exception_message=f"fail {SECRET}", detail=BEARER)
+    data = trace_file.read_text(encoding="utf-8")
+    _assert_no_secret(data)

@@ -24,7 +24,7 @@ from forgepath.core.utils import (
 from forgepath.core.utils.safe_http_common import MAX_RESPONSE_BYTES, read_limited_response
 from forgepath.core.utils.safe_local_http import model_local_http_options
 
-from ._helpers import EXIT_CONFIG, eprint
+from ._helpers import EXIT_CONFIG, eprint, print_json, scrub_cli_text
 
 
 def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
@@ -114,8 +114,8 @@ def _fetch_models(
         with response as resp:
             raw = read_limited_response(resp, max_bytes).decode("utf-8", errors="replace")
     except SafeHTTPError as e:
-        if e.status_code is not None and e.response_body:
-            return None, f"HTTP {e.status_code}: {e.response_body[:200]}"
+        if e.status_code is not None:
+            return None, f"HTTP {e.status_code}"
         return None, str(e)
     except Exception as e:
         return None, str(e)
@@ -644,7 +644,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         "results": results,
     }
     if getattr(args, "json", False):
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        print_json(payload)
         return 0
 
     print(f"Config: {resolved.path} (source={resolved.source})")
@@ -653,7 +653,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         model = r.get("configured_model") or ""
         status = r.get("status")
         if status != "ok":
-            print(f"- {prov}: ERROR {r.get('error')}")
+            print(scrub_cli_text(f"- {prov}: ERROR {r.get('error')}"))
             continue
         avail = r.get("model_available")
         mark = " [marked NOT_FOUND in state_db]" if r.get("marked_in_state_db") else ""
@@ -691,7 +691,7 @@ def cmd_check(args: argparse.Namespace) -> int:
                 else:
                     print(f"  apply: SKIPPED/FAILED {ar.get('from')} -> {ar.get('to')} (reason={ar.get('reason')})")
                     if ar.get("patch_error"):
-                        print(f"  apply_error: {ar.get('patch_error')}")
+                        print(scrub_cli_text(f"  apply_error: {ar.get('patch_error')}"))
             elif suggested and not getattr(args, "no_mark", False):
                 print("  apply manually: review suggestion; automatic apply requires --apply and agent.auto_sync_models=apply")
     return 0
@@ -782,7 +782,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
         "results": results,
     }
     if getattr(args, "json", False):
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        print_json(payload)
         return 0
 
     print(f"Config: {resolved.path} (source={resolved.source})")
@@ -798,7 +798,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
         print("Run with --apply to write changes (a .bak backup will be created).")
     for r in results:
         if r.get("status") == "error":
-            print(f"- {r['provider']}: ERROR {r.get('error')}")
+            print(scrub_cli_text(f"- {r['provider']}: ERROR {r.get('error')}"))
     return 0
 
 
@@ -814,7 +814,7 @@ def cmd_stats(args: argparse.Namespace) -> int:
     if not db_path:
         msg = "state_db is not configured (agent.state_db). Stats are opt-in and unavailable."
         if getattr(args, "json", False):
-            print(json.dumps({"config_path": str(resolved.path), "enabled": False, "error": msg, "stats": []}, ensure_ascii=False, indent=2))
+            print_json({"config_path": str(resolved.path), "enabled": False, "error": msg, "stats": []})
         else:
             print(msg)
         return 0
@@ -860,7 +860,7 @@ def cmd_stats(args: argparse.Namespace) -> int:
 
     payload = {"config_path": str(resolved.path), "config_source": resolved.source, "state_db_path": db_path, "enabled": True, "task_class": task_class_filter, "stats": out}
     if getattr(args, "json", False):
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        print_json(payload)
         return 0
 
     print(f"Config: {resolved.path} (source={resolved.source})")
@@ -949,10 +949,9 @@ def cmd_quotas(args: argparse.Namespace) -> int:
         return EXIT_CONFIG
 
     if args.json:
-        print(json.dumps(
-            {"state_db_path": str(db.path), "updated": changed, "quotas": [asdict(row) for row in rows]},
-            ensure_ascii=False, indent=2,
-        ))
+        print_json(
+            {"state_db_path": str(db.path), "updated": changed, "quotas": [asdict(row) for row in rows]}
+        )
         return 0
 
     print(f"State DB: {db.path}")

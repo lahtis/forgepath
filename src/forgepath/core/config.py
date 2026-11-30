@@ -278,14 +278,19 @@ def load_dotenv_file(
     p = Path(path).expanduser()
     if not p.is_file():
         return {}
+    from .redaction import scrub_secret_text
+
     perm_warning = _dotenv_file_permission_warning(p)
     if perm_warning:
-        print(f"Warning: {perm_warning}", file=sys.stderr)
+        print(f"Warning: {scrub_secret_text(str(perm_warning))}", file=sys.stderr)
     loaded: dict[str, str] = {}
     try:
         text = p.read_text(encoding="utf-8")
     except Exception as exc:
-        print(f"Warning: Could not read dotenv file {p}: {exc.__class__.__name__}", file=sys.stderr)
+        print(
+            f"Warning: Could not read dotenv file {p}: {scrub_secret_text(exc.__class__.__name__)}",
+            file=sys.stderr,
+        )
         return {}
     for line in text.splitlines():
         parsed = _parse_dotenv_line(line)
@@ -326,8 +331,10 @@ def load_global_dotenv(
         return None
     p = _resolve_dotenv_path(path)
     if not is_safe_dotenv_path(p):
+        from .redaction import scrub_secret_text
+
         print(
-            f"Warning: Ignoring dotenv path outside a user-specific safe location: {p}",
+            f"Warning: Ignoring dotenv path outside a user-specific safe location: {scrub_secret_text(str(p))}",
             file=sys.stderr,
         )
         return None

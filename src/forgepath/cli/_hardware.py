@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import argparse
-import json
 
 from forgepath.core.hardware import collect_hardware_info
+
+from ._helpers import print_json
 
 
 def add_hardware_parser(subparsers: argparse._SubParsersAction) -> None:
@@ -65,7 +66,7 @@ def format_hardware_report(hw: dict) -> str:
 def cmd_hardware(args: argparse.Namespace) -> int:
     hw = collect_hardware_info()
     if getattr(args, "json", False):
-        print(json.dumps(hw, ensure_ascii=False, indent=2))
+        print_json(hw)
     else:
         print(format_hardware_report(hw))
     return 0
