@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **MCP config skeleton (phase 1):** parse and validate `[mcp]` config (enabled/loading strategy/limits/discovery/selection/servers) in `AgentConfig`; defaults disabled, no runtime MCP behavior yet. [MCP plan](docs/suunnitelmat/mcp-integraatio.md)
+- **MCP stdio client skeleton (phase 2 start):** added `core/mcp/` interfaces and a minimal newline-delimited JSON-RPC stdio client supporting `initialize`, `tools/list`, and read-only-gated `tools/call` (`readOnlyHint` required). Not wired into the tool loop yet.
 - Added a shell launcher that exports the Python graph and opens it in the 3D viewer automatically, including during a benchmark run with `--view-graph`. [Graph viewer](docs/graph-export.md#vienti-ja-katselu)
 - Recorded three local Ollama repeats per context path for the ATL-v1 rename task, with fixed acceptance tests and trace evidence. [ATL-v1 report](docs/compare-runs/atl-v1/README.md)
 - Added `forgepath graph export` and a standalone 3D viewer for Forgepath's version 1 dependency graph. [Graph export and viewer](docs/graph-export.md)
