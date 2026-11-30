@@ -7,7 +7,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .redaction import is_sensitive_key, redact_extra_body_keys, redact_value
+from .redaction import (
+    is_sensitive_key,
+    redact_extra_body_keys,
+    redact_mapping,
+    redact_value,
+    scrub_secret_text,
+)
 from .utils.env import get_env
 
 
@@ -124,7 +130,26 @@ class AuditLog:
         if self.path is None:
             return
         try:
-            line = json.dumps(asdict(event), ensure_ascii=False)
+            payload = asdict(event)
+            # Best-effort redaction: audit must never leak secrets, and must never break execution.
+            try:
+                if isinstance(payload.get("args_summary"), str):
+                    payload["args_summary"] = scrub_secret_text(payload["args_summary"])
+                if isinstance(payload.get("details"), dict):
+                    redacted = redact_mapping(
+                        payload["details"],
+                        redact_secrets_in_strings=True,
+                        max_depth=6,
+                        max_list=50,
+                        max_str=2000,
+                    )
+                    payload["details"] = redacted if isinstance(redacted, dict) else {"value": redacted}
+                for k in ("tool", "source", "error_type", "outcome", "event_type"):
+                    if isinstance(payload.get(k), str):
+                        payload[k] = scrub_secret_text(payload[k])
+            except Exception:
+                payload["details"] = {"redaction_error": "failed_to_redact_audit_event"}
+            line = json.dumps(payload, ensure_ascii=False)
             with self._lock:
                 with self.path.open("a", encoding="utf-8") as f:
                     f.write(line + "\n")

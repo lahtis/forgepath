@@ -15,6 +15,7 @@ from .context import build_repo_map, read_files_for_context, select_files_for_ta
 from .git_ops import GitRepo
 from .json_utils import diagnose_edits_json, extract_first_json_object, parse_edits_json
 from .observability import record_event as trace_event
+from .redaction import scrub_secret_text
 from .roles import Role, RoleContext, RunResult, SharedContext, TestResults
 from .router import Needs, ProvidersUnavailableError, RoleHint
 
@@ -914,7 +915,7 @@ def orchestrate_diff_task(
         return result
 
     def _coder_call_failed(exc: Exception) -> RunResult:
-        emit("error", f"Coder model call failed: {exc}")
+        emit("error", f"Coder model call failed: {scrub_secret_text(str(exc))}")
         return _finish(
             RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results,
                       outcome="error", events=events, shared=shared),
@@ -961,7 +962,7 @@ def orchestrate_diff_task(
                     break
 
             if not repairable or attempt == retries:
-                emit("error", f"Planner failed before coding (attempt {attempt + 1}/{retries + 1}): {reason}")
+                emit("error", f"Planner failed before coding (attempt {attempt + 1}/{retries + 1}): {scrub_secret_text(str(reason))}")
                 return _finish(RunResult(
                     diff=None, plan=shared.plan, review=None, test_results=None,
                     outcome="error", events=events, shared=shared,
@@ -1374,7 +1375,7 @@ def orchestrate_diff_task(
                             emit("status", f"Edit validation failed ({reason}); asking coder to fix...")
                         continue
 
-                    emit("error", f"Edits failed validation after {fix_attempt} attempts: {reason}")
+                    emit("error", f"Edits failed validation after {fix_attempt} attempts: {scrub_secret_text(str(reason))}")
                     return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
             else:
                 # Diff mode: produce a unified diff that also passes `git apply --check`
@@ -1722,7 +1723,7 @@ def orchestrate_diff_task(
                             pass
                     if routing_error is not None:
                         return _coder_call_failed(routing_error)
-                    emit("error", f"Patch does not apply after {fix_attempt} attempts: {detail}")
+                    emit("error", f"Patch does not apply after {fix_attempt} attempts: {scrub_secret_text(str(detail))}")
                     return _finish(RunResult(diff=diff_text, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
 
             if fallback_triggered:
@@ -1866,7 +1867,7 @@ def orchestrate_diff_task(
                         engine._audit("branch", "error", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "error": str(err)[:300], "orchestrated": True, "edit_mode": bool(edit_mode)}, error_type="git_error", duration_ms=_dur)
                 except Exception:
                     pass
-                emit("error", f"Failed to create/switch to agent branch: {err}")
+                emit("error", f"Failed to create/switch to agent branch: {scrub_secret_text(str(err))}")
                 return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared))
 
         if confirm and not dry_run:
@@ -1936,7 +1937,7 @@ def orchestrate_diff_task(
                         )
                 except Exception:
                     pass
-                emit("error", f"Edit apply failed at {failed_path}: {apply_error}")
+                emit("error", f"Edit apply failed at {failed_path}: {scrub_secret_text(str(apply_error))}")
                 return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared))
 
             try:
@@ -1987,11 +1988,11 @@ def orchestrate_diff_task(
                 engine._audit("apply", "error", tool="git_apply", args_summary=f"{{diff_bytes={len(shared.diff.encode('utf-8', errors='ignore'))}}}", details={"error": apply_error[:300], "orchestrated": True}, error_type="git_apply_failed", duration_ms=_dur)
         except Exception:
             pass
-        emit("error", f"Patch failed: {apply_error}")
+        emit("error", f"Patch failed: {scrub_secret_text(str(apply_error))}")
         return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared))
 
     except KeyboardInterrupt:
         return _cancelled_result()
     except Exception as e:
-        emit("error", f"Orchestration failed: {e}")
+        emit("error", f"Orchestration failed: {scrub_secret_text(str(e))}")
         return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))

@@ -16,6 +16,7 @@ from .context import (
 from .git_ops import GitRepo
 from .json_utils import extract_first_json_object, strip_code_fences
 from .observability import end_request, start_request
+from .redaction import scrub_secret_text
 from .router import ModelRouter
 from .tools import Tool
 from .tools.builtin import create_builtin_tools
@@ -557,7 +558,7 @@ class ForgepathEngine:
                 yield AgentEvent("status", f"Using agent branch: {branch}")
             else:
                 self._audit("branch", "error", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "error": str(err)[:300]}, error_type="git_error", duration_ms=_dur)
-                yield AgentEvent("error", f"Failed to create/switch to agent branch: {err}")
+                yield AgentEvent("error", f"Failed to create/switch to agent branch: {scrub_secret_text(str(err))}")
                 return
 
         reg = self._build_tool_registry(dry_run=dry_run)
@@ -624,7 +625,7 @@ class ForgepathEngine:
 
                 except Exception as e:
 
-                    yield AgentEvent("error", f"Tool loop model call failed: {e}")
+                    yield AgentEvent("error", f"Tool loop model call failed: {scrub_secret_text(str(e))}")
 
                     return
 
@@ -960,7 +961,7 @@ class ForgepathEngine:
                     break
 
             if not repairable or attempt == max_planner_retries:
-                yield AgentEvent("error", f"Planner failed before coding (attempt {attempt + 1}/{max_planner_retries + 1}): {reason}")
+                yield AgentEvent("error", f"Planner failed before coding (attempt {attempt + 1}/{max_planner_retries + 1}): {scrub_secret_text(str(reason))}")
                 return
             yield AgentEvent("status", f"Planner output rejected. Repair attempt {attempt + 1}/{max_planner_retries}: {reason}")
             planner_messages = [
@@ -1076,7 +1077,7 @@ class ForgepathEngine:
                         yield AgentEvent("status", f"Using agent branch: {branch}")
                     else:
                         self._audit("branch", "error", tool="git_checkout", args_summary=f"{{branch={branch!r}}}", details={"branch": branch, "error": str(err)[:300]}, error_type="git_error", duration_ms=_dur)
-                        yield AgentEvent("error", f"Failed to create/switch to agent branch: {err}")
+                        yield AgentEvent("error", f"Failed to create/switch to agent branch: {scrub_secret_text(str(err))}")
                         return
 
                 if getattr(self, "confirm", False) and not dry_run:
@@ -1109,8 +1110,8 @@ class ForgepathEngine:
                         context_snippet=context_snippet,
                     )
                 else:
-                    yield AgentEvent("error", f"Patch failed permanently: {res.error}")
+                    yield AgentEvent("error", f"Patch failed permanently: {scrub_secret_text(str(res.error))}")
                     return
             except Exception as e:
-                yield AgentEvent("error", f"Error during coding run: {e}")
+                yield AgentEvent("error", f"Error during coding run: {scrub_secret_text(str(e))}")
                 return

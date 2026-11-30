@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from pathlib import Path
 
 from forgepath.core.config import (
@@ -15,7 +14,7 @@ from forgepath.core.config import (
     write_config_file,
 )
 
-from ._helpers import EXIT_CONFIG
+from ._helpers import EXIT_CONFIG, eprint
 
 
 def add_config_parser(subparsers: argparse._SubParsersAction) -> None:
@@ -71,7 +70,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
     try:
         AgentConfig.load(resolved.path)
     except Exception as e:
-        print(f"invalid: {resolved.path} ({resolved.source}): {e}", file=sys.stderr)
+        eprint(f"invalid: {resolved.path} ({resolved.source}): {e}")
         return EXIT_CONFIG
     print(f"valid: {resolved.path} (source={resolved.source})")
     return 0
@@ -82,7 +81,7 @@ def cmd_show(args: argparse.Namespace) -> int:
     try:
         cfg = AgentConfig.load(resolved.path)
     except Exception as e:
-        print(f"error: failed to load {resolved.path} ({resolved.source}): {e}", file=sys.stderr)
+        eprint(f"error: failed to load {resolved.path} ({resolved.source}): {e}")
         return EXIT_CONFIG
     effective = masked_config_dict(cfg)
     payload = {"source": resolved.source, "path": str(resolved.path), "config": effective}
@@ -111,12 +110,12 @@ def cmd_init(args: argparse.Namespace) -> int:
         target = Path.cwd() / CONFIG_FILENAME
     target = target.resolve()
     if target.exists() and not getattr(args, "force", False):
-        print(f"error: config already exists: {target} (use --force to overwrite)", file=sys.stderr)
+        eprint(f"error: config already exists: {target} (use --force to overwrite)")
         return EXIT_CONFIG
     try:
         write_config_file(target, default_config_dict())
     except Exception as e:
-        print(f"error: failed to write config {target}: {e}", file=sys.stderr)
+        eprint(f"error: failed to write config {target}: {e}")
         return EXIT_CONFIG
     print(f"created: {target}")
     return 0

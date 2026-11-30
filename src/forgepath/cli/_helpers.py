@@ -5,11 +5,25 @@ import sys
 from pathlib import Path
 
 from forgepath.core.engine import AgentEvent
+from forgepath.core.redaction import scrub_secret_text
 
 EXIT_CONFIG = 2
 EXIT_REPO = 3
 EXIT_AGENT = 4
 EXIT_INTERRUPTED = 130
+
+
+class _RedactingFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            msg = record.getMessage()
+            redacted = scrub_secret_text(msg)
+            if redacted != msg:
+                record.msg = redacted
+                record.args = ()
+        except Exception:
+            pass
+        return True
 
 
 def setup_logging(verbose: bool) -> None:
@@ -18,13 +32,34 @@ def setup_logging(verbose: bool) -> None:
         format="%(levelname)s %(name)s: %(message)s",
         stream=sys.stderr,
     )
+    root = logging.getLogger()
+    f = _RedactingFilter()
+    for h in root.handlers:
+        h.addFilter(f)
+    if not root.handlers:
+        root.addFilter(f)
+
+
+def scrub_cli_text(text: str) -> str:
+    try:
+        return scrub_secret_text(str(text))
+    except Exception:
+        return str(text)
 
 
 def emit_json_event(event: AgentEvent) -> None:
     import json
 
-    obj = {"type": event.type, "message": event.message, "data": event.data}
+    obj = {
+        "type": event.type,
+        "message": scrub_cli_text(event.message),
+        "data": scrub_cli_text(event.data) if isinstance(event.data, str) else event.data,
+    }
     print(json.dumps(obj, ensure_ascii=False), flush=True)
+
+
+def eprint(msg: str, *, flush: bool = False) -> None:
+    print(scrub_cli_text(msg), file=sys.stderr, flush=flush)
 
 
 def save_diff(path_str: str, diff_text: str) -> None:

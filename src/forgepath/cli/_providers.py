@@ -5,7 +5,6 @@ import json
 import math
 import os
 import sqlite3
-import sys
 import time
 import tomllib
 import urllib.request
@@ -25,7 +24,7 @@ from forgepath.core.utils import (
 from forgepath.core.utils.safe_http_common import MAX_RESPONSE_BYTES, read_limited_response
 from forgepath.core.utils.safe_local_http import model_local_http_options
 
-from ._helpers import EXIT_CONFIG
+from ._helpers import EXIT_CONFIG, eprint
 
 
 def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
@@ -462,7 +461,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     try:
         cfg = AgentConfig.load(resolved.path)
     except Exception as e:
-        print(f"error: failed to load {resolved.path} ({resolved.source}): {e}", file=sys.stderr)
+        eprint(f"error: failed to load {resolved.path} ({resolved.source}): {e}")
         return EXIT_CONFIG
 
     do_apply = bool(getattr(args, "apply", False))
@@ -472,7 +471,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         try:
             db = StateDB(cfg.state_db_path)
         except Exception as e:
-            print(f"warning: could not open state db ({cfg.state_db_path}): {e}", file=sys.stderr)
+            eprint(f"warning: could not open state db ({cfg.state_db_path}): {e}")
             db = None
 
     task_class = str(getattr(args, "task_class", "") or "").strip().lower() or os.environ.get("FORGEPATH_TASK_CLASS", "").strip().lower() or None
@@ -703,7 +702,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
     try:
         cfg = AgentConfig.load(resolved.path)
     except Exception as e:
-        print(f"error: failed to load {resolved.path} ({resolved.source}): {e}", file=sys.stderr)
+        eprint(f"error: failed to load {resolved.path} ({resolved.source}): {e}")
         return EXIT_CONFIG
 
     db = None
@@ -711,7 +710,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
         try:
             db = StateDB(cfg.state_db_path)
         except Exception as e:
-            print(f"warning: could not open state db ({cfg.state_db_path}): {e}", file=sys.stderr)
+            eprint(f"warning: could not open state db ({cfg.state_db_path}): {e}")
             db = None
 
     now = time.time()
@@ -770,7 +769,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
             write_config_file(resolved.path, data)
             wrote = True
         except Exception as e:
-            print(f"error: failed to write config: {e}", file=sys.stderr)
+            eprint(f"error: failed to write config: {e}")
             return EXIT_CONFIG
 
     payload = {
@@ -808,7 +807,7 @@ def cmd_stats(args: argparse.Namespace) -> int:
     try:
         cfg = AgentConfig.load(resolved.path)
     except Exception as e:
-        print(f"error: failed to load {resolved.path} ({resolved.source}): {e}", file=sys.stderr)
+        eprint(f"error: failed to load {resolved.path} ({resolved.source}): {e}")
         return EXIT_CONFIG
 
     db_path = str(getattr(cfg, "state_db_path", "") or "").strip()
@@ -830,7 +829,7 @@ def cmd_stats(args: argparse.Namespace) -> int:
         else:
             rows = db.get_all_model_stats()
     except Exception as e:
-        print(f"error: failed to read state db ({db_path}): {e}", file=sys.stderr)
+        eprint(f"error: failed to read state db ({db_path}): {e}")
         return EXIT_CONFIG
 
     out = []
@@ -946,7 +945,7 @@ def cmd_quotas(args: argparse.Namespace) -> int:
         changed = db.save_quota_limits(imported)
         rows = db.load_quota_limits(provider=args.provider, model=args.model)
     except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
-        print(f"error: could not access quota limits: {exc}", file=sys.stderr)
+        eprint(f"error: could not access quota limits: {exc}")
         return EXIT_CONFIG
 
     if args.json:

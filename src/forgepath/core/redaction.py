@@ -68,6 +68,21 @@ _SECRET_TEXT_PATTERNS = (
     re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
 )
 
+def clear_redaction_caches() -> None:
+    # Kept for API compatibility; env secrets are scanned on demand.
+    return None
+
+
+def _cached_env_secrets() -> list[str]:
+    secrets: list[str] = []
+    for key, value in os.environ.items():
+        if not value or len(value) < 8:
+            continue
+        lk = key.lower()
+        if any(part in lk for part in ("key", "token", "secret", "password", "credential", "auth")):
+            secrets.append(value)
+    return sorted(set(secrets), key=len, reverse=True)
+
 
 def is_sensitive_key(key: str) -> bool:
     lk = str(key or "").lower()
@@ -101,14 +116,7 @@ def scrub_secret_text(
         return text
     out = text
     if scan_env:
-        env_secrets = []
-        for key, value in os.environ.items():
-            if not value or len(value) < 8:
-                continue
-            lk = key.lower()
-            if any(part in lk for part in ("key", "token", "secret", "password", "credential", "auth")):
-                env_secrets.append(value)
-        for secret in sorted(set(env_secrets), key=len, reverse=True):
+        for secret in _cached_env_secrets():
             out = out.replace(secret, env_placeholder)
     secrets = [s for s in (extra_secrets or []) if isinstance(s, str) and len(s) >= 8]
     for secret in sorted(set(secrets), key=len, reverse=True):

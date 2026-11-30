@@ -47,7 +47,7 @@ Trace voi sisältää mm.:
 - token-käytön (kun provider palauttaa sen)
 - TTFT:n best-effort/proxy-arvona non-streaming-poluissa
 
-Trace-tapahtumiin sovelletaan perus-redaktiota salaisuusmaisille kentille.
+Trace-tapahtumiin sovelletaan redaktiota salaisuusmaisille kentille ja salaisuuskuvioiden/credential-ympäristömuuttujien tekstiscrubbausta. Redaktio on best-effort-eikä korvaa salaisuuksien pitämistä pois lokeista/konfigista.
 
 Jokaisella mallikutsurivillä on Unix-aikaleima `timestamp`, mallin ja tarjoajan tunnisteet, latenssi, lopputulos ja saatavilla oleva HTTP-status sekä token-käyttö. `rate_limits` sisältää normalisoidut kiintiöt sekä alkuperäiset kiintiöotsakkeet kentässä `raw_headers`. Puuttuvat tai tulkintakelvottomat arvot näkyvät muodossa `null`. Palautumisajat ovat Unix-aikaleimoja ja `retry_after` on viive sekunteina.
 

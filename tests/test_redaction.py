@@ -50,9 +50,81 @@ def test_redact_mapping_redacts_invalid_token_shape():
 
 
 def test_scrub_secret_text_env_and_patterns(monkeypatch):
+    from forgepath.core.redaction import clear_redaction_caches
+
+    clear_redaction_caches()
     monkeypatch.setenv("MY_SECRET_TOKEN", "env-secret-value")
     text = "token=env-secret-value and sk-12345678901234567890"
     out = scrub_secret_text(text)
     assert "env-secret-value" not in out
     assert "sk-12345678901234567890" not in out
     assert "[REDACTED_SECRET]" in out or "[REDACTED]" in out
+
+
+def test_error_parser_scrubs_secrets_in_details_and_message():
+    from forgepath.core.errors import ErrorParser
+
+    parser = ErrorParser(provider="openai")
+    err = parser.parse(
+        {
+            "error": {
+                "message": "bad key sk-12345678901234567890",
+                "type": "invalid_request_error",
+                "code": "invalid_api_key",
+            }
+        },
+        http_status=401,
+    )
+    assert err is not None
+    assert "sk-12345678901234567890" not in (err.message or "")
+    details = dict(err.details or {})
+    blob = str(details)
+    assert "sk-12345678901234567890" not in blob
+
+
+def test_safe_http_error_scrubs_message_and_hides_body_in_repr():
+    from forgepath.core.utils.safe_http_common import SafeHTTPError
+
+    exc = SafeHTTPError(
+        "Bearer sk-12345678901234567890 failed",
+        kind="http_status",
+        status_code=401,
+        response_body='{"error":"sk-12345678901234567890"}',
+    )
+    assert "sk-12345678901234567890" not in str(exc)
+    r = repr(exc)
+    assert "sk-12345678901234567890" not in r
+    assert "response_body_len" in r
+    # raw body kept for parser use
+    assert exc.response_body is not None
+
+
+def test_audit_record_redacts_details(monkeypatch, tmp_path):
+    from forgepath.core.audit import AuditEvent, AuditLog
+
+    log = AuditLog(tmp_path / "audit.jsonl")
+    log.record(
+        AuditEvent(
+            timestamp="2026-01-01T00:00:00Z",
+            request_id="r1",
+            event_type="tool_call",
+            tool="run_shell",
+            args_summary="command='curl -H Authorization: Bearer sk-12345678901234567890'",
+            outcome="error",
+            details={"error": "Bearer sk-12345678901234567890", "token": "abc123secretvalue"},
+        )
+    )
+    data = (tmp_path / "audit.jsonl").read_text(encoding="utf-8")
+    assert "sk-12345678901234567890" not in data
+    assert "abc123secretvalue" not in data
+
+
+def test_trace_emit_scrubs_secret_strings(monkeypatch, tmp_path):
+    from forgepath.core import observability
+
+    trace_file = tmp_path / "trace.jsonl"
+    monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace_file))
+    observability.record_event("test", detail="Bearer sk-12345678901234567890", ok=True)
+    data = trace_file.read_text(encoding="utf-8")
+    assert "sk-12345678901234567890" not in data
+    assert "[REDACTED]" in data or "REDACTED_SECRET" in data

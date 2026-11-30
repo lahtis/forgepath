@@ -26,6 +26,7 @@ from ._helpers import (
     EXIT_INTERRUPTED,
     EXIT_REPO,
     emit_json_event,
+    eprint,
     save_diff,
     setup_logging,
 )
@@ -34,7 +35,7 @@ logger = logging.getLogger("forgepath")
 
 
 def _warn(msg: str) -> None:
-    print(f"⚠️  {msg}", file=sys.stderr)
+    eprint(f"⚠️  {msg}")
 
 
 def _validate_provider_models(config: AgentConfig) -> None:
@@ -185,11 +186,11 @@ def run_with_args(args: argparse.Namespace) -> int:
     if getattr(args, "confirm", False):
         if getattr(args, "json", False):
             msg = "error: --confirm cannot be combined with --json"
-            print(msg, file=sys.stderr)
+            eprint(msg)
             return EXIT_CONFIG
         if not sys.stdin.isatty():
             msg = "error: --confirm requires an interactive terminal"
-            print(msg, file=sys.stderr)
+            eprint(msg)
             return EXIT_CONFIG
 
     repo_path = Path(args.repo).resolve()
@@ -198,7 +199,7 @@ def run_with_args(args: argparse.Namespace) -> int:
         if args.json:
             emit_json_event(AgentEvent("error", msg))
         else:
-            print(msg, file=sys.stderr)
+            eprint(msg)
         return EXIT_REPO
 
     resolved_config = resolve_config_path(args.config, repo_path=repo_path)
@@ -211,7 +212,7 @@ def run_with_args(args: argparse.Namespace) -> int:
         if args.json:
             emit_json_event(AgentEvent("error", msg))
         else:
-            print(msg, file=sys.stderr)
+            eprint(msg)
         return EXIT_CONFIG
 
     # CLI overrides for optional tools (5.7)
@@ -247,7 +248,7 @@ def run_with_args(args: argparse.Namespace) -> int:
         if args.json:
             emit_json_event(AgentEvent("error", err))
         else:
-            print(f"Error: {err}", file=sys.stderr)
+            eprint(f"Error: {err}")
         return EXIT_CONFIG
 
     prompt = args.prompt
@@ -258,7 +259,7 @@ def run_with_args(args: argparse.Namespace) -> int:
         if args.json:
             emit_json_event(AgentEvent("error", msg))
         else:
-            print(msg, file=sys.stderr)
+            eprint(msg)
         return EXIT_CONFIG
 
     tool_loop = bool(getattr(args, "tool_loop", False) or getattr(config, "tool_loop_default", False))
@@ -269,7 +270,7 @@ def run_with_args(args: argparse.Namespace) -> int:
         if args.json:
             emit_json_event(AgentEvent("error", msg))
         else:
-            print(msg, file=sys.stderr)
+            eprint(msg)
         return EXIT_CONFIG
 
     _validate_provider_models(config)
@@ -291,7 +292,7 @@ def run_with_args(args: argparse.Namespace) -> int:
         if args.json:
             emit_json_event(AgentEvent("status", msg))
         else:
-            print(f"\n{msg}", file=sys.stderr, flush=True)
+            eprint(f"\n{msg}", flush=True)
 
     try:
         signal.signal(signal.SIGINT, _sigint_handler)
@@ -328,7 +329,7 @@ def run_with_args(args: argparse.Namespace) -> int:
             emit_json_event(AgentEvent("status", f"subprocess:{stream}", line))
         else:
             prefix = "stdout" if stream == "stdout" else "stderr"
-            print(f"[{prefix}] {line}", file=sys.stderr, flush=True)
+            eprint(f"[{prefix}] {line}", flush=True)
 
     set_output_callback(_stream_output)
     try:
@@ -394,11 +395,11 @@ def run_with_args(args: argparse.Namespace) -> int:
                     save_diff(args.save_diff, last_diff)
                     print(f"💾 Diff saved: {args.save_diff}")
             elif event.type == "error":
-                print(f"\n❌ {event.message}", file=sys.stderr)
+                eprint(f"\n❌ {event.message}")
                 if args.save_diff and last_diff is not None:
                     try:
                         save_diff(args.save_diff, last_diff)
-                        print(f"💾 Last diff saved: {args.save_diff}", file=sys.stderr)
+                        eprint(f"💾 Last diff saved: {args.save_diff}")
                     except Exception:
                         pass
                 return EXIT_AGENT
@@ -406,7 +407,7 @@ def run_with_args(args: argparse.Namespace) -> int:
         if args.json:
             emit_json_event(AgentEvent("error", "Interrupted by user."))
         else:
-            print("\nInterrupted by user.", file=sys.stderr)
+            eprint("\nInterrupted by user.")
         return EXIT_INTERRUPTED
     finally:
         set_output_callback(None)

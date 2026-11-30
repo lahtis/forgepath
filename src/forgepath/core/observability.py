@@ -48,7 +48,7 @@ def _redact(obj: Any, depth: int = 0, *, quota: bool = False) -> Any:
         max_depth=6,
         max_list=50,
         max_str=4000,
-        redact_secrets_in_strings=False,
+        redact_secrets_in_strings=True,
     )
 
 

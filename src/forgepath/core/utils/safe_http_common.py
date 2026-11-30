@@ -19,6 +19,7 @@ from typing import Protocol
 
 from forgepath._version import __version__
 from forgepath.core.rate_limits import extract_rate_limit_headers
+from forgepath.core.redaction import scrub_secret_text
 
 
 @dataclass(frozen=True)
@@ -49,12 +50,17 @@ class SafeHTTPError(Exception):
         retry_after_header: str | None = None,
         rate_limit_headers: dict[str, str] | None = None,
     ) -> None:
-        super().__init__(message)
+        safe_message = scrub_secret_text(str(message)) if message else str(message)
+        super().__init__(safe_message)
         self.kind = kind
         self.status_code = status_code
         self.response_body = response_body
         self.retry_after_header = retry_after_header
         self.rate_limit_headers = rate_limit_headers or {}
+
+    def __repr__(self) -> str:
+        body_len = len(self.response_body) if isinstance(self.response_body, str) else 0
+        return f"{type(self).__name__}(kind={self.kind!r}, status_code={self.status_code!r}, response_body_len={body_len})"
 
 
 # Shared limits — both paths use the same values.

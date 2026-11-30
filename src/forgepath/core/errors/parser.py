@@ -15,6 +15,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from ..rate_limits import parse_retry_after
+from ..redaction import redact_mapping, scrub_secret_text
 from .codes import (
     ACCESS_DENIED,
     ALREADY_EXISTS,
@@ -229,15 +230,29 @@ class ErrorParser:
         response_http_status: int | None = None,
     ) -> NormalizedError:
         """Build a normalized SHL error."""
+        safe_message = scrub_secret_text(message) if isinstance(message, str) else message
+        safe_details = None
+        if details is not None:
+            try:
+                redacted = redact_mapping(
+                    dict(details),
+                    redact_secrets_in_strings=True,
+                    max_depth=6,
+                    max_list=50,
+                    max_str=2000,
+                )
+                safe_details = redacted if isinstance(redacted, dict) else {"value": redacted}
+            except Exception:
+                safe_details = {"redaction_error": "failed_to_redact_details"}
         return NormalizedError(
             code=code,
             provider=self.provider,
-            message=message,
+            message=safe_message,
             temporary=self._is_temporary(code),
             retryable=self._is_retryable(code),
             http_status=http_status,
             provider_code=provider_code,
-            details=details,
+            details=safe_details,
             retry_after=retry_after,
             response_http_status=response_http_status,
         )
