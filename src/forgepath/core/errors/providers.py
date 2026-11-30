@@ -23,6 +23,7 @@ from .codes import (
     NOT_FOUND,
     QUOTA_EXCEEDED,
     RATE_LIMIT_EXCEEDED,
+    REQUEST_CANCELLED,
     REQUEST_TOO_LONG,
     SERVICE_UNAVAILABLE,
     TEXT_TOO_LONG,
@@ -54,6 +55,7 @@ LOCAL = {
         414: REQUEST_TOO_LONG,
         429: RATE_LIMIT_EXCEEDED,
         456: QUOTA_EXCEEDED,
+        499: REQUEST_CANCELLED,
         500: SERVICE_UNAVAILABLE,
         502: SERVICE_UNAVAILABLE,
         503: SERVICE_UNAVAILABLE,
@@ -96,6 +98,7 @@ OPENAI_COMPATIBLE = {
         413: REQUEST_TOO_LONG,
         422: INVALID_REQUEST,
         429: RATE_LIMIT_EXCEEDED,
+        499: REQUEST_CANCELLED,
         500: SERVICE_UNAVAILABLE,
         502: SERVICE_UNAVAILABLE,
         503: SERVICE_UNAVAILABLE,
@@ -132,6 +135,50 @@ OPENAI_COMPATIBLE = {
         "service_unavailable_error": SERVICE_UNAVAILABLE,
     },
     "status_messages": {422: {"endpoint is unavailable": ENDPOINT_UNAVAILABLE}},
+}
+
+COHERE = {
+    **OPENAI_COMPATIBLE,
+    "code_paths": (
+        *OPENAI_COMPATIBLE["code_paths"],
+        ("id",),
+    ),
+    "message_paths": (
+        *OPENAI_COMPATIBLE["message_paths"],
+    ),
+    "error_codes": {
+        **OPENAI_COMPATIBLE["error_codes"],
+        "request_cancelled": REQUEST_CANCELLED,
+        "cancelled": REQUEST_CANCELLED,
+        "too_many_requests": RATE_LIMIT_EXCEEDED,
+        "payment_required": QUOTA_EXCEEDED,
+        "billing_limit_reached": QUOTA_EXCEEDED,
+    },
+    "status_messages": {
+        **OPENAI_COMPATIBLE.get("status_messages", {}),
+        400: {
+            "too many tokens": REQUEST_TOO_LONG,
+            "context length": REQUEST_TOO_LONG,
+            "prompt is too long": REQUEST_TOO_LONG,
+            "prompt must be at least 1 token": INVALID_REQUEST,
+            "invalid request": INVALID_REQUEST,
+        },
+        402: {
+            "billing": QUOTA_EXCEEDED,
+            "payment method": QUOTA_EXCEEDED,
+        },
+        429: {
+            "trial token rate limit exceeded": RATE_LIMIT_EXCEEDED,
+            "trial key": RATE_LIMIT_EXCEEDED,
+            "per minute request limit": RATE_LIMIT_EXCEEDED,
+            "please wait and try again later": RATE_LIMIT_EXCEEDED,
+            "rate limit": RATE_LIMIT_EXCEEDED,
+        },
+        499: {
+            "request cancelled": REQUEST_CANCELLED,
+            "cancelled": REQUEST_CANCELLED,
+        },
+    },
 }
 
 OLLAMA = OPENAI_COMPATIBLE
@@ -175,6 +222,7 @@ PROVIDER_CONFIGS = {
     "generic": GENERIC,
     "local": LOCAL,
     "mistral": MISTRAL,
+    "cohere": COHERE,
 }
 
 
@@ -199,6 +247,8 @@ def provider_error_config(name: str, base_url: str):
         host = None
     if host in MISTRAL_API_HOSTS:
         return MISTRAL
+    if host in {"api.cohere.ai", "api.cohere.com"} or "cohere" in name or "cohere" in base:
+        return COHERE
     if name == "local" or name.startswith(("local-", "local_")):
         return LOCAL
     for key in ("openai_compatible", "ollama", "openrouter", "generic"):

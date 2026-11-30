@@ -29,6 +29,7 @@ from forgepath.core.errors.codes import (
     NETWORK_ERROR,
     NOT_FOUND,
     RATE_LIMIT_EXCEEDED,
+    REQUEST_CANCELLED,
     REQUEST_TOO_LONG,
     RESPONSE_TOO_LARGE,
     SECURITY_VIOLATION,
@@ -310,6 +311,7 @@ def test_http_error_retry_after(monkeypatch, header, delay):
         (422, INVALID_REQUEST, INVALID_REQUEST),
         (429, RATE_LIMIT_EXCEEDED, RATE_LIMIT_EXCEEDED),
         (456, QUOTA_EXCEEDED, QUOTA_EXCEEDED),
+        (499, REQUEST_CANCELLED, REQUEST_CANCELLED),
         (500, SERVICE_UNAVAILABLE, SERVICE_UNAVAILABLE),
         (502, SERVICE_UNAVAILABLE, SERVICE_UNAVAILABLE),
         (503, SERVICE_UNAVAILABLE, SERVICE_UNAVAILABLE),
@@ -398,3 +400,68 @@ def test_classify_provider_error_falls_back_to_http_status_for_unknown_code():
     assert classify_provider_error(NormalizedError(code=UNKNOWN_ERROR, provider="p", http_status=404)) == PROVIDER_PERMANENT_MODEL
     assert classify_provider_error(NormalizedError(code=UNKNOWN_ERROR, provider="p", http_status=418)) == PROVIDER_UNKNOWN
     assert classify_provider_error(NormalizedError(code=UNKNOWN_ERROR, provider="p")) == PROVIDER_UNKNOWN
+
+
+def test_provider_configs_include_cohere():
+    from forgepath.core.errors.providers import COHERE, provider_error_config
+
+    assert "cohere" in PROVIDER_CONFIGS
+    assert PROVIDER_CONFIGS["cohere"] is COHERE
+    assert provider_error_config("cohere", "https://api.cohere.ai/compatibility/v1") is COHERE
+    assert provider_error_config("my-cohere", "https://example.test/v1") is COHERE
+
+
+def test_cohere_499_request_cancelled_maps_and_is_retryable():
+    from forgepath.core.errors.providers import COHERE
+
+    parser = ErrorParser("cohere", COHERE)
+    err = parser.parse({"message": "request cancelled"}, http_status=499)
+    assert err is not None
+    assert err.code == REQUEST_CANCELLED
+    assert err.temporary is True
+    assert err.retryable is True
+
+
+def test_cohere_402_billing_messages_map_to_quota():
+    from forgepath.core.errors.providers import COHERE
+
+    parser = ErrorParser("cohere", COHERE)
+    payload = {"message": "Please add or update your payment method at https://dashboard.cohere.com/billing?tab=payment to continue"}
+    err = parser.parse(payload, http_status=402)
+    assert err is not None
+    assert err.code == QUOTA_EXCEEDED
+
+
+def test_cohere_429_trial_and_rate_limit_messages_map():
+    from forgepath.core.errors.providers import COHERE
+
+    parser = ErrorParser("cohere", COHERE)
+    cases = [
+        "You are past the per minute request limit, please wait and try again later.",
+        "You are using a Trial key, which is limited to 40 API calls / minute.",
+        "trial token rate limit exceeded, limit is 100000 tokens per minute",
+        "Please wait and try again later",
+    ]
+    for msg in cases:
+        err = parser.parse({"message": msg}, http_status=429)
+        assert err is not None
+        assert err.code == RATE_LIMIT_EXCEEDED
+
+
+def test_cohere_400_too_many_tokens_maps_to_request_too_long():
+    from forgepath.core.errors.providers import COHERE
+
+    parser = ErrorParser("cohere", COHERE)
+    err = parser.parse(
+        {"message": "too many tokens: total number of tokens in the prompt cannot exceed 4081 - received 4292."},
+        http_status=400,
+    )
+    assert err is not None
+    assert err.code == REQUEST_TOO_LONG
+
+
+def test_classify_request_cancelled_as_transient():
+    from forgepath.core.errors.classify import PROVIDER_TRANSIENT, classify_provider_error
+
+    err = NormalizedError(code=REQUEST_CANCELLED, provider="cohere", http_status=499, temporary=True, retryable=True)
+    assert classify_provider_error(err) == PROVIDER_TRANSIENT

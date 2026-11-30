@@ -52,6 +52,7 @@ PROVIDER_CODE_CLASSES = {
     codes.LOCAL_CONNECTION_FAILED: PROVIDER_TRANSIENT,
     codes.SERVICE_UNAVAILABLE: PROVIDER_TRANSIENT,
     codes.TIMEOUT: PROVIDER_TRANSIENT,
+    codes.REQUEST_CANCELLED: PROVIDER_TRANSIENT,
 }
 
 
@@ -75,6 +76,6 @@ def classify_provider_error(norm: Any) -> str:
     if status in {400, 405, 409, 413, 414, 422}:
         return PROVIDER_REQUEST_SHAPE
     is_5xx = isinstance(status, int) and 500 <= status < 600
-    if temporary or retryable or is_5xx or status == 408:
+    if temporary or retryable or is_5xx or status in {408, 499}:
         return PROVIDER_TRANSIENT
     return PROVIDER_UNKNOWN

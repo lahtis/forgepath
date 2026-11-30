@@ -28,6 +28,7 @@ from .codes import (
     NOT_FOUND,
     QUOTA_EXCEEDED,
     RATE_LIMIT_EXCEEDED,
+    REQUEST_CANCELLED,
     REQUEST_TOO_LONG,
     RESPONSE_TOO_LARGE,
     SECURITY_VIOLATION,
@@ -38,7 +39,7 @@ from .codes import (
 )
 from .models import NormalizedError
 from .parser import DEFAULT_HTTP_CODES, ErrorParser
-from .providers import OPENAI_COMPATIBLE, PROVIDER_CONFIGS
+from .providers import COHERE, OPENAI_COMPATIBLE, PROVIDER_CONFIGS
 
 __all__ = [
     "ACCESS_DENIED",
@@ -63,6 +64,7 @@ __all__ = [
     "NOT_FOUND",
     "QUOTA_EXCEEDED",
     "RATE_LIMIT_EXCEEDED",
+    "REQUEST_CANCELLED",
     "REQUEST_TOO_LONG",
     "RESPONSE_TOO_LARGE",
     "SECURITY_VIOLATION",
@@ -72,6 +74,7 @@ __all__ = [
     "UNKNOWN_ERROR",
     "ErrorParser",
     "NormalizedError",
+    "COHERE",
     "OPENAI_COMPATIBLE",
     "PROVIDER_CONFIGS",
 ]

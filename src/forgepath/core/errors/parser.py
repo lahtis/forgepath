@@ -37,6 +37,7 @@ from .codes import (
     NOT_FOUND,
     QUOTA_EXCEEDED,
     RATE_LIMIT_EXCEEDED,
+    REQUEST_CANCELLED,
     REQUEST_TOO_LONG,
     RESPONSE_TOO_LARGE,
     SECURITY_VIOLATION,
@@ -72,6 +73,7 @@ DEFAULT_HTTP_CODES = {
     422: INVALID_REQUEST,
     429: RATE_LIMIT_EXCEEDED,
     456: QUOTA_EXCEEDED,
+    499: REQUEST_CANCELLED,
     500: SERVICE_UNAVAILABLE,
     502: SERVICE_UNAVAILABLE,
     503: SERVICE_UNAVAILABLE,
@@ -830,6 +832,7 @@ class ErrorParser:
             SERVICE_UNAVAILABLE,
             ENDPOINT_UNAVAILABLE,
             TIMEOUT,
+            REQUEST_CANCELLED,
         }
 
     @staticmethod
@@ -843,4 +846,5 @@ class ErrorParser:
             SERVICE_UNAVAILABLE,
             ENDPOINT_UNAVAILABLE,
             TIMEOUT,
+            REQUEST_CANCELLED,
         }

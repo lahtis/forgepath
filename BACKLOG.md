@@ -251,6 +251,8 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
   - **Laatu vs saatavuus -erottelu (virhejäljitys):** merkitse trace/audit-tapahtumiin erikseen `quality_signal` (tehtävä/validointi onnistui, output guard, korjauskelpoisuus) ja `availability_signal` (429/quota, timeout, 5xx, cooldown, concurrency). 429/quota ei saa alentaa mallin koodauslaatupistettä; se vaikuttaa saatavuus-/kapasiteettiprofiiliin ja exploration-budjettiin.
 - [ ] **Deterministiset failover-testit:** mock-transportilla skenaariot (500→ok, timeout→ok, kaikki rikki, virhetyypit, ei failoveria keskivirran/sivuvaikutuksellisen tool-suorituksen jälkeen).
   - **Riippuvuus:** Riippuvuus: mock-transport/testikehys **osittain valmis**; vaatii deterministiset failover-skenaariot.
+- [~] **Cohere v2/compat -virheiden normalisointi:** lisätty `COHERE` provider-konfigi (`core/errors/providers.py`), host/nimi-tunnistus, 499 `REQUEST_CANCELLED` koodi + HTTP-mäppäys/retryable-luokittelu, sekä viestipohjaiset mappaukset Coheren 400/402/429/499 -tapauksille (too many tokens, billing/payment required, trial/rate limit, request cancelled). Jäljellä: laajemmat Cohere v2 natiivialakoodit/body-muodot (ei vain compatibility), 499-semanttiikan hienosäätö stream/abort-tapauksissa, ja integraatiotestit live/fixture-payloadien kanssa.
+  - **Riippuvuus:** ErrorParser/provider-config **valmis**; vaatii Coheren natiivivastemuotojen fixturet ja provider-spesifit alakoodit.
 
 #### Kiintiöhallinta ja kehitysanalytiikka
 
