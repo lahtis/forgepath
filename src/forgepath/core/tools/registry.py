@@ -77,6 +77,45 @@ class Tool:
             spec["use_when"] = self.use_when
         return spec
 
+    def to_openai(self) -> dict[str, Any]:
+        """Export as OpenAI chat-completions tool schema."""
+        return {
+            "type": "function",
+            "function": {
+                "name": self.name,
+                "description": self.description,
+                "parameters": self.parameters or {"type": "object", "properties": {}},
+            },
+        }
+
+    def to_anthropic(self) -> dict[str, Any]:
+        """Export as Anthropic tool schema."""
+        return {
+            "name": self.name,
+            "description": self.description,
+            "input_schema": self.parameters or {"type": "object", "properties": {}},
+        }
+
+    def to_gemini(self) -> dict[str, Any]:
+        """Export as Gemini function declaration (parameters schema)."""
+        return {
+            "name": self.name,
+            "description": self.description,
+            "parameters": self.parameters or {"type": "object", "properties": {}},
+        }
+
+    def to_provider(self, provider_format: str) -> dict[str, Any]:
+        fmt = (provider_format or "internal").lower()
+        if fmt == "openai":
+            return self.to_openai()
+        if fmt == "anthropic":
+            return self.to_anthropic()
+        if fmt == "gemini":
+            return self.to_gemini()
+        if fmt == "internal":
+            return self.spec()
+        raise ValueError(f"Unsupported tool schema format: {provider_format}")
+
     def validate(self, args: dict[str, Any], *, repo_path: Path | None = None) -> None:
         validate_tool_args(self.name, args or {}, repo_path=repo_path)
 
@@ -104,8 +143,8 @@ class ToolRegistry:
     def list(self) -> list[Tool]:
         return [self._tools[k] for k in sorted(self._tools)]
 
-    def specs(self) -> list[dict[str, Any]]:
-        return [t.spec() for t in self.list()]
+    def specs(self, provider_format: str = "internal") -> list[dict[str, Any]]:
+        return [t.to_provider(provider_format) for t in self.list()]
 
     def execute(self, name: str, args: dict[str, Any] | None = None, *, repo_path: Path | None = None) -> Any:
         tool = self.get(name)

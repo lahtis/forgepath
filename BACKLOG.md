@@ -109,8 +109,9 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
   - **Riippuvuudet:** `package_info(name, ecosystem="pypi")` (versio/riippuvuudet/julkaisu, ennen importteja/API-käyttöä).
   - **Dokumentaatio:** `fetch_docs(library, version=None)` (versiotarkka docs/MCP-lähde).
   - **Web (viimeinen keino):** `web_search(query, max_results=5)` (vain virheet/issues/tuntemattomat kirjastot; ei repo-spesifistä hakua).
-- [ ] **5.2 Työkalujen rekisteröinti ja skeemagenerointi**
+- [~] **5.2 Työkalujen rekisteröinti ja skeemagenerointi**
   - **Riippuvuus:** Riippuvuus: `Tool.from_func`/registry **valmis**; skeemagenerointi vaatii provider-formaattien yhtenäistämisen ja testit.
+  - **Tila:** `Tool.from_func` + `build_parameters_schema` tuottavat skeeman automaattisesti. Lisätty provider-exportit `Tool.to_openai()`, `to_anthropic()`, `to_gemini()`, `to_provider()` ja `ToolRegistry.specs(provider_format="internal|openai|anthropic|gemini")`. Jäljellä: varmistaa exportit vastaavat käytännössä provider-API:en ajantasaisia kenttiä/tool-choice-integraatiota ja lisätä laajemmat skeematestit.
   - Yhtenäinen `Tool`-rakenne (nimi, kuvaus, funktio, parametriskeema), esim. `Tool.from_func(...)` + introspektio/docstring → automaattinen skeema (OpenAI/Anthropic/Gemini) ilman duplikaatiota.
   - Keskitetty rekisteri helpottaa reititystä, provider-vaihtoa ja käyttöoikeuspolitiikkoja.
 - [ ] **5.3 Suoritusympäristö ja komentoturva**
@@ -135,8 +136,9 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
     - `libcst`: rakenteellinen muokkaus kommentit/muotoilu säilyttäen (kun merkkijonokorvaus ei riitä).
   - **Semanttinen haku ja chunkkaus:** chunkkaa `ast`-solmuista (funktio/luokka) riveittäin pilkkomisen sijaan; sisällytä teksti + metadata (polku, nimi, rivi, docstring) vektorihakuun.
   - **MCP:** työkalujen/dokshaun jakaminen (esim. Context7/GitHub MCP, stdio paikallisesti) oman toteutuksen vähentämiseksi.
-- [ ] **5.6 Toteutusprioriteetti (minimistä kohti täyttä pakettia)**
+- [x] **5.6 Toteutusprioriteetti (minimistä kohti täyttä pakettia)**
   - **Riippuvuus:** Riippuvuus: perustyökalut ja exec/git-työkalut **valmis**; toteutusjärjestys riippuu valituista puuttuvista työkaluista.
+  - **Tila:** ehdotetun minipaketin työkalut ovat olemassa builtin-rekisterissä (nimet/parametrit voivat poiketa luonnoksesta turvallisuus- ja yhteensopivuussyistä, esim. `run_shell` argv/allowlist-opt-in, `git_log` max_count, lisätyökalut LSP/validation/semantic index).
   1. `read_file`, `write_file`, `edit_file`, `list_dir`
   2. `run_shell` (sandboxissa) ja `grep`
   3. `git_diff`, `git_status` (+ tarvittaessa `git_log`/`git_show`)

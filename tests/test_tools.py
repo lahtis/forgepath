@@ -313,3 +313,37 @@ def test_builtin_tools_git_show(tmp_path: Path):
     out = reg.get("git_show").run(rev=rev)
     assert "init" in out
     assert "f.txt" in out
+
+
+def test_tool_schema_provider_exports(tmp_path: Path):
+    reg = ToolRegistry()
+    reg.register_func(lambda path: path, name="read_file", description="Read file", priority_group="repo")
+    tool = reg.get("read_file")
+    assert tool is not None
+
+    internal = tool.spec()
+    assert internal["name"] == "read_file"
+    assert internal["priority_group"] == "repo"
+
+    openai = tool.to_openai()
+    assert openai["type"] == "function"
+    assert openai["function"]["name"] == "read_file"
+    assert "parameters" in openai["function"]
+
+    anthropic = tool.to_anthropic()
+    assert anthropic["name"] == "read_file"
+    assert "input_schema" in anthropic
+
+    gemini = tool.to_gemini()
+    assert gemini["name"] == "read_file"
+    assert "parameters" in gemini
+
+    assert reg.specs("openai")[0]["type"] == "function"
+    assert reg.specs("anthropic")[0]["input_schema"]["type"] == "object"
+    assert reg.specs("gemini")[0]["parameters"]["type"] == "object"
+    try:
+        tool.to_provider("nope")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("expected ValueError")
