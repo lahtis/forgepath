@@ -416,6 +416,12 @@ class ForgepathEngine:
                 reg.audit_log = self.audit_log
         except Exception:
             pass
+        # Optional MCP tools (phase 2): opt-in, read-only, explicit allowlist, isolated failures.
+        try:
+            from .mcp.integration import register_mcp_tools
+            register_mcp_tools(reg, self.config, repo_path=self.repo_path)
+        except Exception:
+            pass
         if dry_run:
             # Disable mutating/executing tools in dry-run tool loop
             for name in ["write_file", "edit_file", "run_shell", "run_tests", "run_linter", "lsp_apply_workspace_edit"]:
