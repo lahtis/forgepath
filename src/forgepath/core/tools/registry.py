@@ -123,26 +123,46 @@ class Tool:
         return self.func(**kwargs)
 
 
+def _spec_dict_to_provider(spec: dict[str, Any], provider_format: str) -> dict[str, Any]:
+    fmt = (provider_format or "internal").lower()
+    name = str(spec.get("name") or "")
+    description = str(spec.get("description") or "")
+    parameters = spec.get("parameters") if isinstance(spec.get("parameters"), dict) else {"type": "object", "properties": {}}
+    if fmt == "openai":
+        return {"type": "function", "function": {"name": name, "description": description, "parameters": parameters}}
+    if fmt == "anthropic":
+        return {"name": name, "description": description, "input_schema": parameters}
+    if fmt == "gemini":
+        return {"name": name, "description": description, "parameters": parameters}
+    if fmt == "internal":
+        return dict(spec)
+    raise ValueError(f"Unsupported tool schema format: {provider_format}")
+
+
 class ToolRegistry:
     def __init__(self, *, repo_path: Path | None = None, audit_log: Any | None = None) -> None:
         self._tools: dict[str, Tool] = {}
         self._factories: dict[str, Callable[[], Tool | None]] = {}
+        self._lazy_specs: dict[str, dict[str, Any]] = {}
         self.repo_path = repo_path
         self.audit_log = audit_log
 
     def register(self, tool: Tool) -> None:
         self._tools[tool.name] = tool
         self._factories.pop(tool.name, None)
+        self._lazy_specs.pop(tool.name, None)
 
     def register_func(self, func: Callable[..., Any], **kwargs: Any) -> Tool:
         tool = Tool.from_func(func, **kwargs)
         self.register(tool)
         return tool
 
-    def register_lazy(self, name: str, factory: Callable[[], Tool | None]) -> None:
-        """Register a tool factory that is materialized on first access (get/list/specs/execute)."""
+    def register_lazy(self, name: str, factory: Callable[[], Tool | None], *, spec: dict[str, Any] | None = None) -> None:
+        """Register a tool factory materialized on first get/execute/list. specs() can use provided spec without materializing."""
         if name not in self._tools:
             self._factories[name] = factory
+            if spec is not None:
+                self._lazy_specs[name] = dict(spec)
 
     def _materialize(self, name: str) -> Tool | None:
         if name in self._tools:
@@ -155,8 +175,10 @@ class ToolRegistry:
         except Exception:
             # Optional tool failed to load; remove factory to avoid repeated failures.
             self._factories.pop(name, None)
+            self._lazy_specs.pop(name, None)
             return None
         self._factories.pop(name, None)
+        self._lazy_specs.pop(name, None)
         if tool is not None:
             self._tools[tool.name] = tool
             return self._tools.get(name)
@@ -177,8 +199,22 @@ class ToolRegistry:
         return [self._tools[k] for k in sorted(self._tools)]
 
     def specs(self, provider_format: str = "internal") -> list[dict[str, Any]]:
-        self._materialize_all()
-        return [t.to_provider(provider_format) for t in self.list()]
+        names = sorted(set(self._tools.keys()) | set(self._factories.keys()))
+        out: list[dict[str, Any]] = []
+        for name in names:
+            tool = self._tools.get(name)
+            if tool is not None:
+                out.append(tool.to_provider(provider_format))
+                continue
+            lazy_spec = self._lazy_specs.get(name)
+            if lazy_spec is not None:
+                out.append(_spec_dict_to_provider(lazy_spec, provider_format))
+                continue
+            # No spec metadata; materialize as fallback.
+            tool = self._materialize(name)
+            if tool is not None:
+                out.append(tool.to_provider(provider_format))
+        return out
 
     def execute(self, name: str, args: dict[str, Any] | None = None, *, repo_path: Path | None = None) -> Any:
         tool = self.get(name)

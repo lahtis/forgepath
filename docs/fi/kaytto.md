@@ -129,6 +129,7 @@ Liput ovat komentorivivalintoja. Esimerkiksi `--dry-run` toimii sellaisenaan, ja
 | `--enable-typecheck` / `--disable-typecheck` | Ottaa valinnaisen `python_pyright`-työkalun käyttöön tai pois (ohittaa `tools.optional.pyright`). | Käytä kun haluat typecheck-työkalun saataville vain tietyssä ajossa. |
 | `--enable-jedi` / `--disable-jedi` | Ottaa valinnaiset `python_goto_definition`/`python_find_references`-työkalut käyttöön tai pois. | Käytä kun jedi-navigaatio halutaan pakottaa päälle/pois. |
 | `--enable-libcst` / `--disable-libcst` | Ottaa valinnaisen `python_cst_parse`-työkalun käyttöön tai pois. | Käytä kun LibCST-rakennejäsennys halutaan pakottaa päälle/pois. |
+| `--enable-optional-tool NAME` / `--disable-optional-tool NAME` | Yleinen valinnaistyökalun ohitus (jedi, pyright/typecheck, libcst). Toistettavissa. | Käytä kun haluat ohjata valinnaistyökaluja nimellä skriptissä. |
 
 ### Esikatsele, tallenna tai hyväksy muutos
 

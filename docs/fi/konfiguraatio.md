@@ -298,7 +298,7 @@ pyright = "auto"   # auto | enabled | disabled
 libcst = "auto"    # auto | enabled | disabled
 ```
 
-CLI-ohitukset: `--enable-typecheck`/`--disable-typecheck`, `--enable-jedi`/`--disable-jedi`, `--enable-libcst`/`--disable-libcst`.
+CLI-ohitukset: `--enable-typecheck`/`--disable-typecheck`, `--enable-jedi`/`--disable-jedi`, `--enable-libcst`/`--disable-libcst`, sekä yleinen `--enable-optional-tool NAME` / `--disable-optional-tool NAME` (`jedi|pyright|typecheck|libcst`).
 
 Katso turvallisuusrajat: [Turvallisuus](./turvallisuus.md).
 

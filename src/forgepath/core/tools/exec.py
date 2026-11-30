@@ -207,6 +207,18 @@ def _run_popen_streaming(
             proc.wait(timeout=2)
         except Exception:
             pass
+    except KeyboardInterrupt:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        try:
+            proc.wait(timeout=2)
+        except Exception:
+            pass
+        for t in threads:
+            t.join(timeout=1)
+        raise
     except Exception as e:
         try:
             proc.kill()
@@ -242,36 +254,16 @@ class LocalRunner(ExecRunner):
         if effective_env is None and spec.env_allowlist is not None:
             effective_env = build_sanitized_env(spec.env_allowlist)
 
-        if spec.on_output is not None:
-            return _run_popen_streaming(
-                popen_args=spec.command,
-                cwd=spec.cwd,
-                shell=shell,
-                timeout=spec.timeout,
-                env=effective_env,
-                max_output_chars=spec.max_output_chars,
-                runner=self.name,
-                on_output=spec.on_output,
-            )
-
-        try:
-            res = subprocess.run(
-                spec.command,
-                cwd=str(spec.cwd) if spec.cwd is not None else None,
-                shell=shell,
-                capture_output=True,
-                text=True,
-                timeout=spec.timeout,
-                stdin=subprocess.DEVNULL,
-                env=effective_env,
-            )
-            stdout = truncate_output(res.stdout or "", max_chars=spec.max_output_chars)
-            stderr = truncate_output(res.stderr or "", max_chars=spec.max_output_chars)
-            return ExecResult(res.returncode == 0, stdout, stderr, res.returncode, runner=self.name)
-        except subprocess.TimeoutExpired as e:
-            return _timeout_result(e, spec.max_output_chars, self.name)
-        except Exception as e:
-            return ExecResult(False, "", str(e), 1, runner=self.name)
+        return _run_popen_streaming(
+            popen_args=spec.command,
+            cwd=spec.cwd,
+            shell=shell,
+            timeout=spec.timeout,
+            env=effective_env,
+            max_output_chars=spec.max_output_chars,
+            runner=self.name,
+            on_output=spec.on_output,
+        )
 
 
 @dataclass
@@ -354,36 +346,16 @@ class OciRunner(ExecRunner):
             argv = [str(x) for x in spec.command] if isinstance(spec.command, (list, tuple)) else normalize_argv(spec.command)
             docker_cmd.extend(argv)
 
-        if spec.on_output is not None:
-            return _run_popen_streaming(
-                popen_args=docker_cmd,
-                cwd=repo_root,
-                shell=False,
-                timeout=spec.timeout,
-                env=os.environ.copy(),
-                max_output_chars=spec.max_output_chars,
-                runner=self.name,
-                on_output=spec.on_output,
-            )
-
-        try:
-            res = subprocess.run(
-                docker_cmd,
-                cwd=str(repo_root),
-                shell=False,
-                capture_output=True,
-                text=True,
-                timeout=spec.timeout,
-                stdin=subprocess.DEVNULL,
-                env=os.environ.copy(),  # docker CLI needs host env; container env is passed via -e
-            )
-            stdout = truncate_output(res.stdout or "", max_chars=spec.max_output_chars)
-            stderr = truncate_output(res.stderr or "", max_chars=spec.max_output_chars)
-            return ExecResult(res.returncode == 0, stdout, stderr, res.returncode, runner=self.name)
-        except subprocess.TimeoutExpired as e:
-            return _timeout_result(e, spec.max_output_chars, self.name)
-        except Exception as e:
-            return ExecResult(False, "", str(e), 1, runner=self.name)
+        return _run_popen_streaming(
+            popen_args=docker_cmd,
+            cwd=repo_root,
+            shell=False,
+            timeout=spec.timeout,
+            env=os.environ.copy(),
+            max_output_chars=spec.max_output_chars,
+            runner=self.name,
+            on_output=spec.on_output,
+        )
 
 
 def build_exec_runner(runner: str = "local", oci_config: OciRunnerConfig | None = None) -> ExecRunner:

@@ -191,6 +191,8 @@ def test_build_exec_runner_selects_local_and_oci():
 
 
 def test_oci_runner_builds_command_and_env(tmp_path: Path, monkeypatch):
+    import io
+
     from forgepath.core.tools.exec import ExecSpec, OciRunner, OciRunnerConfig
 
     calls = []
@@ -198,16 +200,25 @@ def test_oci_runner_builds_command_and_env(tmp_path: Path, monkeypatch):
     def fake_which(exe):
         return f"/usr/bin/{exe}"
 
-    def fake_run(cmd, **kwargs):
+    class FakeProc:
+        def __init__(self):
+            self.stdout = io.StringIO("ok\n")
+            self.stderr = io.StringIO("")
+            self.returncode = 0
+
+        def wait(self, timeout=None):
+            self.returncode = 0
+            return 0
+
+        def kill(self):
+            self.returncode = -9
+
+    def fake_popen(cmd, **kwargs):
         calls.append((cmd, kwargs))
-        class R:
-            returncode = 0
-            stdout = "ok\n"
-            stderr = ""
-        return R()
+        return FakeProc()
 
     monkeypatch.setattr("forgepath.core.tools.exec.shutil.which", fake_which)
-    monkeypatch.setattr("forgepath.core.tools.exec.subprocess.run", fake_run)
+    monkeypatch.setattr("forgepath.core.tools.exec.subprocess.Popen", fake_popen)
     monkeypatch.setenv("SECRET_SHOULD_NOT_PASS", "x")
 
     runner = OciRunner(OciRunnerConfig(executable="podman", image="python:3.12-slim", network="none", read_only_root=True, memory="256m", cpus="1", pids_limit=64, extra_args=["--pull=never"]))
@@ -427,3 +438,22 @@ def test_run_subprocess_streaming_callback(tmp_path: Path):
     assert res.success is True
     assert ("stdout", "a") in lines
     assert ("stdout", "b") in lines
+
+
+def test_registry_lazy_specs_without_materialization():
+    from forgepath.core.tools.registry import Tool, ToolRegistry
+
+    reg = ToolRegistry()
+    calls = {"n": 0}
+
+    def factory():
+        calls["n"] += 1
+        return Tool.from_func(lambda x: x, name="lazy_tool", description="lazy")
+
+    spec = {"name": "lazy_tool", "description": "lazy", "parameters": {"type": "object", "properties": {"x": {"type": "string"}}, "required": ["x"]}, "risk": "low", "idempotent": True}
+    reg.register_lazy("lazy_tool", factory, spec=spec)
+    specs = reg.specs()
+    assert calls["n"] == 0
+    assert specs[0]["name"] == "lazy_tool"
+    assert reg.get("lazy_tool") is not None
+    assert calls["n"] == 1

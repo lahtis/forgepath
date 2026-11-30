@@ -1068,21 +1068,14 @@ def create_builtin_tools(
         m = str(mode or "auto").strip().lower()
         return m if m in {"auto", "enabled", "disabled"} else "auto"
 
-    def _register_optional(mode: str, available_fn: Callable[[], bool], name: str, make_tool: Callable[[], Tool]) -> None:
+    def _register_optional(mode: str, available_fn: Callable[[], bool], tool: Tool) -> None:
         m = _opt_mode(mode)
         if m == "disabled":
             return
         if m == "auto" and not available_fn():
             return
-
-        def factory() -> Tool | None:
-            # enabled mode: register even if unavailable; tool returns unavailable at runtime.
-            # auto mode: we checked availability above, but recheck cheaply.
-            if _opt_mode(mode) == "auto" and not available_fn():
-                return None
-            return make_tool()
-
-        reg.register_lazy(name, factory)
+        spec = tool.spec()
+        reg.register_lazy(tool.name, lambda t=tool, m=m, fn=available_fn: (t if m == "enabled" or fn() else None), spec=spec)
 
     jedi_mode = _opt_mode(optional_jedi)
     pyright_mode = _opt_mode(optional_pyright)
@@ -1091,26 +1084,22 @@ def create_builtin_tools(
     _register_optional(
         jedi_mode,
         lambda: _module_available("jedi"),
-        "python_goto_definition",
-        lambda: Tool.from_func(python_goto_definition, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find Python definition at line/column using jedi (optional dependency; returns unavailable if not installed)."),
+        Tool.from_func(python_goto_definition, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find Python definition at line/column using jedi (optional dependency; returns unavailable if not installed)."),
     )
     _register_optional(
         jedi_mode,
         lambda: _module_available("jedi"),
-        "python_find_references",
-        lambda: Tool.from_func(python_find_references, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find Python references at line/column using jedi (optional dependency; returns unavailable if not installed)."),
+        Tool.from_func(python_find_references, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find Python references at line/column using jedi (optional dependency; returns unavailable if not installed)."),
     )
     _register_optional(
         pyright_mode,
         lambda: bool(shutil.which("basedpyright") or shutil.which("pyright")),
-        "python_pyright",
-        lambda: Tool.from_func(python_pyright, risk="low", idempotent=True, priority_group="validation", source_type="local", use_when="Run basedpyright/pyright CLI for type diagnostics if installed (optional dependency)."),
+        Tool.from_func(python_pyright, risk="low", idempotent=True, priority_group="validation", source_type="local", use_when="Run basedpyright/pyright CLI for type diagnostics if installed (optional dependency)."),
     )
     _register_optional(
         libcst_mode,
         lambda: _module_available("libcst"),
-        "python_cst_parse",
-        lambda: Tool.from_func(python_cst_parse, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Parse Python with LibCST if installed to preserve formatting/structure for refactor planning (optional dependency)."),
+        Tool.from_func(python_cst_parse, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Parse Python with LibCST if installed to preserve formatting/structure for refactor planning (optional dependency)."),
     )
     reg.register(Tool.from_func(python_validate, risk="low", idempotent=True, priority_group="validation", source_type="local", use_when="Validate Python syntax locally (observation)."))
     reg.register(Tool.from_func(

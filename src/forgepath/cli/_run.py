@@ -166,6 +166,8 @@ def add_run_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParse
     parser.add_argument("--disable-jedi", action="store_true", help="Disable optional jedi navigation tools.")
     parser.add_argument("--enable-libcst", action="store_true", help="Enable optional LibCST tool.")
     parser.add_argument("--disable-libcst", action="store_true", help="Disable optional LibCST tool.")
+    parser.add_argument("--enable-optional-tool", action="append", default=[], metavar="NAME", help="Enable optional tool by name (jedi,pyright,typecheck,libcst). Repeatable.")
+    parser.add_argument("--disable-optional-tool", action="append", default=[], metavar="NAME", help="Disable optional tool by name. Repeatable.")
     return parser
 
 
@@ -226,6 +228,28 @@ def run_with_args(args: argparse.Namespace) -> int:
     if getattr(args, "disable_libcst", False):
         config.optional_tools_libcst = "disabled"
 
+    def _apply_optional_tool_names(values: list[str], mode: str) -> str | None:
+        mapping = {"jedi": "optional_tools_jedi", "pyright": "optional_tools_pyright", "typecheck": "optional_tools_pyright", "libcst": "optional_tools_libcst"}
+        for raw in values or []:
+            for name in str(raw).split(","):
+                n = name.strip().lower()
+                if not n:
+                    continue
+                attr = mapping.get(n)
+                if not attr:
+                    return f"Unknown optional tool: {name}. Expected jedi, pyright/typecheck, or libcst."
+                setattr(config, attr, mode)
+        return None
+
+    err = _apply_optional_tool_names(getattr(args, "enable_optional_tool", []), "enabled")
+    err = err or _apply_optional_tool_names(getattr(args, "disable_optional_tool", []), "disabled")
+    if err:
+        if args.json:
+            emit_json_event(AgentEvent("error", err))
+        else:
+            print(f"Error: {err}", file=sys.stderr)
+        return EXIT_CONFIG
+
     prompt = args.prompt
     if (prompt is None or prompt == "-") and not sys.stdin.isatty():
         prompt = sys.stdin.read().strip()
@@ -277,9 +301,11 @@ def run_with_args(args: argparse.Namespace) -> int:
     from forgepath.core.tools.exec import set_output_callback
 
     def _stream_output(stream: str, line: str) -> None:
-        # Stream long-running subprocess output to stderr; keep stdout clean for --json.
-        prefix = "stdout" if stream == "stdout" else "stderr"
-        print(f"[{prefix}] {line}", file=sys.stderr, flush=True)
+        if args.json:
+            emit_json_event(AgentEvent("status", f"subprocess:{stream}", line))
+        else:
+            prefix = "stdout" if stream == "stdout" else "stderr"
+            print(f"[{prefix}] {line}", file=sys.stderr, flush=True)
 
     set_output_callback(_stream_output)
     try:
