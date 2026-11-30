@@ -436,6 +436,29 @@ def test_redaction_guard_cli_stdout_json_uses_print_json():
     assert offenders == [], f"CLI JSON stdout bypasses print_json scrub: {sorted(set(offenders))}"
 
 
+def test_redaction_guard_model_prompt_paths_go_through_router():
+    """Guard: direct provider chat calls are restricted to router/provider implementation."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "src" / "forgepath"
+    allowed = {
+        "core/router.py",
+        "core/providers/openai_compat.py",
+    }
+    offenders = []
+    for p in root.rglob("*.py"):
+        rel = p.relative_to(root).as_posix()
+        if rel in allowed:
+            continue
+        text = p.read_text(encoding="utf-8")
+        if "post_chat_completion(" in text or "post_chat_completion_result(" in text:
+            offenders.append(rel)
+    assert offenders == [], (
+        "Direct provider chat calls outside router/provider boundary; "
+        f"use ModelRouter.complete_messages or add reviewed allowlist: {sorted(offenders)}"
+    )
+
+
 def test_allow_deny_tool_args_all_sensitive_keys_scrubbed():
     from forgepath.core.audit import summarize_args
 
