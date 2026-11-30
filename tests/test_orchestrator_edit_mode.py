@@ -1,12 +1,15 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from forgepath.core.audit import AuditLog
 from forgepath.core.config import AgentConfig
 from forgepath.core.engine import ForgepathEngine
 from forgepath.core.git_ops import GitRepo
 from forgepath.core.orchestrator import _simulate_diff_from_contents, orchestrate_diff_task
 from forgepath.core.router import ChatResponse
+from forgepath.core.tools.exec import ExecResult
 
 
 class SeqRouter:
@@ -326,7 +329,8 @@ def test_auto_anchor_repair_on_quote_mismatch(tmp_path):
     assert result.diff and "hello" in result.diff
 
 
-def test_diff_fallback_to_edit_on_patch_check_failure(tmp_path):
+@pytest.mark.parametrize("required_checks", [False, True])
+def test_diff_fallback_to_edit_on_patch_check_failure(tmp_path, monkeypatch, required_checks):
     bad_diff = """diff --git a/a.py b/a.py
 --- a/a.py
 +++ b/a.py
@@ -346,9 +350,27 @@ def test_diff_fallback_to_edit_on_patch_check_failure(tmp_path):
         _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 2"}]),
         "APPROVED: ok",
     ])
-    eng = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path))
+    roles_extra = None
+    if required_checks:
+        from forgepath.core.tools import builtin
+
+        roles_extra = {"tester": {"required_checks": ["ruff"]}}
+
+        def run_check(command, *, cwd, timeout, shell):
+            assert command == ["python3", "-m", "ruff", "check", "."]
+            assert (cwd / "a.py").read_text() == "def f():\n    return 2\n"
+            return ExecResult(False, "Lint failure", "", 1)
+
+        monkeypatch.setattr(builtin, "run_subprocess", run_check)
+
+    eng = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path), roles_extra=roles_extra)
     result = orchestrate_diff_task("change", eng, dry_run=True, edit_mode=False)
-    assert result.outcome == "dry_run"
+    if required_checks:
+        assert result.outcome == "error"
+        assert result.terminal_status == "required_checks_failed"
+        assert result.test_results["checks"]["ruff"]["status"] == "failed"
+    else:
+        assert result.outcome == "dry_run"
     assert result.diff and "return 2" in result.diff
 
     evs = _read_events(audit_path)
@@ -359,7 +381,7 @@ def test_diff_fallback_to_edit_on_patch_check_failure(tmp_path):
     assert orch_evs
     details = orch_evs[-1].get("details", {})
     assert details.get("fallback_used") is True
-    assert details.get("fallback_succeeded") is True
+    assert details.get("fallback_succeeded") is (not required_checks)
     assert details.get("fallback_reason") in {"patch_check_failed", "apply_context_mismatch", "empty_patch"}
 
 

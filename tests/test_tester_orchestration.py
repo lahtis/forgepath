@@ -9,6 +9,7 @@ from forgepath.core.engine import ForgepathEngine
 from forgepath.core.orchestrator import orchestrate_diff_task
 from forgepath.core.roles import TestResults
 from forgepath.core.router import ChatResponse
+from forgepath.core.tools.exec import ExecResult
 
 
 class SeqRouter:
@@ -166,6 +167,55 @@ def test_tester_timeout_handled_without_crash(tmp_path, monkeypatch):
     # reviewer still approved; orchestration should not crash
     assert result.outcome == "dry_run"
     assert result.test_results and result.test_results["timed_out"] is True
+
+
+@pytest.mark.parametrize(
+    ("pytest_result", "ruff_result", "expected_status", "reviewer_enabled"),
+    [
+        (ExecResult(True, "1 passed", "", 0), ExecResult(True, "", "", 0), "passed", True),
+        (ExecResult(True, "", "", 0), ExecResult(False, "F401 unused import", "", 1), "failed", True),
+        (ExecResult(True, "", "", 0), ExecResult(False, "", "No module named ruff", 1), "unavailable", False),
+        (ExecResult(True, "", "", 0), ExecResult(False, "", "", 124, timed_out=True), "timeout", True),
+        (ExecResult(False, "no tests ran", "", 5), ExecResult(True, "", "", 0), "not_run", True),
+    ],
+)
+def test_required_tester_checks_gate_apply(
+    tmp_path, monkeypatch, pytest_result, ruff_result, expected_status, reviewer_enabled,
+):
+    from forgepath.core.tools import builtin
+
+    router = SeqRouter(['{"files_to_read":["a.py"],"plan":"change"}', _diff(), "APPROVED: ok"])
+    engine = _make_engine(tmp_path, router, roles_extra={"tester": {"required_checks": ["pytest", "ruff"]}})
+    commands = []
+
+    def run_check(command, *, cwd, timeout, shell):
+        assert cwd != tmp_path
+        assert (cwd / "a.py").read_text() == "print('hello')\n"
+        assert not (cwd / ".git").exists()
+        commands.append(command)
+        if command[2] == "pytest":
+            (cwd / "a.py").write_text("pytest changes its copy\n")
+            return pytest_result
+        return ruff_result
+
+    monkeypatch.setattr(builtin, "run_subprocess", run_check)
+    result = orchestrate_diff_task("change", engine, no_branch=True, enable_reviewer=reviewer_enabled)
+
+    assert commands == [["python3", "-m", "pytest", "-q"], ["python3", "-m", "ruff", "check", "."]]
+    checks = result.test_results["checks"]
+    assert checks["pytest" if expected_status == "not_run" else "ruff"]["status"] == expected_status
+    if expected_status == "passed":
+        assert result.outcome == "applied"
+        assert (tmp_path / "a.py").read_text() == "print('hello')\n"
+    else:
+        assert result.outcome == "error"
+        assert result.terminal_status == "required_checks_failed"
+        assert (tmp_path / "a.py").read_text() == "print('hi')\n"
+    if reviewer_enabled:
+        reviewer_prompt = router.calls[-1]["messages"][1]["content"]
+        assert f"pytest: {checks['pytest']['status']}" in reviewer_prompt
+        assert f"ruff: {checks['ruff']['status']}" in reviewer_prompt
+        assert checks["ruff"]["summary"] in reviewer_prompt
 
 
 @pytest.mark.parametrize("security_options", [{}, {"enabled": False}])

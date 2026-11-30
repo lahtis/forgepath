@@ -10,7 +10,7 @@ from typing import Any
 
 from . import prompts
 from .code_intel import PythonAstCache
-from .config import DEFAULT_MAX_PLANNER_RETRIES
+from .config import DEFAULT_MAX_PLANNER_RETRIES, TESTER_CHECK_TOOLS
 from .context import build_repo_map, read_files_for_context, select_files_for_task
 from .git_ops import GitRepo
 from .json_utils import diagnose_edits_json, extract_first_json_object, parse_edits_json
@@ -702,17 +702,22 @@ def _simulate_diff_from_contents(original: dict[str, str], contents: dict[str, s
     return "".join(out_lines)
 
 
+def _prepare_tester_candidate(git: GitRepo, diff: str, directory: str) -> GitRepo:
+    candidate = GitRepo(Path(directory))
+    git.copy_working_files_to(candidate.repo_path)
+    result = candidate.apply_patch(diff)
+    if not result.success:
+        raise RuntimeError(f"Could not apply the proposed changes to the test copy: {result.error}")
+    return candidate
+
+
 def _run_tester(git: GitRepo, diff: str, emit: EventCallback | None = None) -> TestResults:
     start = time.perf_counter()
     try:
         from .tools.builtin import create_builtin_tools
 
         with TemporaryDirectory(prefix="forgepath-candidate-") as directory:
-            candidate = GitRepo(Path(directory))
-            git.copy_working_files_to(candidate.repo_path)
-            result = candidate.apply_patch(diff)
-            if not result.success:
-                raise RuntimeError(f"Could not apply the proposed changes to the test copy: {result.error}")
+            candidate = _prepare_tester_candidate(git, diff, directory)
             tool = create_builtin_tools(candidate.repo_path, git_repo=candidate).get("run_tests")
             if tool is None:
                 raise RuntimeError("run_tests tool not registered")
@@ -783,6 +788,60 @@ def _run_tester(git: GitRepo, diff: str, emit: EventCallback | None = None) -> T
             command="run_tests",
             tool="run_tests",
         )
+
+
+def _run_required_tester(
+    git: GitRepo, diff: str, checks: list[str], emit: EventCallback,
+) -> TestResults:
+    from .tools.builtin import create_builtin_tools
+
+    start = time.perf_counter()
+    observations: dict[str, dict[str, Any]] = {}
+    for name in checks:
+        emit("status", f"Tester is running required check {name} on the proposed changes.", "")
+        try:
+            with TemporaryDirectory(prefix="forgepath-candidate-") as directory:
+                candidate = _prepare_tester_candidate(git, diff, directory)
+                tool_name = TESTER_CHECK_TOOLS[name]
+                tool = create_builtin_tools(candidate.repo_path, git_repo=candidate).get(tool_name)
+                if tool is None:
+                    raise RuntimeError(f"{tool_name} tool not registered")
+                out = tool.run()
+
+            status = out["status"]
+            exit_code = out["returncode"]
+            summary = out["summary"]
+            if status == "passed" and (exit_code != 0 or out.get("success") is not True):
+                status = "error"
+                summary = "Check returned an inconsistent result."
+            elif name == "pytest" and status == "failed" and exit_code == 5:
+                status = "not_run"
+                summary = "Pytest collected no tests (exit code 5)."
+            elif status == "failed" and (
+                exit_code == 127 or f"No module named {name}" in str(out.get("stderr", ""))
+            ):
+                status = "unavailable"
+        except Exception as exc:
+            status = "not_run"
+            exit_code = None
+            summary = f"Could not run the check: {exc}"
+
+        observations[name] = {
+            "status": status,
+            "exit_code": exit_code,
+            "summary": scrub_secret_text(summary[:1200]),
+        }
+
+    all_passed = all(check["status"] == "passed" for check in observations.values())
+    return TestResults(
+        ran=True,
+        exit_code=0 if all_passed else 1,
+        summary=", ".join(f"{name}: {check['status']}" for name, check in observations.items()),
+        duration_ms=int((time.perf_counter() - start) * 1000),
+        timed_out=any(check["status"] == "timeout" for check in observations.values()),
+        blocked=any(check["status"] == "blocked" for check in observations.values()),
+        checks=observations,
+    )
 
 
 def orchestrate_diff_task(
@@ -1016,6 +1075,10 @@ def orchestrate_diff_task(
                 enable_tester = bool(cfg.is_role_enabled("tester", default=False))
             except Exception:
                 pass
+
+        # Select the policy from the original mode so diff-to-edit fallback cannot bypass it.
+        tester_config = getattr(cfg, "role_settings", {}).get(Role.TESTER)
+        required_checks = tester_config.required_checks if enable_tester and tester_config and not edit_mode else []
 
         enable_security = bool(
             cfg and hasattr(cfg, "is_role_enabled") and cfg.is_role_enabled(Role.SECURITY.value, default=False)
@@ -1752,7 +1815,10 @@ def orchestrate_diff_task(
             if _is_cancelled():
                 return _cancelled_result()
             tests_failed = False
-            if enable_tester:
+            if required_checks:
+                shared.test_results = _run_required_tester(git, applicable_diff, required_checks, emit)
+                emit("status", f"Required checks: {shared.test_results.summary}.")
+            elif enable_tester:
                 shared.test_results = _run_tester(git, applicable_diff, emit=emit)
                 tr = shared.test_results
                 non_failing_codes = {0, None, 5}  # 5=no tests collected
@@ -1825,6 +1891,13 @@ def orchestrate_diff_task(
                     trd = shared.test_results.to_dict() if isinstance(shared.test_results, TestResults) else (shared.test_results or {})
                     emit("error", f"Automated tests failed (no reviewer configured). {trd.get('summary','')}".strip())
                     return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared))
+
+            if required_checks and shared.test_results.exit_code != 0:
+                emit("error", f"Required checks did not pass. {shared.test_results.summary}.")
+                return _finish(RunResult(
+                    diff=shared.diff, plan=shared.plan, review=shared.review,
+                    test_results=shared.test_results.to_dict(), outcome="error", events=events, shared=shared,
+                ), terminal_status="required_checks_failed")
 
             break
 

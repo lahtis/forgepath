@@ -465,6 +465,30 @@ def test_role_settings_backward_compatible_and_extended():
     assert cfg2.role_settings["coder"].provider == "p"
 
 
+def test_required_tester_checks_roundtrip_without_provider():
+    config = AgentConfig.from_dict({
+        "providers": {"p": {"base_url": "http://x/v1", "model": "m"}},
+        "roles": {
+            "planner": ["p"],
+            "coder": ["p"],
+            "tester": {"required_checks": ["ruff", "pytest"]},
+        },
+    })
+    restored = AgentConfig.from_dict(config.to_dict())
+    assert restored.is_role_enabled("tester")
+    assert restored.role_settings["tester"].required_checks == ["ruff", "pytest"]
+    assert restored.role_chains["tester"] == []
+
+
+@pytest.mark.parametrize("checks", [[], "pytest", ["pytest", "pytest"], ["shell"], [0]])
+def test_required_tester_checks_reject_invalid_configuration(checks):
+    with pytest.raises(ValueError, match=r"roles\.tester\.required_checks"):
+        AgentConfig.from_dict({
+            "providers": {"p": {"base_url": "http://x/v1", "model": "m"}},
+            "roles": {"planner": ["p"], "coder": ["p"], "tester": {"required_checks": checks}},
+        })
+
+
 def test_required_role_cannot_be_disabled():
     data = {
         "providers": {"p": {"base_url": "http://x/v1", "model": "m"}},

@@ -109,6 +109,18 @@ Huomioita:
 
 [Reviewerin ja Testerin käyttöönottoesimerkki](./kaytto.md#testaa-ja-katselmoi-ehdotettu-muutos)
 
+#### Testerin pakolliset tarkistukset
+
+Määritä orkestroidun diff-ajon tarkistukset projektin `config.toml`-tiedostossa. Pakollisia tarkistuksia ajava testeri toimii paikallisesti ilman malliketjua.
+
+```toml
+[roles.tester]
+enabled = true
+required_checks = ["pytest", "ruff"]
+```
+
+Valitse listaan `pytest` (`python3 -m pytest -q`) ja/tai `ruff` (`python3 -m ruff check .`). Jokainen tarkistus ajetaan omassa väliaikaisessa kopiossaan, johon ehdotettu muutos on sovellettu. Käytössä oleva reviewer saa jokaisen tarkistuksen tilan ja lyhyen yhteenvedon. Jos tarkistus epäonnistuu, aikakatkaistaan tai jää ajamatta, ajo päättyy virheeseen ennen soveltamista, vaikka reviewer hyväksyisi muutoksen. Pytestin tyhjä testikokoelma lasketaan ajamatta jääneeksi. Tämä koskee myös dry-run-ajoa ja diff-ajon automaattista siirtymistä edit-tilaan. Kun `required_checks` puuttuu tai ajo käynnistetään suoraan `--edit-mode`-lipulla, testeri käyttää tavallista pytest-havaintoa.
+
 ### Security-rooli
 
 Ota tarkistus käyttöön lisäämällä seuraava osio ja ajamalla agentti lipulla `--orchestrate`. Käytä ketjussa omassa konfiguraatiossasi määriteltyä tarjoajaa.

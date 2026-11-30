@@ -29,6 +29,7 @@ except Exception:  # pragma: no cover - fallback for minimal environments
 
 APP_NAME = "forgepath"
 CONFIG_FILENAME = "config.toml"
+TESTER_CHECK_TOOLS = {"pytest": "run_tests", "ruff": "run_linter"}
 _MAX_MODELS_RESPONSE_BYTES = 16 * 1024 * 1024
 _LAN_NETWORKS = tuple(ip_network(network) for network in (
     "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7",
@@ -436,6 +437,7 @@ class RoleConfig:
     provider: str = ""
     prefer_tags: list[str] = field(default_factory=list)
     temperature: float | None = None
+    required_checks: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"chain": list(self.chain)}
@@ -449,6 +451,8 @@ class RoleConfig:
             out["prefer_tags"] = list(self.prefer_tags)
         if self.temperature is not None:
             out["temperature"] = float(self.temperature)
+        if self.required_checks:
+            out["required_checks"] = list(self.required_checks)
         return out
 
 
@@ -978,6 +982,17 @@ class AgentConfig:
             temp = rcfg.get("temperature", None)
             if temp is not None:
                 temp = float(temp)
+            required_checks = []
+            if "required_checks" in rcfg:
+                required_checks = rcfg["required_checks"]
+                if (
+                    role != "tester"
+                    or not isinstance(required_checks, list)
+                    or not required_checks
+                    or any(not isinstance(check, str) or check not in TESTER_CHECK_TOOLS for check in required_checks)
+                    or len(set(required_checks)) != len(required_checks)
+                ):
+                    raise ValueError("roles.tester.required_checks must be a non-empty list of unique check names (pytest, ruff)")
             role_settings[role] = RoleConfig(
                 name=str(role),
                 chain=chain_list,
@@ -987,6 +1002,7 @@ class AgentConfig:
                 provider=str(rcfg.get("provider", "") or ""),
                 prefer_tags=[str(x) for x in prefer_tags],
                 temperature=temp,
+                required_checks=list(required_checks),
             )
 
         agent_raw = data.get("agent", {}) or {}
@@ -1200,9 +1216,8 @@ class AgentConfig:
         # Ensure role_settings/chains are consistent
         for role, chain in self.role_chains.items():
             rs = self.role_settings.get(role)
-            if rs and not rs.chain:
-                raise ValueError(f"Role '{role}' must have a non-empty chain")
-            if not chain:
+            local_tester = role == "tester" and rs is not None and bool(rs.required_checks)
+            if not local_tester and (not chain or (rs is not None and not rs.chain)):
                 raise ValueError(f"Role '{role}' must have a non-empty chain")
             for prov in chain:
                 if prov not in self.providers:
