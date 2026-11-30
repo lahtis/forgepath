@@ -63,6 +63,17 @@ def _is_sensitive_key(key: str) -> bool:
     return any(s in lk for s in _SENSITIVE_KEYS_SUBSTR)
 
 
+def _redact_extra_body_keys(obj: Any, depth: int = 0) -> Any:
+    """Redact extra_body values but preserve key names for audit/trace."""
+    if depth > 6:
+        return "[truncated]"
+    if isinstance(obj, dict):
+        return {str(k): _redact_extra_body_keys(v, depth + 1) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return ["[REDACTED]" for _ in obj[:50]]
+    return "[REDACTED]"
+
+
 def _redact(obj: Any, depth: int = 0, *, quota: bool = False) -> Any:
     if depth > 6:
         return "[truncated]"
@@ -74,7 +85,9 @@ def _redact(obj: Any, depth: int = 0, *, quota: bool = False) -> Any:
                 and v.keys() == {"input_tokens", "output_tokens", "total_tokens"}
                 and all(type(n) is int or n is None for n in v.values())
             )
-            if _is_sensitive_key(str(k)) and not (token_counts or (quota and k in QUOTA_TRACE_KEYS)):
+            if str(k) == "extra_body" and isinstance(v, dict):
+                out[k] = _redact_extra_body_keys(v, depth + 1)
+            elif _is_sensitive_key(str(k)) and not (token_counts or (quota and k in QUOTA_TRACE_KEYS)):
                 out[k] = "[REDACTED]"
             else:
                 out[k] = _redact(v, depth + 1, quota=quota or (depth == 0 and k == "rate_limits"))
@@ -102,10 +115,15 @@ def _redact_llm_io(obj: Any, api_key: str = "", depth: int = 0) -> Any:
     if depth > 12:
         return "[truncated]"
     if isinstance(obj, dict):
-        return {
-            k: "[REDACTED]" if _is_sensitive_key(str(k)) else _redact_llm_io(v, api_key, depth + 1)
-            for k, v in obj.items()
-        }
+        out = {}
+        for k, v in obj.items():
+            if str(k) == "extra_body" and isinstance(v, dict):
+                out[k] = _redact_extra_body_keys(v, 0)
+            elif _is_sensitive_key(str(k)):
+                out[k] = "[REDACTED]"
+            else:
+                out[k] = _redact_llm_io(v, api_key, depth + 1)
+        return out
     if isinstance(obj, list):
         return [_redact_llm_io(v, api_key, depth + 1) for v in obj]
     if isinstance(obj, str):

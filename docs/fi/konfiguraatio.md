@@ -74,6 +74,7 @@ Palvelukohtaiset osoitteet, avaimet ja TOML-esimerkit ovat [mallipalvelujen käy
 | `models_response_max_bytes` | int | Mallilistan lukuraja tavuina komennoille `providers check` ja `providers sync`. Oletus 65 536 (64 KiB). Sallittu alue 1–16 777 216 tavua (enintään 16 MiB). |
 | `max_ctx` | int | Kontekstikokoarvio (oletus 4096) |
 | `supports_tools` | bool | Tool-calling -tuki (provider-riippuvainen) |
+| `extra_body` | table/dict | Valinnaiset vendor-kohtaiset lisäkentät chat-payloadiin. Yhdistetään pyyntöön, mutta ei saa ylikirjoittaa `model/messages/stream`. Arvot redaktoidaan audit/trace/LLM-IO-lokeista (vain avainnimet). |
 
 Jos OpenRouterin mallilista ylittää oletusrajan, lisää olemassa olevaan `[providers.openrouter]`-osioon esimerkiksi seuraava rivi.
 

@@ -39,6 +39,7 @@ class ProviderEndpoint:
     cost_out: float = 0.0
     lan_allowlist: tuple[str, ...] = ()
     provider_type: str = ""
+    extra_body: dict[str, Any] = field(default_factory=dict)
 
     @property
     def is_ollama(self) -> bool:
@@ -140,6 +141,14 @@ def post_chat_completion_result(
         "temperature": temperature,
         "stream": False,
     }
+    extra_body = getattr(ep, "extra_body", None) or {}
+    if extra_body:
+        if not isinstance(extra_body, dict):
+            raise ValueError(f"Provider '{ep.name}' extra_body must be a dict")
+        forbidden = {"model", "messages", "stream"}
+        safe_extra = {k: v for k, v in extra_body.items() if k not in forbidden}
+        # Base payload wins for critical keys; extra_body adds vendor params only.
+        payload = {**safe_extra, **payload}
 
     last_exc: Exception | None = None
     attempts = max(1, retries + 1)

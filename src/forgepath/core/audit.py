@@ -36,8 +36,20 @@ def _is_sensitive_key(key: str) -> bool:
     return any(s in k for s in _SENSITIVE_KEY_PARTS) or k in _SENSITIVE_DATA_KEYS
 
 
+def _redact_extra_body_keys(value: Any, depth: int = 0) -> Any:
+    if depth > 6:
+        return "[truncated]"
+    if isinstance(value, dict):
+        return {str(k): _redact_extra_body_keys(v, depth + 1) for k, v in value.items()}
+    if isinstance(value, list):
+        return ["[REDACTED]" for _ in value[:50]]
+    return "[REDACTED]"
+
+
 def _redact_value(key: str, value: Any, *, tool_name: str | None = None) -> Any:
     k = (key or "").lower()
+    if k == "extra_body" and isinstance(value, dict):
+        return _redact_extra_body_keys(value)
     # Never log potential secrets/credentials or raw request/file bodies/content by key.
     if _is_sensitive_key(k):
         if isinstance(value, str):

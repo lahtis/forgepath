@@ -1,6 +1,6 @@
 # Suunnitelma: provider-kohtaiset request-parametrit ja virheluokittelun fallback
 
-**Tila:** suunnitelma (ei toteutettu).  
+**Tila:** A/C/D toteutettu; B:n content-failure-escalation/fallback oli aiemmin toteutettu.  
 **Tausta:** Venice.ai ja muut OpenAI-yhteensopivat providerit voivat tarvita vendor-kohtaisia request-parametreja (esim. Venicen system promptin ohitus) tai poiketa virhekoodikäytännöissä. Lisäksi koodausagentissa content-virheet (rikki diff/JSON) pitäisi erottaa provider/verkko-virheistä ja eskaloida chainissa hallitusti.
 
 ## Tarkistetut tiedostot

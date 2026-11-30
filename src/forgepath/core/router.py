@@ -166,6 +166,7 @@ class ModelRouter:
                 cost_in=float(getattr(p, "cost_in", 0.0)),
                 cost_out=float(getattr(p, "cost_out", 0.0)),
                 lan_allowlist=config.lan_allowlist,
+                extra_body=dict(getattr(p, "extra_body", {}) or {}),
             )
             for name, p in config.providers.items()
         }
@@ -561,7 +562,7 @@ class ModelRouter:
                     success=False,
                     latency_ms=latency_ms,
                     error_code=norm.code,
-                    failure_class=norm.code or type(exc).__name__,
+                    failure_class=failure_class,
                 )
         except Exception:
             pass

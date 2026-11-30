@@ -433,25 +433,16 @@ Tavoite: pitää core/CLI erillään käyttöliittymästä. UI on vaihdettava as
 - [ ] **Ensimmäinen erillinen UI-asiakas:** toteuta erillisenä projektina/kerroksena (ei core-oletuspolku). Ensimmäinen kohde voi olla TUI, web-dashboard tai muu; käyttää vain julkisia ydinrajapintoja.
   - **Riippuvuus:** rajapintasopimus ja valittu UI-teknologia; core/CLI ei saa saada UI-kohtaista logiikkaa.
 
-### Provider extra_body ja virheluokittelun fallback (suunnitelma)
+### Provider extra_body ja virheluokittelun fallback
 
-**Tila:** virheluokittelu ja fallback toteutettu. `extra_body` on suunnitteilla. [Kehityssuunnitelma](docs/suunnitelmat/provider-extra-body-ja-fallback.md)
+**Tila:** virheluokittelu/fallback toteutettu; `extra_body`-provider-optio toteutettu (config/endpoint/payload merge, reserved-key guard, audit/trace redaktio avainnimille). [Kehityssuunnitelma](docs/suunnitelmat/provider-extra-body-ja-fallback.md)
 
-**Tausta/havainnot (tarkistetut tiedostot):**
-- `core/errors/codes.py`: vakaat virhekoodit (RATE_LIMIT_EXCEEDED, NOT_FOUND, INVALID_REQUEST, ...).
-- `core/errors/models.py`: `NormalizedError` säilyttää normalisoidun virhekoodin, tarjoajan oman koodin, HTTP-statuksen ja mahdollisen `Retry-After`-viiveen. Todellinen vastausstatus säilyy erikseen, kun virhestatus luetaan JSON-rungosta.
-- `core/errors/parser.py`: deklaratiivinen HTTP/payload/exception-normalisointi; `temporary/retryable`-luokittelu.
-- `core/errors/providers.py`: `OPENAI_COMPATIBLE`/aliakset + koodimäppäykset (`model_not_found`, `rate_limit_exceeded`, `context_length_exceeded`).
-- `core/providers/openai_compat.py`: payload rakentuu vain `model/messages/temperature/stream` - kentistä; ei `extra_body`.
-- `core/config.py`: `ProviderConfig` ei sisällä vendor-parametreja.
-
-**Suunniteltu toteutus (pieni, vaiheittainen):**
-- [ ] **A. Provider request options:** lisää `extra_body` (dict) `ProviderConfig`/`ProviderEndpoint`/config-parse/to_dictiin; `openai_compat` yhdistää sen payloadiin, mutta ei saa ylikirjoittaa `model/messages/stream`. Audit/trace lokittaa vain avainnimet, ei arvoja. Huom: simple TOML dumpin nested-dict-tuki tarkistettava/testattava.
-  - **Riippuvuus:** Riippuvuus: ProviderConfig/openai_compat payload-rakenne **valmis**; vaatii extra_body-skeeman ja audit-redaktion.
-- [ ] **C. Observability:** trace/audit `fallback_reason`, `failure_class`, `attempt`, `escalated_to`, `outcome`; `trace report`-aggregointi. Lisää mallikohtainen virhe-/onnistumistilasto (opt-in, paikallinen) valinnan tueksi.
-  - **Riippuvuus:** Riippuvuus: trace/audit perusta **valmis**; vaatii yhtenäiset kentät ja report-aggregaation laajennuksen.
-- [ ] **D. Testit:** config roundtrip + kielletyt override-avaimet; openai_compat payload merge mockilla; router cooldown vs. quarantine vs. content-escalation; orchestrator 3 invalid diffiä -> seuraava provider puhtaalla kontekstilla.
-  - **Riippuvuus:** Riippuvuus: extra_body/fallback-muutokset **osittain valmis**; vaatii mock-testit ja regressioskenaariot.
+- [x] **A. Provider request options:** lisätty `extra_body` (dict) `ProviderConfig`/`ProviderEndpoint`/config-parse/to_dictiin; `openai_compat` yhdistää sen payloadiin, mutta ei ylikirjoita `model/messages/stream`. Audit/trace/LLM-IO redaktoi `extra_body`-arvot (vain avainnimet). Simple TOML dump ja nested-dict roundtrip testattu.
+  - **Riippuvuus:** ProviderConfig/openai_compat payload-rakenne **valmis**.
+- [x] **C. Observability:** trace/audit sisältävät `fallback_reason`, `failure_class`, `attempt`, `escalated_to`, `outcome` (orchestrator-escalation/fallback). `trace report` aggregoi eskalaatiot/fallbackit ja failure_class/outcome/escalated_to -jakaumat. Mallikohtainen virhe-/onnistumistilasto opt-in paikallisessa `state_db.model_stats`-taulussa; router kirjaa onnistumiset/virheet failure_class-luokituksella.
+  - **Riippuvuus:** trace/audit perusta **valmis**.
+- [x] **D. Testit:** config roundtrip + kielletyt override-avaimet; openai_compat payload merge mockilla; router cooldown vs. quarantine vs. content-escalation; orchestrator 3 invalid diffiä -> seuraava provider puhtaalla kontekstilla (olemassa oleva regressiotesti + uudet extra_body/router-tapaukset).
+  - **Riippuvuus:** extra_body/fallback-muutokset **valmis**.
 
 ### F6 — Security-rooli (raportoiva, opt-in)
 

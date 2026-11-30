@@ -113,8 +113,12 @@ def aggregate_trace(path: str | Path) -> dict[str, Any]:
     escalations_total = 0
     escalations_by_reason: dict[str, int] = defaultdict(int)
     escalations_by_provider: dict[str, int] = defaultdict(int)
+    escalations_by_failure_class: dict[str, int] = defaultdict(int)
+    escalations_by_outcome: dict[str, int] = defaultdict(int)
+    escalations_by_escalated_to: dict[str, int] = defaultdict(int)
     fallbacks_total = 0
     fallbacks_by_reason: dict[str, int] = defaultdict(int)
+    fallbacks_by_outcome: dict[str, int] = defaultdict(int)
     model_sync_suggestions_total = 0
     model_sync_suggestions_by_provider: dict[str, int] = defaultdict(int)
     model_sync_suggestions_by_reason: dict[str, int] = defaultdict(int)
@@ -183,14 +187,22 @@ def aggregate_trace(path: str | Path) -> dict[str, Any]:
                 by_node[str(node)][event_counts[ev]] += 1
         elif ev == "provider_escalation":
             escalations_total += 1
-            reason = str(r.get("reason") or "unknown")
+            reason = str(r.get("reason") or r.get("fallback_reason") or "unknown")
             prov = str(r.get("provider") or "unknown")
+            failure_class = str(r.get("failure_class") or reason or "unknown")
+            outcome = str(r.get("outcome") or "unknown")
+            escalated_to = str(r.get("escalated_to") or "none")
             escalations_by_reason[reason] += 1
             escalations_by_provider[prov] += 1
+            escalations_by_failure_class[failure_class] += 1
+            escalations_by_outcome[outcome] += 1
+            escalations_by_escalated_to[escalated_to] += 1
         elif ev == "orchestrate_fallback":
             fallbacks_total += 1
-            reason = str(r.get("reason") or "unknown")
+            reason = str(r.get("reason") or r.get("fallback_reason") or "unknown")
+            outcome = str(r.get("outcome") or "unknown")
             fallbacks_by_reason[reason] += 1
+            fallbacks_by_outcome[outcome] += 1
         elif ev == "model_sync_suggestion":
             model_sync_suggestions_total += 1
             prov = str(r.get("provider") or "unknown")
@@ -242,10 +254,14 @@ def aggregate_trace(path: str | Path) -> dict[str, Any]:
             "total": escalations_total,
             "by_reason": dict(sorted(escalations_by_reason.items())),
             "by_provider": dict(sorted(escalations_by_provider.items())),
+            "by_failure_class": dict(sorted(escalations_by_failure_class.items())),
+            "by_outcome": dict(sorted(escalations_by_outcome.items())),
+            "by_escalated_to": dict(sorted(escalations_by_escalated_to.items())),
         },
         "fallbacks": {
             "total": fallbacks_total,
             "by_reason": dict(sorted(fallbacks_by_reason.items())),
+            "by_outcome": dict(sorted(fallbacks_by_outcome.items())),
         },
         "model_sync_suggestions": {
             "total": model_sync_suggestions_total,
@@ -272,10 +288,10 @@ def format_trace_report(report: dict[str, Any]) -> str:
     esc = report.get("escalations") or {}
     fb = report.get("fallbacks") or {}
     lines.append(
-        f"Escalations: total={esc.get('total', 0)} by_reason={json.dumps(esc.get('by_reason', {}), ensure_ascii=False)} by_provider={json.dumps(esc.get('by_provider', {}), ensure_ascii=False)}"
+        f"Escalations: total={esc.get('total', 0)} by_reason={json.dumps(esc.get('by_reason', {}), ensure_ascii=False)} by_provider={json.dumps(esc.get('by_provider', {}), ensure_ascii=False)} by_failure_class={json.dumps(esc.get('by_failure_class', {}), ensure_ascii=False)} by_outcome={json.dumps(esc.get('by_outcome', {}), ensure_ascii=False)} by_escalated_to={json.dumps(esc.get('by_escalated_to', {}), ensure_ascii=False)}"
     )
     lines.append(
-        f"Fallbacks: total={fb.get('total', 0)} by_reason={json.dumps(fb.get('by_reason', {}), ensure_ascii=False)}"
+        f"Fallbacks: total={fb.get('total', 0)} by_reason={json.dumps(fb.get('by_reason', {}), ensure_ascii=False)} by_outcome={json.dumps(fb.get('by_outcome', {}), ensure_ascii=False)}"
     )
     mss = report.get("model_sync_suggestions") or {}
     lines.append(

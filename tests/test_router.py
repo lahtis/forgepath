@@ -560,3 +560,51 @@ def test_router_emits_model_sync_suggestion_signal(monkeypatch, tmp_path):
     norm = parser._build_error("NOT_FOUND", message="model not found", http_status=404, provider_code="model_not_found", details={})
     router._mark_failure(ep1, norm, E("not found"))
     assert any(e[0] == "model_sync_suggestion" and e[1].get("provider") == "p1" and e[1].get("suggested_model") == "m2" for e in events)
+
+def test_router_cooldown_quarantine_and_content_failure_distinction(monkeypatch):
+    import io
+    import urllib.error
+    from email.message import Message
+
+    def http_error(code, body=b"{}", headers=None):
+        hdrs = Message()
+        for k, v in (headers or {}).items():
+            hdrs[k] = v
+        return urllib.error.HTTPError("http://x/v1/chat/completions", code, "err", hdrs, io.BytesIO(body))
+
+    # 429 -> transient/rate-limit cooldown, not 24h quarantine
+    ep_rate = ProviderEndpoint("rate", "https://rate.example/v1", "m")
+    r1 = ModelRouter({"coder": [ep_rate]}, cooldown_seconds=60, max_cooldown_seconds=3600)
+    monkeypatch.setattr(
+        "forgepath.core.router.post_chat_completion",
+        lambda *a, **k: (_ for _ in ()).throw(http_error(429, b'{"error":{"message":"rate limit","type":"rate_limit_error"}}')),
+    )
+    with pytest.raises(RuntimeError):
+        r1.complete("coder", "s", "u")
+    h1 = r1._get_health(ep_rate)
+    assert 0 < h1.open_until - __import__("time").monotonic() <= 3600
+
+    # 404/model not found -> 24h quarantine
+    ep_perm = ProviderEndpoint("perm", "https://perm.example/v1", "m")
+    r2 = ModelRouter({"coder": [ep_perm]}, cooldown_seconds=60, max_cooldown_seconds=3600)
+    monkeypatch.setattr(
+        "forgepath.core.router.post_chat_completion",
+        lambda *a, **k: (_ for _ in ()).throw(http_error(404, b'{"error":{"message":"model not found","type":"invalid_request_error","code":"model_not_found"}}')),
+    )
+    with pytest.raises(RuntimeError):
+        r2.complete("coder", "s", "u")
+    h2 = r2._get_health(ep_perm)
+    assert h2.open_until - __import__("time").monotonic() > 3600
+
+    # Content/validation failure: API call succeeded, output bad -> no cooldown/quarantine
+    ep_content = ProviderEndpoint("content", "https://content.example/v1", "m")
+    r3 = ModelRouter({"coder": [ep_content]}, cooldown_seconds=60, max_cooldown_seconds=3600)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", lambda *a, **k: "not-json")
+    with pytest.raises(RuntimeError) as ei:
+        r3.complete("coder", "s", "u", validator=lambda text: False)
+    err = ei.value
+    assert getattr(err, "validation_exhausted", False) is True
+    h3 = r3._get_health(ep_content)
+    assert h3.open_until == 0.0
+    assert h3.cooldown_level == 0
+    assert h3.failures == 0

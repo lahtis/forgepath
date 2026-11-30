@@ -122,3 +122,41 @@ def test_live_inference_server(
         "in FORGEPATH_INFERENCE_CONFIG"
     )
     _check_provider(live_config, provider_name)
+
+def test_openai_compat_extra_body_merge_and_reserved_keys(monkeypatch):
+    from forgepath.core.utils.safe_http_common import JSONPostResponse
+
+    captured = {}
+
+    def fake_post(url, payload, *, api_key, timeout, allowed_local_ports=None, lan_allowlist=()):
+        captured["url"] = url
+        captured["payload"] = json.loads(json.dumps(payload))
+        return JSONPostResponse(
+            data={"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}},
+            http_status=200,
+            rate_limit_headers={},
+        )
+
+    monkeypatch.setattr("forgepath.core.providers.openai_compat._post_json_via_safe_utils", fake_post)
+
+    ep = ProviderEndpoint(
+        name="venice",
+        base_url="https://api.venice.ai/api/v1",
+        model="qwen3-coder",
+        extra_body={
+            "venice_parameters": {"include_venice_system_prompt": False},
+            "model": "EVIL",
+            "messages": [{"role": "user", "content": "EVIL"}],
+            "stream": True,
+            "top_k": 40,
+        },
+    )
+    result = post_chat_completion_result(ep, "k", system_prompt="sys", user_prompt="hi", temperature=0.2)
+    assert result.content == "ok"
+    payload = captured["payload"]
+    assert payload["model"] == "qwen3-coder"
+    assert payload["stream"] is False
+    assert [m["role"] for m in payload["messages"]] == ["system", "user"]
+    assert payload["temperature"] == 0.2
+    assert payload["venice_parameters"] == {"include_venice_system_prompt": False}
+    assert payload["top_k"] == 40

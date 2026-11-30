@@ -585,3 +585,61 @@ def test_agent_auto_sync_models_defaults_and_validates():
     data["agent"]["auto_sync_models"] = "maybe"
     with pytest.raises(ValueError, match="agent.auto_sync_models"):
         AgentConfig.from_dict(data)
+
+def test_provider_extra_body_round_trip():
+    from forgepath.core.config import default_config_dict
+
+    data = default_config_dict()
+    data["providers"]["ollama-local"]["extra_body"] = {
+        "venice_parameters": {"include_venice_system_prompt": False},
+        "top_k": 40,
+    }
+    cfg = AgentConfig.from_dict(data)
+    p = cfg.providers["ollama-local"]
+    assert p.extra_body["top_k"] == 40
+    assert p.extra_body["venice_parameters"]["include_venice_system_prompt"] is False
+
+    out = cfg.to_dict()
+    assert out["providers"]["ollama-local"]["extra_body"]["top_k"] == 40
+    cfg2 = AgentConfig.from_dict(out)
+    assert cfg2.providers["ollama-local"].extra_body == p.extra_body
+
+
+def test_provider_extra_body_toml_round_trip(tmp_path):
+    from forgepath.core.config import write_config_file
+
+    data = default_config_dict()
+    data["providers"]["ollama-local"]["extra_body"] = {
+        "venice_parameters": {"include_venice_system_prompt": False},
+    }
+    cfg = AgentConfig.from_dict(data)
+    path = tmp_path / "config.toml"
+    write_config_file(path, cfg.to_dict())
+    loaded = AgentConfig.load(path)
+    assert loaded.providers["ollama-local"].extra_body == {
+        "venice_parameters": {"include_venice_system_prompt": False},
+    }
+
+
+@pytest.mark.parametrize("bad", [
+    {"model": "x"},
+    {"messages": []},
+    {"stream": True},
+    {"model": "x", "stream": False},
+])
+def test_provider_extra_body_rejects_reserved_keys(bad):
+    from forgepath.core.config import default_config_dict
+
+    data = default_config_dict()
+    data["providers"]["ollama-local"]["extra_body"] = bad
+    with pytest.raises(ValueError, match="extra_body cannot override reserved keys"):
+        AgentConfig.from_dict(data)
+
+
+def test_provider_extra_body_rejects_non_dict():
+    from forgepath.core.config import default_config_dict
+
+    data = default_config_dict()
+    data["providers"]["ollama-local"]["extra_body"] = "nope"
+    with pytest.raises(ValueError, match="extra_body must be a table/dict"):
+        AgentConfig.from_dict(data)

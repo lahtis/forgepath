@@ -397,11 +397,14 @@ class ProviderConfig:
     cost_in: float = 0.0
     cost_out: float = 0.0
     models_response_max_bytes: int = MAX_RESPONSE_BYTES
+    extra_body: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
         if self.supports_json_mode is None:
             out.pop("supports_json_mode", None)
+        if not self.extra_body:
+            out.pop("extra_body", None)
         return out
 
 
@@ -899,6 +902,14 @@ class AgentConfig:
             model = cfg.get("model")
             if not base_url or not model:
                 raise ValueError(f"Provider '{name}' requires base_url and model")
+            extra_body_raw = cfg.get("extra_body", {}) or {}
+            if not isinstance(extra_body_raw, dict):
+                raise ValueError(f"Provider '{name}' extra_body must be a table/dict")
+            forbidden_extra = {"model", "messages", "stream"} & set(extra_body_raw.keys())
+            if forbidden_extra:
+                raise ValueError(
+                    f"Provider '{name}' extra_body cannot override reserved keys: {', '.join(sorted(forbidden_extra))}"
+                )
             providers[name] = ProviderConfig(
                 name=name,
                 base_url=str(base_url),
@@ -912,6 +923,7 @@ class AgentConfig:
                 cost_in=max(0.0, float(cfg.get("cost_in", 0.0))),
                 cost_out=max(0.0, float(cfg.get("cost_out", 0.0))),
                 models_response_max_bytes=cfg.get("models_response_max_bytes", MAX_RESPONSE_BYTES),
+                extra_body=dict(extra_body_raw),
             )
 
         roles_raw = data.get("roles", {}) or {}
@@ -1133,6 +1145,14 @@ class AgentConfig:
                 raise ValueError(
                     f"providers.{name}.models_response_max_bytes must be an integer "
                     f"between 1 and {_MAX_MODELS_RESPONSE_BYTES}"
+                )
+            extra_body = getattr(provider, "extra_body", {}) or {}
+            if not isinstance(extra_body, dict):
+                raise ValueError(f"providers.{name}.extra_body must be a table/dict")
+            forbidden_extra = {"model", "messages", "stream"} & set(extra_body.keys())
+            if forbidden_extra:
+                raise ValueError(
+                    f"providers.{name}.extra_body cannot override reserved keys: {', '.join(sorted(forbidden_extra))}"
                 )
         # Ensure role_settings/chains are consistent
         for role, chain in self.role_chains.items():

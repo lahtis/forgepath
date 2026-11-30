@@ -6,7 +6,7 @@
 
 | Suunnitelma | Sisältö ja tila |
 | --- | --- |
-| [Tarjoajakohtaiset pyyntöparametrit ja virheluokittelu](provider-extra-body-ja-fallback.md) | Virheluokittelu ja failover ovat käytössä. Tarjoajakohtainen `extra_body` on suunnitteilla. |
+| [Tarjoajakohtaiset pyyntöparametrit ja virheluokittelu](provider-extra-body-ja-fallback.md) | Virheluokittelu/failover ja `extra_body` (reserved-key guard, redaktio) toteutettu; katso suunnitelma yksityiskohdista. |
 | [Mallien auto-sync ja reititysehdotukset](model-auto-sync-ja-reititysehdotus.md) | Suunnitelma opt-in `suggest/apply` -mallikorjauksille ja `model_stats`/benchmark-dataan perustuville reititysehdotuksille. |
 | [Inferenssipalvelimien yhteensopivuus ja arviointi](provider-interoperability-and-evaluation.md) | Suunnitelma kattaa paikalliset inferenssipalvelimet, mallien ominaisuustiedot, Cerebrasin arvioinnin ja diff/edit-regressiovertailut. |
 | [Mistral AI:n provider-integraatio](mistral-provider.md) | Virheiden, kiintiöiden ja reitityksen käsittely on toteutettu ja testattu offline. Live-varmennus odottaa Studio-avainta. |
