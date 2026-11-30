@@ -26,6 +26,7 @@ HTTP-status kertoo kutsun lopputuloksen. JSON-rungon `error.code`, `error.type`,
 | 429 | `concurrency_limit_reached` | `CONCURRENCY_LIMIT_EXCEEDED` | Kokeile seuraavaa mallia. Jäähy alkaa korkeintaan viiden sekunnin perusarvosta. |
 | 429 | `rate_limit_exceeded`, `rate_limit` tai pelkkä status | `RATE_LIMIT_EXCEEDED` | Kokeile seuraavaa mallia. Reitittimen jäähyn perusarvo on 30–300 sekuntia. |
 | 456 | Pelkkä status | `QUOTA_EXCEEDED` | Käsittele samoin kuin HTTP `402`. |
+| 499 | `request_cancelled` tai viesti `request cancelled` | `REQUEST_CANCELLED` | Kokeile seuraavaa mallia. Tilapäinen ja retryable (esim. Cohere peruutettu/katkennut pyyntö); käyttäjän oma peruutus ei saa aiheuttaa turhaa automaattista uudelleenajoa ylemmällä tasolla. |
 | 500, 502, 503, 504, 529 | `server_error`, `overloaded_error` tai pelkkä status | `SERVICE_UNAVAILABLE` | Kokeile seuraavaa mallia ja käytä tilapäisen virheen jäähyä. |
 
 Tunnettu tarkentava JSON-koodi ratkaisee yleensä virheluokan. Esimerkiksi HTTP `429` ja `insufficient_quota` käsitellään kiintiövirheenä. HTTP `402` käsitellään kiintiövirheenä myös ristiriitaisella JSON-koodilla. Tavallinen HTTP `422` luokitellaan pyyntövirheeksi. Ilmaus `endpoint is unavailable` tunnistetaan myös osana pidempää viestiä tai pelkästä tekstirungosta.

@@ -8,6 +8,7 @@ Palvelukohtaiset ohjeet kattavat repon [`config.toml`-tiedoston](../../../config
 | --- | --- | --- |
 | [Google Gemini](gemini.md) | `gemini` | `GEMINI_API_KEY` |
 | [GroqCloud](groq.md) | `groq` | `GROQ_API_KEY` |
+| [Cohere](cohere.md) | `cohere` | `COHERE_API_KEY` |
 | [OpenRouter](openrouter.md) | `openrouter` | `OPENROUTER_API_KEY` |
 | [SambaCloud (SambaNova)](sambanova.md) | `sambanova` | `SAMBANOVA_API_KEY` |
 | [Mistral AI](mistral.md) | `mistral` | `MISTRAL_API_KEY` |
