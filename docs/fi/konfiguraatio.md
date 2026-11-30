@@ -104,7 +104,7 @@ Huomioita:
 - `chain` määrittää fallback-järjestyksen roolille.
 - Jos `api_key_env` nimeää ympäristömuuttujan ja sen arvo puuttuu, kyseinen endpoint ohitetaan. Tyhjä `api_key_env` sopii palveluun, joka toimii ilman avainta.
 - `reviewer` tarkistaa ehdotetun lopputuloksen alkuperäistä tehtävää ja suunnitelmaa vasten ennen soveltamista tai dry-run-hyväksyntää. Mahdollisella korjauskierroksella coder tarkistaa palautteen tehtävää ja diffiä vasten.
-- `tester` on valinnainen orkestroidussa ajossa (`--orchestrate`). Aseta `[roles.tester]`-osioon `enabled = true` ja määritä sen `chain` käyttämään olemassa olevaa tarjoajan nimeä. Tester soveltaa ehdotetun diffin väliaikaiseen kopioon, ajaa siinä paikallisen pytestin ja välittää yhteenvedon reviewerille. Tämä toimii myös `--dry-run`-ajossa. Kopio sisältää Gitin seuraamat tiedostot sekä seuraamattomat tiedostot, joita Git ei ohita. Gitin metatiedot jäävät repon työhakemistoon.
+- `tester` on valinnainen orkestroidussa ajossa (`--orchestrate`). Aseta `[roles.tester]`-osioon `enabled = true`. Pelkkää pytest-havaintoa varten määritä myös `chain` käyttämään olemassa olevaa tarjoajan nimeä. Pakollisia tarkistuksia varten määritä `required_checks`. Tester soveltaa ehdotetun diffin väliaikaiseen kopioon ja välittää tarkistusten yhteenvedon reviewerille, jos rooli on käytössä. Tämä toimii myös `--dry-run`-ajossa. Kopio sisältää Gitin seuraamat tiedostot sekä seuraamattomat tiedostot, joita Git ei ohita. Gitin metatiedot jäävät repon työhakemistoon.
 - `prefer_tags` vaikuttaa vain kun node-pooli on konfiguroitu.
 
 [Reviewerin ja Testerin käyttöönottoesimerkki](./kaytto.md#testaa-ja-katselmoi-ehdotettu-muutos)
@@ -131,7 +131,11 @@ Voit valita listaan yhden tai useamman tarkistuksen.
 
 Python-työkalujen pitää olla käytettävissä sillä `python3`:lla, jolla testeri ajaa tarkistukset. ESLint ja sen tarvitsemat riippuvuudet pitää olla saatavilla myös väliaikaisesta kopiosta. Gitin ohittamat polut, kuten tyypillinen `node_modules/`, jäävät pois kopiosta.
 
-Jokainen tarkistus ajetaan omassa väliaikaisessa kopiossaan, johon ehdotettu muutos on sovellettu. Käytössä oleva reviewer saa jokaisen tarkistuksen tilan ja lyhyen yhteenvedon. Jos tarkistus epäonnistuu, aikakatkaistaan tai jää ajamatta, ajo päättyy virheeseen ennen soveltamista, vaikka reviewer hyväksyisi muutoksen. Jos ajettu tarkistus löytää virheen, koodari saa yhteenvedon ja voi korjata ehdotusta nykyisen yritysbudjetin puitteissa myös ilman revieweria. Tarkistukset ajetaan uudelleen korjatulle ehdotukselle. Puuttuva tai aikakatkaistu tarkistus päättää ajon virheeseen. Pytestin tyhjä testikokoelma lasketaan ajamatta jääneeksi. Tämä koskee myös dry-run-ajoa ja diff-ajon automaattista siirtymistä edit-tilaan. Kun `required_checks` puuttuu tai ajo käynnistetään suoraan `--edit-mode`-lipulla, testeri käyttää tavallista pytest-havaintoa.
+Jokainen tarkistus ajetaan omassa väliaikaisessa kopiossaan, johon ehdotettu muutos on sovellettu. Käytössä oleva reviewer saa jokaisen tarkistuksen tilan ja lyhyen yhteenvedon. Jos tarkistus löytää virheen, koodari saa yhteenvedon ja voi korjata ehdotusta jäljellä olevien yritysten puitteissa myös ilman revieweria. Kun reviewer hylkää ehdotuksen ja sen `retry_on_changes` on pois päältä, ajo päättyy ilman uutta yritystä.
+
+Korjattu ehdotus käy kaikki pakolliset tarkistukset uudelleen läpi. Soveltaminen edellyttää, että kaikki tarkistukset läpäistään. Puuttuva tai aikakatkaistu tarkistus sekä ratkaisematta jäänyt virhe yritysten loputtua päättävät ajon virheeseen. Pytestin tyhjä testikokoelma lasketaan ajamatta jääneeksi.
+
+Pakolliset tarkistukset toimivat myös dry-runissa ja diff-ajon siirtyessä automaattisesti edit-tilaan. Kun `required_checks` puuttuu tai ajo käynnistetään suoraan `--edit-mode`-lipulla, testeri käyttää tavallista pytest-havaintoa.
 
 ### Security-rooli
 

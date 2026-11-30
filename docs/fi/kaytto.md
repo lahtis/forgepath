@@ -65,8 +65,8 @@ enabled = true
 retry_on_changes = true
 
 [roles.tester]
-chain = ["ollama"]
 enabled = true
+required_checks = ["pytest"]
 ```
 
 Aja esimerkiksi diff/edit-benchmarkin `greet`-tehtävä lähdekoodipaketin mukana toimitettavalla `demo-compare`-projektilla. Benchmark-ohje luo lähtötiedostoista erillisen Git-repon ja asettaa sen polun muuttujaan `demo_repo`. Käytä samaa komentotulkkia alla olevaan ajoon. [demo-compare-benchmark](../../benchmarks/demo-compare/README.md)
@@ -78,9 +78,11 @@ forgepath \
   "In app.py, rename the parameter name to who in the greet function and update the function body accordingly."
 ```
 
-Tester soveltaa ehdotuksen väliaikaiseen tiedostokopioon ja ajaa siinä pytestin. Reviewer saa alkuperäisen tehtävän, Plannerin suunnitelman, diffin ja testiyhteenvedon. Jos Reviewer pyytää korjausta, Coder tarkistaa palautteen tehtävää ja diffiä vasten ennen uutta ehdotusta.
+Tester soveltaa ehdotuksen väliaikaiseen tiedostokopioon ja ajaa siinä pytestin. Tässä tehtävässä diffin pitää vaihtaa parametrin nimi ja päivittää funktion runko käyttämään nimeä `who`. Jos runkoon jää `name`, `test_greet` epäonnistuu virheeseen `NameError`.
 
-Tässä perustestissä hyväksyttävä diff muuttaa sekä parametrin että funktion rungon käyttämään nimeä `who`. Jos runkoon jää `name`, `test_greet` epäonnistuu virheeseen `NameError`. Onnistuneessa ajossa näet testituloksen, Reviewerin hyväksynnän ja diffin. `--dry-run` jättää kohderepon tiedostot ennalleen. [Rooliasetukset](./konfiguraatio.md#roolit)
+Kun testi löytää virheen, koodari saa testin yhteenvedon ja aiemman ehdotuksen. Koodari voi tehdä uuden korjausyrityksen, jos ajon yritysbudjettia on jäljellä. Jos reviewer pyytää samalla muutoksia, koodari saa myös sen palautteen. Testerin korjauskierros toimii myös ilman revieweria.
+
+Jokainen uusi ehdotus käy kaikki pakolliset tarkistukset läpi. Jos tarkistus jää ajamatta tai virhe on yhä jäljellä yritysten loputtua, ajo päättyy virheeseen. Onnistuneessa dry-runissa näet lopullisen diffin, ja kohderepon tiedostot pysyvät ennallaan. [Tuetut tarkistukset ja asetukset](./konfiguraatio.md#testerin-pakolliset-tarkistukset)
 
 ## Python-kontekstin valinta
 
