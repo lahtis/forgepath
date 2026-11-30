@@ -57,6 +57,13 @@ class MemoryManager:
             path = str(getattr(getattr(mem, "providers", None), "sqlite", None).path if getattr(getattr(mem, "providers", None), "sqlite", None) else "~/.local/share/forgepath/memory.db")
             self._provider = SqliteMemoryProvider(path)
             return self._provider
+        if provider_name in {"gbrain", "mcp"}:
+            # External memory adapters require separate explicit integration/permissions.
+            # Keep safe default: no implicit remote memory access.
+            if bool(getattr(mem, "fail_open", True)):
+                self._provider = NullMemoryProvider()
+                return self._provider
+            raise RuntimeError(f"Memory provider '{provider_name}' is not configured in this build")
         self._provider = NullMemoryProvider()
         return self._provider
 
@@ -105,13 +112,15 @@ class MemoryManager:
         mem = getattr(self.config, "memory", None)
         if not mem or not bool(getattr(mem, "enabled", False)):
             return self._deny("memory_disabled")
+        if not bool(getattr(mem, "allow_write", False)):
+            return self._deny("memory_write_disabled_by_config")
         if not allow_write:
             return self._deny("memory_write_not_permitted")
         if str(getattr(mem, "provider", "none")) == "none":
             return self._deny("memory_provider_none")
         return MemoryAccessDecision(True, reason="ok", provider=str(getattr(mem, "provider", "none")), project_id=self.project_id)
 
-    def search(self, query: str, *, limit: int | None = None) -> list[MemorySearchResult]:
+    def search(self, query: str, *, limit: int | None = None, model_target_cloud: bool | None = None) -> list[MemorySearchResult]:
         mem = getattr(self.config, "memory", None)
         decision = self.can_search()
         if not decision.allowed:
@@ -119,16 +128,20 @@ class MemoryManager:
             if mem and bool(getattr(mem, "fail_open", True)) and decision.reason == "memory_disabled":
                 return []
             return []
+        if model_target_cloud is True and not bool(getattr(mem, "allow_cloud_context", False)):
+            deny = MemoryAccessDecision(False, reason="cloud_context_not_allowed", provider=decision.provider, project_id=self.project_id)
+            self._audit("search", deny, query=str(query)[:120], model_target_cloud=True)
+            return []
         lim = int(getattr(mem, "max_results", 10) or 10) if mem else 10
         if limit is not None:
             lim = min(lim, max(0, int(limit)))
         try:
             results = self.provider().search(str(query or ""), project_id=self.project_id, limit=lim)
-            results = self._filter_results(results)
-            self._audit("search", decision, query=str(query)[:120], result_count=len(results))
+            results = self._filter_results(results, model_target_cloud=model_target_cloud)
+            self._audit("search", decision, query=str(query)[:120], result_count=len(results), model_target_cloud=model_target_cloud)
             return results
         except Exception as e:
-            self._audit("search", MemoryAccessDecision(False, reason="provider_error", provider=decision.provider, project_id=self.project_id), query=str(query)[:120], error=type(e).__name__)
+            self._audit("search", MemoryAccessDecision(False, reason="provider_error", provider=decision.provider, project_id=self.project_id), query=str(query)[:120], error=type(e).__name__, model_target_cloud=model_target_cloud)
             if mem and bool(getattr(mem, "fail_open", True)):
                 return []
             raise
@@ -163,14 +176,35 @@ class MemoryManager:
                 return None
             raise
 
-    def _filter_results(self, results: list[MemorySearchResult]) -> list[MemorySearchResult]:
+    def delete(self, record_id: str, *, allow_write: bool = False) -> bool:
+        mem = getattr(self.config, "memory", None)
+        decision = self.can_write(allow_write=allow_write)
+        if not decision.allowed:
+            self._audit("delete", decision, record_id=str(record_id))
+            return False
+        try:
+            ok = bool(self.provider().delete(str(record_id), project_id=self.project_id))
+            self._audit("delete", decision, record_id=str(record_id), deleted=ok)
+            return ok
+        except Exception as e:
+            self._audit("delete", MemoryAccessDecision(False, reason="provider_error", provider=decision.provider, project_id=self.project_id), record_id=str(record_id), error=type(e).__name__)
+            if mem and bool(getattr(mem, "fail_open", True)):
+                return False
+            raise
+
+    def _filter_results(self, results: list[MemorySearchResult], *, model_target_cloud: bool | None = None) -> list[MemorySearchResult]:
         # First slice: local-only; filter obvious sensitive metadata flags.
         mem = getattr(self.config, "memory", None)
         allow_cloud = bool(getattr(mem, "allow_cloud_context", False)) if mem else False
+        if model_target_cloud is True:
+            allow_cloud = allow_cloud and True
         out: list[MemorySearchResult] = []
         for r in results:
             md = r.record.metadata if isinstance(r.record.metadata, dict) else {}
             if (not allow_cloud) and bool(md.get("cloud_only")):
+                continue
+            if model_target_cloud is True and not allow_cloud:
+                # cloud target without explicit allow: do not leak memory records
                 continue
             out.append(r)
         return out

@@ -613,8 +613,48 @@ class MemorySqliteConfig:
 
 
 @dataclass
+class MemoryGBrainConfig:
+    server: str = ""
+
+    @classmethod
+    def from_dict(cls, data: Any) -> "MemoryGBrainConfig":
+        if data is None:
+            return cls()
+        if not isinstance(data, dict):
+            raise ValueError("memory.providers.gbrain must be a table")
+        return cls(server=str(data.get("server", "") or ""))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"server": str(self.server)} if self.server else {}
+
+
+@dataclass
+class MemoryMcpConfig:
+    server: str = ""
+    tool: str = ""
+
+    @classmethod
+    def from_dict(cls, data: Any) -> "MemoryMcpConfig":
+        if data is None:
+            return cls()
+        if not isinstance(data, dict):
+            raise ValueError("memory.providers.mcp must be a table")
+        return cls(server=str(data.get("server", "") or ""), tool=str(data.get("tool", "") or ""))
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        if self.server:
+            out["server"] = str(self.server)
+        if self.tool:
+            out["tool"] = str(self.tool)
+        return out
+
+
+@dataclass
 class MemoryProvidersConfig:
     sqlite: MemorySqliteConfig = field(default_factory=MemorySqliteConfig)
+    gbrain: MemoryGBrainConfig = field(default_factory=MemoryGBrainConfig)
+    mcp: MemoryMcpConfig = field(default_factory=MemoryMcpConfig)
 
     @classmethod
     def from_dict(cls, data: Any) -> "MemoryProvidersConfig":
@@ -623,20 +663,28 @@ class MemoryProvidersConfig:
         if not isinstance(data, dict):
             raise ValueError("memory.providers must be a table")
         sqlite = MemorySqliteConfig.from_dict(data.get("sqlite"))
-        return cls(sqlite=sqlite)
+        gbrain = MemoryGBrainConfig.from_dict(data.get("gbrain"))
+        mcp = MemoryMcpConfig.from_dict(data.get("mcp"))
+        return cls(sqlite=sqlite, gbrain=gbrain, mcp=mcp)
 
     def to_dict(self) -> dict[str, Any]:
-        return {"sqlite": self.sqlite.to_dict()}
+        out: dict[str, Any] = {"sqlite": self.sqlite.to_dict()}
+        if self.gbrain != MemoryGBrainConfig():
+            out["gbrain"] = self.gbrain.to_dict()
+        if self.mcp != MemoryMcpConfig():
+            out["mcp"] = self.mcp.to_dict()
+        return out
 
 
 @dataclass
 class MemoryConfig:
     enabled: bool = False
-    provider: str = "none"  # none | sqlite
+    provider: str = "none"  # none | sqlite | gbrain | mcp
     max_context_tokens: int = 4096
     max_results: int = 10
     project_isolation: bool = True
     allow_cloud_context: bool = False
+    allow_write: bool = False
     fail_open: bool = True
     providers: MemoryProvidersConfig = field(default_factory=MemoryProvidersConfig)
 
@@ -647,8 +695,8 @@ class MemoryConfig:
         if not isinstance(data, dict):
             raise ValueError("memory must be a table")
         provider = str(data.get("provider", "none") or "none").strip().lower()
-        if provider not in {"none", "sqlite"}:
-            raise ValueError("memory.provider must be 'none' or 'sqlite'")
+        if provider not in {"none", "sqlite", "gbrain", "mcp"}:
+            raise ValueError("memory.provider must be 'none', 'sqlite', 'gbrain', or 'mcp'")
         return cls(
             enabled=bool(data.get("enabled", False)),
             provider=provider,
@@ -656,13 +704,14 @@ class MemoryConfig:
             max_results=max(0, int(data.get("max_results", 10))),
             project_isolation=bool(data.get("project_isolation", True)),
             allow_cloud_context=bool(data.get("allow_cloud_context", False)),
+            allow_write=bool(data.get("allow_write", False)),
             fail_open=bool(data.get("fail_open", True)),
             providers=MemoryProvidersConfig.from_dict(data.get("providers")),
         )
 
     def validate(self) -> None:
-        if self.provider not in {"none", "sqlite"}:
-            raise ValueError("memory.provider must be 'none' or 'sqlite'")
+        if self.provider not in {"none", "sqlite", "gbrain", "mcp"}:
+            raise ValueError("memory.provider must be 'none', 'sqlite', 'gbrain', or 'mcp'")
         for name, val in (("max_context_tokens", self.max_context_tokens), ("max_results", self.max_results)):
             if type(val) is not int or val < 0:
                 raise ValueError(f"memory.{name} must be a non-negative integer")
@@ -679,6 +728,7 @@ class MemoryConfig:
             "max_results": int(self.max_results),
             "project_isolation": bool(self.project_isolation),
             "allow_cloud_context": bool(self.allow_cloud_context),
+            "allow_write": bool(self.allow_write),
             "fail_open": bool(self.fail_open),
         }
         if self.providers != MemoryProvidersConfig():

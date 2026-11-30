@@ -19,6 +19,7 @@ def test_memory_roundtrip():
         "max_results": 5,
         "project_isolation": True,
         "allow_cloud_context": False,
+        "allow_write": True,
         "fail_open": True,
         "providers": {"sqlite": {"path": "~/.local/share/forgepath/test-memory.db"}},
     }
@@ -36,3 +37,11 @@ def test_memory_invalid_provider():
     data["memory"] = {"provider": "redis"}
     with pytest.raises(ValueError, match="memory.provider"):
         AgentConfig.from_dict(data)
+
+
+@pytest.mark.parametrize("provider", ["gbrain", "mcp"])
+def test_memory_external_provider_names_accepted(provider):
+    data = default_config_dict()
+    data["memory"] = {"enabled": True, "provider": provider}
+    cfg = AgentConfig.from_dict(data)
+    assert cfg.memory.provider == provider

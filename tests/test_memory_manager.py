@@ -14,6 +14,7 @@ def make_memory_config(tmp_path, *, enabled=True, provider="sqlite", fail_open=T
         "provider": provider,
         "fail_open": fail_open,
         "project_isolation": True,
+        "allow_write": True,
         "providers": {"sqlite": {"path": str(tmp_path / "mem.db")}},
     }
     return AgentConfig.from_dict(data)
@@ -62,6 +63,7 @@ def test_sqlite_project_isolation(tmp_path):
         "enabled": True,
         "provider": "sqlite",
         "project_isolation": True,
+        "allow_write": True,
         "providers": {"sqlite": {"path": str(db_path)}},
     }
     cfg = AgentConfig.from_dict(data)
@@ -101,3 +103,66 @@ def test_memory_fail_open_on_provider_error(tmp_path):
         mgr2.search("x")
     with pytest.raises(RuntimeError):
         mgr2.write(MemoryRecord(id="", project_id="p", record_type="note", summary="s"), allow_write=True)
+
+
+def test_memory_delete_and_backup_restore(tmp_path):
+    cfg = make_memory_config(tmp_path)
+    db_path = tmp_path / "mem.db"
+    mgr = MemoryManager(cfg, repo_path=tmp_path)
+    try:
+        saved = mgr.write(MemoryRecord(id="", project_id="", record_type="note", summary="keep", content="v1"), allow_write=True)
+        assert saved is not None
+        backup = tmp_path / "mem.db.bak"
+        backup.write_bytes(db_path.read_bytes())
+
+        assert mgr.delete(saved.id, allow_write=True) is True
+        assert mgr.search("keep") == []
+    finally:
+        mgr.close()
+
+    # Restore backup - deleted record should be visible again.
+    db_path.write_bytes(backup.read_bytes())
+    mgr2 = MemoryManager(cfg, repo_path=tmp_path)
+    try:
+        results = mgr2.search("keep")
+        assert [r.record.summary for r in results] == ["keep"]
+    finally:
+        mgr2.close()
+
+
+def test_memory_cloud_context_blocked_per_model_target(tmp_path):
+    cfg = make_memory_config(tmp_path)
+    mgr = MemoryManager(cfg, repo_path=tmp_path)
+    try:
+        mgr.write(MemoryRecord(id="", project_id="", record_type="note", summary="local note", content="secret"), allow_write=True)
+        assert len(mgr.search("local", model_target_cloud=False)) == 1
+        assert mgr.search("local", model_target_cloud=True) == []
+    finally:
+        mgr.close()
+
+
+def test_memory_write_requires_config_allow_write(tmp_path):
+    data = default_config_dict()
+    data["memory"] = {
+        "enabled": True,
+        "provider": "sqlite",
+        "allow_write": False,
+        "providers": {"sqlite": {"path": str(tmp_path / "mem.db")}},
+    }
+    cfg = AgentConfig.from_dict(data)
+    mgr = MemoryManager(cfg, repo_path=tmp_path)
+    try:
+        assert mgr.write(MemoryRecord(id="", project_id="p", record_type="note", summary="s"), allow_write=True) is None
+    finally:
+        mgr.close()
+
+
+def test_memory_gbrain_provider_fails_open_to_null(tmp_path):
+    data = default_config_dict()
+    data["memory"] = {"enabled": True, "provider": "gbrain", "fail_open": True}
+    cfg = AgentConfig.from_dict(data)
+    mgr = MemoryManager(cfg, repo_path=tmp_path)
+    try:
+        assert mgr.search("anything") == []
+    finally:
+        mgr.close()

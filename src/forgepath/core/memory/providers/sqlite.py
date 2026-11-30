@@ -113,6 +113,15 @@ class SqliteMemoryProvider:
             self._conn.commit()
         return rec
 
+    def delete(self, record_id: str, *, project_id: str) -> bool:
+        with self._lock:
+            cur = self._conn.execute(
+                "DELETE FROM memory_records WHERE id = ? AND project_id = ?",
+                (str(record_id), str(project_id)),
+            )
+            self._conn.commit()
+            return cur.rowcount > 0
+
     @staticmethod
     def _row_to_record(row: sqlite3.Row) -> MemoryRecord:
         try:

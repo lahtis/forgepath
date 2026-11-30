@@ -12,5 +12,8 @@ class NullMemoryProvider:
     def write(self, record: MemoryRecord) -> MemoryRecord:
         raise PermissionError("Memory provider is disabled")
 
+    def delete(self, record_id: str, *, project_id: str) -> bool:
+        return False
+
     def close(self) -> None:
         return None
