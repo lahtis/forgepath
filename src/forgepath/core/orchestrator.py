@@ -297,30 +297,116 @@ def _classify_patch_check_failure(error_text: str, diff_text: str = "") -> str:
     return "patch_check_failed"
 
 
-def _build_apply_context(engine, diff_text: str, fallback: str = "", max_chars: int = 8000) -> str:
-    """Build context snippet for RETRY_APPLY_FAILED: prefer current contents of diff target files."""
+_HUNK_FAIL_RE = re.compile(
+    r"(?:(?:error:\s+)?patch failed:\s+(?P<path>[^:\n]+):(?P<line>\d+))"
+    r"|(?:Hunk #\d+ FAILED at (?P<line2>\d+))",
+    re.IGNORECASE,
+)
+
+
+def _extract_failed_hunk_lines(error_text: str) -> list[tuple[str | None, int]]:
+    """Return [(path_or_None, line), ...] from git apply error text."""
+    out: list[tuple[str | None, int]] = []
+    for m in _HUNK_FAIL_RE.finditer(str(error_text or "")):
+        path = m.group("path")
+        line_s = m.group("line") or m.group("line2")
+        if not line_s:
+            continue
+        try:
+            line_no = int(line_s)
+        except Exception:
+            continue
+        norm_path = _normalize_diff_path(path) if path else None
+        out.append((norm_path or None, line_no))
+    return out
+
+
+def _build_hunk_window(file_text: str, center_line: int, *, radius: int = 6) -> str:
+    lines = str(file_text or "").splitlines()
+    if not lines:
+        return ""
+    idx = max(1, min(int(center_line), len(lines))) - 1
+    start = max(0, idx - radius)
+    end = min(len(lines), idx + radius + 1)
+    out = []
+    for i in range(start, end):
+        out.append(f"{i + 1:5d}| {lines[i]}")
+    return "\n".join(out)
+
+
+def _build_apply_context(
+    engine,
+    diff_text: str,
+    fallback: str = "",
+    max_chars: int = 8000,
+    *,
+    error_text: str = "",
+) -> str:
+    """Build context for RETRY_APPLY_FAILED.
+
+    Includes the Git error and exact current file lines around the last failed
+    hunk so the model can re-anchor the patch against authoritative content.
+    """
+    parts: list[str] = []
+    err = str(error_text or "").strip()
+    if err:
+        parts.append("Git error:\n" + err[:2000])
+
     paths = _extract_diff_paths(diff_text)
+    hunk_locs = _extract_failed_hunk_lines(err)
+    if hunk_locs:
+        # Use last failed hunk; prefer path from error, else first diff path.
+        hunk_path, hunk_line = hunk_locs[-1]
+        target_path = hunk_path or (paths[0] if paths else None)
+        if target_path:
+            try:
+                target = (engine.repo_path.resolve() / target_path).resolve()
+                repo_root = engine.repo_path.resolve()
+                if target.is_file() and (repo_root in target.parents or target == repo_root):
+                    file_text = target.read_text(encoding="utf-8", errors="replace")
+                    window = _build_hunk_window(file_text, hunk_line, radius=6)
+                    if window:
+                        parts.append(
+                            f"Current file lines around failed hunk ({target_path}, around line {hunk_line}):\n{window}"
+                        )
+            except Exception:
+                pass
+
+    # Also include current contents of diff target files for authoritative context.
+    file_context = ""
     if paths:
         try:
-            content = read_files_for_context(
-                engine.repo_path,
-                paths,
-                max_files=5,
-                max_chars_per_file=2000,
-                max_total_chars=max_chars,
-            )
-            if content and str(content).strip():
-                return str(content)
+            file_context = str(
+                read_files_for_context(
+                    engine.repo_path,
+                    paths,
+                    max_files=5,
+                    max_chars_per_file=2000,
+                    max_total_chars=max(1000, max_chars - sum(len(p) for p in parts) - 200),
+                )
+                or ""
+            ).strip()
         except Exception:
-            pass
-    if fallback and str(fallback).strip():
-        try:
-            if hasattr(engine, "_context_snippet"):
-                return engine._context_snippet(str(fallback), max_chars=max_chars)
-        except Exception:
-            pass
-        return str(fallback)[:max_chars]
-    return "(no context available)"
+            file_context = ""
+    if file_context:
+        parts.append("Current file context:\n" + file_context)
+
+    if not file_context and not hunk_locs:
+        if fallback and str(fallback).strip():
+            try:
+                if hasattr(engine, "_context_snippet"):
+                    parts.append(str(engine._context_snippet(str(fallback), max_chars=max_chars)))
+                else:
+                    parts.append(str(fallback)[:max_chars])
+            except Exception:
+                parts.append(str(fallback)[:max_chars])
+
+    if not parts:
+        return "(no context available)"
+    out = "\n\n".join(parts)
+    if len(out) > max_chars:
+        out = out[: max_chars - 20] + "\n... (truncated)"
+    return out
 
 
 _COVERAGE_STOPWORDS = {
@@ -1154,7 +1240,8 @@ def orchestrate_diff_task(
                                 if action == "retry":
                                     if raw_content:
                                         coder_messages.append({"role": "assistant", "content": raw_content})
-                                    coder_messages.append({"role": "user", "content": prompts.RETRY_EDIT_INVALID})
+                                    retry_prompt = prompts.RETRY_EDIT_MISSING_EDITS if failure_class == "missing_edits" else prompts.RETRY_EDIT_INVALID
+                                    coder_messages.append({"role": "user", "content": retry_prompt})
                                     emit("status", f"Coder response was not valid edit JSON ({failure_class}); retrying...")
                                 continue
                             emit("error", f"The model response was not valid edit JSON ({failure_class}).")
@@ -1179,7 +1266,8 @@ def orchestrate_diff_task(
                         if action in {"escalated", "retry"} and fix_attempt < total_fix_cap:
                             if action == "retry":
                                 coder_messages.append({"role": "assistant", "content": coder_resp.content})
-                                coder_messages.append({"role": "user", "content": prompts.RETRY_EDIT_INVALID})
+                                retry_prompt = prompts.RETRY_EDIT_MISSING_EDITS if failure_class == "missing_edits" else prompts.RETRY_EDIT_INVALID
+                                coder_messages.append({"role": "user", "content": retry_prompt})
                                 emit("status", f"Coder response was not valid edit JSON ({failure_class}); retrying...")
                             continue
                         emit("error", f"The model response was not valid edit JSON ({failure_class}).")
@@ -1398,12 +1486,15 @@ def orchestrate_diff_task(
 
                         # Same provider: feed error back for correction
                         if diff_for_ctx:
-                            context_snippet = _build_apply_context(engine, diff_for_ctx, fallback=shared.file_context or "")
+                            err_text = f"[{failure_class}] {detail or 'patch does not apply'}"
+                            context_snippet = _build_apply_context(
+                                engine, diff_for_ctx, fallback=shared.file_context or "", error_text=str(detail or err_text)
+                            )
                             coder_messages.append({"role": "assistant", "content": coder_resp.content})
                             coder_messages.append({
                                 "role": "user",
                                 "content": prompts.RETRY_APPLY_FAILED.format(
-                                    error=f"[{failure_class}] {detail or 'patch does not apply'}",
+                                    error=err_text,
                                     context_snippet=context_snippet,
                                 ),
                             })
@@ -1417,11 +1508,17 @@ def orchestrate_diff_task(
                     if routing_error is None:
                         if not engine._looks_like_unified_diff(diff_text):
                             last_patch_failure = None
-                            detail = "Coder response was not a valid unified diff."
+                            raw_content = str(getattr(coder_resp, "content", "") or "")
+                            if not raw_content.strip():
+                                failure_class = "empty_model_response"
+                                detail = "Model returned an empty response; no diff content was produced."
+                            else:
+                                failure_class = "invalid_diff"
+                                detail = "Model response did not contain a valid unified diff; Git cannot find a valid patch in this input."
                             if fix_attempt < total_fix_cap:
-                                if _handle_content_failure("invalid_diff", detail, diff_for_ctx=""):
+                                if _handle_content_failure(failure_class, detail, diff_for_ctx=""):
                                     continue
-                            emit("error", "The model response did not look like a valid unified diff.")
+                            emit("error", f"The model response did not contain a usable diff ({failure_class}).")
                             return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
 
                         check = git.apply_patch(diff_text, check_only=True)

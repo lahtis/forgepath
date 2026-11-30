@@ -437,3 +437,98 @@ def test_edit_mode_content_failure_escalates_to_next_provider(tmp_path):
     assert d.get("escalated_to") == "goodprov"
     assert d.get("outcome") == "escalated"
     assert d.get("failure_class")
+
+
+def test_edit_mode_missing_edits_vs_coverage_missing_acceptance(tmp_path):
+    import subprocess
+
+    subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "T"], cwd=tmp_path, check=True)
+    (tmp_path / "app.py").write_text(
+        "def greet(name: str) -> str:\n"
+        "    return f\"Hello, {name}!\"\n"
+        "\n"
+        "\n"
+        "def farewell(name: str) -> str:\n"
+        "    return f\"Goodbye, {name}!\"\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "test_app.py").write_text(
+        "from app import farewell, greet\n\n"
+        "def test_greet():\n"
+        "    assert greet('World') == 'Hello, World!'\n\n"
+        "def test_farewell():\n"
+        "    assert farewell('World') == 'Goodbye, World!'\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "add", "app.py", "test_app.py"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True, capture_output=True)
+
+    raw_form = '{"plan":"add format_message and update callers"}'  # valid JSON object but missing top-level edits
+    # Valid JSON/edits structure, but incomplete: misses format_message definition and farewell update.
+    valid_but_incomplete = _edits_json([
+        {
+            "path": "app.py",
+            "old_string": "def greet(name: str) -> str:\n    return f\"Hello, {name}!\"",
+            "new_string": "def greet(name: str) -> str:\n    return \"Hello, \" + name + \"!\"",
+        }
+    ])
+    complete = _edits_json([
+        {
+            "path": "app.py",
+            "old_string": "def greet(name: str) -> str:\n    return f\"Hello, {name}!\"\n\n\ndef farewell(name: str) -> str:\n    return f\"Goodbye, {name}!\"",
+            "new_string": (
+                "def format_message(name: str, kind: str) -> str:\n"
+                "    return f\"{kind}, {name}!\"\n\n\n"
+                "def greet(name: str) -> str:\n"
+                "    return format_message(name, \"Hello\")\n\n\n"
+                "def farewell(name: str) -> str:\n"
+                "    return format_message(name, \"Goodbye\")"
+            ),
+        }
+    ])
+
+    router = SeqRouter([
+        '{"files_to_read":["app.py","test_app.py"],"plan":"refactor"}',
+        "FILES:\n- app.py: format_message, greet, farewell",
+        raw_form,
+        valid_but_incomplete,
+        complete,
+        "APPROVED",
+    ])
+    cfg = AgentConfig.from_dict({
+        "providers": {"p": {"base_url": "http://x/v1", "model": "m"}},
+        "roles": {"planner": {"chain": ["p"]}, "coder": {"chain": ["p"]}, "reviewer": {"chain": ["p"]}},
+    })
+    eng = ForgepathEngine(tmp_path, router, config=cfg)
+    result = orchestrate_diff_task(
+        "Refactor app.py: add format_message and update greet/farewell to use it",
+        eng,
+        dry_run=True,
+        edit_mode=True,
+    )
+    assert result.outcome == "dry_run"
+
+    coder_calls = [c for c in router.calls if c["role"] == "coder"]
+    # coverage + raw_form + incomplete + complete
+    assert len(coder_calls) == 4
+
+    missing_prompt_msgs = [m.get("content", "") for m in coder_calls[2]["messages"] if m.get("role") == "user"]
+    missing_prompt = "\n".join(missing_prompt_msgs)
+    assert "missing the required `edits` structure" in missing_prompt.lower() or "top-level key \"edits\"" in missing_prompt
+    assert '"edits"' in missing_prompt
+
+    coverage_prompt_msgs = [m.get("content", "") for m in coder_calls[3]["messages"] if m.get("role") == "user"]
+    coverage_prompt = "\n".join(coverage_prompt_msgs)
+    assert "coverage check failed" in coverage_prompt.lower()
+    assert "format_message" in coverage_prompt
+    assert "definition" in coverage_prompt.lower()
+    assert "caller" in coverage_prompt.lower() or "usages" in coverage_prompt.lower()
+
+    # final result should be semantically correct for task 06
+    app_text = None
+    # dry-run does not write file; verify simulated diff contains expected refactor
+    assert "def format_message(name: str, kind: str) -> str:" in (result.diff or "")
+    assert "return format_message(name, \"Hello\")" in (result.diff or "")
+    assert "return format_message(name, \"Goodbye\")" in (result.diff or "")

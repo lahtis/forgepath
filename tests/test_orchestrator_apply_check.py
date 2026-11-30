@@ -668,3 +668,86 @@ def test_generic_coder_exception_no_fallback_on_devnull(tmp_path):
     eng = _make_engine(tmp_path, router)
     result = orchestrate_diff_task("change", eng, dry_run=True)
     assert result.outcome == "error"
+
+
+def test_apply_check_retry_prompt_includes_hunk_lines_and_git_error_app_py(tmp_path):
+    import subprocess
+    subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "T"], cwd=tmp_path, check=True)
+    (tmp_path / "app.py").write_text(
+        "def greet(name: str) -> str:\n"
+        "    return f\"Hello, {name}!\"\n"
+        "\n"
+        "\n"
+        "def farewell(name: str) -> str:\n"
+        "    return f\"Goodbye, {name}!\"\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "add", "app.py"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True, capture_output=True)
+
+    bad_diff = """```diff
+--- a/app.py
++++ b/app.py
+@@ -1,6 +1,11 @@
+-def greet(name: str) -> str:
+-    return f"WRONG, {name}!"
++def format_message(name: str, kind: str) -> str:
++    return f"{kind}, {name}!"
++
++
++def greet(name: str) -> str:
++    return format_message(name, "Hello")
+ 
+ 
+ def farewell(name: str) -> str:
+-    return f"Goodbye, {name}!"
++    return format_message(name, "Goodbye")
+```"""
+    good_diff = """```diff
+--- a/app.py
++++ b/app.py
+@@ -1,6 +1,11 @@
+-def greet(name: str) -> str:
+-    return f"Hello, {name}!"
++def format_message(name: str, kind: str) -> str:
++    return f"{kind}, {name}!"
++
++
++def greet(name: str) -> str:
++    return format_message(name, "Hello")
+ 
+ 
+ def farewell(name: str) -> str:
+-    return f"Goodbye, {name}!"
++    return format_message(name, "Goodbye")
+```"""
+    router = SeqRouter([
+        '{"files_to_read":["app.py"],"plan":"refactor"}',
+        bad_diff,
+        good_diff,
+        "APPROVED",
+    ])
+    cfg = AgentConfig.from_dict({
+        "providers": {"p": {"base_url": "http://x/v1", "model": "m"}},
+        "roles": {"planner": {"chain": ["p"]}, "coder": {"chain": ["p"]}, "reviewer": {"chain": ["p"]}},
+    })
+    eng = ForgepathEngine(tmp_path, router, config=cfg)
+    result = orchestrate_diff_task("refactor app.py", eng, dry_run=True)
+    assert result.outcome == "dry_run"
+    assert result.diff
+    # Corrected diff should pass git apply --check
+    check = eng.git.apply_patch(result.diff, check_only=True)
+    assert check.success, check.error or check.output
+
+    coder_calls = [c for c in router.calls if c["role"] == "coder"]
+    assert len(coder_calls) == 2
+    retry_texts = [m.get("content", "") for m in coder_calls[1]["messages"] if m.get("role") == "user"]
+    joined = "\n".join(retry_texts)
+    assert "Git error" in joined
+    assert "around failed hunk" in joined
+    # Exact current file lines from app.py must be present
+    assert 'def greet(name: str) -> str:' in joined
+    assert 'return f"Hello, {name}!"' in joined
+    assert "patch failed" in joined.lower() or "patch does not apply" in joined.lower() or "apply_context_mismatch" in joined.lower()

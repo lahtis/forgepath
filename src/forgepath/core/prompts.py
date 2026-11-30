@@ -135,10 +135,10 @@ RETRY_REVIEW_FEEDBACK = (
 RETRY_APPLY_FAILED = (
     "\n\nThe previous patch failed with error:\n"
     "{error}\n\n"
-    "Current file context (authoritative; build the patch from these contents):\n"
+    "Authoritative context (Git error and current file lines around the failed hunk):\n"
     "{context_snippet}\n\n"
-    "Preserve the original task scope. Build a corrected unified diff from the current file contents above, "
-    "matching context lines exactly. Return only the diff block."
+    "Preserve the original task scope. Build a corrected unified diff from the current file contents above. "
+    "Match context lines exactly, including whitespace and quoting. Return only the diff block."
 )
 
 # --- Edit-mode prompts (opt-in; targeted edits to existing files) ---
@@ -188,6 +188,16 @@ RETRY_EDIT_INVALID = (
     "Ensure strings are valid JSON (escape newlines as \\n, quotes as \\\", backslashes as \\\\)."
 )
 
+RETRY_EDIT_MISSING_EDITS = (
+    "\n\nThe previous response was missing the required `edits` structure. "
+    "Return a single JSON object with top-level key \"edits\" containing an array of edit objects. "
+    "Do NOT return a plan, explanation, markdown, or a bare array. "
+    "Required format:\n"
+    '{{"edits":[{{"path":"path/to/file.py","old_string":"exact existing text","new_string":"replacement text"}}]}}\n'
+    "Each edit must include string keys: path, old_string, new_string. "
+    "Return ONLY the JSON object."
+)
+
 RETRY_EDIT_FAILED = (
     "\n\nThe previous edit failed:\n"
     "path: {path}\n"
@@ -224,9 +234,11 @@ USER_CODER_COVERAGE_PLAN = (
 )
 
 RETRY_EDIT_COVERAGE_MISSING = (
-    "\n\nCoverage check failed. The edit plan listed symbols that are missing from your edits: {missing}\n"
-    "Produce corrected edit JSON that includes edits for ALL required symbols/files. "
-    "Do not drop already-correct edits. Return only the JSON object."
+    "\n\nCoverage check failed. The edit plan listed symbols/changes that are missing from your edits: {missing}\n"
+    "Complete the missing change, not just the symbol name. "
+    "For each missing symbol, include edits that add/update its definition and update all required callers/usages/tests. "
+    "For example, if a helper like `format_message` is missing, add its definition and update every caller that should use it. "
+    "Do not drop already-correct edits. Return only the corrected JSON object."
 )
 
 __all__ = [
@@ -248,6 +260,7 @@ __all__ = [
     "SYSTEM_CODER_EDIT",
     "USER_CODER_EDIT",
     "RETRY_EDIT_INVALID",
+    "RETRY_EDIT_MISSING_EDITS",
     "RETRY_EDIT_FAILED",
     "SYSTEM_CODER_COVERAGE_PLAN",
     "USER_CODER_COVERAGE_PLAN",

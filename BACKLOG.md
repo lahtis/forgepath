@@ -22,9 +22,12 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogready.md#tila)
 
 - [ ] Mistral AI:n live-varmennus Studio-avaimella ja toistettava reititysvertailu oman työtilan kiintiöhavainnoilla. [Live-testiohje](docs/fi/providerit/mistral.md#kiintiöt-ja-kulutusrajat)
+  - **Riippuvuus:** Riippuvuus: Mistral-provider ja kiintiöreititys **valmis**; vaatii Mistral Studio -avaimen ja live-testiympäristön.
 
 - [ ] **bwrap sandbox runner (myöhempi opt-in):** kevyt Linux-sandbox vaihtoehto OCI:lle; oma profiili/mount/policy, sama `ExecRunner`-rajapinta.
+  - **Riippuvuus:** Riippuvuus: ExecRunner-rajapinta ja OCI-runner **valmis**; vaatii Linux bwrap/namespace-ympäristön ja security-hyväksynnän.
 - [ ] **Oletus sandbox valittuihin rooleihin/CI + local-restricted-shellin karsiminen (myöhempi):** kun sandbox-runner on vakaa, tee siitä oletus CI:lle ja valituille rooleille/työkaluille; pidä `local`/`restricted-shell` vain eksplisiittisenä opt-inina luotetuille ympäristöille. **Ei vielä nyt:** vaatii vakaat runnerit, migraatiopolun ja käyttäjäkonfigien yhteensopivuuden.
+  - **Riippuvuus:** Riippuvuus: bwrap/OCI sandbox-runnerit ja migraatiopolku; riippuu kohdasta 26.
 
 ## Määritelmä “valmis” (ensimmäinen toimiva iteraatio)
 - Projekti asentuu (`pip install -e .`) ja CLI käynnistyy.
@@ -47,26 +50,41 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
 ### 1. Tiedonlähteiden prioriteetti
 
 - [~] **1.2 Dokumentaatio (kohdennettu, versiotarkka)**
+  - **Riippuvuus:** Riippuvuus: `fetch_docs`/docs-pohja **valmis**; laajempi docs-cache/MCP vaatii MCP-asiakasrajapinnan (osittain valmis).
   - [ ] Erillinen MCP/Context7-tyylinen docs-palveluintegraatio ja paikallinen docs-cache/scrape (esim. viralliset docsit + `pip show`/`npm view`) laajempana ratkaisuna.
+    - **Riippuvuus:** Riippuvuus: MCP stdio-asiakas + tool-registry-kytkentä **valmis**; vaatii docs-palvelimen valinnan, cache-suunnittelun ja käyttöoikeusrajat.
 - [~] **1.3 Pakettirekisterit**
+  - **Riippuvuus:** Riippuvuus: `package_info` (PyPI/npm/crates) **valmis**; laajennus vaatii ekosysteemikohtaiset rekisteriadapterit.
   - [ ] Laajennus muihin ekosysteemeihin (esim. Maven jne.) ja syvempi julkaisu-/yhteensopivuusanalyysi.
+    - **Riippuvuus:** Riippuvuus: pakettirekisteriadapterin rajapinta **valmis**; vaatii kohde-ekosysteemin (Maven jne.) API/rajat.
 - [~] **1.4 Ulkoinen verkkohaku (viimeinen keino)**
+  - **Riippuvuus:** Riippuvuus: `web_search` opt-in + policy **valmis**; hallittu GitHub-haku vaatii erillisen rajauksen.
   - [ ] Erillinen hallittu GitHub-koodihaku (token/rate limit/rajaukset).
+    - **Riippuvuus:** Riippuvuus: web-search policy/audit **valmis**; vaatii GitHub API -tokenin/ratelimit-käsittelyn ja repo-rajauspolitiikan.
 
 ### 2. Käytännön arkkitehtuuri- ja ohjausperiaatteet
 
 - [~] **LSP ja staattiset analyysit työkaluna**
+  - **Riippuvuus:** Riippuvuus: LSP-asiakas ja perusdiagnostiikka **valmis**; syventäminen vaatii kielipalvelinkohtaiset integraatiot.
   - [ ] Syvempi diagnostinen LSP-tuki ja agenttikoordinaatio (esim. server-pyyntöjen täysi käsittely, monimutkaisemmat `documentChanges`/resurssioperaatiot, laajempi tsserver-/kielipalvelinkohtainen integraatio).
+    - **Riippuvuus:** Riippuvuus: `SimpleLspClient` ja LSP-työkalut **valmis**; vaatii server-capability/testimatriisin ja monimutkaisempien edit-operaatioiden tuen.
 
 ### 3. Turvallisuus ja suoritusrajat (kriittinen)
 
 - [~] **Kirjoitusoikeudet ja komentoajon hallinta**
+  - **Riippuvuus:** Riippuvuus: exec allowlist/OCI opt-in **valmis**; oletushiekkalaatikko vaatii sandbox-runnerin vakauden (kohta 26/27).
   - [ ] Oletuksena eristetty suoritusympäristö/hiekkalaatikko (esim. erillinen työhakemisto, mahdollisesti Docker/bwrap) työkaluille ja testeille.
+    - **Riippuvuus:** Riippuvuus: sandbox-runner (bwrap/OCI) ja policy-malli **osittain valmis**; vaatii oletusprofiilin ja CI-migraation.
   - [ ] Laajemmat/konfiguroitavat allow/deny-listat ja työkalukohtainen verkko- ja tiedostojärjestelmäpääsyn rajaus.
+    - **Riippuvuus:** Riippuvuus: nykyinen exec policy/allowlist **valmis**; vaatii konfiguroitavan policy-skeeman ja testit.
 - [~] **Muutosten hyväksyntä ennen persistointia**
+  - **Riippuvuus:** Riippuvuus: audit-loki ja `--confirm` **valmis**; laajennus vaatii yhtenäisen tapahtumamallin.
   - [ ] Kattavampi auditointi kaikista relevanteista toiminnoista/lähteistä (mukaan lukien laajempi konteksti ja yhtenäinen tapahtumamalli).
+    - **Riippuvuus:** Riippuvuus: `AuditLog`/tool-call audit **valmis**; vaatii tapahtumaskeman laajennuksen ja redaktiokattavuuden.
 - [~] **Syötteiden ja työkalukutsujen validointi**
+  - **Riippuvuus:** Riippuvuus: keskitetty argumenttivalidointi **valmis**; syventäminen vaatii per-tool skeemat ja laajemman untrusted-data-politiikan.
   - [ ] Syvempi skeemavalidointi (työkalukohtaiset argumenttiskeemat/tarkemmat tyypit), laajempi untrusted-input -käsittely ja kattavampi prompt-injektio-/data-exfiltration -hardening eri lähteille.
+    - **Riippuvuus:** Riippuvuus: `validate_tool_args` ja prompt/data-erottelu **valmis**; vaatii JSON Schema/tarkemmat tool-skeemat ja kattavammat injektio/exfiltration-testit.
 
 ### 4. Ehdotettu etenemisjärjestys
 1. Prompt-/politiikkakerros: lähdeprioriteetti, freshness-meta ja rajoitussäännöt (kevyt, nopea vaikutus).
@@ -81,6 +99,7 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
 Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työkalun kuvauksen perusteella). Prioriteetti ja käyttötarkoitus pitää näkyä kuvauksissa/skeemassa.
 
 - [ ] **5.1 Työkalurajapinta (ehdotus)**
+  - **Riippuvuus:** Riippuvuus: ToolRegistry ja builtin-työkalut **valmis**; rajapintalaajennus vaatii yhteensopivuuden nykyisten toolien kanssa.
   - **Tiedostot:** `read_file(path, start_line?, end_line?)` (rivinumerot), `write_file(path, content)` (uusi/korvaa kokonaan), `edit_file(path, old_string, new_string)` (yksilöllinen korvaus, ensisijainen muokkauksiin), `list_dir(path=".")`.
   - **Haku:** `grep(pattern, path=".", glob=None)` (ripgrep/tekstihaku), `glob_files(pattern)` (nimihaku), `semantic_search(query, top_k=10)` (koodikannan semanttinen haku: “mihin liittyy”).
   - **Git:** `git_status()`, `git_diff(path=None)` (ennen/jälkeen muutoksia), `git_log(path=None, n=10)`, `git_show(rev)` (muutoksen syy/historia).
@@ -89,17 +108,21 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
   - **Dokumentaatio:** `fetch_docs(library, version=None)` (versiotarkka docs/MCP-lähde).
   - **Web (viimeinen keino):** `web_search(query, max_results=5)` (vain virheet/issues/tuntemattomat kirjastot; ei repo-spesifistä hakua).
 - [ ] **5.2 Työkalujen rekisteröinti ja skeemagenerointi**
+  - **Riippuvuus:** Riippuvuus: `Tool.from_func`/registry **valmis**; skeemagenerointi vaatii provider-formaattien yhtenäistämisen ja testit.
   - Yhtenäinen `Tool`-rakenne (nimi, kuvaus, funktio, parametriskeema), esim. `Tool.from_func(...)` + introspektio/docstring → automaattinen skeema (OpenAI/Anthropic/Gemini) ilman duplikaatiota.
   - Keskitetty rekisteri helpottaa reititystä, provider-vaihtoa ja käyttöoikeuspolitiikkoja.
 - [ ] **5.3 Suoritusympäristö ja komentoturva**
+  - **Riippuvuus:** Riippuvuus: exec guardrail + OCI-runner **valmis**; täydellinen hiekkalaatikko vaatii bwrap/default sandbox -päätökset.
   - `run_*`-työkalut eristetysti (kevyt: rajoitettu aliprosessi/cwd, vahvempi: Docker/bwrap/firejail).
   - Minimifiltteri (blocklist) selville vahingoille (esim. `rm -rf /`, `curl | sh`, `git push --force`, `sudo`, fork bomb) — **ei korvaa sandboxia**.
   - Selkeät allow/deny-säännöt, aikakatkaisut ja tulosteiden rajaus.
 - [ ] **5.4 Kontekstin hallinta**
+  - **Riippuvuus:** Riippuvuus: tool-loop kontekstitiivistys ja scratchpad **valmis**; jatko vaatii token-budjetti-/relevanssimittauksen.
   - Tiivistä `run_shell`/`run_tests`-tulosteet (esim. häntä + virhetiivistelmä) kontekstibudjetin säästämiseksi.
   - Suosi `edit_file`/diff-pohjaista muokkausta kokonaisten tiedostojen uudelleenkirjoituksen sijaan.
   - Harkitse “scratchpad”-muistiota havaintojen kirjaamiseen pitkissä sessioissa.
 - [ ] **5.5 Navigaatio ja koodianalyysi (Python `ast` / täydennykset)**
+  - **Riippuvuus:** Riippuvuus: `ast`/symboli-indeksi **valmis**; syventäminen vaatii valinnaiset `jedi`/`basedpyright`/`libcst`-polut.
   - **`ast` (kevyt perusta, stdlib):** symbolilistaus (funktiot/luokat/metodit, docstringit, dekorattorit, rivinumerot), syntaksin esivalidointi (`ast.parse`), importti- ja kutsuhierarkia-analyysi samassa tiedostossa, rakenteellinen muokkaus (`ast.unparse`, Python 3.9+), turvalliset staattiset tarkistukset ilman koodin ajoa.
     - Esimerkkityökalu: `list_symbols(path)` → `{name, type, lineno, docstring, decorators}`.
   - **`ast`:n rajat:** ei semanttinen nimeresoluutio/tyypit cross-file, ei luotettava “go to definition” tai vaikutusanalyysi refaktoroinneissa, dynaaminen koodi vaikea.
@@ -111,6 +134,7 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
   - **Semanttinen haku ja chunkkaus:** chunkkaa `ast`-solmuista (funktio/luokka) riveittäin pilkkomisen sijaan; sisällytä teksti + metadata (polku, nimi, rivi, docstring) vektorihakuun.
   - **MCP:** työkalujen/dokshaun jakaminen (esim. Context7/GitHub MCP, stdio paikallisesti) oman toteutuksen vähentämiseksi.
 - [ ] **5.6 Toteutusprioriteetti (minimistä kohti täyttä pakettia)**
+  - **Riippuvuus:** Riippuvuus: perustyökalut ja exec/git-työkalut **valmis**; toteutusjärjestys riippuu valituista puuttuvista työkaluista.
   1. `read_file`, `write_file`, `edit_file`, `list_dir`
   2. `run_shell` (sandboxissa) ja `grep`
   3. `git_diff`, `git_status` (+ tarvittaessa `git_log`/`git_show`)
@@ -118,6 +142,7 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
   5. `run_tests`, `run_linter`
   6. `package_info`, `fetch_docs`, `web_search` (hallittu/viimeinen keino)
 - [ ] **5.7 CLI- ja suoritusmoottorin käytännöt (työkalupakille)**
+  - **Riippuvuus:** Riippuvuus: CLI-modulointi ja config-resolver **valmis**; vaatii valinnaistyökalujen laiska lataus -suunnittelun.
   - **Laiska lataus ja valinnaiset työkalut:** pidä kevyet (`ast`) aina saatavilla; lataa raskaammat (esim. `jedi`, `basedpyright`/Node-prosessi) vasta käytössä (`get_tool`/cache). Rekisteröi valinnaiset työkalut vain jos riippuvuus on asennettu ja/tai käytössä (config-lippu, esim. `--enable-typecheck` tai asetus `config.toml`/`pyproject.toml`), jotta ydin toimii ilman niitä.
   - **Aliprosessit:** `subprocess.run` timeoutilla, `stdin=DEVNULL` (ei interaktiivisia jumeja), selkeä cwd/hiekkalaatikko; sovellu erityisesti `run_shell`/testi/lint-työkaluihin.
   - **Suoritus ja palaute:** streamaa pitkien ajojen (testit/buildit) ulostulo rivittäin, mahdollista keskeytys; tiivistä tulosteet kontekstiin.
@@ -125,6 +150,7 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
   - **Konfiguraatio:** valinnaisten työkalujen ja malliasetusten hallinta `config.toml`/XDG-polkujen kautta (yhdenmukaisesti nykyisen resolverin kanssa).
   - **Stdin-moodi:** harkitse `echo "kysymys" | forgepath` -käyttöä (putkitys/testaus) erillisen ytimen ja CLI-kuoren ansiosta.
 - [ ] **5.8 Analyysiagentti/työkalut ja jaettu ydin (eriytys)**
+  - **Riippuvuus:** Riippuvuus: code_intel/python_graph/työkalut **valmis**; vaatii `analysis_core`-rajapinnan ja cache-suunnitelman.
   - **Roolierotus:** agentti tarvitsee nopeita, kohdennettuja kyselyitä (matala latenssi); analysaattori tarvitsee kattavia repo-tason analyysejä (voi olla hitaampi, tausta-ajo/välimuisti).
   - **Analyysityökalut (ensisijaisesti analysaattorille, valikoiden agentille):** `networkx` (riippuvuusgraafi/syklit/vaikutusanalyysi), `radon` (kompleksisuus/ylläpidettävyys), `vulture` (kuollut koodi), `bandit` (turva-antipatternit), `semgrep` (pattern-analyysi), `pyflakes` (kevyt nopeatarkistus) — agentille vain kevyet/kohdennetut tarkistukset tarvittaessa (esim. ennen commitia).
   - **Jaettu ydin, eri rajapinnat:** harkitse `analysis_core`-pakettia (esim. `symbols`, `references`, `graph`, `quality`) jota sekä agentin työkalut että analysaattorin CLI käyttävät; ei duplikaatiota, mutta eri suoritus-/konfigurointimalli.
@@ -142,12 +168,15 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 ### 1. Failover, retry ja circuit breaker
 
 - [ ] **Failover-malli**
+  - **Riippuvuus:** Riippuvuus: provider failover ennen 1. tokenia **valmis**; streaming-failover rajaus vaatii streaming-toteutuksen.
   - Oletus: **failover** ennen ensimmäistä tokenia / pyynnön onnistumista (provider A epäonnistuu tai ei vastaa → B). Hedged request vain erikseen harkittuna tekstigenerointiin (ei tool-kutsuihin), kustannus/latenssi huomioiden.
   - Vaihto **vain ennen ensimmäistä tokenia**. Jos virta on jo alkanut, älä jatka eri providerilla keskeltä; raportoi virhe ja tarjoa hallittu uudelleenyritys.
 - [ ] **Retry vs failover (jatkokehitys streamingille ja työkalukutsuille)**
+  - **Riippuvuus:** Riippuvuus: ErrorParser/NormalizedError ja circuit breaker **valmis**; vaatii streaming/tool-idempotenssi-semantiikan.
   - Streamingissä määritä, milloin tilapäisen virheen jälkeen voi kokeilla samaa tarjoajaa uudelleen ja milloin siirrytään varamalliin.
   - Jos sivuvaikutuksellinen työkalukutsu on jo suoritettu/lähetetty, ei automaattista failover-uudelleensuoritusta; palauta virhe hallitusti (työkalukohtainen idempotenssi-meta).
 - [ ] **Circuit breaker / provider health**
+  - **Riippuvuus:** Riippuvuus: per-provider/node health ja cooldown **valmis**; vaatii probe-politiikan ja havainnointimetriikat.
   - Seuraa per-provider (tai per-node) tilaa: peräkkäiset virheet, aukiolo (`open_until`), saatavuus ennen valintaa, reset onnistumisesta.
   - Eksponentiaalinen cooldown: `min(base * multiplier^(failures-threshold), max_cooldown)` + **jitter** (thundering herd -esto). Aseta eksplisiittinen `max_cooldown`.
   - **Half-open + probe:** cooldownin jälkeen kevyt kokeilu ennen täyttä liikennettä; epäonnistuessa takaisin open ja cooldown kasvaa.
@@ -155,52 +184,78 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 ### 2. Aikakatkaisut, streaming ja virran hallinta
 
 - [ ] **Eksplisiittiset timeoutit:** connect/read(/write/pool) per provider/node (suositus: async `httpx`-pohjainen asiakas, kun siirrytään rinnakkaisuuteen).
+  - **Riippuvuus:** Riippuvuus: nykyiset timeout-asetukset **valmis**; vaatii async httpx/streaming-asiakkaan.
 - [ ] **Streaming:** ensimmäisen tokenin odotus vs koko virran kesto erikseen; aikakatkaisujen ja failover-rajauksen (ennen 1. tokenia) yhteensopivuus.
+  - **Riippuvuus:** Riippuvuus: streaming-tuki provider/client-tasolla **ei valmis**; vaatii TTFT/stream timeout -mallin.
 - [ ] **Fault isolation:** jokainen provider-kutsu omassa tehtävässään/rajassaan omalla timeoutilla; yksi hidas/rikki palvelu ei saa estää muita.
+  - **Riippuvuus:** Riippuvuus: async/worker-eristys **ei valmis**; vaatii async-siirtymän tai prosessi/tehtävärajauksen.
 
 ### 3. Työkalukutsut ja yhteensopivuus (moniprovider)
 
 [Inferenssipalvelimien yhteensopivuus- ja arviointisuunnitelma](docs/suunnitelmat/provider-interoperability-and-evaluation.md) kuvaa ominaisuustiedon hyödyntämistä reitityksessä ja yhteensopivuuden todentamista vertailuajoilla.
 
 - [ ] **Normalisointi:** sisäinen yhteinen `ToolCall`/tool-result -malli ja provider-adapterit (OpenAI `tool_calls`, Anthropic tool-use, Gemini function calls jne.) tai yhteiskirjaston (esim. LiteLLM/OpenRouter) hyödyntäminen harkiten.
+  - **Riippuvuus:** Riippuvuus: OpenAI-yhteensopiva adapteri **valmis**; moniprovider-normalisointi vaatii Anthropic/Gemini/tool-schema-mallin.
 - [ ] **Testaa failover/rajapinnat provider-parien välillä:** tool calling -formaatit ja virhekäyttäytyminen vaihtelevat.
+  - **Riippuvuus:** Riippuvuus: tool calling -normalisointi ja testikehys **ei valmis**; vaatii provider-parikohtaiset mock/live-testit.
 - [ ] **Kontekstin eheys:** provider-vaihto ei saa rikkoa keskeneräistä tool/viestiketjua; varmista, että vain turvallisissa kohdissa vaihdetaan.
+  - **Riippuvuus:** Riippuvuus: tool-loop/orkestrointi ja yhteinen viestimalli **valmis**; vaatii turvallisen vaihtopisteen määrittelyn.
 
 ### 4. Pooli, skedulointi ja rinnakkaisuus (4+ palvelua)
 
 - [ ] **Provider/Node-pooli:** eksplisiittinen abstraktio (prioriteetti, saatavuus/health, per-provider concurrency, poissulkeminen saman pyynnön retry-kierrossa).
+  - **Riippuvuus:** Riippuvuus: NodePool-perus **valmis**; syventäminen vaatii healthin pysyvyyden ja valintapolitiikan.
 - [ ] **Resurssirajat:** `asyncio.Semaphore` per provider/node rinnakkaisuudelle; tarvittaessa token bucket RPM/TPM-rajoille (semaphore ei yksin riitä).
+  - **Riippuvuus:** Riippuvuus: per-node concurrency/semaphore-perusta **osittain valmis**; vaatii async-ajurin ja token bucketin.
 - [ ] **Skedulointi:** aluksi **prioriteetti + least-loaded** terveiden joukosta; laajennettavissa (round-robin/weighted/tehtäväpohjainen).
+  - **Riippuvuus:** Riippuvuus: prioriteetti+least-loaded **valmis**; vaatii mittarit ja lisäpolitiikat.
 - [ ] **Jaettu tila turvallisesti:** circuit breaker/health/metriikat suojattu (`asyncio.Lock` tai immuuttit päivitykset) rinnakkaisissa kutsuissa.
+  - **Riippuvuus:** Riippuvuus: NodePool/state_db **valmis**; vaatii async-turvallisen tilapäivityksen tarkennuksen.
 - [ ] **Async-siirtymä (tarvittaessa):** `asyncio` + `httpx.AsyncClient` I/O-rinnakkaisuuteen ja skaalautuvaan pooliin (synkroninen polku säilytettävissä siirtymävaiheessa).
+  - **Riippuvuus:** Riippuvuus: async httpx -asiakas ja streaming-malli **ei valmis**; suuri arkkitehtuurimuutos.
 
 ### 5. Node vs Provider, paikalliset ja ilmaiset palvelut
 
 - [ ] **Käsitemalli:** erottele *node* (konkreettinen resurssi/endpoint) ja *provider* (API/organisaatio); health/cooldown/latenssi usein node-tasolla, mallit ja limiitit konfiguroitavissa.
+  - **Riippuvuus:** Riippuvuus: Node/ProviderConfig-malli **valmis**; vaatii tarkemman node/provider-erottelun dokumentoinnin ja valintalogiikkaan.
 - [ ] **Paikalliset OpenAI-yhteensopivat endpointit:** esim. Ollama/llama.cpp/vLLM/LM Studio (`/v1/...`) saman adapterin kautta; huomioi nodejen katoaminen/verkkomuutokset.
+  - **Riippuvuus:** Riippuvuus: OpenAI-yhteensopiva endpoint-tuki **valmis**; vaatii health-probet ja LAN-turvaohjeet.
 - [ ] **Ilmaiset pilvipalvelut:** tiukat rate limitit, mallien vaihtuvuus, pidempi/erilainen cooldown ja pakollinen circuit breaker.
+  - **Riippuvuus:** Riippuvuus: rate-limit/cooldown-käsittely **valmis**; vaatii ilmaisprovider-kohtaiset budjetit ja health-politiikat.
 - [ ] **Health probe ja latenssi:** kevyet probe-kutsut, ensitoken-/vasteaikojen seuranta (liukuva keskiarvo) valinnan tukena.
+  - **Riippuvuus:** Riippuvuus: trace/latenssimittaus **osittain valmis**; vaatii probe-endpointit ja liukuvan keskiarvon tallennuksen.
 - [ ] **Verkkoturvallisuus:** LAN-käyttö harkiten, internetin yli pakollinen suojaus (VPN/WireGuard/Tailscale tai vahva auth); ei suojattomia avoimia endpointteja.
+  - **Riippuvuus:** Riippuvuus: LAN-allowlist ja HTTPS/julkinen IP -politiikka **valmis**; vaatii VPN/Tailscale/auth-ohjeet ja testit.
 
 ### 6. Konfiguraatio, budjetit ja havainnointi
 
 - [ ] **Kerroksittainen konfiguraatio:** globaali (käyttäjä/XDG) + projektikohtainen + CLI-ohitukset; node/provider/malli/limiitit/prioriteetit (yhteensopiva nykyisen `config.toml`/resolverin periaatteen kanssa).
+  - **Riippuvuus:** Riippuvuus: config-resolver XDG/project/CLI **valmis**; vaatii kerroksellisen merge/override-suunnitelman.
 - [ ] **Kustannus- ja kontekstibudjetti:** per-provider token-laskuri (in/out), session-rajat (estä loputon failover/retry-silmukka), kontekstin sovitus mallin ikkunaan ennen valintaa/failoveria.
+  - **Riippuvuus:** Riippuvuus: token-laskennan/metriikan keruu **osittain valmis**; vaatii per-provider laskurit ja session-katot.
 - [ ] **Salaisuudet virhepolussa:** varmistettava, ettei API-avaimia/header-echoja/tokenja vuoda lokeihin tai mallin kontekstiin (error parser/sanitointi).
+  - **Riippuvuus:** Riippuvuus: audit/trace-redaktio ja ErrorParser **valmis**; vaatii kattavat salaisuussuodattimet kaikkiin virhepolkuihin.
 - [ ] **Havainnointi (rakenteinen):** `request_id`, provider/node, yritys, connect/first-token/total -latenssi, tulos, virheluokka, cooldown-tapahtumat; JSON-muotoinen lokitus aggregointia varten.
+  - **Riippuvuus:** Riippuvuus: trace/request_id/JSONL **valmis**; vaatii yhtenäisen skeeman ja aggregointikentät.
   - **Per-request trace (kevyt, riippuvuudeton):** `contextvars`-pohjainen trace-konteksti (toimii sync/async), `TraceContext` + `LLMCallRecord` (esim. `request_id`, `provider/model`, `attempt`, `latency_ms`, `ttft_ms`, `input/output_tokens`, `error_type`, `outcome`).
   - **Instrumentointi:** `trace_span`-context manager router/provider-kutsujen ympärille (automaattinen latenssi/virhe, manuaalinen TTFT ja token-käyttö; failover-yritykset samalle request-id:lle).
   - **Tulostus:** JSON-rivit (JSONL) erilliseen virtaan/tiedostoon (esim. stderr) stdoutin/agentin tuloksen säilyttämiseksi; myöhemmin laajennettavissa (aggregointi jq/pandas, OpenTelemetry-export).
   - **Testaus:** yksikkötestit sync/async-tracelle ja failover-skenaarioiden jäljitettävyydelle.
 - [ ] **Deterministiset failover-testit:** mock-transportilla skenaariot (500→ok, timeout→ok, kaikki rikki, virhetyypit, ei failoveria keskivirran/sivuvaikutuksellisen tool-suorituksen jälkeen).
+  - **Riippuvuus:** Riippuvuus: mock-transport/testikehys **osittain valmis**; vaatii deterministiset failover-skenaariot.
 
 #### Kiintiöhallinta ja kehitysanalytiikka
 
 - [ ] Täydennä kutsulokin token- ja reititystiedot. Laajenna tarjoajakohtaisten aikajaksojen ja soveltamisalojen tunnistusta.
+  - **Riippuvuus:** Riippuvuus: trace/quota-kentät **osittain valmis**; vaatii provider-kohtaiset quota-ikkunamäppäykset.
 - [ ] Tallenna toistettava vertailutaso ennen seuraavia reititysmuutoksia.
+  - **Riippuvuus:** Riippuvuus: benchmark-runner ja trace **valmis**; vaatii vertailutason freeze/snapshot-prosessin.
 - [ ] Vertaa dynaamista jäähyä, pyynnön tokenarviota ja rinnakkaisvarausta vertailutasoon.
+  - **Riippuvuus:** Riippuvuus: quota/trace-mittarit **osittain valmis**; vaatii rinnakkaisvaraus- ja tokenarvioinstrumentoinnin.
 - [ ] Kokoa ja vertaa useiden ajojen mittarit nykyisistä trace- ja vertailuraporteista. Näytä havaintomäärät ja puuttuvan datan osuus.
+  - **Riippuvuus:** Riippuvuus: trace report ja compare-run raportit **valmis**; vaatii moniajo-aggregaation ja puuttuvan datan raportoinnin.
 - [ ] Lisää valinnainen tekoälyavusteinen lokianalyysi. Malli tulkitsee suodatettua mittarikoostetta ja liittää havaintoihin lähdetapahtumat, epävarmuuden ja ehdotetun jatkotestin. [Lokianalyysin suunnitelma](docs/suunnitelmat/provider-interoperability-and-evaluation.md#tekoälyavusteinen-lokianalyysi)
+  - **Riippuvuus:** Riippuvuus: trace/report-aggregaatti **valmis**; vaatii suodatetun datan vienti- ja lokianalyysipolitiikan (opt-in).
 
 [Kiintiöhallinnan kehityssuunnitelma](docs/suunnitelmat/provider-interoperability-and-evaluation.md#kiintiöhallinta-ja-kehitysanalytiikka)
 
@@ -215,16 +270,24 @@ Hyödynnä Coding Agentin nykyistä orkestrointia, JSONL-jäljitystä ja SQLite-
 Tee ensimmäinen vertailu paikallisilla testitapauksilla ja vakioiduilla mallivastauksilla. Mittaa raportoinnin kattavuus, vältetyt mallikutsut ja jatkamisen aika. Arvioi automaattinen jatkaminen kirjoittavissa vaiheissa ja ulkoisten orkestrointipalvelujen tarve vasta tulosten perusteella.
 
 - [ ] **Jäädytä benchmark-julkaisut.** Toimita kiinteä Core Benchmark ja laajeneva Extended Benchmark projektin mukana. Benchmarkin ajaminen on valinnaista. Lukitse tehtävänanto, lähtöaineisto, testit ja hyväksyntäkriteerit julkaistuun versioon tunnisteella ja SHA-256-tarkistussummilla. Säilytä vanha versio, kun testistä julkaistaan korjaus. [Benchmark-versiointi](docs/suunnitelmat/provider-interoperability-and-evaluation.md#95-jäädytetyt-benchmark-versiot)
+  - **Riippuvuus:** Riippuvuus: benchmark-harness ja compare-run-käytäntö **valmis**; vaatii julkaisuversioinnin ja SHA-256-manifestin.
 - [ ] **Kerää kevyet mittarit myös normaaliajossa.** Tarjoa poiskytkentä ja käytä normaali- ja benchmark-ajoissa samoja trace-kenttiä. Liitä ajon tunnisteeseen vaihe, yritys, kesto, lopputulos ja uusinnan syy. [Jatkuva mittauskerros](docs/suunnitelmat/provider-interoperability-and-evaluation.md#jatkuva-mittauskerros)
+  - **Riippuvuus:** Riippuvuus: trace/audit **valmis**; vaatii kevyen opt-in mittauskerroksen ja yksityisyysrajat.
 - [ ] **Laajenna reititys adaptiiviseen mallivalintaan.** Kerää ja analysoi normaaliajojen ja valinnaisten benchmarkien mittarit ennen valintaperusteiden muuttamista. Arvioi tehtävän vaikeuden ja mallin aiemman onnistumisasteen vaikutus yhdessä benchmark-tulosten, latenssin, API-kiintiöiden, kustannusten ja paikallisten resurssien kanssa. Varmenna muutokset toistettavissa vertailuajoissa. [Adaptiivinen monimallireititys](docs/fi/arkkitehtuuri.md#adaptiivinen-monimallireititys)
+  - **Riippuvuus:** Riippuvuus: mittarit + trace/benchmark-data **osittain valmis**; vaatii toistettavat vertailut ennen reititysmuutoksia.
 - [ ] **Tunnista pysähtynyt eteneminen.** Mittaa samojen työkalukutsujen ja validointivirheiden toistoa. Varmenna tunnistus ennen kuin kokeilet kontekstin uudelleenmuodostusta, tehtävän jakamista tai mallin ja roolin mukaan mukautuvaa suoritusbudjettia. [Etenemisen tunnistus](docs/suunnitelmat/provider-interoperability-and-evaluation.md#etenemisen-tunnistus-ja-suoritusbudjetit)
+  - **Riippuvuus:** Riippuvuus: trace/tool-loop havainnointi **osittain valmis**; vaatii pysähtymisheuristiikat ja varmistusmittarit.
 
 ### 7. Monimalli-yhteistyö (jatko)
 
 - [ ] **Roolijako (ensisijainen malli):** planner/executor/reviewer(/tester) vaiheittain, jaettu mutta roolikohtaisesti rajattu konteksti; yksi “pää” tekee/tool-kutsut ensin yksinkertaisuuden ja debugattavuuden vuoksi.
+  - **Riippuvuus:** Riippuvuus: roolimalli/orchestrator **valmis**; vaatii yhteisen kontekstin rajauksen ja tool-päällikön.
 - [ ] **Konsensus/ensemble:** vain kriittisiin päätöspisteisiin (kustannus/latenssi), ei oletuksena joka vaiheeseen.
+  - **Riippuvuus:** Riippuvuus: rooliorganisaatio ja kustannusseuranta **osittain valmis**; vaatii konsensuspolitiikan ja evalin.
 - [ ] **Hajautettu työ:** vain selkeästi jaettaviin tehtäviin (ristiriitojen yhdistäminen haastavaa).
+  - **Riippuvuus:** Riippuvuus: orkestrointi ja työjakomalli **osittain valmis**; vaatii konfliktinratkaisun ja merge-politiikan.
 - [ ] **Hallinta:** per-malli token/kustannusseuranta, session-katot ja mahdollisuus pudottaa rooleja/malleja tehtävän mukaan.
+  - **Riippuvuus:** Riippuvuus: per-malli tilastot/trace **osittain valmis**; vaatii budjettikatot ja policy-hookit.
 
 ---
 
@@ -240,13 +303,19 @@ Tee ensimmäinen vertailu paikallisilla testitapauksilla ja vakioiduilla malliva
 
 ### J4 — Moniprovider-resiliency, pooli ja havainnointi
 - [~] **Budjetit ja konfigurointi (osittain):** lisätty agenttikonfigiin `max_cooldown_seconds` ja `max_llm_calls_per_run` (per request/run -raja routerissa). Lisätty opt-in `[nodes.*]`/`[pool]`-konfiguraatio (`core/config.py`, `core/pool.py`) node-pohjaista valintaa ja health/cooldown-asetuksia varten (taaksepäinyhteensopiva; ilman nodeja nykykäyttäytyminen säilyy). (Kattavammat token/session-budjetit, kerroksittainen config ja kululaskenta jatkossa.)
+  - **Riippuvuus:** Riippuvuus: router-run-budjetit ja node/pool config **valmis**; jatko vaatii token/session-budjetit ja kerroksellisen configin.
 - [~] **Pooli ja rinnakkaisuus (perusarkkitehtuuri toteutettu):** lisätty `core/pool.py` (`Node`, `NodePool`, synkroninen valinta prioriteetti + least-loaded + tag-preferenssi, capacity/active_count, node-tason health/cooldown/circuit-breaker ja half-open-probe acquire-yhteydessä). `ModelRouter` voi käyttää poolia kun `[nodes]` on konfiguroitu (node-valinta ensin, fallback nykyiseen role-specific/chain-logiikkaan; provider-tason circuit breaker säilyy). `RoleHint.prefer_tags` välitetään engine/orkestroinnista routerille ja pooliin (opt-in; varsinainen poolikäyttö edellyttää node-konfiguraatiota). (Jatkossa: RPM/token bucket, tarkempi probe/latenssi/virheluokitus ja healthin pysyvyys tarvittaessa, laajempi node/valintapolitiikka, sekä `asyncio`/`httpx.AsyncClient`-pohjainen rinnakkaisuus ja streaming-tuki.)
+  - **Riippuvuus:** Riippuvuus: NodePool-perus ja router-integraatio **valmis**; jatko vaatii RPM/token bucket, health-pysyvyys, async.
 
 ### J5 — Edistynyt analyysi ja monimalli-yhteistyö
 - [~] **Roolipohjainen orkestrointi (J5, käynnissä):** lisätty `core/roles.py` (`Role`, `SharedContext`, `RoleContext`, `RunResult`, `TestResults`, roolikohtainen kontekstin näkyvyys) ja `core/orchestrator.py` (lineaarinen diff-orkestrointi: planner → coder → valinnainen tester → valinnainen reviewer/retry), CLI `--orchestrate` (opt-in). Lisätty taaksepäinyhteensopiva roolikohtainen konfiguraatio (`roles.<name>`: `chain` + `enabled`, `retry_on_changes`, `model`/`provider`-metatieto, `prefer_tags`, `temperature`) ja ajonaikainen käyttö: router/orchestrator/engine yrittävät roolikohtaista `provider`/`model`/`temperature`-valintaa ensin ja palaavat chainiin virheessä/jäähyllä (circuit breaker huomioiden); trace tukee `selection_path`/fallback-tapahtumia. `prefer_tags` on yhä passiivista metatietoa (poolia varten). **Testerin automaatio (aluksi):** kun `roles.tester.enabled` on käytössä orkestroinnissa, suoritetaan automaattinen validointihavainto (nyt `run_tests`/pytest builtin-työkalun kautta) kompaktisti `SharedContext.test_results`-kenttään; reviewer näkee tiivistetyn testiyhteenvedon/virheet ja voi pyytää muutoksia, ilman revieweriä testien epäonnistuminen raportoidaan virheenä (ei automaattista retryä). Timeout/esto/ei testejä/testiajurin puute käsitellään hallitusti havainnoina. **Apply-kestävyys (orkestrointi):** `git_ops.apply_patch` tukee `--check`-tilaa (`check_only`) ja orkestroija varmistaa diffin soveltuvuuden ennen `--confirm`/applya, yrittäen tarvittaessa rajatusti coder-korjausta `RETRY_APPLY_FAILED`-kontekstilla (ei yhtä yritystä). **Edit-moodi (opt-in, `--edit-mode`):** vaihtoehtoinen JSON-pohjainen muokkauspolku olemassa oleville tiedostoille (simuloitu dry-run/esikatselu, `--confirm` ennen mutaatiota, apply vain puhtaassa työpuussa, transaktio+rollback, `edit_check`/`edit_apply`-audit). Jatkossa: laajempi tester-komentokonfiguraatio/lint-integraatio, tool-loop-orkestrointi ja pooli-integraatio.
+  - **Riippuvuus:** Riippuvuus: Role/SharedContext/Orchestrator ja tester/security **valmis**; jatko vaatii tool-loop-orkestroinnin ja pooli-integraation.
 - [ ] **Semanttinen haku ja analyysiydin:** AST-chunkkaus + vektori-indeksi, `analysis_core` ja eriytetty analysaattori/cache (esim. `networkx`, `radon`, `vulture`, `bandit`, `semgrep`, `pyflakes`) valikoiden.
+  - **Riippuvuus:** Riippuvuus: semantic index/AST-chunkkaus **osittain valmis**; vaatii `analysis_core`, vektori-indeksin ja cache-eriytyksen.
 - [ ] **Tool calling -normalisointi ja orkestrointi:** yhteinen sisäinen tool-malli/adapterit, roolijako yhdellä “tool-päällä”; konsensus/hajautus vain rajattuihin päätöksiin.
+  - **Riippuvuus:** Riippuvuus: ToolRegistry ja provider-adapterit **osittain valmis**; vaatii yhteisen tool-call-mallin ja roolipäällikön.
 - [ ] **Kustannus- ja mallihallinta:** per-malli seuranta, budjettikatot, roolien/mallien valinta tehtävän mukaan.
+  - **Riippuvuus:** Riippuvuus: model_stats/trace **osittain valmis**; vaatii kustannuslaskennan, budjettikatot ja valintapolitiikan.
 
 **Poikkileikkaavat periaatteet:** turva ensin (sandbox/allow-deny, ei salaisuuksia vuotoon, diff-hyväksyntä), taaksepäinyhteensopivuus (liput/`--json`/exit-koodit/config-linja), inkrementaalinen toteutus valinnaisilla riippuvuuksilla, ja havainnointi/testit ennen optimointia.
 
@@ -257,20 +326,37 @@ Tee ensimmäinen vertailu paikallisilla testitapauksilla ja vakioiduilla malliva
 Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käyttää sitä päätöksentekoon (moodivalinta, promptti/konteksti, parseri, J4/J5-priorisointi).
 
 - [~] **1. Kerää vertailudataa (jatkuva)**
+  - **Riippuvuus:** Riippuvuus: trace/audit/report **valmis**; jatkuva datankeruu vaatii vertailuajojen ajamisen ja tallennuksen.
 
   - [ ] Aja tehtäviä sekä diff- että `--edit-mode`-polulla (missä soveltuu) ja tallenna erillisiin tiedostoihin: `FORGEPATH_TRACE_FILE=./trace-<ajo>.jsonl` ja `--audit-log ./audit-<ajo>.jsonl`.
+    - **Riippuvuus:** Riippuvuus: benchmark-runner ja trace/audit-polut **valmis**; vaatii ajojen suorittamisen ja tulosarkiston.
   - [ ] Seuraa erityisesti: `apply_check` (diff) vs `edit_check`/`edit_apply` (edit) — ensiyrityksen onnistuminen, retryjen määrä, yleisimmät virhe-/syykoodit ja kohdepolut.
+    - **Riippuvuus:** Riippuvuus: apply_check/edit_check audit **valmis**; vaatii compare-ajot ja raportointikäytännön.
   - [ ] Seuraa lokipohjaisesti edit-moodin 1. yrityksen JSON-muotovirheitä (parse/retry ennen validointia), koska ne eivät näy `edit_check`-auditissa.
+    - **Riippuvuus:** Riippuvuus: edit-mode JSON-parse lokitus **osittain valmis**; vaatii lokikeruun/normalisoinnin.
   - [ ] Vertaa `forgepath trace report ...` -tuloksia (valintapolut, failoverit, latenssi, tokenit kun saatavilla) ja tee lyhyt yhteenveto havaituista pullonkauloista.
+    - **Riippuvuus:** Riippuvuus: `trace report` **valmis**; vaatii säännölliset vertailuajot ja yhteenvetomallin.
 
 - [~] **2. Päivitys datan perusteella (post-fix vertailut 2026-11-18–21, compare 1.10–1.13)**
+  - **Riippuvuus:** Riippuvuus: compare-run 1.10–1.13 data **valmis**; vaatii uudet post-fix vertailut.
 
 - [~] **3. Seuraavat kehitysaskeleet (priorisoitu)**
+  - **Riippuvuus:** Riippuvuus: tuore compare-data ja trace report **osittain valmis**; priorisointi riippuu mittaustuloksista.
   - [~] **03 diff-varianssi (reviewer_rejected/check_fail):** 1.15: diff check_fail (4 `apply_context_mismatch`, app.py), edit pytest_ok. Juurisyy: viimeisen outer attemptin exhaustion esti fallbackin; lisäksi aiempi reviewer-hylkäys maskasi terminal_statuksen. Molemmat korjattu guardraileilla + observabilitylla. Seuraava askel: toista compare ja mittaa, paraneeko 03 diff-fallbackin avulla; harkitse erillistä rename-heuristiikkaa vain mittauksen perusteella, ei automaattista moodivalintaa ilman dataa.
+    - **Riippuvuus:** Riippuvuus: post-fix compare-ajot ja fallback/guardrail-korjaukset **valmis**; vaatii re-ajo ja mittaus.
   - [ ] **Refaktorointi ja monipaikkaiset muutokset:** älä pakota edit-moodiin. Uusi tiedosto/refaktorointi/rename/monimuutos → **diff** oletuksena; edit vain pieniin paikallisiin muutoksiin olemassa olevassa tiedostossa.
+    - **Riippuvuus:** Riippuvuus: diff/edit-moodien nykytila **valmis**; vaatii policy-päätöksen ja testidatan.
   - [ ] **Automaattinen/ehdottava moodivalinta:** vasta mittauksen jälkeen, ehdottavana heuristiikkana (ei pakollinen oletus).
+    - **Riippuvuus:** Riippuvuus: riittävä compare-data **osittain valmis**; vaatii heuristiikkaehdotuksen ja evalin.
   - [ ] **J4/J5 jatko datan mukaan:** provider/node-poolin syventäminen, edit-validoinnin konteksti/retry-ohjaus tai muut havainnot vain kun mittaus osoittaa tarpeen.
+    - **Riippuvuus:** Riippuvuus: J4/J5 mittausdata ja trace report **osittain valmis**; vaatii priorisointipäätöksen datan perusteella.
   - [ ] **Pieni UX-parannus (opt-in):** confirm-hylkäyksen vapaaehtoinen syy (`user_reason`) interaktiivisessa `n`-tilanteessa, säilyttäen `reason="user_rejected"` ja nykyinen `y/N`/`--json`/ei-TTY-käyttäytyminen.
+    - **Riippuvuus:** Riippuvuus: `--confirm` UX ja audit **valmis**; vaatii CLI/TTY-suunnittelun ja taaksepäinyhteensopivuuden.
+
+  **Jatkotoimet ajon 1.23 perusteella.** Diff on oletuspolku. Auditissa oli 17 `apply_context_mismatch`- ja 11 `empty_patch`-tapausta. Editissä oli seitsemän `missing_edits`- ja neljä `coverage_missing`-tapausta. [Vertailuraportti](docs/compare-runs/1.23/results.md)
+
+  5. [ ] **Mittaa vaikutus samalla benchmarkilla.** Toista 04 ja 06 samalla lähtöversiolla, malliketjuilla ja budjeteilla. Vertaa soveltuvuusvirheitä, fallbackin päätöksiä, pytest-tulosta, Reviewer-kierroksia, mallikutsuja ja toteutunutta seinäkelloaikaa. Kirjaa mallikutsujen yhteenlaskettu latenssi ja mahdolliset aikakatkaisut erikseen. Vertailutaso edit 06:lle on 23 kutsua, 185 s mallikutsuaikaa ja `pytest_ok`.
+    - **Riippuvuus:** Riippuvuus: benchmark-harness, audit/trace ja compare-run-skriptit **valmis**; vaatii toistettavat ajo-olosuhteet ja tulosraportin.
 
 ---
 
@@ -281,10 +367,15 @@ Tavoite: kirjata eteenpäin vietävät parannusideat, jotka täydentävät nykyi
 ### F1 — AST-pohjainen kutsupaikkaskannaus ja koodifaktojen poiminta (Python, stdlib)
 
 - [ ] **Geneerinen call-site -skanneri (inspiroidtu SHL `extract/scanner.py` -mallista):** lisää `ast`-pohjainen, turvallinen (ei koodin ajoa/importia) utili/työkalu, joka etsii konfiguroitujen funktio-/API-nimien kutsut (mukaan lukien attribuuttiketjun loppuosuma, esim. `obj.func`) ja poimii literaaliargumentit määritetyistä positio-/avainsanaparametreista.
+  - **Riippuvuus:** Riippuvuus: Python AST/code_intel **valmis**; vaatii scanner-moduulin ja testit.
 - [ ] **Dynaamisten tapausten raportointi:** kirjaa ei-staattisesti ratkeavat tapaukset syykoodilla (esim. f-string, muuttuja, konkatenointi, attribuutti, funktiokutsu, puuttuva argumentti) virheiden nostamisen sijaan, jotta tulokset ovat auditoitavia ja epävarmuus näkyy.
+  - **Riippuvuus:** Riippuvuus: call-site scanner **ei valmis**; riippuu kohdasta 283.
 - [ ] **Tulokset ja rajaus:** tiedostokohtaiset osumat + virheet (luku/dekoodaus/syntaksi), hakemisto-ohitukset (esim. `.git`, `.venv`, `__pycache__`, `node_modules`), deterministinen järjestys; valinnainen yhdistäminen/konfliktien tunnistus.
+  - **Riippuvuus:** Riippuvuus: call-site scanner **ei valmis**; riippuu kohdasta 283.
 - [ ] **Integraatio ja käyttötapaukset:** täydennä `core/code_intel.py`/analyysityökaluja (ei korvaa tree-sitter/LSP:ää): turvallisuus- ja käytäntöauditoinnit (`subprocess`, `eval`, verkko/HTTP-kutsut), API-/työkalukäytön inventointi, kovakoodattujen arvojen/polkujen etsintä, tarkempi konteksti planner/coderille kuin pelkkä tekstihaku.
+  - **Riippuvuus:** Riippuvuus: call-site scanner ja code_intel **osittain valmis**; riippuu kohdista 283–285.
 - [ ] **Hyväksyntäkriteerit:** stdlib-riippuvuudet, yksikkötestit (literaalit, avainsanat, attribuuttikutsut, dynaamiset syyt, syntaksivirheet), selkeä JSON/rakenne tuloksille; monikielisyys myöhemmin tree-sitter-polun kautta.
+  - **Riippuvuus:** Riippuvuus: scanner-implementaatio **ei valmis**; riippuu kohdista 283–286.
 
 #### Pythonin riippuvuusgraafi ja JSON-vienti
 
@@ -302,26 +393,38 @@ Forgepathin oma Python-graafi palvelee agentin kontekstivalintaa ja tiedostoon t
 ### F2 — Salaisuuksien ja API-avainten käsittelyn kovennus
 
 - [ ] **Keskitetty maskaus/redaktio:** yhtenäinen apuri salaisuuksien peittämiseen (API-avaimet, tokenit, salasanat, authorization/cookie-arvot) ja sen käyttö kaikissa ulostulokanavissa: lokit, trace, audit, provider-/HTTP-virheet ja -vastaukset, `response_body`/`details`, poikkeusviestit sekä konfiguraatio- ja diagnostiikkatulosteet.
+  - **Riippuvuus:** Riippuvuus: audit/trace redaktio-osat **osittain valmis**; vaatii keskitetyn redaction-apurin ja kattavuuden.
 - [ ] **Nykytilan yhtenäistäminen:** varmista ja laajenna olemassa olevaa redaktiota (`core/audit.py`, `core/observability.py`, `config show` -maskaus, työkalupolitiikat) niin, ettei salaisuuksia vuoda mallikontekstiin tai tallennettuihin tapahtumiin.
+  - **Riippuvuus:** Riippuvuus: redaction-apuri **ei valmis**; riippuu kohdasta 304.
 - [ ] **Testit ja käytännöt:** deterministiset testit maskaukselle/allow-deny-kentille; dokumentoi “ei salaisuuksia konfigiin/lokeihin/traceen”.
+  - **Riippuvuus:** Riippuvuus: redaction-apuri **ei valmis**; riippuu kohdasta 304.
 
 ### F3 — Salaisuudet erilliseen sijaintiin (valinnainen `.env`-tuki)
 
 - [ ] **Erillinen salaisuustiedosto:** valinnainen `.env`-lataus erillisestä, käyttäjäkohtaisesta sijainnista (esim. XDG `~/.config/forgepath/.env` tai vastaava), erillään projektin/jaettavan `config.toml`:sta.
+  - **Riippuvuus:** Riippuvuus: config-resolver ja env-lataus **osittain valmis**; vaatii turvallisen .env-polun ja prioriteettisäännöt.
 - [ ] **Malli ja prioriteetti:** säilytä `api_key_env`-käytäntö (konfigissa vain muuttujan nimi). Määrittele ja dokumentoi selkeä lataus-/etusijajärjestys (ympäristömuuttujat vs. salaisuustiedosto), älä ylikirjoita yllättäen; älä koskaan kirjoita tai lokita avainarvoja.
+  - **Riippuvuus:** Riippuvuus: .env-latauspolitiikka **ei valmis**; riippuu kohdasta 310.
 - [ ] **Turva:** tiukat oikeudet/polut huomioiden, parseri ilman ulkoisia riippuvuuksia, virhetilanteissa selkeä ohjeistus ilman salaisuuksien paljastamista.
+  - **Riippuvuus:** Riippuvuus: .env-latauspolitiikka **ei valmis**; riippuu kohdasta 310.
 
 ### F4 — Konfiguraation hot-reload (opt-in, pitkäkestoisia käyttötapoja varten)
 
 - [ ] **Turvallinen uudelleenlataus:** mtime-pohjainen (tai vastaava) konfigin seuranta ja lataus säilyttäen viimeisin kelvollinen konfiguraatio; korruptoituneen/virheellisen tiedoston hallittu käsittely (recovery/varoitus, ei ajon kaatumista).
+  - **Riippuvuus:** Riippuvuus: config load/validation **valmis**; vaatii turvallisen reload-mekanismin ja last-known-good -tilan.
 - [ ] **Elinkaari ja rajaus:** eksplisiittinen käynnistys/pysäytys (ei import-aikaisia sivuvaikutuksia), säikeisturvallisuus ja muutosten soveltaminen vain turvallisissa rajapinnoissa (esim. ajon/pyynnön välillä) determinismin, auditoinnin ja jäljitettävyyden säilyttämiseksi.
+  - **Riippuvuus:** Riippuvuus: reload-mekanismi **ei valmis**; riippuu kohdasta 316.
 - [ ] **Käyttötapaukset:** opt-in ominaisuus daemon-/interaktiiviseen/watch-käyttöön; oletus CLI-ajossa säilyy nykyisenä (konfigi luetaan ajon alussa).
+  - **Riippuvuus:** Riippuvuus: reload-mekanismi **ei valmis**; riippuu kohdasta 316.
 
 ### F5 — Provider-/malli- ja node-policyn hot-reload (opt-in)
 
 - [ ] **Valintapolicyn päivitys lennossa:** tuki päivittää provider-/malli-/node-/pooliasetuksia ja valintasääntöjä (ketjut, prefer_tags, prioriteetit, timeout/retry-asetukset) ilman prosessin uudelleenkäynnistystä, kun pitkäkestoinen tila sitä vaatii.
+  - **Riippuvuus:** Riippuvuus: config hot-reload perusta **ei valmis**; riippuu kohdasta 316 ja router/pool-hookeista.
 - [ ] **Turvallisuusrajoitteet:** ei muutoksia kesken orkestroinnin/tool-ketjun/virran; päivitys astuu voimaan seuraavassa ajossa/pyynnössä. Tarjoa `on_reload`-tyylinen callback/hook-komponenttien (router/pooli/valinta) päivittämiseen hallitusti.
+  - **Riippuvuus:** Riippuvuus: hot-reload perusta **ei valmis**; riippuu kohdasta 322.
 - [ ] **Yhteensopivuus J4:n kanssa:** huomioi olemassa oleva health/cooldown/circuit-breaker -tila, node-valinta ja selection_path/trace-jäljitettävyys niin, että dynaaminen päivitys ei riko havainnointia tai failover-logiikkaa.
+  - **Riippuvuus:** Riippuvuus: J4 health/cooldown/pooli **osittain valmis**; riippuu kohdasta 322.
 
 ### Provider extra_body ja virheluokittelun fallback (suunnitelma)
 
@@ -337,8 +440,11 @@ Forgepathin oma Python-graafi palvelee agentin kontekstivalintaa ja tiedostoon t
 
 **Suunniteltu toteutus (pieni, vaiheittainen):**
 - [ ] **A. Provider request options:** lisää `extra_body` (dict) `ProviderConfig`/`ProviderEndpoint`/config-parse/to_dictiin; `openai_compat` yhdistää sen payloadiin, mutta ei saa ylikirjoittaa `model/messages/stream`. Audit/trace lokittaa vain avainnimet, ei arvoja. Huom: simple TOML dumpin nested-dict-tuki tarkistettava/testattava.
+  - **Riippuvuus:** Riippuvuus: ProviderConfig/openai_compat payload-rakenne **valmis**; vaatii extra_body-skeeman ja audit-redaktion.
 - [ ] **C. Observability:** trace/audit `fallback_reason`, `failure_class`, `attempt`, `escalated_to`, `outcome`; `trace report`-aggregointi. Lisää mallikohtainen virhe-/onnistumistilasto (opt-in, paikallinen) valinnan tueksi.
+  - **Riippuvuus:** Riippuvuus: trace/audit perusta **valmis**; vaatii yhtenäiset kentät ja report-aggregaation laajennuksen.
 - [ ] **D. Testit:** config roundtrip + kielletyt override-avaimet; openai_compat payload merge mockilla; router cooldown vs. quarantine vs. content-escalation; orchestrator 3 invalid diffiä -> seuraava provider puhtaalla kontekstilla.
+  - **Riippuvuus:** Riippuvuus: extra_body/fallback-muutokset **osittain valmis**; vaatii mock-testit ja regressioskenaariot.
 
 ### F6 — Security-rooli (raportoiva, opt-in)
 
@@ -347,12 +453,19 @@ Forgepathin oma Python-graafi palvelee agentin kontekstivalintaa ja tiedostoon t
 **Arkkitehtuuriperiaate:** mikään malli ei "tunne" Python-turvallisuutta luotettavasti itsessään. Pienet paikallismallit eivät sovellu ensisijaiseen haavoittuvuusanalyysiin; ne voivat tuottaa paljon vääriä hälytyksiä ja jättää löydöksiä huomaamatta. Security-rooli ei saa olla LLM-only-skanneri.
 
 - [ ] **SAST + LLM triage -putki:** aja deterministiset työkalut ensin (`bandit`, `ruff check --select S`, `semgrep`, tarvittaessa riippuvuusaudit). LLM triageaa löydökset: selittää kontekstin, priorisoi, ehdottaa korjausta ja merkitsee “needs human review” jos tukea ei ole. Ilman työkalun/lähteen tukea LLM ei saa esittää varmaa haavoittuvuutta.
+  - **Riippuvuus:** Riippuvuus: Security-rooli ja raportointipolku **valmis**; vaatii SAST-tool-integraation ja triage-skeeman.
 - [ ] **Mallipolitiikka:** Security/triage vaatii riittävän mallikapasiteetin tai deterministic-only-tilan. Pieni paikallinen malli (<32B-luokka käytännön nyrkkisääntönä, konfiguroitava) ei saa olla oletus security-analyysiroolissa; sallittu vain selittämään jo tuotettuja SAST-löydöksiä tai disabled by policy.
+  - **Riippuvuus:** Riippuvuus: mallikapasiteettipolitiikka/config **ei valmis**; vaatii roolikohtaisen mallikelpoisuusgate:n.
 - [ ] **Untrusted-by-default:** LLM:n tuottama koodi, patch, komento, selitys ja SAST-triage ovat epäluotettavaa dataa kunnes validointi/testi/review hyväksyy. Mallitiedostot/syötteet/workspace ovat osa hyökkäpintaa.
+  - **Riippuvuus:** Riippuvuus: prompt/data-erottelu ja audit **valmis**; vaatii enforcement-politiikan kaikkiin tuotospolkuihin.
 - [ ] **Muutokset eristetysti ja deterministinen tarkistus ennen mergeä:** agentti ajaa branchissa/worktreessä, diff käy determinististen tarkistimien läpi (`ruff`, `bandit`, `semgrep`, testit) ennen mergeä; malli ei mergeä itse.
+  - **Riippuvuus:** Riippuvuus: worktree/branch-ajo ja validointityökalut **valmis**; vaatii workflow-gaten/CI-käytännön.
 - [ ] **Ollama/paikallismalli-agentin kontekstiguardrail:** dokumentoi ja tarvittaessa tarkista `OLLAMA_CONTEXT_LENGTH`/kontekstiasetus (vähintään 64K agenttikäyttöön); pieni konteksti voi katketa hiljaa ja aiheuttaa looppeja/unohtuneita tiedostoja.
+  - **Riippuvuus:** Riippuvuus: Ollama-provider-asetukset ja docs **valmis**; vaatii mahdollisen runtime-tarkistuksen/varoituksen.
 - [ ] Mittaa vertailuajoissa löydökset, väärät positiiviset ja vaikutus LLM-kutsujen määrään.
+  - **Riippuvuus:** Riippuvuus: security-vertailubenchmark ja trace **osittain valmis**; vaatii mittaussetin ja arviointikriteerit.
 - [ ] Harkitse estävää tilaa tai rajattua korjaussilmukkaa vertailutulosten perusteella.
+  - **Riippuvuus:** Riippuvuus: security-mittausdata **ei valmis**; riippuu kohdasta 354.
 
 ## Valinnainen tulevaisuuden MCP-integraatio
 
@@ -362,15 +475,28 @@ Suunnitelman [arkkitehtuuriehdotus](docs/suunnitelmat/mcp-integraatio.md#ehdotus
 Model Context Protocol (MCP) voidaan lisätä erillisenä laajennuksena ulkoisille työkaluille ja muistipalveluille. Integraatio on oletuksena pois käytöstä, ja agentin perustoiminnot toimivat ilman sitä.
 
 - [~] **Konfiguroitavat adapterit.** Määritä yhteinen adapterirajapinta MCP-palvelinten työkalujen löytämiseen ja kutsumiseen. Palvelimet, yhteystapa ja käyttöoikeudet määritellään palvelinkohtaisesti. Muistipalvelut, kuten GBrain, ovat erikseen käyttöön otettavia tarjoajia. Haulle ja tallennukselle annetaan omat oikeudet.
+  - **Riippuvuus:** Riippuvuus: MCP config/client/registry-kytkentä **valmis**; jatko vaatii täyden adapteri-/policy-mallin.
 - [~] **Yhteystavat.** Tue paikallisia MCP-palvelimia `stdio`-yhteydellä. Tarjoa Streamable HTTP valinnaisena yhteystapana erikseen määritettyihin osoitteisiin.
+  - **Riippuvuus:** Riippuvuus: MCP stdio **valmis**; Streamable HTTP vaatii erillisen transportin ja turvarajat.
 - [~] **Työkalujen tarvelataus.** Valitse paikallisesta luettelosta tehtävään sopivat työkalut, avaa tarvittavat yhteydet pyynnöstä ja lisää mallin kontekstiin vain aktivoidut määrittelyt. Rajaa välimuisti, yhteydet ja skeemojen tokenmäärä. Tue lisätyökalujen aktivointia ajon aikana ja mittaa valintojen osuvuutta. [Tarvelatauksen suunnitelma](docs/suunnitelmat/mcp-integraatio.md#työkalujen-dynaaminen-löytäminen-ja-tarvelataus)
+  - **Riippuvuus:** Riippuvuus: MCP lazy loading perus **valmis**; jatko vaatii valintapolitiikan ja aktivointipinnan.
   - [ ] `manual` käyttäjävalinnan UI/flow (nyt manual käyttäytyy lazy-stubina ilman automaattista build-discoverya).
+    - **Riippuvuus:** Riippuvuus: MCP lazy/manual perusta **osittain valmis**; vaatii CLI/UI-valintavirran ja auditin.
   - [ ] Mallin kesken ajon pyytämä lisätyökaluaktivointi/valintapolitiikka (tool specs kiinnitetään nykyisessä tool loopissa promptin alussa; vaatii spec-refresh/aktivointityökalun).
+    - **Riippuvuus:** Riippuvuus: tool-loop spec-refresh/aktivointimekanismi **ei valmis**; vaatii engine-muutoksen.
 - [ ] **Työkalujen käyttöoikeudet ja projektieristys.** Vaadi nimenomainen lupa kullekin työkalulle projektikohtaisesti. Rajaa työkaluille välitettävät tiedostot ja muistihaku sekä -tallennus kyseiseen projektiin. Eristä projektien muistit ja välimuistit toisistaan myös silloin, kun ne käyttävät samaa palvelinta.
+  - **Riippuvuus:** Riippuvuus: tool registry + config policy **osittain valmis**; vaatii projektikohtaiset luvat ja eristysmallin.
 - [ ] **Pilveen lähetettävä tieto.** Estä projektidatan lähetys oletuksena. Määritä palvelinkohtaisesti, mitä tietoluokkia saa lähettää, esimerkiksi tiedostosisältöä, polkuja tai muistimerkintöjä. Suodata salaisuudet ennen lähetystä ja tee kohde sekä lähetettävät tietoluokat näkyviksi ennen luvan antamista.
+  - **Riippuvuus:** Riippuvuus: salaisuussuodatus/redaktio ja policy-konfigi **osittain valmis**; vaatii tietoluokkamallin ja käyttäjävahvistuksen.
 - [ ] **Muistimerkintöjen elinkaari ja pilvisiirtymä.** Säilytä projektitunniste, lähde ja varmuus kullekin merkinnälle. Testaa poisto hausta ja indekseistä sekä varmuuskopion palautuksen jälkeen. Tarkista lupa jokaiselle mallikutsun kohteelle ja rakenna konteksti uudelleen paikallisen mallin vaihtuessa pilvimalliin. [Muistimerkinnän elinkaari ja pilvisiirtymä](docs/suunnitelmat/mcp-integraatio.md#muistimerkinnän-elinkaari-ja-pilvisiirtymä)
+  - **Riippuvuus:** Riippuvuus: memory lifecycle/delete perusta **osittain valmis**; vaatii backup-restore/indeksipoisto ja cloud-kohdeuudelleenrakennuksen.
 - [~] **Muistinhallinta.** Yhteinen `MemoryProvider`-rajapinta, `NullMemory` oletuksena, paikallinen projektikohtainen SQLite-provider, `[memory]`-config oletuksena pois, haku/luku ja tiukasti rajattu write erillisellä `allow_write`-luvalla, projektieristys, fail-open vain provider-virheissä, auditointi.
+  - **Riippuvuus:** Riippuvuus: MemoryManager/SQLite/Null **valmis**; laajennus vaatii konteksti- ja adapteri-integraation.
   - [~] GBrain/MCP-memory adapterit erillisluvilla: config-hookit ja turvallinen runtime-fallback/esto; varsinainen ulkoinen adapteri toteuttamatta.
+    - **Riippuvuus:** Riippuvuus: memory config-hookit ja MCP/adapterirajapinta **osittain valmis**; vaatii erillisen GBrain/MCP-adapterin ja luvat.
 - [ ] **Aikakatkaisut ja virheiden eristys.** Rajaa palvelimen käynnistyksen tai yhteyden muodostuksen, työkalujen löytämisen ja yksittäisten kutsujen kesto. Käsittele aikakatkaisut, yhteyskatkot ja virheelliset vastaukset palvelinkohtaisesti, jotta agentin muu työ voi jatkua.
+  - **Riippuvuus:** Riippuvuus: MCP client timeoutit ja virheluokat **osittain valmis**; vaatii kattavan timeout/isolation-politiikan.
 - [ ] **Auditointi.** Kirjaa käyttöoikeuspäätökset ja kutsujen tulokset olemassa olevaan audit-lokiin sen ollessa käytössä. Tallenna projekti, palvelin, työkalu, tiedonsiirron kohde, kesto ja lopputulos ilman salaisuuksia tai raakoja hyötykuormia.
+  - **Riippuvuus:** Riippuvuus: AuditLog **valmis**; vaatii yhtenäisen MCP/memory-audit-skeeman ja redaktion.
 - [ ] **Testit.** Varmista oletuksena pois käytöstä oleva tila, eksplisiittiset käyttöoikeudet, projektien välinen eristys, pilvisiirtojen estot ja lokien suodatus. Testaa `stdio` ja Streamable HTTP paikallisilla testipalvelimilla sekä varmista ajon jatkuminen aikakatkaisun tai palvelinvirheen jälkeen.
+  - **Riippuvuus:** Riippuvuus: MCP/memory testiperusta **osittain valmis**; vaatii stdio/HTTP-mockit, eristys- ja redaktiotestit.
