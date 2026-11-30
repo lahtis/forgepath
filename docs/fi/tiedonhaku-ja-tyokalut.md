@@ -57,6 +57,17 @@ Nämä ovat ympäristöriippuvaisia havaintoja, eivät itsessään todistetta oi
 - `fetch_docs`: versiotietoista dokumentaatiota/linkkejä (freshness/source-priority).
 - `web_search`: opt-in (`FORGEPATH_SEARCH_API_URL`), tiukat policy-rajaukset, last-resort. Ei repo-lokaalien salaisuuksien/polkujen hakuun ulkoisesti.
 
+## Projektimuisti
+
+Valinnainen paikallinen projektimuisti on oletuksena pois päältä. Kun `[memory].enabled=true`, tool-loop voi saada käyttöön `memory_search`-työkalun (read-only) ja konservatiivisen muistitodisteen promptiin.
+
+- **Eristys:** haku/kirjoitus/poisto rajataan `project_id`:hen (repo-polku), kun `project_isolation=true`.
+- **Cloud-suoja:** jos coder-role chain voi käyttää ei-local-provideria eikä `allow_cloud_context=true`, muistia ei injektoida promptiin eikä `memory_search`-työkalua rekisteröidä.
+- **Kirjoitus:** kirjoitus/poisto vaativat `allow_write=true` konfigissa ja erillisen kutsuluvan; oletuksena pois.
+- **Fail-open:** provider-virhe voi fail-openata tyhjäksi; käyttöoikeuden esto ei fail-openaa.
+
+Katso asetukset: [Muisti](./konfiguraatio.md#muisti).
+
 ## Tool-loopin budjetointi ja havainnot
 
 Tool-loop on kokeellinen opt-in (`--tool-loop` / `agent.tool_loop`).

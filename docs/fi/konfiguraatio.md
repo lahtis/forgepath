@@ -281,6 +281,52 @@ oci_extra_args = []
 
 Katso turvallisuusrajat: [Turvallisuus](./turvallisuus.md).
 
+## Muisti
+
+Valinnainen paikallinen projektimuisti. Oletuksena pois käytöstä (`enabled = false`, `provider = "none"`), eikä muistia luoda tai käytetä.
+
+```toml
+[memory]
+enabled = false
+provider = "none"          # none | sqlite | gbrain | mcp
+max_context_tokens = 4096
+max_results = 10
+project_isolation = true
+allow_cloud_context = false
+allow_write = false
+fail_open = true
+
+[memory.providers.sqlite]
+path = "~/.local/share/forgepath/memory.db"
+
+# Tulevat ulkoiset adapterihookit (ei täyttä runtime-toteutusta tässä buildissa)
+[memory.providers.gbrain]
+server = ""
+
+[memory.providers.mcp]
+server = ""
+tool = ""
+```
+
+| Kenttä | Kuvaus |
+|---|---|
+| `enabled` | Ottaa muistin käyttöön. Oletus `false`. |
+| `provider` | `none`, `sqlite`, `gbrain`, `mcp`. Oletus `none`. |
+| `max_context_tokens` | Muistin kontekstiin lisättävän sisällön budjetti (varattu konfiguraatioon). |
+| `max_results` | Haun tulosraja. |
+| `project_isolation` | Rajaa muistin projektitunnisteella (repo-polku). |
+| `allow_cloud_context` | Sallii muistin käytön myös cloud-kohteeseen menevässä kontekstissa. Oletus `false`. |
+| `allow_write` | Sallii kirjoituksen/poiston erillisellä kutsuluvalla. Oletus `false`. |
+| `fail_open` | Provider-virheessä jatka ilman muistia. Käyttöoikeuden esto ei fail-open. |
+| `providers.sqlite.path` | SQLite-tiedoston polku. Hakemisto ja tietokanta luodaan laiskasti ensimmäisellä käytöllä. |
+
+**Turvarajat:**
+
+- Haku/luku on read-only-polku; kirjoitus ja poisto vaativat `allow_write = true` ja erillisen kutsuluvan (`allow_write=True`).
+- Kun coder-role chain voi käyttää ei-local-provideria eikä `allow_cloud_context` ole `true`, muistitodisteita/`memory_search`-työkalua ei altisteta cloud-kontekstiin.
+- `gbrain`/`mcp` ovat konfiguraatiohookkeja; tämä build ei tee implisiittistä ulkoista muistiyhteyttä. Jos adapteria ei ole konfiguroitu/runtime ei tue sitä, `fail_open=true` palautuu `NullMemory`-käyttäytymiseen ja `fail_open=false` antaa virheen.
+- SQLite-projektimuisti eristetään `project_id`:llä; sama DB-tiedosto voi sisältää usean projektin merkinnät, mutta haku/kirjoitus/poisto rajataan projektitunnisteeseen.
+
 ## Hot reload ja .env
 
 - **`.env`**: `~/.config/forgepath/.env` tarkistetaan kevyesti (mtime) ja ladataan uudelleen muuttuessaan; tiedostossa olevat avaimet päivitetään (`override`).
@@ -298,3 +344,4 @@ Katso turvallisuusrajat: [Turvallisuus](./turvallisuus.md).
 | **Runner** | Komennon suorittaja: `local` tai `oci` |
 | **Audit** | Opt-in JSONL-loki työkalukutsuista ja git-toimista |
 | **Trace** | Opt-in/havainnointitapahtumat LLM/provider-valinnoista ja latensseista |
+| **Memory** | Opt-in paikallinen projektimuisti (oletus pois); haku/luku ja erikseen luvitettu kirjoitus |

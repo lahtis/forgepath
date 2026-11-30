@@ -92,6 +92,18 @@ Rajoitukset:
 
 Katso: [Havainnointi ja auditointi](./havainnointi-ja-audit.md).
 
+## Projektimuisti
+
+Projektimuisti on opt-in ja oletuksena pois (`[memory].enabled=false`). 
+
+- **Luku/haku:** read-only; projektieristetty `project_id`:llä.
+- **Kirjoitus/poisto:** vaatii `memory.allow_write=true` ja erillisen kutsuluvan. Oletuksena pois.
+- **Cloud-konteksti:** `allow_cloud_context=false` oletuksena estää muistitodisteiden/`memory_search`-tulosten altistamisen cloud-kohteelle. Konservatiivinen guard tarkistaa coder-role chainin tierit.
+- **Fail-open:** sallittu vain provider-virheille; käyttöoikeusesto ei fail-openaa.
+- **Ulkoiset adapterit:** `gbrain`/`mcp` ovat config-hookkeja; ilman erillistä toteutettua adapteria ei tehdä implisiittistä ulkoista muistiyhteyttä.
+
+Katso: [Muisti](./konfiguraatio.md#muisti).
+
 ## Koodimuutosten tietoturvakatselmus
 
 Valinnainen [Security-rooli](./konfiguraatio.md#security-rooli) etsii ehdotetusta diffistä mahdollisia haavoittuvuuksia. Se raportoi löydökset käyttäjälle ja antaa ne reviewerille itsenäisesti tarkistettaviksi. Löydökset perustuvat mallin arvioon ehdotetusta muutoksesta.
