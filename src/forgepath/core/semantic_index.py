@@ -197,7 +197,9 @@ class SemanticIndex:
                     meta = ch.get("metadata") or {}
                     text = (ch.get("text") or "")[:4000]
                     name = meta.get("qualname") or meta.get("name") or ""
-                    emb = self.embedder.embed(f"{text}\n{name}\n{rel}")
+                    kind = meta.get("kind") or ""
+                    sig = meta.get("signature") or ""
+                    emb = self.embedder.embed(f"{name}\n{kind}\n{sig}\n{text}\n{rel}")
                     con.execute(
                         "INSERT INTO chunks(path, lineno, end_lineno, kind, name, text, mtime, embedding) VALUES (?,?,?,?,?,?,?,?)",
                         (

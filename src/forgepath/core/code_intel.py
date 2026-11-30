@@ -151,11 +151,51 @@ def validate_python_syntax(source: str, path: str = "<string>") -> tuple[bool, s
         return False, _format_parse_error(e)
 
 
+def _node_signature(source: str, node: ast.AST) -> str | None:
+    seg = ast.get_source_segment(source, node) or ""
+    for line in seg.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        return s[:200]
+    return None
+
+
 def chunk_by_ast(source: str, path: str) -> list[dict[str, Any]]:
     """Chunk Python source by function/class AST nodes for semantic/context use."""
     tree = parse_python(source, path)
     source = source.removeprefix("\ufeff")
     chunks: list[dict[str, Any]] = []
+
+    # Module-level context chunk (imports + module docstring) helps semantic search/navigation.
+    module_lines: list[str] = []
+    mod_doc = ast.get_docstring(tree)
+    if mod_doc:
+        module_lines.append(f'"""module doc: {mod_doc.splitlines()[0].strip()[:120]}"""')
+    for node in tree.body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            seg = ast.get_source_segment(source, node)
+            if seg:
+                module_lines.append(seg.strip())
+    if module_lines:
+        chunks.append(
+            {
+                "text": "\n".join(module_lines)[:4000],
+                "metadata": {
+                    "file": path,
+                    "name": "<module>",
+                    "kind": "Module",
+                    "lineno": 1,
+                    "end_lineno": min(len(source.splitlines()), 1 + len(module_lines)),
+                    "docstring": mod_doc,
+                    "qualname": "<module>",
+                    "parent_qualname": None,
+                    "decorators": [],
+                    "signature": module_lines[0][:200],
+                },
+            }
+        )
+
     for node, qualname, parent in _declarations(tree):
         chunks.append(
             {
@@ -167,6 +207,8 @@ def chunk_by_ast(source: str, path: str) -> list[dict[str, Any]]:
                     "lineno": node.lineno,
                     "end_lineno": node.end_lineno,
                     "docstring": ast.get_docstring(node),
+                    "decorators": _decorators(node),
+                    "signature": _node_signature(source, node),
                     "qualname": qualname,
                     "parent_qualname": parent,
                     "column_utf8": node.col_offset,
@@ -205,8 +247,11 @@ def format_symbol_summary(symbols: list[SymbolInfo], max_items: int = 30) -> str
     lines = []
     for s in symbols[:max_items]:
         doc = (s.docstring or "").splitlines()[0].strip() if s.docstring else ""
+        decos = [d for d in (s.decorators or []) if d]
+        deco_txt = f" [{', '.join(decos[:2])}{'...' if len(decos) > 2 else ''}]" if decos else ""
         extra = f" - {doc[:80]}" if doc else ""
-        lines.append(f"- {s.kind} {s.qualname or s.name} (line {s.lineno}){extra}")
+        end = f"-{s.end_lineno}" if s.end_lineno and s.end_lineno != s.lineno else ""
+        lines.append(f"- {s.kind} {s.qualname or s.name} (line {s.lineno}{end}){deco_txt}{extra}")
     if len(symbols) > max_items:
         lines.append(f"- ... ({len(symbols) - max_items} more)")
     return "\n".join(lines)

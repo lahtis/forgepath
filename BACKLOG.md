@@ -124,8 +124,9 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
   - Tiivistä `run_shell`/`run_tests`-tulosteet (esim. häntä + virhetiivistelmä) kontekstibudjetin säästämiseksi.
   - Suosi `edit_file`/diff-pohjaista muokkausta kokonaisten tiedostojen uudelleenkirjoituksen sijaan.
   - Harkitse “scratchpad”-muistiota havaintojen kirjaamiseen pitkissä sessioissa.
-- [ ] **5.5 Navigaatio ja koodianalyysi (Python `ast` / täydennykset)**
+- [~] **5.5 Navigaatio ja koodianalyysi (Python `ast` / täydennykset)**
   - **Riippuvuus:** Riippuvuus: `ast`/symboli-indeksi **valmis**; syventäminen vaatii valinnaiset `jedi`/`basedpyright`/`libcst`-polut.
+  - **Tila (kevyt parannus 2026-11-30):** `chunk_by_ast` tuottaa nyt moduulikonteksti-chunkin (importit + moduulidoc), ja funktio/luokka-chunkit sisältävät `decorators` ja `signature`-metadatan. Semanttinen indeksi sisällyttää `qualname/kind/signature`-kontekstin embed-tekstiin. `format_symbol_summary` näyttää rivialueen ja dekorattorit. Jäljellä: import/call-hierarkian oma työkalu/raportointi, `symtable`/`jedi`/`basedpyright`/`libcst`-polut ja syvempi semanttinen chunkkaus.
   - **`ast` (kevyt perusta, stdlib):** symbolilistaus (funktiot/luokat/metodit, docstringit, dekorattorit, rivinumerot), syntaksin esivalidointi (`ast.parse`), importti- ja kutsuhierarkia-analyysi samassa tiedostossa, rakenteellinen muokkaus (`ast.unparse`, Python 3.9+), turvalliset staattiset tarkistukset ilman koodin ajoa.
     - Esimerkkityökalu: `list_symbols(path)` → `{name, type, lineno, docstring, decorators}`.
   - **`ast`:n rajat:** ei semanttinen nimeresoluutio/tyypit cross-file, ei luotettava “go to definition” tai vaikutusanalyysi refaktoroinneissa, dynaaminen koodi vaikea.

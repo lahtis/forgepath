@@ -192,3 +192,39 @@ def test_tree_sitter_extracts_names_and_chunks_using_utf8_byte_offsets(monkeypat
     [chunk] = tree_sitter_intel.chunk_with_tree_sitter(Path("source.js"), source)
     assert chunk["metadata"]["name"] == "lähetä"
     assert chunk["text"] == declaration
+
+
+def test_chunk_by_ast_includes_module_context_decorators_and_signature():
+    source = (
+        '"""Module doc."""\n'
+        "import os\n"
+        "from pathlib import Path\n"
+        "\n"
+        "@decorator\n"
+        "def greet(name: str) -> str:\n"
+        '    """Say hi."""\n'
+        "    return name\n"
+        "\n"
+        "class C:\n"
+        "    @property\n"
+        "    def value(self):\n"
+        "        return 1\n"
+    )
+    chunks = chunk_by_ast(source, "mod.py")
+    kinds = [c["metadata"]["kind"] for c in chunks]
+    assert "Module" in kinds
+    mod = next(c for c in chunks if c["metadata"]["kind"] == "Module")
+    assert "import os" in mod["text"]
+    assert mod["metadata"]["qualname"] == "<module>"
+
+    fn = next(c for c in chunks if c["metadata"]["qualname"] == "greet")
+    assert fn["metadata"]["decorators"] == ["decorator"]
+    assert fn["metadata"]["signature"].startswith("def greet")
+
+    prop = next(c for c in chunks if c["metadata"]["qualname"] == "C.value")
+    assert prop["metadata"]["decorators"] == ["property"]
+
+    summary = format_symbol_summary(list_symbols(source))
+    assert "FunctionDef greet (line 6-8) [decorator]" in summary
+    assert "FunctionDef C.value" in summary
+    assert "[property]" in summary
