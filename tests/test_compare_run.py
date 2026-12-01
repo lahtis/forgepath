@@ -122,3 +122,40 @@ def test_benchmark_launcher_numbers_runs_and_uses_same_output_for_report(tmp_pat
         assert (reports / f"1.{number}" / "results.md").is_file()
     for name in ("1.9", "1.19", "1.99-retry"):
         assert (reports / name / "keep").is_file()
+
+
+def test_benchmark_ruff_distinguishes_baseline_new_findings_and_required_repair(tmp_path):
+    pytest.importorskip("ruff")
+
+    from forgepath.core.benchmark_ruff import compare_ruff, write_baseline
+
+    repo = tmp_path / "demo-compare"
+    repo.mkdir()
+    for filename in ("app.py", "test_app.py"):
+        shutil.copy2(BENCHMARKS / "demo-compare" / filename, repo / filename)
+    baseline = tmp_path / "ruff-baseline.json"
+    write_baseline(repo, baseline)
+    repair = "07-fix-ruff-i001-in-test-app-py-by-sorting-the-imports"
+    feature = "01-in-app-py-add-this-docstring"
+
+    assert compare_ruff(repo, baseline, feature)["verdict"] == "ruff_ok"
+    assert compare_ruff(repo, baseline, repair)["verdict"] == "ruff_fail(repair_incomplete)"
+
+    app = repo / "app.py"
+    source = app.read_text()
+    app.write_text("import os\n\n" + source)
+    result = compare_ruff(repo, baseline, feature)
+    assert result["verdict"].startswith("ruff_fail(new=")
+    assert "F401" in result["summary"]
+    assert "test_app.py" not in result["summary"]
+    app.write_text(source)
+
+    tests = repo / "test_app.py"
+    original_tests = tests.read_text()
+    tests.write_text("\n" + original_tests)
+    assert compare_ruff(repo, baseline, feature)["verdict"] == "ruff_ok"
+    sorted_tests = original_tests.replace("import greet, farewell, shout", "import farewell, greet, shout")
+    tests.write_text(sorted_tests)
+    assert compare_ruff(repo, baseline, repair)["verdict"] == "ruff_ok"
+    tests.write_text(sorted_tests.replace("Hello, Ada!", "Hello, Bob!"))
+    assert compare_ruff(repo, baseline, repair)["verdict"] == "ruff_fail(repair_incomplete)"

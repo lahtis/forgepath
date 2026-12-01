@@ -137,7 +137,7 @@ Jokainen tarkistus ajetaan omassa väliaikaisessa kopiossaan, johon ehdotettu mu
 
 Korjattu ehdotus käy kaikki pakolliset tarkistukset uudelleen läpi. Soveltaminen edellyttää, että kaikki tarkistukset läpäistään. Puuttuva tai aikakatkaistu tarkistus sekä ratkaisematta jäänyt virhe yritysten loputtua päättävät ajon virheeseen. Pytestin tyhjä testikokoelma lasketaan ajamatta jääneeksi.
 
-Pakolliset tarkistukset toimivat myös dry-runissa ja diff-ajon siirtyessä automaattisesti edit-tilaan. Kun `required_checks` puuttuu tai ajo käynnistetään suoraan `--edit-mode`-lipulla, testeri käyttää tavallista pytest-havaintoa.
+Pakolliset tarkistukset toimivat myös dry-runissa ja diff-ajon siirtyessä automaattisesti edit-tilaan. Kun `required_checks` puuttuu tai tavallinen ajo käynnistetään suoraan `--edit-mode`-lipulla, testeri käyttää pytest-havaintoa. Paketoidun diff/edit-benchmarkin molemmat ajotavat käyttävät samoja asetustiedoston pakollisia tarkistuksia. [Benchmarkin Ruff-arviointi](../../benchmarks/demo-compare/README.md#ruff-ja-lähtöversion-virheet)
 
 ### Security-rooli
 

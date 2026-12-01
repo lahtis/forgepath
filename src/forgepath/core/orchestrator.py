@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from collections.abc import Callable
@@ -802,12 +803,21 @@ def _run_required_tester(
         try:
             with TemporaryDirectory(prefix="forgepath-candidate-") as directory:
                 candidate = _prepare_tester_candidate(git, diff, directory)
-                tool_name = TESTER_CHECK_TOOLS[name]
-                tool = create_builtin_tools(candidate.repo_path, git_repo=candidate).get(tool_name)
-                if tool is None:
-                    raise RuntimeError(f"{tool_name} tool not registered")
-                options = {"checker": name} if tool_name == "run_typecheck" else {}
-                out = tool.run(**options)
+                benchmark_baseline = os.environ.get("FORGEPATH_BENCHMARK_RUFF_BASELINE")
+                if name == "ruff" and benchmark_baseline:
+                    from .benchmark_ruff import compare_ruff
+
+                    out = compare_ruff(
+                        candidate.repo_path, Path(benchmark_baseline),
+                        os.environ.get("FORGEPATH_BENCHMARK_RUFF_TASK", ""),
+                    )
+                else:
+                    tool_name = TESTER_CHECK_TOOLS[name]
+                    tool = create_builtin_tools(candidate.repo_path, git_repo=candidate).get(tool_name)
+                    if tool is None:
+                        raise RuntimeError(f"{tool_name} tool not registered")
+                    options = {"checker": name} if tool_name == "run_typecheck" else {}
+                    out = tool.run(**options)
 
             status = out["status"]
             exit_code = out["returncode"]
@@ -1079,7 +1089,11 @@ def orchestrate_diff_task(
 
         # Select the policy from the original mode so diff-to-edit fallback cannot bypass it.
         tester_config = getattr(cfg, "role_settings", {}).get(Role.TESTER)
-        required_checks = tester_config.required_checks if enable_tester and tester_config and not edit_mode else []
+        benchmark_checks = bool(os.environ.get("FORGEPATH_BENCHMARK_RUFF_BASELINE"))
+        required_checks = (
+            tester_config.required_checks if enable_tester and tester_config and (not edit_mode or benchmark_checks)
+            else []
+        )
 
         enable_security = bool(
             cfg and hasattr(cfg, "is_role_enabled") and cfg.is_role_enabled(Role.SECURITY.value, default=False)

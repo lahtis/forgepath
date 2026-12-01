@@ -9,6 +9,10 @@ command -v jq >/dev/null || { echo "jq puuttuu"; exit 1; }
 
 REPORT="$OUT_DIR/results.md"
 LOG_DIR="$OUT_DIR/logs"
+ruff_baseline=""
+if grep -Fxq 'ruff_policy=baseline-delta-v1' "$OUT_DIR/metadata.txt" 2>/dev/null; then
+  ruff_baseline="$OUT_DIR/ruff-baseline.json"
+fi
 
 all_audit() { find "$OUT_DIR/$1" -name "audit-*.jsonl" 2>/dev/null | sort || true; }
 
@@ -45,9 +49,9 @@ diff_status() {
   if [ -f "$af" ]; then
     local term
     term=$(terminal_status "$af" || true)
-    if [ "$term" = "providers_unavailable" ]; then
-      echo "$term"; return
-    fi
+    case "$term" in
+      providers_unavailable|required_checks_failed) echo "$term"; return ;;
+    esac
     err=$(jq -r 'select(.event_type=="apply_check" and .outcome=="error") | 1' "$af" 2>/dev/null | wc -l | tr -d ' ')
     if [ "${err:-0}" -gt 0 ]; then
       fixes=$(jq -r 'select(.event_type=="apply_check" and .outcome=="error") | (.details.fix_attempt // "?")' "$af" 2>/dev/null | paste -sd, -)
@@ -92,9 +96,11 @@ edit_status() {
     echo "no_run"; return
   fi
   if [ -f "$af" ]; then
-    if [ "$(terminal_status "$af" || true)" = "providers_unavailable" ]; then
-      echo "providers_unavailable"; return
-    fi
+    local term
+    term=$(terminal_status "$af" || true)
+    case "$term" in
+      providers_unavailable|required_checks_failed) echo "$term"; return ;;
+    esac
     err=$(jq -r 'select(.event_type=="edit_check" and .outcome=="error") | 1' "$af" 2>/dev/null | wc -l | tr -d ' ')
   fi
   if [ -f "$lf" ]; then
@@ -339,6 +345,15 @@ sys.stdout.write("".join(out))
         fi
         ;;
     esac
+    if [[ -n "$ruff_baseline" ]]; then
+      local ruff_verdict
+      if ! ruff_verdict=$(python3 -m forgepath.core.benchmark_ruff compare "$tmp" "$ruff_baseline" "$slug"); then
+        rm -rf -- "$tmp"; echo "ruff_error"; return
+      fi
+      if [[ "$ruff_verdict" != ruff_ok ]]; then
+        rm -rf -- "$tmp"; echo "$ruff_verdict"; return
+      fi
+    fi
     rm -rf "$tmp"
     echo "pytest_ok"
   elif [ $rc -eq 5 ]; then
@@ -519,6 +534,10 @@ sys.stdout.write("".join(out))
   echo
   echo "## 7. Semanttinen tarkistus (simulated_ok, pytest eristetyssä kopiossa)"
   echo
+  if [[ -n "$ruff_baseline" ]]; then
+    echo "Tämän ajon hyväksyntä edellyttää myös Ruffin läpäisyä. Lähtöversion löydökset näkyvät osiossa 8."
+    echo
+  fi
   echo "| Tehtävä | Diff | Edit |"
   echo "|---|---|---|"
   while IFS= read -r slug; do
@@ -530,6 +549,14 @@ sys.stdout.write("".join(out))
     echo "| $slug | $dsem | $esem |"
   done < <(collect_slugs)
   echo
+  if [[ -n "$ruff_baseline" ]]; then
+    echo "## 8. Ruffin lähtöversion löydökset"
+    echo
+    if ! jq -er '.findings[] | "- \(.path):\(.line) — \(.code) \(.message)"' "$ruff_baseline" 2>/dev/null; then
+      echo "Tallennetut Ruff-löydökset eivät ole luettavissa."
+    fi
+    echo
+  fi
   echo "## 9. Provider-vaihdot, 429/rate_limit ja cooldown (trace)"
   echo
   echo "| Tehtävä | Diff sel_fb | Diff failover | Diff 429/rl | Diff cooldown-ohitukset | Edit sel_fb | Edit failover | Edit 429/rl | Edit cooldown-ohitukset |"

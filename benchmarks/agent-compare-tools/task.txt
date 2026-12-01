@@ -1,6 +1,7 @@
+# forgepath-benchmark-ruff: baseline-delta-v1
 # Small, targeted changes in app.py (suitable for both modes if the target is unambiguous)
 In app.py, add this docstring to the greet function: "Return a greeting for the given name."
-At the top of app.py, add the line: from typing import Optional
+In app.py, import Optional from typing and use Optional[str] as the return annotation of farewell. Preserve its behavior.
 In app.py, rename the parameter name to who in the greet function and update the function body accordingly.
 In app.py, update the shout function: if name is not a string, raise TypeError; otherwise return name.upper().
 
@@ -9,3 +10,6 @@ Create a new file src/new_module.py with a function ping() that returns the stri
 
 # Larger/structural change
 Refactor app.py: add a helper function format_message(name: str, kind: str) -> str and update greet and farewell to use it (greet -> "Hello, {name}!", farewell -> "Goodbye, {name}!")
+
+# Intentional baseline lint defect
+Fix Ruff I001 in test_app.py by sorting the imports. Preserve all existing tests.

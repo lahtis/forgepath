@@ -67,6 +67,13 @@ if [[ "$SOURCE_REPO" == "$BUNDLED_DEMO" ]]; then
     git -C "$BASE_REPO" bundle create "$(cd -- "$OUT_DIR" && pwd -P)/baseline.bundle" benchmark-base
 fi
 
+ruff_baseline=""
+if [[ "$SOURCE_REPO" == "$BUNDLED_DEMO" ]] &&
+    grep -Fxq '# forgepath-benchmark-ruff: baseline-delta-v1' "$TASKS_FILE"; then
+    ruff_baseline="$(cd -- "$OUT_DIR" && pwd -P)/ruff-baseline.json"
+    python3 -m forgepath.core.benchmark_ruff baseline "$BASE_REPO" "$ruff_baseline"
+fi
+
 CONFIG_ARGS=()
 if [ -n "$CONFIG" ]; then
     CONFIG_ARGS=(--config "$CONFIG")
@@ -78,6 +85,7 @@ fi
     echo "repo=$SOURCE_REPO"
     echo "tasks_file=$TASKS_FILE"
     echo "config=${CONFIG:-default}"
+    if [[ -n "$ruff_baseline" ]]; then echo "ruff_policy=baseline-delta-v1"; fi
     echo "forgepath_version=$(forgepath --version 2>/dev/null || echo unknown)"
     echo "git_commit=$(git -C "$BASE_REPO" rev-parse HEAD)"
 } > "$OUT_DIR/metadata.txt"
@@ -164,6 +172,8 @@ run_agent() {
     task_class="$(task_class_for "$task")"
     FORGEPATH_TRACE_FILE="$OUT_DIR/$mode/trace-$slug.jsonl" \
     FORGEPATH_TASK_CLASS="$task_class" \
+    FORGEPATH_BENCHMARK_RUFF_BASELINE="$ruff_baseline" \
+    FORGEPATH_BENCHMARK_RUFF_TASK="$slug" \
     forgepath --repo "$repo" ${CONFIG_ARGS[@]+"${CONFIG_ARGS[@]}"} --orchestrate "$@" --dry-run \
         --audit-log "$OUT_DIR/$mode/audit-$slug.jsonl" "${viewer_args[@]}" \
         "$task" > "$OUT_DIR/logs/$mode-$slug.out" 2>&1 || result=$?

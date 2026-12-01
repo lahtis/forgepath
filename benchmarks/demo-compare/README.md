@@ -1,10 +1,10 @@
 # demo-compare-benchmark
 
-`demo-compare` on forgepathin diff/edit-benchmarkin kohderepo. Tässä hakemistossa ovat alkuperäisen kohderepon lähdekoodi ja testit commitista `1914d2e624c89bcd4bc2c80500f5830d224b0e8b`. Lähdekoodipaketti sisältää myös `agent-compare-tools`-repon ajo- ja analyysiskriptit sekä kuuden tehtävän listan commitista `cc88a3db876c81d8dedb6847471e10984f7219a3`. `greet`-parametrin uudelleennimeäminen on tehtävä 03. [Tehtävälista](../agent-compare-tools/task.txt)
+`demo-compare` on forgepathin diff/edit-benchmarkin kohderepo. Tässä hakemistossa ovat alkuperäisen kohderepon lähdekoodi ja testit commitista `1914d2e624c89bcd4bc2c80500f5830d224b0e8b`. Lähdekoodipaketti sisältää myös `agent-compare-tools`-repon ajo- ja analyysiskriptit sekä siitä jatketun seitsemän tehtävän listan. `greet`-parametrin uudelleennimeäminen on tehtävä 03. [Tehtävälista](../agent-compare-tools/task.txt)
 
 ## Aja diff/edit-benchmark
 
-Tarvitset Bashin, Gitin, `jq`-komennon, pytestin ja asennetun `forgepath`-komennon. Käynnistä ajo Forgepathin juuresta.
+Tarvitset Bashin, Gitin, `jq`-komennon, pytestin, Ruffin ja asennetun `forgepath`-komennon. Käynnistä ajo Forgepathin juuresta.
 
 ```bash
 ./benchmarks/run-compare.sh
@@ -22,7 +22,7 @@ Voit antaa oman asetustiedoston argumenttina. Ilman argumenttia skripti käyttä
 
 Skripti varaa seuraavan `docs/compare-runs/1.x`-hakemiston. Esimerkiksi `1.19`-hakemiston jälkeen vuorossa on `1.20`. Nimet kuten `1.18-retry` eivät vaikuta numerointiin. Käynnistyksen `Benchmark output` -rivi näyttää polun. Keskeytetty ajo säilyttää varaamansa hakemiston ja siihen jo kirjoitetut tiedostot.
 
-Ajoskripti suorittaa kuusi diff-ajoa ja viisi edit-ajoa. Uuden tiedoston tehtävä 05 ohitetaan edit-tilassa. Kukin ajo käyttää tuoretta väliaikaista Git-kopiota samasta lähtöversiosta. Päätteellä näkyvät tehtävä ja ajotila. Gitin `Enumerating objects` -tuloste kuuluu lähtöversion tallennukseen. Kun vertailuskripti päättyy onnistuneesti, käynnistysskripti ajaa analyysin samaan tuloshakemistoon.
+Ajoskripti suorittaa seitsemän diff-ajoa ja kuusi edit-ajoa. Uuden tiedoston tehtävä 05 ohitetaan edit-tilassa. Kukin ajo käyttää tuoretta väliaikaista Git-kopiota samasta lähtöversiosta. Päätteellä näkyvät tehtävä ja ajotila. Gitin `Enumerating objects` -tuloste kuuluu lähtöversion tallennukseen. Kun vertailuskripti päättyy onnistuneesti, käynnistysskripti ajaa analyysin samaan tuloshakemistoon.
 
 ## Tulokset
 
@@ -31,11 +31,20 @@ Ajoskripti suorittaa kuusi diff-ajoa ja viisi edit-ajoa. Uuden tiedoston tehtäv
 | `results.md` | Vertailuraportti, jossa näkyvät diff- ja edit-ajojen tulokset sekä semanttiset tarkistukset. |
 | `metadata.txt` | Ajon ajankohta, lähtöcommit, tehtävälistan polku ja käytetty asetustiedosto. |
 | `baseline.bundle` | Paketoidun demon lähtöversio, jota analyysi käyttää diffin testaukseen. |
+| `ruff-baseline.json` | Lähtöversion Ruff-löydökset ja tehtävän 07 odotetun korjauksen tarkistussumma. |
 | `logs/` | Forgepathin tuloste tehtävittäin ja ajotiloittain. |
 | `diff/` ja `edit/` | Audit-tapahtumat ja trace-tiedostot, joista näkee muun muassa uusintayritykset ja mallikutsut. |
 | `gpu/` | GPU-mittaus, jos `nvidia-smi` on saatavilla. |
 
 Raportin `simulated_ok` kertoo onnistuneesta diff-esikatselusta. Semanttisen tarkistuksen `pytest_ok` kertoo, että ehdotettu muutos soveltui lähtöversioon ja läpäisi testit. Tehtävässä 03 analyysi tarkistaa lisäksi kutsun `greet(who="Ada")`. `skip` tarkoittaa, että semanttinen tarkistus ohitettiin. Säilytä koko tuloshakemisto, jos haluat toistaa analyysin myöhemmin.
+
+### Ruff ja lähtöversion virheet
+
+Benchmark tallentaa lähtöversion Ruff-löydökset ennen mallikutsuja. Tarkistus käyttää sääntöjä `E4,E7,E9,F,I` samoilla asetuksilla molemmissa ajotavoissa. Löydöksiä verrataan tiedoston, sääntökoodin, viestin, löydöksen koodikohdan ja esiintymiskertojen perusteella. Raportin osio 8 näyttää lähtöversion löydökset. Uusi löydös hylkää ehdotuksen (`ruff_fail(new=…)`), ja Ruffin ajovirhe näkyy tilana `ruff_error`.
+
+Tehtävässä 07 mallin pitää korjata lähtöversion `I001` lajittelemalla `test_app.py`:n tuonnit ja säilyttää tiedoston muu sisältö. Muissa tehtävissä sama vanha löydös saa jäädä. Tehtävässä 02 käytetään lisättyä `Optional`-tuontia tyyppimerkinnässä, jotta pyydetty muutos voi läpäistä Ruffin.
+
+Jos valitset `ruff`:in Forgepathin pakollisiin testeritarkistuksiin, koodari saa benchmarkin Ruff-palautteen jo korjauskierroksella. Benchmark käyttää asetustiedoston pakollisia testeritarkistuksia sekä diff- että edit-ajossa. Raportin erillinen hyväksyntätarkistus ajaa pytestin ja Ruffin myös ilman testeriasetusta. Aiemmat ajot ilman tallennettua Ruff-lähtötilaa analysoidaan niiden alkuperäisillä ehdoilla.
 
 ## Valitse tuloshakemisto itse
 
