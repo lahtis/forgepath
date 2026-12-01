@@ -225,6 +225,19 @@ forgepath audit --repo . --secrets --git-history --json
 
 Raportin löydöksessä on `rule_id`, `path`, `line` sekä historiatarkastuksessa `commit`. Havaittu salaisuus peitetään myös raportoidusta polusta, jos se esiintyy siinä. Tarkastus on paikallinen ja toimii ilman kielimallia. Poistumiskoodit ovat `0` puhtaalle tarkastukselle, `1` löydöksille, `4` tarkastusvirheelle ja `130` keskeytykselle.
 
+##### TruffleHog tiedostoskannerina
+
+Valitse TruffleHog erikseen ja lisää sen erillinen binääri `PATH`-hakupolkuun. Integraatio on testattu versiolla 3.100.1.
+
+```bash
+forgepath audit --repo . --secrets --secret-scanner trufflehog --summary
+forgepath audit --repo . --secrets --secret-scanner trufflehog --json
+```
+
+TruffleHog tarkastaa hakemiston nykyiset tavalliset tekstitiedostot, myös stageen lisäämättömät tiedostot. Se ohittaa symboliset linkit, versionhallintahakemistot, yleiset virtuaaliympäristö- ja välimuistihakemistot sekä arkistot ja binäärit. Gitleaks on `--secrets`-valinnan oletusskanneri ja tarjoaa stagen sekä historian tarkastuksen.
+
+TruffleHog toimii paikallisessa tunnistustilassa. Automaattiset päivitykset ja avainten aktiivisuuden tarkistukset ovat pois käytöstä. Löydös sisältää tunnistimen, suhteellisen tiedostopolun ja rivin, jos skanneri ilmoitti sen. JSON-raportissa näkyvät myös `scanner_version` ja `verification: "disabled"`. Arkaluonteiset arvot jäävät raportin ulkopuolelle. [TruffleHogin julkaisut](https://github.com/trufflesecurity/trufflehog/releases)
+
 ### Config
 
 ```bash

@@ -105,6 +105,8 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
 - [x] **Poetryn lukitut riippuvuudet:** `forgepath audit --poetry-lock PATH` tarkastaa kaikki julkiset lukitut versiot pip-auditilla. Muista lähteistä tulevat paketit raportoidaan ohitettuina. [Käyttöohje](docs/fi/kaytto.md#riippuvuusauditointi)
 - [x] **Salaisuuksien etsintä Gitleaksilla:** `forgepath audit --secrets` tarkastaa staged-muutokset ja `--git-history` paikallisen historian. Raporttiin kirjataan löydösten metatiedot. Integraatio käyttää erillistä Gitleaks-binääriä, tarkistaa Git-tilan yhteensopivuuden ja raportoi skanneriversion. [Käyttöohje](docs/fi/kaytto.md#salaisuuksien-etsintä)
 
+- [x] **Valinnainen TruffleHog-tiedostoskannaus:** `forgepath audit --secrets --secret-scanner trufflehog` käyttää erillistä TruffleHog-binääriä paikalliseen tunnistukseen. Metatietoraportti näyttää skanneriversion ja tarkastustilan. [Käyttöohje](docs/fi/kaytto.md#trufflehog-tiedostoskannerina)
+
 Ulkopuolisen projektin dynaaminen testaus jää erikseen valittavaksi jatkotyöksi. Testit ja projektin asennus voivat suorittaa projektin omaa koodia, joten ne tarvitsevat eristetyn suorituspolun.
 
 ### 4. Ehdotettu etenemisjärjestys
