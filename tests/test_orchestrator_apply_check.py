@@ -7,6 +7,7 @@ from forgepath.core.audit import AuditLog
 from forgepath.core.config import AgentConfig
 from forgepath.core.engine import ForgepathEngine
 from forgepath.core.orchestrator import (
+    _build_apply_context,
     _diff_path_headers,
     _extract_diff_paths,
     orchestrate_diff_task,
@@ -754,3 +755,17 @@ def test_apply_check_retry_prompt_includes_hunk_lines_and_git_error_app_py(tmp_p
     assert 'def greet(name: str) -> str:' in joined
     assert 'return f"Hello, {name}!"' in joined
     assert "patch failed" in joined.lower() or "patch does not apply" in joined.lower() or "apply_context_mismatch" in joined.lower()
+
+
+def test_apply_retry_includes_literal_source_for_each_failed_file(tmp_path):
+    engine = _make_engine(tmp_path, SeqRouter([]))
+    second = tmp_path / "a" / "other:part.py"
+    second.parent.mkdir()
+    second.write_text("def f():\n    return 'current code'\n")
+    diff = "+++ b/a.py\n+++ b/a/other:part.py\n"
+    errors = "error: patch failed: a.py:1\nerror: patch failed: a/other:part.py:2"
+
+    context = _build_apply_context(engine, diff, error_text=errors)
+
+    assert "Current file lines around failed hunk (a.py, lines 1–1, Git reported 1):\nprint('hi')" in context
+    assert "Current file lines around failed hunk (a/other:part.py, lines 1–2, Git reported 2):\ndef f():\n    return 'current code'" in context

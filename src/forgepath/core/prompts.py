@@ -145,10 +145,12 @@ RETRY_TESTER_FEEDBACK = (
 RETRY_APPLY_FAILED = (
     "\n\nThe previous patch failed with error:\n"
     "{error}\n\n"
-    "Authoritative context (Git error and current file lines around the failed hunk):\n"
+    "Current repository evidence (Git diagnostics and source data):\n"
     "{context_snippet}\n\n"
-    "Preserve the original task scope. Build a corrected unified diff from the current file contents above. "
-    "Match context lines exactly, including whitespace and quoting. Return only the diff block."
+    "Rebuild the complete patch against the current files. Preserve the requested changes and keep "
+    "unrelated lines intact. For each failed hunk, copy the old-side lines verbatim from current "
+    "source, then add the diff prefixes. Omit displayed line numbers and excerpt markers. "
+    "Check the old and new hunk counts against the lines you emitted. Return only the diff block."
 )
 
 # --- Edit-mode prompts (opt-in; targeted edits to existing files) ---

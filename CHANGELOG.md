@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Supply literal source excerpts for multiple failed diff hunks and ask the model to rebuild the complete patch using current lines.
 - Preserve comments, formatting and line endings when applying model changes with `providers sync --apply`.
 - Preserve the Gitleaks executable path for symlinked installations and report an actionable error for Snap launchers.
 - Call-site scanning now validates its required argument selector under optimized Python.

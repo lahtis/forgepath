@@ -356,40 +356,17 @@ def _classify_patch_check_failure(error_text: str, diff_text: str = "") -> str:
 
 
 _HUNK_FAIL_RE = re.compile(
-    r"(?:(?:error:\s+)?patch failed:\s+(?P<path>[^:\n]+):(?P<line>\d+))"
+    r"(?:(?:error:[ \t]+)?patch failed:[ \t]+(?P<path>[^\r\n]+):(?P<line>\d+)[ \t]*\r?$)"
     r"|(?:Hunk #\d+ FAILED at (?P<line2>\d+))",
-    re.IGNORECASE,
+    re.IGNORECASE | re.MULTILINE,
 )
 
 
 def _extract_failed_hunk_lines(error_text: str) -> list[tuple[str | None, int]]:
-    """Return [(path_or_None, line), ...] from git apply error text."""
-    out: list[tuple[str | None, int]] = []
-    for m in _HUNK_FAIL_RE.finditer(str(error_text or "")):
-        path = m.group("path")
-        line_s = m.group("line") or m.group("line2")
-        if not line_s:
-            continue
-        try:
-            line_no = int(line_s)
-        except Exception:
-            continue
-        norm_path = _normalize_diff_path(path) if path else None
-        out.append((norm_path or None, line_no))
-    return out
-
-
-def _build_hunk_window(file_text: str, center_line: int, *, radius: int = 6) -> str:
-    lines = str(file_text or "").splitlines()
-    if not lines:
-        return ""
-    idx = max(1, min(int(center_line), len(lines))) - 1
-    start = max(0, idx - radius)
-    end = min(len(lines), idx + radius + 1)
-    out = []
-    for i in range(start, end):
-        out.append(f"{i + 1:5d}| {lines[i]}")
-    return "\n".join(out)
+    return [
+        (match["path"].strip().strip('"') if match["path"] else None, int(match["line"] or match["line2"]))
+        for match in _HUNK_FAIL_RE.finditer(error_text)
+    ]
 
 
 def _build_apply_context(
@@ -400,35 +377,46 @@ def _build_apply_context(
     *,
     error_text: str = "",
 ) -> str:
-    """Build context for RETRY_APPLY_FAILED.
-
-    Includes the Git error and exact current file lines around the last failed
-    hunk so the model can re-anchor the patch against authoritative content.
-    """
+    """Provide literal source around failed hunks before general file context."""
     parts: list[str] = []
-    err = str(error_text or "").strip()
+    err = error_text.strip()
     if err:
         parts.append("Git error:\n" + err[:2000])
 
     paths = _extract_diff_paths(diff_text)
-    hunk_locs = _extract_failed_hunk_lines(err)
-    if hunk_locs:
-        # Use last failed hunk; prefer path from error, else first diff path.
-        hunk_path, hunk_line = hunk_locs[-1]
-        target_path = hunk_path or (paths[0] if paths else None)
-        if target_path:
+    root = engine.repo_path.resolve()
+    file_lines: dict[str, list[str]] = {}
+    locations: dict[tuple[str, int], None] = {}
+    for hunk_path, line in _extract_failed_hunk_lines(err):
+        if hunk_path is None:
+            if len(paths) == 1:
+                locations[paths[0], line] = None
+        else:
+            path = hunk_path if hunk_path in paths else _normalize_diff_path(hunk_path)
+            if path in paths:
+                locations[path, line] = None
+
+    for (path, line) in list(locations)[:4]:
+        if path not in file_lines:
             try:
-                target = (engine.repo_path.resolve() / target_path).resolve()
-                repo_root = engine.repo_path.resolve()
-                if target.is_file() and (repo_root in target.parents or target == repo_root):
-                    file_text = target.read_text(encoding="utf-8", errors="replace")
-                    window = _build_hunk_window(file_text, hunk_line, radius=6)
-                    if window:
-                        parts.append(
-                            f"Current file lines around failed hunk ({target_path}, around line {hunk_line}):\n{window}"
-                        )
-            except Exception:
-                pass
+                target = (root / path).resolve()
+                if not target.is_relative_to(root) or not target.is_file():
+                    continue
+                file_lines[path] = target.read_text(encoding="utf-8", errors="replace").splitlines()
+            except (OSError, RuntimeError, ValueError):
+                continue
+        lines = file_lines[path]
+        if not lines:
+            continue
+        center = max(1, min(line, len(lines)))
+        start, stop = max(0, center - 7), min(len(lines), center + 6)
+        window = "\n".join(lines[start:stop])
+        if len(window) > 1200:
+            window = window[:1200] + "\n... (source excerpt truncated)"
+        parts.append(
+            f"Current file lines around failed hunk ({path}, lines {start + 1}–{stop}, Git reported {line}):\n"
+            f"{window}"
+        )
 
     # Also include current contents of diff target files for authoritative context.
     file_context = ""
@@ -449,7 +437,7 @@ def _build_apply_context(
     if file_context:
         parts.append("Current file context:\n" + file_context)
 
-    if not file_context and not hunk_locs:
+    if not file_context and not locations:
         if fallback and str(fallback).strip():
             try:
                 if hasattr(engine, "_context_snippet"):
