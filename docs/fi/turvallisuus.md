@@ -39,11 +39,7 @@
 - ajaa `shell=False`
 - ei sandboxia
 
-### Restricted-shell
-
-- `mode = "restricted-shell"` on eksplisiittinen opt-in
-- sallii `command`-merkkijonon/argv-muunnoksen
-- yhä guardrailit: cwd repo-rajattu, timeout-cap, `stdin=DEVNULL`, output-rajaus, env-allowlist-sanitointi, blocklist, audit
+Vanhan `restricted-shell`-asetuksen migraatio kuvataan [konfiguraatio-ohjeessa](konfiguraatio.md#exec-ja-run_shell).
 
 ### Exec-guardrailit
 
@@ -124,7 +120,6 @@ Valinnainen [Security-rooli](./konfiguraatio.md#security-rooli) tarkistaa ehdote
 ## Tunnetut rajat
 
 - Ei täyttä sandbox-eristystä oletuksena.
-- `local-restricted-shell` on korkeamman riskin tila; käytä vain tietoisesti.
 - Blocklistit eivät kata kaikkia vaarallisia komentoja.
 - LLM:n tuottama diff/komento voi olla virheellinen tai haitallinen; tarkista muutokset (`git diff`, testit, audit/trace).
 - Oletus sandbox valituille rooleille/CI ja bwrap-runner ovat myöhempää kehitystä (ks. BACKLOG).

@@ -886,7 +886,7 @@ class AgentConfig:
     dotenv_path: str = ""
     config_path: str = ""
     run_shell_enabled: bool = False
-    run_shell_mode: str = "allowlist"  # allowlist | restricted-shell
+    run_shell_mode: str = "allowlist"
     run_shell_allowlist: list[list[str]] = field(default_factory=list)
     run_shell_env_allowlist: list[str] = field(default_factory=lambda: ["PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TERM", "USER", "TMPDIR", "VIRTUAL_ENV", "PYTHONPATH", "COLORTERM"])
     run_shell_timeout_max: int = 300
@@ -1107,8 +1107,8 @@ class AgentConfig:
                 run_shell_enabled = bool(run_shell_raw.get("enabled", False))
 
         run_shell_mode = str(exec_raw.get("mode", "allowlist") or "allowlist").strip().lower()
-        if run_shell_mode not in {"allowlist", "restricted-shell"}:
-            raise ValueError("tools.exec.mode must be 'allowlist' or 'restricted-shell'")
+        if run_shell_mode != "allowlist":
+            raise ValueError("tools.exec.mode must be 'allowlist'; migrate shell commands to explicit argv entries")
 
         raw_allow = exec_raw.get("commands")
         if raw_allow is None:

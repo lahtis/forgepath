@@ -21,7 +21,6 @@ from .exec import (
     build_exec_runner,
     get_output_callback,
     is_argv_allowed,
-    normalize_argv,
     run_subprocess,
 )
 from .info_tools import fetch_docs, package_info, web_search
@@ -776,8 +775,7 @@ def create_builtin_tools(
         guardrails, NOT a security boundary. Default runner is local (no sandbox isolation).
         OCI runner is opt-in ([tools.exec].runner="oci") and can use docker/podman.
 
-        In allowlist mode (default), provide `argv` and it must exactly match a configured allowlist entry.
-        In restricted-shell mode, `command` may be used but is still guarded and audited.
+        Provide `argv` exactly matching a configured allowlist entry.
         """
         workdir = _resolve_in_repo(root, cwd)
         if not workdir.is_dir():
@@ -811,59 +809,29 @@ def create_builtin_tools(
                 "runner": res.runner,
             }
 
-        if mode == "allowlist":
-            if command is not None and argv is None:
-                return {
-                    "success": False, "returncode": 126, "stdout": "", "stderr": "run_shell allowlist mode requires argv (no shell command string).", "timed_out": False, "blocked": True, "policy": "allowlist", "runner": runner.name,
-                }
-            if argv is None:
-                return {
-                    "success": False, "returncode": 126, "stdout": "", "stderr": "run_shell allowlist mode requires argv.", "timed_out": False, "blocked": True, "policy": "allowlist", "runner": runner.name,
-                }
-            norm_argv = normalize_argv(argv)
-            if not norm_argv:
-                return {
-                    "success": False, "returncode": 126, "stdout": "", "stderr": "Empty argv.", "timed_out": False, "blocked": True, "policy": "allowlist", "runner": runner.name,
-                }
-            if not is_argv_allowed(norm_argv, allowlist):
-                return {
-                    "success": False, "returncode": 126, "stdout": "", "stderr": "Command argv not in allowlist.", "timed_out": False, "blocked": True, "policy": "allowlist", "argv": norm_argv, "runner": runner.name,
-                }
-            out = _run(ExecSpec(
-                command=norm_argv,
-                cwd=workdir,
-                timeout=effective_timeout,
-                shell=False,
-                env_allowlist=env_allow,
-                repo_root=root,
-                on_output=get_output_callback(),
-            ))
-            out["policy"] = "allowlist"
-            out["argv"] = norm_argv
-            return out
-
-        if mode == "restricted-shell":
-            if command is None and argv is not None:
-                command = " ".join(str(x) for x in argv)
-            if not command:
-                return {
-                    "success": False, "returncode": 126, "stdout": "", "stderr": "run_shell restricted-shell mode requires command or argv.", "timed_out": False, "blocked": True, "policy": "restricted-shell", "runner": runner.name,
-                }
-            out = _run(ExecSpec(
-                command=command,
-                cwd=workdir,
-                timeout=effective_timeout,
-                shell=True,
-                env_allowlist=env_allow,
-                repo_root=root,
-                on_output=get_output_callback(),
-            ))
-            out["policy"] = "restricted-shell"
-            return out
-
-        return {
-            "success": False, "returncode": 126, "stdout": "", "stderr": f"Unknown run_shell mode: {mode}", "timed_out": False, "blocked": True, "policy": str(mode), "runner": runner.name,
-        }
+        if mode != "allowlist" or command is not None or not argv or isinstance(argv, (str, bytes)):
+            return {
+                "success": False, "returncode": 126, "stdout": "",
+                "stderr": "run_shell requires allowlist mode and an argv list.",
+                "timed_out": False, "blocked": True, "policy": "allowlist", "runner": runner.name,
+            }
+        if not is_argv_allowed(argv, allowlist):
+            return {
+                "success": False, "returncode": 126, "stdout": "",
+                "stderr": "Command argv not in allowlist.", "timed_out": False,
+                "blocked": True, "policy": "allowlist", "argv": argv, "runner": runner.name,
+            }
+        out = _run(ExecSpec(
+            command=argv,
+            cwd=workdir,
+            timeout=effective_timeout,
+            env_allowlist=env_allow,
+            repo_root=root,
+            on_output=get_output_callback(),
+        ))
+        out["policy"] = "allowlist"
+        out["argv"] = argv
+        return out
 
     def run_tests(path: str | None = None, timeout: int = 120) -> dict[str, Any]:
         """Run pytest (best effort) inside the repository and return summarized output. Validation observation (local)."""
@@ -1136,15 +1104,15 @@ def create_builtin_tools(
             idempotent=False,
             priority_group="validation",
             source_type="local",
-            use_when="HIGH RISK: opt-in command execution inside repo cwd. Default allowlist mode requires exact argv match (shell=False). Runner is configurable: local (default, no sandbox) or oci (docker/podman opt-in). Guardrails are best-effort, not a security boundary.",
+            use_when="HIGH RISK: opt-in command execution inside repo cwd. Requires exact allowlist argv match. Runner is configurable: local (default, no sandbox) or oci (docker/podman opt-in). Guardrails are best-effort, not a security boundary.",
             parameters={
                 "type": "object",
                 "properties": {
-                    "argv": {"type": "array", "items": {"type": "string"}, "description": "Command argv (preferred in allowlist mode)."},
-                    "command": {"type": "string", "description": "Shell command string (restricted-shell mode only)."},
+                    "argv": {"type": "array", "items": {"type": "string"}, "description": "Command argv, exactly matching an allowlist entry."},
                     "cwd": {"type": "string", "default": ".", "description": "Working directory relative to repo root."},
                     "timeout": {"type": "integer", "default": 30, "description": "Timeout seconds (capped by config)."},
                 },
+                "required": ["argv"],
             },
         ))
     reg.register(Tool.from_func(run_tests, risk="medium", idempotent=False, priority_group="validation", source_type="local", use_when="Run tests to validate behavior (observation, not proof)."))

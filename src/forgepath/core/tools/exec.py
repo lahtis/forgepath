@@ -3,7 +3,6 @@ from __future__ import annotations
 import locale
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import threading
@@ -101,14 +100,6 @@ def build_sanitized_env(env_allowlist: Sequence[str] | None = None) -> dict[str,
     return {k: v for k, v in os.environ.items() if k in allow_set and isinstance(v, str)}
 
 
-def normalize_argv(argv: Sequence[str] | str) -> list[str]:
-    if isinstance(argv, str):
-        # Do not shell-split arbitrary strings for security; caller should provide argv.
-        # Keep a minimal split for simple configured commands.
-        return [p for p in argv.strip().split() if p]
-    return [str(x) for x in argv]
-
-
 def is_argv_allowed(argv: Sequence[str], allowlist: Sequence[Sequence[str]] | None) -> bool:
     """Exact argv match against allowlist entries."""
     if not allowlist:
@@ -122,7 +113,7 @@ def is_argv_allowed(argv: Sequence[str], allowlist: Sequence[Sequence[str]] | No
 
 @dataclass
 class ExecSpec:
-    command: str | Sequence[str]
+    command: Sequence[str]
     cwd: str | Path | None = None
     timeout: int = 30
     shell: bool | None = None
@@ -143,9 +134,8 @@ class ExecRunner:
 
 def _run_popen_streaming(
     *,
-    popen_args: str | Sequence[str],
+    popen_args: Sequence[str],
     cwd: str | Path | None,
-    shell: bool,
     timeout: int,
     env: dict[str, str] | None,
     max_output_chars: int,
@@ -156,7 +146,7 @@ def _run_popen_streaming(
         proc = subprocess.Popen(
             popen_args,
             cwd=str(cwd) if cwd is not None else None,
-            shell=shell,
+            shell=False,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -244,8 +234,9 @@ class LocalRunner(ExecRunner):
     name = "local"
 
     def run(self, spec: ExecSpec) -> ExecResult:
-        shell = spec.shell if spec.shell is not None else isinstance(spec.command, str)
-        cmd_str = spec.command if isinstance(spec.command, str) else " ".join(str(x) for x in spec.command)
+        if spec.shell or isinstance(spec.command, (str, bytes)) or not spec.command:
+            return ExecResult(False, "", "An argv sequence is required; shell execution is disabled.", 126, blocked=True, runner=self.name)
+        cmd_str = " ".join(spec.command)
         blocked_pat = None if spec.allow_blocked else is_command_blocked(cmd_str)
         if blocked_pat:
             return ExecResult(False, "", f"Blocked command (matched: {blocked_pat})", 126, blocked=True, runner=self.name)
@@ -257,7 +248,6 @@ class LocalRunner(ExecRunner):
         return _run_popen_streaming(
             popen_args=spec.command,
             cwd=spec.cwd,
-            shell=shell,
             timeout=spec.timeout,
             env=effective_env,
             max_output_chars=spec.max_output_chars,
@@ -292,8 +282,9 @@ class OciRunner(ExecRunner):
         return found or (exe if Path(exe).exists() else None)
 
     def run(self, spec: ExecSpec) -> ExecResult:
-        shell = spec.shell if spec.shell is not None else isinstance(spec.command, str)
-        cmd_str = spec.command if isinstance(spec.command, str) else " ".join(str(x) for x in spec.command)
+        if spec.shell or isinstance(spec.command, (str, bytes)) or not spec.command:
+            return ExecResult(False, "", "An argv sequence is required; shell execution is disabled.", 126, blocked=True, runner=self.name)
+        cmd_str = " ".join(spec.command)
         blocked_pat = None if spec.allow_blocked else is_command_blocked(cmd_str)
         if blocked_pat:
             return ExecResult(False, "", f"Blocked command (matched: {blocked_pat})", 126, blocked=True, runner=self.name)
@@ -339,17 +330,11 @@ class OciRunner(ExecRunner):
                 docker_cmd.extend(["-e", f"{k}={v}"])
         docker_cmd.append(str(self.config.image))
 
-        if shell:
-            inner_cmd = spec.command if isinstance(spec.command, str) else " ".join(shlex.quote(str(x)) for x in spec.command)
-            docker_cmd.extend(["/bin/sh", "-lc", inner_cmd])
-        else:
-            argv = [str(x) for x in spec.command] if isinstance(spec.command, (list, tuple)) else normalize_argv(spec.command)
-            docker_cmd.extend(argv)
+        docker_cmd.extend(spec.command)
 
         return _run_popen_streaming(
             popen_args=docker_cmd,
             cwd=repo_root,
-            shell=False,
             timeout=spec.timeout,
             env=os.environ.copy(),
             max_output_chars=spec.max_output_chars,
@@ -371,7 +356,7 @@ def build_exec_runner(runner: str = "local", oci_config: OciRunnerConfig | None 
 
 
 def run_subprocess(
-    command: str | Sequence[str],
+    command: Sequence[str],
     *,
     cwd: str | Path | None = None,
     timeout: int = 30,
@@ -385,14 +370,15 @@ def run_subprocess(
     """Run a subprocess with timeout, stdin disabled, and basic command blocking.
 
     Best-effort guardrail only, not a security boundary. No sandbox isolation.
-    For shell=False, pass a sequence. For shell=True, pass a string.
+    Pass an argv sequence. Shell execution is disabled.
     """
+    if shell:
+        return ExecResult(False, "", "Shell execution is disabled.", 126, blocked=True)
     effective_on_output = on_output if on_output is not None else get_output_callback()
     spec = ExecSpec(
         command=command,
         cwd=cwd,
         timeout=timeout,
-        shell=shell,
         env=env,
         env_allowlist=env_allowlist,
         max_output_chars=max_output_chars,

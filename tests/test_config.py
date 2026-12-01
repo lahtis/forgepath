@@ -763,3 +763,12 @@ def test_resolve_config_path_ignores_pyproject_without_forgepath(tmp_path, monke
     resolved = config_mod.resolve_config_path(None, repo_path=tmp_path, cwd=tmp_path)
     assert resolved.path.name == "config.toml"
     assert resolved.source == "default-missing"
+
+
+def test_exec_rejects_removed_restricted_shell_mode():
+    with pytest.raises(ValueError, match="migrate shell commands to explicit argv"):
+        AgentConfig.from_dict({
+            "providers": {"p": {"base_url": "http://localhost/v1", "model": "m"}},
+            "roles": {"planner": ["p"], "coder": ["p"]},
+            "tools": {"exec": {"enabled": True, "mode": "restricted-shell"}},
+        })

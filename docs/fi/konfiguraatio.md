@@ -294,7 +294,7 @@ Pooli tukee prioriteetti/least-loaded/tag-valintaa, node-tason health/cooldownia
 ```toml
 [tools.exec]
 enabled = true
-mode = "allowlist"          # allowlist | restricted-shell
+mode = "allowlist"
 runner = "local"            # local | oci
 timeout_max = 120
 env_allowlist = ["PATH", "HOME", "LANG", "LC_ALL", "TERM", "VIRTUAL_ENV"]
@@ -314,12 +314,14 @@ oci_extra_args = []
 | Kenttä | Kuvaus |
 |---|---|
 | `enabled` | Rekisteröi `run_shell`-työkalun |
-| `mode` | `allowlist`: täsmä-argv + `shell=False`; `restricted-shell`: command-string sallittu, yhä guardrailit |
+| `mode` | `allowlist`: tarkka argumenttilistan vastaavuus, suoritus ilman komentotulkkia |
 | `runner` | `local`: paikallinen prosessi; `oci`: docker/podman-kontti |
 | `timeout_max` | Suurin sallittu timeout sekunteina |
 | `env_allowlist` | Child-prosessille/kontille välitettävät env-muuttujat |
 | `commands` | Allowlist-argv-komennot (täsmäosuma) |
 | `oci_*` | OCI-runnerin asetukset (image, verkko, rajat, read-only rootfs) |
+
+Aiempi `mode = "restricted-shell"` aiheuttaa asetusvirheen. Vaihda tilaksi `allowlist` ja määritä käyttämäsi komennot erillisinä argumenttilistoina kentässä `commands`.
 
 ## Valinnaiset työkalut
 

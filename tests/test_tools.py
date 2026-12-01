@@ -472,3 +472,16 @@ def test_engine_cancel_event():
     assert engine.is_cancelled() is False
     ev.set()
     assert engine.is_cancelled() is True
+
+
+def test_exec_runners_reject_shell_and_command_strings_before_spawning(monkeypatch):
+    from forgepath.core.tools.exec import ExecSpec, LocalRunner, OciRunner
+
+    def unexpected_spawn(*args, **kwargs):
+        pytest.fail("Runner must reject this request before starting a process")
+
+    monkeypatch.setattr("forgepath.core.tools.exec.subprocess.Popen", unexpected_spawn)
+    monkeypatch.setattr("forgepath.core.tools.exec.shutil.which", unexpected_spawn)
+    for runner in (LocalRunner(), OciRunner()):
+        assert runner.run(ExecSpec(command=["echo", "test"], shell=True)).blocked
+        assert runner.run(ExecSpec(command="echo test")).blocked
