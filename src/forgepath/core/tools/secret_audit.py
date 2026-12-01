@@ -13,6 +13,10 @@ from .exec import ExecSpec, LocalRunner
 
 _MAX_REPORT_BYTES = 16 * 1024 * 1024
 _FINDING_EXIT = 10
+_VERSION_OUTPUT = re.compile(
+    r"(?:gitleaks version )?v?(?P<version>[0-9]+\.[0-9]+\.[0-9]+"
+    r"(?:-[A-Za-z0-9.-]+)?(?:\+[A-Za-z0-9.-]+)?)"
+)
 
 # Run Git against the real repository while Gitleaks sees only the private directory.
 # This avoids project-provided Gitleaks ignores and disables Git diff helpers.
@@ -68,7 +72,10 @@ def _parse_metadata(raw: Any) -> list[dict[str, Any]]:
 
 def run_secret_audit(repo: Path, *, history: bool = False) -> dict[str, Any]:
     """Run a local metadata-only Gitleaks scan of staged changes or reachable commits."""
-    report: dict[str, Any] = {"scanner": "gitleaks", "scope": "history" if history else "staged", "findings": []}
+    report: dict[str, Any] = {
+        "scanner": "gitleaks", "scanner_version": None,
+        "scope": "history" if history else "staged", "findings": [],
+    }
     trusted_path = os.pathsep.join(path for path in os.get_exec_path() if Path(path).is_absolute())
     gitleaks = shutil.which("gitleaks", path=trusted_path)
     git = shutil.which("git", path=trusted_path)
@@ -102,6 +109,24 @@ def run_secret_audit(repo: Path, *, history: bool = False) -> dict[str, Any]:
                 "GIT_TERMINAL_PROMPT": "0",
             }
             runner = LocalRunner()
+            version = runner.run(ExecSpec(
+                command=[gitleaks, "--version"], cwd=workspace, env=env, shell=False, timeout=10,
+            ))
+            match = _VERSION_OUTPUT.fullmatch(version.stdout.strip())
+            if not version.success or not match:
+                return dict(report, status="error", summary="Could not determine the Gitleaks version.")
+            report["scanner_version"] = match["version"]
+
+            help_result = runner.run(ExecSpec(
+                command=[gitleaks, "git", "--help"], cwd=workspace, env=env, shell=False, timeout=10,
+            ))
+            required_flags = ("--report-template", "--log-opts" if history else "--staged")
+            if not help_result.success or not all(flag in help_result.stdout for flag in required_flags):
+                return dict(
+                    report, status="error",
+                    summary="This Gitleaks version lacks the required Git scan options. Install a release with Git scanning and custom report templates.",
+                )
+
             check = runner.run(ExecSpec(
                 command=[
                     env["FORGEPATH_AUDIT_GIT"], "-C", str(root), "rev-parse",

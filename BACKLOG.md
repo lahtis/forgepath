@@ -103,7 +103,7 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
 - [x] **Python-riippuvuuksien auditointi:** `forgepath audit --requirements PATH` tarkastaa lukitun julkisen pakettilistan pip-auditilla PyPI:tä vasten ilman asennusta tai riippuvuusratkaisua. Tulokset sisältävät advisory-tunnisteet, korjausversiot ja puutteellisen tarkastuksen tilan. [Käyttöohje](docs/fi/kaytto.md#riippuvuusauditointi)
 
 - [x] **Poetryn lukitut riippuvuudet:** `forgepath audit --poetry-lock PATH` tarkastaa kaikki julkiset lukitut versiot pip-auditilla. Muista lähteistä tulevat paketit raportoidaan ohitettuina. [Käyttöohje](docs/fi/kaytto.md#riippuvuusauditointi)
-- [x] **Salaisuuksien etsintä Gitleaksilla:** `forgepath audit --secrets` tarkastaa staged-muutokset ja `--git-history` paikallisen historian. Raporttiin kirjataan löydösten metatiedot. Integraatio käyttää erillistä Gitleaks-binääriä. [Käyttöohje](docs/fi/kaytto.md#salaisuuksien-etsintä)
+- [x] **Salaisuuksien etsintä Gitleaksilla:** `forgepath audit --secrets` tarkastaa staged-muutokset ja `--git-history` paikallisen historian. Raporttiin kirjataan löydösten metatiedot. Integraatio käyttää erillistä Gitleaks-binääriä, tarkistaa Git-tilan yhteensopivuuden ja raportoi skanneriversion. [Käyttöohje](docs/fi/kaytto.md#salaisuuksien-etsintä)
 
 Ulkopuolisen projektin dynaaminen testaus jää erikseen valittavaksi jatkotyöksi. Testit ja projektin asennus voivat suorittaa projektin omaa koodia, joten ne tarvitsevat eristetyn suorituspolun.
 

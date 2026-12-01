@@ -14,11 +14,21 @@ from forgepath.core.tools import secret_audit
 from forgepath.core.tools.exec import ExecResult
 
 
+def _scanner_probe(command):
+    if command[1:] == ["--version"]:
+        return ExecResult(True, "gitleaks version 8.30.1\n", "", 0)
+    if command[1:] == ["git", "--help"]:
+        return ExecResult(True, "--report-template --staged --log-opts\n", "", 0)
+    return None
+
+
 def test_gitleaks_does_not_export_unexpected_fields_or_scanner_output(tmp_path, monkeypatch, capsys):
     fixture = "fixture-value-should-not-be-emitted"
     monkeypatch.setattr(secret_audit.shutil, "which", lambda name, **kwargs: f"/usr/bin/{name}")
 
     def scan(self, spec):
+        if response := _scanner_probe(spec.command):
+            return response
         if "rev-parse" in spec.command:
             return ExecResult(True, "true\n", "", 0)
         assert spec.on_output is None
@@ -30,7 +40,9 @@ def test_gitleaks_does_not_export_unexpected_fields_or_scanner_output(tmp_path, 
     assert _parser.main(["audit", "--repo", str(tmp_path), "--secrets", "--json"]) == 4
     captured = capsys.readouterr()
     assert fixture not in captured.out + captured.err
-    assert json.loads(captured.out)["findings"] == []
+    report = json.loads(captured.out)
+    assert report["findings"] == []
+    assert report["scanner_version"] == "8.30.1"
 
 
 @pytest.mark.skipif(os.name != "posix" or not shutil.which("gitleaks"), reason="Gitleaks executable not installed")
@@ -72,13 +84,16 @@ def test_gitleaks_cannot_report_clean_after_git_failure(tmp_path, monkeypatch):
 
     def scan(self, spec):
         calls.append(spec.command)
+        if response := _scanner_probe(spec.command):
+            return response
         return ExecResult(False, "", "git failed", 128)
 
     monkeypatch.setattr(secret_audit.LocalRunner, "run", scan)
     report = secret_audit.run_secret_audit(tmp_path)
     assert report["status"] == "error"
-    assert len(calls) == 1
-    assert "rev-parse" in calls[0]
+    assert len(calls) == 3
+    assert "rev-parse" in calls[-1]
+    assert report["scanner_version"] == "8.30.1"
 
 
 def test_gitleaks_rejects_snap_launcher_with_actionable_error(tmp_path, monkeypatch):
@@ -101,7 +116,7 @@ def test_gitleaks_rejects_snap_launcher_with_actionable_error(tmp_path, monkeypa
     assert "standalone Gitleaks binary" in report["summary"]
 
 
-def test_gitleaks_passes_the_executable_path_without_resolving_symlinks(tmp_path, monkeypatch):
+def test_gitleaks_passes_the_executable_path_without_resolving_symlinks(tmp_path, monkeypatch, capsys):
     binary = tmp_path / "scanner"
     binary.touch()
     launcher = tmp_path / "gitleaks"
@@ -114,8 +129,27 @@ def test_gitleaks_passes_the_executable_path_without_resolving_symlinks(tmp_path
         if "rev-parse" in spec.command:
             return ExecResult(True, "true\n", "", 0)
         assert spec.command[0] == str(launcher)
+        if response := _scanner_probe(spec.command):
+            return response
         Path(spec.command[spec.command.index("--report-path") + 1]).write_text("[]")
         return ExecResult(True, "", "", 0)
 
     monkeypatch.setattr(secret_audit.LocalRunner, "run", scan)
-    assert secret_audit.run_secret_audit(tmp_path)["status"] == "clean"
+    assert _parser.main(["audit", "--repo", str(tmp_path), "--secrets", "--summary"]) == 0
+    assert "Gitleaks 8.30.1" in capsys.readouterr().out
+
+
+def test_gitleaks_reports_incompatible_version_without_scanning(tmp_path, monkeypatch):
+    monkeypatch.setattr(secret_audit.shutil, "which", lambda name, **kwargs: f"/usr/bin/{name}")
+
+    def scan(self, spec):
+        if spec.command[1:] == ["--version"]:
+            return ExecResult(True, "gitleaks version 8.16.0\n", "", 0)
+        assert spec.command[1:] == ["git", "--help"]
+        return ExecResult(True, "detect    detect secrets\n", "", 0)
+
+    monkeypatch.setattr(secret_audit.LocalRunner, "run", scan)
+    report = secret_audit.run_secret_audit(tmp_path)
+    assert report["status"] == "error"
+    assert report["scanner_version"] == "8.16.0"
+    assert "required Git scan options" in report["summary"]

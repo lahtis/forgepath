@@ -57,7 +57,7 @@ def run_audit(args: argparse.Namespace) -> int:
         if dependency_audit:
             report.update(scanner="pip-audit", packages=None, skipped=[])
         elif args.secrets:
-            report.update(scanner="gitleaks", scope="history" if args.git_history else "staged")
+            report.update(scanner="gitleaks", scanner_version=None, scope="history" if args.git_history else "staged")
         else:
             report.update(scanner="bandit", files=None)
 
@@ -83,6 +83,8 @@ def run_audit(args: argparse.Namespace) -> int:
                 reason = f" ({package['reason']})" if package.get("reason") else ""
                 eprint(f"Skipped: {package['package']}=={package['version']}{reason}")
     elif args.secrets:
+        if report["scanner_version"]:
+            print(f"Gitleaks {report['scanner_version']}")
         for finding in ([] if args.summary else findings):
             commit = f" {finding['commit']}" if "commit" in finding else ""
             print(f"{finding['path']!r}:{finding['line']} {finding['rule_id']}{commit}")

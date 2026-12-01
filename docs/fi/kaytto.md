@@ -212,7 +212,9 @@ Forgepath lukee Poetryn 1.x- ja 2.x-muotoiset lukot. Tarkastus kattaa kaikki luk
 
 #### Salaisuuksien etsintä
 
-Tarvitset `git`- ja `gitleaks`-komennot `PATH`-hakupolkuun POSIX-järjestelmässä. Integraatio on testattu Gitleaks 8.30:llä. Lisää virallisen julkaisun erillinen Gitleaks-binääri `PATH`-hakupolkuun. Snap-käynnistin ei tue Forgepathin erillistä Git-ajuria.
+Tarvitset `git`- ja `gitleaks`-komennot `PATH`-hakupolkuun POSIX-järjestelmässä. Integraatio on testattu Gitleaks 8.30.1:llä. Lisää virallisen julkaisun erillinen Gitleaks-binääri `PATH`-hakupolkuun. Snap-käynnistin ei tue Forgepathin erillistä Git-ajuria.
+
+Forgepath tarkistaa ennen ajoa, että Gitleaksin `git`-alikomento tukee raporttimallia ja valittua tarkastustilaa. Esimerkiksi Gitleaks 8.16.0 on tähän liian vanha. Käytössä oleva versio näkyy tekstiraportissa ja JSON-raportin `scanner_version`-kentässä. Voit tarkistaa terminaalisi version myös komennolla `gitleaks --version`. [Gitleaksin julkaisut](https://github.com/gitleaks/gitleaks/releases)
 
 ```bash
 forgepath audit --repo . --secrets
