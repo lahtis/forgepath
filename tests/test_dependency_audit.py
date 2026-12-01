@@ -101,3 +101,48 @@ def test_relative_requirements_cannot_read_through_an_external_symlink(tmp_path,
     report = dependency_audit.run_dependency_audit(repo, Path("requirements.txt"))
     assert report["status"] == "error"
     assert "inside the audit directory" in report["summary"]
+
+
+def test_poetry_lock_audits_version_variants_without_exporting_custom_sources(tmp_path, monkeypatch, capsys):
+    lock = tmp_path / "poetry.lock"
+    lock.write_text("""
+[[package]]
+name = "demo"
+version = "1.0"
+markers = "sys_platform == 'example'"
+
+[[package]]
+name = "demo"
+version = "2.0"
+groups = ["dev"]
+
+[[package]]
+name = "internal-package"
+version = "1.2"
+[package.source]
+type = "legacy"
+url = "https://private.example.invalid/simple"
+
+[metadata]
+lock-version = "2.1"
+""")
+    scans = []
+
+    def scan(self, spec):
+        manifest = Path(spec.command[spec.command.index("--requirement") + 1])
+        scans.append(manifest.read_text())
+        version = "1.0" if len(scans) == 1 else "2.0"
+        vulns = [{"id": "PYSEC-2026-1", "fix_versions": ["2.0"]}] if version == "1.0" else []
+        response = {"dependencies": [{"name": "demo", "version": version, "vulns": vulns}], "fixes": []}
+        Path(spec.command[spec.command.index("--output") + 1]).write_text(json.dumps(response))
+        return ExecResult(not vulns, "", "", int(bool(vulns)))
+
+    monkeypatch.setattr(dependency_audit.LocalRunner, "run", scan)
+    assert _parser.main(["audit", "--repo", str(tmp_path), "--poetry-lock", "poetry.lock", "--json"]) == 4
+    report_text = capsys.readouterr().out
+    report = json.loads(report_text)
+    assert scans == ["demo==1.0\n", "demo==2.0\n"]
+    assert report["packages"] == 3
+    assert report["findings"][0]["version"] == "1.0"
+    assert report["skipped"] == [{"package": "internal-package", "version": "1.2", "reason": "non-default source"}]
+    assert "private.example.invalid" not in report_text

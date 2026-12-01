@@ -13,6 +13,7 @@
 - [Alakomennot](#alakomennot)
   - [Paikallinen Python-auditointi](#audit)
   - [Riippuvuusauditointi](#riippuvuusauditointi)
+  - [Salaisuuksien etsintä](#salaisuuksien-etsintä)
 - [JSON-tapahtumavirta](#json-tapahtumavirta)
 - [Poistumiskoodit](#poistumiskoodit)
 
@@ -200,6 +201,27 @@ forgepath audit --repo ./python-projekti --requirements requirements.txt --json
 Syöte hyväksyy tarkat versiot kuten `platformdirs==4.14.9`, Pythonin ympäristöehdot, kommentit ja pip-toolsin SHA-256-merkinnät. Ympäristöehdot arvioidaan sillä Pythonilla, jolla Forgepath ajetaan. Listaa mukaan kaikki tarkastettavat riippuvuudet, myös transitiiviset. Forgepath tarkastaa listan paketti- ja versiotiedot ilman pakettien asennusta, riippuvuuksien ratkaisua, projektikoodin suoritusta tai asennushajautusten tarkastusta. Sisällytykset, indeksiasetukset, paikalliset paketit ja URL-viitteet aiheuttavat syötevirheen.
 
 Tekstiraportti näyttää paketin, version, advisory-tunnisteen ja ilmoitetut korjausversiot. JSON-objekti sisältää kentät `scanner`, `packages`, `status`, `summary`, `findings` ja `skipped`. Poistumiskoodi on `0` puhtaalle tai tyhjälle tarkastukselle, `1` löydöksille, `4` virheelle tai osittaiselle tarkastukselle ja `130` keskeytykselle. Skannerin ohittamat paketit näkyvät `skipped`-listassa ja aiheuttavat koodin `4`. `--summary` tiivistää tekstiraportin.
+
+Poetry-projektissa voit antaa lukon suoraan:
+
+```bash
+forgepath audit --repo ./python-projekti --poetry-lock poetry.lock --json
+```
+
+Forgepath lukee Poetryn 1.x- ja 2.x-muotoiset lukot. Tarkastus kattaa kaikki lukossa olevat julkiset versiot, myös vaihtoehtoiset Python- ja alustaversiot sekä kehitysryhmät. Erillisen lähteen (esimerkiksi yksityisen indeksin, Gitin tai hakemiston) paketit luetellaan ohitettuina, ja tulos merkitään osittaiseksi. Niiden nimiä, versioita tai lähdeosoitteita ei lähetetä PyPI:hin.
+
+#### Salaisuuksien etsintä
+
+Tarvitset `git`- ja `gitleaks`-komennot `PATH`-hakupolkuun POSIX-järjestelmässä. Integraatio on testattu Gitleaks 8.30:llä.
+
+```bash
+forgepath audit --repo . --secrets
+forgepath audit --repo . --secrets --git-history --json
+```
+
+`--secrets` tarkastaa Gitin stageen lisätyt muutokset. `--git-history` tarkastaa paikallisista viitteistä ja HEADista saavutettavan historian. Se käyttää paikallisia Git-objekteja ilman verkkohakua. Gitleaks käyttää oletussääntöjään, ja Forgepath ohittaa kohteen Gitleaks-asetukset, ohitustiedoston ja `gitleaks:allow`-kommentit.
+
+Raportin löydöksessä on `rule_id`, `path`, `line` sekä historiatarkastuksessa `commit`. Havaittu salaisuus peitetään myös raportoidusta polusta, jos se esiintyy siinä. Tarkastus on paikallinen ja toimii ilman kielimallia. Poistumiskoodit ovat `0` puhtaalle tarkastukselle, `1` löydöksille, `4` tarkastusvirheelle ja `130` keskeytykselle.
 
 ### Config
 

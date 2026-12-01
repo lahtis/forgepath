@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **AGENTS.md versioning reminder:** agents should remind the programmer to consider a SemVer `0.x.y` bump when `Unreleased` has enough user-facing changes. Release dates belong in the CHANGELOG heading `## [x.y.z] - YYYY-MM-DD`, not in the version number; no silent auto-bump.
 
 ### Added
+- Added metadata-only Gitleaks auditing for staged changes and local Git history, and direct Poetry lock-file input for pip-audit.
 - Added `forgepath audit --requirements PATH` for explicitly pinned Python dependencies, using pip-audit and PyPI advisories without installing or resolving the project. Text and JSON reports distinguish findings and incomplete scans.
 - Security reports structured Bandit findings and reuses the tester candidate scan when available. Model triage is optional and must reference scanner finding IDs.
 - Added `roles.tester.bandit_min_severity` to configure the J5 Bandit gate with a minimum severity of low, medium, or high (default).

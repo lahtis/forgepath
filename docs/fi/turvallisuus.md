@@ -130,7 +130,11 @@ J5:n Bandit-tarkastus tallentaa kunkin ehdotuksen lähtötilan vertailua varten 
 
 ## Python-riippuvuuksien auditointi
 
-`forgepath audit --requirements requirements.txt` tarkistaa lukitun pakettilistan tunnettuja PyPI:n tietoturvailmoituksia vasten. Verkkokyselyihin käytetään paketinnimiä ja versioita. Syötteen pitää kattaa tarkastettavan ympäristön transitiiviset riippuvuudet. Skannerin ohittama paketti tekee tarkastuksesta osittaisen. [Riippuvuusauditoinnin käyttö](kaytto.md#riippuvuusauditointi)
+`forgepath audit --requirements requirements.txt` tai `forgepath audit --poetry-lock poetry.lock` tarkistaa lukitun pakettilistan tunnettuja PyPI:n tietoturvailmoituksia vasten. Verkkokyselyihin käytetään paketinnimiä ja versioita. Syötteen pitää kattaa tarkastettavan ympäristön transitiiviset riippuvuudet. Skannerin ohittama paketti tekee tarkastuksesta osittaisen. [Riippuvuusauditoinnin käyttö](kaytto.md#riippuvuusauditointi)
+
+## Salaisuuksien tarkastus
+
+`forgepath audit --secrets` skannaa staged-muutokset Gitleaksilla ja `--git-history` vaihtaa kohteeksi paikallisen Git-historian. Forgepath käyttää metatietomallia, joka jättää avaimet, salasanalöydösten arvot, lähderivit ja commit-viestit raportin ulkopuolelle. Gitleaksin oma tuloste jää skanneriprosessin ja Forgepathin välille. [Salaisuuksien etsintä](kaytto.md#salaisuuksien-etsintä)
 
 ## Tunnetut rajat
 
