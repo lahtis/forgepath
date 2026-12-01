@@ -608,3 +608,30 @@ def test_router_cooldown_quarantine_and_content_failure_distinction(monkeypatch)
     assert h3.open_until == 0.0
     assert h3.cooldown_level == 0
     assert h3.failures == 0
+
+
+@pytest.mark.parametrize(
+    ("name", "supports_json_mode", "output_kind", "expected_format"),
+    [
+        ("ollama", None, "edit_json", {"type": "json_object"}),
+        ("ollama", None, "diff", None),
+        ("compatible", True, "edit_json", {"type": "json_object"}),
+        ("compatible", None, "edit_json", None),
+    ],
+)
+def test_edit_json_response_format(monkeypatch, name, supports_json_mode, output_kind, expected_format):
+    endpoint = ProviderEndpoint(name, "https://provider.example/v1", "m", supports_json_mode=supports_json_mode)
+    router = ModelRouter({"coder": [endpoint]})
+    payloads = []
+
+    def fake_post(url, payload, **kwargs):
+        assert url.endswith("/v1/chat/completions")
+        payloads.append(payload)
+        content = json.dumps({"edits": [{"path": "a.py", "old_string": "x", "new_string": "y"}]})
+        return JSONPostResponse({"choices": [{"message": {"content": content}}]})
+
+    monkeypatch.setattr("forgepath.core.providers.openai_compat._post_json_via_safe_utils", fake_post)
+    router.complete_messages("coder", [{"role": "user", "content": "task"}], output_kind=output_kind)
+    assert len(payloads) == 1
+    assert payloads[0].get("response_format") == expected_format
+    assert endpoint.extra_body == {}

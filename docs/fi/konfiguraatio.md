@@ -138,6 +138,12 @@ Jokainen tarkistus ajetaan omassa väliaikaisessa kopiossaan, johon ehdotettu mu
 
 Aseta `ruff_fix_imports = true` ja lisää `ruff` Testerin `required_checks`-listaan, kun haluat Ruffin lajittelevan edit-ehdotuksen muuttamien Python-tiedostojen tuonnit ennen pakollisia tarkastuksia. Lisää myös `pytest` listaan, jos haluat testata korjatun ehdotuksen. Tuontikorjaus käyttää vain sääntöä I001. Valinnainen `ruff_format_edits = true` ajaa myös Ruffin muotoilijan ehdotuksen muuttamille Python-tiedostoille samassa testikopiossa. Reviewer ja hyväksyntätarkastukset saavat korjatun ehdotuksen.
 
+Ruffin esikäsittely käyttää ehdotuksen diffissä näkyviä Python-tiedostoja. Jos edit-operaatiot kumoavat toisensa, tiedosto jää esikäsittelyn ulkopuolelle. Benchmarkin `baseline-delta-v1` vertaa edelleen ehdotuksen Ruff-löydöksiä lähtöversion löydöksiin.
+
+Kun J5:n diff-ajon yritykset loppuvat ja pakolliset tarkastukset valmistuvat hylkäävällä tuloksella, orkestroija voi tehdä yhden lisäyrityksen edit-tilassa. Tämä koskee enintään neljän olemassa olevan tiedoston muutoksia. Koodari saa Testerin löydökset, ja edit-ehdotus käy läpi samat pakolliset tarkastukset. Puuttuva tai virheeseen päättynyt tarkastus estää hyväksynnän.
+
+Forgepath pyytää edit-vastausta JSON-objektina Ollaman OpenAI-yhteensopivassa rajapinnassa ja palveluissa, joissa `supports_json_mode = true`. Palvelukohtainen `extra_body.response_format` voi määrittää esimerkiksi JSON-skeeman. Forgepath validoi saadut editit ennen käyttöä.
+
 Bandit käyttää oletuksena rajaa `high`. Valitse `medium` tai `low` asetuksella `bandit_min_severity`, kun haluat estää myös kyseisen tason uudet löydökset. Raja on inklusiivinen.
 
 ```toml

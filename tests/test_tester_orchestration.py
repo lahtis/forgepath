@@ -60,6 +60,11 @@ def _diff():
 ```"""
 
 
+def _same_candidate_in_edit_mode():
+    edits = [{"path": "a.py", "old_string": "print('hi')", "new_string": "print('hello')"}]
+    return ["FILES:\n- a.py: print", json.dumps({"edits": edits}), "APPROVED: ok"]
+
+
 def test_tester_runs_candidate_and_reviewer_sees_results(tmp_path):
     router = SeqRouter([
         '{"files_to_read":["a.py"],"plan":"change"}',
@@ -186,7 +191,11 @@ def test_required_tester_checks_gate_apply(
 
     expected_candidates = 3 if expected_status == "failed" else 1
     candidate_responses = [_diff(), "APPROVED: ok"] if reviewer_enabled else [_diff()]
-    router = SeqRouter(['{"files_to_read":["a.py"],"plan":"change"}', *candidate_responses * expected_candidates])
+    responses = ['{"files_to_read":["a.py"],"plan":"change"}', *candidate_responses * expected_candidates]
+    if expected_status == "failed":
+        responses.extend(_same_candidate_in_edit_mode())
+        expected_candidates += 1
+    router = SeqRouter(responses)
     engine = _make_engine(tmp_path, router, roles_extra={"tester": {"required_checks": ["pytest", "ruff"]}})
     commands = []
 
@@ -205,7 +214,7 @@ def test_required_tester_checks_gate_apply(
 
     candidate_commands = [["python3", "-m", "pytest", "-q"], ["python3", "-m", "ruff", "check", "."]]
     assert commands == candidate_commands * expected_candidates
-    assert sum(call["role"] == "coder" for call in router.calls) == expected_candidates
+    assert sum(call["role"] == "coder" for call in router.calls) == expected_candidates + (expected_status == "failed")
     checks = result.test_results["checks"]
     assert checks["pytest" if expected_status == "not_run" else "ruff"]["status"] == expected_status
     if expected_status == "passed":
@@ -249,7 +258,11 @@ def test_required_named_static_check_runs_only_the_requested_tool(tmp_path, monk
     from forgepath.core.tools import builtin
 
     expected_candidates = 3 if status == "failed" else 1
-    router = SeqRouter(['{"files_to_read":["a.py"],"plan":"change"}', *[_diff(), "APPROVED"] * expected_candidates])
+    candidates = ['{"files_to_read":["a.py"],"plan":"change"}', *[_diff(), "APPROVED"] * expected_candidates]
+    if status == "failed":
+        candidates.extend(_same_candidate_in_edit_mode())
+        expected_candidates += 1
+    router = SeqRouter(candidates)
     engine = _make_engine(tmp_path, router, roles_extra={"tester": {"required_checks": [check]}})
     commands = []
     missing = "eslint not found" if check == "eslint" else f"No module named {check}"

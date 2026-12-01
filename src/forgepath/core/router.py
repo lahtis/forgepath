@@ -1002,6 +1002,10 @@ class ModelRouter:
                 self._emit_event(on_event, "cooldown_skip", ep, attempt_no, "cooldown")
                 return None
 
+            request_endpoint = ep
+            if output_kind == "edit_json" and (ep.is_ollama or ep.supports_json_mode is True):
+                extra_body = {"response_format": {"type": "json_object"}, **ep.extra_body}
+                request_endpoint = replace(ep, extra_body=extra_body)
             attempt_messages = list(messages)
             last_latency_ms: float | None = None
             for local_attempt in range(1, max_attempts_per_model + 1):
@@ -1042,7 +1046,7 @@ class ModelRouter:
                 ) as span:
                     try:
                         content, usage, finish_reason, status, headers = self._call_provider(
-                            ep, api_key, attempt_messages, effective_temperature,
+                            request_endpoint, api_key, attempt_messages, effective_temperature,
                         )
                         latency_ms = (time.perf_counter() - start_perf) * 1000.0
                         last_latency_ms = latency_ms

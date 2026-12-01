@@ -617,20 +617,29 @@ def test_direct_edit_mode_honors_required_bandit(tmp_path, monkeypatch):
 
 
 def test_ruff_preprocessing_shares_one_candidate_with_checks_reviewer_and_apply(tmp_path, monkeypatch):
+    import subprocess
+
     pytest.importorskip("ruff")
     router = SeqRouter([
         '{"files_to_read":["a.py"],"plan":"change"}',
         "FILES:\n- a.py: f, return",
         _edits_json([{"path": "a.py", "old_string": "def f():\n    return 1",
-                      "new_string": "from typing import Optional\ndef f() -> Optional[int]:\n    return( 2 )"}]),
+                      "new_string": "from typing import Optional\ndef f() -> Optional[int]:\n    return( 2 )"},
+                     {"path": "test_app.py", "old_string": "import os", "new_string": "import io"},
+                     {"path": "test_app.py", "old_string": "import io", "new_string": "import os"}]),
         "APPROVED: ok",
     ])
     engine = _make_engine(tmp_path, router, roles_extra={"tester": {
         "required_checks": ["ruff", "pytest"], "ruff_fix_imports": True, "ruff_format_edits": True,
     }})
+    unchanged_test = "import sys\nimport os\n"
+    (tmp_path / "test_app.py").write_text(unchanged_test)
+    subprocess.run(["git", "add", "test_app.py"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-m", "add test fixture"], cwd=tmp_path, check=True, capture_output=True)
     seen = []
 
     def check(command, *, cwd, timeout, shell):
+        assert (cwd / "test_app.py").read_text() == unchanged_test
         seen.append((command[2], (cwd / "a.py").read_text()))
         return ExecResult(True, "", "", 0)
 
@@ -641,3 +650,54 @@ def test_ruff_preprocessing_shares_one_candidate_with_checks_reviewer_and_apply(
     assert seen == [("ruff", expected), ("pytest", expected)]
     assert "+    return 2" in router.calls[-1]["messages"][1]["content"]
     assert (tmp_path / "a.py").read_text() == expected
+    assert "test_app.py" not in result.diff
+    assert (tmp_path / "test_app.py").read_text() == unchanged_test
+
+
+@pytest.mark.parametrize("check_status", ["failed", "unavailable"])
+def test_diff_fallback_after_required_checks(tmp_path, monkeypatch, check_status):
+    diff = """diff --git a/a.py b/a.py
+--- a/a.py
++++ b/a.py
+@@ -1,2 +1,2 @@
+ def f():
+-    return 1
++    return 2
+"""
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        *([diff, "APPROVED: ok"] * 3),
+        "FILES:\n- a.py: f, return",
+        _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 3"}]),
+        "APPROVED: ok",
+    ])
+    audit_path = tmp_path / "audit.jsonl"
+    engine = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path),
+                          roles_extra={"tester": {"required_checks": ["ruff"]}})
+    seen = []
+
+    def check(command, *, cwd, timeout, shell):
+        source = (cwd / "a.py").read_text()
+        seen.append(source)
+        if check_status == "unavailable":
+            return ExecResult(False, "", "No module named ruff", 1)
+        if "return 2" in source:
+            return ExecResult(False, "Lint failure", "", 1)
+        return ExecResult(True, "", "", 0)
+
+    monkeypatch.setattr("forgepath.core.tools.builtin.run_subprocess", check)
+    result = orchestrate_diff_task("change", engine, dry_run=True)
+    fallbacks = [event for event in _read_events(audit_path) if event["event_type"] == "orchestrate_fallback"]
+    if check_status == "unavailable":
+        assert result.terminal_status == "required_checks_failed"
+        assert len(seen) == 1
+        assert fallbacks == []
+    else:
+        assert result.outcome == "dry_run"
+        assert result.diff and "return 3" in result.diff
+        assert len(seen) == 4
+        assert len(fallbacks) == 1
+        assert fallbacks[0]["details"]["reason"] == "required_checks_failed"
+        feedback = [call for call in router.calls if call["role"] == "coder"][-1]["messages"][-1]["content"]
+        assert "Lint failure" in feedback
+        assert "Return only the complete edit JSON object." in feedback

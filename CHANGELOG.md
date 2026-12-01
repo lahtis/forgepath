@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Allow one J5 edit fallback after completed required checks fail and diff retries are exhausted. The edit candidate receives Tester feedback and must pass the same checks.
+- Request JSON objects for edit responses from Ollama and providers that declare JSON mode support.
+- Restrict Ruff preprocessing to Python files with changes in the candidate diff, including when a series of edits cancels out.
 - Give the benchmark coder a concrete import-placement instruction when Ruff reports E402, F401, or I001.
 - Supply literal source excerpts for multiple failed diff hunks and ask the model to rebuild the complete patch using current lines.
 - Preserve comments, formatting and line endings when applying model changes with `providers sync --apply`.
