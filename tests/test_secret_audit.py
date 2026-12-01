@@ -79,3 +79,43 @@ def test_gitleaks_cannot_report_clean_after_git_failure(tmp_path, monkeypatch):
     assert report["status"] == "error"
     assert len(calls) == 1
     assert "rev-parse" in calls[0]
+
+
+def test_gitleaks_rejects_snap_launcher_with_actionable_error(tmp_path, monkeypatch):
+    snapd = tmp_path / "snapd"
+    snapd.touch()
+    snap = tmp_path / "snap"
+    snap.symlink_to(snapd)
+    launcher = tmp_path / "gitleaks"
+    launcher.symlink_to(snap)
+    monkeypatch.setattr(
+        secret_audit.shutil, "which", lambda name, **kwargs: str(launcher) if name == "gitleaks" else "/usr/bin/git",
+    )
+
+    def unexpected_run(*args):
+        pytest.fail("Forgepath must detect the Snap launcher before execution")
+
+    monkeypatch.setattr(secret_audit.LocalRunner, "run", unexpected_run)
+    report = secret_audit.run_secret_audit(tmp_path)
+    assert report["status"] == "error"
+    assert "standalone Gitleaks binary" in report["summary"]
+
+
+def test_gitleaks_passes_the_executable_path_without_resolving_symlinks(tmp_path, monkeypatch):
+    binary = tmp_path / "scanner"
+    binary.touch()
+    launcher = tmp_path / "gitleaks"
+    launcher.symlink_to(binary)
+    monkeypatch.setattr(
+        secret_audit.shutil, "which", lambda name, **kwargs: str(launcher) if name == "gitleaks" else "/usr/bin/git",
+    )
+
+    def scan(self, spec):
+        if "rev-parse" in spec.command:
+            return ExecResult(True, "true\n", "", 0)
+        assert spec.command[0] == str(launcher)
+        Path(spec.command[spec.command.index("--report-path") + 1]).write_text("[]")
+        return ExecResult(True, "", "", 0)
+
+    monkeypatch.setattr(secret_audit.LocalRunner, "run", scan)
+    assert secret_audit.run_secret_audit(tmp_path)["status"] == "clean"

@@ -75,6 +75,8 @@ def run_secret_audit(repo: Path, *, history: bool = False) -> dict[str, Any]:
     if not gitleaks or not git or os.name != "posix":
         return dict(report, status="error", summary="Gitleaks (tested with 8.30) and Git must be on PATH on a POSIX host.")
     try:
+        if Path(gitleaks).resolve().name in {"snap", "snapd"}:
+            return dict(report, status="error", summary="Forgepath requires a standalone Gitleaks binary on PATH. The Snap launcher cannot use Forgepath's isolated Git runner.")
         root = repo.resolve(strict=True)
         if not root.is_dir():
             raise ValueError("Audit target must be a directory.")
@@ -112,7 +114,7 @@ def run_secret_audit(repo: Path, *, history: bool = False) -> dict[str, Any]:
 
             result = runner.run(ExecSpec(
                 command=[
-                    str(Path(gitleaks).resolve()), "git", *scope, "--config", str(config),
+                    gitleaks, "git", *scope, "--config", str(config),
                     "--ignore-gitleaks-allow", "--no-banner", "--redact=100", "--log-level", "error",
                     "--exit-code", str(_FINDING_EXIT), "--report-format", "template", "--report-template", str(template),
                     "--report-path", str(output), ".",

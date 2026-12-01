@@ -212,7 +212,7 @@ Forgepath lukee Poetryn 1.x- ja 2.x-muotoiset lukot. Tarkastus kattaa kaikki luk
 
 #### Salaisuuksien etsintä
 
-Tarvitset `git`- ja `gitleaks`-komennot `PATH`-hakupolkuun POSIX-järjestelmässä. Integraatio on testattu Gitleaks 8.30:llä.
+Tarvitset `git`- ja `gitleaks`-komennot `PATH`-hakupolkuun POSIX-järjestelmässä. Integraatio on testattu Gitleaks 8.30:llä. Lisää virallisen julkaisun erillinen Gitleaks-binääri `PATH`-hakupolkuun. Snap-käynnistin ei tue Forgepathin erillistä Git-ajuria.
 
 ```bash
 forgepath audit --repo . --secrets
