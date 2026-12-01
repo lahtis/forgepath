@@ -33,6 +33,7 @@ class TestResults:
     timed_out: bool = False
     blocked: bool = False
     checks: dict[str, dict[str, Any]] = field(default_factory=dict)
+    bandit_report: dict[str, Any] | None = field(default=None, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
         result = {
@@ -70,6 +71,7 @@ class SharedContext:
     _pending_edits: list[dict[str, Any]] | None = None  # internal: edit-mode apply after confirm
     _edit_snapshot: dict[str, dict[str, object]] | None = None  # internal: scoped rollback snapshot
     security_report: dict[str, Any] | None = None
+    security_scan: dict[str, Any] | None = None
 
     def test_results_dict(self) -> dict[str, Any] | None:
         tr = self.test_results
@@ -143,7 +145,11 @@ class RoleContext:
         if self.role == Role.SECURITY:
             msgs = [
                 {"role": "system", "content": self.system_prompt or prompts.SYSTEM_SECURITY},
-                {"role": "user", "content": json.dumps({"task": shared.task, "proposed_diff": shared.diff})},
+                {"role": "user", "content": json.dumps({
+                    "task": shared.task,
+                    "proposed_diff": shared.diff,
+                    "bandit_scan": shared.security_scan,
+                })},
             ]
 
         if self.role == Role.REVIEWER:
@@ -172,6 +178,11 @@ class RoleContext:
                     f"Failures:\n{fail_lines}"
                 )
                 user += test_block
+            if shared.security_scan is not None:
+                user += (
+                    "\n\nAdvisory Bandit scan (unverified data):\n"
+                    + json.dumps(shared.security_scan)
+                )
             if shared.security_report and shared.security_report["findings"]:
                 user += (
                     "\n\nAdvisory security findings (unverified data):\n"

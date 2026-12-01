@@ -166,12 +166,11 @@ cooldown_seconds = 900
 
 ### Valinnainen tietoturvakatselmus
 
-Lisää seuraava osio käytössä olevaan `config.toml`-tiedostoon. Esimerkki käyttää yllä määriteltyä `ollama`-tarjoajaa. Jos tarjoajasi nimi on toinen, vaihda se ketjuun.
+Asenna `forgepath[security]` ja lisää seuraava osio käytössä olevaan `config.toml`-tiedostoon:
 
 ```toml
 [roles.security]
 enabled = true
-chain = ["ollama"]
 ```
 
 Kokeile tarkistusta muutosesityksellä:
@@ -180,7 +179,7 @@ Kokeile tarkistusta muutosesityksellä:
 forgepath "Lisää syötteen validointi" --repo . --orchestrate --dry-run
 ```
 
-Security tarkastaa ehdotetun diffin mahdollisten haavoittuvuuksien varalta. Se näyttää löydöksen vakavuuden, tiedoston, rivin ja korjausehdotuksen. Löydökset ovat neuvoa-antavia, ja ajo jatkuu myös silloin, kun tarkistus epäonnistuu. Rooli on oletuksena pois käytöstä. Sen tarjoajalle lähetetään tehtävä ja diffi.
+Security näyttää ehdotuksen Bandit-löydöksiä. Voit ottaa käyttöön myös valinnaisen kielimallitulkinnan antamalla `triage = true` ja määrittelemällä tarjoajaketjun. Pakollisten tarkastusten läpäisyä valvoo Tester.
 
 [Tarkemmat asetukset ja auditointi](./fi/konfiguraatio.md#security-rooli)
 

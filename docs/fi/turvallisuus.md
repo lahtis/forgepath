@@ -107,12 +107,12 @@ Katso: [Muisti](./konfiguraatio.md#muisti).
 
 ## Koodimuutosten tietoturvakatselmus
 
-Valinnainen [Security-rooli](./konfiguraatio.md#security-rooli) tarkistaa ehdotetun diffin ja raportoi löydökset käyttäjälle sekä reviewerille itsenäisesti tarkistettaviksi.
+Valinnainen [Security-rooli](./konfiguraatio.md#security-rooli) raportoi ehdotetun muutoksen Bandit-löydökset käyttäjälle ja Reviewerille. Se käyttää Testerin raporttia, jos Bandit on jo ajettu samalle ehdotukselle.
 
 **Periaate: SAST + LLM triage, ei LLM-only-skanneri.**
 
 - Mikään malli ei “tunne” Python-turvallisuutta luotettavasti itsessään. Pienet paikallismallit (esim. 7B/8B) eivät sovellu ensisijaiseen haavoittuvuusanalyysiin: ne voivat missata bugeja ja tuottaa vääriä hälytyksiä.
-- Suositeltu putki: deterministiset SAST-työkalut (`bandit`, `ruff check --select S`, `semgrep`, tarvittaessa riippuvuusaudit) tuottavat löydökset → LLM triageaa löydökset (konteksti, vakavuus, todennäköinen vaikutus, korjaus, “needs human review”).
+- Bandit tuottaa löydökset, joihin valinnainen mallin tulkinta voi liittää kontekstin, korjausehdotuksen, kiireellisyyden ja tarpeen ihmisen tarkastukselle.
 - LLM ei saa esittää varmaa haavoittuvuutta ilman työkalun/lähteen/konkreettisen kooditodisteen tukea. Tuettomat väitteet merkitään epävarmoiksi.
 - Jos riittävää mallikapasiteettia ei ole, käytä deterministic-only-tarkistusta. Pieni malli ei saa olla oletus security-analyysiroolissa.
 - Mallin tuottama koodi, patch, komento, selitys ja triage ovat epäluotettavaa dataa, kunnes validointi, testit ja review hyväksyvät ne. Myös mallisyötteet/mallitiedostot/workspace-data ovat osa hyökkäpintaa.

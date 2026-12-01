@@ -155,24 +155,29 @@ Jos ehdotusta ei saada sovellettua testikopioon, ajoloki näyttää Gitin virhev
 
 ### Security-rooli
 
-Ota tarkistus käyttöön lisäämällä seuraava osio ja ajamalla agentti lipulla `--orchestrate`. Käytä ketjussa omassa konfiguraatiossasi määriteltyä tarjoajaa.
+Asenna `forgepath[security]` samaan ympäristöön kuin Forgepath. Ota rooli käyttöön seuraavalla asetuksella ja aja agentti lipulla `--orchestrate`:
 
 ```toml
 [roles.security]
 enabled = true
+```
+
+Security raportoi Banditin löydökset juuri ehdotetusta muutoksesta. Jos Tester on jo skannannut ehdotuksen, Security käyttää sen raporttia. Muussa tapauksessa Security skannaa muutoksen omassa väliaikaisessa kopiossaan. Raportti sisältää ehdotuksen kaikkien tarkastettujen tiedostojen löydökset. Tester vertaa edelleen lähtöversioon ja estää hyväksynnän omien pakollisten tarkastustensa perusteella.
+
+Rooli on oletuksena pois käytöstä ja toimii myös orkestroidussa dry-runissa. Securityn raportti ja tarkastusvirhe ovat neuvoa-antavia. Banditin ollessa pakollinen Tester-tarkastus, sen virhe estää hyväksynnän myös silloin, kun Security raportoi saman virheen.
+
+Valinnainen kielimallitulkinta arvioi löydösten merkitystä, priorisoi niitä ja ehdottaa puolustavia korjauksia. Valitse omassa konfiguraatiossasi määritelty tarjoaja:
+
+```toml
+[roles.security]
+enabled = true
+triage = true
 chain = ["ollama-local"]
 ```
 
-Security tarkastaa ehdotetun diffin testerin jälkeen ja ennen revieweria. Vaihe on oletuksena pois käytöstä ja toimii myös orkestroidussa dry-runissa. Löydökset ovat neuvoa-antavia, ja myös tarjoajan tai raportin virheen jälkeen ajo jatkuu. Tuettu tila on raportointi (`strict_mode = false`).
+Aseta `triage = false` pelkkää staattista tarkastusta varten myös silloin, kun tarjoajaketju on määritelty. Jos asetusta ei ole, määritelty ketju ottaa tulkinnan käyttöön. Tulkinta käynnistyy vain onnistuneen skannauksen löydöksistä. Malli saa tehtävän, diffin ja korkeintaan 20 löydöstä vakavuusjärjestyksessä. Se voi liittää tulkintoja vain annettuihin löydöstunnuksiin.
 
-**Arkkitehtuuriperiaate (SAST + LLM triage, ei LLM-only):**
-
-- Mikään malli ei “tunne” Python-turvallisuutta luotettavasti itsessään. Pienet paikallismallit eivät sovellu ensisijaiseen haavoittuvuusanalyysiin.
-- Suositeltu putki: deterministiset työkalut (`bandit`, `ruff check --select S`, `semgrep`, tarvittaessa riippuvuusaudit) tuottavat löydökset → LLM triageaa ne (konteksti, prioriteetti, korjaus, “needs human review”). Ilman työkalun/lähteen tukea LLM ei saa esittää varmaa haavoittuvuutta.
-- Jos riittävää mallikapasiteettia ei ole, käytä deterministic-only-tarkistusta äläkä luota pienen mallin turva-analyysiin.
-- LLM:n tuottama koodi/patch/selitys ja triage ovat epäluotettavaa dataa, kunnes validointi, testit ja review hyväksyvät ne.
-
-Roolin tarjoaja saa tehtävän ja diffin. Reititys käyttää Security-roolin tarjoaja-asetuksia ja ohittaa yhteisen solmupoolin. Valitse paikallinen tarjoaja, jos haluat pitää tarkistuksen aineiston paikallisena. Valinnainen audit-loki kirjaa tarkistuksen tilan sekä löydösten vakavuudet ja sijainnit.
+Reviewer saa skannauksen tilan ja samat enintään 20 löydöstä sekä mahdollisen tulkinnan. `--json` sisältää koko rakenteisen Bandit-raportin Securityn tilatapahtumassa. Valinnainen audit-loki kirjaa `security_scan`-tapahtuman ja mallia kutsuttaessa erillisen `security_review`-tapahtuman. Securityn reititys ohittaa yhteisen solmupoolin. Käytä paikallista tarjoajaa, jos haluat pitää myös mallille lähetetyn aineiston paikallisena.
 
 ## Agent-asetukset
 

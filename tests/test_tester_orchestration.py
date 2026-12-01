@@ -338,14 +338,23 @@ def test_security_requires_explicit_opt_in(tmp_path, security_options):
     assert [call["role"] for call in router.calls] == ["planner", "coder", "reviewer"]
 
 
-@pytest.mark.parametrize("security_response", ["valid", "invalid", "provider_error"])
-def test_security_reports_without_blocking_reviewer(tmp_path, monkeypatch, security_response):
+def _bandit_finding():
+    return {
+        "rule_id": "B101", "rule_name": "assert_used", "path": "a.py",
+        "line": 1, "severity": "low", "confidence": "high",
+    }
+
+
+@pytest.mark.parametrize("security_response", ["valid", "unmatched_id", "provider_error"])
+def test_security_triage_reports_without_blocking_reviewer(tmp_path, monkeypatch, security_response):
     import forgepath.core.orchestrator as orch
 
+    finding = _bandit_finding()
+    finding_id = 99 if security_response == "unmatched_id" else 1
     report = {
         "summary": "One finding",
         "findings": [{
-            "severity": "critical", "path": "a.py", "line": 1, "category": "test_finding",
+            "finding_id": finding_id, "priority": "medium", "needs_human_review": True,
             "description": "Example finding", "suggestion": "Example defensive remediation",
         }],
     }
@@ -356,14 +365,16 @@ def test_security_reports_without_blocking_reviewer(tmp_path, monkeypatch, secur
             order.append(role)
             if role == "security":
                 assert kwargs["use_node_pool"] is False
-                assert "print('hello')" in json.loads(messages[1]["content"])["proposed_diff"]
+                payload = json.loads(messages[1]["content"])
+                assert "print('hello')" in payload["proposed_diff"]
+                assert payload["bandit_scan"]["findings"] == [{"id": 1, **finding}]
                 if security_response == "provider_error":
                     raise RuntimeError("Provider unavailable")
             return super().complete_messages(role, messages, **kwargs)
 
     responses = ['{"files_to_read":["a.py"],"plan":"change"}', _diff()]
     if security_response != "provider_error":
-        responses.append(json.dumps(report) if security_response == "valid" else '{"findings": [null]}')
+        responses.append(json.dumps(report))
     router = SecurityRouter([*responses, "APPROVED: independent decision"])
     engine = _make_engine(tmp_path, router, roles_extra={"security": {"chain": ["p"], "enabled": True}})
     audit_path = tmp_path / "audit.jsonl"
@@ -373,31 +384,84 @@ def test_security_reports_without_blocking_reviewer(tmp_path, monkeypatch, secur
         order.append("tester")
         return TestResults(ran=True, exit_code=0, summary="tests ok")
 
+    def run_bandit(path):
+        order.append("bandit")
+        assert path != tmp_path
+        assert (path / "a.py").read_text() == "print('hello')\n"
+        return {"status": "findings", "files": 1, "summary": "One finding", "findings": [finding]}
+
     monkeypatch.setattr(orch, "_run_tester", run_tester)
+    monkeypatch.setattr("forgepath.core.tools.bandit_scan.run_bandit", run_bandit)
     result = orchestrate_diff_task("change", engine, dry_run=True, enable_tester=True)
 
-    assert order == ["planner", "coder", "tester", "security", "reviewer"]
+    assert order == ["planner", "coder", "tester", "bandit", "security", "reviewer"]
     assert result.outcome == "dry_run"
     assert result.review == "APPROVED: independent decision"
-    security_messages = [event for event in result.events if event["message"].startswith("Security review")]
-    assert len(security_messages) == 1
+    [scan] = [json.loads(e["data"]) for e in result.events if e["message"].startswith("Security scan")]
+    assert scan["findings"] == [{"id": 1, **finding}]
+    [event] = [e for e in result.events if e["message"].startswith("Security review")]
     audit_events = [json.loads(line) for line in audit_path.read_text().splitlines()]
     [audit] = [event for event in audit_events if event["event_type"] == "security_review"]
     reviewer_prompt = router.calls[-1]["messages"][1]["content"]
+    assert "Advisory Bandit scan" in reviewer_prompt
+    assert "B101" in reviewer_prompt
     if security_response == "valid":
-        assert json.loads(security_messages[0]["data"]) == report
+        assert json.loads(event["data"]) == report
         assert "Advisory security findings (unverified data)" in reviewer_prompt
         assert "Example defensive remediation" in reviewer_prompt
         assert audit["outcome"] == "success"
         assert audit["details"]["findings"] == [{
-            "severity": "critical", "path": "a.py", "line": 1, "category": "test_finding",
+            "finding_id": 1, "priority": "medium", "needs_human_review": True,
         }]
     else:
-        assert "Continuing." in security_messages[0]["message"]
-        assert "Advisory security findings" not in reviewer_prompt
+        assert "Continuing with Bandit findings" in event["message"]
+        assert "Example defensive remediation" not in reviewer_prompt
         assert audit["outcome"] == "error"
         expected_error = "provider_error" if security_response == "provider_error" else "invalid_security_report"
         assert audit["error_type"] == expected_error
+
+
+@pytest.mark.parametrize("scan_error", [False, True])
+def test_security_reuses_tester_bandit_report_without_model(tmp_path, monkeypatch, scan_error):
+    from forgepath.core.tools.bandit_scan import run_bandit as actual_run_bandit
+
+    security = {"enabled": True}
+    if scan_error:
+        security["chain"] = ["p"]
+    else:
+        pytest.importorskip("bandit")
+
+    finding_diff = _diff().replace("+print('hello')", "+assert True")
+    router = SeqRouter(['{"files_to_read":["a.py"],"plan":"change"}', finding_diff, "APPROVED"])
+    engine = _make_engine(tmp_path, router, roles_extra={
+        "tester": {"required_checks": ["bandit"]},
+        "security": security,
+    })
+    scans = []
+
+    def run_bandit(path, *, fingerprint_min_severity):
+        assert fingerprint_min_severity == "high"
+        scans.append((path / "a.py").read_text())
+        if scan_error:
+            return {"status": "error", "files": 1, "summary": "Bandit unavailable", "findings": []}
+        return actual_run_bandit(path, fingerprint_min_severity=fingerprint_min_severity)
+
+    monkeypatch.setattr("forgepath.core.tools.bandit_scan.run_bandit", run_bandit)
+    result = orchestrate_diff_task("change", engine, dry_run=True)
+    [scan] = [json.loads(e["data"]) for e in result.events if e["message"].startswith("Security scan")]
+
+    assert scan["source"] == "tester"
+    assert [call["role"] for call in router.calls] == ["planner", "coder", "reviewer"]
+    if scan_error:
+        assert scans == ["print('hi')\n"]
+        assert scan["status"] == "error"
+        assert result.terminal_status == "required_checks_failed"
+    else:
+        assert scans == ["print('hi')\n", "assert True\n"]
+        assert result.test_results["checks"]["bandit"]["status"] == "passed"
+        assert result.outcome == "dry_run"
+        assert scan["findings"] == [{"id": 1, **_bandit_finding()}]
+        assert "B101" in router.calls[-1]["messages"][1]["content"]
 
 
 @pytest.mark.parametrize(

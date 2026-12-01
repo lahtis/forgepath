@@ -794,3 +794,23 @@ def test_bandit_min_severity_roundtrip():
     data["roles"]["tester"]["bandit_min_severity"] = "critical"
     with pytest.raises(ValueError, match=r"roles\.tester\.bandit_min_severity"):
         AgentConfig.from_dict(data)
+
+
+def test_security_scan_only_and_explicit_triage_configuration():
+    data = default_config_dict()
+    data["roles"]["security"] = {"enabled": True}
+    config = AgentConfig.from_dict(data)
+    assert config.is_role_enabled("security")
+    assert not config.role_settings["security"].uses_security_model
+
+    data["roles"]["security"]["triage"] = True
+    with pytest.raises(ValueError, match="Role 'security' must have a non-empty chain"):
+        AgentConfig.from_dict(data)
+    data["roles"]["security"]["chain"] = [next(iter(data["providers"]))]
+    config = AgentConfig.from_dict(data)
+    assert config.role_settings["security"].uses_security_model
+
+    data["roles"]["security"]["triage"] = False
+    config = AgentConfig.from_dict(data)
+    restored = AgentConfig.from_dict(config.to_dict())
+    assert not restored.role_settings["security"].uses_security_model

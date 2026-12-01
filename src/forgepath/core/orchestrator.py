@@ -5,7 +5,7 @@ import os
 import re
 import time
 from collections.abc import Callable
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
@@ -52,8 +52,11 @@ def _review_verdict(review_text: str) -> tuple[bool, str]:
     return True, content
 
 
-def _parse_security_report(content: str) -> dict[str, Any]:
-    """Validate the bounded advisory response before showing or sharing it."""
+_SECURITY_TRIAGE_LIMIT = 20
+
+
+def _parse_security_report(content: str, finding_ids: set[int]) -> dict[str, Any]:
+    """Accept advisory notes only for findings that were sent to the model."""
     if len(content) > 50_000:
         raise ValueError("Security response is too large")
     report = json.loads(content)
@@ -62,25 +65,26 @@ def _parse_security_report(content: str) -> dict[str, Any]:
     if not _security_text(report["summary"], 500):
         raise ValueError("Invalid security summary")
     findings = report["findings"]
-    if not isinstance(findings, list) or len(findings) > 20:
+    if not isinstance(findings, list) or len(findings) > _SECURITY_TRIAGE_LIMIT:
         raise ValueError("Invalid security findings list")
 
+    seen: set[int] = set()
     for finding in findings:
         if not isinstance(finding, dict) or set(finding) != {
-            "severity", "path", "line", "category", "description", "suggestion"
+            "finding_id", "priority", "description", "suggestion", "needs_human_review"
         }:
             raise ValueError("Invalid security finding")
-        if finding["severity"] not in ("critical", "high", "medium", "low"):
-            raise ValueError("Invalid security severity")
-        if type(finding["line"]) is not int or finding["line"] < 1:
-            raise ValueError("Invalid security line number")
-        path = finding["path"]
-        if not _security_text(path, 512) or PurePosixPath(path).is_absolute() or ".." in PurePosixPath(path).parts:
-            raise ValueError("Invalid security path")
-        if not _security_text(finding["category"], 64) or not re.fullmatch(r"[a-z][a-z0-9_]*", finding["category"]):
-            raise ValueError("Invalid security category")
-        if not all(_security_text(finding[key], 1000) for key in ("description", "suggestion")):
-            raise ValueError("Invalid security finding text")
+        finding_id = finding["finding_id"]
+        if type(finding_id) is not int or finding_id not in finding_ids or finding_id in seen:
+            raise ValueError("Invalid or duplicate scanner finding ID")
+        seen.add(finding_id)
+        if finding["priority"] not in ("high", "medium", "low") or type(finding["needs_human_review"]) is not bool:
+            raise ValueError("Invalid security priority or human review flag")
+        for key in ("description", "suggestion"):
+            if not _security_text(finding[key], 1000):
+                raise ValueError("Invalid security finding text")
+            finding[key] = scrub_secret_text(finding[key])
+    report["summary"] = scrub_secret_text(report["summary"])
     return report
 
 
@@ -88,10 +92,63 @@ def _security_text(value: Any, limit: int) -> bool:
     return isinstance(value, str) and len(value) <= limit and value.isprintable() and bool(value.strip())
 
 
+def _run_security_scan(
+    engine, shared: SharedContext, git: GitRepo, diff: str, emit: EventCallback,
+) -> dict[str, Any]:
+    from .tools.bandit_scan import run_bandit
+
+    tester_report = shared.test_results.bandit_report if isinstance(shared.test_results, TestResults) else None
+    source = "tester" if tester_report is not None else "security"
+    report = tester_report
+    if report is None:
+        try:
+            with TemporaryDirectory(prefix="forgepath-security-") as directory:
+                candidate = _prepare_tester_candidate(git, diff, directory)
+                report = run_bandit(candidate.repo_path)
+        except (OSError, RuntimeError) as exc:
+            report = {"status": "error", "files": None, "findings": [], "summary": scrub_secret_text(str(exc))[:1200]}
+
+    severity_order = {"high": 0, "medium": 1, "low": 2, "undefined": 3}
+    findings = [
+        {"id": index, **{key: row[key] for key in ("rule_id", "rule_name", "path", "line", "severity", "confidence")}}
+        for index, row in enumerate(
+            sorted(report["findings"], key=lambda row: severity_order[row["severity"]]), start=1,
+        )
+    ]
+    scan = {
+        "scanner": "bandit", "source": source, "status": report["status"],
+        "files": report["files"], "summary": report["summary"],
+        "findings_count": len(findings), "findings": findings,
+    }
+    error = scan["status"] == "error"
+    lines = [f"Security scan (Bandit, {source}, advisory): {scan['summary']}"]
+    for row in findings[:10]:
+        lines.append(f"  #{row['id']} [{row['severity']}] {row['path']!r}:{row['line']} {row['rule_id']}")
+    if len(findings) > 10:
+        lines.append(f"  +{len(findings) - 10} more findings in the structured report.")
+    emit("status", "\n".join(lines), json.dumps(scan))
+    engine._audit(
+        "security_scan", "error" if error else "success", tool="bandit",
+        details={
+            "source": source, "status": scan["status"], "findings_count": len(findings),
+            "findings": [
+                {key: row[key] for key in ("id", "rule_id", "severity", "path", "line")}
+                for row in findings[:_SECURITY_TRIAGE_LIMIT]
+            ],
+        },
+        error_type="bandit_scan_error" if error else None,
+    )
+    return {**scan, "findings": findings[:_SECURITY_TRIAGE_LIMIT]}
+
+
 def _run_security_review(
     engine, shared: SharedContext, emit: EventCallback,
 ) -> dict[str, Any] | None:
-    """Report on the diff without changing orchestration decisions."""
+    """Optionally triage scanner evidence without changing the tester verdict."""
+    scan = shared.security_scan
+    if scan is None or scan["status"] != "findings" or not scan["findings"]:
+        return None
+
     role = Role.SECURITY
     context = RoleContext(role=role, system_prompt=prompts.SYSTEM_SECURITY)
     details: dict[str, Any] = {}
@@ -103,29 +160,28 @@ def _run_security_review(
         )
     except Exception:
         outcome, error_type = "error", "provider_error"
-        emit("status", "Security review unavailable. Continuing.")
+        emit("status", "Security review unavailable. Continuing with Bandit findings.")
     else:
         try:
-            report = _parse_security_report(response.content)
+            report = _parse_security_report(response.content, {row["id"] for row in scan["findings"]})
         except (TypeError, ValueError, RecursionError):
             outcome, error_type = "error", "invalid_security_report"
-            emit("status", "Security review returned an invalid report. Continuing.")
+            emit("status", "Security review returned an invalid report. Continuing with Bandit findings.")
         else:
             findings = report["findings"]
             outcome, error_type = "success", None
             details = {
                 "findings_count": len(findings),
                 "findings": [
-                    {key: finding[key] for key in ("severity", "path", "line", "category")}
-                    for finding in findings
+                    {key: row[key] for key in ("finding_id", "priority", "needs_human_review")}
+                    for row in findings
                 ],
             }
-            lines = [f"Security review (advisory, {len(findings)} findings): {report['summary']}"]
-            for finding in findings:
+            lines = [f"Security review (advisory, {len(findings)} triaged): {report['summary']}"]
+            for row in findings:
                 lines.append(
-                    f"  [{finding['severity']}] {finding['path']}:{finding['line']} "
-                    f"({finding['category']}) {finding['description']} "
-                    f"Suggested fix: {finding['suggestion']}"
+                    f"  #{row['finding_id']} [{row['priority']}] {row['description']} "
+                    f"Suggested fix: {row['suggestion']}"
                 )
             emit("status", "\n".join(lines), json.dumps(report))
 
@@ -757,13 +813,14 @@ def _run_required_bandit(candidate: GitRepo, diff: str, min_severity: str) -> di
 
     baseline = run_bandit(candidate.repo_path, fingerprint_min_severity=min_severity)
     if baseline["status"] == "error":
+        summary = f"Bandit baseline: {baseline['summary']}"
         return {
-            "status": "error", "success": False, "returncode": None,
-            "summary": f"Bandit baseline: {baseline['summary']}",
+            "status": "error", "success": False, "returncode": None, "summary": summary,
+            "bandit_report": {"status": "error", "files": None, "findings": [], "summary": summary},
         }
     _apply_tester_diff(candidate, diff)
     proposed = run_bandit(candidate.repo_path, fingerprint_min_severity=min_severity)
-    return compare_bandit_reports(baseline, proposed, min_severity=min_severity)
+    return {**compare_bandit_reports(baseline, proposed, min_severity=min_severity), "bandit_report": proposed}
 
 
 def _run_tester(git: GitRepo, diff: str, emit: EventCallback | None = None) -> TestResults:
@@ -853,6 +910,7 @@ def _run_required_tester(
 
     start = time.perf_counter()
     observations: dict[str, dict[str, Any]] = {}
+    bandit_report = None
     for index, name in enumerate(checks):
         try:
             with TemporaryDirectory(prefix="forgepath-candidate-") as directory:
@@ -861,6 +919,7 @@ def _run_required_tester(
                 benchmark_baseline = os.environ.get("FORGEPATH_BENCHMARK_RUFF_BASELINE")
                 if name == "bandit":
                     out = _run_required_bandit(candidate, diff, bandit_min_severity)
+                    bandit_report = out["bandit_report"]
                 elif name == "ruff" and benchmark_baseline:
                     from .benchmark_ruff import compare_ruff
 
@@ -915,6 +974,7 @@ def _run_required_tester(
         timed_out=any(check["status"] == "timeout" for check in observations.values()),
         blocked=any(check["status"] == "blocked" for check in observations.values()),
         checks=observations,
+        bandit_report=bandit_report,
     )
 
 
@@ -1159,9 +1219,8 @@ def orchestrate_diff_task(
         if edit_mode and not benchmark_checks:
             required_checks = [name for name in required_checks if name == "bandit"]
 
-        enable_security = bool(
-            cfg and hasattr(cfg, "is_role_enabled") and cfg.is_role_enabled(Role.SECURITY.value, default=False)
-        )
+        security_config = getattr(cfg, "role_settings", {}).get(Role.SECURITY)
+        enable_security = bool(security_config and security_config.enabled)
 
         max_attempts = 3
         apply_fix_attempts = 3
@@ -1934,7 +1993,16 @@ def orchestrate_diff_task(
                     emit("status", f"Tester observation: {tr.summary.splitlines()[0] if tr.summary else 'ok'}")
 
             # Security findings are advisory for this candidate only.
-            shared.security_report = _run_security_review(engine, shared, emit) if enable_security else None
+            shared.security_scan = None
+            shared.security_report = None
+            if enable_security:
+                if _is_cancelled():
+                    return _cancelled_result()
+                shared.security_scan = _run_security_scan(engine, shared, git, applicable_diff, emit)
+                if _is_cancelled():
+                    return _cancelled_result()
+                if security_config.uses_security_model:
+                    shared.security_report = _run_security_review(engine, shared, emit)
 
             # Reviewer evaluates the candidate with test and security observations.
             if _is_cancelled():

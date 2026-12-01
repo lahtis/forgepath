@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **AGENTS.md versioning reminder:** agents should remind the programmer to consider a SemVer `0.x.y` bump when `Unreleased` has enough user-facing changes. Release dates belong in the CHANGELOG heading `## [x.y.z] - YYYY-MM-DD`, not in the version number; no silent auto-bump.
 
 ### Added
+- Security reports structured Bandit findings and reuses the tester candidate scan when available. Model triage is optional and must reference scanner finding IDs.
 - Added `roles.tester.bandit_min_severity` to configure the J5 Bandit gate with a minimum severity of low, medium, or high (default).
 - Added Bandit text summaries, a minimum-severity filter, and an opt-in J5 check that blocks new high-severity findings relative to the copied working tree. Incomplete scans block the candidate.
 - Added local Python security scanning with optional Bandit (`forgepath[security]`). `forgepath audit --repo PATH [--json]` scans ordinary directories and reports findings, clean or empty scans, and scan errors separately.

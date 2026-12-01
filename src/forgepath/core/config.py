@@ -448,6 +448,12 @@ class RoleConfig:
     temperature: float | None = None
     required_checks: list[str] = field(default_factory=list)
     bandit_min_severity: str = DEFAULT_BANDIT_MIN_SEVERITY
+    security_triage: bool | None = None
+
+    @property
+    def uses_security_model(self) -> bool:
+        return bool(self.chain) if self.security_triage is None else self.security_triage
+
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"chain": list(self.chain)}
@@ -465,6 +471,8 @@ class RoleConfig:
             out["required_checks"] = list(self.required_checks)
         if self.bandit_min_severity != DEFAULT_BANDIT_MIN_SEVERITY:
             out["bandit_min_severity"] = self.bandit_min_severity
+        if self.security_triage is not None:
+            out["triage"] = self.security_triage
         return out
 
 
@@ -983,6 +991,9 @@ class AgentConfig:
                     raise ValueError("roles.security.enabled must be a boolean")
                 if rcfg.get("strict_mode", False) is not False:
                     raise ValueError("The security role only supports reporting (strict_mode = false)")
+            security_triage = rcfg.get("triage") if role == "security" else None
+            if role == "security" and "triage" in rcfg and not isinstance(security_triage, bool):
+                raise ValueError("roles.security.triage must be a boolean")
             chain = rcfg.get("chain", [])
             if not isinstance(chain, list) or not all(isinstance(x, str) for x in chain):
                 raise ValueError(f"Role '{role}' chain must be a list of strings")
@@ -1024,6 +1035,7 @@ class AgentConfig:
                 temperature=temp,
                 required_checks=list(required_checks),
                 bandit_min_severity=bandit_min_severity,
+                security_triage=security_triage,
             )
 
         agent_raw = data.get("agent", {}) or {}
@@ -1238,7 +1250,8 @@ class AgentConfig:
         for role, chain in self.role_chains.items():
             rs = self.role_settings.get(role)
             local_tester = role == "tester" and rs is not None and bool(rs.required_checks)
-            if not local_tester and (not chain or (rs is not None and not rs.chain)):
+            local_security = role == "security" and rs is not None and not rs.uses_security_model
+            if not (local_tester or local_security) and (not chain or (rs is not None and not rs.chain)):
                 raise ValueError(f"Role '{role}' must have a non-empty chain")
             for prov in chain:
                 if prov not in self.providers:

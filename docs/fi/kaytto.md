@@ -146,13 +146,13 @@ forgepath "Lisää kuvaus greet-funktiolle" --repo . --confirm
 
 ## Tietoturvakatselmus
 
-Kun `[roles.security]` on otettu käyttöön, `--orchestrate` tarkastaa ehdotetun diffin. Tarkistus toimii myös `--dry-run`-ajossa.
+Kun `[roles.security]` on käytössä, `--orchestrate` raportoi Banditin löydökset ehdotuksen testikopiosta. Jos Tester ajoi Banditin samalle ehdotukselle, Security käyttää sen raporttia. Tarkistus toimii myös `--dry-run`-ajossa.
 
 ```bash
 forgepath "Lisää syötteen validointi" --repo . --orchestrate --dry-run
 ```
 
-Löydökset näkyvät komentorivillä. `--json`-tilassa onnistuneen tarkistuksen `status`-tapahtuman `data` sisältää JSON-raportin merkkijonona. `--audit-log` tallentaa `security_review`-tapahtuman ja löydösten metatiedot. Löydös tai tarkistuksen virhe ei itsessään muuta ajon lopputulosta.
+Komentorivi näyttää tärkeimmät löydökset. `--json` sisältää koko rakenteisen raportin merkkijonona Securityn `status`-tapahtuman `data`-kentässä. `--audit-log` tallentaa `security_scan`-tapahtuman ja valinnaisen mallikutsun `security_review`-tapahtuman. Jos Bandit on myös Testerin pakollinen tarkistus, Tester valvoo sen läpäisyä erikseen.
 
 [Security-roolin asetukset](./konfiguraatio.md#security-rooli)
 

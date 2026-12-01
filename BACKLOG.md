@@ -91,7 +91,7 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
 
 1. [x] **Yhteinen Bandit-tarkastus ja itsenäinen auditointikomento.** Valinnainen `forgepath[security]` ja `forgepath audit --repo PATH [--json]` toimivat paikallisesti myös Gitin ulkopuolisessa Python-hakemistossa. Tarkastus lukee Python-lähdetiedostot ja sivuuttaa symboliset linkit sekä kohteen skanneriasetukset. Raportti erottaa löydökset, puhtaan tai tyhjän ajon ja tarkastusvirheen. [Käyttöohje](docs/fi/kaytto.md#audit)
 2. [x] **Bandit valinnaiseksi J5-tarkastukseksi.** `roles.tester.required_checks` hyväksyy `bandit`-tarkastuksen. Portti estää uudet löydökset asetetusta vakavuusrajasta (`bandit_min_severity`, oletus `high`) alkaen ja kesken jääneen tarkastuksen. Vain valmistuneen tarkastuksen löydökset voivat käynnistää korjausyrityksen. Vertailu käyttää samaa testikopiota ennen patchia ja sen jälkeen ja sallii löydösten rivisiirtymät.
-3. [ ] **Rakenteiset löydökset nykyiselle Security-roolille.** Kytke yhteinen skanneri F6:n raportointipolkuun ja hyödynnä Testerin raporttia, kun se on jo saatavilla. Pidä kielimallin tekemä tulkinta, priorisointi ja korjausehdotukset valinnaisina. Reviewer saa rakenteiset löydökset. Tester valvoo pakollisten tarkastusten läpäisyä.
+3. [x] **Rakenteiset löydökset nykyiselle Security-roolille.** Security käyttää Testerin Bandit-raporttia, kun se on saatavilla samalle ehdotukselle. Muussa tapauksessa Security skannaa ehdotuksen omassa kopiossa. Valinnainen mallin tulkinta liitetään löydöstunnuksiin. Reviewer saa rakenteiset löydökset ja Tester valvoo pakollisia tarkastuksia.
 
 **Ensimmäisen Bandit-ajon korjaussuunnitelma**
 
@@ -484,12 +484,12 @@ Tavoite: pitää core/CLI erillään käyttöliittymästä. UI on vaihdettava as
 
 ### F6 — Security-rooli (raportoiva, opt-in)
 
-**Tila:** ensimmäinen raportoiva versio toteutettu. Käyttöönotto vaatii `--orchestrate`-ajon ja asetuksen `[roles.security].enabled = true`. [Käyttöönotto](docs/fi/konfiguraatio.md#security-rooli)
+**Tila:** Bandit-raportointi ja valinnainen löytötunnuksiin sidottu kielimallitulkinta toteutettu. Käyttöönotto vaatii `--orchestrate`-ajon ja asetuksen `[roles.security].enabled = true`. [Käyttöönotto](docs/fi/konfiguraatio.md#security-rooli)
 
 **Arkkitehtuuriperiaate:** mikään malli ei "tunne" Python-turvallisuutta luotettavasti itsessään. Pienet paikallismallit eivät sovellu ensisijaiseen haavoittuvuusanalyysiin; ne voivat tuottaa paljon vääriä hälytyksiä ja jättää löydöksiä huomaamatta. Security-rooli ei saa olla LLM-only-skanneri.
 
-- [ ] **SAST + LLM triage -putki:** aja deterministiset työkalut ensin (`bandit`, `ruff check --select S`, `semgrep`, tarvittaessa riippuvuusaudit). LLM triageaa löydökset: selittää kontekstin, priorisoi, ehdottaa korjausta ja merkitsee “needs human review” jos tukea ei ole. Ilman työkalun/lähteen tukea LLM ei saa esittää varmaa haavoittuvuutta.
-  - **Riippuvuus:** Riippuvuus: Security-rooli ja raportointipolku **valmis**; vaatii SAST-tool-integraation ja triage-skeeman.
+- [x] **Bandit + valinnainen LLM-tulkinta:** Bandit tuottaa rakenteiset löydökset. Tulkinta hyväksytään vain skannerin löytötunnuksille. Malli voi selittää kontekstia, priorisoida, ehdottaa korjausta ja merkitä ihmisen tarkistuksen tarpeen.
+- [ ] **Muut skannerit:** arvioi Ruffin S-säännöt, Semgrep ja riippuvuusaudit Banditin rinnalle.
 - [ ] **Mallipolitiikka:** Security/triage vaatii riittävän mallikapasiteetin tai deterministic-only-tilan. Pieni paikallinen malli (<32B-luokka käytännön nyrkkisääntönä, konfiguroitava) ei saa olla oletus security-analyysiroolissa; sallittu vain selittämään jo tuotettuja SAST-löydöksiä tai disabled by policy.
   - **Riippuvuus:** Riippuvuus: mallikapasiteettipolitiikka/config **ei valmis**; vaatii roolikohtaisen mallikelpoisuusgate:n.
 - [ ] **Untrusted-by-default:** LLM:n tuottama koodi, patch, komento, selitys ja SAST-triage ovat epäluotettavaa dataa kunnes validointi/testi/review hyväksyy. Mallitiedostot/syötteet/workspace ovat osa hyökkäpintaa.
