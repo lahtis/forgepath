@@ -3,6 +3,9 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
+import pytest
+
+from forgepath.cli._parser import main
 from forgepath.cli._providers import cmd_check
 from forgepath.core.config import AgentConfig, default_config_dict, write_config_file
 from forgepath.core.state_db import StateDB
@@ -231,3 +234,43 @@ def test_providers_suggest_apply_refuses_in_ci_without_force(tmp_path, monkeypat
     assert rc == 0
     out = capsys.readouterr().out
     assert "ci_requires_force_apply" in out
+
+
+@pytest.mark.parametrize(("filename", "prefix"), [("config.toml", ""), ("pyproject.toml", "tool.forgepath.")])
+def test_providers_sync_preserves_config_bytes_except_model(tmp_path, monkeypatch, capsys, filename, prefix):
+    config = tmp_path / filename
+    original = (
+        "# This comment and CRLF must survive.\n"
+        f"[{prefix}providers . 'local.name'] # Keep table spacing.\n"
+        'base_url = "http://127.0.0.1:11434/v1"\n'
+        "  'model'  = 'old-model'   # Keep the trailing comment.\n"
+        "\n"
+        f"[{prefix}roles.planner]\n"
+        'chain = ["local.name"]\n'
+        f"[{prefix}roles.coder]\n"
+        'chain = ["local.name"] # No final newline.'
+    ).replace("\n", "\r\n").encode()
+    config.write_bytes(original)
+    monkeypatch.setattr("forgepath.cli._providers._fetch_models", lambda *a, **k: (["new-model"], None))
+
+    args = ["providers", "sync", "--config", str(config), "--apply", "--no-mark", "--json"]
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out)["wrote"] is True
+    assert config.read_bytes() == original.replace(b"'old-model'", b"'new-model'")
+    assert config.with_suffix(config.suffix + ".bak").read_bytes() == original
+
+
+def test_providers_sync_leaves_config_intact_when_a_model_cannot_be_patched(tmp_path, monkeypatch, capsys):
+    config = tmp_path / "config.toml"
+    original = (
+        b'[providers.first]\nbase_url = "http://127.0.0.1:11434/v1"\nmodel = "old"\n'
+        b'[providers]\nsecond = {base_url = "http://127.0.0.1:11434/v1", model = "old"}\n'
+        b'[roles.planner]\nchain = ["first"]\n[roles.coder]\nchain = ["first"]\n'
+    )
+    config.write_bytes(original)
+    monkeypatch.setattr("forgepath.cli._providers._fetch_models", lambda *a, **k: (["new"], None))
+
+    assert main(["providers", "sync", "--config", str(config), "--apply", "--no-mark"]) == 2
+    assert "Could not locate a unique provider table" in capsys.readouterr().err
+    assert config.read_bytes() == original
+    assert not config.with_suffix(".toml.bak").exists()

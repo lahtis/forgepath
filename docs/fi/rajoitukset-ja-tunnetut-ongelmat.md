@@ -22,7 +22,7 @@
 - **Edit/diff-moodien varianssi**: pienissä muokkauksissa edit-moodi voi olla tarkempi, mutta monimutkaisissa refaktoreissa diff voi olla sopivampi; mittaa compare-runeilla ennen oletusmuutoksia.
 - **Exec-turvallisuus**: `run_shell`-guardrailit ovat best-effort, ei täydellinen turvallisuusraja. Oletus local-runner ei ole sandbox. OCI-runner on opt-in kovennus.
 - **LSP/työkaluriippuvuudet**: LSP, tree-sitter, ruff, pyright/mypy, tsc/eslint jne. ovat ympäristöriippuvaisia; puuttuvat työkalut näkyvät best-effort-havaintoina.
-- **Config-uudelleenkirjoitus**: `providers sync --apply` voi kirjoittaa TOMLin uudelleen ja menettää kommentteja; `.bak` luodaan.
+- **Config-synkronointi**: `providers sync --apply` päivittää yksirivisiä provider-taulujen `model`-määrityksiä. Poikkeuksellinen TOML-rakenne voi vaatia arvon muokkaamisen käsin.
 
 ## Käyttösuositukset
 

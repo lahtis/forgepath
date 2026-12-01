@@ -145,7 +145,11 @@ def write_config_file(path: str | Path, data: dict[str, Any]) -> Path:
         content = _dump_simple_toml(data)
     else:
         content = tomli_w.dumps(data)
+    return write_config_text(path, content)
 
+
+def write_config_text(path: str | Path, content: str) -> Path:
+    """Atomically replace a configuration file with prevalidated text."""
     path = Path(path)
     target = path.resolve()
     target.parent.mkdir(parents=True, exist_ok=True)

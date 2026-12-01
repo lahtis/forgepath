@@ -4,6 +4,7 @@ import argparse
 import json
 import math
 import os
+import re
 import sqlite3
 import time
 import tomllib
@@ -12,7 +13,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from forgepath.core.audit import AuditEvent, audit_log_from_config, get_request_id, now_iso
-from forgepath.core.config import AgentConfig, resolve_config_path, write_config_file
+from forgepath.core.config import AgentConfig, resolve_config_path, write_config_text
 from forgepath.core.state_db import ProviderHealthRow, QuotaLimitRow, StateDB
 from forgepath.core.utils import (
     SafeHTTPError,
@@ -336,48 +337,56 @@ def _is_ci_env() -> bool:
     return False
 
 
-def _safe_patch_provider_model_toml(text: str, provider: str, old_model: str, new_model: str) -> tuple[str | None, str | None]:
-    """Conservatively patch providers.<provider>.model in TOML text, preserving comments/formatting.
-    Returns (new_text, error)."""
-    import re
+def _safe_patch_provider_model_toml(
+    text: str, provider: str, old_model: str, new_model: str, *, pyproject: bool = False,
+) -> tuple[str | None, str | None]:
+    """Patch one provider model assignment and preserve the rest of the TOML text."""
+    sections = ("tool", "forgepath", "providers", provider) if pyproject else ("providers", provider)
+    key_patterns = []
+    for key in sections:
+        forms = [json.dumps(key, ensure_ascii=False)]
+        if re.fullmatch(r"[A-Za-z0-9_-]+", key):
+            forms.append(key)
+        if "'" not in key:
+            forms.append(f"'{key}'")
+        key_patterns.append("(?:" + "|".join(re.escape(form) for form in forms) + ")")
+    section_name = "[ \t]*\\.[ \t]*".join(key_patterns)
+    header = re.compile(rf"(?m)^[ \t]*\[[ \t]*{section_name}[ \t]*\][ \t]*(?:#[^\r\n]*)?\r?$")
+    headers = list(header.finditer(text))
+    if len(headers) != 1:
+        return None, f"Could not locate a unique provider table for {provider}."
+    start = headers[0].end()
+    next_header = re.search(r"(?m)^[ \t]*\[", text[start:])
+    stop = start + next_header.start() if next_header else len(text)
+    section = text[start:stop]
+    line = re.compile(
+        r"""(?m)^[ \t]*(?:model|"model"|'model')[ \t]*=[ \t]*"""
+        r"""(?P<value>"(?:[^"\\\r\n]|\\[^\r\n])*"|'[^'\r\n]*')"""
+        r"""[ \t]*(?:#[^\r\n]*)?\r?$"""
+    )
+    matches = [
+        match for match in line.finditer(section)
+        if tomllib.loads("model=" + match["value"])["model"].strip() == old_model
+    ]
+    if len(matches) != 1:
+        return None, f"Could not locate a unique model assignment for {provider}."
 
-    # Find [providers.<provider>] section header
-    prov = re.escape(provider)
-    header_re = re.compile(rf"(?m)^\[providers\.{prov}\]\s*(?:#.*)?$")
-    m = header_re.search(text)
-    if not m:
-        # Try quoted key: [providers."name"]
-        prov_q = re.escape(json.dumps(provider))
-        header_re = re.compile(rf"(?m)^\[providers\.{prov_q}\]\s*(?:#.*)?$")
-        m = header_re.search(text)
-    if not m:
-        return None, f"provider section [providers.{provider}] not found"
-    section_start = m.end()
-    # section ends at next table header
-    next_header = re.compile(r"(?m)^\[")
-    m2 = next_header.search(text, section_start)
-    section_end = m2.start() if m2 else len(text)
-    section = text[section_start:section_end]
-
-    # Match model = "..." or '...' on its own line
-    line_re = re.compile(rf"""(?m)^(\s*model\s*=\s*)(["'])({re.escape(old_model)})\2(\s*(?:#.*)?)$""")
-    matches = list(line_re.finditer(section))
-    if not matches:
-        return None, f"model='{old_model}' not found uniquely in [providers.{provider}]"
-    if len(matches) > 1:
-        return None, f"multiple model lines matched in [providers.{provider}]"
-    mm = matches[0]
-    quote = mm.group(2)
-    # Keep same quote style; escape minimally for TOML basic string
-    if quote == '"':
-        new_escaped = new_model.replace("\\", "\\\\").replace('"', '\\"')
-    else:
-        if "'" in new_model:
-            return None, "new model contains single quote incompatible with existing TOML quoting"
-        new_escaped = new_model
-    replacement = f"{mm.group(1)}{quote}{new_escaped}{quote}{mm.group(4)}"
-    new_section = section[:mm.start()] + replacement + section[mm.end():]
-    return text[:section_start] + new_section + text[section_end:], None
+    match = matches[0]
+    value = json.dumps(new_model, ensure_ascii=False)
+    if match["value"].startswith("'") and "'" not in new_model and new_model.isprintable():
+        value = f"'{new_model}'"
+    patched = text[:start + match.start("value")] + value + text[start + match.end("value"):]
+    original = tomllib.loads(text)
+    updated = tomllib.loads(patched)
+    if pyproject:
+        original = original["tool"]["forgepath"]
+        updated = updated["tool"]["forgepath"]
+    if (
+        str(original["providers"][provider]["model"]).strip() != old_model
+        or updated["providers"][provider]["model"] != new_model
+    ):
+        return None, f"Could not verify the updated model assignment for {provider}."
+    return patched, None
 
 
 def _auto_apply_guardrails(
@@ -551,7 +560,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     apply_report: list[dict[str, object]] = []
     if do_apply:
         audit_log = audit_log_from_config(cfg)
-        config_text = resolved.path.read_text(encoding="utf-8")
+        config_text = resolved.path.read_bytes().decode("utf-8")
         pending_text = config_text
         backup_path: Path | None = None
         for r in results:
@@ -579,7 +588,10 @@ def cmd_check(args: argparse.Namespace) -> int:
             }
             if ok:
                 new_model = str(sug.get("suggested_model") or "")
-                patched, err = _safe_patch_provider_model_toml(pending_text, str(r["provider"]), model, new_model)
+                patched, err = _safe_patch_provider_model_toml(
+                    pending_text, str(r["provider"]), model, new_model,
+                    pyproject=resolved.path.name == "pyproject.toml",
+                )
                 if err or patched is None:
                     rec["reason"] = "toml_patch_failed"
                     rec["patch_error"] = err
@@ -610,8 +622,8 @@ def cmd_check(args: argparse.Namespace) -> int:
                     continue
                 if backup_path is None:
                     backup_path = Path(str(resolved.path) + ".bak")
-                    backup_path.write_text(config_text, encoding="utf-8")
-                resolved.path.write_text(patched, encoding="utf-8")
+                    backup_path.write_bytes(config_text.encode("utf-8"))
+                write_config_text(resolved.path, patched)
                 pending_text = patched
                 rec["applied"] = True
                 rec["reason"] = "applied_data_driven_1to1"
@@ -759,14 +771,19 @@ def cmd_sync(args: argparse.Namespace) -> int:
         backup_path = Path(str(resolved.path) + ".bak")
         try:
             original = resolved.path.read_bytes()
-            data = tomllib.loads(original.decode("utf-8"))
+            updated = original.decode("utf-8")
             for change in changes:
-                provider = data.get("providers", {}).get(change["provider"])
-                if not isinstance(provider, dict) or str(provider.get("model", "")).strip() != change["old"]:
-                    raise RuntimeError(f"Model for {change['provider']} changed during sync")
-                provider["model"] = change["new"]
+                patched, error = _safe_patch_provider_model_toml(
+                    updated, change["provider"], change["old"], change["new"],
+                    pyproject=resolved.path.name == "pyproject.toml",
+                )
+                if patched is None:
+                    raise RuntimeError(error)
+                updated = patched
+            if resolved.path.read_bytes() != original:
+                raise RuntimeError("Config changed during model sync")
             backup_path.write_bytes(original)
-            write_config_file(resolved.path, data)
+            write_config_text(resolved.path, updated)
             wrote = True
         except Exception as e:
             eprint(f"error: failed to write config: {e}")
@@ -793,7 +810,6 @@ def cmd_sync(args: argparse.Namespace) -> int:
         print(f"- {action}: {c['provider']}.model {c['old']} -> {c['new']}")
     if wrote and backup_path:
         print(f"Backup: {backup_path}")
-        print("Note: config was rewritten with tomli-w; hand-written comments may be lost. Backup was created.")
     elif changes and not wrote:
         print("Run with --apply to write changes (a .bak backup will be created).")
     for r in results:

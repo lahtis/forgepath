@@ -70,6 +70,8 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
   - [ ] Syvempi diagnostinen LSP-tuki ja agenttikoordinaatio (esim. server-pyyntöjen täysi käsittely, monimutkaisemmat `documentChanges`/resurssioperaatiot, laajempi tsserver-/kielipalvelinkohtainen integraatio).
     - **Riippuvuus:** Riippuvuus: `SimpleLspClient` ja LSP-työkalut **valmis**; vaatii server-capability/testimatriisin ja monimutkaisempien edit-operaatioiden tuen.
 
+- [x] **TOML-kommentit mallisynkronoinnissa:** `providers sync --apply` vaihtaa malliarvot paikallisesti ja tallentaa alkuperäisen tiedoston `.bak`-kopioksi.
+
 ### 3. Turvallisuus ja suoritusrajat (kriittinen)
 
 - [~] **Kirjoitusoikeudet ja komentoajon hallinta**
