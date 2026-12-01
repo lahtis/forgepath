@@ -128,6 +128,10 @@ Ensimmäisessä koko repon auditissa Bandit ilmoitti 2 107 havaintoa. Sovellusko
 
 J5:n Bandit-tarkastus tallentaa kunkin ehdotuksen lähtötilan vertailua varten muistiin. Näin portin lähtötaso vastaa tiedostoja, joihin patch sovelletaan. Koko projektin auditointi näyttää myös olemassa olevat löydökset. [Auditointikomennon käyttö](kaytto.md#audit)
 
+## Python-riippuvuuksien auditointi
+
+`forgepath audit --requirements requirements.txt` tarkistaa lukitun pakettilistan tunnettuja PyPI:n tietoturvailmoituksia vasten. Verkkokyselyihin käytetään paketinnimiä ja versioita. Syötteen pitää kattaa tarkastettavan ympäristön transitiiviset riippuvuudet. Skannerin ohittama paketti tekee tarkastuksesta osittaisen. [Riippuvuusauditoinnin käyttö](kaytto.md#riippuvuusauditointi)
+
 ## Tunnetut rajat
 
 - Ei täyttä sandbox-eristystä oletuksena.

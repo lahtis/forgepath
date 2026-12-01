@@ -100,6 +100,8 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
 3. [x] Lisää auditoinnin tekstiyhteenveto ja valinnainen vakavuusraja. Koko raportti on edelleen saatavilla JSONina.
 4. [x] Lisää Banditin hyväksyntäportti J5:een. Lähtötaso muodostetaan samasta työkopiosta ennen jokaista ehdotusta.
 
+- [x] **Python-riippuvuuksien auditointi:** `forgepath audit --requirements PATH` tarkastaa lukitun julkisen pakettilistan pip-auditilla PyPI:tä vasten ilman asennusta tai riippuvuusratkaisua. Tulokset sisältävät advisory-tunnisteet, korjausversiot ja puutteellisen tarkastuksen tilan. [Käyttöohje](docs/fi/kaytto.md#riippuvuusauditointi)
+
 Ulkopuolisen projektin dynaaminen testaus jää erikseen valittavaksi jatkotyöksi. Testit ja projektin asennus voivat suorittaa projektin omaa koodia, joten ne tarvitsevat eristetyn suorituspolun.
 
 ### 4. Ehdotettu etenemisjärjestys
@@ -489,7 +491,7 @@ Tavoite: pitää core/CLI erillään käyttöliittymästä. UI on vaihdettava as
 **Arkkitehtuuriperiaate:** mikään malli ei "tunne" Python-turvallisuutta luotettavasti itsessään. Pienet paikallismallit eivät sovellu ensisijaiseen haavoittuvuusanalyysiin; ne voivat tuottaa paljon vääriä hälytyksiä ja jättää löydöksiä huomaamatta. Security-rooli ei saa olla LLM-only-skanneri.
 
 - [x] **Bandit + valinnainen LLM-tulkinta:** Bandit tuottaa rakenteiset löydökset. Tulkinta hyväksytään vain skannerin löytötunnuksille. Malli voi selittää kontekstia, priorisoida, ehdottaa korjausta ja merkitä ihmisen tarkistuksen tarpeen.
-- [ ] **Muut skannerit:** arvioi Ruffin S-säännöt, Semgrep ja riippuvuusaudit Banditin rinnalle.
+- [ ] **Muut skannerit:** arvioi Ruffin S-säännöt ja Semgrep Banditin rinnalle. Riippuvuusaudit on käytettävissä erillisenä auditointina.
 - [ ] **Mallipolitiikka:** Security/triage vaatii riittävän mallikapasiteetin tai deterministic-only-tilan. Pieni paikallinen malli (<32B-luokka käytännön nyrkkisääntönä, konfiguroitava) ei saa olla oletus security-analyysiroolissa; sallittu vain selittämään jo tuotettuja SAST-löydöksiä tai disabled by policy.
   - **Riippuvuus:** Riippuvuus: mallikapasiteettipolitiikka/config **ei valmis**; vaatii roolikohtaisen mallikelpoisuusgate:n.
 - [ ] **Untrusted-by-default:** LLM:n tuottama koodi, patch, komento, selitys ja SAST-triage ovat epäluotettavaa dataa kunnes validointi/testi/review hyväksyy. Mallitiedostot/syötteet/workspace ovat osa hyökkäpintaa.

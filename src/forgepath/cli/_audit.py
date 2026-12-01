@@ -6,13 +6,17 @@ from pathlib import Path
 
 from forgepath.core.config import BANDIT_SEVERITIES
 
-from ._helpers import EXIT_AGENT, EXIT_INTERRUPTED, eprint, print_json
+from ._helpers import EXIT_AGENT, EXIT_CONFIG, EXIT_INTERRUPTED, eprint, print_json
 
 
 def add_audit_parser(subparsers: argparse._SubParsersAction) -> None:
-    parser = subparsers.add_parser("audit", help="Scan Python source locally with Bandit")
+    parser = subparsers.add_parser("audit", help="Audit Python source or pinned dependencies")
     parser.add_argument("--repo", type=Path, default=Path("."), help="Directory to scan (default: current directory)")
     parser.add_argument("--json", action="store_true", help="Print one JSON report")
+    parser.add_argument(
+        "--requirements", type=Path,
+        help="Audit pinned requirements against PyPI (path relative to --repo, or absolute)",
+    )
     parser.add_argument(
         "--min-severity", choices=BANDIT_SEVERITIES,
         help="Show findings at or above this severity",
@@ -22,15 +26,25 @@ def add_audit_parser(subparsers: argparse._SubParsersAction) -> None:
 
 
 def run_audit(args: argparse.Namespace) -> int:
-    from forgepath.core.tools.bandit_scan import run_bandit
-
+    dependency_audit = args.requirements is not None
     try:
-        report = run_bandit(args.repo)
+        if dependency_audit:
+            if args.min_severity:
+                eprint("--min-severity applies only to Bandit source audits.")
+                return EXIT_CONFIG
+            from forgepath.core.tools.dependency_audit import run_dependency_audit
+
+            report = run_dependency_audit(args.repo, args.requirements)
+        else:
+            from forgepath.core.tools.bandit_scan import run_bandit
+
+            report = run_bandit(args.repo)
     except KeyboardInterrupt:
         report = {
-            "scanner": "bandit", "status": "interrupted", "files": None,
+            "scanner": "pip-audit" if dependency_audit else "bandit", "status": "interrupted",
             "findings": [], "summary": "Audit interrupted.",
         }
+        report.update({"packages": None, "skipped": []} if dependency_audit else {"files": None})
 
     findings = report["findings"]
     if args.min_severity and report["status"] in {"clean", "findings"}:
@@ -45,6 +59,13 @@ def run_audit(args: argparse.Namespace) -> int:
 
     if args.json:
         print_json(report, indent=None)
+    elif dependency_audit:
+        if not args.summary:
+            for finding in findings:
+                fixes = ", ".join(finding["fix_versions"]) or "none listed"
+                print(f"{finding['package']}=={finding['version']} {finding['id']}  Fixed versions: {fixes}")
+            for package in report["skipped"]:
+                eprint(f"Skipped: {package['package']}=={package['version']}")
     else:
         for finding in ([] if args.summary else findings):
             print(
@@ -59,9 +80,14 @@ def run_audit(args: argparse.Namespace) -> int:
             ):
                 counts = Counter(groups)
                 print(f"{label}: " + ", ".join(f"{key!r}={count}" for key, count in counts.most_common()))
+
+    if not args.json:
         if report["status"] in {"error", "interrupted"}:
             eprint(report["summary"])
         else:
             print(report["summary"])
 
-    return {"clean": 0, "no_files": 0, "findings": 1, "error": EXIT_AGENT, "interrupted": EXIT_INTERRUPTED}[report["status"]]
+    return {
+        "clean": 0, "no_files": 0, "no_dependencies": 0, "findings": 1,
+        "error": EXIT_AGENT, "interrupted": EXIT_INTERRUPTED,
+    }[report["status"]]

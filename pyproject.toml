@@ -30,6 +30,8 @@ typecheck = [
 ]
 security = [
   "bandit>=1.8,<2",
+  "packaging>=23",
+  "pip-audit>=2.7,<3",
 ]
 validation = [
   "forgepath[dev,typecheck]",

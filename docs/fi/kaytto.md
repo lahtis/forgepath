@@ -12,6 +12,7 @@
 - [Tietoturvakatselmus](#tietoturvakatselmus)
 - [Alakomennot](#alakomennot)
   - [Paikallinen Python-auditointi](#audit)
+  - [Riippuvuusauditointi](#riippuvuusauditointi)
 - [JSON-tapahtumavirta](#json-tapahtumavirta)
 - [Poistumiskoodit](#poistumiskoodit)
 
@@ -183,6 +184,22 @@ Tekstiraportti näyttää määrät vakavuuden, säännön ja hakemiston mukaan.
 | `4` | `error` | Tarkastus epäonnistui tai jäi osittaiseksi, esimerkiksi syntaksivirheen takia |
 | `130` | `interrupted` | Käyttäjä keskeytti ajon |
 
+
+#### Riippuvuusauditointi
+
+Asenna Forgepathin `security`-lisäosa samaan virtuaaliympäristöön. Anna tarkastettavan ympäristön lukittu requirements-tiedosto:
+
+```bash
+python -m pip install -e '.[security]'
+forgepath audit --repo ./python-projekti --requirements requirements.txt
+forgepath audit --repo ./python-projekti --requirements requirements.txt --json
+```
+
+`--requirements` valitsee pip-audit-tarkastuksen ja ottaa käyttöön PyPI-verkkokyselyt. Forgepath lähettää julkiseen palveluun valittujen pakettien nimet ja versiot. Käytä tässä tilassa julkisten PyPI-pakettien lukittua listaa. Suhteellinen polku tulkitaan kohdehakemistosta käsin.
+
+Syöte hyväksyy tarkat versiot kuten `platformdirs==4.14.9`, Pythonin ympäristöehdot, kommentit ja pip-toolsin SHA-256-merkinnät. Ympäristöehdot arvioidaan sillä Pythonilla, jolla Forgepath ajetaan. Listaa mukaan kaikki tarkastettavat riippuvuudet, myös transitiiviset. Forgepath tarkastaa listan paketti- ja versiotiedot ilman pakettien asennusta, riippuvuuksien ratkaisua, projektikoodin suoritusta tai asennushajautusten tarkastusta. Sisällytykset, indeksiasetukset, paikalliset paketit ja URL-viitteet aiheuttavat syötevirheen.
+
+Tekstiraportti näyttää paketin, version, advisory-tunnisteen ja ilmoitetut korjausversiot. JSON-objekti sisältää kentät `scanner`, `packages`, `status`, `summary`, `findings` ja `skipped`. Poistumiskoodi on `0` puhtaalle tai tyhjälle tarkastukselle, `1` löydöksille, `4` virheelle tai osittaiselle tarkastukselle ja `130` keskeytykselle. Skannerin ohittamat paketit näkyvät `skipped`-listassa ja aiheuttavat koodin `4`. `--summary` tiivistää tekstiraportin.
 
 ### Config
 
