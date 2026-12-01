@@ -147,7 +147,22 @@ def test_benchmark_ruff_distinguishes_baseline_new_findings_and_required_repair(
     result = compare_ruff(repo, baseline, feature)
     assert result["verdict"].startswith("ruff_fail(new=")
     assert "F401" in result["summary"]
+    assert "use the imported name" in result["summary"]
     assert "test_app.py" not in result["summary"]
+    first, rest = source.split("def farewell", 1)
+    app.write_text(first + "from typing import Optional\n\ndef farewell" + rest.replace("-> str:", "-> Optional[str]:", 1))
+    result = compare_ruff(repo, baseline, feature)
+    assert "E402" in result["summary"]
+    assert "before the first function" in result["summary"]
+    assert "requested annotation change as a separate edit" in result["summary"]
+    app.write_text(source)
+
+    app.write_text("from typing import Optional\n" + source.replace(
+        "def farewell(name: str) -> str:", "def farewell(name: str) -> Optional[str]:",
+    ))
+    result = compare_ruff(repo, baseline, feature)
+    assert "I001" in result["summary"]
+    assert "Ruff's exact import-block replacement for app.py" in result["summary"]
     app.write_text(source)
 
     tests = repo / "test_app.py"

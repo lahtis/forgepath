@@ -58,6 +58,8 @@ def collect_findings(repo: Path) -> list[dict[str, Any]]:
                 "message": row["message"],
                 "line": start,
                 "source_sha256": hashlib.sha256(snippet).hexdigest(),
+                **({"import_replacement": row["fix"]["edits"][0]["content"]}
+                   if row["code"] == "I001" and row.get("fix") and len(row["fix"]["edits"]) == 1 else {}),
             })
         return findings
     except (ValueError, KeyError, TypeError) as exc:
@@ -98,6 +100,22 @@ def compare_ruff(repo: Path, baseline_path: Path, task_slug: str) -> dict[str, A
     if introduced:
         reasons.append(f"new={len(introduced)}")
         details.extend(f"{item['path']}:{item['line']}: {item['code']} {item['message']}" for item in introduced[:8])
+        for item in introduced[:8]:
+            if item.get("import_replacement"):
+                details.append(f"Ruff's exact import-block replacement for {item['path']}:\n{item['import_replacement'][:360]}")
+        if any(item["code"] == "F401" for item in introduced[:8]):
+            details.append(
+                "F401 repair: if the task explicitly asks for this import, keep it and use the "
+                "imported name in the requested code or annotation. Remove only imports the task does not require."
+            )
+        if any(item["code"] == "E402" for item in introduced[:8]):
+            details.append(
+                "E402 repair: place the flagged import in the module's top-level import block, "
+                "after any module docstring and __future__ imports and before the first function "
+                "or other statement. If there is no import block, insert it above the first "
+                "definition. Build the replacement against the original file, with the import "
+                "only at the top and the requested annotation change as a separate edit."
+            )
     if REPAIR_SLUG in task_slug:
         target = repo / REPAIR_FILE
         if not target.is_file() or hashlib.sha256(target.read_bytes()).hexdigest() != baseline["repaired_test_sha256"]:
