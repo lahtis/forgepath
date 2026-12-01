@@ -382,6 +382,7 @@ Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käytt
 - [x] **Benchmarkin Ruff-arviointi:** tallenna lähtöversion löydökset, hylkää uudet löydökset molemmissa ajotavoissa ja vaadi alkuperäisen `I001`-virheen korjaus omassa tehtävässään. [Benchmarkin arviointiohje](benchmarks/demo-compare/README.md#ruff-ja-lähtöversion-virheet)
 
 - [x] **Monitiedostoisen edit-ehdotuksen testikopio:** esikatselu sisältää jokaisen tiedoston Git-otsakkeen. Valmisteluvirheessä Gitin viesti näkyy ajolokissa ja trace-tapahtumassa.
+- **Vertailut 1.29–1.32 arkistoitu.** Ajossa 1.32 diff läpäisi 6/7 ja edit 4/6. Edellisen ajon neljä ajamatta jäänyttä tarkistussarjaa suoritettiin. Tehtävän 02 Ruff-virhe ja edit-tehtävän 04 Pyright-virhe jäivät avoimiksi. [Ajoraportit](docs/compare-runs/README.md#ajoraportit)
 
 ## Tulevaisuuden suunnitelmat (SHL-analyysin ja jatkoarvioinnin pohjalta)
 

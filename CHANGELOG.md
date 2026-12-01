@@ -75,6 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Compare run evidence:** added `docs/compare-runs/1.25` (diff 6/6 pytest_ok, edit 4/5; ba67194 markers present, no `coder_exception` trigger observed - variance run, not ec633a1 validation).
 - **Compare run evidence:** added `docs/compare-runs/1.26` (diff 6/6 pytest_ok, edit 4/5; post-fix validation for ba67194+ec633a1 - diff 03 fallback triggered with `trigger=coder_exception` and succeeded, diff 06 fallback succeeded with anchor repairs).
 - **AGENTS.md:** compare-run evidence workflow now explicitly requires committing trackable analysis artifacts after refreshing the model success summary.
+- **Compare run evidence:** archived 1.29–1.32 with reports, metadata, recorded Ruff baselines for 1.31–1.32, and refreshed model-success charts. Run 1.32 recorded diff 6/7 and edit 4/6, with the four previously unrun check sets executing.
 
 ### Fixed
 - **Diff fallback path extraction:** broadened `_extract_diff_paths` to recognize `diff --git`, `+++`/`---` headers with or without `a/`/`b/` prefixes, and quoted paths; added `diff_path_headers` audit/trace diagnostics. Fallback eligibility now distinguishes `unparsed_diff_paths`/`no_diff_paths` from `non_localized_paths`, fixing 1.23 cases where empty extraction prevented diff→edit fallback.
