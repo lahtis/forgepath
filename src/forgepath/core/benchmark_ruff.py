@@ -108,7 +108,11 @@ def compare_ruff(repo: Path, baseline_path: Path, task_slug: str) -> dict[str, A
                 "F401 repair: if the task explicitly asks for this import, keep it and use the "
                 "imported name in the requested code or annotation. Remove only imports the task does not require."
             )
-        if any(item["code"] == "E402" for item in introduced[:8]):
+        misplaced = next((item for item in introduced[:8] if item["code"] == "E402"), None)
+        if misplaced:
+            source = (repo.resolve() / misplaced["path"]).read_bytes().splitlines()[:15]
+            excerpt = b"\n".join(source).decode("utf-8", errors="replace")
+            details.append(f"First 15 lines of {misplaced['path']} (candidate):\n{excerpt[:480]}")
             details.append(
                 "E402 repair: place the flagged import in the module's top-level import block, "
                 "after any module docstring and __future__ imports and before the first function "

@@ -614,3 +614,30 @@ def test_direct_edit_mode_honors_required_bandit(tmp_path, monkeypatch):
     assert result.terminal_status == "required_checks_failed"
     assert result.test_results["checks"]["bandit"]["status"] == "error"
     assert (tmp_path / "a.py").read_text() == "def f():\n    return 1\n"
+
+
+def test_ruff_preprocessing_shares_one_candidate_with_checks_reviewer_and_apply(tmp_path, monkeypatch):
+    pytest.importorskip("ruff")
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        "FILES:\n- a.py: f, return",
+        _edits_json([{"path": "a.py", "old_string": "def f():\n    return 1",
+                      "new_string": "from typing import Optional\ndef f() -> Optional[int]:\n    return( 2 )"}]),
+        "APPROVED: ok",
+    ])
+    engine = _make_engine(tmp_path, router, roles_extra={"tester": {
+        "required_checks": ["ruff", "pytest"], "ruff_fix_imports": True, "ruff_format_edits": True,
+    }})
+    seen = []
+
+    def check(command, *, cwd, timeout, shell):
+        seen.append((command[2], (cwd / "a.py").read_text()))
+        return ExecResult(True, "", "", 0)
+
+    monkeypatch.setattr("forgepath.core.tools.builtin.run_subprocess", check)
+    result = orchestrate_diff_task("change", engine, no_branch=True, edit_mode=True)
+    expected = "from typing import Optional\n\n\ndef f() -> Optional[int]:\n    return 2\n"
+    assert result.outcome == "applied"
+    assert seen == [("ruff", expected), ("pytest", expected)]
+    assert "+    return 2" in router.calls[-1]["messages"][1]["content"]
+    assert (tmp_path / "a.py").read_text() == expected

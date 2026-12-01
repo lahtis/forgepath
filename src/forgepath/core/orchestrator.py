@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -796,6 +797,47 @@ def _apply_tester_diff(candidate: GitRepo, diff: str) -> None:
         raise _TesterCandidateError(f"Could not apply the proposed changes to the test copy: {detail}") from exc
 
 
+def _fix_edit_imports(
+    engine, git: GitRepo, diff: str, edits: list[dict], *, fix_imports: bool = True, format_edits: bool = False,
+) -> tuple[str, list[dict]]:
+    from .tools.exec import run_subprocess
+
+    paths = list(dict.fromkeys(edit["path"] for edit in edits if edit["path"].endswith(".py")))
+    if not paths:
+        return diff, edits
+    with TemporaryDirectory(prefix="forgepath-ruff-fix-") as directory:
+        candidate = _prepare_tester_candidate(git, diff, directory)
+        root = candidate.repo_path.resolve()
+        targets = {path: root / path for path in paths}
+        if any(not target.is_relative_to(root) or target.resolve() != target or not target.is_file() for target in targets.values()):
+            return diff, edits
+        before = {path: target.read_text(encoding="utf-8") for path, target in targets.items()}
+        commands = []
+        if fix_imports:
+            commands.append(["check", "--select", "I001", "--fix-only", "--no-unsafe-fixes"])
+        if format_edits:
+            commands.append(["format"])
+        for command in commands:
+            result = run_subprocess(
+                [sys.executable, "-I", "-m", "ruff", *command, "--isolated", "--no-cache", "--", *paths],
+                cwd=root, shell=False, timeout=30, on_output=lambda _stream, _line: None,
+            )
+            if not result.success:
+                return diff, edits
+        extra = []
+        for path, target in targets.items():
+            after = target.read_text(encoding="utf-8")
+            if before[path] and after != before[path]:
+                extra.append({"path": path, "old_string": before[path], "new_string": after})
+    if not extra:
+        return diff, edits
+    updated = [*edits, *extra]
+    ok, _, _, _, original, contents, order = _validate_and_simulate_edits(updated, engine)
+    if not ok:
+        return diff, edits
+    return _simulate_diff_from_contents(original, contents, order), updated
+
+
 def _run_required_bandit(candidate: GitRepo, diff: str, min_severity: str) -> dict[str, Any]:
     from .tools.bandit_scan import compare_bandit_reports, run_bandit
 
@@ -1204,7 +1246,9 @@ def orchestrate_diff_task(
         required_checks = (
             tester_config.required_checks if enable_tester and tester_config else []
         )
-        if edit_mode and not benchmark_checks:
+        fix_imports = bool(tester_config and tester_config.ruff_fix_imports and "ruff" in required_checks)
+        format_edits = bool(tester_config and tester_config.ruff_format_edits and "ruff" in required_checks)
+        if edit_mode and not benchmark_checks and not (fix_imports or format_edits):
             required_checks = [name for name in required_checks if name == "bandit"]
 
         security_config = getattr(cfg, "role_settings", {}).get(Role.SECURITY)
@@ -1939,6 +1983,18 @@ def orchestrate_diff_task(
             if not applicable_diff or coder_resp is None:
                 emit("error", "No valid, applicable edits produced." if edit_mode else "No valid, applicable diff produced.")
                 return _finish(RunResult(diff=diff_text, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
+
+            if edit_mode and (fix_imports or format_edits) and valid_edits:
+                try:
+                    fixed_diff, fixed_edits = _fix_edit_imports(
+                        engine, git, applicable_diff, valid_edits, fix_imports=fix_imports, format_edits=format_edits,
+                    )
+                except (OSError, RuntimeError, ValueError):
+                    emit("status", "Ruff preprocessing could not prepare the candidate. Running required checks.")
+                else:
+                    if fixed_diff and fixed_diff != applicable_diff:
+                        applicable_diff, valid_edits = fixed_diff, fixed_edits
+                        emit("status", "Ruff preprocessed the candidate before required checks.")
 
             shared.diff = applicable_diff
             diff_text = applicable_diff

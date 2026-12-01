@@ -10,6 +10,8 @@ from forgepath.core.orchestrator import (
     _build_apply_context,
     _diff_path_headers,
     _extract_diff_paths,
+    _fix_edit_imports,
+    _validate_and_simulate_edits,
     orchestrate_diff_task,
 )
 from forgepath.core.router import ChatResponse, ProvidersUnavailableError
@@ -769,3 +771,31 @@ def test_apply_retry_includes_literal_source_for_each_failed_file(tmp_path):
 
     assert "Current file lines around failed hunk (a.py, lines 1–1, Git reported 1):\nprint('hi')" in context
     assert "Current file lines around failed hunk (a/other:part.py, lines 1–2, Git reported 2):\ndef f():\n    return 'current code'" in context
+
+
+def test_ruff_import_repair_updates_the_same_candidate_that_is_applied(tmp_path):
+    pytest.importorskip("ruff")
+    engine = _make_engine(tmp_path, SeqRouter([]))
+    edits = [{
+        "path": "a.py", "old_string": "print('hi')",
+        "new_string": "import os\nprint('hi')",
+    }]
+    diff = "--- a/a.py\n+++ b/a.py\n@@ -1 +1,2 @@\n+import os\n print('hi')\n"
+    repaired, pending = _fix_edit_imports(engine, engine.git, diff, edits)
+    assert "+import os\n+\n" in repaired
+    ok, _, _, _, _, contents, _ = _validate_and_simulate_edits(pending, engine)
+    assert ok
+    assert contents["a.py"] == "import os\n\nprint('hi')\n"
+    assert (tmp_path / "a.py").read_text() == "print('hi')\n"
+
+
+def test_ruff_format_updates_edit_without_writing_worktree(tmp_path):
+    pytest.importorskip("ruff")
+    engine = _make_engine(tmp_path, SeqRouter([]))
+    edits = [{"path": "a.py", "old_string": "print('hi')", "new_string": "print( 'hi' )"}]
+    diff = "--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-print('hi')\n+print( 'hi' )\n"
+    repaired, pending = _fix_edit_imports(engine, engine.git, diff, edits, fix_imports=False, format_edits=True)
+    assert '+print("hi")' in repaired
+    ok, _, _, _, _, contents, _ = _validate_and_simulate_edits(pending, engine)
+    assert ok
+    assert contents["a.py"] == 'print("hi")\n'

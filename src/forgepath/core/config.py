@@ -452,6 +452,8 @@ class RoleConfig:
     temperature: float | None = None
     required_checks: list[str] = field(default_factory=list)
     bandit_min_severity: str = DEFAULT_BANDIT_MIN_SEVERITY
+    ruff_fix_imports: bool = False
+    ruff_format_edits: bool = False
     security_triage: bool | None = None
 
     @property
@@ -473,6 +475,10 @@ class RoleConfig:
             out["temperature"] = float(self.temperature)
         if self.required_checks:
             out["required_checks"] = list(self.required_checks)
+        if self.ruff_format_edits:
+            out["ruff_format_edits"] = True
+        if self.ruff_fix_imports:
+            out["ruff_fix_imports"] = True
         if self.bandit_min_severity != DEFAULT_BANDIT_MIN_SEVERITY:
             out["bandit_min_severity"] = self.bandit_min_severity
         if self.security_triage is not None:
@@ -1023,6 +1029,12 @@ class AgentConfig:
                     raise ValueError(
                         f"roles.tester.required_checks must be a non-empty list of unique check names ({supported_checks})"
                     )
+            ruff_fix_imports = rcfg.get("ruff_fix_imports", False)
+            if "ruff_fix_imports" in rcfg and (role != "tester" or type(ruff_fix_imports) is not bool):
+                raise ValueError("roles.tester.ruff_fix_imports must be a boolean")
+            ruff_format_edits = rcfg.get("ruff_format_edits", False)
+            if "ruff_format_edits" in rcfg and (role != "tester" or type(ruff_format_edits) is not bool):
+                raise ValueError("roles.tester.ruff_format_edits must be a boolean")
             bandit_min_severity = rcfg.get("bandit_min_severity", DEFAULT_BANDIT_MIN_SEVERITY)
             if "bandit_min_severity" in rcfg and (
                 role != "tester" or bandit_min_severity not in BANDIT_SEVERITIES
@@ -1039,6 +1051,8 @@ class AgentConfig:
                 temperature=temp,
                 required_checks=list(required_checks),
                 bandit_min_severity=bandit_min_severity,
+                ruff_fix_imports=ruff_fix_imports,
+                ruff_format_edits=ruff_format_edits,
                 security_triage=security_triage,
             )
 

@@ -400,6 +400,8 @@ Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käytt
 
   - [x] **Ruffin tuontipalaute:** E402 kertoo tuonnin paikan, F401 ohjaa käyttämään tehtävän vaatimaa tuontia ja I001 välittää Ruffin tuontilohkokorjauksen.
 
+  - [x] **Deterministinen Ruff-korjaus:** valinnainen I001-tuontien lajittelu ja erikseen valittava muotoilu edit-ehdotuksille ennen pakollisia tarkastuksia.
+
   **Jatkotoimet ajon 1.23 perusteella.** Diff on oletuspolku. Auditissa oli 17 `apply_context_mismatch`- ja 11 `empty_patch`-tapausta. Editissä oli seitsemän `missing_edits`- ja neljä `coverage_missing`-tapausta. [Vertailuraportti](docs/compare-runs/1.23/results.md)
 
   5. [ ] **Mittaa vaikutus samalla benchmarkilla.** Toista 04 ja 06 samalla lähtöversiolla, malliketjuilla ja budjeteilla. Vertaa soveltuvuusvirheitä, fallbackin päätöksiä, pytest-tulosta, Reviewer-kierroksia, mallikutsuja ja toteutunutta seinäkelloaikaa. Kirjaa mallikutsujen yhteenlaskettu latenssi ja mahdolliset aikakatkaisut erikseen. Vertailutaso edit 06:lle on 23 kutsua, 185 s mallikutsuaikaa ja `pytest_ok`.

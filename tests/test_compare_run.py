@@ -154,6 +154,8 @@ def test_benchmark_ruff_distinguishes_baseline_new_findings_and_required_repair(
     result = compare_ruff(repo, baseline, feature)
     assert "E402" in result["summary"]
     assert "before the first function" in result["summary"]
+    assert "First 15 lines of app.py" in result["summary"]
+    assert source.splitlines()[0] in result["summary"]
     assert "requested annotation change as a separate edit" in result["summary"]
     app.write_text(source)
 
