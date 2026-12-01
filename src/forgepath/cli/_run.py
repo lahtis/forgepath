@@ -176,6 +176,7 @@ def build_run_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="forgepath",
         description="Local Git coding agent (OpenAI-compatible endpoints, config.toml)",
+        epilog="Use forgepath audit --help for local Python security scanning.",
     )
     return add_run_arguments(parser)
 

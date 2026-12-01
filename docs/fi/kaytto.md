@@ -11,6 +11,7 @@
 - [Python-kontekstin valinta](#python-kontekstin-valinta)
 - [Tietoturvakatselmus](#tietoturvakatselmus)
 - [Alakomennot](#alakomennot)
+  - [Paikallinen Python-auditointi](#audit)
 - [JSON-tapahtumavirta](#json-tapahtumavirta)
 - [Poistumiskoodit](#poistumiskoodit)
 
@@ -156,6 +157,28 @@ Löydökset näkyvät komentorivillä. `--json`-tilassa onnistuneen tarkistuksen
 [Security-roolin asetukset](./konfiguraatio.md#security-rooli)
 
 ## Alakomennot
+
+### Audit
+
+Asenna Bandit Forgepathin kanssa samaan virtuaaliympäristöön. Aja asennus esimerkiksi Forgepathin lähdekoodihakemistossa:
+
+```bash
+python -m pip install -e '.[security]'
+forgepath audit --repo ./python-projekti
+forgepath audit --repo ./python-projekti --json
+```
+
+Kohde voi olla tavallinen hakemisto. Ilman `--repo`-lippua tarkastus käyttää nykyistä hakemistoa. Forgepath kopioi tavalliset `.py`-tiedostot väliaikaiseen tarkastushakemistoon. Se ohittaa kohteen symboliset linkit, versionhallintahakemistot, yleiset virtuaaliympäristö- ja välimuistihakemistot sekä `node_modules`-hakemistot. Skannaus käyttää Banditin oletussääntöjä ja sivuuttaa kohteen omat asetukset sekä `# nosec` -poikkeukset. Ajo toimii paikallisesti, ilman kielimallia, projektin asennusta tai sen koodin suorittamista.
+
+`--json` tulostaa yhden JSON-objektin, jonka kentät ovat `scanner`, `files`, `status`, `summary` ja `findings`. Löydöksissä on sääntötunnus ja -nimi, suhteellinen tiedostopolku, rivi, vakavuus ja skannerin arvio löydöksen luotettavuudesta. Raportti jättää lähdekoodikatkelmat pois.
+
+| Koodi | Tila | Merkitys |
+| --- | --- | --- |
+| `0` | `clean`, `no_files` | Ei löydöksiä tai ei tarkastettavia Python-tiedostoja |
+| `1` | `findings` | Tarkastus valmistui ja antoi löydöksiä |
+| `4` | `error` | Tarkastus epäonnistui tai jäi osittaiseksi, esimerkiksi syntaksivirheen takia |
+| `130` | `interrupted` | Käyttäjä keskeytti ajon |
+
 
 ### Config
 

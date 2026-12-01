@@ -87,6 +87,14 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
   - [ ] Syvempi skeemavalidointi (työkalukohtaiset argumenttiskeemat/tarkemmat tyypit), laajempi untrusted-input -käsittely ja kattavampi prompt-injektio-/data-exfiltration -hardening eri lähteille.
     - **Riippuvuus:** Riippuvuus: `validate_tool_args` ja prompt/data-erottelu **valmis**; vaatii JSON Schema/tarkemmat tool-skeemat ja kattavammat injektio/exfiltration-testit.
 
+#### Python-projektien tietoturva-auditointi
+
+1. [x] **Yhteinen Bandit-tarkastus ja itsenäinen auditointikomento.** Valinnainen `forgepath[security]` ja `forgepath audit --repo PATH [--json]` toimivat paikallisesti myös Gitin ulkopuolisessa Python-hakemistossa. Tarkastus lukee Python-lähdetiedostot ja sivuuttaa symboliset linkit sekä kohteen skanneriasetukset. Raportti erottaa löydökset, puhtaan tai tyhjän ajon ja tarkastusvirheen. [Käyttöohje](docs/fi/kaytto.md#audit)
+2. [ ] **Bandit valinnaiseksi J5-tarkastukseksi.** Lisää `bandit` asetukseen `roles.tester.required_checks` ja aja yhteinen skanneri muutosehdotuksen testikopiossa. Vertaa lähtöversioon samoilla skanneriasetuksilla ja tunnista uudet, valitun vakavuusrajan ylittävät löydökset rivisiirtymistä huolimatta. Estä hyväksyntä myös tarkastusvirheessä. Käytä J5:n rajattua korjaus- ja uusintatarkastusta vain valmistuneen tarkastuksen löydöksiin.
+3. [ ] **Rakenteiset löydökset nykyiselle Security-roolille.** Kytke yhteinen skanneri F6:n raportointipolkuun ja hyödynnä Testerin raporttia, kun se on jo saatavilla. Pidä kielimallin tekemä tulkinta, priorisointi ja korjausehdotukset valinnaisina. Reviewer saa rakenteiset löydökset. Tester valvoo pakollisten tarkastusten läpäisyä.
+
+Ulkopuolisen projektin dynaaminen testaus jää erikseen valittavaksi jatkotyöksi. Testit ja projektin asennus voivat suorittaa projektin omaa koodia, joten ne tarvitsevat eristetyn suorituspolun.
+
 ### 4. Ehdotettu etenemisjärjestys
 1. Prompt-/politiikkakerros: lähdeprioriteetti, freshness-meta ja rajoitussäännöt (kevyt, nopea vaikutus).
 2. Koodikannan syvennys: git-historia-apurit ja symboli-/LSP-haku mahdollisuuksien mukaan.

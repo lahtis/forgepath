@@ -28,11 +28,14 @@ typecheck = [
   "basedpyright>=1.18.0",
   "pyright>=1.1.350",
 ]
+security = [
+  "bandit>=1.8,<2",
+]
 validation = [
   "forgepath[dev,typecheck]",
 ]
 all = [
-  "forgepath[dev,typecheck,navigation,treesitter,semantic,hardware]",
+  "forgepath[dev,typecheck,navigation,treesitter,semantic,hardware,security]",
 ]
 navigation = [
   "jedi>=0.19",

@@ -6,6 +6,7 @@ import sys
 
 from forgepath.core.config import load_global_dotenv
 
+from ._audit import add_audit_parser
 from ._config import add_config_parser
 from ._graph import add_graph_parser
 from ._hardware import add_hardware_parser
@@ -31,7 +32,7 @@ def build_config_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     command = argv[0] if argv else ""
-    if command != "graph":
+    if command not in {"audit", "graph"}:
         try:
             load_dotenv = os.environ.get("FORGEPATH_LOAD_DOTENV", "1").strip().lower() not in {"0", "false", "no", "off"}
             if load_dotenv:
@@ -39,9 +40,10 @@ def main(argv: list[str] | None = None) -> int:
         except Exception:
             pass
     # Dispatch subcommands while preserving legacy run CLI.
-    if command in {"config", "graph", "trace", "hardware", "providers"}:
+    if command in {"audit", "config", "graph", "trace", "hardware", "providers"}:
         parser = argparse.ArgumentParser(prog="forgepath", description="Local Git coding agent")
         subparsers = parser.add_subparsers(dest="command", required=True)
+        add_audit_parser(subparsers)
         add_config_parser(subparsers)
         add_graph_parser(subparsers)
         add_hardware_parser(subparsers)
