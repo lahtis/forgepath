@@ -139,6 +139,8 @@ Korjattu ehdotus käy kaikki pakolliset tarkistukset uudelleen läpi. Soveltamin
 
 Pakolliset tarkistukset toimivat myös dry-runissa ja diff-ajon siirtyessä automaattisesti edit-tilaan. Kun `required_checks` puuttuu tai tavallinen ajo käynnistetään suoraan `--edit-mode`-lipulla, testeri käyttää pytest-havaintoa. Paketoidun diff/edit-benchmarkin molemmat ajotavat käyttävät samoja asetustiedoston pakollisia tarkistuksia. [Benchmarkin Ruff-arviointi](../../benchmarks/demo-compare/README.md#ruff-ja-lähtöversion-virheet)
 
+Jos ehdotusta ei saada sovellettua testikopioon, ajoloki näyttää Gitin virheviestin. Samat tiedot löytyvät trace-lokin `tester_candidate_prepare`-tapahtuman `stage`- ja `detail`-kentistä. Ajamatta jääneet pakolliset tarkistukset merkitään tilaan `not_run`.
+
 ### Security-rooli
 
 Ota tarkistus käyttöön lisäämällä seuraava osio ja ajamalla agentti lipulla `--orchestrate`. Käytä ketjussa omassa konfiguraatiossasi määriteltyä tarjoajaa.

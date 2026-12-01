@@ -46,6 +46,8 @@ Tehtävässä 07 mallin pitää korjata lähtöversion `I001` lajittelemalla `te
 
 Jos valitset `ruff`:in Forgepathin pakollisiin testeritarkistuksiin, koodari saa benchmarkin Ruff-palautteen jo korjauskierroksella. Benchmark käyttää asetustiedoston pakollisia testeritarkistuksia sekä diff- että edit-ajossa. Raportin erillinen hyväksyntätarkistus ajaa pytestin ja Ruffin myös ilman testeriasetusta. Aiemmat ajot ilman tallennettua Ruff-lähtötilaa analysoidaan niiden alkuperäisillä ehdoilla.
 
+Kun tarkistus jää ajamatta testikopion valmisteluvirheen takia, etsi `logs/`-hakemiston ajolokista rivi `Tester preparation failed`. Gitin virheviesti tallentuu myös kyseisen ajon `tester_candidate_prepare`-trace-tapahtumaan.
+
 ## Valitse tuloshakemisto itse
 
 Voit ajaa skriptit myös erikseen. Valitse uusi tai tyhjä tuloshakemisto.

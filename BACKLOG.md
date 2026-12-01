@@ -381,6 +381,8 @@ Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käytt
 
 - [x] **Benchmarkin Ruff-arviointi:** tallenna lähtöversion löydökset, hylkää uudet löydökset molemmissa ajotavoissa ja vaadi alkuperäisen `I001`-virheen korjaus omassa tehtävässään. [Benchmarkin arviointiohje](benchmarks/demo-compare/README.md#ruff-ja-lähtöversion-virheet)
 
+- [x] **Monitiedostoisen edit-ehdotuksen testikopio:** esikatselu sisältää jokaisen tiedoston Git-otsakkeen. Valmisteluvirheessä Gitin viesti näkyy ajolokissa ja trace-tapahtumassa.
+
 ## Tulevaisuuden suunnitelmat (SHL-analyysin ja jatkoarvioinnin pohjalta)
 
 Tavoite: kirjata eteenpäin vietävät parannusideat, jotka täydentävät nykyistä harnessia. Toteutus inkrementaalisesti, taaksepäinyhteensopivuus ja turvallisuus säilyttäen.

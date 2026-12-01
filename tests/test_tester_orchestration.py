@@ -222,6 +222,27 @@ def test_required_tester_checks_gate_apply(
         assert checks["ruff"]["summary"] in reviewer_prompt
 
 
+def test_failed_tester_copy_logs_git_error_and_skips_required_checks(tmp_path, monkeypatch):
+    from forgepath.core.orchestrator import _run_required_tester
+
+    engine = _make_engine(tmp_path, SeqRouter([]))
+    trace = tmp_path / "tester-trace.jsonl"
+    monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace))
+    bad_diff = engine._extract_diff(_diff()).replace("-print('hi')", "-print('absent')")
+    messages = []
+    result = _run_required_tester(engine.git, bad_diff, ["pytest", "ruff"], lambda *args: messages.append(args))
+
+    assert {name: check["status"] for name, check in result.checks.items()} == {"pytest": "not_run", "ruff": "not_run"}
+    [event] = [json.loads(line) for line in trace.read_text().splitlines()]
+    assert event["event"] == "tester_candidate_prepare"
+    assert event["stage"] == "git_apply"
+    assert event["outcome"] == "error"
+    assert "a.py" in event["detail"]
+    assert len(messages) == 1
+    assert "Tester preparation failed" in messages[0][1]
+    assert event["detail"] in messages[0][1]
+
+
 @pytest.mark.parametrize("check", ["mypy", "pyright", "eslint"])
 @pytest.mark.parametrize("status", ["passed", "failed", "unavailable"])
 def test_required_named_static_check_runs_only_the_requested_tool(tmp_path, monkeypatch, check, status):

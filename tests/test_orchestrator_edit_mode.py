@@ -7,7 +7,11 @@ from forgepath.core.audit import AuditLog
 from forgepath.core.config import AgentConfig
 from forgepath.core.engine import ForgepathEngine
 from forgepath.core.git_ops import GitRepo
-from forgepath.core.orchestrator import _simulate_diff_from_contents, orchestrate_diff_task
+from forgepath.core.orchestrator import (
+    _prepare_tester_candidate,
+    _simulate_diff_from_contents,
+    orchestrate_diff_task,
+)
 from forgepath.core.router import ChatResponse
 from forgepath.core.tools.exec import ExecResult
 
@@ -69,6 +73,26 @@ def test_edit_mode_preview_is_applicable_without_final_newline(temp_git_repo):
     assert diff.count("\\ No newline at end of file\n") == 2
     result = GitRepo(temp_git_repo).apply_patch(diff, check_only=True)
     assert result.success, result.error
+
+
+@pytest.mark.parametrize("second_path", ["b.txt", "tiedosto välilyönnillä.txt"])
+def test_multifile_edit_preview_applies_to_tester_copy(tmp_path, second_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    _init_repo(source)
+    (source / second_path).write_text("hello\n", encoding="utf-8")
+    before = {"a.py": "def f():\n    return 1\n", second_path: "hello\n"}
+    after = {"a.py": "def f():\n    return 2\n", second_path: "goodbye\n"}
+
+    patch = _simulate_diff_from_contents(before, after, list(before))
+    copy_path = tmp_path / "test-copy"
+    copy_path.mkdir()
+    candidate = _prepare_tester_candidate(GitRepo(source), patch, str(copy_path))
+
+    assert patch.count("diff --git ") == 2
+    for name in before:
+        assert (candidate.repo_path / name).read_text(encoding="utf-8") == after[name]
+        assert (source / name).read_text(encoding="utf-8") == before[name]
 
 
 def test_edit_mode_dry_run_dirty_tree_allowed_and_no_changes(tmp_path):

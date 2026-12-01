@@ -682,6 +682,23 @@ def _validate_and_simulate_edits(
     return True, "", None, snippet, original, contents, order
 
 
+def _git_diff_path(path: str) -> str:
+    """Quote patch paths using Git's byte-oriented C-style syntax."""
+    encoded = os.fsencode(path)
+    if all(33 <= byte < 127 and byte not in (34, 92) for byte in encoded):
+        return path
+
+    quoted = []
+    for byte in encoded:
+        if byte in (34, 92):
+            quoted.append("\\" + chr(byte))
+        elif 32 <= byte < 127:
+            quoted.append(chr(byte))
+        else:
+            quoted.append(f"\\{byte:03o}")
+    return '"' + "".join(quoted) + '"'
+
+
 def _simulate_diff_from_contents(original: dict[str, str], contents: dict[str, str], order: list[str]) -> str:
     """Produce unified diff preview from in-memory original vs simulated contents (no writes)."""
     import difflib
@@ -690,11 +707,15 @@ def _simulate_diff_from_contents(original: dict[str, str], contents: dict[str, s
     for path in order:
         if original.get(path, "") == contents.get(path, ""):
             continue
+        fromfile = _git_diff_path(f"a/{path}")
+        tofile = _git_diff_path(f"b/{path}")
+        # A file header separates adjacent hunks when git apply recalculates line counts.
+        out_lines.append(f"diff --git {fromfile} {tofile}\n")
         diff = difflib.unified_diff(
             original.get(path, "").splitlines(keepends=True),
             contents.get(path, "").splitlines(keepends=True),
-            fromfile=f"a/{path}",
-            tofile=f"b/{path}",
+            fromfile=fromfile,
+            tofile=tofile,
         )
         for line in diff:
             out_lines.append(line)
@@ -703,12 +724,24 @@ def _simulate_diff_from_contents(original: dict[str, str], contents: dict[str, s
     return "".join(out_lines)
 
 
+class _TesterCandidateError(RuntimeError):
+    """The test copy could not be prepared."""
+
+
 def _prepare_tester_candidate(git: GitRepo, diff: str, directory: str) -> GitRepo:
     candidate = GitRepo(Path(directory))
-    git.copy_working_files_to(candidate.repo_path)
-    result = candidate.apply_patch(diff)
-    if not result.success:
-        raise RuntimeError(f"Could not apply the proposed changes to the test copy: {result.error}")
+    stage = "copy"
+    try:
+        git.copy_working_files_to(candidate.repo_path)
+        stage = "git_apply"
+        result = candidate.apply_patch(diff)
+        if not result.success:
+            raise RuntimeError(result.error or result.output or "Git provided no error message.")
+    except (OSError, RuntimeError) as exc:
+        detail = scrub_secret_text(str(exc))[:1200]
+        trace_event("tester_candidate_prepare", role="tester", stage=stage, outcome="error", detail=detail)
+        operation = "apply the proposed changes to" if stage == "git_apply" else "prepare"
+        raise _TesterCandidateError(f"Could not {operation} the test copy: {detail}") from exc
     return candidate
 
 
@@ -798,11 +831,11 @@ def _run_required_tester(
 
     start = time.perf_counter()
     observations: dict[str, dict[str, Any]] = {}
-    for name in checks:
-        emit("status", f"Tester is running required check {name} on the proposed changes.", "")
+    for index, name in enumerate(checks):
         try:
             with TemporaryDirectory(prefix="forgepath-candidate-") as directory:
                 candidate = _prepare_tester_candidate(git, diff, directory)
+                emit("status", f"Tester is running required check {name} on the proposed changes.", "")
                 benchmark_baseline = os.environ.get("FORGEPATH_BENCHMARK_RUFF_BASELINE")
                 if name == "ruff" and benchmark_baseline:
                     from .benchmark_ruff import compare_ruff
@@ -832,6 +865,12 @@ def _run_required_tester(
                 exit_code == 127 or f"No module named {name}" in str(out.get("stderr", ""))
             ):
                 status = "unavailable"
+        except _TesterCandidateError as exc:
+            summary = str(exc)
+            emit("status", f"Tester preparation failed: {summary}", "")
+            for skipped in checks[index:]:
+                observations[skipped] = {"status": "not_run", "exit_code": None, "summary": summary}
+            break
         except Exception as exc:
             status = "not_run"
             exit_code = None
