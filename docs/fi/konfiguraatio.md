@@ -130,13 +130,22 @@ Voit valita listaan yhden tai useamman tarkistuksen.
 | `mypy` | `python3 -m mypy .` |
 | `pyright` | `python3 -m pyright .` |
 | `eslint` | ESLint projektin juuressa. Työkalu etsitään ensin `npx --no-install` -komennolla ja sitten `PATH`-hakupolusta. |
-| `bandit` | Estää uudet korkean vakavuuden Bandit-löydökset Python-tiedostoissa. Asenna valinnainen `forgepath[security]` samaan ympäristöön kuin Forgepath. |
+| `bandit` | Estää uudet Bandit-löydökset Python-tiedostoissa valitusta vakavuusrajasta alkaen. Asenna valinnainen `forgepath[security]` samaan ympäristöön kuin Forgepath. |
 
 Python-työkalujen pitää olla käytettävissä sillä `python3`:lla, jolla testeri ajaa tarkistukset. ESLint ja sen tarvitsemat riippuvuudet pitää olla saatavilla myös väliaikaisesta kopiosta. Gitin ohittamat polut, kuten tyypillinen `node_modules/`, jäävät pois kopiosta.
 
 Jokainen tarkistus ajetaan omassa väliaikaisessa kopiossaan, johon ehdotettu muutos on sovellettu. Käytössä oleva reviewer saa jokaisen tarkistuksen tilan ja lyhyen yhteenvedon. Jos tarkistus löytää virheen, koodari saa yhteenvedon ja voi korjata ehdotusta jäljellä olevien yritysten puitteissa myös ilman revieweria. Kun reviewer hylkää ehdotuksen ja sen `retry_on_changes` on pois päältä, ajo päättyy ilman uutta yritystä.
 
-Kun `bandit` on listalla, testeri skannaa Gitin työkopiosta valmistetun väliaikaisen lähtökopion ja muutosehdotuksen samoilla asetuksilla. Vertailu tunnistaa löydöksen tiedostopolun, säännön ja lähdekoodikohdan perusteella. Pelkkä rivinumeron siirtymä sallitaan. Tarkastusvirhe kummassa tahansa skannauksessa estää hyväksynnän.
+Bandit käyttää oletuksena rajaa `high`. Valitse `medium` tai `low` asetuksella `bandit_min_severity`, kun haluat estää myös kyseisen tason uudet löydökset. Raja on inklusiivinen.
+
+```toml
+[roles.tester]
+enabled = true
+required_checks = ["bandit"]
+bandit_min_severity = "medium"
+```
+
+Kun `bandit` on listalla, testeri skannaa Gitin työkopiosta valmistetun väliaikaisen lähtökopion ja muutosehdotuksen samoilla asetuksilla. Vertailu tunnistaa löydöksen tiedostopolun, säännön ja lähdekoodikohdan perusteella. Pelkkä rivinumeron siirtymä sallitaan. Tarkastusvirhe kummassa tahansa skannauksessa estää hyväksynnän ja päättää tarkastuksen ilman koodarin korjausyritystä. Valmistuneen tarkastuksen uudet löydökset voivat käynnistää rajatun korjaus- ja uusintatarkastuksen.
 
 Korjattu ehdotus käy kaikki pakolliset tarkistukset uudelleen läpi. Soveltaminen edellyttää, että kaikki tarkistukset läpäistään. Puuttuva tai aikakatkaistu tarkistus sekä ratkaisematta jäänyt virhe yritysten loputtua päättävät ajon virheeseen. Pytestin tyhjä testikokoelma lasketaan ajamatta jääneeksi.
 

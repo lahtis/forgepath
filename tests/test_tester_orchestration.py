@@ -446,3 +446,28 @@ def test_bandit_required_scan_failure_blocks_without_model_retry(tmp_path, monke
     assert result.test_results["checks"]["bandit"]["status"] == "error"
     assert sum(call["role"] == "coder" for call in router.calls) == 1
     assert (tmp_path / "a.py").read_text() == "print('hi')\n"
+
+
+@pytest.mark.parametrize(("threshold", "retries"), [("high", False), ("medium", True)])
+def test_bandit_severity_controls_bounded_repair(tmp_path, threshold, retries):
+    pytest.importorskip("bandit")
+
+    finding_diff = _diff().replace("+print('hello')", "+print('/tmp/forgepath-example')")
+    responses = ['{"files_to_read":["a.py"],"plan":"change"}', finding_diff, "APPROVED"]
+    if retries:
+        responses.extend((_diff(), "APPROVED"))
+    router = SeqRouter(responses)
+    engine = _make_engine(tmp_path, router, roles_extra={
+        "tester": {"required_checks": ["bandit"], "bandit_min_severity": threshold},
+    })
+
+    result = orchestrate_diff_task("change", engine, no_branch=True)
+
+    assert result.outcome == "applied"
+    assert result.test_results["checks"]["bandit"]["status"] == "passed"
+    coder_calls = [call for call in router.calls if call["role"] == "coder"]
+    assert len(coder_calls) == (2 if retries else 1)
+    if retries:
+        assert "B108" in coder_calls[-1]["messages"][-1]["content"]
+    expected = "hello" if retries else "/tmp/forgepath-example"
+    assert (tmp_path / "a.py").read_text() == f"print('{expected}')\n"

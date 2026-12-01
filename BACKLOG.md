@@ -90,7 +90,7 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
 #### Python-projektien tietoturva-auditointi
 
 1. [x] **Yhteinen Bandit-tarkastus ja itsenäinen auditointikomento.** Valinnainen `forgepath[security]` ja `forgepath audit --repo PATH [--json]` toimivat paikallisesti myös Gitin ulkopuolisessa Python-hakemistossa. Tarkastus lukee Python-lähdetiedostot ja sivuuttaa symboliset linkit sekä kohteen skanneriasetukset. Raportti erottaa löydökset, puhtaan tai tyhjän ajon ja tarkastusvirheen. [Käyttöohje](docs/fi/kaytto.md#audit)
-2. [x] **Bandit valinnaiseksi J5-tarkastukseksi.** `roles.tester.required_checks` hyväksyy `bandit`-tarkastuksen. Portti estää uudet korkean vakavuuden löydökset ja kesken jääneen tarkastuksen. Vertailu käyttää samaa testikopiota ennen patchia ja sen jälkeen ja sallii löydösten rivisiirtymät.
+2. [x] **Bandit valinnaiseksi J5-tarkastukseksi.** `roles.tester.required_checks` hyväksyy `bandit`-tarkastuksen. Portti estää uudet löydökset asetetusta vakavuusrajasta (`bandit_min_severity`, oletus `high`) alkaen ja kesken jääneen tarkastuksen. Vain valmistuneen tarkastuksen löydökset voivat käynnistää korjausyrityksen. Vertailu käyttää samaa testikopiota ennen patchia ja sen jälkeen ja sallii löydösten rivisiirtymät.
 3. [ ] **Rakenteiset löydökset nykyiselle Security-roolille.** Kytke yhteinen skanneri F6:n raportointipolkuun ja hyödynnä Testerin raporttia, kun se on jo saatavilla. Pidä kielimallin tekemä tulkinta, priorisointi ja korjausehdotukset valinnaisina. Reviewer saa rakenteiset löydökset. Tester valvoo pakollisten tarkastusten läpäisyä.
 
 **Ensimmäisen Bandit-ajon korjaussuunnitelma**

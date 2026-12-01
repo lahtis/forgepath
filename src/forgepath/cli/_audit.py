@@ -4,6 +4,8 @@ import argparse
 from collections import Counter
 from pathlib import Path
 
+from forgepath.core.config import BANDIT_SEVERITIES
+
 from ._helpers import EXIT_AGENT, EXIT_INTERRUPTED, eprint, print_json
 
 
@@ -12,7 +14,7 @@ def add_audit_parser(subparsers: argparse._SubParsersAction) -> None:
     parser.add_argument("--repo", type=Path, default=Path("."), help="Directory to scan (default: current directory)")
     parser.add_argument("--json", action="store_true", help="Print one JSON report")
     parser.add_argument(
-        "--min-severity", choices=("low", "medium", "high"),
+        "--min-severity", choices=BANDIT_SEVERITIES,
         help="Show findings at or above this severity",
     )
     parser.add_argument("--summary", action="store_true", help="Print counts without individual findings")
@@ -32,9 +34,8 @@ def run_audit(args: argparse.Namespace) -> int:
 
     findings = report["findings"]
     if args.min_severity and report["status"] in {"clean", "findings"}:
-        severity = ("undefined", "low", "medium", "high")
-        threshold = severity.index(args.min_severity)
-        findings = [finding for finding in findings if severity.index(finding["severity"]) >= threshold]
+        severities = BANDIT_SEVERITIES[BANDIT_SEVERITIES.index(args.min_severity):]
+        findings = [finding for finding in findings if finding["severity"] in severities]
         report = dict(
             report,
             findings=findings,

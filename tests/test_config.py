@@ -772,3 +772,25 @@ def test_exec_rejects_removed_restricted_shell_mode():
             "roles": {"planner": ["p"], "coder": ["p"]},
             "tools": {"exec": {"enabled": True, "mode": "restricted-shell"}},
         })
+
+
+def test_bandit_min_severity_roundtrip():
+    data = {
+        "providers": {"p": {"base_url": "http://x/v1", "model": "m"}},
+        "roles": {
+            "planner": ["p"],
+            "coder": ["p"],
+            "tester": {"required_checks": ["bandit"]},
+        },
+    }
+    default = AgentConfig.from_dict(data)
+    assert default.role_settings["tester"].bandit_min_severity == "high"
+
+    data["roles"]["tester"]["bandit_min_severity"] = "medium"
+    configured = AgentConfig.from_dict(data)
+    restored = AgentConfig.from_dict(configured.to_dict())
+    assert restored.role_settings["tester"].bandit_min_severity == "medium"
+
+    data["roles"]["tester"]["bandit_min_severity"] = "critical"
+    with pytest.raises(ValueError, match=r"roles\.tester\.bandit_min_severity"):
+        AgentConfig.from_dict(data)

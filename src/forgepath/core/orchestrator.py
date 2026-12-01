@@ -11,7 +11,7 @@ from typing import Any
 
 from . import prompts
 from .code_intel import PythonAstCache
-from .config import DEFAULT_MAX_PLANNER_RETRIES, TESTER_CHECK_TOOLS
+from .config import DEFAULT_BANDIT_MIN_SEVERITY, DEFAULT_MAX_PLANNER_RETRIES, TESTER_CHECK_TOOLS
 from .context import build_repo_map, read_files_for_context, select_files_for_task
 from .git_ops import GitRepo
 from .json_utils import diagnose_edits_json, extract_first_json_object, parse_edits_json
@@ -752,17 +752,18 @@ def _apply_tester_diff(candidate: GitRepo, diff: str) -> None:
         raise _TesterCandidateError(f"Could not apply the proposed changes to the test copy: {detail}") from exc
 
 
-def _run_required_bandit(candidate: GitRepo, diff: str) -> dict[str, Any]:
+def _run_required_bandit(candidate: GitRepo, diff: str, min_severity: str) -> dict[str, Any]:
     from .tools.bandit_scan import compare_bandit_reports, run_bandit
 
-    baseline = run_bandit(candidate.repo_path, fingerprint_high=True)
+    baseline = run_bandit(candidate.repo_path, fingerprint_min_severity=min_severity)
     if baseline["status"] == "error":
         return {
             "status": "error", "success": False, "returncode": None,
             "summary": f"Bandit baseline: {baseline['summary']}",
         }
     _apply_tester_diff(candidate, diff)
-    return compare_bandit_reports(baseline, run_bandit(candidate.repo_path, fingerprint_high=True))
+    proposed = run_bandit(candidate.repo_path, fingerprint_min_severity=min_severity)
+    return compare_bandit_reports(baseline, proposed, min_severity=min_severity)
 
 
 def _run_tester(git: GitRepo, diff: str, emit: EventCallback | None = None) -> TestResults:
@@ -846,6 +847,7 @@ def _run_tester(git: GitRepo, diff: str, emit: EventCallback | None = None) -> T
 
 def _run_required_tester(
     git: GitRepo, diff: str, checks: list[str], emit: EventCallback,
+    *, bandit_min_severity: str = DEFAULT_BANDIT_MIN_SEVERITY,
 ) -> TestResults:
     from .tools.builtin import create_builtin_tools
 
@@ -858,7 +860,7 @@ def _run_required_tester(
                 emit("status", f"Tester is running required check {name} on the proposed changes.", "")
                 benchmark_baseline = os.environ.get("FORGEPATH_BENCHMARK_RUFF_BASELINE")
                 if name == "bandit":
-                    out = _run_required_bandit(candidate, diff)
+                    out = _run_required_bandit(candidate, diff, bandit_min_severity)
                 elif name == "ruff" and benchmark_baseline:
                     from .benchmark_ruff import compare_ruff
 
@@ -1908,7 +1910,10 @@ def orchestrate_diff_task(
                 return _cancelled_result()
             tests_failed = False
             if required_checks:
-                shared.test_results = _run_required_tester(git, applicable_diff, required_checks, emit)
+                shared.test_results = _run_required_tester(
+                    git, applicable_diff, required_checks, emit,
+                    bandit_min_severity=tester_config.bandit_min_severity,
+                )
                 emit("status", f"Required checks: {shared.test_results.summary}.")
             elif enable_tester:
                 shared.test_results = _run_tester(git, applicable_diff, emit=emit)

@@ -29,6 +29,8 @@ except Exception:  # pragma: no cover - fallback for minimal environments
 
 APP_NAME = "forgepath"
 CONFIG_FILENAME = "config.toml"
+BANDIT_SEVERITIES = ("low", "medium", "high")
+DEFAULT_BANDIT_MIN_SEVERITY = "high"
 TESTER_CHECK_TOOLS = {
     "pytest": "run_tests",
     "ruff": "run_linter",
@@ -445,6 +447,7 @@ class RoleConfig:
     prefer_tags: list[str] = field(default_factory=list)
     temperature: float | None = None
     required_checks: list[str] = field(default_factory=list)
+    bandit_min_severity: str = DEFAULT_BANDIT_MIN_SEVERITY
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"chain": list(self.chain)}
@@ -460,6 +463,8 @@ class RoleConfig:
             out["temperature"] = float(self.temperature)
         if self.required_checks:
             out["required_checks"] = list(self.required_checks)
+        if self.bandit_min_severity != DEFAULT_BANDIT_MIN_SEVERITY:
+            out["bandit_min_severity"] = self.bandit_min_severity
         return out
 
 
@@ -1003,6 +1008,11 @@ class AgentConfig:
                     raise ValueError(
                         f"roles.tester.required_checks must be a non-empty list of unique check names ({supported_checks})"
                     )
+            bandit_min_severity = rcfg.get("bandit_min_severity", DEFAULT_BANDIT_MIN_SEVERITY)
+            if "bandit_min_severity" in rcfg and (
+                role != "tester" or bandit_min_severity not in BANDIT_SEVERITIES
+            ):
+                raise ValueError("roles.tester.bandit_min_severity must be 'low', 'medium', or 'high'")
             role_settings[role] = RoleConfig(
                 name=str(role),
                 chain=chain_list,
@@ -1013,6 +1023,7 @@ class AgentConfig:
                 prefer_tags=[str(x) for x in prefer_tags],
                 temperature=temp,
                 required_checks=list(required_checks),
+                bandit_min_severity=bandit_min_severity,
             )
 
         agent_raw = data.get("agent", {}) or {}
