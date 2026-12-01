@@ -728,21 +728,41 @@ class _TesterCandidateError(RuntimeError):
     """The test copy could not be prepared."""
 
 
-def _prepare_tester_candidate(git: GitRepo, diff: str, directory: str) -> GitRepo:
+def _prepare_tester_candidate(git: GitRepo, diff: str | None, directory: str) -> GitRepo:
     candidate = GitRepo(Path(directory))
-    stage = "copy"
     try:
         git.copy_working_files_to(candidate.repo_path)
-        stage = "git_apply"
+    except (OSError, RuntimeError) as exc:
+        detail = scrub_secret_text(str(exc))[:1200]
+        trace_event("tester_candidate_prepare", role="tester", stage="copy", outcome="error", detail=detail)
+        raise _TesterCandidateError(f"Could not prepare the test copy: {detail}") from exc
+    if diff is not None:
+        _apply_tester_diff(candidate, diff)
+    return candidate
+
+
+def _apply_tester_diff(candidate: GitRepo, diff: str) -> None:
+    try:
         result = candidate.apply_patch(diff)
         if not result.success:
             raise RuntimeError(result.error or result.output or "Git provided no error message.")
     except (OSError, RuntimeError) as exc:
         detail = scrub_secret_text(str(exc))[:1200]
-        trace_event("tester_candidate_prepare", role="tester", stage=stage, outcome="error", detail=detail)
-        operation = "apply the proposed changes to" if stage == "git_apply" else "prepare"
-        raise _TesterCandidateError(f"Could not {operation} the test copy: {detail}") from exc
-    return candidate
+        trace_event("tester_candidate_prepare", role="tester", stage="git_apply", outcome="error", detail=detail)
+        raise _TesterCandidateError(f"Could not apply the proposed changes to the test copy: {detail}") from exc
+
+
+def _run_required_bandit(candidate: GitRepo, diff: str) -> dict[str, Any]:
+    from .tools.bandit_scan import compare_bandit_reports, run_bandit
+
+    baseline = run_bandit(candidate.repo_path, fingerprint_high=True)
+    if baseline["status"] == "error":
+        return {
+            "status": "error", "success": False, "returncode": None,
+            "summary": f"Bandit baseline: {baseline['summary']}",
+        }
+    _apply_tester_diff(candidate, diff)
+    return compare_bandit_reports(baseline, run_bandit(candidate.repo_path, fingerprint_high=True))
 
 
 def _run_tester(git: GitRepo, diff: str, emit: EventCallback | None = None) -> TestResults:
@@ -834,10 +854,12 @@ def _run_required_tester(
     for index, name in enumerate(checks):
         try:
             with TemporaryDirectory(prefix="forgepath-candidate-") as directory:
-                candidate = _prepare_tester_candidate(git, diff, directory)
+                candidate = _prepare_tester_candidate(git, None if name == "bandit" else diff, directory)
                 emit("status", f"Tester is running required check {name} on the proposed changes.", "")
                 benchmark_baseline = os.environ.get("FORGEPATH_BENCHMARK_RUFF_BASELINE")
-                if name == "ruff" and benchmark_baseline:
+                if name == "bandit":
+                    out = _run_required_bandit(candidate, diff)
+                elif name == "ruff" and benchmark_baseline:
                     from .benchmark_ruff import compare_ruff
 
                     out = compare_ruff(
@@ -1130,9 +1152,10 @@ def orchestrate_diff_task(
         tester_config = getattr(cfg, "role_settings", {}).get(Role.TESTER)
         benchmark_checks = bool(os.environ.get("FORGEPATH_BENCHMARK_RUFF_BASELINE"))
         required_checks = (
-            tester_config.required_checks if enable_tester and tester_config and (not edit_mode or benchmark_checks)
-            else []
+            tester_config.required_checks if enable_tester and tester_config else []
         )
+        if edit_mode and not benchmark_checks:
+            required_checks = [name for name in required_checks if name == "bandit"]
 
         enable_security = bool(
             cfg and hasattr(cfg, "is_role_enabled") and cfg.is_role_enabled(Role.SECURITY.value, default=False)

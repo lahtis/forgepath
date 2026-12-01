@@ -398,3 +398,51 @@ def test_security_reports_without_blocking_reviewer(tmp_path, monkeypatch, secur
         assert audit["outcome"] == "error"
         expected_error = "provider_error" if security_response == "provider_error" else "invalid_security_report"
         assert audit["error_type"] == expected_error
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "expected"),
+    [
+        ("app.run(debug=False)\n", "app.run(debug=True)\n", "failed"),
+        ("app.run(debug=True)\n", "\n\napp.run(debug=True)\n", "passed"),
+        ("app.run(debug=True)\n", "app.run(debug=True)\napp.run(debug=True)\n", "failed"),
+        ("app.run(debug=False)\n", "def invalid(\n", "error"),
+    ],
+)
+def test_bandit_gate_compares_candidate_against_its_base(tmp_path, before, after, expected):
+    pytest.importorskip("bandit")
+    from difflib import unified_diff
+
+    from forgepath.core.orchestrator import _run_required_tester
+
+    engine = _make_engine(tmp_path, SeqRouter([]))
+    target = tmp_path / "a.py"
+    preamble = "from flask import Flask\napp = Flask(__name__)\n"
+    old = preamble + before
+    new = preamble + after
+    target.write_text(old)
+    diff = "".join(unified_diff(
+        old.splitlines(keepends=True), new.splitlines(keepends=True), "a/a.py", "b/a.py",
+    ))
+
+    result = _run_required_tester(engine.git, diff, ["bandit"], lambda *args: None)
+
+    assert result.checks["bandit"]["status"] == expected
+    assert result.exit_code == (0 if expected == "passed" else 1)
+    assert target.read_text() == old
+    if expected == "failed":
+        assert "B201" in result.checks["bandit"]["summary"]
+
+
+def test_bandit_required_scan_failure_blocks_without_model_retry(tmp_path, monkeypatch):
+    router = SeqRouter(['{"files_to_read":["a.py"],"plan":"change"}', _diff(), "APPROVED: ok"])
+    engine = _make_engine(tmp_path, router, roles_extra={"tester": {"required_checks": ["bandit"]}})
+    monkeypatch.setattr(
+        "forgepath.core.tools.bandit_scan.run_bandit",
+        lambda *args, **kwargs: {"status": "error", "summary": "Bandit is unavailable."},
+    )
+    result = orchestrate_diff_task("change", engine, no_branch=True)
+    assert result.terminal_status == "required_checks_failed"
+    assert result.test_results["checks"]["bandit"]["status"] == "error"
+    assert sum(call["role"] == "coder" for call in router.calls) == 1
+    assert (tmp_path / "a.py").read_text() == "print('hi')\n"

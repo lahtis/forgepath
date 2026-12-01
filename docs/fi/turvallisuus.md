@@ -117,6 +117,17 @@ Valinnainen [Security-rooli](./konfiguraatio.md#security-rooli) tarkistaa ehdote
 - Jos riittävää mallikapasiteettia ei ole, käytä deterministic-only-tarkistusta. Pieni malli ei saa olla oletus security-analyysiroolissa.
 - Mallin tuottama koodi, patch, komento, selitys ja triage ovat epäluotettavaa dataa, kunnes validointi, testit ja review hyväksyvät ne. Myös mallisyötteet/mallitiedostot/workspace-data ovat osa hyökkäpintaa.
 
+## Bandit-auditoinnin tarkastetut havainnot
+
+Ensimmäisessä koko repon auditissa Bandit ilmoitti 2 107 havaintoa. Sovelluskoodissa oli 113 havaintoa, joista yksi oli korkea (B602) ja kuusi keskitasoa.
+
+- **B602 ja B604:** korjaus poisti komentotulkin valinnan prosessiajureista. `run_shell` käyttää konfiguroidun sallintalistan täsmällisiä argumenttilistoja.
+- **B608:** `StateDB.save_quota_limits` ja `StateDB.load_quota_limits` lisäävät SQL-tekstiin vakioidun sarakelistan. Syötearvot sidotaan parametreina.
+- **B108:** OCI-ajurin `/tmp` on kontin tmpfs-liitospiste. Redaktiotestin `/tmp` on testisyötteen esimerkkipolku.
+- **B101:** kutsukohtien analysoijan argumenttitarkistus käyttää eksplisiittistä poikkeusta. Pytestin `assert`-lauseet ovat odotettuja testihavaintoja.
+
+J5:n Bandit-tarkastus tallentaa kunkin ehdotuksen lähtötilan vertailua varten muistiin. Näin portin lähtötaso vastaa tiedostoja, joihin patch sovelletaan. Koko projektin auditointi näyttää myös olemassa olevat löydökset. [Auditointikomennon käyttö](kaytto.md#audit)
+
 ## Tunnetut rajat
 
 - Ei täyttä sandbox-eristystä oletuksena.

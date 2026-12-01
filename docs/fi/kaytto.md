@@ -166,9 +166,13 @@ Asenna Bandit Forgepathin kanssa samaan virtuaaliympäristöön. Aja asennus esi
 python -m pip install -e '.[security]'
 forgepath audit --repo ./python-projekti
 forgepath audit --repo ./python-projekti --json
+forgepath audit --repo ./python-projekti/src --min-severity medium
+forgepath audit --repo ./python-projekti --summary
 ```
 
 Kohde voi olla tavallinen hakemisto. Ilman `--repo`-lippua tarkastus käyttää nykyistä hakemistoa. Forgepath kopioi tavalliset `.py`-tiedostot väliaikaiseen tarkastushakemistoon. Se ohittaa kohteen symboliset linkit, versionhallintahakemistot, yleiset virtuaaliympäristö- ja välimuistihakemistot sekä `node_modules`-hakemistot. Skannaus käyttää Banditin oletussääntöjä ja sivuuttaa kohteen omat asetukset sekä `# nosec` -poikkeukset. Ajo toimii paikallisesti, ilman kielimallia, projektin asennusta tai sen koodin suorittamista.
+
+Tekstiraportti näyttää määrät vakavuuden, säännön ja hakemiston mukaan. `--summary` tulostaa pelkät määrät. `--min-severity medium` rajaa sekä raportin että löydöksiin perustuvan poistumiskoodin keski- ja korkean vakavuuden löydöksiin. Osittainen tarkastus palauttaa virheen ja näyttää käytettävissä olevat löydökset.
 
 `--json` tulostaa yhden JSON-objektin, jonka kentät ovat `scanner`, `files`, `status`, `summary` ja `findings`. Löydöksissä on sääntötunnus ja -nimi, suhteellinen tiedostopolku, rivi, vakavuus ja skannerin arvio löydöksen luotettavuudesta. Raportti jättää lähdekoodikatkelmat pois.
 

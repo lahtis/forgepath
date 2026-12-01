@@ -83,3 +83,24 @@ def test_audit_with_bandit_checks_source_without_running_project(tmp_path, capsy
     report = json.loads(capsys.readouterr().out)
     assert report["status"] == "error"
     assert "could not scan 1 file(s)" in report["summary"]
+
+
+def test_audit_summary_and_minimum_severity(tmp_path, monkeypatch, capsys):
+    findings = [
+        {"path": "tests/test_file.py", "line": 1, "severity": "low",
+         "rule_id": "B101", "rule_name": "assert_used", "confidence": "high"},
+        {"path": "src/file.py", "line": 2, "severity": "medium",
+         "rule_id": "B108", "rule_name": "hardcoded_tmp_directory", "confidence": "medium"},
+    ]
+    monkeypatch.setattr(
+        "forgepath.core.tools.bandit_scan.run_bandit",
+        lambda path: dict(status="findings", scanner="bandit", files=2, findings=findings, summary="done"),
+    )
+    args = ["audit", "--repo", str(tmp_path), "--min-severity", "medium"]
+    assert _parser.main([*args, "--summary"]) == 1
+    text = capsys.readouterr().out
+    assert "B108" in text and "B101" not in text
+    assert "Severity:" in text and "Directory:" in text
+    assert "src/file.py" not in text
+    assert _parser.main([*args, "--json"]) == 1
+    assert json.loads(capsys.readouterr().out)["findings"] == findings[1:]

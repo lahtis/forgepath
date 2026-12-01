@@ -90,15 +90,15 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
 #### Python-projektien tietoturva-auditointi
 
 1. [x] **Yhteinen Bandit-tarkastus ja itsenäinen auditointikomento.** Valinnainen `forgepath[security]` ja `forgepath audit --repo PATH [--json]` toimivat paikallisesti myös Gitin ulkopuolisessa Python-hakemistossa. Tarkastus lukee Python-lähdetiedostot ja sivuuttaa symboliset linkit sekä kohteen skanneriasetukset. Raportti erottaa löydökset, puhtaan tai tyhjän ajon ja tarkastusvirheen. [Käyttöohje](docs/fi/kaytto.md#audit)
-2. [ ] **Bandit valinnaiseksi J5-tarkastukseksi.** Lisää `bandit` asetukseen `roles.tester.required_checks` ja aja yhteinen skanneri muutosehdotuksen testikopiossa. Vertaa lähtöversioon samoilla skanneriasetuksilla ja tunnista uudet, valitun vakavuusrajan ylittävät löydökset rivisiirtymistä huolimatta. Estä hyväksyntä myös tarkastusvirheessä. Käytä J5:n rajattua korjaus- ja uusintatarkastusta vain valmistuneen tarkastuksen löydöksiin.
+2. [x] **Bandit valinnaiseksi J5-tarkastukseksi.** `roles.tester.required_checks` hyväksyy `bandit`-tarkastuksen. Portti estää uudet korkean vakavuuden löydökset ja kesken jääneen tarkastuksen. Vertailu käyttää samaa testikopiota ennen patchia ja sen jälkeen ja sallii löydösten rivisiirtymät.
 3. [ ] **Rakenteiset löydökset nykyiselle Security-roolille.** Kytke yhteinen skanneri F6:n raportointipolkuun ja hyödynnä Testerin raporttia, kun se on jo saatavilla. Pidä kielimallin tekemä tulkinta, priorisointi ja korjausehdotukset valinnaisina. Reviewer saa rakenteiset löydökset. Tester valvoo pakollisten tarkastusten läpäisyä.
 
 **Ensimmäisen Bandit-ajon korjaussuunnitelma**
 
 1. [x] Poista `restricted-shell` ja aja vain argumentoituja komentoja. Vanhasta asetuksesta annetaan migraatio-ohje.
-2. [ ] Kirjaa käsiteltyjen B608- ja B108-havaintojen perustelut ja korvaa sovelluskoodin `assert` eksplisiittisellä validoinnilla. [Havainnot](docs/fi/turvallisuus.md#bandit-auditoinnin-tarkastetut-havainnot)
-3. [ ] Lisää auditoinnin tekstiyhteenveto ja valinnainen vakavuusraja. Koko raportti on edelleen saatavilla JSONina.
-4. [ ] Lisää Banditin hyväksyntäportti J5:een. Lähtötaso muodostetaan samasta työkopiosta ennen jokaista ehdotusta.
+2. [x] Kirjaa käsiteltyjen B608- ja B108-havaintojen perustelut ja korvaa sovelluskoodin `assert` eksplisiittisellä validoinnilla. [Havainnot](docs/fi/turvallisuus.md#bandit-auditoinnin-tarkastetut-havainnot)
+3. [x] Lisää auditoinnin tekstiyhteenveto ja valinnainen vakavuusraja. Koko raportti on edelleen saatavilla JSONina.
+4. [x] Lisää Banditin hyväksyntäportti J5:een. Lähtötaso muodostetaan samasta työkopiosta ennen jokaista ehdotusta.
 
 Ulkopuolisen projektin dynaaminen testaus jää erikseen valittavaksi jatkotyöksi. Testit ja projektin asennus voivat suorittaa projektin omaa koodia, joten ne tarvitsevat eristetyn suorituspolun.
 

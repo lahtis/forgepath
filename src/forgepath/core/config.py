@@ -35,6 +35,7 @@ TESTER_CHECK_TOOLS = {
     "mypy": "run_typecheck",
     "pyright": "run_typecheck",
     "eslint": "run_eslint",
+    "bandit": "run_bandit",
 }
 _MAX_MODELS_RESPONSE_BYTES = 16 * 1024 * 1024
 _LAN_NETWORKS = tuple(ip_network(network) for network in (

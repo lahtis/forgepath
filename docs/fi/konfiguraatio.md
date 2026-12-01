@@ -130,14 +130,17 @@ Voit valita listaan yhden tai useamman tarkistuksen.
 | `mypy` | `python3 -m mypy .` |
 | `pyright` | `python3 -m pyright .` |
 | `eslint` | ESLint projektin juuressa. Työkalu etsitään ensin `npx --no-install` -komennolla ja sitten `PATH`-hakupolusta. |
+| `bandit` | Estää uudet korkean vakavuuden Bandit-löydökset Python-tiedostoissa. Asenna valinnainen `forgepath[security]` samaan ympäristöön kuin Forgepath. |
 
 Python-työkalujen pitää olla käytettävissä sillä `python3`:lla, jolla testeri ajaa tarkistukset. ESLint ja sen tarvitsemat riippuvuudet pitää olla saatavilla myös väliaikaisesta kopiosta. Gitin ohittamat polut, kuten tyypillinen `node_modules/`, jäävät pois kopiosta.
 
 Jokainen tarkistus ajetaan omassa väliaikaisessa kopiossaan, johon ehdotettu muutos on sovellettu. Käytössä oleva reviewer saa jokaisen tarkistuksen tilan ja lyhyen yhteenvedon. Jos tarkistus löytää virheen, koodari saa yhteenvedon ja voi korjata ehdotusta jäljellä olevien yritysten puitteissa myös ilman revieweria. Kun reviewer hylkää ehdotuksen ja sen `retry_on_changes` on pois päältä, ajo päättyy ilman uutta yritystä.
 
+Kun `bandit` on listalla, testeri skannaa Gitin työkopiosta valmistetun väliaikaisen lähtökopion ja muutosehdotuksen samoilla asetuksilla. Vertailu tunnistaa löydöksen tiedostopolun, säännön ja lähdekoodikohdan perusteella. Pelkkä rivinumeron siirtymä sallitaan. Tarkastusvirhe kummassa tahansa skannauksessa estää hyväksynnän.
+
 Korjattu ehdotus käy kaikki pakolliset tarkistukset uudelleen läpi. Soveltaminen edellyttää, että kaikki tarkistukset läpäistään. Puuttuva tai aikakatkaistu tarkistus sekä ratkaisematta jäänyt virhe yritysten loputtua päättävät ajon virheeseen. Pytestin tyhjä testikokoelma lasketaan ajamatta jääneeksi.
 
-Pakolliset tarkistukset toimivat myös dry-runissa ja diff-ajon siirtyessä automaattisesti edit-tilaan. Kun `required_checks` puuttuu tai tavallinen ajo käynnistetään suoraan `--edit-mode`-lipulla, testeri käyttää pytest-havaintoa. Paketoidun diff/edit-benchmarkin molemmat ajotavat käyttävät samoja asetustiedoston pakollisia tarkistuksia. [Benchmarkin Ruff-arviointi](../../benchmarks/demo-compare/README.md#ruff-ja-lähtöversion-virheet)
+Pakolliset tarkistukset toimivat myös dry-runissa ja diff-ajon siirtyessä automaattisesti edit-tilaan. Kun `required_checks` puuttuu tai tavallinen ajo käynnistetään suoraan `--edit-mode`-lipulla, testeri käyttää pytest-havaintoa. Suoraan käynnistetty edit-ajo ajaa kuitenkin Banditin, kun se on määritetty pakolliseksi. Paketoidun diff/edit-benchmarkin molemmat ajotavat käyttävät samoja asetustiedoston pakollisia tarkistuksia. [Benchmarkin Ruff-arviointi](../../benchmarks/demo-compare/README.md#ruff-ja-lähtöversion-virheet)
 
 Jos ehdotusta ei saada sovellettua testikopioon, ajoloki näyttää Gitin virheviestin. Samat tiedot löytyvät trace-lokin `tester_candidate_prepare`-tapahtuman `stage`- ja `detail`-kentistä. Ajamatta jääneet pakolliset tarkistukset merkitään tilaan `not_run`.
 

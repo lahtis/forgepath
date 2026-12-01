@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
 import stat
 import sys
+import tokenize
+from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -48,7 +51,9 @@ def _copy_python_files(root: Path, snapshot: Path) -> int:
     return count
 
 
-def _normalize_finding(row: dict[str, Any], snapshot: Path) -> dict[str, Any]:
+def _normalize_finding(
+    row: dict[str, Any], snapshot: Path, *, fingerprint_high: bool,
+) -> dict[str, Any]:
     path = Path(row["filename"])
     if path.is_absolute():
         path = path.relative_to(snapshot)
@@ -67,7 +72,7 @@ def _normalize_finding(row: dict[str, Any], snapshot: Path) -> dict[str, Any]:
     rule_id, rule_name = row["test_id"], row["test_name"]
     if not all(isinstance(value, str) and value for value in (rule_id, rule_name)):
         raise ValueError("Invalid Bandit finding metadata.")
-    return {
+    finding = {
         "rule_id": scrub_secret_text(rule_id),
         "rule_name": scrub_secret_text(rule_name),
         "path": scrub_secret_text(path.as_posix()),
@@ -75,9 +80,19 @@ def _normalize_finding(row: dict[str, Any], snapshot: Path) -> dict[str, Any]:
         "severity": severity.lower(),
         "confidence": confidence.lower(),
     }
+    if fingerprint_high and severity == "HIGH":
+        with tokenize.open(snapshot / path) as source:
+            lines = source.readlines()
+        affected = row["line_range"] or [line]
+        context = [lines[index - 1].strip() for index in affected]
+        # Keep raw paths and source text out of exported findings and tester feedback.
+        identity = json.dumps([path.as_posix(), rule_id, row["issue_text"], context])
+        finding["_fingerprint"] = hashlib.sha256(identity.encode()).hexdigest()
+    return finding
 
 
-def run_bandit(path: Path) -> dict[str, Any]:
+
+def run_bandit(path: Path, *, fingerprint_high: bool = False) -> dict[str, Any]:
     """Scan a directory for Python security findings using the local Bandit installation."""
     report: dict[str, Any] = {"scanner": "bandit", "files": 0, "findings": []}
     try:
@@ -89,7 +104,7 @@ def run_bandit(path: Path) -> dict[str, Any]:
             snapshot = workspace / "source"
             snapshot.mkdir()
             report["files"] = _copy_python_files(root, snapshot)
-            if not report["files"]:
+            if not report["files"] and not fingerprint_high:
                 return dict(report, status="no_files", summary="No Python files to scan.")
 
             output = workspace / "report.json"
@@ -121,8 +136,11 @@ def run_bandit(path: Path) -> dict[str, Any]:
                 metrics = raw["metrics"]
                 if not isinstance(metrics, dict) or "_totals" not in metrics:
                     raise ValueError("Missing Bandit report metrics.")
-                findings = [_normalize_finding(row, snapshot) for row in raw["results"]]
-            except (KeyError, TypeError, ValueError):
+                findings = [
+                    _normalize_finding(row, snapshot, fingerprint_high=fingerprint_high)
+                    for row in raw["results"]
+                ]
+            except (IndexError, KeyError, SyntaxError, TypeError, ValueError):
                 return dict(report, status="error", summary="Bandit produced an invalid report.")
             report["findings"] = findings
             if raw["errors"]:
@@ -136,3 +154,36 @@ def run_bandit(path: Path) -> dict[str, Any]:
             return dict(report, status="clean", summary="Bandit reported no findings.")
     except (OSError, RuntimeError, ValueError):
         return dict(report, status="error", summary="Could not read the audit target or prepare the scan.")
+
+
+def compare_bandit_reports(baseline: dict[str, Any], candidate: dict[str, Any]) -> dict[str, Any]:
+    """Build the J5 observation for new high-severity findings."""
+    for label, report in (("baseline", baseline), ("candidate", candidate)):
+        if report["status"] not in {"clean", "findings"}:
+            return {
+                "status": "error", "success": False, "returncode": None,
+                "summary": f"Bandit {label}: {report['summary']}",
+            }
+
+    remaining = Counter(
+        row["_fingerprint"] for row in baseline["findings"] if row["severity"] == "high"
+    )
+    added = []
+    for row in candidate["findings"]:
+        if row["severity"] != "high":
+            continue
+        key = row["_fingerprint"]
+        if remaining[key]:
+            remaining[key] -= 1
+        else:
+            added.append(row)
+    if added:
+        locations = ", ".join(f"{row['rule_id']} {row['path']!r}:{row['line']}" for row in added[:8])
+        return {
+            "status": "failed", "success": False, "returncode": 1,
+            "summary": f"Bandit found {len(added)} new high-severity finding(s): {locations}",
+        }
+    return {
+        "status": "passed", "success": True, "returncode": 0,
+        "summary": "Bandit found no new high-severity findings.",
+    }

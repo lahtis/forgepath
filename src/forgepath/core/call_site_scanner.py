@@ -247,7 +247,8 @@ def _extract_arg(node: ast.Call, *, pos: int | None = None, kw: str | None = Non
                 return name, ok, value, reason
         # Maybe passed positionally? caller can specify both; we only check kw here.
         return name, False, None, "missing_argument"
-    assert pos is not None
+    if pos is None:
+        raise ValueError("A positional index or keyword is required.")
     name = f"arg{pos}"
     args = list(node.args)
     if pos < len(args):

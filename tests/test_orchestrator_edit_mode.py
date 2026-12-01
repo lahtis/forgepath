@@ -595,3 +595,22 @@ def test_edit_mode_missing_edits_vs_coverage_missing_acceptance(tmp_path):
     assert "def format_message(name: str, kind: str) -> str:" in (result.diff or "")
     assert "return format_message(name, \"Hello\")" in (result.diff or "")
     assert "return format_message(name, \"Goodbye\")" in (result.diff or "")
+
+
+def test_direct_edit_mode_honors_required_bandit(tmp_path, monkeypatch):
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        "FILES:\n- a.py: return",
+        _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 2"}]),
+        "APPROVED: ok",
+    ])
+    engine = _make_engine(tmp_path, router, roles_extra={"tester": {"required_checks": ["bandit"]}})
+    monkeypatch.setattr(
+        "forgepath.core.tools.bandit_scan.run_bandit",
+        lambda *args, **kwargs: {"status": "error", "summary": "Bandit is unavailable."},
+    )
+    result = orchestrate_diff_task("change", engine, no_branch=True, edit_mode=True)
+
+    assert result.terminal_status == "required_checks_failed"
+    assert result.test_results["checks"]["bandit"]["status"] == "error"
+    assert (tmp_path / "a.py").read_text() == "def f():\n    return 1\n"
