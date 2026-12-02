@@ -90,6 +90,17 @@ def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
     p_quotas.add_argument("--json", action="store_true", help="Output as JSON")
     p_quotas.set_defaults(func=cmd_quotas)
 
+    p_probe = sub.add_parser("probe", help="Probe builtin provider registry (read-only; chat probe opt-in)")
+    p_probe.add_argument("--repo", default=".", help="Repository path for config resolution")
+    p_probe.add_argument("--config", help="Explicit config path")
+    p_probe.add_argument("--registry", choices=("builtin",), default="builtin", help="Registry source")
+    p_probe.add_argument("--provider", action="append", default=None, help="Provider id to probe (repeatable)")
+    p_probe.add_argument("--json", action="store_true", help="Output as JSON")
+    p_probe.add_argument("--timeout", type=float, default=15.0, help="HTTP timeout seconds")
+    p_probe.add_argument("--chat-probe", action="store_true", help="Opt-in: send one minimal chat completion probe")
+    p_probe.add_argument("--output", type=Path, default=None, help="Write JSON report to file")
+    p_probe.set_defaults(func=cmd_probe)
+
 
 def _resolve(args: argparse.Namespace):
     repo = getattr(args, "repo", ".") or "."
@@ -1020,4 +1031,83 @@ def cmd_quotas(args: argparse.Namespace) -> int:
             f"- {row.provider}/{row.model} {row.dimension}/{period} "
             f"limit={limit} remaining={remaining} scope={row.scope}/{row.scope_id} source={row.source}"
         )
+    return 0
+
+
+def cmd_probe(args: argparse.Namespace) -> int:
+    from forgepath.core.provider_probe import ProbeOptions, probe_registry
+    from forgepath.core.provider_registry import ProviderRegistryError, load_builtin_registry
+
+    try:
+        resolved = _resolve(args)
+        cfg = AgentConfig.load(resolved.path)
+    except Exception as e:
+        eprint(f"error: failed to load config: {e}")
+        return EXIT_CONFIG
+
+    if str(getattr(args, "registry", "builtin")) != "builtin":
+        eprint("error: only --registry builtin is supported in v1")
+        return EXIT_CONFIG
+
+    try:
+        registry = load_builtin_registry()
+    except (OSError, ValueError, ProviderRegistryError) as e:
+        eprint(f"error: could not load provider registry: {e}")
+        return EXIT_CONFIG
+
+    lan_allowlist = tuple(getattr(cfg, "model_lan_allowlist", ()) or ())
+    options = ProbeOptions(
+        timeout=float(getattr(args, "timeout", 15.0) or 15.0),
+        chat_probe=bool(getattr(args, "chat_probe", False)),
+        lan_allowlist=lan_allowlist,
+    )
+    provider_ids = [str(p).strip() for p in (getattr(args, "provider", None) or []) if str(p).strip()]
+    try:
+        report = probe_registry(registry, provider_ids=provider_ids or None, options=options)
+    except Exception as e:
+        eprint(f"error: probe failed: {scrub_cli_text(str(e))}")
+        return EXIT_CONFIG
+
+    output = getattr(args, "output", None)
+    if output is not None:
+        try:
+            Path(output).write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        except OSError as e:
+            eprint(f"error: could not write report: {e}")
+            return EXIT_CONFIG
+
+    if getattr(args, "json", False):
+        print_json(report)
+        return 0
+
+    print(f"Registry: {report.get('source')} ({report.get('count')} providers)")
+    for row in report.get("results", []):
+        pid = row.get("id")
+        kind = row.get("kind")
+        ok = row.get("ok")
+        status = "ok" if ok else "fail"
+        primary = row.get("models") or row.get("catalog") or {}
+        reason = ""
+        if isinstance(primary, dict):
+            if primary.get("skipped"):
+                status = "skip"
+                reason = str(primary.get("reason") or "")
+            elif primary.get("error"):
+                err = primary.get("error") or {}
+                reason = f"{err.get('kind')}:{err.get('status_code')}"
+        print(f"- {pid} [{kind}] {status}{(' ' + reason) if reason else ''}")
+        if isinstance(primary, dict) and primary.get("ok"):
+            if "model_count" in primary:
+                print(f"  models={primary.get('model_count')} sample={','.join((primary.get('models_sample') or [])[:3])}")
+        chat = row.get("chat") or {}
+        if isinstance(chat, dict):
+            if chat.get("skipped"):
+                print(f"  chat=skip:{chat.get('reason')}")
+            elif chat.get("ok") is True:
+                print(f"  chat=ok model={chat.get('model')}")
+            elif chat.get("ok") is False:
+                err = chat.get("error") or {}
+                print(f"  chat=fail {err.get('kind')}:{err.get('status_code')}")
+    if output is not None:
+        print(f"Report written: {output}")
     return 0

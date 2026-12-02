@@ -5,7 +5,7 @@
       "id": "gemini",
       "name": "Google Gemini",
       "forgepath_status": "supported",
-      "verified": false,
+      "verified": true,
       "kind": "openai_compatible",
       "docs": {
         "official": "https://ai.google.dev/gemini-api/docs/openai",
@@ -31,13 +31,13 @@
         "limit_file_name": "gemini.json",
         "declared": {}
       },
-      "notes": "Supported in Forgepath docs. Verify official OpenAI-compatible endpoint/auth details before probe."
+      "notes": "Verified against Gemini OpenAI compatibility docs (base URL, bearer auth, /models, /chat/completions)."
     },
     {
       "id": "groq",
       "name": "GroqCloud",
       "forgepath_status": "supported",
-      "verified": false,
+      "verified": true,
       "kind": "openai_compatible",
       "docs": {
         "official": "https://console.groq.com/docs/openai",
@@ -64,13 +64,13 @@
         "limit_file_name": "groq.json",
         "declared": {}
       },
-      "notes": "Supported in Forgepath docs and limit files. Verify official docs before probe."
+      "notes": "Verified against Groq OpenAI compatibility docs (base URL, bearer auth, /models, /chat/completions)."
     },
     {
       "id": "cohere",
       "name": "Cohere",
       "forgepath_status": "supported",
-      "verified": false,
+      "verified": true,
       "kind": "openai_compatible",
       "docs": {
         "official": "https://docs.cohere.com/docs/compatibility-api",
@@ -96,16 +96,16 @@
         "forgepath_limit_file": false,
         "declared": {}
       },
-      "notes": "Supported in Forgepath docs. OpenAI-compatible endpoint; verify model listing/probe behavior."
+      "notes": "Verified against Cohere compatibility API docs (base URL, bearer auth, /chat/completions). /models availability should be confirmed by probe."
     },
     {
       "id": "openrouter",
       "name": "OpenRouter",
       "forgepath_status": "supported",
-      "verified": false,
+      "verified": true,
       "kind": "openai_compatible",
       "docs": {
-        "official": "https://openrouter.ai/docs",
+        "official": "https://openrouter.ai/docs/api-reference/overview",
         "forgepath": "docs/fi/providerit/openrouter.md",
         "rate_limits": "https://openrouter.ai/docs/limits"
       },
@@ -129,16 +129,16 @@
         "limit_file_name": "openrouter.json",
         "declared": {}
       },
-      "notes": "Supported in Forgepath docs and limit files. Verify official docs before probe."
+      "notes": "Verified against OpenRouter docs (OpenAI-compatible base URL, bearer auth, /models, /chat/completions)."
     },
     {
       "id": "sambanova",
       "name": "SambaNova",
       "forgepath_status": "supported",
-      "verified": false,
+      "verified": true,
       "kind": "openai_compatible",
       "docs": {
-        "official": "https://docs.sambanova.ai/",
+        "official": "https://docs.sambanova.ai/docs/en/models/rate-limits",
         "forgepath": "docs/fi/providerit/sambanova.md",
         "rate_limits": "https://docs.sambanova.ai/docs/en/models/rate-limits"
       },
@@ -162,13 +162,13 @@
         "limit_file_name": "sambanova.json",
         "declared": {}
       },
-      "notes": "Supported in Forgepath docs and limit files. Verify official docs before probe."
+      "notes": "Verified against SambaNova docs (OpenAI-compatible base URL, bearer auth, /models, /chat/completions)."
     },
     {
       "id": "mistral",
       "name": "Mistral AI",
       "forgepath_status": "supported",
-      "verified": false,
+      "verified": true,
       "kind": "openai_compatible",
       "docs": {
         "official": "https://docs.mistral.ai/api/",
@@ -193,13 +193,13 @@
         "forgepath_limit_file": false,
         "declared": {}
       },
-      "notes": "Supported in Forgepath docs. Verify official docs before probe."
+      "notes": "Verified against Mistral API docs (base URL, bearer auth, /models, /chat/completions)."
     },
     {
       "id": "ollama",
       "name": "Ollama",
       "forgepath_status": "supported",
-      "verified": false,
+      "verified": true,
       "kind": "local_openai_compatible",
       "docs": {
         "official": "https://github.com/ollama/ollama/blob/main/docs/openai.md",
@@ -224,16 +224,16 @@
         "limit_file_name": "ollama.json",
         "declared": {}
       },
-      "notes": "Local provider. Probe must respect local/LAN allowlist rules."
+      "notes": "Local OpenAI-compatible endpoint. Probes must respect local/LAN allowlist rules; no API key required by default."
     },
     {
       "id": "ovhcloud-ai-endpoints",
       "name": "OVHcloud AI Endpoints",
       "forgepath_status": "experimental",
-      "verified": false,
+      "verified": true,
       "kind": "openai_compatible",
       "docs": {
-        "official": "https://endpoints.ai.cloud.ovh.net/",
+        "official": "https://help.ovhcloud.com/csm/en-gb-public-cloud-ai-endpoints-catalog-api?id=kb_article_view&sysparm_article=KB0068448",
         "catalog": "https://catalog.endpoints.ai.ovh.net/rest/v1/models_v2"
       },
       "api": {
@@ -256,19 +256,20 @@
         "declared": {
           "source": "catalog",
           "api_rpm": 400,
-          "anonymous_rpm": 2
+          "anonymous_rpm": 2,
+          "notes": "Declared values from OVH catalog sample; verify authoritative quota docs before limit-file use."
         }
       },
-      "notes": "UNVERIFIED. Base URL/model routing may vary by model catalog entry. Check official OVH docs before enabling probes."
+      "notes": "Verified base URL/docs from OVHcloud AI Endpoints catalog/getting-started docs. Catalog also exposes per-model metadata; treat declared rpm as catalog metadata, not a Forgepath limit file."
     },
     {
       "id": "ovhcloud-catalog",
       "name": "OVHcloud AI Endpoints Catalog",
       "forgepath_status": "experimental",
-      "verified": false,
+      "verified": true,
       "kind": "catalog_list",
       "docs": {
-        "official": "https://endpoints.ai.cloud.ovh.net/",
+        "official": "https://help.ovhcloud.com/csm/en-gb-public-cloud-ai-endpoints-catalog-api?id=kb_article_view&sysparm_article=KB0068448",
         "catalog": "https://catalog.endpoints.ai.ovh.net/rest/v1/models_v2"
       },
       "api": {
@@ -291,16 +292,17 @@
           "anonymous_rpm": 2
         }
       },
-      "notes": "UNVERIFIED keyless catalog source. Root is a list; parser must be kind=catalog_list. Do not derive Forgepath limit files without verified quota docs."
+      "notes": "Verified keyless catalog endpoint from OVHcloud docs. Response root is a list; kind=catalog_list parser required."
     },
     {
       "id": "featherless",
       "name": "Featherless AI",
       "forgepath_status": "experimental",
-      "verified": false,
+      "verified": true,
       "kind": "openai_compatible",
       "docs": {
-        "official": "https://featherless.ai/docs"
+        "official": "https://featherless.ai/docs/quickstart-guide",
+        "rate_limits": "https://featherless.ai/docs/concurrency-limits"
       },
       "api": {
         "base_url": "https://api.featherless.ai/v1",
@@ -321,16 +323,16 @@
         "forgepath_limit_file": false,
         "declared": {}
       },
-      "notes": "UNVERIFIED candidate from user script. Verify official docs, endpoint paths, auth, and ToS before probe."
+      "notes": "Verified from Featherless docs: OpenAI-compatible base URL /v1 and bearer API key. Confirm rate-limit headers/terms before production probe."
     },
     {
       "id": "kluster",
       "name": "Kluster.ai",
       "forgepath_status": "experimental",
-      "verified": false,
+      "verified": true,
       "kind": "openai_compatible",
       "docs": {
-        "official": "https://docs.kluster.ai/"
+        "official": "https://docs.kluster.ai/get-started/openai-compatibility/"
       },
       "api": {
         "base_url": "https://api.kluster.ai/v1",
@@ -351,7 +353,217 @@
         "forgepath_limit_file": false,
         "declared": {}
       },
-      "notes": "UNVERIFIED candidate from user script. Verify official docs, endpoint paths, auth, and ToS before probe."
+      "notes": "Verified from Kluster docs: OpenAI-compatible base URL https://api.kluster.ai/v1 with API key."
+    },
+    {
+      "id": "parasail",
+      "name": "Parasail",
+      "forgepath_status": "experimental",
+      "verified": true,
+      "kind": "openai_compatible",
+      "docs": {
+        "official": "https://docs.parasail.io/parasail-docs"
+      },
+      "api": {
+        "base_url": "https://api.parasail.io/v1",
+        "models_path": "/models",
+        "chat_path": "/chat/completions",
+        "auth": {
+          "type": "bearer_env",
+          "env": "PARASAIL_API_KEY"
+        }
+      },
+      "capabilities": {
+        "models_list": true,
+        "chat_completions": true,
+        "chat_probe": true,
+        "limit_headers": true
+      },
+      "limits": {
+        "forgepath_limit_file": false,
+        "declared": {}
+      },
+      "notes": "Verified from Parasail docs: OpenAI-compatible base URL https://api.parasail.io/v1, bearer auth."
+    },
+    {
+      "id": "scaleway",
+      "name": "Scaleway Generative APIs",
+      "forgepath_status": "experimental",
+      "verified": true,
+      "kind": "openai_compatible",
+      "docs": {
+        "official": "https://www.scaleway.com/en/docs/generative-apis/quickstart/"
+      },
+      "api": {
+        "base_url": "https://api.scaleway.ai/v1",
+        "models_path": "/models",
+        "chat_path": "/chat/completions",
+        "auth": {
+          "type": "bearer_env",
+          "env": "SCW_SECRET_KEY"
+        }
+      },
+      "capabilities": {
+        "models_list": true,
+        "chat_completions": true,
+        "chat_probe": true,
+        "limit_headers": true
+      },
+      "limits": {
+        "forgepath_limit_file": false,
+        "declared": {}
+      },
+      "notes": "Verified from Scaleway Generative APIs docs: OpenAI-compatible base URL https://api.scaleway.ai/v1, bearer secret key."
+    },
+    {
+      "id": "lambda",
+      "name": "Lambda Inference API",
+      "forgepath_status": "experimental",
+      "verified": true,
+      "kind": "openai_compatible",
+      "docs": {
+        "official": "https://docs.lambda.ai/public-cloud/lambda-inference-api/"
+      },
+      "api": {
+        "base_url": "https://api.lambda.ai/v1",
+        "models_path": "/models",
+        "chat_path": "/chat/completions",
+        "auth": {
+          "type": "bearer_env",
+          "env": "LAMBDA_API_KEY"
+        }
+      },
+      "capabilities": {
+        "models_list": true,
+        "chat_completions": true,
+        "chat_probe": true,
+        "limit_headers": true
+      },
+      "limits": {
+        "forgepath_limit_file": false,
+        "declared": {}
+      },
+      "notes": "Verified from Lambda Inference API docs: OpenAI-compatible base URL https://api.lambda.ai/v1, bearer API key."
+    },
+    {
+      "id": "friendli",
+      "name": "Friendli Serverless",
+      "forgepath_status": "experimental",
+      "verified": true,
+      "kind": "openai_compatible",
+      "docs": {
+        "official": "https://friendli.ai/docs/guides/openai-compatibility"
+      },
+      "api": {
+        "base_url": "https://api.friendli.ai/serverless/v1",
+        "models_path": "/models",
+        "chat_path": "/chat/completions",
+        "auth": {
+          "type": "bearer_env",
+          "env": "FRIENDLI_TOKEN"
+        }
+      },
+      "capabilities": {
+        "models_list": true,
+        "chat_completions": true,
+        "chat_probe": true,
+        "limit_headers": true
+      },
+      "limits": {
+        "forgepath_limit_file": false,
+        "declared": {}
+      },
+      "notes": "Verified from Friendli docs: serverless OpenAI-compatible base URL https://api.friendli.ai/serverless/v1. Dedicated endpoints use /dedicated/v1 and different endpoint IDs."
+    },
+    {
+      "id": "chutes",
+      "name": "Chutes",
+      "forgepath_status": "experimental",
+      "verified": true,
+      "kind": "openai_compatible",
+      "docs": {
+        "official": "https://chutes.ai/docs/help/faq"
+      },
+      "api": {
+        "base_url": "https://llm.chutes.ai/v1",
+        "models_path": "/models",
+        "chat_path": "/chat/completions",
+        "auth": {
+          "type": "bearer_env",
+          "env": "CHUTES_API_KEY"
+        }
+      },
+      "capabilities": {
+        "models_list": true,
+        "chat_completions": true,
+        "chat_probe": true,
+        "limit_headers": true
+      },
+      "limits": {
+        "forgepath_limit_file": false,
+        "declared": {}
+      },
+      "notes": "Verified from Chutes docs: OpenAI-compatible base URL https://llm.chutes.ai/v1, Bearer cpk_ API key."
+    },
+    {
+      "id": "avian",
+      "name": "Avian",
+      "forgepath_status": "experimental",
+      "verified": true,
+      "kind": "openai_compatible",
+      "docs": {
+        "official": "https://docs.avian.io"
+      },
+      "api": {
+        "base_url": "https://api.avian.io/v1",
+        "models_path": "/models",
+        "chat_path": "/chat/completions",
+        "auth": {
+          "type": "bearer_env",
+          "env": "AVIAN_API_KEY"
+        }
+      },
+      "capabilities": {
+        "models_list": true,
+        "chat_completions": true,
+        "chat_probe": true,
+        "limit_headers": true
+      },
+      "limits": {
+        "forgepath_limit_file": false,
+        "declared": {}
+      },
+      "notes": "Verified from Avian docs: OpenAI-compatible base URL https://api.avian.io/v1, bearer API key."
+    },
+    {
+      "id": "tinfoil",
+      "name": "Tinfoil",
+      "forgepath_status": "experimental",
+      "verified": true,
+      "kind": "openai_compatible",
+      "docs": {
+        "official": "https://docs.tinfoil.sh/quickstart"
+      },
+      "api": {
+        "base_url": "https://inference.tinfoil.sh/v1",
+        "models_path": "/models",
+        "chat_path": "/chat/completions",
+        "auth": {
+          "type": "bearer_env",
+          "env": "TINFOIL_API_KEY"
+        }
+      },
+      "capabilities": {
+        "models_list": true,
+        "chat_completions": true,
+        "chat_probe": true,
+        "limit_headers": true
+      },
+      "limits": {
+        "forgepath_limit_file": false,
+        "declared": {}
+      },
+      "notes": "Verified from Tinfoil docs: OpenAI-compatible inference base URL https://inference.tinfoil.sh/v1, bearer API key."
     }
   ]
 }
