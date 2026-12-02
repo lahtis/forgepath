@@ -91,3 +91,15 @@ forgepath \
 ```
 
 Onnistuneessa ajossa diff muuttaa parametrin ja rungon käyttämään nimeä `who`. `--dry-run` jättää testirepon työhakemiston ennalleen. Aloita uusi vertailu uudesta kopiosta, jos sovelsit edellisellä ajolla muutoksia testirepoon.
+
+## Laajempi benchmark
+
+Nopea nykyinen sarja on oletus. Laajempi sarja ajetaan samalla ajurilla:
+
+```sh
+./benchmarks/run-compare.sh --suite extended
+```
+
+Laajemmassa sarjassa on kahdeksan tehtävää, joihin kuuluu regressiokorjaus, refaktorointi, usean tiedoston muutos, CLI-toiminnallisuus, syötteiden validointi ja laskentavirheen korjaus. Jokainen soveltuva tehtävä ajetaan sekä diff- että edit-tilassa samalta lähtöcommitilta. Tehtäväkohtaiset pytest-tarkistukset ajetaan ehdotukselle osana orkestrointia, joten niiden palaute on käytettävissä korjauskierroksilla. Ajuri merkitsee havainnot lähteellä `benchmark` ja antaa jokaiselle tehtävälle eksplisiittisen tehtäväluokan.
+
+Koko ajon raportti sisältää myös varamalleihin tai edit-tilaan siirtyneet ajot. Laatuhistoriassa kukin arvioitu ehdotus kirjautuu sille mallille ja sille tilalle, jossa se tehtiin. Kun haluat vertailla yksittäisiä malleja samoissa oloissa, käytä kullekin ajolle samaa konfiguraatiota ja vaihda vain coder-ketjuun valittu yksittäinen malli. Yhteinen `agent.state_db` antaa vertailla benchmark- ja live-pisteitä samalla komennolla. [Laatupisteiden asetukset](../../docs/fi/virhekoodit-ja-reititys.md#mallien-laatupisteet)

@@ -1,6 +1,6 @@
 """Optional SQLite-backed persistence for limited runtime state.
 
-Opt-in only. Stores provider/node health, usage totals and normalized quotas.
+Stores provider/node health, usage totals, normalized quotas and evaluated model quality.
 """
 
 from __future__ import annotations
@@ -14,6 +14,8 @@ from collections.abc import Iterable
 from contextlib import closing
 from dataclasses import astuple, dataclass
 from pathlib import Path
+
+from .model_quality import QUALITY_QUERY, RECENT_DAYS, ModelQuality
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS provider_health (
@@ -75,6 +77,21 @@ CREATE TABLE IF NOT EXISTS model_stats_task_class (
   updated_at REAL NOT NULL DEFAULT 0,
   PRIMARY KEY (provider, model, task_class)
 );
+
+CREATE TABLE IF NOT EXISTS model_quality (
+  id INTEGER PRIMARY KEY,
+  run_id TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('benchmark', 'live')),
+  task_class TEXT NOT NULL,
+  mode TEXT NOT NULL CHECK (mode IN ('edit', 'diff')),
+  passed INTEGER NOT NULL CHECK (passed IN (0, 1)),
+  retries INTEGER NOT NULL CHECK (retries >= 0),
+  duration_ms REAL NOT NULL CHECK (duration_ms >= 0),
+  evaluated_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS model_quality_recent ON model_quality(task_class, mode, evaluated_at);
 
 CREATE TABLE IF NOT EXISTS quota_limits (
   provider TEXT NOT NULL,
@@ -193,6 +210,27 @@ class StateDB:
     def close(self) -> None:
         # connections are per-operation; nothing persistent to close
         return None
+
+    def record_model_quality(
+        self, *, run_id: str, provider: str, model: str, source: str, task_class: str,
+        mode: str, passed: bool, retries: int, duration_ms: float,
+    ) -> None:
+        with self._lock, closing(self._connect()) as conn, conn:
+            conn.execute(
+                """INSERT INTO model_quality
+                    (run_id, provider, model, source, task_class, mode, passed, retries, duration_ms, evaluated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (run_id, provider, model, source, task_class, mode, passed, retries, duration_ms, time.time()),
+            )
+
+    def load_model_quality(self, task_class: str, mode: str) -> list[ModelQuality]:
+        now = time.time()
+        with closing(self._connect()) as conn:
+            rows = conn.execute(QUALITY_QUERY, {
+                "task_class": task_class, "mode": mode, "now": now,
+                "since": now - RECENT_DAYS * 86400,
+            }).fetchall()
+        return [ModelQuality(*row) for row in rows]
 
     def save_quota_limits(self, rows: Iterable[QuotaLimitRow]) -> int:
         """Upsert the latest value per scope, window and source in one transaction."""

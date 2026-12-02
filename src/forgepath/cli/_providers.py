@@ -73,6 +73,14 @@ def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
     p_stats.add_argument("--task-class", type=str, default=None, help="Show task-class breakdown/filter (requires task-class stats)")
     p_stats.set_defaults(func=cmd_stats)
 
+    p_quality = sub.add_parser("quality", help="Compare evaluated benchmark and live model quality")
+    p_quality.add_argument("--repo", default=".", help="Repository path for config resolution")
+    p_quality.add_argument("--config", help="Explicit config path")
+    p_quality.add_argument("--task-class", default="unclassified", help="Recorded task class")
+    p_quality.add_argument("--mode", choices=("edit", "diff"), required=True, help="Change mode")
+    p_quality.add_argument("--json", action="store_true", help="Output as JSON")
+    p_quality.set_defaults(func=cmd_quality)
+
     p_quotas = sub.add_parser("quotas", help="Read or import quota limits in the state database")
     p_quotas.add_argument("--repo", default=".", help="Repository path for config resolution")
     p_quotas.add_argument("--config", help="Explicit config path")
@@ -949,6 +957,33 @@ def _read_quota_import(path: Path) -> list[QuotaLimitRow]:
                 source, observed_at,
             ))
     return rows
+
+
+def cmd_quality(args: argparse.Namespace) -> int:
+    try:
+        config = AgentConfig.load(_resolve(args).path)
+        if not config.state_db_path:
+            raise ValueError("state_db is not configured (agent.state_db)")
+        rows = StateDB(config.state_db_path).load_model_quality(
+            args.task_class.strip().lower(), args.mode,
+        )
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        eprint(f"error: could not read model quality: {exc}")
+        return EXIT_CONFIG
+
+    if args.json:
+        print_json({
+            "task_class": args.task_class,
+            "mode": args.mode,
+            "quality": [asdict(row) | {"score": row.score(args.mode)} for row in rows],
+        })
+        return 0
+    if not rows:
+        print("No evaluated candidates recorded.")
+    for row in rows:
+        print(f"{row.provider}/{row.model} {row.source}: {row.samples} samples, "
+              f"reliability={row.reliability:.1%}, score={row.score(args.mode):.3f}")
+    return 0
 
 
 def cmd_quotas(args: argparse.Namespace) -> int:

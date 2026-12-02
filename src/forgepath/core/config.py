@@ -13,6 +13,7 @@ from ipaddress import ip_address, ip_network
 from pathlib import Path
 from typing import Any
 
+from .model_quality import ModelQualityConfig
 from .rate_limits import RateLimitConfig
 from .utils.safe_http_common import MAX_RESPONSE_BYTES
 
@@ -928,6 +929,7 @@ class AgentConfig:
     optional_tools_libcst: str = "auto"  # auto | enabled | disabled
     lan_allowlist: tuple[str, ...] = ()
     rate_limits: RateLimitConfig = field(default_factory=RateLimitConfig)
+    model_quality: ModelQualityConfig = field(default_factory=ModelQualityConfig)
     mcp: McpConfig = field(default_factory=McpConfig)
     memory: MemoryConfig = field(default_factory=MemoryConfig)
 
@@ -1222,6 +1224,7 @@ class AgentConfig:
             dotenv_path=dotenv_path,
             lan_allowlist=_parse_lan_allowlist(agent_raw.get("lan_allowlist", [])),
             rate_limits=RateLimitConfig.from_dict(agent_raw.get("rate_limits", {})),
+            model_quality=ModelQualityConfig.from_dict(agent_raw.get("model_quality", {})),
             mcp=mcp,
             memory=memory,
             run_shell_enabled=run_shell_enabled,
@@ -1347,6 +1350,8 @@ class AgentConfig:
             agent["state_db"] = self.state_db_path
         if self.rate_limits != RateLimitConfig():
             agent["rate_limits"] = asdict(self.rate_limits)
+        if self.model_quality != ModelQualityConfig():
+            agent["model_quality"] = asdict(self.model_quality)
         out: dict[str, Any] = {"providers": providers, "roles": roles, "agent": agent}
         exec_out: dict[str, Any] = {
             "enabled": bool(self.run_shell_enabled),

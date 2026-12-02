@@ -280,6 +280,9 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 
 #### Kiintiöhallinta ja kehitysanalytiikka
 
+- [x] Arvioitujen malliehdotusten laatuhistoria ja valinnainen reitityspisteytys. Benchmark- ja live-havainnot tallentuvat erikseen tehtäväluokan ja edit/diff-tilan mukaan.
+- [ ] Kerää riittävä live-otos ja vertaa varjotilan valintoja toteutuneisiin ajoihin ennen laatukarsinnan käyttöönottoa.
+
 - [x] Tarjoajakohtaisten rajatiedostojen käyttö reitityksessä, valinnainen Codeberg-päivitys ja ajokohtainen `--limits-file`.
 - [ ] Kytke katalogin token-, ääni-, kuva-, Batch-, rinnakkaisuus- ja kulutusrajat niiden omiin käyttölaskureihin.
 

@@ -1025,7 +1025,7 @@ class ForgepathEngine:
         reviewed_once = False
         for attempt in range(max_retries):
             try:
-                coder_resp = self.router.complete("coder", coder_system, coder_user, role_hint=self._role_hint("coder"))
+                coder_resp = self.router.complete("coder", coder_system, coder_user, role_hint=self._role_hint("coder"), quality_mode="diff")
                 diff_text = self._extract_diff(coder_resp.content)
 
                 if not self._looks_like_unified_diff(diff_text):

@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **AGENTS.md versioning reminder:** agents should remind the programmer to consider a SemVer `0.x.y` bump when `Unreleased` has enough user-facing changes. Release dates belong in the CHANGELOG heading `## [x.y.z] - YYYY-MM-DD`, not in the version number; no silent auto-bump.
 
 ### Added
+- Record evaluated model quality separately for benchmark and live runs. Add opt-in quality ordering and data-gated pruning, a provider quality report, and an extended edit/diff benchmark with task-specific tests.
 - Load optional provider quota catalogs from the global ForgePath configuration directory, with optional Codeberg refresh and a per-run `--limits-file` override. The router uses configured request budgets alongside live quota feedback.
 - **Parallel execution plan (cloud/LAN, worktree isolation):** added backlog item and design plan for concurrent worker runs with per-task `git worktree` isolation, lock/handoff state, provider/LAN concurrency limits, and deterministic merge/review gates; linear orchestration remains default. [Plan](docs/suunnitelmat/moniajo-worktree.md)
 - Add opt-in Ruff I001 import sorting and optional formatting for J5 edit candidates, with source excerpts for benchmark E402 diagnostics.

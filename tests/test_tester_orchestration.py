@@ -548,3 +548,38 @@ def test_bandit_severity_controls_bounded_repair(tmp_path, threshold, retries):
         assert "B108" in coder_calls[-1]["messages"][-1]["content"]
     expected = "hello" if retries else "/tmp/forgepath-example"
     assert (tmp_path / "a.py").read_text() == f"print('{expected}')\n"
+
+
+def test_evaluated_benchmark_and_live_are_attributed_to_coder(tmp_path, monkeypatch):
+    from forgepath.core.router import ModelRouter
+    from forgepath.core.state_db import StateDB
+
+    class QualityRouter(SeqRouter):
+        def __init__(self, responses):
+            super().__init__(responses)
+            self.state_db = db
+            self.model_quality = quality
+
+        record_candidate_quality = ModelRouter.record_candidate_quality
+
+    from forgepath.core.model_quality import ModelQualityConfig
+
+    db = StateDB(tmp_path / "state.sqlite")
+    quality = ModelQualityConfig()
+    monkeypatch.setenv("FORGEPATH_TASK_CLASS", "bug_fix")
+    monkeypatch.setenv("FORGEPATH_QUALITY_SOURCE", "benchmark")
+    router = QualityRouter(['{"files_to_read": ["a.py"], "plan": "change"}', _diff(), "APPROVED: ok"])
+    engine = _make_engine(tmp_path, router)
+    (tmp_path / "test_candidate.py").write_text(
+        "from pathlib import Path\n\ndef test_output():\n    assert 'hello' in Path('a.py').read_text()\n"
+    )
+    monkeypatch.setenv("FORGEPATH_BENCHMARK_SUITE", "extended")
+    result = orchestrate_diff_task("change", engine, dry_run=True)
+    assert result.outcome == "dry_run"
+    monkeypatch.delenv("FORGEPATH_BENCHMARK_SUITE")
+    monkeypatch.delenv("FORGEPATH_QUALITY_SOURCE")
+    router.responses = ['{"files_to_read": ["a.py"], "plan": "change"}', _diff(), "APPROVED: ok"]
+    assert orchestrate_diff_task("change", engine, dry_run=True, enable_tester=True).outcome == "dry_run"
+    assert [(row.source, row.samples) for row in db.load_model_quality("bug_fix", "diff")] == [
+        ("benchmark", 1), ("live", 1),
+    ]

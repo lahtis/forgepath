@@ -9,6 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
+from uuid import uuid4
 
 from . import prompts
 from .code_intel import PythonAstCache
@@ -953,6 +954,12 @@ def _run_required_tester(
                 if name == "bandit":
                     out = _run_required_bandit(candidate, diff, bandit_min_severity)
                     bandit_report = out["bandit_report"]
+                elif (
+                    name == "pytest"
+                    and os.environ.get("FORGEPATH_BENCHMARK_SUITE") == "extended"
+                    and "test_benchmark_contracts.py" in _extract_diff_paths(diff)
+                ):
+                    out = {"status": "failed", "returncode": 1, "summary": "Benchmark contract tests are read-only."}
                 elif name == "ruff" and benchmark_baseline:
                     from .benchmark_ruff import compare_ruff
 
@@ -1047,6 +1054,22 @@ def orchestrate_diff_task(
     fallback_reason = ""
     max_fallback_attempts = 1
     provider_warnings: list[str] = []
+    quality_run_id = uuid4().hex
+    observed_candidates: dict[tuple[str, str, str], int] = {}
+    benchmark_suite = os.environ.get("FORGEPATH_BENCHMARK_SUITE") == "extended"
+
+    def _record_quality(response, started: float, *, passed: bool) -> None:
+        record = getattr(router, "record_candidate_quality", None)
+        provider = getattr(response, "provider_used", "")
+        model = getattr(response, "model_used", "")
+        if record is None or not provider or not model:
+            return
+        mode = "edit" if edit_mode else "diff"
+        key = (provider, model, mode)
+        retries = observed_candidates.get(key, 0) + getattr(response, "validation_retries", 0)
+        observed_candidates[key] = retries + 1
+        record(provider, model, mode, passed=passed, retries=retries,
+               duration_ms=(time.perf_counter() - started) * 1000, run_id=quality_run_id)
 
     def _provider_warning_summary() -> str:
         if not provider_warnings:
@@ -1253,6 +1276,8 @@ def orchestrate_diff_task(
         format_edits = bool(tester_config and tester_config.ruff_format_edits and "ruff" in required_checks)
         if edit_mode and not benchmark_checks and not (fix_imports or format_edits):
             required_checks = [name for name in required_checks if name == "bandit"]
+        if benchmark_suite and "pytest" not in required_checks:
+            required_checks = [*required_checks, "pytest"]
 
         security_config = getattr(cfg, "role_settings", {}).get(Role.SECURITY)
         enable_security = bool(security_config and security_config.enabled)
@@ -1558,6 +1583,7 @@ def orchestrate_diff_task(
                         last_parse_failure["detail"] = None
                         return edits_candidate is not None
 
+                    candidate_started = time.perf_counter()
                     try:
                         coder_resp = router.complete_messages(
                             "coder",
@@ -1569,6 +1595,8 @@ def orchestrate_diff_task(
                             output_kind="edit_json",
                             on_event=_router_on_event,
                             exclude_providers=excluded_content_providers or None,
+                            quality_mode="edit" if edit_mode else "diff",
+                            quality_run_id=quality_run_id,
                         )
                     except Exception as e:
                         if bool(getattr(e, "validation_exhausted", False)):
@@ -1603,6 +1631,7 @@ def orchestrate_diff_task(
 
                     edits = _parse_edits_json(coder_resp.content)
                     if edits is None:
+                        _record_quality(coder_resp, candidate_started, passed=False)
                         failure_class = diagnose_edits_json(coder_resp.content)[1] or "invalid_json"
                         provider_used = str(getattr(coder_resp, "provider_used", "") or "")
                         action = _escalate_content_failure(
@@ -1630,6 +1659,7 @@ def orchestrate_diff_task(
                     if ok:
                         simulated_diff = _simulate_diff_from_contents(original, simulated, order)
                         if not simulated_diff.strip():
+                            _record_quality(coder_resp, candidate_started, passed=False)
                             emit("error", "Edits produced no effective change.")
                             return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
                         missing_cov = _missing_coverage_symbols(coverage_symbols, edits)
@@ -1661,6 +1691,7 @@ def orchestrate_diff_task(
                         valid_edits = edits
                         break
 
+                    _record_quality(coder_resp, candidate_started, passed=False)
                     failed_old_preview = str((failed_edit or {}).get("old_string", "") or "")
                     if len(failed_old_preview) > 500:
                         failed_old_preview = failed_old_preview[:500] + "\n... (truncated)"
@@ -1715,6 +1746,7 @@ def orchestrate_diff_task(
                         emit("status", f"Coder apply-fix retry {fix_attempt}/{total_fix_cap}...")
 
                     routing_error = None
+                    candidate_started = time.perf_counter()
                     try:
                         coder_resp = router.complete_messages(
                             "coder",
@@ -1723,6 +1755,8 @@ def orchestrate_diff_task(
                             role_hint=coder_hint,
                             on_event=_router_on_event,
                             exclude_providers=excluded_content_providers or None,
+                            quality_mode="edit" if edit_mode else "diff",
+                            quality_run_id=quality_run_id,
                         )
                     except ProvidersUnavailableError as exc:
                         if last_patch_failure is None or not excluded_content_providers:
@@ -1871,6 +1905,7 @@ def orchestrate_diff_task(
 
                     if routing_error is None:
                         if not engine._looks_like_unified_diff(diff_text):
+                            _record_quality(coder_resp, candidate_started, passed=False)
                             last_patch_failure = None
                             raw_content = str(getattr(coder_resp, "content", "") or "")
                             if not raw_content.strip():
@@ -1893,6 +1928,9 @@ def orchestrate_diff_task(
                         failure_class = _classify_patch_check_failure(check.error or check.output or "", diff_text)
                         detail = check.error or check.output or "patch does not apply"
                         last_patch_failure = (diff_text, failure_class, detail)
+
+                    if routing_error is None:
+                        _record_quality(coder_resp, candidate_started, passed=False)
 
                     # Check the last rejected patch if routing stopped a subsequent diff retry.
                     if routing_error is None:
@@ -2023,7 +2061,7 @@ def orchestrate_diff_task(
             if required_checks:
                 shared.test_results = _run_required_tester(
                     git, applicable_diff, required_checks, emit,
-                    bandit_min_severity=tester_config.bandit_min_severity,
+                    bandit_min_severity=tester_config.bandit_min_severity if tester_config else DEFAULT_BANDIT_MIN_SEVERITY,
                 )
                 emit("status", f"Required checks: {shared.test_results.summary}.")
             elif enable_tester:
@@ -2043,6 +2081,16 @@ def orchestrate_diff_task(
                     emit("status", f"Tester reported failures (exit={tr.exit_code}).")
                 else:
                     emit("status", f"Tester observation: {tr.summary.splitlines()[0] if tr.summary else 'ok'}")
+
+            checks_result = shared.test_results
+            if isinstance(checks_result, TestResults):
+                if required_checks:
+                    statuses = {check["status"] for check in checks_result.checks.values()}
+                    if set(checks_result.checks) == set(required_checks) and statuses <= {"passed", "failed"}:
+                        _record_quality(coder_resp, candidate_started, passed=checks_result.exit_code == 0)
+                elif checks_result.ran and not checks_result.blocked and not checks_result.timed_out:
+                    if checks_result.exit_code in (0, 1):
+                        _record_quality(coder_resp, candidate_started, passed=checks_result.exit_code == 0)
 
             # Security findings are advisory for this candidate only.
             shared.security_scan = None

@@ -1,0 +1,10 @@
+# forgepath-benchmark-ruff: baseline-delta-v1
+# Each line gives an explicit task class and an English prompt, separated by a tab.
+bug_fix	Fix the empty or whitespace-only name bug in app.py: greet should return "Hello, guest!" for empty or whitespace-only names, preserving other names verbatim. Append a regression test named test_greet_blank_name to test_app.py. Do not modify test_benchmark_contracts.py.
+refactor	Extract greeting formatting in app.py into format_greeting(name, *, prefix), use it in both greet and farewell, and add tests in test_app.py that exercise the helper with a custom prefix. Preserve the existing outputs. Do not modify test_benchmark_contracts.py.
+multi_file	Add total_cents(price_cents, quantity, percent=0) to pricing.py using subtotal_cents and apply_discount. In app.py add receipt(price_cents, quantity, percent=0) using total_cents and returning the string "Total: <n> cents". Do not modify test_benchmark_contracts.py.
+cli_config	In app.py implement main(argv=None) using argparse, with a positional name and an optional --farewell flag. Print the greeting or farewell and return 0. Running python app.py Ada must use this entry point. Do not modify test_benchmark_contracts.py.
+guardrail	In pricing.py reject negative quantity or negative price in subtotal_cents with ValueError. Zero values are valid. Preserve the result for valid inputs. Do not modify test_benchmark_contracts.py.
+repair	In pricing.py repair apply_discount so half-cent discounts round up to the next cent rather than down. Its result for subtotal 101 and percent 50 must be 50 cents. Preserve zero and full discounts. Do not modify test_benchmark_contracts.py.
+multi_file	In app.py add subtotal_label(price_cents, quantity) using subtotal_cents from pricing.py and reporting format "<quantity> items: <subtotal> cents". Add a test for a purchase with zero items in test_app.py. Do not modify test_benchmark_contracts.py.
+cli_config	In app.py add main(argv=None) that takes a name and a --repeat integer (default 1), rejects counts below 1 with argparse, prints one greeting per line, and is used by python app.py. Do not modify test_benchmark_contracts.py.

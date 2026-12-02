@@ -13,6 +13,7 @@ BUNDLED_DEMO="$(dirname -- "$SCRIPT_DIR")/demo-compare"
 TASKS_FILE="${2:?Käyttö: $0 <repo> <tasks.txt> <output-dir> [config.toml]}"
 OUT_DIR="${3:?Käyttö: $0 <repo> <tasks.txt> <output-dir> [config.toml]}"
 CONFIG="${4:-${FORGEPATH_CONFIG:-}}"
+suite="${FORGEPATH_BENCHMARK_SUITE:-smoke}"
 
 # Tarkista työkalut
 command -v git >/dev/null || { echo "git puuttuu"; exit 1; }
@@ -54,6 +55,10 @@ if [[ "$SOURCE_REPO" == "$BUNDLED_DEMO" ]]; then
     cp "$SOURCE_REPO"/{.gitignore,app.py,test_app.py} "$BASE_REPO"/
     git -C "$BASE_REPO" init -q -b benchmark-base
     git -C "$BASE_REPO" add -- .gitignore app.py test_app.py
+    if [[ "$suite" == extended ]]; then
+        cp "$SOURCE_REPO"/{pricing.py,test_benchmark_contracts.py} "$BASE_REPO"/
+        git -C "$BASE_REPO" add -- pricing.py test_benchmark_contracts.py
+    fi
     GIT_AUTHOR_DATE=2000-01-01T00:00:00Z GIT_COMMITTER_DATE=2000-01-01T00:00:00Z \
         git -C "$BASE_REPO" -c user.name="Forgepath Benchmark" \
         -c user.email="benchmark@example.invalid" -c commit.gpgsign=false \
@@ -84,6 +89,7 @@ fi
     echo "date=$(date -Iseconds)"
     echo "repo=$SOURCE_REPO"
     echo "tasks_file=$TASKS_FILE"
+    echo "suite=$suite"
     echo "config=${CONFIG:-default}"
     if [[ -n "$ruff_baseline" ]]; then echo "ruff_policy=baseline-delta-v1"; fi
     echo "forgepath_version=$(forgepath --version 2>/dev/null || echo unknown)"
@@ -145,8 +151,8 @@ publish_view() {
 }
 
 run_agent() {
-    local mode="$1" slug="$2" task="$3"
-    shift 3
+    local mode="$1" slug="$2" task="$3" task_class="$4"
+    shift 4
     local samples="$OUT_DIR/gpu/$mode-$slug.csv"
     local errors="$OUT_DIR/gpu/$mode-$slug.err"
     local repo
@@ -162,16 +168,17 @@ run_agent() {
         printf 'nvidia-smi not found\n' > "$errors"
     fi
 
-    local task_class result=0
+    local result=0
     local patch="$WORK_DIR/$mode-$slug.patch"
     local viewer_args=()
     if [[ -n "$view_dir" ]]; then
         publish_view "$slug-$mode" "$task" "$mode" running
         viewer_args=(--save-diff "$patch")
     fi
-    task_class="$(task_class_for "$task")"
     FORGEPATH_TRACE_FILE="$OUT_DIR/$mode/trace-$slug.jsonl" \
     FORGEPATH_TASK_CLASS="$task_class" \
+    FORGEPATH_QUALITY_SOURCE=benchmark \
+    FORGEPATH_BENCHMARK_CASE="$slug" \
     FORGEPATH_BENCHMARK_RUFF_BASELINE="$ruff_baseline" \
     FORGEPATH_BENCHMARK_RUFF_TASK="$slug" \
     forgepath --repo "$repo" ${CONFIG_ARGS[@]+"${CONFIG_ARGS[@]}"} --orchestrate "$@" --dry-run \
@@ -206,6 +213,7 @@ run_agent() {
 }
 
 mapfile -t tasks < "$TASKS_FILE"
+declare -A task_classes=()
 for i in "${!tasks[@]}"; do
     task="${tasks[i]}"
     task="${task#"${task%%[![:space:]]*}"}"
@@ -213,7 +221,13 @@ for i in "${!tasks[@]}"; do
     if [[ -z "$task" || "$task" == \#* ]]; then
         unset 'tasks[i]'
     else
-        tasks[i]="$task"
+        if [[ "$task" == *$'\t'* ]]; then
+            task_classes[$i]="${task%%$'\t'*}"
+            tasks[i]="${task#*$'\t'}"
+        else
+            tasks[i]="$task"
+            task_classes[$i]="$(task_class_for "$task")"
+        fi
     fi
 done
 if [[ -n "$view_dir" ]]; then
@@ -225,7 +239,9 @@ if [[ -n "$view_dir" ]]; then
 fi
 
 TASK_NUM=0
-for task in "${tasks[@]}"; do
+for i in "${!tasks[@]}"; do
+    task="${tasks[i]}"
+    task_class="${task_classes[$i]}"
     TASK_NUM=$((TASK_NUM + 1))
     slug=$(slugify "$task")
     prefix=$(printf "%02d" "$TASK_NUM")
@@ -235,12 +251,12 @@ for task in "${tasks[@]}"; do
 
     # --- Diff-polku ---
     echo "  → diff..."
-    run_agent diff "$prefix-$slug" "$task"
+    run_agent diff "$prefix-$slug" "$task" "$task_class"
 
     # --- Edit-polku (ohita selvästi uudet tiedostot) ---
     if ! is_new_file_task "$task"; then
         echo "  → edit..."
-        run_agent edit "$prefix-$slug" "$task" --edit-mode
+        run_agent edit "$prefix-$slug" "$task" "$task_class" --edit-mode
     else
         echo "  → edit (ohitettu: uusi tiedosto)"
         publish_view "$prefix-$slug-edit" "$task" edit running

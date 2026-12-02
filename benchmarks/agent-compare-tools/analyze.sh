@@ -331,8 +331,14 @@ sys.stdout.write("".join(out))
   if ! printf '%s\n' "$diff" | git -C "$tmp" apply --recount --whitespace=nowarn >/dev/null 2>&1; then
     rm -rf "$tmp"; echo "apply_fail"; return
   fi
+  if [[ -f "$tmp/test_benchmark_contracts.py" ]] &&
+      ! git -C "$tmp" diff --quiet HEAD -- test_benchmark_contracts.py; then
+    rm -rf "$tmp"
+    echo "pytest_fail(benchmark_contract_changed)"
+    return
+  fi
   local out rc
-  out=$(cd "$tmp" && python3 -m pytest -q 2>&1 | tail -5)
+  out=$(cd "$tmp" && FORGEPATH_BENCHMARK_CASE="$slug" python3 -m pytest -q 2>&1 | tail -5)
   rc=$?
   if [ $rc -eq 0 ]; then
     # Task-specific semantic assertions (extra checks beyond repo pytest).

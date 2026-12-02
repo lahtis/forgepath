@@ -154,3 +154,28 @@ Tallenna yksi `<tarjoaja>.json`-tiedosto hakemistoon `~/.config/forgepath/limits
 ```
 
 Tuetut rajakentät ovat `rps`, `rpm`, `rpd`, `tpm`, `tpd`, `ipm`, `audio_minutes_per_minute`, `audio_minutes_per_hour`, `audio_minutes_per_day`, `concurrent_requests`, `concurrent_sessions`, `max_queued_requests` ja `batch_enqueued_tokens`. Kentät `spend_usd_per_10_minutes` ja `monthly_billing_cap_usd` asetetaan tasolle. Valinnainen `updated_at` on aikavyöhykkeen sisältävä ISO 8601 -aikaleima. `notes` sisältää kuvailevaa tietoa.
+
+## Mallien laatupisteet
+
+Laatuhistoria tallentuu paikalliseen SQLite-tietokantaan, kun `[agent]`-asetuksissa on esimerkiksi `state_db = "auto"`. Arviointi seuraa reitittimen ja orkestroidun koodausajon tarkistamia ehdotuksia. Hyväksytty laatuhavainto edellyttää suoritettua automaattista tarkistusta. Sisältötarkistuksessa tai suoritetuissa testeissä hylätty ehdotus merkitään epäonnistuneeksi. Kiintiöohitukset, puuttuvat testityökalut ja verkko-ongelmat eivät kasvata laatuaineiston otosta. Tavallinen diff-ajo voi hyödyntää pisteitä. Onnistumiset kertyvät orkestroiduista ajoista, joissa Tester suorittaa tarkistukset.
+
+```toml
+[agent.model_quality]
+mode = "shadow"
+prune = false
+min_samples = 20
+min_pass_rate = 0.60
+```
+
+Varjotila kirjaa vertailun trace-lokiin ja säilyttää tavallisen reitityksen. Asetus `mode = "rank"` lisää laatupisteen live-reitityksen järjestykseen. `mode = "off"` poistaa laatuhistorian keruun ja vertailun. Eksplisiittinen roolivalinta sekä kyvykkyys-, saatavuus- ja kiintiötarkistukset ovat edelleen käytössä.
+
+Laatuhistoria ryhmitellään tarjoajan, mallin, tehtäväluokan, `edit`/`diff`-tilan ja lähteen mukaan. Pisteet huomioivat viimeiset 90 päivää, painottavat tuoreita havaintoja ja vähentävät pisteitä korjauskierroksista ja kestosta. Saman mallin korjauskierrokset samassa ajossa muodostavat yhden otoksen. Ajo saa onnistumisen, jos vähintään yksi sen ehdotus läpäisee tarkistukset. Live-järjestyksessä benchmark-pistettä voidaan käyttää siihen asti, kunnes malli on saavuttanut live-otoksen vähimmäismäärän.
+
+Karsinnan voi ottaa erikseen käyttöön `rank`-tilassa. Se koskee roolin tarjoajaketjua ja vaatii vähintään `min_samples` arvioitua live-ajoa samalla mallilla, tehtäväluokalla ja tilalla sekä alituksen tasoitetussa onnistumisasteessa. Jos karsinta poistaisi koko ketjun, ketju pidetään käytössä. Benchmarkissa laatupisteet eivät muuta ajojärjestystä.
+
+```sh
+FORGEPATH_TASK_CLASS=bug_fix forgepath "Korjaa virhe" --orchestrate --dry-run
+forgepath providers quality --task-class bug_fix --mode diff --json
+```
+
+Ilman tehtäväluokkaa live-ajot kirjataan luokkaan `unclassified`, jossa karsinta on pois käytöstä. Raportti näyttää benchmark- ja live-tulokset erikseen. [Laajempi benchmark](../../benchmarks/demo-compare/README.md)

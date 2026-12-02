@@ -2,16 +2,21 @@
 set -euo pipefail
 
 view_graph=false
-if [[ "${1:-}" == --view-graph ]]; then
-    view_graph=true
-    shift
-fi
-if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
-    printf 'Usage: %s [--view-graph] [config.toml]\n' "$0"
-    exit 0
-fi
+suite=smoke
+usage() { printf 'Usage: %s [--view-graph] [--suite smoke|extended] [config.toml]\n' "$0"; }
+while [[ "${1:-}" == -* ]]; do
+    case "$1" in
+        --view-graph) view_graph=true; shift ;;
+        --suite)
+            suite="${2:-}"
+            if [[ "$suite" != smoke && "$suite" != extended ]]; then usage >&2; exit 2; fi
+            shift 2 ;;
+        -h|--help) usage; exit 0 ;;
+        *) usage >&2; exit 2 ;;
+    esac
+done
 if (( $# > 1 )); then
-    printf 'Usage: %s [--view-graph] [config.toml]\n' "$0" >&2
+    usage >&2
     exit 2
 fi
 
@@ -71,6 +76,8 @@ if [[ "$view_graph" == true ]]; then
 fi
 
 printf 'Benchmark output: %s/%s\n' "$PWD" "$output"
-bash "$tools_dir/compare-run.sh" \
-    "$benchmarks_dir/demo-compare" "$tools_dir/task.txt" "$output" "$config"
+tasks="$tools_dir/task.txt"
+if [[ "$suite" == extended ]]; then tasks="$tools_dir/task-extended.txt"; fi
+FORGEPATH_BENCHMARK_SUITE="$suite" bash "$tools_dir/compare-run.sh" \
+    "$benchmarks_dir/demo-compare" "$tasks" "$output" "$config"
 bash "$tools_dir/analyze.sh" "$output"

@@ -5,6 +5,7 @@ import logging
 import math
 import os
 import random
+import sqlite3
 import time
 import urllib.error
 from dataclasses import asdict, dataclass, replace
@@ -12,6 +13,7 @@ from hashlib import sha256
 from pathlib import Path
 from threading import Event, RLock
 from typing import Any
+from uuid import uuid4
 
 from .config import AgentConfig, get_global_config_path, reload_global_dotenv_if_changed
 from .errors import ErrorParser
@@ -32,6 +34,13 @@ from .errors.codes import (
 )
 from .errors.providers import MISTRAL, MISTRAL_CAPACITY_CODES, provider_error_config
 from .limit_catalog import ProviderRateLimitStore
+from .model_quality import (
+    QUALITY_MODES,
+    ModelQuality,
+    ModelQualityConfig,
+    quality_context,
+    selection_score,
+)
 from .observability import get_current_trace, record_event, record_llm_io, trace_span
 from .output_guard import guard_output
 from .pool import Node, NodePool, NodeSlot, nodes_from_config, pool_config_from_dict
@@ -64,6 +73,7 @@ class ChatResponse:
     model_used: str
     finish_reason: str | None = None
     usage: dict | None = None
+    validation_retries: int = 0
 
 
 class ProvidersUnavailableError(RuntimeError):
@@ -126,6 +136,7 @@ class ModelRouter:
         load_dotenv: bool = True,
         dotenv_path: str = "",
         limit_files: tuple[Path, ...] = (),
+        model_quality: ModelQualityConfig | None = None,
     ):
         self.role_chains = role_chains
         self.cooldown_seconds = max(1, int(cooldown_seconds))
@@ -142,6 +153,7 @@ class ModelRouter:
         self.load_dotenv = bool(load_dotenv)
         self.dotenv_path = str(dotenv_path or "")
         self._quota = RateLimitTracker()
+        self.model_quality = model_quality if model_quality is not None else ModelQualityConfig()
         self._limit_files = limit_files
         self._limit_catalog = self._make_limit_catalog(self.rate_limits)
         self._state_lock = RLock()
@@ -221,6 +233,7 @@ class ModelRouter:
             lan_allowlist=config.lan_allowlist,
             rate_limits=config.rate_limits,
             limit_files=limit_files,
+            model_quality=config.model_quality,
             auto_sync_models=str(getattr(config, "auto_sync_models", "off") or "off"),
             load_dotenv=bool(getattr(config, "load_dotenv", True)),
             dotenv_path=str(getattr(config, "dotenv_path", "") or ""),
@@ -303,6 +316,7 @@ class ModelRouter:
         self.node_pool = node_pool
         self.lan_allowlist = new_config.lan_allowlist
         self.rate_limits = new_config.rate_limits
+        self.model_quality = new_config.model_quality
         self._limit_catalog = catalog
         self._parser_cache.clear()
         self.cooldown_seconds = max(1, int(getattr(new_config, "cooldown_seconds", self.cooldown_seconds)))
@@ -754,6 +768,36 @@ class ModelRouter:
                 error_type=type(exc).__name__,
             )
 
+    def record_candidate_quality(
+        self, provider: str, model: str, mode: str, *, passed: bool,
+        retries: int, duration_ms: float, run_id: str,
+    ) -> None:
+        if not provider or not model or mode not in QUALITY_MODES or self.model_quality.mode == "off":
+            return
+        write = getattr(self.state_db, "record_model_quality", None)
+        if write is None:
+            return
+        source, task_class = quality_context()
+        try:
+            write(run_id=run_id, provider=provider, model=model, source=source, task_class=task_class,
+                  mode=mode, passed=passed, retries=retries, duration_ms=duration_ms)
+        except (OSError, sqlite3.Error):
+            logger.debug("Could not record model quality", exc_info=True)
+
+    def _model_quality_rows(self, task_class: str, mode: str) -> dict[tuple[str, str], dict[str, ModelQuality]]:
+        read = getattr(self.state_db, "load_model_quality", None)
+        if read is None:
+            return {}
+        try:
+            rows = read(task_class, mode)
+        except (OSError, sqlite3.Error):
+            logger.debug("Could not read model quality", exc_info=True)
+            return {}
+        grouped: dict[tuple[str, str], dict[str, ModelQuality]] = {}
+        for stats in rows:
+            grouped.setdefault((stats.provider, stats.model), {})[stats.source] = stats
+        return grouped
+
     def _quota_rank(
         self, ep: ProviderEndpoint, policy: RateLimitConfig, priority: float,
     ) -> tuple[bool, bool, float]:
@@ -801,6 +845,8 @@ class ModelRouter:
         output_kind: str = "text",
         guard_schema: dict | None = None,
         exclude_providers: set[str] | list[str] | None = None,
+        *,
+        quality_mode: str | None = None,
     ) -> ChatResponse:
         return self.complete_messages(
             role=role,
@@ -816,6 +862,7 @@ class ModelRouter:
             output_kind=output_kind,
             guard_schema=guard_schema,
             exclude_providers=exclude_providers,
+            quality_mode=quality_mode,
         )
 
     async def complete_async(
@@ -878,6 +925,8 @@ class ModelRouter:
         exclude_providers: set[str] | list[str] | None = None,
         use_node_pool: bool = True,
         *,
+        quality_mode: str | None = None,
+        quality_run_id: str | None = None,
         _cancel: Event | None = None,
     ) -> ChatResponse:
         # Keys: reload .env when changed (cheap mtime check, override only dotenv-managed keys).
@@ -899,6 +948,7 @@ class ModelRouter:
             candidates = list(self.role_chains.get(role) or [])
             policy = self.rate_limits
             catalog = self._limit_catalog
+            quality_policy = self.model_quality
             pool = self.node_pool if use_node_pool else None
             preferred = self._resolve_role_specific_endpoint(role, role_hint) if role_hint else None
             lan_allowlist = self.lan_allowlist
@@ -912,6 +962,37 @@ class ModelRouter:
         chain_meets_needs = bool(candidates)
         if excluded:
             candidates = [ep for ep in candidates if ep.name not in excluded]
+
+        quality_source, task_class = quality_context()
+        quality_enabled = role == "coder" and quality_mode in QUALITY_MODES and quality_policy.mode != "off"
+        quality_rows = self._model_quality_rows(task_class, quality_mode) if quality_enabled else {}
+        quality_rank = quality_enabled and quality_policy.mode == "rank" and quality_source == "live"
+        if quality_enabled and quality_run_id is None:
+            quality_run_id = uuid4().hex
+
+        def _quality(ep: ProviderEndpoint) -> tuple[float, bool]:
+            score, prune = selection_score(quality_rows.get((ep.name, ep.model), {}), quality_mode, quality_policy)
+            return score, prune and task_class != "unclassified"
+
+        def _rank(ep: ProviderEndpoint, priority: float) -> tuple[bool, bool, float]:
+            blocked, reserve, rank = self._quota_rank(ep, policy, priority) if policy.enabled else (False, False, -priority * 0.1)
+            return blocked, reserve, rank - 0.25 * _quality(ep)[0]
+
+        if quality_rows:
+            ranked_quality = sorted(
+                enumerate(candidates), key=lambda item: _rank(item[1], 1 / (item[0] + 1)),
+            )
+            record_event(
+                "model_quality_selection", task_class=task_class, mode=quality_mode,
+                source=quality_source, applied=bool(quality_rank),
+                candidates=[
+                    {"provider": ep.name, "model": ep.model,
+                     "quality_score": _quality(ep)[0], "prune_eligible": _quality(ep)[1],
+                     "sources": {name: {"samples": row.samples, "score": row.score(quality_mode)}
+                                 for name, row in quality_rows.get((ep.name, ep.model), {}).items()}}
+                    for _, ep in ranked_quality
+                ],
+            )
 
         errors: list[str] = []
         failed_endpoints: set[tuple[str, str, str]] = set()
@@ -1147,9 +1228,15 @@ class ModelRouter:
                                 model_used=ep.model,
                                 finish_reason=finish_reason,
                                 usage=usage if isinstance(usage, dict) else None,
+                                validation_retries=local_attempt - 1,
                             )
 
                         # API call succeeded but output failed guard/validation; try repair on same endpoint.
+                        if quality_enabled:
+                            self.record_candidate_quality(
+                                ep.name, ep.model, quality_mode, passed=False,
+                                retries=local_attempt - 1, duration_ms=latency_ms, run_id=quality_run_id,
+                            )
                         failure_kind = "output_guard" if not guard.ok else "validation"
                         failure_code = guard.error_type.upper() if not guard.ok and guard.error_type else "VALIDATION_FAILED"
                         errors.append(
@@ -1332,7 +1419,9 @@ class ModelRouter:
             )
 
         def _node_rank(node: Node) -> tuple[bool, bool, float]:
-            return self._quota_rank(_node_endpoint(node), policy, 1 / (1 + max(0, node.priority)))
+            ep = _node_endpoint(node)
+            priority = 1 / (1 + max(0, node.priority))
+            return _rank(ep, priority) if quality_rank else self._quota_rank(ep, policy, priority)
 
         def _note_node_cooldown(node: Node, open_until: float) -> None:
             nonlocal blocked_before_request, missing_credentials
@@ -1371,7 +1460,7 @@ class ModelRouter:
                         prefer_tags=prefer_tags,
                         exclude=excluded_nodes,
                         needs=needs,
-                        routing_rank=_node_rank if policy.enabled else None,
+                        routing_rank=_node_rank if policy.enabled or quality_rank else None,
                         on_cooldown=_note_node_cooldown,
                     )
                     if slot is None:
@@ -1400,12 +1489,19 @@ class ModelRouter:
                 )
 
             ordered = candidates
-            if policy.enabled:
+            if policy.enabled or (quality_rank and quality_rows):
                 ranked = sorted(
                     enumerate(candidates),
-                    key=lambda item: self._quota_rank(item[1], policy, 1 / (item[0] + 1)),
+                    key=lambda item: (
+                        _rank(item[1], 1 / (item[0] + 1)) if quality_rank
+                        else self._quota_rank(item[1], policy, 1 / (item[0] + 1))
+                    ),
                 )
                 ordered = [ep for _, ep in ranked]
+            if quality_rank and quality_policy.prune:
+                survivors = [ep for ep in ordered if not _quality(ep)[1]]
+                if survivors:
+                    ordered = survivors
             for ep in ordered:
                 result = _attempt(ep, "chain")
                 if result is not None:
