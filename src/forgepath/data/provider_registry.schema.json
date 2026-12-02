@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://forgepath.local/schemas/provider-registry-v1.json",
+  "title": "Forgepath Provider Registry v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "providers"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "providers": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/provider" }
+    }
+  },
+  "$defs": {
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id", "name", "forgepath_status", "verified", "kind",
+        "docs", "api", "capabilities", "limits"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+        "name": { "type": "string", "minLength": 1 },
+        "forgepath_status": {
+          "type": "string",
+          "enum": ["supported", "compatible", "experimental", "planned", "deprecated"]
+        },
+        "verified": { "type": "boolean" },
+        "kind": {
+          "type": "string",
+          "enum": ["openai_compatible", "catalog_list", "local_openai_compatible"]
+        },
+        "docs": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["official"],
+          "properties": {
+            "official": { "type": "string" },
+            "forgepath": { "type": "string" },
+            "rate_limits": { "type": "string" },
+            "catalog": { "type": "string" }
+          }
+        },
+        "api": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["auth"],
+          "properties": {
+            "base_url": { "type": "string" },
+            "models_path": { "type": "string" },
+            "chat_path": { "type": "string" },
+            "catalog_url": { "type": "string" },
+            "auth": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type"],
+              "properties": {
+                "type": { "type": "string", "enum": ["none", "bearer_env", "header_env"] },
+                "env": { "type": "string" },
+                "header": { "type": "string" }
+              }
+            }
+          }
+        },
+        "capabilities": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["models_list", "chat_completions", "chat_probe"],
+          "properties": {
+            "models_list": { "type": "boolean" },
+            "chat_completions": { "type": "boolean" },
+            "chat_probe": { "type": "boolean" },
+            "limit_headers": { "type": "boolean" },
+            "catalog": { "type": "boolean" }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["forgepath_limit_file"],
+          "properties": {
+            "forgepath_limit_file": { "type": "boolean" },
+            "limit_file_name": { "type": "string" },
+            "declared": { "type": "object", "additionalProperties": true }
+          }
+        },
+        "notes": { "type": "string" }
+      }
+    }
+  }
+}

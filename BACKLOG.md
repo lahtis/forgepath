@@ -497,6 +497,19 @@ Tavoite: pitää core/CLI erillään käyttöliittymästä. UI on vaihdettava as
 - [ ] **Ensimmäinen erillinen UI-asiakas:** toteuta erillisenä projektina/kerroksena (ei core-oletuspolku). Ensimmäinen kohde voi olla TUI, web-dashboard tai muu; käyttää vain julkisia ydinrajapintoja.
   - **Riippuvuus:** rajapintasopimus ja valittu UI-teknologia; core/CLI ei saa saada UI-kohtaista logiikkaa.
 
+### Provider registry ja probe (data-ohjattu)
+
+Tavoite: uusi provider lisätään pääosin registry-dataan, ei `if provider == ...` -haaraan. [Suunnitelma](docs/suunnitelmat/provider-registry-probe.md)
+
+- [ ] **Registry-skeema ja validointi:** versionoitu `provider_registry.json` (id/kind/auth/endpoints/capabilities/forgepath_status/verified/docs/limits-metadata). Skeemavalidointi ja selkeät virheet; data ladataan koneellisesti (ei kovakoodattua provider-haaraa per ID).
+  - **Riippuvuus:** suunnitelma **valmis**; vaatii skeeman, loaderin ja testit.
+- [ ] **Builtin registry-data:** Forgepathin jo tuetut providerit `supported/verified` (dokkien perusteella) + unverified experimental -kandidaatit (OVH catalog/OVH endpointit, Kluster, Featherless, Parasail, Lambda, Scaleway, Friendli, Chutes, Avian, Tinfoil jne.) erikseen merkittyinä.
+  - **Riippuvuus:** registry-skeema; vaatii doc-verifioinnin ennen promootiota.
+- [ ] **Geneerinen probe-engine (urllib/safe_http):** kind-handlerit (`openai_compatible`, `catalog_list`) käyttävät `safe_urlopen/safe_local_urlopen/read_limited_response/SafeHTTPError`; read-only models/catalog probe oletuksena, chat-probe vain opt-in. Ei salaisuuksia/raakabodyja raporttiin; allowlistatut limit-headerit.
+  - **Riippuvuus:** registry-skeema + safe HTTP utils **valmis**; vaatii handler-rajapinnan ja redaktion.
+- [ ] **CLI + docs + testit:** `providers probe/catalog` (nimi täsmentyy), JSON/text-raportti, `--no-chat-probe` oletus; skeema/redaktio/mock/CLI-testit; dokumentoi ero `limits/*.json`-kiintiötiedostoihin ja verifiointipolitiikka.
+  - **Riippuvuus:** probe-engine ja registry-data; vaatii CLI-sopimuksen ja FI-dokumentaation.
+
 ### Provider extra_body ja virheluokittelun fallback
 
 **Tila:** virheluokittelu/fallback toteutettu; `extra_body`-provider-optio toteutettu (config/endpoint/payload merge, reserved-key guard, audit/trace redaktio avainnimille). [Kehityssuunnitelma](docs/suunnitelmat/provider-extra-body-ja-fallback.md)

@@ -1,0 +1,357 @@
+{
+  "schema_version": 1,
+  "providers": [
+    {
+      "id": "gemini",
+      "name": "Google Gemini",
+      "forgepath_status": "supported",
+      "verified": false,
+      "kind": "openai_compatible",
+      "docs": {
+        "official": "https://ai.google.dev/gemini-api/docs/openai",
+        "forgepath": "docs/fi/providerit/gemini.md"
+      },
+      "api": {
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "models_path": "/models",
+        "chat_path": "/chat/completions",
+        "auth": {
+          "type": "bearer_env",
+          "env": "GEMINI_API_KEY"
+        }
+      },
+      "capabilities": {
+        "models_list": true,
+        "chat_completions": true,
+        "chat_probe": true,
+        "limit_headers": true
+      },
+      "limits": {
+        "forgepath_limit_file": true,
+        "limit_file_name": "gemini.json",
+        "declared": {}
+      },
+      "notes": "Supported in Forgepath docs. Verify official OpenAI-compatible endpoint/auth details before probe."
+    },
+    {
+      "id": "groq",
+      "name": "GroqCloud",
+      "forgepath_status": "supported",
+      "verified": false,
+      "kind": "openai_compatible",
+      "docs": {
+        "official": "https://console.groq.com/docs/openai",
+        "forgepath": "docs/fi/providerit/groq.md",
+        "rate_limits": "https://console.groq.com/docs/rate-limits"
+      },
+      "api": {
+        "base_url": "https://api.groq.com/openai/v1",
+        "models_path": "/models",
+        "chat_path": "/chat/completions",
+        "auth": {
+          "type": "bearer_env",
+          "env": "GROQ_API_KEY"
+        }
+      },
+      "capabilities": {
+        "models_list": true,
+        "chat_completions": true,
+        "chat_probe": true,
+        "limit_headers": true
+      },
+      "limits": {
+        "forgepath_limit_file": true,
+        "limit_file_name": "groq.json",
+        "declared": {}
+      },
+      "notes": "Supported in Forgepath docs and limit files. Verify official docs before probe."
+    },
+    {
+      "id": "cohere",
+      "name": "Cohere",
+      "forgepath_status": "supported",
+      "verified": false,
+      "kind": "openai_compatible",
+      "docs": {
+        "official": "https://docs.cohere.com/docs/compatibility-api",
+        "forgepath": "docs/fi/providerit/cohere.md",
+        "rate_limits": "https://docs.cohere.com/docs/rate-limits"
+      },
+      "api": {
+        "base_url": "https://api.cohere.ai/compatibility/v1",
+        "models_path": "/models",
+        "chat_path": "/chat/completions",
+        "auth": {
+          "type": "bearer_env",
+          "env": "COHERE_API_KEY"
+        }
+      },
+      "capabilities": {
+        "models_list": true,
+        "chat_completions": true,
+        "chat_probe": true,
+        "limit_headers": true
+      },
+      "limits": {
+        "forgepath_limit_file": false,
+        "declared": {}
+      },
+      "notes": "Supported in Forgepath docs. OpenAI-compatible endpoint; verify model listing/probe behavior."
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "forgepath_status": "supported",
+      "verified": false,
+      "kind": "openai_compatible",
+      "docs": {
+        "official": "https://openrouter.ai/docs",
+        "forgepath": "docs/fi/providerit/openrouter.md",
+        "rate_limits": "https://openrouter.ai/docs/limits"
+      },
+      "api": {
+        "base_url": "https://openrouter.ai/api/v1",
+        "models_path": "/models",
+        "chat_path": "/chat/completions",
+        "auth": {
+          "type": "bearer_env",
+          "env": "OPENROUTER_API_KEY"
+        }
+      },
+      "capabilities": {
+        "models_list": true,
+        "chat_completions": true,
+        "chat_probe": true,
+        "limit_headers": true
+      },
+      "limits": {
+        "forgepath_limit_file": true,
+        "limit_file_name": "openrouter.json",
+        "declared": {}
+      },
+      "notes": "Supported in Forgepath docs and limit files. Verify official docs before probe."
+    },
+    {
+      "id": "sambanova",
+      "name": "SambaNova",
+      "forgepath_status": "supported",
+      "verified": false,
+      "kind": "openai_compatible",
+      "docs": {
+        "official": "https://docs.sambanova.ai/",
+        "forgepath": "docs/fi/providerit/sambanova.md",
+        "rate_limits": "https://docs.sambanova.ai/docs/en/models/rate-limits"
+      },
+      "api": {
+        "base_url": "https://api.sambanova.ai/v1",
+        "models_path": "/models",
+        "chat_path": "/chat/completions",
+        "auth": {
+          "type": "bearer_env",
+          "env": "SAMBANOVA_API_KEY"
+        }
+      },
+      "capabilities": {
+        "models_list": true,
+        "chat_completions": true,
+        "chat_probe": true,
+        "limit_headers": true
+      },
+      "limits": {
+        "forgepath_limit_file": true,
+        "limit_file_name": "sambanova.json",
+        "declared": {}
+      },
+      "notes": "Supported in Forgepath docs and limit files. Verify official docs before probe."
+    },
+    {
+      "id": "mistral",
+      "name": "Mistral AI",
+      "forgepath_status": "supported",
+      "verified": false,
+      "kind": "openai_compatible",
+      "docs": {
+        "official": "https://docs.mistral.ai/api/",
+        "forgepath": "docs/fi/providerit/mistral.md"
+      },
+      "api": {
+        "base_url": "https://api.mistral.ai/v1",
+        "models_path": "/models",
+        "chat_path": "/chat/completions",
+        "auth": {
+          "type": "bearer_env",
+          "env": "MISTRAL_API_KEY"
+        }
+      },
+      "capabilities": {
+        "models_list": true,
+        "chat_completions": true,
+        "chat_probe": true,
+        "limit_headers": true
+      },
+      "limits": {
+        "forgepath_limit_file": false,
+        "declared": {}
+      },
+      "notes": "Supported in Forgepath docs. Verify official docs before probe."
+    },
+    {
+      "id": "ollama",
+      "name": "Ollama",
+      "forgepath_status": "supported",
+      "verified": false,
+      "kind": "local_openai_compatible",
+      "docs": {
+        "official": "https://github.com/ollama/ollama/blob/main/docs/openai.md",
+        "forgepath": "docs/fi/providerit/ollama.md"
+      },
+      "api": {
+        "base_url": "http://127.0.0.1:11434/v1",
+        "models_path": "/models",
+        "chat_path": "/chat/completions",
+        "auth": {
+          "type": "none"
+        }
+      },
+      "capabilities": {
+        "models_list": true,
+        "chat_completions": true,
+        "chat_probe": true,
+        "limit_headers": false
+      },
+      "limits": {
+        "forgepath_limit_file": true,
+        "limit_file_name": "ollama.json",
+        "declared": {}
+      },
+      "notes": "Local provider. Probe must respect local/LAN allowlist rules."
+    },
+    {
+      "id": "ovhcloud-ai-endpoints",
+      "name": "OVHcloud AI Endpoints",
+      "forgepath_status": "experimental",
+      "verified": false,
+      "kind": "openai_compatible",
+      "docs": {
+        "official": "https://endpoints.ai.cloud.ovh.net/",
+        "catalog": "https://catalog.endpoints.ai.ovh.net/rest/v1/models_v2"
+      },
+      "api": {
+        "base_url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+        "models_path": "/models",
+        "chat_path": "/chat/completions",
+        "auth": {
+          "type": "bearer_env",
+          "env": "OVH_API_KEY"
+        }
+      },
+      "capabilities": {
+        "models_list": true,
+        "chat_completions": true,
+        "chat_probe": true,
+        "limit_headers": true
+      },
+      "limits": {
+        "forgepath_limit_file": false,
+        "declared": {
+          "source": "catalog",
+          "api_rpm": 400,
+          "anonymous_rpm": 2
+        }
+      },
+      "notes": "UNVERIFIED. Base URL/model routing may vary by model catalog entry. Check official OVH docs before enabling probes."
+    },
+    {
+      "id": "ovhcloud-catalog",
+      "name": "OVHcloud AI Endpoints Catalog",
+      "forgepath_status": "experimental",
+      "verified": false,
+      "kind": "catalog_list",
+      "docs": {
+        "official": "https://endpoints.ai.cloud.ovh.net/",
+        "catalog": "https://catalog.endpoints.ai.ovh.net/rest/v1/models_v2"
+      },
+      "api": {
+        "catalog_url": "https://catalog.endpoints.ai.ovh.net/rest/v1/models_v2",
+        "auth": {
+          "type": "none"
+        }
+      },
+      "capabilities": {
+        "models_list": true,
+        "chat_completions": false,
+        "chat_probe": false,
+        "limit_headers": false,
+        "catalog": true
+      },
+      "limits": {
+        "forgepath_limit_file": false,
+        "declared": {
+          "source": "catalog",
+          "anonymous_rpm": 2
+        }
+      },
+      "notes": "UNVERIFIED keyless catalog source. Root is a list; parser must be kind=catalog_list. Do not derive Forgepath limit files without verified quota docs."
+    },
+    {
+      "id": "featherless",
+      "name": "Featherless AI",
+      "forgepath_status": "experimental",
+      "verified": false,
+      "kind": "openai_compatible",
+      "docs": {
+        "official": "https://featherless.ai/docs"
+      },
+      "api": {
+        "base_url": "https://api.featherless.ai/v1",
+        "models_path": "/models",
+        "chat_path": "/chat/completions",
+        "auth": {
+          "type": "bearer_env",
+          "env": "FEATHERLESS_API_KEY"
+        }
+      },
+      "capabilities": {
+        "models_list": true,
+        "chat_completions": true,
+        "chat_probe": true,
+        "limit_headers": true
+      },
+      "limits": {
+        "forgepath_limit_file": false,
+        "declared": {}
+      },
+      "notes": "UNVERIFIED candidate from user script. Verify official docs, endpoint paths, auth, and ToS before probe."
+    },
+    {
+      "id": "kluster",
+      "name": "Kluster.ai",
+      "forgepath_status": "experimental",
+      "verified": false,
+      "kind": "openai_compatible",
+      "docs": {
+        "official": "https://docs.kluster.ai/"
+      },
+      "api": {
+        "base_url": "https://api.kluster.ai/v1",
+        "models_path": "/models",
+        "chat_path": "/chat/completions",
+        "auth": {
+          "type": "bearer_env",
+          "env": "KLUSTER_API_KEY"
+        }
+      },
+      "capabilities": {
+        "models_list": true,
+        "chat_completions": true,
+        "chat_probe": true,
+        "limit_headers": true
+      },
+      "limits": {
+        "forgepath_limit_file": false,
+        "declared": {}
+      },
+      "notes": "UNVERIFIED candidate from user script. Verify official docs, endpoint paths, auth, and ToS before probe."
+    }
+  ]
+}

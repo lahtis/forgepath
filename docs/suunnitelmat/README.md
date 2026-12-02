@@ -13,6 +13,7 @@
 | [Valinnainen MCP-integraatio ja projektimuisti](mcp-integraatio.md) | Suunnitelma kuvaa MCP-työkalujen tarvelatauksen, yhteisen muistirajapinnan ja ulkoisten muistipalvelujen liittämisen. |
 | [UI-kerros ja vaihdettava käyttöliittymä](ui-kerros.md) | Suunnitelma erottaa core/CLI:n ja vaihdettavat UI-kerrokset; ydin tarjoaa vakaan sopimuksen, UI on asiakas. |
 | [Moniajo pilvi- ja LAN-malleille (worktree-eristys)](moniajo-worktree.md) | Suunnitelma rinnakkaiselle worker-ajolle: git worktree -eristys, lock/handoff, provider/LAN concurrency, merge/review-gate. |
+| [Provider-registry ja probe (data-ohjattu)](provider-registry-probe.md) | Suunnitelma data-ohjatulle provider-registrylle ja opt-in probe-työkalulle; uusi provider pääosin JSON-datana, ei `if provider == ...`. |
 
 - [Nykyinen arkkitehtuuri](../fi/arkkitehtuuri.md)
 - [Tallennetut vertailuajot](../compare-runs/README.md)
