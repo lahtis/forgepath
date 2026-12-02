@@ -3,7 +3,7 @@
   "$id": "https://forgepath.local/schemas/provider-probe-report-v1.json",
   "title": "Forgepath Provider Probe Report v1",
   "type": "object",
-  "additionalProperties": true,
+  "additionalProperties": false,
   "required": ["schema_version", "source", "count", "results"],
   "properties": {
     "schema_version": { "type": "integer", "const": 1 },
@@ -11,22 +11,88 @@
     "count": { "type": "integer", "minimum": 0 },
     "results": {
       "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": true,
-        "required": ["id", "kind", "ok"],
-        "properties": {
-          "id": { "type": "string" },
-          "name": { "type": "string" },
-          "kind": { "type": "string" },
-          "forgepath_status": { "type": "string" },
-          "verified": { "type": "boolean" },
-          "ok": { "type": "boolean" },
-          "models": { "type": ["object", "null"] },
-          "catalog": { "type": ["object", "null"] },
-          "chat": { "type": ["object", "null"] },
-          "error": { "type": ["object", "null"] }
-        }
+      "items": { "$ref": "#/$defs/result" }
+    }
+  },
+  "$defs": {
+    "error": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["kind", "status_code", "message"],
+      "properties": {
+        "kind": { "type": "string" },
+        "status_code": { "type": ["integer", "null"] },
+        "message": { "type": "string" },
+        "retry_after_header": { "type": ["string", "null"] },
+        "rate_limit_headers": { "type": "object", "additionalProperties": { "type": "string" } }
+      }
+    },
+    "modelsProbe": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["ok"],
+      "properties": {
+        "ok": { "type": "boolean" },
+        "skipped": { "type": "boolean" },
+        "reason": { "type": "string" },
+        "url": { "type": "string" },
+        "status_code": { "type": "integer" },
+        "latency_ms": { "type": "number" },
+        "model_count": { "type": "integer" },
+        "models_sample": { "type": "array", "items": { "type": "string" } },
+        "rate_limit_headers": { "type": "object", "additionalProperties": { "type": "string" } },
+        "error": { "$ref": "#/$defs/error" }
+      }
+    },
+    "catalogProbe": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["ok"],
+      "properties": {
+        "ok": { "type": "boolean" },
+        "url": { "type": "string" },
+        "status_code": { "type": "integer" },
+        "latency_ms": { "type": "number" },
+        "model_count": { "type": "integer" },
+        "available_count": { "type": "integer" },
+        "models_sample": { "type": "array", "items": { "type": "string" } },
+        "rate_limit_headers": { "type": "object", "additionalProperties": { "type": "string" } },
+        "error": { "$ref": "#/$defs/error" }
+      }
+    },
+    "chatProbe": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["ok"],
+      "properties": {
+        "ok": { "type": ["boolean", "null"] },
+        "skipped": { "type": "boolean" },
+        "reason": { "type": "string" },
+        "url": { "type": "string" },
+        "status_code": { "type": "integer" },
+        "latency_ms": { "type": "number" },
+        "model": { "type": "string" },
+        "response_shape_ok": { "type": "boolean" },
+        "rate_limit_headers": { "type": "object", "additionalProperties": { "type": "string" } },
+        "error": { "$ref": "#/$defs/error" }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["id", "kind", "ok"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "kind": { "type": "string" },
+        "forgepath_status": { "type": "string" },
+        "verified": { "type": "boolean" },
+        "ok": { "type": "boolean" },
+        "docs": { "type": "object" },
+        "models": { "anyOf": [ { "$ref": "#/$defs/modelsProbe" }, { "type": "null" } ] },
+        "catalog": { "anyOf": [ { "$ref": "#/$defs/catalogProbe" }, { "type": "null" } ] },
+        "chat": { "anyOf": [ { "$ref": "#/$defs/chatProbe" }, { "type": "null" } ] },
+        "error": { "anyOf": [ { "$ref": "#/$defs/error" }, { "type": "null" } ] }
       }
     }
   }
