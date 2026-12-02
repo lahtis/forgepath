@@ -1066,7 +1066,7 @@ def cmd_probe(args: argparse.Namespace) -> int:
         eprint(f"error: could not load provider registry: {e}")
         return EXIT_CONFIG
 
-    lan_allowlist = tuple(getattr(cfg, "model_lan_allowlist", ()) or ())
+    lan_allowlist = tuple(getattr(cfg, "lan_allowlist", ()) or ())
     options = ProbeOptions(
         timeout=float(getattr(args, "timeout", 15.0) or 15.0),
         max_bytes=int(getattr(args, "max_bytes", 262144) or 262144),

@@ -5,7 +5,7 @@ from forgepath.cli import main
 
 
 def _cfg():
-    return SimpleNamespace(model_lan_allowlist=(), state_db_path=None)
+    return SimpleNamespace(lan_allowlist=(), state_db_path=None)
 
 
 def _registry():
