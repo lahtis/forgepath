@@ -98,3 +98,59 @@ Kun `agent.auto_sync_models` on `suggest` tai `apply`, router voi lähettää `m
 HTTP-virheiden käsittelyssä tarjoajan nimi `local` tai etuliite `local-` tai `local_` valitsee `LOCAL`-määrityksen. Muilla nimillä Ollama ja localhost-osoitteet käyttävät tavallista OpenAI-yhteensopivaa virhemääritystä.
 
 Paikallinen HTTP-polku hyväksyy loopback-osoitteet ja erikseen sallitut sisäiset isäntänimet. Tavalliset lähiverkon IP-osoitteet, kuten `192.168.x.x`, jäävät tämän sallintalistan ulkopuolelle. Julkisille tarjoajille käytetään HTTPS-polkuja.
+
+## Tarjoajakohtaiset rajatiedostot
+
+Lisää olemassa olevaan `[agent.rate_limits]`-tauluun:
+
+```toml
+use_provider_files = true
+download_provider_files = false
+limits_dir = "limits"
+```
+
+Oletushakemisto on `~/.config/forgepath/limits/` (XDG:tä käytettäessä sen ForgePath-hakemisto). `limits_dir` on suhteessa globaaliin ForgePath-asetushakemistoon. Myös absoluuttinen polku käy. Molemmat valinnat ovat oletuksena pois päältä. `download_provider_files = true` sallii päivitykset validoituun välimuistiin. [Codebergin rajatiedostot](https://codeberg.org/lahtis/forgepath/raw/branch/main/limits/)
+
+```sh
+forgepath "Tehtävä" --repo . --dry-run --limits-file ~/omat-rajat.json
+```
+
+Oma JSON korvaa tarjoajan koko katalogin ajon ajaksi myös asetusten ollessa pois päältä. Valinnan voi toistaa eri tarjoajille. Virheellinen tiedosto hylätään ennen tarjoajakutsuja. Ajon sisällä reititin valvoo pyyntökiintiöitä liukuvissa aikaikkunoissa. Yhteiset pyyntökiintiöt jaetaan samaa rajapintaa ja avainasetusta käyttävien mallien kesken. API:n vastausotsakkeista havaitut rajat huomioidaan edelleen. Muut katalogin mittarit ovat reitittimen saatavilla metatietona.
+
+### Tuetut tarjoajat
+
+| Tunniste | Sisäänrakennetut tasot ja rajat |
+|---|---|
+| `groq` | `free`, `developer`. Free sisältää varaluvut pyyntö- ja äänirajoille. Tarkista organisaatiosi arvot ennen käyttöä. [Groqin käyttörajat](https://console.groq.com/docs/rate-limits) |
+| `xai` | `tier_0`. Lataa tiedostosta mallikohtaiset rajat ja mahdolliset `tier_thresholds`-kulutuskynnykset. [xAI:n käyttörajat](https://docs.x.ai/developers/advanced-api-usage/async#rate-limits) |
+| `gemini` | `free`, `tier_1`, `tier_2`, `tier_3`. Valitse projektin todellinen taso ja tuo kiintiöarvot Google AI Studiosta. Päiväkiintiö nollautuu Tyynenmeren aikaa keskiyöllä. [Geminin käyttörajat](https://aistudio.google.com/docs/rate-limits) |
+| `openai` | `free`, `build`, `launch`, `grow`. Tuo organisaation, projektin ja mallin rajat OpenAI Platformista. Osa malleista jakaa kiintiön. [OpenAI:n käyttörajat](https://developers.openai.com/api/docs/guides/rate-limits) |
+| `openrouter` | `default`, `free`, `credited_free`, `standard`, `business`, `enterprise`. Valitse maksuttomille mallivarianteille `free` tai `credited_free` tilin krediittihistorian mukaan. Molemmissa on yhteinen 20 RPM:n raja ja vastaavasti 50 tai 1 000 RPD:n raja. [OpenRouterin käyttörajat](https://openrouter.ai/pricing#usage-and-rate-limits) |
+| `sambanova` | `free`, `developer`, `enterprise`. Free ja Developer sisältävät julkiset rajat malleille `gpt-oss-120b` ja `gemma-4-31B-it`. Developer-tason 20 miljoonan tokenin päiväbudjetti on tilin yhteinen. [SambaNovan käyttörajat](https://docs.sambanova.ai/docs/en/models/rate-limits) |
+| `ollama`, `ollama-2` | Kummallakin ForgePathissa määritetyllä palvelimella on oma `local`-taso ja oma tiedosto. Rinnakkaisuus ja jonon koko riippuvat kyseisen Ollama-palvelimen asetuksista. [Ollaman palvelinasetukset](https://docs.ollama.com/faq#how-does-ollama-handle-concurrent-requests) |
+
+Tuntematon raja näkyy Pythonissa arvona `None` ja JSONissa arvona `null`. Käytä tarjoajan konsolin arvoja, jos ne eroavat julkisista varaluvuista.
+
+### Tarjoajakohtainen JSON
+
+Tallenna yksi `<tarjoaja>.json`-tiedosto hakemistoon `~/.config/forgepath/limits/`. xAI:n tiedostonimi on `x-ai.json`. Lataaja hyväksyy myös aiemman `xai.json`-nimen ja molemmat tarjoajatunnukset. Alla oleva `ollama-2.json` kuvaa palvelinta, jonka rinnakkaisuus on määritetty kolmeksi. Käytä oman palvelimesi arvoja.
+
+```json
+{
+  "schema_version": 1,
+  "provider": "ollama-2",
+  "default_tier": "local",
+  "tiers": {
+    "local": {
+      "concurrent_requests": 3,
+      "shared_limits": {
+        "max_queued_requests": 64
+      },
+      "models": {},
+      "model_overrides": {}
+    }
+  }
+}
+```
+
+Tuetut rajakentät ovat `rps`, `rpm`, `rpd`, `tpm`, `tpd`, `ipm`, `audio_minutes_per_minute`, `audio_minutes_per_hour`, `audio_minutes_per_day`, `concurrent_requests`, `concurrent_sessions`, `max_queued_requests` ja `batch_enqueued_tokens`. Kentät `spend_usd_per_10_minutes` ja `monthly_billing_cap_usd` asetetaan tasolle. Valinnainen `updated_at` on aikavyöhykkeen sisältävä ISO 8601 -aikaleima. `notes` sisältää kuvailevaa tietoa.

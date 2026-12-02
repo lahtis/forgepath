@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import re
 import time
+from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from datetime import UTC, datetime
@@ -130,6 +131,9 @@ class RateLimitConfig:
     reset_weight: float = 0.05
     max_wait_seconds: float = 30.0
     max_retries: int = 2
+    use_provider_files: bool = False
+    download_provider_files: bool = False
+    limits_dir: str = "limits"
 
     @classmethod
     def from_dict(cls, raw: object) -> RateLimitConfig:
@@ -142,8 +146,12 @@ class RateLimitConfig:
             value = raw.get(field.name, default)
             if type(default) is float:
                 valid = type(value) in (int, float) and 0 <= value < math.inf
+            elif type(default) is str:
+                valid = isinstance(value, str) and bool(value.strip())
+            elif type(default) is bool:
+                valid = type(value) is bool
             else:
-                valid = type(value) is type(default) and value >= 0
+                valid = type(value) is int and value >= 0
             if not valid or (field.name == "reserve_fraction" and value >= 1):
                 raise ValueError(f"Invalid agent.rate_limits.{field.name}: {value!r}")
             values[field.name] = value
@@ -281,6 +289,29 @@ class RateLimitTracker:
         self._lock = Lock()
         self._snapshots: dict[tuple[str, str, str], _Observation] = {}
         self._blocked_until: dict[tuple[str, str, str], float] = {}
+        self._request_times: dict[tuple[tuple[str, str, str], int], deque[float]] = {}
+
+    def reserve_requests(
+        self, windows: list[tuple[tuple[str, str, str], int, int]],
+    ) -> float:
+        """Reserve one request across all configured windows, or return the wait."""
+        with self._lock:
+            now = time.monotonic()
+            wait = 0.0
+            active = []
+            for key, period, limit in windows:
+                if limit == 0:
+                    return math.inf
+                times = self._request_times.setdefault((key, period), deque())
+                while times and times[0] <= now - period:
+                    times.popleft()
+                if len(times) >= limit:
+                    wait = max(wait, times[-limit] + period - now)
+                active.append(times)
+            if not wait:
+                for times in active:
+                    times.append(now)
+            return wait
 
     def observe(
         self, key: tuple[str, str, str], snapshot: QuotaSnapshot, started_at: float,

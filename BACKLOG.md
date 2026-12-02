@@ -280,6 +280,9 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 
 #### Kiintiöhallinta ja kehitysanalytiikka
 
+- [x] Tarjoajakohtaisten rajatiedostojen käyttö reitityksessä, valinnainen Codeberg-päivitys ja ajokohtainen `--limits-file`.
+- [ ] Kytke katalogin token-, ääni-, kuva-, Batch-, rinnakkaisuus- ja kulutusrajat niiden omiin käyttölaskureihin.
+
 - [ ] Täydennä kutsulokin token- ja reititystiedot. Laajenna tarjoajakohtaisten aikajaksojen ja soveltamisalojen tunnistusta.
   - **Riippuvuus:** Riippuvuus: trace/quota-kentät **osittain valmis**; vaatii provider-kohtaiset quota-ikkunamäppäykset.
 - [ ] Tallenna toistettava vertailutaso ennen seuraavia reititysmuutoksia.

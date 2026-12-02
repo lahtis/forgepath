@@ -2,17 +2,18 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import random
 import time
 import urllib.error
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
 from pathlib import Path
 from threading import Event, RLock
 from typing import Any
 
-from .config import AgentConfig, reload_global_dotenv_if_changed
+from .config import AgentConfig, get_global_config_path, reload_global_dotenv_if_changed
 from .errors import ErrorParser
 from .errors.classify import (
     PROVIDER_CONCURRENCY_LIMIT,
@@ -30,6 +31,7 @@ from .errors.codes import (
     RATE_LIMIT_EXCEEDED,
 )
 from .errors.providers import MISTRAL, MISTRAL_CAPACITY_CODES, provider_error_config
+from .limit_catalog import ProviderRateLimitStore
 from .observability import get_current_trace, record_event, record_llm_io, trace_span
 from .output_guard import guard_output
 from .pool import Node, NodePool, NodeSlot, nodes_from_config, pool_config_from_dict
@@ -123,6 +125,7 @@ class ModelRouter:
         auto_sync_models: str = "off",
         load_dotenv: bool = True,
         dotenv_path: str = "",
+        limit_files: tuple[Path, ...] = (),
     ):
         self.role_chains = role_chains
         self.cooldown_seconds = max(1, int(cooldown_seconds))
@@ -139,6 +142,8 @@ class ModelRouter:
         self.load_dotenv = bool(load_dotenv)
         self.dotenv_path = str(dotenv_path or "")
         self._quota = RateLimitTracker()
+        self._limit_files = limit_files
+        self._limit_catalog = self._make_limit_catalog(self.rate_limits)
         self._state_lock = RLock()
         self._config_mtime_ns: int | None = None
         if self.config_path:
@@ -157,7 +162,7 @@ class ModelRouter:
         self._load_persisted_health()
 
     @classmethod
-    def from_config(cls, config: AgentConfig) -> ModelRouter:
+    def from_config(cls, config: AgentConfig, *, limit_files: tuple[Path, ...] = ()) -> ModelRouter:
         providers = {
             name: ProviderEndpoint(
                 name=p.name,
@@ -215,9 +220,18 @@ class ModelRouter:
             state_db=state_db,
             lan_allowlist=config.lan_allowlist,
             rate_limits=config.rate_limits,
+            limit_files=limit_files,
             auto_sync_models=str(getattr(config, "auto_sync_models", "off") or "off"),
             load_dotenv=bool(getattr(config, "load_dotenv", True)),
             dotenv_path=str(getattr(config, "dotenv_path", "") or ""),
+        )
+
+    def _make_limit_catalog(self, policy: RateLimitConfig) -> ProviderRateLimitStore | None:
+        if not (policy.use_provider_files or self._limit_files):
+            return None
+        return ProviderRateLimitStore.from_settings(
+            asdict(policy), config_dir=get_global_config_path().parent,
+            override_files=self._limit_files,
         )
 
     def _reload_config_if_changed(self) -> bool:
@@ -235,6 +249,7 @@ class ModelRouter:
 
         try:
             new_config = AgentConfig.load(p)
+            catalog = self._make_limit_catalog(new_config.rate_limits)
         except Exception as e:
             record_event("config_reload_failed", path=str(p), error=str(e)[:200], error_type=type(e).__name__)
             return False
@@ -288,6 +303,7 @@ class ModelRouter:
         self.node_pool = node_pool
         self.lan_allowlist = new_config.lan_allowlist
         self.rate_limits = new_config.rate_limits
+        self._limit_catalog = catalog
         self._parser_cache.clear()
         self.cooldown_seconds = max(1, int(getattr(new_config, "cooldown_seconds", self.cooldown_seconds)))
         self.max_cooldown_seconds = int(getattr(new_config, "max_cooldown_seconds", self.max_cooldown_seconds))
@@ -882,6 +898,7 @@ class ModelRouter:
                     pass
             candidates = list(self.role_chains.get(role) or [])
             policy = self.rate_limits
+            catalog = self._limit_catalog
             pool = self.node_pool if use_node_pool else None
             preferred = self._resolve_role_specific_endpoint(role, role_hint) if role_hint else None
             lan_allowlist = self.lan_allowlist
@@ -1002,6 +1019,7 @@ class ModelRouter:
                 self._emit_event(on_event, "cooldown_skip", ep, attempt_no, "cooldown")
                 return None
 
+            configured_windows = catalog.request_windows(ep.name, ep.tier, ep.model, quota_key) if catalog else []
             request_endpoint = ep
             if output_kind == "edit_json" and (ep.is_ollama or ep.supports_json_mode is True):
                 extra_body = {"response_format": {"type": "json_object"}, **ep.extra_body}
@@ -1018,6 +1036,16 @@ class ModelRouter:
                     wait_seconds = quota.wait_seconds
                     if wait_seconds > 0:
                         retry_at[endpoint_key] = time.monotonic() + wait_seconds
+                        return None
+                if configured_windows:
+                    wait = self._quota.reserve_requests(configured_windows)
+                    if wait:
+                        blocked_before_request = True
+                        errors.append(f"{ep.name}/{ep.model}: configured request quota exhausted")
+                        if math.isfinite(wait):
+                            retry_at[endpoint_key] = time.monotonic() + wait
+                        else:
+                            failed_endpoints.add(endpoint_key)
                         return None
                 self._check_and_inc_run_budget(attempt_no if policy.enabled else None)
                 attempt_no += 1

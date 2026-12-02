@@ -104,6 +104,10 @@ def add_run_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParse
         ),
     )
     parser.add_argument(
+        "--limits-file", action="append", type=Path, default=[],
+        help="Override one provider's quota catalog for this run; repeat for other providers",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Generate a plan and proposed diff without creating a branch or applying changes",
@@ -208,6 +212,9 @@ def run_with_args(args: argparse.Namespace) -> int:
     logger.debug("Resolved configuration: %s (source=%s)", config_path, resolved_config.source)
     try:
         config = AgentConfig.load(config_path)
+        limit_files = tuple(path.expanduser() for path in getattr(args, "limits_file", ()))
+        if limit_files:
+            router = ModelRouter.from_config(config, limit_files=limit_files)
     except Exception as e:
         msg = f"Error loading configuration ({config_path}): {e}"
         if args.json:
@@ -276,7 +283,8 @@ def run_with_args(args: argparse.Namespace) -> int:
 
     _validate_provider_models(config)
 
-    router = ModelRouter.from_config(config)
+    if not limit_files:
+        router = ModelRouter.from_config(config)
     audit_log = audit_log_from_config(config, cli_path=getattr(args, "audit_log", None))
     import signal
     import threading

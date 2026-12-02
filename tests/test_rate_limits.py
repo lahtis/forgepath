@@ -488,3 +488,45 @@ def test_async_call_leaves_event_loop_responsive_and_cancels_retry(monkeypatch):
         allow_response.set()
         loop.close()
     assert calls == ["primary"]
+
+
+def test_catalog_override_enforces_shared_requests_on_the_router(tmp_path, monkeypatch):
+    override = tmp_path / "custom.json"
+    override.write_text(
+        '{"schema_version":1,"provider":"ollama","default_tier":"local",'
+        '"tiers":{"local":{"shared_limits":{"rpm":1}}}}'
+    )
+    endpoints = [
+        ProviderEndpoint("ollama", "http://localhost:11434/v1", model, tier="local")
+        for model in ("one", "two")
+    ]
+    calls = []
+
+    def complete(ep, **kwargs):
+        calls.append(ep.model)
+        return CompletionResult("ok")
+
+    monkeypatch.setattr(router_module, "post_chat_completion_result", complete)
+    router = ModelRouter(
+        {"coder": endpoints}, limit_files=(override,),
+        rate_limits=RateLimitConfig(enabled=True, max_wait_seconds=0),
+    )
+    messages = [{"role": "user", "content": "hello"}]
+    router.complete_messages("coder", messages)
+    with pytest.raises(ProvidersUnavailableError, match="configured request quota exhausted"):
+        router.complete_messages("coder", messages)
+    assert calls == ["one"]
+
+
+def test_catalog_legacy_xai_filename_and_explicit_override(tmp_path):
+    from forgepath.core.limit_catalog import ProviderRateLimitStore
+
+    catalog = '{"schema_version":1,"provider":"xai","default_tier":"tier_0","tiers":{"tier_0":{"rpm":7}}}'
+    (tmp_path / "xai.json").write_text(catalog)
+    store = ProviderRateLimitStore(tmp_path, remote_base_urls=None)
+    assert store.get_limits("x-ai").rpm == 7
+    override = tmp_path / "custom.json"
+    override.write_text(catalog.replace('"rpm":7', '"rpm":3'))
+    disabled = ProviderRateLimitStore.from_settings({}, config_dir=tmp_path, override_files=[override])
+    assert disabled.get_limits("xai").rpm == 3
+    assert (tmp_path / "xai.json").read_text() == catalog

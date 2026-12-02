@@ -45,6 +45,9 @@ hot_reload = true
 state_db = "auto"
 
 [agent.rate_limits]
+use_provider_files = false
+download_provider_files = false
+limits_dir = "limits"
 enabled = true
 reserve_fraction = 0.10
 min_requests = 0
