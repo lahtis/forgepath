@@ -13,6 +13,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [Mistral AI:n provider-integraatio](docs/suunnitelmat/mistral-provider.md)
 - [Valinnainen MCP-integraatio ja projektimuisti](docs/suunnitelmat/mcp-integraatio.md)
 - [UI-kerros ja vaihdettava käyttöliittymä](docs/suunnitelmat/ui-kerros.md)
+- [GTK4-asetuspaneeli](docs/suunnitelma/gtk4.md) — toteutus avoinna.
 - [Pythonin riippuvuusgraafi ja JSON-vienti](#pythonin-riippuvuusgraafi-ja-json-vienti)
 - [Ajojen jäljitettävyys, benchmark ja jatkaminen](#ajojen-jäljitettävyys-benchmark-ja-jatkaminen)
 
