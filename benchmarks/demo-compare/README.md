@@ -94,10 +94,10 @@ Onnistuneessa ajossa diff muuttaa parametrin ja rungon käyttämään nimeä `wh
 
 ## Laajempi benchmark
 
-Nopea nykyinen sarja on oletus. Laajempi sarja ajetaan samalla ajurilla:
+Nopea nykyinen sarja on oletus. Aja laajempi sarja ForgePath-repon juuresta käyttäen omaa asetustiedostoasi.
 
 ```sh
-./benchmarks/run-compare.sh --suite extended
+./benchmarks/run-compare.sh --suite extended ~/.config/forgepath/config.toml
 ```
 
 Laajemmassa sarjassa on kahdeksan tehtävää, joihin kuuluu regressiokorjaus, refaktorointi, usean tiedoston muutos, CLI-toiminnallisuus, syötteiden validointi ja laskentavirheen korjaus. Jokainen soveltuva tehtävä ajetaan sekä diff- että edit-tilassa samalta lähtöcommitilta. Tehtäväkohtaiset pytest-tarkistukset ajetaan ehdotukselle osana orkestrointia, joten niiden palaute on käytettävissä korjauskierroksilla. Ajuri merkitsee havainnot lähteellä `benchmark` ja antaa jokaiselle tehtävälle eksplisiittisen tehtäväluokan.
