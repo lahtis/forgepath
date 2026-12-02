@@ -90,15 +90,18 @@ def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
     p_quotas.add_argument("--json", action="store_true", help="Output as JSON")
     p_quotas.set_defaults(func=cmd_quotas)
 
-    p_probe = sub.add_parser("probe", help="Probe builtin provider registry (read-only; chat probe opt-in)")
+    p_probe = sub.add_parser("probe", help="Probe provider registry (read-only; chat probe opt-in)")
     p_probe.add_argument("--repo", default=".", help="Repository path for config resolution")
     p_probe.add_argument("--config", help="Explicit config path")
-    p_probe.add_argument("--registry", choices=("builtin",), default="builtin", help="Registry source")
+    p_probe.add_argument("--registry", choices=("builtin", "file"), default="builtin", help="Registry source")
+    p_probe.add_argument("--registry-file", type=Path, default=None, help="Registry JSON file (used with --registry file)")
     p_probe.add_argument("--provider", action="append", default=None, help="Provider id to probe (repeatable)")
     p_probe.add_argument("--json", action="store_true", help="Output as JSON")
     p_probe.add_argument("--timeout", type=float, default=15.0, help="HTTP timeout seconds")
+    p_probe.add_argument("--max-bytes", type=int, default=262144, help="Max response bytes per probe (default 262144)")
     p_probe.add_argument("--chat-probe", action="store_true", help="Opt-in: send one minimal chat completion probe")
     p_probe.add_argument("--output", type=Path, default=None, help="Write JSON report to file")
+    p_probe.add_argument("--export-limit-draft", type=Path, default=None, help="Explicit: write draft limit-file skeleton(s) to directory (no guessing, unknown=null)")
     p_probe.set_defaults(func=cmd_probe)
 
 
@@ -1036,7 +1039,11 @@ def cmd_quotas(args: argparse.Namespace) -> int:
 
 def cmd_probe(args: argparse.Namespace) -> int:
     from forgepath.core.provider_probe import ProbeOptions, probe_registry
-    from forgepath.core.provider_registry import ProviderRegistryError, load_builtin_registry
+    from forgepath.core.provider_registry import (
+        ProviderRegistryError,
+        load_builtin_registry,
+        load_registry_data,
+    )
 
     try:
         resolved = _resolve(args)
@@ -1045,12 +1052,16 @@ def cmd_probe(args: argparse.Namespace) -> int:
         eprint(f"error: failed to load config: {e}")
         return EXIT_CONFIG
 
-    if str(getattr(args, "registry", "builtin")) != "builtin":
-        eprint("error: only --registry builtin is supported in v1")
-        return EXIT_CONFIG
-
+    registry_mode = str(getattr(args, "registry", "builtin") or "builtin")
+    registry_file = getattr(args, "registry_file", None)
     try:
-        registry = load_builtin_registry()
+        if registry_mode == "file":
+            if registry_file is None:
+                eprint("error: --registry file requires --registry-file")
+                return EXIT_CONFIG
+            registry = load_registry_data(Path(registry_file))
+        else:
+            registry = load_builtin_registry()
     except (OSError, ValueError, ProviderRegistryError) as e:
         eprint(f"error: could not load provider registry: {e}")
         return EXIT_CONFIG
@@ -1058,6 +1069,7 @@ def cmd_probe(args: argparse.Namespace) -> int:
     lan_allowlist = tuple(getattr(cfg, "model_lan_allowlist", ()) or ())
     options = ProbeOptions(
         timeout=float(getattr(args, "timeout", 15.0) or 15.0),
+        max_bytes=int(getattr(args, "max_bytes", 262144) or 262144),
         chat_probe=bool(getattr(args, "chat_probe", False)),
         lan_allowlist=lan_allowlist,
     )
@@ -1067,6 +1079,46 @@ def cmd_probe(args: argparse.Namespace) -> int:
     except Exception as e:
         eprint(f"error: probe failed: {scrub_cli_text(str(e))}")
         return EXIT_CONFIG
+
+    export_dir = getattr(args, "export_limit_draft", None)
+    if export_dir is not None:
+        try:
+            out_dir = Path(export_dir)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            selected_ids = {str(r.get("id")) for r in report.get("results", [])}
+            for entry in registry.providers:
+                pid = str(entry.get("id", "")).strip()
+                if selected_ids and pid not in selected_ids:
+                    continue
+                limits = entry.get("limits") or {}
+                declared = limits.get("declared") if isinstance(limits.get("declared"), dict) else {}
+                fname = str(limits.get("limit_file_name") or f"{pid}.json")
+                draft = {
+                    "schema_version": 1,
+                    "provider": pid,
+                    "draft": True,
+                    "verified": False,
+                    "source": "provider_registry_probe_draft",
+                    "notes": "Draft only. Verify authoritative quota docs before use. Unknown values are null; declared values are unverified metadata.",
+                    "declared": declared,
+                    "default_tier": "default",
+                    "tiers": {
+                        "default": {
+                            "rpm": declared.get("api_rpm"),
+                            "rpd": None,
+                            "tpm": None,
+                            "tpd": None,
+                            "concurrent_requests": None,
+                            "shared_limits": {},
+                            "models": {},
+                            "model_overrides": {},
+                        }
+                    },
+                }
+                (out_dir / fname).write_text(json.dumps(draft, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        except OSError as e:
+            eprint(f"error: could not write limit draft: {e}")
+            return EXIT_CONFIG
 
     output = getattr(args, "output", None)
     if output is not None:

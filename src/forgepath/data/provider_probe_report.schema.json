@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://forgepath.local/schemas/provider-probe-report-v1.json",
+  "title": "Forgepath Provider Probe Report v1",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema_version", "source", "count", "results"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "source": { "type": "string" },
+    "count": { "type": "integer", "minimum": 0 },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["id", "kind", "ok"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "kind": { "type": "string" },
+          "forgepath_status": { "type": "string" },
+          "verified": { "type": "boolean" },
+          "ok": { "type": "boolean" },
+          "models": { "type": ["object", "null"] },
+          "catalog": { "type": ["object", "null"] },
+          "chat": { "type": ["object", "null"] },
+          "error": { "type": ["object", "null"] }
+        }
+      }
+    }
+  }
+}

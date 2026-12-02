@@ -101,6 +101,8 @@ Paikallinen HTTP-polku hyväksyy loopback-osoitteet ja erikseen sallitut sisäis
 
 ## Tarjoajakohtaiset rajatiedostot
 
+> **Ero provider-registryyn/probeen:** `limits/*.json` on reitityksen/quota-politiikan dataa. Provider-registry ja `forgepath providers probe` ovat discovery/metatietoa (endpointit, mallit, capabilityt, varmistettu tila). Probe-raportti ei ole limit-file, eikä se saa automaattisesti muuttaa reitityksen quota-politiikkaa. Limit-draftin vienti, jos sellainen lisätään, on aina eksplisiittinen ja merkitsee tuntemattomat arvot `null`:ksi.
+
 Lisää olemassa olevaan `[agent.rate_limits]`-tauluun:
 
 ```toml

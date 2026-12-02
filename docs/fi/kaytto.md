@@ -263,6 +263,7 @@ forgepath providers suggest [--repo PATH] [--config FILE] [--no-mark] [--task-cl
 forgepath providers sync    [--repo PATH] [--config FILE] [--apply] [--no-mark]
 forgepath providers stats   [--repo PATH] [--config FILE] [--json] [--provider NAME] [--model NAME] [--task-class CLASS]
 forgepath providers quotas  [--repo PATH] [--config FILE] [--import-limits FILE] [--provider NAME] [--model NAME] [--json]
+forgepath providers probe   [--repo PATH] [--config FILE] [--registry builtin|file] [--registry-file FILE] [--provider ID ...] [--json] [--timeout S] [--max-bytes N] [--chat-probe] [--output FILE] [--export-limit-draft DIR]
 ```
 
 - `providers check`: kysyy providerin `/v1/models`-endpointista, normalisoi mallitunnukset ja raportoi puuttuvat konfiguroidut mallit; voi merkitä ne `state_db`:hen (`NOT_FOUND`) seuraavia ajoja varten.
@@ -270,6 +271,7 @@ forgepath providers quotas  [--repo PATH] [--config FILE] [--import-limits FILE]
 - `providers sync` näyttää oletuksena ehdotetut mallivaihdot. `--apply` vaihtaa provider-taulujen yksirivisten `model`-määritysten arvot, säilyttää muun tekstin ja luo alkuperäisestä tiedostosta `.bak`-varmuuskopion. Jos mallimääritystä ei voida paikantaa varmasti, synkronointi keskeytyy ennen kirjoittamista. `--no-mark` estää puuttuvien mallien merkitsemisen tilatietokantaan.
 - `providers stats`: näyttää paikalliset, opt-in mallikohtaiset laatutilastot `state_db`:stä (kutsut/onnistumiset/virheet/latenssi/failure_class-jakauma). `--task-class` näyttää task-luokkakohtaiset aggregaatit. Ei tallenna promptteja tai sisältöä.
 - `providers quotas` näyttää kaikkien konfiguroitujen tarjoajien tilatietokantaan tallennetut kiintiöhavainnot ja tuodut rajat. [Kiintiöiden tallennus ja tuonti](./havainnointi-ja-audit.md#kiintiöiden-tallennus-ja-tarkastelu)
+- `providers probe`: lukee builtin tai annetun provider-registryn ja tekee read-only discovery-proben (models/catalog) safe urllib -apureilla. Ei tee chat-probea oletuksena; `--chat-probe` lähettää yhden minimaalisen `max_tokens=1`, `stream:false` -pyynnön valitulle mallille. Raportti ei sisällä API-avaimia/raakabodyja; rate-limit-headerit allowlistataan. `--registry-file` käyttää omaa registry-JSONia (sama skeema). `--export-limit-draft DIR` kirjoittaa **vain eksplisiittisesti** draft-limit-skeletonit (tuntemattomat `null`, `draft=true`, ei reitityspolitiikan automaattimuutosta). Tämä on discovery-työkalu, ei `limits/*.json`-kiintiötiedoston korvike. [Virhekoodit ja reititys](./virhekoodit-ja-reititys.md)
 
 ### Trace report
 
