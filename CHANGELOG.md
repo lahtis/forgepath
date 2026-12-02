@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Compare-run 1.33:** lisätty trackable vertailuajoartifaktit (`docs/compare-runs/1.33/results.md`, `metadata.txt`, `ruff-baseline.json`, `README.md`) ja päivitetty model-success-yhteenvedot/README `update_model_success.py`:llä; raakadata (`baseline.bundle`, `diff/`, `edit/`, `gpu/`, `logs/`) jätetty gitignoreen.
 - **Compare-report:** `benchmarks/agent-compare-tools/analyze.sh` lisää nyt `Suite`-rivin automaattisesti raporttiin, kun metadata sisältää `suite=`.  
 - **Provider probe fix:** `providers probe` käyttää nyt `agent.lan_allowlist`-asetusta (ei virheellistä `model_lan_allowlist`-kenttää) paikallis/LAN-probejen sallintaan.
+- **Backlog:** lisätty Hermes-inspiroidut käyttöönotto/agentinhallinta-kohdat: skills-kokemus/hallinta, istuntomuistin läpinäkyvyys, `doctor`/guided init -diagnostiikka ja selkeät turvaprofiilit.
 - Add opt-in Ruff I001 import sorting and optional formatting for J5 edit candidates, with source excerpts for benchmark E402 diagnostics.
 - Added explicitly selected TruffleHog filesystem secret scans with metadata-only output and credential verification disabled.
 - Git secret audits report the Gitleaks version and check the Git scan and report-template options before scanning.
