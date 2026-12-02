@@ -128,7 +128,7 @@ flowchart TD
 
 ## Monimalli- ja monipalvelureititys
 
-Coding Agent tukee monimallireititystä (Multi-Model Routing) ja monipalvelureititystä (Multi-Provider Routing). Saman roolin ketju voi sisältää useita malleja samalta tai eri tarjoajilta. Paikallinen Ollama ja OpenAI-yhteensopivat pilvipalvelut voivat kuulua samaan ketjuun. [Konfiguraatioesimerkki](../../config.toml) · [Tarjoajakohtaiset ohjeet](./providerit/README.md)
+Forgepath tukee monimallireititystä (Multi-Model Routing) ja monipalvelureititystä (Multi-Provider Routing). Saman roolin ketju voi sisältää useita malleja samalta tai eri tarjoajilta. Paikallinen Ollama ja OpenAI-yhteensopivat pilvipalvelut voivat kuulua samaan ketjuun. [Konfiguraatioesimerkki](../../config.toml) · [Tarjoajakohtaiset ohjeet](./providerit/README.md)
 
 ### Ominaisuudet ja tila
 
