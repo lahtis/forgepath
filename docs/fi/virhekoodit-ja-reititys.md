@@ -179,3 +179,12 @@ forgepath providers quality --task-class bug_fix --mode diff --json
 ```
 
 Ilman tehtäväluokkaa live-ajot kirjataan luokkaan `unclassified`, jossa karsinta on pois käytöstä. Raportti näyttää benchmark- ja live-tulokset erikseen. [Laajempi benchmark](../../benchmarks/demo-compare/README.md)
+
+Pelkät live-rivit voi poimia JSON-raportista `jq`:lla:
+
+```sh
+forgepath providers quality --task-class bug_fix --mode diff --json \
+  | jq '.quality | map(select(.source == "live"))'
+```
+
+JSON-komento palauttaa tilannekuvan SQLite-tietokannasta. Käyttöliittymä voi kutsua komentoa uudelleen ajon aikana ja suodattaa `quality`-taulukosta rivit, joiden `source` on `live`. Pisteet päivittyvät, kun uusi arvioitu ehdotus tallentuu. Tyhjä taulukko tarkoittaa, että valitulle tehtäväluokalle ja tilalle ei vielä ole suodatukseen sopivia havaintoja.
