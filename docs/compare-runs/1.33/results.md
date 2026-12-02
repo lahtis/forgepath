@@ -2,6 +2,7 @@
 
 - **Data**: `docs/compare-runs/1.33`
 - **Ajettu**: 2026-12-02T23:17:16+02:00
+- **Suite**: extended
 - **Metadata**: date=2026-12-02T22:34:55+02:00;repo=/home/lahtis/Asiakirjat/Oletusprojekti/forgepath/benchmarks/demo-compare;tasks_file=/home/lahtis/Asiakirjat/Oletusprojekti/forgepath/benchmarks/agent-compare-tools/task-extended.txt;suite=extended;config=/home/lahtis/.config/forgepath/config.toml;ruff_policy=baseline-delta-v1;forgepath_version=unknown;git_commit=f11ea2f96187a1e753823e473f4dc8f228cd03fb;
 
 > Huom: `apply_check`/`edit_check` kirjataan vain epäonnistumisista. `simulated_ok` = dry-run tuotti muutoksen ilman check-virheitä (ei takaa sisällön oikeellisuutta). Editin `invalid_json` = malli ei tuottanut kelvollista edit-JSONia (voi näkyä ilman audit-tapahtumaa). `details.attempt` voi pysyä arvossa 1; varsinainen korjauskierros on `details.fix_attempt`.

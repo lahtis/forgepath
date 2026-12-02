@@ -371,11 +371,13 @@ sys.stdout.write("".join(out))
   fi
 }
 
+suite_name=$(sed -n 's/^suite=//p' "$OUT_DIR/metadata.txt" 2>/dev/null | head -1)
 {
   echo "# Vertailuraportti: diff vs edit"
   echo
   echo "- **Data**: \`$OUT_DIR\`"
   echo "- **Ajettu**: $(date -Iseconds)"
+  [ -n "${suite_name:-}" ] && echo "- **Suite**: ${suite_name}"
   echo "- **Metadata**: $(tr '\n' '; ' < "$OUT_DIR/metadata.txt" 2>/dev/null || echo '-')"
   echo
   echo "> Huom: \`apply_check\`/\`edit_check\` kirjataan vain epäonnistumisista. \`simulated_ok\` = dry-run tuotti muutoksen ilman check-virheitä (ei takaa sisällön oikeellisuutta). Editin \`invalid_json\` = malli ei tuottanut kelvollista edit-JSONia (voi näkyä ilman audit-tapahtumaa). \`details.attempt\` voi pysyä arvossa 1; varsinainen korjauskierros on \`details.fix_attempt\`."
