@@ -10,6 +10,7 @@ Tämä dokumentti kuvaa `forgepath`-projektin rakenteen, ajovirran, konfiguraati
 - [Pääkomponentit](#pääkomponentit)
 - [Konfiguraatio](#konfiguraatio-resoluutio-ja-hallinta)
 - [Rooliorganisaatio ja pooli](#rooliorganisaatio-j5-käynnissä-ja-j4-poolin-integraatio-perus)
+- [Moniajon vaiheistettu polku](#moniajon-vaiheistettu-polku-suunnitelma)
 - [Monimalli- ja monipalvelureititys](#monimalli--ja-monipalvelureititys)
 - [Promptit ja kontekstipolitiikka](#promptit-ja-kontekstipolitiikka-j1)
 - [Tapahtumavirta](#tapahtumavirta)
@@ -91,6 +92,39 @@ Yksityiskohdat kentistä ja esimerkeistä: [Konfiguraatio](./konfiguraatio.md).
   - Engine/orkestrointi rakentavat roolikohtaisen vihjeen (`RoleHint`) ja välittävät sen routerille (mukaan lukien `prefer_tags`).
   - `ModelRouter` yrittää ensin poolivalintaa (jos `[nodes]`/pooli on käytössä ja ehdokas kelpaa), sitten roolikohtaista provider/model-valintaa ja lopuksi normaalia chain-failoveria. Provider-tason circuit breaker/health ja run-budjetti säilyvät; node-tasolla pooli ylläpitää omaa health/cooldown-tilaa ja fallbackia.
   - Trace tukee valintapolun havainnointia (`selection_path` esim. `node`, `node_fallback`, `role_specific`, `chain`) sekä `role_selection_fallback`/cooldown-tapahtumia ja `node`-kenttää. `prefer_tags` vaikuttaa poolivalintaan vain kun node-pooli on konfiguroitu (opt-in).
+
+## Moniajon vaiheistettu polku (suunnitelma)
+
+Tavoite: skaalata kehitystyötä rinnakkaisilla agenteilla ilman, että ne sotkevat toistensa työtä. Lineaarinen `--orchestrate`-polku pysyy oletuksena, kunnes rinnakkaispolku on mitattu ja vakaa. Yksityiskohdat: [Moniajo pilvi- ja LAN-malleille (worktree-eristys)](../suunnitelmat/moniajo-worktree.md).
+
+```mermaid
+flowchart TD
+    A["Nykytila: lineaarinen oletus<br/>planner → coder → tester/reviewer"] --> B["Vaihe 1: worktree-eristys<br/>oma worktree + haara / worker"]
+    B --> C["Vaihe 2: lock + handoff + per-worker trace<br/>jaettu tila, tiedosto-omistus, audit/trace"]
+    C --> D["Vaihe 3: rajoitettu worker-pooli<br/>asyncio/semaforit tai prosessipooli<br/>provider/LAN concurrency + quota-aware scheduling"]
+    D --> E["Vaihe 4: automaattinen merge/review<br/>vain determinististen gatejen jälkeen"]
+
+    B -.-> G1["Gate: ei ristikkäisiä työpuumuutoksia"]
+    C -.-> G2["Gate: lukot/handoff näkyvät, stale lock recovery"]
+    D -.-> G3["Gate: ei 429/portti/cwd-törmäyksiä, mitattu hyöty"]
+    E -.-> G4["Gate: diff-scope, testit/lint/typecheck,<br/>konfliktinratkaisu, hyväksymispolitiikka"]
+```
+
+### 4 kulmakiveä
+
+| Kulmakivi | Ratkaisu | Forgepath-huomio |
+|---|---|---|
+| **Tiedostojärjestelmän eristys** | `git worktree` per worker: oma haara `agent/parallel/<run-id>/<task-id>-<slug>`, oma cwd, ei jaettua kirjoitusta samaan työpuuhun. | Käytä olemassa olevaa worktree/Git-työkalupohjaa; kontekstia ei kirjoiteta worktreehen pysyvästi, cleanup ajon lopuksi. |
+| **Mallien ja rajapintojen reititys** | Keskitetty dispatch: per-provider/node/API-key concurrency, RPM/TPM/kiintiöbudjetti, exponential backoff, quota-aware defer. | Reuse `router/pool/state_db`-signaalit; kevyet tehtävät voivat käyttää kevyempiä malleja vain mitatun evidenssin perusteella, ei arvauksella. |
+| **Jaettu muisti ja tilanhallinta** | Keskitetty `run_id`-tila: lock/reservation, handoff, status, omistaja, aikakatkaisu stale lockille. | `state_db`/trace/audit ovat luonnollisia; lock on advisory + orkestroijan pakottama, ei pelkkä muisti. |
+| **Komentojen suorituksen eristys** | Komennot workerin omassa worktreessä; dynaamiset portit/tmp; opt-in OCI per worker. | `run_shell` on opt-in ja allowlist-rajattu; OCI ei ole täydellinen sandbox. Kirjoittavat komennot vaativat worker-lukituksen. |
+
+### Käytännön rajat
+
+- **Ei automaattista hiljaista mergeä:** merge/review vaatii deterministiset gate:t (scope, testit, lint/typecheck, konfliktit, hyväksyntä).
+- **Idempotenssi:** worker voi kaatua; tilan pitää kertoa mitä on tehty/commitoitu/testattu.
+- **Havainnointi:** per-worker `run_id/task_id/worker_id/request_id`, trace, kustannus/latenssi/retry/cooldown.
+- **Taaksepäinyhteensopivuus:** lineaarinen polku ja nykyinen CLI/API pysyvät oletuksena.
 
 ## Monimalli- ja monipalvelureititys
 
