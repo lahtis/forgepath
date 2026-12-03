@@ -616,20 +616,23 @@ def test_direct_edit_mode_honors_required_bandit(tmp_path, monkeypatch):
     assert (tmp_path / "a.py").read_text() == "def f():\n    return 1\n"
 
 
-def test_ruff_preprocessing_shares_one_candidate_with_checks_reviewer_and_apply(tmp_path, monkeypatch):
+@pytest.mark.parametrize("preprocess_fails", [False, True])
+def test_ruff_preprocessing_shares_one_candidate_with_checks_reviewer_and_apply(tmp_path, monkeypatch, preprocess_fails):
     import subprocess
 
     pytest.importorskip("ruff")
+    unformatted = "from typing import Optional\ndef f() -> Optional[int]:\n    return( 2 )"
     router = SeqRouter([
         '{"files_to_read":["a.py"],"plan":"change"}',
         "FILES:\n- a.py: f, return",
         _edits_json([{"path": "a.py", "old_string": "def f():\n    return 1",
-                      "new_string": "from typing import Optional\ndef f() -> Optional[int]:\n    return( 2 )"},
+                      "new_string": unformatted},
                      {"path": "test_app.py", "old_string": "import os", "new_string": "import io"},
                      {"path": "test_app.py", "old_string": "import io", "new_string": "import os"}]),
         "APPROVED: ok",
     ])
-    engine = _make_engine(tmp_path, router, roles_extra={"tester": {
+    audit_path = tmp_path / "audit.jsonl"
+    engine = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path), roles_extra={"tester": {
         "required_checks": ["ruff", "pytest"], "ruff_fix_imports": True, "ruff_format_edits": True,
     }})
     unchanged_test = "import sys\nimport os\n"
@@ -640,18 +643,29 @@ def test_ruff_preprocessing_shares_one_candidate_with_checks_reviewer_and_apply(
 
     def check(command, *, cwd, timeout, shell):
         assert (cwd / "test_app.py").read_text() == unchanged_test
+        assert "--fix" not in command and "--fix-only" not in command
         seen.append((command[2], (cwd / "a.py").read_text()))
         return ExecResult(True, "", "", 0)
 
     monkeypatch.setattr("forgepath.core.tools.builtin.run_subprocess", check)
+    if preprocess_fails:
+        monkeypatch.setattr(
+            "forgepath.core.tools.exec.run_subprocess",
+            lambda *args, **kwargs: ExecResult(False, "", "preprocessing failed", 2),
+        )
     result = orchestrate_diff_task("change", engine, no_branch=True, edit_mode=True)
-    expected = "from typing import Optional\n\n\ndef f() -> Optional[int]:\n    return 2\n"
+    expected = unformatted + "\n" if preprocess_fails else "from typing import Optional\n\n\ndef f() -> Optional[int]:\n    return 2\n"
     assert result.outcome == "applied"
     assert seen == [("ruff", expected), ("pytest", expected)]
-    assert "+    return 2" in router.calls[-1]["messages"][1]["content"]
+    expected_diff_line = "+    return( 2 )" if preprocess_fails else "+    return 2"
+    assert expected_diff_line in router.calls[-1]["messages"][1]["content"]
     assert (tmp_path / "a.py").read_text() == expected
     assert "test_app.py" not in result.diff
     assert (tmp_path / "test_app.py").read_text() == unchanged_test
+    ruff_events = [event for event in _read_events(audit_path) if event["event_type"] == "ruff_preprocess"]
+    assert len(ruff_events) == 1
+    assert ruff_events[0]["outcome"] == ("error" if preprocess_fails else "changed")
+    assert ruff_events[0]["details"] == {"fix_imports": True, "format_edits": True}
 
 
 @pytest.mark.parametrize("check_status", ["failed", "unavailable"])

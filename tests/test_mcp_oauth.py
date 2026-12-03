@@ -14,6 +14,8 @@ from forgepath.core.mcp import oauth
 from forgepath.core.mcp.client import McpClientError
 from forgepath.core.utils import SafeHTTPError
 
+pytestmark = pytest.mark.usefixtures("mocked_mcp_io")
+
 _RESOURCE = "https://mcp.example.com/mcp"
 
 

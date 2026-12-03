@@ -96,4 +96,4 @@ chain = ["ollama"]
 [tool.forgepath.roles.tester]
 enabled = true
 # ESLint requires an executable and configuration available in the candidate copy.
-required_checks = ["pytest", "ruff", "mypy", "pyright", "eslint"]
+required_checks = ["ruff", "pytest", "mypy", "pyright", "eslint"]

@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Support a local SearXNG instance for the opt-in `web_search` tool via `FORGEPATH_SEARXNG_URL`. Fetch JSON results directly over loopback and retain existing query restrictions.
 
 ### Changed
+- Ask coding and review agents to distinguish lint findings from test failures and preserve validation while fixing the underlying cause. Audit opt-in Ruff preprocessing separately and guard MCP tests against live HTTP requests and browser launches.
 - Cover loopback MCP requests with and without bearer authentication under proxy settings, and check that missing configured tokens stop requests before connection.
 
 ## [0.2.0] - 2026-12-03

@@ -14,6 +14,8 @@ from forgepath.core.router import ChatResponse
 from forgepath.core.tools.registry import ToolRegistry
 from forgepath.core.utils import SafeHTTPError, safe_local_http
 
+pytestmark = pytest.mark.usefixtures("mocked_mcp_io")
+
 
 class Response(io.BytesIO):
     def __init__(self, data=b"", *, content_type="application/json", session=""):

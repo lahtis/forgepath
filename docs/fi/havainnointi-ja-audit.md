@@ -109,6 +109,7 @@ Audit-tapahtumia:
 - `tool_call` – työkalukutsut
 - `branch` – git-haaraoperaatiot
 - `apply` – git apply/check -toiminnot
+- `ruff_preprocess` – edit-ehdotuksen valinnainen Ruff-tuontikorjaus ja muotoilu. Tapahtuma kertoo asetukset ja tuloksen (`changed`, `unchanged` tai `error`).
 - `config_model_sync` – datavetoisen mallikorvauksen apply/skip/error (provider/from/to/reason/evidence)
 
 Tyypillisiä kenttiä: `request_id`, `tool`, `outcome`, `duration_ms`, `error_type`, redaktoitu `args_summary`, rajattu `details`.

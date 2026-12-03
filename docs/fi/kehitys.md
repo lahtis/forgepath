@@ -22,19 +22,29 @@ pip install -e ".[dev]"
 
 ## Testit ja laadunvarmistus
 
-Aja testit:
-
-```bash
-PYTHONPATH=src python3 -m pytest -q
-```
-
-Lint (jos käytössä ympäristössä):
+Aja ensin Ruffin tarkistus. Se raportoi muun muassa syntaksi- ja tuontivirheet.
+Mypy ja Pyright ovat erillisiä tyyppitarkistimia.
 
 ```bash
 python3 -m ruff check src tests
 ```
 
-Huom: osa validointityökaluista on ympäristöriippuvaisia; projektin oma CI/testikäytäntö voi vaihdella.
+MCP-muutoksissa aja ensin kohdistetut testit ja lopuksi koko testisarja.
+
+```bash
+PYTHONPATH=src python3 -m pytest -q tests/test_mcp*.py
+PYTHONPATH=src python3 -m pytest -q
+```
+
+MCP:n HTTP- ja OAuth-testit käyttävät testivastauksia ja simuloitua paluukutsua.
+Jos tarvitset oikean HTTP-yhteyden integraatiotestiin, käytä testille avattua
+paikallista palvelinta. Salli selaimen ja ulkoisen verkon käyttö vain erikseen
+valituissa live-tarkistuksissa.
+
+Suorita Ruffin automaattikorjaus erillisenä, hyväksyttynä vaiheena rajatuille
+tiedostoille ja tarkasta syntynyt diff. Korjaa löydöksen syy. Päivitä vanhentunut
+testi, kun vaadittu käyttäytyminen muuttuu, ja säilytä vastaavat väittämät.
+Perustele poikkeus lint-sääntöön, jos projekti tarvitsee sellaisen.
 
 ## Paikallinen ajo
 

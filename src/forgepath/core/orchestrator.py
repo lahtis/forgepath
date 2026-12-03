@@ -829,7 +829,7 @@ def _fix_edit_imports(
                 cwd=root, shell=False, timeout=30, on_output=lambda _stream, _line: None,
             )
             if not result.success:
-                return diff, edits
+                raise RuntimeError(f"Ruff {command[0]} preprocessing failed (exit {result.returncode}).")
         extra = []
         for path, target in targets.items():
             after = target.read_text(encoding="utf-8")
@@ -1058,6 +1058,7 @@ def orchestrate_diff_task(
     fallback_reason = ""
     max_fallback_attempts = 1
     provider_warnings: list[str] = []
+    ruff_audit_events: list[tuple[str, dict[str, bool], int]] = []
     quality_run_id = uuid4().hex
     observed_candidates: dict[tuple[str, str, str], int] = {}
     benchmark_suite = os.environ.get("FORGEPATH_BENCHMARK_SUITE") == "extended"
@@ -1144,6 +1145,9 @@ def orchestrate_diff_task(
         result.reviewer_feedback_count = int(reviewer_feedback_count)
         try:
             if getattr(engine, "_audit", None):
+                # Writing a repo-local audit file must not affect the edit-mode clean-tree check.
+                for outcome, details, duration_ms in ruff_audit_events:
+                    engine._audit("ruff_preprocess", outcome, tool="ruff", details=details, duration_ms=duration_ms)
                 engine._audit(
                     "orchestrate",
                     "ok" if terminal_status in {"applied", "dry_run", "planned"} else "error",
@@ -2071,16 +2075,24 @@ def orchestrate_diff_task(
                 return _finish(RunResult(diff=diff_text, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
 
             if edit_mode and (fix_imports or format_edits) and valid_edits:
+                ruff_outcome = "unchanged"
+                ruff_started = time.perf_counter()
                 try:
                     fixed_diff, fixed_edits = _fix_edit_imports(
                         engine, git, applicable_diff, valid_edits, fix_imports=fix_imports, format_edits=format_edits,
                     )
                 except (OSError, RuntimeError, ValueError):
+                    ruff_outcome = "error"
                     emit("status", "Ruff preprocessing could not prepare the candidate. Running required checks.")
                 else:
                     if fixed_diff and fixed_diff != applicable_diff:
+                        ruff_outcome = "changed"
                         applicable_diff, valid_edits = fixed_diff, fixed_edits
                         emit("status", "Ruff preprocessed the candidate before required checks.")
+                ruff_audit_events.append((
+                    ruff_outcome, {"fix_imports": fix_imports, "format_edits": format_edits},
+                    int((time.perf_counter() - ruff_started) * 1000),
+                ))
 
             shared.diff = applicable_diff
             diff_text = applicable_diff

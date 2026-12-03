@@ -11,6 +11,8 @@ from forgepath.core.mcp.integration import clear_mcp_discovery_cache, register_m
 from forgepath.core.tools.builtin import create_builtin_tools
 from forgepath.core.tools.registry import ToolRegistry
 
+pytestmark = pytest.mark.usefixtures("mocked_mcp_io")
+
 FAKE_SERVER = r'''
 import json, sys
 for line in sys.stdin:

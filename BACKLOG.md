@@ -23,6 +23,8 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogready.md#tila)
 
+- [x] Korjauspromptit erottavat Ruff-löydökset testivirheistä ja ohjaavat säilyttämään tarkistukset. Ruffin erillinen esikäsittely kirjataan audit-lokiin, ja MCP-testit estävät oikeat HTTP-kutsut sekä selaimen avauksen. [Laadunvarmistus](docs/fi/kehitys.md#testit-ja-laadunvarmistus)
+
 - [x] Suomenkielinen ominaisuuslista kokoaa toteutetut perusominaisuudet ja valinnaiset laajennukset. [Ominaisuudet](docs/fi/ominaisuudet.md)
 
 - [x] Version 0.2.0 julkaisumerkintä on päivätty 2026-12-03. Se sisältää roolikohtaiset taidot ja pitkien tekstiviitteiden haun. Seuraava kehitysversio on 0.3.0. [Changelog](CHANGELOG.md#020---2026-12-03)

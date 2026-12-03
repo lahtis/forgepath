@@ -336,6 +336,9 @@ def test_required_pytest_failure_is_sent_to_coder_and_corrected(tmp_path, review
     assert "print('wrong')" in prompt
     assert r"\u003c/retrieved_data>" in prompt
     assert "complete replacement against the current repository files" in prompt
+    assert "Distinguish lint diagnostics from failing behavior tests" in prompt
+    assert "preserving equivalent assertions" in prompt
+    assert "Keep Ruff rules active unless a deliberate exception is supported" in prompt
     if reviewer_verdict and reviewer_verdict.startswith("CHANGES"):
         assert reviewer_verdict in repair["messages"][-2]["content"]
 
