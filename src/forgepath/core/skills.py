@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import codecs
 import os
 import re
 import stat
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from heapq import nlargest
 from pathlib import Path, PurePosixPath
 
 from .redaction import scrub_secret_text
@@ -13,7 +15,11 @@ from .roles import Role
 _MODEL_ROLES = {Role.PLANNER, Role.CODER, Role.REVIEWER, Role.SECURITY}
 _NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _REFERENCE = re.compile(r"(?<![\w/.:~-])(?:\./)?(references/[\w./-]+)")
+_WORD = re.compile(r"[^\W_]{3,}")
 _MAX_CONTEXT_BYTES = 32 * 1024
+_MAX_REFERENCE_BYTES = 4 * 1024
+_MAX_REFERENCE_SCAN_BYTES = 2 * 1024 * 1024
+_MAX_ROLE_SCAN_BYTES = 8 * 1024 * 1024
 
 
 @dataclass
@@ -55,7 +61,7 @@ class SkillsConfig:
             raise ValueError("skills.directory is required when skills are assigned to roles")
 
 
-def _read_text(path: Path, limit: int, package: Path) -> str:
+def _read_bytes(path: Path, limit: int, package: Path) -> bytes:
     relative = path.relative_to(package)
     if ".." in relative.parts or any(
         p.is_symlink() for p in (path, *path.parents) if p.is_relative_to(package)
@@ -66,21 +72,31 @@ def _read_text(path: Path, limit: int, package: Path) -> str:
         with os.fdopen(os.open(path, flags), "rb") as source:
             if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
                 raise ValueError(f"Skill {package.name}: {relative} must be a regular file")
-            payload = source.read(limit + 1)
-        if len(payload) > limit:
-            raise ValueError(f"Skill {package.name}: {relative} exceeds the skill context budget")
-        return payload.decode("utf-8-sig")
-    except (OSError, UnicodeError) as exc:
-        raise ValueError(f"Skill {package.name}: unable to read {relative} as UTF-8") from exc
+            return source.read(limit + 1)
+    except OSError as exc:
+        raise ValueError(f"Skill {package.name}: unable to read {relative}") from exc
 
 
-def _load_package(package: Path) -> str:
+@dataclass(frozen=True)
+class _Skill:
+    directory: Path
+    instructions: str
+    references: tuple[PurePosixPath, ...]
+
+
+def _load_package(package: Path) -> _Skill:
     try:
         import yaml
     except ImportError as exc:
         raise ValueError("Loading Agent Skills requires forgepath[skills]") from exc
 
-    text = _read_text(package / "SKILL.md", _MAX_CONTEXT_BYTES, package)
+    payload = _read_bytes(package / "SKILL.md", _MAX_CONTEXT_BYTES, package)
+    if len(payload) > _MAX_CONTEXT_BYTES:
+        raise ValueError(f"Skill {package.name}: SKILL.md exceeds the skill context budget")
+    try:
+        text = payload.decode("utf-8-sig")
+    except UnicodeError as exc:
+        raise ValueError(f"Skill {package.name}: unable to read SKILL.md as UTF-8") from exc
     lines = text.splitlines(keepends=True)
     end = next((i for i, line in enumerate(lines[1:], 1) if line.rstrip() == "---"), 0)
     if not end or lines[0].rstrip() != "---":
@@ -99,21 +115,82 @@ def _load_package(package: Path) -> str:
         raise ValueError(f"Skill {package.name}: expected a matching name and a valid description")
 
     body = "".join(lines[end + 1:]).strip()
-    parts = [f"### Skill: {package.name}\n{description.strip()}\n\n{body}"]
-    remaining = _MAX_CONTEXT_BYTES - len(parts[0].encode("utf-8"))
+    instructions = f"### Skill: {package.name}\n{description.strip()}\n\n{body}"
     paths = dict.fromkeys(match.rstrip(".") for match in _REFERENCE.findall(body))
-    for path in paths:
-        relative = PurePosixPath(path)
-        if path.endswith("/") or len(relative.parts) < 2:
-            continue
-        heading = f"\n\nReference {relative.as_posix()}:\n"
-        remaining -= len(heading.encode("utf-8"))
+    references = tuple(PurePosixPath(path) for path in paths if not path.endswith("/"))
+    return _Skill(package, instructions, references)
+
+
+def _reference_chunks(text: str) -> Iterator[tuple[int, str]]:
+    start = 0
+    while start < len(text):
+        end = min(start + 900, len(text))
+        if end < len(text):
+            newline = text.rfind("\n", start + 450, end)
+            if newline != -1:
+                end = newline + 1
+        yield start, text[start:end]
+        start = end
+
+
+def _reference_text(payload: bytes, scan_limit: int, context_limit: int, terms: set[str]) -> str:
+    """Keep short text intact and select task-relevant passages from larger text."""
+    truncated = len(payload) > scan_limit
+    data = payload[:scan_limit]
+    if b"\x00" in data:
+        return ""
+    try:
+        text = codecs.getincrementaldecoder("utf-8-sig")().decode(data, final=not truncated)
+    except UnicodeError:
+        return ""
+    if not truncated and len(payload) <= context_limit:
+        return text
+    if not terms:
+        return ""
+
+    def matches() -> Iterator[tuple[int, int, str]]:
+        for offset, chunk in _reference_chunks(text):
+            hits = len(terms.intersection(_WORD.findall(chunk.casefold())))
+            if hits:
+                yield hits, offset, chunk.strip()
+
+    best = nlargest(3, matches(), key=lambda row: (row[0], -row[1]))
+    excerpts: list[str] = []
+    remaining = context_limit
+    for _, offset, chunk in sorted(best, key=lambda row: row[1]):
+        label = f"[Excerpt at character {offset + 1}]\n"
+        remaining -= len(label) + (2 if excerpts else 0)
         if remaining <= 0:
-            raise ValueError(f"Skill {package.name} exceeds the skill context budget")
-        reference = _read_text(package / relative, remaining, package)
-        parts.extend((heading, reference))
-        remaining -= len(reference.encode("utf-8"))
-    return "".join(parts)
+            break
+        excerpt = chunk.encode("utf-8")[:remaining].decode("utf-8", errors="ignore")
+        if not excerpt:
+            break
+        excerpts.append(label + excerpt)
+        remaining -= len(excerpt.encode("utf-8"))
+    return "\n\n".join(excerpts)
+
+
+def _load_references(packages: list[_Skill], task: str, remaining: int) -> list[str]:
+    terms = set(_WORD.findall(task))
+    scan_budget = _MAX_ROLE_SCAN_BYTES
+    parts: list[str] = []
+    for package in packages:
+        for path in package.references:
+            if scan_budget <= 1:
+                return parts
+            heading = f"Reference {package.directory.name}/{path.as_posix()}:\n"
+            context_limit = min(_MAX_REFERENCE_BYTES, remaining - len(heading.encode("utf-8")) - 2)
+            if context_limit <= 0:
+                continue
+            scan_limit = min(_MAX_REFERENCE_SCAN_BYTES, scan_budget - 1)
+            payload = _read_bytes(package.directory / path, scan_limit, package.directory)
+            scan_budget -= len(payload)
+            reference = _reference_text(payload, scan_limit, context_limit, terms)
+            if reference:
+                part = heading + reference
+                parts.append(part)
+                remaining -= len(part.encode("utf-8")) + 2
+    return parts
 
 
 class SkillLoader:
@@ -126,13 +203,14 @@ class SkillLoader:
         self.base = base
         self.task = " ".join(task.casefold().split())
         self.on_activation = on_activation
-        self._packages: dict[str, str] = {}
+        self._packages: dict[str, _Skill] = {}
         self._role_context: dict[Role, str] = {}
 
     def _instructions(self, role: Role) -> str:
         if role in self._role_context:
             return self._role_context[role]
         parts: list[str] = []
+        packages: list[_Skill] = []
         activations: list[str] = []
         remaining = _MAX_CONTEXT_BYTES
         for name in self.config.roles.get(role, []):
@@ -144,12 +222,14 @@ class SkillLoader:
                 directory = (self.base / Path(self.config.directory).expanduser()).resolve()
                 self._packages[name] = _load_package(directory / name)
             package = self._packages[name]
-            remaining -= len(package.encode("utf-8")) + (2 if parts else 0)
+            remaining -= len(package.instructions.encode("utf-8")) + (2 if parts else 0)
             if remaining < 0:
                 raise ValueError(f"Skills for {role} exceed the 32 KiB skill context budget")
-            parts.append(package)
+            parts.append(package.instructions)
+            packages.append(package)
             reason = f"matched task phrase {matched!r}" if matched else "assigned to role"
             activations.append(f"Activated skill {name} for {role} ({reason}).")
+        parts.extend(_load_references(packages, self.task, remaining))
         for activation in activations:
             self.on_activation(scrub_secret_text(activation))
         self._role_context[role] = scrub_secret_text("\n\n".join(parts))

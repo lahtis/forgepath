@@ -136,13 +136,18 @@ Yllä oleva asetus hakee esimerkiksi tiedoston
 `name` vastaa paketin hakemiston nimeä ja `description` kuvaa taidon. Kirjoita
 varsinaiset ohjeet otsakkeen alle Markdownina. Esimerkiksi `[Ohjeet](references/style.md)`
 tai koodilainaus `references/style.md` tuo kyseisen UTF-8-tiedoston roolin kontekstiin.
-Pidä viitepolut välilyönnittöminä. Yhden roolin taitotekstien yhteinen raja on 32 KiB.
+Pidä viitepolut välilyönnittöminä. Lyhyt viite mahtuu mukaan kokonaan. Pidemmästä
+viitteestä paikallinen haku poimii enintään kolme katkelmaa alkuperäisen tehtävän
+sanaosumien perusteella. Yhdestä viitteestä voi päätyä kontekstiin enintään 4 KiB.
+Binääriviitteet ja pitkät viitteet ilman sanaosumia ohitetaan. Haku lukee enintään
+2 MiB kustakin viitteestä ja yhteensä 8 MiB roolia kohti. Yhden roolin
+taidon ohjeiden ja viitteiden yhteinen raja on 32 KiB, ja ohjeet saavat tilan ensin.
 
 Kun taidolla on `skills.triggers`-listaus, vähintään yhden sanan tai ilmauksen pitää
 esiintyä alkuperäisessä tehtävässä kokonaisena. Haku ohittaa kirjainkoon ja tasaa
 välilyönnit. Esimerkissä reviewer saa `code-review`-ohjeet aina, kun rooli ajetaan.
 Ajossa näkyy aktivoidun taidon nimi, rooli ja aktivointisyy. Valitun paketin lukuvirhe
-tai kokorajan ylitys keskeyttää ajon.
+tai ohjeiden kokorajan ylitys keskeyttää ajon.
 
 Kopioi tarkistamasi paketit asetettuun hakemistoon esimerkiksi
 [Anthropicsin kokoelmasta](https://github.com/anthropics/skills) tai

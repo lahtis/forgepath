@@ -28,10 +28,18 @@ def _package(root: Path, name: str, body: str) -> Path:
 def test_orchestration_loads_only_the_role_skills(temp_git_repo, tmp_path_factory, edit_mode):
     pytest.importorskip("yaml")
     config_dir = tmp_path_factory.mktemp("skill-config")
-    package = _package(config_dir / "skills", "style", "CODER_ONLY: See [rules](references/rules.md).")
+    package = _package(
+        config_dir / "skills", "style",
+        "CODER_ONLY: See [rules](references/rules.md), `references/manual.md` and `references/data.sqlite`.",
+    )
     refs = package / "references"
     refs.mkdir()
     (refs / "rules.md").write_text("CODER_REFERENCE", encoding="utf-8")
+    (refs / "manual.md").write_text(
+        "UNRELATED_START\n" + "IRRELEVANT_MATERIAL\n" * 2500 + "\nGreeting uses the CODER_EXCERPT rule.\n",
+        encoding="utf-8",
+    )
+    (refs / "data.sqlite").write_bytes(b"SQLite format 3\x00BINARY_PAYLOAD")
     (refs / "unused.md").write_text("UNUSED_REFERENCE", encoding="utf-8")
     _package(config_dir / "skills", "review", "REVIEWER_ONLY")
     config_path = config_dir / "config.toml"
@@ -93,6 +101,10 @@ inactive = ["greet"]
         assert message["role"] == "system"
         assert ("CODER_ONLY" in message["content"]) == (role == "coder")
         assert ("CODER_REFERENCE" in message["content"]) == (role == "coder")
+        assert ("CODER_EXCERPT" in message["content"]) == (role == "coder")
+        assert "UNRELATED_START" not in message["content"]
+        assert message["content"].count("IRRELEVANT_MATERIAL") < 50
+        assert "BINARY_PAYLOAD" not in message["content"]
         assert ("A local skill for this test." in message["content"]) == (role != "planner")
         assert ("REVIEWER_ONLY" in message["content"]) == (role == "reviewer")
         assert "UNUSED_REFERENCE" not in message["content"]
@@ -108,10 +120,9 @@ inactive = ["greet"]
     [
         ("references/../../private.md", "unsafe path"),
         ("references/linked.md", "unsafe path"),
-        ("references/large.md", "exceeds the skill context budget"),
     ],
 )
-def test_skill_reference_reads_are_bounded_and_stay_in_package(tmp_path, reference, error):
+def test_skill_reference_reads_stay_in_package(tmp_path, reference, error):
     pytest.importorskip("yaml")
     package = _package(tmp_path / "skills", "review", f"Read `{reference}`.")
     refs = package / "references"
@@ -119,11 +130,46 @@ def test_skill_reference_reads_are_bounded_and_stay_in_package(tmp_path, referen
     secret = tmp_path / "skills" / "private.md"
     secret.write_text("external content", encoding="utf-8")
     (refs / "linked.md").symlink_to(secret)
-    (refs / "large.md").write_text("x" * (32 * 1024), encoding="utf-8")
     config = SkillsConfig.from_dict({"directory": "skills", "roles": {"reviewer": ["review"]}})
     loader = SkillLoader(config, tmp_path, "Review the patch", lambda _: None)
     with pytest.raises(ValueError, match=error):
         loader.add_to_messages(Role.REVIEWER, [{"role": "system", "content": "Review."}])
+
+
+def test_large_reference_without_matches_leaves_other_skill_instructions_available(tmp_path):
+    pytest.importorskip("yaml")
+    root = tmp_path / "skills"
+    package = _package(root, "review", "Review the patch using `references/manual.md`.")
+    (package / "references").mkdir()
+    (package / "references" / "manual.md").write_text("Unrelated material.\n" * 3000, encoding="utf-8")
+    _package(root, "style", "SECOND_SKILL_INSTRUCTIONS")
+    config = SkillsConfig.from_dict({"directory": "skills", "roles": {"reviewer": ["review", "style"]}})
+    loader = SkillLoader(config, tmp_path, "Katselmoi korjaus", lambda _: None)
+
+    messages = loader.add_to_messages(Role.REVIEWER, [{"role": "system", "content": "Review."}])
+
+    assert "SECOND_SKILL_INSTRUCTIONS" in messages[0]["content"]
+    assert "Unrelated material." not in messages[0]["content"]
+
+
+def test_reference_excerpts_fit_the_role_budget_after_all_skill_instructions(tmp_path):
+    pytest.importorskip("yaml")
+    root = tmp_path / "skills"
+    package = _package(root, "review", "Read `references/manual.md`.\n" + "A" * 16000)
+    (package / "references").mkdir()
+    (package / "references" / "manual.md").write_text(
+        ("ylläpito " + "ä" * 500 + "\n") * 60, encoding="utf-8",
+    )
+    _package(root, "style", "B" * 16000 + "\nSECOND_SKILL_INSTRUCTIONS")
+    config = SkillsConfig.from_dict({"directory": "skills", "roles": {"reviewer": ["review", "style"]}})
+    loader = SkillLoader(config, tmp_path, "Katselmoi ylläpito", lambda _: None)
+
+    messages = loader.add_to_messages(Role.REVIEWER, [{"role": "system", "content": "Review."}])
+
+    context = messages[0]["content"].split("### Skill: ", 1)[1]
+    assert "SECOND_SKILL_INSTRUCTIONS" in context
+    assert "ylläpito" in context
+    assert len(("### Skill: " + context).encode("utf-8")) <= 32 * 1024
 
 
 @pytest.mark.parametrize(
