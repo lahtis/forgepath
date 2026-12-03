@@ -23,6 +23,8 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogready.md#tila)
 
+- [x] Suomenkielinen ominaisuuslista kokoaa toteutetut perusominaisuudet ja valinnaiset laajennukset. [Ominaisuudet](docs/fi/ominaisuudet.md)
+
 - [x] Version 0.2.0 julkaisumerkintä on päivätty 2026-12-03. Se sisältää roolikohtaiset taidot ja pitkien tekstiviitteiden haun. Seuraava kehitysversio on 0.3.0. [Changelog](CHANGELOG.md#020---2026-12-03)
 
 - [ ] Mistral AI:n live-varmennus Studio-avaimella ja toistettava reititysvertailu oman työtilan kiintiöhavainnoilla. [Live-testiohje](docs/fi/providerit/mistral.md#kiintiöt-ja-kulutusrajat)

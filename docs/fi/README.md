@@ -5,6 +5,7 @@ Tämä hakemisto sisältää `forgepath`-projektin käyttäjä- ja ylläpitodoku
 ## Sisällysluettelo
 
 1. **Aloitus**
+   - [Perusominaisuudet ja laajennetut ominaisuudet](./ominaisuudet.md)
    - [Asennus ja vaatimukset](./aloitus.md)
    - [Ensimmäinen konfiguraatio](./aloitus.md#ensimmäinen-konfiguraatio)
    - [Nopea tarkistus](./aloitus.md#nopea-tarkistus)
