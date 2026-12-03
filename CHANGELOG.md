@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Support a local SearXNG instance for the opt-in `web_search` tool via `FORGEPATH_SEARXNG_URL`. Fetch JSON results directly over loopback and retain existing query restrictions.
+
 ## [0.2.0] - 2026-12-03
 
 ### Fixed

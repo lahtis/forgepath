@@ -245,12 +245,14 @@ def safe_local_urlopen(
     *,
     allowed_hosts: Iterable[str] | None = None,
     allowed_ports: Iterable[int] | None = None,
+    direct: bool = False,
 ) -> http.client.HTTPResponse:
     """Open a request to an approved local/internal endpoint safely.
 
     Accepts a URL string or urllib.request.Request, preserving the
     request method, body, and headers. The URL is validated against
-    the allowlist before the connection is attempted.
+    the allowlist before the connection is attempted. Pass direct=True to
+    bypass environment proxies.
 
     Raises SafeHTTPError for URL validation, HTTP, transport, timeout,
     and redirect failures.
@@ -274,7 +276,7 @@ def safe_local_urlopen(
 
     try:
         host = (urlsplit(url).hostname or "").lower()
-        opener = _opener if host in DEFAULT_ALLOWED_LOCAL_HOSTS else _direct_opener
+        opener = _direct_opener if direct or host not in DEFAULT_ALLOWED_LOCAL_HOSTS else _opener
         response = opener.open(request, timeout=timeout)
     except urllib.error.HTTPError as exc:
         _raise_http_error(exc)

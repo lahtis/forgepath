@@ -62,6 +62,7 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
   - [ ] Laajennus muihin ekosysteemeihin (esim. Maven jne.) ja syvempi julkaisu-/yhteensopivuusanalyysi.
     - **Riippuvuus:** Riippuvuus: pakettirekisteriadapterin rajapinta **valmis**; vaatii kohde-ekosysteemin (Maven jne.) API/rajat.
 - [~] **1.4 Ulkoinen verkkohaku (viimeinen keino)**
+  - [x] Paikallinen SearXNG JSON -hakutaustaksi asetuksella `FORGEPATH_SEARXNG_URL`. [Käyttöohje](docs/fi/tiedonhaku-ja-tyokalut.md#paikallinen-searxng)
   - **Riippuvuus:** Riippuvuus: `web_search` opt-in + policy **valmis**; hallittu GitHub-haku vaatii erillisen rajauksen.
   - [ ] Erillinen hallittu GitHub-koodihaku (token/rate limit/rajaukset).
     - **Riippuvuus:** Riippuvuus: web-search policy/audit **valmis**; vaatii GitHub API -tokenin/ratelimit-käsittelyn ja repo-rajauspolitiikan.

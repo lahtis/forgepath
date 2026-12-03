@@ -56,7 +56,28 @@ Nämä ovat ympäristöriippuvaisia havaintoja, eivät itsessään todistetta oi
 
 - `package_info`: paketin olemassaolo, versiot, riippuvuudet rekistereistä.
 - `fetch_docs`: versiotietoista dokumentaatiota/linkkejä (freshness/source-priority).
-- `web_search`: opt-in (`FORGEPATH_SEARCH_API_URL`), tiukat policy-rajaukset, last-resort. Ei repo-lokaalien salaisuuksien/polkujen hakuun ulkoisesti.
+- `web_search`: valinnainen haku paikallisen SearXNG:n (`FORGEPATH_SEARXNG_URL`) tai yleisen JSON-hakurajapinnan (`FORGEPATH_SEARCH_API_URL`) kautta. Työkalu käyttää ulkoista hakua viimeisenä keinona ja hylkää kyselyt, jotka näyttävät sisältävän paikallista koodia, polkuja tai salaisuuksia.
+
+### Paikallinen SearXNG
+
+Lisää SearXNG:n `settings.yml`-tiedostossa `json` olemassa olevaan `search.formats`-listaan ja käynnistä SearXNG uudelleen. `html` pitää web-käyttöliittymän käytössä. [SearXNG:n hakurajapinta](https://docs.searxng.org/dev/search_api.html)
+
+```yaml
+search:
+  formats:
+    - html
+    - json
+```
+
+```bash
+export FORGEPATH_SEARXNG_URL=http://localhost:8080/
+forgepath "Selvitä tunnetun pytest-virheen syy" --repo . --tool-loop --dry-run
+```
+
+Osoitteeksi käy `localhost`, `127.0.0.1` tai `[::1]`. Forgepath kutsuu
+`/search`-rajapintaa suoraan. Jos kumpikin hakutausta on asetettu, Forgepath
+valitsee SearXNG:n. Paikallinen SearXNG välittää hakusanan sille määritetyille
+hakukoneille. [SearXNG:n hakuparametrit](https://docs.searxng.org/dev/search_api.html#parameters)
 
 ## Projektimuisti
 

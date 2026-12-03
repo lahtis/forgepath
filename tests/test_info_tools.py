@@ -1,4 +1,11 @@
+import io
+import json
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
 import forgepath.core.tools.info_tools as info_tools
+from forgepath.core.utils import safe_local_http
 
 
 def test_package_info_pypi(monkeypatch):
@@ -46,6 +53,7 @@ def test_fetch_docs_pypi(monkeypatch):
 
 
 def test_web_search_not_configured(monkeypatch):
+    monkeypatch.setenv("FORGEPATH_SEARXNG_URL", "")
     monkeypatch.delenv("FORGEPATH_SEARCH_API_URL", raising=False)
     monkeypatch.delenv("FORGEPATH_SEARCH_API_KEY", raising=False)
     out = info_tools.web_search("pytest assertion rewrite error")
@@ -54,11 +62,13 @@ def test_web_search_not_configured(monkeypatch):
 
 
 def test_web_search_rejects_local_path_or_secret(monkeypatch):
+    monkeypatch.setenv("FORGEPATH_SEARXNG_URL", "http://localhost:8080")
     out = info_tools.web_search("error in /home/user/project/secret.txt")
     assert out.get("error") == "query_rejected"
 
 
 def test_web_search_configured_uses_safe_post(monkeypatch):
+    monkeypatch.setenv("FORGEPATH_SEARXNG_URL", "")
     monkeypatch.setenv("FORGEPATH_SEARCH_API_URL", "https://search.example/api")
     monkeypatch.setenv("FORGEPATH_SEARCH_API_KEY", "k")
 
@@ -76,6 +86,55 @@ def test_web_search_configured_uses_safe_post(monkeypatch):
     assert called["url"].startswith("https://search.example")
     assert called["payload"]["query"] == "ValueError: bad"
     assert "Authorization" in (called["headers"] or {})
+
+
+@pytest.mark.parametrize(("base", "path"), [
+    ("http://localhost:8080/", "/search"),
+    ("http://127.0.0.1:8123/tools/searx/search/", "/tools/searx/search"),
+    ("http://[::1]:8080/tools/searx", "/tools/searx/search"),
+])
+def test_web_search_uses_local_searxng_directly(monkeypatch, base, path):
+    monkeypatch.setenv("FORGEPATH_SEARXNG_URL", base)
+    monkeypatch.setenv("FORGEPATH_SEARCH_API_URL", "https://search.example/api")
+    monkeypatch.setenv("FORGEPATH_SEARCH_API_KEY", "generic-key")
+    query = "pytest ääkköset & timeout"
+
+    def open_direct(req, timeout):
+        parsed = urlsplit(req.full_url)
+        assert req.get_method() == "GET"
+        assert parsed.netloc == urlsplit(base).netloc
+        assert parsed.path == path
+        assert parse_qs(parsed.query) == {"q": [query], "format": ["json"]}
+        assert req.get_header("Authorization") is None
+        assert req.get_header("Accept") == "application/json"
+        return io.BytesIO(json.dumps({"results": [
+            {"url": "https://example.org/a", "title": "Title", "content": "Summary"},
+            {"url": "https://example.org/b", "title": "Other", "content": "Other"},
+        ]}).encode())
+
+    monkeypatch.setattr(safe_local_http._direct_opener, "open", open_direct)
+    out = info_tools.web_search(query, max_results=1)
+    assert out["status"] == "ok"
+    assert out["results"] == [{"url": "https://example.org/a", "title": "Title", "snippet": "Summary"}]
+
+
+@pytest.mark.parametrize("base", ["http://169.254.169.254/", "https://example.org", "http://user@localhost:8080/"])
+def test_web_search_searxng_rejects_unapproved_urls(monkeypatch, base):
+    monkeypatch.setenv("FORGEPATH_SEARXNG_URL", base)
+    out = info_tools.web_search("pytest assertion rewrite error")
+    assert out["kind"] == "security"
+
+
+def test_web_search_searxng_explains_json_configuration_on_forbidden(monkeypatch):
+    monkeypatch.setenv("FORGEPATH_SEARXNG_URL", "http://localhost:8080")
+
+    def forbidden(*args, **kwargs):
+        raise info_tools.SafeHTTPError("Forbidden", kind="http_status", status_code=403)
+
+    monkeypatch.setattr(info_tools, "safe_local_urlopen", forbidden)
+    out = info_tools.web_search("pytest assertion rewrite error")
+    assert out["status"] == "error"
+    assert "search.formats" in out["error"]
 
 
 def test_package_info_crates(monkeypatch):

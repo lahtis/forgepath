@@ -5,8 +5,12 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-from forgepath.core.utils import SafeHTTPError, safe_http_post, safe_urlopen
-from forgepath.core.utils.safe_http_common import MAX_RESPONSE_BYTES, read_limited_response
+from forgepath.core.utils import SafeHTTPError, safe_http_post, safe_local_urlopen, safe_urlopen
+from forgepath.core.utils.safe_http_common import (
+    MAX_RESPONSE_BYTES,
+    SHL_USER_AGENT,
+    read_limited_response,
+)
 
 from ..utils.env import get_env
 
@@ -208,11 +212,72 @@ def fetch_docs(library: str, ecosystem: str = "pypi", version: str | None = None
     return out
 
 
+def _searxng_search(base_url: str, query: str, limit: int) -> list[dict[str, str]]:
+    loopback_hosts = {"localhost", "127.0.0.1", "::1"}
+    try:
+        base = urllib.parse.urlsplit(base_url)
+        port = base.port
+    except ValueError as exc:
+        raise SafeHTTPError("Invalid FORGEPATH_SEARXNG_URL.", kind="security") from exc
+    if (
+        base.scheme not in {"http", "https"} or base.hostname not in loopback_hosts
+        or base.username is not None or base.password is not None or base.query or base.fragment
+        or port == 0
+    ):
+        raise SafeHTTPError(
+            "FORGEPATH_SEARXNG_URL must be a loopback HTTP(S) URL without credentials, query, or fragment.",
+            kind="security",
+        )
+    path = base.path.rstrip("/")
+    if not path.endswith("/search"):
+        path += "/search"
+    search_url = base._replace(path=path, query=urllib.parse.urlencode({"q": query, "format": "json"}))
+    request = urllib.request.Request(
+        search_url.geturl(), headers={"Accept": "application/json", "User-Agent": SHL_USER_AGENT},
+    )
+    try:
+        with safe_local_urlopen(
+            request, allowed_hosts=loopback_hosts,
+            allowed_ports={port or (443 if base.scheme == "https" else 80)}, direct=True,
+        ) as response:
+            payload = read_limited_response(response, MAX_RESPONSE_BYTES)
+    except SafeHTTPError as exc:
+        if exc.status_code == 403:
+            raise SafeHTTPError(
+                "SearXNG returned HTTP 403. Check that json is enabled under search.formats in settings.yml.",
+                kind=exc.kind, status_code=403,
+            ) from exc
+        raise
+    try:
+        data = json.loads(payload)
+    except (ValueError, RecursionError) as exc:
+        raise SafeHTTPError("SearXNG returned invalid JSON.", kind="invalid_response") from exc
+    rows = data.get("results") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        raise SafeHTTPError("SearXNG returned an invalid results list.", kind="invalid_response")
+    results: list[dict[str, str]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        url = row.get("url")
+        if not isinstance(url, str) or not url.startswith(("https://", "http://")):
+            continue
+        title, content = row.get("title"), row.get("content")
+        results.append({
+            "url": url,
+            "title": title[:300] if isinstance(title, str) else "",
+            "snippet": content[:1000] if isinstance(content, str) else "",
+        })
+        if len(results) >= limit:
+            break
+    return results
+
+
 def web_search(query: str, max_results: int = 5) -> dict[str, Any]:
     """Limited web search tool (opt-in/configured). LAST RESORT for error messages/issues/examples only.
 
     Policy: do not use for repo-local code, file paths, or secrets. Prefer repository tools and package_info/fetch_docs first.
-    Requires configuration (e.g. FORGEPATH_SEARCH_API_URL / FORGEPATH_SEARCH_API_KEY).
+    Requires FORGEPATH_SEARXNG_URL or FORGEPATH_SEARCH_API_URL.
     """
     q = (query or "").strip()
     if not q:
@@ -232,22 +297,24 @@ def web_search(query: str, max_results: int = 5) -> dict[str, Any]:
             "reason": "Query looks repo-local/code-specific. Use repository tools (grep/read_file/semantic_search/git history) instead of web search.",
             "policy": "Web search is last resort for external errors/issues/examples only.",
         }
-    api_url = get_env("FORGEPATH_SEARCH_API_URL", "").strip()
-    api_key = get_env("FORGEPATH_SEARCH_API_KEY", "").strip()
-    if not api_url:
+    searxng_url = get_env("FORGEPATH_SEARXNG_URL").strip()
+    api_url = get_env("FORGEPATH_SEARCH_API_URL").strip()
+    if not (searxng_url or api_url):
         return {
             "status": "not_configured",
             "query": q,
             "source_priority": "last-resort-external",
-            "message": "Web search is not configured. Set FORGEPATH_SEARCH_API_URL (and optional FORGEPATH_SEARCH_API_KEY) to a trusted JSON search endpoint.",
+            "message": "Web search is not configured. Set FORGEPATH_SEARXNG_URL for local SearXNG, or FORGEPATH_SEARCH_API_URL for a trusted JSON search endpoint.",
             "policy": "Last resort only: use for error messages/issues/examples; not for repo-local information.",
         }
-    # Generic POST contract: {"query": "...", "max_results": N} -> JSON object with results
-    headers = {}
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
     try:
-        data = safe_http_post(api_url, {"query": q, "max_results": max(1, min(int(max_results), 10))}, timeout=10.0, headers=headers or None)
+        limit = max(1, min(int(max_results), 10))
+        if searxng_url:
+            data = {"results": _searxng_search(searxng_url, q, limit)}
+        else:
+            api_key = get_env("FORGEPATH_SEARCH_API_KEY").strip()
+            headers = {"Authorization": f"Bearer {api_key}"} if api_key else None
+            data = safe_http_post(api_url, {"query": q, "max_results": limit}, timeout=10.0, headers=headers)
     except SafeHTTPError as e:
         return {"status": "error", "query": q, "error": str(e), "kind": getattr(e, "kind", None)}
     except Exception as e:
