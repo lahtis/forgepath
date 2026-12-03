@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.3.0] - 2026-12-03
+## [0.2.0] - 2026-12-03
 
 ### Fixed
 - Allow one J5 edit fallback after completed required checks fail and diff retries are exhausted. The edit candidate receives Tester feedback and must pass the same checks.
