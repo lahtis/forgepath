@@ -21,6 +21,7 @@ from .observability import record_event as trace_event
 from .redaction import scrub_secret_text
 from .roles import Role, RoleContext, RunResult, SharedContext, TestResults
 from .router import Needs, ProvidersUnavailableError, RoleHint
+from .skills import SkillLoader, SkillsConfig
 
 EventCallback = Callable[[str, str, str], None]  # (type, message, data)
 
@@ -144,7 +145,7 @@ def _run_security_scan(
 
 
 def _run_security_review(
-    engine, shared: SharedContext, emit: EventCallback,
+    engine, shared: SharedContext, emit: EventCallback, skills: SkillLoader,
 ) -> dict[str, Any] | None:
     """Optionally triage scanner evidence without changing the tester verdict."""
     scan = shared.security_scan
@@ -153,11 +154,12 @@ def _run_security_review(
 
     role = Role.SECURITY
     context = RoleContext(role=role, system_prompt=prompts.SYSTEM_SECURITY)
+    messages = skills.add_to_messages(role, context.build_messages(shared))
     details: dict[str, Any] = {}
     report = None
     try:
         response = engine.router.complete_messages(
-            role.value, context.build_messages(shared), temperature=0.1,
+            role.value, messages, temperature=0.1,
             role_hint=_build_role_hint(engine, role), use_node_pool=False,
         )
     except Exception:
@@ -1045,6 +1047,7 @@ def orchestrate_diff_task(
     git = engine.git
     router = engine.router
     repo_path = engine.repo_path
+    cfg = getattr(engine, "config", None)
 
     shared = SharedContext(task=task)
     events: list[dict[str, Any]] = []
@@ -1172,6 +1175,13 @@ def orchestrate_diff_task(
         )
 
     try:
+        config_path = getattr(cfg, "config_path", "")
+        skills = SkillLoader(
+            getattr(cfg, "skills", SkillsConfig()),
+            Path(config_path).parent if config_path else repo_path,
+            task,
+            lambda message: emit("status", message),
+        )
         if not git.is_clean():
             emit("status", "Warning: Git working tree is not clean.")
         emit("status", f"Current branch: {git.current_branch()}")
@@ -1187,7 +1197,7 @@ def orchestrate_diff_task(
             return _cancelled_result()
         emit("status", "Planner is analyzing the task...")
         planner_ctx = RoleContext(role=Role.PLANNER, system_prompt=prompts.SYSTEM_PLANNER)
-        planner_msgs = planner_ctx.build_messages(shared)
+        planner_msgs = skills.add_to_messages(Role.PLANNER, planner_ctx.build_messages(shared))
         planner_hint = _build_role_hint(engine, Role.PLANNER)
         retries = getattr(getattr(engine, "config", None), "max_planner_retries", DEFAULT_MAX_PLANNER_RETRIES)
         messages = planner_msgs
@@ -1252,7 +1262,6 @@ def orchestrate_diff_task(
         # 3) Coder (diff generation) with optional reviewer retry
         if _is_cancelled():
             return _cancelled_result()
-        cfg = getattr(engine, "config", None)
         if enable_reviewer is None:
             enable_reviewer = engine._has_role("reviewer")
         if reviewer_retry and cfg is not None and hasattr(cfg, "reviewer_retry_enabled"):
@@ -1296,14 +1305,14 @@ def orchestrate_diff_task(
                 emit("status", "Coder is planning edit coverage...")
                 cov_resp = router.complete_messages(
                     "coder",
-                    [
+                    skills.add_to_messages(Role.CODER, [
                         {"role": "system", "content": prompts.SYSTEM_CODER_COVERAGE_PLAN},
                         {"role": "user", "content": prompts.USER_CODER_COVERAGE_PLAN.format(
                             prompt=task,
                             plan_desc=shared.plan or "",
                             file_context=shared.file_context or "",
                         )},
-                    ],
+                    ]),
                     temperature=0.0,
                     role_hint=coder_hint,
                     on_event=_router_on_event,
@@ -1328,7 +1337,6 @@ def orchestrate_diff_task(
                 emit("status", f"Coverage planning skipped: {e}")
 
         if edit_mode:
-            coder_ctx = RoleContext(role=Role.CODER, system_prompt=prompts.SYSTEM_CODER_EDIT)
             coder_messages = [{
                 "role": "user",
                 "content": prompts.USER_CODER_EDIT.format(
@@ -1339,10 +1347,13 @@ def orchestrate_diff_task(
                     prompt=task,
                 ),
             }]
+            coder_messages = skills.add_to_messages(
+                Role.CODER, coder_messages, system_prompt=prompts.SYSTEM_CODER_EDIT,
+            )
             _plan_edit_coverage(coder_messages)
         else:
             coder_ctx = RoleContext(role=Role.CODER, system_prompt=prompts.SYSTEM_CODER)
-            coder_messages = coder_ctx.build_messages(shared)
+            coder_messages = skills.add_to_messages(Role.CODER, coder_ctx.build_messages(shared))
 
         fallback_attempts = 0
         max_content_attempts_per_provider = max(1, int(getattr(getattr(engine, "config", None), "max_diff_attempts_per_provider", 3) or 3))
@@ -1434,7 +1445,7 @@ def orchestrate_diff_task(
             excluded_content_providers.clear()
             content_failures_by_provider.clear()
             coder_ctx = RoleContext(role=Role.CODER, system_prompt=prompts.SYSTEM_CODER_EDIT)
-            coder_messages = coder_ctx.build_messages(shared)
+            coder_messages = skills.add_to_messages(Role.CODER, coder_ctx.build_messages(shared))
             _plan_edit_coverage(coder_messages)
             base_coder_messages = [dict(m) for m in coder_messages]
 
@@ -2102,7 +2113,7 @@ def orchestrate_diff_task(
                 if _is_cancelled():
                     return _cancelled_result()
                 if security_config.uses_security_model:
-                    shared.security_report = _run_security_review(engine, shared, emit)
+                    shared.security_report = _run_security_review(engine, shared, emit, skills)
 
             # Reviewer evaluates the candidate with test and security observations.
             if _is_cancelled():
@@ -2110,7 +2121,7 @@ def orchestrate_diff_task(
             if enable_reviewer:
                 emit("status", "Reviewer is evaluating the diff...")
                 reviewer_ctx = RoleContext(role=Role.REVIEWER, system_prompt=prompts.SYSTEM_REVIEWER)
-                reviewer_msgs = reviewer_ctx.build_messages(shared)
+                reviewer_msgs = skills.add_to_messages(Role.REVIEWER, reviewer_ctx.build_messages(shared))
                 try:
                     review_resp = router.complete_messages("reviewer", reviewer_msgs, temperature=0.0, role_hint=_build_role_hint(engine, Role.REVIEWER), on_event=_router_on_event)
                     approved, review_text = _review_verdict(review_resp.content)

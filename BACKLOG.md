@@ -547,8 +547,9 @@ Tavoite: uusi provider lisätään pääosin registry-dataan, ei `if provider ==
 
 Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta ottamatta yleisagentin laajaa/oletusarvoista toimilupaa. Inspiraatio: Hermes Agentin yksinkertainen käyttökokemus, sovitettuna Forgepathin kontrolloituun diff/apply/audit-malliin.
 
-- [ ] **Skills-kokemus ja hallinta:** lisää selkeä skills-UX: `forgepath skills list/show/init` (tai vastaava CLI), käyttäjän projektikohtaiset skillit (`.opencode/skills`/repo-konventio sovittuna), ja näkyvä aktivointisyy: miksi skill ehdotettiin/aktivoitui, mitä se saa tehdä. Ei heikennä nykyistä skill-tool -mallia.
-  - **Riippuvuus:** skill-tool ja promptit **valmis**; vaatii CLI/UX-sopimuksen, projektikohtaisten skillsien etsintäpolut ja audit/näkyvyys.
+- [~] **Skills-kokemus ja hallinta**
+  - [x] J5 lataa valitusta paikallisesta hakemistosta rooliin sidotut `SKILL.md`-paketit ja niiden tekstiviitteet. Valinnaiset hakusanat rajaavat aktivoinnin tehtävän mukaan, ja tilatapahtuma kertoo aktivointisyyn. [Asetukset](docs/fi/konfiguraatio.md#roolikohtaiset-taidot)
+  - [ ] Pakettien listaus, tarkastelu ja alustus CLI:ssä sekä aktivointien näkyvyys audit-lokissa.
 - [ ] **Istuntomuistin läpinäkyvyys:** tee `state_db`/memory näkyväksi ja hallittavaksi: mitä muistetaan, mihin (paikallinen DB/provider), katso/etsi/poista/exportoi, retention ja projektieristys. Muisti ei saa tallentaa salaisuuksia eikä ohjata reititystä ilman näkyvää evidenssiä.
   - **Riippuvuus:** `state_db`/memory-perusta **osittain valmis**; vaatii memory-API:n, CLI:n ja redaktio/retention-politiikan.
 - [ ] **Onboarding ja diagnostiikka (`doctor`/guided init):** lisää `forgepath doctor` ja/tai `config init --guided`: tarkistaa config-resoluution, API-avainten envit (vain presence), provider-yhteydet `/models`-tasolla, git-tilan, valinnaiset riippuvuudet, sandbox/runner-tilan ja antaa korjauskomennot. Ei tulosta salaisuuksia.

@@ -20,6 +20,7 @@ version = {attr = "forgepath._version.__version__"}
 
 [project.optional-dependencies]
 dev = [
+  "forgepath[skills]",
   "pytest>=8.0",
   "ruff>=0.6.0",
 ]
@@ -38,6 +39,9 @@ validation = [
 ]
 all = [
   "forgepath[dev,typecheck,navigation,treesitter,semantic,hardware,security]",
+]
+skills = [
+  "PyYAML>=6,<7",
 ]
 navigation = [
   "jedi>=0.19",

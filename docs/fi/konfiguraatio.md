@@ -107,6 +107,50 @@ Huomioita:
 - `tester` on valinnainen orkestroidussa ajossa (`--orchestrate`). Aseta `[roles.tester]`-osioon `enabled = true`. Pelkkää pytest-havaintoa varten määritä myös `chain` käyttämään olemassa olevaa tarjoajan nimeä. Pakollisia tarkistuksia varten määritä `required_checks`. Tester soveltaa ehdotetun diffin väliaikaiseen kopioon ja välittää tarkistusten yhteenvedon reviewerille, jos rooli on käytössä. Tämä toimii myös `--dry-run`-ajossa. Kopio sisältää Gitin seuraamat tiedostot sekä seuraamattomat tiedostot, joita Git ei ohita. Gitin metatiedot jäävät repon työhakemistoon.
 - `prefer_tags` vaikuttaa vain kun node-pooli on konfiguroitu.
 
+### Roolikohtaiset taidot
+
+Asenna `pip install 'forgepath[skills]'` ja lisää asetukset käyttämääsi TOML-tiedostoon.
+Taidot ovat käytössä `--orchestrate`-ajoissa mallia käyttävillä rooleilla `planner`, `coder`,
+`reviewer` ja `security`. Security käyttää taidon ohjeita silloin, kun sen mallikatselmus
+käynnistyy. Tester suorittaa tarkistukset ilman mallia.
+
+```toml
+[skills]
+directory = ".forgepath/skills"
+
+[skills.roles]
+coder = ["python-style"]
+reviewer = ["code-review"]
+
+[skills.triggers]
+python-style = ["python", "pytest"]
+```
+
+Suhteellinen polku alkaa asetustiedoston hakemistosta. Voit käyttää myös absoluuttista
+polkua tai `~/`-alkuista polkua. Jos luot asetukset ohjelmallisesti ilman tiedostoa,
+suhteellinen polku alkaa kohderepon juuresta.
+
+Yllä oleva asetus hakee esimerkiksi tiedoston
+`.forgepath/skills/python-style/SKILL.md`. Käytä
+[Agent Skills -muotoa](https://agentskills.io/specification), jossa YAML-otsakkeen
+`name` vastaa paketin hakemiston nimeä ja `description` kuvaa taidon. Kirjoita
+varsinaiset ohjeet otsakkeen alle Markdownina. Esimerkiksi `[Ohjeet](references/style.md)`
+tai koodilainaus `references/style.md` tuo kyseisen UTF-8-tiedoston roolin kontekstiin.
+Pidä viitepolut välilyönnittöminä. Yhden roolin taitotekstien yhteinen raja on 32 KiB.
+
+Kun taidolla on `skills.triggers`-listaus, vähintään yhden sanan tai ilmauksen pitää
+esiintyä alkuperäisessä tehtävässä kokonaisena. Haku ohittaa kirjainkoon ja tasaa
+välilyönnit. Esimerkissä reviewer saa `code-review`-ohjeet aina, kun rooli ajetaan.
+Ajossa näkyy aktivoidun taidon nimi, rooli ja aktivointisyy. Valitun paketin lukuvirhe
+tai kokorajan ylitys keskeyttää ajon.
+
+Kopioi tarkistamasi paketit asetettuun hakemistoon esimerkiksi
+[Anthropicsin kokoelmasta](https://github.com/anthropics/skills) tai
+[VoltAgentin hakemiston](https://github.com/VoltAgent/awesome-agent-skills) linkkien kautta.
+Forgepath välittää ohjetekstin roolille valitun mallipalvelun kautta. Integraatio
+kattaa `SKILL.md`-tekstin sekä siitä suoraan viitatut `references/`-tekstit.
+Pakettien skriptit, liitetiedostot ja työkalulupakentät jäävät lataajan käsittelyn ulkopuolelle.
+
 [Reviewerin ja Testerin käyttöönottoesimerkki](./kaytto.md#testaa-ja-katselmoi-ehdotettu-muutos)
 
 #### Testerin pakolliset tarkistukset

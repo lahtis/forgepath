@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **AGENTS.md versioning reminder:** agents should remind the programmer to consider a SemVer `0.x.y` bump when `Unreleased` has enough user-facing changes. Release dates belong in the CHANGELOG heading `## [x.y.z] - YYYY-MM-DD`, not in the version number; no silent auto-bump.
 
 ### Added
+- Load local Agent Skills in J5 with `forgepath[skills]`. Configure skills per model role with optional task phrases. Active skills contribute their Markdown instructions and referenced text files to that role's prompt and report their activation reason.
 - Document the [GTK4 settings panel plan](docs/suunnitelma/gtk4.md) for provider tiers, quota files, and model quality settings.
 - Record evaluated model quality separately for benchmark and live runs. Add opt-in quality ordering and data-gated pruning, a provider quality report, and an extended edit/diff benchmark with task-specific tests. Document how to filter live rows from the JSON report, refresh it from a UI, and run the extended benchmark with the global config file.
 - Load optional provider quota catalogs from the global ForgePath configuration directory, with optional Codeberg refresh and a per-run `--limits-file` override. The router uses configured request budgets alongside live quota feedback.

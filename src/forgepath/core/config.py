@@ -15,6 +15,7 @@ from typing import Any
 
 from .model_quality import ModelQualityConfig
 from .rate_limits import RateLimitConfig
+from .skills import SkillsConfig
 from .utils.safe_http_common import MAX_RESPONSE_BYTES
 
 try:
@@ -932,6 +933,7 @@ class AgentConfig:
     model_quality: ModelQualityConfig = field(default_factory=ModelQualityConfig)
     mcp: McpConfig = field(default_factory=McpConfig)
     memory: MemoryConfig = field(default_factory=MemoryConfig)
+    skills: SkillsConfig = field(default_factory=SkillsConfig)
 
     @classmethod
     def load(cls, path: str | Path) -> AgentConfig:
@@ -1227,6 +1229,7 @@ class AgentConfig:
             model_quality=ModelQualityConfig.from_dict(agent_raw.get("model_quality", {})),
             mcp=mcp,
             memory=memory,
+            skills=SkillsConfig.from_dict(data.get("skills")),
             run_shell_enabled=run_shell_enabled,
             run_shell_mode=run_shell_mode,
             run_shell_allowlist=run_shell_allowlist,
@@ -1304,6 +1307,7 @@ class AgentConfig:
             raise ValueError("agent.dotenv_path must be a user-specific path outside git repositories")
         self.mcp.validate()
         self.memory.validate()
+        self.skills.validate()
 
     def role_config(self, role: str) -> RoleConfig | None:
         return self.role_settings.get(role)
@@ -1386,6 +1390,8 @@ class AgentConfig:
             out["mcp"] = self.mcp.to_dict()
         if self.memory != MemoryConfig():
             out["memory"] = self.memory.to_dict()
+        if self.skills != SkillsConfig():
+            out["skills"] = asdict(self.skills)
         return out
 
 
