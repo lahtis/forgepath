@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Add `ruff-format` as a read-only required Tester check in orchestrated diff and edit runs.
 - Connect to Streamable HTTP MCP endpoints on localhost and IPv4 or IPv6 loopback without routing through an HTTP proxy.
 - Connect to allowlisted read-only remote MCP tools over Streamable HTTP, with JSON/SSE replies, session handling, and optional bearer or OAuth PKCE authentication. Use `forgepath mcp login`, `forgepath mcp tools`, and `--orchestrate --mcp-context FILE` to fetch explicit external context before planning.
 - Add a Finnish feature overview covering the default Git workflow and optional capabilities.

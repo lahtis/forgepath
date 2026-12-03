@@ -851,10 +851,11 @@ def create_builtin_tools(
             extra={"command": cmd},
         )
 
-    def run_linter(path: str = ".", timeout: int = 120) -> dict[str, Any]:
-        """Run ruff if available (best effort) on a path inside the repository. Validation observation (local)."""
+    def run_linter(path: str = ".", timeout: int = 120, format_check: bool = False) -> dict[str, Any]:
+        """Check lint or formatting with Ruff on a path inside the repository, without applying fixes."""
         _resolve_in_repo(root, path)
-        cmd = ["python3", "-m", "ruff", "check", path]
+        action = ["format", "--check"] if format_check else ["check"]
+        cmd = ["python3", "-m", "ruff", *action, path]
         res = run_subprocess(cmd, cwd=root, timeout=timeout, shell=False)
         return _validation_observation(
             tool="run_linter",
@@ -1116,7 +1117,7 @@ def create_builtin_tools(
             },
         ))
     reg.register(Tool.from_func(run_tests, risk="medium", idempotent=False, priority_group="validation", source_type="local", use_when="Run tests to validate behavior (observation, not proof)."))
-    reg.register(Tool.from_func(run_linter, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run lint/static checks (e.g. ruff) as observations."))
+    reg.register(Tool.from_func(run_linter, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Check lint or formatting with Ruff without applying fixes."))
     reg.register(Tool.from_func(run_typecheck, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run type checking (basedpyright/pyright/mypy) as observations when available."))
     reg.register(Tool.from_func(run_tsc, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run TypeScript compiler checks (tsc --noEmit) as observations when available."))
     reg.register(Tool.from_func(run_eslint, risk="medium", idempotent=True, priority_group="validation", source_type="local", use_when="Run ESLint static checks as observations for JS/TS projects when available."))

@@ -974,12 +974,17 @@ def _run_required_tester(
                     tool = create_builtin_tools(candidate.repo_path, git_repo=candidate).get(tool_name)
                     if tool is None:
                         raise RuntimeError(f"{tool_name} tool not registered")
-                    options = {"checker": name} if tool_name == "run_typecheck" else {}
+                    options: dict[str, Any] = {}
+                    if tool_name == "run_typecheck":
+                        options["checker"] = name
+                    elif name == "ruff-format":
+                        options["format_check"] = True
                     out = tool.run(**options)
 
             status = out["status"]
             exit_code = out["returncode"]
             summary = out["summary"]
+            module_name = "ruff" if name == "ruff-format" else name
             if status == "passed" and (exit_code != 0 or out.get("success") is not True):
                 status = "error"
                 summary = "Check returned an inconsistent result."
@@ -987,7 +992,7 @@ def _run_required_tester(
                 status = "not_run"
                 summary = "Pytest collected no tests (exit code 5)."
             elif status == "failed" and (
-                exit_code == 127 or f"No module named {name}" in str(out.get("stderr", ""))
+                exit_code == 127 or f"No module named {module_name}" in str(out.get("stderr", ""))
             ):
                 status = "unavailable"
         except _TesterCandidateError as exc:
@@ -1311,7 +1316,7 @@ def orchestrate_diff_task(
         )
         fix_imports = bool(tester_config and tester_config.ruff_fix_imports and "ruff" in required_checks)
         format_edits = bool(tester_config and tester_config.ruff_format_edits and "ruff" in required_checks)
-        if edit_mode and not benchmark_checks and not (fix_imports or format_edits):
+        if edit_mode and not benchmark_checks and not (fix_imports or format_edits or "ruff-format" in required_checks):
             required_checks = [name for name in required_checks if name == "bandit"]
         if benchmark_suite and "pytest" not in required_checks:
             required_checks = [*required_checks, "pytest"]

@@ -38,6 +38,7 @@ DEFAULT_BANDIT_MIN_SEVERITY = "high"
 TESTER_CHECK_TOOLS = {
     "pytest": "run_tests",
     "ruff": "run_linter",
+    "ruff-format": "run_linter",
     "mypy": "run_typecheck",
     "pyright": "run_typecheck",
     "eslint": "run_eslint",

@@ -252,7 +252,7 @@ def test_failed_tester_copy_logs_git_error_and_skips_required_checks(tmp_path, m
     assert event["detail"] in messages[0][1]
 
 
-@pytest.mark.parametrize("check", ["mypy", "pyright", "eslint"])
+@pytest.mark.parametrize("check", ["mypy", "pyright", "eslint", "ruff-format"])
 @pytest.mark.parametrize("status", ["passed", "failed", "unavailable"])
 def test_required_named_static_check_runs_only_the_requested_tool(tmp_path, monkeypatch, check, status):
     from forgepath.core.tools import builtin
@@ -266,6 +266,8 @@ def test_required_named_static_check_runs_only_the_requested_tool(tmp_path, monk
     engine = _make_engine(tmp_path, router, roles_extra={"tester": {"required_checks": [check]}})
     commands = []
     missing = "eslint not found" if check == "eslint" else f"No module named {check}"
+    if check == "ruff-format":
+        missing = "No module named ruff"
     responses = {
         "passed": ExecResult(True, "", "", 0),
         "failed": ExecResult(False, "Example finding in a.py", "", 1),
@@ -288,6 +290,8 @@ def test_required_named_static_check_runs_only_the_requested_tool(tmp_path, monk
             assert commands[-1] == ["eslint", "."]
         else:
             assert len(commands) == expected_candidates
+    elif check == "ruff-format":
+        assert commands == [["python3", "-m", "ruff", "format", "--check", "."]] * expected_candidates
     else:
         assert commands == [["python3", "-m", check, "."]] * expected_candidates
 

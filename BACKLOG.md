@@ -24,6 +24,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogready.md#tila)
 
 - [x] Korjauspromptit erottavat Ruff-löydökset testivirheistä ja ohjaavat säilyttämään tarkistukset. Ruffin erillinen esikäsittely kirjataan audit-lokiin, ja MCP-testit estävät oikeat HTTP-kutsut sekä selaimen avauksen. [Laadunvarmistus](docs/fi/kehitys.md#testit-ja-laadunvarmistus)
+- [x] Valinnainen `ruff-format` tarkistaa muotoilun erillään Ruff-lintistä ja pytestistä sekä diff- että edit-ajossa. [Testerin tarkistukset](docs/fi/konfiguraatio.md#testerin-pakolliset-tarkistukset)
 
 - [x] Suomenkielinen ominaisuuslista kokoaa toteutetut perusominaisuudet ja valinnaiset laajennukset. [Ominaisuudet](docs/fi/ominaisuudet.md)
 

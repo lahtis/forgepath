@@ -183,11 +183,15 @@ Jos käytät `pyproject.toml`-tiedostoa, testerin otsikko on `[tool.forgepath.ro
 Voit valita listaan yhden tai useamman tarkistuksen. Testeri ajaa tarkistukset
 listan järjestyksessä ja raportoi jokaisen tuloksen erikseen. Yllä olevassa
 esimerkissä Ruff tarkistaa tyylin ja tuonnit ennen pytestiä.
+Jos haluat myös muotoilutarkistuksen, käytä listaa
+`required_checks = ["ruff", "ruff-format", "pytest"]`. Muotoilutarkistus
+raportoi, mitkä tiedostot Ruff muotoilisi, ja jättää ehdotuksen sisällön ennalleen.
 
 | Nimi | Tarkistus |
 | --- | --- |
 | `pytest` | `python3 -m pytest -q` |
 | `ruff` | `python3 -m ruff check .` |
+| `ruff-format` | `python3 -m ruff format --check .` |
 | `mypy` | `python3 -m mypy .` |
 | `pyright` | `python3 -m pyright .` |
 | `eslint` | ESLint projektin juuressa. Työkalu etsitään ensin `npx --no-install` -komennolla ja sitten `PATH`-hakupolusta. |
@@ -218,7 +222,7 @@ Kun `bandit` on listalla, testeri skannaa Gitin työkopiosta valmistetun väliai
 
 Korjattu ehdotus käy kaikki pakolliset tarkistukset uudelleen läpi. Soveltaminen edellyttää, että kaikki tarkistukset läpäistään. Puuttuva tai aikakatkaistu tarkistus sekä ratkaisematta jäänyt virhe yritysten loputtua päättävät ajon virheeseen. Pytestin tyhjä testikokoelma lasketaan ajamatta jääneeksi.
 
-Pakolliset tarkistukset toimivat myös dry-runissa ja diff-ajon siirtyessä automaattisesti edit-tilaan. Kun `required_checks` puuttuu tai tavallinen ajo käynnistetään suoraan `--edit-mode`-lipulla, testeri käyttää pytest-havaintoa. Suoraan käynnistetty edit-ajo ajaa Banditin, kun se on määritetty pakolliseksi. Kun Ruffin tuontikorjaus tai muotoilu on käytössä, edit-ajo ajaa kaikki määritetyt pakolliset tarkistukset. Paketoidun diff/edit-benchmarkin molemmat ajotavat käyttävät samoja asetustiedoston pakollisia tarkistuksia. [Benchmarkin Ruff-arviointi](../../benchmarks/demo-compare/README.md#ruff-ja-lähtöversion-virheet)
+Pakolliset tarkistukset toimivat myös dry-runissa ja diff-ajon siirtyessä automaattisesti edit-tilaan. Suoraan käynnistetty edit-ajo ajaa koko `required_checks`-listan, kun listassa on `ruff-format` tai kun Ruffin tuontikorjaus tai automaattimuotoilu on käytössä. Muuten suoraan käynnistetty edit-ajo ajaa Banditin, jos se on määritetty pakolliseksi, tai käyttää pytest-havaintoa Testerin ollessa käytössä. Paketoidun diff/edit-benchmarkin molemmat ajotavat käyttävät samoja asetustiedoston pakollisia tarkistuksia. [Benchmarkin Ruff-arviointi](../../benchmarks/demo-compare/README.md#ruff-ja-lähtöversion-virheet)
 
 Jos ehdotusta ei saada sovellettua testikopioon, ajoloki näyttää Gitin virheviestin. Samat tiedot löytyvät trace-lokin `tester_candidate_prepare`-tapahtuman `stage`- ja `detail`-kentistä. Ajamatta jääneet pakolliset tarkistukset merkitään tilaan `not_run`.
 

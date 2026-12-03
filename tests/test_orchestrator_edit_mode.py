@@ -668,6 +668,30 @@ def test_ruff_preprocessing_shares_one_candidate_with_checks_reviewer_and_apply(
     assert ruff_events[0]["details"] == {"fix_imports": True, "format_edits": True}
 
 
+@pytest.mark.parametrize(("replacement", "status"), [
+    ("return 2", "passed"),
+    ("return( 2 )", "failed"),
+])
+def test_direct_edit_mode_can_require_read_only_ruff_format_check(tmp_path, replacement, status):
+    pytest.importorskip("ruff")
+    edits = _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": replacement}])
+    router = SeqRouter(['{"files_to_read":["a.py"],"plan":"change"}', "FILES:\n- a.py: f", *([edits] * 3)])
+    engine = _make_engine(tmp_path, router, roles_extra={"tester": {"required_checks": ["ruff-format"]}})
+
+    result = orchestrate_diff_task("change", engine, dry_run=True, edit_mode=True, enable_reviewer=False)
+
+    assert (tmp_path / "a.py").read_text() == "def f():\n    return 1\n"
+    assert result.test_results["checks"]["ruff-format"]["status"] == status
+    assert result.diff and f"+    {replacement}" in result.diff
+    if status == "failed":
+        assert result.terminal_status == "required_checks_failed"
+        summary = result.test_results["checks"]["ruff-format"]["summary"]
+        assert "reformat" in summary.lower()
+        assert "a.py" in summary
+    else:
+        assert result.outcome == "dry_run"
+
+
 @pytest.mark.parametrize("check_status", ["failed", "unavailable"])
 def test_diff_fallback_after_required_checks(tmp_path, monkeypatch, check_status):
     diff = """diff --git a/a.py b/a.py
