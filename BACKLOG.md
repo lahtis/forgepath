@@ -553,7 +553,8 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 - [~] **Skills-kokemus ja hallinta**
   - [x] J5 lataa valitusta paikallisesta hakemistosta rooliin sidotut `SKILL.md`-paketit ja niiden tekstiviitteet. Valinnaiset hakusanat rajaavat aktivoinnin tehtävän mukaan, ja tilatapahtuma kertoo aktivointisyyn. [Asetukset](docs/fi/konfiguraatio.md#roolikohtaiset-taidot)
   - [x] Pitkistä tekstiviitteistä haetaan tehtävään osuvat katkelmat paikallisesti. Luku- ja kontekstirajat ovat roolikohtaisia, ja binääriviitteet ohitetaan.
-  - [ ] Pakettien listaus, tarkastelu ja alustus CLI:ssä sekä aktivointien näkyvyys audit-lokissa.
+  - [x] Automaattinen taitorekisteri ja `forgepath skills list` näyttävät löydetyt nimet, kuvaukset, polut ja roolisidonnat. Löytö lukee YAML-otsakkeet, ja aktivointi lataa ohjeet tarvittaessa.
+  - [ ] Pakettien tarkastelu ja alustus CLI:ssä sekä aktivointien näkyvyys audit-lokissa.
 - [ ] **Istuntomuistin läpinäkyvyys:** tee `state_db`/memory näkyväksi ja hallittavaksi: mitä muistetaan, mihin (paikallinen DB/provider), katso/etsi/poista/exportoi, retention ja projektieristys. Muisti ei saa tallentaa salaisuuksia eikä ohjata reititystä ilman näkyvää evidenssiä.
   - **Riippuvuus:** `state_db`/memory-perusta **osittain valmis**; vaatii memory-API:n, CLI:n ja redaktio/retention-politiikan.
 - [ ] **Onboarding ja diagnostiikka (`doctor`/guided init):** lisää `forgepath doctor` ja/tai `config init --guided`: tarkistaa config-resoluution, API-avainten envit (vain presence), provider-yhteydet `/models`-tasolla, git-tilan, valinnaiset riippuvuudet, sandbox/runner-tilan ja antaa korjauskomennot. Ei tulosta salaisuuksia.

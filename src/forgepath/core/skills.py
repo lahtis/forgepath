@@ -6,8 +6,10 @@ import re
 import stat
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from functools import cached_property
 from heapq import nlargest
 from pathlib import Path, PurePosixPath
+from typing import BinaryIO
 
 from .redaction import scrub_secret_text
 from .roles import Role
@@ -60,8 +62,13 @@ class SkillsConfig:
         if names and not self.directory.strip():
             raise ValueError("skills.directory is required when skills are assigned to roles")
 
+    def resolve_directory(self, base: Path) -> Path | None:
+        if self.directory.strip():
+            return (base / Path(self.directory).expanduser()).resolve()
+        return None
 
-def _read_bytes(path: Path, limit: int, package: Path) -> bytes:
+
+def _open_package_file(path: Path, package: Path) -> BinaryIO:
     relative = path.relative_to(package)
     if ".." in relative.parts or any(
         p.is_symlink() for p in (path, *path.parents) if p.is_relative_to(package)
@@ -69,12 +76,91 @@ def _read_bytes(path: Path, limit: int, package: Path) -> bytes:
         raise ValueError(f"Skill {package.name}: unsafe path {relative}")
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
-        with os.fdopen(os.open(path, flags), "rb") as source:
-            if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
-                raise ValueError(f"Skill {package.name}: {relative} must be a regular file")
-            return source.read(limit + 1)
+        fd = os.open(path, flags)
     except OSError as exc:
         raise ValueError(f"Skill {package.name}: unable to read {relative}") from exc
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError(f"Skill {package.name}: {relative} must be a regular file")
+        return os.fdopen(fd, "rb")
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+@dataclass(frozen=True)
+class SkillMetadata:
+    name: str
+    description: str
+    path: Path
+
+
+def _read_metadata(source: BinaryIO, path: Path) -> SkillMetadata:
+    try:
+        import yaml
+    except ImportError as exc:
+        raise RuntimeError("Loading Agent Skills requires forgepath[skills]") from exc
+
+    name = path.parent.name
+    opening = source.readline(_MAX_CONTEXT_BYTES + 1)
+    if opening.removeprefix(codecs.BOM_UTF8).rstrip() != b"---":
+        raise ValueError(f"Skill {name}: SKILL.md requires YAML frontmatter")
+    remaining = _MAX_CONTEXT_BYTES - len(opening)
+    lines: list[bytes] = []
+    while True:
+        line = source.readline(remaining + 1)
+        if not line or len(line) > remaining:
+            raise ValueError(f"Skill {name}: missing or oversized YAML frontmatter")
+        if line.rstrip() == b"---":
+            break
+        lines.append(line)
+        remaining -= len(line)
+    try:
+        metadata = yaml.safe_load(b"".join(lines).decode("utf-8"))
+    except (yaml.YAMLError, UnicodeError, RecursionError) as exc:
+        raise ValueError(f"Skill {name}: invalid YAML frontmatter") from exc
+    description = metadata.get("description") if isinstance(metadata, dict) else None
+    if (
+        not isinstance(description, str)
+        or not description.strip()
+        or len(description) > 1024
+        or metadata.get("name") != name
+        or len(name) > 64
+        or not _NAME.fullmatch(name)
+    ):
+        raise ValueError(f"Skill {name}: expected a matching name and a valid description")
+    return SkillMetadata(name, description.strip(), path)
+
+
+@dataclass
+class SkillRegistry:
+    skills: dict[str, SkillMetadata] = field(default_factory=dict)
+    errors: dict[str, str] = field(default_factory=dict)
+
+    @classmethod
+    def discover(cls, directory: Path | None) -> SkillRegistry:
+        registry = cls()
+        if directory is None:
+            return registry
+        for package in sorted(directory.iterdir()):
+            if package.is_symlink() or not package.is_dir():
+                continue
+            path = package / "SKILL.md"
+            if not path.is_symlink() and not path.exists():
+                continue
+            try:
+                with _open_package_file(path, package) as source:
+                    skill = _read_metadata(source, path)
+            except (OSError, ValueError) as exc:
+                registry.errors[package.name] = str(exc)
+            else:
+                registry.skills[skill.name] = skill
+        return registry
+
+    def require(self, name: str) -> SkillMetadata:
+        if name in self.skills:
+            return self.skills[name]
+        raise ValueError(self.errors.get(name, f"Skill {name}: SKILL.md was not found in skills.directory"))
 
 
 @dataclass(frozen=True)
@@ -85,37 +171,18 @@ class _Skill:
 
 
 def _load_package(package: Path) -> _Skill:
-    try:
-        import yaml
-    except ImportError as exc:
-        raise ValueError("Loading Agent Skills requires forgepath[skills]") from exc
-
-    payload = _read_bytes(package / "SKILL.md", _MAX_CONTEXT_BYTES, package)
-    if len(payload) > _MAX_CONTEXT_BYTES:
+    path = package / "SKILL.md"
+    with _open_package_file(path, package) as source:
+        metadata = _read_metadata(source, path)
+        remaining = _MAX_CONTEXT_BYTES - source.tell()
+        payload = source.read(remaining + 1)
+    if len(payload) > remaining:
         raise ValueError(f"Skill {package.name}: SKILL.md exceeds the skill context budget")
     try:
-        text = payload.decode("utf-8-sig")
+        body = payload.decode("utf-8").strip()
     except UnicodeError as exc:
         raise ValueError(f"Skill {package.name}: unable to read SKILL.md as UTF-8") from exc
-    lines = text.splitlines(keepends=True)
-    end = next((i for i, line in enumerate(lines[1:], 1) if line.rstrip() == "---"), 0)
-    if not end or lines[0].rstrip() != "---":
-        raise ValueError(f"Skill {package.name}: SKILL.md requires YAML frontmatter")
-    try:
-        metadata = yaml.safe_load("".join(lines[1:end]))
-    except (yaml.YAMLError, RecursionError) as exc:
-        raise ValueError(f"Skill {package.name}: invalid YAML frontmatter") from exc
-    description = metadata.get("description") if isinstance(metadata, dict) else None
-    if (
-        not isinstance(description, str)
-        or not description.strip()
-        or len(description) > 1024
-        or metadata.get("name") != package.name
-    ):
-        raise ValueError(f"Skill {package.name}: expected a matching name and a valid description")
-
-    body = "".join(lines[end + 1:]).strip()
-    instructions = f"### Skill: {package.name}\n{description.strip()}\n\n{body}"
+    instructions = f"### Skill: {metadata.name}\n{metadata.description}\n\n{body}"
     paths = dict.fromkeys(match.rstrip(".") for match in _REFERENCE.findall(body))
     references = tuple(PurePosixPath(path) for path in paths if not path.endswith("/"))
     return _Skill(package, instructions, references)
@@ -183,7 +250,8 @@ def _load_references(packages: list[_Skill], task: str, remaining: int) -> list[
             if context_limit <= 0:
                 continue
             scan_limit = min(_MAX_REFERENCE_SCAN_BYTES, scan_budget - 1)
-            payload = _read_bytes(package.directory / path, scan_limit, package.directory)
+            with _open_package_file(package.directory / path, package.directory) as source:
+                payload = source.read(scan_limit + 1)
             scan_budget -= len(payload)
             reference = _reference_text(payload, scan_limit, context_limit, terms)
             if reference:
@@ -206,6 +274,10 @@ class SkillLoader:
         self._packages: dict[str, _Skill] = {}
         self._role_context: dict[Role, str] = {}
 
+    @cached_property
+    def _registry(self) -> SkillRegistry:
+        return SkillRegistry.discover(self.config.resolve_directory(self.base))
+
     def _instructions(self, role: Role) -> str:
         if role in self._role_context:
             return self._role_context[role]
@@ -219,8 +291,8 @@ class SkillLoader:
             if triggers and matched is None:
                 continue
             if name not in self._packages:
-                directory = (self.base / Path(self.config.directory).expanduser()).resolve()
-                self._packages[name] = _load_package(directory / name)
+                metadata = self._registry.require(name)
+                self._packages[name] = _load_package(metadata.path.parent)
             package = self._packages[name]
             remaining -= len(package.instructions.encode("utf-8")) + (2 if parts else 0)
             if remaining < 0:

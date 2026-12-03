@@ -3,12 +3,13 @@ from pathlib import Path
 
 import pytest
 
+from forgepath.cli._parser import main
 from forgepath.core.config import AgentConfig
 from forgepath.core.engine import ForgepathEngine
 from forgepath.core.orchestrator import orchestrate_diff_task
 from forgepath.core.roles import Role
 from forgepath.core.router import ChatResponse
-from forgepath.core.skills import SkillLoader, SkillsConfig
+from forgepath.core.skills import SkillLoader, SkillRegistry, SkillsConfig
 
 _DIFF = "--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-hello\n+world\n"
 
@@ -170,6 +171,66 @@ def test_reference_excerpts_fit_the_role_budget_after_all_skill_instructions(tmp
     assert "SECOND_SKILL_INSTRUCTIONS" in context
     assert "ylläpito" in context
     assert len(("### Skill: " + context).encode("utf-8")) <= 32 * 1024
+
+
+def test_registry_discovers_metadata_without_loading_unassigned_instructions(tmp_path):
+    pytest.importorskip("yaml")
+    root = tmp_path / "skills"
+    ready = _package(root, "review", "SELECTED_BODY")
+    future = _package(root, "future", "UNASSIGNED_BODY")
+    with (future / "SKILL.md").open("ab") as stream:
+        stream.write(b"\xff" * (32 * 1024))
+    invalid = _package(root, "invalid", "INVALID_BODY")
+    (invalid / "SKILL.md").write_text("---\nname: different\ndescription: Mismatch\n---\n", encoding="utf-8")
+    (root / "linked").symlink_to(ready, target_is_directory=True)
+
+    registry = SkillRegistry.discover(root)
+
+    assert list(registry.skills) == ["future", "review"]
+    assert registry.require("future").description == "A local skill for this test."
+    assert registry.require("review").path == ready / "SKILL.md"
+    with pytest.raises(ValueError, match="matching name"):
+        registry.require("invalid")
+    config = SkillsConfig.from_dict({"directory": "skills", "roles": {"reviewer": ["review"]}})
+    loader = SkillLoader(config, tmp_path, "Review the patch", lambda _: None)
+    messages = [{"role": "system", "content": "Review."}]
+    context = loader.add_to_messages(Role.REVIEWER, messages)[0]["content"]
+    assert "SELECTED_BODY" in context
+    assert "UNASSIGNED_BODY" not in context
+    config.roles["coder"] = ["future"]
+    with pytest.raises(ValueError, match="exceeds the skill context budget"):
+        loader.add_to_messages(Role.CODER, messages)
+
+
+def test_skills_list_cli_reports_discovered_and_configured_skills(tmp_path, capsys, monkeypatch):
+    pytest.importorskip("yaml")
+    dotenv_loads: list[str] = []
+    monkeypatch.setenv("FORGEPATH_LOAD_DOTENV", "1")
+    monkeypatch.setattr("forgepath.cli._parser.load_global_dotenv", lambda: dotenv_loads.append("global"))
+    monkeypatch.setattr("forgepath.core.config.load_dotenv_for_config", lambda _: dotenv_loads.append("config"))
+    root = tmp_path / "skills"
+    package = _package(root, "review", "REVIEWER_BODY")
+    _package(root, "unused", "UNUSED_BODY")
+    config = tmp_path / "config.toml"
+    config.write_text(
+        '[providers.local]\nbase_url = "http://localhost:11434/v1"\nmodel = "test"\n'
+        '[roles]\nplanner = ["local"]\ncoder = ["local"]\n'
+        '[skills]\ndirectory = "skills"\n[skills.roles]\nreviewer = ["review"]\n',
+        encoding="utf-8",
+    )
+
+    assert main(["skills", "list", "--config", str(config), "--json"]) == 0
+    assert not dotenv_loads
+    output = capsys.readouterr().out
+    assert "REVIEWER_BODY" not in output
+    assert "UNUSED_BODY" not in output
+    listed = json.loads(output)
+    assert listed["directory"] == str(root)
+    assert listed["errors"] == {}
+    assert [(item["name"], item["roles"]) for item in listed["skills"]] == [
+        ("review", ["reviewer"]), ("unused", []),
+    ]
+    assert listed["skills"][0]["path"] == str(package / "SKILL.md")
 
 
 @pytest.mark.parametrize(

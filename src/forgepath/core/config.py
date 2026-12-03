@@ -936,7 +936,7 @@ class AgentConfig:
     skills: SkillsConfig = field(default_factory=SkillsConfig)
 
     @classmethod
-    def load(cls, path: str | Path) -> AgentConfig:
+    def load(cls, path: str | Path, *, read_dotenv: bool = True) -> AgentConfig:
         p = Path(path)
         if not p.is_file():
             raise FileNotFoundError(f"Configuration file not found: {p}")
@@ -950,10 +950,11 @@ class AgentConfig:
             data = fp
         cfg = cls.from_dict(data)
         cfg.config_path = str(p.resolve())
-        try:
-            load_dotenv_for_config(cfg)
-        except Exception:
-            pass
+        if read_dotenv:
+            try:
+                load_dotenv_for_config(cfg)
+            except Exception:
+                pass
         return cfg
 
     @classmethod

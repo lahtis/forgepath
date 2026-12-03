@@ -130,7 +130,13 @@ Suhteellinen polku alkaa asetustiedoston hakemistosta. Voit käyttää myös abs
 polkua tai `~/`-alkuista polkua. Jos luot asetukset ohjelmallisesti ilman tiedostoa,
 suhteellinen polku alkaa kohderepon juuresta.
 
-Yllä oleva asetus hakee esimerkiksi tiedoston
+Taito löydetään, kun asetetun hakemiston suorassa alihakemistossa on `SKILL.md`.
+Löytö lukee YAML-otsakkeen ja rekisteröi nimen, kuvauksen ja tiedostopolun.
+Komento `forgepath skills list [--repo PATH] [--config FILE] [--json]` näyttää
+löydetyt taidot ja niiden roolisidonnat. Viallisen otsakkeen tiedot näkyvät
+listauksen varoituksena tai JSON-tuloksen virheissä.
+
+Yllä oleva asetus löytää esimerkiksi tiedoston
 `.forgepath/skills/python-style/SKILL.md`. Käytä
 [Agent Skills -muotoa](https://agentskills.io/specification), jossa YAML-otsakkeen
 `name` vastaa paketin hakemiston nimeä ja `description` kuvaa taidon. Kirjoita
@@ -148,6 +154,10 @@ esiintyä alkuperäisessä tehtävässä kokonaisena. Haku ohittaa kirjainkoon j
 välilyönnit. Esimerkissä reviewer saa `code-review`-ohjeet aina, kun rooli ajetaan.
 Ajossa näkyy aktivoidun taidon nimi, rooli ja aktivointisyy. Valitun paketin lukuvirhe
 tai ohjeiden kokorajan ylitys keskeyttää ajon.
+
+Löydetyt taidot ovat oletusarvoisesti passiivisia. Forgepath lataa ohjetekstin ja
+viitteet vasta, kun valitsemasi asetustiedosto sitoo taidon ajettavaan rooliin
+ja mahdollinen hakusanaehto täyttyy. Paketin ilmoittamat työkaluluvat sivuutetaan.
 
 Kopioi tarkistamasi paketit asetettuun hakemistoon esimerkiksi
 [Anthropicsin kokoelmasta](https://github.com/anthropics/skills) tai
