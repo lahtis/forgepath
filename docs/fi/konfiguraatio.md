@@ -422,6 +422,72 @@ CLI-ohitukset: `--enable-typecheck`/`--disable-typecheck`, `--enable-jedi`/`--di
 
 Katso turvallisuusrajat: [Turvallisuus](./turvallisuus.md).
 
+## Etä-MCP ja Macro
+
+Forgepath käyttää määritettyjä paikallisia MCP-työkaluja `--tool-loop`-ajossa.
+Etätyökalun antaminen työkalusilmukan mallin suoraan käyttöön edellyttää
+palvelinasetusta `allow_model_calls = true`. Orkestroidussa ajossa voit
+hakea tiketin tai dokumentin osaksi kontekstia ennen ensimmäistä
+mallikutsua. Sekä asetusten `allowed_tools`-lista että palvelimen ilmoittama
+`readOnlyHint = true` vaaditaan työkalun kutsumiseen.
+
+Lisää seuraavat asetukset käyttämääsi konfiguraatioon. [Macron MCP-ohje](https://macro.com/docs/AI/mcp/overview)
+
+```toml
+[mcp]
+enabled = true
+loading_strategy = "lazy"
+
+[mcp.servers.macro]
+transport = "streamable-http"
+url = "https://mcp-server.macro.com/mcp"
+oauth = true
+allowed_tools = []
+```
+
+```bash
+forgepath mcp login macro
+forgepath mcp tools macro
+```
+
+Kirjautuminen käyttää selainta, S256-PKCE:tä ja kertakäyttöistä paluukutsua
+osoitteeseen `127.0.0.1`. `--no-browser` tulostaa linkin avaamatta selainta.
+Forgepath säilyttää tunnukset käyttäjäkohtaisen datahakemiston yksityisessä
+`mcp-oauth/`-välimuistissa. Vanhenemisen yhteydessä käytettävissä oleva
+päivitystunnus uudistaa tunnuksen. Jos kirjautuminen on tehtävä uudelleen,
+aja `forgepath mcp login macro`.
+
+`mcp tools` näyttää palvelimen ilmoittamat syöteskeemat ja käyttöoikeusvihjeet.
+Lisää tarvitsemasi lukutyökalut `allowed_tools`-listaan niiden tarkoilla nimillä.
+Tee JSON-tiedosto, esimerkiksi `mcp-context.json`. Korvaa alla oleva työkalunimi
+ja sovita argumentit listauksessa näkyvään skeemaan. Tiedostoon voi määrittää
+enintään kahdeksan kutsua.
+
+```json
+[
+  {
+    "tool": "mcp.macro.TYÖKALUN_NIMI",
+    "arguments": {"id": "TIKETIN_TAI_DOKUMENTIN_TUNNISTE"}
+  }
+]
+```
+
+```bash
+forgepath "Toteuta tiketissä pyydetty muutos" --repo . --orchestrate --dry-run --mcp-context mcp-context.json
+```
+
+Forgepath tekee tiedostossa nimetyt kutsut ennen suunnittelua ja antaa niiden
+rajatun tuloksen suunnittelijan ja koodarin mallikontekstiin lähdeaineistona.
+Valitse näille rooleille paikalliset mallipalvelut, jos aineiston pitää pysyä
+poissa pilvimallien kontekstista. Epäonnistunut esihaku keskeyttää ajon.
+
+Muille julkisille HTTPS-palvelimille voi käyttää samoja asetuksia. OAuth-palvelin
+voi rekisteröidä julkisen asiakkaan dynaamisesti tai käyttää asetettua
+`oauth_client_id`-tunnusta. Laajuudet voi määrittää `oauth_scopes`-listalla.
+Bearer-tunnusta käyttävälle palvelimelle valitse `bearer_token_env` ja anna
+tunnus nimetyssä ympäristömuuttujassa. HTTP-asiakas käsittelee
+JSON- ja SSE-vastaukset POST-pyyntöihin sekä palvelimen antaman istuntotunnuksen.
+
 ## Muisti
 
 Valinnainen paikallinen projektimuisti. Oletuksena pois käytöstä (`enabled = false`, `provider = "none"`), eikä muistia luoda tai käytetä.

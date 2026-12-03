@@ -7,8 +7,12 @@ from pathlib import Path
 from typing import Any
 
 from ..config import AgentConfig, McpServerConfig
+from ..redaction import scrub_secret_text
 from ..tools.registry import Tool, ToolRegistry
+from ..utils.env import get_env
+from .client import McpClientError
 from .manager import McpConnectionManager
+from .oauth import get_oauth_access_token
 from .types import McpTool
 
 
@@ -53,6 +57,11 @@ def _server_fingerprint(srv: McpServerConfig) -> str:
         "args": [str(x) for x in (getattr(srv, "args", []) or [])],
         "allowed_tools": sorted({str(x) for x in (getattr(srv, "allowed_tools", []) or []) if str(x)}),
         "enabled": bool(getattr(srv, "enabled", True)),
+        "url": srv.url,
+        "oauth": srv.oauth,
+        "oauth_client_id": srv.oauth_client_id,
+        "oauth_scopes": srv.oauth_scopes,
+        "bearer_token_env": srv.bearer_token_env,
     }
     return json.dumps(payload, sort_keys=True, ensure_ascii=False)
 
@@ -63,6 +72,7 @@ def register_mcp_tools(
     *,
     repo_path: Path | None = None,
     manager: McpConnectionManager | None = None,
+    selected_tools: set[str] | None = None,
 ) -> list[str]:
     """Register allowed read-only MCP tools into the local ToolRegistry.
 
@@ -94,6 +104,8 @@ def register_mcp_tools(
             break
         if max_tools and len(registered) >= max_tools:
             break
+        if srv.transport == "streamable-http" and selected_tools is None and not srv.allow_model_calls:
+            continue
         try:
             names, used_tokens = _register_server_tools(
                 registry,
@@ -105,6 +117,7 @@ def register_mcp_tools(
                 remaining_schema_tokens=None if not max_schema_tokens else max(0, max_schema_tokens - schema_tokens_used),
                 repo_path=repo_path,
                 manager=mgr,
+                selected_tools=selected_tools,
             )
             if names:
                 registered.extend(names)
@@ -116,16 +129,40 @@ def register_mcp_tools(
     return registered
 
 
+def _connection_identity(srv: McpServerConfig) -> tuple[str, list[str]]:
+    if srv.transport == "streamable-http":
+        return srv.url.strip(), ["streamable-http", str(srv.oauth), srv.bearer_token_env, srv.oauth_client_id, *sorted(srv.oauth_scopes)]
+    return srv.command.strip(), list(srv.args)
+
+
+def _get_connection(manager: McpConnectionManager, name: str, srv: McpServerConfig, timeout: float, idle_timeout: float):
+    endpoint, args = _connection_identity(srv)
+    if srv.transport == "stdio":
+        return manager.get_client(name, endpoint, args, timeout=timeout, idle_timeout=idle_timeout)
+
+    def token() -> str:
+        if srv.oauth:
+            return get_oauth_access_token(srv)
+        value = get_env(srv.bearer_token_env).strip()
+        if not value:
+            raise McpClientError("Configured MCP bearer token environment variable is empty")
+        return value
+
+    return manager.get_http_client(
+        name, endpoint, args, timeout=timeout, idle_timeout=idle_timeout,
+        token=token if srv.oauth or srv.bearer_token_env else None,
+    )
+
+
 def _server_allowed_and_supported(srv: McpServerConfig) -> tuple[set[str] | None, str, list[str]]:
     if not bool(getattr(srv, "enabled", True)):
         return None, "", []
     allowed = {str(x) for x in (getattr(srv, "allowed_tools", []) or []) if str(x)}
     if not allowed:
         return None, "", []
-    if str(getattr(srv, "transport", "stdio")).lower() != "stdio":
+    if srv.transport not in {"stdio", "streamable-http"}:
         return None, "", []
-    command = str(getattr(srv, "command", "") or "").strip()
-    args = [str(x) for x in (getattr(srv, "args", []) or [])]
+    command, args = _connection_identity(srv)
     if not command:
         return None, "", []
     return allowed, command, args
@@ -272,19 +309,17 @@ def _list_tools(server_name: str, srv: McpServerConfig, mcp_cfg: Any, repo_path:
         cached = _get_cached_tools(server_name, srv, mcp_cfg, repo_path)
         if cached is not None:
             # If active connection reports list_changed, invalidate and refresh.
-            command = str(getattr(srv, "command", "") or "").strip()
-            args = [str(x) for x in (getattr(srv, "args", []) or [])]
+            command, args = _connection_identity(srv)
             if manager.has_tools_list_changed(server_name, command, args):
                 manager.ack_tools_list_changed(server_name, command, args)
                 _invalidate_cached_tools(server_name, srv, repo_path)
             else:
                 return cached
 
-    command = str(getattr(srv, "command", "") or "").strip()
-    args = [str(x) for x in (getattr(srv, "args", []) or [])]
+    command, args = _connection_identity(srv)
     timeout = min(30.0, max(1.0, float(getattr(mcp_cfg, "idle_timeout", 30) or 30)))
     idle_timeout = float(getattr(mcp_cfg, "idle_timeout", 300) or 0)
-    client = manager.get_client(server_name, command, args, timeout=timeout, idle_timeout=idle_timeout)
+    client = _get_connection(manager, server_name, srv, timeout, idle_timeout)
     tools = client.list_tools()
     manager.mark_used(server_name, command, args)
     if client.ack_tools_list_changed():
@@ -305,10 +340,15 @@ def _register_server_tools(
     remaining_schema_tokens: int | None,
     repo_path: Path | None,
     manager: McpConnectionManager,
+    selected_tools: set[str] | None = None,
 ) -> tuple[list[str], int]:
     allowed, command, args = _server_allowed_and_supported(srv)
+    if allowed and selected_tools is not None:
+        allowed = {name for name in allowed if f"mcp.{server_name}.{name}" in selected_tools}
     if not allowed:
         return [], 0
+    if srv.transport == "streamable-http":
+        repo_path = None  # Remote discovery metadata stays in process.
 
     mode = strategy
     if strategy == "hybrid":
@@ -467,12 +507,12 @@ def _make_lazy_call_func(
             tools = _list_tools(server_name, srv, mcp_cfg, repo_path, manager, force_refresh=True)
             target = next((t for t in tools if t.name == tool_name), None)
         if target is None:
-            raise RuntimeError(f"MCP tool '{tool_name}' not found on server '{server_name}'")
+            raise McpClientError(f"MCP tool '{tool_name}' not found on server '{server_name}'")
         if target.read_only_hint is not True:
-            raise RuntimeError(f"MCP tool '{tool_name}' is not marked read-only; blocked")
+            raise McpClientError(f"MCP tool '{tool_name}' is not marked read-only; blocked")
 
         idle_timeout = float(getattr(mcp_cfg, "idle_timeout", 300) or 0)
-        client = manager.get_client(server_name, command, args, timeout=timeout, idle_timeout=idle_timeout)
+        client = _get_connection(manager, server_name, srv, timeout, idle_timeout)
         res = client.call_tool(tool_name, kwargs, read_only_only=True)
         manager.mark_used(server_name, command, args)
         if client.ack_tools_list_changed():
@@ -484,10 +524,40 @@ def _make_lazy_call_func(
 
 
 def _result_dict(tool_name: str, res: Any) -> dict[str, Any]:
-    return {
+    result = {
         "status": "ok" if not getattr(res, "is_error", False) else "error",
         "tool": tool_name,
         "text": getattr(res, "text", ""),
         "content": getattr(res, "content", []),
         "is_error": bool(getattr(res, "is_error", False)),
     }
+    if isinstance(getattr(res, "raw", None), dict) and "structuredContent" in res.raw:
+        result["structured_content"] = res.raw["structuredContent"]
+    return result
+
+
+def collect_mcp_context(
+    config: AgentConfig, repo_path: Path, calls: list[tuple[str, dict[str, Any]]], *, audit_log=None,
+) -> str:
+    """Fetch explicit read-only MCP calls before sending a model prompt."""
+    registry = ToolRegistry(repo_path=repo_path)
+    registry.audit_log = audit_log
+    requested = {name for name, _ in calls}
+    available = register_mcp_tools(registry, config, repo_path=repo_path, selected_tools=requested)
+    missing = requested.difference(available)
+    if missing:
+        raise McpClientError(f"MCP context tools are unavailable or not allowlisted: {', '.join(sorted(missing))}")
+    parts: list[dict[str, str]] = []
+    budget_per_result = min(4000, 12000 // len(calls))
+    for name, arguments in calls:
+        result = registry.execute(name, arguments)
+        if result.get("is_error"):
+            raise McpClientError(f"MCP context tool failed: {name}")
+        content = result["text"]
+        if not content and "structured_content" in result:
+            content = json.dumps(result["structured_content"], ensure_ascii=False)
+        content = scrub_secret_text(content)
+        if len(content) > budget_per_result:
+            content = content[:budget_per_result] + "\n[Truncated]"
+        parts.append({"tool": name, "content": content})
+    return json.dumps(parts, ensure_ascii=False)

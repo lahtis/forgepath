@@ -2,23 +2,24 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .client import McpStdioClient
+from .http import McpHttpClient
 
 
 @dataclass
 class _ManagedClient:
-    client: McpStdioClient
+    client: McpStdioClient | McpHttpClient
     last_used: float = field(default_factory=time.monotonic)
-    lock: threading.Lock = field(default_factory=threading.Lock)
 
 
 class McpConnectionManager:
-    """Simple process-local MCP stdio connection manager with idle timeout."""
+    """Process-local MCP connection manager with idle timeout."""
 
     def __init__(self) -> None:
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._clients: dict[tuple[str, str, tuple[str, ...]], _ManagedClient] = {}
 
     def get_client(self, server_name: str, command: str, args: list[str], *, timeout: float, idle_timeout: float) -> McpStdioClient:
@@ -27,7 +28,7 @@ class McpConnectionManager:
         with self._lock:
             self.close_idle(idle_timeout, _now=now)
             entry = self._clients.get(key)
-            if entry is not None:
+            if entry is not None and isinstance(entry.client, McpStdioClient):
                 # If process died, drop it.
                 proc = getattr(entry.client, "_proc", None)
                 if proc is not None and proc.poll() is None:
@@ -43,6 +44,22 @@ class McpConnectionManager:
             self._clients[key] = _ManagedClient(client=client, last_used=now)
             return client
 
+    def get_http_client(
+        self, server_name: str, url: str, auth_key: list[str], *,
+        token: Callable[[], str] | None, timeout: float, idle_timeout: float,
+    ) -> McpHttpClient:
+        key = (server_name, url, tuple(auth_key))
+        now = time.monotonic()
+        with self._lock:
+            self.close_idle(idle_timeout, _now=now)
+            entry = self._clients.get(key)
+            if entry is not None and isinstance(entry.client, McpHttpClient):
+                entry.last_used = now
+                return entry.client
+            client = McpHttpClient(url, timeout=timeout, token=token)
+            self._clients[key] = _ManagedClient(client, now)
+            return client
+
     def mark_used(self, server_name: str, command: str, args: list[str]) -> None:
         key = (str(server_name), str(command), tuple(str(x) for x in args))
         with self._lock:
@@ -55,14 +72,10 @@ class McpConnectionManager:
         if idle_timeout <= 0:
             return 0
         closed = 0
-        stale: list[tuple[str, str, tuple[str, ...]]] = []
-        for key, entry in self._clients.items():
-            if (now - entry.last_used) >= idle_timeout:
-                stale.append(key)
-        for key in stale:
-            entry = self._clients.pop(key, None)
-            if entry is None:
-                continue
+        with self._lock:
+            stale = [key for key, entry in self._clients.items() if now - entry.last_used >= idle_timeout]
+            entries = [self._clients.pop(key) for key in stale]
+        for entry in entries:
             try:
                 entry.client.close()
             except Exception:

@@ -94,6 +94,16 @@ _opener = urllib.request.build_opener(
 )
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, hdrs, newurl):
+        raise SafeHTTPError("Redirect blocked for this request.", kind="security", status_code=code)
+
+
+_no_redirect_opener = urllib.request.build_opener(
+    urllib.request.HTTPSHandler(context=_SSL_CONTEXT), _NoRedirectHandler(),
+)
+
+
 def _raise_http_error(error: urllib.error.HTTPError) -> NoReturn:
     """Convert HTTPError while preserving status and response body."""
     raise http_status_error(
@@ -131,6 +141,8 @@ def _network_error(error: BaseException) -> SafeHTTPError:
 def safe_urlopen(
     request: str | urllib.request.Request,
     timeout: float = 10.0,
+    *,
+    follow_redirects: bool = True,
 ) -> http.client.HTTPResponse:
     """Open a request to a public HTTPS endpoint safely.
 
@@ -162,7 +174,8 @@ def safe_urlopen(
         )
 
     try:
-        response = _opener.open(request, timeout=timeout)
+        opener = _opener if follow_redirects else _no_redirect_opener
+        response = opener.open(request, timeout=timeout)
     except urllib.error.HTTPError as exc:
         _raise_http_error(exc)
     except urllib.error.URLError as exc:

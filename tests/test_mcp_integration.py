@@ -124,14 +124,12 @@ def test_mcp_lazy_registers_stubs_without_connect_and_blocks_non_readonly_on_cal
         reg.execute("mcp.fake.no_hint", {})
 
 
-def test_mcp_non_stdio_transport_blocked(tmp_path):
-    reg = ToolRegistry(repo_path=tmp_path)
-    cfg = make_config(enabled=True, loading_strategy="eager", server={
-        "transport": "streamable-http", "url": "https://example.invalid/mcp",
-        "allowed_tools": ["echo"],
-    })
-    names = register_mcp_tools(reg, cfg, repo_path=tmp_path)
-    assert names == []
+def test_mcp_http_rejects_plaintext_url():
+    with pytest.raises(ValueError, match="HTTPS"):
+        make_config(server={
+            "transport": "streamable-http", "url": "http://example.invalid/mcp",
+            "allowed_tools": ["echo"],
+        })
 
 
 def test_mcp_allowed_readonly_callable_through_registry_with_audit(tmp_path):

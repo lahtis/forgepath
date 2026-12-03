@@ -10,6 +10,7 @@ from ._audit import add_audit_parser
 from ._config import add_config_parser
 from ._graph import add_graph_parser
 from ._hardware import add_hardware_parser
+from ._mcp import add_mcp_parser
 from ._providers import add_providers_parser
 from ._run import build_run_parser, run_with_args
 from ._skills import add_skills_parser
@@ -41,13 +42,14 @@ def main(argv: list[str] | None = None) -> int:
         except Exception:
             pass
     # Dispatch subcommands while preserving legacy run CLI.
-    if command in {"audit", "config", "graph", "trace", "hardware", "providers", "skills"}:
+    if command in {"audit", "config", "graph", "trace", "hardware", "mcp", "providers", "skills"}:
         parser = argparse.ArgumentParser(prog="forgepath", description="Local Git coding agent")
         subparsers = parser.add_subparsers(dest="command", required=True)
         add_audit_parser(subparsers)
         add_config_parser(subparsers)
         add_graph_parser(subparsers)
         add_hardware_parser(subparsers)
+        add_mcp_parser(subparsers)
         add_providers_parser(subparsers)
         add_skills_parser(subparsers)
         add_trace_parser(subparsers)

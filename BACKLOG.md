@@ -573,8 +573,9 @@ Model Context Protocol (MCP) voidaan lisätä erillisenä laajennuksena ulkoisil
 
 - [~] **Konfiguroitavat adapterit.** Määritä yhteinen adapterirajapinta MCP-palvelinten työkalujen löytämiseen ja kutsumiseen. Palvelimet, yhteystapa ja käyttöoikeudet määritellään palvelinkohtaisesti. Muistipalvelut, kuten GBrain, ovat erikseen käyttöön otettavia tarjoajia. Haulle ja tallennukselle annetaan omat oikeudet.
   - **Riippuvuus:** Riippuvuus: MCP config/client/registry-kytkentä **valmis**; jatko vaatii täyden adapteri-/policy-mallin.
-- [~] **Yhteystavat.** Tue paikallisia MCP-palvelimia `stdio`-yhteydellä. Tarjoa Streamable HTTP valinnaisena yhteystapana erikseen määritettyihin osoitteisiin.
-  - **Riippuvuus:** Riippuvuus: MCP stdio **valmis**; Streamable HTTP vaatii erillisen transportin ja turvarajat.
+- [x] **Yhteystavat.** Paikallinen `stdio` ja valinnainen Streamable HTTP toimivat sallittujen lukutyökalujen kutsuissa. HTTP tukee istuntoja, JSON- ja SSE-vastauksia sekä bearer- tai OAuth PKCE -tunnistautumista.
+- [x] **Etäkontekstin esihaku.** `--orchestrate --mcp-context FILE` hakee nimettyjen lukukutsujen tulokset ennen suunnittelua. [Macro-esimerkki](docs/fi/konfiguraatio.md#etä-mcp-ja-macro)
+- [ ] **Macron tunnistetun käytön varmennus.** Julkiset OAuth-metatiedot tarkistettu. Varmenna selaimen kirjautuminen ja tehtävän tai dokumentin lukukutsu Macro-tilillä.
 - [~] **Työkalujen tarvelataus.** Valitse paikallisesta luettelosta tehtävään sopivat työkalut, avaa tarvittavat yhteydet pyynnöstä ja lisää mallin kontekstiin vain aktivoidut määrittelyt. Rajaa välimuisti, yhteydet ja skeemojen tokenmäärä. Tue lisätyökalujen aktivointia ajon aikana ja mittaa valintojen osuvuutta. [Tarvelatauksen suunnitelma](docs/suunnitelmat/mcp-integraatio.md#työkalujen-dynaaminen-löytäminen-ja-tarvelataus)
   - **Riippuvuus:** Riippuvuus: MCP lazy loading perus **valmis**; jatko vaatii valintapolitiikan ja aktivointipinnan.
   - [ ] `manual` käyttäjävalinnan UI/flow (nyt manual käyttäytyy lazy-stubina ilman automaattista build-discoverya).

@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import threading
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
 
@@ -21,7 +22,81 @@ class _Pending:
     error: Exception | None = None
 
 
-class McpStdioClient:
+class McpToolClient(ABC):
+    """Shared MCP tool discovery and read-only calls."""
+
+    _tool_cache: dict[str, McpTool]
+
+    @abstractmethod
+    def initialize(self) -> dict[str, Any]:
+        ...
+
+    @abstractmethod
+    def request(self, method: str, params: dict[str, Any] | None = None) -> Any:
+        ...
+
+    def list_tools(self) -> list[McpTool]:
+        self.initialize()
+        tools: list[McpTool] = []
+        cursor: str | None = None
+        previous_cursors: set[str] = set()
+        while True:
+            params: dict[str, Any] = {}
+            if cursor:
+                params["cursor"] = cursor
+            resp = self.request("tools/list", params)
+            if not isinstance(resp, dict):
+                break
+            for item in resp.get("tools", []) or []:
+                if not isinstance(item, dict):
+                    continue
+                name = str(item.get("name", "") or "")
+                if not name:
+                    continue
+                tools.append(
+                    McpTool(
+                        name=name,
+                        description=str(item.get("description", "") or ""),
+                        input_schema=item.get("inputSchema") if isinstance(item.get("inputSchema"), dict) else {},
+                        annotations=item.get("annotations") if isinstance(item.get("annotations"), dict) else {},
+                    )
+                )
+            cursor = resp.get("nextCursor")
+            if not cursor:
+                break
+            if not isinstance(cursor, str) or cursor in previous_cursors or len(previous_cursors) >= 31:
+                raise McpClientError("Invalid or excessive MCP tool pagination")
+            previous_cursors.add(cursor)
+        self._tool_cache = {tool.name: tool for tool in tools}
+        return tools
+
+    def call_tool(self, name: str, arguments: dict[str, Any] | None = None, *, read_only_only: bool = True) -> McpToolCallResult:
+        self.initialize()
+        if read_only_only:
+            # enforce read-only hint when present; if unknown, block in this phase
+            tool = self._find_tool(name)
+            if tool is None:
+                # try refreshing once
+                tool = self._find_tool(name, refresh=True)
+            if tool is None:
+                raise McpClientError(f"MCP tool not found: {name}")
+            if tool.read_only_hint is not True:
+                raise McpClientError(f"MCP tool '{name}' is not marked read-only; blocked in phase 2")
+        resp = self.request("tools/call", {"name": name, "arguments": dict(arguments or {})})
+        if not isinstance(resp, dict):
+            return McpToolCallResult(raw={"result": resp})
+        content = resp.get("content")
+        if not isinstance(content, list):
+            content = []
+        return McpToolCallResult(content=[c for c in content if isinstance(c, dict)], is_error=bool(resp.get("isError", False)), raw=resp)
+
+    def _find_tool(self, name: str, refresh: bool = False) -> McpTool | None:
+        if refresh or not hasattr(self, "_tool_cache"):
+            self._tool_cache = {t.name: t for t in self.list_tools()}
+        return self._tool_cache.get(name)
+
+
+class McpStdioClient(McpToolClient):
     """Minimal MCP stdio client (newline-delimited JSON-RPC 2.0).
 
     Phase 2 scope: initialize, tools/list, tools/call (read-only only when enforced).
@@ -134,61 +209,6 @@ class McpStdioClient:
             pass
         self._initialized = True
         return self._server_info
-
-    def list_tools(self) -> list[McpTool]:
-        self.initialize()
-        tools: list[McpTool] = []
-        cursor: str | None = None
-        while True:
-            params: dict[str, Any] = {}
-            if cursor:
-                params["cursor"] = cursor
-            resp = self.request("tools/list", params)
-            if not isinstance(resp, dict):
-                break
-            for item in resp.get("tools", []) or []:
-                if not isinstance(item, dict):
-                    continue
-                name = str(item.get("name", "") or "")
-                if not name:
-                    continue
-                tools.append(
-                    McpTool(
-                        name=name,
-                        description=str(item.get("description", "") or ""),
-                        input_schema=item.get("inputSchema") if isinstance(item.get("inputSchema"), dict) else {},
-                        annotations=item.get("annotations") if isinstance(item.get("annotations"), dict) else {},
-                    )
-                )
-            cursor = resp.get("nextCursor")
-            if not cursor:
-                break
-        return tools
-
-    def call_tool(self, name: str, arguments: dict[str, Any] | None = None, *, read_only_only: bool = True) -> McpToolCallResult:
-        self.initialize()
-        if read_only_only:
-            # enforce read-only hint when present; if unknown, block in this phase
-            tool = self._find_tool(name)
-            if tool is None:
-                # try refreshing once
-                tool = self._find_tool(name, refresh=True)
-            if tool is None:
-                raise McpClientError(f"MCP tool not found: {name}")
-            if tool.read_only_hint is not True:
-                raise McpClientError(f"MCP tool '{name}' is not marked read-only; blocked in phase 2")
-        resp = self.request("tools/call", {"name": name, "arguments": dict(arguments or {})})
-        if not isinstance(resp, dict):
-            return McpToolCallResult(raw={"result": resp})
-        content = resp.get("content")
-        if not isinstance(content, list):
-            content = []
-        return McpToolCallResult(content=[c for c in content if isinstance(c, dict)], is_error=bool(resp.get("isError", False)), raw=resp)
-
-    def _find_tool(self, name: str, refresh: bool = False) -> McpTool | None:
-        if refresh or not hasattr(self, "_tool_cache"):
-            self._tool_cache = {t.name: t for t in self.list_tools()}
-        return self._tool_cache.get(name)
 
     def notify(self, method: str, params: dict[str, Any] | None = None) -> None:
         self._send({"jsonrpc": "2.0", "method": method, "params": params or {}})

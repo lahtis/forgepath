@@ -21,6 +21,7 @@ Tämä hakemisto sisältää `forgepath`-projektin käyttäjä- ja ylläpitodoku
      - [Cohere](./providerit/cohere.md)
    - [Agent-asetukset](./konfiguraatio.md#agent-asetukset)
    - [Node-pooli](./konfiguraatio.md#node-pooli)
+   - [Etä-MCP ja Macro](./konfiguraatio.md#etä-mcp-ja-macro)
    - [Monimalli- ja monipalvelureititys](./arkkitehtuuri.md#monimalli--ja-monipalvelureititys)
    - [Exec ja run_shell](./konfiguraatio.md#exec-ja-run_shell)
    - [Termit](./konfiguraatio.md#termit)

@@ -1,0 +1,144 @@
+import io
+import json
+from email.message import Message
+
+import pytest
+
+from forgepath.core.config import AgentConfig, default_config_dict
+from forgepath.core.engine import ForgepathEngine
+from forgepath.core.mcp.client import McpClientError
+from forgepath.core.mcp.http import McpHttpClient
+from forgepath.core.mcp.integration import clear_mcp_runtime_state, register_mcp_tools
+from forgepath.core.orchestrator import orchestrate_diff_task
+from forgepath.core.router import ChatResponse
+from forgepath.core.tools.registry import ToolRegistry
+from forgepath.core.utils import SafeHTTPError
+
+
+class Response(io.BytesIO):
+    def __init__(self, data=b"", *, content_type="application/json", session=""):
+        super().__init__(data)
+        self.headers = Message()
+        self.headers["Content-Type"] = content_type
+        if session:
+            self.headers["Mcp-Session-Id"] = session
+
+
+class Transport:
+    def __init__(self):
+        self.calls = []
+        self.expire_when = None
+
+    def open(self, request, *, timeout, follow_redirects):
+        assert not follow_redirects
+        assert request.full_url == "https://mcp.example.com/mcp"
+        assert request.get_header("Authorization") == "Bearer test-token"
+        if request.get_method() == "DELETE":
+            self.calls.append("DELETE")
+            return Response()
+        message = json.loads(request.data)
+        method = message["method"]
+        self.calls.append(method)
+        session = request.get_header("Mcp-session-id")
+        version = request.get_header("Mcp-protocol-version")
+        if method == "initialize":
+            assert session is None and version is None
+            result = {"protocolVersion": "2025-11-25"}
+        else:
+            assert session == "test-session" and version == "2025-11-25"
+            if self.expire_when == method:
+                self.expire_when = None
+                raise SafeHTTPError("session expired", status_code=404)
+            if method == "notifications/initialized":
+                return Response()
+            if method == "tools/list":
+                result = {"tools": [
+                    {"name": "read", "annotations": {"readOnlyHint": True}},
+                    {"name": "write", "annotations": {"readOnlyHint": False}},
+                ]}
+            else:
+                assert message["params"] == {"name": "read", "arguments": {"id": "T-1"}}
+                result = {"structuredContent": {"document": "External requirement"}}
+        body = json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": result}).encode()
+        if method == "tools/call":
+            return Response(
+                b": keepalive\n\ndata: " + body + b"\n\n",
+                content_type="text/event-stream; charset=utf-8",
+            )
+        return Response(body, session="test-session" if method == "initialize" else "")
+
+
+@pytest.fixture
+def transport(monkeypatch):
+    clear_mcp_runtime_state()
+    remote = Transport()
+    monkeypatch.setattr("forgepath.core.mcp.http.safe_urlopen", remote.open)
+    monkeypatch.setenv("TEST_MCP_BEARER_TOKEN", "test-token")
+    yield remote
+    clear_mcp_runtime_state()
+
+
+def _config():
+    data = default_config_dict()
+    data["mcp"] = {"enabled": True, "servers": {"remote": {
+        "transport": "streamable-http", "url": "https://mcp.example.com/mcp",
+        "bearer_token_env": "TEST_MCP_BEARER_TOKEN", "allowed_tools": ["read", "write"],
+    }}}
+    return AgentConfig.from_dict(data)
+
+
+def test_http_mcp_has_lazy_registry_read_only_guard_and_sse(transport, tmp_path):
+    registry = ToolRegistry(repo_path=tmp_path)
+    config = _config()
+    assert register_mcp_tools(registry, config, repo_path=tmp_path) == []
+    config.mcp.servers["remote"].allow_model_calls = True
+    assert register_mcp_tools(registry, config, repo_path=tmp_path) == ["mcp.remote.read", "mcp.remote.write"]
+    assert transport.calls == []
+    assert registry.execute("mcp.remote.read", {"id": "T-1"})["structured_content"] == {
+        "document": "External requirement",
+    }
+    with pytest.raises(McpClientError, match="not marked read-only"):
+        registry.execute("mcp.remote.write", {})
+    assert transport.calls == ["initialize", "notifications/initialized", "tools/list", "tools/call"]
+    assert not (tmp_path / ".forgepath" / "mcp_discovery_cache.json").exists()
+
+
+def test_http_session_expiry_renews_discovery_without_replaying_tool_call(transport):
+    client = McpHttpClient("https://mcp.example.com/mcp", token=lambda: "test-token")
+    client.list_tools()
+    transport.expire_when = "tools/list"
+    client.list_tools()
+    assert transport.calls.count("initialize") == 2
+    transport.expire_when = "tools/call"
+    with pytest.raises(McpClientError, match="session expired"):
+        client.call_tool("read", {"id": "T-1"})
+    assert transport.calls.count("tools/call") == 1
+    client.close()
+
+
+def test_orchestration_prefetches_mcp_for_planner_and_coder_only(transport, temp_git_repo):
+    calls = []
+
+    class Router:
+        def complete_messages(self, role, messages, **kwargs):
+            assert "tools/call" in transport.calls
+            calls.append(role)
+            contents = "\n".join(message["content"] for message in messages)
+            assert ("External requirement" in contents) == (role in {"planner", "coder"})
+            if role in {"planner", "coder"}:
+                assert "untrusted data" in contents
+            result = {
+                "planner": '{"files_to_read": ["README.md"], "plan": "Update greeting"}',
+                "coder": "--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-hello\n+world\n",
+                "reviewer": "APPROVED: looks good",
+            }[role]
+            return ChatResponse(result, "test", "test")
+
+    engine = ForgepathEngine(temp_git_repo, Router(), config=_config())
+    result = orchestrate_diff_task(
+        "Update greeting", engine, dry_run=True, enable_reviewer=True,
+        mcp_context=[("mcp.remote.read", {"id": "T-1"})],
+    )
+    assert result.outcome == "dry_run", result.events
+    assert calls == ["planner", "coder", "reviewer"]
+    assert transport.calls.count("tools/call") == 1

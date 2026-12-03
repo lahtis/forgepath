@@ -12,6 +12,7 @@ from datetime import date, time
 from ipaddress import ip_address, ip_network
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from .model_quality import ModelQualityConfig
 from .rate_limits import RateLimitConfig
@@ -619,6 +620,11 @@ class McpServerConfig:
     url: str = ""
     categories: list[str] = field(default_factory=list)
     allowed_tools: list[str] = field(default_factory=list)
+    bearer_token_env: str = ""
+    oauth: bool = False
+    oauth_client_id: str = ""
+    oauth_scopes: list[str] = field(default_factory=list)
+    allow_model_calls: bool = False
 
     @classmethod
     def from_dict(cls, name: str, data: Any) -> McpServerConfig:
@@ -636,6 +642,15 @@ class McpServerConfig:
         allowed_tools = data.get("allowed_tools", []) or []
         if not isinstance(allowed_tools, list) or not all(isinstance(x, str) for x in allowed_tools):
             raise ValueError(f"mcp.servers.{name}.allowed_tools must be a list of strings")
+        oauth = data.get("oauth", False)
+        if not isinstance(oauth, bool):
+            raise ValueError(f"mcp.servers.{name}.oauth must be a boolean")
+        allow_model_calls = data.get("allow_model_calls", False)
+        if not isinstance(allow_model_calls, bool):
+            raise ValueError(f"mcp.servers.{name}.allow_model_calls must be a boolean")
+        scopes = data.get("oauth_scopes", [])
+        if not isinstance(scopes, list) or not all(isinstance(s, str) and s.strip() for s in scopes):
+            raise ValueError(f"mcp.servers.{name}.oauth_scopes must be a list of non-empty strings")
         return cls(
             name=str(name),
             enabled=bool(data.get("enabled", True)),
@@ -643,9 +658,14 @@ class McpServerConfig:
             transport=transport,
             command=str(data.get("command", "") or ""),
             args=[str(x) for x in args],
-            url=str(data.get("url", "") or ""),
+            url=str(data.get("url", "") or "").strip(),
             categories=[str(x) for x in categories],
             allowed_tools=[str(x) for x in allowed_tools],
+            bearer_token_env=str(data.get("bearer_token_env", "") or "").strip(),
+            oauth=oauth,
+            oauth_client_id=str(data.get("oauth_client_id", "") or "").strip(),
+            oauth_scopes=scopes,
+            allow_model_calls=allow_model_calls,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -664,6 +684,16 @@ class McpServerConfig:
             out["categories"] = list(self.categories)
         if self.allowed_tools:
             out["allowed_tools"] = list(self.allowed_tools)
+        if self.bearer_token_env:
+            out["bearer_token_env"] = self.bearer_token_env
+        if self.oauth:
+            out["oauth"] = True
+        if self.oauth_client_id:
+            out["oauth_client_id"] = self.oauth_client_id
+        if self.oauth_scopes:
+            out["oauth_scopes"] = list(self.oauth_scopes)
+        if self.allow_model_calls:
+            out["allow_model_calls"] = True
         return out
 
 
@@ -733,6 +763,25 @@ class McpConfig:
                 raise ValueError(f"mcp.servers.{sname}.command is required for stdio transport")
             if srv.transport == "streamable-http" and not srv.url.strip():
                 raise ValueError(f"mcp.servers.{sname}.url is required for streamable-http transport")
+            if srv.transport == "streamable-http":
+                try:
+                    url = urlsplit(srv.url)
+                    _ = url.port
+                    valid = (
+                        url.scheme == "https" and url.hostname and url.username is None
+                        and not url.fragment and "\\" not in srv.url
+                        and all(ord(ch) > 32 for ch in srv.url)
+                    )
+                except ValueError:
+                    valid = False
+                if not valid:
+                    raise ValueError(f"mcp.servers.{sname}.url must be an HTTPS URL without credentials or fragments")
+            if srv.oauth and srv.bearer_token_env:
+                raise ValueError(f"mcp.servers.{sname}: choose either oauth or bearer_token_env")
+            if srv.transport != "streamable-http" and (srv.oauth or srv.bearer_token_env):
+                raise ValueError(f"mcp.servers.{sname}: HTTP authentication requires streamable-http")
+            if not srv.oauth and (srv.oauth_client_id or srv.oauth_scopes):
+                raise ValueError(f"mcp.servers.{sname}: OAuth client ID and scopes require oauth = true")
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {

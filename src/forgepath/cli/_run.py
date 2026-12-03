@@ -144,6 +144,10 @@ def add_run_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParse
         help="Use role-based orchestrator (J5 skeleton: planner/coder/reviewer) for diff workflow",
     )
     parser.add_argument(
+        "--mcp-context", type=Path, metavar="FILE",
+        help="Fetch explicit read-only MCP calls from a JSON file before --orchestrate",
+    )
+    parser.add_argument(
         "--atlas",
         type=Path,
         metavar="ATLAS_PY",
@@ -183,6 +187,28 @@ def build_run_parser() -> argparse.ArgumentParser:
         epilog="Use forgepath audit --help for source, dependency, and Git secret scans.",
     )
     return add_run_arguments(parser)
+
+
+def _read_mcp_context(path: Path) -> list[tuple[str, dict]]:
+    with path.open("rb") as source:
+        payload = source.read(65537)
+    if len(payload) > 65536:
+        raise ValueError("MCP context file exceeds 64 KiB")
+    try:
+        requests = json.loads(payload)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError("MCP context file must contain valid JSON") from exc
+    if not isinstance(requests, list) or not 1 <= len(requests) <= 8:
+        raise ValueError("MCP context file must contain between one and eight calls")
+    calls = []
+    for request in requests:
+        if not isinstance(request, dict) or request.keys() - {"tool", "arguments"}:
+            raise ValueError("Each MCP context call must contain a tool and optional arguments")
+        name, arguments = request.get("tool"), request.get("arguments", {})
+        if not isinstance(name, str) or not name.startswith("mcp.") or not isinstance(arguments, dict):
+            raise ValueError("MCP context calls require an MCP tool name and an arguments object")
+        calls.append((name, arguments))
+    return calls
 
 
 def run_with_args(args: argparse.Namespace) -> int:
@@ -272,6 +298,20 @@ def run_with_args(args: argparse.Namespace) -> int:
 
     tool_loop = bool(getattr(args, "tool_loop", False) or getattr(config, "tool_loop_default", False))
     orchestrate = bool(getattr(args, "orchestrate", False))
+    context_file = getattr(args, "mcp_context", None)
+    mcp_context = []
+    if context_file is not None:
+        try:
+            if not orchestrate or tool_loop:
+                raise ValueError("--mcp-context requires --orchestrate with tool-loop disabled")
+            mcp_context = _read_mcp_context(context_file)
+        except (OSError, ValueError) as exc:
+            msg = f"Error: {exc}"
+            if args.json:
+                emit_json_event(AgentEvent("error", msg))
+            else:
+                eprint(msg)
+            return EXIT_CONFIG
     atlas_path = getattr(args, "atlas", None)
     if atlas_path and tool_loop:
         msg = "Error: --atlas requires the diff workflow. Disable tool-loop mode to use Atlas."
@@ -359,6 +399,7 @@ def run_with_args(args: argparse.Namespace) -> int:
                     confirm=bool(getattr(args, "confirm", False)),
                     edit_mode=bool(getattr(args, "edit_mode", False)),
                     on_event=on_event,
+                    **({"mcp_context": mcp_context} if mcp_context else {}),
                 )
                 # events already emitted via callback in order; but we need to yield them in loop below
                 return emitted, result
@@ -420,6 +461,10 @@ def run_with_args(args: argparse.Namespace) -> int:
         return EXIT_INTERRUPTED
     finally:
         set_output_callback(None)
+        if getattr(getattr(config, "mcp", None), "enabled", False):
+            from forgepath.core.mcp.integration import get_default_mcp_connection_manager
+
+            get_default_mcp_connection_manager().close_all()
         try:
             if prev_sigint is not None:
                 signal.signal(signal.SIGINT, prev_sigint)
