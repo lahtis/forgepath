@@ -84,6 +84,15 @@ def test_mcp_http_requires_url():
         AgentConfig.from_dict(data)
 
 
+def test_mcp_oauth_requires_a_public_https_server():
+    data = default_config_dict()
+    data["mcp"] = {"servers": {"s": {
+        "transport": "streamable-http", "url": "http://localhost:8123/mcp", "oauth": True,
+    }}}
+    with pytest.raises(ValueError, match="OAuth requires a public HTTPS MCP server"):
+        AgentConfig.from_dict(data)
+
+
 def test_mcp_invalid_transport():
     data = default_config_dict()
     data["mcp"] = {"servers": {"s": {"transport": "websocket"}}}

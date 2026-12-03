@@ -124,10 +124,11 @@ def test_mcp_lazy_registers_stubs_without_connect_and_blocks_non_readonly_on_cal
         reg.execute("mcp.fake.no_hint", {})
 
 
-def test_mcp_http_rejects_plaintext_url():
+@pytest.mark.parametrize("url", ["http://example.invalid/mcp", "http://192.168.1.40/mcp"])
+def test_mcp_http_rejects_non_loopback_plaintext_url(url):
     with pytest.raises(ValueError, match="HTTPS"):
         make_config(server={
-            "transport": "streamable-http", "url": "http://example.invalid/mcp",
+            "transport": "streamable-http", "url": url,
             "allowed_tools": ["echo"],
         })
 

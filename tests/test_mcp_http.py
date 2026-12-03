@@ -12,7 +12,7 @@ from forgepath.core.mcp.integration import clear_mcp_runtime_state, register_mcp
 from forgepath.core.orchestrator import orchestrate_diff_task
 from forgepath.core.router import ChatResponse
 from forgepath.core.tools.registry import ToolRegistry
-from forgepath.core.utils import SafeHTTPError
+from forgepath.core.utils import SafeHTTPError, safe_local_http
 
 
 class Response(io.BytesIO):
@@ -25,13 +25,14 @@ class Response(io.BytesIO):
 
 
 class Transport:
-    def __init__(self):
+    def __init__(self, url="https://mcp.example.com/mcp"):
         self.calls = []
         self.expire_when = None
+        self.url = url
 
     def open(self, request, *, timeout, follow_redirects):
         assert not follow_redirects
-        assert request.full_url == "https://mcp.example.com/mcp"
+        assert request.full_url == self.url
         assert request.get_header("Authorization") == "Bearer test-token"
         if request.get_method() == "DELETE":
             self.calls.append("DELETE")
@@ -78,10 +79,10 @@ def transport(monkeypatch):
     clear_mcp_runtime_state()
 
 
-def _config():
+def _config(url="https://mcp.example.com/mcp"):
     data = default_config_dict()
     data["mcp"] = {"enabled": True, "servers": {"remote": {
-        "transport": "streamable-http", "url": "https://mcp.example.com/mcp",
+        "transport": "streamable-http", "url": url,
         "bearer_token_env": "TEST_MCP_BEARER_TOKEN", "allowed_tools": ["read", "write"],
     }}}
     return AgentConfig.from_dict(data)
@@ -102,6 +103,31 @@ def test_http_mcp_has_lazy_registry_read_only_guard_and_sse(transport, tmp_path)
     assert transport.calls == ["initialize", "notifications/initialized", "tools/list", "tools/call"]
     assert not (tmp_path / ".forgepath" / "mcp_discovery_cache.json").exists()
 
+
+@pytest.mark.parametrize("url", [
+    "http://localhost:8123/mcp",
+    "http://127.0.0.1:8123/mcp",
+    "http://[::1]:8123/mcp",
+    "https://localhost/mcp",
+])
+def test_loopback_mcp_uses_direct_local_transport(tmp_path, monkeypatch, url):
+    transport = Transport(url)
+    monkeypatch.setenv("TEST_MCP_BEARER_TOKEN", "test-token")
+    monkeypatch.setattr(
+        safe_local_http._direct_opener, "open",
+        lambda req, timeout: transport.open(req, timeout=timeout, follow_redirects=False),
+    )
+    registry = ToolRegistry(repo_path=tmp_path)
+    try:
+        assert register_mcp_tools(
+            registry, _config(url), selected_tools={"mcp.remote.read"}, repo_path=tmp_path,
+        ) == ["mcp.remote.read"]
+        assert registry.execute("mcp.remote.read", {"id": "T-1"})["structured_content"] == {
+            "document": "External requirement",
+        }
+    finally:
+        clear_mcp_runtime_state()
+    assert transport.calls == ["initialize", "notifications/initialized", "tools/list", "tools/call", "DELETE"]
 
 def test_http_session_expiry_renews_discovery_without_replaying_tool_call(transport):
     client = McpHttpClient("https://mcp.example.com/mcp", token=lambda: "test-token")

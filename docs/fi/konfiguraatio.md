@@ -488,6 +488,29 @@ Bearer-tunnusta käyttävälle palvelimelle valitse `bearer_token_env` ja anna
 tunnus nimetyssä ympäristömuuttujassa. HTTP-asiakas käsittelee
 JSON- ja SSE-vastaukset POST-pyyntöihin sekä palvelimen antaman istuntotunnuksen.
 
+### Paikallinen MCP-palvelin
+
+Samalla koneella ajettavalle Streamable HTTP -palvelimelle voit antaa esimerkiksi
+osoitteen `http://localhost:8080/mcp`. Myös `127.0.0.1` ja `[::1]` käyvät.
+Forgepath avaa loopback-yhteyden suoraan ja torjuu uudelleenohjaukset.
+
+```toml
+[mcp]
+enabled = true
+
+[mcp.servers.local]
+transport = "streamable-http"
+url = "http://localhost:8080/mcp"
+allowed_tools = []
+```
+
+`forgepath mcp tools local` näyttää palvelimen työkalut. Lisää haluamasi
+lukutyökalut `allowed_tools`-listaan ja käytä esihakutiedostossa tunnusta
+`mcp.local.TYÖKALUN_NIMI`. Jos paikallinen palvelin vaatii bearer-tunnuksen,
+määritä `bearer_token_env`. Forgepathin OAuth-kirjautuminen on käytössä
+julkisille HTTPS-palvelimille. Esimerkin osoite edellyttää, että siinä on
+käynnissä MCP-palvelin, joka tarjoaa `/mcp`-päätepisteen.
+
 ## Muisti
 
 Valinnainen paikallinen projektimuisti. Oletuksena pois käytöstä (`enabled = false`, `provider = "none"`), eikä muistia luoda tai käytetä.

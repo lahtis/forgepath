@@ -18,6 +18,7 @@ from .model_quality import ModelQualityConfig
 from .rate_limits import RateLimitConfig
 from .skills import SkillsConfig
 from .utils.safe_http_common import MAX_RESPONSE_BYTES
+from .utils.safe_local_http import LOOPBACK_HOSTS
 
 try:
     from platformdirs import user_config_dir
@@ -766,16 +767,19 @@ class McpConfig:
             if srv.transport == "streamable-http":
                 try:
                     url = urlsplit(srv.url)
-                    _ = url.port
+                    is_loopback = url.hostname in LOOPBACK_HOSTS
                     valid = (
-                        url.scheme == "https" and url.hostname and url.username is None
+                        (url.scheme == "https" or (url.scheme == "http" and is_loopback))
+                        and url.hostname and url.port != 0 and url.username is None
                         and not url.fragment and "\\" not in srv.url
                         and all(ord(ch) > 32 for ch in srv.url)
                     )
                 except ValueError:
                     valid = False
                 if not valid:
-                    raise ValueError(f"mcp.servers.{sname}.url must be an HTTPS URL without credentials or fragments")
+                    raise ValueError(f"mcp.servers.{sname}.url must be HTTPS or loopback HTTP without credentials or fragments")
+                if srv.oauth and is_loopback:
+                    raise ValueError(f"mcp.servers.{sname}: OAuth requires a public HTTPS MCP server")
             if srv.oauth and srv.bearer_token_env:
                 raise ValueError(f"mcp.servers.{sname}: choose either oauth or bearer_token_env")
             if srv.transport != "streamable-http" and (srv.oauth or srv.bearer_token_env):

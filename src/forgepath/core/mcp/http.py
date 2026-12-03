@@ -7,12 +7,14 @@ import time
 from collections.abc import Callable
 from http.client import HTTPResponse
 from typing import Any
+from urllib.parse import urlsplit
 from urllib.request import Request
 
 from forgepath._version import __version__
 
-from ..utils import SafeHTTPError, safe_urlopen
+from ..utils import SafeHTTPError, safe_local_urlopen, safe_urlopen
 from ..utils.safe_http_common import read_limited_response
+from ..utils.safe_local_http import LOOPBACK_HOSTS
 from .client import McpClientError, McpToolClient
 
 _PROTOCOL = "2025-11-25"
@@ -28,6 +30,7 @@ class McpHttpClient(McpToolClient):
         self, url: str, *, timeout: float = 30.0, token: Callable[[], str] | None = None,
     ) -> None:
         self.url = url
+        self._endpoint = urlsplit(url)
         self.timeout = timeout
         self.token = token
         self._lock = threading.RLock()
@@ -117,7 +120,14 @@ class McpHttpClient(McpToolClient):
         request = Request(self.url, data=data, headers=headers, method=verb)
         timeout = min(self.timeout, 2.0) if verb == "DELETE" else self.timeout
         req_id = message.get("id") if message is not None else None
-        with safe_urlopen(request, timeout=timeout, follow_redirects=False) as response:
+        if self._endpoint.hostname in LOOPBACK_HOSTS:
+            port = self._endpoint.port or (443 if self._endpoint.scheme == "https" else 80)
+            connection = safe_local_urlopen(
+                request, timeout=timeout, allowed_hosts=LOOPBACK_HOSTS, allowed_ports={port}, direct=True,
+            )
+        else:
+            connection = safe_urlopen(request, timeout=timeout, follow_redirects=False)
+        with connection as response:
             if req_id is None:
                 return None
             session = response.headers.get("Mcp-Session-Id", "")

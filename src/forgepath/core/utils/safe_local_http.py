@@ -34,18 +34,11 @@ from .safe_http_common import (
     resolve_all_ips,
 )
 
-DEFAULT_ALLOWED_LOCAL_HOSTS = {
-    "localhost",
-    "127.0.0.1",
-    "::1",
-    "ollama.internal",
-    "libretranslate.internal",
-}
+_LOOPBACK_LITERALS = {"127.0.0.1", "::1"}
+LOOPBACK_HOSTS = frozenset({"localhost", *_LOOPBACK_LITERALS})
+DEFAULT_ALLOWED_LOCAL_HOSTS = set(LOOPBACK_HOSTS) | {"ollama.internal", "libretranslate.internal"}
 
 DEFAULT_ALLOWED_LOCAL_PORTS = {80, 443, 8000, 8080, 11434, 5000}
-
-# Numeric loopback addresses do not require DNS resolution.
-_LOOPBACK_LITERALS = {"127.0.0.1", "::1"}
 
 
 def _normalize_allowed_hosts(allowed_hosts: Iterable[str] | None) -> set[str]:
@@ -146,7 +139,7 @@ def model_local_http_options(
         is_listed_lan = False
     if is_listed_lan:
         hosts.add(host)
-    if is_listed_lan or host in {"localhost", *_LOOPBACK_LITERALS}:
+    if is_listed_lan or host in LOOPBACK_HOSTS:
         ports.add(port)
     return {"allowed_hosts": hosts, "allowed_ports": ports}
 
