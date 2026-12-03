@@ -25,15 +25,16 @@ class Response(io.BytesIO):
 
 
 class Transport:
-    def __init__(self, url="https://mcp.example.com/mcp"):
+    def __init__(self, url="https://mcp.example.com/mcp", authorization="Bearer test-token"):
         self.calls = []
         self.expire_when = None
         self.url = url
+        self.authorization = authorization
 
     def open(self, request, *, timeout, follow_redirects):
         assert not follow_redirects
         assert request.full_url == self.url
-        assert request.get_header("Authorization") == "Bearer test-token"
+        assert request.get_header("Authorization") == self.authorization
         if request.get_method() == "DELETE":
             self.calls.append("DELETE")
             return Response()
@@ -110,9 +111,21 @@ def test_http_mcp_has_lazy_registry_read_only_guard_and_sse(transport, tmp_path)
     "http://[::1]:8123/mcp",
     "https://localhost/mcp",
 ])
-def test_loopback_mcp_uses_direct_local_transport(tmp_path, monkeypatch, url):
-    transport = Transport(url)
+@pytest.mark.parametrize("use_bearer", [False, True])
+def test_loopback_mcp_uses_direct_local_transport(tmp_path, monkeypatch, url, use_bearer):
+    transport = Transport(url, authorization="Bearer test-token" if use_bearer else None)
+    config = _config(url)
+    if not use_bearer:
+        config.mcp.servers["remote"].bearer_token_env = ""
     monkeypatch.setenv("TEST_MCP_BEARER_TOKEN", "test-token")
+    for key in ("http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY"):
+        monkeypatch.setenv(key, "http://127.0.0.1:9")
+    for key in ("no_proxy", "NO_PROXY"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(
+        safe_local_http._opener, "open",
+        lambda *args, **kwargs: pytest.fail("Loopback request used the proxy-capable opener"),
+    )
     monkeypatch.setattr(
         safe_local_http._direct_opener, "open",
         lambda req, timeout: transport.open(req, timeout=timeout, follow_redirects=False),
@@ -120,7 +133,7 @@ def test_loopback_mcp_uses_direct_local_transport(tmp_path, monkeypatch, url):
     registry = ToolRegistry(repo_path=tmp_path)
     try:
         assert register_mcp_tools(
-            registry, _config(url), selected_tools={"mcp.remote.read"}, repo_path=tmp_path,
+            registry, config, selected_tools={"mcp.remote.read"}, repo_path=tmp_path,
         ) == ["mcp.remote.read"]
         assert registry.execute("mcp.remote.read", {"id": "T-1"})["structured_content"] == {
             "document": "External requirement",
@@ -129,6 +142,26 @@ def test_loopback_mcp_uses_direct_local_transport(tmp_path, monkeypatch, url):
         clear_mcp_runtime_state()
     assert transport.calls == ["initialize", "notifications/initialized", "tools/list", "tools/call", "DELETE"]
 
+
+@pytest.mark.parametrize("token", [None, "", " \t"])
+def test_loopback_mcp_blocks_configured_bearer_when_token_is_missing(tmp_path, monkeypatch, token):
+    if token is None:
+        monkeypatch.delenv("TEST_MCP_BEARER_TOKEN", raising=False)
+    else:
+        monkeypatch.setenv("TEST_MCP_BEARER_TOKEN", token)
+    monkeypatch.setattr(
+        "forgepath.core.mcp.http.safe_local_urlopen",
+        lambda *args, **kwargs: pytest.fail("MCP attempted a connection without the configured token"),
+    )
+    registry = ToolRegistry(repo_path=tmp_path)
+    try:
+        assert register_mcp_tools(
+            registry, _config("http://localhost:8123/mcp"), selected_tools={"mcp.remote.read"},
+        ) == ["mcp.remote.read"]
+        with pytest.raises(McpClientError, match="bearer token environment variable is empty"):
+            registry.execute("mcp.remote.read", {"id": "T-1"})
+    finally:
+        clear_mcp_runtime_state()
 def test_http_session_expiry_renews_discovery_without_replaying_tool_call(transport):
     client = McpHttpClient("https://mcp.example.com/mcp", token=lambda: "test-token")
     client.list_tools()

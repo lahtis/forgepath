@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Discover Agent Skills in the configured directory and inspect names, descriptions, paths, and role assignments with `forgepath skills list`. Discovery reads frontmatter, and orchestration loads instructions only for activated skills.
 - Support a local SearXNG instance for the opt-in `web_search` tool via `FORGEPATH_SEARXNG_URL`. Fetch JSON results directly over loopback and retain existing query restrictions.
 
+### Changed
+- Cover loopback MCP requests with and without bearer authentication under proxy settings, and check that missing configured tokens stop requests before connection.
+
 ## [0.2.0] - 2026-12-03
 
 ### Fixed

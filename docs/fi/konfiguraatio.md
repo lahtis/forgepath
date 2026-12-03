@@ -507,7 +507,9 @@ allowed_tools = []
 `forgepath mcp tools local` näyttää palvelimen työkalut. Lisää haluamasi
 lukutyökalut `allowed_tools`-listaan ja käytä esihakutiedostossa tunnusta
 `mcp.local.TYÖKALUN_NIMI`. Jos paikallinen palvelin vaatii bearer-tunnuksen,
-määritä `bearer_token_env`. Forgepathin OAuth-kirjautuminen on käytössä
+määritä `bearer_token_env`. Jos asetus puuttuu, pyyntö lähtee ilman
+`Authorization`-otsikkoa. Jos asetettu muuttuja on tyhjä tai puuttuu, pyyntö
+keskeytetään ennen yhteyden avaamista. Forgepathin OAuth-kirjautuminen on käytössä
 julkisille HTTPS-palvelimille. Esimerkin osoite edellyttää, että siinä on
 käynnissä MCP-palvelin, joka tarjoaa `/mcp`-päätepisteen.
 
