@@ -1,6 +1,7 @@
 import io
 import json
 import urllib.error
+from types import SimpleNamespace
 
 import pytest
 
@@ -538,6 +539,7 @@ def test_validation_exhausted_error_has_provider_used(monkeypatch):
 
 def test_router_emits_model_sync_suggestion_signal(monkeypatch, tmp_path):
     from forgepath.core import router as router_mod
+    from forgepath.core.errors.parser import ErrorParser
     from forgepath.core.state_db import StateDB
 
     db = StateDB(tmp_path / "state.sqlite3")
@@ -546,20 +548,24 @@ def test_router_emits_model_sync_suggestion_signal(monkeypatch, tmp_path):
     ep1 = ProviderEndpoint("p1", "http://a/v1", "m1")
     router = ModelRouter({"coder": [ep1]}, cooldown_seconds=60, state_db=db, auto_sync_models="suggest")
     events = []
+    now = 0.0
+    monkeypatch.setattr(router_mod, "time", SimpleNamespace(monotonic=lambda: now, time=router_mod.time.time))
 
     def fake_record_event(name, **kwargs):
         events.append((name, kwargs))
 
     monkeypatch.setattr(router_mod, "record_event", fake_record_event)
 
-    # Simulate permanent model not found
-    class E(Exception):
-        pass
-    from forgepath.core.errors.parser import ErrorParser
     parser = ErrorParser(provider="p1", config={"error_codes": {"model_not_found": "NOT_FOUND"}, "message_patterns": {"model_not_found": ["not found"]}})
     norm = parser._build_error("NOT_FOUND", message="model not found", http_status=404, provider_code="model_not_found", details={})
-    router._mark_failure(ep1, norm, E("not found"))
-    assert any(e[0] == "model_sync_suggestion" and e[1].get("provider") == "p1" and e[1].get("suggested_model") == "m2" for e in events)
+    for elapsed, expected in ((0.0, 1), (299.0, 1), (300.0, 2), (301.0, 2)):
+        now = elapsed
+        router._mark_failure(ep1, norm, RuntimeError("not found"))
+        suggestions = [
+            (payload["provider"], payload["suggested_model"])
+            for name, payload in events if name == "model_sync_suggestion"
+        ]
+        assert suggestions == [("p1", "m2")] * expected
 
 def test_router_cooldown_quarantine_and_content_failure_distinction(monkeypatch):
     import io

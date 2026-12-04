@@ -491,8 +491,8 @@ class ModelRouter:
             return
         now = time.monotonic()
         key = (ep.name, ep.model, failure_class)
-        last = float(self._model_sync_suggested_at.get(key, 0.0) or 0.0)
-        if now - last < 300.0:
+        last = self._model_sync_suggested_at.get(key)
+        if last is not None and now - last < 300.0:
             return
         self._model_sync_suggested_at[key] = now
         best = None

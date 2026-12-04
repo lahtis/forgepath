@@ -79,7 +79,7 @@ Kun `agent.auto_sync_models` on `suggest` tai `apply`, router voi lähettää `m
 
 - **Kentät:** `provider`, `model`, `failure_class`, `error_code`, `suggested_model`, `suggestion_confidence`, `evidence`, `hint`.
 - **Evidenssi:** paikallinen `state_db.model_stats` (sama provider, eri malli, vähimmäisotos). Ei `/models`-kutsua routerissa.
-- **Dedupe:** sama `(provider, model, failure_class)` korkeintaan kerran / 300s.
+- **Jäähy:** Ensimmäinen ehdotus lähtee heti. Sama tarjoajan, mallin ja virheluokan yhdistelmä voi tuottaa uuden ehdotuksen aikaisintaan 300 sekunnin kuluttua.
 - **Seuraava askel:** aja `forgepath providers suggest --task-class <luokka>` tai `check --suggest`; `--apply` vain kun `agent.auto_sync_models=apply` ja guardrailit täyttyvät.
 
 `trace report` aggregoi signaalit kenttään `model_sync_suggestions` (`total`, `by_provider`, `by_reason`).
