@@ -3,7 +3,7 @@ import textwrap
 
 import pytest
 
-from forgepath.core.mcp.client import McpClientError, McpStdioClient
+from forgepath.core.mcp import McpClientError, McpStdioClient
 
 FAKE_SERVER = r'''
 import json, sys
@@ -69,3 +69,10 @@ def test_stdio_client_blocks_non_read_only(tmp_path):
     with McpStdioClient(sys.executable, [str(server)], timeout=5) as c:
         with pytest.raises(McpClientError, match="not marked read-only"):
             c.call_tool("write_secret", {}, read_only_only=True)
+
+
+def test_stdio_serialization_error_uses_public_client_error(tmp_path):
+    with McpStdioClient(sys.executable, [str(write_fake_server(tmp_path))]) as client:
+        with pytest.raises(McpClientError, match="Invalid MCP stdio request") as caught:
+            client.request("tools/list", {"invalid": object()})
+    assert isinstance(caught.value.__cause__, TypeError)

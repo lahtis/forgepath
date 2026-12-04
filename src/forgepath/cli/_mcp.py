@@ -4,11 +4,9 @@ import argparse
 from pathlib import Path
 
 from forgepath.core.config import AgentConfig, resolve_config_path
-from forgepath.core.mcp.client import McpClientError
+from forgepath.core.mcp import McpClientError, login_oauth
 from forgepath.core.mcp.integration import _get_connection
 from forgepath.core.mcp.manager import McpConnectionManager
-from forgepath.core.mcp.oauth import login
-from forgepath.core.utils import SafeHTTPError
 
 from ._helpers import EXIT_CONFIG, EXIT_INTERRUPTED, eprint, print_json, scrub_cli_text
 
@@ -36,7 +34,7 @@ def cmd_mcp(args: argparse.Namespace) -> int:
         if args.mcp_command == "login":
             if server.transport != "streamable-http" or not server.oauth:
                 raise McpClientError("MCP login requires a streamable-http server with oauth = true")
-            login(server, lambda url: print(scrub_cli_text(url), flush=True), open_browser=not args.no_browser)
+            login_oauth(server, lambda url: print(scrub_cli_text(url), flush=True), open_browser=not args.no_browser)
             print("MCP OAuth login complete.")
         else:
             manager = McpConnectionManager()
@@ -54,7 +52,7 @@ def cmd_mcp(args: argparse.Namespace) -> int:
                 manager.close_all()
     except KeyboardInterrupt:
         return EXIT_INTERRUPTED
-    except (McpClientError, SafeHTTPError, OSError, ValueError) as exc:
+    except (McpClientError, OSError, ValueError) as exc:
         eprint(f"error: {exc}")
         return EXIT_CONFIG
     return 0

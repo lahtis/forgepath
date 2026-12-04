@@ -12,7 +12,11 @@ from .types import McpTool, McpToolCallResult
 
 
 class McpClientError(RuntimeError):
-    pass
+    """Public failure type for MCP operations across transports and OAuth."""
+
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
 
 
 @dataclass
@@ -45,9 +49,10 @@ class McpToolClient(ABC):
             if cursor:
                 params["cursor"] = cursor
             resp = self.request("tools/list", params)
-            if not isinstance(resp, dict):
-                break
-            for item in resp.get("tools", []) or []:
+            page = resp.get("tools") if isinstance(resp, dict) else None
+            if not isinstance(page, list):
+                raise McpClientError("Invalid MCP tools/list response")
+            for item in page:
                 if not isinstance(item, dict):
                     continue
                 name = str(item.get("name", "") or "")
@@ -239,7 +244,10 @@ class McpStdioClient(McpToolClient):
         proc = self._proc
         if proc is None or proc.stdin is None:
             raise McpClientError("MCP process is not running")
-        line = json.dumps(msg, separators=(",", ":"), ensure_ascii=False)
+        try:
+            line = json.dumps(msg, separators=(",", ":"), ensure_ascii=False)
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise McpClientError("Invalid MCP stdio request") from exc
         try:
             with self._lock:
                 proc.stdin.write(line + "\n")
@@ -267,6 +275,8 @@ class McpStdioClient(McpToolClient):
                 if method == "notifications/tools/list_changed":
                     with self._lock:
                         self._tools_list_changed = True
+                continue
+            if type(msg_id) is not int:
                 continue
             with self._lock:
                 pending = self._pending.get(msg_id)

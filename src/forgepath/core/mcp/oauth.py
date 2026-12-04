@@ -113,7 +113,8 @@ def _authorization_metadata(resource: str) -> dict[str, Any]:
             if exc.status_code == 404:
                 continue
             raise
-        if metadata.get("issuer") != issuers[0] or "S256" not in (metadata.get("code_challenge_methods_supported") or []):
+        challenge_methods = metadata.get("code_challenge_methods_supported")
+        if metadata.get("issuer") != issuers[0] or not isinstance(challenge_methods, list) or "S256" not in challenge_methods:
             raise McpClientError("OAuth issuer mismatch or S256 PKCE not advertised")
         for key in ("authorization_endpoint", "token_endpoint"):
             _https_url(metadata.get(key))
@@ -159,6 +160,16 @@ def _save_token(
 
 
 def get_oauth_access_token(server: McpServerConfig) -> str:
+    """Read or refresh the access token, raising McpClientError on failure."""
+    try:
+        return _get_oauth_access_token(server)
+    except SafeHTTPError as exc:
+        raise McpClientError(f"MCP OAuth token request failed: {exc}", status_code=exc.status_code) from exc
+    except (OSError, OverflowError) as exc:
+        raise McpClientError("Could not update the private MCP OAuth token cache") from exc
+
+
+def _get_oauth_access_token(server: McpServerConfig) -> str:
     path = _cache_path(server)
     try:
         if path.parent.is_symlink() or path.parent.stat().st_mode & 0o077:
@@ -171,7 +182,7 @@ def get_oauth_access_token(server: McpServerConfig) -> str:
             token = json.loads(read_limited_response(stream))
     except FileNotFoundError as exc:
         raise McpClientError(f"Run 'forgepath mcp login {server.name}' before using this MCP server") from exc
-    except (OSError, ValueError, RecursionError) as exc:
+    except (OSError, ValueError, RecursionError, SafeHTTPError) as exc:
         raise McpClientError("Unable to read the private MCP OAuth token cache") from exc
     if not isinstance(token, dict) or token.get("resource") != server.url or not isinstance(token.get("access_token"), str):
         raise McpClientError("Invalid MCP OAuth token cache")
@@ -181,8 +192,10 @@ def get_oauth_access_token(server: McpServerConfig) -> str:
     refresh = token.get("refresh_token")
     if not refresh:
         raise McpClientError(f"MCP access token expired. Run 'forgepath mcp login {server.name}' again")
-    endpoint = token["token_endpoint"]
-    client_id = token["client_id"]
+    endpoint = token.get("token_endpoint")
+    client_id = token.get("client_id")
+    if not isinstance(refresh, str) or not isinstance(endpoint, str) or not isinstance(client_id, str) or not client_id:
+        raise McpClientError("Invalid MCP OAuth token cache")
     result = _json_request(endpoint, {
         "grant_type": "refresh_token", "refresh_token": refresh,
         "client_id": client_id, "resource": server.url,
@@ -229,6 +242,16 @@ class _CallbackHandler(BaseHTTPRequestHandler):
 
 
 def login(server: McpServerConfig, show_url: Callable[[str], None], *, open_browser: bool = True) -> None:
+    """Explicitly authorize a configured MCP server using OAuth PKCE."""
+    try:
+        _login(server, show_url, open_browser=open_browser)
+    except SafeHTTPError as exc:
+        raise McpClientError(f"MCP OAuth login failed: {exc}", status_code=exc.status_code) from exc
+    except (OSError, webbrowser.Error, OverflowError) as exc:
+        raise McpClientError("Could not complete local MCP OAuth login") from exc
+
+
+def _login(server: McpServerConfig, show_url: Callable[[str], None], *, open_browser: bool) -> None:
     metadata = _authorization_metadata(server.url)
     verifier = secrets.token_urlsafe(32)
     state = secrets.token_urlsafe(32)

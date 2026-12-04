@@ -519,6 +519,14 @@ keskeytetään ennen yhteyden avaamista. Forgepathin OAuth-kirjautuminen on käy
 julkisille HTTPS-palvelimille. Esimerkin osoite edellyttää, että siinä on
 käynnissä MCP-palvelin, joka tarjoaa `/mcp`-päätepisteen.
 
+### MCP:n Python-rajapinta
+
+Paketti `forgepath.core.mcp` vie `McpStdioClient`- ja `McpHttpClient`-asiakkaat
+sekä `login_oauth`-kirjautumisfunktion. MCP-operaatioiden virheet ilmoitetaan
+`McpClientError`-poikkeuksella. Jos palvelin palautti HTTP-virhekoodin,
+sen voi lukea poikkeuksen `status_code`-kentästä. Pelkkä importointi ei
+käynnistä prosessia, muodosta yhteyttä eikä avaa selainta.
+
 ## Muisti
 
 Valinnainen paikallinen projektimuisti. Oletuksena pois käytöstä (`enabled = false`, `provider = "none"`), eikä muistia luoda tai käytetä.

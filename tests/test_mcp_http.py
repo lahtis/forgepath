@@ -6,8 +6,7 @@ import pytest
 
 from forgepath.core.config import AgentConfig, default_config_dict
 from forgepath.core.engine import ForgepathEngine
-from forgepath.core.mcp.client import McpClientError
-from forgepath.core.mcp.http import McpHttpClient
+from forgepath.core.mcp import McpClientError, McpHttpClient
 from forgepath.core.mcp.integration import clear_mcp_runtime_state, register_mcp_tools
 from forgepath.core.orchestrator import orchestrate_diff_task
 from forgepath.core.router import ChatResponse
@@ -94,6 +93,12 @@ def _config(url="https://mcp.example.com/mcp"):
 def test_http_mcp_has_lazy_registry_read_only_guard_and_sse(transport, tmp_path):
     registry = ToolRegistry(repo_path=tmp_path)
     config = _config()
+    config.mcp.enabled = False
+    assert register_mcp_tools(
+        registry, config, repo_path=tmp_path, selected_tools={"mcp.remote.read"},
+    ) == []
+    assert transport.calls == []
+    config.mcp.enabled = True
     assert register_mcp_tools(registry, config, repo_path=tmp_path) == []
     config.mcp.servers["remote"].allow_model_calls = True
     assert register_mcp_tools(registry, config, repo_path=tmp_path) == ["mcp.remote.read", "mcp.remote.write"]
@@ -176,6 +181,48 @@ def test_http_session_expiry_renews_discovery_without_replaying_tool_call(transp
     assert transport.calls.count("tools/call") == 1
     client.close()
 
+
+def test_http_status_errors_use_public_client_error(monkeypatch):
+    upstream = SafeHTTPError("API returned HTTP status 503.", status_code=503)
+
+    def offline(*args, **kwargs):
+        raise upstream
+
+    monkeypatch.setattr("forgepath.core.mcp.http.safe_urlopen", offline)
+    with pytest.raises(McpClientError, match="503") as caught:
+        McpHttpClient("https://mcp.example.com/mcp").initialize()
+    assert caught.value.status_code == 503
+    assert caught.value.__cause__ is upstream
+
+
+def test_sse_read_timeout_uses_public_client_error(monkeypatch):
+    class SlowResponse(Response):
+        def readline(self, *args):
+            raise TimeoutError("timed out")
+
+    monkeypatch.setattr(
+        "forgepath.core.mcp.http.safe_urlopen",
+        lambda *args, **kwargs: SlowResponse(content_type="text/event-stream"),
+    )
+    with pytest.raises(McpClientError, match="response timed out") as caught:
+        McpHttpClient("https://mcp.example.com/mcp").list_tools()
+    assert isinstance(caught.value.__cause__, TimeoutError)
+
+
+def test_oauth_http_status_does_not_expire_the_mcp_session(transport):
+    client = McpHttpClient("https://mcp.example.com/mcp", token=lambda: "test-token")
+    client.initialize()
+
+    def unavailable_token():
+        raise McpClientError("MCP OAuth token request failed", status_code=404)
+
+    client.token = unavailable_token
+    with pytest.raises(McpClientError, match="OAuth token request failed"):
+        client.list_tools()
+    client.token = lambda: "test-token"
+    client.list_tools()
+    assert transport.calls.count("initialize") == 1
+    client.close()
 
 def test_orchestration_prefetches_mcp_for_planner_and_coder_only(transport, temp_git_repo):
     calls = []

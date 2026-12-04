@@ -579,6 +579,7 @@ Model Context Protocol (MCP) voidaan lisätä erillisenä laajennuksena ulkoisil
 - [x] **Yhteystavat.** Paikallinen `stdio` ja valinnainen Streamable HTTP toimivat sallittujen lukutyökalujen kutsuissa. HTTP tukee istuntoja, JSON- ja SSE-vastauksia sekä bearer- tai OAuth PKCE -tunnistautumista.
 - [x] **Paikallinen Streamable HTTP.** MCP-palvelinta voi käyttää myös `localhost`- tai loopback-osoitteesta HTTP:llä. [Paikallinen MCP-palvelin](docs/fi/konfiguraatio.md#paikallinen-mcp-palvelin)
   - [x] Regressiotestit kattavat HTTP- ja HTTPS-loopbackin, välityspalvelimen ohituksen sekä puuttuvan ja valinnaisen bearer-tunnuksen.
+- [x] **MCP:n Python-rajapinta.** Paketti vie stdio- ja HTTP-asiakkaat sekä OAuth-kirjautumisen. Operaatioiden yhteinen poikkeustyyppi on `McpClientError`.
 - [x] **Etäkontekstin esihaku.** `--orchestrate --mcp-context FILE` hakee nimettyjen lukukutsujen tulokset ennen suunnittelua. [Macro-esimerkki](docs/fi/konfiguraatio.md#etä-mcp-ja-macro)
 - [ ] **Macron tunnistetun käytön varmennus.** Julkiset OAuth-metatiedot tarkistettu. Varmenna selaimen kirjautuminen ja tehtävän tai dokumentin lukukutsu Macro-tilillä.
 - [~] **Työkalujen tarvelataus.** Valitse paikallisesta luettelosta tehtävään sopivat työkalut, avaa tarvittavat yhteydet pyynnöstä ja lisää mallin kontekstiin vain aktivoidut määrittelyt. Rajaa välimuisti, yhteydet ja skeemojen tokenmäärä. Tue lisätyökalujen aktivointia ajon aikana ja mittaa valintojen osuvuutta. [Tarvelatauksen suunnitelma](docs/suunnitelmat/mcp-integraatio.md#työkalujen-dynaaminen-löytäminen-ja-tarvelataus)

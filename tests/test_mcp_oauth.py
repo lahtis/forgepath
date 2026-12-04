@@ -10,8 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from forgepath.core.config import McpServerConfig
-from forgepath.core.mcp import oauth
-from forgepath.core.mcp.client import McpClientError
+from forgepath.core.mcp import McpClientError, login_oauth, oauth
 from forgepath.core.utils import SafeHTTPError
 
 pytestmark = pytest.mark.usefixtures("mocked_mcp_io")
@@ -103,7 +102,7 @@ def test_oauth_pkce_registration_token_cache_and_refresh(monkeypatch, tmp_path):
         return {"access_token": "second", "token_type": "Bearer", "expires_in": 3600}
 
     monkeypatch.setattr(oauth, "_json_request", exchange)
-    oauth.login(server, show_url, open_browser=False)
+    login_oauth(server, show_url, open_browser=False)
     path = oauth._cache_path(server)
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert oauth.get_oauth_access_token(server) == "first"
@@ -112,6 +111,20 @@ def test_oauth_pkce_registration_token_cache_and_refresh(monkeypatch, tmp_path):
     path.write_text(json.dumps(cached))
     assert oauth.get_oauth_access_token(server) == "second"
     assert json.loads(path.read_text())["refresh_token"] == "refresh"
+
+
+def test_public_oauth_login_exposes_http_status_on_failure(monkeypatch):
+    upstream = SafeHTTPError("API returned HTTP status 503.", status_code=503)
+
+    def offline(resource):
+        raise upstream
+
+    monkeypatch.setattr(oauth, "_authorization_metadata", offline)
+    server = McpServerConfig(name="remote", url=_RESOURCE, transport="streamable-http", oauth=True)
+    with pytest.raises(McpClientError, match="OAuth login failed") as caught:
+        login_oauth(server, lambda _url: None, open_browser=False)
+    assert caught.value.status_code == 503
+    assert caught.value.__cause__ is upstream
 
 
 def test_oauth_callback_rejects_bad_state(monkeypatch):
