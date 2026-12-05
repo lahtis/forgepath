@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add a Finnish feature overview covering the default Git workflow and optional capabilities.
 - Document four complete TOML configurations for local use, Python orchestration with skills, hybrid model routing, and SQLite memory with MCP.
 - Add a complete two-node pool example covering role tags, concurrency limits, local fallback, and trace verification.
+- Document a mixed Groq and Ollama node pool, including cloud credentials, shared routing, local fallback, and retry limits for larger pools.
 - Discover Agent Skills in the configured directory and inspect names, descriptions, paths, and role assignments with `forgepath skills list`. Discovery reads frontmatter, and orchestration loads instructions only for activated skills.
 - Create the configured skill directory and any missing parent directories when listing skills or starting orchestration.
 - Support a local SearXNG instance for the opt-in `web_search` tool via `FORGEPATH_SEARXNG_URL`. Fetch JSON results directly over loopback and retain existing query restrictions.

@@ -384,6 +384,9 @@ Pooli tukee prioriteetti/least-loaded/tag-valintaa, node-tason health/cooldownia
 Kokonainen esimerkki näyttää roolien tagivalinnan, kaksi lähiverkon solmua ja
 paikallisen varaketjun. [Kahden palvelimen solmupooli](./konfiguraatioesimerkit.md#5-kahden-palvelimen-solmupooli)
 
+Pilvisolmuun voi määrittää julkisen HTTPS-osoitteen ja `api_key_env`-kentän.
+[Pilvi- ja paikallissolmut samassa poolissa](./konfiguraatioesimerkit.md#6-pilvi--ja-paikallissolmut-samassa-poolissa)
+
 ## Exec ja run_shell
 
 `run_shell` on **oletuksena pois käytöstä**. Ota käyttöön vain erikseen:

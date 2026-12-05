@@ -17,6 +17,7 @@ Tämä hakemisto sisältää `forgepath`-projektin käyttäjä- ja ylläpitodoku
 3. **Konfiguraatio**
    - [Kokonaiset TOML-esimerkit](./konfiguraatioesimerkit.md)
      - [Kahden palvelimen solmupooli](./konfiguraatioesimerkit.md#5-kahden-palvelimen-solmupooli)
+     - [Pilvi- ja paikallissolmut samassa poolissa](./konfiguraatioesimerkit.md#6-pilvi--ja-paikallissolmut-samassa-poolissa)
    - [Konfiguraation resoluutio](./konfiguraatio.md#resoluutio)
    - [Providerit ja roolit](./konfiguraatio.md#providerit-ja-roolit)
    - [Mallipalvelujen käyttöönotto palveluittain](./providerit/README.md)

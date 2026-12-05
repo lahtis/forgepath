@@ -13,6 +13,7 @@ palvelussasi käytettävissä olevilla tunnuksilla. Pilvipalveluiden avaimet ann
 | [Pilvimallit ja paikallinen varaketju](#3-pilvimallit-ja-paikallinen-varaketju) | Valitse kullekin roolille oma malliketju ja hyödynnä kiintiö- ja laatuhavaintoja. |
 | [Paikallinen muisti ja ulkoiset lähteet](#4-paikallinen-muisti-ja-ulkoiset-lähteet) | Hae projektimuistista tai tuo nimetyt MCP-lähteet suunnittelun pohjaksi. |
 | [Kahden palvelimen solmupooli](#5-kahden-palvelimen-solmupooli) | Suosi eri inferenssipalvelimia eri rooleissa ja jatka varamallilla, jos pooli ei pysty palvelemaan kutsua. |
+| [Pilvi- ja paikallissolmut samassa poolissa](#6-pilvi--ja-paikallissolmut-samassa-poolissa) | Käytä pilvimallia yhtenä solmuna ja paikallista Ollamaa toisena. |
 
 ## 1. Paikallinen perusajo
 
@@ -328,6 +329,85 @@ Trace-rivillä `selection_path = "node"` ja `node` kertovat käytetyn solmun.
 `selection_path = "chain"` kertoo tässä esimerkissä paikallisen varaketjun
 käytöstä. `providers check` listaa vain `[providers.*]`-tarjoajat, joten
 testaa poolisolmujen käyttö yllä olevalla dry-runilla. [Node-poolin asetukset](./konfiguraatio.md#node-pooli) · [Jäljityksen kentät](./havainnointi-ja-audit.md#trace)
+
+## 6. Pilvi- ja paikallissolmut samassa poolissa
+
+Tallenna nimellä `config.pool-cloud.toml`. Esimerkissä Coder suosii Groqia
+ja Planner suosii Ollamaa. Paikallinen varaketju jää käyttöön tilanteisiin,
+joissa pooli ei tuota vastausta. Käynnistä Ollama ja aseta `GROQ_API_KEY`
+ympäristöön. `endpoint` on palvelun HTTPS-juuriosoite, johon Forgepath lisää
+`/chat/completions`-polun. [Groqin asetukset](./providerit/groq.md)
+
+```toml
+[providers.ollama-local]
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen2.5-coder:7b"
+tier = "local"
+
+[roles.planner]
+chain = ["ollama-local"]
+prefer_tags = ["local"]
+
+[roles.coder]
+chain = ["ollama-local"]
+prefer_tags = ["cloud"]
+
+[nodes.ollama]
+endpoint = "http://127.0.0.1:11434/v1"
+provider_type = "ollama"
+models = ["qwen2.5-coder:14b"]
+tier = "local"
+tags = ["local"]
+priority = 10
+max_concurrent = 1
+
+[nodes.groq]
+endpoint = "https://api.groq.com/openai/v1"
+provider_type = "openai_compat"
+api_key_env = "GROQ_API_KEY"
+models = ["openai/gpt-oss-120b"]
+tier = "paid"
+tags = ["cloud"]
+priority = 20
+max_concurrent = 2
+
+[pool]
+max_attempts_per_request = 2
+
+[agent.rate_limits]
+enabled = true
+
+[memory]
+enabled = false
+```
+
+```bash
+forgepath config validate --repo . --config config.pool-cloud.toml
+FORGEPATH_TRACE_FILE=/tmp/forgepath-pool-cloud.jsonl forgepath "Ehdota selvennystä README:hen" --repo . --config config.pool-cloud.toml --orchestrate --dry-run
+forgepath trace report /tmp/forgepath-pool-cloud.jsonl
+```
+
+- **Pooli on yhteinen.** `prefer_tags` vaikuttaa valintaan, ja myös Planner voi päätyä pilveen, jos sopivaa paikallista solmua ei ole käytettävissä. Kun vain tietty rooli saa käyttää pilveä, määritä pilvipalvelu sen roolin `chain`-listaan `[providers.*]`-tarjoajana ja pidä yhteisen poolin solmut paikallisina. Pooli kokeillaan edelleen ennen ketjua. [Pilvimallit rooliketjuissa](#3-pilvimallit-ja-paikallinen-varaketju)
+- **Konteksti seuraa mallikutsua.** Pilvimallille valittu konteksti voi sisältää repon tiedostoja myös dry-runissa. Esimerkissä projektimuisti on pois käytöstä, koska muistin pilvisuoja arvioi Coderin tarjoajaketjua. Käytä kokonaan paikallista asetustiedostoa, jos projektin tai muistin sisältö pitää säilyttää paikallisena. [Paikallinen muisti](#4-paikallinen-muisti-ja-ulkoiset-lähteet)
+- **Kuorma ja kiintiöt.** `max_concurrent` rajoittaa samanaikaiset kutsut Forgepath-prosessissa. Kiintiöreititys käyttää pilvipalvelun palauttamia kiintiöotsakkeita ja voi siirtyä toiseen solmuun. `tier` kuvaa solmua reitittimelle. Esimerkin `paid` ei muuta palvelutilin tilausta tai kiintiöitä. [Reititys ja kiintiöt](./virhekoodit-ja-reititys.md#ennakoiva-reititys)
+
+Sama rakenne käy myös muille OpenAI-yhteensopiville pilvipalveluille. Vaihda
+`endpoint`, `api_key_env` ja `models` palvelun mukaisiksi. [Mallipalvelujen asetukset](./providerit/README.md)
+
+### Kymmenien solmujen pooli
+
+Poolissa voi olla kymmeniä solmuja. Lisää jokaiselle palvelimelle tai
+pilvikohteelle oma yksilöllisesti nimetty `[nodes.<nimi>]`-taulu. Kuvaa
+käyttötarkoitus tageilla ja jaa prioriteetit sen mukaan, mitä kohteita haluat
+suosia. Reititin käy ehdokkaat läpi ja valitsee sopivan mallin, vapaan kapasiteetin
+ja reititysasetusten perusteella.
+
+`max_attempts_per_request` rajaa solmuyrityksiä yhdellä reitityskierroksella.
+Reitittimen enimmäisraja on 10 solmuyritystä kierrosta kohti. Esimerkin arvolla `2`
+reititin voi siis siirtyä varaketjuun kahden solmuyrityksen jälkeen, vaikka
+poolissa olisi kymmeniä ehdokkaita. Saman pilvipalvelun tilin kiintiö voi olla
+yhteinen usealle solmulle. Käytä erillisiä solmunimiä kuvaamaan oikeita
+palvelimia tai kokoonpanoja.
 
 ## Muita laajennuksia
 
