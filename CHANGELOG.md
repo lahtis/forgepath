@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Connect to Streamable HTTP MCP endpoints on localhost and IPv4 or IPv6 loopback without routing through an HTTP proxy.
 - Connect to allowlisted read-only remote MCP tools over Streamable HTTP, with JSON/SSE replies, session handling, and optional bearer or OAuth PKCE authentication. Use `forgepath mcp login`, `forgepath mcp tools`, and `--orchestrate --mcp-context FILE` to fetch explicit external context before planning.
 - Add a Finnish feature overview covering the default Git workflow and optional capabilities.
+- Document four complete TOML configurations for local use, Python orchestration with skills, hybrid model routing, and SQLite memory with MCP.
 - Discover Agent Skills in the configured directory and inspect names, descriptions, paths, and role assignments with `forgepath skills list`. Discovery reads frontmatter, and orchestration loads instructions only for activated skills.
 - Create the configured skill directory and any missing parent directories when listing skills or starting orchestration.
 - Support a local SearXNG instance for the opt-in `web_search` tool via `FORGEPATH_SEARXNG_URL`. Fetch JSON results directly over loopback and retain existing query restrictions.

@@ -6,6 +6,7 @@
 
 - [Resoluutio](#resoluutio)
 - [Perusrakenne](#perusrakenne)
+- [Kokonaiset TOML-esimerkit](./konfiguraatioesimerkit.md)
 - [Providerit ja roolit](#providerit-ja-roolit)
 - [Agent-asetukset](#agent-asetukset)
 - [Paikalliset inferenssipalvelimet](#paikalliset-inferenssipalvelimet)

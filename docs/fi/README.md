@@ -15,6 +15,7 @@ Tämä hakemisto sisältää `forgepath`-projektin käyttäjä- ja ylläpitodoku
    - [Alakomennot: config, hardware, providers](./kaytto.md#alakomennot)
    - [Poistumiskoodit](./kaytto.md#poistumiskoodit)
 3. **Konfiguraatio**
+   - [Kokonaiset TOML-esimerkit](./konfiguraatioesimerkit.md)
    - [Konfiguraation resoluutio](./konfiguraatio.md#resoluutio)
    - [Providerit ja roolit](./konfiguraatio.md#providerit-ja-roolit)
    - [Mallipalvelujen käyttöönotto palveluittain](./providerit/README.md)

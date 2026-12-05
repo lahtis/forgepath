@@ -565,6 +565,7 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 - [ ] **Istuntomuistin läpinäkyvyys:** tee `state_db`/memory näkyväksi ja hallittavaksi: mitä muistetaan, mihin (paikallinen DB/provider), katso/etsi/poista/exportoi, retention ja projektieristys. Muisti ei saa tallentaa salaisuuksia eikä ohjata reititystä ilman näkyvää evidenssiä.
   - **Riippuvuus:** `state_db`/memory-perusta **osittain valmis**; vaatii memory-API:n, CLI:n ja redaktio/retention-politiikan.
 - [ ] **Onboarding ja diagnostiikka (`doctor`/guided init):** lisää `forgepath doctor` ja/tai `config init --guided`: tarkistaa config-resoluution, API-avainten envit (vain presence), provider-yhteydet `/models`-tasolla, git-tilan, valinnaiset riippuvuudet, sandbox/runner-tilan ja antaa korjauskomennot. Ei tulosta salaisuuksia.
+  - [x] Dokumentaatiossa on kokonaiset TOML-esimerkit paikallisajoon, orkestrointiin taidoilla, hybridireititykseen sekä projektimuistin ja MCP:n käyttöön. [Konfiguraatioesimerkit](docs/fi/konfiguraatioesimerkit.md)
   - **Riippuvuus:** config/provider check -työkalut **osittain valmis**; vaatii yhtenäisen diagnoosiraportin ja turvallisen outputin.
 - [ ] **Turvaprofiilit selkeämmiksi:** määrittele ja näytä profiilit (esim. read-only/dry-run, workspace-write, restricted shell/OCI, full opt-in) CLI:ssä/configissa/auditissa. Profiili tekee sallitut työkalut ja runnerit näkyviksi ennen ajoa; oletus pysyy turvallisena.
   - **Riippuvuus:** tool policy/exec/OCI/audit **osittain valmis**; vaatii profiilimallin, enforcement-kytkennän ja dokumentaation.
