@@ -381,6 +381,9 @@ failure_threshold = 2
 
 Pooli tukee prioriteetti/least-loaded/tag-valintaa, node-tason health/cooldownia ja fallbackia chainiin.
 
+Kokonainen esimerkki näyttää roolien tagivalinnan, kaksi lähiverkon solmua ja
+paikallisen varaketjun. [Kahden palvelimen solmupooli](./konfiguraatioesimerkit.md#5-kahden-palvelimen-solmupooli)
+
 ## Exec ja run_shell
 
 `run_shell` on **oletuksena pois käytöstä**. Ota käyttöön vain erikseen:

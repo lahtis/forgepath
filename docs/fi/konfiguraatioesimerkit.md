@@ -12,6 +12,7 @@ palvelussasi käytettävissä olevilla tunnuksilla. Pilvipalveluiden avaimet ann
 | [Python-tiimin orkestrointi](#2-python-tiimin-orkestrointi) | Jaa työ rooleille, lisää omat taidot ja vaadi lintin, muotoilun, testien ja Banditin läpäisy. |
 | [Pilvimallit ja paikallinen varaketju](#3-pilvimallit-ja-paikallinen-varaketju) | Valitse kullekin roolille oma malliketju ja hyödynnä kiintiö- ja laatuhavaintoja. |
 | [Paikallinen muisti ja ulkoiset lähteet](#4-paikallinen-muisti-ja-ulkoiset-lähteet) | Hae projektimuistista tai tuo nimetyt MCP-lähteet suunnittelun pohjaksi. |
+| [Kahden palvelimen solmupooli](#5-kahden-palvelimen-solmupooli) | Suosi eri inferenssipalvelimia eri rooleissa ja jatka varamallilla, jos pooli ei pysty palvelemaan kutsua. |
 
 ## 1. Paikallinen perusajo
 
@@ -255,9 +256,81 @@ forgepath "Tee dokumentissa kuvattu muutos" --repo . --config config.research.to
 Sama Streamable HTTP -kuljetus toimii myös HTTPS-palvelimella, kuten Macrolla.
 Sen asetuksissa voi käyttää OAuth-kirjautumista. [Macron asetukset ja MCP-kontekstin JSON-esimerkki](./konfiguraatio.md#etä-mcp-ja-macro)
 
-### Muita laajennuksia
+## 5. Kahden palvelimen solmupooli
+
+Tallenna nimellä `config.pool.toml`. Esimerkissä kaksi Ollama-palvelinta on
+lähiverkossa ja varamalli ajetaan samalla koneella kuin Forgepath. Korvaa
+esimerkkien IP-osoitteet omillasi sekä `endpoint`- että `lan_allowlist`-kentissä.
+Asenna kullekin palvelimelle sille määritetty malli.
+
+```toml
+[providers.ollama-local]
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen2.5-coder:7b"
+tier = "local"
+
+[roles.planner]
+chain = ["ollama-local"]
+prefer_tags = ["fast"]
+
+[roles.coder]
+chain = ["ollama-local"]
+prefer_tags = ["coding"]
+
+[roles.reviewer]
+enabled = true
+chain = ["ollama-local"]
+prefer_tags = ["fast"]
+
+[nodes.lan-fast]
+endpoint = "http://192.168.1.40:11434/v1"
+provider_type = "ollama"
+models = ["qwen2.5-coder:7b"]
+tier = "local"
+tags = ["fast"]
+priority = 10
+max_concurrent = 2
+timeout = 90
+
+[nodes.lan-coder]
+endpoint = "http://192.168.1.41:11434/v1"
+provider_type = "ollama"
+models = ["qwen2.5-coder:14b"]
+tier = "local"
+tags = ["coding"]
+priority = 20
+max_concurrent = 1
+timeout = 120
+
+[pool]
+max_attempts_per_request = 2
+base_cooldown_seconds = 60
+max_cooldown_seconds = 300
+failure_threshold = 2
+
+[agent]
+lan_allowlist = ["192.168.1.40", "192.168.1.41"]
+cooldown_seconds = 60
+max_cooldown_seconds = 300
+```
+
+- **Ohjaa työ sopivalle laitteelle.** Planner ja Reviewer suosivat nopeampaan malliin merkittyä `fast`-solmua. Coder suosii `coding`-solmua. `prefer_tags` on roolin toive. Jos sopivaa merkittyä solmua ei ole käytettävissä, toinen sopiva solmu voi palvella kutsun. Perusjärjestyksessä pienempi `priority` voittaa saman ehdokasjoukon sisällä. Pakollisen mallitunnuksen voi antaa roolin `model`-kentässä, jolloin pooli kelpuuttaa vain sitä tarjoavat solmut. Pidä silloin myös varaketjussa kyseistä mallia käyttävä tarjoaja, jos saman mallin käyttö on työn edellytys.
+- **Pidä ajo käynnissä palvelimen häiriössä.** Mallikutsu kokeilee ensin sopivia solmuja. Kun solmupooli ei tuota käyttökelpoista vastausta, reititin jatkaa roolin `[providers.*]`-varaketjuun. Tässä esimerkissä paikallinen `ollama-local` voi palvella kutsun, vaikka lähiverkon palvelimet olisivat poissa käytöstä. Ollama-solmujen yhteysjäähy määräytyy `[agent]`-asetuksista. Poolin `failure_threshold` ja omat jäähyrajat ohjaavat muiden solmujen virheiden käsittelyä.
+- **Rajoita samanaikaista kuormaa.** `max_concurrent` on solmun yhtäaikaisten kutsujen raja yhden Forgepath-prosessin poolissa. Täyden solmun voi ohittaa seuraavan ehdokkaan hyväksi. Orkestroinnin työvaiheet etenevät edelleen järjestyksessä.
+
+```bash
+forgepath config validate --repo . --config config.pool.toml
+FORGEPATH_TRACE_FILE=/tmp/forgepath-pool.jsonl forgepath "Ehdota selvennystä README:hen" --repo . --config config.pool.toml --orchestrate --dry-run
+forgepath trace report /tmp/forgepath-pool.jsonl
+```
+
+Trace-rivillä `selection_path = "node"` ja `node` kertovat käytetyn solmun.
+`selection_path = "chain"` kertoo tässä esimerkissä paikallisen varaketjun
+käytöstä. `providers check` listaa vain `[providers.*]`-tarjoajat, joten
+testaa poolisolmujen käyttö yllä olevalla dry-runilla. [Node-poolin asetukset](./konfiguraatio.md#node-pooli) · [Jäljityksen kentät](./havainnointi-ja-audit.md#trace)
+
+## Muita laajennuksia
 
 - **Paikallinen verkkohaku.** Aseta `FORGEPATH_SEARXNG_URL` työkalusilmukan `web_search`-hakutaustaksi. Jos MCP ja SearXNG ovat erillisiä paikallisia palveluja, anna niille omat portit. [SearXNG ja web-haku](./tiedonhaku-ja-tyokalut.md#webdocsregistry--työkalut)
-- **Useita inferenssipalvelimia.** `[nodes.*]` ja `[pool]` jakavat kutsuja solmujen kesken. Roolin `prefer_tags` voi suosia esimerkiksi tietylle laitteelle määriteltyä solmua. [Node-pooli](./konfiguraatio.md#node-pooli)
 - **Rajattu komentojen ajo.** `[tools.exec]` voi sallia tarkkaan nimetyt komennot työkalusilmukassa. OCI-ajurilla ne voi suorittaa erillisessä kontissa. [Exec ja run_shell](./konfiguraatio.md#exec-ja-run_shell)
 - **Ajolokit.** `[agent].audit_log` kirjaa työkalukutsut ja Git-toiminnot. `FORGEPATH_TRACE_FILE` ohjaa mallikutsujen ja reitityksen jäljityksen tiedostoon. [Havainnointi ja auditointi](./havainnointi-ja-audit.md)

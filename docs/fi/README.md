@@ -16,6 +16,7 @@ Tämä hakemisto sisältää `forgepath`-projektin käyttäjä- ja ylläpitodoku
    - [Poistumiskoodit](./kaytto.md#poistumiskoodit)
 3. **Konfiguraatio**
    - [Kokonaiset TOML-esimerkit](./konfiguraatioesimerkit.md)
+     - [Kahden palvelimen solmupooli](./konfiguraatioesimerkit.md#5-kahden-palvelimen-solmupooli)
    - [Konfiguraation resoluutio](./konfiguraatio.md#resoluutio)
    - [Providerit ja roolit](./konfiguraatio.md#providerit-ja-roolit)
    - [Mallipalvelujen käyttöönotto palveluittain](./providerit/README.md)
