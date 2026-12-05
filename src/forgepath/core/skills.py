@@ -67,6 +67,12 @@ class SkillsConfig:
             return (base / Path(self.directory).expanduser()).resolve()
         return None
 
+    def ensure_directory(self, base: Path) -> Path | None:
+        directory = self.resolve_directory(base)
+        if directory is not None:
+            directory.mkdir(parents=True, exist_ok=True)
+        return directory
+
 
 def _open_package_file(path: Path, package: Path) -> BinaryIO:
     relative = path.relative_to(package)
@@ -268,7 +274,7 @@ class SkillLoader:
         self, config: SkillsConfig, base: Path, task: str, on_activation: Callable[[str], None],
     ) -> None:
         self.config = config
-        self.base = base
+        self.directory = config.ensure_directory(base)
         self.task = " ".join(task.casefold().split())
         self.on_activation = on_activation
         self._packages: dict[str, _Skill] = {}
@@ -276,7 +282,7 @@ class SkillLoader:
 
     @cached_property
     def _registry(self) -> SkillRegistry:
-        return SkillRegistry.discover(self.config.resolve_directory(self.base))
+        return SkillRegistry.discover(self.directory)
 
     def _instructions(self, role: Role) -> str:
         if role in self._role_context:

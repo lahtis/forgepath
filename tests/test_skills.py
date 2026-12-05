@@ -202,6 +202,34 @@ def test_registry_discovers_metadata_without_loading_unassigned_instructions(tmp
         loader.add_to_messages(Role.CODER, messages)
 
 
+def test_skill_loader_creates_a_configured_directory_before_any_skill_activates(tmp_path):
+    directory = tmp_path / "nested" / "skills"
+    config = SkillsConfig(directory="nested/skills")
+    SkillLoader(config, tmp_path, "Review the patch", lambda _: None)
+
+    assert directory.is_dir()
+    assert list(directory.iterdir()) == []
+
+
+def test_skills_list_creates_a_configured_home_directory(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    directory = tmp_path / ".config" / "forgepath" / "skills"
+    config = tmp_path / "config.toml"
+    config.write_text(
+        '[providers.local]\nbase_url = "http://localhost:11434/v1"\nmodel = "test"\n'
+        '[roles]\nplanner = ["local"]\ncoder = ["local"]\n'
+        '[skills]\ndirectory = "~/.config/forgepath/skills"\n',
+        encoding="utf-8",
+    )
+
+    for _ in range(2):
+        assert main(["skills", "list", "--config", str(config), "--json"]) == 0
+        assert json.loads(capsys.readouterr().out) == {
+            "directory": str(directory), "skills": [], "errors": {},
+        }
+        assert directory.is_dir()
+
+
 def test_skills_list_cli_reports_discovered_and_configured_skills(tmp_path, capsys, monkeypatch):
     pytest.importorskip("yaml")
     dotenv_loads: list[str] = []

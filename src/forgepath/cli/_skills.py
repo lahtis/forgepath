@@ -23,7 +23,7 @@ def cmd_list(args: argparse.Namespace) -> int:
     resolved = resolve_config_path(args.config, repo_path=Path(args.repo).resolve())
     try:
         cfg = AgentConfig.load(resolved.path, read_dotenv=False)
-        directory = cfg.skills.resolve_directory(resolved.path.parent)
+        directory = cfg.skills.ensure_directory(resolved.path.parent)
         registry = SkillRegistry.discover(directory)
     except (OSError, RuntimeError, ValueError) as exc:
         eprint(f"error: {exc}")

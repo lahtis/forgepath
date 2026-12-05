@@ -129,6 +129,9 @@ python-style = ["python", "pytest"]
 Suhteellinen polku alkaa asetustiedoston hakemistosta. Voit käyttää myös absoluuttista
 polkua tai `~/`-alkuista polkua. Jos luot asetukset ohjelmallisesti ilman tiedostoa,
 suhteellinen polku alkaa kohderepon juuresta.
+`forgepath skills list` ja `--orchestrate` luovat määritetyn hakemiston ja sen
+puuttuvat ylähakemistot automaattisesti. Esimerkiksi `directory = "~/.config/forgepath/skills"`
+antaa usean repon käyttää samaa hakemistoa.
 
 Taito löydetään, kun asetetun hakemiston suorassa alihakemistossa on `SKILL.md`.
 Löytö lukee YAML-otsakkeen ja rekisteröi nimen, kuvauksen ja tiedostopolun.
