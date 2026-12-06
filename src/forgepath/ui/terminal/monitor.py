@@ -14,6 +14,7 @@ from forgepath.core.trace_report import COOLDOWN_EVENTS, is_call_record
 
 from .presentation import (
     PROVIDER_COLUMNS,
+    benchmark_status,
     cooldown_deadline,
     cooldown_detail,
     cooldown_remaining,
@@ -58,6 +59,7 @@ class TraceMonitor(App[None]):
     ENABLE_COMMAND_PALETTE = False
     CSS = """
     #feed-state { height: auto; padding: 0 1; background: $panel; }
+    #benchmark-state { height: auto; padding: 0 1; }
     #cooldown-detail { height: auto; padding: 0 1; }
     TabbedContent { height: 1fr; }
     #overview-body { padding: 1; }
@@ -85,6 +87,7 @@ class TraceMonitor(App[None]):
     def compose(self) -> ComposeResult:
         yield Header()
         yield Static(id="feed-state")
+        yield Static(id="benchmark-state")
         with TabbedContent():
             with TabPane("1 Overview", id="overview"):
                 with VerticalScroll():
@@ -174,6 +177,11 @@ class TraceMonitor(App[None]):
         self._cooldown_rows.clear()
         now = time()
         self._update_feed_state()
+        benchmark = self.query_one("#benchmark-state", Static)
+        status = benchmark_status(snapshot.records) if snapshot else None
+        benchmark.display = status is not None
+        if status is not None:
+            benchmark.update(status)
         overview = self.query_one("#overview-body", Static)
         providers = self.query_one("#provider-table", DataTable)
         calls = self.query_one("#call-table", DataTable)

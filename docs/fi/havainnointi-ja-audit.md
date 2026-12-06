@@ -106,6 +106,8 @@ Yhteenvedossa ja tarjoajataulukossa näkyvät virheet, cooldown-tapahtumat ja co
 
 Kokeile ilman mallipalvelinta ajamalla repon juuressa `bash demo.sh`. Noin viiden sekunnin kuluttua lokiin ilmestyvät HTTP 429 -virhe, 30 sekunnin cooldown, ohitus ja varamallin onnistuminen. **Model calls** näyttää virhekoodin ja HTTP-tilan.
 
+Benchmarkin voi käynnistää suoraan monitoriin komennolla `./benchmarks/run-compare.sh --monitor`. Monitori seuraa koko vertailun live-lokia tehtävä- ja ajotilavaihdosten yli. [Benchmarkin monitorin käyttö](../../benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa)
+
 ## Audit-loki
 
 Audit-loki on opt-in. Käyttöönotto:

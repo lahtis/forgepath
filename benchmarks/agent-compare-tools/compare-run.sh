@@ -34,6 +34,16 @@ if [[ -e "$OUT_DIR" ]] && { [[ ! -d "$OUT_DIR" ]] || [[ -n "$(find "$OUT_DIR" -m
 fi
 
 gpu_pid=""
+benchmark_trace=""
+active_trace=""
+trace_offset=0
+
+archive_trace() {
+    [[ -n "$active_trace" ]] || return 0
+    tail -c "+$((trace_offset + 1))" -- "$benchmark_trace" > "$active_trace" || return
+    active_trace=""
+}
+
 stop_gpu_monitor() {
     if [[ -n $gpu_pid ]]; then
         kill "$gpu_pid" 2>/dev/null || true
@@ -44,10 +54,17 @@ stop_gpu_monitor() {
 
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/forgepath-compare-XXXXXX")"
 cleanup() {
+    local result=$?
     stop_gpu_monitor
+    archive_trace || printf 'Could not archive trace: %s\n' "$active_trace" >&2
+    if [[ -n "$benchmark_trace" ]] && (( result == 130 || result == 143 )); then
+        printf '%s\n' '{"event":"benchmark_run","phase":"interrupted"}' >> "$benchmark_trace" || true
+    fi
     rm -rf -- "$WORK_DIR"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 BASE_REPO="$WORK_DIR/base"
 if [[ "$SOURCE_REPO" == "$BUNDLED_DEMO" ]]; then
@@ -68,6 +85,8 @@ else
 fi
 
 mkdir -p "$OUT_DIR"/{diff,edit,logs,gpu}
+benchmark_trace="$(cd -- "$OUT_DIR/logs" && pwd -P)/benchmark-trace.jsonl"
+printf '%s\n' '{"event":"benchmark_run","phase":"running"}' > "$benchmark_trace"
 if [[ "$SOURCE_REPO" == "$BUNDLED_DEMO" ]]; then
     git -C "$BASE_REPO" bundle create "$(cd -- "$OUT_DIR" && pwd -P)/baseline.bundle" benchmark-base
 fi
@@ -175,7 +194,11 @@ run_agent() {
         publish_view "$slug-$mode" "$task" "$mode" running
         viewer_args=(--save-diff "$patch")
     fi
-    FORGEPATH_TRACE_FILE="$OUT_DIR/$mode/trace-$slug.jsonl" \
+    printf '{"event":"benchmark_task","case":"%s","mode":"%s","phase":"running"}\n' \
+        "${slug%%-*}" "$mode" >> "$benchmark_trace"
+    trace_offset=$(wc -c < "$benchmark_trace")
+    active_trace="$OUT_DIR/$mode/trace-$slug.jsonl"
+    FORGEPATH_TRACE_FILE="$benchmark_trace" \
     FORGEPATH_TASK_CLASS="$task_class" \
     FORGEPATH_QUALITY_SOURCE=benchmark \
     FORGEPATH_BENCHMARK_CASE="$slug" \
@@ -185,6 +208,9 @@ run_agent() {
         --audit-log "$OUT_DIR/$mode/audit-$slug.jsonl" "${viewer_args[@]}" \
         "$task" > "$OUT_DIR/logs/$mode-$slug.out" 2>&1 || result=$?
 
+    archive_trace
+    printf '{"event":"benchmark_task","case":"%s","mode":"%s","phase":"finished","exit_code":%d}\n' \
+        "${slug%%-*}" "$mode" "$result" >> "$benchmark_trace"
     stop_gpu_monitor
     if [[ -n "$view_dir" ]]; then
         local phase=failed candidate="" changed="" preview=""
@@ -276,3 +302,4 @@ echo "Edit-audit-tiedostoja: $EDIT_COUNT"
 echo "Data: $OUT_DIR"
 echo ""
 echo "Aja analyysi: ./analyze.sh $OUT_DIR"
+printf '%s\n' '{"event":"benchmark_run","phase":"tasks_finished"}' >> "$benchmark_trace"

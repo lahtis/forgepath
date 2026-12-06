@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -43,6 +44,10 @@ def test_benchmark_runs_in_private_copies(tmp_path, bundled):
         '[[ -f "$2/app.py" && ! -e "$2/local-notes.txt" ]]\n'
         '[[ -z "$(git -C "$2" status --porcelain)" ]]\n'
         'printf "%s\\n" "$2" >> "$BENCHMARK_CALLS"\n'
+        'mode=diff\n'
+        'for arg in "$@"; do if [[ "$arg" == --edit-mode ]]; then mode=edit; fi; done\n'
+        '[[ "$FORGEPATH_TRACE_FILE" == "$BENCHMARK_TRACE" ]]\n'
+        'printf \'{"role":"coder","provider":"demo","model":"malli-ä","outcome":"success","mode":"%s"}\\n\' "$mode" >> "$FORGEPATH_TRACE_FILE"\n'
         'touch "$2/generated.txt"\n',
         encoding="utf-8",
     )
@@ -61,6 +66,7 @@ def test_benchmark_runs_in_private_copies(tmp_path, bundled):
         PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
         BENCHMARK_SOURCE=str(source),
         BENCHMARK_CALLS=str(calls),
+        BENCHMARK_TRACE=str(output / "logs" / "benchmark-trace.jsonl"),
     )
     command = ["bash", str(script), str(source), str(tasks), str(output)]
 
@@ -75,6 +81,18 @@ def test_benchmark_runs_in_private_copies(tmp_path, bundled):
         assert (source / file).read_bytes() == (BENCHMARKS / "demo-compare" / file).read_bytes()
     assert (output / "baseline.bundle").is_file() == bundled
 
+    trace = output / "logs" / "benchmark-trace.jsonl"
+    records = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
+    assert records[0] == {"event": "benchmark_run", "phase": "running"}
+    assert records[-1] == {"event": "benchmark_run", "phase": "tasks_finished"}
+    for index, mode in ((1, "diff"), (4, "edit")):
+        start, call, end = records[index : index + 3]
+        assert start == {"event": "benchmark_task", "case": "01", "mode": mode, "phase": "running"}
+        [archive] = (output / mode).glob("trace-*.jsonl")
+        assert [json.loads(line) for line in archive.read_text(encoding="utf-8").splitlines()] == [call]
+        assert call["mode"] == mode and call["model"] == "malli-ä"
+        assert end == {**start, "phase": "finished", "exit_code": 0}
+
     metadata = (output / "metadata.txt").read_bytes()
     retry = subprocess.run(command, env=env, capture_output=True, text=True)
     assert retry.returncode != 0
@@ -82,7 +100,8 @@ def test_benchmark_runs_in_private_copies(tmp_path, bundled):
     assert (output / "metadata.txt").read_bytes() == metadata
 
 
-def test_benchmark_launcher_numbers_runs_and_uses_same_output_for_report(tmp_path):
+@pytest.mark.parametrize("monitor", [False, True])
+def test_benchmark_launcher_numbers_runs_and_uses_same_output_for_report(tmp_path, monitor):
     root = tmp_path / "source with spaces"
     benchmarks = root / "benchmarks"
     tools = benchmarks / "agent-compare-tools"
@@ -102,7 +121,16 @@ def test_benchmark_launcher_numbers_runs_and_uses_same_output_for_report(tmp_pat
         '[[ "$1" == "$PWD/benchmarks/demo-compare" ]]\n'
         '[[ "$2" == "$PWD/benchmarks/agent-compare-tools/task.txt" ]]\n'
         '[[ "$4" == "$EXPECTED_CONFIG" ]]\n'
-        'printf "%s\\n" "$3" > "$3/run-output"\n',
+        'printf "%s\\n" "$3" > "$3/run-output"\n'
+        'if [[ "$EXPECT_MONITOR" == true ]]; then\n'
+        '  mkdir -p -- "$3/logs"\n'
+        '  touch -- "$3/logs/benchmark-trace.jsonl"\n'
+        '  for ((i=0; i<100; i++)); do\n'
+        '    if [[ -f "$3/logs/monitor-attached" ]]; then exit 0; fi\n'
+        '    sleep 0.02\n'
+        '  done\n'
+        '  exit 1\n'
+        'fi\n',
         encoding="utf-8",
     )
     (tools / "analyze.sh").write_text(
@@ -112,14 +140,37 @@ def test_benchmark_launcher_numbers_runs_and_uses_same_output_for_report(tmp_pat
         encoding="utf-8",
     )
 
-    env = dict(os.environ, EXPECTED_CONFIG=str(config))
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    python = bin_dir / "python3"
+    python.write_text('#!/bin/sh\ntest "$1" = -c\n', encoding="utf-8")
+    python.chmod(0o755)
+    forgepath = bin_dir / "forgepath"
+    forgepath.write_text(
+        '#!/usr/bin/env bash\n'
+        'set -eu\n'
+        '[[ "$1" == monitor && "$2" == "$PWD/docs/compare-runs/"*/logs/benchmark-trace.jsonl ]]\n'
+        'for ((i=0; i<100; i++)); do\n'
+        '  if [[ -f "$2" ]]; then touch -- "${2%/*}/monitor-attached"; exit 0; fi\n'
+        '  sleep 0.02\n'
+        'done\n'
+        'exit 1\n',
+        encoding="utf-8",
+    )
+    forgepath.chmod(0o755)
+    env = dict(
+        os.environ, EXPECTED_CONFIG=str(config), EXPECT_MONITOR="true" if monitor else "false",
+        PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+    )
     for number in (20, 21):
         result = subprocess.run(
-            ["bash", str(launcher), config.name],
-            cwd=tmp_path, env=env, capture_output=True, text=True,
+            ["bash", str(launcher), *(["--monitor"] if monitor else []), config.name],
+            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=10,
         )
         assert result.returncode == 0, result.stdout + result.stderr
         assert (reports / f"1.{number}" / "results.md").is_file()
+        trace = reports / f"1.{number}" / "logs" / "benchmark-trace.jsonl"
+        assert json.loads(trace.read_text(encoding="utf-8").splitlines()[-1])["phase"] == "finished"
     for name in ("1.9", "1.19", "1.99-retry"):
         assert (reports / name / "keep").is_file()
 

@@ -47,6 +47,38 @@ def _cooldown_summary(report: dict[str, Any]) -> str:
     return f"Cooldowns: {events}    Skipped on cooldown: {skips}"
 
 
+def benchmark_status(records: list[dict[str, Any]]) -> Text | None:
+    run = next(
+        (record for record in reversed(records) if record.get("event") == "benchmark_run"), {}
+    )
+    task = next(
+        (record for record in reversed(records) if record.get("event") == "benchmark_task"), {}
+    )
+    if not run and not task:
+        return None
+
+    status = Text("Benchmark", style="bold #6ee7d0")
+    phase = {
+        "running": "Running",
+        "tasks_finished": "Tasks finished",
+        "analyzing": "Analyzing results",
+        "finished": "Complete",
+        "failed": "Failed",
+        "interrupted": "Interrupted",
+    }.get(label(run.get("phase")))
+    if phase and (phase != "Running" or not task):
+        status.append(f" · {phase}")
+    if task:
+        status.append(f" · Task {label(task.get('case'))} · {label(task.get('mode'))}")
+        if task.get("phase") == "running":
+            status.append(" · Running")
+        elif task.get("exit_code") == 0:
+            status.append(" · Task finished")
+        else:
+            status.append(f" · Exit {label(task.get('exit_code'))}")
+    return status
+
+
 def summary(path: Path, snapshot: TraceSnapshot) -> Text:
     report = snapshot.report
     result = Text("Trace activity\n", style="bold")

@@ -511,6 +511,7 @@ Tavoite: pitää core/CLI erillään käyttöliittymästä. UI on vaihdettava as
 - [x] **Ensimmäinen erillinen UI-asiakas.** Valinnainen terminaalikerros tarjoaa Richin `status`-tilannekuvan ja Textualin `monitor`-näkymän. Yleisnäkymä näyttää mittarikortit ja viimeisimmät mallikutsut. Testit kattavat rajatun luvun, tiedoston ilmestymisen ja vaihtumisen sekä päivityksen ohjauksen. [Terminaalin tilanäkymä](docs/suunnitelmat/ui-kerros.md#terminaalin-tilanäkymä)
 - [ ] **Terminaalimonitorin lisänäkymät.** Lisää työjono, Git-haarat ja pysyvät kiintiöt, kun niiden tietolähteet on kytketty monitoriin.
 - [x] **Virheet ja cooldownit terminaalinäkymissä.** Näytä cooldown-tapahtumat ja ohitukset yhteenvetona sekä tarjoajittain. Monitori näyttää virhekoodit, HTTP-tilat sekä cooldownin tarjoajan, mallin, päättymisajan ja jäljellä olevan ajan. Laskuri päivittyy sekunnin välein ja näyttää ajastimen päättymisen myös lokin ollessa hiljainen. Synteettinen demo sisältää virheen, cooldownin ja varamallin onnistumisen.
+- [x] **Benchmarkin live-monitori.** Käynnistä monitori diff/edit-benchmarkille `--monitor`-valitsimella. Yhteinen trace näyttää tehtävän ja ajotilan sekä säilyttää cooldown-historian tehtävävaihtojen yli. Analyysi käyttää tehtäväkohtaisia trace-tiedostoja. [Benchmarkin käyttö](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa)
 
 ### Provider registry ja probe (data-ohjattu)
 

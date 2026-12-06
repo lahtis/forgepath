@@ -24,6 +24,19 @@ Skripti varaa seuraavan `docs/compare-runs/1.x`-hakemiston. Esimerkiksi `1.19`-h
 
 Ajoskripti suorittaa seitsemän diff-ajoa ja kuusi edit-ajoa. Uuden tiedoston tehtävä 05 ohitetaan edit-tilassa. Kukin ajo käyttää tuoretta väliaikaista Git-kopiota samasta lähtöversiosta. Päätteellä näkyvät tehtävä ja ajotila. Gitin `Enumerating objects` -tuloste kuuluu lähtöversion tallennukseen. Kun vertailuskripti päättyy onnistuneesti, käynnistysskripti ajaa analyysin samaan tuloshakemistoon.
 
+### Seuraa benchmarkia terminaalissa
+
+Asenna valinnainen `terminal`-lisäryhmä ja käynnistä monitori samassa päätteessä benchmarkin kanssa.
+
+```bash
+python -m pip install -e '.[terminal]'
+./benchmarks/run-compare.sh --monitor
+```
+
+`--monitor` toimii myös `--suite extended`- ja `--view-graph`-valitsimien kanssa. Monitori näyttää tehtävän numeron, diff- tai edit-tilan, analyysin tilan sekä mallikutsut, virheet ja päivittyvät cooldown-laskurit. Ajon tehtävät käyttävät samaa live-lokia. Näkymä jää auki, kun analyysi valmistuu. `q` sulkee monitorin ja palauttaa benchmarkin tekstitulosteen ajon päätyttyä.
+
+Voit seurata ajoa myös toisesta päätteestä. Kopioi käynnistimen tulostaman `Benchmark trace` -rivin polku ja anna se komennolle `forgepath monitor POLKU`. Sama polku toimii myös ajon päätyttyä.
+
 ## Tulokset
 
 | Tiedosto tai hakemisto | Sisältö |
@@ -33,6 +46,7 @@ Ajoskripti suorittaa seitsemän diff-ajoa ja kuusi edit-ajoa. Uuden tiedoston te
 | `baseline.bundle` | Paketoidun demon lähtöversio, jota analyysi käyttää diffin testaukseen. |
 | `ruff-baseline.json` | Lähtöversion Ruff-löydökset ja tehtävän 07 odotetun korjauksen tarkistussumma. |
 | `logs/` | Forgepathin tuloste tehtävittäin ja ajotiloittain. |
+| `logs/benchmark-trace.jsonl` | Koko vertailun live-trace, joka sisältää tehtävä- ja ajotilamerkinnät. |
 | `diff/` ja `edit/` | Audit-tapahtumat ja trace-tiedostot, joista näkee muun muassa uusintayritykset ja mallikutsut. |
 | `gpu/` | GPU-mittaus, jos `nvidia-smi` on saatavilla. |
 

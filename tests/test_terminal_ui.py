@@ -234,6 +234,22 @@ def test_monitor_follows_file_and_handles_keys(tmp_path, monkeypatch):
             path.unlink()
             await pilot.press("r")
             assert app.snapshot is None and calls.row_count == providers.row_count == 0
+            path.write_bytes(
+                b'{"event":"benchmark_run","phase":"running"}\n'
+                b'{"event":"benchmark_task","case":"02","mode":"diff","phase":"running"}\n'
+            )
+            await pilot.press("r")
+            benchmark = app.query_one("#benchmark-state", Static)
+            assert benchmark.display
+            assert "Task 02 · diff · Running" in str(
+                benchmark.content if hasattr(benchmark, "content") else benchmark.renderable
+            )
+            with path.open("ab") as stream:
+                stream.write(b'{"event":"benchmark_run","phase":"finished"}\n')
+            await pilot.press("r")
+            assert "Benchmark · Complete" in str(
+                benchmark.content if hasattr(benchmark, "content") else benchmark.renderable
+            )
             await pilot.press("q")
 
     asyncio.run(exercise_monitor())
