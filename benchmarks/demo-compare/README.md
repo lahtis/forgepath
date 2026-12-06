@@ -4,9 +4,10 @@
 
 ## Aja diff/edit-benchmark
 
-Tarvitset Bashin, Gitin, `jq`-komennon, pytestin, Ruffin ja asennetun `forgepath`-komennon. Käynnistä ajo Forgepathin juuresta.
+Tarvitset Bashin, Gitin ja `jq`-komennon. Asenna Forgepath ja benchmarkin Python-riippuvuudet `all`-lisäryhmällä. Käynnistä ajo Forgepathin juuresta.
 
 ```bash
+python -m pip install -e '.[all]'
 ./benchmarks/run-compare.sh
 ```
 
@@ -26,10 +27,9 @@ Ajoskripti suorittaa seitsemän diff-ajoa ja kuusi edit-ajoa. Uuden tiedoston te
 
 ### Seuraa benchmarkia terminaalissa
 
-Asenna valinnainen `terminal`-lisäryhmä ja käynnistä monitori samassa päätteessä benchmarkin kanssa.
+Yllä oleva `.[all]`-asennus sisältää terminaalituen. Käynnistä monitori samassa päätteessä benchmarkin kanssa.
 
 ```bash
-python -m pip install -e '.[terminal]'
 ./benchmarks/run-compare.sh --monitor
 ```
 

@@ -88,7 +88,7 @@ Raportti kokoaa:
 
 ## Terminaalin tilanäkymä
 
-Asenna valinnainen `terminal`-lisäryhmä projektin juuresta ja käytä samaa trace-tiedostoa ajossa ja näkymissä.
+Asenna valinnainen `terminal`-lisäryhmä projektin juuresta ja käytä samaa trace-tiedostoa ajossa ja näkymissä. Jos käytit jo `.[all]`-asennusta, aloita suoraan `export`-riviltä.
 
 ```bash
 python -m pip install -e '.[terminal]'

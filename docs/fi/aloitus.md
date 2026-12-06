@@ -43,13 +43,13 @@ python -m pip install -e .
 
 `pyproject.toml` määrittää pakolliset riippuvuudet kohdassa `[project].dependencies` ja lisäryhmät kohdassa `[project.optional-dependencies]`. Piste viittaa nykyiseen projektiin. `-e` tekee asennuksesta muokattavan, joten lähdekoodin muutokset näkyvät heti ajossa.
 
-Voit korvata perusasennuksen viimeisen komennon tällä, jos haluat kaikki valinnaiset lisäryhmät kerralla.
+Voit korvata perusasennuksen viimeisen komennon tällä, jos haluat kaikki valinnaiset riippuvuudet kerralla. `all` sisältää myös Richin ja Textualin, joita `forgepath status`, `forgepath monitor` ja benchmarkin `--monitor` käyttävät.
 
 ```bash
 python -m pip install -e '.[all]'
 ```
 
-Jos tarvitset vain tietyn ryhmän, käytä esimerkiksi komentoa `python -m pip install -e '.[dev]'`.
+Jos tarvitset vain tietyn ryhmän, käytä esimerkiksi komentoa `python -m pip install -e '.[terminal]'` terminaalin tilanäkymiä varten.
 
 | Ryhmä | Mitä se asentaa |
 | --- | --- |
@@ -60,7 +60,7 @@ Jos tarvitset vain tietyn ryhmän, käytä esimerkiksi komentoa `python -m pip i
 | `treesitter`, `semantic` | Tree-sitter-jäsenninkirjasto |
 | `hardware` | GPU-tunnistuksen `gpu-detector` |
 | `terminal` | Trace-tiedoston [Rich-tilannekuva ja Textual-monitori](./havainnointi-ja-audit.md#terminaalin-tilanäkymä) |
-| `all` | Kaikki yllä olevat valinnaiset ryhmät |
+| `all` | Kaikki valinnaiset riippuvuudet, mukaan lukien `terminal` |
 
 Tree-sitter-jäsenninkirjaston lisäksi tarvitset käyttämiesi kielten kieliopit. JavaScriptin sekä TypeScriptin ja TSX:n saat komennolla `python -m pip install tree-sitter-javascript tree-sitter-typescript`. LSP-kielipalvelin ja valinnainen Code Atlas asennetaan erikseen. [Atlasin käyttö vertailussa](./kaytto.md#vertaa-python-graafia-ja-atlasia)
 

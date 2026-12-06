@@ -20,7 +20,7 @@ forgepath "Lisää lyhyt docstring funktioon X" --repo /polku/repoon --dry-run
 
 `--dry-run` näyttää ehdotetut rivimuutokset esikatseluna ja jättää työpuun ennalleen. [CLI-liput ja käyttöesimerkit](./docs/fi/kaytto.md#cli-liput)
 
-Jos haluat kaikki valinnaiset riippuvuusryhmät, käytä `all`-extraa. [Asennusohje](./docs/fi/aloitus.md#asennus)
+Jos haluat kaikki valinnaiset riippuvuudet, käytä `all`-lisäryhmää. Se sisältää terminaalikomennot `forgepath status` ja `forgepath monitor` sekä benchmarkin Python-työkalut. [Asennusohje](./docs/fi/aloitus.md#asennus)
 
 ```bash
 python -m pip install -e '.[all]'

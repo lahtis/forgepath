@@ -37,7 +37,7 @@ if [[ -d .venv/bin ]]; then
     export PATH="$PWD/.venv/bin:$PATH"
 fi
 if [[ "$monitor" == true ]] && ! python3 -c 'import rich, textual' 2>/dev/null; then
-    printf "Install terminal support with python -m pip install -e '.[terminal]'.\n" >&2
+    printf "Install benchmark dependencies and terminal support with python -m pip install -e '.[all]'.\n" >&2
     exit 2
 fi
 
