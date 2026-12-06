@@ -960,7 +960,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                             status_label.set_label(&format!("Tallennettu UI-draftiin: {}", path.display()));
                             load_list();
                         }
-                        Err(e) => status_label.set_label(&format!("Tallennus/validointi epäonnistui:\n{e}")),
+                        Err(e) => status_label.set_label(&format!("Tallennus epäonnistui:\n{e}")),
                     }
                 }
                 Err(e) => status_label.set_label(&format!("Virhe: {e}")),
