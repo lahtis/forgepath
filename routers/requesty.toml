@@ -1,0 +1,24 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "requesty"
+name = "Requesty"
+country = "Yhdistynyt kuningaskunta"
+region = "europe"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://router.requesty.ai/v1"
+models_path = "/models"
+example_model = "openai/gpt-4o-mini"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Monen tarjoajan yhdyskäytävä. EU-reitille on oma osoite, ja mallin valinta vaikuttaa käsittelyyn."
+sources = ["https://docs.requesty.ai/api-reference/endpoint/chat-completions-create"]

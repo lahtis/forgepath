@@ -1,0 +1,23 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "cerebras"
+name = "Cerebras – Inference"
+country = "Yhdysvallat"
+region = "americas"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api.cerebras.ai/v1"
+example_model = "qwen-3.8-27b"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Tarkista mallikohtaiset parametrit ja tilitason rajat."
+sources = ["https://inference-docs.cerebras.ai/resources/openai"]

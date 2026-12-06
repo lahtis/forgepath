@@ -1,0 +1,24 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "bytedance-ark"
+name = "ByteDance – Volcano Engine Ark"
+country = "Kiina"
+region = "asia"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://ark.cn-beijing.volces.com/api/v3"
+example_model = "doubao-seed-2-1-pro-260915"
+api_key_env = "ARK_API_KEY"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Kiinan Beijing-reitti. Tarkista mallin tai inferenssipäätepisteen tunniste palvelusta."
+sources = ["https://docs.volcengine.com/docs/ark/text-generation"]

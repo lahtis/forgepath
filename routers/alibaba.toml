@@ -1,0 +1,23 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "alibaba"
+name = "Alibaba Cloud – Model Studio"
+country = "Kiina"
+region = "asia"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url_template = "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1"
+example_model = "qwen-plus"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Singaporen osoitepohja. Alue, työtila ja API-avain liittyvät toisiinsa."
+sources = ["https://help.aliyun.com/en/model-studio/qwen-api-via-openai-chat-completions"]

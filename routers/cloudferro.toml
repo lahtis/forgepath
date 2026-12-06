@@ -1,0 +1,25 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "cloudferro"
+name = "CloudFerro – Sherlock"
+country = "Puola"
+region = "europe"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api-sherlock.cloudferro.com/openai/v1"
+models_path = "/models"
+example_model = "Bielik-11B-v3.0-Instruct"
+api_key_env = "SHERLOCK_API_KEY"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "OpenAI-reitti erillään Sherlockin muista rajapinnoista."
+sources = ["https://docs.cloudferro.com/en/latest/sherlock/Sherlock-chat-completion-endpoint-on-CloudFerro-Cloud.html"]

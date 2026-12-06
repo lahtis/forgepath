@@ -1,0 +1,23 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "upstage"
+name = "Upstage – Solar"
+country = "Etelä-Korea"
+region = "asia"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api.upstage.ai/v1"
+example_model = "solar-pro-4-260806"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Upstagen chat-rajapinta. Tilin mallisaatavuus tarkistetaan konsolista."
+sources = ["https://console.upstage.ai/docs/capabilities/generate/chat"]

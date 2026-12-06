@@ -1,0 +1,24 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "nscale"
+name = "Nscale – Serverless Inference"
+country = "Yhdistynyt kuningaskunta"
+region = "europe"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://inference.api.nscale.com/v1"
+example_model = "Qwen/Qwen3.8-Flash-Next-FP8"
+api_key_env = "NSCALE_SERVICE_TOKEN"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Dokumentaatiossa palvelutunnuksen muuttuja on NSCALE_SERVICE_TOKEN."
+sources = ["https://docs.nscale.com/docs/use-cases/chat"]

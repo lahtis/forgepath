@@ -1,0 +1,24 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "mistral"
+name = "Mistral AI – La Plateforme"
+country = "Ranska"
+region = "europe"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api.mistral.ai/v1"
+models_path = "/models"
+example_model = "mistral-large-latest"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Forgepathissa dokumentoitu ennestään."
+sources = ["https://docs.mistral.ai/api/endpoint/chat"]

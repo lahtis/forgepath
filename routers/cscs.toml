@@ -1,0 +1,24 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "cscs"
+name = "CSCS – Inference API"
+country = "Sveitsi"
+region = "europe"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api.inference.cscs.ch/v1"
+models_path = "/models"
+api_key_env = "CSCS_INFERENCE_API_KEY"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Käyttö edellyttää CSCS:n myöntämää pääsyä."
+sources = ["https://docs.cscs.ch/services/inference/api/"]

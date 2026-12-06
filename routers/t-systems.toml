@@ -1,0 +1,22 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "t-systems"
+name = "T-Systems – LLM Serving"
+country = "Saksa"
+region = "europe"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://llm-server.llmhub.t-systems.net/v2"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Käyttörajat sopimustason mukaan. Erillinen jonoreitti voi odottaa kiintiön vapautumista."
+sources = ["https://docs.llmhub.t-systems.net/reference/api-endpoints/"]

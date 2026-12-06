@@ -1,0 +1,22 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "lighton"
+name = "LightOn – Paradigm"
+country = "Ranska"
+region = "europe"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://paradigm.lighton.ai/api/v2"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Mallin käyttöoikeus riippuu Paradigm-tilistä."
+sources = ["https://docs.lighton.ai/en/developer-resources/api-fundamentals/openai-compatibility"]

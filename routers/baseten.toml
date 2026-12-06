@@ -1,0 +1,25 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "baseten"
+name = "Baseten – Model APIs"
+country = "Yhdysvallat"
+region = "americas"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://inference.baseten.co/v1"
+models_path = "/models"
+example_model = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+api_key_env = "BASETEN_API_KEY"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Jaettu mallipalvelu. Käytä lähteen tunnistusmuotoa ja erillistä mallikohtaista osoitetta vain tarvittaessa."
+sources = ["https://docs.baseten.co/reference/inference-api/chat-completions"]

@@ -1,0 +1,24 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "maritaca"
+name = "Maritaca AI – MariTalk"
+country = "Brasilia"
+region = "americas"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://chat.maritaca.ai/api"
+example_model = "S5"
+api_key_env = "MARITACA_API_KEY"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Sabiá-mallit. Käytä ajantasaista mallitunnusta virallisesta luettelosta."
+sources = ["https://github.com/maritaca-ai/maritalk-api/blob/main/documentation/docs/en/s5-quick-start.md"]

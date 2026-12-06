@@ -1,0 +1,23 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "fireworks"
+name = "Fireworks AI"
+country = "Yhdysvallat"
+region = "americas"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api.fireworks.ai/inference/v1"
+example_model = "accounts/fireworks/models/glm-5p3-flash"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Mallien tunnisteissa voi olla tilin ja mallin nimi."
+sources = ["https://docs.fireworks.ai/tools-sdks/openai-compatibility"]

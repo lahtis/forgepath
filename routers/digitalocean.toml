@@ -1,0 +1,24 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "digitalocean"
+name = "DigitalOcean – Gradient Serverless Inference"
+country = "Yhdysvallat"
+region = "americas"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://inference.do-ai.run/v1"
+models_path = "/models"
+example_model = "meta-llama/Meta-Llama-3.1-8B-Instruct"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Serverless Inference on agenttipäätepisteistä erillinen."
+sources = ["https://docs.digitalocean.com/reference/api/reference/serverless-inference/"]

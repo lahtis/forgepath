@@ -1,0 +1,27 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "fpt"
+name = "FPT AI Factory – Token Factory"
+country = "Vietnam"
+region = "asia"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://token-api.fpt.ai/v1"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Serverless-mallien tokenirajapinta. Dedicated Inference on erillinen palvelu."
+sources = ["https://docs.fptcloud.com/docs/fpt-ai-factory/services/serverless-inference/tutorials/call-the-api/"]
+
+[[errors]]
+http_status = 429
+kind = "rate_limit"
+source = "https://docs.fptcloud.com/docs/fpt-ai-factory/services/serverless-inference/tutorials/call-the-api/"

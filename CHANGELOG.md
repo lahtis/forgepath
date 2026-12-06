@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Add 60 source-linked TOML research profiles under `routers/` as input examples for future provider import.
 - Document 60 candidate hosted LLM API providers by region for the proposed provider profile catalog.
 - Add `ruff-format` as a read-only required Tester check in orchestrated diff and edit runs.
 - Connect to Streamable HTTP MCP endpoints on localhost and IPv4 or IPv6 loopback without routing through an HTTP proxy.

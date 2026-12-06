@@ -1,0 +1,22 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "nodecode"
+name = "Nodecode – Foresight Labs"
+country = "Alankomaat"
+region = "europe"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api.nodecode.ai/v1"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Oma tarjoaja ja laskutus. Operaattori on Foresight Labs."
+sources = ["https://nodecode.ai/eu-llm-api"]

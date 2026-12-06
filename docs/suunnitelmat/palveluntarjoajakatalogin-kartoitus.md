@@ -6,6 +6,8 @@ Taulukoissa on palveluntarjoajien dokumentoimia rajapintoja. Esimerkkimalli on e
 
 ## Profiiliin poimittavat tiedot
 
+Kartoituksen 60 tarjoajasta on omat TOML-tutkimusprofiilit [routers-kansiossa](../../routers). Luonnosmuodossa `schema_version` versioi rakenteen, `[provider]` ja `[provider.auth]` kuvaavat rajapinnan ja `[research]` sisältää lähteet sekä tarkistustilan. Lähteistetyt esimerkkirajat ja virheet ovat valinnaisia `[[limits]]`- ja `[[errors]]`-tauluja. `example_model` on dokumentaatioesimerkki. `base_url_template` vaatii tilikohtaiset arvot. Tuntemattomat tiedot jätetään pois. Tiedostot ovat tulevan tuonnin syötteitä. Nykyinen Forgepath ei lataa niitä.
+
 | Tieto | Mitä tallennetaan |
 | --- | --- |
 | Tunniste ja alkuperä | Vakaa tunniste, nimi, operaattori, maa, profiilin skeemaversio, virallinen lähde ja tarkistuspäivä. |

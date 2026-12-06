@@ -1,0 +1,22 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "hyperstack"
+name = "Hyperstack – AI Studio"
+country = "Yhdistynyt kuningaskunta"
+region = "europe"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://console.hyperstack.cloud/ai/api/v1"
+example_model = "zai-org/GLM-5.2"
+
+[provider.auth]
+header = "api_key"
+description = "api_key"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "AI Studion API-avain. Mallit tai omat käyttöönotot tunnistetaan mallin nimellä."
+sources = ["https://docs.hyperstack.cloud/docs/ai-studio-api-reference/chat-completions/"]

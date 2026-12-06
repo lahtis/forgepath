@@ -1,0 +1,24 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "vercel"
+name = "Vercel – AI Gateway"
+country = "Yhdysvallat"
+region = "americas"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://ai-gateway.vercel.sh/v1"
+models_path = "/models"
+example_model = "anthropic/claude-opus-5"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Yhdyskäytävä. Mallitunniste sisältää tarjoajan etuliitteen."
+sources = ["https://vercel.com/docs/ai-gateway/sdks-and-apis/openai-chat-completions"]

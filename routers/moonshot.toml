@@ -1,0 +1,24 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "moonshot"
+name = "Moonshot AI – Kimi"
+country = "Kiina"
+region = "asia"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api.moonshot.ai/v1"
+example_model = "kimi-k3.1-pro"
+api_key_env = "MOONSHOT_API_KEY"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Kansainvälinen API. Kiinan konsolille on eri osoite."
+sources = ["https://platform.kimi.ai/docs/api/overview"]

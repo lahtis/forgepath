@@ -1,0 +1,30 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "stackit"
+name = "STACKIT – AI Model Serving"
+country = "Saksa"
+region = "europe"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1"
+models_path = "/models"
+example_model = "Qwen/Qwen3-VL-235B-A22B-Instruct-FP8"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Jaetut mallit. Luo ensin palvelutunnus ja käyttöoikeus."
+sources = ["https://docs.stackit.cloud/products/data-and-ai/ai-model-serving/how-tos/use-the-models/"]
+
+[[limits]]
+model = "Qwen/Qwen3-VL-235B-A22B-Instruct-FP8"
+rpm = 30
+tpm = 350000
+source = "https://docs.stackit.cloud/products/data-and-ai/ai-model-serving/basics/available-shared-models/"

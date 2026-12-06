@@ -1,0 +1,24 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "huggingface"
+name = "Hugging Face – Inference Providers"
+country = "Yhdysvallat"
+region = "americas"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://router.huggingface.co/v1"
+models_path = "/models"
+example_model = "deepseek-ai/DeepSeek-R1:fastest"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Ranskalaislähtöinen yhdysvaltalainen operaattori. Token tarvitsee Inference Providers -oikeuden."
+sources = ["https://huggingface.co/docs/inference-providers/tasks/chat-completion"]

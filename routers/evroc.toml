@@ -1,0 +1,25 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "evroc"
+name = "evroc – think"
+country = "Ruotsi"
+region = "europe"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://models.think.evroc.com/v1"
+models_path = "/models"
+example_model = "zai-org/GLM-5.3"
+api_key_env = "EVROC_API_KEY"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Jaetut mallit käyttävät samaa osoitetta."
+sources = ["https://docs.evroc.com/products/think/concepts/openai-compatibility.html"]

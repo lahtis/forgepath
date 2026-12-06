@@ -1,0 +1,22 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "swisscom"
+name = "Swisscom – Swiss AI Platform"
+country = "Sveitsi"
+region = "europe"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api.swisscom.com/layer/swiss-ai-platform/llama-3-3-70b/v1"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Mallikohtainen osoite. Tarkoitettu yritysasiakkaille."
+sources = ["https://digital.swisscom.com/products/swiss-ai-platform"]

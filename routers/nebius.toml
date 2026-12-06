@@ -1,0 +1,25 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "nebius"
+name = "Nebius – Token Factory"
+country = "Alankomaat"
+region = "europe"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api.tokenfactory.nebius.com/v1"
+models_path = "/models"
+example_model = "deepseek-ai/DeepSeek-R1-0528"
+api_key_env = "NEBIUS_API_KEY"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Quickstart käyttää muuttujaa `NEBIUS_API_KEY`. Mallikatalogista voi hakea rajat."
+sources = ["https://docs.tokenfactory.nebius.com/quickstart"]

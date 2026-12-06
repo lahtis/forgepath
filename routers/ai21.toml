@@ -1,0 +1,23 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "ai21"
+name = "AI21 Labs – Jamba"
+country = "Israel"
+region = "asia"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api.ai21.com/studio/v1"
+example_model = "jamba-large"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Chat Completions -muotoinen Jamba API. Tarkista eri malliversioiden kentät ja saatavuus."
+sources = ["https://docs.ai21.com/reference/jamba-1-6-api-ref"]

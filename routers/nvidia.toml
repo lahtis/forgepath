@@ -1,0 +1,22 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "nvidia"
+name = "NVIDIA – hosted NIM"
+country = "Yhdysvallat"
+region = "americas"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://integrate.api.nvidia.com/v1"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "NVIDIA:n ylläpitämä palvelu. NIM voi myös olla asiakkaan omassa ympäristössä."
+sources = ["https://docs.api.nvidia.com/nim/reference/llm-apis"]

@@ -1,0 +1,24 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "ovhcloud"
+name = "OVHcloud – AI Endpoints"
+country = "Ranska"
+region = "europe"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1"
+models_url = "https://catalog.endpoints.ai.ovh.net/rest/v1/models_v2"
+example_model = "mistral@latest"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Erillinen katalogi kertoo virtuaalimallit ja mallikohtaisia käyttörajoja."
+sources = ["https://docs.ovhcloud.com/en/guides/public-cloud/ai-machine-learning/ai-endpoints-virtual-models"]

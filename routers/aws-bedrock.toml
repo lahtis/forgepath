@@ -1,0 +1,22 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "aws-bedrock"
+name = "AWS – Amazon Bedrock"
+country = "Yhdysvallat"
+region = "americas"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url_template = "https://bedrock-runtime.{region}.amazonaws.com/openai/v1"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer, Bedrock-API-avain"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Aluekohtainen Runtime-reitti. Tämä reitti ei tue `GET /models` -kutsua. AWS dokumentoi myös erillisen Mantle-reitin."
+sources = ["https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions.html"]

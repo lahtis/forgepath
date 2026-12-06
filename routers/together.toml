@@ -1,0 +1,25 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "together"
+name = "Together AI"
+country = "Yhdysvallat"
+region = "americas"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api.together.ai/v1"
+models_path = "/models"
+example_model = "MiniMaxAI/MiniMax-M3.1-Flash"
+api_key_env = "TOGETHER_API_KEY"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Jaettuja ja omia päätepisteitä. Dokumentaatio listaa omia aluekohtaisia osoitteita."
+sources = ["https://docs.together.ai/docs/inference/openai-compatibility"]

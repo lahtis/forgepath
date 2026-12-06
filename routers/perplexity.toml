@@ -1,0 +1,23 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "perplexity"
+name = "Perplexity – Orchestrator"
+country = "Yhdysvallat"
+region = "americas"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api.perplexity.ai/orchestrator/v1"
+example_model = "perplexity/glm-5.3"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Oma yhdyskäytäväreitti, erillään Sonarista."
+sources = ["https://docs.perplexity.ai/docs/orchestrator/quickstart"]

@@ -1,0 +1,24 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "openai"
+name = "OpenAI"
+country = "Yhdysvallat"
+region = "americas"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api.openai.com/v1"
+models_path = "/models"
+example_model = "gpt-4o-mini"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Chat Completions ja Responses ovat erillisiä rajapintoja."
+sources = ["https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create"]

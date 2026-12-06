@@ -1,0 +1,24 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "cohere"
+name = "Cohere"
+country = "Kanada"
+region = "americas"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api.cohere.ai/compatibility/v1"
+example_model = "command-a-plus-05-2026"
+api_key_env = "COHERE_API_KEY"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "OpenAI-yhteensopivuusreitillä on eri osoite kuin natiivissa API:ssa. Forgepathissa Cohere on dokumentoitu ennestään."
+sources = ["https://docs.cohere.com/docs/compatibility-api"]

@@ -1,0 +1,23 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "scaleway"
+name = "Scaleway – Generative APIs"
+country = "Ranska"
+region = "europe"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api.scaleway.ai/v1"
+models_path = "/models"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Jaettu mallipalvelu. Nimetylle projektille on oma `/{project_id}/v1`-reitti."
+sources = ["https://www.scaleway.com/en/docs/generative-apis/quickstart/", "https://www.scaleway.com/en/developers/api/generative-apis/chat-completions"]

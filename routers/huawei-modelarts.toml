@@ -1,0 +1,22 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "huawei-modelarts"
+name = "Huawei Cloud – ModelArts MaaS"
+country = "Kiina"
+region = "asia"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api-ap-southeast-1.modelarts-maas.com/openai/v1"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Singaporen OpenAI-yhteensopiva reitti. Palvelulla on myös muita API-versioita."
+sources = ["https://support.huaweicloud.com/intl/en-us/model-call-maas/model-call-021.html"]

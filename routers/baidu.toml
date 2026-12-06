@@ -1,0 +1,23 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "baidu"
+name = "Baidu – Qianfan"
+country = "Kiina"
+region = "asia"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://qianfan.baidubce.com/v2"
+example_model = "deepseek-v3.1-250821"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Qianfanin v2-reitti. Käytä Qianfanin avainta ja mallinimeä."
+sources = ["https://cloud.baidu.com/doc/qianfan-docs/s/Mm8r1mejk"]

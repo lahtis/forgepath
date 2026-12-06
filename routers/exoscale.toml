@@ -1,0 +1,22 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "exoscale"
+name = "Exoscale – On-Demand Inference"
+country = "Sveitsi"
+region = "europe"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://inference.at-vie-2.exoscale-cloud.com/v1"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Kutsupohjainen esikatselu Wienissä."
+sources = ["https://community.exoscale.com/product/concrete-ai/on-demand-inference/quick-start/"]

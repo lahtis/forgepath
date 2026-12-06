@@ -1,0 +1,23 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "cloudflare"
+name = "Cloudflare – Workers AI"
+country = "Yhdysvallat"
+region = "americas"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url_template = "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
+example_model = "@cf/meta/llama-3.1-8b-instruct"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Cloudflare-tilitunnus kuuluu osoitteeseen. Käytä Workers AI -oikeudet sisältävää tokenia."
+sources = ["https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/"]

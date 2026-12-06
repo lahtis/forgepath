@@ -1,0 +1,20 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "azure-openai"
+name = "Microsoft – Azure OpenAI"
+country = "Yhdysvallat"
+region = "americas"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url_template = "https://{resource}.openai.azure.com/openai/v1"
+
+[provider.auth]
+description = "api-key tai Entra Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Azure-käyttöönoton nimi toimii mallitunnuksena."
+sources = ["https://learn.microsoft.com/en-us/azure/ai-services/openai/api-version-lifecycle"]
