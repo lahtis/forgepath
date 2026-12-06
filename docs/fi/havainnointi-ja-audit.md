@@ -8,6 +8,7 @@
 - [JSON-eventit](#json-eventit)
 - [Trace](#trace)
 - [Trace-raportti](#trace-raportti)
+- [Terminaalin tilanäkymä](#terminaalin-tilanäkymä)
 - [Audit-loki](#audit-loki)
 - [Providers check/sync/stats](#providers-checksyncstats)
 - [Kiintiöiden tallennus ja tarkastelu](#kiintiöiden-tallennus-ja-tarkastelu)
@@ -84,6 +85,22 @@ Raportti kokoaa:
 - model auto-sync -signaalit (`model_sync_suggestions`: `total`, `by_provider`, `by_reason`)
 
 `http_429` laskee toteutuneet HTTP 429 -vastaukset. `rate_limit_429` laskee virheluokan perusteella kutsu- ja rinnakkaisuusrajan virheet, ja `quota_errors` sisältää lisäksi budjetti- ja käyttökiintiövirheet. Vanhemmassa jäljityksessä ilman virheluokkaa laskenta käyttää HTTP-statusta tai virheen tunnistetta. `capacity_errors` laskee erikseen Mistralin tunnistetut kapasiteettivirheet. `rate_limit_skips` laskee kiintiön vuoksi ohitetut vaihtoehdot ennen kutsua ja `cooldown_skips` jäähyn vuoksi ohitetut vaihtoehdot. Nolla on kelvollinen mittaustulos.
+
+## Terminaalin tilanäkymä
+
+Asenna valinnainen `terminal`-lisäryhmä projektin juuresta ja käytä samaa trace-tiedostoa ajossa ja näkymissä.
+
+```bash
+python -m pip install -e '.[terminal]'
+export FORGEPATH_TRACE_FILE=/tmp/forgepath-trace.jsonl
+forgepath "Kuvaile tehtävä" --repo . --dry-run
+forgepath status
+forgepath monitor /tmp/forgepath-trace.jsonl
+```
+
+Komentorivin polku ohittaa `FORGEPATH_TRACE_FILE`-arvon. `status` tulostaa tilannekuvan ja palauttaa koodin `2`, jos polku puuttuu tai tiedostoa ei voi lukea. `monitor` odottaa puuttuvaa tiedostoa ja tarkistaa muutokset sekunnin välein. Välilehdillä näkyvät yhteenveto, tarjoajat, mallikutsut ja tapahtumat. `p` jäädyttää tai jatkaa seurantaa, `r` päivittää heti myös jäädytettynä ja `q` sulkee näkymän.
+
+Molemmat näkymät laskevat mittarit viimeisestä 512 KiB:sta samoilla säännöillä kuin `trace report`. Näkymä käyttää kokonaisia, rivinvaihtoon päättyviä JSONL-tietueita. Koko tiedoston kooste on saatavilla `trace report` -komennolla.
 
 ## Audit-loki
 

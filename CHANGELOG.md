@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Document the planned Rich `status` and Textual `monitor` commands, including trace input and live refresh behavior.
+- Add optional terminal trace views with `forgepath status` for snapshots and `forgepath monitor` for live overview, provider, model call, and event tabs. Install them with `forgepath[terminal]`.
 - Add 21 TOML research profiles for locally hosted LLM servers and document their connection details.
 - Add nine source-linked African and Oceanian provider research profiles, including two distinct SCX services.
 - Document API key eligibility, free tiers, trials, and billing requirements for the 65 provider research profiles.

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 from collections import defaultdict
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -41,28 +42,31 @@ def _stats(values: list[float]) -> dict[str, Any]:
     }
 
 
-def _is_call_record(obj: dict[str, Any]) -> bool:
+def is_call_record(obj: dict[str, Any]) -> bool:
     # trace_span emits LLMCallRecord dicts (no "event" key), with role/provider/outcome
     if obj.get("event") == "trace_summary":
         return False
     return isinstance(obj, dict) and "role" in obj and "provider" in obj and "outcome" in obj
 
 
+def parse_trace_records(lines: Iterable[str | bytes]) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            obj = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(obj, dict):
+            records.append(obj)
+    return records
+
+
 def load_trace_records(path: str | Path) -> list[dict[str, Any]]:
-    p = Path(path)
-    out: list[dict[str, Any]] = []
-    with p.open("r", encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                obj = json.loads(line)
-            except Exception:
-                continue
-            if isinstance(obj, dict):
-                out.append(obj)
-    return out
+    with Path(path).open("r", encoding="utf-8") as source:
+        return parse_trace_records(source)
 
 
 def _milliseconds(value: Any) -> float | None:
@@ -93,8 +97,11 @@ def _new_group() -> dict[str, Any]:
 
 
 def aggregate_trace(path: str | Path) -> dict[str, Any]:
-    records = load_trace_records(path)
-    calls = [r for r in records if _is_call_record(r)]
+    return aggregate_trace_records(load_trace_records(path), path=path)
+
+
+def aggregate_trace_records(records: list[dict[str, Any]], *, path: str | Path) -> dict[str, Any]:
+    calls = [r for r in records if is_call_record(r)]
     summaries = [r for r in records if r.get("event") == "trace_summary"]
     request_ids = []
     seen_req = set()

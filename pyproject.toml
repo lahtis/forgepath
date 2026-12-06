@@ -38,7 +38,11 @@ validation = [
   "forgepath[dev,typecheck]",
 ]
 all = [
-  "forgepath[dev,typecheck,navigation,treesitter,semantic,hardware,security]",
+  "forgepath[dev,typecheck,navigation,treesitter,semantic,hardware,security,terminal]",
+]
+terminal = [
+  "rich>=13.3.3",
+  "textual>=1",
 ]
 skills = [
   "PyYAML>=6,<7",

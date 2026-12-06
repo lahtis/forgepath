@@ -1,0 +1,159 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+from forgepath.cli._parser import main
+from forgepath.core.trace_report import aggregate_trace
+from forgepath.ui.terminal.trace import TRACE_WINDOW_BYTES, read_snapshot
+
+
+def call(model: str = "model-a") -> bytes:
+    return (
+        json.dumps(
+            {
+                "provider": "provider-a",
+                "model": model,
+                "role": "coder",
+                "outcome": "success",
+                "latency_ms": 30,
+                "ttft_ms": 10,
+                "input_tokens": 6,
+                "output_tokens": 4,
+            }
+        ).encode()
+        + b"\n"
+    )
+
+
+def test_snapshot_matches_trace_report_and_tracks_file_version(tmp_path: Path):
+    path = tmp_path / "trace.jsonl"
+    with pytest.raises(FileNotFoundError):
+        read_snapshot(path)
+
+    path.write_bytes(call() + b'{"event":"provider_rate_limit_skip","provider":"provider-a"}\n')
+    initial = read_snapshot(path)
+    assert initial is not None
+    assert initial.report == aggregate_trace(path)
+    assert read_snapshot(path, previous=initial.version) is None
+
+    with path.open("ab") as stream:
+        stream.write(call("model-b").rstrip(b"\n"))
+    partial = read_snapshot(path, previous=initial.version)
+    assert partial is not None
+    assert partial.records == initial.records
+    with path.open("ab") as stream:
+        stream.write(b"\n")
+    grown = read_snapshot(path, previous=partial.version)
+    assert grown is not None
+    assert grown.report["call_records"] == 2
+
+    path.write_bytes(call("model-c"))
+    truncated = read_snapshot(path, previous=grown.version)
+    assert truncated is not None
+    assert [record["model"] for record in truncated.records] == ["model-c"]
+
+    replacement = path.with_suffix(".new")
+    replacement.write_bytes(call("model-d"))
+    replacement.replace(path)
+    rotated = read_snapshot(path, previous=truncated.version)
+    assert rotated is not None
+    assert [record["model"] for record in rotated.records] == ["model-d"]
+
+
+def test_snapshot_reads_only_complete_records_in_tail(tmp_path: Path):
+    path = tmp_path / "trace.jsonl"
+    # The window lands inside a large UTF-8 line. Also include damaged and incomplete records.
+    path.write_bytes(
+        call("outside-window")
+        + "ä".encode() * TRACE_WINDOW_BYTES
+        + b"\n\xff\n"
+        + call()
+        + b'{"event":"unfinished"}'
+    )
+    snapshot = read_snapshot(path)
+    assert snapshot is not None
+    assert snapshot.clipped
+    assert [record["model"] for record in snapshot.records] == ["model-a"]
+
+
+@pytest.mark.parametrize("command", ["status", "monitor"])
+def test_terminal_cli_arguments(command, monkeypatch, capsys):
+    monkeypatch.delenv("FORGEPATH_TRACE_FILE", raising=False)
+    monkeypatch.delenv("CODING_AGENT_TRACE_FILE", raising=False)
+    assert main([command]) == 2
+    assert "FORGEPATH_TRACE_FILE" in capsys.readouterr().err
+    for args, code in ((["--help"], 0), (["first", "second"], 2)):
+        with pytest.raises(SystemExit) as exc:
+            main([command, *args])
+        assert exc.value.code == code
+
+
+def test_monitor_reports_missing_optional_dependency(tmp_path, monkeypatch, capsys):
+    monkeypatch.delitem(sys.modules, "forgepath.ui.terminal.monitor", raising=False)
+    monkeypatch.setitem(sys.modules, "textual", None)
+    monkeypatch.setitem(sys.modules, "textual.app", None)
+    assert main(["monitor", str(tmp_path / "trace.jsonl")]) == 2
+    assert "forgepath[terminal]" in capsys.readouterr().err
+
+
+def test_status_path_precedence_and_missing_file(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("rich")
+    trace = tmp_path / "trace.jsonl"
+    trace.write_bytes(call())
+    monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace))
+    assert main(["status"]) == 0
+    assert "Model calls: 1" in capsys.readouterr().out
+    assert main(["status", str(tmp_path / "missing.jsonl")]) == 2
+    assert "missing.jsonl" in capsys.readouterr().err
+    assert main(["status", str(tmp_path)]) == 2
+    assert "regular file" in capsys.readouterr().err
+
+
+def test_monitor_follows_file_and_handles_keys(tmp_path):
+    pytest.importorskip("textual")
+    from textual.widgets import DataTable, TabbedContent
+
+    from forgepath.ui.terminal.monitor import TraceMonitor
+
+    path = tmp_path / "trace.jsonl"
+    app = TraceMonitor(path)
+
+    async def exercise_monitor():
+        async with app.run_test(size=(110, 30)) as pilot:
+            calls = app.query_one("#call-table", DataTable)
+            events = app.query_one("#event-table", DataTable)
+            providers = app.query_one("#provider-table", DataTable)
+            assert app.snapshot is None
+            path.write_bytes(call() + b'{"event":"trace_summary"}\n')
+            await pilot.pause(1.1)
+            assert calls.row_count == events.row_count == providers.row_count == 1
+            await pilot.click("#--content-tab-calls")
+            assert app.query_one(TabbedContent).active == "calls"
+
+            await pilot.press("p")
+            assert app.paused
+            with path.open("ab") as stream:
+                stream.write(call("model-b"))
+            await pilot.pause(1.1)
+            assert calls.row_count == 1
+            await pilot.press("r")
+            assert app.paused and calls.row_count == 2
+
+            replacement = path.with_suffix(".new")
+            replacement.write_bytes(call("model-c"))
+            replacement.replace(path)
+            await pilot.press("p")
+            assert not app.paused and calls.row_count == 1
+            assert events.row_count == 0
+            assert app.snapshot is not None and app.snapshot.records[0]["model"] == "model-c"
+            path.unlink()
+            await pilot.press("r")
+            assert app.snapshot is None and calls.row_count == providers.row_count == 0
+            await pilot.press("q")
+
+    asyncio.run(exercise_monitor())

@@ -59,6 +59,7 @@ Jos tarvitset vain tietyn ryhmän, käytä esimerkiksi komentoa `python -m pip i
 | `navigation` | Jedi Python-navigointiin |
 | `treesitter`, `semantic` | Tree-sitter-jäsenninkirjasto |
 | `hardware` | GPU-tunnistuksen `gpu-detector` |
+| `terminal` | Trace-tiedoston [Rich-tilannekuva ja Textual-monitori](./havainnointi-ja-audit.md#terminaalin-tilanäkymä) |
 | `all` | Kaikki yllä olevat valinnaiset ryhmät |
 
 Tree-sitter-jäsenninkirjaston lisäksi tarvitset käyttämiesi kielten kieliopit. JavaScriptin sekä TypeScriptin ja TSX:n saat komennolla `python -m pip install tree-sitter-javascript tree-sitter-typescript`. LSP-kielipalvelin ja valinnainen Code Atlas asennetaan erikseen. [Atlasin käyttö vertailussa](./kaytto.md#vertaa-python-graafia-ja-atlasia)

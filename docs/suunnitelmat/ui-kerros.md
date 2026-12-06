@@ -1,6 +1,6 @@
 # UI-kerros ja vaihdettava käyttöliittymä
 
-Tila: suunnitelma. Tarkoitus on pitää Forgepathin ydin ja CLI erillään käyttöliittymistä, jotta UI voidaan vaihtaa tai rakentaa myöhemmin ilman ydinlogiikan uudelleenkirjoitusta.
+Tila: terminaalin tilanäkymä on toteutettu. Laajempi rajapintasopimus ja paikallinen API ovat suunnitteilla. Tarkoitus on pitää Forgepathin ydin ja CLI erillään käyttöliittymistä, jotta UI voidaan vaihtaa tai rakentaa myöhemmin ilman ydinlogiikan uudelleenkirjoitusta.
 
 ## Periaate
 
@@ -37,6 +37,15 @@ UI-kerros saa luottaa seuraaviin rajapintoihin:
 | Config-skeema/resoluutio | Yhteinen asetusten malli | Käytössä |
 | Paikallinen API/daemon | Pitkäkestoiset UI-istunnot, streamaus, ohjaus | Suunnitteilla |
 
+Terminaalikerros käyttää [trace JSONL -tiedostoa](../fi/havainnointi-ja-audit.md#trace). Forgepathin mukana toimitetut näkymät käyttävät samaa tietueiden koostetta kuin `trace report`. Erillinen asiakas voi lukea myös `forgepath trace report POLKU --json` -koosteen. CLI-ajon JSONL, trace ja audit ovat erillisiä virtoja. Niiden käyttötapa on kuvattu [havainnointiohjeessa](../fi/havainnointi-ja-audit.md).
+
+### Asiakkaan liittäminen
+
+- **Ajon ohjaus.** Käytä CLI:n normaalia ajopolkua ja `--dry-run`-lippua ehdotusten esikatseluun. `--confirm` käyttää interaktiivista päätettä ja on erillinen `--json`-ajosta. Terminaalin `status` ja `monitor` lukevat vain jäljitystiedostoa.
+- **Ajon tapahtumat.** `--json` kirjoittaa stdoutiin yhden JSON-objektin riviä kohti. Objektissa ovat `type`, `message` ja `data`. Käytä `type`-kenttää tapahtuman käsittelyyn ja `message`-kenttää esittämiseen. `patch`-tapahtuman `data` voi sisältää diffin. Tulkitse muut `data`-arvot tapahtumatyypin mukaan.
+- **Lopputulos.** CLI:n poistumiskoodi kertoo prosessin lopputuloksen. `0` tarkoittaa onnistumista, `2` argumentti- tai konfiguraatiovirhettä, `3` repo- tai Git-virhettä, `4` ajonaikaista virhettä ja `130` keskeytystä.
+- **Yhteensopivuus.** Säilytä käytössä olevien kenttien merkitys ja lisää uusi tieto uusina kenttinä tai tapahtumatyyppeinä. Asiakas voi ohittaa tuntemattomat kentät ja tyypit. Jos sopimusta täytyy muuttaa yhteensopimattomasti, julkaise siitä erillinen versio.
+
 ## Mahdolliset tulevat UI-kerrokset
 
 - **TUI/desktop:** kevyt terminaali- tai desktop-näkymä ajolle, diffille, hyväksynnälle ja lokeille.
@@ -60,6 +69,8 @@ UI-kerros saa luottaa seuraaviin rajapintoihin:
 4. Toteuta ensimmäinen UI erillisenä projektina/kerroksena, ei core-hakemistoon kytkettynä oletuspolkuna.
 
 ## Terminaalin tilanäkymä
+
+`status` ja `monitor` ovat käytettävissä valinnaisella `terminal`-lisäryhmällä. [Asennus, komennot ja näppäimet](../fi/havainnointi-ja-audit.md#terminaalin-tilanäkymä)
 
 1. Käytä lähteenä olemassa olevaa trace JSONL -tiedostoa. Polku annetaan komennolle tai luetaan ympäristömuuttujasta `FORGEPATH_TRACE_FILE`. Käytä samoja laskentasääntöjä kuin trace-raportissa.
 2. Sijoita käyttöliittymät `src/forgepath/ui/terminal/`-pakettiin. Richin `status` tulostaa tilannekuvan. Textualin `monitor` näyttää yhteenvedon, providerit, mallikutsut ja tapahtumat välilehdillä.
