@@ -21,6 +21,10 @@ pub struct RouterForm {
     pub models: String, // one per line
     pub models_addr: String,
     pub num_ctx: String,
+    pub rpm: String,
+    pub rpd: String,
+    pub tpm: String,
+    pub tpd: String,
     pub research_status: String,
     pub checked_on: String,
     pub notes: String,
@@ -100,6 +104,19 @@ pub fn load_form(path: &Path) -> Result<(RouterForm, toml::Value), String> {
     Ok((form, value))
 }
 
+fn get_limit(provider: Option<&toml::value::Table>, key: &str) -> String {
+    // Prefer provider.tier0.limits.<key>, then provider.limits.<key>
+    provider
+        .and_then(|p| p.get("tier0"))
+        .and_then(|v| v.as_table())
+        .and_then(|t| t.get("limits"))
+        .and_then(|v| v.as_table())
+        .and_then(|t| t.get(key))
+        .or_else(|| provider.and_then(|p| p.get("limits")).and_then(|v| v.as_table()).and_then(|t| t.get(key)))
+        .map(value_to_string)
+        .unwrap_or_default()
+}
+
 pub fn load_form_from_value(value: &toml::Value) -> Result<RouterForm, String> {
     let provider = value.get("provider").and_then(|v| v.as_table());
     let research = value.get("research").and_then(|v| v.as_table());
@@ -118,6 +135,10 @@ pub fn load_form_from_value(value: &toml::Value) -> Result<RouterForm, String> {
             .unwrap_or_default(),
         models_addr: get_str(provider, "models_addr"),
         num_ctx: provider.and_then(|t| t.get("num_ctx")).map(value_to_string).unwrap_or_default(),
+        rpm: get_limit(provider, "rpm"),
+        rpd: get_limit(provider, "rpd"),
+        tpm: get_limit(provider, "tpm"),
+        tpd: get_limit(provider, "tpd"),
         research_status: get_str(research, "status"),
         checked_on: get_str(research, "checked_on"),
         notes: get_str(research, "notes"),
@@ -175,6 +196,9 @@ pub fn apply_form(mut value: toml::Value, form: &RouterForm) -> Result<toml::Val
         provider.remove("num_ctx");
     }
 
+    // Limits: write into provider.tier0.limits when values provided; preserve existing nested structure.
+    apply_limits(provider, form)?;
+
     let research = root.entry("research").or_insert_with(|| toml::Value::Table(Default::default()));
     let research = research.as_table_mut().ok_or("research not table")?;
     set_str(research, "status", &form.research_status);
@@ -196,6 +220,36 @@ fn set_optional_str(table: &mut toml::value::Table, key: &str, val: &str) {
     } else {
         table.insert(key.into(), toml::Value::String(t.to_string()));
     }
+}
+
+fn apply_limits(provider: &mut toml::value::Table, form: &RouterForm) -> Result<(), String> {
+    let entries = [("rpm", &form.rpm), ("rpd", &form.rpd), ("tpm", &form.tpm), ("tpd", &form.tpd)];
+    let any_set = entries.iter().any(|(_, v)| !v.trim().is_empty());
+
+    // Determine target limits table: existing tier0.limits, else provider.limits, else create tier0.limits when needed.
+    let has_tier0_limits = provider.get("tier0").and_then(|v| v.as_table()).and_then(|t| t.get("limits")).and_then(|v| v.as_table()).is_some();
+    let has_provider_limits = provider.get("limits").and_then(|v| v.as_table()).is_some();
+
+    if has_provider_limits {
+        let limits = provider.entry("limits").or_insert_with(|| toml::Value::Table(Default::default()));
+        let limits = limits.as_table_mut().ok_or("provider.limits not table")?;
+        for (k, v) in entries {
+            if let Some(n) = parse_optional_int(v)? { limits.insert(k.into(), toml::Value::Integer(n)); }
+            else { limits.remove(k); }
+        }
+    }
+
+    if has_tier0_limits || (any_set && !has_provider_limits) {
+        let tier0 = provider.entry("tier0").or_insert_with(|| toml::Value::Table(Default::default()));
+        let tier0 = tier0.as_table_mut().ok_or("provider.tier0 not table")?;
+        let limits = tier0.entry("limits").or_insert_with(|| toml::Value::Table(Default::default()));
+        let limits = limits.as_table_mut().ok_or("provider.tier0.limits not table")?;
+        for (k, v) in entries {
+            if let Some(n) = parse_optional_int(v)? { limits.insert(k.into(), toml::Value::Integer(n)); }
+            else { limits.remove(k); }
+        }
+    }
+    Ok(())
 }
 
 fn parse_optional_int(s: &str) -> Result<Option<i64>, String> {
@@ -330,6 +384,10 @@ mod tests {
             models: "model-a\nmodel-b".into(),
             models_addr: "https://example.com/v1/models".into(),
             num_ctx: "8192".into(),
+            rpm: "60".into(),
+            rpd: "1000".into(),
+            tpm: "".into(),
+            tpd: "".into(),
             research_status: "draft".into(),
             checked_on: "".into(),
             notes: "".into(),

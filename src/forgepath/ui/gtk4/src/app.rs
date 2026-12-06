@@ -509,6 +509,10 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
     let models_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
     let models_frame = gtk4::Frame::new(Some("provider.models (one per line)"));
     models_frame.set_child(Some(&gtk4::ScrolledWindow::builder().min_content_height(70).child(&models_view).build()));
+    let rpm_entry = gtk4::Entry::builder().placeholder_text("rpm").build();
+    let rpd_entry = gtk4::Entry::builder().placeholder_text("rpd").build();
+    let tpm_entry = gtk4::Entry::builder().placeholder_text("tpm").build();
+    let tpd_entry = gtk4::Entry::builder().placeholder_text("tpd").build();
     let status_entry = gtk4::Entry::builder().placeholder_text("research.status").build();
     let checked_entry = gtk4::Entry::builder().placeholder_text("research.checked_on").build();
     let notes_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
@@ -537,6 +541,10 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
     add_row(&form_box, "model", &model_entry);
     add_row(&form_box, "models_addr", &models_addr_entry);
     form_box.append(&models_frame);
+    add_row(&form_box, "rpm (tier0)", &rpm_entry);
+    add_row(&form_box, "rpd (tier0)", &rpd_entry);
+    add_row(&form_box, "tpm (tier0)", &tpm_entry);
+    add_row(&form_box, "tpd (tier0)", &tpd_entry);
     add_row(&form_box, "status", &status_entry);
     add_row(&form_box, "checked_on", &checked_entry);
     form_box.append(&notes_frame);
@@ -625,6 +633,10 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
         let models_view = models_view.clone();
+        let rpm_entry = rpm_entry.clone();
+        let rpd_entry = rpd_entry.clone();
+        let tpm_entry = tpm_entry.clone();
+        let tpd_entry = tpd_entry.clone();
         let raw_view = raw_view.clone();
         new_btn.connect_clicked(move |_| {
             *selected_path.borrow_mut() = None;
@@ -639,6 +651,10 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
             model_entry.set_text("");
             models_addr_entry.set_text("");
             models_view.buffer().set_text("");
+            rpm_entry.set_text("");
+            rpd_entry.set_text("");
+            tpm_entry.set_text("");
+            tpd_entry.set_text("");
             status_entry.set_text("draft");
             checked_entry.set_text("");
             notes_view.buffer().set_text("");
@@ -677,6 +693,10 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
         let models_view = models_view.clone();
+        let rpm_entry = rpm_entry.clone();
+        let rpd_entry = rpd_entry.clone();
+        let tpm_entry = tpm_entry.clone();
+        let tpd_entry = tpd_entry.clone();
         let raw_view = raw_view.clone();
         list.connect_row_selected(move |_, row| {
             let Some(row) = row else { return; };
@@ -696,6 +716,10 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
                     model_entry.set_text(&form.model);
                     models_addr_entry.set_text(&form.models_addr);
                     models_view.buffer().set_text(&form.models);
+                    rpm_entry.set_text(&form.rpm);
+                    rpd_entry.set_text(&form.rpd);
+                    tpm_entry.set_text(&form.tpm);
+                    tpd_entry.set_text(&form.tpd);
                     status_entry.set_text(&form.research_status);
                     checked_entry.set_text(&form.checked_on);
                     notes_view.buffer().set_text(&form.notes);
@@ -719,6 +743,10 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
         let models_view = models_view.clone();
+        let rpm_entry = rpm_entry.clone();
+        let rpd_entry = rpd_entry.clone();
+        let tpm_entry = tpm_entry.clone();
+        let tpd_entry = tpd_entry.clone();
         let status_entry = status_entry.clone();
         let checked_entry = checked_entry.clone();
         let notes_view = notes_view.clone();
@@ -741,6 +769,10 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
                 models,
                 models_addr: models_addr_entry.text().to_string(),
                 num_ctx: num_ctx_entry.text().to_string(),
+                rpm: rpm_entry.text().to_string(),
+                rpd: rpd_entry.text().to_string(),
+                tpm: tpm_entry.text().to_string(),
+                tpd: tpd_entry.text().to_string(),
                 research_status: status_entry.text().to_string(),
                 checked_on: checked_entry.text().to_string(),
                 notes,
@@ -781,6 +813,10 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
         let models_view = models_view.clone();
+        let rpm_entry = rpm_entry.clone();
+        let rpd_entry = rpd_entry.clone();
+        let tpm_entry = tpm_entry.clone();
+        let tpd_entry = tpd_entry.clone();
         let status_entry = status_entry.clone();
         let checked_entry = checked_entry.clone();
         let notes_view = notes_view.clone();
@@ -804,6 +840,10 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
                             model_entry.set_text(&form.model);
                             models_addr_entry.set_text(&form.models_addr);
                             models_view.buffer().set_text(&form.models);
+                            rpm_entry.set_text(&form.rpm);
+                            rpd_entry.set_text(&form.rpd);
+                            tpm_entry.set_text(&form.tpm);
+                            tpd_entry.set_text(&form.tpd);
                             status_entry.set_text(&form.research_status);
                             checked_entry.set_text(&form.checked_on);
                             notes_view.buffer().set_text(&form.notes);
