@@ -10,6 +10,16 @@ pub struct RouterDraftSummary {
 }
 
 #[derive(Debug, Clone, Default)]
+pub struct TierForm {
+    pub id: String,    // e.g. tier0
+    pub label: String, // e.g. free
+    pub rpm: String,
+    pub rpd: String,
+    pub tpm: String,
+    pub tpd: String,
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct RouterForm {
     pub id: String,
     pub name: String,
@@ -21,10 +31,7 @@ pub struct RouterForm {
     pub models: String, // one per line
     pub models_addr: String,
     pub num_ctx: String,
-    pub rpm: String,
-    pub rpd: String,
-    pub tpm: String,
-    pub tpd: String,
+    pub tiers: Vec<TierForm>,
     pub research_status: String,
     pub checked_on: String,
     pub notes: String,
@@ -104,17 +111,26 @@ pub fn load_form(path: &Path) -> Result<(RouterForm, toml::Value), String> {
     Ok((form, value))
 }
 
-fn get_limit(provider: Option<&toml::value::Table>, key: &str) -> String {
-    // Prefer provider.tier0.limits.<key>, then provider.limits.<key>
-    provider
-        .and_then(|p| p.get("tier0"))
-        .and_then(|v| v.as_table())
-        .and_then(|t| t.get("limits"))
-        .and_then(|v| v.as_table())
-        .and_then(|t| t.get(key))
-        .or_else(|| provider.and_then(|p| p.get("limits")).and_then(|v| v.as_table()).and_then(|t| t.get(key)))
-        .map(value_to_string)
-        .unwrap_or_default()
+fn load_tiers(provider: Option<&toml::value::Table>) -> Vec<TierForm> {
+    let mut ids: Vec<String> = Vec::new();
+    if let Some(tiers) = provider.and_then(|p| p.get("tiers")).and_then(|v| v.as_table()) {
+        for k in tiers.keys() { ids.push(k.clone()); }
+    }
+    if let Some(p) = provider {
+        for k in p.keys() {
+            if k.starts_with("tier") && k.chars().skip(4).all(|c| c.is_ascii_digit()) && !ids.contains(k) {
+                ids.push(k.clone());
+            }
+        }
+    }
+    ids.sort();
+    ids.dedup();
+    ids.into_iter().map(|id| {
+        let label = provider.and_then(|p| p.get("tiers")).and_then(|v| v.as_table()).and_then(|t| t.get(&id)).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+        let limits = provider.and_then(|p| p.get(&id)).and_then(|v| v.as_table()).and_then(|t| t.get("limits")).and_then(|v| v.as_table());
+        let get = |k: &str| limits.and_then(|t| t.get(k)).map(value_to_string).unwrap_or_default();
+        TierForm { id, label, rpm: get("rpm"), rpd: get("rpd"), tpm: get("tpm"), tpd: get("tpd") }
+    }).collect()
 }
 
 pub fn load_form_from_value(value: &toml::Value) -> Result<RouterForm, String> {
@@ -135,10 +151,7 @@ pub fn load_form_from_value(value: &toml::Value) -> Result<RouterForm, String> {
             .unwrap_or_default(),
         models_addr: get_str(provider, "models_addr"),
         num_ctx: provider.and_then(|t| t.get("num_ctx")).map(value_to_string).unwrap_or_default(),
-        rpm: get_limit(provider, "rpm"),
-        rpd: get_limit(provider, "rpd"),
-        tpm: get_limit(provider, "tpm"),
-        tpd: get_limit(provider, "tpd"),
+        tiers: load_tiers(provider),
         research_status: get_str(research, "status"),
         checked_on: get_str(research, "checked_on"),
         notes: get_str(research, "notes"),
@@ -222,29 +235,35 @@ fn set_optional_str(table: &mut toml::value::Table, key: &str, val: &str) {
     }
 }
 
+fn tier_has_content(t: &TierForm) -> bool {
+    !t.label.trim().is_empty() || !t.rpm.trim().is_empty() || !t.rpd.trim().is_empty() || !t.tpm.trim().is_empty() || !t.tpd.trim().is_empty()
+}
+
 fn apply_limits(provider: &mut toml::value::Table, form: &RouterForm) -> Result<(), String> {
-    let entries = [("rpm", &form.rpm), ("rpd", &form.rpd), ("tpm", &form.tpm), ("tpd", &form.tpd)];
-    let any_set = entries.iter().any(|(_, v)| !v.trim().is_empty());
+    let tiers: Vec<&TierForm> = form.tiers.iter().filter(|t| !t.id.trim().is_empty()).collect();
+    if tiers.is_empty() {
+        return Ok(());
+    }
 
-    // Determine target limits table: existing tier0.limits, else provider.limits, else create tier0.limits when needed.
-    let has_tier0_limits = provider.get("tier0").and_then(|v| v.as_table()).and_then(|t| t.get("limits")).and_then(|v| v.as_table()).is_some();
-    let has_provider_limits = provider.get("limits").and_then(|v| v.as_table()).is_some();
-
-    if has_provider_limits {
-        let limits = provider.entry("limits").or_insert_with(|| toml::Value::Table(Default::default()));
-        let limits = limits.as_table_mut().ok_or("provider.limits not table")?;
-        for (k, v) in entries {
-            if let Some(n) = parse_optional_int(v)? { limits.insert(k.into(), toml::Value::Integer(n)); }
-            else { limits.remove(k); }
+    let tiers_map = provider.entry("tiers").or_insert_with(|| toml::Value::Table(Default::default()));
+    let tiers_map = tiers_map.as_table_mut().ok_or("provider.tiers not table")?;
+    for t in &tiers {
+        if tier_has_content(t) || tiers_map.contains_key(t.id.trim()) {
+            tiers_map.insert(t.id.trim().to_string(), toml::Value::String(t.label.trim().to_string()));
         }
     }
 
-    if has_tier0_limits || (any_set && !has_provider_limits) {
-        let tier0 = provider.entry("tier0").or_insert_with(|| toml::Value::Table(Default::default()));
-        let tier0 = tier0.as_table_mut().ok_or("provider.tier0 not table")?;
-        let limits = tier0.entry("limits").or_insert_with(|| toml::Value::Table(Default::default()));
-        let limits = limits.as_table_mut().ok_or("provider.tier0.limits not table")?;
-        for (k, v) in entries {
+    for t in &tiers {
+        let id = t.id.trim();
+        let existing = provider.get(id).is_some();
+        if !tier_has_content(t) && !existing {
+            continue;
+        }
+        let tier = provider.entry(id.to_string()).or_insert_with(|| toml::Value::Table(Default::default()));
+        let tier = tier.as_table_mut().ok_or("provider.<tier> not table")?;
+        let limits = tier.entry("limits").or_insert_with(|| toml::Value::Table(Default::default()));
+        let limits = limits.as_table_mut().ok_or("provider.<tier>.limits not table")?;
+        for (k, v) in [("rpm", &t.rpm), ("rpd", &t.rpd), ("tpm", &t.tpm), ("tpd", &t.tpd)] {
             if let Some(n) = parse_optional_int(v)? { limits.insert(k.into(), toml::Value::Integer(n)); }
             else { limits.remove(k); }
         }
@@ -384,10 +403,7 @@ mod tests {
             models: "model-a\nmodel-b".into(),
             models_addr: "https://example.com/v1/models".into(),
             num_ctx: "8192".into(),
-            rpm: "60".into(),
-            rpd: "1000".into(),
-            tpm: "".into(),
-            tpd: "".into(),
+            tiers: vec![TierForm { id: "tier0".into(), label: "free".into(), rpm: "60".into(), rpd: "1000".into(), tpm: "".into(), tpd: "".into() }],
             research_status: "draft".into(),
             checked_on: "".into(),
             notes: "".into(),

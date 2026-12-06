@@ -523,10 +523,6 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     let models_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
     let models_frame = gtk4::Frame::new(Some("provider.models (one per line)"));
     models_frame.set_child(Some(&gtk4::ScrolledWindow::builder().min_content_height(70).child(&models_view).build()));
-    let rpm_entry = gtk4::Entry::builder().placeholder_text("rpm").build();
-    let rpd_entry = gtk4::Entry::builder().placeholder_text("rpd").build();
-    let tpm_entry = gtk4::Entry::builder().placeholder_text("tpm").build();
-    let tpd_entry = gtk4::Entry::builder().placeholder_text("tpd").build();
     let status_entry = gtk4::Entry::builder().placeholder_text("research.status").build();
     let checked_entry = gtk4::Entry::builder().placeholder_text("research.checked_on").build();
     let notes_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
@@ -555,10 +551,86 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     add_row(&form_box, "model", &model_entry);
     add_row(&form_box, "models_addr", &models_addr_entry);
     form_box.append(&models_frame);
-    add_row(&form_box, "rpm (tier0)", &rpm_entry);
-    add_row(&form_box, "rpd (tier0)", &rpd_entry);
-    add_row(&form_box, "tpm (tier0)", &tpm_entry);
-    add_row(&form_box, "tpd (tier0)", &tpd_entry);
+
+    #[derive(Clone)]
+    struct TierWidgets { row: gtk4::Box, id: gtk4::Entry, label: gtk4::Entry, rpm: gtk4::Entry, rpd: gtk4::Entry, tpm: gtk4::Entry, tpd: gtk4::Entry }
+
+    let tiers_frame = gtk4::Frame::new(Some("Tiers / limiitit (kaikki)")); 
+    let tiers_outer = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+    tiers_outer.set_margin_top(6); tiers_outer.set_margin_bottom(6); tiers_outer.set_margin_start(6); tiers_outer.set_margin_end(6);
+    let tiers_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+    let add_tier_btn = gtk4::Button::with_label("Lisää tier / Add tier");
+    tiers_outer.append(&tiers_box);
+    tiers_outer.append(&add_tier_btn);
+    tiers_frame.set_child(Some(&tiers_outer));
+    form_box.append(&tiers_frame);
+
+    let tier_rows: std::rc::Rc<std::cell::RefCell<Vec<TierWidgets>>> = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let rebuild_tiers = {
+        let tiers_box = tiers_box.clone();
+        let tier_rows = tier_rows.clone();
+        std::rc::Rc::new(move |tiers: Vec<crate::services::router_drafts::TierForm>| {
+            let mut child = tiers_box.first_child();
+            while let Some(c) = child { child = c.next_sibling(); tiers_box.remove(&c); }
+            tier_rows.borrow_mut().clear();
+            for t in tiers {
+                let row = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+                row.set_margin_top(4); row.set_margin_bottom(4);
+                let head = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+                let id = gtk4::Entry::builder().placeholder_text("tier id (tier0)").text(&t.id).hexpand(true).build();
+                let label = gtk4::Entry::builder().placeholder_text("label (free)").text(&t.label).hexpand(true).build();
+                let remove = gtk4::Button::with_label("Poista");
+                head.append(&id); head.append(&label); head.append(&remove);
+                let limits = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+                let rpm = gtk4::Entry::builder().placeholder_text("rpm").text(&t.rpm).hexpand(true).build();
+                let rpd = gtk4::Entry::builder().placeholder_text("rpd").text(&t.rpd).hexpand(true).build();
+                let tpm = gtk4::Entry::builder().placeholder_text("tpm").text(&t.tpm).hexpand(true).build();
+                let tpd = gtk4::Entry::builder().placeholder_text("tpd").text(&t.tpd).hexpand(true).build();
+                limits.append(&rpm); limits.append(&rpd); limits.append(&tpm); limits.append(&tpd);
+                row.append(&head);
+                row.append(&limits);
+                tiers_box.append(&row);
+                let tw = TierWidgets { row: row.clone(), id, label, rpm, rpd, tpm, tpd };
+                {
+                    let tiers_box_c = tiers_box.clone();
+                    let tier_rows_c = tier_rows.clone();
+                    let row_c = row.clone();
+                    remove.connect_clicked(move |_| {
+                        tiers_box_c.remove(&row_c);
+                        tier_rows_c.borrow_mut().retain(|x| x.row != row_c);
+                    });
+                }
+                tier_rows.borrow_mut().push(tw);
+            }
+        })
+    };
+
+    let collect_tiers = {
+        let tier_rows = tier_rows.clone();
+        std::rc::Rc::new(move || {
+            tier_rows.borrow().iter().map(|tw| crate::services::router_drafts::TierForm {
+                id: tw.id.text().to_string(),
+                label: tw.label.text().to_string(),
+                rpm: tw.rpm.text().to_string(),
+                rpd: tw.rpd.text().to_string(),
+                tpm: tw.tpm.text().to_string(),
+                tpd: tw.tpd.text().to_string(),
+            }).collect::<Vec<_>>()
+        })
+    };
+    {
+        let collect_tiers = collect_tiers.clone();
+        let rebuild_tiers = rebuild_tiers.clone();
+        add_tier_btn.connect_clicked(move |_| {
+            let mut tiers = collect_tiers();
+            let n = tiers.len();
+            tiers.push(crate::services::router_drafts::TierForm { id: format!("tier{n}"), label: String::new(), rpm: String::new(), rpd: String::new(), tpm: String::new(), tpd: String::new() });
+            rebuild_tiers(tiers);
+        });
+    }
+    rebuild_tiers((0..=5).map(|i| crate::services::router_drafts::TierForm {
+        id: format!("tier{i}"), label: String::new(), rpm: String::new(), rpd: String::new(), tpm: String::new(), tpd: String::new()
+    }).collect());
     add_row(&form_box, "status", &status_entry);
     add_row(&form_box, "checked_on", &checked_entry);
     form_box.append(&notes_frame);
@@ -647,10 +719,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
         let models_view = models_view.clone();
-        let rpm_entry = rpm_entry.clone();
-        let rpd_entry = rpd_entry.clone();
-        let tpm_entry = tpm_entry.clone();
-        let tpd_entry = tpd_entry.clone();
+        let rebuild_tiers = rebuild_tiers.clone();
         let raw_view = raw_view.clone();
         new_btn.connect_clicked(move |_| {
             *selected_path.borrow_mut() = None;
@@ -665,10 +734,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             model_entry.set_text("");
             models_addr_entry.set_text("");
             models_view.buffer().set_text("");
-            rpm_entry.set_text("");
-            rpd_entry.set_text("");
-            tpm_entry.set_text("");
-            tpd_entry.set_text("");
+            rebuild_tiers((0..=5).map(|i| crate::services::router_drafts::TierForm {
+                id: format!("tier{i}"), label: String::new(), rpm: String::new(), rpd: String::new(), tpm: String::new(), tpd: String::new()
+            }).collect());
             status_entry.set_text("draft");
             checked_entry.set_text("");
             notes_view.buffer().set_text("");
@@ -707,10 +775,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
         let models_view = models_view.clone();
-        let rpm_entry = rpm_entry.clone();
-        let rpd_entry = rpd_entry.clone();
-        let tpm_entry = tpm_entry.clone();
-        let tpd_entry = tpd_entry.clone();
+        let rebuild_tiers = rebuild_tiers.clone();
         let raw_view = raw_view.clone();
         list.connect_row_selected(move |_, row| {
             let Some(row) = row else { return; };
@@ -730,10 +795,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     model_entry.set_text(&form.model);
                     models_addr_entry.set_text(&form.models_addr);
                     models_view.buffer().set_text(&form.models);
-                    rpm_entry.set_text(&form.rpm);
-                    rpd_entry.set_text(&form.rpd);
-                    tpm_entry.set_text(&form.tpm);
-                    tpd_entry.set_text(&form.tpd);
+                    rebuild_tiers(form.tiers.clone());
                     status_entry.set_text(&form.research_status);
                     checked_entry.set_text(&form.checked_on);
                     notes_view.buffer().set_text(&form.notes);
@@ -757,10 +819,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
         let models_view = models_view.clone();
-        let rpm_entry = rpm_entry.clone();
-        let rpd_entry = rpd_entry.clone();
-        let tpm_entry = tpm_entry.clone();
-        let tpd_entry = tpd_entry.clone();
+        let collect_tiers = collect_tiers.clone();
         let status_entry = status_entry.clone();
         let checked_entry = checked_entry.clone();
         let notes_view = notes_view.clone();
@@ -783,10 +842,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                 models,
                 models_addr: models_addr_entry.text().to_string(),
                 num_ctx: num_ctx_entry.text().to_string(),
-                rpm: rpm_entry.text().to_string(),
-                rpd: rpd_entry.text().to_string(),
-                tpm: tpm_entry.text().to_string(),
-                tpd: tpd_entry.text().to_string(),
+                tiers: collect_tiers(),
                 research_status: status_entry.text().to_string(),
                 checked_on: checked_entry.text().to_string(),
                 notes,
@@ -827,10 +883,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
         let models_view = models_view.clone();
-        let rpm_entry = rpm_entry.clone();
-        let rpd_entry = rpd_entry.clone();
-        let tpm_entry = tpm_entry.clone();
-        let tpd_entry = tpd_entry.clone();
+        let rebuild_tiers = rebuild_tiers.clone();
         let status_entry = status_entry.clone();
         let checked_entry = checked_entry.clone();
         let notes_view = notes_view.clone();
@@ -854,10 +907,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                             model_entry.set_text(&form.model);
                             models_addr_entry.set_text(&form.models_addr);
                             models_view.buffer().set_text(&form.models);
-                            rpm_entry.set_text(&form.rpm);
-                            rpd_entry.set_text(&form.rpd);
-                            tpm_entry.set_text(&form.tpm);
-                            tpd_entry.set_text(&form.tpd);
+                            rebuild_tiers(form.tiers.clone());
                             status_entry.set_text(&form.research_status);
                             checked_entry.set_text(&form.checked_on);
                             notes_view.buffer().set_text(&form.notes);
