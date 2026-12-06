@@ -25,6 +25,16 @@ Kunkin edit-tehtävän ensimmäinen kelvollinen vastaus tuli Groqilta heti, kun 
 
 Ajo päättyi ennen promptikorjausta `f102bf2`. Ajon aikainen suora edit-polku saattoi jättää skeeman sisältävän järjestelmäpromptin pois, ja tarjoajakohtainen korjauspyyntö kertoi hylkäyksestä yleisellä tasolla. Korjatussa polussa ensimmäinen edit-pyyntö ja diffistä edit-tilaan vaihtava pyyntö saavat saman skeeman. Korjauspyyntö sisältää tarkistuksen virhesyyn ja kelvollisen JSON-esimerkin. Seuraavassa saman sarjan ajossa kannattaa mitata erikseen ensimmäisten vastausten ja tarjoajakohtaisten uusintojen hylkäykset sekä semanttiset läpäisyt. [Promptikorjaus](../../../src/forgepath/core/prompts.py)
 
+## Uusinta-ajo terminaalimonitorilla
+
+Aja Forgepathin juuresta sama `smoke`-sarja terminaalimonitorilla.
+
+```bash
+./benchmarks/run-compare.sh --monitor
+```
+
+Näppäin `5` avaa **Errors**-välilehden, josta näet skeemavirheiden syyt ajon aikana.
+
 ## Muut reitityshavainnot
 
 - Diffin auditissa oli 14 `empty_patch`- ja yhdeksän `apply_context_mismatch`-tapahtumaa. Tehtävä 02 siirtyi `apply_context_mismatch`-virheen jälkeen edit-tilaan, jossa vastaus läpäisi edit-skeeman ja ehdotus hyväksyntätestit.
