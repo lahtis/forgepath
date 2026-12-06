@@ -487,6 +487,10 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
 
     // Right: form
     let form_box = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    form_box.set_margin_top(4);
+    form_box.set_margin_bottom(8);
+    form_box.set_margin_start(12);
+    form_box.set_margin_end(12);
     let form_scroll = gtk4::ScrolledWindow::builder().vexpand(true).hexpand(true).child(&form_box).build();
     paned.set_end_child(Some(&form_scroll));
 
