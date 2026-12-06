@@ -33,9 +33,28 @@ pub fn ui_drafts_dir() -> Option<PathBuf> {
 
 pub fn list_drafts(repo_root: &Path) -> Vec<RouterDraftSummary> {
     let mut out = Vec::new();
-    read_dir(&repo_routers_dir(repo_root), "repo", &mut out);
+    let mut seen = std::collections::HashSet::new();
+    let mut add_dir = |dir: PathBuf, source: &str| {
+        let Ok(entries) = fs::read_dir(&dir) else { return; };
+        for e in entries.flatten() {
+            let path = e.path();
+            if path.extension().and_then(|s| s.to_str()) != Some("toml") { continue; }
+            let key = path.canonicalize().unwrap_or_else(|_| path.clone());
+            if !seen.insert(key) { continue; }
+            let name = path.file_name().and_then(|s| s.to_str()).unwrap_or_default().to_string();
+            out.push(RouterDraftSummary { name, path, source: source.to_string() });
+        }
+    };
+
+    add_dir(repo_routers_dir(repo_root), "repo");
+    if let Ok(cwd) = std::env::current_dir() {
+        let cwd_routers = repo_routers_dir(&cwd);
+        if cwd_routers != repo_routers_dir(repo_root) {
+            add_dir(cwd_routers, "cwd");
+        }
+    }
     if let Some(ui) = ui_drafts_dir() {
-        read_dir(&ui, "ui", &mut out);
+        add_dir(ui, "ui");
     }
     out.sort_by(|a, b| a.name.cmp(&b.name).then(a.source.cmp(&b.source)));
     out
