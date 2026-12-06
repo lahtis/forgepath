@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Archive smoke runs 1.38 and 1.39 with 7/7 diff and 6/6 edit semantic passes, measured durations, and successful Ollama calls above the former 4096-token context limit.
 - Accept an optional Ollama `num_ctx` setting in provider configuration and pass it to the native chat API.
 - Recover and archive smoke compare run 1.37 with 7/7 diff and 6/6 edit semantic passes. Document five Ollama context truncations and refresh the per-task model charts.
 
