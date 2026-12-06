@@ -443,6 +443,7 @@ Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käytt
 - **Vertailu 1.35 arkistoitu.** Semanttinen hyväksyntä 7/7 diff ja 6/6 edit. Diffin tehtävä 02 läpäisi edit-fallbackilla. Jokaisen suoran edit-tehtävän ensimmäinen reitityskierros tuotti kahdeksan skeemavirhettä, ja seuraava orkestroijan kierros toipui. Käytä 48 hylkäystä vertailutasona promptikorjauksen jälkeisessä smoke-ajossa. [Ajoanalyysi](docs/compare-runs/1.35/README.md)
 - **Vertailu 1.37 palautettu ja arkistoitu.** Semanttinen hyväksyntä 7/7 diff ja 6/6 edit, ei skeemahylkäyksiä. Ollama 2:lla viisi katkaisua 4096 tokenin kontekstissa. Seuraava paikallinen ajo käyttää 8192 tokenin konteksti-ikkunaa. [Ajoanalyysi](docs/compare-runs/1.37/README.md)
 - [x] **Ollaman konteksti-ikkuna asetuksista.** Valinnainen tarjoajakohtainen `num_ctx` välitetään Ollaman natiiviin chat-pyyntöön. [Konfiguraatio](docs/fi/konfiguraatio.md#provider)
+- [x] **Ohje kovakoodauksen välttämisestä.** Käyttäjä- ja ympäristökohtaiset arvot luetaan asetuksista. [AGENTS.md](AGENTS.md#configuration)
 - [x] **Edit-JSONin prompti ja korjauspyynnöt.** Suora edit-ajo ja diffistä edit-tilaan vaihtava ajo käyttävät samaa skeeman sisältävää järjestelmäpromptia. Korjauspyyntö sisältää kelvollisen JSON-esimerkin ja tarkistuksen virhesyyn. Seuraava [vertailu terminaalimonitorilla](docs/compare-runs/1.35/README.md#uusinta-ajo-terminaalimonitorilla) mittaa vaikutuksen hylättyjen vastausten määrään.
 
 ## Tulevaisuuden suunnitelmat (SHL-analyysin ja jatkoarvioinnin pohjalta)

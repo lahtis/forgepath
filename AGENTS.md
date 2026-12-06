@@ -40,6 +40,7 @@ Collect first. Analyze second. Optimize third. Verify through reproducible bench
 ## Configuration
 
 - Config is read from `config.toml` with replace-priority resolution: explicit `--config` → `./config.toml` → `<repo>/config.toml` → global XDG `~/.config/forgepath/config.toml` (if present).
+- **Do not hardcode configurable values in source code.** Read deployment- and user-specific values from configuration. This includes provider URLs, model IDs, machine-specific paths, timeouts, quotas, context sizes, and output limits. Reuse existing settings where applicable, and keep defaults overridable.
 - Do **not** hardcode API keys. Use environment variables referenced by `api_key_env` in provider configs.
 - Roles typically include `planner`, `coder`, and optional `reviewer` with provider fallback chains.
 

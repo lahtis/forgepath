@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Recover and archive smoke compare run 1.37 with 7/7 diff and 6/6 edit semantic passes. Document five Ollama context truncations and refresh the per-task model charts.
 
 ### Changed
+- Document the repository rule against hardcoding configurable values in source code.
 - Show benchmark preparation immediately in the monitor and report when the launcher has no interactive terminal.
 - Show in-progress provider model checks and model calls, with elapsed time, in the terminal monitor.
 - Document the terminal monitor command for rerunning benchmark 1.35.
