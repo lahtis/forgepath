@@ -106,6 +106,8 @@ EXPONENTIAL_COOLDOWN_CLASSES = frozenset({
     PROVIDER_RATE_LIMIT,
     PROVIDER_CONCURRENCY_LIMIT,
 })
+LOCAL_RECONNECT_BASE_SECONDS = 5.0
+LOCAL_RECONNECT_MAX_SECONDS = 30.0
 
 
 @dataclass
@@ -346,9 +348,13 @@ class ModelRouter:
         now_wall = time.time()
         for row in rows:
             key = (str(row.provider), str(row.model))
-            open_until = 0.0
-            if float(row.open_until or 0.0) > now_wall:
-                open_until = now_mono + max(0.0, float(row.open_until) - now_wall)
+            deadline = float(row.open_until or 0.0)
+            if row.last_error_code == LOCAL_CONNECTION_FAILED:
+                # Bound cooldowns written by older versions relative to the failure,
+                # so restarting the router does not postpone the next attempt.
+                last_update = min(float(row.updated_at or 0.0), now_wall)
+                deadline = min(deadline, last_update + self._local_reconnect_limit())
+            open_until = now_mono + (deadline - now_wall) if deadline > now_wall else 0.0
             h = ProviderHealth(
                 failures=int(row.failures or 0),
                 open_until=open_until,
@@ -440,7 +446,13 @@ class ModelRouter:
         self._cooldowns.pop(self._key(ep), None)
         return False
 
+    def _local_reconnect_limit(self) -> float:
+        return max(1.0, min(LOCAL_RECONNECT_MAX_SECONDS, self.max_cooldown_seconds))
+
     def _compute_cooldown(self, h: ProviderHealth, norm, failure_class: str) -> float:
+        if norm.code == LOCAL_CONNECTION_FAILED:
+            level = max(0, min(h.cooldown_level, 3))
+            return min(LOCAL_RECONNECT_BASE_SECONDS * 2**level, self._local_reconnect_limit())
         if failure_class == PROVIDER_PERMANENT_MODEL:
             return 86400.0
         if failure_class == PROVIDER_DAILY_LIMIT:
@@ -537,6 +549,8 @@ class ModelRouter:
         with self._state_lock:
             health = self._get_health(ep)
             health.failures += 1
+            if (norm.code == LOCAL_CONNECTION_FAILED) != (health.last_error_code == LOCAL_CONNECTION_FAILED):
+                health.cooldown_level = 0
             health.last_error_code = norm.code
             if latency_ms is not None:
                 value = max(0.0, latency_ms)
@@ -1348,7 +1362,8 @@ class ModelRouter:
                             )
                             self._persist_quota(ep, snapshot)
                         if pool_slot is not None and not capacity_error:
-                            pool.record_failure(pool_slot, error=norm, provider_delay=provider_delay)
+                            node_delay = cooldown if norm.code == LOCAL_CONNECTION_FAILED else provider_delay
+                            pool.record_failure(pool_slot, error=norm, provider_delay=node_delay)
                         if policy.enabled and limited:
                             wait_seconds = self._quota.hint(quota_key, policy).wait_seconds
                             retry_at[endpoint_key] = time.monotonic() + wait_seconds

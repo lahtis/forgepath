@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cover loopback MCP requests with and without bearer authentication under proxy settings, and check that missing configured tokens stop requests before connection.
 
 ### Fixed
+- Retry local model servers on subsequent routing requests after a short 5, 10, 20, and at most 30 second cooldown for connection failures. Bound previously persisted local connection cooldowns from the original failure time and use the short delay for local pool failures.
 - Emit the first model sync suggestion immediately and apply the 300-second cooldown only to repeat suggestions.
 
 ## [0.2.0] - 2026-12-03

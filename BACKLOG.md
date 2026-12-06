@@ -512,6 +512,7 @@ Tavoite: pitää core/CLI erillään käyttöliittymästä. UI on vaihdettava as
 - [ ] **Terminaalimonitorin lisänäkymät.** Lisää työjono, Git-haarat ja pysyvät kiintiöt, kun niiden tietolähteet on kytketty monitoriin.
 - [x] **Virheet ja cooldownit terminaalinäkymissä.** Näytä cooldown-tapahtumat ja ohitukset yhteenvetona sekä tarjoajittain. Monitori näyttää virhekoodit, HTTP-tilat sekä cooldownin tarjoajan, mallin, päättymisajan ja jäljellä olevan ajan. Laskuri päivittyy sekunnin välein ja näyttää ajastimen päättymisen myös lokin ollessa hiljainen. Synteettinen demo sisältää virheen, cooldownin ja varamallin onnistumisen.
 - [x] **Benchmarkin live-monitori.** Käynnistä monitori diff/edit-benchmarkille `--monitor`-valitsimella. Yhteinen trace näyttää tehtävän ja ajotilan sekä säilyttää cooldown-historian tehtävävaihtojen yli. Analyysi käyttää tehtäväkohtaisia trace-tiedostoja. [Benchmarkin käyttö](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa)
+- [x] **Paikallisen mallipalvelimen paluu reititykseen.** Paikallinen yhteysvirhe laukaisee lyhyen, enintään 30 sekunnin jäähyn. Seuraava sopiva mallipyyntö kokeilee palvelinta jäähyn päätyttyä. Aiemmin tallennettu paikallisen tarjoaja–malliparin jäähy rajataan alkuperäisestä virheajasta. [Virhe- ja reitityskäytäntö](docs/fi/virhekoodit-ja-reititys.md#jäähy-varamallit-ja-solmupooli)
 
 ### Provider registry ja probe (data-ohjattu)
 

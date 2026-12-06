@@ -51,15 +51,20 @@ def test_ollama_ignores_saved_cooldown_and_retries_on_the_next_call(monkeypatch,
     assert calls == [name, "backup", name]
 
 
-def test_unreachable_ollama_falls_through_to_lan_instance_during_cooldown(monkeypatch, tmp_path):
-    local = ProviderEndpoint("ollama-local", "http://127.0.0.1:11434/v1", "model")
+@pytest.mark.parametrize("local_name", ["ollama-local", "vllm-local"])
+def test_unreachable_local_model_is_retried_after_short_cooldown(monkeypatch, tmp_path, local_name):
+    local = ProviderEndpoint(local_name, "http://127.0.0.1:12345/v1", "model")
     lan = ProviderEndpoint("ollama-lan", "http://192.168.50.20:11434/v1", "model")
     db = StateDB(tmp_path / "state.db")
     calls = []
+    now = 1000.0
+    available = False
+    monkeypatch.setattr("forgepath.core.router.time.time", lambda: now)
+    monkeypatch.setattr("forgepath.core.router.time.monotonic", lambda: now)
 
     def fake_post(ep, **kwargs):
         calls.append(ep.name)
-        if ep is local:
+        if ep is local and not available:
             raise SafeHTTPError("connection refused", kind="local_connection")
         return "ok"
 
@@ -69,12 +74,54 @@ def test_unreachable_ollama_falls_through_to_lan_instance_during_cooldown(monkey
     assert router.complete("coder", "System", "Task").provider_used == lan.name
     health = next(row for row in db.load_provider_health() if row.provider == local.name)
     assert health.last_error_code == LOCAL_CONNECTION_FAILED
-    assert health.open_until > time.time()
+    assert health.open_until == now + 5
 
     router = ModelRouter(chains, state_db=db)
     assert router.complete("coder", "System", "Task").provider_used == lan.name
     assert not router._is_on_cooldown(lan)
     assert calls == [local.name, lan.name, lan.name]
+    available = True
+    now += 5
+    assert router.complete("coder", "System", "Task").provider_used == local.name
+    assert calls == [local.name, lan.name, lan.name, local.name]
+    health = next(row for row in db.load_provider_health() if row.provider == local.name)
+    assert health.open_until == health.cooldown_level == 0
+
+
+@pytest.mark.parametrize("maximum, delays", [(None, (5, 10, 20, 30, 30)), (12, (5, 10, 12, 12))])
+def test_local_cooldown_uses_short_backoff(monkeypatch, maximum, delays):
+    local = ProviderEndpoint("ollama-lan", "http://192.168.50.20:11434/v1", "model")
+    router = ModelRouter({"coder": [local]}, cooldown_seconds=900, max_cooldown_seconds=maximum)
+    unavailable = SafeHTTPError("connection refused", kind="local_connection")
+    norm = router._normalize_error(local, unavailable)
+    monkeypatch.setattr("forgepath.core.router.time.monotonic", lambda: 1000.0)
+    for delay in delays:
+        assert router._mark_failure(local, norm, unavailable) == delay
+
+
+def test_long_saved_local_cooldown_expires_from_original_failure_time(monkeypatch, tmp_path):
+    local = ProviderEndpoint("ollama-lan", "http://192.168.50.20:11434/v1", "model")
+    cloud = ProviderEndpoint("cloud", "https://cloud.example/v1", "model")
+    now = 1000.0
+    monkeypatch.setattr("forgepath.core.router.time.time", lambda: now)
+    monkeypatch.setattr("forgepath.core.router.time.monotonic", lambda: now)
+    db = StateDB(tmp_path / "state.db")
+    db.save_provider_health(ProviderHealthRow(
+        local.name, local.model, open_until=now + 7200, last_error_code=LOCAL_CONNECTION_FAILED,
+    ))
+    db.save_provider_health(ProviderHealthRow(
+        cloud.name, cloud.model, open_until=now + 7200, last_error_code="SERVICE_UNAVAILABLE",
+    ))
+    chains = {"coder": [local, cloud]}
+    now += 20
+    router = ModelRouter(chains, state_db=db)
+    assert router._get_health(local).open_until == 1030
+    assert router._get_health(cloud).open_until == 8200
+    assert router._is_on_cooldown(local)
+    now += 10
+    restarted = ModelRouter(chains, state_db=db)
+    assert not restarted._is_on_cooldown(local)
+    assert restarted._is_on_cooldown(cloud)
 
 
 def test_non_cooldown_for_auth_and_request_errors(monkeypatch):

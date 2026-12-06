@@ -38,17 +38,21 @@ def test_ollama_node_ignores_old_cooldown_and_stays_available_after_503(monkeypa
     assert calls == [node.name, "backup", node.name]
 
 
-def test_unreachable_ollama_node_leaves_room_for_the_next_lan_node(monkeypatch):
-    local = Node("local", "http://localhost:15000/v1", provider_type="ollama", models=["m"], priority=0)
+@pytest.mark.parametrize("provider_type", ["ollama", "openai_compat"])
+def test_unreachable_local_node_leaves_room_for_the_next_lan_node(monkeypatch, provider_type):
+    local = Node("local", "http://localhost:15000/v1", provider_type=provider_type, models=["m"], priority=0)
     lan = Node("lan", "http://192.168.50.20:11434/v1", models=["m"], priority=1)
-    pool = NodePool([local, lan], PoolConfig(max_attempts_per_request=1))
+    pool = NodePool([local, lan], PoolConfig(max_attempts_per_request=1, failure_threshold=1))
     backup = ProviderEndpoint("backup", "https://backup.example/v1", "m")
     router = ModelRouter({"coder": [backup]}, node_pool=pool)
     calls = []
+    now = 1000.0
+    available = False
+    monkeypatch.setattr("forgepath.core.router.time.monotonic", lambda: now)
 
     def fake_post(ep, **kwargs):
         calls.append(ep.name)
-        if ep.name == local.name:
+        if ep.name == local.name and not available:
             raise SafeHTTPError("connection refused", kind="local_connection")
         return "ok"
 
@@ -56,6 +60,10 @@ def test_unreachable_ollama_node_leaves_room_for_the_next_lan_node(monkeypatch):
     assert router.complete("coder", "System", "Task").provider_used == backup.name
     assert router.complete("coder", "System", "Task").provider_used == lan.name
     assert calls == [local.name, backup.name, lan.name]
+    available = True
+    now += 5
+    assert router.complete("coder", "System", "Task").provider_used == local.name
+    assert calls[-1] == local.name
 
 
 def test_model_and_request_errors_leave_other_models_on_node_available():
