@@ -510,7 +510,7 @@ Tavoite: pitää core/CLI erillään käyttöliittymästä. UI on vaihdettava as
   - **Riippuvuus:** ytimen rajapintasopimus; vaatii turvallisen paikallisen auth/transport-päätöksen.
 - [x] **Ensimmäinen erillinen UI-asiakas.** Valinnainen terminaalikerros tarjoaa Richin `status`-tilannekuvan ja Textualin `monitor`-näkymän. Yleisnäkymä näyttää mittarikortit ja viimeisimmät mallikutsut. Testit kattavat rajatun luvun, tiedoston ilmestymisen ja vaihtumisen sekä päivityksen ohjauksen. [Terminaalin tilanäkymä](docs/suunnitelmat/ui-kerros.md#terminaalin-tilanäkymä)
 - [ ] **Terminaalimonitorin lisänäkymät.** Lisää työjono, Git-haarat ja pysyvät kiintiöt, kun niiden tietolähteet on kytketty monitoriin.
-- [x] **Virheet ja cooldownit terminaalinäkymissä.** Näytä cooldown-tapahtumat ja ohitukset yhteenvetona sekä tarjoajittain. Monitori näyttää virhekoodit, HTTP-tilat sekä cooldownin tarjoajan, mallin, alkamisajan ja keston. Synteettinen demo sisältää virheen, cooldownin ja varamallin onnistumisen.
+- [x] **Virheet ja cooldownit terminaalinäkymissä.** Näytä cooldown-tapahtumat ja ohitukset yhteenvetona sekä tarjoajittain. Monitori näyttää virhekoodit, HTTP-tilat sekä cooldownin tarjoajan, mallin, päättymisajan ja jäljellä olevan ajan. Laskuri päivittyy sekunnin välein ja näyttää ajastimen päättymisen myös lokin ollessa hiljainen. Synteettinen demo sisältää virheen, cooldownin ja varamallin onnistumisen.
 
 ### Provider registry ja probe (data-ohjattu)
 

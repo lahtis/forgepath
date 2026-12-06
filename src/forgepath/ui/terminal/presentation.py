@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from itertools import islice
+from math import ceil, isfinite
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,7 @@ from rich.table import Table
 from rich.text import Text
 
 from forgepath.core.redaction import scrub_secret_text
-from forgepath.core.trace_report import COOLDOWN_EVENTS, is_call_record
+from forgepath.core.trace_report import is_call_record
 
 from .trace import TraceSnapshot
 
@@ -148,35 +149,59 @@ def monitor_overview(snapshot: TraceSnapshot) -> Group:
     window = "Last 512 KiB" if snapshot.clipped else "Current trace file"
     if ttft["count"]:
         window += " · TTFT can use total latency for non-streaming calls"
-    cooldown = next(
-        (record for record in reversed(snapshot.records) if record.get("event") in COOLDOWN_EVENTS),
-        None,
-    )
-    cooldown_details = []
-    if cooldown is not None:
-        provider, model = label(cooldown.get("provider")), label(cooldown.get("model"))
-        started = trace_time(cooldown.get("timestamp"))
-        duration = label(cooldown.get("cooldown_seconds"))
-        detail = Text(f"Latest cooldown: {provider} / {model}")
-        if duration != "–":
-            detail.append(f" · {duration} s")
-        if started != "–":
-            detail.append(f" · {started} UTC")
-        cooldown_details.append(detail)
     return Group(
         cards,
         Text(_cooldown_summary(report), style="bold"),
-        *cooldown_details,
         Text(window, style="dim"),
         Text("\nRecent model calls", style="bold"),
         recent if recent.row_count else Text("No model calls in this window.", style="dim"),
     )
 
 
-def trace_time(value: object) -> str:
+def cooldown_deadline(record: dict[str, Any]) -> float | None:
+    started, duration = record.get("timestamp"), record.get("cooldown_seconds")
+    if type(started) not in (int, float) or type(duration) not in (int, float) or duration < 0:
+        return None
+    try:
+        deadline = float(started) + float(duration)
+    except OverflowError:
+        return None
+    return deadline if isfinite(deadline) else None
+
+
+def cooldown_remaining(deadline: float | None, now: float) -> str:
+    if deadline is None:
+        return "–"
+    remaining = ceil(max(0, deadline - now))
+    return f"{remaining} s left" if remaining else "Ended"
+
+
+def cooldown_detail(record: dict[str, Any], now: float) -> Text:
+    provider, model = label(record.get("provider")), label(record.get("model"))
+    detail = Text(f"Cooldown: {provider} / {model}")
+    duration = label(record.get("cooldown_seconds"))
+    if duration != "–":
+        detail.append(f" · {duration} s cooldown")
+    deadline = cooldown_deadline(record)
+    if deadline is not None:
+        end_time = trace_time(deadline, include_date=True)
+        if deadline > now:
+            detail.append(f" · ends {end_time} UTC · ")
+            detail.append(cooldown_remaining(deadline, now), style="bold #ffd479")
+        else:
+            detail.append(f" · ended {end_time} UTC · ")
+            detail.append("Ready to retry", style="bold #81e4b7")
+    else:
+        detail.append(" · end time unavailable")
+    return detail
+
+
+def trace_time(value: object, *, include_date: bool = False) -> str:
     if isinstance(value, (float, int)):
         try:
-            return datetime.fromtimestamp(value, tz=UTC).strftime("%H:%M:%S")
+            return datetime.fromtimestamp(value, tz=UTC).strftime(
+                "%Y-%m-%d %H:%M:%S" if include_date else "%H:%M:%S"
+            )
         except (OverflowError, OSError, ValueError):
             pass
     return "–"

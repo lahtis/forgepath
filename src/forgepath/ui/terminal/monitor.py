@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+from time import time
+from typing import Any
 
 from rich.text import Text
 from textual.app import App, ComposeResult
@@ -8,9 +10,18 @@ from textual.binding import Binding
 from textual.containers import VerticalScroll
 from textual.widgets import DataTable, Footer, Header, Static, TabbedContent, TabPane
 
-from forgepath.core.trace_report import is_call_record
+from forgepath.core.trace_report import COOLDOWN_EVENTS, is_call_record
 
-from .presentation import PROVIDER_COLUMNS, label, monitor_overview, provider_rows, trace_time
+from .presentation import (
+    PROVIDER_COLUMNS,
+    cooldown_deadline,
+    cooldown_detail,
+    cooldown_remaining,
+    label,
+    monitor_overview,
+    provider_rows,
+    trace_time,
+)
 from .trace import TraceSnapshot, read_snapshot
 
 CALL_FIELDS = (
@@ -32,6 +43,8 @@ EVENT_FIELDS = (
     ("Model", "model"),
     ("Time UTC", "timestamp"),
     ("Cooldown s", "cooldown_seconds"),
+    ("Ends UTC", "cooldown_end"),
+    ("Remaining", "cooldown_remaining"),
     ("Error code", "error_code"),
     ("Node", "node"),
     ("Reason", "reason"),
@@ -45,6 +58,7 @@ class TraceMonitor(App[None]):
     ENABLE_COMMAND_PALETTE = False
     CSS = """
     #feed-state { height: auto; padding: 0 1; background: $panel; }
+    #cooldown-detail { height: auto; padding: 0 1; }
     TabbedContent { height: 1fr; }
     #overview-body { padding: 1; }
     """
@@ -65,6 +79,8 @@ class TraceMonitor(App[None]):
         self.snapshot: TraceSnapshot | None = None
         self.paused = False
         self._problem: str | None = None
+        self._latest_cooldown: dict[str, Any] | None = None
+        self._cooldown_rows: dict[str, float] = {}
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -72,6 +88,7 @@ class TraceMonitor(App[None]):
         with TabbedContent():
             with TabPane("1 Overview", id="overview"):
                 with VerticalScroll():
+                    yield Static(id="cooldown-detail")
                     yield Static(id="overview-body")
             with TabPane("2 Providers", id="providers"):
                 yield DataTable(id="provider-table", cursor_type="row", zebra_stripes=True)
@@ -86,9 +103,9 @@ class TraceMonitor(App[None]):
         self.query_one("#call-table", DataTable).add_columns(
             *(heading for heading, _ in CALL_FIELDS)
         )
-        self.query_one("#event-table", DataTable).add_columns(
-            *(heading for heading, _ in EVENT_FIELDS)
-        )
+        events = self.query_one("#event-table", DataTable)
+        for heading, key in EVENT_FIELDS:
+            events.add_column(heading, key=key)
         self._refresh_trace()
         self.set_interval(1, self._poll)
 
@@ -134,9 +151,28 @@ class TraceMonitor(App[None]):
         if snapshot is not None:
             self._problem = None
             self._show_snapshot(snapshot)
+        else:
+            self._update_cooldown_time(time())
+
+    def _update_cooldown_time(self, now: float) -> None:
+        detail = self.query_one("#cooldown-detail", Static)
+        detail.display = self._latest_cooldown is not None
+        if self._latest_cooldown is not None:
+            detail.update(cooldown_detail(self._latest_cooldown, now))
+        if self._cooldown_rows:
+            events = self.query_one("#event-table", DataTable)
+            for key, deadline in tuple(self._cooldown_rows.items()):
+                events.update_cell(
+                    key, "cooldown_remaining", Text(cooldown_remaining(deadline, now))
+                )
+                if deadline <= now:
+                    del self._cooldown_rows[key]
 
     def _show_snapshot(self, snapshot: TraceSnapshot | None) -> None:
         self.snapshot = snapshot
+        self._latest_cooldown = None
+        self._cooldown_rows.clear()
+        now = time()
         self._update_feed_state()
         overview = self.query_one("#overview-body", Static)
         providers = self.query_one("#provider-table", DataTable)
@@ -146,22 +182,27 @@ class TraceMonitor(App[None]):
             table.clear()
         if snapshot is None:
             overview.update(Text("No trace records to display."))
+            self._update_cooldown_time(now)
             return
         overview.update(monitor_overview(snapshot))
         providers.add_rows(
             tuple(Text(value) for value in row) for row in provider_rows(snapshot.report)
         )
-        for record in reversed(snapshot.records):
+        for index, record in enumerate(reversed(snapshot.records)):
             if is_call_record(record):
                 calls.add_row(*(Text(label(record.get(key))) for _, key in CALL_FIELDS))
             elif record.get("event"):
+                key = str(index)
+                values = {**record, "timestamp": trace_time(record.get("timestamp"))}
+                if record["event"] in COOLDOWN_EVENTS:
+                    if self._latest_cooldown is None:
+                        self._latest_cooldown = record
+                    deadline = cooldown_deadline(record)
+                    values["cooldown_end"] = trace_time(deadline, include_date=True)
+                    values["cooldown_remaining"] = cooldown_remaining(deadline, now)
+                    if deadline is not None and deadline > now:
+                        self._cooldown_rows[key] = deadline
                 events.add_row(
-                    *(
-                        Text(
-                            trace_time(record.get(key))
-                            if key == "timestamp"
-                            else label(record.get(key))
-                        )
-                        for _, key in EVENT_FIELDS
-                    )
+                    *(Text(label(values.get(field))) for _, field in EVENT_FIELDS), key=key
                 )
+        self._update_cooldown_time(now)

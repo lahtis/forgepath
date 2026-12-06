@@ -118,7 +118,12 @@ def test_monitor_overview_shows_metrics_and_six_latest_calls(tmp_path):
     pytest.importorskip("rich")
     from rich.console import Console
 
-    from forgepath.ui.terminal.presentation import PROVIDER_COLUMNS, monitor_overview, provider_rows
+    from forgepath.ui.terminal.presentation import (
+        PROVIDER_COLUMNS,
+        cooldown_detail,
+        monitor_overview,
+        provider_rows,
+    )
 
     path = tmp_path / "trace.jsonl"
     path.write_bytes(
@@ -131,6 +136,12 @@ def test_monitor_overview_shows_metrics_and_six_latest_calls(tmp_path):
     assert snapshot is not None
     provider = dict(zip(PROVIDER_COLUMNS, next(provider_rows(snapshot.report)), strict=True))
     assert provider["Cooldowns"] == "1" and provider["CD skips"] == "2"
+    detail = cooldown_detail(snapshot.records[8], now=3662).plain
+    assert "provider-a / cooling-model" in detail
+    assert "30 s cooldown" in detail and "ends 1970-01-01 01:01:31 UTC" in detail
+    assert "29 s left" in detail
+    assert "Ready to retry" in cooldown_detail(snapshot.records[8], now=3691).plain
+    assert "end time unavailable" in cooldown_detail({"cooldown_seconds": 30}, now=3691).plain
     for width in (50, 100):
         console = Console(width=width)
         with console.capture() as capture:
@@ -138,26 +149,35 @@ def test_monitor_overview_shows_metrics_and_six_latest_calls(tmp_path):
         display = capture.get()
         assert "Model calls: 8" in display and "30.0 ms p95" in display
         assert "Cooldowns: 1" in display and "Skipped on cooldown: 2" in display
-        assert "provider-a / cooling-model" in display
-        assert "30 s" in display and "01:01:01 UTC" in display
         assert "model-0" not in display and "model-1" not in display
         assert display.index("model-7") < display.index("model-2")
 
 
-def test_monitor_follows_file_and_handles_keys(tmp_path):
+def test_monitor_follows_file_and_handles_keys(tmp_path, monkeypatch):
     pytest.importorskip("textual")
-    from textual.widgets import DataTable, TabbedContent
+    from textual.widgets import DataTable, Static, TabbedContent
 
     from forgepath.ui.terminal.monitor import TraceMonitor
 
     path = tmp_path / "trace.jsonl"
     app = TraceMonitor(path)
+    now = 3661
+    monkeypatch.setattr("forgepath.ui.terminal.monitor.time", lambda: now)
 
     async def exercise_monitor():
+        nonlocal now
         async with app.run_test(size=(110, 30)) as pilot:
             calls = app.query_one("#call-table", DataTable)
             events = app.query_one("#event-table", DataTable)
             providers = app.query_one("#provider-table", DataTable)
+            overview = app.query_one("#cooldown-detail", Static)
+
+            def cooldown_text():
+                # Textual 1.x exposes the original renderable via a different property.
+                return str(
+                    overview.content if hasattr(overview, "content") else overview.renderable
+                )
+
             assert app.snapshot is None
             path.write_bytes(
                 b'{"provider":"provider-a","role":"coder","outcome":"error","http_status":429,"error_code":"rate_limit"}\n'
@@ -172,24 +192,42 @@ def test_monitor_follows_file_and_handles_keys(tmp_path):
                 "cooling-model",
                 "01:01:01",
                 "30",
+                "1970-01-01 01:01:31",
+                "30 s left",
                 "rate_limit",
             }
+            original_snapshot = app.snapshot
+            now += 1
+            await pilot.pause(1.1)
+            assert events.get_cell("0", "cooldown_remaining").plain == "29 s left"
+            assert "29 s left" in cooldown_text()
+            assert app.snapshot is original_snapshot
             await pilot.press("3")
             assert app.query_one(TabbedContent).active == "calls"
 
             await pilot.press("space")
             assert app.paused
+            now += 5
             with path.open("ab") as stream:
                 stream.write(call("model-b"))
             await pilot.pause(1.1)
             assert calls.row_count == 1
+            assert events.get_cell("0", "cooldown_remaining").plain == "29 s left"
             await pilot.press("r")
             assert app.paused and calls.row_count == 2
+            assert events.get_cell("1", "cooldown_remaining").plain == "24 s left"
+
+            await pilot.press("p")
+            assert not app.paused
+            now = 3691
+            await pilot.pause(1.1)
+            assert events.get_cell("1", "cooldown_remaining").plain == "Ended"
+            assert "Ready to retry" in cooldown_text()
 
             replacement = path.with_suffix(".new")
             replacement.write_bytes(call("model-c"))
             replacement.replace(path)
-            await pilot.press("p")
+            await pilot.press("r")
             assert not app.paused and calls.row_count == 1
             assert events.row_count == 0
             assert app.snapshot is not None and app.snapshot.records[0]["model"] == "model-c"
