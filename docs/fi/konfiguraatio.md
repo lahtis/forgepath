@@ -156,8 +156,11 @@ taidon ohjeiden ja viitteiden yhteinen raja on 32 KiB, ja ohjeet saavat tilan en
 Kun taidolla on `skills.triggers`-listaus, vähintään yhden sanan tai ilmauksen pitää
 esiintyä alkuperäisessä tehtävässä kokonaisena. Haku ohittaa kirjainkoon ja tasaa
 välilyönnit. Esimerkissä reviewer saa `code-review`-ohjeet aina, kun rooli ajetaan.
-Ajossa näkyy aktivoidun taidon nimi, rooli ja aktivointisyy. Valitun paketin lukuvirhe
-tai ohjeiden kokorajan ylitys keskeyttää ajon.
+Ajossa näkyy aktivoidun taidon nimi, rooli ja aktivointisyy. Viitetiedoston lukuvirhe tai
+ohjeiden kokorajan ylitys keskeyttää ajon. Jos valinnainen
+`SKILL.md` puuttuu, sen YAML-otsake on virheellinen tai siinä ei ole ohjetekstiä,
+Forgepath kirjaa varoituksen ja jatkaa roolin sisäänrakennetulla promptilla. Muut
+kelvolliset roolille valitut taidot täydentävät promptia entiseen tapaan.
 
 Löydetyt taidot ovat oletusarvoisesti passiivisia. Forgepath lataa ohjetekstin ja
 viitteet vasta, kun valitsemasi asetustiedosto sitoo taidon ajettavaan rooliin

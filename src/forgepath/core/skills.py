@@ -188,6 +188,8 @@ def _load_package(package: Path) -> _Skill:
         body = payload.decode("utf-8").strip()
     except UnicodeError as exc:
         raise ValueError(f"Skill {package.name}: unable to read SKILL.md as UTF-8") from exc
+    if not body:
+        return _Skill(package, "", ())
     instructions = f"### Skill: {metadata.name}\n{metadata.description}\n\n{body}"
     paths = dict.fromkeys(match.rstrip(".") for match in _REFERENCE.findall(body))
     references = tuple(PurePosixPath(path) for path in paths if not path.endswith("/"))
@@ -284,6 +286,9 @@ class SkillLoader:
     def _registry(self) -> SkillRegistry:
         return SkillRegistry.discover(self.directory)
 
+    def _warn_skipped(self, role: Role, reason: str) -> None:
+        self.on_activation(scrub_secret_text(f"Warning: {reason}. Skipping optional skill for {role}."))
+
     def _instructions(self, role: Role) -> str:
         if role in self._role_context:
             return self._role_context[role]
@@ -297,9 +302,16 @@ class SkillLoader:
             if triggers and matched is None:
                 continue
             if name not in self._packages:
-                metadata = self._registry.require(name)
+                try:
+                    metadata = self._registry.require(name)
+                except ValueError as exc:
+                    self._warn_skipped(role, str(exc))
+                    continue
                 self._packages[name] = _load_package(metadata.path.parent)
             package = self._packages[name]
+            if not package.instructions:
+                self._warn_skipped(role, f"Skill {name}: SKILL.md has no instructions")
+                continue
             remaining -= len(package.instructions.encode("utf-8")) + (2 if parts else 0)
             if remaining < 0:
                 raise ValueError(f"Skills for {role} exceed the 32 KiB skill context budget")

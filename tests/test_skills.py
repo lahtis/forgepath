@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from forgepath.cli._parser import main
+from forgepath.core import prompts
 from forgepath.core.config import AgentConfig
 from forgepath.core.engine import ForgepathEngine
 from forgepath.core.orchestrator import orchestrate_diff_task
@@ -60,7 +61,7 @@ directory = "skills"
 
 [skills.roles]
 coder = ["style", "inactive"]
-reviewer = ["review"]
+reviewer = ["optional-missing", "review"]
 
 [skills.triggers]
 style = ["change the greeting"]
@@ -114,6 +115,55 @@ inactive = ["greet"]
         "Activated skill style for coder (matched task phrase 'change the greeting').",
         "Activated skill review for reviewer (assigned to role).",
     ]
+    warnings = [e["message"] for e in result.events if "Skipping optional skill" in e["message"]]
+    assert len(warnings) == 1 and "Skill optional-missing" in warnings[0]
+
+
+@pytest.mark.parametrize(
+    ("contents", "warning"),
+    [
+        (None, "was not found in skills.directory"),
+        ("", "requires YAML frontmatter"),
+        ("---\nname: code-review\ndescription: Code review.\n---\n", "SKILL.md has no instructions"),
+    ],
+)
+def test_missing_or_empty_reviewer_skill_uses_the_builtin_prompt(
+    temp_git_repo, tmp_path_factory, contents, warning,
+):
+    pytest.importorskip("yaml")
+    config_dir = tmp_path_factory.mktemp("skill-preflight")
+    config = config_dir / "config.toml"
+    config.write_text(
+        '[providers.local]\nbase_url = "http://localhost:11434/v1"\nmodel = "test"\n'
+        '[roles]\nplanner = ["local"]\ncoder = ["local"]\nreviewer = ["local"]\n'
+        '[skills]\ndirectory = "skills"\n[skills.roles]\nreviewer = ["code-review"]\n',
+        encoding="utf-8",
+    )
+    if contents is not None:
+        package = config_dir / "skills" / "code-review"
+        package.mkdir(parents=True)
+        (package / "SKILL.md").write_text(contents, encoding="utf-8")
+    calls = []
+
+    class Router:
+        def complete_messages(self, role, messages, **kwargs):
+            calls.append(role)
+            if role == "planner":
+                content = '{"files_to_read": ["README.md"], "plan": "Update the greeting"}'
+            elif role == "coder":
+                content = _DIFF
+            else:
+                assert role == "reviewer"
+                assert messages[0] == {"role": "system", "content": prompts.SYSTEM_REVIEWER}
+                assert "world" in messages[1]["content"]
+                content = "APPROVED: looks good"
+            return ChatResponse(content, "local", "test")
+
+    engine = ForgepathEngine(temp_git_repo, Router(), config=AgentConfig.load(config, read_dotenv=False))
+    result = orchestrate_diff_task("Update README", engine, dry_run=True)
+    assert result.outcome == "dry_run", result.events
+    assert calls == ["planner", "coder", "reviewer"]
+    assert sum(warning in event["message"] for event in result.events) == 1
 
 
 @pytest.mark.parametrize(
