@@ -469,7 +469,7 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
 
     // Left: list
     let left = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-    let actions_top = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    let actions_top = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     let new_btn = gtk4::Button::with_label("Luo uusi / New");
     let refresh = gtk4::Button::with_label("Lataa vaihtoehdot / Load");
     actions_top.append(&new_btn);
@@ -542,7 +542,11 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
         let list = list.clone();
         let state = state.clone();
         std::rc::Rc::new(move || {
-            while let Some(child) = list.first_child() { list.remove(&child); }
+            let mut child = list.first_child();
+            while let Some(c) = child {
+                child = c.next_sibling();
+                list.remove(&c);
+            }
             let repo = state.borrow().active_project.clone().unwrap_or_else(|| ".".to_string());
             let drafts = router_drafts::list_drafts(std::path::Path::new(&repo));
             for d in drafts {

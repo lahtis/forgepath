@@ -13,8 +13,10 @@ pub struct SidebarParts {
 
 impl SidebarParts {
     pub fn set_recent_projects(&self, projects: &[String], empty_label: &str) {
-        while let Some(child) = self.recent_list.first_child() {
-            self.recent_list.remove(&child);
+        let mut child = self.recent_list.first_child();
+        while let Some(c) = child {
+            child = c.next_sibling();
+            self.recent_list.remove(&c);
         }
         if projects.is_empty() {
             let row = gtk4::Label::builder()
