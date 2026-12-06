@@ -1,0 +1,299 @@
+# Forgepath: virheiden tunnistus ja politiikka dataksi (luonnos).
+# Muunnettu dokumentista "Virhekoodit ja mallien reititys".
+#
+# Säännöt arvioidaan tiedostossa ylhäältä alas, ensimmäinen osuma voittaa.
+# Tarkempi sääntö kirjoitetaan siis yleisemmän yläpuolelle. Siksi esimerkiksi
+# HTTP 402 -sääntö on ennen JSON-koodeja: status voittaa ristiriitaisen koodin.
+#
+# "TODO tarkista koodista" = dokumentti ei kerro asiaa varmasti.
+# "ehdotus" = uusi kenttä, jota dokumentti ei vielä kuvaa suoraan.
+
+schema_version = 1
+
+[parse]
+# Mistä kentistä palvelun oma virhekoodi luetaan.
+body_code_fields = ["error.code", "error.type", "code", "type"]
+# Statuksen varalähteet, kun HTTP-status on 200, 201 tai 202 mutta runko kertoo virheestä.
+# Vain ylimmän tason kentät. Todellinen HTTP-status säilyy jäljityksessä.
+body_status_fields = ["status", "code"]
+# Retry-After luetaan sekunteina tai HTTP-päiväyksenä.
+retry_after_header = true
+
+# ---------------------------------------------------------------------------
+# Tunnistussäännöt: ehto -> agentin koodi
+# ---------------------------------------------------------------------------
+
+[[rule]]
+id = "missing-session-id"
+when = { body_code_in = ["MissingSessionID", "missing_session_id"] }
+code = "MISSING_SESSION_ID"
+# TODO: onko OpenCode-kohtainen? Siirrä silloin provider = "opencode" -rajaukseen.
+
+[[rule]]
+id = "quota-402"
+when = { status = 402 }
+code = "QUOTA_EXCEEDED"
+
+[[rule]]
+id = "quota-456"
+when = { status = 456 }
+code = "QUOTA_EXCEEDED"
+
+[[rule]]
+id = "daily-limit-429"
+when = { status = 429, body_code_in = ["FreeUsageLimitError", "free_daily_limit_reached"] }
+code = "DAILY_LIMIT_EXCEEDED"
+
+[[rule]]
+id = "quota-429"
+when = { status = 429, body_code_in = [
+  "payment_required", "credit_balance_exhausted", "insufficient_quota",
+  "insufficient_balance", "insufficient_credits", "InsufficientBalanceError",
+] }
+code = "QUOTA_EXCEEDED"
+
+[[rule]]
+id = "concurrency-429"
+when = { status = 429, body_code_in = ["concurrency_limit_reached"] }
+code = "CONCURRENCY_LIMIT_EXCEEDED"
+
+[[rule]]
+id = "rate-limit-429"
+# Kattaa rate_limit_exceeded- ja rate_limit-koodit sekä pelkän statuksen.
+when = { status = 429 }
+code = "RATE_LIMIT_EXCEEDED"
+
+[[rule]]
+id = "paid-plan-403"
+when = { status = 403, body_code_in = ["model_requires_paid_plan"] }
+code = "MODEL_REQUIRES_PAID_PLAN"
+
+[[rule]]
+id = "free-tier-403"
+when = { status = 403, body_code_in = ["FreeTierError"] }
+code = "AUTH_BLOCKED"
+
+[[rule]]
+id = "access-denied-403"
+# Kattaa permission_error-koodin ja pelkän statuksen.
+when = { status = 403 }
+code = "ACCESS_DENIED"
+
+[[rule]]
+id = "auth-failed-401"
+# Kattaa invalid_api_key- ja authentication_error-koodit sekä pelkän statuksen.
+when = { status = 401 }
+code = "AUTH_FAILED"
+
+[[rule]]
+id = "not-found-404"
+# Kattaa model_not_found-koodin ja pelkän statuksen.
+when = { status = 404 }
+code = "NOT_FOUND"
+
+[[rule]]
+id = "invalid-request-400"
+# Kattaa invalid_request_error-koodin ja pelkän statuksen.
+when = { status = 400 }
+code = "INVALID_REQUEST"
+
+[[rule]]
+id = "method-not-allowed-405"
+when = { status = 405 }
+code = "METHOD_NOT_ALLOWED"
+
+[[rule]]
+id = "already-exists-409"
+when = { status = 409 }
+code = "ALREADY_EXISTS"
+
+[[rule]]
+id = "timeout-408"
+when = { status = 408 }
+code = "TIMEOUT"
+
+[[rule]]
+id = "request-too-long-413"
+# TODO tarkista koodista: dokumentti sanoo "REQUEST_TOO_LONG tai TEXT_TOO_LONG"
+# mutta ei kerro, kumpi status antaa kumman koodin.
+when = { status = 413 }
+code = "REQUEST_TOO_LONG"
+
+[[rule]]
+id = "text-too-long-414"
+when = { status = 414 }
+code = "TEXT_TOO_LONG"
+
+[[rule]]
+id = "endpoint-unavailable-text"
+# Tunnistetaan myös pidemmästä viestistä tai pelkästä tekstirungosta.
+when = { status = 422, text_contains = "endpoint is unavailable" }
+code = "ENDPOINT_UNAVAILABLE"
+
+[[rule]]
+id = "endpoint-unavailable-code"
+when = { status = 422, body_code_in = ["endpoint_unavailable"] }
+code = "ENDPOINT_UNAVAILABLE"
+
+[[rule]]
+id = "invalid-request-422"
+when = { status = 422 }
+code = "INVALID_REQUEST"
+
+[[rule]]
+id = "request-cancelled-499"
+# Kattaa request_cancelled-koodin ja viestin "request cancelled".
+when = { status = 499 }
+code = "REQUEST_CANCELLED"
+
+[[rule]]
+id = "service-unavailable-5xx"
+when = { status_in = [500, 502, 503, 504, 529] }
+code = "SERVICE_UNAVAILABLE"
+
+[fallback]
+code = "UNKNOWN_ERROR"
+
+# ---------------------------------------------------------------------------
+# Politiikka: mitä koodille tehdään
+# Oletus kaikille: kokeile seuraavaa mallia saman kutsun ajan.
+#
+# cooldown-arvot:
+#   none          ei jäähyä
+#   transient     tilapäisen virheen jäähy (agent.cooldown_seconds, kasvaa eksponentiaalisesti)
+#   max           agent.max_cooldown_seconds
+#   service_wait  palvelun ilmoittama odotus, enintään cap_hours, oletus default_hours
+#   quarantine    tarjoaja-mallipari pois quarantine_hours tunniksi
+# retry_after-arvot:
+#   floor         Retry-After on jäähyn alaraja ylärajaan asti
+#   ignore        otsaketta ei käytetä
+#   use_capped    otsake voi lyhentää odotusta
+# ---------------------------------------------------------------------------
+
+[policy.INVALID_REQUEST]
+temporary = false
+cooldown = "none"
+hint = "Pyynnön virhe. Ei jäähyä."
+
+[policy.MISSING_SESSION_ID]
+temporary = false
+cooldown = "none"
+hint = "Tarkista OpenCode-istunnon vaatimukset."
+
+[policy.AUTH_FAILED]
+temporary = false
+# TODO tarkista koodista: jäähy
+hint = "Tarkista tunnistautuminen."
+
+[policy.AUTH_BLOCKED]
+temporary = false
+# TODO tarkista koodista: jäähy
+hint = "Tarkista, salliiko palvelu käytetyn asiakkaan."
+
+[policy.ACCESS_DENIED]
+temporary = false
+# TODO tarkista koodista: jäähy
+hint = "Tarkista palvelun käyttöoikeus."
+
+[policy.QUOTA_EXCEEDED]
+temporary = false
+cooldown = "max"
+retry_after = "ignore"
+backoff_growth = false
+affects_quality = false        # ehdotus, perustuu laatupisteosioon
+hint = "Saldo tai kiintiö on loppu. Sama politiikka kuin HTTP 402."
+
+[policy.DAILY_LIMIT_EXCEEDED]
+temporary = true
+cooldown = "service_wait"
+cap_hours = 24
+default_hours = 24
+retry_after = "use_capped"
+backoff_growth = false
+node_breaker = false           # TODO tarkista koodista
+affects_quality = false        # ehdotus
+
+[policy.CONCURRENCY_LIMIT_EXCEEDED]
+temporary = true
+cooldown = "transient"
+base_max_seconds = 5
+node_breaker = true
+affects_quality = false        # ehdotus
+
+[policy.RATE_LIMIT_EXCEEDED]
+temporary = true
+cooldown = "transient"
+base_clamp_seconds = [30, 300]
+retry_after = "floor"
+node_breaker = true
+affects_quality = false        # ehdotus
+
+[policy.MODEL_REQUIRES_PAID_PLAN]
+temporary = false
+cooldown = "quarantine"
+quarantine_hours = 24
+scope = "provider_model"
+backoff_growth = false
+hint = "Malli vaatii maksullisen suunnitelman."
+
+[policy.NOT_FOUND]
+temporary = false
+cooldown = "quarantine"
+quarantine_hours = 24
+scope = "provider_model"
+backoff_growth = false
+hint = "Tarkista mallin tunniste ja API-osoite."
+
+[policy.METHOD_NOT_ALLOWED]
+temporary = false
+cooldown = "none"
+hint = "Pyyntöön liittyvä virhe."
+
+[policy.ALREADY_EXISTS]
+temporary = false
+cooldown = "none"
+hint = "Pyyntöön liittyvä virhe."
+
+[policy.TIMEOUT]
+temporary = true
+cooldown = "transient"
+retry_after = "floor"
+node_breaker = true
+affects_quality = false        # ehdotus
+
+[policy.REQUEST_TOO_LONG]
+temporary = false
+cooldown = "none"
+hint = "Tarkista pyynnön pituus, jos ongelma toistuu."
+
+[policy.TEXT_TOO_LONG]
+temporary = false
+cooldown = "none"
+hint = "Tarkista pyynnön pituus, jos ongelma toistuu."
+
+[policy.ENDPOINT_UNAVAILABLE]
+temporary = true
+cooldown = "transient"
+retry_after = "floor"
+node_breaker = true
+affects_quality = false        # ehdotus
+
+[policy.REQUEST_CANCELLED]
+temporary = true
+retryable = true
+# TODO tarkista koodista: jäähy
+affects_quality = false        # ehdotus
+hint = "Käyttäjän oma peruutus ei saa aiheuttaa turhaa automaattista uudelleenajoa ylemmällä tasolla."
+
+[policy.SERVICE_UNAVAILABLE]
+temporary = true
+cooldown = "transient"
+retry_after = "floor"
+node_breaker = true
+affects_quality = false        # ehdotus
+
+# TODO tarkista koodista: UNKNOWN_ERROR-politiikka (jäähy). Dokumentin mukaan
+# tuntematon virhe ei laukaise solmun katkaisijaa.
+[policy.UNKNOWN_ERROR]
+temporary = false
+node_breaker = false

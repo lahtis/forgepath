@@ -1,0 +1,293 @@
+# Testitapaukset: jokainen rivi dokumentin taulukosta.
+# Kentät: name, status, body_code (valinnainen), text (valinnainen),
+#         expect_code, expect_cooldown (valinnainen, vain kun dokumentti kertoo sen).
+
+schema_version = 1
+
+[[case]]
+name = "400 pelkkä status"
+status = 400
+expect_code = "INVALID_REQUEST"
+expect_cooldown = "none"
+
+[[case]]
+name = "400 invalid_request_error"
+status = 400
+body_code = "invalid_request_error"
+expect_code = "INVALID_REQUEST"
+expect_cooldown = "none"
+
+[[case]]
+name = "400 MissingSessionID"
+status = 400
+body_code = "MissingSessionID"
+expect_code = "MISSING_SESSION_ID"
+
+[[case]]
+name = "401 pelkkä status"
+status = 401
+expect_code = "AUTH_FAILED"
+
+[[case]]
+name = "401 invalid_api_key"
+status = 401
+body_code = "invalid_api_key"
+expect_code = "AUTH_FAILED"
+
+[[case]]
+name = "401 authentication_error"
+status = 401
+body_code = "authentication_error"
+expect_code = "AUTH_FAILED"
+
+[[case]]
+name = "402 pelkkä status"
+status = 402
+expect_code = "QUOTA_EXCEEDED"
+expect_cooldown = "max"
+
+[[case]]
+name = "402 InsufficientBalanceError"
+status = 402
+body_code = "InsufficientBalanceError"
+expect_code = "QUOTA_EXCEEDED"
+expect_cooldown = "max"
+
+[[case]]
+name = "402 insufficient_quota"
+status = 402
+body_code = "insufficient_quota"
+expect_code = "QUOTA_EXCEEDED"
+expect_cooldown = "max"
+
+[[case]]
+name = "402 ristiriitainen JSON-koodi"
+status = 402
+body_code = "rate_limit_exceeded"
+expect_code = "QUOTA_EXCEEDED"
+expect_cooldown = "max"
+
+[[case]]
+name = "403 model_requires_paid_plan"
+status = 403
+body_code = "model_requires_paid_plan"
+expect_code = "MODEL_REQUIRES_PAID_PLAN"
+expect_cooldown = "quarantine"
+
+[[case]]
+name = "403 FreeTierError"
+status = 403
+body_code = "FreeTierError"
+expect_code = "AUTH_BLOCKED"
+
+[[case]]
+name = "403 permission_error"
+status = 403
+body_code = "permission_error"
+expect_code = "ACCESS_DENIED"
+
+[[case]]
+name = "403 pelkkä status"
+status = 403
+expect_code = "ACCESS_DENIED"
+
+[[case]]
+name = "404 model_not_found"
+status = 404
+body_code = "model_not_found"
+expect_code = "NOT_FOUND"
+expect_cooldown = "quarantine"
+
+[[case]]
+name = "404 pelkkä status"
+status = 404
+expect_code = "NOT_FOUND"
+expect_cooldown = "quarantine"
+
+[[case]]
+name = "405 pelkkä status"
+status = 405
+expect_code = "METHOD_NOT_ALLOWED"
+expect_cooldown = "none"
+
+[[case]]
+name = "409 pelkkä status"
+status = 409
+expect_code = "ALREADY_EXISTS"
+expect_cooldown = "none"
+
+[[case]]
+name = "408 pelkkä status"
+status = 408
+expect_code = "TIMEOUT"
+expect_cooldown = "transient"
+
+[[case]]
+name = "413 pelkkä status"
+status = 413
+expect_code = "REQUEST_TOO_LONG"
+expect_cooldown = "none"
+
+[[case]]
+name = "413 context_length_exceeded"
+status = 413
+body_code = "context_length_exceeded"
+expect_code = "REQUEST_TOO_LONG"
+expect_cooldown = "none"
+
+[[case]]
+name = "414 pelkkä status"
+status = 414
+expect_code = "TEXT_TOO_LONG"
+expect_cooldown = "none"
+
+[[case]]
+name = "422 viesti Endpoint is unavailable"
+status = 422
+text = "Endpoint is unavailable"
+expect_code = "ENDPOINT_UNAVAILABLE"
+expect_cooldown = "transient"
+
+[[case]]
+name = "422 koodi endpoint_unavailable"
+status = 422
+body_code = "endpoint_unavailable"
+expect_code = "ENDPOINT_UNAVAILABLE"
+expect_cooldown = "transient"
+
+[[case]]
+name = "422 pidempi viesti"
+status = 422
+text = "Service error: the endpoint is unavailable right now, try later"
+expect_code = "ENDPOINT_UNAVAILABLE"
+expect_cooldown = "transient"
+
+[[case]]
+name = "422 muu viesti"
+status = 422
+text = "Unprocessable entity"
+expect_code = "INVALID_REQUEST"
+expect_cooldown = "none"
+
+[[case]]
+name = "422 pelkkä status"
+status = 422
+expect_code = "INVALID_REQUEST"
+expect_cooldown = "none"
+
+[[case]]
+name = "429 FreeUsageLimitError"
+status = 429
+body_code = "FreeUsageLimitError"
+expect_code = "DAILY_LIMIT_EXCEEDED"
+expect_cooldown = "service_wait"
+
+[[case]]
+name = "429 free_daily_limit_reached"
+status = 429
+body_code = "free_daily_limit_reached"
+expect_code = "DAILY_LIMIT_EXCEEDED"
+expect_cooldown = "service_wait"
+
+[[case]]
+name = "429 payment_required"
+status = 429
+body_code = "payment_required"
+expect_code = "QUOTA_EXCEEDED"
+expect_cooldown = "max"
+
+[[case]]
+name = "429 credit_balance_exhausted"
+status = 429
+body_code = "credit_balance_exhausted"
+expect_code = "QUOTA_EXCEEDED"
+expect_cooldown = "max"
+
+[[case]]
+name = "429 insufficient_quota"
+status = 429
+body_code = "insufficient_quota"
+expect_code = "QUOTA_EXCEEDED"
+expect_cooldown = "max"
+
+[[case]]
+name = "429 concurrency_limit_reached"
+status = 429
+body_code = "concurrency_limit_reached"
+expect_code = "CONCURRENCY_LIMIT_EXCEEDED"
+expect_cooldown = "transient"
+
+[[case]]
+name = "429 rate_limit_exceeded"
+status = 429
+body_code = "rate_limit_exceeded"
+expect_code = "RATE_LIMIT_EXCEEDED"
+expect_cooldown = "transient"
+
+[[case]]
+name = "429 rate_limit"
+status = 429
+body_code = "rate_limit"
+expect_code = "RATE_LIMIT_EXCEEDED"
+expect_cooldown = "transient"
+
+[[case]]
+name = "429 pelkkä status"
+status = 429
+expect_code = "RATE_LIMIT_EXCEEDED"
+expect_cooldown = "transient"
+
+[[case]]
+name = "456 pelkkä status"
+status = 456
+expect_code = "QUOTA_EXCEEDED"
+expect_cooldown = "max"
+
+[[case]]
+name = "499 request_cancelled"
+status = 499
+body_code = "request_cancelled"
+expect_code = "REQUEST_CANCELLED"
+
+[[case]]
+name = "499 viesti request cancelled"
+status = 499
+text = "request cancelled"
+expect_code = "REQUEST_CANCELLED"
+
+[[case]]
+name = "500 server_error"
+status = 500
+body_code = "server_error"
+expect_code = "SERVICE_UNAVAILABLE"
+expect_cooldown = "transient"
+
+[[case]]
+name = "529 overloaded_error"
+status = 529
+body_code = "overloaded_error"
+expect_code = "SERVICE_UNAVAILABLE"
+expect_cooldown = "transient"
+
+[[case]]
+name = "502 pelkkä status"
+status = 502
+expect_code = "SERVICE_UNAVAILABLE"
+expect_cooldown = "transient"
+
+[[case]]
+name = "503 pelkkä status"
+status = 503
+expect_code = "SERVICE_UNAVAILABLE"
+expect_cooldown = "transient"
+
+[[case]]
+name = "504 pelkkä status"
+status = 504
+expect_code = "SERVICE_UNAVAILABLE"
+expect_cooldown = "transient"
+
+[[case]]
+name = "tuntematon status"
+status = 418
+expect_code = "UNKNOWN_ERROR"
