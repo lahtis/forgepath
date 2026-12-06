@@ -1,9 +1,10 @@
+schema_version = 1
+
 [provider]
 name = "groq"
 base_url = "https://api.groq.com/openai/v1"
 api_key_env = "GROQ_API_KEY"
 timeout = 120
-tier = "free"
 models_addr = "https://api.groq.com/openai/v1/models"
 model_switching = true
 
@@ -42,9 +43,7 @@ unknown_limit_policy = "skip"  # "skip" | "retry" | "fail"
 # Developer-taso: korkeammat rajat, esim. gpt-oss-20b: 1000 RPM / 250K TPM
 [provider.tier1.limits]
 rpm = 1000
-rpd = 
 tpm = 250000
-tpd = 
 
 [routing]
 preferred_roles = ["coder", "reviewer"]
@@ -75,3 +74,10 @@ message_paths = [
 [errors.status_messages."429"]
 "daily free quota reached" = "DAILY_LIMIT_EXCEEDED"
 "too many concurrent streams" = "CONCURRENCY_LIMIT_EXCEEDED"
+
+
+[research]
+status = "draft"
+checked_on = ""
+notes = "Rikas runtime-referenssi (tiers/routing/errors). Tarkista mallikohtaiset rajat."
+sources = []

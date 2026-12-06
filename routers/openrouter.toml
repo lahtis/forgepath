@@ -1,3 +1,5 @@
+schema_version = 1
+
 [provider]
 name = "openrouter"
 base_url = "https://openrouter.ai/api/v1"
@@ -37,3 +39,10 @@ rpm = 30
 rpd = 1000
 tpm = 8000
 tpd = 200000
+
+
+[research]
+status = "draft"
+checked_on = ""
+notes = "Rikkain draft; tarkista tier/limit-lähteet."
+sources = []

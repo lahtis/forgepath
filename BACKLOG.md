@@ -583,7 +583,7 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 
 ## Router-profiilit (draft)
 
-- [ ] **Router-draftien katselmointi/normalisointi:** `routers/` sisältää 95 draft-tiedostoa (90 `schema_version=1` research draftia, 5 poikkeamaa). Inventaario: `docs/suunnitelmat/router-inventory.md`. Seuraava: korjaa/erota poikkeamat, lukitse research/runtime-skeema, validoi automaattisesti; ei runtime-kytkentää.
+- [~] **Router-draftien katselmointi/normalisointi:** `routers/` sisältää 95 draft-tiedostoa. Inventaario: `docs/suunnitelmat/router-inventory.md`. Perusnormalisointi tehty (schema_version/research/parse yhtenäinen, ei keksittyjä arvoja). Seuraava: lukitse research/runtime-skeema, validoi automaattisesti, päätä erillinen profiilirepo; ei runtime-kytkentää.
 
 ## Virhepolitiikka (data-first)
 

@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
-## [Unreleased]
+## [0.3.0] 2026-12-06
 
 ### Added
 - Archive smoke compare run 1.35 with 7/7 diff and 6/6 edit semantic passes. Document 48 edit schema rejections before the prompt fix and refresh the per-task model charts.
@@ -91,6 +91,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **GTK4 projektin asetukset:** lisätty oikeaan paneeliin projektiasetusnäkymä (identity, run defaults, role model overrides) inspiroituna Siftcode settings-näkymästä. Tallennus UI-tilaan `~/.config/forgepath/ui/gtk4/projects/<slug>.toml`; core `config.toml` jää read-only-viitteeksi.
 - **Virhesääntö-speksi (luonnos):** lisätty `docs/suunnitelmat/virhesäännöt/` (rules+cases+checker) data-first virheluokittelulle/politiikalle ja pytest-tarkistus, joka ajaa lint+tapaukset.
 - **Router-inventaario:** lisätty `docs/suunnitelmat/router-inventory.md` (`routers/*.toml` draft-katselmointi: skeema/parse/poikkeamat, ei runtime-kytkentää).
+- **Router-draftien normalisointi:** `routers/`-poikkeamat yhdenmukaistettu minimimetadatalla (`schema_version=1`, `[research]`, tyhjät `""`/`[]` tuntemattomille kentille; ei keksittyjä numeroita). Groq/openrouter/gemini/ollama/sambanova parse/metadata-ok.
 - Add opt-in Ruff I001 import sorting and optional formatting for J5 edit candidates, with source excerpts for benchmark E402 diagnostics.
 - Added explicitly selected TruffleHog filesystem secret scans with metadata-only output and credential verification disabled.
 - Git secret audits report the Gitleaks version and check the Git scan and report-template options before scanning.

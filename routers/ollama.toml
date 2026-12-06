@@ -1,6 +1,16 @@
-[providers.ollama]
+schema_version = 1
+
+[provider]
+id = "ollama"
+name = "Ollama"
 base_url = "http://127.0.0.1:11434/v1"
 model = "qwen2.5-coder:14b"
 api_key_env = ""
 timeout = 600
 tier = "local"
+
+[research]
+status = "draft"
+checked_on = ""
+notes = "Normalisoitu vanhasta providers-muodosta."
+sources = []
