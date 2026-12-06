@@ -58,3 +58,10 @@ UI-kerros saa luottaa seuraaviin rajapintoihin:
 2. Pidä `--json`, trace ja audit taaksepäinyhteensopivina ja versioituina tarvittaessa.
 3. Arvioi kevyt paikallinen daemon/API, kun ensimmäinen UI tarvitsee pitkäkestoista istuntoa tai reaaliaikaista streamausta.
 4. Toteuta ensimmäinen UI erillisenä projektina/kerroksena, ei core-hakemistoon kytkettynä oletuspolkuna.
+
+## Terminaalin tilanäkymä
+
+1. Käytä lähteenä olemassa olevaa trace JSONL -tiedostoa. Polku annetaan komennolle tai luetaan ympäristömuuttujasta `FORGEPATH_TRACE_FILE`. Käytä samoja laskentasääntöjä kuin trace-raportissa.
+2. Sijoita käyttöliittymät `src/forgepath/ui/terminal/`-pakettiin. Richin `status` tulostaa tilannekuvan. Textualin `monitor` näyttää yhteenvedon, providerit, mallikutsut ja tapahtumat välilehdillä.
+3. Päivitä näkymä sekunnin välein tiedoston muuttuessa. Rajaa luku viimeiseen 512 KiB:uun, ohita keskeneräinen JSONL-rivi ja jatka seurantaa, kun puuttuva tiedosto ilmestyy. Tarjoa päivityksen jäädytys ja manuaalinen päivitys.
+4. Tarkista komentojen argumentit, puuttuva tiedosto, lokin kasvu ja vaihto sekä käyttöliittymän näppäinoikotiet. Lisää työjonon, Git-haarojen ja pysyvien kiintiöiden näkymät, kun niiden tarvitsemat tietolähteet kytketään monitoriin.
