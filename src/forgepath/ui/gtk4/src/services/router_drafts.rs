@@ -367,9 +367,9 @@ pub fn save_ui_draft(form: &RouterForm, original: &toml::Value) -> Result<PathBu
 }
 
 pub fn save_ui_draft_value(value: &toml::Value) -> Result<PathBuf, String> {
-    let problems = validate_value(value);
-    if !problems.is_empty() {
-        return Err(problems.join("\n"));
+    // Draft save: allow incomplete drafts; use Validate button for checks.
+    if !value.is_table() {
+        return Err("root ei ole taulu".into());
     }
     let dir = ui_drafts_dir().ok_or("no config dir")?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;

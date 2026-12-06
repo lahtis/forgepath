@@ -923,13 +923,15 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     }
 
     {
+        let collect_form = collect_form.clone();
+        let original_value = original_value.clone();
         let raw_view = raw_view.clone();
         let status_label = status_label.clone();
         validate_btn.connect_clicked(move |_| {
-            let (s, e) = raw_view.buffer().bounds();
-            let raw = raw_view.buffer().text(&s, &e, false).to_string();
-            match raw.parse::<toml::Value>() {
+            let form = collect_form();
+            match router_drafts::apply_form(original_value.borrow().clone(), &form) {
                 Ok(value) => {
+                    if let Ok(raw) = toml::to_string_pretty(&value) { raw_view.buffer().set_text(&raw); }
                     let problems = router_drafts::validate_value(&value);
                     if problems.is_empty() {
                         status_label.set_label("OK: validi draft.");
@@ -937,27 +939,31 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                         status_label.set_label(&format!("Validointivirheet:\n- {}", problems.join("\n- ")));
                     }
                 }
-                Err(e) => status_label.set_label(&format!("TOML-virhe: {e}")),
+                Err(e) => status_label.set_label(&format!("Virhe: {e}")),
             }
         });
     }
 
     {
+        let collect_form = collect_form.clone();
+        let original_value = original_value.clone();
         let raw_view = raw_view.clone();
         let status_label = status_label.clone();
         let load_list = load_list.clone();
         save_btn.connect_clicked(move |_| {
-            let (s, e) = raw_view.buffer().bounds();
-            let raw = raw_view.buffer().text(&s, &e, false).to_string();
-            match raw.parse::<toml::Value>() {
-                Ok(value) => match router_drafts::save_ui_draft_value(&value) {
-                    Ok(path) => {
-                        status_label.set_label(&format!("Tallennettu UI-draftiin: {}", path.display()));
-                        load_list();
+            let form = collect_form();
+            match router_drafts::apply_form(original_value.borrow().clone(), &form) {
+                Ok(value) => {
+                    if let Ok(raw) = toml::to_string_pretty(&value) { raw_view.buffer().set_text(&raw); }
+                    match router_drafts::save_ui_draft_value(&value) {
+                        Ok(path) => {
+                            status_label.set_label(&format!("Tallennettu UI-draftiin: {}", path.display()));
+                            load_list();
+                        }
+                        Err(e) => status_label.set_label(&format!("Tallennus/validointi epäonnistui:\n{e}")),
                     }
-                    Err(e) => status_label.set_label(&format!("Tallennus/validointi epäonnistui:\n{e}")),
-                },
-                Err(e) => status_label.set_label(&format!("TOML-virhe: {e}")),
+                }
+                Err(e) => status_label.set_label(&format!("Virhe: {e}")),
             }
         });
     }
