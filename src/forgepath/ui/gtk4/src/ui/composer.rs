@@ -18,7 +18,7 @@ impl ComposerParts {
     }
 }
 
-pub fn build() -> ComposerParts {
+pub fn build(s: &crate::ui::strings::Strings) -> ComposerParts {
     let container = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     container.set_margin_top(8);
     container.set_margin_bottom(12);
@@ -36,7 +36,7 @@ pub fn build() -> ComposerParts {
         .build();
 
     let placeholder = gtk4::Label::builder()
-        .label("Kirjoita tehtävä tai komento (/toteuta, /merge)...")
+        .label(s.composer_placeholder)
         .halign(gtk4::Align::Start)
         .valign(gtk4::Align::Start)
         .margin_top(10)
@@ -72,7 +72,7 @@ pub fn build() -> ComposerParts {
     frame.set_hexpand(true);
     frame.set_child(Some(&overlay));
 
-    let send_button = gtk4::Button::with_label("Lähetä");
+    let send_button = gtk4::Button::with_label(s.send);
     send_button.add_css_class("suggested-action");
     send_button.set_valign(gtk4::Align::End);
     send_button.set_margin_bottom(2);

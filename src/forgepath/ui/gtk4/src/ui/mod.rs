@@ -1,23 +1,32 @@
 pub mod chat_view;
 pub mod composer;
 pub mod sidebar;
+pub mod strings;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct AppState {
     pub active_project: Option<String>,
     pub recent_projects: Vec<String>,
     pub dry_run: bool,
+    pub lang: strings::Lang,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self {
+            active_project: None,
+            recent_projects: Vec::new(),
+            dry_run: true,
+            lang: strings::Lang::Fi,
+        }
+    }
 }
 
 pub type SharedState = Rc<RefCell<AppState>>;
 
 pub fn shared_state() -> SharedState {
-    Rc::new(RefCell::new(AppState {
-        active_project: None,
-        recent_projects: Vec::new(),
-        dry_run: true,
-    }))
+    Rc::new(RefCell::new(AppState::default()))
 }

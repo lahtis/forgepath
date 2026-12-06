@@ -15,6 +15,7 @@ use crate::services::state_store::{self, LogEntry};
 use crate::ui::chat_view::ChatView;
 use crate::ui::composer::ComposerParts;
 use crate::ui::sidebar::SidebarParts;
+use crate::ui::strings::{self, Strings};
 use crate::ui::{self, SharedState};
 
 #[derive(Clone, Default)]
@@ -48,17 +49,18 @@ fn build_ui(app: &adw::Application) {
     let state = ui::shared_state();
     let run_state: SharedRunState = Rc::new(RefCell::new(RunState::default()));
     load_recent_into_state(&state);
+    let s = Rc::new(strings::strings(state.borrow().lang));
 
-    let sidebar = ui::sidebar::build();
+    let sidebar = ui::sidebar::build(&s);
     let chat = ui::chat_view::build();
-    let composer = ui::composer::build();
+    let composer = ui::composer::build(&s);
 
-    refresh_sidebar(&sidebar, &state);
+    refresh_sidebar(&sidebar, &state, &s);
     load_chat_history(&chat);
 
     let header = adw::HeaderBar::new();
     let status_label = gtk4::Label::builder()
-        .label("Ei projektia valittuna (dry-run)")
+        .label(&format!("{} ({})", s.no_project_selected, s.dry_run))
         .halign(gtk4::Align::Start)
         .ellipsize(gtk4::pango::EllipsizeMode::End)
         .build();
@@ -84,8 +86,9 @@ fn build_ui(app: &adw::Application) {
         let sidebar_c = sidebar.clone_refs();
         let status = status_label.clone();
         let chat_c = chat.clone();
+        let s2 = s.clone();
         sidebar.open_project_button.connect_clicked(move |_| {
-            choose_project_folder(window_clone.clone(), state.clone(), sidebar_c.clone_refs(), status.clone(), chat_c.clone());
+            choose_project_folder(window_clone.clone(), state.clone(), sidebar_c.clone_refs(), status.clone(), chat_c.clone(), s2.clone());
         });
     }
     // Wire new project.
@@ -96,15 +99,17 @@ fn build_ui(app: &adw::Application) {
         let status = status_label.clone();
         let chat_c = chat.clone();
         let composer_c = composer.clone_parts();
+        let s2 = s.clone();
         sidebar.new_project_button.connect_clicked(move |_| {
-            open_new_project_window(window_clone.clone(), state.clone(), sidebar_c.clone_refs(), status.clone(), chat_c.clone(), composer_c.clone_parts());
+            open_new_project_window(window_clone.clone(), state.clone(), sidebar_c.clone_refs(), status.clone(), chat_c.clone(), composer_c.clone_parts(), s2.clone());
         });
     }
     // Wire settings (placeholder).
     {
         let chat_c = chat.clone();
+        let s2 = s.clone();
         sidebar.settings_button.connect_clicked(move |_| {
-            chat_c.append_message("system", "Asetukset: tulossa (config/provider/sandbox).");
+            chat_c.append_message("system", s2.settings_placeholder);
         });
     }
     // Wire recent selection.
@@ -112,12 +117,13 @@ fn build_ui(app: &adw::Application) {
         let state = state.clone();
         let status = status_label.clone();
         let chat_c = chat.clone();
+        let s2 = s.clone();
         sidebar.recent_list.connect_row_activated(move |_, row| {
             let path = row.widget_name().to_string();
             if path.is_empty() { return; }
             state.borrow_mut().active_project = Some(path.clone());
-            status.set_label(&format!("Projekti: {path} (dry-run)"));
-            chat_c.append_message("system", &format!("Aktiivinen projekti: {path}"));
+            status.set_label(&format!("{}: {path} ({})", s2.project_prefix, s2.dry_run));
+            chat_c.append_message("system", &format!("{}: {path}", s2.active_project));
         });
     }
 
@@ -128,12 +134,13 @@ fn build_ui(app: &adw::Application) {
         let chat_c = chat.clone();
         let composer_c = composer.clone_parts();
         let status = status_label.clone();
+        let s2 = s.clone();
         composer.send_button.connect_clicked(move |_| {
             let text = composer_c.text();
             let text = text.trim().to_string();
             if text.is_empty() { return; }
             composer_c.clear();
-            handle_user_input(text, state.clone(), run_state.clone(), chat_c.clone(), status.clone());
+            handle_user_input(text, state.clone(), run_state.clone(), chat_c.clone(), status.clone(), s2.clone());
         });
     }
 
@@ -144,6 +151,7 @@ fn build_ui(app: &adw::Application) {
         let chat_c = chat.clone();
         let composer_c = composer.clone_parts();
         let status = status_label.clone();
+        let s2 = s.clone();
         let controller = gtk4::EventControllerKey::new();
         controller.connect_key_pressed(move |_, key, _, modifiers| {
             let is_enter = matches!(key, gtk4::gdk::Key::Return | gtk4::gdk::Key::KP_Enter);
@@ -153,7 +161,7 @@ fn build_ui(app: &adw::Application) {
                 let text = text.trim().to_string();
                 if !text.is_empty() {
                     composer_c.clear();
-                    handle_user_input(text, state.clone(), run_state.clone(), chat_c.clone(), status.clone());
+                    handle_user_input(text, state.clone(), run_state.clone(), chat_c.clone(), status.clone(), s2.clone());
                 }
                 return glib::Propagation::Stop;
             }
@@ -176,9 +184,9 @@ fn load_recent_into_state(state: &SharedState) {
     }
 }
 
-fn refresh_sidebar(sidebar: &SidebarParts, state: &SharedState) {
+fn refresh_sidebar(sidebar: &SidebarParts, state: &SharedState, s: &Strings) {
     let recent = state.borrow().recent_projects.clone();
-    sidebar.set_recent_projects(&recent);
+    sidebar.set_recent_projects(&recent, s.no_recent_projects);
 }
 
 fn load_chat_history(chat: &ChatView) {
@@ -204,11 +212,12 @@ fn open_new_project_window(
     status: gtk4::Label,
     chat: ChatView,
     composer: ComposerParts,
+    s: Rc<Strings>,
 ) {
     let win = adw::Window::builder()
         .transient_for(&parent)
         .modal(true)
-        .title("Uusi projekti")
+        .title(s.new_project_window_title)
         .default_width(560)
         .default_height(360)
         .build();
@@ -220,7 +229,7 @@ fn open_new_project_window(
     content.set_margin_end(16);
 
     let title = gtk4::Label::builder()
-        .label("Luo uusi Forgepath-projekti")
+        .label(s.new_project_heading)
         .halign(gtk4::Align::Start)
         .css_classes(["title-3"])
         .build();
@@ -231,27 +240,27 @@ fn open_new_project_window(
         .hexpand(true)
         .placeholder_text("Projektin kansio (polku)")
         .build();
-    let browse = gtk4::Button::with_label("Selaa...");
+    let browse = gtk4::Button::with_label(s.browse);
     path_row.append(&path_entry);
     path_row.append(&browse);
     content.append(&path_row);
 
     let name_entry = gtk4::Entry::builder()
-        .placeholder_text("Projektin nimi (valinnainen)")
+        .placeholder_text(s.project_name_placeholder)
         .build();
     content.append(&name_entry);
 
-    let init_git = gtk4::CheckButton::with_label("Alusta Git-repo jos puuttuu");
+    let init_git = gtk4::CheckButton::with_label(s.init_git);
     init_git.set_active(true);
-    let create_config = gtk4::CheckButton::with_label("Luo config.toml jos puuttuu");
+    let create_config = gtk4::CheckButton::with_label(s.create_config);
     create_config.set_active(false);
     content.append(&init_git);
     content.append(&create_config);
 
     let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     actions.set_halign(gtk4::Align::End);
-    let cancel = gtk4::Button::with_label("Peru");
-    let create = gtk4::Button::with_label("Luo projekti");
+    let cancel = gtk4::Button::with_label(s.cancel);
+    let create = gtk4::Button::with_label(s.create_project);
     create.add_css_class("suggested-action");
     actions.append(&cancel);
     actions.append(&create);
@@ -269,13 +278,14 @@ fn open_new_project_window(
     {
         let parent2 = parent.clone();
         let path_entry2 = path_entry.clone();
+        let s_browse = s.clone();
         browse.connect_clicked(move |_| {
             let dialog = gtk4::FileChooserNative::builder()
-                .title("Valitse projektikansio")
+                .title(s_browse.choose_project_folder)
                 .transient_for(&parent2)
                 .action(gtk4::FileChooserAction::SelectFolder)
-                .accept_label("Valitse")
-                .cancel_label("Peru")
+                .accept_label(s_browse.choose_folder_accept)
+                .cancel_label(s_browse.cancel)
                 .build();
             let pe = path_entry2.clone();
             dialog.connect_response(move |d, response| {
@@ -293,6 +303,7 @@ fn open_new_project_window(
     }
     {
         let win2 = win.clone();
+        let s_create = s.clone();
         create.connect_clicked(move |_| {
             let path = path_entry.text().trim().to_string();
             if path.is_empty() {
@@ -300,7 +311,7 @@ fn open_new_project_window(
             }
             let project_path = std::path::PathBuf::from(&path);
             if let Err(e) = std::fs::create_dir_all(&project_path) {
-                chat.append_message("error", &format!("Projektikansion luonti epäonnistui: {e}"));
+                chat.append_message("error", &format!("{}: {e}", s_create.project_folder_create_failed));
                 return;
             }
 
@@ -311,9 +322,9 @@ fn open_new_project_window(
                     .current_dir(&project_path)
                     .output();
                 match out {
-                    Ok(o) if o.status.success() => chat.append_message("system", "Git-repo alustettu."),
-                    Ok(o) => chat.append_message("error", &format!("git init epäonnistui: {}", String::from_utf8_lossy(&o.stderr))),
-                    Err(e) => chat.append_message("error", &format!("git init epäonnistui: {e}")),
+                    Ok(o) if o.status.success() => chat.append_message("system", s_create.git_initialized),
+                    Ok(o) => chat.append_message("error", &format!("{}: {}", s_create.git_init_failed, String::from_utf8_lossy(&o.stderr))),
+                    Err(e) => chat.append_message("error", &format!("{}: {e}", s_create.git_init_failed)),
                 }
             }
 
@@ -321,7 +332,7 @@ fn open_new_project_window(
                 let cfg = project_path.join("config.toml");
                 if !cfg.exists() {
                     let _ = std::fs::write(&cfg, "# Forgepath project config\n# Lisää provider- ja rooliasetukset tähän.\n");
-                    chat.append_message("system", "Luotiin config.toml.");
+                    chat.append_message("system", s_create.config_created);
                 }
             }
 
@@ -345,12 +356,12 @@ fn open_new_project_window(
                 );
             }
 
-            status.set_label(&format!("Projekti: {path} (dry-run)"));
+            status.set_label(&format!("{}: {path} ({})", s_create.project_prefix, s_create.dry_run));
             chat.clear();
             composer.clear();
-            chat.append_message("system", &format!("Uusi projekti luotu: {display_name} ({path})"));
+            chat.append_message("system", &format!("{}: {display_name} ({path})", s_create.new_project_created));
             log_chat(&Some(path.clone()), "system", "project_created", &format!("new project: {display_name}"), None);
-            refresh_sidebar(&sidebar, &state);
+            refresh_sidebar(&sidebar, &state, &s_create);
             win2.close();
         });
     }
@@ -363,13 +374,14 @@ fn choose_project_folder(
     sidebar: SidebarParts,
     status: gtk4::Label,
     chat: ChatView,
+    s: Rc<Strings>,
 ) {
     let dialog = gtk4::FileChooserNative::builder()
-        .title("Avaa projekti")
+        .title(s.open_project)
         .transient_for(&window)
         .action(gtk4::FileChooserAction::SelectFolder)
-        .accept_label("Avaa")
-        .cancel_label("Peru")
+        .accept_label(s.choose_folder_accept)
+        .cancel_label(s.cancel)
         .build();
     dialog.connect_response(move |d, response| {
         if response == gtk4::ResponseType::Accept {
@@ -390,9 +402,9 @@ fn choose_project_folder(
                             20,
                         );
                     }
-                    status.set_label(&format!("Projekti: {path_str} (dry-run)"));
-                    chat.append_message("system", &format!("Projekti valittu: {path_str}"));
-                    refresh_sidebar(&sidebar, &state);
+                    status.set_label(&format!("{}: {path_str} ({})", s.project_prefix, s.dry_run));
+                    chat.append_message("system", &format!("{}: {path_str}", s.project_selected));
+                    refresh_sidebar(&sidebar, &state, &s);
                 }
             }
         }
@@ -401,48 +413,48 @@ fn choose_project_folder(
     dialog.show();
 }
 
-fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState, chat: ChatView, status: gtk4::Label) {
+fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, s: Rc<Strings>) {
     let project = state.borrow().active_project.clone();
     log_chat(&project, "user", "chat", &text, None);
-    chat.append_message("sinä", &text);
+    chat.append_message(s.you, &text);
 
     if let Some(cmd) = commands::parse_command(&text) {
         match cmd {
             Command::Plan => {
-                let msg = "Suunnitelmaluonnos: kerää päätökset chatista ja aja /toteuta kun haluat käynnistää ajon.";
+                let msg = s.plan_draft;
                 chat.append_message("agent", msg);
                 log_chat(&project, "assistant", "plan", msg, None);
             }
             Command::Run { name } => {
                 let Some(repo) = project.clone() else {
-                    chat.append_message("system", "Valitse ensin projekti.");
+                    chat.append_message("system", s.select_project_first);
                     return;
                 };
                 if run_state.borrow().running {
-                    chat.append_message("system", "Ajo on jo käynnissä. Käytä /peru tai odota.");
+                    chat.append_message("system", s.run_already_running);
                     return;
                 }
                 let prompt = name.clone().unwrap_or_else(|| "Toteuta viimeisin suunnitelma".to_string());
                 let req = RunRequest::new(prompt.clone(), repo.clone());
-                chat.append_message("system", &format!("Käynnistetään ajo (dry-run): {prompt}"));
-                status.set_label(&format!("Ajo käynnissä: {repo}"));
-                start_runner(req, run_state, chat, status);
+                chat.append_message("system", &format!("{}: {prompt} ({})", s.run_started, s.dry_run));
+                status.set_label(&format!("{}: {repo}", s.run_started));
+                start_runner(req, run_state, chat, status, s.clone());
             }
             Command::Cancel => {
                 let token = run_state.borrow().cancel.clone();
                 if let Some(token) = token {
                     token.cancel();
-                    chat.append_message("system", "Peruutuspyyntö lähetetty käynnissä olevalle ajolle.");
+                    chat.append_message("system", s.cancel_requested);
                     log_chat(&project, "system", "cancel_requested", "cancel requested", None);
                 } else {
-                    chat.append_message("system", "Ei käynnissä olevaa ajoa.");
+                    chat.append_message("system", s.no_active_run);
                 }
             }
             Command::ShowDiff => {
-                chat.append_message("system", "Diff-näkymä tulee vaiheessa 3 (käytä toistaiseksi --save-diff / git diff).");
+                chat.append_message("system", s.diff_later);
             }
             Command::Merge => {
-                chat.append_message("system", "Yhdistäminen vaatii käyttäjän vahvistuksen. Automaattista mergeä ei tehdä.");
+                chat.append_message("system", s.merge_requires_confirmation);
                 log_chat(&project, "system", "merge_request", "merge requested by user; requires explicit confirmation", None);
             }
         }
@@ -450,12 +462,12 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
     }
 
     // Plain chat: planning mode only, no code changes.
-    let reply = "Suunnittelutila: viesti tallennettu. Käytä /toteuta kun haluat käynnistää ajon (dry-run oletuksena).";
+    let reply = s.planning_mode_reply;
     chat.append_message("agent", reply);
     log_chat(&project, "assistant", "chat", reply, None);
 }
 
-fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, status: gtk4::Label) {
+fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, s: Rc<Strings>) {
     let (tx, rx) = mpsc::channel::<RunnerEvent>();
     let cancel = CancelToken::new();
     {
@@ -493,7 +505,7 @@ fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, stat
         while let Ok(ev) = rx.try_recv() {
             match ev {
                 RunnerEvent::Started { prompt, repo } => {
-                    chat.append_message("system", &format!("Runner käynnistetty: {prompt} ({repo})"));
+                    chat.append_message("system", &format!("{}: {prompt} ({repo})", s.run_started));
                 }
                 RunnerEvent::Event(e) => {
                     let msg = if e.message.is_empty() { format!("[{}]", e.kind) } else { e.message.clone() };
@@ -514,8 +526,8 @@ fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, stat
                 }
                 RunnerEvent::Finished { status_code } => {
                     let ok = status_code == Some(0);
-                    chat.append_message("system", &format!("Ajo päättyi: exit={:?}", status_code));
-                    status.set_label(&format!("Projekti: {repo} ({})", if ok { "valmis" } else { "virhe" }));
+                    chat.append_message("system", &format!("{}: exit={:?}", s.run_finished, status_code));
+                    status.set_label(&format!("{}: {repo} ({})", s.project_prefix, if ok { s.ready } else { s.error }));
                     log_chat(&project, "system", "run_finished", &format!("exit={:?}", status_code), None);
                     {
                         let mut rs = run_state_done.borrow_mut();
@@ -525,8 +537,8 @@ fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, stat
                     return glib::ControlFlow::Break;
                 }
                 RunnerEvent::Cancelled => {
-                    chat.append_message("system", "Ajo peruttu.");
-                    status.set_label(&format!("Projekti: {repo} (peruttu)"));
+                    chat.append_message("system", s.run_cancelled);
+                    status.set_label(&format!("{}: {repo} ({})", s.project_prefix, s.cancelled));
                     log_chat(&project, "system", "run_cancelled", "cancelled", None);
                     {
                         let mut rs = run_state_done.borrow_mut();
@@ -537,7 +549,7 @@ fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, stat
                 }
                 RunnerEvent::Failed(msg) => {
                     chat.append_message("error", &msg);
-                    status.set_label(&format!("Projekti: {repo} (virhe)"));
+                    status.set_label(&format!("{}: {repo} ({})", s.project_prefix, s.error));
                     log_chat(&project, "system", "run_failed", &msg, None);
                     {
                         let mut rs = run_state_done.borrow_mut();

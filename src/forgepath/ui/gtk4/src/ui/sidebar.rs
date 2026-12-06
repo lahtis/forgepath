@@ -1,6 +1,8 @@
 use gtk4::prelude::*;
 use libadwaita as adw;
 
+use crate::ui::strings::Strings;
+
 pub struct SidebarParts {
     pub root: gtk4::Widget,
     pub new_project_button: gtk4::Button,
@@ -10,13 +12,13 @@ pub struct SidebarParts {
 }
 
 impl SidebarParts {
-    pub fn set_recent_projects(&self, projects: &[String]) {
+    pub fn set_recent_projects(&self, projects: &[String], empty_label: &str) {
         while let Some(child) = self.recent_list.first_child() {
             self.recent_list.remove(&child);
         }
         if projects.is_empty() {
             let row = gtk4::Label::builder()
-                .label("Ei viimeaikaisia projekteja")
+                .label(empty_label)
                 .halign(gtk4::Align::Start)
                 .margin_top(8)
                 .margin_bottom(8)
@@ -45,7 +47,7 @@ impl SidebarParts {
     }
 }
 
-pub fn build() -> SidebarParts {
+pub fn build(s: &Strings) -> SidebarParts {
     let container = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     container.set_margin_top(12);
     container.set_margin_bottom(12);
@@ -53,21 +55,21 @@ pub fn build() -> SidebarParts {
     container.set_margin_end(12);
 
     let title = gtk4::Label::builder()
-        .label("Forgepath")
+        .label(s.app_title)
         .halign(gtk4::Align::Start)
         .css_classes(["title-2"])
         .build();
     container.append(&title);
 
-    let new_project_button = gtk4::Button::with_label("Uusi projekti");
-    let open_project_button = gtk4::Button::with_label("Avaa projekti");
-    let settings_button = gtk4::Button::with_label("Asetukset");
+    let new_project_button = gtk4::Button::with_label(s.new_project);
+    let open_project_button = gtk4::Button::with_label(s.open_project);
+    let settings_button = gtk4::Button::with_label(s.settings);
     container.append(&new_project_button);
     container.append(&open_project_button);
     container.append(&settings_button);
 
     let recent_label = gtk4::Label::builder()
-        .label("Viimeaikaiset projektit")
+        .label(s.recent_projects)
         .halign(gtk4::Align::Start)
         .margin_top(12)
         .css_classes(["heading"])
