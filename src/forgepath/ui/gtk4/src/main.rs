@@ -1,4 +1,6 @@
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
 mod domain;
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
 mod services;
 
 #[cfg(feature = "gui")]
