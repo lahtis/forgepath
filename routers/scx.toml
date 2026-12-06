@@ -1,0 +1,25 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "scx"
+name = "SCX.ai"
+country = "Australia"
+region = "oceania"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api.scx.ai/v1"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "API key"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Yleisen SCX-rajapinnan ilmaista käyttöä ei vahvistettu. Erillisellä SambaNova Cloud -palvelulla on oma profiili."
+sources = ["https://platform.scx.ai/docs/guides/endpoints-and-limits", "https://platform.scx.ai/docs/models"]
+
+[research.api_access]
+kind = "unknown"

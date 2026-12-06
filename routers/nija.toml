@@ -1,0 +1,26 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "nija"
+name = "Nija"
+region = "africa"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://nija.africa/v1"
+models_path = "/models"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "API key"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "API käyttää ostettuja krediittejä. Saatavilla on kortittomia maksutapoja, joiden saatavuus riippuu maasta."
+sources = ["https://nija.africa/docs", "https://nija.africa/pricing"]
+
+[research.api_access]
+kind = "paid"
+credit_card_required = false

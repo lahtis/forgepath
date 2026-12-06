@@ -1,0 +1,27 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "fikra"
+name = "Fikra API"
+country = "Kenia"
+region = "africa"
+example_model = "qwen3.8-27b-free"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://api.fikraapi.co.ke/v1"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "API key"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Maksuton mallireitti ilman korttia. Ilmaismallin syötteitä ja vastauksia voidaan käyttää koulutukseen."
+sources = ["https://docs.fikraapi.co.ke/", "https://docs.fikraapi.co.ke/fikra-code"]
+
+[research.api_access]
+kind = "free"
+credit_card_required = false

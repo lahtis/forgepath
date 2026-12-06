@@ -1,0 +1,26 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "entai"
+name = "Entai Labs Inference"
+region = "africa"
+example_model = "entai-moe"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "https://entailabs.ai/openai/v1"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "API key"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Palvelu toimii useassa Afrikan maassa. Avainta pyydetään sähköpostitse. Ennakkomaksu onnistuu esimerkiksi tilisiirrolla, M-Pesalla tai EcoCashilla."
+sources = ["https://entailabs.ai/inference"]
+
+[research.api_access]
+kind = "paid"
+credit_card_required = false

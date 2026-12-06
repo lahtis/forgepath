@@ -1,6 +1,6 @@
 # API-avaimet ja ilmaiset testitilit
 
-Tarkistettu 6.12.2026. Raportti kattaa kaikki 65 `routers/`-profiilia. Alue kuvaa operaattoria. Se, voiko tilin avata Suomesta, riippuu palvelun alue-, tunnistus- ja maksuehdoista. Suomen saatavuus mainitaan, kun se pystyttiin tarkistamaan. Arvio perustuu virallisiin lähteisiin. Tilien avaamista, avainten myöntämistä ja API-kutsuja ei kokeiltu.
+Tarkistettu 6.12.2026. Raportti kattaa kaikki 74 `routers/`-profiilia. Alue kuvaa operaattoria. Se, voiko tilin avata Suomesta, riippuu palvelun alue-, tunnistus- ja maksuehdoista. Suomen saatavuus mainitaan, kun se pystyttiin tarkistamaan. Arvio perustuu virallisiin lähteisiin. Tilien avaamista, avainten myöntämistä ja API-kutsuja ei kokeiltu.
 
 ## Mistä aloittaisin Forgepath-testit
 
@@ -90,6 +90,25 @@ Google listaa Suomen Gemini API:n saatavuusalueeksi. API-asiakkaan tarjoamista E
 | [Z.ai – Zhipu](../../routers/z-ai.toml) | Maksullinen API | Yleinen API on käyttöhinnoiteltu. Mahdollista maksutonta mallia tai kampanjaa ei vahvistettu. [Ehdot](https://docs.z.ai/api-reference/introduction) |
 | [SiliconFlow – SiliconCloud](../../routers/siliconflow.toml) | Ehdot auki | Kiinan alustan dokumentaatio kuvaa varmennetuille tileille ilmaisia malleja. Profiilissa on kansainvälinen osoite, jonka vastaavia ehtoja ei vahvistettu. [Ehdot](https://docs.siliconflow.com/en/faqs/billing-rules) · [Avaimen luonti tai ohje](https://docs.siliconflow.com/en/userguide/quickstart) |
 | [UCloud – ModelVerse](../../routers/ucloud.toml) | Ehdot auki | Kansainvälisen ModelVersen avainohje on saatavilla. Ilmaisen tilin ehtoja ei vahvistettu. [Ehdot](https://www.ucloud-global.com/en/docs/modelverse/modelverse/quick-start) |
+
+## Afrikka
+
+| Tarjoaja | Taso | Mitä API-testissä tarvitaan |
+| --- | --- | --- |
+| [Fikra API](../../routers/fikra.toml) | Ilmainen | Maksuton mallireitti ilman korttia. Ilmaismallin syötteitä ja vastauksia voidaan käyttää koulutukseen. [Lähde 1](https://docs.fikraapi.co.ke/) · [Lähde 2](https://docs.fikraapi.co.ke/fikra-code) |
+| [Entai Labs Inference](../../routers/entai.toml) | Maksullinen API | Palvelu toimii useassa Afrikan maassa. Avainta pyydetään sähköpostitse. Ennakkomaksu onnistuu esimerkiksi tilisiirrolla, M-Pesalla tai EcoCashilla. [Lähde 1](https://entailabs.ai/inference) |
+| [Nija](../../routers/nija.toml) | Maksullinen API | API käyttää ostettuja krediittejä. Saatavilla on kortittomia maksutapoja, joiden saatavuus riippuu maasta. [Lähde 1](https://nija.africa/docs) · [Lähde 2](https://nija.africa/pricing) |
+| [Cassava AI – Model as a Service](../../routers/cassava-ai.toml) | Ehdot auki | Asiakkaat saavat API-avaimen. Julkista perusosoitetta, tarkkaa chat-protokollaa ja ilmaista kokeilua ei vahvistettu. [Lähde 1](https://www.cassava.ai/ai-compute/model-as-a-service/) |
+
+## Oseania
+
+| Tarjoaja | Taso | Mitä API-testissä tarvitaan |
+| --- | --- | --- |
+| [SCX.ai](../../routers/scx.toml) | Ehdot auki | Yleisen SCX-rajapinnan ilmaista käyttöä ei vahvistettu. Erillisellä SambaNova Cloud -palvelulla on oma profiili. [Lähde 1](https://platform.scx.ai/docs/guides/endpoints-and-limits) · [Lähde 2](https://platform.scx.ai/docs/models) |
+| [SCX.ai – SambaNova Cloud](../../routers/scx-sambanova.toml) | Kokeilu | Erillinen SCX:n palvelu ilmoittaa kokeilukrediittejä ilman luottokorttia. API-perusosoite ja protokolla jäivät varmistamatta. [Lähde 1](https://cloudsn.scx.ai/plans) |
+| [LocAI](../../routers/locai.toml) | Maksullinen API | Käyttö veloitetaan etukäteen ladatusta AUD-saldosta. Kortitonta kokeilua ei vahvistettu. [Lähde 1](https://locai.com.au/docs) · [Lähde 2](https://www.locai.com.au/pricing) |
+| [Maincode Matilda](../../routers/maincode-matilda.toml) | Maksullinen API | API-avain luodaan tilin asetuksista. API laskutetaan tokeneista. Starter-tason chat- ja koodikäyttö on erillinen. Tarkka API-osoite jäi varmistamatta. [Lähde 1](https://maincode.com/matilda/api) · [Lähde 2](https://maincode.com/pricing) |
+| [AI Foundry – Model as a Service](../../routers/ai-foundry-nz.toml) | Rajattu pääsy | Tarjouksella hankittava dedikoitu GPU ja yksityinen päätepiste Aucklandissa. Osoite ja avain ovat käyttöönottokohtaisia. [Lähde 1](https://www.aifoundry.co.nz/services/maas) · [Lähde 2](https://www.aifoundry.co.nz/) |
 
 ## Paikallinen käyttö
 

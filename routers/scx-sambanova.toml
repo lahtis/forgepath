@@ -1,0 +1,21 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "scx-sambanova"
+name = "SCX.ai – SambaNova Cloud"
+country = "Australia"
+region = "oceania"
+
+[provider.auth]
+description = "API key"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Erillinen SCX:n palvelu ilmoittaa kokeilukrediittejä ilman luottokorttia. API-perusosoite ja protokolla jäivät varmistamatta."
+sources = ["https://cloudsn.scx.ai/plans"]
+
+[research.api_access]
+kind = "trial"
+credit_card_required = false

@@ -1,0 +1,19 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "cassava-ai"
+name = "Cassava AI – Model as a Service"
+region = "africa"
+
+[provider.auth]
+description = "API key"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Asiakkaat saavat API-avaimen. Julkista perusosoitetta, tarkkaa chat-protokollaa ja ilmaista kokeilua ei vahvistettu."
+sources = ["https://www.cassava.ai/ai-compute/model-as-a-service/"]
+
+[research.api_access]
+kind = "unknown"

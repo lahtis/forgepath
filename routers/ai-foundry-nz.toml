@@ -1,0 +1,25 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "ai-foundry-nz"
+name = "AI Foundry – Model as a Service"
+country = "Uusi-Seelanti"
+region = "oceania"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url_template = "https://{deployment}.api.aifoundry.co.nz/v1"
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+description = "API key"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Tarjouksella hankittava dedikoitu GPU ja yksityinen päätepiste Aucklandissa. Osoite ja avain ovat käyttöönottokohtaisia."
+sources = ["https://www.aifoundry.co.nz/services/maas", "https://www.aifoundry.co.nz/"]
+
+[research.api_access]
+kind = "restricted"
