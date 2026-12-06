@@ -16,6 +16,8 @@ from forgepath.core.trace_report import COOLDOWN_EVENTS, is_call_record
 from .presentation import (
     ERROR_COLUMNS,
     PROVIDER_COLUMNS,
+    active_trace_event,
+    activity_detail,
     benchmark_status,
     cooldown_deadline,
     cooldown_detail,
@@ -63,6 +65,7 @@ class TraceMonitor(App[None]):
     CSS = """
     #feed-state { height: auto; padding: 0 1; background: $panel; }
     #benchmark-state { height: auto; padding: 0 1; }
+    #activity-state { height: auto; padding: 0 1; }
     #cooldown-detail { height: auto; padding: 0 1; }
     TabbedContent { height: 1fr; }
     #overview-body { padding: 1; }
@@ -87,6 +90,7 @@ class TraceMonitor(App[None]):
         self.snapshot: TraceSnapshot | None = None
         self.paused = False
         self._problem: str | None = None
+        self._active_event: dict[str, Any] | None = None
         self._latest_cooldown: dict[str, Any] | None = None
         self._cooldown_rows: dict[str, float] = {}
 
@@ -94,6 +98,7 @@ class TraceMonitor(App[None]):
         yield Header()
         yield Static(id="feed-state")
         yield Static(id="benchmark-state")
+        yield Static(id="activity-state")
         with TabbedContent():
             with TabPane("1 Overview", id="overview"):
                 with VerticalScroll():
@@ -186,9 +191,13 @@ class TraceMonitor(App[None]):
             self._problem = None
             self._show_snapshot(snapshot)
         else:
-            self._update_cooldown_time(time())
+            self._update_timers(time())
 
-    def _update_cooldown_time(self, now: float) -> None:
+    def _update_timers(self, now: float) -> None:
+        activity = self.query_one("#activity-state", Static)
+        activity.display = self._active_event is not None
+        if self._active_event is not None:
+            activity.update(activity_detail(self._active_event, now))
         detail = self.query_one("#cooldown-detail", Static)
         detail.display = self._latest_cooldown is not None
         if self._latest_cooldown is not None:
@@ -204,6 +213,7 @@ class TraceMonitor(App[None]):
 
     def _show_snapshot(self, snapshot: TraceSnapshot | None) -> None:
         self.snapshot = snapshot
+        self._active_event = active_trace_event(snapshot.records) if snapshot else None
         self._latest_cooldown = None
         self._cooldown_rows.clear()
         now = time()
@@ -231,7 +241,7 @@ class TraceMonitor(App[None]):
             self.query_one("#error-detail", Static).update(Text("No errors in this trace window."))
         if snapshot is None:
             overview.update(Text("No trace records to display."))
-            self._update_cooldown_time(now)
+            self._update_timers(now)
             return
         overview.update(monitor_overview(snapshot))
         providers.add_rows(
@@ -254,4 +264,4 @@ class TraceMonitor(App[None]):
                 events.add_row(
                     *(Text(label(values.get(field))) for _, field in EVENT_FIELDS), key=key
                 )
-        self._update_cooldown_time(now)
+        self._update_timers(now)

@@ -307,6 +307,34 @@ def test_monitor_follows_file_and_handles_keys(tmp_path, monkeypatch):
             assert "Task 02 · diff · Running" in str(
                 benchmark.content if hasattr(benchmark, "content") else benchmark.renderable
             )
+            activity = app.query_one("#activity-state", Static)
+            assert not activity.display
+            with path.open("ab") as stream:
+                stream.write(
+                    b'{"event":"provider_models_check","phase":"running","provider":"demo","model":"m","timestamp":3691}\n'
+                )
+            await pilot.press("r")
+            assert activity.display
+            assert "Checking provider models" in str(
+                activity.content if hasattr(activity, "content") else activity.renderable
+            )
+            with path.open("ab") as stream:
+                stream.write(b'{"event":"provider_models_check","phase":"finished"}\n')
+                stream.write(
+                    b'{"event":"model_call_started","request_id":"r1","role":"planner","provider":"demo","model":"m","attempt":1,"timestamp":3691}\n'
+                )
+            await pilot.press("r")
+            now += 1
+            await pilot.pause(1.1)
+            assert "Waiting for model · planner · demo / m · 1 s" in str(
+                activity.content if hasattr(activity, "content") else activity.renderable
+            )
+            with path.open("ab") as stream:
+                stream.write(
+                    b'{"request_id":"r1","role":"planner","provider":"demo","model":"m","attempt":1,"outcome":"success"}\n'
+                )
+            await pilot.press("r")
+            assert not activity.display
             with path.open("ab") as stream:
                 stream.write(b'{"event":"benchmark_run","phase":"finished"}\n')
                 stream.write(

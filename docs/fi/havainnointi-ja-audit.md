@@ -110,6 +110,8 @@ Kokeile ilman mallipalvelinta ajamalla repon juuressa `bash demo.sh`. Noin viide
 
 Benchmarkin voi käynnistää suoraan monitoriin komennolla `./benchmarks/run-compare.sh --monitor`. Monitori seuraa koko vertailun live-lokia tehtävä- ja ajotilavaihdosten yli. [Benchmarkin monitorin käyttö](../../benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa)
 
+Tilarivi näyttää käynnissä olevan tarjoajan `/models`-tarkistuksen tai mallivastauspyynnön sekä odotusajan sekunteina. Mallikutsu lasketaan mittareihin, kun sen lopputulos kirjataan traceen.
+
 ## Audit-loki
 
 Audit-loki on opt-in. Käyttöönotto:

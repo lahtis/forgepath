@@ -149,6 +149,36 @@ def benchmark_status(records: list[dict[str, Any]]) -> Text | None:
     return status
 
 
+def active_trace_event(records: list[dict[str, Any]]) -> dict[str, Any] | None:
+    finished_calls = set()
+    for record in reversed(records):
+        event = record.get("event")
+        if event in ("benchmark_task", "benchmark_run"):
+            return None
+        if event == "provider_models_check":
+            return record if record.get("phase") == "running" else None
+        if event == "model_call_started" or (not event and is_call_record(record)):
+            key = (*_call_key(record), str(record.get("attempt")))
+            if event == "model_call_started":
+                if key not in finished_calls:
+                    return record
+            else:
+                finished_calls.add(key)
+    return None
+
+
+def activity_detail(record: dict[str, Any], now: float) -> Text:
+    provider, model = label(record.get("provider")), label(record.get("model"))
+    if record.get("event") == "provider_models_check":
+        message = f"Checking provider models · {provider} / {model}"
+    else:
+        message = f"Waiting for model · {label(record.get('role'))} · {provider} / {model}"
+    started = record.get("timestamp")
+    if isinstance(started, (float, int)) and 0 <= started <= now:
+        message += f" · {int(now - started)} s"
+    return Text(message, style="bold #ffd479")
+
+
 def summary(path: Path, snapshot: TraceSnapshot) -> Text:
     report = snapshot.report
     result = Text("Trace activity\n", style="bold")

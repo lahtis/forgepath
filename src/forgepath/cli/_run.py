@@ -5,12 +5,14 @@ import json
 import logging
 import os
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
 from forgepath.core.audit import audit_log_from_config
 from forgepath.core.config import AgentConfig, resolve_config_path
 from forgepath.core.engine import AgentEvent, ForgepathEngine
+from forgepath.core.observability import record_event
 from forgepath.core.router import ModelRouter
 from forgepath.core.utils import (
     is_allowed_local_url,
@@ -18,6 +20,7 @@ from forgepath.core.utils import (
     safe_local_urlopen,
     safe_urlopen,
 )
+from forgepath.core.utils.env import get_env
 from forgepath.core.utils.safe_local_http import model_local_http_options
 
 from ._helpers import (
@@ -40,6 +43,7 @@ def _warn(msg: str) -> None:
 
 def _validate_provider_models(config: AgentConfig) -> None:
     """Startup check: warn if configured models are not listed by provider /models."""
+    trace_progress = bool(get_env("FORGEPATH_TRACE_FILE", "").strip())
     for name, p in (config.providers or {}).items():
         base_url = str(getattr(p, "base_url", "") or "").rstrip("/")
         model = str(getattr(p, "model", "") or "").strip()
@@ -52,6 +56,8 @@ def _validate_provider_models(config: AgentConfig) -> None:
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
         req = urllib.request.Request(url, headers=headers, method="GET")
+        if trace_progress:
+            record_event("provider_models_check", phase="running", provider=name, model=model, timestamp=time.time())
         try:
             local_options = model_local_http_options(url, config.lan_allowlist)
             if is_allowed_local_url(url, **local_options):
@@ -84,6 +90,9 @@ def _validate_provider_models(config: AgentConfig) -> None:
             if len(detail) > 160:
                 detail = detail[:160] + "..."
             _warn(f"Config check: could not validate provider '{name}' model '{model}' via {url}: {detail}")
+        finally:
+            if trace_progress:
+                record_event("provider_models_check", phase="finished", provider=name, model=model, timestamp=time.time())
 
 
 def add_run_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:

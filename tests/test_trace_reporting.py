@@ -86,7 +86,9 @@ def test_trace_file_preserves_token_counts_and_redacts_credentials(tmp_path, mon
         record_event("example", tokens={"input_tokens": "credential", "output_tokens": None, "total_tokens": None})
     finally:
         end_request()
-    _, event, summary = [json.loads(line) for line in trace.read_text().splitlines()]
+    started, call, event, summary = [json.loads(line) for line in trace.read_text().splitlines()]
+    assert started["event"] == "model_call_started"
+    assert all(started[key] == call[key] for key in ("request_id", "provider", "model", "attempt"))
     expected = {"input_tokens": 0, "output_tokens": 12, "total_tokens": 12}
     assert summary["tokens"] == expected
     assert summary["by_provider"]["p1"]["tokens"] == expected
