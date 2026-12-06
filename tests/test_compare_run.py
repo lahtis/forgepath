@@ -1,5 +1,6 @@
 import json
 import os
+import pty
 import shutil
 import subprocess
 from pathlib import Path
@@ -83,9 +84,12 @@ def test_benchmark_runs_in_private_copies(tmp_path, bundled):
 
     trace = output / "logs" / "benchmark-trace.jsonl"
     records = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
-    assert records[0] == {"event": "benchmark_run", "phase": "running"}
+    assert records[:2] == [
+        {"event": "benchmark_run", "phase": "preparing"},
+        {"event": "benchmark_run", "phase": "running"},
+    ]
     assert records[-1] == {"event": "benchmark_run", "phase": "tasks_finished"}
-    for index, mode in ((1, "diff"), (4, "edit")):
+    for index, mode in ((2, "diff"), (5, "edit")):
         start, call, end = records[index : index + 3]
         assert start == {"event": "benchmark_task", "case": "01", "mode": mode, "phase": "running"}
         [archive] = (output / mode).glob("trace-*.jsonl")
@@ -161,16 +165,33 @@ def test_benchmark_launcher_numbers_runs_and_uses_same_output_for_report(tmp_pat
     env = dict(
         os.environ, EXPECTED_CONFIG=str(config), EXPECT_MONITOR="true" if monitor else "false",
         PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        TERM="xterm",
     )
+    command = ["bash", str(launcher), *(["--monitor"] if monitor else []), config.name]
+    if monitor:
+        result = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=10)
+        assert result.returncode == 2
+        assert "requires an interactive terminal" in result.stderr
+        assert not (reports / "1.20").exists()
+
     for number in (20, 21):
-        result = subprocess.run(
-            ["bash", str(launcher), *(["--monitor"] if monitor else []), config.name],
-            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=10,
-        )
-        assert result.returncode == 0, result.stdout + result.stderr
+        if monitor:
+            master, terminal = pty.openpty()
+            try:
+                result = subprocess.run(
+                    command, cwd=tmp_path, env=env, stdin=terminal, stderr=terminal,
+                    stdout=subprocess.PIPE, text=True, timeout=10,
+                )
+            finally:
+                os.close(terminal)
+                os.close(master)
+        else:
+            result = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=10)
+        assert result.returncode == 0, (result.stdout, result.stderr)
         assert (reports / f"1.{number}" / "results.md").is_file()
         trace = reports / f"1.{number}" / "logs" / "benchmark-trace.jsonl"
-        assert json.loads(trace.read_text(encoding="utf-8").splitlines()[-1])["phase"] == "finished"
+        records = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
+        assert records[-1]["phase"] == "finished"
     for name in ("1.9", "1.19", "1.99-retry"):
         assert (reports / name / "keep").is_file()
 

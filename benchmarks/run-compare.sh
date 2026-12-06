@@ -36,9 +36,15 @@ cd -- "$benchmarks_dir/.."
 if [[ -d .venv/bin ]]; then
     export PATH="$PWD/.venv/bin:$PATH"
 fi
-if [[ "$monitor" == true ]] && ! python3 -c 'import rich, textual' 2>/dev/null; then
-    printf "Install benchmark dependencies and terminal support with python -m pip install -e '.[all]'.\n" >&2
-    exit 2
+if [[ "$monitor" == true ]]; then
+    if [[ ! -t 0 || ! -t 2 || -z "${TERM:-}" || "$TERM" == dumb ]]; then
+        printf 'The benchmark monitor requires an interactive terminal. Open a terminal to use --monitor, or omit --monitor for text output.\n' >&2
+        exit 2
+    fi
+    if ! python3 -c 'import rich, textual' 2>/dev/null; then
+        printf "Install benchmark dependencies and terminal support with python -m pip install -e '.[all]'.\n" >&2
+        exit 2
+    fi
 fi
 
 results_dir=docs/compare-runs

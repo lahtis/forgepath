@@ -27,13 +27,13 @@ Ajoskripti suorittaa seitsemän diff-ajoa ja kuusi edit-ajoa. Uuden tiedoston te
 
 ### Seuraa benchmarkia terminaalissa
 
-Yllä oleva `.[all]`-asennus sisältää terminaalituen. Käynnistä monitori samassa päätteessä benchmarkin kanssa.
+Yllä oleva `.[all]`-asennus sisältää terminaalituen. Käynnistä monitori interaktiivisessa päätteessä. Pelkän tekstitulosteen saat jättämällä `--monitor`-valitsimen pois.
 
 ```bash
 ./benchmarks/run-compare.sh --monitor
 ```
 
-`--monitor` toimii myös `--suite extended`- ja `--view-graph`-valitsimien kanssa. Monitori näyttää tehtävän numeron, diff- tai edit-tilan, analyysin tilan sekä mallikutsut, virheet ja päivittyvät cooldown-laskurit. Ajon tehtävät käyttävät samaa live-lokia. Näkymä jää auki, kun analyysi valmistuu. `q` sulkee monitorin ja palauttaa benchmarkin tekstitulosteen ajon päätyttyä.
+`--monitor` toimii myös `--suite extended`- ja `--view-graph`-valitsimien kanssa. Ensimmäinen tila on `Preparing benchmark`. Monitori näyttää valmistelun jälkeen tehtävän numeron, diff- tai edit-tilan, analyysin tilan sekä mallikutsut, virheet ja päivittyvät cooldown-laskurit. Ajon tehtävät käyttävät samaa live-lokia. Näkymä jää auki, kun analyysi valmistuu. `q` sulkee monitorin ja palauttaa benchmarkin tekstitulosteen ajon päätyttyä.
 
 Voit seurata ajoa myös toisesta päätteestä. Kopioi käynnistimen tulostaman `Benchmark trace` -rivin polku ja anna se komennolle `forgepath monitor POLKU`. Sama polku toimii myös ajon päätyttyä.
 

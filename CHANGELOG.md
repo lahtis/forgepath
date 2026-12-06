@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Show benchmark preparation immediately in the monitor and report when the launcher has no interactive terminal.
 - Show in-progress provider model checks and model calls, with elapsed time, in the terminal monitor.
 - Document the terminal monitor command for rerunning benchmark 1.35.
 

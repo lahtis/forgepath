@@ -129,6 +129,7 @@ def benchmark_status(records: list[dict[str, Any]]) -> Text | None:
 
     status = Text("Benchmark", style="bold #6ee7d0")
     phase = {
+        "preparing": "Preparing benchmark",
         "running": "Running",
         "tasks_finished": "Tasks finished",
         "analyzing": "Analyzing results",

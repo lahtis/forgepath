@@ -297,12 +297,18 @@ def test_monitor_follows_file_and_handles_keys(tmp_path, monkeypatch):
             path.unlink()
             await pilot.press("r")
             assert app.snapshot is None and calls.row_count == providers.row_count == 0
+            benchmark = app.query_one("#benchmark-state", Static)
+            path.write_bytes(b'{"event":"benchmark_run","phase":"preparing"}\n')
+            await pilot.press("r")
+            assert benchmark.display
+            assert "Preparing benchmark" in str(
+                benchmark.content if hasattr(benchmark, "content") else benchmark.renderable
+            )
             path.write_bytes(
                 b'{"event":"benchmark_run","phase":"running"}\n'
                 b'{"event":"benchmark_task","case":"02","mode":"diff","phase":"running"}\n'
             )
             await pilot.press("r")
-            benchmark = app.query_one("#benchmark-state", Static)
             assert benchmark.display
             assert "Task 02 · diff · Running" in str(
                 benchmark.content if hasattr(benchmark, "content") else benchmark.renderable

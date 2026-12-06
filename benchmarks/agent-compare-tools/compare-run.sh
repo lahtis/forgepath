@@ -66,6 +66,10 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+mkdir -p "$OUT_DIR"/{diff,edit,logs,gpu}
+benchmark_trace="$(cd -- "$OUT_DIR/logs" && pwd -P)/benchmark-trace.jsonl"
+printf '%s\n' '{"event":"benchmark_run","phase":"preparing"}' > "$benchmark_trace"
+
 BASE_REPO="$WORK_DIR/base"
 if [[ "$SOURCE_REPO" == "$BUNDLED_DEMO" ]]; then
     mkdir -- "$BASE_REPO"
@@ -84,9 +88,6 @@ else
     git clone --quiet --no-local -- "$SOURCE_REPO" "$BASE_REPO"
 fi
 
-mkdir -p "$OUT_DIR"/{diff,edit,logs,gpu}
-benchmark_trace="$(cd -- "$OUT_DIR/logs" && pwd -P)/benchmark-trace.jsonl"
-printf '%s\n' '{"event":"benchmark_run","phase":"running"}' > "$benchmark_trace"
 if [[ "$SOURCE_REPO" == "$BUNDLED_DEMO" ]]; then
     git -C "$BASE_REPO" bundle create "$(cd -- "$OUT_DIR" && pwd -P)/baseline.bundle" benchmark-base
 fi
@@ -114,6 +115,7 @@ fi
     echo "forgepath_version=$(forgepath --version 2>/dev/null || echo unknown)"
     echo "git_commit=$(git -C "$BASE_REPO" rev-parse HEAD)"
 } > "$OUT_DIR/metadata.txt"
+printf '%s\n' '{"event":"benchmark_run","phase":"running"}' >> "$benchmark_trace"
 
 slugify() {
     echo "$1" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | cut -c1-50 | sed 's/-$//'
