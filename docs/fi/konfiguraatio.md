@@ -86,6 +86,8 @@ Voit muuttaa Ollaman konteksti-ikkunaa lisäämällä tarjoajan olemassa olevaan
 num_ctx = 8192
 ```
 
+Forgepathin smoke-benchmarkissa `gemma4:e4b` katkesi viidesti noin 4096 tokenin kohdalla. Kun konteksti nostettiin 8192 tokeniin, uusinta-ajon kaikki 50 Ollama 2:n kutsua onnistuivat, myös kaksi vanhan rajan ylittänyttä kutsua (4401 ja 5219 tokenia). Kokonaiskesto vaihteli uusinta-ajoissa 4 minuutista 8 sekunnista 7 minuuttiin 40 sekuntiin. Reititys ja korjauskierrokset vaihtelivat ajojen välillä, joten kokonaiskestosta ei voi päätellä kontekstiasetuksen vaikutusta nopeuteen. [Benchmark-vertailu](../compare-runs/1.39/README.md)
+
 Konteksti sisältää sekä syötteen että vastauksen. Jos haluat rajata myös generoitujen tokenien määrää, aseta tarjoajan `extra_body.max_tokens`. Forgepath välittää sen Ollaman natiivissa pyynnössä `num_predict`-asetuksena.
 
 Jos OpenRouterin mallilista ylittää oletusrajan, lisää olemassa olevaan `[providers.openrouter]`-osioon esimerkiksi seuraava rivi.
