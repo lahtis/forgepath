@@ -851,14 +851,24 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         }
     });
 
+    let current_base_value = {
+        let raw_view = raw_view.clone();
+        let original_value = original_value.clone();
+        std::rc::Rc::new(move || {
+            let (s, e) = raw_view.buffer().bounds();
+            let raw = raw_view.buffer().text(&s, &e, false).to_string();
+            raw.parse::<toml::Value>().unwrap_or_else(|_| original_value.borrow().clone())
+        })
+    };
+
     {
         let collect_form = collect_form.clone();
-        let original_value = original_value.clone();
+        let current_base_value = current_base_value.clone();
         let raw_view = raw_view.clone();
         let status_label = status_label.clone();
         form_to_raw_btn.connect_clicked(move |_| {
             let form = collect_form();
-            match router_drafts::apply_form(original_value.borrow().clone(), &form) {
+            match router_drafts::apply_form(current_base_value(), &form) {
                 Ok(value) => match toml::to_string_pretty(&value) {
                     Ok(raw) => { raw_view.buffer().set_text(&raw); status_label.set_label("Lomake -> TOML ok."); }
                     Err(e) => status_label.set_label(&format!("TOML-serialisointi epäonnistui: {e}")),
@@ -924,12 +934,12 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
 
     {
         let collect_form = collect_form.clone();
-        let original_value = original_value.clone();
+        let current_base_value = current_base_value.clone();
         let raw_view = raw_view.clone();
         let status_label = status_label.clone();
         validate_btn.connect_clicked(move |_| {
             let form = collect_form();
-            match router_drafts::apply_form(original_value.borrow().clone(), &form) {
+            match router_drafts::apply_form(current_base_value(), &form) {
                 Ok(value) => {
                     if let Ok(raw) = toml::to_string_pretty(&value) { raw_view.buffer().set_text(&raw); }
                     let problems = router_drafts::validate_value(&value);
@@ -946,13 +956,13 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
 
     {
         let collect_form = collect_form.clone();
-        let original_value = original_value.clone();
+        let current_base_value = current_base_value.clone();
         let raw_view = raw_view.clone();
         let status_label = status_label.clone();
         let load_list = load_list.clone();
         save_btn.connect_clicked(move |_| {
             let form = collect_form();
-            match router_drafts::apply_form(original_value.borrow().clone(), &form) {
+            match router_drafts::apply_form(current_base_value(), &form) {
                 Ok(value) => {
                     if let Ok(raw) = toml::to_string_pretty(&value) { raw_view.buffer().set_text(&raw); }
                     match router_drafts::save_ui_draft_value(&value) {

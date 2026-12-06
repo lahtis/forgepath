@@ -194,7 +194,7 @@ pub fn apply_form(mut value: toml::Value, form: &RouterForm) -> Result<toml::Val
     } else {
         provider.remove("timeout");
     }
-    set_str(provider, "tier", &form.tier);
+    set_optional_str(provider, "tier", &form.tier);
     set_optional_str(provider, "model", &form.model);
     set_optional_str(provider, "models_addr", &form.models_addr);
     let models: Vec<toml::Value> = form.models.lines().map(str::trim).filter(|s| !s.is_empty()).map(|s| toml::Value::String(s.to_string())).collect();
