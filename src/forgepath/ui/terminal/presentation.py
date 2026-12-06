@@ -14,7 +14,7 @@ from rich.table import Table
 from rich.text import Text
 
 from forgepath.core.redaction import scrub_secret_text
-from forgepath.core.trace_report import is_call_record
+from forgepath.core.trace_report import COOLDOWN_EVENTS, is_call_record
 
 from .trace import TraceSnapshot
 
@@ -139,7 +139,7 @@ def monitor_overview(snapshot: TraceSnapshot) -> Group:
         outcome = label(call.get("outcome"))
         style = {"success": "#81e4b7", "error": "#ffa9a2", "failover": "#ffd479"}.get(outcome, "")
         recent.add_row(
-            Text(_trace_time(call.get("timestamp"))),
+            Text(trace_time(call.get("timestamp"))),
             Text(label(call.get("model"))),
             Text(label(call.get("provider"))),
             Text(outcome, style=style),
@@ -148,16 +148,32 @@ def monitor_overview(snapshot: TraceSnapshot) -> Group:
     window = "Last 512 KiB" if snapshot.clipped else "Current trace file"
     if ttft["count"]:
         window += " · TTFT can use total latency for non-streaming calls"
+    cooldown = next(
+        (record for record in reversed(snapshot.records) if record.get("event") in COOLDOWN_EVENTS),
+        None,
+    )
+    cooldown_details = []
+    if cooldown is not None:
+        provider, model = label(cooldown.get("provider")), label(cooldown.get("model"))
+        started = trace_time(cooldown.get("timestamp"))
+        duration = label(cooldown.get("cooldown_seconds"))
+        detail = Text(f"Latest cooldown: {provider} / {model}")
+        if duration != "–":
+            detail.append(f" · {duration} s")
+        if started != "–":
+            detail.append(f" · {started} UTC")
+        cooldown_details.append(detail)
     return Group(
         cards,
         Text(_cooldown_summary(report), style="bold"),
+        *cooldown_details,
         Text(window, style="dim"),
         Text("\nRecent model calls", style="bold"),
         recent if recent.row_count else Text("No model calls in this window.", style="dim"),
     )
 
 
-def _trace_time(value: object) -> str:
+def trace_time(value: object) -> str:
     if isinstance(value, (float, int)):
         try:
             return datetime.fromtimestamp(value, tz=UTC).strftime("%H:%M:%S")

@@ -1,5 +1,6 @@
 import io
 import json
+import time
 import urllib.error
 from types import SimpleNamespace
 
@@ -224,10 +225,15 @@ def test_retry_after_survives_http_transport_and_controls_routing(
         {"coder": [primary, backup]}, cooldown_seconds=60, max_cooldown_seconds=300
     )
 
+    started = time.time()
     assert router.complete("coder", "system", "task").provider_used == "backup"
     assert calls == [f"{primary_url}/chat/completions", f"{backup_url}/chat/completions"]
     assert router._get_health(primary).open_until == 1000 + expected_cooldown
     trace = [json.loads(line) for line in trace_file.read_text(encoding="utf-8").splitlines()]
+    [cooldown_event] = [entry for entry in trace if entry.get("event") == "circuit_open"]
+    assert cooldown_event["provider"] == "primary" and cooldown_event["model"] == "m"
+    assert cooldown_event["cooldown_seconds"] == expected_cooldown
+    assert started <= cooldown_event["timestamp"] <= time.time()
     [failure] = [entry for entry in trace if entry.get("outcome") == "failover"]
     assert failure["http_status"] == effective_status
     assert failure["rate_limits"]["tokens_remaining"] == 1024

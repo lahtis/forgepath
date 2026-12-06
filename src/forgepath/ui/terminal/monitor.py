@@ -10,7 +10,7 @@ from textual.widgets import DataTable, Footer, Header, Static, TabbedContent, Ta
 
 from forgepath.core.trace_report import is_call_record
 
-from .presentation import PROVIDER_COLUMNS, label, monitor_overview, provider_rows
+from .presentation import PROVIDER_COLUMNS, label, monitor_overview, provider_rows, trace_time
 from .trace import TraceSnapshot, read_snapshot
 
 CALL_FIELDS = (
@@ -27,9 +27,10 @@ CALL_FIELDS = (
     ("Request", "request_id"),
 )
 EVENT_FIELDS = (
-    ("Timestamp", "timestamp"),
     ("Event", "event"),
     ("Provider", "provider"),
+    ("Model", "model"),
+    ("Time UTC", "timestamp"),
     ("Cooldown s", "cooldown_seconds"),
     ("Error code", "error_code"),
     ("Node", "node"),
@@ -154,4 +155,13 @@ class TraceMonitor(App[None]):
             if is_call_record(record):
                 calls.add_row(*(Text(label(record.get(key))) for _, key in CALL_FIELDS))
             elif record.get("event"):
-                events.add_row(*(Text(label(record.get(key))) for _, key in EVENT_FIELDS))
+                events.add_row(
+                    *(
+                        Text(
+                            trace_time(record.get(key))
+                            if key == "timestamp"
+                            else label(record.get(key))
+                        )
+                        for _, key in EVENT_FIELDS
+                    )
+                )

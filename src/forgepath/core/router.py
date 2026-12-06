@@ -562,6 +562,7 @@ class ModelRouter:
                 "circuit_open",
                 provider=ep.name,
                 model=ep.model,
+                timestamp=time.time(),
                 cooldown_seconds=round(cooldown, 2),
                 failures=failures,
                 error_code=norm.code,

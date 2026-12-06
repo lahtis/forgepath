@@ -14,6 +14,8 @@ from .errors.classify import (
     PROVIDER_RATE_LIMIT,
 )
 
+COOLDOWN_EVENTS = ("circuit_open", "cooldown")
+
 
 def _percentile(values: list[float], p: float) -> float | None:
     if not values:
@@ -181,7 +183,7 @@ def aggregate_trace_records(records: list[dict[str, Any]], *, path: str | Path) 
                 g["output_tokens"] = (g["output_tokens"] or 0) + out_t
 
     event_counts = {
-        "circuit_open": "cooldown_events", "cooldown": "cooldown_events",
+        **dict.fromkeys(COOLDOWN_EVENTS, "cooldown_events"),
         "provider_cooldown_skip": "cooldown_skips", "provider_rate_limit_skip": "rate_limit_skips",
     }
     for r in records:

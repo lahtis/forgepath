@@ -123,7 +123,7 @@ def test_monitor_overview_shows_metrics_and_six_latest_calls(tmp_path):
     path = tmp_path / "trace.jsonl"
     path.write_bytes(
         b"".join(call(f"model-{index}") for index in range(8))
-        + b'{"event":"circuit_open","provider":"provider-a","cooldown_seconds":30}\n'
+        + b'{"event":"circuit_open","provider":"provider-a","model":"cooling-model","timestamp":3661,"cooldown_seconds":30}\n'
         + b'{"event":"provider_cooldown_skip","provider":"provider-a"}\n'
         + b'{"event":"provider_cooldown_skip","provider":"provider-a"}\n'
     )
@@ -138,6 +138,8 @@ def test_monitor_overview_shows_metrics_and_six_latest_calls(tmp_path):
         display = capture.get()
         assert "Model calls: 8" in display and "30.0 ms p95" in display
         assert "Cooldowns: 1" in display and "Skipped on cooldown: 2" in display
+        assert "provider-a / cooling-model" in display
+        assert "30 s" in display and "01:01:01 UTC" in display
         assert "model-0" not in display and "model-1" not in display
         assert display.index("model-7") < display.index("model-2")
 
@@ -159,13 +161,16 @@ def test_monitor_follows_file_and_handles_keys(tmp_path):
             assert app.snapshot is None
             path.write_bytes(
                 b'{"provider":"provider-a","role":"coder","outcome":"error","http_status":429,"error_code":"rate_limit"}\n'
-                b'{"event":"circuit_open","provider":"provider-a","cooldown_seconds":30,"error_code":"rate_limit"}\n'
+                b'{"event":"circuit_open","provider":"provider-a","model":"cooling-model","timestamp":3661,"cooldown_seconds":30,"error_code":"rate_limit"}\n'
             )
             await pilot.pause(1.1)
             assert calls.row_count == events.row_count == providers.row_count == 1
             assert {value.plain for value in calls.get_row_at(0)} >= {"error", "rate_limit", "429"}
             assert {value.plain for value in events.get_row_at(0)} >= {
                 "circuit_open",
+                "provider-a",
+                "cooling-model",
+                "01:01:01",
                 "30",
                 "rate_limit",
             }
