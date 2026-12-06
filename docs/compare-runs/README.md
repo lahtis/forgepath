@@ -39,6 +39,7 @@ bash benchmarks/run-compare.sh --view-graph
 - [1.30](1.30/results.md)
 - [1.31](1.31/results.md)
 - [1.32](1.32/results.md)
+- [1.34](1.34/README.md)
 - [ATL-v1: Forgepathin Python-graafi ja Atlas](atl-v1/README.md)
 - [Atlas-vertailu, mallireititys ja GPU-mittaus](atlas-real-test.md)
 
@@ -67,6 +68,7 @@ bash benchmarks/run-compare.sh --view-graph
 | [1.30](1.30/results.md) | 0/6 | 5/5 | 0/2 läpäisi | Qwen2.5-Coder 14B Ollamalla. Diffin pakolliset tarkistukset estivät erillisen hyväksyntätestin kaikissa tehtävissä. |
 | [1.31](1.31/results.md) | 6/7 | 3/6 | 2/3 läpäisi | Ruffin lähtötilavertailu käyttöön. Uusi `I001`-korjaustehtävä 07 läpäisi molemmissa tiloissa. Neljä tehtäväajoa päättyi kaikkien tarkistusten `not_run`-tilaan. |
 | [1.32](1.32/results.md) | 6/7 | 4/6 | 2/3 läpäisi | Edit 03 läpäisi korjauskierroksen jälkeen. Edellisen ajon neljä `not_run`-tapausta pääsivät tarkistuksiin. Tehtävä 02 pysähtyi Ruffiin molemmissa tiloissa ja edit 04 Pyrightiin. |
+| [1.34](1.34/README.md) | 0/7, kaikki ohitettu | 0/6, kaikki ohitettu | Ei käynnistynyt | Reviewerilta puuttui `code-review`-skill kaikissa 13 ajossa. Testerin pytest läpäisi 13/13 ja Ruff 11/13. |
 
 Ajoista 1.31 alkaen tulos `pytest_ok` edellyttää myös Ruffin hyväksyntää. Samalla tehtävää 02 täsmennettiin ja lisättiin tehtävä 07. Ajojen 1.29–1.30 diff- ja edit-polut käyttivät eri pakollisia tarkistuksia.
 
@@ -80,36 +82,36 @@ Ajoista 1.31 alkaen tulos `pytest_ok` edellyttää myös Ruffin hyväksyntää. 
 - **Diff 04 / 1.23:** `providers_unavailable`, fallback estyi `non_localized_paths`; edit 04 simulated_ok mutta pytest_fail (`rc=1`) - seuraa edit-apply/tester-copy ja semanttista validointia.
 - **Provider-health** näkyy trace/quota-yhteenvedoissa ja orchestrator-varoituksissa; 429/cooldown/failoverit selittävät osan latenssi-/vaihteluista.
 
-## Mallien onnistuminen tehtävittäin (1.10–1.33)
+## Mallien onnistuminen tehtävittäin (1.10–1.34)
 
-Lähde: compare-runien `results.md` (osiot 6 ja 7), ajot 1.10, 1.11, 1.12, 1.13, 1.14, 1.15, 1.16, 1.17, 1.19, 1.20, 1.21, 1.22, 1.23, 1.24, 1.25, 1.26, 1.27, 1.28, 1.29, 1.30, 1.31, 1.32, 1.33. Luku `ok/n (f=fail,s=skip)` = tehtävät, joissa malli esiintyi osion 6 onnistuneiden mallien joukossa: `ok` = semanttinen `pytest_ok`, `f` = semanttinen `pytest_fail`, `s` = `skip/no_run/providers_unavailable`. Epäonnistumiset ovat mukana nimittäjässä ja eriteltyinä. Tämä ei laske mallikutsuja, jotka epäonnistuivat ennen kuin malli pääsi osion 6 onnistuneiden listalle; paikalliset trace-tiedostot voivat sisältää tarkemman kutsutason virhedatan. Tämä on korrelaatio, ei kontrolloitu A/B-vertailu. Päivitä: `python3 docs/compare-runs/update_model_success.py`.
+Lähde: compare-runien `results.md` (osiot 6 ja 7), ajot 1.10, 1.11, 1.12, 1.13, 1.14, 1.15, 1.16, 1.17, 1.19, 1.20, 1.21, 1.22, 1.23, 1.24, 1.25, 1.26, 1.27, 1.28, 1.29, 1.30, 1.31, 1.32, 1.33, 1.34. Luku `ok/n (f=fail,s=skip)` = tehtävät, joissa malli esiintyi osion 6 onnistuneiden mallien joukossa: `ok` = semanttinen `pytest_ok`, `f` = semanttinen `pytest_fail`, `s` = `skip/no_run/providers_unavailable`. Epäonnistumiset ovat mukana nimittäjässä ja eriteltyinä. Tämä ei laske mallikutsuja, jotka epäonnistuivat ennen kuin malli pääsi osion 6 onnistuneiden listalle; paikalliset trace-tiedostot voivat sisältää tarkemman kutsutason virhedatan. Tämä on korrelaatio, ei kontrolloitu A/B-vertailu. Päivitä: `python3 docs/compare-runs/update_model_success.py`.
 
 ### Pilvimallit
 
-![Pilvimallit pytest_ok-onnistuminen tehtävittäin (1.10–1.33)](model-success-cloud-1.10-1.33.svg)
+![Pilvimallit pytest_ok-onnistuminen tehtävittäin (1.10–1.34)](model-success-cloud-1.10-1.34.svg)
 
 | Tehtävä | Diff: paras / heikoin | Edit: paras / heikoin |
 |---|---|---|
 | fix-the-empty-or-whitespace-only-name-bug-in-app-p | paras: `nemotron-3-ultra-550b...` 1/1 (f=0,s=0) · heikoin: `gpt-oss-120b` 1/1 (f=0,s=0) | paras: `nemotron-3-ultra-550b...` 1/1 (f=0,s=0) · heikoin: `gpt-oss-120b` 1/1 (f=0,s=0) |
-| in-app-py-add-this-docstring-to-the-greet-function | paras: `gemini-3.8-flash` 8/8 (f=0,s=0) · heikoin: `gpt-oss-120b` 17/18 (f=0,s=1) | paras: `gpt-oss-120b` 17/17 (f=0,s=0) · heikoin: `MiniMax-M3.1-Flash` 7/7 (f=0,s=0) |
+| in-app-py-add-this-docstring-to-the-greet-function | paras: `gemini-3.8-flash` 8/8 (f=0,s=0) · heikoin: `nemotron-3-ultra-550b...` 7/8 (f=0,s=1) | paras: `nemotron-3-ultra-550b...` 11/11 (f=0,s=0) · heikoin: `gpt-oss-120b` 17/18 (f=0,s=1) |
 | at-the-top-of-app-py-add-the-line-from-typing-impo | paras: `MiniMax-M3.1-Flash` 2/2 (f=0,s=0) · heikoin: `gemini-3.8-flash` 7/8 (f=1,s=0) | paras: `nemotron-3-ultra-550b...` 9/9 (f=0,s=0) · heikoin: `gpt-oss-120b` 15/16 (f=0,s=1) |
 | extract-greeting-formatting-in-app-py-into-format | paras: `nemotron-3-ultra-550b...` 1/1 (f=0,s=0) · heikoin: `gpt-oss-120b` 1/1 (f=0,s=0) | paras: `nemotron-3-ultra-550b...` 1/1 (f=0,s=0) · heikoin: `gpt-oss-120b` 1/1 (f=0,s=0) |
-| in-app-py-import-optional-from-typing-and-use-opti | - | - |
+| in-app-py-import-optional-from-typing-and-use-opti | paras: `nemotron-3-ultra-550b...` 0/1 (f=0,s=1) · heikoin: `gpt-oss-120b` 0/1 (f=0,s=1) | paras: `gpt-oss-120b` 0/1 (f=0,s=1) |
 | add-total-cents-price-cents-quantity-percent-0-to | paras: `nemotron-3-ultra-550b...` 1/1 (f=0,s=0) · heikoin: `gpt-oss-120b` 1/1 (f=0,s=0) | paras: `nemotron-3-ultra-550b...` 1/1 (f=0,s=0) · heikoin: `gpt-oss-120b` 1/1 (f=0,s=0) |
-| in-app-py-rename-the-parameter-name-to-who-in-the | paras: `nemotron-3-ultra-550b...` 7/12 (f=0,s=5) · heikoin: `MiniMax-M3.1-Flash` 0/4 (f=0,s=4) | paras: `gpt-oss-120b` 15/15 (f=0,s=0) · heikoin: `MiniMax-M3.1-Flash` 7/7 (f=0,s=0) |
+| in-app-py-rename-the-parameter-name-to-who-in-the | paras: `nemotron-3-ultra-550b...` 7/12 (f=0,s=5) · heikoin: `MiniMax-M3.1-Flash` 0/4 (f=0,s=4) | paras: `nemotron-3-ultra-550b...` 9/9 (f=0,s=0) · heikoin: `gpt-oss-120b` 15/16 (f=0,s=1) |
 | in-app-py-implement-main-argv-none-using-argparse | paras: `nemotron-3-ultra-550b...` 1/1 (f=0,s=0) · heikoin: `gpt-oss-120b` 1/1 (f=0,s=0) | paras: `nemotron-3-ultra-550b...` 1/1 (f=0,s=0) · heikoin: `gpt-oss-120b` 1/1 (f=0,s=0) |
-| in-app-py-update-the-shout-function-if-name-is-not | paras: `MiniMax-M3.1-Flash` 5/5 (f=0,s=0) · heikoin: `gpt-oss-120b` 12/15 (f=1,s=2) | paras: `nemotron-3-ultra-550b...` 10/10 (f=0,s=0) · heikoin: `gpt-oss-120b` 14/15 (f=1,s=0) |
-| create-a-new-file-src-new-module-py-with-a-functio | paras: `nemotron-3-ultra-550b...` 9/9 (f=0,s=0) · heikoin: `gpt-oss-120b` 13/14 (f=0,s=1) | - |
+| in-app-py-update-the-shout-function-if-name-is-not | paras: `MiniMax-M3.1-Flash` 5/5 (f=0,s=0) · heikoin: `gpt-oss-120b` 12/16 (f=1,s=3) | paras: `nemotron-3-ultra-550b...` 10/10 (f=0,s=0) · heikoin: `gpt-oss-120b` 14/16 (f=1,s=1) |
+| create-a-new-file-src-new-module-py-with-a-functio | paras: `nemotron-3-ultra-550b...` 9/9 (f=0,s=0) · heikoin: `gpt-oss-120b` 13/15 (f=0,s=2) | - |
 | in-pricing-py-reject-negative-quantity-or-negative | paras: `nemotron-3-ultra-550b...` 1/1 (f=0,s=0) · heikoin: `gpt-oss-120b` 1/1 (f=0,s=0) | paras: `gpt-oss-120b` 1/1 (f=0,s=0) |
 | in-pricing-py-repair-apply-discount-so-half-cent-d | paras: `gpt-oss-120b` 1/1 (f=0,s=0) | paras: `gpt-oss-120b` 0/1 (f=0,s=1) |
-| refactor-app-py-add-a-helper-function-format-messa | paras: `nemotron-3-ultra-550b...` 11/11 (f=0,s=0) · heikoin: `gpt-oss-120b` 12/15 (f=1,s=2) | paras: `gemini-3.8-flash` 8/8 (f=0,s=0) · heikoin: `nemotron-3-ultra-550b...` 11/12 (f=0,s=1) |
-| fix-ruff-i001-in-test-app-py-by-sorting-the-import | - | - |
+| refactor-app-py-add-a-helper-function-format-messa | paras: `gemini-3.8-flash` 8/8 (f=0,s=0) · heikoin: `gpt-oss-120b` 12/16 (f=1,s=3) | paras: `gemini-3.8-flash` 8/8 (f=0,s=0) · heikoin: `gpt-oss-120b` 13/15 (f=0,s=2) |
+| fix-ruff-i001-in-test-app-py-by-sorting-the-import | paras: `nemotron-3-ultra-550b...` 0/1 (f=0,s=1) · heikoin: `gpt-oss-120b` 0/1 (f=0,s=1) | paras: `gpt-oss-120b` 0/1 (f=0,s=1) |
 | in-app-py-add-subtotal-label-price-cents-quantity | paras: `gpt-oss-120b` 1/1 (f=0,s=0) | paras: `gpt-oss-120b` 1/1 (f=0,s=0) |
 | in-app-py-add-main-argv-none-that-takes-a-name-and | paras: `gpt-oss-120b` 0/1 (f=0,s=1) | - |
 
 ### Paikalliset mallit
 
-![Paikalliset mallit pytest_ok-onnistuminen tehtävittäin (1.10–1.33)](model-success-local-1.10-1.33.svg)
+![Paikalliset mallit pytest_ok-onnistuminen tehtävittäin (1.10–1.34)](model-success-local-1.10-1.34.svg)
 
 | Tehtävä | Diff: paras / heikoin | Edit: paras / heikoin |
 |---|---|---|

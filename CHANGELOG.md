@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Archive smoke compare run 1.34 and refresh per-task model charts. A missing Reviewer `code-review` skill aborted all 13 task runs before semantic acceptance.
 - Attach the terminal monitor to a diff/edit benchmark with `benchmarks/run-compare.sh --monitor`. Follow task progress, model calls, and cooldowns across the run while preserving per-task trace files for analysis. The benchmark setup uses `forgepath[all]`, which includes terminal support.
 - Show cooldown events and skips in terminal trace summaries. The monitor shows the provider, model, error codes, HTTP status, and cooldown end time with a live countdown that updates without new trace records. Exercise them with the synthetic trace demo.
 - Add optional terminal trace views with `forgepath status` for snapshots and `forgepath monitor` for live metrics, recent model calls, and detailed provider, call, and event tabs. Install them with `forgepath[terminal]`.
