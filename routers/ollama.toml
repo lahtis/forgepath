@@ -8,6 +8,7 @@ model = "qwen2.5-coder:14b"
 api_key_env = ""
 timeout = 600
 tier = "local"
+num_ctx = 8192
 
 [research]
 status = "draft"

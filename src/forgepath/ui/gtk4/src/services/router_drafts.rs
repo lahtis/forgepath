@@ -17,6 +17,7 @@ pub struct RouterForm {
     pub api_key_env: String,
     pub timeout: String,
     pub tier: String,
+    pub num_ctx: String,
     pub research_status: String,
     pub checked_on: String,
     pub notes: String,
@@ -101,6 +102,7 @@ pub fn load_form(path: &Path) -> Result<(RouterForm, toml::Value), String> {
         api_key_env: get_str(provider, "api_key_env"),
         timeout: provider.and_then(|t| t.get("timeout")).map(value_to_string).unwrap_or_default(),
         tier: get_str(provider, "tier"),
+        num_ctx: provider.and_then(|t| t.get("num_ctx")).map(value_to_string).unwrap_or_default(),
         research_status: get_str(research, "status"),
         checked_on: get_str(research, "checked_on"),
         notes: get_str(research, "notes"),
@@ -144,6 +146,11 @@ pub fn apply_form(mut value: toml::Value, form: &RouterForm) -> Result<toml::Val
         provider.remove("timeout");
     }
     set_str(provider, "tier", &form.tier);
+    if let Some(num_ctx) = parse_optional_int(&form.num_ctx)? {
+        provider.insert("num_ctx".into(), toml::Value::Integer(num_ctx));
+    } else {
+        provider.remove("num_ctx");
+    }
 
     let research = root.entry("research").or_insert_with(|| toml::Value::Table(Default::default()));
     let research = research.as_table_mut().ok_or("research not table")?;
@@ -184,6 +191,12 @@ pub fn validate_value(value: &toml::Value) -> Vec<String> {
         Some(toml::Value::Integer(i)) if *i > 0 => {}
         Some(toml::Value::Integer(_)) => problems.push("provider.timeout pitää olla > 0".into()),
         Some(_) => problems.push("provider.timeout pitää olla numero".into()),
+        None => {} // optional
+    }
+    match provider.get("num_ctx") {
+        Some(toml::Value::Integer(i)) if *i > 0 => {}
+        Some(toml::Value::Integer(_)) => problems.push("provider.num_ctx pitää olla > 0".into()),
+        Some(_) => problems.push("provider.num_ctx pitää olla numero".into()),
         None => {} // optional
     }
 
@@ -240,7 +253,7 @@ fn scan_empty_numbers(v: &toml::Value, path: String, problems: &mut Vec<String>)
 }
 
 fn is_numeric_key(key: &str) -> bool {
-    matches!(key, "timeout" | "rpm" | "rpd" | "tpm" | "tpd" | "cooldown_seconds" | "max_retries_per_model" | "cap_hours" | "default_hours" | "quarantine_hours" | "base_max_seconds")
+    matches!(key, "timeout" | "num_ctx" | "rpm" | "rpd" | "tpm" | "tpd" | "cooldown_seconds" | "max_retries_per_model" | "cap_hours" | "default_hours" | "quarantine_hours" | "base_max_seconds")
 }
 
 pub fn save_ui_draft(form: &RouterForm, original: &toml::Value) -> Result<PathBuf, String> {
@@ -271,6 +284,7 @@ mod tests {
             api_key_env: "DEMO_API_KEY".into(),
             timeout: "120".into(),
             tier: "free".into(),
+            num_ctx: "8192".into(),
             research_status: "draft".into(),
             checked_on: "".into(),
             notes: "".into(),

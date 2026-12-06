@@ -497,6 +497,7 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
     let api_key_env_entry = gtk4::Entry::builder().placeholder_text("provider.api_key_env").build();
     let timeout_entry = gtk4::Entry::builder().placeholder_text("provider.timeout (numero tai tyhjä)").build();
     let tier_entry = gtk4::Entry::builder().placeholder_text("provider.tier").build();
+    let num_ctx_entry = gtk4::Entry::builder().placeholder_text("provider.num_ctx (esim. 8192 paikalliselle Ollamalle)").build();
     let status_entry = gtk4::Entry::builder().placeholder_text("research.status").build();
     let checked_entry = gtk4::Entry::builder().placeholder_text("research.checked_on").build();
     let notes_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
@@ -521,6 +522,7 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
     add_row(&form_box, "api_key_env", &api_key_env_entry);
     add_row(&form_box, "timeout", &timeout_entry);
     add_row(&form_box, "tier", &tier_entry);
+    add_row(&form_box, "num_ctx", &num_ctx_entry);
     add_row(&form_box, "status", &status_entry);
     add_row(&form_box, "checked_on", &checked_entry);
     form_box.append(&notes_frame);
@@ -599,6 +601,7 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
         let checked_entry = checked_entry.clone();
         let notes_view = notes_view.clone();
         let sources_view = sources_view.clone();
+        let num_ctx_entry = num_ctx_entry.clone();
         new_btn.connect_clicked(move |_| {
             *selected_path.borrow_mut() = None;
             *original_value.borrow_mut() = toml::Value::Table(Default::default());
@@ -608,6 +611,7 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
             api_key_env_entry.set_text("");
             timeout_entry.set_text("");
             tier_entry.set_text("");
+            num_ctx_entry.set_text("");
             status_entry.set_text("draft");
             checked_entry.set_text("");
             notes_view.buffer().set_text("");
@@ -631,6 +635,7 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
         let checked_entry = checked_entry.clone();
         let notes_view = notes_view.clone();
         let sources_view = sources_view.clone();
+        let num_ctx_entry = num_ctx_entry.clone();
         list.connect_row_selected(move |_, row| {
             let Some(row) = row else { return; };
             let path = std::path::PathBuf::from(row.widget_name().to_string());
@@ -644,6 +649,7 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
                     api_key_env_entry.set_text(&form.api_key_env);
                     timeout_entry.set_text(&form.timeout);
                     tier_entry.set_text(&form.tier);
+                    num_ctx_entry.set_text(&form.num_ctx);
                     status_entry.set_text(&form.research_status);
                     checked_entry.set_text(&form.checked_on);
                     notes_view.buffer().set_text(&form.notes);
@@ -662,6 +668,7 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
         let api_key_env_entry = api_key_env_entry.clone();
         let timeout_entry = timeout_entry.clone();
         let tier_entry = tier_entry.clone();
+        let num_ctx_entry = num_ctx_entry.clone();
         let status_entry = status_entry.clone();
         let checked_entry = checked_entry.clone();
         let notes_view = notes_view.clone();
@@ -678,6 +685,7 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
                 api_key_env: api_key_env_entry.text().to_string(),
                 timeout: timeout_entry.text().to_string(),
                 tier: tier_entry.text().to_string(),
+                num_ctx: num_ctx_entry.text().to_string(),
                 research_status: status_entry.text().to_string(),
                 checked_on: checked_entry.text().to_string(),
                 notes,
