@@ -283,6 +283,7 @@ fn open_new_project_window(
             let dialog = gtk4::FileChooserNative::builder()
                 .title(s_browse.choose_project_folder)
                 .transient_for(&parent2)
+                .modal(true)
                 .action(gtk4::FileChooserAction::SelectFolder)
                 .accept_label(s_browse.choose_folder_accept)
                 .cancel_label(s_browse.cancel)
@@ -296,7 +297,7 @@ fn open_new_project_window(
                         }
                     }
                 }
-                d.destroy();
+                d.hide();
             });
             dialog.show();
         });
@@ -379,6 +380,7 @@ fn choose_project_folder(
     let dialog = gtk4::FileChooserNative::builder()
         .title(s.open_project)
         .transient_for(&window)
+        .modal(true)
         .action(gtk4::FileChooserAction::SelectFolder)
         .accept_label(s.choose_folder_accept)
         .cancel_label(s.cancel)
@@ -390,10 +392,10 @@ fn choose_project_folder(
                     let path_str = path.display().to_string();
                     state.borrow_mut().active_project = Some(path_str.clone());
                     {
-                        let mut s = state.borrow_mut();
-                        s.recent_projects.retain(|p| p != &path_str);
-                        s.recent_projects.insert(0, path_str.clone());
-                        s.recent_projects.truncate(20);
+                        let mut st = state.borrow_mut();
+                        st.recent_projects.retain(|p| p != &path_str);
+                        st.recent_projects.insert(0, path_str.clone());
+                        st.recent_projects.truncate(20);
                     }
                     if let Some(state_file) = projects::default_state_file() {
                         let _ = projects::add_recent_project(
@@ -408,7 +410,7 @@ fn choose_project_folder(
                 }
             }
         }
-        d.destroy();
+        d.hide();
     });
     dialog.show();
 }
