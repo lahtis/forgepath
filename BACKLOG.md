@@ -30,7 +30,8 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 
 - [x] Suomenkielinen ominaisuuslista kokoaa toteutetut perusominaisuudet ja valinnaiset laajennukset. [Ominaisuudet](docs/fi/ominaisuudet.md)
 
-- [x] Version 0.2.0 julkaisumerkintä on päivätty 2026-12-03. Se sisältää roolikohtaiset taidot ja pitkien tekstiviitteiden haun. Seuraava kehitysversio on 0.3.0. [Changelog](CHANGELOG.md#020---2026-12-03)
+- [x] Version 0.2.0 julkaisumerkintä on päivätty 2026-12-03. Se sisältää roolikohtaiset taidot ja pitkien tekstiviitteiden haun. [Changelog](CHANGELOG.md#020---2026-12-03)
+- [x] Forgepath-ytimen pakettiversio on `0.4.0`. [Changelog](CHANGELOG.md#040---2026-12-07)
 
 - [ ] Mistral AI:n live-varmennus Studio-avaimella ja toistettava reititysvertailu oman työtilan kiintiöhavainnoilla. [Live-testiohje](docs/fi/providerit/mistral.md#kiintiöt-ja-kulutusrajat)
   - **Riippuvuus:** Riippuvuus: Mistral-provider ja kiintiöreititys **valmis**; vaatii Mistral Studio -avaimen ja live-testiympäristön.
@@ -583,7 +584,7 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 
 ## Router-profiilit (draft)
 
-- [~] **Router-draftien katselmointi/normalisointi:** `routers/` sisältää 95 draft-tiedostoa. Inventaario: `docs/suunnitelmat/router-inventory.md`. Perusnormalisointi tehty (schema_version/research/parse yhtenäinen, ei keksittyjä arvoja). Seuraava: lukitse research/runtime-skeema, validoi automaattisesti, päätä erillinen profiilirepo; ei runtime-kytkentää.
+- [~] **Router-draftien katselmointi/normalisointi:** `routers/` sisältää 95 draft-tiedostoa. Inventaario: `docs/suunnitelmat/router-inventory.md`. Perusnormalisointi tehty (schema_version/research/parse yhtenäinen, ei keksittyjä arvoja). GTK4 MVP-editori lisätty (lista+lomake+validointi+tallennus UI-draftiin). Seuraava: lukitse research/runtime-skeema, validoi automaattisesti, päätä erillinen profiilirepo; ei runtime-kytkentää.
 
 ## Virhepolitiikka (data-first)
 

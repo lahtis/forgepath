@@ -80,6 +80,7 @@ fn build_ui(app: &adw::Application) {
     program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Chat", ui::strings::Lang::En => "Chat" }), Some("win.show-chat"));
     program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Ohjelman asetukset", ui::strings::Lang::En => "Program settings" }), Some("win.program-settings"));
     program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Projektin asetukset", ui::strings::Lang::En => "Project settings" }), Some("win.project-settings"));
+    program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Router-draftit", ui::strings::Lang::En => "Router drafts" }), Some("win.router-drafts"));
     menu.append_section(None, &program_section);
     let help_section = gtk4::gio::Menu::new();
     help_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Ohjeet", ui::strings::Lang::En => "Help" }), Some("win.help"));
@@ -112,9 +113,11 @@ fn build_ui(app: &adw::Application) {
         .build();
 
     let stack = gtk4::Stack::new();
+    let router_page = build_router_drafts_page(stack.clone(), state.clone());
     stack.add_named(&chat_page, Some("chat"));
     stack.add_named(&settings_scroller, Some("settings"));
     stack.add_named(&project_settings_scroller, Some("project-settings"));
+    stack.add_named(&router_page, Some("router-drafts"));
     stack.set_visible_child_name("chat");
 
     let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
@@ -140,6 +143,12 @@ fn build_ui(app: &adw::Application) {
         let stack_c = stack.clone();
         let action = gtk4::gio::SimpleAction::new("program-settings", None);
         action.connect_activate(move |_, _| stack_c.set_visible_child_name("settings"));
+        window.add_action(&action);
+    }
+    {
+        let stack_c = stack.clone();
+        let action = gtk4::gio::SimpleAction::new("router-drafts", None);
+        action.connect_activate(move |_, _| stack_c.set_visible_child_name("router-drafts"));
         window.add_action(&action);
     }
     {
@@ -421,6 +430,234 @@ fn rebuild_project_settings_page(
     });
 
     holder.append(&page);
+}
+
+fn build_router_drafts_page(stack: gtk4::Stack, state: SharedState) -> gtk4::Box {
+    use crate::services::router_drafts::{self, RouterForm};
+
+    let root = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    root.set_margin_top(12);
+    root.set_margin_bottom(12);
+    root.set_margin_start(12);
+    root.set_margin_end(12);
+
+    let top = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let title = gtk4::Label::builder().label("Router-draftit / Router drafts").halign(gtk4::Align::Start).hexpand(true).css_classes(["title-2"]).build();
+    let back = gtk4::Button::with_label("Takaisin chatiin / Back to chat");
+    let stack_c = stack.clone();
+    back.connect_clicked(move |_| stack_c.set_visible_child_name("chat"));
+    top.append(&title);
+    top.append(&back);
+    root.append(&top);
+
+    let hint = gtk4::Label::builder()
+        .label("Lähde: routers/ (read-only) + ~/.config/forgepath/ui/gtk4/routers/ (UI-draftit). Ei config.toml-muutoksia.")
+        .halign(gtk4::Align::Start).wrap(true).css_classes(["dim-label"]).build();
+    root.append(&hint);
+
+    let paned = gtk4::Paned::new(gtk4::Orientation::Horizontal);
+    paned.set_vexpand(true);
+    paned.set_hexpand(true);
+    paned.set_position(280);
+
+    // Left: list
+    let left = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+    let refresh = gtk4::Button::with_label("Päivitä lista / Refresh");
+    left.append(&refresh);
+    let list = gtk4::ListBox::new();
+    list.add_css_class("boxed-list");
+    let list_scroll = gtk4::ScrolledWindow::builder().vexpand(true).child(&list).build();
+    left.append(&list_scroll);
+    paned.set_start_child(Some(&left));
+
+    // Right: form
+    let form_box = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    let form_scroll = gtk4::ScrolledWindow::builder().vexpand(true).hexpand(true).child(&form_box).build();
+    paned.set_end_child(Some(&form_scroll));
+
+    let selected_path = std::rc::Rc::new(std::cell::RefCell::new(None::<std::path::PathBuf>));
+    let original_value = std::rc::Rc::new(std::cell::RefCell::new(toml::Value::Table(Default::default())));
+
+    let id_entry = gtk4::Entry::builder().placeholder_text("provider.id").build();
+    let name_entry = gtk4::Entry::builder().placeholder_text("provider.name").build();
+    let base_url_entry = gtk4::Entry::builder().placeholder_text("provider.base_url").build();
+    let api_key_env_entry = gtk4::Entry::builder().placeholder_text("provider.api_key_env").build();
+    let timeout_entry = gtk4::Entry::builder().placeholder_text("provider.timeout (numero tai tyhjä)").build();
+    let tier_entry = gtk4::Entry::builder().placeholder_text("provider.tier").build();
+    let status_entry = gtk4::Entry::builder().placeholder_text("research.status").build();
+    let checked_entry = gtk4::Entry::builder().placeholder_text("research.checked_on").build();
+    let notes_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
+    let notes_frame = gtk4::Frame::new(Some("research.notes"));
+    notes_frame.set_child(Some(&gtk4::ScrolledWindow::builder().min_content_height(70).child(&notes_view).build()));
+    let sources_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
+    let sources_frame = gtk4::Frame::new(Some("research.sources (one per line)"));
+    sources_frame.set_child(Some(&gtk4::ScrolledWindow::builder().min_content_height(70).child(&sources_view).build()));
+
+    fn add_row(parent: &gtk4::Box, label: &str, widget: &impl IsA<gtk4::Widget>) {
+        let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        row.append(&gtk4::Label::builder().label(label).width_chars(18).xalign(0.0).build());
+        let w: gtk4::Widget = widget.clone().upcast();
+        w.set_hexpand(true);
+        row.append(&w);
+        parent.append(&row);
+    }
+
+    add_row(&form_box, "id", &id_entry);
+    add_row(&form_box, "name", &name_entry);
+    add_row(&form_box, "base_url", &base_url_entry);
+    add_row(&form_box, "api_key_env", &api_key_env_entry);
+    add_row(&form_box, "timeout", &timeout_entry);
+    add_row(&form_box, "tier", &tier_entry);
+    add_row(&form_box, "status", &status_entry);
+    add_row(&form_box, "checked_on", &checked_entry);
+    form_box.append(&notes_frame);
+    form_box.append(&sources_frame);
+
+    let models_info = gtk4::Label::builder().label("models/limits: säilytetään jos tiedostossa on (ei muokata tässä MVP:ssä)").halign(gtk4::Align::Start).wrap(true).css_classes(["dim-label"]).build();
+    form_box.append(&models_info);
+
+    let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let validate_btn = gtk4::Button::with_label("Validoi / Validate");
+    let save_btn = gtk4::Button::with_label("Tallenna UI-draftiin / Save UI draft");
+    save_btn.add_css_class("suggested-action");
+    actions.append(&validate_btn);
+    actions.append(&save_btn);
+    form_box.append(&actions);
+
+    let status_label = gtk4::Label::builder().label("").halign(gtk4::Align::Start).wrap(true).selectable(true).build();
+    form_box.append(&status_label);
+
+    let load_list = {
+        let list = list.clone();
+        let state = state.clone();
+        std::rc::Rc::new(move || {
+            while let Some(child) = list.first_child() { list.remove(&child); }
+            let repo = state.borrow().active_project.clone().unwrap_or_else(|| ".".to_string());
+            let drafts = router_drafts::list_drafts(std::path::Path::new(&repo));
+            for d in drafts {
+                let row = gtk4::ListBoxRow::new();
+                let label = gtk4::Label::builder().label(&format!("[{}] {}", d.source, d.name)).halign(gtk4::Align::Start).margin_top(6).margin_bottom(6).margin_start(8).margin_end(8).build();
+                row.set_child(Some(&label));
+                row.set_widget_name(&d.path.to_string_lossy());
+                list.append(&row);
+            }
+        })
+    };
+    load_list();
+    {
+        let load_list = load_list.clone();
+        refresh.connect_clicked(move |_| load_list());
+    }
+
+    // selection -> load
+    {
+        let selected_path = selected_path.clone();
+        let original_value = original_value.clone();
+        let status_label = status_label.clone();
+        let id_entry = id_entry.clone();
+        let name_entry = name_entry.clone();
+        let base_url_entry = base_url_entry.clone();
+        let api_key_env_entry = api_key_env_entry.clone();
+        let timeout_entry = timeout_entry.clone();
+        let tier_entry = tier_entry.clone();
+        let status_entry = status_entry.clone();
+        let checked_entry = checked_entry.clone();
+        let notes_view = notes_view.clone();
+        let sources_view = sources_view.clone();
+        list.connect_row_selected(move |_, row| {
+            let Some(row) = row else { return; };
+            let path = std::path::PathBuf::from(row.widget_name().to_string());
+            match router_drafts::load_form(&path) {
+                Ok((form, value)) => {
+                    *selected_path.borrow_mut() = Some(path.clone());
+                    *original_value.borrow_mut() = value;
+                    id_entry.set_text(&form.id);
+                    name_entry.set_text(&form.name);
+                    base_url_entry.set_text(&form.base_url);
+                    api_key_env_entry.set_text(&form.api_key_env);
+                    timeout_entry.set_text(&form.timeout);
+                    tier_entry.set_text(&form.tier);
+                    status_entry.set_text(&form.research_status);
+                    checked_entry.set_text(&form.checked_on);
+                    notes_view.buffer().set_text(&form.notes);
+                    sources_view.buffer().set_text(&form.sources);
+                    status_label.set_label(&format!("Ladattu: {}", path.display()));
+                }
+                Err(e) => status_label.set_label(&format!("Latausvirhe: {e}")),
+            }
+        });
+    }
+
+    let collect_form = std::rc::Rc::new({
+        let id_entry = id_entry.clone();
+        let name_entry = name_entry.clone();
+        let base_url_entry = base_url_entry.clone();
+        let api_key_env_entry = api_key_env_entry.clone();
+        let timeout_entry = timeout_entry.clone();
+        let tier_entry = tier_entry.clone();
+        let status_entry = status_entry.clone();
+        let checked_entry = checked_entry.clone();
+        let notes_view = notes_view.clone();
+        let sources_view = sources_view.clone();
+        move || {
+            let (s, e) = notes_view.buffer().bounds();
+            let notes = notes_view.buffer().text(&s, &e, false).to_string();
+            let (s2, e2) = sources_view.buffer().bounds();
+            let sources = sources_view.buffer().text(&s2, &e2, false).to_string();
+            RouterForm {
+                id: id_entry.text().to_string(),
+                name: name_entry.text().to_string(),
+                base_url: base_url_entry.text().to_string(),
+                api_key_env: api_key_env_entry.text().to_string(),
+                timeout: timeout_entry.text().to_string(),
+                tier: tier_entry.text().to_string(),
+                research_status: status_entry.text().to_string(),
+                checked_on: checked_entry.text().to_string(),
+                notes,
+                sources,
+            }
+        }
+    });
+
+    {
+        let collect_form = collect_form.clone();
+        let original_value = original_value.clone();
+        let status_label = status_label.clone();
+        validate_btn.connect_clicked(move |_| {
+            let form = collect_form();
+            match router_drafts::apply_form(original_value.borrow().clone(), &form) {
+                Ok(value) => {
+                    let problems = router_drafts::validate_value(&value);
+                    if problems.is_empty() {
+                        status_label.set_label("OK: validi draft.");
+                    } else {
+                        status_label.set_label(&format!("Validointivirheet:\n- {}", problems.join("\n- ")));
+                    }
+                }
+                Err(e) => status_label.set_label(&format!("Virhe: {e}")),
+            }
+        });
+    }
+
+    {
+        let collect_form = collect_form.clone();
+        let original_value = original_value.clone();
+        let status_label = status_label.clone();
+        let load_list = load_list.clone();
+        save_btn.connect_clicked(move |_| {
+            let form = collect_form();
+            match router_drafts::save_ui_draft(&form, &original_value.borrow()) {
+                Ok(path) => {
+                    status_label.set_label(&format!("Tallennettu UI-draftiin: {}", path.display()));
+                    load_list();
+                }
+                Err(e) => status_label.set_label(&format!("Tallennus/validointi epäonnistui:\n{e}")),
+            }
+        });
+    }
+
+    root.append(&paned);
+    root
 }
 fn build_settings_page(s: &Strings, settings_path: Option<std::path::PathBuf>, ui_settings: &crate::services::settings::UiSettings, stack: Option<gtk4::Stack>) -> gtk4::Box {
     let page = gtk4::Box::new(gtk4::Orientation::Vertical, 12);

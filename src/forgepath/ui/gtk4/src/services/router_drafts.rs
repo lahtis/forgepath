@@ -1,0 +1,253 @@
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RouterDraftSummary {
+    pub name: String,
+    pub path: PathBuf,
+    pub source: String, // repo | ui
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct RouterForm {
+    pub id: String,
+    pub name: String,
+    pub base_url: String,
+    pub api_key_env: String,
+    pub timeout: String,
+    pub tier: String,
+    pub research_status: String,
+    pub checked_on: String,
+    pub notes: String,
+    pub sources: String, // one per line
+}
+
+pub fn repo_routers_dir(repo_root: &Path) -> PathBuf {
+    repo_root.join("routers")
+}
+
+pub fn ui_drafts_dir() -> Option<PathBuf> {
+    dirs::config_dir().map(|p| p.join("forgepath").join("ui").join("gtk4").join("routers"))
+}
+
+pub fn list_drafts(repo_root: &Path) -> Vec<RouterDraftSummary> {
+    let mut out = Vec::new();
+    read_dir(&repo_routers_dir(repo_root), "repo", &mut out);
+    if let Some(ui) = ui_drafts_dir() {
+        read_dir(&ui, "ui", &mut out);
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name).then(a.source.cmp(&b.source)));
+    out
+}
+
+fn read_dir(dir: &Path, source: &str, out: &mut Vec<RouterDraftSummary>) {
+    let Ok(entries) = fs::read_dir(dir) else { return; };
+    for e in entries.flatten() {
+        let path = e.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("toml") { continue; }
+        let name = path.file_name().and_then(|s| s.to_str()).unwrap_or_default().to_string();
+        out.push(RouterDraftSummary { name, path, source: source.to_string() });
+    }
+}
+
+pub fn load_form(path: &Path) -> Result<(RouterForm, toml::Value), String> {
+    let raw = fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let value: toml::Value = toml::from_str(&raw).map_err(|e| e.to_string())?;
+    let provider = value.get("provider").and_then(|v| v.as_table());
+    let research = value.get("research").and_then(|v| v.as_table());
+    let form = RouterForm {
+        id: get_str(provider, "id"),
+        name: get_str(provider, "name"),
+        base_url: get_str(provider, "base_url"),
+        api_key_env: get_str(provider, "api_key_env"),
+        timeout: provider.and_then(|t| t.get("timeout")).map(value_to_string).unwrap_or_default(),
+        tier: get_str(provider, "tier"),
+        research_status: get_str(research, "status"),
+        checked_on: get_str(research, "checked_on"),
+        notes: get_str(research, "notes"),
+        sources: research
+            .and_then(|t| t.get("sources"))
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect::<Vec<_>>().join("\n"))
+            .unwrap_or_default(),
+    };
+    Ok((form, value))
+}
+
+fn get_str(table: Option<&toml::value::Table>, key: &str) -> String {
+    table.and_then(|t| t.get(key)).and_then(|v| v.as_str()).unwrap_or_default().to_string()
+}
+
+fn value_to_string(v: &toml::Value) -> String {
+    match v {
+        toml::Value::String(s) => s.clone(),
+        toml::Value::Integer(i) => i.to_string(),
+        toml::Value::Float(f) => f.to_string(),
+        toml::Value::Boolean(b) => b.to_string(),
+        _ => String::new(),
+    }
+}
+
+pub fn apply_form(mut value: toml::Value, form: &RouterForm) -> Result<toml::Value, String> {
+    if !value.is_table() { value = toml::Value::Table(Default::default()); }
+    let root = value.as_table_mut().ok_or("root not table")?;
+    root.insert("schema_version".into(), toml::Value::Integer(1));
+
+    let provider = root.entry("provider").or_insert_with(|| toml::Value::Table(Default::default()));
+    let provider = provider.as_table_mut().ok_or("provider not table")?;
+    set_str(provider, "id", &form.id);
+    set_str(provider, "name", &form.name);
+    set_str(provider, "base_url", &form.base_url);
+    set_str(provider, "api_key_env", &form.api_key_env);
+    if let Some(timeout) = parse_optional_int(&form.timeout)? {
+        provider.insert("timeout".into(), toml::Value::Integer(timeout));
+    } else {
+        provider.remove("timeout");
+    }
+    set_str(provider, "tier", &form.tier);
+
+    let research = root.entry("research").or_insert_with(|| toml::Value::Table(Default::default()));
+    let research = research.as_table_mut().ok_or("research not table")?;
+    set_str(research, "status", &form.research_status);
+    set_str(research, "checked_on", &form.checked_on);
+    set_str(research, "notes", &form.notes);
+    let sources = form.sources.lines().map(str::trim).filter(|s| !s.is_empty()).map(|s| toml::Value::String(s.to_string())).collect();
+    research.insert("sources".into(), toml::Value::Array(sources));
+    Ok(value)
+}
+
+fn set_str(table: &mut toml::value::Table, key: &str, val: &str) {
+    table.insert(key.into(), toml::Value::String(val.trim().to_string()));
+}
+
+fn parse_optional_int(s: &str) -> Result<Option<i64>, String> {
+    let t = s.trim();
+    if t.is_empty() { return Ok(None); }
+    t.parse::<i64>().map(Some).map_err(|_| format!("numero ei kelpaa: {t}"))
+}
+
+pub fn validate_value(value: &toml::Value) -> Vec<String> {
+    let mut problems = Vec::new();
+    let Some(root) = value.as_table() else { problems.push("root ei ole taulu".into()); return problems; };
+    match root.get("schema_version") {
+        Some(toml::Value::Integer(1)) => {}
+        _ => problems.push("schema_version puuttuu tai ei ole 1".into()),
+    }
+    let Some(provider) = root.get("provider").and_then(|v| v.as_table()) else {
+        problems.push("provider-taulu puuttuu".into());
+        return problems;
+    };
+    for key in ["id", "name", "base_url", "api_key_env", "tier"] {
+        let v = provider.get(key).and_then(|v| v.as_str()).unwrap_or("");
+        if v.trim().is_empty() { problems.push(format!("provider.{key} puuttuu")); }
+    }
+    match provider.get("timeout") {
+        Some(toml::Value::Integer(i)) if *i > 0 => {}
+        Some(toml::Value::Integer(_)) => problems.push("provider.timeout pitää olla > 0".into()),
+        Some(_) => problems.push("provider.timeout pitää olla numero".into()),
+        None => {} // optional
+    }
+
+    let Some(research) = root.get("research").and_then(|v| v.as_table()) else {
+        problems.push("research-taulu puuttuu".into());
+        return problems;
+    };
+    for key in ["status", "checked_on", "notes"] {
+        if research.get(key).is_none() { problems.push(format!("research.{key} puuttuu")); }
+    }
+    match research.get("sources") {
+        Some(toml::Value::Array(_)) => {}
+        _ => problems.push("research.sources puuttuu tai ei ole lista".into()),
+    }
+
+    // No empty numbers in known numeric fields (scan recursively)
+    scan_empty_numbers(value, "".into(), &mut problems);
+    problems
+}
+
+fn scan_empty_numbers(v: &toml::Value, path: String, problems: &mut Vec<String>) {
+    match v {
+        toml::Value::Table(t) => {
+            for (k, val) in t {
+                let p = if path.is_empty() { k.clone() } else { format!("{path}.{k}") };
+                scan_empty_numbers(val, p, problems);
+            }
+        }
+        toml::Value::Array(a) => {
+            for (i, val) in a.iter().enumerate() {
+                scan_empty_numbers(val, format!("{path}[{i}]"), problems);
+            }
+        }
+        toml::Value::String(s) => {
+            // flag strings that look like numbers left empty accidentally in form? no
+            let _ = s;
+        }
+        _ => {}
+    }
+    // Note: invalid TOML like `rpd =` would fail parse before this. We guard here for
+    // explicit bad string-number placeholders in known numeric keys.
+    if let Some(t) = v.as_table() {
+        for (k, val) in t {
+            let p = if path.is_empty() { k.clone() } else { format!("{path}.{k}") };
+            if is_numeric_key(k) {
+                match val {
+                    toml::Value::String(s) if s.trim().is_empty() => problems.push(format!("{p}: tyhjä numeroarvo")),
+                    toml::Value::String(s) if s.trim().parse::<f64>().is_err() => problems.push(format!("{p}: numero ei kelpaa")),
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
+fn is_numeric_key(key: &str) -> bool {
+    matches!(key, "timeout" | "rpm" | "rpd" | "tpm" | "tpd" | "cooldown_seconds" | "max_retries_per_model" | "cap_hours" | "default_hours" | "quarantine_hours" | "base_max_seconds")
+}
+
+pub fn save_ui_draft(form: &RouterForm, original: &toml::Value) -> Result<PathBuf, String> {
+    let value = apply_form(original.clone(), form)?;
+    let problems = validate_value(&value);
+    if !problems.is_empty() {
+        return Err(problems.join("\n"));
+    }
+    let dir = ui_drafts_dir().ok_or("no config dir")?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let name = if !form.id.trim().is_empty() { form.id.trim().to_string() } else { "draft".to_string() };
+    let file = dir.join(format!("{}.toml", name.replace('/', "-")));
+    let body = toml::to_string_pretty(&value).map_err(|e| e.to_string())?;
+    fs::write(&file, body).map_err(|e| e.to_string())?;
+    Ok(file)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_accepts_minimal_draft() {
+        let form = RouterForm {
+            id: "demo".into(),
+            name: "Demo".into(),
+            base_url: "https://example.com/v1".into(),
+            api_key_env: "DEMO_API_KEY".into(),
+            timeout: "120".into(),
+            tier: "free".into(),
+            research_status: "draft".into(),
+            checked_on: "".into(),
+            notes: "".into(),
+            sources: "https://example.com/docs".into(),
+        };
+        let value = apply_form(toml::Value::Table(Default::default()), &form).unwrap();
+        let problems = validate_value(&value);
+        assert!(problems.is_empty(), "{problems:?}");
+    }
+
+    #[test]
+    fn validate_rejects_missing_required() {
+        let form = RouterForm::default();
+        let value = apply_form(toml::Value::Table(Default::default()), &form).unwrap();
+        let problems = validate_value(&value);
+        assert!(problems.iter().any(|p| p.contains("provider.id")));
+    }
+}
