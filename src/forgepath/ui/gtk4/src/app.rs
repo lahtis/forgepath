@@ -113,11 +113,9 @@ fn build_ui(app: &adw::Application) {
         .build();
 
     let stack = gtk4::Stack::new();
-    let router_page = build_router_drafts_page(stack.clone(), state.clone());
     stack.add_named(&chat_page, Some("chat"));
     stack.add_named(&settings_scroller, Some("settings"));
     stack.add_named(&project_settings_scroller, Some("project-settings"));
-    stack.add_named(&router_page, Some("router-drafts"));
     stack.set_visible_child_name("chat");
 
     let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
@@ -132,23 +130,31 @@ fn build_ui(app: &adw::Application) {
         .sidebar(&sidebar.root)
         .build();
 
+    let root_stack = gtk4::Stack::new();
+    let router_page = build_router_drafts_page(root_stack.clone(), state.clone());
+    root_stack.add_named(&split, Some("main"));
+    root_stack.add_named(&router_page, Some("router-drafts"));
+    root_stack.set_visible_child_name("main");
+
     // Actions
     {
         let stack_c = stack.clone();
+        let root_c = root_stack.clone();
         let action = gtk4::gio::SimpleAction::new("show-chat", None);
-        action.connect_activate(move |_, _| stack_c.set_visible_child_name("chat"));
+        action.connect_activate(move |_, _| { root_c.set_visible_child_name("main"); stack_c.set_visible_child_name("chat"); });
         window.add_action(&action);
     }
     {
         let stack_c = stack.clone();
+        let root_c = root_stack.clone();
         let action = gtk4::gio::SimpleAction::new("program-settings", None);
-        action.connect_activate(move |_, _| stack_c.set_visible_child_name("settings"));
+        action.connect_activate(move |_, _| { root_c.set_visible_child_name("main"); stack_c.set_visible_child_name("settings"); });
         window.add_action(&action);
     }
     {
-        let stack_c = stack.clone();
+        let root_c = root_stack.clone();
         let action = gtk4::gio::SimpleAction::new("router-drafts", None);
-        action.connect_activate(move |_, _| stack_c.set_visible_child_name("router-drafts"));
+        action.connect_activate(move |_, _| root_c.set_visible_child_name("router-drafts"));
         window.add_action(&action);
     }
     {
@@ -287,7 +293,7 @@ fn build_ui(app: &adw::Application) {
         composer.text_view.add_controller(controller);
     }
 
-    window.set_content(Some(&split));
+    window.set_content(Some(&root_stack));
     window.present();
 }
 
@@ -432,7 +438,7 @@ fn rebuild_project_settings_page(
     holder.append(&page);
 }
 
-fn build_router_drafts_page(stack: gtk4::Stack, state: SharedState) -> gtk4::Box {
+fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> gtk4::Box {
     use crate::services::router_drafts::{self, RouterForm};
 
     let root = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
@@ -444,8 +450,8 @@ fn build_router_drafts_page(stack: gtk4::Stack, state: SharedState) -> gtk4::Box
     let top = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let title = gtk4::Label::builder().label("Router-draftit / Router drafts").halign(gtk4::Align::Start).hexpand(true).css_classes(["title-2"]).build();
     let back = gtk4::Button::with_label("Takaisin chatiin / Back to chat");
-    let stack_c = stack.clone();
-    back.connect_clicked(move |_| stack_c.set_visible_child_name("chat"));
+    let root_c = root_stack.clone();
+    back.connect_clicked(move |_| root_c.set_visible_child_name("main"));
     top.append(&title);
     top.append(&back);
     root.append(&top);
