@@ -77,7 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Provider probe fix:** `providers probe` käyttää nyt `agent.lan_allowlist`-asetusta (ei virheellistä `model_lan_allowlist`-kenttää) paikallis/LAN-probejen sallintaan.
 - **Backlog:** lisätty Hermes-inspiroidut käyttöönotto/agentinhallinta-kohdat: skills-kokemus/hallinta, istuntomuistin läpinäkyvyys, `doctor`/guided init -diagnostiikka ja selkeät turvaprofiilit.
 - **GTK4 UI skeleton:** lisätty opt-in GTK4 UI -kansiorakenne `src/forgepath/ui/gtk4/` Rust/GTK4-Linux-luurankona (Cargo.toml + `main/app/ui/services`-moduulit sidebar/chat/composer/runner/projects) + README, ei ydinmuutoksia.
-- **GTK4 Rust UI plan:** lisätty `docs/kehitys/gtk4-rust-ui.md` (layout, komennot, tilakone, worktree/branch-flow, chat-loki + johdettu vektori-indeksi, Rust-moduulirakenne, MVP-vaiheet).
+- **GTK4 Rust UI plan:** lisätty `docs/kehitys/gtk4-rust-ui.md` (layout, komennot, tilakone, worktree/branch-flow, chat-loki + johdettu vektori-indeksi, Rust-moduulirakenne, MVP-vaiheet). Komentoihin lisätty suomi/englanti-aliakset (`/yhdista`/`/yhdistä`/`/merge` jne.).
 - Add opt-in Ruff I001 import sorting and optional formatting for J5 edit candidates, with source excerpts for benchmark E402 diagnostics.
 - Added explicitly selected TruffleHog filesystem secret scans with metadata-only output and credential verification disabled.
 - Git secret audits report the Gitleaks version and check the Git scan and report-template options before scanning.

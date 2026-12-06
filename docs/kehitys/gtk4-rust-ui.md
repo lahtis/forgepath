@@ -56,12 +56,16 @@ Suunnitelma Forgepathin GTK4/Libadwaita-käyttöliittymästä Rustilla. UI on er
 
 Vapaa teksti = suunnittelu, ei koodimuutosta.
 
-- `/suunnittele` — tiivistä chatista suunnitelmaluonnos.
-- `/toteuta` — käynnistä task valitusta suunnitelmasta.
-- `/toteuta <nimi>` — anna taskille/haaralle nimi.
-- `/peru` — peru aktiivinen task.
-- `/nayta-diff` — näytä taskin diff.
-- `/yhdista` — aloita merge-esikatselu (käyttäjän vahvistus vaaditaan).
+| Suomi | Englanti | Toiminto |
+|---|---|---|
+| `/suunnittele` | `/plan` | Tiivistä chatista suunnitelmaluonnos |
+| `/toteuta` | `/run` | Käynnistä task valitusta suunnitelmasta |
+| `/toteuta <nimi>` | `/run <name>` | Anna taskille/haaralle nimi ja käynnistä |
+| `/peru` | `/cancel` | Peru aktiivinen task |
+| `/nayta-diff` / `/näytä-diff` | `/show-diff` / `/diff` | Näytä taskin diff |
+| `/yhdista` / `/yhdistä` | `/merge` | Aloita merge-esikatselu (käyttäjän vahvistus vaaditaan) |
+
+Komennot normalisoidaan (pienet kirjaimet, ääkkösvaihtoehdot) niin että suomi ja englanti toimivat samalla tavoin.
 
 ## Tilakone
 
@@ -195,7 +199,7 @@ src/forgepath/ui/gtk4/
       mod.rs
       task.rs          # state machine types
       events.rs        # JSONL/event mapping
-      commands.rs      # /suunnittele /toteuta ...
+      commands.rs      # /suunnittele|/plan, /toteuta|/run, /yhdista|/yhdistä|/merge ...
 ```
 
 ## Integraatio Forgepathiin
