@@ -472,8 +472,10 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
     let actions_top = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     let new_btn = gtk4::Button::with_label("Luo uusi / New");
     let refresh = gtk4::Button::with_label("Lataa vaihtoehdot / Load");
+    let search_entry = gtk4::SearchEntry::builder().placeholder_text("Hae... / Search...").build();
     actions_top.append(&new_btn);
     actions_top.append(&refresh);
+    actions_top.append(&search_entry);
     left.append(&actions_top);
     let list = gtk4::ListBox::new();
     list.add_css_class("boxed-list");
@@ -538,29 +540,48 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
     let status_label = gtk4::Label::builder().label("").halign(gtk4::Align::Start).wrap(true).selectable(true).build();
     form_box.append(&status_label);
 
-    let load_list = {
+    let all_drafts = std::rc::Rc::new(std::cell::RefCell::new(Vec::<crate::services::router_drafts::RouterDraftSummary>::new()));
+    let render_list = {
         let list = list.clone();
-        let state = state.clone();
+        let all_drafts = all_drafts.clone();
+        let search_entry = search_entry.clone();
         std::rc::Rc::new(move || {
             let mut child = list.first_child();
             while let Some(c) = child {
                 child = c.next_sibling();
                 list.remove(&c);
             }
-            let repo = state.borrow().active_project.clone().unwrap_or_else(|| ".".to_string());
-            let drafts = router_drafts::list_drafts(std::path::Path::new(&repo));
-            for d in drafts {
+            let q = search_entry.text().to_lowercase();
+            for d in all_drafts.borrow().iter() {
+                if !q.is_empty() && !d.name.to_lowercase().contains(&q) {
+                    continue;
+                }
                 let row = gtk4::ListBoxRow::new();
-                let label = gtk4::Label::builder().label(&format!("[{}] {}", d.source, d.name)).halign(gtk4::Align::Start).margin_top(6).margin_bottom(6).margin_start(8).margin_end(8).build();
+                let label = gtk4::Label::builder().label(&d.name).halign(gtk4::Align::Start).margin_top(6).margin_bottom(6).margin_start(8).margin_end(8).build();
                 row.set_child(Some(&label));
                 row.set_widget_name(&d.path.to_string_lossy());
                 list.append(&row);
             }
         })
     };
+    let load_list = {
+        let state = state.clone();
+        let all_drafts = all_drafts.clone();
+        let render_list = render_list.clone();
+        std::rc::Rc::new(move || {
+            let repo = state.borrow().active_project.clone().unwrap_or_else(|| ".".to_string());
+            let drafts = router_drafts::list_drafts(std::path::Path::new(&repo));
+            *all_drafts.borrow_mut() = drafts;
+            render_list();
+        })
+    };
     {
         let load_list = load_list.clone();
         refresh.connect_clicked(move |_| load_list());
+    }
+    {
+        let render_list = render_list.clone();
+        search_entry.connect_search_changed(move |_| render_list());
     }
 
     // new draft
