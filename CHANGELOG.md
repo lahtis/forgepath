@@ -88,6 +88,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **GTK4 UI-kielirakenne:** UI-tekstit keskitetty `ui/strings.rs`-moduuliin (fi/en), oletus suomi; kielivalinta asetuksista myöhemmin (ei kielinappia). Uusi projekti -ikkunan polkukenttä käyttää sanamuotoa "Projektin pääkansio (Git main)".
 - **GTK4 projektinvalitsin:** kansiovalitsin vaihdettu `FileChooserNative`-portaalista `FileChooserDialog`-widgetiin (Avaa projekti / Uusi projekti → Selaa) GTK:n FileSystemModel-kaatumisen kiertämiseksi.
 - **GTK4 ohjelman asetukset:** lukittu UI-asetusten polku `~/.config/forgepath/ui/gtk4/settings.toml` (erillinen core `config.toml`:ista). Lisätty headerin valikkonappi (Ohjelman asetukset / Projektin asetukset / Ohjeet / Tietoja) ja ohjelman asetusten näkymä oikeaan paneeliin; kieli tallennetaan asetuksiin (ei kielinappia).
+- **GTK4 projektin asetukset:** lisätty oikeaan paneeliin projektiasetusnäkymä (identity, run defaults, role model overrides) inspiroituna Siftcode settings-näkymästä. Tallennus UI-tilaan `~/.config/forgepath/ui/gtk4/projects/<slug>.toml`; core `config.toml` jää read-only-viitteeksi.
 - Add opt-in Ruff I001 import sorting and optional formatting for J5 edit candidates, with source excerpts for benchmark E402 diagnostics.
 - Added explicitly selected TruffleHog filesystem secret scans with metadata-only output and credential verification disabled.
 - Git secret audits report the Gitleaks version and check the Git scan and report-template options before scanning.

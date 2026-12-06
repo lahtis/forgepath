@@ -588,6 +588,7 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - **Tehty (vaihe 2, kooditaso):** GUI-kytkentä kirjoitettu: sidebar avaa valitsee projektin ja päivittää viimeaikaiset, composer lähettää viestit, `/plan`/`/run`/`/cancel`/`/show-diff`/`/merge`-komennot käsitellään, `/run` käynnistää `forgepath --json --dry-run` taustasäikeessä ja streamaa JSONL-eventit chat-näkymään, chat lokitetaan JSONL:ään. `cargo check --features gui` vahvistettu (GTK4/Libadwaita dev asennettuna).
   - **Tehty (vaihe 2 viimeistely):** chat-lokin lataus käynnistyksessä, Enter-lähetys/Shift+Enter-rivinvaihto, `/peru` peruu aktiivisen ajon, päällekkäiset ajot estetty.
   - **Tehty (UI-asetukset):** ohjelmavalikko headeriin (Ohjelman asetukset/Projektin asetukset/Ohjeet/Tietoja), ohjelman asetussivu oikeaan paneeliin, UI-asetusten polku `~/.config/forgepath/ui/gtk4/settings.toml` (core `config.toml` read-only).
+  - **Tehty (Projektin asetukset MVP):** projektikohtainen asetussivu (nimi/polku/notes, dry-run/no-branch, core-config read-only viite, planner/coder/reviewer/tester override-kentät) tallentuu `~/.config/forgepath/ui/gtk4/projects/<slug>.toml`; ei config.toml-kirjoitusta.
   - **Riippuvuus/seuraava:** vahvista `cargo check --features gui` GTK4/Libadwaita-koneella, lisää event-streamin virheenkäsittely/cancel oikealle prosessille, diff/confirm/merge-preview, daemon/queue moniajo opt-in asetuksena.
 
 ## Valinnainen tulevaisuuden MCP-integraatio

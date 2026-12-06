@@ -77,6 +77,7 @@ fn build_ui(app: &adw::Application) {
     // Primary menu (program menu): settings/help/about.
     let menu = gtk4::gio::Menu::new();
     let program_section = gtk4::gio::Menu::new();
+    program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Chat", ui::strings::Lang::En => "Chat" }), Some("win.show-chat"));
     program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Ohjelman asetukset", ui::strings::Lang::En => "Program settings" }), Some("win.program-settings"));
     program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Projektin asetukset", ui::strings::Lang::En => "Project settings" }), Some("win.project-settings"));
     menu.append_section(None, &program_section);
@@ -96,16 +97,24 @@ fn build_ui(app: &adw::Application) {
     chat_page.append(&composer.root);
 
     // Settings page (right pane).
-    let settings_page = build_settings_page(&s, settings_path.clone(), &ui_settings);
+    let settings_page = build_settings_page(&s, settings_path.clone(), &ui_settings, None);
     let settings_scroller = gtk4::ScrolledWindow::builder()
         .vexpand(true)
         .hexpand(true)
         .child(&settings_page)
         .build();
 
+    let project_settings_holder = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    let project_settings_scroller = gtk4::ScrolledWindow::builder()
+        .vexpand(true)
+        .hexpand(true)
+        .child(&project_settings_holder)
+        .build();
+
     let stack = gtk4::Stack::new();
     stack.add_named(&chat_page, Some("chat"));
     stack.add_named(&settings_scroller, Some("settings"));
+    stack.add_named(&project_settings_scroller, Some("project-settings"));
     stack.set_visible_child_name("chat");
 
     let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
@@ -123,17 +132,26 @@ fn build_ui(app: &adw::Application) {
     // Actions
     {
         let stack_c = stack.clone();
+        let action = gtk4::gio::SimpleAction::new("show-chat", None);
+        action.connect_activate(move |_, _| stack_c.set_visible_child_name("chat"));
+        window.add_action(&action);
+    }
+    {
+        let stack_c = stack.clone();
         let action = gtk4::gio::SimpleAction::new("program-settings", None);
         action.connect_activate(move |_, _| stack_c.set_visible_child_name("settings"));
         window.add_action(&action);
     }
     {
         let stack_c = stack.clone();
-        let chat_c = chat.clone();
+        let holder = project_settings_holder.clone();
+        let state_c = state.clone();
+        let status_c = status_label.clone();
         let action = gtk4::gio::SimpleAction::new("project-settings", None);
         action.connect_activate(move |_, _| {
-            chat_c.append_message("system", "Projektin asetukset: tulossa (UI-projektitila, ei config.toml-muutoksia).");
-            stack_c.set_visible_child_name("chat");
+            let project = state_c.borrow().active_project.clone();
+            rebuild_project_settings_page(&holder, project, state_c.clone(), status_c.clone(), stack_c.clone());
+            stack_c.set_visible_child_name("project-settings");
         });
         window.add_action(&action);
     }
@@ -264,19 +282,167 @@ fn build_ui(app: &adw::Application) {
     window.present();
 }
 
-fn build_settings_page(s: &Strings, settings_path: Option<std::path::PathBuf>, ui_settings: &crate::services::settings::UiSettings) -> gtk4::Box {
+
+fn rebuild_project_settings_page(
+    holder: &gtk4::Box,
+    project: Option<String>,
+    _state: SharedState,
+    status: gtk4::Label,
+    stack: gtk4::Stack,
+) {
+    while let Some(child) = holder.first_child() {
+        holder.remove(&child);
+    }
+
     let page = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
     page.set_margin_top(20);
     page.set_margin_bottom(20);
     page.set_margin_start(20);
     page.set_margin_end(20);
 
+    let top = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let title = gtk4::Label::builder()
+        .label("Projektin asetukset / Project settings")
+        .halign(gtk4::Align::Start)
+        .hexpand(true)
+        .css_classes(["title-2"])
+        .build();
+    top.append(&title);
+    let back = gtk4::Button::with_label("Takaisin chatiin / Back to chat");
+    {
+        let stack = stack.clone();
+        back.connect_clicked(move |_| stack.set_visible_child_name("chat"));
+    }
+    top.append(&back);
+    page.append(&top);
+
+    let Some(project_path) = project else {
+        let msg = gtk4::Label::builder()
+            .label("Valitse ensin projekti. / Select a project first.")
+            .halign(gtk4::Align::Start)
+            .wrap(true)
+            .build();
+        page.append(&msg);
+        holder.append(&page);
+        return;
+    };
+
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(
+        crate::services::project_settings::load_project_settings(&project_path),
+    ));
+    let cfg_init = cfg.borrow().clone();
+
+    let hint = gtk4::Label::builder()
+        .label("UI-projektiasetukset. Core config.toml on erillinen eikä tätä näkymää kirjoita siihen.")
+        .halign(gtk4::Align::Start)
+        .wrap(true)
+        .css_classes(["dim-label"])
+        .build();
+    page.append(&hint);
+
+    // Identity
+    let id_title = gtk4::Label::builder().label("Identity").halign(gtk4::Align::Start).css_classes(["heading"]).build();
+    page.append(&id_title);
+    let name_entry = gtk4::Entry::builder().text(&cfg_init.name).placeholder_text("Projektin nimi / Project name").build();
+    page.append(&name_entry);
+    let path_entry = gtk4::Entry::builder().text(&cfg_init.path).placeholder_text("Projektin pääkansio (Git main)").build();
+    path_entry.set_editable(false);
+    page.append(&path_entry);
+    let notes = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
+    notes.buffer().set_text(&cfg_init.notes);
+    let notes_frame = gtk4::Frame::new(Some("Notes"));
+    let notes_scroll = gtk4::ScrolledWindow::builder().min_content_height(80).child(&notes).build();
+    notes_frame.set_child(Some(&notes_scroll));
+    page.append(&notes_frame);
+
+    // Run defaults
+    let run_title = gtk4::Label::builder().label("Run defaults").halign(gtk4::Align::Start).css_classes(["heading"]).margin_top(8).build();
+    page.append(&run_title);
+    let dry_run = gtk4::CheckButton::with_label("Dry-run oletuksena / Dry-run by default");
+    dry_run.set_active(cfg_init.dry_run_default);
+    let no_branch = gtk4::CheckButton::with_label("No branch (käytä nykyistä haaraa) / Use current branch");
+    no_branch.set_active(cfg_init.no_branch_default);
+    page.append(&dry_run);
+    page.append(&no_branch);
+
+    let core_cfg_label = gtk4::Label::builder().label("Core config path (read-only reference)").halign(gtk4::Align::Start).build();
+    page.append(&core_cfg_label);
+    let core_cfg = gtk4::Entry::builder().text(&cfg_init.core_config_path).placeholder_text("~/.config/forgepath/config.toml (optional reference)").build();
+    page.append(&core_cfg);
+
+    // Role overrides
+    let model_title = gtk4::Label::builder().label("Role model overrides (empty = use config/default)").halign(gtk4::Align::Start).css_classes(["heading"]).margin_top(8).build();
+    page.append(&model_title);
+    let planner = gtk4::Entry::builder().text(&cfg_init.planner_model).placeholder_text("planner model override").build();
+    let coder = gtk4::Entry::builder().text(&cfg_init.coder_model).placeholder_text("coder model override").build();
+    let reviewer = gtk4::Entry::builder().text(&cfg_init.reviewer_model).placeholder_text("reviewer model override").build();
+    let tester = gtk4::Entry::builder().text(&cfg_init.tester_model).placeholder_text("tester model override").build();
+    for (label, entry) in [("Planner", &planner), ("Coder", &coder), ("Reviewer", &reviewer), ("Tester", &tester)] {
+        let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        row.append(&gtk4::Label::builder().label(label).width_chars(10).xalign(0.0).build());
+        entry.set_hexpand(true);
+        row.append(entry);
+        page.append(&row);
+    }
+
+    let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let save = gtk4::Button::with_label("Tallenna / Save");
+    save.add_css_class("suggested-action");
+    let status_msg = gtk4::Label::builder().label("").halign(gtk4::Align::Start).hexpand(true).css_classes(["dim-label"]).build();
+    actions.append(&save);
+    actions.append(&status_msg);
+    page.append(&actions);
+
+    let project_path_c = project_path.clone();
+    let cfg_c = cfg.clone();
+    save.connect_clicked(move |_| {
+        let (start, end) = notes.buffer().bounds();
+        let notes_text = notes.buffer().text(&start, &end, false).to_string();
+        let mut next = cfg_c.borrow().clone();
+        next.name = name_entry.text().trim().to_string();
+        if next.name.is_empty() { next.name = crate::services::project_settings::default_for(&project_path_c).name; }
+        next.path = project_path_c.clone();
+        next.notes = notes_text;
+        next.dry_run_default = dry_run.is_active();
+        next.no_branch_default = no_branch.is_active();
+        next.core_config_path = core_cfg.text().trim().to_string();
+        next.planner_model = planner.text().trim().to_string();
+        next.coder_model = coder.text().trim().to_string();
+        next.reviewer_model = reviewer.text().trim().to_string();
+        next.tester_model = tester.text().trim().to_string();
+        match crate::services::project_settings::save_project_settings(&next) {
+            Ok(()) => {
+                *cfg_c.borrow_mut() = next.clone();
+                status_msg.set_label("Tallennettu / Saved");
+                status.set_label(&format!("Projekti: {} (asetukset tallennettu)", next.path));
+            }
+            Err(e) => status_msg.set_label(&format!("Virhe / Error: {e}")),
+        }
+    });
+
+    holder.append(&page);
+}
+fn build_settings_page(s: &Strings, settings_path: Option<std::path::PathBuf>, ui_settings: &crate::services::settings::UiSettings, stack: Option<gtk4::Stack>) -> gtk4::Box {
+    let page = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+    page.set_margin_top(20);
+    page.set_margin_bottom(20);
+    page.set_margin_start(20);
+    page.set_margin_end(20);
+
+    let top = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let title = gtk4::Label::builder()
         .label(match s.app_title { "Forgepath" => "Ohjelman asetukset", _ => "Program settings" })
         .halign(gtk4::Align::Start)
+        .hexpand(true)
         .css_classes(["title-2"])
         .build();
-    page.append(&title);
+    top.append(&title);
+    if let Some(stack) = stack.clone() {
+        let back = gtk4::Button::with_label("Takaisin chatiin / Back to chat");
+        back.connect_clicked(move |_| stack.set_visible_child_name("chat"));
+        top.append(&back);
+    }
+    page.append(&top);
 
     let hint = gtk4::Label::builder()
         .label("UI-asetukset tallennetaan erilliseen tiedostoon. Core config.toml on vain luettavaa tietoa täällä.")

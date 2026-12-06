@@ -15,6 +15,7 @@ Erillinen GTK4/Libadwaita-käyttöliittymä Forgepathille. UI on asiakas: ydin/C
 ## Asetukset
 
 - UI-asetukset (GTK4): `~/.config/forgepath/ui/gtk4/settings.toml`
+- Projektin UI-asetukset (GTK4): `~/.config/forgepath/ui/gtk4/projects/<slug>.toml`
 - Core-asetukset (read-only UI:lle): `~/.config/forgepath/config.toml`
 
 `config.toml` on coren omistama; UI ei kirjoita siihen.
