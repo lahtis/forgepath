@@ -471,9 +471,11 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
     let left = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     let actions_top = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     let new_btn = gtk4::Button::with_label("Luo uusi / New");
+    let template_btn = gtk4::Button::with_label("Käytä pohjana / Use as template");
     let refresh = gtk4::Button::with_label("Lataa vaihtoehdot / Load");
     let search_entry = gtk4::SearchEntry::builder().placeholder_text("Hae... / Search...").build();
     actions_top.append(&new_btn);
+    actions_top.append(&template_btn);
     actions_top.append(&refresh);
     actions_top.append(&search_entry);
     left.append(&actions_top);
@@ -631,6 +633,16 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
             notes_view.buffer().set_text("");
             sources_view.buffer().set_text("");
             status_label.set_label("Uusi draft / New draft");
+        });
+    }
+
+    // use current form as template for a new UI draft
+    {
+        let selected_path = selected_path.clone();
+        let status_label = status_label.clone();
+        template_btn.connect_clicked(move |_| {
+            *selected_path.borrow_mut() = None;
+            status_label.set_label("Pohja kopioitu: muuta id/nimi ja tallenna UI-draftiin / Template copied: change id/name and save as UI draft");
         });
     }
 
