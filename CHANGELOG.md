@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Document 60 candidate hosted LLM API providers by region for the proposed provider profile catalog.
 - Add `ruff-format` as a read-only required Tester check in orchestrated diff and edit runs.
 - Connect to Streamable HTTP MCP endpoints on localhost and IPv4 or IPv6 loopback without routing through an HTTP proxy.
 - Connect to allowlisted read-only remote MCP tools over Streamable HTTP, with JSON/SSE replies, session handling, and optional bearer or OAuth PKCE authentication. Use `forgepath mcp login`, `forgepath mcp tools`, and `--orchestrate --mcp-context FILE` to fetch explicit external context before planning.

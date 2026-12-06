@@ -15,6 +15,7 @@
 | [GTK4-asetuspaneeli](../suunnitelma/gtk4.md) | Suunnitelma tarjoajatasojen, käyttörajojen ja laatupisteytyksen muokkaamiseen. |
 | [Moniajo pilvi- ja LAN-malleille (worktree-eristys)](moniajo-worktree.md) | Suunnitelma rinnakkaiselle worker-ajolle: git worktree -eristys, lock/handoff, provider/LAN concurrency, merge/review-gate. |
 | [Provider-registry ja probe (data-ohjattu)](provider-registry-probe.md) | Suunnitelma data-ohjatulle provider-registrylle ja opt-in probe-työkalulle; uusi provider pääosin JSON-datana, ei `if provider == ...`. |
+| [Palveluntarjoajakatalogin kartoitus](palveluntarjoajakatalogin-kartoitus.md) | 60 dokumentoitua LLM-rajapintaa Euroopasta, Amerikasta ja Aasiasta tulevien profiilien pohjaksi. |
 
 - [Nykyinen arkkitehtuuri](../fi/arkkitehtuuri.md)
 - [Tallennetut vertailuajot](../compare-runs/README.md)

@@ -9,6 +9,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 ## Kehityssuunnitelmat
 
 - [Tarjoajakohtaiset pyyntöparametrit ja virheluokittelu](docs/suunnitelmat/provider-extra-body-ja-fallback.md)
+- [Palveluntarjoajakatalogin kartoitus](docs/suunnitelmat/palveluntarjoajakatalogin-kartoitus.md) — 60 tutkimusehdokasta dokumentoitu. Profiilien tuonti ja yhteystestit ovat avoinna.
 - [Inferenssipalvelimien yhteensopivuus ja arviointi](docs/suunnitelmat/provider-interoperability-and-evaluation.md)
 - [Mistral AI:n provider-integraatio](docs/suunnitelmat/mistral-provider.md)
 - [Valinnainen MCP-integraatio ja projektimuisti](docs/suunnitelmat/mcp-integraatio.md)

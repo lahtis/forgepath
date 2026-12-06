@@ -2,6 +2,8 @@
 
 Suunnitelma koneelliselle provider-registrylle ja opt-in probe-työkalulle. Tavoite: uuden OpenAI-yhteensopivan providerin lisääminen on pääosin data-muutos (JSON-entry), ei uusi `if provider == ...` -haara ytimessä.
 
+[Palveluntarjoajakatalogin kartoitus](palveluntarjoajakatalogin-kartoitus.md) kokoaa ehdokkaat ja lähteet profiilien laatimiseen.
+
 ## Tavoite
 
 - Yksi versionoitu builtin registry-JSON kuvaa providerit, endpointit, authin, capabilityt, Forgepath-tuen ja verifiointitilan.
