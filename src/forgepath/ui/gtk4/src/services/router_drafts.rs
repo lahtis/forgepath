@@ -31,6 +31,18 @@ pub fn ui_drafts_dir() -> Option<PathBuf> {
     dirs::config_dir().map(|p| p.join("forgepath").join("ui").join("gtk4").join("routers"))
 }
 
+fn find_routers_upwards(start: &Path) -> Option<PathBuf> {
+    let mut cur = Some(start);
+    while let Some(dir) = cur {
+        let candidate = dir.join("routers");
+        if candidate.is_dir() {
+            return Some(candidate);
+        }
+        cur = dir.parent();
+    }
+    None
+}
+
 pub fn list_drafts(repo_root: &Path) -> Vec<RouterDraftSummary> {
     let mut out = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -48,9 +60,16 @@ pub fn list_drafts(repo_root: &Path) -> Vec<RouterDraftSummary> {
 
     add_dir(repo_routers_dir(repo_root), "repo");
     if let Ok(cwd) = std::env::current_dir() {
-        let cwd_routers = repo_routers_dir(&cwd);
-        if cwd_routers != repo_routers_dir(repo_root) {
-            add_dir(cwd_routers, "cwd");
+        add_dir(repo_routers_dir(&cwd), "cwd");
+        if let Some(found) = find_routers_upwards(&cwd) {
+            add_dir(found, "cwd");
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            if let Some(found) = find_routers_upwards(dir) {
+                add_dir(found, "cwd");
+            }
         }
     }
     if let Some(ui) = ui_drafts_dir() {
