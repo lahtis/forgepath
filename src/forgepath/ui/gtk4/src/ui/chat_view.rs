@@ -57,5 +57,6 @@ pub fn build() -> ChatView {
     list.set_margin_end(12);
 
     scroller.set_child(Some(&list));
-    ChatView { root: scroller.upcast(), list, scroller }
+    let root = scroller.clone().upcast();
+    ChatView { root, list, scroller }
 }

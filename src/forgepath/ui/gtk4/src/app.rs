@@ -1,10 +1,7 @@
 use adw::prelude::*;
-use gtk4::gio;
 use gtk4::glib;
 use gtk4::prelude::*;
 use libadwaita as adw;
-use std::cell::RefCell;
-use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -77,7 +74,7 @@ fn build_ui(app: &adw::Application) {
         let status = status_label.clone();
         let chat_c = chat.clone();
         sidebar.open_project_button.connect_clicked(move |_| {
-            choose_project_folder(window_clone.clone(), state.clone(), sidebar_c.clone(), status.clone(), chat_c.clone());
+            choose_project_folder(window_clone.clone(), state.clone(), sidebar_c.clone_refs(), status.clone(), chat_c.clone());
         });
     }
     // Wire new project (same as open for MVP).
@@ -88,7 +85,7 @@ fn build_ui(app: &adw::Application) {
         let status = status_label.clone();
         let chat_c = chat.clone();
         sidebar.new_project_button.connect_clicked(move |_| {
-            choose_project_folder(window_clone.clone(), state.clone(), sidebar_c.clone(), status.clone(), chat_c.clone());
+            choose_project_folder(window_clone.clone(), state.clone(), sidebar_c.clone_refs(), status.clone(), chat_c.clone());
         });
     }
     // Wire settings (placeholder).
@@ -155,31 +152,41 @@ fn choose_project_folder(
     status: gtk4::Label,
     chat: ChatView,
 ) {
-    let dialog = gtk4::FileDialog::builder().title("Avaa projekti").build();
-    dialog.select_folder(Some(&window), Some(&gio::Cancellable::new()), move |res| {
-        if let Ok(file) = res {
-            if let Some(path) = file.path() {
-                let path_str = path.display().to_string();
-                state.borrow_mut().active_project = Some(path_str.clone());
-                {
-                    let mut s = state.borrow_mut();
-                    s.recent_projects.retain(|p| p != &path_str);
-                    s.recent_projects.insert(0, path_str.clone());
-                    s.recent_projects.truncate(20);
+    let dialog = gtk4::FileChooserNative::builder()
+        .title("Avaa projekti")
+        .transient_for(&window)
+        .action(gtk4::FileChooserAction::SelectFolder)
+        .accept_label("Avaa")
+        .cancel_label("Peru")
+        .build();
+    dialog.connect_response(move |d, response| {
+        if response == gtk4::ResponseType::Accept {
+            if let Some(file) = d.file() {
+                if let Some(path) = file.path() {
+                    let path_str = path.display().to_string();
+                    state.borrow_mut().active_project = Some(path_str.clone());
+                    {
+                        let mut s = state.borrow_mut();
+                        s.recent_projects.retain(|p| p != &path_str);
+                        s.recent_projects.insert(0, path_str.clone());
+                        s.recent_projects.truncate(20);
+                    }
+                    if let Some(state_file) = projects::default_state_file() {
+                        let _ = projects::add_recent_project(
+                            &state_file,
+                            ProjectEntry { path: path_str.clone(), name: projects::project_name_from_path(&path_str), last_opened: Some(now_ts()) },
+                            20,
+                        );
+                    }
+                    status.set_label(&format!("Projekti: {path_str} (dry-run)"));
+                    chat.append_message("system", &format!("Projekti valittu: {path_str}"));
+                    refresh_sidebar(&sidebar, &state);
                 }
-                if let Some(state_file) = projects::default_state_file() {
-                    let _ = projects::add_recent_project(
-                        &state_file,
-                        ProjectEntry { path: path_str.clone(), name: projects::project_name_from_path(&path_str), last_opened: Some(now_ts()) },
-                        20,
-                    );
-                }
-                status.set_label(&format!("Projekti: {path_str} (dry-run)"));
-                chat.append_message("system", &format!("Projekti valittu: {path_str}"));
-                refresh_sidebar(&sidebar, &state);
             }
         }
+        d.destroy();
     });
+    dialog.show();
 }
 
 fn handle_user_input(text: String, state: SharedState, chat: ChatView, status: gtk4::Label) {

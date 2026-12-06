@@ -1,4 +1,3 @@
-use adw::prelude::*;
 use gtk4::prelude::*;
 use libadwaita as adw;
 
