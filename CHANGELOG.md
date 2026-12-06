@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Archive smoke compare run 1.35 with 7/7 diff and 6/6 edit semantic passes. Document 48 edit schema rejections before the prompt fix and refresh the per-task model charts.
 - Add a live Errors tab to the terminal monitor with output validation reasons, transport errors, and benchmark task failures. Open it with `5` and select a row for details.
 - Archive smoke compare run 1.34 and refresh per-task model charts. A missing Reviewer `code-review` skill aborted all 13 task runs before semantic acceptance.
 - Attach the terminal monitor to a diff/edit benchmark with `benchmarks/run-compare.sh --monitor`. Follow task progress, model calls, and cooldowns across the run while preserving per-task trace files for analysis. The benchmark setup uses `forgepath[all]`, which includes terminal support.
@@ -81,6 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **GTK4 UI skeleton:** lisätty opt-in GTK4 UI -kansiorakenne `src/forgepath/ui/gtk4/` Rust/GTK4-Linux-luurankona (Cargo.toml + `main/app/ui/services`-moduulit sidebar/chat/composer/runner/projects) + README, ei ydinmuutoksia.
 - **GTK4 Rust UI plan:** lisätty `docs/kehitys/gtk4-rust-ui.md` (layout, komennot, tilakone, worktree/branch-flow, chat-loki + johdettu vektori-indeksi, Rust-moduulirakenne, MVP-vaiheet). Komentoihin lisätty suomi/englanti-aliakset (`/yhdista`/`/yhdistä`/`/merge` jne.).
 - **GTK4 Rust UI vaihe 1:** toteutettu testattava ydin `src/forgepath/ui/gtk4/`-crateen ilman pakollista GTK-riippuvuutta: bilingual komennot (`/suunnittele|/plan`, `/toteuta|/run`, `/peru|/cancel`, `/näytä-diff|/show-diff`, `/yhdistä|/merge`), task-tilakone guard/transition-testeillä, Forgepath JSONL-eventtien parseri, runner command builder (`forgepath --json --dry-run`), recent-projects XDG-store ja append-only chat JSONL -loki + perusredaktio. GTK4/Libadwaita UI on `gui`-feature-gaten takana.
+- **GTK4 Rust UI vaihe 2 (kooditaso):** kytketty GUI-runner/sidebar/composer: projektin valinta ja viimeaikaiset, chat-viestien lokitus, bilingual-komentojen käsittely, `/run` käynnistää `forgepath --json --dry-run` taustasäikeessä ja streamaa JSONL-eventit chat-näkymään. GUI-käännöstä ei voitu vahvistaa tässä ympäristössä (GTK4 dev -paketti puuttuu); `cargo test` (no-gui) läpäisee.
 - Add opt-in Ruff I001 import sorting and optional formatting for J5 edit candidates, with source excerpts for benchmark E402 diagnostics.
 - Added explicitly selected TruffleHog filesystem secret scans with metadata-only output and credential verification disabled.
 - Git secret audits report the Gitleaks version and check the Git scan and report-template options before scanning.

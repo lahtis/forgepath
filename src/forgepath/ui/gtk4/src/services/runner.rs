@@ -1,6 +1,6 @@
 //! Forgepath CLI runner adapter.
 //!
-//! Phase 1: build `forgepath --json --dry-run` command and parse JSONL events.
+//! Builds and runs `forgepath ... --json` and parses JSONL events.
 
 use crate::domain::events::ForgepathEvent;
 use serde::{Deserialize, Serialize};
@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
+use tokio::sync::mpsc;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RunRequest {
@@ -39,6 +40,17 @@ impl RunRequest {
             save_diff: None,
         }
     }
+}
+
+#[derive(Debug, Clone)]
+pub enum RunnerEvent {
+    Started { prompt: String, repo: String },
+    Line(String),
+    Event(ForgepathEvent),
+    ParseError(String),
+    Stderr(String),
+    Finished { status_code: Option<i32> },
+    Failed(String),
 }
 
 pub struct ForgepathRunner {
@@ -81,27 +93,65 @@ impl ForgepathRunner {
         cmd
     }
 
-    /// Run and collect events. For UI streaming use, call this from a task and
-    /// forward each event over a channel.
-    pub async fn run_collect(&self, req: &RunRequest) -> std::io::Result<RunOutcome> {
+    pub async fn run_stream(&self, req: &RunRequest, tx: mpsc::UnboundedSender<RunnerEvent>) {
+        let _ = tx.send(RunnerEvent::Started { prompt: req.prompt.clone(), repo: req.repo.clone() });
         let mut cmd = self.build_command(req);
-        let mut child = cmd.spawn()?;
-        let stdout = child.stdout.take().ok_or_else(|| std::io::Error::other("missing stdout"))?;
-        let mut lines = BufReader::new(stdout).lines();
-        let mut events = Vec::new();
-        let mut parse_errors = Vec::new();
-        while let Some(line) = lines.next_line().await? {
-            let trimmed = line.trim();
-            if trimmed.is_empty() {
-                continue;
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) => {
+                let _ = tx.send(RunnerEvent::Failed(format!("failed to start forgepath: {e}")));
+                return;
             }
-            match ForgepathEvent::parse_jsonl_line(trimmed) {
-                Ok(ev) => events.push(ev),
-                Err(err) => parse_errors.push(format!("{err}: {trimmed}")),
+        };
+        let stdout = child.stdout.take();
+        let stderr = child.stderr.take();
+
+        let tx_err = tx.clone();
+        let stderr_task = tokio::spawn(async move {
+            if let Some(stderr) = stderr {
+                let mut lines = BufReader::new(stderr).lines();
+                while let Ok(Some(line)) = lines.next_line().await {
+                    let _ = tx_err.send(RunnerEvent::Stderr(line));
+                }
+            }
+        });
+
+        if let Some(stdout) = stdout {
+            let mut lines = BufReader::new(stdout).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let trimmed = line.trim().to_string();
+                if trimmed.is_empty() { continue; }
+                match ForgepathEvent::parse_jsonl_line(&trimmed) {
+                    Ok(ev) => { let _ = tx.send(RunnerEvent::Event(ev)); }
+                    Err(err) => { let _ = tx.send(RunnerEvent::ParseError(format!("{err}: {trimmed}"))); }
+                }
             }
         }
-        let status = child.wait().await?;
-        Ok(RunOutcome { status_code: status.code(), events, parse_errors })
+
+        let _ = stderr_task.await;
+        match child.wait().await {
+            Ok(status) => { let _ = tx.send(RunnerEvent::Finished { status_code: status.code() }); }
+            Err(e) => { let _ = tx.send(RunnerEvent::Failed(format!("failed waiting for forgepath: {e}"))); }
+        }
+    }
+
+    /// Convenience for tests/non-streaming callers.
+    pub async fn run_collect(&self, req: &RunRequest) -> std::io::Result<RunOutcome> {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        self.run_stream(req, tx).await;
+        let mut events = Vec::new();
+        let mut parse_errors = Vec::new();
+        let mut status_code = None;
+        while let Some(ev) = rx.recv().await {
+            match ev {
+                RunnerEvent::Event(e) => events.push(e),
+                RunnerEvent::ParseError(e) => parse_errors.push(e),
+                RunnerEvent::Finished { status_code: code } => status_code = code,
+                RunnerEvent::Failed(msg) => return Err(std::io::Error::other(msg)),
+                RunnerEvent::Started { .. } | RunnerEvent::Line(_) | RunnerEvent::Stderr(_) => {}
+            }
+        }
+        Ok(RunOutcome { status_code, events, parse_errors })
     }
 }
 

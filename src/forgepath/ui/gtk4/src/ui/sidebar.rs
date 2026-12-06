@@ -1,7 +1,52 @@
 use adw::prelude::*;
+use gtk4::prelude::*;
 use libadwaita as adw;
 
-pub fn build() -> gtk4::Widget {
+pub struct SidebarParts {
+    pub root: gtk4::Widget,
+    pub new_project_button: gtk4::Button,
+    pub open_project_button: gtk4::Button,
+    pub settings_button: gtk4::Button,
+    pub recent_list: gtk4::ListBox,
+}
+
+impl SidebarParts {
+    pub fn set_recent_projects(&self, projects: &[String]) {
+        while let Some(child) = self.recent_list.first_child() {
+            self.recent_list.remove(&child);
+        }
+        if projects.is_empty() {
+            let row = gtk4::Label::builder()
+                .label("Ei viimeaikaisia projekteja")
+                .halign(gtk4::Align::Start)
+                .margin_top(8)
+                .margin_bottom(8)
+                .margin_start(8)
+                .margin_end(8)
+                .css_classes(["dim-label"])
+                .build();
+            self.recent_list.append(&row);
+            return;
+        }
+        for p in projects {
+            let row = gtk4::ListBoxRow::new();
+            let label = gtk4::Label::builder()
+                .label(p)
+                .halign(gtk4::Align::Start)
+                .margin_top(8)
+                .margin_bottom(8)
+                .margin_start(8)
+                .margin_end(8)
+                .ellipsize(gtk4::pango::EllipsizeMode::Middle)
+                .build();
+            row.set_child(Some(&label));
+            row.set_widget_name(p);
+            self.recent_list.append(&row);
+        }
+    }
+}
+
+pub fn build() -> SidebarParts {
     let container = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     container.set_margin_top(12);
     container.set_margin_bottom(12);
@@ -15,12 +60,12 @@ pub fn build() -> gtk4::Widget {
         .build();
     container.append(&title);
 
-    let new_project = gtk4::Button::with_label("Uusi projekti");
-    let open_project = gtk4::Button::with_label("Avaa projekti");
-    let settings = gtk4::Button::with_label("Asetukset");
-    container.append(&new_project);
-    container.append(&open_project);
-    container.append(&settings);
+    let new_project_button = gtk4::Button::with_label("Uusi projekti");
+    let open_project_button = gtk4::Button::with_label("Avaa projekti");
+    let settings_button = gtk4::Button::with_label("Asetukset");
+    container.append(&new_project_button);
+    container.append(&open_project_button);
+    container.append(&settings_button);
 
     let recent_label = gtk4::Label::builder()
         .label("Viimeaikaiset projektit")
@@ -32,9 +77,15 @@ pub fn build() -> gtk4::Widget {
 
     let recent_list = gtk4::ListBox::new();
     recent_list.add_css_class("boxed-list");
-    // TODO: load from services::projects
+    recent_list.set_selection_mode(gtk4::SelectionMode::Single);
     container.append(&recent_list);
 
     let clamp = adw::Clamp::builder().child(&container).maximum_size(360).build();
-    clamp.upcast()
+    SidebarParts {
+        root: clamp.upcast(),
+        new_project_button,
+        open_project_button,
+        settings_button,
+        recent_list,
+    }
 }

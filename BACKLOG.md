@@ -438,7 +438,8 @@ Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käytt
 
 - [x] **Monitiedostoisen edit-ehdotuksen testikopio:** esikatselu sisältää jokaisen tiedoston Git-otsakkeen. Valmisteluvirheessä Gitin viesti näkyy ajolokissa ja trace-tapahtumassa.
 - **Vertailut 1.29–1.33 arkistoitu.** Ajossa 1.32 diff läpäisi 6/7 ja edit 4/6. Ajo 1.33 (8 tehtävää, extended) kirjattu: diff tuotti 7/8 simulated_ok + 1 required_checks_failed, edit 6/8 simulated_ok + 2 required_checks_failed; diff käytti fallbackia 5 tehtävässä (4 onnistui), editissä ei fallbackia. Raporttiin lisätty automaattinen Suite-rivi. [Ajoraportit](docs/compare-runs/README.md#ajoraportit)
-- **Vertailu 1.34 arkistoitu.** Kaikki 13 smoke-tehtäväajoa pysähtyivät puuttuvaan Reviewerin `code-review`-skilliin. Testerin pytest läpäisi 13/13 ja Ruff 11/13. Puuttuva tai tyhjä valinnainen skill ohitetaan nyt varoituksella, ja rooli käyttää sisäänrakennettua promptia. Ratkaisu on testattu paikallisesti ja odottaa uusinta-ajoa benchmarkissa. [Ajoanalyysi](docs/compare-runs/1.34/README.md)
+- **Vertailu 1.34 arkistoitu.** Kaikki 13 smoke-tehtäväajoa pysähtyivät puuttuvaan Reviewerin `code-review`-skilliin. Testerin pytest läpäisi 13/13 ja Ruff 11/13. Korjattu Reviewer jatkoi peruspromptilla ajossa 1.35. [Ajoanalyysi](docs/compare-runs/1.34/README.md)
+- **Vertailu 1.35 arkistoitu.** Semanttinen hyväksyntä 7/7 diff ja 6/6 edit. Diffin tehtävä 02 läpäisi edit-fallbackilla. Jokaisen suoran edit-tehtävän ensimmäinen reitityskierros tuotti kahdeksan skeemavirhettä, ja seuraava orkestroijan kierros toipui. Käytä 48 hylkäystä vertailutasona promptikorjauksen jälkeisessä smoke-ajossa. [Ajoanalyysi](docs/compare-runs/1.35/README.md)
 - [x] **Edit-JSONin prompti ja korjauspyynnöt.** Suora edit-ajo ja diffistä edit-tilaan vaihtava ajo käyttävät samaa skeeman sisältävää järjestelmäpromptia. Korjauspyyntö sisältää kelvollisen JSON-esimerkin ja tarkistuksen virhesyyn. Seuraava vertailu mittaa vaikutuksen hylättyjen vastausten määrään.
 
 ## Tulevaisuuden suunnitelmat (SHL-analyysin ja jatkoarvioinnin pohjalta)
@@ -584,7 +585,8 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 
 - [~] **GTK4 desktop UI (Linux, opt-in, Rust):** toteuta `src/forgepath/ui/gtk4/`-Rust-luuranko toimivaksi Libadwaita-käyttöliittymäksi. MVP: vasen sivupalkki (Asetukset, Uusi projekti, Avaa projekti, Viimeaikaiset projektit), oikea chat-näkymä (Forgepath `--json`-eventit) ja alhaalla tekstikenttä. Käyttää CLI/trace/config-sopimuksia; ei ydinmuutoksia. [Suunnitelma](docs/kehitys/gtk4-rust-ui.md)
   - **Tehty (vaihe 1):** domain-logiikka (bilingual komennot, task-tilakone guardit, JSONL-event/chat-tyypit), runner command builder + JSONL parser, recent-projects store, append-only chat-loki + perusredaktio, `cargo test` ilman GTK4-riippuvuutta; GUI gate `gui`-featurellä.
-  - **Riippuvuus/seuraava:** UI-sopimus (`--json`/trace/config) **osittain valmis**; vaatii GTK4-libadwaita-dev buildin, oikean event-streamin UI:hin, confirm-flow'n, daemon/queue moniajoa ja merge-preview'n.
+  - **Tehty (vaihe 2, kooditaso):** GUI-kytkentä kirjoitettu: sidebar avaa valitsee projektin ja päivittää viimeaikaiset, composer lähettää viestit, `/plan`/`/run`/`/cancel`/`/show-diff`/`/merge`-komennot käsitellään, `/run` käynnistää `forgepath --json --dry-run` taustasäikeessä ja streamaa JSONL-eventit chat-näkymään, chat lokitetaan JSONL:ään. GUI-käännöstä ei voitu vahvistaa tässä ympäristössä (GTK4 dev -paketti puuttuu).
+  - **Riippuvuus/seuraava:** vahvista `cargo check --features gui` GTK4/Libadwaita-koneella, lisää event-streamin virheenkäsittely/cancel oikealle prosessille, diff/confirm/merge-preview, daemon/queue moniajo opt-in asetuksena.
 
 ## Valinnainen tulevaisuuden MCP-integraatio
 
