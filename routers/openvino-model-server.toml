@@ -1,0 +1,23 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "openvino-model-server"
+name = "OpenVINO Model Server"
+region = "local"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "http://127.0.0.1:8000/v3"
+
+[provider.auth]
+mode = "unknown"
+description = "Authentication requirements not verified."
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Chat-reitti käyttää /v3-etuliitettä. Portti on ohjeen esimerkistä."
+sources = ["https://docs.openvino.ai/2026/model-server/ovms_docs_clients_genai.html"]
+
+[research.api_access]
+kind = "local"

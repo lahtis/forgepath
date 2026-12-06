@@ -1,0 +1,25 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "lm-studio"
+name = "LM Studio"
+region = "local"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "http://127.0.0.1:1234/v1"
+
+[provider.auth]
+mode = "optional"
+description = "Bearer token if API authentication is enabled."
+header = "Authorization"
+scheme = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Käynnistä paikallinen palvelin sovelluksesta ja tarkista sen tunnistusasetukset."
+sources = ["https://lmstudio.ai/docs/developer/openai-compat/chat-completions"]
+
+[research.api_access]
+kind = "local"

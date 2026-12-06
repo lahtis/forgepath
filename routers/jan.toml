@@ -1,0 +1,25 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "jan"
+name = "Jan"
+region = "local"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "http://127.0.0.1:1337/v1"
+
+[provider.auth]
+mode = "configured"
+description = "Check the server authentication settings."
+header = "Authorization"
+scheme = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Käynnistä Local API Server. Käytä Janin palvelinasetuksissa määritettyä avainta."
+sources = ["https://docs.jan.ai/desktop/api-server"]
+
+[research.api_access]
+kind = "local"

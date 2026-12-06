@@ -1,0 +1,23 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "gpt4all"
+name = "GPT4All"
+region = "local"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "http://127.0.0.1:4891/v1"
+
+[provider.auth]
+mode = "none"
+description = "No API key for the documented local connection."
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Salli Local Server sovelluksen asetuksissa ja valitse asennettu malli."
+sources = ["https://docs.gpt4all.io/gpt4all_api_server/home.html"]
+
+[research.api_access]
+kind = "local"

@@ -1,0 +1,23 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "xinference"
+name = "Xinference"
+region = "local"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "http://127.0.0.1:9997/v1"
+
+[provider.auth]
+mode = "configured"
+description = "Check the server authentication settings."
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Käynnistä malli ensin. Mallitunnus on käynnistetyn mallin UID."
+sources = ["https://inference.readthedocs.io/en/stable/user_guide/client_api.html"]
+
+[research.api_access]
+kind = "local"

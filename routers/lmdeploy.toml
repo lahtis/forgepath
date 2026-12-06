@@ -1,0 +1,25 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "lmdeploy"
+name = "LMDeploy"
+region = "local"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "http://127.0.0.1:23333/v1"
+
+[provider.auth]
+mode = "optional"
+description = "Bearer token if API authentication is enabled."
+header = "Authorization"
+scheme = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Käytä LMDeployn paikallista API-palvelinta ja sen julkaisemaa mallinimeä."
+sources = ["https://lmdeploy.readthedocs.io/en/stable/llm/api_server.html"]
+
+[research.api_access]
+kind = "local"

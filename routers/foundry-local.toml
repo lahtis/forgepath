@@ -1,0 +1,23 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "foundry-local"
+name = "Microsoft Foundry Local"
+region = "local"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url_template = "http://127.0.0.1:{port}/v1"
+
+[provider.auth]
+mode = "none"
+description = "No API key for the documented local connection."
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Palvelin valitsee portin dynaamisesti. Käytä paikallisen palvelun ilmoittamaa osoitetta ja ladatun mallin tunnusta."
+sources = ["https://learn.microsoft.com/en-us/azure/foundry-local/reference/reference-rest"]
+
+[research.api_access]
+kind = "local"

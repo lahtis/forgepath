@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Add 21 TOML research profiles for locally hosted LLM servers and document their connection details.
 - Add nine source-linked African and Oceanian provider research profiles, including two distinct SCX services.
 - Document API key eligibility, free tiers, trials, and billing requirements for the 65 provider research profiles.
 - Add 60 source-linked TOML research profiles under `routers/` as input examples for future provider import.

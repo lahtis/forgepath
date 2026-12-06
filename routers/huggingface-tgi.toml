@@ -1,0 +1,23 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "huggingface-tgi"
+name = "Hugging Face Text Generation Inference"
+region = "local"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "http://127.0.0.1:3000/v1"
+
+[provider.auth]
+mode = "configured"
+description = "Check the server authentication settings."
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Ohjeen Docker-esimerkissä palvelimen portti on 3000. TGI on ylläpitotilassa."
+sources = ["https://huggingface.co/docs/text-generation-inference/reference/api_reference", "https://github.com/huggingface/text-generation-inference/blob/main/README.md"]
+
+[research.api_access]
+kind = "local"

@@ -1,0 +1,25 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "vllm"
+name = "vLLM"
+region = "local"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "http://127.0.0.1:8000/v1"
+
+[provider.auth]
+mode = "optional"
+description = "Bearer token if API authentication is enabled."
+header = "Authorization"
+scheme = "Bearer"
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Käytä palvelimen julkaisemaa mallitunnusta. Chat vaatii mallille sopivan chat-pohjan."
+sources = ["https://docs.vllm.ai/en/stable/serving/online_serving/openai_compatible_server/"]
+
+[research.api_access]
+kind = "local"

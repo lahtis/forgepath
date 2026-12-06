@@ -1,0 +1,23 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "triton-openai"
+name = "NVIDIA Triton OpenAI frontend"
+region = "local"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "http://127.0.0.1:9000/v1"
+
+[provider.auth]
+mode = "unknown"
+description = "Authentication requirements not verified."
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Vaatii OpenAI-frontendin ja sitä tukevan Triton-mallipalvelimen. Portti on ohjeen esimerkistä."
+sources = ["https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/client_guide/openai_readme.html"]
+
+[research.api_access]
+kind = "local"

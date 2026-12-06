@@ -1,0 +1,23 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "mlx-lm"
+name = "MLX-LM"
+region = "local"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "http://127.0.0.1:8080/v1"
+
+[provider.auth]
+mode = "unknown"
+description = "Authentication requirements not verified."
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Paikallinen MLX-palvelin Apple Silicon -koneelle."
+sources = ["https://github.com/ml-explore/mlx-lm/blob/main/mlx_lm/SERVER.md"]
+
+[research.api_access]
+kind = "local"

@@ -1,6 +1,6 @@
 # API-avaimet ja ilmaiset testitilit
 
-Tarkistettu 6.12.2026. Raportti kattaa kaikki 74 `routers/`-profiilia. Alue kuvaa operaattoria. Se, voiko tilin avata Suomesta, riippuu palvelun alue-, tunnistus- ja maksuehdoista. Suomen saatavuus mainitaan, kun se pystyttiin tarkistamaan. Arvio perustuu virallisiin lähteisiin. Tilien avaamista, avainten myöntämistä ja API-kutsuja ei kokeiltu.
+Tarkistettu 6.12.2026. Raportti kattaa kaikki 95 `routers/`-profiilia. Alue kuvaa operaattoria. Se, voiko tilin avata Suomesta, riippuu palvelun alue-, tunnistus- ja maksuehdoista. Suomen saatavuus mainitaan, kun se pystyttiin tarkistamaan. Arvio perustuu virallisiin lähteisiin. Tilien avaamista, avainten myöntämistä ja API-kutsuja ei kokeiltu.
 
 ## Mistä aloittaisin Forgepath-testit
 
@@ -112,6 +112,29 @@ Google listaa Suomen Gemini API:n saatavuusalueeksi. API-asiakkaan tarjoamista E
 
 ## Paikallinen käyttö
 
+Paikalliset profiilit kuvaavat omalla koneella ajettavia palvelimia. Valitse Forgepathin asetuksiin palvelimessa ladatun mallin tunnus. Taulukon osoitteet ovat dokumentaation oletuksia tai esimerkkejä. Tarkista portti ja tunnistus käynnissä olevan palvelimen asetuksista. Useat palvelimet käyttävät samaa oletusporttia. Nykyiset Forgepathin konfiguraatioesimerkit ovat [inference-servers.toml-tiedostossa](../examples/inference-servers.toml).
+
 | Tarjoaja | Taso | Mitä API-testissä tarvitaan |
 | --- | --- | --- |
 | Ollama (`ollama.toml`) | Paikallinen | Paikallinen profiili käyttää Ollamaa ilman pilvitiliä ja API-avainta. [Ehdot](https://docs.ollama.com/api/authentication) |
+| [llama.cpp](../../routers/llamacpp.toml) | Paikallinen | `http://127.0.0.1:9931/v1`. Mallin GGUF-tiedosto ladataan palvelinta käynnistettäessä. Forgepathin esimerkkiasetus käyttää erikseen valittua porttia 8081. [API-ohje](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) |
+| [LocalAI](../../routers/localai.toml) | Paikallinen | `http://127.0.0.1:8080/v1`. Valitse LocalAI:ssa asennettu chat-malli. [API-ohje](https://localai.io/docs/models/capabilities/text/text-generation/) |
+| [vLLM](../../routers/vllm.toml) | Paikallinen | `http://127.0.0.1:8000/v1`. Käytä palvelimen julkaisemaa mallitunnusta. Chat vaatii mallille sopivan chat-pohjan. [API-ohje](https://docs.vllm.ai/en/stable/serving/online_serving/openai_compatible_server/) |
+| [SGLang](../../routers/sglang.toml) | Paikallinen | `http://127.0.0.1:30000/v1`. Käynnistä SGLang chat-mallilla. [API-ohje](https://docs.sglang.io/docs/basic_usage/send_request) |
+| [LM Studio](../../routers/lm-studio.toml) | Paikallinen | `http://127.0.0.1:1234/v1`. Käynnistä paikallinen palvelin sovelluksesta ja tarkista sen tunnistusasetukset. [API-ohje](https://lmstudio.ai/docs/developer/openai-compat/chat-completions) |
+| [Jan](../../routers/jan.toml) | Paikallinen | `http://127.0.0.1:1337/v1`. Käynnistä Local API Server. Käytä Janin palvelinasetuksissa määritettyä avainta. [API-ohje](https://docs.jan.ai/desktop/api-server) |
+| [GPT4All](../../routers/gpt4all.toml) | Paikallinen | `http://127.0.0.1:4891/v1`. Salli Local Server sovelluksen asetuksissa ja valitse asennettu malli. [API-ohje](https://docs.gpt4all.io/gpt4all_api_server/home.html) |
+| [KoboldCpp](../../routers/koboldcpp.toml) | Paikallinen | `http://127.0.0.1:5001/v1`. Käytä OpenAI-chat-reittiä KoboldCppin oman generate-reitin sijaan. [API-ohje](https://koboldcpp.net/docs/api/overview/) |
+| [llamafile](../../routers/llamafile.toml) | Paikallinen | `http://127.0.0.1:8080/v1`. Käynnistä llamafile palvelintilassa. HTTP-rajapinta tulee llama.cpp:n palvelimesta. [API-ohje](https://docs.mozilla.ai/llamafile/using-llamafile/api) |
+| [MLX-LM](../../routers/mlx-lm.toml) | Paikallinen | `http://127.0.0.1:8080/v1`. Paikallinen MLX-palvelin Apple Silicon -koneelle. [API-ohje](https://github.com/ml-explore/mlx-lm/blob/main/mlx_lm/SERVER.md) |
+| [Text Generation WebUI](../../routers/text-generation-webui.toml) | Paikallinen | `http://127.0.0.1:5000/v1`. Ota OpenAI API käyttöön. Palvelin ja käyttöliittymä voivat kuunnella eri porteissa. [API-ohje](https://github.com/oobabooga/text-generation-webui/blob/main/docs/12%20-%20OpenAI%20API.md) |
+| [Xinference](../../routers/xinference.toml) | Paikallinen | `http://127.0.0.1:9997/v1`. Käynnistä malli ensin. Mallitunnus on käynnistetyn mallin UID. [API-ohje](https://inference.readthedocs.io/en/stable/user_guide/client_api.html) |
+| [LMDeploy](../../routers/lmdeploy.toml) | Paikallinen | `http://127.0.0.1:23333/v1`. Käytä LMDeployn paikallista API-palvelinta ja sen julkaisemaa mallinimeä. [API-ohje](https://lmdeploy.readthedocs.io/en/stable/llm/api_server.html) |
+| [Lemonade Server](../../routers/lemonade.toml) | Paikallinen | `http://127.0.0.1:13305/v1`. Osoite on nykyisen OpenAI-rajapintaohjeen mukainen. Tarkista polku ja mahdollinen avain asennetusta versiosta. [API-ohje](https://lemonade-server.ai/docs/api/openai/) |
+| [Docker Model Runner](../../routers/docker-model-runner.toml) | Paikallinen | `http://127.0.0.1:12434/engines/v1`. Osoite on isännältä käytettävä TCP-reitti. TCP-käyttö pitää ensin ottaa käyttöön. [API-ohje](https://docs.docker.com/ai/model-runner/api-reference) |
+| [mistral.rs](../../routers/mistralrs.toml) | Paikallinen | `http://127.0.0.1:1234/v1`. Käynnistä mistralrs serve. Portti on sama kuin LM Studion oletusportti. [API-ohje](https://docs.mistralrs.dev/guides/serve/openai-compatible-apis/) |
+| [Hugging Face Text Generation Inference](../../routers/huggingface-tgi.toml) | Paikallinen | `http://127.0.0.1:3000/v1`. Ohjeen Docker-esimerkissä palvelimen portti on 3000. TGI on ylläpitotilassa. [API-ohje](https://huggingface.co/docs/text-generation-inference/reference/api_reference) |
+| [TensorRT-LLM](../../routers/tensorrt-llm.toml) | Paikallinen | `http://127.0.0.1:8000/v1`. Suora trtllm-serve-palvelin NVIDIA-ympäristöön. [API-ohje](https://nvidia.github.io/TensorRT-LLM/commands/trtllm-serve.html) |
+| [NVIDIA Triton OpenAI frontend](../../routers/triton-openai.toml) | Paikallinen | `http://127.0.0.1:9000/v1`. Vaatii OpenAI-frontendin ja sitä tukevan Triton-mallipalvelimen. Portti on ohjeen esimerkistä. [API-ohje](https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/client_guide/openai_readme.html) |
+| [OpenVINO Model Server](../../routers/openvino-model-server.toml) | Paikallinen | `http://127.0.0.1:8000/v3`. Chat-reitti käyttää /v3-etuliitettä. Portti on ohjeen esimerkistä. [API-ohje](https://docs.openvino.ai/2026/model-server/ovms_docs_clients_genai.html) |
+| [Microsoft Foundry Local](../../routers/foundry-local.toml) | Paikallinen | `http://127.0.0.1:{port}/v1`. Palvelin valitsee portin dynaamisesti. Käytä paikallisen palvelun ilmoittamaa osoitetta ja ladatun mallin tunnusta. [API-ohje](https://learn.microsoft.com/en-us/azure/foundry-local/reference/reference-rest) |

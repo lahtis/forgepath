@@ -1,0 +1,23 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+id = "koboldcpp"
+name = "KoboldCpp"
+region = "local"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "http://127.0.0.1:5001/v1"
+
+[provider.auth]
+mode = "unknown"
+description = "Authentication requirements not verified."
+
+[research]
+status = "documentation_only"
+checked_on = "2026-12-06"
+notes = "Käytä OpenAI-chat-reittiä KoboldCppin oman generate-reitin sijaan."
+sources = ["https://koboldcpp.net/docs/api/overview/"]
+
+[research.api_access]
+kind = "local"

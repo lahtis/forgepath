@@ -10,7 +10,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 - [Tarjoajakohtaiset pyyntöparametrit ja virheluokittelu](docs/suunnitelmat/provider-extra-body-ja-fallback.md)
 - [Palveluntarjoajakatalogin kartoitus](docs/suunnitelmat/palveluntarjoajakatalogin-kartoitus.md) — 60 tutkimusehdokasta dokumentoitu TOML-profiileina `routers/`-kansiossa. Profiilien tuonti ja yhteystestit ovat avoinna.
-- [Palveluntarjoajien API-testitilit](docs/suunnitelmat/palveluntarjoajien-api-testitilit.md) — 74 profiilin tiliehdot kartoitettu. Avainten myöntäminen Suomesta ja yhteystestit ovat avoinna.
+- [Palveluntarjoajien API-testitilit](docs/suunnitelmat/palveluntarjoajien-api-testitilit.md) — tiliehdot ja paikallisten palvelinten yhteystiedot kartoitettu 95 profiilille. Avainten myöntäminen Suomesta ja yhteystestit ovat avoinna.
 - [Inferenssipalvelimien yhteensopivuus ja arviointi](docs/suunnitelmat/provider-interoperability-and-evaluation.md)
 - [Mistral AI:n provider-integraatio](docs/suunnitelmat/mistral-provider.md)
 - [Valinnainen MCP-integraatio ja projektimuisti](docs/suunnitelmat/mcp-integraatio.md)
