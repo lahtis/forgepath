@@ -2,18 +2,27 @@ use adw::prelude::*;
 use gtk4::glib;
 use gtk4::prelude::*;
 use libadwaita as adw;
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::domain::commands::{self, Command};
 use crate::domain::events::ChatMessage;
 use crate::services::projects::{self, ProjectEntry};
-use crate::services::runner::{ForgepathRunner, RunRequest, RunnerEvent};
+use crate::services::runner::{CancelToken, ForgepathRunner, RunRequest, RunnerEvent};
 use crate::services::state_store::{self, LogEntry};
 use crate::ui::chat_view::ChatView;
 use crate::ui::composer::ComposerParts;
 use crate::ui::sidebar::SidebarParts;
 use crate::ui::{self, SharedState};
+
+#[derive(Clone, Default)]
+struct RunState {
+    running: bool,
+    cancel: Option<CancelToken>,
+}
+type SharedRunState = Rc<RefCell<RunState>>;
 
 pub fn run() {
     let app = adw::Application::builder()
@@ -37,6 +46,7 @@ fn build_ui(app: &adw::Application) {
         .build();
 
     let state = ui::shared_state();
+    let run_state: SharedRunState = Rc::new(RefCell::new(RunState::default()));
     load_recent_into_state(&state);
 
     let sidebar = ui::sidebar::build();
@@ -44,6 +54,7 @@ fn build_ui(app: &adw::Application) {
     let composer = ui::composer::build();
 
     refresh_sidebar(&sidebar, &state);
+    load_chat_history(&chat);
 
     let header = adw::HeaderBar::new();
     let status_label = gtk4::Label::builder()
@@ -90,11 +101,9 @@ fn build_ui(app: &adw::Application) {
     }
     // Wire settings (placeholder).
     {
-        let window_clone = window.clone();
         let chat_c = chat.clone();
         sidebar.settings_button.connect_clicked(move |_| {
             chat_c.append_message("system", "Asetukset: tulossa (config/provider/sandbox).");
-            let _ = &window_clone;
         });
     }
     // Wire recent selection.
@@ -114,6 +123,7 @@ fn build_ui(app: &adw::Application) {
     // Wire send.
     {
         let state = state.clone();
+        let run_state = run_state.clone();
         let chat_c = chat.clone();
         let composer_c = composer.clone_parts();
         let status = status_label.clone();
@@ -122,8 +132,33 @@ fn build_ui(app: &adw::Application) {
             let text = text.trim().to_string();
             if text.is_empty() { return; }
             composer_c.clear();
-            handle_user_input(text, state.clone(), chat_c.clone(), status.clone());
+            handle_user_input(text, state.clone(), run_state.clone(), chat_c.clone(), status.clone());
         });
+    }
+
+    // Enter sends, Shift+Enter inserts newline.
+    {
+        let state = state.clone();
+        let run_state = run_state.clone();
+        let chat_c = chat.clone();
+        let composer_c = composer.clone_parts();
+        let status = status_label.clone();
+        let controller = gtk4::EventControllerKey::new();
+        controller.connect_key_pressed(move |_, key, _, modifiers| {
+            let is_enter = matches!(key, gtk4::gdk::Key::Return | gtk4::gdk::Key::KP_Enter);
+            let shift = modifiers.contains(gtk4::gdk::ModifierType::SHIFT_MASK);
+            if is_enter && !shift {
+                let text = composer_c.text();
+                let text = text.trim().to_string();
+                if !text.is_empty() {
+                    composer_c.clear();
+                    handle_user_input(text, state.clone(), run_state.clone(), chat_c.clone(), status.clone());
+                }
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        composer.text_view.add_controller(controller);
     }
 
     window.set_content(Some(&split));
@@ -143,6 +178,21 @@ fn load_recent_into_state(state: &SharedState) {
 fn refresh_sidebar(sidebar: &SidebarParts, state: &SharedState) {
     let recent = state.borrow().recent_projects.clone();
     sidebar.set_recent_projects(&recent);
+}
+
+fn load_chat_history(chat: &ChatView) {
+    let Some(path) = state_store::default_log_file() else { return; };
+    let Ok(entries) = state_store::read_jsonl(&path) else { return; };
+    let start = entries.len().saturating_sub(100);
+    for entry in entries.into_iter().skip(start) {
+        if let Some(msg) = entry.payload.as_object() {
+            let role = msg.get("role").and_then(|v| v.as_str()).unwrap_or(&entry.kind);
+            let text = msg.get("text").and_then(|v| v.as_str()).unwrap_or("");
+            if !text.is_empty() {
+                chat.append_message(role, text);
+            }
+        }
+    }
 }
 
 fn choose_project_folder(
@@ -189,7 +239,7 @@ fn choose_project_folder(
     dialog.show();
 }
 
-fn handle_user_input(text: String, state: SharedState, chat: ChatView, status: gtk4::Label) {
+fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState, chat: ChatView, status: gtk4::Label) {
     let project = state.borrow().active_project.clone();
     log_chat(&project, "user", "chat", &text, None);
     chat.append_message("sinä", &text);
@@ -206,14 +256,25 @@ fn handle_user_input(text: String, state: SharedState, chat: ChatView, status: g
                     chat.append_message("system", "Valitse ensin projekti.");
                     return;
                 };
+                if run_state.borrow().running {
+                    chat.append_message("system", "Ajo on jo käynnissä. Käytä /peru tai odota.");
+                    return;
+                }
                 let prompt = name.clone().unwrap_or_else(|| "Toteuta viimeisin suunnitelma".to_string());
                 let req = RunRequest::new(prompt.clone(), repo.clone());
                 chat.append_message("system", &format!("Käynnistetään ajo (dry-run): {prompt}"));
                 status.set_label(&format!("Ajo käynnissä: {repo}"));
-                start_runner(req, state, chat, status);
+                start_runner(req, run_state, chat, status);
             }
             Command::Cancel => {
-                chat.append_message("system", "Peruutuspyyntö vastaanotettu (MVP: ei vielä ajossa olevan prosessin hallintaa).");
+                let token = run_state.borrow().cancel.clone();
+                if let Some(token) = token {
+                    token.cancel();
+                    chat.append_message("system", "Peruutuspyyntö lähetetty käynnissä olevalle ajolle.");
+                    log_chat(&project, "system", "cancel_requested", "cancel requested", None);
+                } else {
+                    chat.append_message("system", "Ei käynnissä olevaa ajoa.");
+                }
             }
             Command::ShowDiff => {
                 chat.append_message("system", "Diff-näkymä tulee vaiheessa 3 (käytä toistaiseksi --save-diff / git diff).");
@@ -232,8 +293,15 @@ fn handle_user_input(text: String, state: SharedState, chat: ChatView, status: g
     log_chat(&project, "assistant", "chat", reply, None);
 }
 
-fn start_runner(req: RunRequest, state: SharedState, chat: ChatView, status: gtk4::Label) {
+fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, status: gtk4::Label) {
     let (tx, rx) = mpsc::channel::<RunnerEvent>();
+    let cancel = CancelToken::new();
+    {
+        let mut rs = run_state.borrow_mut();
+        rs.running = true;
+        rs.cancel = Some(cancel.clone());
+    }
+
     let repo = req.repo.clone();
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_multi_thread()
@@ -245,9 +313,8 @@ fn start_runner(req: RunRequest, state: SharedState, chat: ChatView, status: gtk
         };
         rt.block_on(async {
             let runner = ForgepathRunner::default();
-            runner.run_stream(&req, {
+            runner.run_stream_cancellable(&req, {
                 let (atx, mut arx) = tokio::sync::mpsc::unbounded_channel();
-                // forward async channel to std channel
                 let tx2 = tx.clone();
                 tokio::spawn(async move {
                     while let Some(ev) = arx.recv().await {
@@ -255,11 +322,11 @@ fn start_runner(req: RunRequest, state: SharedState, chat: ChatView, status: gtk
                     }
                 });
                 atx
-            }).await;
+            }, cancel).await;
         });
     });
-
     let project = Some(repo.clone());
+    let run_state_done = run_state.clone();
     glib::timeout_add_local(Duration::from_millis(100), move || {
         while let Ok(ev) = rx.try_recv() {
             match ev {
@@ -288,13 +355,33 @@ fn start_runner(req: RunRequest, state: SharedState, chat: ChatView, status: gtk
                     chat.append_message("system", &format!("Ajo päättyi: exit={:?}", status_code));
                     status.set_label(&format!("Projekti: {repo} ({})", if ok { "valmis" } else { "virhe" }));
                     log_chat(&project, "system", "run_finished", &format!("exit={:?}", status_code), None);
-                    let _ = &state;
+                    {
+                        let mut rs = run_state_done.borrow_mut();
+                        rs.running = false;
+                        rs.cancel = None;
+                    }
+                    return glib::ControlFlow::Break;
+                }
+                RunnerEvent::Cancelled => {
+                    chat.append_message("system", "Ajo peruttu.");
+                    status.set_label(&format!("Projekti: {repo} (peruttu)"));
+                    log_chat(&project, "system", "run_cancelled", "cancelled", None);
+                    {
+                        let mut rs = run_state_done.borrow_mut();
+                        rs.running = false;
+                        rs.cancel = None;
+                    }
                     return glib::ControlFlow::Break;
                 }
                 RunnerEvent::Failed(msg) => {
                     chat.append_message("error", &msg);
                     status.set_label(&format!("Projekti: {repo} (virhe)"));
                     log_chat(&project, "system", "run_failed", &msg, None);
+                    {
+                        let mut rs = run_state_done.borrow_mut();
+                        rs.running = false;
+                        rs.cancel = None;
+                    }
                     return glib::ControlFlow::Break;
                 }
                 RunnerEvent::Line(_) => {}

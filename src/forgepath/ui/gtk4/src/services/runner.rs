@@ -6,6 +6,8 @@ use crate::domain::events::ForgepathEvent;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::mpsc;
@@ -51,6 +53,24 @@ pub enum RunnerEvent {
     Stderr(String),
     Finished { status_code: Option<i32> },
     Failed(String),
+    Cancelled,
+}
+
+#[derive(Clone, Default)]
+pub struct CancelToken {
+    flag: Arc<AtomicBool>,
+}
+
+impl CancelToken {
+    pub fn new() -> Self {
+        Self { flag: Arc::new(AtomicBool::new(false)) }
+    }
+    pub fn cancel(&self) {
+        self.flag.store(true, Ordering::SeqCst);
+    }
+    pub fn is_cancelled(&self) -> bool {
+        self.flag.load(Ordering::SeqCst)
+    }
 }
 
 pub struct ForgepathRunner {
@@ -94,6 +114,15 @@ impl ForgepathRunner {
     }
 
     pub async fn run_stream(&self, req: &RunRequest, tx: mpsc::UnboundedSender<RunnerEvent>) {
+        self.run_stream_cancellable(req, tx, CancelToken::new()).await;
+    }
+
+    pub async fn run_stream_cancellable(
+        &self,
+        req: &RunRequest,
+        tx: mpsc::UnboundedSender<RunnerEvent>,
+        cancel: CancelToken,
+    ) {
         let _ = tx.send(RunnerEvent::Started { prompt: req.prompt.clone(), repo: req.repo.clone() });
         let mut cmd = self.build_command(req);
         let mut child = match cmd.spawn() {
@@ -118,7 +147,20 @@ impl ForgepathRunner {
 
         if let Some(stdout) = stdout {
             let mut lines = BufReader::new(stdout).lines();
-            while let Ok(Some(line)) = lines.next_line().await {
+            loop {
+                if cancel.is_cancelled() {
+                    let _ = child.kill().await;
+                    let _ = child.wait().await;
+                    let _ = tx.send(RunnerEvent::Cancelled);
+                    let _ = stderr_task.await;
+                    return;
+                }
+                let line = match tokio::time::timeout(std::time::Duration::from_millis(200), lines.next_line()).await {
+                    Ok(Ok(Some(line))) => line,
+                    Ok(Ok(None)) => break,
+                    Ok(Err(_)) => break,
+                    Err(_) => continue, // timeout, check cancel again
+                };
                 let trimmed = line.trim().to_string();
                 if trimmed.is_empty() { continue; }
                 match ForgepathEvent::parse_jsonl_line(&trimmed) {
@@ -126,6 +168,14 @@ impl ForgepathRunner {
                     Err(err) => { let _ = tx.send(RunnerEvent::ParseError(format!("{err}: {trimmed}"))); }
                 }
             }
+        }
+
+        if cancel.is_cancelled() {
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+            let _ = tx.send(RunnerEvent::Cancelled);
+            let _ = stderr_task.await;
+            return;
         }
 
         let _ = stderr_task.await;
@@ -148,7 +198,7 @@ impl ForgepathRunner {
                 RunnerEvent::ParseError(e) => parse_errors.push(e),
                 RunnerEvent::Finished { status_code: code } => status_code = code,
                 RunnerEvent::Failed(msg) => return Err(std::io::Error::other(msg)),
-                RunnerEvent::Started { .. } | RunnerEvent::Line(_) | RunnerEvent::Stderr(_) => {}
+                RunnerEvent::Started { .. } | RunnerEvent::Line(_) | RunnerEvent::Stderr(_) | RunnerEvent::Cancelled => {}
             }
         }
         Ok(RunOutcome { status_code, events, parse_errors })
@@ -193,5 +243,13 @@ mod tests {
         assert!(args.contains(&"--json".to_string()));
         assert!(!args.contains(&"--dry-run".to_string()));
         assert!(args.contains(&"--no-branch".to_string()));
+    }
+
+    #[tokio::test]
+    async fn cancel_token_works() {
+        let t = CancelToken::new();
+        assert!(!t.is_cancelled());
+        t.cancel();
+        assert!(t.is_cancelled());
     }
 }
