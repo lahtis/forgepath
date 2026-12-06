@@ -1,11 +1,13 @@
-#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+#[allow(dead_code)]
 mod domain;
-#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+#[allow(dead_code)]
 mod services;
 
 #[cfg(feature = "gui")]
+#[allow(dead_code)]
 mod app;
 #[cfg(feature = "gui")]
+#[allow(dead_code)]
 mod ui;
 
 fn main() {
