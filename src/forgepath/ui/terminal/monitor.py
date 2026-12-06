@@ -5,6 +5,7 @@ from time import time
 from typing import Any
 
 from rich.text import Text
+from textual import on
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import VerticalScroll
@@ -13,11 +14,13 @@ from textual.widgets import DataTable, Footer, Header, Static, TabbedContent, Ta
 from forgepath.core.trace_report import COOLDOWN_EVENTS, is_call_record
 
 from .presentation import (
+    ERROR_COLUMNS,
     PROVIDER_COLUMNS,
     benchmark_status,
     cooldown_deadline,
     cooldown_detail,
     cooldown_remaining,
+    error_rows,
     label,
     monitor_overview,
     provider_rows,
@@ -63,12 +66,15 @@ class TraceMonitor(App[None]):
     #cooldown-detail { height: auto; padding: 0 1; }
     TabbedContent { height: 1fr; }
     #overview-body { padding: 1; }
+    #error-table { height: 1fr; }
+    #error-info { height: auto; max-height: 7; padding: 0 1; }
     """
     BINDINGS = [
-        Binding("1", "show_tab('overview')", "Overview", show=False),
-        Binding("2", "show_tab('providers')", "Providers", show=False),
-        Binding("3", "show_tab('calls')", "Model calls", show=False),
-        Binding("4", "show_tab('events')", "Events", show=False),
+        Binding("1", "show_tab('overview')", "Overview", show=False, priority=True),
+        Binding("2", "show_tab('providers')", "Providers", show=False, priority=True),
+        Binding("3", "show_tab('calls')", "Model calls", show=False, priority=True),
+        Binding("4", "show_tab('events')", "Events", show=False, priority=True),
+        Binding("5", "show_tab('errors')", "Errors", show=False, priority=True),
         Binding("space", "toggle_pause", "Pause / resume", priority=True),
         Binding("p", "toggle_pause", "Pause / resume", show=False),
         Binding("r", "refresh_trace", "Refresh"),
@@ -99,6 +105,10 @@ class TraceMonitor(App[None]):
                 yield DataTable(id="call-table", cursor_type="row", zebra_stripes=True)
             with TabPane("4 Events", id="events"):
                 yield DataTable(id="event-table", cursor_type="row", zebra_stripes=True)
+            with TabPane("5 Errors", id="errors"):
+                yield DataTable(id="error-table", cursor_type="row", zebra_stripes=True)
+                with VerticalScroll(id="error-info"):
+                    yield Static(id="error-detail")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -109,6 +119,7 @@ class TraceMonitor(App[None]):
         events = self.query_one("#event-table", DataTable)
         for heading, key in EVENT_FIELDS:
             events.add_column(heading, key=key)
+        self.query_one("#error-table", DataTable).add_columns(*ERROR_COLUMNS)
         self._refresh_trace()
         self.set_interval(1, self._poll)
 
@@ -126,7 +137,27 @@ class TraceMonitor(App[None]):
         self._refresh_trace(force=True)
 
     def action_show_tab(self, tab: str) -> None:
+        if tab != "errors" and self.focused is self.query_one("#error-table", DataTable):
+            self.screen.set_focus(None)
         self.query_one(TabbedContent).active = tab
+
+    @on(TabbedContent.TabActivated)
+    def focus_errors(self, event: TabbedContent.TabActivated) -> None:
+        if event.pane.id == "errors":
+            errors = self.query_one("#error-table", DataTable)
+            if errors.display:
+                errors.focus()
+
+    @on(DataTable.RowHighlighted, "#error-table")
+    def show_error(self, event: DataTable.RowHighlighted) -> None:
+        if event.row_key in event.data_table.rows:
+            self._show_error_detail(event.data_table.get_row(event.row_key))
+
+    def _show_error_detail(self, row: list[Text]) -> None:
+        _, code, target, source, detail = row
+        self.query_one("#error-detail", Static).update(
+            Text.assemble(source, " · ", target, " · ", (code.plain, "bold red"), "\n", detail)
+        )
 
     def _update_feed_state(self) -> None:
         mode = "Paused" if self.paused else "Live"
@@ -186,8 +217,18 @@ class TraceMonitor(App[None]):
         providers = self.query_one("#provider-table", DataTable)
         calls = self.query_one("#call-table", DataTable)
         events = self.query_one("#event-table", DataTable)
-        for table in (providers, calls, events):
+        errors = self.query_one("#error-table", DataTable)
+        for table in (providers, calls, events, errors):
             table.clear()
+        if snapshot is not None:
+            errors.add_rows(
+                tuple(Text(value) for value in row) for row in error_rows(snapshot.records)
+            )
+        errors.display = errors.row_count > 0
+        if errors.row_count:
+            self._show_error_detail(errors.get_row_at(0))
+        else:
+            self.query_one("#error-detail", Static).update(Text("No errors in this trace window."))
         if snapshot is None:
             overview.update(Text("No trace records to display."))
             self._update_cooldown_time(now)

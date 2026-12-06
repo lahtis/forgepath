@@ -153,6 +153,63 @@ def test_monitor_overview_shows_metrics_and_six_latest_calls(tmp_path):
         assert display.index("model-7") < display.index("model-2")
 
 
+def test_error_rows_show_reasons_and_combine_guard_failures_with_model_calls():
+    pytest.importorskip("rich")
+    from forgepath.ui.terminal.presentation import error_rows
+
+    model = {"request_id": "r1", "role": "coder", "provider": "local", "model": "demo"}
+    records = [
+        {**model, "event": "llm_output_guard", "ok": True},
+        {
+            **model,
+            "event": "llm_output_guard",
+            "ok": False,
+            "expected": "edit_json",
+            "error_type": "schema_error",
+            "failure_class": "missing_edits",
+            "detail": "missing_edits_key",
+        },
+        {
+            **model,
+            "outcome": "retry",
+            "error_type": "OutputGuardError",
+            "timestamp": 3661,
+            "error_code": "SCHEMA_ERROR",
+            "http_status": 200,
+        },
+        {**model, "event": "circuit_open", "error_code": "LOCAL_CONNECTION_FAILED"},
+        {
+            **model,
+            "outcome": "failover",
+            "error_code": "LOCAL_CONNECTION_FAILED",
+            "timestamp": 3662,
+        },
+        {**model, "event": "provider_cooldown_skip"},
+        {**model, "outcome": "success"},
+        {
+            "event": "benchmark_task",
+            "case": "01",
+            "mode": "edit",
+            "phase": "finished",
+            "exit_code": 0,
+        },
+        {"event": "orchestrate_error", "detail": "No applicable edits", "timestamp": 3663},
+        {
+            "event": "benchmark_task",
+            "case": "02",
+            "mode": "edit",
+            "phase": "finished",
+            "exit_code": 4,
+        },
+    ]
+    failed_benchmark, orchestration, connection, guard = error_rows(records)
+    assert failed_benchmark == ("–", "Exit 4", "–", "Benchmark", "Task 02 · edit")
+    assert orchestration[-1] == "No applicable edits"
+    assert connection[:4] == ("01:01:02", "LOCAL_CONNECTION_FAILED", "local / demo", "Model call")
+    assert guard[:4] == ("01:01:01", "SCHEMA_ERROR", "local / demo", "Output guard")
+    assert "missing_edits_key" in guard[-1] and "expected edit_json" in guard[-1]
+
+
 def test_monitor_follows_file_and_handles_keys(tmp_path, monkeypatch):
     pytest.importorskip("textual")
     from textual.widgets import DataTable, Static, TabbedContent
@@ -170,6 +227,7 @@ def test_monitor_follows_file_and_handles_keys(tmp_path, monkeypatch):
             calls = app.query_one("#call-table", DataTable)
             events = app.query_one("#event-table", DataTable)
             providers = app.query_one("#provider-table", DataTable)
+            errors = app.query_one("#error-table", DataTable)
             overview = app.query_one("#cooldown-detail", Static)
 
             def cooldown_text():
@@ -179,12 +237,17 @@ def test_monitor_follows_file_and_handles_keys(tmp_path, monkeypatch):
                 )
 
             assert app.snapshot is None
+            assert not errors.display
             path.write_bytes(
                 b'{"provider":"provider-a","role":"coder","outcome":"error","http_status":429,"error_code":"rate_limit"}\n'
                 b'{"event":"circuit_open","provider":"provider-a","model":"cooling-model","timestamp":3661,"cooldown_seconds":30,"error_code":"rate_limit"}\n'
             )
             await pilot.pause(1.1)
             assert calls.row_count == events.row_count == providers.row_count == 1
+            assert errors.row_count == 1
+            assert "HTTP 429" in errors.get_row_at(0)[-1].plain
+            await pilot.press("5")
+            assert app.query_one(TabbedContent).active == "errors"
             assert {value.plain for value in calls.get_row_at(0)} >= {"error", "rate_limit", "429"}
             assert {value.plain for value in events.get_row_at(0)} >= {
                 "circuit_open",
@@ -229,7 +292,7 @@ def test_monitor_follows_file_and_handles_keys(tmp_path, monkeypatch):
             replacement.replace(path)
             await pilot.press("r")
             assert not app.paused and calls.row_count == 1
-            assert events.row_count == 0
+            assert events.row_count == errors.row_count == 0
             assert app.snapshot is not None and app.snapshot.records[0]["model"] == "model-c"
             path.unlink()
             await pilot.press("r")
@@ -246,9 +309,20 @@ def test_monitor_follows_file_and_handles_keys(tmp_path, monkeypatch):
             )
             with path.open("ab") as stream:
                 stream.write(b'{"event":"benchmark_run","phase":"finished"}\n')
+                stream.write(
+                    b'{"event":"tester_candidate_prepare","outcome":"error","detail":"Git apply failed"}\n'
+                )
+                stream.write(b'{"event":"orchestrate_error","detail":"No applicable edits"}\n')
             await pilot.press("r")
             assert "Benchmark · Complete" in str(
                 benchmark.content if hasattr(benchmark, "content") else benchmark.renderable
+            )
+            await pilot.press("5")
+            assert app.focused is errors
+            await pilot.press("down")
+            details = app.query_one("#error-detail", Static)
+            assert "Git apply failed" in str(
+                details.content if hasattr(details, "content") else details.renderable
             )
             await pilot.press("q")
 

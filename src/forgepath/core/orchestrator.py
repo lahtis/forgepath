@@ -1097,6 +1097,7 @@ def orchestrate_diff_task(
     def emit(typ: str, message: str, data: str = "") -> None:
         msg = str(message)
         if typ == "error":
+            trace_event("orchestrate_error", timestamp=time.time(), detail=msg)
             msg = msg + _provider_warning_summary()
         events.append({"type": typ, "message": msg, "data": data})
         _emit(on_event, typ, msg, data)

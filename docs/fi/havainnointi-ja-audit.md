@@ -98,13 +98,15 @@ forgepath status
 forgepath monitor /tmp/forgepath-trace.jsonl
 ```
 
-Komentorivin polku ohittaa `FORGEPATH_TRACE_FILE`-arvon. `status` tulostaa tilannekuvan ja palauttaa koodin `2`, jos polku puuttuu tai tiedostoa ei voi lukea. `monitor` odottaa puuttuvaa tiedostoa ja tarkistaa muutokset sekunnin välein. Yleisnäkymä näyttää mittarikortit ja kuusi viimeisintä mallikutsua. Näppäimet `1`–`4` vaihtavat yleisnäkymän, tarjoajien, mallikutsujen ja tapahtumien välillä. Välilyönti tai `p` jäädyttää tai jatkaa seurantaa, `r` päivittää heti myös jäädytettynä ja `q` sulkee näkymän.
+Komentorivin polku ohittaa `FORGEPATH_TRACE_FILE`-arvon. `status` tulostaa tilannekuvan ja palauttaa koodin `2`, jos polku puuttuu tai tiedostoa ei voi lukea. `monitor` odottaa puuttuvaa tiedostoa ja tarkistaa muutokset sekunnin välein. Yleisnäkymä näyttää mittarikortit ja kuusi viimeisintä mallikutsua. Näppäimet `1`–`5` vaihtavat yleisnäkymän, tarjoajien, mallikutsujen, tapahtumien ja virheiden välillä. Välilyönti tai `p` jäädyttää tai jatkaa seurantaa, `r` päivittää heti myös jäädytettynä ja `q` sulkee näkymän.
 
 Molemmat näkymät laskevat mittarit viimeisestä 512 KiB:sta samoilla säännöillä kuin `trace report`. Näkymä käyttää kokonaisia, rivinvaihtoon päättyviä JSONL-tietueita. Koko tiedoston kooste on saatavilla `trace report` -komennolla.
 
 Yhteenvedossa ja tarjoajataulukossa näkyvät virheet, cooldown-tapahtumat ja cooldownin vuoksi ohitetut vaihtoehdot. Yleisnäkymä näyttää viimeisimmän cooldownin tarjoajan, mallin, UTC-päättymisajan ja jäljellä olevan ajan. **Events** näyttää lisäksi kunkin cooldownin alkamisajan. Monitori laskee päättymisajan lokin alkamisajasta ja kestosta. Laskuri muuttuu sekunnin välein myös hiljaisen lokin aikana. Kun aika loppuu, yleisnäkymä näyttää `Ready to retry`. Seuraava mallikutsu kertoo, vastaako palvelu normaalisti. Välilyönti jäädyttää myös laskurin ja `r` päivittää sen tämänhetkiseen aikaan.
 
 Kokeile ilman mallipalvelinta ajamalla repon juuressa `bash demo.sh`. Noin viiden sekunnin kuluttua lokiin ilmestyvät HTTP 429 -virhe, 30 sekunnin cooldown, ohitus ja varamallin onnistuminen. **Model calls** näyttää virhekoodin ja HTTP-tilan.
+
+**Errors** (`5`) näyttää viimeisimmät virheet ensin. Valitse rivi nähdäksesi virhekoodin ja traceen kirjatun syyn. Esimerkiksi edit-vastauksen skeemavirheessä näkyy mahdollinen puuttuva kenttä. Vastaustarkistuksen syy ja vastaavan mallikutsun tiedot näytetään samalla rivillä, kun lokissa on molemmat. Näkymä näyttää myös epäonnistuneen benchmark-tehtävän poistumiskoodin.
 
 Benchmarkin voi käynnistää suoraan monitoriin komennolla `./benchmarks/run-compare.sh --monitor`. Monitori seuraa koko vertailun live-lokia tehtävä- ja ajotilavaihdosten yli. [Benchmarkin monitorin käyttö](../../benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa)
 

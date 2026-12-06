@@ -31,6 +31,7 @@ PROVIDER_COLUMNS = (
     "P95 ms",
     "Tokens",
 )
+ERROR_COLUMNS = ("UTC", "Error", "Provider / model", "Source", "Details")
 
 
 def label(value: object) -> str:
@@ -38,6 +39,75 @@ def label(value: object) -> str:
         return "–"
     safe = scrub_secret_text(str(value))
     return "".join(char if char.isprintable() else "�" for char in safe)
+
+
+def _call_key(record: dict[str, Any]) -> tuple[str, ...]:
+    return tuple(
+        str(record.get(field) or "") for field in ("request_id", "role", "provider", "model")
+    )
+
+
+def error_rows(records: list[dict[str, Any]]) -> Iterator[tuple[str, ...]]:
+    """Pair output guard details with the failed call, then show errors newest first."""
+    errors: list[dict[str, Any]] = []
+    guard_indices: dict[tuple[str, ...], int] = {}
+    for record in records:
+        event = record.get("event")
+        if event == "llm_output_guard":
+            if record.get("ok") is False:
+                guard_indices[_call_key(record)] = len(errors)
+                errors.append(record)
+        elif not event and is_call_record(record):
+            if record.get("error_type") == "OutputGuardError":
+                index = guard_indices.pop(_call_key(record), None)
+                if index is not None:
+                    errors[index] = {**record, **errors[index]}
+                    continue
+            if (
+                record.get("error_code")
+                or record.get("error_type")
+                or record.get("outcome") in ("error", "failover")
+            ):
+                errors.append(record)
+        elif event == "benchmark_task":
+            if record.get("phase") == "finished" and record.get("exit_code"):
+                errors.append(record)
+        elif event and (
+            record.get("error") or record.get("outcome") == "error" or event == "orchestrate_error"
+        ):
+            errors.append(record)
+
+    for record in reversed(errors):
+        event = label(record["event"]) if record.get("event") else ""
+        source = {
+            "llm_output_guard": "Output guard",
+            "benchmark_task": "Benchmark",
+            "orchestrate_error": "Orchestration",
+        }.get(event, event or "Model call")
+        target = " / ".join(
+            label(record[field]) for field in ("provider", "model") if record.get(field)
+        )
+        code = label(
+            record.get("error_code") or record.get("error_type") or event or record.get("outcome")
+        )
+        details = []
+        if event == "benchmark_task":
+            code = f"Exit {label(record['exit_code'])}"
+            details.append(f"Task {label(record.get('case'))} · {label(record.get('mode'))}")
+        for field in ("failure_class", "detail", "error", "reason", "outcome"):
+            if record.get(field):
+                details.append(label(record[field]))
+        if record.get("http_status") is not None:
+            details.append(f"HTTP {label(record['http_status'])}")
+        if record.get("expected"):
+            details.append(f"expected {label(record['expected'])}")
+        yield (
+            trace_time(record.get("timestamp")),
+            code,
+            target or "–",
+            source,
+            " · ".join(details) or "–",
+        )
 
 
 def _cooldown_summary(report: dict[str, Any]) -> str:
