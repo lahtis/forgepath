@@ -538,15 +538,21 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
     form_box.append(&notes_frame);
     form_box.append(&sources_frame);
 
-    let models_info = gtk4::Label::builder().label("Tiers/limits/routing/errors ym. säilytetään jos tiedostossa on (ei muokata tässä MVP:ssä).").halign(gtk4::Align::Start).wrap(true).css_classes(["dim-label"]).build();
-    form_box.append(&models_info);
+    let raw_frame = gtk4::Frame::new(Some("Koko draft (TOML) — muokattava / Full draft TOML (editable)")); 
+    let raw_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::None).monospace(true).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
+    raw_frame.set_child(Some(&gtk4::ScrolledWindow::builder().min_content_height(220).vexpand(true).child(&raw_view).build()));
+    form_box.append(&raw_frame);
 
     let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let validate_btn = gtk4::Button::with_label("Validoi / Validate");
     let save_btn = gtk4::Button::with_label("Tallenna UI-draftiin / Save UI draft");
+    let form_to_raw_btn = gtk4::Button::with_label("Lomake -> TOML");
+    let raw_to_form_btn = gtk4::Button::with_label("TOML -> Lomake");
     save_btn.add_css_class("suggested-action");
     actions.append(&validate_btn);
     actions.append(&save_btn);
+    actions.append(&form_to_raw_btn);
+    actions.append(&raw_to_form_btn);
     form_box.append(&actions);
 
     let status_label = gtk4::Label::builder().label("").halign(gtk4::Align::Start).wrap(true).selectable(true).build();
@@ -615,6 +621,7 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
         let models_view = models_view.clone();
+        let raw_view = raw_view.clone();
         new_btn.connect_clicked(move |_| {
             *selected_path.borrow_mut() = None;
             *original_value.borrow_mut() = toml::Value::Table(Default::default());
@@ -632,6 +639,7 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
             checked_entry.set_text("");
             notes_view.buffer().set_text("");
             sources_view.buffer().set_text("");
+            raw_view.buffer().set_text("schema_version = 1\n\n[provider]\nid = \"\"\nname = \"\"\nbase_url = \"\"\napi_key_env = \"\"\ntier = \"\"\n\n[research]\nstatus = \"draft\"\nchecked_on = \"\"\nnotes = \"\"\nsources = []\n");
             status_label.set_label("Uusi draft / New draft");
         });
     }
@@ -665,12 +673,14 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
         let models_view = models_view.clone();
+        let raw_view = raw_view.clone();
         list.connect_row_selected(move |_, row| {
             let Some(row) = row else { return; };
             let path = std::path::PathBuf::from(row.widget_name().to_string());
             match router_drafts::load_form(&path) {
                 Ok((form, value)) => {
                     *selected_path.borrow_mut() = Some(path.clone());
+                    let raw = toml::to_string_pretty(&value).unwrap_or_default();
                     *original_value.borrow_mut() = value;
                     id_entry.set_text(&form.id);
                     name_entry.set_text(&form.name);
@@ -686,6 +696,7 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
                     checked_entry.set_text(&form.checked_on);
                     notes_view.buffer().set_text(&form.notes);
                     sources_view.buffer().set_text(&form.sources);
+                    raw_view.buffer().set_text(&raw);
                     status_label.set_label(&format!("Ladattu: {}", path.display()));
                 }
                 Err(e) => status_label.set_label(&format!("Latausvirhe: {e}")),
@@ -737,10 +748,79 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
     {
         let collect_form = collect_form.clone();
         let original_value = original_value.clone();
+        let raw_view = raw_view.clone();
         let status_label = status_label.clone();
-        validate_btn.connect_clicked(move |_| {
+        form_to_raw_btn.connect_clicked(move |_| {
             let form = collect_form();
             match router_drafts::apply_form(original_value.borrow().clone(), &form) {
+                Ok(value) => match toml::to_string_pretty(&value) {
+                    Ok(raw) => { raw_view.buffer().set_text(&raw); status_label.set_label("Lomake -> TOML ok."); }
+                    Err(e) => status_label.set_label(&format!("TOML-serialisointi epäonnistui: {e}")),
+                },
+                Err(e) => status_label.set_label(&format!("Virhe: {e}")),
+            }
+        });
+    }
+
+    {
+        let raw_view = raw_view.clone();
+        let original_value = original_value.clone();
+        let selected_path = selected_path.clone();
+        let status_label = status_label.clone();
+        let id_entry = id_entry.clone();
+        let name_entry = name_entry.clone();
+        let base_url_entry = base_url_entry.clone();
+        let api_key_env_entry = api_key_env_entry.clone();
+        let timeout_entry = timeout_entry.clone();
+        let tier_entry = tier_entry.clone();
+        let num_ctx_entry = num_ctx_entry.clone();
+        let model_entry = model_entry.clone();
+        let models_addr_entry = models_addr_entry.clone();
+        let models_view = models_view.clone();
+        let status_entry = status_entry.clone();
+        let checked_entry = checked_entry.clone();
+        let notes_view = notes_view.clone();
+        let sources_view = sources_view.clone();
+        raw_to_form_btn.connect_clicked(move |_| {
+            let (s, e) = raw_view.buffer().bounds();
+            let raw = raw_view.buffer().text(&s, &e, false).to_string();
+            match raw.parse::<toml::Value>() {
+                Ok(value) => {
+                    match crate::services::router_drafts::load_form_from_value(&value) {
+                        Ok(form) => {
+                            *original_value.borrow_mut() = value;
+                            let _ = &selected_path;
+                            id_entry.set_text(&form.id);
+                            name_entry.set_text(&form.name);
+                            base_url_entry.set_text(&form.base_url);
+                            api_key_env_entry.set_text(&form.api_key_env);
+                            timeout_entry.set_text(&form.timeout);
+                            tier_entry.set_text(&form.tier);
+                            num_ctx_entry.set_text(&form.num_ctx);
+                            model_entry.set_text(&form.model);
+                            models_addr_entry.set_text(&form.models_addr);
+                            models_view.buffer().set_text(&form.models);
+                            status_entry.set_text(&form.research_status);
+                            checked_entry.set_text(&form.checked_on);
+                            notes_view.buffer().set_text(&form.notes);
+                            sources_view.buffer().set_text(&form.sources);
+                            status_label.set_label("TOML -> Lomake ok.");
+                        }
+                        Err(err) => status_label.set_label(&format!("Virhe: {err}")),
+                    }
+                }
+                Err(err) => status_label.set_label(&format!("TOML-virhe: {err}")),
+            }
+        });
+    }
+
+    {
+        let raw_view = raw_view.clone();
+        let status_label = status_label.clone();
+        validate_btn.connect_clicked(move |_| {
+            let (s, e) = raw_view.buffer().bounds();
+            let raw = raw_view.buffer().text(&s, &e, false).to_string();
+            match raw.parse::<toml::Value>() {
                 Ok(value) => {
                     let problems = router_drafts::validate_value(&value);
                     if problems.is_empty() {
@@ -749,24 +829,27 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
                         status_label.set_label(&format!("Validointivirheet:\n- {}", problems.join("\n- ")));
                     }
                 }
-                Err(e) => status_label.set_label(&format!("Virhe: {e}")),
+                Err(e) => status_label.set_label(&format!("TOML-virhe: {e}")),
             }
         });
     }
 
     {
-        let collect_form = collect_form.clone();
-        let original_value = original_value.clone();
+        let raw_view = raw_view.clone();
         let status_label = status_label.clone();
         let load_list = load_list.clone();
         save_btn.connect_clicked(move |_| {
-            let form = collect_form();
-            match router_drafts::save_ui_draft(&form, &original_value.borrow()) {
-                Ok(path) => {
-                    status_label.set_label(&format!("Tallennettu UI-draftiin: {}", path.display()));
-                    load_list();
-                }
-                Err(e) => status_label.set_label(&format!("Tallennus/validointi epäonnistui:\n{e}")),
+            let (s, e) = raw_view.buffer().bounds();
+            let raw = raw_view.buffer().text(&s, &e, false).to_string();
+            match raw.parse::<toml::Value>() {
+                Ok(value) => match router_drafts::save_ui_draft_value(&value) {
+                    Ok(path) => {
+                        status_label.set_label(&format!("Tallennettu UI-draftiin: {}", path.display()));
+                        load_list();
+                    }
+                    Err(e) => status_label.set_label(&format!("Tallennus/validointi epäonnistui:\n{e}")),
+                },
+                Err(e) => status_label.set_label(&format!("TOML-virhe: {e}")),
             }
         });
     }

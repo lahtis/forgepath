@@ -96,6 +96,11 @@ fn read_dir(dir: &Path, source: &str, out: &mut Vec<RouterDraftSummary>) {
 pub fn load_form(path: &Path) -> Result<(RouterForm, toml::Value), String> {
     let raw = fs::read_to_string(path).map_err(|e| e.to_string())?;
     let value: toml::Value = toml::from_str(&raw).map_err(|e| e.to_string())?;
+    let form = load_form_from_value(&value)?;
+    Ok((form, value))
+}
+
+pub fn load_form_from_value(value: &toml::Value) -> Result<RouterForm, String> {
     let provider = value.get("provider").and_then(|v| v.as_table());
     let research = value.get("research").and_then(|v| v.as_table());
     let form = RouterForm {
@@ -122,7 +127,7 @@ pub fn load_form(path: &Path) -> Result<(RouterForm, toml::Value), String> {
             .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect::<Vec<_>>().join("\n"))
             .unwrap_or_default(),
     };
-    Ok((form, value))
+    Ok(form)
 }
 
 fn get_str(table: Option<&toml::value::Table>, key: &str) -> String {
@@ -285,15 +290,25 @@ fn is_numeric_key(key: &str) -> bool {
 
 pub fn save_ui_draft(form: &RouterForm, original: &toml::Value) -> Result<PathBuf, String> {
     let value = apply_form(original.clone(), form)?;
-    let problems = validate_value(&value);
+    save_ui_draft_value(&value)
+}
+
+pub fn save_ui_draft_value(value: &toml::Value) -> Result<PathBuf, String> {
+    let problems = validate_value(value);
     if !problems.is_empty() {
         return Err(problems.join("\n"));
     }
     let dir = ui_drafts_dir().ok_or("no config dir")?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let name = if !form.id.trim().is_empty() { form.id.trim().to_string() } else { "draft".to_string() };
+    let name = value
+        .get("provider")
+        .and_then(|p| p.get("id"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("draft");
     let file = dir.join(format!("{}.toml", name.replace('/', "-")));
-    let body = toml::to_string_pretty(&value).map_err(|e| e.to_string())?;
+    let body = toml::to_string_pretty(value).map_err(|e| e.to_string())?;
     fs::write(&file, body).map_err(|e| e.to_string())?;
     Ok(file)
 }
