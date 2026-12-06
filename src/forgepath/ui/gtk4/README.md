@@ -12,6 +12,13 @@ Erillinen GTK4/Libadwaita-käyttöliittymä Forgepathille. UI on asiakas: ydin/C
 - **Vasen paneeli:** Asetukset, Uusi projekti, Avaa projekti, Viimeaikaiset projektit.
 - **Oikea paneeli:** chat/ajon tapahtumat + alhaalla tekstikenttä tehtävän lähettämiseen.
 
+## Asetukset
+
+- UI-asetukset (GTK4): `~/.config/forgepath/ui/gtk4/settings.toml`
+- Core-asetukset (read-only UI:lle): `~/.config/forgepath/config.toml`
+
+`config.toml` on coren omistama; UI ei kirjoita siihen.
+
 ## Rakenne
 
 ```text

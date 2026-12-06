@@ -49,6 +49,14 @@ fn build_ui(app: &adw::Application) {
     let state = ui::shared_state();
     let run_state: SharedRunState = Rc::new(RefCell::new(RunState::default()));
     load_recent_into_state(&state);
+
+    // Load UI settings (GTK4-specific, separate from core config.toml).
+    let settings_path = crate::services::settings::default_settings_file();
+    let ui_settings = settings_path
+        .as_ref()
+        .map(crate::services::settings::load_settings)
+        .unwrap_or_default();
+    state.borrow_mut().lang = ui::strings::Lang::from_code(&ui_settings.language);
     let s = Rc::new(strings::strings(state.borrow().lang));
 
     let sidebar = ui::sidebar::build(&s);
@@ -66,10 +74,43 @@ fn build_ui(app: &adw::Application) {
         .build();
     header.set_title_widget(Some(&status_label));
 
+    // Primary menu (program menu): settings/help/about.
+    let menu = gtk4::gio::Menu::new();
+    let program_section = gtk4::gio::Menu::new();
+    program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Ohjelman asetukset", ui::strings::Lang::En => "Program settings" }), Some("win.program-settings"));
+    program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Projektin asetukset", ui::strings::Lang::En => "Project settings" }), Some("win.project-settings"));
+    menu.append_section(None, &program_section);
+    let help_section = gtk4::gio::Menu::new();
+    help_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Ohjeet", ui::strings::Lang::En => "Help" }), Some("win.help"));
+    help_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Tietoja", ui::strings::Lang::En => "About" }), Some("win.about"));
+    menu.append_section(None, &help_section);
+    let menu_button = gtk4::MenuButton::builder()
+        .icon_name("open-menu-symbolic")
+        .menu_model(&menu)
+        .tooltip_text(match state.borrow().lang { ui::strings::Lang::Fi => "Valikko", ui::strings::Lang::En => "Menu" })
+        .build();
+    header.pack_end(&menu_button);
+
+    let chat_page = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    chat_page.append(&chat.root);
+    chat_page.append(&composer.root);
+
+    // Settings page (right pane).
+    let settings_page = build_settings_page(&s, settings_path.clone(), &ui_settings);
+    let settings_scroller = gtk4::ScrolledWindow::builder()
+        .vexpand(true)
+        .hexpand(true)
+        .child(&settings_page)
+        .build();
+
+    let stack = gtk4::Stack::new();
+    stack.add_named(&chat_page, Some("chat"));
+    stack.add_named(&settings_scroller, Some("settings"));
+    stack.set_visible_child_name("chat");
+
     let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
     content.append(&header);
-    content.append(&chat.root);
-    content.append(&composer.root);
+    content.append(&stack);
 
     let split = adw::OverlaySplitView::builder()
         .sidebar_width_fraction(0.28)
@@ -78,6 +119,56 @@ fn build_ui(app: &adw::Application) {
         .content(&content)
         .sidebar(&sidebar.root)
         .build();
+
+    // Actions
+    {
+        let stack_c = stack.clone();
+        let action = gtk4::gio::SimpleAction::new("program-settings", None);
+        action.connect_activate(move |_, _| stack_c.set_visible_child_name("settings"));
+        window.add_action(&action);
+    }
+    {
+        let stack_c = stack.clone();
+        let chat_c = chat.clone();
+        let action = gtk4::gio::SimpleAction::new("project-settings", None);
+        action.connect_activate(move |_, _| {
+            chat_c.append_message("system", "Projektin asetukset: tulossa (UI-projektitila, ei config.toml-muutoksia).");
+            stack_c.set_visible_child_name("chat");
+        });
+        window.add_action(&action);
+    }
+    {
+        let window_c = window.clone();
+        let action = gtk4::gio::SimpleAction::new("help", None);
+        action.connect_activate(move |_, _| {
+            let dialog = gtk4::MessageDialog::builder()
+                .transient_for(&window_c)
+                .modal(true)
+                .message_type(gtk4::MessageType::Info)
+                .text("Forgepath GTK4")
+                .secondary_text("Käytä vasenta paneelia projektin valintaan. Kirjoita tehtävä oikealle ja lähetä. /toteuta käynnistää dry-run-ajon.")
+                .build();
+            dialog.add_button("OK", gtk4::ResponseType::Ok);
+            dialog.connect_response(|d, _| d.close());
+            dialog.show();
+        });
+        window.add_action(&action);
+    }
+    {
+        let window_c = window.clone();
+        let action = gtk4::gio::SimpleAction::new("about", None);
+        action.connect_activate(move |_, _| {
+            let dialog = adw::AboutWindow::builder()
+                .transient_for(&window_c)
+                .application_name("Forgepath GTK4")
+                .developer_name("Forgepath")
+                .version("0.1.0")
+                .comments("Opt-in GTK4 desktop UI for Forgepath. Core config.toml remains core-owned.")
+                .build();
+            dialog.present();
+        });
+        window.add_action(&action);
+    }
 
     // Wire open project.
     {
@@ -104,12 +195,11 @@ fn build_ui(app: &adw::Application) {
             open_new_project_window(window_clone.clone(), state.clone(), sidebar_c.clone_refs(), status.clone(), chat_c.clone(), composer_c.clone_parts(), s2.clone());
         });
     }
-    // Wire settings (placeholder).
+    // Wire settings (placeholder button in sidebar -> open program settings view).
     {
-        let chat_c = chat.clone();
-        let s2 = s.clone();
+        let stack_c = stack.clone();
         sidebar.settings_button.connect_clicked(move |_| {
-            chat_c.append_message("system", s2.settings_placeholder);
+            stack_c.set_visible_child_name("settings");
         });
     }
     // Wire recent selection.
@@ -174,6 +264,91 @@ fn build_ui(app: &adw::Application) {
     window.present();
 }
 
+fn build_settings_page(s: &Strings, settings_path: Option<std::path::PathBuf>, ui_settings: &crate::services::settings::UiSettings) -> gtk4::Box {
+    let page = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+    page.set_margin_top(20);
+    page.set_margin_bottom(20);
+    page.set_margin_start(20);
+    page.set_margin_end(20);
+
+    let title = gtk4::Label::builder()
+        .label(match s.app_title { "Forgepath" => "Ohjelman asetukset", _ => "Program settings" })
+        .halign(gtk4::Align::Start)
+        .css_classes(["title-2"])
+        .build();
+    page.append(&title);
+
+    let hint = gtk4::Label::builder()
+        .label("UI-asetukset tallennetaan erilliseen tiedostoon. Core config.toml on vain luettavaa tietoa täällä.")
+        .halign(gtk4::Align::Start)
+        .wrap(true)
+        .css_classes(["dim-label"])
+        .build();
+    page.append(&hint);
+
+    let path_label = gtk4::Label::builder()
+        .label(&format!("Settings file: {}", settings_path.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "-".into())))
+        .halign(gtk4::Align::Start)
+        .selectable(true)
+        .wrap(true)
+        .build();
+    page.append(&path_label);
+
+    let core_label = gtk4::Label::builder()
+        .label("Core config (read-only): ~/.config/forgepath/config.toml")
+        .halign(gtk4::Align::Start)
+        .selectable(true)
+        .wrap(true)
+        .build();
+    page.append(&core_label);
+
+    let lang_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    lang_row.append(&gtk4::Label::builder().label("Kieli / Language").halign(gtk4::Align::Start).hexpand(true).build());
+    let lang_combo = gtk4::DropDown::from_strings(&["fi", "en"]);
+    if ui_settings.language == "en" { lang_combo.set_selected(1); } else { lang_combo.set_selected(0); }
+    lang_row.append(&lang_combo);
+    page.append(&lang_row);
+
+    let dry_run = gtk4::CheckButton::with_label("Dry-run oletuksena / Dry-run by default");
+    dry_run.set_active(ui_settings.dry_run_default);
+    page.append(&dry_run);
+
+    let save = gtk4::Button::with_label("Tallenna / Save");
+    save.add_css_class("suggested-action");
+    save.set_halign(gtk4::Align::Start);
+    page.append(&save);
+
+    let status = gtk4::Label::builder().label("").halign(gtk4::Align::Start).css_classes(["dim-label"]).build();
+    page.append(&status);
+
+    let settings_path_c = settings_path.clone();
+    save.connect_clicked(move |_| {
+        let lang = match lang_combo.selected() { 1 => "en", _ => "fi" }.to_string();
+        let settings = crate::services::settings::UiSettings {
+            language: lang,
+            dry_run_default: dry_run.is_active(),
+            forgepath_bin: None,
+        };
+        if let Some(path) = &settings_path_c {
+            match crate::services::settings::save_settings(path, &settings) {
+                Ok(()) => status.set_label(&format!("Tallennettu: {}", path.display())),
+                Err(e) => status.set_label(&format!("Tallennus epäonnistui: {e}")),
+            }
+        } else {
+            status.set_label("Asetustiedoston polkua ei löytynyt.");
+        }
+    });
+
+    let note = gtk4::Label::builder()
+        .label("Kielen vaihto tulee voimaan uudelleenkäynnistyksessä (ei kielinappia).")
+        .halign(gtk4::Align::Start)
+        .wrap(true)
+        .css_classes(["dim-label"])
+        .build();
+    page.append(&note);
+
+    page
+}
 fn load_recent_into_state(state: &SharedState) {
     if let Some(path) = projects::default_state_file() {
         let recent = projects::load_recent_projects(&path)
