@@ -6,7 +6,7 @@ Prompts are kept in English and use str.format() where placeholders are needed.
 
 from __future__ import annotations
 
-PROMPT_VERSION = 7
+PROMPT_VERSION = 8
 
 SOURCE_PRIORITY_GUIDANCE = (
     "Information/source priority: 1) repository files and provided context (primary, most trusted), "
@@ -208,6 +208,7 @@ RETRY_EDIT_INVALID = (
     "\n\nThe previous response was not valid edit JSON. "
     "Do NOT redo the task. Keep the SAME edits, fix ONLY the format. "
     "The response MUST be a single JSON object with top-level key \"edits\" (an array). "
+    "Each edit must include a non-empty repository-relative path and string old_string and new_string fields. "
     "Do not return a plan, explanation, markdown, or a bare array. "
     "Return ONLY one JSON object, starting with {{ and ending with }}. "
     'No ``` fences, no prose. Exact format: {{"edits":[{{"path":"...","old_string":"...","new_string":"..."}}]}}. '
@@ -223,6 +224,15 @@ RETRY_EDIT_MISSING_EDITS = (
     "Each edit must include string keys: path, old_string, new_string. "
     "Return ONLY the JSON object."
 )
+
+
+def edit_json_repair_prompt(failure_class: str | None, detail: str | None = None) -> str:
+    template = RETRY_EDIT_MISSING_EDITS if failure_class == "missing_edits" else RETRY_EDIT_INVALID
+    prompt = template.format()
+    if detail:
+        prompt += f"\nValidation detail: {detail}."
+    return prompt
+
 
 RETRY_EDIT_FAILED = (
     "\n\nThe previous edit failed:\n"
@@ -288,6 +298,7 @@ __all__ = [
     "USER_CODER_EDIT",
     "RETRY_EDIT_INVALID",
     "RETRY_EDIT_MISSING_EDITS",
+    "edit_json_repair_prompt",
     "RETRY_EDIT_FAILED",
     "SYSTEM_CODER_COVERAGE_PLAN",
     "USER_CODER_COVERAGE_PLAN",

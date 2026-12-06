@@ -136,6 +136,8 @@ Liput ovat komentorivivalintoja. Esimerkiksi `--dry-run` toimii sellaisenaan, ja
 | `--enable-libcst` / `--disable-libcst` | Ottaa valinnaisen `python_cst_parse`-työkalun käyttöön tai pois. | Käytä kun LibCST-rakennejäsennys halutaan pakottaa päälle/pois. |
 | `--enable-optional-tool NAME` / `--disable-optional-tool NAME` | Yleinen valinnaistyökalun ohitus (jedi, pyright/typecheck, libcst). Toistettavissa. | Käytä kun haluat ohjata valinnaistyökaluja nimellä skriptissä. |
 
+Edit-tilassa koodari saa JSON-skeeman järjestelmäpromptissa myös silloin, kun diff-ajo vaihtaa edit-tilaan. Jokaisessa `edits`-listan muokkauksessa vaaditaan `path`, `old_string` ja `new_string`. Jos vastaus ei täytä skeemaa, korjauspyyntö kertoo hylkäyksen syyn ja näyttää kelvollisen JSON-esimerkin.
+
 ### Esikatsele, tallenna tai hyväksy muutos
 
 Ensimmäinen komento näyttää ehdotuksen, toinen tallentaa sen erilliseen patch-tiedostoon ja kolmas pyytää hyväksymään kyseisessä ajossa tuotetun ehdotuksen. Jokainen komento käynnistää uuden ajon ja voi tehdä mallikutsuja.

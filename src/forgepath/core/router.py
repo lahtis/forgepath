@@ -44,6 +44,7 @@ from .model_quality import (
 from .observability import get_current_trace, record_event, record_llm_io, trace_span
 from .output_guard import guard_output
 from .pool import Node, NodePool, NodeSlot, nodes_from_config, pool_config_from_dict
+from .prompts import edit_json_repair_prompt
 from .providers.openai_compat import ProviderEndpoint, ProviderResponseError, post_chat_completion
 from .rate_limits import (
     QuotaSnapshot,
@@ -1271,7 +1272,12 @@ class ModelRouter:
                                 "Palauta korjattu, itsenäinen vastaus samassa muodossa. "
                                 "Vastaa vain korjattu sisältö, ei selityksiä."
                             )
-                            if not guard.ok:
+                            if not guard.ok and effective_kind == "edit_json":
+                                repair_msg = scrub_secret_text(edit_json_repair_prompt(
+                                    guard.failure_class,
+                                    guard.details.get("reason"),
+                                ))
+                            elif not guard.ok:
                                 repair_msg = (
                                     f"Edellinen vastaus hylättiin output guard -tarkistuksessa: {guard.error_type}. "
                                     "Palauta korjattu, itsenäinen vastaus samassa odotetussa muodossa. "

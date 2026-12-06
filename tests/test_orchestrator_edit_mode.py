@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from forgepath.core import prompts
 from forgepath.core.audit import AuditLog
 from forgepath.core.config import AgentConfig
 from forgepath.core.engine import ForgepathEngine
@@ -401,6 +402,12 @@ def test_diff_fallback_to_edit_on_patch_check_failure(tmp_path, monkeypatch, tes
 
     eng = _make_engine(tmp_path, router, audit_log=AuditLog(audit_path), roles_extra=roles_extra)
     result = orchestrate_diff_task("change", eng, dry_run=True, edit_mode=False)
+    edit_messages = next(
+        call["messages"] for call in router.calls
+        if call["role"] == "coder" and call["messages"][0]["content"] == prompts.SYSTEM_CODER_EDIT
+    )
+    assert "Return ONLY the JSON object" in edit_messages[1]["content"]
+    assert "Return only the diff block" not in edit_messages[1]["content"]
     if tester_outcome == "unavailable":
         assert result.outcome == "error"
         assert result.terminal_status == "required_checks_failed"
@@ -577,11 +584,17 @@ def test_edit_mode_missing_edits_vs_coverage_missing_acceptance(tmp_path):
     coder_calls = [c for c in router.calls if c["role"] == "coder"]
     # coverage + raw_form + incomplete + complete
     assert len(coder_calls) == 4
+    first_edit = coder_calls[1]["messages"]
+    assert first_edit[0] == {"role": "system", "content": prompts.SYSTEM_CODER_EDIT}
+    assert all(message["role"] != "assistant" for message in first_edit)
+    assert any("Coverage checklist" in message["content"] for message in first_edit)
 
     missing_prompt_msgs = [m.get("content", "") for m in coder_calls[2]["messages"] if m.get("role") == "user"]
     missing_prompt = "\n".join(missing_prompt_msgs)
     assert "missing the required `edits` structure" in missing_prompt.lower() or "top-level key \"edits\"" in missing_prompt
     assert '"edits"' in missing_prompt
+    assert "missing_edits_key" in missing_prompt
+    assert '{{"edits"' not in missing_prompt
 
     coverage_prompt_msgs = [m.get("content", "") for m in coder_calls[3]["messages"] if m.get("role") == "user"]
     coverage_prompt = "\n".join(coverage_prompt_msgs)

@@ -16,7 +16,7 @@ from .code_intel import PythonAstCache
 from .config import DEFAULT_BANDIT_MIN_SEVERITY, DEFAULT_MAX_PLANNER_RETRIES, TESTER_CHECK_TOOLS
 from .context import build_repo_map, read_files_for_context, select_files_for_task
 from .git_ops import GitRepo
-from .json_utils import diagnose_edits_json, extract_first_json_object, parse_edits_json
+from .json_utils import diagnose_edits_json, extract_first_json_object
 from .observability import record_event as trace_event
 from .redaction import scrub_secret_text
 from .roles import Role, RoleContext, RunResult, SharedContext, TestResults
@@ -634,11 +634,6 @@ def _auto_repair_old_string(text: str, old_string: str) -> tuple[str, float] | N
         return candidate, best_score
     except Exception:
         return None
-
-
-def _parse_edits_json(content: str) -> list[dict] | None:
-    """Parse edit-mode JSON. Returns normalized edits list or None if invalid."""
-    return parse_edits_json(content or "")
 
 
 def _validate_and_simulate_edits(
@@ -1357,7 +1352,6 @@ def orchestrate_diff_task(
                     extra_context=((task or "") + "\n" + (shared.plan or "")),
                 )
                 if coverage_symbols:
-                    messages.append({"role": "assistant", "content": scrub_secret_text(str(getattr(cov_resp, "content", "") or ""))})
                     messages.append({
                         "role": "user",
                         "content": (
@@ -1370,24 +1364,26 @@ def orchestrate_diff_task(
                 coverage_symbols = []
                 emit("status", f"Coverage planning skipped: {e}")
 
+        def _build_edit_coder_messages() -> list[dict[str, str]]:
+            messages = [
+                {"role": "system", "content": prompts.SYSTEM_CODER_EDIT},
+                {
+                    "role": "user",
+                    "content": prompts.USER_CODER_EDIT.format(
+                        repo_map=shared.repo_map or "",
+                        repo_evidence=shared.repo_evidence or "",
+                        file_context=shared.file_context or "",
+                        plan_desc=shared.plan or "",
+                        prompt=task,
+                    ),
+                },
+            ]
+            messages = with_mcp_context(skills.add_to_messages(Role.CODER, messages))
+            _plan_edit_coverage(messages)
+            return messages
+
         if edit_mode:
-            coder_messages = [{
-                "role": "user",
-                "content": prompts.USER_CODER_EDIT.format(
-                    repo_map=shared.repo_map or "",
-                    repo_evidence=shared.repo_evidence or "",
-                    file_context=shared.file_context or "",
-                    plan_desc=shared.plan or "",
-                    prompt=task,
-                ),
-            }]
-            coder_messages = skills.add_to_messages(
-                Role.CODER, coder_messages, system_prompt=prompts.SYSTEM_CODER_EDIT,
-            )
-            if context_data and coder_messages[0]["role"] != "system":
-                coder_messages.insert(0, {"role": "system", "content": prompts.SYSTEM_CODER_EDIT})
-            coder_messages = with_mcp_context(coder_messages)
-            _plan_edit_coverage(coder_messages)
+            coder_messages = _build_edit_coder_messages()
         else:
             coder_ctx = RoleContext(role=Role.CODER, system_prompt=prompts.SYSTEM_CODER)
             coder_messages = skills.add_to_messages(Role.CODER, coder_ctx.build_messages(shared))
@@ -1482,10 +1478,7 @@ def orchestrate_diff_task(
             # Fresh strategy: clear diff content-failure exclusions/counters.
             excluded_content_providers.clear()
             content_failures_by_provider.clear()
-            coder_ctx = RoleContext(role=Role.CODER, system_prompt=prompts.SYSTEM_CODER_EDIT)
-            coder_messages = skills.add_to_messages(Role.CODER, coder_ctx.build_messages(shared))
-            coder_messages = with_mcp_context(coder_messages)
-            _plan_edit_coverage(coder_messages)
+            coder_messages = _build_edit_coder_messages()
             base_coder_messages = [dict(m) for m in coder_messages]
 
         attempt = 1
@@ -1671,23 +1664,23 @@ def orchestrate_diff_task(
                                 if action == "retry":
                                     if raw_content:
                                         coder_messages.append({"role": "assistant", "content": scrub_secret_text(str(raw_content or ""))})
-                                    retry_prompt = prompts.RETRY_EDIT_MISSING_EDITS if failure_class == "missing_edits" else prompts.RETRY_EDIT_INVALID
-                                    coder_messages.append({"role": "user", "content": scrub_secret_text(str(retry_prompt or ""))})
+                                    retry_prompt = prompts.edit_json_repair_prompt(failure_class, failure_detail)
+                                    coder_messages.append({"role": "user", "content": scrub_secret_text(retry_prompt)})
                                     emit("status", f"Coder response was not valid edit JSON ({failure_class}); retrying...")
                                 continue
                             emit("error", f"The model response was not valid edit JSON ({failure_class}).")
                             return _finish(RunResult(diff=None, plan=shared.plan, review=shared.review, test_results=shared.test_results, outcome="error", events=events, shared=shared))
                         return _coder_call_failed(e)
 
-                    edits = _parse_edits_json(coder_resp.content)
+                    edits, detected_class, failure_detail = diagnose_edits_json(coder_resp.content)
                     if edits is None:
                         _record_quality(coder_resp, candidate_started, passed=False)
-                        failure_class = diagnose_edits_json(coder_resp.content)[1] or "invalid_json"
+                        failure_class = detected_class or "invalid_json"
                         provider_used = str(getattr(coder_resp, "provider_used", "") or "")
                         action = _escalate_content_failure(
                             provider_used=provider_used,
                             failure_class=failure_class,
-                            detail=failure_class,
+                            detail=failure_detail or failure_class,
                             fix_attempt=fix_attempt,
                             audit_event="edit_json_parse",
                             audit_tool="edit_file",
@@ -1698,8 +1691,8 @@ def orchestrate_diff_task(
                         if action in {"escalated", "retry"} and fix_attempt < total_fix_cap:
                             if action == "retry":
                                 coder_messages.append({"role": "assistant", "content": scrub_secret_text(str(getattr(coder_resp, "content", "") or ""))})
-                                retry_prompt = prompts.RETRY_EDIT_MISSING_EDITS if failure_class == "missing_edits" else prompts.RETRY_EDIT_INVALID
-                                coder_messages.append({"role": "user", "content": scrub_secret_text(str(retry_prompt or ""))})
+                                retry_prompt = prompts.edit_json_repair_prompt(failure_class, failure_detail)
+                                coder_messages.append({"role": "user", "content": scrub_secret_text(retry_prompt)})
                                 emit("status", f"Coder response was not valid edit JSON ({failure_class}); retrying...")
                             continue
                         emit("error", f"The model response was not valid edit JSON ({failure_class}).")

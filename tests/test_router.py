@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from forgepath.core.json_utils import parse_edits_json
 from forgepath.core.providers.openai_compat import (
     ProviderEndpoint,
     ProviderResponseError,
@@ -647,3 +648,34 @@ def test_edit_json_response_format(monkeypatch, name, supports_json_mode, output
     assert len(payloads) == 1
     assert payloads[0].get("response_format") == expected_format
     assert endpoint.extra_body == {}
+
+
+@pytest.mark.parametrize(
+    ("invalid", "detail"),
+    [
+        ('{"plan":"change the code"}', "missing_edits_key"),
+        ('{"edits":[{"old_string":"x","new_string":"y"}]}', "edit_0_path"),
+    ],
+)
+def test_edit_json_retry_includes_valid_schema_example_and_diagnostic(monkeypatch, invalid, detail):
+    endpoint = ProviderEndpoint("compatible", "https://provider.example/v1", "m")
+    router = ModelRouter({"coder": [endpoint]})
+    valid = '{"edits":[{"path":"a.py","old_string":"x","new_string":"y"}]}'
+    payloads = []
+
+    def fake_post(url, payload, **kwargs):
+        payloads.append(payload)
+        content = invalid if len(payloads) == 1 else valid
+        return JSONPostResponse({"choices": [{"message": {"content": content}}]})
+
+    monkeypatch.setattr("forgepath.core.providers.openai_compat._post_json_via_safe_utils", fake_post)
+    response = router.complete_messages(
+        "coder", [{"role": "user", "content": "Edit a.py"}], output_kind="edit_json",
+        validator=lambda text: parse_edits_json(text) is not None,
+    )
+    assert response.content == valid and response.validation_retries == 1
+    assert len(payloads) == 2
+    retry = payloads[1]["messages"][-1]["content"]
+    assert detail in retry and "{{" not in retry
+    example, _ = json.JSONDecoder().raw_decode(retry[retry.index('{"edits"'):])
+    assert set(example["edits"][0]) == {"path", "old_string", "new_string"}

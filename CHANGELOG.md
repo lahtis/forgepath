@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cover loopback MCP requests with and without bearer authentication under proxy settings, and check that missing configured tokens stop requests before connection.
 
 ### Fixed
+- Always send the edit JSON schema to the coder, including on diff-to-edit fallback. Schema repair requests include a valid JSON example and the validation detail.
 - Continue with the built-in role prompt when an optional skill is missing, has invalid metadata, or has no instructions. Warn about the skipped skill and retain other valid skills assigned to the role.
 - Retry local model servers on subsequent routing requests after a short 5, 10, 20, and at most 30 second cooldown for connection failures. Bound previously persisted local connection cooldowns from the original failure time and use the short delay for local pool failures.
 - Emit the first model sync suggestion immediately and apply the 300-second cooldown only to repeat suggestions.

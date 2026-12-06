@@ -439,6 +439,7 @@ Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käytt
 - [x] **Monitiedostoisen edit-ehdotuksen testikopio:** esikatselu sisältää jokaisen tiedoston Git-otsakkeen. Valmisteluvirheessä Gitin viesti näkyy ajolokissa ja trace-tapahtumassa.
 - **Vertailut 1.29–1.33 arkistoitu.** Ajossa 1.32 diff läpäisi 6/7 ja edit 4/6. Ajo 1.33 (8 tehtävää, extended) kirjattu: diff tuotti 7/8 simulated_ok + 1 required_checks_failed, edit 6/8 simulated_ok + 2 required_checks_failed; diff käytti fallbackia 5 tehtävässä (4 onnistui), editissä ei fallbackia. Raporttiin lisätty automaattinen Suite-rivi. [Ajoraportit](docs/compare-runs/README.md#ajoraportit)
 - **Vertailu 1.34 arkistoitu.** Kaikki 13 smoke-tehtäväajoa pysähtyivät puuttuvaan Reviewerin `code-review`-skilliin. Testerin pytest läpäisi 13/13 ja Ruff 11/13. Puuttuva tai tyhjä valinnainen skill ohitetaan nyt varoituksella, ja rooli käyttää sisäänrakennettua promptia. Ratkaisu on testattu paikallisesti ja odottaa uusinta-ajoa benchmarkissa. [Ajoanalyysi](docs/compare-runs/1.34/README.md)
+- [x] **Edit-JSONin prompti ja korjauspyynnöt.** Suora edit-ajo ja diffistä edit-tilaan vaihtava ajo käyttävät samaa skeeman sisältävää järjestelmäpromptia. Korjauspyyntö sisältää kelvollisen JSON-esimerkin ja tarkistuksen virhesyyn. Seuraava vertailu mittaa vaikutuksen hylättyjen vastausten määrään.
 
 ## Tulevaisuuden suunnitelmat (SHL-analyysin ja jatkoarvioinnin pohjalta)
 
