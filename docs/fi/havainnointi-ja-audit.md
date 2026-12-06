@@ -98,7 +98,7 @@ forgepath status
 forgepath monitor /tmp/forgepath-trace.jsonl
 ```
 
-Komentorivin polku ohittaa `FORGEPATH_TRACE_FILE`-arvon. `status` tulostaa tilannekuvan ja palauttaa koodin `2`, jos polku puuttuu tai tiedostoa ei voi lukea. `monitor` odottaa puuttuvaa tiedostoa ja tarkistaa muutokset sekunnin välein. Välilehdillä näkyvät yhteenveto, tarjoajat, mallikutsut ja tapahtumat. `p` jäädyttää tai jatkaa seurantaa, `r` päivittää heti myös jäädytettynä ja `q` sulkee näkymän.
+Komentorivin polku ohittaa `FORGEPATH_TRACE_FILE`-arvon. `status` tulostaa tilannekuvan ja palauttaa koodin `2`, jos polku puuttuu tai tiedostoa ei voi lukea. `monitor` odottaa puuttuvaa tiedostoa ja tarkistaa muutokset sekunnin välein. Yleisnäkymä näyttää mittarikortit ja kuusi viimeisintä mallikutsua. Näppäimet `1`–`4` vaihtavat yleisnäkymän, tarjoajien, mallikutsujen ja tapahtumien välillä. Välilyönti tai `p` jäädyttää tai jatkaa seurantaa, `r` päivittää heti myös jäädytettynä ja `q` sulkee näkymän.
 
 Molemmat näkymät laskevat mittarit viimeisestä 512 KiB:sta samoilla säännöillä kuin `trace report`. Näkymä käyttää kokonaisia, rivinvaihtoon päättyviä JSONL-tietueita. Koko tiedoston kooste on saatavilla `trace report` -komennolla.
 

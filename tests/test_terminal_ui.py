@@ -114,6 +114,26 @@ def test_status_path_precedence_and_missing_file(tmp_path, monkeypatch, capsys):
     assert "regular file" in capsys.readouterr().err
 
 
+def test_monitor_overview_shows_metrics_and_six_latest_calls(tmp_path):
+    pytest.importorskip("rich")
+    from rich.console import Console
+
+    from forgepath.ui.terminal.presentation import monitor_overview
+
+    path = tmp_path / "trace.jsonl"
+    path.write_bytes(b"".join(call(f"model-{index}") for index in range(8)))
+    snapshot = read_snapshot(path)
+    assert snapshot is not None
+    for width in (50, 100):
+        console = Console(width=width)
+        with console.capture() as capture:
+            console.print(monitor_overview(snapshot))
+        display = capture.get()
+        assert "Model calls: 8" in display and "30.0 ms p95" in display
+        assert "model-0" not in display and "model-1" not in display
+        assert display.index("model-7") < display.index("model-2")
+
+
 def test_monitor_follows_file_and_handles_keys(tmp_path):
     pytest.importorskip("textual")
     from textual.widgets import DataTable, TabbedContent
@@ -132,10 +152,10 @@ def test_monitor_follows_file_and_handles_keys(tmp_path):
             path.write_bytes(call() + b'{"event":"trace_summary"}\n')
             await pilot.pause(1.1)
             assert calls.row_count == events.row_count == providers.row_count == 1
-            await pilot.click("#--content-tab-calls")
+            await pilot.press("3")
             assert app.query_one(TabbedContent).active == "calls"
 
-            await pilot.press("p")
+            await pilot.press("space")
             assert app.paused
             with path.open("ab") as stream:
                 stream.write(call("model-b"))

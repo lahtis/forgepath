@@ -508,7 +508,7 @@ Tavoite: pitää core/CLI erillään käyttöliittymästä. UI on vaihdettava as
   - **Riippuvuus:** `--json`, trace/audit ja config **osittain valmiita**; vaatii skeemadokumentaation ja yhteensopivuuskäytännön.
 - [ ] **Paikallinen API/daemon (tarvittaessa):** arvioi kevyt paikallinen API pitkille UI-istunnoille, reaaliaikaiselle streamaukselle ja etäohjaukselle. Ei pakollinen ennen ensimmäistä UI:ta.
   - **Riippuvuus:** ytimen rajapintasopimus; vaatii turvallisen paikallisen auth/transport-päätöksen.
-- [x] **Ensimmäinen erillinen UI-asiakas.** Valinnainen terminaalikerros tarjoaa Richin `status`-tilannekuvan ja Textualin `monitor`-näkymän. Testit kattavat rajatun luvun, tiedoston ilmestymisen ja vaihtumisen sekä päivityksen ohjauksen. [Terminaalin tilanäkymä](docs/suunnitelmat/ui-kerros.md#terminaalin-tilanäkymä)
+- [x] **Ensimmäinen erillinen UI-asiakas.** Valinnainen terminaalikerros tarjoaa Richin `status`-tilannekuvan ja Textualin `monitor`-näkymän. Yleisnäkymä näyttää mittarikortit ja viimeisimmät mallikutsut. Testit kattavat rajatun luvun, tiedoston ilmestymisen ja vaihtumisen sekä päivityksen ohjauksen. [Terminaalin tilanäkymä](docs/suunnitelmat/ui-kerros.md#terminaalin-tilanäkymä)
 - [ ] **Terminaalimonitorin lisänäkymät.** Lisää työjono, Git-haarat ja pysyvät kiintiöt, kun niiden tietolähteet on kytketty monitoriin.
 
 ### Provider registry ja probe (data-ohjattu)

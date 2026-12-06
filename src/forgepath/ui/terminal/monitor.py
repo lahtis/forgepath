@@ -10,7 +10,7 @@ from textual.widgets import DataTable, Footer, Header, Static, TabbedContent, Ta
 
 from forgepath.core.trace_report import is_call_record
 
-from .presentation import PROVIDER_COLUMNS, label, provider_rows, summary
+from .presentation import PROVIDER_COLUMNS, label, monitor_overview, provider_rows
 from .trace import TraceSnapshot, read_snapshot
 
 CALL_FIELDS = (
@@ -44,7 +44,12 @@ class TraceMonitor(App[None]):
     #overview-body { padding: 1; }
     """
     BINDINGS = [
-        Binding("p", "toggle_pause", "Pause / resume"),
+        Binding("1", "show_tab('overview')", "Overview", show=False),
+        Binding("2", "show_tab('providers')", "Providers", show=False),
+        Binding("3", "show_tab('calls')", "Model calls", show=False),
+        Binding("4", "show_tab('events')", "Events", show=False),
+        Binding("space", "toggle_pause", "Pause / resume", priority=True),
+        Binding("p", "toggle_pause", "Pause / resume", show=False),
         Binding("r", "refresh_trace", "Refresh"),
         Binding("q", "quit", "Quit"),
     ]
@@ -60,14 +65,14 @@ class TraceMonitor(App[None]):
         yield Header()
         yield Static(id="feed-state")
         with TabbedContent():
-            with TabPane("Overview", id="overview"):
+            with TabPane("1 Overview", id="overview"):
                 with VerticalScroll():
                     yield Static(id="overview-body")
-            with TabPane("Providers", id="providers"):
+            with TabPane("2 Providers", id="providers"):
                 yield DataTable(id="provider-table", cursor_type="row", zebra_stripes=True)
-            with TabPane("Model calls", id="calls"):
+            with TabPane("3 Model calls", id="calls"):
                 yield DataTable(id="call-table", cursor_type="row", zebra_stripes=True)
-            with TabPane("Events", id="events"):
+            with TabPane("4 Events", id="events"):
                 yield DataTable(id="event-table", cursor_type="row", zebra_stripes=True)
         yield Footer()
 
@@ -95,10 +100,18 @@ class TraceMonitor(App[None]):
     def action_refresh_trace(self) -> None:
         self._refresh_trace(force=True)
 
+    def action_show_tab(self, tab: str) -> None:
+        self.query_one(TabbedContent).active = tab
+
     def _update_feed_state(self) -> None:
         mode = "Paused" if self.paused else "Live"
         detail = self._problem or label(str(self.path))
-        self.query_one("#feed-state", Static).update(Text(f"{mode}  |  {detail}"))
+        mode_style = (
+            "bold #ffa9a2" if self._problem else "bold #ffd479" if self.paused else "bold #6ee7d0"
+        )
+        self.query_one("#feed-state", Static).update(
+            Text.assemble((mode, mode_style), "  |  ", detail)
+        )
 
     def _refresh_trace(self, *, force: bool = False) -> None:
         previous = self.snapshot.version if self.snapshot and not force else None
@@ -129,7 +142,7 @@ class TraceMonitor(App[None]):
         if snapshot is None:
             overview.update(Text("No trace records to display."))
             return
-        overview.update(summary(self.path, snapshot))
+        overview.update(monitor_overview(snapshot))
         providers.add_rows(
             tuple(Text(value) for value in row) for row in provider_rows(snapshot.report)
         )

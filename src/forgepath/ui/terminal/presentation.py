@@ -1,12 +1,20 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
+from rich import box
+from rich.columns import Columns
+from rich.console import Group
+from rich.panel import Panel
+from rich.table import Table
 from rich.text import Text
 
 from forgepath.core.redaction import scrub_secret_text
+from forgepath.core.trace_report import is_call_record
 
 from .trace import TraceSnapshot
 
@@ -71,3 +79,75 @@ def provider_rows(report: dict[str, Any]) -> Iterator[tuple[str, ...]]:
                 stats["tokens"]["total_tokens"],
             )
         )
+
+
+def monitor_overview(snapshot: TraceSnapshot) -> Group:
+    report = snapshot.report
+    outcomes = report["outcomes"]
+    latency, ttft = report["latency"], report["ttft"]
+    tokens = report["tokens"]
+    metrics = (
+        ("Requests", label(report["requests"]), f"Model calls: {report['call_records']}"),
+        ("Errors", label(outcomes.get("error", 0)), f"Failovers: {outcomes.get('failover', 0)}"),
+        ("Latency", f"{label(latency['p95_ms'])} ms p95", f"{label(ttft['avg_ms'])} ms avg TTFT"),
+        (
+            "Tokens",
+            label(tokens["total_tokens"]),
+            f"{label(tokens['input_tokens'])} in / {label(tokens['output_tokens'])} out",
+        ),
+    )
+    cards = Columns(
+        [
+            Panel(
+                Text.assemble((value, "bold"), "\n", (detail, "dim")),
+                title=Text(title, style="#6ee7d0"),
+                title_align="left",
+                box=box.SQUARE,
+                border_style="#548298",
+            )
+            for title, value, detail in metrics
+        ],
+        expand=True,
+    )
+
+    recent = Table(
+        box=box.SIMPLE_HEAD,
+        expand=True,
+        header_style="bold #6ee7d0",
+        collapse_padding=True,
+        pad_edge=False,
+    )
+    recent.add_column("UTC", width=8, no_wrap=True)
+    recent.add_column("Model", ratio=2, no_wrap=True)
+    recent.add_column("Provider", ratio=1, no_wrap=True)
+    recent.add_column("Outcome", width=8, no_wrap=True)
+    recent.add_column("ms", width=7, justify="right", no_wrap=True)
+    calls = (record for record in reversed(snapshot.records) if is_call_record(record))
+    for call in islice(calls, 6):
+        outcome = label(call.get("outcome"))
+        style = {"success": "#81e4b7", "error": "#ffa9a2", "failover": "#ffd479"}.get(outcome, "")
+        recent.add_row(
+            Text(_trace_time(call.get("timestamp"))),
+            Text(label(call.get("model"))),
+            Text(label(call.get("provider"))),
+            Text(outcome, style=style),
+            Text(label(call.get("latency_ms"))),
+        )
+    window = "Last 512 KiB" if snapshot.clipped else "Current trace file"
+    if ttft["count"]:
+        window += " · TTFT can use total latency for non-streaming calls"
+    return Group(
+        cards,
+        Text(window, style="dim"),
+        Text("\nRecent model calls", style="bold"),
+        recent if recent.row_count else Text("No model calls in this window.", style="dim"),
+    )
+
+
+def _trace_time(value: object) -> str:
+    if isinstance(value, (float, int)):
+        try:
+            return datetime.fromtimestamp(value, tz=UTC).strftime("%H:%M:%S")
+        except (OverflowError, OSError, ValueError):
+            pass
+    return "–"
