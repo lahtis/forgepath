@@ -86,7 +86,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **GTK4 Rust UI vaihe 2 viimeistely:** ladattu aiempi chat-loki käynnistyksessä, Enter lähettää (Shift+Enter rivinvaihto), `/peru` peruu käynnissä olevan runnerin (cancel token + prosessin kill), päällekkäiset ajot estetty UI-tilassa. Build-varoitukset hiljennetty skeleton-moduuleissa (domain/services/ui), kunnes vaiheiden 3-4 API:t on kytketty. Composerin tekstikenttä tehty näkyvämmäksi (kehys + placeholder) ja pienennetty.
 - **GTK4 Uusi projekti:** "Uusi projekti" avaa erillisen asetusikkunan (polku, nimi, Git-init, config.toml-luonti), aktivoi projektin, tyhjentää chat/composer-näkymän ja päivittää viimeaikaiset.
 - **GTK4 UI-kielirakenne:** UI-tekstit keskitetty `ui/strings.rs`-moduuliin (fi/en), oletus suomi; kielivalinta asetuksista myöhemmin (ei kielinappia). Uusi projekti -ikkunan polkukenttä käyttää sanamuotoa "Projektin pääkansio (Git main)".
-- **GTK4 projektinvalitsin:** `FileChooserNative`-dialogi merkitty modaaliksi ja suljetaan `hide()`-kutsulla response-käsittelijässä (Browse/Avaa projekti) mahdollisen vuodon/jumiutumisen vähentämiseksi.
+- **GTK4 projektinvalitsin:** kansiovalitsin vaihdettu `FileChooserNative`-portaalista `FileChooserDialog`-widgetiin (Avaa projekti / Uusi projekti → Selaa) GTK:n FileSystemModel-kaatumisen kiertämiseksi.
 - Add opt-in Ruff I001 import sorting and optional formatting for J5 edit candidates, with source excerpts for benchmark E402 diagnostics.
 - Added explicitly selected TruffleHog filesystem secret scans with metadata-only output and credential verification disabled.
 - Git secret audits report the Gitleaks version and check the Git scan and report-template options before scanning.

@@ -280,14 +280,16 @@ fn open_new_project_window(
         let path_entry2 = path_entry.clone();
         let s_browse = s.clone();
         browse.connect_clicked(move |_| {
-            let dialog = gtk4::FileChooserNative::builder()
-                .title(s_browse.choose_project_folder)
-                .transient_for(&parent2)
-                .modal(true)
-                .action(gtk4::FileChooserAction::SelectFolder)
-                .accept_label(s_browse.choose_folder_accept)
-                .cancel_label(s_browse.cancel)
-                .build();
+            let dialog = gtk4::FileChooserDialog::new(
+                Some(s_browse.choose_project_folder),
+                Some(&parent2),
+                gtk4::FileChooserAction::SelectFolder,
+                &[
+                    (s_browse.cancel, gtk4::ResponseType::Cancel),
+                    (s_browse.choose_folder_accept, gtk4::ResponseType::Accept),
+                ],
+            );
+            dialog.set_modal(true);
             let pe = path_entry2.clone();
             dialog.connect_response(move |d, response| {
                 if response == gtk4::ResponseType::Accept {
@@ -297,7 +299,7 @@ fn open_new_project_window(
                         }
                     }
                 }
-                d.hide();
+                d.close();
             });
             dialog.show();
         });
@@ -377,14 +379,16 @@ fn choose_project_folder(
     chat: ChatView,
     s: Rc<Strings>,
 ) {
-    let dialog = gtk4::FileChooserNative::builder()
-        .title(s.open_project)
-        .transient_for(&window)
-        .modal(true)
-        .action(gtk4::FileChooserAction::SelectFolder)
-        .accept_label(s.choose_folder_accept)
-        .cancel_label(s.cancel)
-        .build();
+    let dialog = gtk4::FileChooserDialog::new(
+        Some(s.open_project),
+        Some(&window),
+        gtk4::FileChooserAction::SelectFolder,
+        &[
+            (s.cancel, gtk4::ResponseType::Cancel),
+            (s.choose_folder_accept, gtk4::ResponseType::Accept),
+        ],
+    );
+    dialog.set_modal(true);
     dialog.connect_response(move |d, response| {
         if response == gtk4::ResponseType::Accept {
             if let Some(file) = d.file() {
@@ -410,7 +414,7 @@ fn choose_project_folder(
                 }
             }
         }
-        d.hide();
+        d.close();
     });
     dialog.show();
 }
