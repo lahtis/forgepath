@@ -17,6 +17,9 @@ pub struct RouterForm {
     pub api_key_env: String,
     pub timeout: String,
     pub tier: String,
+    pub model: String,
+    pub models: String, // one per line
+    pub models_addr: String,
     pub num_ctx: String,
     pub research_status: String,
     pub checked_on: String,
@@ -102,6 +105,13 @@ pub fn load_form(path: &Path) -> Result<(RouterForm, toml::Value), String> {
         api_key_env: get_str(provider, "api_key_env"),
         timeout: provider.and_then(|t| t.get("timeout")).map(value_to_string).unwrap_or_default(),
         tier: get_str(provider, "tier"),
+        model: get_str(provider, "model"),
+        models: provider
+            .and_then(|t| t.get("models"))
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect::<Vec<_>>().join("\n"))
+            .unwrap_or_default(),
+        models_addr: get_str(provider, "models_addr"),
         num_ctx: provider.and_then(|t| t.get("num_ctx")).map(value_to_string).unwrap_or_default(),
         research_status: get_str(research, "status"),
         checked_on: get_str(research, "checked_on"),
@@ -146,6 +156,14 @@ pub fn apply_form(mut value: toml::Value, form: &RouterForm) -> Result<toml::Val
         provider.remove("timeout");
     }
     set_str(provider, "tier", &form.tier);
+    set_optional_str(provider, "model", &form.model);
+    set_optional_str(provider, "models_addr", &form.models_addr);
+    let models: Vec<toml::Value> = form.models.lines().map(str::trim).filter(|s| !s.is_empty()).map(|s| toml::Value::String(s.to_string())).collect();
+    if models.is_empty() {
+        provider.remove("models");
+    } else {
+        provider.insert("models".into(), toml::Value::Array(models));
+    }
     if let Some(num_ctx) = parse_optional_int(&form.num_ctx)? {
         provider.insert("num_ctx".into(), toml::Value::Integer(num_ctx));
     } else {
@@ -164,6 +182,15 @@ pub fn apply_form(mut value: toml::Value, form: &RouterForm) -> Result<toml::Val
 
 fn set_str(table: &mut toml::value::Table, key: &str, val: &str) {
     table.insert(key.into(), toml::Value::String(val.trim().to_string()));
+}
+
+fn set_optional_str(table: &mut toml::value::Table, key: &str, val: &str) {
+    let t = val.trim();
+    if t.is_empty() {
+        table.remove(key);
+    } else {
+        table.insert(key.into(), toml::Value::String(t.to_string()));
+    }
 }
 
 fn parse_optional_int(s: &str) -> Result<Option<i64>, String> {
@@ -284,6 +311,9 @@ mod tests {
             api_key_env: "DEMO_API_KEY".into(),
             timeout: "120".into(),
             tier: "free".into(),
+            model: "model-a".into(),
+            models: "model-a\nmodel-b".into(),
+            models_addr: "https://example.com/v1/models".into(),
             num_ctx: "8192".into(),
             research_status: "draft".into(),
             checked_on: "".into(),
