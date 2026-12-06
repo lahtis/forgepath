@@ -4,7 +4,7 @@ Erillinen GTK4/Libadwaita-käyttöliittymä Forgepathille. UI on asiakas: ydin/C
 
 ## Tila
 
-Rakenne/luuranko. Ei oletusriippuvuus Forgepathin Python-asennukseen.
+Vaihe 1 (MVP-pohja): domain-logiikka (komennot, tilakone, eventit), runner-adapteri, recent-projects ja append-only chat-loki ovat testattavissa ilman GTK-riippuvuuksia. GTK4-ikkuna on `gui`-feature:n takana.
 
 ## Layout (MVP)
 
@@ -19,16 +19,31 @@ src/forgepath/ui/gtk4/
   README.md
   src/
     main.rs
-    app.rs
+    app.rs              # GUI bootstrap (feature = gui)
+    domain/
+      commands.rs       # /plan /run /merge + suomi-aliakset
+      events.rs         # Forgepath --json event + chat message
+      task.rs           # persisted task state machine
     ui/
-      mod.rs
-      sidebar.rs      # settings / new-open project / recent projects
-      chat_view.rs    # event/chat stream
-      composer.rs     # bottom text input + send
+      sidebar.rs        # settings / new-open project / recent projects
+      chat_view.rs      # event/chat stream
+      composer.rs       # bottom text input + send
     services/
-      mod.rs
-      projects.rs     # recent projects / open/create
-      runner.rs       # forgepath CLI --json subprocess adapter
+      projects.rs       # recent projects (XDG state JSON)
+      runner.rs         # forgepath CLI --json subprocess adapter
+      state_store.rs    # append-only chat JSONL + basic redaction
+```
+
+## Kehitys
+
+```bash
+cd src/forgepath/ui/gtk4
+
+# Domain/services -testit (ei vaadi GTK4-dev-paketteja)
+cargo test
+
+# GUI (vaatii gtk4/libadwaita dev -paketit)
+cargo run --features gui
 ```
 
 ## Periaatteet
@@ -36,3 +51,4 @@ src/forgepath/ui/gtk4/
 - Opt-in Linux desktop UI.
 - Ei duplikoi agenttilogiikkaa.
 - Käyttää Forgepathin sopimuksia: CLI, `--json` JSONL, trace/audit, config.
+- Chat-loki on source of truth; vektori-indeksi johdetaan myöhemmin.

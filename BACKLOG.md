@@ -581,8 +581,9 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 
 ## UI (opt-in)
 
-- [ ] **GTK4 desktop UI (Linux, opt-in, Rust):** toteuta `src/forgepath/ui/gtk4/`-Rust-luuranko toimivaksi Libadwaita-käyttöliittymäksi. MVP: vasen sivupalkki (Asetukset, Uusi projekti, Avaa projekti, Viimeaikaiset projektit), oikea chat-näkymä (Forgepath `--json`-eventit) ja alhaalla tekstikenttä. Käyttää CLI/trace/config-sopimuksia; ei ydinmuutoksia. [Suunnitelma](docs/kehitys/gtk4-rust-ui.md)
-  - **Riippuvuus:** UI-sopimus (`--json`/trace/config) **osittain valmis**; vaatii Rust/GTK4-buildin, runner-adapterin, event-streamin ja confirm-flow'n.
+- [~] **GTK4 desktop UI (Linux, opt-in, Rust):** toteuta `src/forgepath/ui/gtk4/`-Rust-luuranko toimivaksi Libadwaita-käyttöliittymäksi. MVP: vasen sivupalkki (Asetukset, Uusi projekti, Avaa projekti, Viimeaikaiset projektit), oikea chat-näkymä (Forgepath `--json`-eventit) ja alhaalla tekstikenttä. Käyttää CLI/trace/config-sopimuksia; ei ydinmuutoksia. [Suunnitelma](docs/kehitys/gtk4-rust-ui.md)
+  - **Tehty (vaihe 1):** domain-logiikka (bilingual komennot, task-tilakone guardit, JSONL-event/chat-tyypit), runner command builder + JSONL parser, recent-projects store, append-only chat-loki + perusredaktio, `cargo test` ilman GTK4-riippuvuutta; GUI gate `gui`-featurellä.
+  - **Riippuvuus/seuraava:** UI-sopimus (`--json`/trace/config) **osittain valmis**; vaatii GTK4-libadwaita-dev buildin, oikean event-streamin UI:hin, confirm-flow'n, daemon/queue moniajoa ja merge-preview'n.
 
 ## Valinnainen tulevaisuuden MCP-integraatio
 
