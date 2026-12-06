@@ -1,0 +1,7 @@
+[providers.sambanova]
+base_url = "https://api.sambanova.ai/v1"
+model = "MiniMax-M3.1-Flash"    # tarkista saatavilla oleva :free-malli
+api_key_env = "SAMBANOVA_API_KEY"
+timeout = 120
+tier = "free"
+
