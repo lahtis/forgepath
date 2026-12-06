@@ -27,11 +27,10 @@ pub fn build() -> ComposerParts {
 
     let text_view = gtk4::TextView::builder()
         .hexpand(true)
-        .vexpand(true)
         .wrap_mode(gtk4::WrapMode::WordChar)
         .accepts_tab(false)
-        .top_margin(10)
-        .bottom_margin(10)
+        .top_margin(8)
+        .bottom_margin(8)
         .left_margin(10)
         .right_margin(10)
         .build();
@@ -50,9 +49,8 @@ pub fn build() -> ComposerParts {
     let overlay = gtk4::Overlay::new();
     let scroller = gtk4::ScrolledWindow::builder()
         .hexpand(true)
-        .vexpand(true)
-        .min_content_height(56)
-        .max_content_height(180)
+        .min_content_height(42)
+        .max_content_height(120)
         .child(&text_view)
         .build();
     overlay.set_child(Some(&scroller));

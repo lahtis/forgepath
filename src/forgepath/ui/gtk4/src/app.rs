@@ -88,15 +88,16 @@ fn build_ui(app: &adw::Application) {
             choose_project_folder(window_clone.clone(), state.clone(), sidebar_c.clone_refs(), status.clone(), chat_c.clone());
         });
     }
-    // Wire new project (same as open for MVP).
+    // Wire new project.
     {
         let window_clone = window.clone();
         let state = state.clone();
         let sidebar_c = sidebar.clone_refs();
         let status = status_label.clone();
         let chat_c = chat.clone();
+        let composer_c = composer.clone_parts();
         sidebar.new_project_button.connect_clicked(move |_| {
-            choose_project_folder(window_clone.clone(), state.clone(), sidebar_c.clone_refs(), status.clone(), chat_c.clone());
+            open_new_project_window(window_clone.clone(), state.clone(), sidebar_c.clone_refs(), status.clone(), chat_c.clone(), composer_c.clone_parts());
         });
     }
     // Wire settings (placeholder).
@@ -195,6 +196,167 @@ fn load_chat_history(chat: &ChatView) {
     }
 }
 
+
+fn open_new_project_window(
+    parent: adw::ApplicationWindow,
+    state: SharedState,
+    sidebar: SidebarParts,
+    status: gtk4::Label,
+    chat: ChatView,
+    composer: ComposerParts,
+) {
+    let win = adw::Window::builder()
+        .transient_for(&parent)
+        .modal(true)
+        .title("Uusi projekti")
+        .default_width(560)
+        .default_height(360)
+        .build();
+
+    let content = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+    content.set_margin_top(16);
+    content.set_margin_bottom(16);
+    content.set_margin_start(16);
+    content.set_margin_end(16);
+
+    let title = gtk4::Label::builder()
+        .label("Luo uusi Forgepath-projekti")
+        .halign(gtk4::Align::Start)
+        .css_classes(["title-3"])
+        .build();
+    content.append(&title);
+
+    let path_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let path_entry = gtk4::Entry::builder()
+        .hexpand(true)
+        .placeholder_text("Projektin kansio (polku)")
+        .build();
+    let browse = gtk4::Button::with_label("Selaa...");
+    path_row.append(&path_entry);
+    path_row.append(&browse);
+    content.append(&path_row);
+
+    let name_entry = gtk4::Entry::builder()
+        .placeholder_text("Projektin nimi (valinnainen)")
+        .build();
+    content.append(&name_entry);
+
+    let init_git = gtk4::CheckButton::with_label("Alusta Git-repo jos puuttuu");
+    init_git.set_active(true);
+    let create_config = gtk4::CheckButton::with_label("Luo config.toml jos puuttuu");
+    create_config.set_active(false);
+    content.append(&init_git);
+    content.append(&create_config);
+
+    let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    actions.set_halign(gtk4::Align::End);
+    let cancel = gtk4::Button::with_label("Peru");
+    let create = gtk4::Button::with_label("Luo projekti");
+    create.add_css_class("suggested-action");
+    actions.append(&cancel);
+    actions.append(&create);
+    content.append(&actions);
+
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&adw::HeaderBar::new());
+    toolbar.set_content(Some(&content));
+    win.set_content(Some(&toolbar));
+
+    {
+        let win2 = win.clone();
+        cancel.connect_clicked(move |_| win2.close());
+    }
+    {
+        let parent2 = parent.clone();
+        let path_entry2 = path_entry.clone();
+        browse.connect_clicked(move |_| {
+            let dialog = gtk4::FileChooserNative::builder()
+                .title("Valitse projektikansio")
+                .transient_for(&parent2)
+                .action(gtk4::FileChooserAction::SelectFolder)
+                .accept_label("Valitse")
+                .cancel_label("Peru")
+                .build();
+            let pe = path_entry2.clone();
+            dialog.connect_response(move |d, response| {
+                if response == gtk4::ResponseType::Accept {
+                    if let Some(file) = d.file() {
+                        if let Some(path) = file.path() {
+                            pe.set_text(&path.display().to_string());
+                        }
+                    }
+                }
+                d.destroy();
+            });
+            dialog.show();
+        });
+    }
+    {
+        let win2 = win.clone();
+        create.connect_clicked(move |_| {
+            let path = path_entry.text().trim().to_string();
+            if path.is_empty() {
+                return;
+            }
+            let project_path = std::path::PathBuf::from(&path);
+            if let Err(e) = std::fs::create_dir_all(&project_path) {
+                chat.append_message("error", &format!("Projektikansion luonti epäonnistui: {e}"));
+                return;
+            }
+
+            let git_dir = project_path.join(".git");
+            if init_git.is_active() && !git_dir.exists() {
+                let out = std::process::Command::new("git")
+                    .arg("init")
+                    .current_dir(&project_path)
+                    .output();
+                match out {
+                    Ok(o) if o.status.success() => chat.append_message("system", "Git-repo alustettu."),
+                    Ok(o) => chat.append_message("error", &format!("git init epäonnistui: {}", String::from_utf8_lossy(&o.stderr))),
+                    Err(e) => chat.append_message("error", &format!("git init epäonnistui: {e}")),
+                }
+            }
+
+            if create_config.is_active() {
+                let cfg = project_path.join("config.toml");
+                if !cfg.exists() {
+                    let _ = std::fs::write(&cfg, "# Forgepath project config\n# Lisää provider- ja rooliasetukset tähän.\n");
+                    chat.append_message("system", "Luotiin config.toml.");
+                }
+            }
+
+            let display_name = {
+                let n = name_entry.text().trim().to_string();
+                if n.is_empty() { projects::project_name_from_path(&path) } else { n }
+            };
+
+            state.borrow_mut().active_project = Some(path.clone());
+            {
+                let mut s = state.borrow_mut();
+                s.recent_projects.retain(|p| p != &path);
+                s.recent_projects.insert(0, path.clone());
+                s.recent_projects.truncate(20);
+            }
+            if let Some(state_file) = projects::default_state_file() {
+                let _ = projects::add_recent_project(
+                    &state_file,
+                    ProjectEntry { path: path.clone(), name: display_name.clone(), last_opened: Some(now_ts()) },
+                    20,
+                );
+            }
+
+            status.set_label(&format!("Projekti: {path} (dry-run)"));
+            chat.clear();
+            composer.clear();
+            chat.append_message("system", &format!("Uusi projekti luotu: {display_name} ({path})"));
+            log_chat(&Some(path.clone()), "system", "project_created", &format!("new project: {display_name}"), None);
+            refresh_sidebar(&sidebar, &state);
+            win2.close();
+        });
+    }
+
+    win.present();
+}
 fn choose_project_folder(
     window: adw::ApplicationWindow,
     state: SharedState,
