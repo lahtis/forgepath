@@ -22,8 +22,10 @@ PROVIDER_COLUMNS = (
     "Provider",
     "Calls",
     "Errors",
-    "Failovers",
-    "HTTP 429",
+    "Failover",
+    "Cooldowns",
+    "CD skips",
+    "429",
     "Quota",
     "P95 ms",
     "Tokens",
@@ -35,6 +37,13 @@ def label(value: object) -> str:
         return "–"
     safe = scrub_secret_text(str(value))
     return "".join(char if char.isprintable() else "�" for char in safe)
+
+
+def _cooldown_summary(report: dict[str, Any]) -> str:
+    providers = report["by_provider"].values()
+    events = sum(stats["cooldown_events"] for stats in providers)
+    skips = sum(stats["cooldown_skips"] for stats in providers)
+    return f"Cooldowns: {events}    Skipped on cooldown: {skips}"
 
 
 def summary(path: Path, snapshot: TraceSnapshot) -> Text:
@@ -50,6 +59,7 @@ def summary(path: Path, snapshot: TraceSnapshot) -> Text:
     result.append(
         f"Errors: {outcomes.get('error', 0)}    Failovers: {outcomes.get('failover', 0)}\n"
     )
+    result.append(f"{_cooldown_summary(report)}\n")
     for metric, title in (("latency", "Latency"), ("ttft", "TTFT")):
         stats = report[metric]
         result.append(
@@ -73,6 +83,8 @@ def provider_rows(report: dict[str, Any]) -> Iterator[tuple[str, ...]]:
                 stats["calls"],
                 stats["errors"],
                 stats["failovers"],
+                stats["cooldown_events"],
+                stats["cooldown_skips"],
                 stats["http_429"],
                 stats["quota_errors"],
                 stats["latency"]["p95_ms"],
@@ -138,6 +150,7 @@ def monitor_overview(snapshot: TraceSnapshot) -> Group:
         window += " · TTFT can use total latency for non-streaming calls"
     return Group(
         cards,
+        Text(_cooldown_summary(report), style="bold"),
         Text(window, style="dim"),
         Text("\nRecent model calls", style="bold"),
         recent if recent.row_count else Text("No model calls in this window.", style="dim"),

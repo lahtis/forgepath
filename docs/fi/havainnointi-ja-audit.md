@@ -102,6 +102,8 @@ Komentorivin polku ohittaa `FORGEPATH_TRACE_FILE`-arvon. `status` tulostaa tilan
 
 Molemmat näkymät laskevat mittarit viimeisestä 512 KiB:sta samoilla säännöillä kuin `trace report`. Näkymä käyttää kokonaisia, rivinvaihtoon päättyviä JSONL-tietueita. Koko tiedoston kooste on saatavilla `trace report` -komennolla.
 
+Yhteenvedossa ja tarjoajataulukossa näkyvät virheet, cooldown-tapahtumat ja cooldownin vuoksi ohitetut vaihtoehdot. Monitorin **Model calls** näyttää virhekoodin ja HTTP-tilan, ja **Events** näyttää cooldownin keston sekunteina, jos loki sisältää sen. Kokeile ilman mallipalvelinta ajamalla repon juuressa `bash demo.sh`. Noin viiden sekunnin kuluttua lokiin ilmestyvät HTTP 429 -virhe, 30 sekunnin cooldown, ohitus ja varamallin onnistuminen.
+
 ## Audit-loki
 
 Audit-loki on opt-in. Käyttöönotto:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from rich import box
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
@@ -16,7 +17,7 @@ def run_status(path: Path) -> None:
     console = Console()
     console.print(summary(path, snapshot))
     if snapshot.report["by_provider"]:
-        table = Table(header_style="bold cyan")
+        table = Table(box=box.MINIMAL, padding=0, header_style="bold cyan")
         for heading in PROVIDER_COLUMNS:
             table.add_column(heading, justify="left" if heading == "Provider" else "right")
         for row in provider_rows(snapshot.report):

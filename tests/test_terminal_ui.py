@@ -118,18 +118,26 @@ def test_monitor_overview_shows_metrics_and_six_latest_calls(tmp_path):
     pytest.importorskip("rich")
     from rich.console import Console
 
-    from forgepath.ui.terminal.presentation import monitor_overview
+    from forgepath.ui.terminal.presentation import PROVIDER_COLUMNS, monitor_overview, provider_rows
 
     path = tmp_path / "trace.jsonl"
-    path.write_bytes(b"".join(call(f"model-{index}") for index in range(8)))
+    path.write_bytes(
+        b"".join(call(f"model-{index}") for index in range(8))
+        + b'{"event":"circuit_open","provider":"provider-a","cooldown_seconds":30}\n'
+        + b'{"event":"provider_cooldown_skip","provider":"provider-a"}\n'
+        + b'{"event":"provider_cooldown_skip","provider":"provider-a"}\n'
+    )
     snapshot = read_snapshot(path)
     assert snapshot is not None
+    provider = dict(zip(PROVIDER_COLUMNS, next(provider_rows(snapshot.report)), strict=True))
+    assert provider["Cooldowns"] == "1" and provider["CD skips"] == "2"
     for width in (50, 100):
         console = Console(width=width)
         with console.capture() as capture:
             console.print(monitor_overview(snapshot))
         display = capture.get()
         assert "Model calls: 8" in display and "30.0 ms p95" in display
+        assert "Cooldowns: 1" in display and "Skipped on cooldown: 2" in display
         assert "model-0" not in display and "model-1" not in display
         assert display.index("model-7") < display.index("model-2")
 
@@ -149,9 +157,18 @@ def test_monitor_follows_file_and_handles_keys(tmp_path):
             events = app.query_one("#event-table", DataTable)
             providers = app.query_one("#provider-table", DataTable)
             assert app.snapshot is None
-            path.write_bytes(call() + b'{"event":"trace_summary"}\n')
+            path.write_bytes(
+                b'{"provider":"provider-a","role":"coder","outcome":"error","http_status":429,"error_code":"rate_limit"}\n'
+                b'{"event":"circuit_open","provider":"provider-a","cooldown_seconds":30,"error_code":"rate_limit"}\n'
+            )
             await pilot.pause(1.1)
             assert calls.row_count == events.row_count == providers.row_count == 1
+            assert {value.plain for value in calls.get_row_at(0)} >= {"error", "rate_limit", "429"}
+            assert {value.plain for value in events.get_row_at(0)} >= {
+                "circuit_open",
+                "30",
+                "rate_limit",
+            }
             await pilot.press("3")
             assert app.query_one(TabbedContent).active == "calls"
 
