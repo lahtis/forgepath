@@ -160,3 +160,54 @@ def test_openai_compat_extra_body_merge_and_reserved_keys(monkeypatch):
     assert payload["temperature"] == 0.2
     assert payload["venice_parameters"] == {"include_venice_system_prompt": False}
     assert payload["top_k"] == 40
+
+
+@pytest.mark.parametrize("num_ctx", [8192, 12288])
+def test_ollama_chat_uses_configured_context_and_maps_response(monkeypatch, num_ctx):
+    from forgepath.core.router import ModelRouter
+    from forgepath.core.utils.safe_http_common import JSONPostResponse
+
+    config = AgentConfig.from_dict({
+        "providers": {"ollama": {
+            "base_url": "http://127.0.0.1:11434/v1",
+            "model": "fixture",
+            "num_ctx": num_ctx,
+            "extra_body": {"response_format": {"type": "json_object"}, "max_tokens": 64},
+        }},
+        "roles": {"planner": ["ollama"], "coder": ["ollama"]},
+    })
+    assert config.providers["ollama"].to_dict()["num_ctx"] == num_ctx
+    endpoint = ModelRouter.from_config(config).role_chains["coder"][0]
+    assert endpoint.max_ctx == num_ctx
+
+    def fake_post(url, payload, **kwargs):
+        assert url == "http://127.0.0.1:11434/api/chat"
+        assert payload["options"] == {"num_ctx": num_ctx, "num_predict": 64, "temperature": 0.1}
+        assert payload["format"] == "json"
+        assert payload["stream"] is False
+        return JSONPostResponse(
+            data={
+                "message": {"content": '{"edits":[]}'},
+                "done_reason": "length",
+                "prompt_eval_count": 24,
+                "eval_count": 64,
+            },
+            http_status=200,
+            rate_limit_headers={},
+        )
+
+    monkeypatch.setattr("forgepath.core.providers.openai_compat._post_json_via_safe_utils", fake_post)
+    result = post_chat_completion_result(endpoint, "", system_prompt="sys", user_prompt="hi")
+    assert result.content == '{"edits":[]}'
+    assert result.finish_reason == "length"
+    assert result.usage == {"prompt_tokens": 24, "completion_tokens": 64}
+
+
+@pytest.mark.parametrize("value", ["8192", 0, True])
+def test_invalid_ollama_context_size_is_rejected(value):
+    with pytest.raises(ValueError, match=r"providers\.ollama\.num_ctx must be a positive integer"):
+        AgentConfig.from_dict({"providers": {"ollama": {
+            "base_url": "http://127.0.0.1:11434/v1",
+            "model": "fixture",
+            "num_ctx": value,
+        }}})

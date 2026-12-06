@@ -76,8 +76,17 @@ Palvelukohtaiset osoitteet, avaimet ja TOML-esimerkit ovat [mallipalvelujen käy
 | `timeout` | int | Pyyntöaikakatkaisu sekunteina |
 | `models_response_max_bytes` | int | Mallilistan lukuraja tavuina komennoille `providers check` ja `providers sync`. Oletus 65 536 (64 KiB). Sallittu alue 1–16 777 216 tavua (enintään 16 MiB). |
 | `max_ctx` | int | Kontekstikokoarvio (oletus 4096) |
+| `num_ctx` | int | Ollaman valinnainen konteksti-ikkuna tokeneina. Asetus välitetään suoraan Ollaman `/api/chat`-pyyntöön ja toimii oletuksena myös reitityksen `max_ctx`-arvona. |
 | `supports_tools` | bool | Tool-calling -tuki (provider-riippuvainen) |
 | `extra_body` | table/dict | Valinnaiset vendor-kohtaiset lisäkentät chat-payloadiin. Yhdistetään pyyntöön, mutta ei saa ylikirjoittaa `model/messages/stream`. Arvot redaktoidaan audit/trace/LLM-IO-lokeista (vain avainnimet). |
+
+Voit muuttaa Ollaman konteksti-ikkunaa lisäämällä tarjoajan olemassa olevaan osioon `num_ctx`-rivin. Arvo annetaan positiivisena kokonaislukuna ja luetaan seuraavaan ajoon. `base_url` voi edelleen päättyä `/v1`. Kun asetus puuttuu, mallikutsut kulkevat OpenAI-yhteensopivan rajapinnan kautta.
+
+```toml
+num_ctx = 8192
+```
+
+Konteksti sisältää sekä syötteen että vastauksen. Jos haluat rajata myös generoitujen tokenien määrää, aseta tarjoajan `extra_body.max_tokens`. Forgepath välittää sen Ollaman natiivissa pyynnössä `num_predict`-asetuksena.
 
 Jos OpenRouterin mallilista ylittää oletusrajan, lisää olemassa olevaan `[providers.openrouter]`-osioon esimerkiksi seuraava rivi.
 

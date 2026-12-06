@@ -40,6 +40,7 @@ class ProviderEndpoint:
     lan_allowlist: tuple[str, ...] = ()
     provider_type: str = ""
     extra_body: dict[str, Any] = field(default_factory=dict)
+    num_ctx: int | None = None
 
     @property
     def is_ollama(self) -> bool:
@@ -123,6 +124,40 @@ def _build_messages(system_prompt: str | None, user_prompt: str | None, messages
     ]
 
 
+def _ollama_chat_payload(payload: dict[str, Any], num_ctx: int) -> dict[str, Any]:
+    request = payload.copy()
+    options = dict(request.pop("options", {}))
+    for key in ("temperature", "top_p", "seed", "stop", "frequency_penalty", "presence_penalty"):
+        if key in request:
+            options[key] = request.pop(key)
+    max_tokens = request.pop("max_tokens", None)
+    if max_tokens is not None:
+        options["num_predict"] = max_tokens
+    options["num_ctx"] = num_ctx
+    request["options"] = options
+
+    response_format = request.pop("response_format", None)
+    if "format" not in request and isinstance(response_format, dict):
+        if response_format.get("type") == "json_object":
+            request["format"] = "json"
+        elif response_format.get("type") == "json_schema":
+            request["format"] = response_format["json_schema"]["schema"]
+    return request
+
+
+def _ollama_chat_response(data: dict[str, Any]) -> dict[str, Any]:
+    if data.get("error") is not None or not isinstance(data.get("message"), dict):
+        return data
+    return {
+        **data,
+        "choices": [{"message": data["message"], "finish_reason": data.get("done_reason")}],
+        "usage": {
+            "prompt_tokens": data.get("prompt_eval_count"),
+            "completion_tokens": data.get("eval_count"),
+        },
+    }
+
+
 def post_chat_completion_result(
     ep: ProviderEndpoint,
     api_key: str,
@@ -150,6 +185,11 @@ def post_chat_completion_result(
         # Base payload wins for critical keys; extra_body adds vendor params only.
         payload = {**safe_extra, **payload}
 
+    if ep.num_ctx is not None:
+        base_url = ep.base_url.rstrip("/").removesuffix("/v1")
+        url = f"{base_url}/api/chat"
+        payload = _ollama_chat_payload(payload, ep.num_ctx)
+
     last_exc: Exception | None = None
     attempts = max(1, retries + 1)
     for attempt in range(attempts):
@@ -161,7 +201,7 @@ def post_chat_completion_result(
                 timeout=ep.timeout,
                 lan_allowlist=ep.lan_allowlist,
             )
-            data = response.data
+            data = _ollama_chat_response(response.data) if ep.num_ctx is not None else response.data
             choices = data.get("choices")
             if (
                 data.get("error") is not None

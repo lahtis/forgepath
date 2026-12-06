@@ -193,6 +193,7 @@ class ModelRouter:
                 cost_out=float(getattr(p, "cost_out", 0.0)),
                 lan_allowlist=config.lan_allowlist,
                 extra_body=dict(getattr(p, "extra_body", {}) or {}),
+                num_ctx=p.num_ctx,
             )
             for name, p in config.providers.items()
         }
@@ -285,6 +286,8 @@ class ModelRouter:
                 cost_in=float(getattr(pc, "cost_in", 0.0)),
                 cost_out=float(getattr(pc, "cost_out", 0.0)),
                 lan_allowlist=new_config.lan_allowlist,
+                extra_body=dict(getattr(pc, "extra_body", {}) or {}),
+                num_ctx=pc.num_ctx,
             )
             for name, pc in new_config.providers.items()
         }

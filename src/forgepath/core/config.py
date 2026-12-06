@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from .errors.providers import is_ollama_endpoint
 from .model_quality import ModelQualityConfig
 from .rate_limits import RateLimitConfig
 from .skills import SkillsConfig
@@ -435,6 +436,7 @@ class ProviderConfig:
     cost_out: float = 0.0
     models_response_max_bytes: int = MAX_RESPONSE_BYTES
     extra_body: dict[str, Any] = field(default_factory=dict)
+    num_ctx: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
@@ -442,6 +444,8 @@ class ProviderConfig:
             out.pop("supports_json_mode", None)
         if not self.extra_body:
             out.pop("extra_body", None)
+        if self.num_ctx is None:
+            out.pop("num_ctx")
         return out
 
 
@@ -1030,13 +1034,15 @@ class AgentConfig:
                 raise ValueError(
                     f"Provider '{name}' extra_body cannot override reserved keys: {', '.join(sorted(forbidden_extra))}"
                 )
+            num_ctx = cfg.get("num_ctx")
+            default_max_ctx = num_ctx if type(num_ctx) is int else 4096
             providers[name] = ProviderConfig(
                 name=name,
                 base_url=str(base_url),
                 model=str(model),
                 api_key_env=str(cfg.get("api_key_env", "") or ""),
                 timeout=int(cfg.get("timeout", 120)),
-                max_ctx=max(1, int(cfg.get("max_ctx", 4096))),
+                max_ctx=max(1, int(cfg.get("max_ctx", default_max_ctx))),
                 supports_tools=bool(cfg.get("supports_tools", False)),
                 supports_json_mode=(bool(cfg["supports_json_mode"]) if "supports_json_mode" in cfg else None),
                 tier=str(cfg.get("tier", "paid") or "paid"),
@@ -1044,6 +1050,7 @@ class AgentConfig:
                 cost_out=max(0.0, float(cfg.get("cost_out", 0.0))),
                 models_response_max_bytes=cfg.get("models_response_max_bytes", MAX_RESPONSE_BYTES),
                 extra_body=dict(extra_body_raw),
+                num_ctx=num_ctx,
             )
 
         roles_raw = data.get("roles", {}) or {}
@@ -1311,6 +1318,12 @@ class AgentConfig:
         if not self.providers:
             raise ValueError("Configuration must define at least one provider")
         for name, provider in self.providers.items():
+            num_ctx = provider.num_ctx
+            if num_ctx is not None:
+                if type(num_ctx) is not int or num_ctx < 1:
+                    raise ValueError(f"providers.{name}.num_ctx must be a positive integer")
+                if not is_ollama_endpoint(name, provider.base_url):
+                    raise ValueError(f"providers.{name}.num_ctx requires an Ollama endpoint")
             limit = provider.models_response_max_bytes
             if type(limit) is not int or not 1 <= limit <= _MAX_MODELS_RESPONSE_BYTES:
                 raise ValueError(
