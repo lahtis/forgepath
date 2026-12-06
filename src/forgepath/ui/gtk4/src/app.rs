@@ -131,9 +131,7 @@ fn build_ui(app: &adw::Application) {
         .build();
 
     let root_stack = gtk4::Stack::new();
-    let (router_page, router_refresh) = build_router_drafts_page(root_stack.clone(), state.clone());
     root_stack.add_named(&split, Some("main"));
-    root_stack.add_named(&router_page, Some("router-drafts"));
     root_stack.set_visible_child_name("main");
 
     // Actions
@@ -152,10 +150,27 @@ fn build_ui(app: &adw::Application) {
         window.add_action(&action);
     }
     {
-        let root_c = root_stack.clone();
-        let router_refresh = router_refresh.clone();
+        let window_c = window.clone();
+        let state_c = state.clone();
         let action = gtk4::gio::SimpleAction::new("router-drafts", None);
-        action.connect_activate(move |_, _| { router_refresh(); root_c.set_visible_child_name("router-drafts"); });
+        action.connect_activate(move |_, _| {
+            let win = adw::Window::builder()
+                .transient_for(&window_c)
+                .title("Router-draftit")
+                .default_width(1100)
+                .default_height(760)
+                .modal(false)
+                .build();
+            let win_for_back = win.clone();
+            let (page, refresh) = build_router_drafts_page(move || win_for_back.close(), state_c.clone());
+            refresh();
+            let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+            let header = adw::HeaderBar::new();
+            content.append(&header);
+            content.append(&page);
+            win.set_content(Some(&content));
+            win.present();
+        });
         window.add_action(&action);
     }
     {
@@ -324,7 +339,7 @@ fn rebuild_project_settings_page(
         .css_classes(["title-2"])
         .build();
     top.append(&title);
-    let back = gtk4::Button::with_label("Takaisin chatiin / Back to chat");
+    let back = gtk4::Button::with_label("Sulje / Close");
     {
         let stack = stack.clone();
         back.connect_clicked(move |_| stack.set_visible_child_name("chat"));
@@ -439,7 +454,7 @@ fn rebuild_project_settings_page(
     holder.append(&page);
 }
 
-fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk4::Box, std::rc::Rc<dyn Fn()>) {
+fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) -> (gtk4::Box, std::rc::Rc<dyn Fn()>) {
     use crate::services::router_drafts::{self, RouterForm};
 
     let root = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
@@ -450,9 +465,8 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk
 
     let top = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let title = gtk4::Label::builder().label("Router-draftit / Router drafts").halign(gtk4::Align::Start).hexpand(true).css_classes(["title-2"]).build();
-    let back = gtk4::Button::with_label("Takaisin chatiin / Back to chat");
-    let root_c = root_stack.clone();
-    back.connect_clicked(move |_| root_c.set_visible_child_name("main"));
+    let back = gtk4::Button::with_label("Sulje / Close");
+    back.connect_clicked(move |_| on_back());
     top.append(&title);
     top.append(&back);
     root.append(&top);
@@ -917,7 +931,7 @@ fn build_settings_page(s: &Strings, settings_path: Option<std::path::PathBuf>, u
         .build();
     top.append(&title);
     if let Some(stack) = stack.clone() {
-        let back = gtk4::Button::with_label("Takaisin chatiin / Back to chat");
+        let back = gtk4::Button::with_label("Sulje / Close");
         back.connect_clicked(move |_| stack.set_visible_child_name("chat"));
         top.append(&back);
     }
