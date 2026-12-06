@@ -131,7 +131,7 @@ fn build_ui(app: &adw::Application) {
         .build();
 
     let root_stack = gtk4::Stack::new();
-    let router_page = build_router_drafts_page(root_stack.clone(), state.clone());
+    let (router_page, router_refresh) = build_router_drafts_page(root_stack.clone(), state.clone());
     root_stack.add_named(&split, Some("main"));
     root_stack.add_named(&router_page, Some("router-drafts"));
     root_stack.set_visible_child_name("main");
@@ -153,8 +153,9 @@ fn build_ui(app: &adw::Application) {
     }
     {
         let root_c = root_stack.clone();
+        let router_refresh = router_refresh.clone();
         let action = gtk4::gio::SimpleAction::new("router-drafts", None);
-        action.connect_activate(move |_, _| root_c.set_visible_child_name("router-drafts"));
+        action.connect_activate(move |_, _| { router_refresh(); root_c.set_visible_child_name("router-drafts"); });
         window.add_action(&action);
     }
     {
@@ -438,7 +439,7 @@ fn rebuild_project_settings_page(
     holder.append(&page);
 }
 
-fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> gtk4::Box {
+fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> (gtk4::Box, std::rc::Rc<dyn Fn()>) {
     use crate::services::router_drafts::{self, RouterForm};
 
     let root = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
@@ -468,8 +469,12 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> gtk4
 
     // Left: list
     let left = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-    let refresh = gtk4::Button::with_label("Päivitä lista / Refresh");
-    left.append(&refresh);
+    let actions_top = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    let new_btn = gtk4::Button::with_label("Luo uusi / New");
+    let refresh = gtk4::Button::with_label("Lataa vaihtoehdot / Load");
+    actions_top.append(&new_btn);
+    actions_top.append(&refresh);
+    left.append(&actions_top);
     let list = gtk4::ListBox::new();
     list.add_css_class("boxed-list");
     let list_scroll = gtk4::ScrolledWindow::builder().vexpand(true).child(&list).build();
@@ -549,10 +554,41 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> gtk4
             }
         })
     };
-    load_list();
     {
         let load_list = load_list.clone();
         refresh.connect_clicked(move |_| load_list());
+    }
+
+    // new draft
+    {
+        let selected_path = selected_path.clone();
+        let original_value = original_value.clone();
+        let status_label = status_label.clone();
+        let id_entry = id_entry.clone();
+        let name_entry = name_entry.clone();
+        let base_url_entry = base_url_entry.clone();
+        let api_key_env_entry = api_key_env_entry.clone();
+        let timeout_entry = timeout_entry.clone();
+        let tier_entry = tier_entry.clone();
+        let status_entry = status_entry.clone();
+        let checked_entry = checked_entry.clone();
+        let notes_view = notes_view.clone();
+        let sources_view = sources_view.clone();
+        new_btn.connect_clicked(move |_| {
+            *selected_path.borrow_mut() = None;
+            *original_value.borrow_mut() = toml::Value::Table(Default::default());
+            id_entry.set_text("");
+            name_entry.set_text("");
+            base_url_entry.set_text("");
+            api_key_env_entry.set_text("");
+            timeout_entry.set_text("");
+            tier_entry.set_text("");
+            status_entry.set_text("draft");
+            checked_entry.set_text("");
+            notes_view.buffer().set_text("");
+            sources_view.buffer().set_text("");
+            status_label.set_label("Uusi draft / New draft");
+        });
     }
 
     // selection -> load
@@ -663,7 +699,7 @@ fn build_router_drafts_page(root_stack: gtk4::Stack, state: SharedState) -> gtk4
     }
 
     root.append(&paned);
-    root
+    (root, load_list)
 }
 fn build_settings_page(s: &Strings, settings_path: Option<std::path::PathBuf>, ui_settings: &crate::services::settings::UiSettings, stack: Option<gtk4::Stack>) -> gtk4::Box {
     let page = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
