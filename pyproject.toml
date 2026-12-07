@@ -38,7 +38,7 @@ validation = [
   "forgepath[dev,typecheck]",
 ]
 all = [
-  "forgepath[dev,typecheck,navigation,treesitter,semantic,hardware,security,terminal]",
+  "forgepath[dev,typecheck,navigation,treesitter,semantic,hardware,security,terminal,tokens]",
 ]
 terminal = [
   "rich>=13.3.3",
@@ -55,6 +55,9 @@ treesitter = [
 ]
 semantic = [
   "tree-sitter>=0.22",
+]
+tokens = [
+  "tiktoken>=0.7",
 ]
 hardware = [
   "gpu-detector>=0.1",

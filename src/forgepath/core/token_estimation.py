@@ -28,28 +28,46 @@ def _heuristic_estimate(text: str, *, model: str = "", provider: str = "") -> in
 
 
 @lru_cache(maxsize=8)
-def _get_tiktoken_encoding(model: str):
+def _get_tiktoken_encoding(model: str | None = None):
     try:
         import tiktoken  # type: ignore
     except Exception:
         return None
-    try:
-        return tiktoken.encoding_for_model(model)
-    except Exception:
+    if model:
         try:
-            return tiktoken.get_encoding("cl100k_base")
+            return tiktoken.encoding_for_model(model)
         except Exception:
-            return None
+            pass
+    for name in ("o200k_base", "cl100k_base"):
+        try:
+            return tiktoken.get_encoding(name)
+        except Exception:
+            continue
+    return None
+
+
+def count_tokens(text: str, model: str | None = None) -> int:
+    """Count tokens using tiktoken when available; fallback to code-safe heuristic."""
+    s = text or ""
+    if not s:
+        return 0
+    enc = _get_tiktoken_encoding(model)
+    if enc is not None:
+        try:
+            return max(1, len(enc.encode(s, disallowed_special=())))
+        except Exception:
+            pass
+    return max(1, (len(s) + 2) // 3)
 
 
 def estimate_text_tokens(text: str, *, model: str = "", provider: str = "") -> int:
     s = text or ""
     if not s:
         return 0
-    enc = _get_tiktoken_encoding(model) if model else None
+    enc = _get_tiktoken_encoding(model or None)
     if enc is not None:
         try:
-            return max(1, len(enc.encode(s)))
+            return max(1, len(enc.encode(s, disallowed_special=())))
         except Exception:
             pass
     return _heuristic_estimate(s, model=model, provider=provider)

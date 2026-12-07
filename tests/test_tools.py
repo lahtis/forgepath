@@ -769,3 +769,20 @@ def test_git_write_tools_require_opt_in_and_confirm(tmp_path):
     (tmp_path / "a.txt").write_text("z")
     c = reg2.get("git_commit").run(message="test commit", paths=["a.txt"], confirm=True)
     assert c["success"] is True
+
+def test_count_tokens_fallback(monkeypatch):
+    import builtins
+    from forgepath.core import token_estimation as te
+
+    real_import = builtins.__import__
+    def fake_import(name, *a, **k):
+        if name == "tiktoken":
+            raise ImportError("no tiktoken")
+        return real_import(name, *a, **k)
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    te._get_tiktoken_encoding.cache_clear()
+    try:
+        assert te.count_tokens("def foo():\n    return 1\n") >= 1
+        assert te.estimate_text_tokens("hello world", model="gpt-4o") >= 1
+    finally:
+        te._get_tiktoken_encoding.cache_clear()
