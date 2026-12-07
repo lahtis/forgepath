@@ -35,6 +35,7 @@ enum DragMode {
     None,
     MoveNode { node_id: String, offset_x: f64, offset_y: f64 },
     Connect { from_port: String, x: f64, y: f64 },
+    Pan { start_sx: f64, start_sy: f64, orig_pan: (f64, f64) },
 }
 
 impl GraphView {
@@ -55,6 +56,7 @@ impl GraphView {
         let pan = Rc::new(RefCell::new((0.0_f64, 0.0_f64)));
         let sim_path = Rc::new(RefCell::new(Vec::<(f64,f64)>::new()));
         let sim_t = Rc::new(RefCell::new(-1.0_f64));
+        let last_cursor = Rc::new(RefCell::new((0.0_f64, 0.0_f64)));
 
         let g = graph.clone();
         let sel = selected_link.clone();
@@ -68,62 +70,113 @@ impl GraphView {
             draw_graph(cr, w, h, &g.borrow(), sel.borrow().as_deref(), sel_n.borrow().as_deref(), &drag_c.borrow(), *zoom_c.borrow(), *pan_c.borrow(), &sim_path_c.borrow(), *sim_t_c.borrow());
         });
 
-        // mouse press
+        // mouse / pan / zoom
         {
-            let g = graph.clone();
-            let sel = selected_link.clone();
-            let sel_n = selected_node.clone();
-            let drag_c = drag.clone();
-            let area_c = area.clone();
-            let status_c = status.clone();
-            let press = gtk4::GestureClick::new();
-            let zoom_p = zoom.clone();
-            let pan_p = pan.clone();
-            press.connect_pressed(move |_, _n, sx, sy| {
-                area_c.grab_focus();
-                let z = *zoom_p.borrow();
-                let (pxp, pyp) = *pan_p.borrow();
-                let x = (sx - pxp) / z;
-                let y = (sy - pyp) / z;
-                let mut found = None;
-                let graph = g.borrow();
-                // ports first
-                for node in &graph.nodes {
-                    for (i, port) in node.ports.iter().enumerate() {
-                        let (px, py) = port_pos(node, i, port.side);
-                        if (x - px).powi(2) + (y - py).powi(2) <= (PORT_R + 3.0).powi(2) {
-                            if port.side == PortSide::Out {
-                                found = Some(DragMode::Connect { from_port: port.id.clone(), x, y });
+            let click = gtk4::GestureClick::new();
+            click.set_button(0);
+
+            // pressed
+            {
+                let g = graph.clone();
+                let sel = selected_link.clone();
+                let sel_n = selected_node.clone();
+                let drag_c = drag.clone();
+                let area_c = area.clone();
+                let status_c = status.clone();
+                let zoom_c = zoom.clone();
+                let pan_c = pan.clone();
+                let last_cursor_c = last_cursor.clone();
+                click.connect_pressed(move |gesture, _n, sx, sy| {
+                    area_c.grab_focus();
+                    *last_cursor_c.borrow_mut() = (sx, sy);
+                    let button = gesture.current_button();
+                    let z = *zoom_c.borrow();
+                    let (pxp, pyp) = *pan_c.borrow();
+                    let x = (sx - pxp) / z;
+                    let y = (sy - pyp) / z;
+
+                    if button == 2 {
+                        *drag_c.borrow_mut() = DragMode::Pan { start_sx: sx, start_sy: sy, orig_pan: (pxp, pyp) };
+                        area_c.queue_draw();
+                        return;
+                    }
+                    if button != 1 { return; }
+
+                    let mut found = None;
+                    let graph = g.borrow();
+                    for node in &graph.nodes {
+                        for (i, port) in node.ports.iter().enumerate() {
+                            let (px, py) = port_pos(node, i, port.side);
+                            if (x - px).powi(2) + (y - py).powi(2) <= (PORT_R + 3.0).powi(2) {
+                                if port.side == PortSide::Out {
+                                    found = Some(DragMode::Connect { from_port: port.id.clone(), x, y });
+                                }
+                                break;
                             }
-                            break;
+                        }
+                        if found.is_some() { break; }
+                    }
+                    if found.is_none() {
+                        for node in graph.nodes.iter().rev() {
+                            let (nx, ny, nw, nh) = node_rect(node);
+                            if x >= nx && x <= nx + nw && y >= ny && y <= ny + nh {
+                                *sel_n.borrow_mut() = Some(node.id.clone());
+                                found = Some(DragMode::MoveNode { node_id: node.id.clone(), offset_x: x - nx, offset_y: y - ny });
+                                break;
+                            }
                         }
                     }
-                    if found.is_some() { break; }
-                }
-                if found.is_none() {
-                    // node body
-                    for node in graph.nodes.iter().rev() {
-                        let (nx, ny, nw, nh) = node_rect(node);
-                        if x >= nx && x <= nx + nw && y >= ny && y <= ny + nh {
-                            *sel_n.borrow_mut() = Some(node.id.clone());
-                            found = Some(DragMode::MoveNode { node_id: node.id.clone(), offset_x: x - nx, offset_y: y - ny });
-                            break;
+                    if found.is_none() {
+                        *sel_n.borrow_mut() = None;
+                        let hit = hit_link(&graph, x, y);
+                        *sel.borrow_mut() = hit.clone();
+                        if hit.is_none() {
+                            found = Some(DragMode::Pan { start_sx: sx, start_sy: sy, orig_pan: (pxp, pyp) });
                         }
                     }
-                }
-                if found.is_none() {
-                    // link select
-                    *sel_n.borrow_mut() = None;
-                    *sel.borrow_mut() = hit_link(&graph, x, y);
-                }
-                if let Some(mode) = found {
-                    *sel.borrow_mut() = None;
-                    *drag_c.borrow_mut() = mode;
-                }
-                status_c.borrow_mut().clear();
-                area_c.queue_draw();
-            });
-            area.add_controller(press);
+                    if let Some(mode) = found {
+                        if !matches!(mode, DragMode::Pan { .. }) { *sel.borrow_mut() = None; }
+                        *drag_c.borrow_mut() = mode;
+                    }
+                    status_c.borrow_mut().clear();
+                    area_c.queue_draw();
+                });
+            }
+
+            // released
+            {
+                let g = graph.clone();
+                let drag_c = drag.clone();
+                let area_c = area.clone();
+                let status_c = status.clone();
+                let zoom_c = zoom.clone();
+                let pan_c = pan.clone();
+                click.connect_released(move |_, _, sx, sy| {
+                    let z = *zoom_c.borrow();
+                    let (pxp, pyp) = *pan_c.borrow();
+                    let x = (sx - pxp) / z;
+                    let y = (sy - pyp) / z;
+                    let mode = drag_c.borrow().clone();
+                    match mode {
+                        DragMode::Connect { from_port, .. } => {
+                            let graph_ref = g.borrow();
+                            let target = hit_input_port(&graph_ref, x, y);
+                            drop(graph_ref);
+                            if let Some(to_port) = target {
+                                let mut graph_mut = g.borrow_mut();
+                                match graph_mut.connect(&from_port, &to_port) {
+                                    Ok(_) => *status_c.borrow_mut() = format!("Yhdistetty: {from_port} -> {to_port}"),
+                                    Err(e) => *status_c.borrow_mut() = format!("Yhteys hylätty: {:?}", e),
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                    *drag_c.borrow_mut() = DragMode::None;
+                    area_c.queue_draw();
+                });
+            }
+            area.add_controller(click);
         }
 
         // motion
@@ -134,7 +187,9 @@ impl GraphView {
             let motion = gtk4::EventControllerMotion::new();
             let zoom_m = zoom.clone();
             let pan_m = pan.clone();
+            let last_cursor_m = last_cursor.clone();
             motion.connect_motion(move |_, sx, sy| {
+                *last_cursor_m.borrow_mut() = (sx, sy);
                 let z = *zoom_m.borrow();
                 let (pxp, pyp) = *pan_m.borrow();
                 let x = (sx - pxp) / z;
@@ -152,6 +207,12 @@ impl GraphView {
                     DragMode::Connect { x: cx, y: cy, .. } => {
                         *cx = x; *cy = y; changed = true;
                     }
+                    DragMode::Pan { start_sx, start_sy, orig_pan } => {
+                        let new_pan = (orig_pan.0 + (sx - *start_sx), orig_pan.1 + (sy - *start_sy));
+                        drop(drag);
+                        *pan_m.borrow_mut() = new_pan;
+                        changed = true;
+                    }
                     DragMode::None => {}
                 }
                 if changed { area_c.queue_draw(); }
@@ -159,55 +220,27 @@ impl GraphView {
             area.add_controller(motion);
         }
 
-        // release
-        {
-            let g = graph.clone();
-            let drag_c = drag.clone();
-            let area_c = area.clone();
-            let status_c = status.clone();
-            let release = gtk4::GestureClick::new();
-            let zoom_r = zoom.clone();
-            let pan_r = pan.clone();
-            release.connect_released(move |_, _, sx, sy| {
-                let z = *zoom_r.borrow();
-                let (pxp, pyp) = *pan_r.borrow();
-                let x = (sx - pxp) / z;
-                let y = (sy - pyp) / z;
-                let mode = drag_c.borrow().clone();
-                match mode {
-                    DragMode::Connect { from_port, .. } => {
-                        let graph_ref = g.borrow();
-                        let target = hit_input_port(&graph_ref, x, y);
-                        drop(graph_ref);
-                        if let Some(to_port) = target {
-                            let mut graph_mut = g.borrow_mut();
-                            match graph_mut.connect(&from_port, &to_port) {
-                                Ok(_) => *status_c.borrow_mut() = format!("Yhdistetty: {from_port} -> {to_port}"),
-                                Err(e) => *status_c.borrow_mut() = format!("Yhteys hylätty: {:?}", e),
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-                *drag_c.borrow_mut() = DragMode::None;
-                area_c.queue_draw();
-            });
-            area.add_controller(release);
-        }
-
-        // scroll zoom
+        // scroll zoom (cursor-centered)
         {
             let zoom_c = zoom.clone();
             let pan_c = pan.clone();
             let area_c = area.clone();
+            let last_cursor_s = last_cursor.clone();
             let scroll = gtk4::EventControllerScroll::new(gtk4::EventControllerScrollFlags::VERTICAL);
             scroll.connect_scroll(move |_, _dx, dy| {
-                let mut z = zoom_c.borrow_mut();
+                let (mx, my) = *last_cursor_s.borrow();
+                let old_z = *zoom_c.borrow();
                 let factor = if dy < 0.0 { 1.1 } else { 0.9 };
-                *z = (*z * factor).clamp(0.3, 3.0);
-                drop(z);
-                let _ = pan_c.borrow();
-                area_c.queue_draw();
+                let new_z = (old_z * factor).clamp(0.3, 3.0);
+                if (new_z - old_z).abs() > f64::EPSILON {
+                    let scale = new_z / old_z;
+                    let mut p = pan_c.borrow_mut();
+                    p.0 = mx - (mx - p.0) * scale;
+                    p.1 = my - (my - p.1) * scale;
+                    drop(p);
+                    *zoom_c.borrow_mut() = new_z;
+                    area_c.queue_draw();
+                }
                 gtk4::glib::Propagation::Stop
             });
             area.add_controller(scroll);
