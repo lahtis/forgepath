@@ -29,9 +29,14 @@ ENDPOINT = ProviderEndpoint("work-model", BASE_URL, "mistral-small-2603")
     (422, {"detail": [{"loc": ["body", "model"], "msg": "Missing field"}]},
      "INVALID_REQUEST", None, "Missing field"),
     (402, {"code": "2308"}, "QUOTA_EXCEEDED", "2308", None),
+    (402, {"code": "2314"}, "QUOTA_EXCEEDED", "2314", None),
     (400, {"code": "1500"}, "INVALID_REQUEST", "1500", None),
     (400, {"code": "3059"}, "REQUEST_TOO_LONG", "3059", None),
     (404, {"code": "9876", "type": "unknown"}, "NOT_FOUND", "9876", None),
+    (404, {"detail": "Workflow execution not found", "code": "WF_1100"},
+     "NOT_FOUND", "WF_1100", "Workflow execution not found"),
+    (500, {"detail": "An error occurred", "code": "WF_1300"},
+     "SERVICE_UNAVAILABLE", "WF_1300", "An error occurred"),
 ])
 def test_mistral_error_shapes(status, body, code, provider_code, message):
     config = provider_error_config(ENDPOINT.name, ENDPOINT.base_url)

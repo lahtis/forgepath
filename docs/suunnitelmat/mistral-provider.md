@@ -10,7 +10,7 @@ Mistral Studion tekstimallit käyttävät nykyistä HTTP-sovitinta. Mistralin va
 ## 2. Yhtenäistä virheiden normalisointi
 
 - `core/errors/providers.py` määrittelee Mistralin virhesäännöt ja tunnistaa tarjoajan API-osoitteesta myös käyttäjän valitsemalla aliaksella. Sovittimen JSON-virheet ja reitittimen HTTP-virheet käyttävät samaa tunnistusta.
-- Käsittele tavallinen Mistral-virheobjekti, sisäkkäinen `error`, `detail`-merkkijono ja `detail`-validointilista. Säilytä nelinumeroinen `provider_code` merkkijonona. Hyväksy `raw_status_code` HTTP-statuksen lähteeksi vain dokumentoidussa virherakenteessa, kun arvo on kelvollinen HTTP-virhestatus. Säilytä kuljetuskerroksen todellinen HTTP-status diagnostiikassa. Käytä tuntemattomille alakoodeille tavallista HTTP-kartoitusta. [Virherakenteet](https://docs.mistral.ai/resources/error-glossary)
+- Käsittele tavallinen Mistral-virheobjekti, sisäkkäinen `error`, `detail`-merkkijono ja `detail`-validointilista. Säilytä `provider_code` merkkijonona, myös silloin kun koodissa on Workflows-etuliite `WF_`. Hyväksy `raw_status_code` HTTP-statuksen lähteeksi vain dokumentoidussa virherakenteessa, kun arvo on kelvollinen HTTP-virhestatus. Säilytä kuljetuskerroksen todellinen HTTP-status diagnostiikassa. Käytä tuntemattomille alakoodeille tavallista HTTP-kartoitusta. [Virherakenteet](https://docs.mistral.ai/resources/error-glossary) · [Workflows-virhekoodit](https://docs.mistral.ai/studio/workflows/managing-workflows-in-production/error-codes)
 
 | Mistralin koodi | Agentin koodi | Reititys |
 | --- | --- | --- |

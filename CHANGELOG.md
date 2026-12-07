@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Exec: added opt-in `bwrap` sandbox runner (`tools.exec.runner="bwrap"`) as a lightweight Linux alternative to OCI, with `BwrapRunner`/config fields, engine wiring, tests, and security/docs updates.
 
 ### Changed
+- Preserve Mistral capacity and confirmed long quota classifications when an opt-in error template would overwrite them. Cover prefixed Workflow codes in the HTTP error parser tests.
 - Fix repository Ruff findings and restore collection of a shadowed tool registry test. Preserve the deliberate import-order defect used by the benchmark.
 - Document provider-specific error rules in TOML and distinguish them from adding a built-in error class.
 - Import a selected provider template tier and its model-specific quota overrides into the request limit catalog. Accept provider templates verified against an account's limits.

@@ -31,6 +31,7 @@ from .errors.codes import (
     LOCAL_CONNECTION_FAILED,
     QUOTA_EXCEEDED,
     RATE_LIMIT_EXCEEDED,
+    SERVICE_UNAVAILABLE,
 )
 from .errors.providers import MISTRAL, MISTRAL_CAPACITY_CODES, provider_error_config
 from .limit_catalog import ProviderConfig as ProviderLimitConfig
@@ -1373,16 +1374,20 @@ class ModelRouter:
                             headers, time.time(), endpoint=ep.base_url, mistral=is_mistral,
                         )
                         norm = self._normalize_error(ep, e)
-                        error_policy = None
-                        http_exception = isinstance(e, urllib.error.HTTPError) or getattr(e, "kind", None) == "http_status"
-                        if ep.error_policy is not None and (http_exception or isinstance(e, ProviderResponseError)):
-                            norm, error_policy = ep.error_policy.apply(norm, http_exception=http_exception)
-                        if error_policy is None and norm.code == RATE_LIMIT_EXCEEDED and snapshot.has_long_exhaustion():
-                            norm = replace(norm, code=QUOTA_EXCEEDED, temporary=False, retryable=False)
-                        capacity_error = is_mistral and (
+                        capacity_error = is_mistral and norm.code == SERVICE_UNAVAILABLE and (
                             norm.provider_code in MISTRAL_CAPACITY_CODES
                             or norm.provider_code == "backend_out_of_capacity"
                         )
+                        long_quota = norm.code == RATE_LIMIT_EXCEEDED and snapshot.has_long_exhaustion()
+                        if long_quota:
+                            norm = replace(norm, code=QUOTA_EXCEEDED, temporary=False, retryable=False)
+                        error_policy = None
+                        http_exception = isinstance(e, urllib.error.HTTPError) or getattr(e, "kind", None) == "http_status"
+                        if ep.error_policy is not None and (http_exception or isinstance(e, ProviderResponseError)):
+                            candidate, matched_policy = ep.error_policy.apply(norm, http_exception=http_exception)
+                            # A status-only rule must preserve confirmed capacity and quota signals.
+                            if candidate.code == norm.code or not (capacity_error or long_quota):
+                                norm, error_policy = candidate, matched_policy
                         failure_class = classify_provider_error(norm)
                         status = (
                             e.code if isinstance(e, urllib.error.HTTPError)

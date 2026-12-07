@@ -11,6 +11,7 @@ from forgepath.core import rate_limits
 from forgepath.core import router as router_module
 from forgepath.core.config import AgentConfig, default_config_dict, write_config_file
 from forgepath.core.pool import Node, NodePool, PoolConfig
+from forgepath.core.provider_error_policy import BUILTIN_ERROR_TEMPLATE, ProviderErrorPolicy
 from forgepath.core.providers.openai_compat import CompletionResult, ProviderEndpoint
 from forgepath.core.rate_limits import QuotaSnapshot, RateLimitConfig, RateLimitTracker
 from forgepath.core.router import ModelRouter, ProvidersUnavailableError, RoleHint
@@ -48,6 +49,7 @@ def throttled(ep, headers, body=b'{"error":{"code":"rate_limit_exceeded"}}'):
     return urllib.error.HTTPError(ep.base_url, 429, "Throttled", headers, io.BytesIO(body))
 
 
+@pytest.mark.parametrize("with_policy", [False, True])
 @pytest.mark.parametrize(("status", "subcode", "headers", "failure_class"), [
     (429, "3505", {"x-ratelimit-limit-req-minute": "0"}, "provider_transient"),
     (503, "3801", {}, "provider_transient"),
@@ -56,9 +58,16 @@ def throttled(ep, headers, body=b'{"error":{"code":"rate_limit_exceeded"}}'):
     (402, "2308", {}, "provider_quota"),
 ])
 def test_mistral_uses_fallback_and_reports_capacity_separately(
-    monkeypatch, clock, tmp_path, status, subcode, headers, failure_class,
+    monkeypatch, clock, tmp_path, status, subcode, headers, failure_class, with_policy,
 ):
     primary = ProviderEndpoint("studio", "https://api.mistral.ai/v1", "model")
+    if with_policy:
+        primary.error_policy = ProviderErrorPolicy.load(
+            "studio-policy",
+            {"provider": "mistral", "endpoints": ["studio"], "error_template": BUILTIN_ERROR_TEMPLATE},
+            primary.name,
+            tmp_path,
+        )
     backup = ProviderEndpoint("backup", "https://backup.example/v1", "model")
     trace = tmp_path / "trace.jsonl"
     monkeypatch.setenv("FORGEPATH_TRACE_FILE", str(trace))

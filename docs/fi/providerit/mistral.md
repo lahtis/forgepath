@@ -54,9 +54,11 @@ FORGEPATH_MISTRAL_MODEL=mistral-small-2603 \
 | --- | --- |
 | `400` tai `422` | Tarkista pyyntö, mallitunnus ja virheen `detail`. Koodi `1500` liittyy mallitunnukseen ja `3059` kontekstipituuteen. |
 | `401` tai `403` | Tarkista Studio-avain, voimassaolo, työtila ja käyttöoikeus. |
-| `402`, esimerkiksi `2300`, `2301`, `2302`, `2303` tai `2308` | Tarkista kulutusraja, laskutus ja krediitit. |
+| `402`, esimerkiksi `2300`, `2301`, `2302`, `2303`, `2308` tai `2314` | Tarkista kulutusraja, laskutus ja krediitit. Koodi `2314` kertoo, että tilin API-käyttöä ei ole otettu käyttöön. |
 | `429 / 1300` | Tarkista kiintiöikkuna. Lyhyen rajan kohdalla odota palvelun ilmoittama aika. Kuukausiraja tai nollakiintiö vaatii kiintiön palautumisen tai asetusmuutoksen. |
 | `429` tai `503`, koodi `3505` tai `3801` | Palvelimen kapasiteettiongelma. Kokeile myöhemmin tai valitse toinen malli. |
 | Muu `500`, `502`, `503` tai `504` | Tarkista palvelun tila. Tilapäisessä häiriössä kokeile viiveen jälkeen. |
 
 Jäljitys näyttää Mistralin alakoodin kentässä `meta.provider_code`. `forgepath trace report` näyttää kapasiteetti- ja kiintiövirheet erillisinä myös silloin, kun ne palauttavat saman HTTP-statuksen. [Mistralin virhesanasto](https://docs.mistral.ai/resources/error-glossary) · [Palvelun tila](https://status.mistral.ai/) · [Agentin reititys](../virhekoodit-ja-reititys.md)
+
+Reititin säilyttää tunnetun kapasiteettivirheen sekä otsakkeista vahvistetun nolla- tai kuukausikiintiöeston luokituksen myös tarjoajalle valitun virhepohjan kanssa. Workflows-API käyttää omia `WF_XXXX`-koodejaan. Mistralin parseri säilyttää esimerkiksi `WF_1100`:n palvelun koodina ja luokittelee vastauksen HTTP 404:n perusteella. Workflows-päätepisteiden kutsuminen vaatii oman sovittimen. [Workflows-virhekoodit](https://docs.mistral.ai/studio/workflows/managing-workflows-in-production/error-codes)
