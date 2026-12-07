@@ -92,6 +92,8 @@ Lähde: compare-runien `results.md` (osiot 6 ja 7), ajot 1.10, 1.11, 1.12, 1.13,
 
 ![Pilvimallit pytest_ok-onnistuminen tehtävittäin (1.10–1.43)](model-success-cloud-1.10-1.43.svg)
 
+![Pilvimallit kokonaistulos (1.10–1.43)](model-success-cloud-pie-1.10-1.43.svg)
+
 | Tehtävä | Diff: paras / heikoin | Edit: paras / heikoin |
 |---|---|---|
 | fix-the-empty-or-whitespace-only-name-bug-in-app-p | paras: `nemotron-3-ultra-550b...` 1/1 (f=0,s=0) · heikoin: `gpt-oss-120b` 1/1 (f=0,s=0) | paras: `nemotron-3-ultra-550b...` 1/1 (f=0,s=0) · heikoin: `gpt-oss-120b` 1/1 (f=0,s=0) |
@@ -114,6 +116,8 @@ Lähde: compare-runien `results.md` (osiot 6 ja 7), ajot 1.10, 1.11, 1.12, 1.13,
 ### Paikalliset mallit
 
 ![Paikalliset mallit pytest_ok-onnistuminen tehtävittäin (1.10–1.43)](model-success-local-1.10-1.43.svg)
+
+![Paikalliset mallit kokonaistulos (1.10–1.43)](model-success-local-pie-1.10-1.43.svg)
 
 | Tehtävä | Diff: paras / heikoin | Edit: paras / heikoin |
 |---|---|---|

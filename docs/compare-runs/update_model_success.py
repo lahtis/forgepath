@@ -215,12 +215,14 @@ def _format_cell(stats, scope, task, mode) -> str:
     return f"paras: {best} · heikoin: {worst}"
 
 
-def _build_scope_section(stats, scope: str, tasks: list[str], run_range: str, runs: list[str], svg_name: str) -> list[str]:
+def _build_scope_section(stats, scope: str, tasks: list[str], run_range: str, runs: list[str], svg_name: str, pie_name: str) -> list[str]:
     title = "Paikalliset mallit" if scope == "local" else "Pilvimallit"
     lines = [
         f"### {title}",
         "",
         f"![{title} pytest_ok-onnistuminen tehtävittäin ({run_range})]({svg_name})",
+        "",
+        f"![{title} kokonaistulos ({run_range})]({pie_name})",
         "",
         "| Tehtävä | Diff: paras / heikoin | Edit: paras / heikoin |",
         "|---|---|---|",
@@ -241,6 +243,8 @@ def build_section(data):
     run_range = f"{runs[0]}–{runs[-1]}" if runs else "n/a"
     local_svg = f"model-success-local-{run_range.replace('–', '-')}.svg"
     cloud_svg = f"model-success-cloud-{run_range.replace('–', '-')}.svg"
+    local_pie = f"model-success-local-pie-{run_range.replace('–', '-')}.svg"
+    cloud_pie = f"model-success-cloud-pie-{run_range.replace('–', '-')}.svg"
 
     lines = [
         f"## Mallien onnistuminen tehtävittäin ({run_range})",
@@ -253,8 +257,8 @@ def build_section(data):
         "Tämä on korrelaatio, ei kontrolloitu A/B-vertailu. Päivitä: `python3 docs/compare-runs/update_model_success.py`.",
         "",
     ]
-    lines += _build_scope_section(stats, "cloud", tasks, run_range, runs, cloud_svg)
-    lines += _build_scope_section(stats, "local", tasks, run_range, runs, local_svg)
+    lines += _build_scope_section(stats, "cloud", tasks, run_range, runs, cloud_svg, cloud_pie)
+    lines += _build_scope_section(stats, "local", tasks, run_range, runs, local_svg, local_pie)
     return "\n".join(lines)
 
 
@@ -344,6 +348,56 @@ def _build_scope_svg(data, scope: str):
     return "\n".join(parts), run_range
 
 
+def _build_pie_svg(data, scope: str):
+    import math
+    stats, _ = _collect_stats(data)
+    runs = sorted({d["run"] for d in data})
+    run_range = f"{runs[0]}–{runs[-1]}" if runs else "n/a"
+    totals = Counter(ok=0, fail=0, skip=0)
+    for (sc, _task, _mode, _model), c in stats.items():
+        if sc != scope:
+            continue
+        for k in ("ok", "fail", "skip"):
+            totals[k] += c[k]
+    total = sum(totals.values())
+    scope_title = "Paikalliset mallit" if scope == "local" else "Pilvimallit"
+    W, H = 520, 260
+    cx, cy, r = 130, 140, 90
+    colors = [("#54A24B", "ok", totals["ok"]), (FAIL_COLOR, "fail", totals["fail"]), (SKIP_COLOR, "skip", totals["skip"])]
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="sans-serif">']
+    parts.append('<style>text{fill:#222}</style>')
+    parts.append(f'<text x="{W/2}" y="24" font-size="15" text-anchor="middle" font-weight="bold">{scope_title}: kokonaistulos ({run_range})</text>')
+    if total == 0:
+        parts.append(f'<text x="{W/2}" y="{H/2}" font-size="14" text-anchor="middle">Ei dataa</text></svg>')
+        return "\n".join(parts), run_range
+    start = -math.pi / 2
+    for color, label, value in colors:
+        if value <= 0:
+            continue
+        angle = 2 * math.pi * (value / total)
+        end = start + angle
+        x1 = cx + r * math.cos(start)
+        y1 = cy + r * math.sin(start)
+        x2 = cx + r * math.cos(end)
+        y2 = cy + r * math.sin(end)
+        large = 1 if angle > math.pi else 0
+        if value == total:
+            parts.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{color}"><title>{label}: {value}/{total} ({value*100/total:.1f}%)</title></circle>')
+        else:
+            d = f"M {cx:.2f} {cy:.2f} L {x1:.2f} {y1:.2f} A {r} {r} 0 {large} 1 {x2:.2f} {y2:.2f} Z"
+            parts.append(f'<path d="{d}" fill="{color}" stroke="#fff" stroke-width="1"><title>{label}: {value}/{total} ({value*100/total:.1f}%)</title></path>')
+        start = end
+    lx, ly = 270, 90
+    for i, (color, label, value) in enumerate(colors):
+        y = ly + i * 28
+        pct = (value * 100 / total) if total else 0
+        parts.append(f'<rect x="{lx}" y="{y-12}" width="14" height="14" fill="{color}" />')
+        parts.append(f'<text x="{lx+20}" y="{y}" font-size="13">{label}: {value} ({pct:.1f}%)</text>')
+    parts.append(f'<text x="{lx}" y="{ly+96}" font-size="12" fill="#555">Yhteensä: {total}</text>')
+    parts.append('</svg>')
+    return "\n".join(parts), run_range
+
+
 def main():
     paths = sorted(ROOT.glob("1.*/results.md"))
     data = []
@@ -369,6 +423,10 @@ def main():
         svg_path = ROOT / f"model-success-{scope}-{run_range.replace('–', '-')}.svg"
         svg_path.write_text(svg, encoding="utf-8")
         print(f"Wrote {svg_path}")
+        pie, _ = _build_pie_svg(data, scope)
+        pie_path = ROOT / f"model-success-{scope}-pie-{run_range.replace('–', '-')}.svg"
+        pie_path.write_text(pie, encoding="utf-8")
+        print(f"Wrote {pie_path}")
 
     # Remove old single-chart file if present
     old = ROOT / f"model-success-{run_range.replace('–', '-')}.svg"

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="260" viewBox="0 0 520 260" font-family="sans-serif">
+<style>text{fill:#222}</style>
+<text x="260.0" y="24" font-size="15" text-anchor="middle" font-weight="bold">Paikalliset mallit: kokonaistulos (1.10–1.43)</text>
+<path d="M 130.00 140.00 L 130.00 50.00 A 90 90 0 1 1 49.44 99.88 Z" fill="#54A24B" stroke="#fff" stroke-width="1"><title>ok: 238/289 (82.4%)</title></path>
+<path d="M 130.00 140.00 L 49.44 99.88 A 90 90 0 0 1 56.45 88.13 Z" fill="#d73027" stroke="#fff" stroke-width="1"><title>fail: 7/289 (2.4%)</title></path>
+<path d="M 130.00 140.00 L 56.45 88.13 A 90 90 0 0 1 130.00 50.00 Z" fill="#bbbbbb" stroke="#fff" stroke-width="1"><title>skip: 44/289 (15.2%)</title></path>
+<rect x="270" y="78" width="14" height="14" fill="#54A24B" />
+<text x="290" y="90" font-size="13">ok: 238 (82.4%)</text>
+<rect x="270" y="106" width="14" height="14" fill="#d73027" />
+<text x="290" y="118" font-size="13">fail: 7 (2.4%)</text>
+<rect x="270" y="134" width="14" height="14" fill="#bbbbbb" />
+<text x="290" y="146" font-size="13">skip: 44 (15.2%)</text>
+<text x="270" y="186" font-size="12" fill="#555">Yhteensä: 289</text>
+</svg>
