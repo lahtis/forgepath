@@ -349,10 +349,13 @@ fn build_ui(app: &adw::Application) {
             let graph = demo_graph();
             let view = ui::graph_view::GraphView::new();
             view.set_graph(graph);
+            view.widget.set_content_width(1000);
+            view.widget.set_content_height(700);
+            let scroller = gtk4::ScrolledWindow::builder().hexpand(true).vexpand(true).child(&view.widget).build();
             let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
             let header = adw::HeaderBar::new();
             content.append(&header);
-            content.append(&view.widget);
+            content.append(&scroller);
             let win = adw::Window::builder()
                 .transient_for(&window_c)
                 .title("Forgepath Graph (read-only)")
@@ -702,11 +705,13 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     let save_btn = gtk4::Button::with_label("Tallenna UI-draftiin / Save UI draft");
     let form_to_raw_btn = gtk4::Button::with_label("Lomake -> TOML");
     let raw_to_form_btn = gtk4::Button::with_label("TOML -> Lomake");
+    let graph_btn = gtk4::Button::with_label("Graafi / Graph");
     save_btn.add_css_class("suggested-action");
     actions.append(&validate_btn);
     actions.append(&save_btn);
     actions.append(&form_to_raw_btn);
     actions.append(&raw_to_form_btn);
+    actions.append(&graph_btn);
     form_box.append(&actions);
 
     let status_label = gtk4::Label::builder().label("").halign(gtk4::Align::Start).wrap(true).selectable(true).build();
@@ -1006,6 +1011,43 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     }
                 }
                 Err(e) => status_label.set_label(&format!("Virhe: {e}")),
+            }
+        });
+    }
+
+    {
+        let collect_form = collect_form.clone();
+        let current_base_value = current_base_value.clone();
+        let raw_view = raw_view.clone();
+        let status_label = status_label.clone();
+        graph_btn.connect_clicked(move |_| {
+            let (s, e) = raw_view.buffer().bounds();
+            let raw = raw_view.buffer().text(&s, &e, false).to_string();
+            let value = raw.parse::<toml::Value>().ok().or_else(|| {
+                let form = collect_form();
+                crate::services::router_drafts::apply_form(current_base_value(), &form).ok()
+            });
+            match value {
+                Some(value) => {
+                    let graph = crate::services::router_graph::graph_from_toml(&value);
+                    let view = ui::graph_view::GraphView::new();
+                    view.set_graph(graph);
+                    view.widget.set_content_width(1200);
+                    view.widget.set_content_height(900);
+                    let scroller = gtk4::ScrolledWindow::builder().hexpand(true).vexpand(true).child(&view.widget).build();
+                    let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+                    let header = adw::HeaderBar::new();
+                    content.append(&header);
+                    content.append(&scroller);
+                    let win = adw::Window::builder()
+                        .title("Router graph (read-only)")
+                        .default_width(1100)
+                        .default_height(760)
+                        .content(&content)
+                        .build();
+                    win.present();
+                }
+                None => status_label.set_label("Graafia ei voitu luoda: TOML/formaatti virheellinen"),
             }
         });
     }
