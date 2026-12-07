@@ -624,3 +624,20 @@ def test_python_goto_definition_falls_back_to_stdlib_when_jedi_missing(tmp_path:
     assert res["status"] == "ok"
     assert res["resolver"] == "stdlib-symtable"
     assert any(d["name"] == "foo" and d["line"] == 1 for d in res["definitions"])
+
+
+def test_python_cst_rename_dry_run_and_apply(tmp_path: Path):
+    pytest.importorskip("libcst")
+    (tmp_path / "a.py").write_text("def foo():\n    return foo()\n", encoding="utf-8")
+    reg = create_builtin_tools(tmp_path, GitRepo(tmp_path), optional_libcst="enabled")
+    tool = reg.get("python_cst_rename")
+    assert tool is not None
+    res = tool.run(path="a.py", old_name="foo", new_name="bar", apply=False)
+    assert res["status"] == "ok"
+    assert res["changed"] is True
+    assert res["applied"] is False
+    assert res["replacements"] >= 2
+    assert (tmp_path / "a.py").read_text(encoding="utf-8").startswith("def foo()")
+    res2 = tool.run(path="a.py", old_name="foo", new_name="bar", apply=True)
+    assert res2["applied"] is True
+    assert (tmp_path / "a.py").read_text(encoding="utf-8").startswith("def bar():")

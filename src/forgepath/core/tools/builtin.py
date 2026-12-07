@@ -768,6 +768,99 @@ def create_builtin_tools(
             "has_trailing_newline": bool(getattr(mod, "has_trailing_newline", False)),
         }
 
+    def python_cst_rename(path: str, old_name: str, new_name: str, apply: bool = False, max_replacements: int = 500) -> dict[str, Any]:
+        """Lexically rename a Python identifier in one file using LibCST (preserves formatting/comments).
+
+        Best-effort lexical rename: renames matching Name/Param/FunctionDef/ClassDef identifiers in the file.
+        It is NOT scope-aware and may rename unrelated same-named symbols. Use dry-run preview first.
+        """
+        try:
+            import libcst as cst  # type: ignore
+        except Exception:
+            return {"status": "unavailable", "error": "libcst not installed"}
+        if not old_name or not new_name or old_name == new_name:
+            return {"status": "error", "error": "old_name and new_name must be different non-empty strings"}
+        target = _resolve_in_repo(root, path)
+        if target.suffix.lower() != ".py":
+            return {"status": "error", "path": path, "error": "not a Python file"}
+        try:
+            source = target.read_text(encoding="utf-8")
+        except Exception as e:
+            return {"status": "error", "path": path, "error": f"read-error: {e}"}
+        try:
+            mod = cst.parse_module(source)
+        except Exception as e:
+            return {"status": "error", "path": path, "error": f"libcst-parse-error: {e}"}
+
+        count = {"n": 0}
+        limit = max(1, min(int(max_replacements), 5000))
+
+        class _Ren(cst.CSTTransformer):
+            def _rename(self, name: str) -> str:
+                if name == old_name and count["n"] < limit:
+                    count["n"] += 1
+                    return new_name
+                return name
+
+            def leave_Name(self, original_node: cst.Name, updated_node: cst.Name) -> cst.Name:
+                new = self._rename(updated_node.value)
+                return updated_node.with_changes(value=new) if new != updated_node.value else updated_node
+
+            def leave_Param(self, original_node: cst.Param, updated_node: cst.Param) -> cst.Param:
+                if updated_node.name.value == old_name and count["n"] < limit:
+                    count["n"] += 1
+                    return updated_node.with_changes(name=updated_node.name.with_changes(value=new_name))
+                return updated_node
+
+            def leave_FunctionDef(self, original_node: cst.FunctionDef, updated_node: cst.FunctionDef) -> cst.FunctionDef:
+                if updated_node.name.value == old_name and count["n"] < limit:
+                    count["n"] += 1
+                    return updated_node.with_changes(name=updated_node.name.with_changes(value=new_name))
+                return updated_node
+
+            def leave_ClassDef(self, original_node: cst.ClassDef, updated_node: cst.ClassDef) -> cst.ClassDef:
+                if updated_node.name.value == old_name and count["n"] < limit:
+                    count["n"] += 1
+                    return updated_node.with_changes(name=updated_node.name.with_changes(value=new_name))
+                return updated_node
+
+            def leave_ImportAlias(self, original_node: cst.ImportAlias, updated_node: cst.ImportAlias) -> cst.ImportAlias:
+                asname = updated_node.asname
+                if asname and isinstance(asname.name, cst.Name) and asname.name.value == old_name and count["n"] < limit:
+                    count["n"] += 1
+                    return updated_node.with_changes(asname=asname.with_changes(name=cst.Name(new_name)))
+                return updated_node
+
+            def leave_Attribute(self, original_node: cst.Attribute, updated_node: cst.Attribute) -> cst.Attribute:
+                # Lexical attribute rename (can be noisy); included for practical same-name refactors.
+                if isinstance(updated_node.attr, cst.Name) and updated_node.attr.value == old_name and count["n"] < limit:
+                    count["n"] += 1
+                    return updated_node.with_changes(attr=updated_node.attr.with_changes(value=new_name))
+                return updated_node
+
+        new_mod = mod.visit(_Ren())
+        new_source = new_mod.code
+        changed = new_source != source
+        out: dict[str, Any] = {
+            "status": "ok",
+            "path": target.relative_to(root).as_posix(),
+            "old_name": old_name,
+            "new_name": new_name,
+            "replacements": count["n"],
+            "changed": changed,
+            "applied": False,
+            "note": "Lexical same-file rename via LibCST (preserves formatting/comments). Not scope-aware.",
+        }
+        if changed and not apply:
+            # small preview
+            out["preview"] = "\n".join((new_source.splitlines()[:40]))
+            if len(new_source.splitlines()) > 40:
+                out["preview_truncated"] = True
+        if changed and apply:
+            target.write_text(new_source, encoding="utf-8")
+            out["applied"] = True
+        return out
+
     def python_call_sites(
         path: str = ".",
         specs: list[dict[str, Any]] | None = None,
@@ -1134,6 +1227,11 @@ def create_builtin_tools(
         libcst_mode,
         lambda: _module_available("libcst"),
         Tool.from_func(python_cst_parse, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Parse Python with LibCST if installed to preserve formatting/structure for refactor planning (optional dependency)."),
+    )
+    _register_optional(
+        libcst_mode,
+        lambda: _module_available("libcst"),
+        Tool.from_func(python_cst_rename, risk="medium", idempotent=False, priority_group="refactor", source_type="local", use_when="Lexically rename a Python identifier in one file with LibCST (preserves formatting/comments). Dry-run by default; not scope-aware."),
     )
     reg.register(Tool.from_func(python_validate, risk="low", idempotent=True, priority_group="validation", source_type="local", use_when="Validate Python syntax locally (observation)."))
     reg.register(Tool.from_func(

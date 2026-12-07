@@ -173,8 +173,8 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
   - **Täydennykset tarpeen mukaan:**
     - [x] `symtable` (stdlib): kevyt nimeresoluutio samassa tiedostossa. Toteutettu: `resolve_python_name_in_file()` (AST+symtable) ja `python_goto_definition`/`python_find_references` stdlib same-file -fallback kun jedi puuttuu.
     - [x] `jedi` (puhdas Python, kevyt): `goto_definition`, `find_references` ilman erillistä LSP-palvelinta; hyvä seuraava askel `ast`:n rinnalle. Toteutettu: `python_goto_definition`/`python_find_references` käyttävät jediä kun asennettu (`optional_jedi`), stdlib same-file fallback kun ei.
-    - `basedpyright` / `pyright` (raskain, valinnainen): tarkat tyypit ja laajempi analyysi. Suositus: aloita CLI-integraatiolla (`basedpyright <file>` / `--outputjson`, tulosten tiivistys) ennen LSP-palvelinta; aja valinnaisena/taustalla (työtilan indeksointi). `basedpyright` PyPI:stä (sis. Node-binäärit), esim. dev-riippuvuudeksi.
-    - `libcst`: rakenteellinen muokkaus kommentit/muotoilu säilyttäen (kun merkkijonokorvaus ei riitä).
+    - [x] `basedpyright` / `pyright` (raskain, valinnainen): tarkat tyypit ja laajempi analyysi. Toteutettu: `python_pyright` CLI-integraatio (`--outputjson`, tiivistetty summary/diagnostics), valinnainen riippuvuus/työkalu.
+    - [x] `libcst`: rakenteellinen muokkaus kommentit/muotoilu säilyttäen (kun merkkijonokorvaus ei riitä). Toteutettu: `python_cst_parse` + `python_cst_rename` (lexical same-file rename, formatting/comments säilyy; ei scope-aware, dry-run oletus).
   - **Semanttinen haku ja chunkkaus:** chunkkaa `ast`-solmuista (funktio/luokka) riveittäin pilkkomisen sijaan; sisällytä teksti + metadata (polku, nimi, rivi, docstring) vektorihakuun.
   - **MCP:** työkalujen/dokshaun jakaminen (esim. Context7/GitHub MCP, stdio paikallisesti) oman toteutuksen vähentämiseksi.
 - [x] **5.6 Toteutusprioriteetti (minimistä kohti täyttä pakettia)**
