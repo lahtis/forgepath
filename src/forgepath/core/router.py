@@ -33,6 +33,7 @@ from .errors.codes import (
     RATE_LIMIT_EXCEEDED,
 )
 from .errors.providers import MISTRAL, MISTRAL_CAPACITY_CODES, provider_error_config
+from .limit_catalog import ProviderConfig as ProviderLimitConfig
 from .limit_catalog import ProviderRateLimitStore
 from .model_quality import (
     QUALITY_MODES,
@@ -141,6 +142,7 @@ class ModelRouter:
         dotenv_path: str = "",
         limit_files: tuple[Path, ...] = (),
         model_quality: ModelQualityConfig | None = None,
+        template_limits: dict[str, ProviderLimitConfig] | None = None,
     ):
         self.role_chains = role_chains
         self.cooldown_seconds = max(1, int(cooldown_seconds))
@@ -159,7 +161,7 @@ class ModelRouter:
         self._quota = RateLimitTracker()
         self.model_quality = model_quality if model_quality is not None else ModelQualityConfig()
         self._limit_files = limit_files
-        self._limit_catalog = self._make_limit_catalog(self.rate_limits)
+        self._limit_catalog = self._make_limit_catalog(self.rate_limits, template_limits)
         self._state_lock = RLock()
         self._config_mtime_ns: int | None = None
         if self.config_path:
@@ -239,18 +241,22 @@ class ModelRouter:
             lan_allowlist=config.lan_allowlist,
             rate_limits=config.rate_limits,
             limit_files=limit_files,
+            template_limits=config.template_limits,
             model_quality=config.model_quality,
             auto_sync_models=str(getattr(config, "auto_sync_models", "off") or "off"),
             load_dotenv=bool(getattr(config, "load_dotenv", True)),
             dotenv_path=str(getattr(config, "dotenv_path", "") or ""),
         )
 
-    def _make_limit_catalog(self, policy: RateLimitConfig) -> ProviderRateLimitStore | None:
-        if not (policy.use_provider_files or self._limit_files):
+    def _make_limit_catalog(
+        self, policy: RateLimitConfig, template_limits: dict[str, ProviderLimitConfig] | None = None,
+    ) -> ProviderRateLimitStore | None:
+        if not (policy.use_provider_files or self._limit_files or template_limits):
             return None
         return ProviderRateLimitStore.from_settings(
             asdict(policy), config_dir=get_global_config_path().parent,
             override_files=self._limit_files,
+            template_overrides=template_limits,
         )
 
     def _reload_config_if_changed(self) -> bool:
@@ -268,7 +274,7 @@ class ModelRouter:
 
         try:
             new_config = AgentConfig.load(p)
-            catalog = self._make_limit_catalog(new_config.rate_limits)
+            catalog = self._make_limit_catalog(new_config.rate_limits, new_config.template_limits)
         except Exception as e:
             record_event("config_reload_failed", path=str(p), error=str(e)[:200], error_type=type(e).__name__)
             return False

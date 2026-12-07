@@ -23,7 +23,9 @@ Erillinen GTK4/Libadwaita-käyttöliittymä Forgepathille. UI on asiakas: ydin/C
 
 Router drafts -ikkunan **Import provider TOML** lisää jaetun palvelupohjan käyttäjän kirjastoon. **Export provider TOML** vie TOML-näkymän sisällön jaettavaksi. Jos muokkaat lomaketta, siirrä muutokset ensin TOML-näkymään.
 
-**Prepare test configuration** hyväksyy version 1 palvelupohjan, jonka `[research]`-taulussa on `status = "checked"`. Anna tarvittaessa konkreettinen API-osoite ja avaimen ympäristömuuttujan nimi, valitse yksi tai useampi mallin ID ja anna olemassa olevat roolit. Voit valita myös virhesääntöpohjan.
+**Prepare test configuration** hyväksyy version 1 palvelupohjan, jonka `[research]`-tilana on `checked` tai `verified_with_account_limits`. Anna tarvittaessa konkreettinen API-osoite ja avaimen ympäristömuuttujan nimi, valitse mallit ja anna olemassa olevat roolit. **Use all listed models** kopioi pohjan mallilistan järjestyksessä. Voit valita myös virhesääntöpohjan.
+
+Valitse **Account tier** tilisi mukaan. Tilikohtaiseksi tarkastetulle pohjalle (`verified_with_account_limits`) valinta on pakollinen. Tuonti käyttää kyseisen tason yleisiä `limits`-arvoja ja korvaa ne mallille annetuilta osin `model_limits`-arvoilla. Esikatselussa näkyy tuotu kiintiödata. Ajossa pyyntökiintiöt tulevat nykyisestä kiintiökatalogista.
 
 **Preview** näyttää uudet tarjoajamerkinnät ja rooliketjujen muutokset. **Write test configuration** luo validoidun `config.router-test-*.toml`-kopion lähtöasetuksen viereen, jotta suhteelliset polut säilyvät. Avaa kopio `forgepath config validate --config POLKU` -komennolla tai valitse se testiajoon `--config POLKU` -valinnalla. Virhepohjan valinta tallentuu kopion `[router_templates]`-tauluun. Kun haluat käyttää pohjaa ajossa, lisää pohjan tunnus kyseisen tarjoajan `error_policy`-kenttään testikopiossa.
 

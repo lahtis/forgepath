@@ -102,6 +102,8 @@ Paikallinen HTTP-polku hyväksyy loopback-osoitteet ja erikseen sallitut sisäis
 
 ## Tarjoajakohtaiset rajatiedostot
 
+Router-pohjan käyttöönotossa valittu tilitaso voi tuoda kiintiöitä suoraan testikonfiguraatioon. Esimerkiksi `[provider.tier0.limits]` määrittää tason mallien yleisarvot ja `[provider.tier0.model_limits."malli"]` korvaa annetut kentät yhdelle mallille. Jos palvelulla on myös mallien yhteinen raja, sen voi ilmoittaa erikseen `[provider.tier0.shared_limits]`-taulussa. Reititin varaa näistä pyyntökiintiöitä (`rpm`, `rpd` ja kokonaislukuiset `rps`-arvot). Tokenrajat säilyvät katalogissa. Komentorivin `--limits-file` voi korvata tuodun katalogin samalle tarjoajatunnukselle. [GTK4:n käyttöönotto](../../src/forgepath/ui/gtk4/README.md#pohjien-tuonti-ja-käyttöönotto)
+
 > **Ero provider-registryyn/probeen:** `limits/*.json` on reitityksen/quota-politiikan dataa. Provider-registry ja `forgepath providers probe` ovat discovery/metatietoa (endpointit, mallit, capabilityt, varmistettu tila). Probe-raportti ei ole limit-file, eikä se saa automaattisesti muuttaa reitityksen quota-politiikkaa. Limit-draftin vienti, jos sellainen lisätään, on aina eksplisiittinen ja merkitsee tuntemattomat arvot `null`:ksi.
 
 Lisää olemassa olevaan `[agent.rate_limits]`-tauluun:

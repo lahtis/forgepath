@@ -594,7 +594,7 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 
 ## Router-profiilit (draft)
 
-- [~] **Router-pohjat:** inventaario `docs/suunnitelmat/router-inventory.md`. GTK4-editori tuo ja vie käyttäjän TOML-pohjat. Tarkastetusta version 1 pohjasta voi esikatsella valitut mallit ja roolit ja kirjoittaa erillisen validoidun testikonfiguraation. Seuraava: viimeistele profiiliskeema, automaattinen katalogivalidointi ja mahdollinen erillinen pohjarepo.
+- [~] **Router-pohjat:** inventaario `docs/suunnitelmat/router-inventory.md`. GTK4-editori tuo ja vie käyttäjän TOML-pohjat. Tarkastetusta version 1 pohjasta voi valita mallit, roolit ja tilitason, esikatsella rajat ja kirjoittaa validoidun testikonfiguraation. Valitun tason `limits` ja `model_limits` kytkeytyvät pyyntörajojen kiintiökatalogiin. Seuraava: viimeistele profiiliskeema, automaattinen katalogivalidointi ja mahdollinen erillinen pohjarepo.
 
 ## Virhepolitiikka (data-first)
 

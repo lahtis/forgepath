@@ -12,6 +12,7 @@ import pytest
 from forgepath.cli._parser import main
 from forgepath.core.config import AgentConfig
 from forgepath.core.provider_error_policy import BUILTIN_ERROR_TEMPLATE, load_builtin_error_template
+from forgepath.core.router import ModelRouter
 
 BASE = """# Keep this config
 [providers.local]
@@ -149,3 +150,79 @@ def test_can_prepare_from_a_pyproject_config(prepare):
     assert config.role_chains["coder"] == preview["roles"]["coder"]["after"]
     assert "error_template" not in result["template"]
     assert pyproject.read_text().startswith("[project]")
+
+
+@pytest.fixture
+def account_profile(prepare):
+    request, _, _ = prepare
+    profile = request["profile"]
+    profile["research"]["status"] = "verified_with_account_limits"
+    profile["provider"].update({
+        "tiers": {"tier0": "free", "tier1": "developer"},
+        "tier0": {
+            "limits": {"rpm": 60, "tpm": 20_000, "rpd": 200},
+            "model_limits": {
+                "team/model": {"tpm": 250_000},
+                "team-model": {"rpm": 1, "tpm": 40_000},
+            },
+        },
+        "tier1": {"limits": {"rpm": 1_000, "tpm": 250_000}},
+    })
+    return prepare
+
+
+def test_staged_account_tier_applies_model_limits_and_uses_next_model(account_profile, monkeypatch):
+    _, source, invoke = account_profile
+    rc, preview = invoke(tier="tier0")
+    assert rc == 0
+    assert preview["template"]["quota_tier"] == "tier0"
+    assert list(preview["template"]["quota"]["tiers"]) == ["free"]
+    assert invoke(tier="tier1", confirm=preview["fingerprint"])[0] == 2
+    assert list(source.parent.iterdir()) == [source]
+    rc, result = invoke(tier="tier0", confirm=preview["fingerprint"])
+    assert rc == 0
+
+    cfg = AgentConfig.load(result["path"], read_dotenv=False)
+    cfg.load_dotenv = False
+    aliases = {cfg.providers[name].model: name for name in preview["providers"]}
+    large, limited = aliases["team/model"], aliases["team-model"]
+    cfg.role_chains["coder"] = [limited, large, "local"]
+    router = ModelRouter.from_config(cfg)
+    catalog = router._limit_catalog
+    assert catalog is not None
+    assert catalog.get_limits(large, "free", "team/model").rpm == 60
+    assert catalog.get_limits(large, "free", "team/model").tpm == 250_000
+    assert catalog.get_limits(limited, "free", "team-model").rpm == 1
+    assert catalog.get_limits(limited, "free", "team-model").rpd == 200
+    assert catalog.get_limits(limited, "free", "team-model").tpm == 40_000
+    assert not catalog.request_windows("local", "local", "local-model", ("local", "local-model", ""))
+
+    monkeypatch.setenv("EXAMPLE_API_KEY", "fake-test-key")
+    attempted = []
+
+    def complete(ep, **_kwargs):
+        attempted.append(ep.name)
+        return "ok"
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", complete)
+    assert router.complete("coder", "system", "task").provider_used == limited
+    assert router.complete("coder", "system", "task").provider_used == large
+    assert attempted == [limited, large]
+
+
+def test_account_tier_is_explicit_and_unselected_limits_are_excluded(account_profile):
+    request, _, invoke = account_profile
+    rc, error = invoke()
+    assert rc == 2
+    assert "Select an account tier" in error
+    rc, preview = invoke(tier="tier1")
+    assert rc == 0
+    assert {provider["tier"] for provider in preview["providers"].values()} == {"developer"}
+    assert preview["template"]["quota"]["tiers"] == {
+        "developer": {"rpm": 1_000, "tpm": 250_000, "models": {}},
+    }
+
+    request["profile"]["provider"]["tier0"]["model_limits"]["team-model"]["rpm"] = -1
+    rc, error = invoke(tier="tier0")
+    assert rc == 2
+    assert "Invalid integer field 'rpm'" in error

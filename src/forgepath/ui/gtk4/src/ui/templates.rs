@@ -214,6 +214,12 @@ pub fn show_router_setup(parent: Option<&gtk4::Window>, profile: toml::Value, re
             .selectable(true)
             .build();
         form.append(&available);
+        let use_models = gtk4::Button::with_label("Use all listed models");
+        use_models.set_halign(gtk4::Align::Start);
+        let all_models = model_list.join(", ");
+        let models = models.clone();
+        use_models.connect_clicked(move |_| models.set_text(&all_models));
+        form.append(&use_models);
     }
     let roles = entry_row(
         &form,
@@ -221,6 +227,22 @@ pub fn show_router_setup(parent: Option<&gtk4::Window>, profile: toml::Value, re
         "coder",
         "Separate multiple roles with commas",
     );
+    let account_tier = gtk4::ComboBoxText::new();
+    if let Some(tiers) = provider
+        .and_then(|table| table.get("tiers"))
+        .and_then(toml::Value::as_table)
+        .filter(|tiers| !tiers.is_empty())
+    {
+        account_tier.append(Some(""), "Select an account tier");
+        for (id, label) in tiers {
+            if let Some(label) = label.as_str() {
+                account_tier.append(Some(id), &format!("{label} ({id})"));
+            }
+        }
+        account_tier.set_active(Some(0));
+        form.append(&gtk4::Label::builder().label("Account tier").xalign(0.0).build());
+        form.append(&account_tier);
+    }
     let error_template = gtk4::ComboBoxText::new();
     refresh_error_templates(&error_template, true);
     form.append(
@@ -267,10 +289,10 @@ pub fn show_router_setup(parent: Option<&gtk4::Window>, profile: toml::Value, re
             write_btn.set_sensitive(false);
         });
     }
-    {
+    for selector in [&error_template, &account_tier] {
         let pending = pending.clone();
         let write_btn = write_btn.clone();
-        error_template.connect_changed(move |_| {
+        selector.connect_changed(move |_| {
             pending.borrow_mut().take();
             write_btn.set_sensitive(false);
         });
@@ -305,6 +327,7 @@ pub fn show_router_setup(parent: Option<&gtk4::Window>, profile: toml::Value, re
                 "api_key_env": key_env.text().trim(),
                 "models": split(&models),
                 "roles": split(&roles),
+                "tier": account_tier.active_id().map(|value| value.to_string()),
                 "error_template": error_template.active_id().map(|value| value.to_string()),
             });
             pending.replace(None);

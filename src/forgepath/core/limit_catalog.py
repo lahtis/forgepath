@@ -338,6 +338,30 @@ def _parse_provider(
     )
 
 
+def template_limit_overrides(
+    templates: dict[str, Any], provider_tiers: dict[str, str],
+) -> dict[str, ProviderConfig]:
+    """Bind the quota catalog from each selected template to its configured aliases."""
+    overrides = {}
+    for template, entry in templates.items():
+        if not isinstance(entry, dict) or "quota" not in entry:
+            continue
+        endpoints = entry.get("endpoints")
+        if not isinstance(endpoints, list) or not endpoints:
+            raise ValueError(f"Router template {template!r} with quotas needs a list of endpoints")
+        config = _parse_provider(_provider_id(entry.get("provider")), entry["quota"])
+        for endpoint in endpoints:
+            alias = _provider_id(endpoint)
+            if provider_tiers.get(endpoint) != config.default_tier:
+                raise ValueError(
+                    f"Quota endpoint {endpoint!r} must use tier {config.default_tier!r} in the provider configuration"
+                )
+            if alias in overrides:
+                raise ValueError(f"Multiple router template quotas for endpoint {endpoint!r}")
+            overrides[alias] = config
+    return overrides
+
+
 def validate_provider_payload(
     payload: Any, expected_provider: str | None = None
 ) -> tuple[str, ProviderConfig]:
@@ -487,6 +511,7 @@ class ProviderRateLimitStore:
         *,
         use_provider_files: bool = True,
         override_files: tuple[Path, ...] | list[Path] = (),
+        template_overrides: dict[str, ProviderConfig] | None = None,
     ) -> None:
         self.cache_dir = cache_dir
         self.remote_base_urls = tuple(
@@ -498,17 +523,19 @@ class ProviderRateLimitStore:
         self.defaults = deepcopy(DEFAULT_PROVIDERS if defaults is None else defaults)
         self.providers: dict[str, ProviderConfig] = {}
         self._unpersisted: set[str] = set()
-        self._overrides: dict[str, ProviderConfig] = {}
+        self._overrides = dict(template_overrides or {})
+        file_overrides = set()
         for path in override_files:
             try:
                 provider, config = validate_provider_payload(
                     json.loads(path.read_text(encoding="utf-8"))
                 )
-                if provider in self._overrides:
+                if provider in file_overrides:
                     raise ValueError(f"Multiple override files for {provider!r}")
             except (OSError, ValueError, RecursionError) as error:
                 raise ValueError(f"Invalid override file {path}: {error}") from error
             self._overrides[provider] = config
+            file_overrides.add(provider)
 
     @classmethod
     def from_settings(
@@ -517,6 +544,7 @@ class ProviderRateLimitStore:
         *,
         config_dir: Path,
         override_files: tuple[Path, ...] | list[Path] = (),
+        template_overrides: dict[str, ProviderConfig] | None = None,
     ) -> ProviderRateLimitStore:
         """Create a store using the ForgePath agent.rate_limits settings."""
         use_files = settings.get("use_provider_files", False)
@@ -531,6 +559,7 @@ class ProviderRateLimitStore:
             remote_base_urls=DEFAULT_REMOTE_BASE_URLS if download_files else None,
             use_provider_files=use_files,
             override_files=override_files,
+            template_overrides=template_overrides,
         )
 
     def provider_file_path(self, provider: str) -> Path:

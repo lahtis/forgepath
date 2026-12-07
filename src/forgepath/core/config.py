@@ -15,6 +15,8 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .errors.providers import is_ollama_endpoint
+from .limit_catalog import ProviderConfig as ProviderLimitConfig
+from .limit_catalog import template_limit_overrides
 from .model_quality import ModelQualityConfig
 from .provider_error_policy import ProviderErrorPolicy
 from .rate_limits import RateLimitConfig
@@ -1030,6 +1032,7 @@ class AgentConfig:
     skills: SkillsConfig = field(default_factory=SkillsConfig)
     router_templates: dict[str, Any] = field(default_factory=dict)
     provider_error_policies: dict[str, ProviderErrorPolicy] = field(default_factory=dict)
+    template_limits: dict[str, ProviderLimitConfig] = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: str | Path, *, read_dotenv: bool = True) -> AgentConfig:
@@ -1388,6 +1391,9 @@ class AgentConfig:
             skills=SkillsConfig.from_dict(data.get("skills")),
             router_templates=router_templates,
             provider_error_policies=error_policies,
+            template_limits=template_limit_overrides(
+                router_templates, {name: provider.tier for name, provider in providers.items()},
+            ),
             run_shell_enabled=run_shell_enabled,
             run_shell_mode=run_shell_mode,
             run_shell_allowlist=run_shell_allowlist,

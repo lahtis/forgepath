@@ -14,13 +14,40 @@ from .config import AgentConfig, _dump_simple_toml, resolve_config_path
 from .provider_error_policy import parse_provider_error_template, read_error_template
 
 
-def _prepare_endpoints(request: dict[str, Any]) -> tuple[str, dict[str, dict[str, Any]]]:
+def _selected_quota(
+    provider: dict[str, Any], tier_id: str | None,
+) -> tuple[str, dict[str, Any]] | None:
+    if tier_id in (None, ""):
+        return None
+    labels = provider.get("tiers")
+    if not isinstance(tier_id, str) or not isinstance(labels, dict) or tier_id not in labels:
+        raise ValueError("Select an account tier declared by the provider template")
+    label = labels[tier_id]
+    tier = provider.get(tier_id)
+    if not isinstance(label, str) or not label.strip() or not isinstance(tier, dict):
+        raise ValueError(f"Account tier {tier_id!r} needs a non-empty label and a tier table")
+    limits = tier.get("limits", {})
+    models = tier.get("model_limits", {})
+    if not isinstance(limits, dict) or not isinstance(models, dict):
+        raise ValueError(f"Account tier {tier_id!r} needs limits and model_limits tables")
+    if limits.keys() & {"models", "model_overrides", "shared_limits", "description"}:
+        raise ValueError(f"Account tier {tier_id!r} contains model or shared settings in its limits table")
+    values = {**limits, "models": models}
+    if "shared_limits" in tier:
+        values["shared_limits"] = tier["shared_limits"]
+    return label, {"default_tier": label, "tiers": {label: values}}
+
+
+def _prepare_endpoints(
+    request: dict[str, Any],
+) -> tuple[str, dict[str, dict[str, Any]], dict[str, Any]]:
     profile = request.get("profile")
     if not isinstance(profile, dict) or type(profile.get("schema_version")) is not int or profile["schema_version"] != 1:
         raise ValueError("Expected a provider template with schema_version = 1")
     research = profile.get("research")
-    if not isinstance(research, dict) or research.get("status") != "checked":
-        raise ValueError("Only provider templates with research.status = 'checked' can be prepared")
+    status = research.get("status") if isinstance(research, dict) else None
+    if status not in ("checked", "verified_with_account_limits"):
+        raise ValueError("Expected research.status = 'checked' or 'verified_with_account_limits'")
     provider = profile.get("provider")
     if not isinstance(provider, dict):
         raise ValueError("Expected a provider table")
@@ -70,16 +97,22 @@ def _prepare_endpoints(request: dict[str, Any]) -> tuple[str, dict[str, dict[str
             if type(value) is not int or value < 1:
                 raise ValueError(f"provider.{key} must be a positive integer")
             shared[key] = value
-    tier = provider.get("tier")
-    if tier in ("local", "free", "paid"):
-        shared["tier"] = tier
+    selected = _selected_quota(provider, request.get("tier"))
+    metadata = {}
+    if selected is not None:
+        shared["tier"], quota = selected
+        metadata = {"quota_tier": request["tier"], "quota": quota}
+    elif status == "verified_with_account_limits":
+        raise ValueError("Select an account tier to import its verified limits")
+    elif provider.get("tier") in ("local", "free", "paid"):
+        shared["tier"] = provider["tier"]
 
     endpoints = {}
     for model in dict.fromkeys(model.strip() for model in models):
         slug = re.sub(r"[^a-z0-9]+", "-", model.lower()).strip("-")[:48].rstrip("-")
         suffix = hashlib.sha256(model.encode()).hexdigest()[:8]
         endpoints[f"{provider_id}-{slug or 'model'}-{suffix}"] = {**shared, "model": model}
-    return provider_id, endpoints
+    return provider_id, endpoints, metadata
 
 
 def _error_selection(reference: str) -> dict[str, str]:
@@ -93,7 +126,7 @@ def _error_selection(reference: str) -> dict[str, str]:
 
 def prepare_router_template(request: dict[str, Any]) -> dict[str, Any]:
     """Preview a validated merge, or write a new sibling file after preview confirmation."""
-    provider_id, endpoints = _prepare_endpoints(request)
+    provider_id, endpoints, metadata = _prepare_endpoints(request)
     roles = request.get("roles")
     if not isinstance(roles, list) or not roles or not all(isinstance(role, str) and role for role in roles):
         raise ValueError("Select at least one existing role")
@@ -133,13 +166,15 @@ def prepare_router_template(request: dict[str, Any]) -> dict[str, Any]:
     error_reference = request.get("error_template")
     if error_reference is not None and not isinstance(error_reference, str):
         raise ValueError("The error template selection must be a file path or a built-in identifier")
-    metadata = {"provider": provider_id, "endpoints": list(endpoints)}
+    metadata.update(provider=provider_id, endpoints=list(endpoints))
     if error_reference:
         metadata.update(_error_selection(error_reference))
-    if selection.get(provider_id) != metadata and any(
-        provider.get("error_policy") == provider_id for provider in providers.values()
-    ):
-        raise ValueError(f"Router template {provider_id!r} is in use as an active error policy")
+    previous = selection.get(provider_id)
+    if previous != metadata:
+        if any(provider.get("error_policy") == provider_id for provider in providers.values()):
+            raise ValueError(f"Router template {provider_id!r} is in use as an active error policy")
+        if isinstance(previous, dict) and "quota" in previous:
+            raise ValueError(f"Router template {provider_id!r} already supplies quotas; prepare from the base config")
     selection[provider_id] = metadata
     content = _dump_simple_toml(config)
     AgentConfig.from_dict(tomllib.loads(content), config_dir=source.parent)
