@@ -598,7 +598,7 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 
 ## Patchbay / node editor (suunnittelu)
 
-- [~] **GraphView-perusta:** geneerinen `domain::graph`-malli lisätty GTK4-crateen (nodes/ports/links, can_connect, move/auto_layout, testit) ja read-only GTK4-piirtonäkymä (`GraphView`, demo valikosta). Router-draft-editorista voi avata valitun draftin graafin (provider/tiers/routing/errors; myös rule/policy-muoto). Perusmuokkaus: solmujen raahaus, portista-porttiin yhdistäminen (validointi), linkin poisto. Virhesääntö-graafi voi tallentaa `rule -> code` -kytkennät takaisin TOMLiin. Seuraava: muiden kenttien/policyjen muokkaus graafista, router-draftin round-trip, solmujen sijaintien tallennus erilleen.
+- [~] **GraphView-perusta:** geneerinen `domain::graph`-malli lisätty GTK4-crateen (nodes/ports/links, can_connect, move/auto_layout, testit) ja GTK4-piirtonäkymä (`GraphView`, demo valikosta). Router-draft-editorista voi avata valitun draftin graafin (provider/tiers/routing/errors; myös rule/policy-muoto). Perusmuokkaus: raahaus, yhdistäminen (validointi), linkin/laatikoiden poisto, paletti, virhesääntö-simulaatio ja `rule -> code` -tallennus. Seuraava: inspector solmukentille (dropdown virhekoodille), policy/kenttä-round-trip, layoutin tallennus erilleen.
 
 ## UI (opt-in)
 

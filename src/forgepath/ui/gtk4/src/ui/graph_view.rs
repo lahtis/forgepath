@@ -16,6 +16,7 @@ pub struct GraphView {
     pub widget: gtk4::DrawingArea,
     graph: Rc<RefCell<Graph>>,
     selected_link: Rc<RefCell<Option<String>>>,
+    selected_node: Rc<RefCell<Option<String>>>,
     status: Rc<RefCell<String>>,
 }
 
@@ -43,20 +44,23 @@ impl GraphView {
 
         let graph = Rc::new(RefCell::new(Graph::default()));
         let selected_link = Rc::new(RefCell::new(None::<String>));
+        let selected_node = Rc::new(RefCell::new(None::<String>));
         let status = Rc::new(RefCell::new(String::new()));
         let drag = Rc::new(RefCell::new(DragMode::None));
 
         let g = graph.clone();
         let sel = selected_link.clone();
+        let sel_n = selected_node.clone();
         let drag_c = drag.clone();
         area.set_draw_func(move |_, cr, w, h| {
-            draw_graph(cr, w, h, &g.borrow(), sel.borrow().as_deref(), &drag_c.borrow());
+            draw_graph(cr, w, h, &g.borrow(), sel.borrow().as_deref(), sel_n.borrow().as_deref(), &drag_c.borrow());
         });
 
         // mouse press
         {
             let g = graph.clone();
             let sel = selected_link.clone();
+            let sel_n = selected_node.clone();
             let drag_c = drag.clone();
             let area_c = area.clone();
             let status_c = status.clone();
@@ -83,6 +87,7 @@ impl GraphView {
                     for node in graph.nodes.iter().rev() {
                         let (nx, ny, nw, nh) = node_rect(node);
                         if x >= nx && x <= nx + nw && y >= ny && y <= ny + nh {
+                            *sel_n.borrow_mut() = Some(node.id.clone());
                             found = Some(DragMode::MoveNode { node_id: node.id.clone(), offset_x: x - nx, offset_y: y - ny });
                             break;
                         }
@@ -90,6 +95,7 @@ impl GraphView {
                 }
                 if found.is_none() {
                     // link select
+                    *sel_n.borrow_mut() = None;
                     *sel.borrow_mut() = hit_link(&graph, x, y);
                 }
                 if let Some(mode) = found {
@@ -159,12 +165,13 @@ impl GraphView {
             area.add_controller(release);
         }
 
-        Self { widget: area, graph, selected_link, status }
+        Self { widget: area, graph, selected_link, selected_node, status }
     }
 
     pub fn set_graph(&self, graph: Graph) {
         *self.graph.borrow_mut() = graph;
         *self.selected_link.borrow_mut() = None;
+        *self.selected_node.borrow_mut() = None;
         self.widget.queue_draw();
     }
 
@@ -177,6 +184,23 @@ impl GraphView {
         let ok = self.graph.borrow_mut().remove_link(&id);
         if ok { *self.selected_link.borrow_mut() = None; self.widget.queue_draw(); }
         ok
+    }
+
+    pub fn remove_selected_node(&self) -> bool {
+        let Some(id) = self.selected_node.borrow().clone() else { return false; };
+        let mut g = self.graph.borrow_mut();
+        let before = g.nodes.len();
+        g.nodes.retain(|n| n.id != id);
+        // also remove links connected to removed node ports
+        let port_ids: std::collections::HashSet<String> = g.nodes.iter().flat_map(|n| n.ports.iter().map(|p| p.id.clone())).collect();
+        g.links.retain(|l| port_ids.contains(&l.from_port) && port_ids.contains(&l.to_port));
+        let removed = g.nodes.len() != before;
+        drop(g);
+        if removed {
+            *self.selected_node.borrow_mut() = None;
+            self.widget.queue_draw();
+        }
+        removed
     }
 
     pub fn status_text(&self) -> String {
@@ -340,7 +364,7 @@ fn hit_link(graph: &Graph, x: f64, y: f64) -> Option<String> {
     None
 }
 
-fn draw_graph(cr: &gtk4::cairo::Context, w: i32, h: i32, graph: &Graph, selected_link: Option<&str>, drag: &DragMode) {
+fn draw_graph(cr: &gtk4::cairo::Context, w: i32, h: i32, graph: &Graph, selected_link: Option<&str>, selected_node: Option<&str>, drag: &DragMode) {
     let _ = cr.save();
     cr.set_source_rgb(0.11, 0.12, 0.14);
     cr.rectangle(0.0, 0.0, w as f64, h as f64);
@@ -365,7 +389,7 @@ fn draw_graph(cr: &gtk4::cairo::Context, w: i32, h: i32, graph: &Graph, selected
     }
 
     for node in &graph.nodes {
-        draw_node(cr, node);
+        draw_node(cr, node, selected_node == Some(node.id.as_str()));
     }
     let _ = cr.restore();
 }
@@ -390,13 +414,18 @@ fn draw_link(cr: &gtk4::cairo::Context, x1: f64, y1: f64, x2: f64, y2: f64, orde
     }
 }
 
-fn draw_node(cr: &gtk4::cairo::Context, node: &crate::domain::graph::Node) {
+fn draw_node(cr: &gtk4::cairo::Context, node: &crate::domain::graph::Node, selected: bool) {
     let (x, y, w, h) = node_rect(node);
     rounded_rect(cr, x, y, w, h, 10.0);
     cr.set_source_rgb(0.20, 0.22, 0.27);
     let _ = cr.fill_preserve();
-    cr.set_source_rgb(0.40, 0.45, 0.55);
-    cr.set_line_width(1.0);
+    if selected {
+        cr.set_source_rgb(0.95, 0.75, 0.35);
+        cr.set_line_width(2.0);
+    } else {
+        cr.set_source_rgb(0.40, 0.45, 0.55);
+        cr.set_line_width(1.0);
+    }
     let _ = cr.stroke();
 
     // clip text inside node

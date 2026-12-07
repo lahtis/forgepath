@@ -300,6 +300,62 @@ pub fn apply_error_rules_graph(mut value: toml::Value, graph: &Graph) -> Result<
     Ok(value)
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct SimInput {
+    pub status: Option<i64>,
+    pub body_code: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct SimResult {
+    pub rule_id: String,
+    pub code: String,
+}
+
+pub fn simulate_error_rules(value: &toml::Value, input: &SimInput) -> Option<SimResult> {
+    let rules = value.get("rule")?.as_array()?;
+    for rule in rules {
+        let when = rule.get("when").and_then(|v| v.as_table());
+        let Some(when) = when else { continue; };
+        let mut ok = true;
+        let mut checked = false;
+
+        if let Some(s) = when.get("status").and_then(|v| v.as_integer()) {
+            checked = true;
+            ok &= input.status == Some(s);
+        }
+        if let Some(codes) = when.get("body_code") {
+            checked = true;
+            let wanted: Vec<String> = match codes {
+                toml::Value::String(s) => vec![s.clone()],
+                toml::Value::Array(a) => a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect(),
+                _ => vec![],
+            };
+            let got = input.body_code.trim().to_lowercase();
+            ok &= wanted.iter().any(|w| w.to_lowercase() == got);
+        }
+        if let Some(texts) = when.get("text_contains") {
+            checked = true;
+            let wanted: Vec<String> = match texts {
+                toml::Value::String(s) => vec![s.clone()],
+                toml::Value::Array(a) => a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect(),
+                _ => vec![],
+            };
+            let msg = input.message.to_lowercase();
+            ok &= wanted.iter().any(|w| msg.contains(&w.to_lowercase()));
+        }
+
+        if checked && ok {
+            return Some(SimResult {
+                rule_id: rule.get("id").and_then(|v| v.as_str()).unwrap_or("rule").to_string(),
+                code: rule.get("code").and_then(|v| v.as_str()).unwrap_or("UNKNOWN_ERROR").to_string(),
+            });
+        }
+    }
+    None
+}
+
 fn shorten(s: &str, max: usize) -> String {
     if s.chars().count() <= max { return s.to_string(); }
     let mut out: String = s.chars().take(max).collect();

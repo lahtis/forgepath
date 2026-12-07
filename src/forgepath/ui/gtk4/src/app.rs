@@ -845,9 +845,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             let path = std::path::PathBuf::from(row.widget_name().to_string());
             match router_drafts::load_form(&path) {
                 Ok((form, value)) => {
-                    *selected_path.borrow_mut() = Some(path.clone());
+                    if let Ok(mut sp) = selected_path.try_borrow_mut() { *sp = Some(path.clone()); }
                     let raw = toml::to_string_pretty(&value).unwrap_or_default();
-                    *original_value.borrow_mut() = value;
+                    if let Ok(mut ov) = original_value.try_borrow_mut() { *ov = value; }
                     id_entry.set_text(&form.id);
                     name_entry.set_text(&form.name);
                     base_url_entry.set_text(&form.base_url);
@@ -1036,16 +1036,58 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                         editor.view.widget.set_content_height(2400);
                         let toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
                         toolbar.set_margin_start(8); toolbar.set_margin_end(8); toolbar.set_margin_top(6); toolbar.set_margin_bottom(6);
-                        let del = gtk4::Button::with_label("Poista valittu linkki / Delete selected link");
+                        let del = gtk4::Button::with_label("Poista linkki");
+                        let del_node = gtk4::Button::with_label("Poista laatikko");
                         let save = gtk4::Button::with_label("Tallenna TOMLiin");
                         let status = gtk4::Label::builder().label(path.display().to_string()).halign(gtk4::Align::Start).hexpand(true).wrap(true).selectable(true).css_classes(["dim-label"]).build();
-                        toolbar.append(&del); toolbar.append(&save); toolbar.append(&status);
+                        toolbar.append(&del); toolbar.append(&del_node); toolbar.append(&save); toolbar.append(&status);
+
+                        let sim_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+                        sim_row.set_margin_start(8); sim_row.set_margin_end(8); sim_row.set_margin_bottom(6);
+                        let sim_status = gtk4::Entry::builder().placeholder_text("status (esim. 429)").width_chars(10).build();
+                        let sim_code = gtk4::Entry::builder().placeholder_text("body code").width_chars(18).build();
+                        let sim_msg = gtk4::Entry::builder().placeholder_text("message contains").hexpand(true).build();
+                        let sim_btn = gtk4::Button::with_label("Simuloi");
+                        let sim_out = gtk4::Label::builder().label("Simulaatio: -").halign(gtk4::Align::Start).selectable(true).css_classes(["dim-label"]).build();
+                        sim_row.append(&gtk4::Label::new(Some("Sim:")));
+                        sim_row.append(&sim_status);
+                        sim_row.append(&sim_code);
+                        sim_row.append(&sim_msg);
+                        sim_row.append(&sim_btn);
+                        sim_row.append(&sim_out);
                         let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
                         let header = adw::HeaderBar::new();
-                        content.append(&header); content.append(&toolbar); content.append(&editor.root);
+                        content.append(&header); content.append(&toolbar); content.append(&sim_row); content.append(&editor.root);
                         {
                             let view_c = editor.view.clone();
                             del.connect_clicked(move |_| { view_c.remove_selected_link(); });
+                        }
+                        {
+                            let view_c = editor.view.clone();
+                            del_node.connect_clicked(move |_| { view_c.remove_selected_node(); });
+                        }
+                        {
+                            let original = original.clone();
+                            let view_c = editor.view.clone();
+                            let sim_status = sim_status.clone();
+                            let sim_code = sim_code.clone();
+                            let sim_msg = sim_msg.clone();
+                            let sim_out = sim_out.clone();
+                            sim_btn.connect_clicked(move |_| {
+                                let status_val = sim_status.text().trim().parse::<i64>().ok();
+                                let input = crate::services::router_graph::SimInput {
+                                    status: status_val,
+                                    body_code: sim_code.text().trim().to_string(),
+                                    message: sim_msg.text().trim().to_string(),
+                                };
+                                let base = original.borrow().clone();
+                                let g = view_c.graph();
+                                let value = crate::services::router_graph::apply_error_rules_graph(base, &g).unwrap_or_else(|_| original.borrow().clone());
+                                match crate::services::router_graph::simulate_error_rules(&value, &input) {
+                                    Some(r) => sim_out.set_label(&format!("Osuma: {} -> {}", r.rule_id, r.code)),
+                                    None => sim_out.set_label("Ei osumaa (UNKNOWN_ERROR fallback)"),
+                                }
+                            });
                         }
                         {
                             let view_c = editor.view.clone();
@@ -1108,9 +1150,11 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     editor.view.widget.set_content_height(900);
                     let toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
                     toolbar.set_margin_start(8); toolbar.set_margin_end(8); toolbar.set_margin_top(6); toolbar.set_margin_bottom(6);
-                    let del = gtk4::Button::with_label("Poista valittu linkki / Delete selected link");
-                    let hint = gtk4::Label::builder().label("Vedä solmua = siirrä. Vedä vihreästä portista keltaiseen = yhdistä. Klikkaa kaapelia = valitse. Lisää laatikoita vasemmalta.").halign(gtk4::Align::Start).hexpand(true).wrap(true).css_classes(["dim-label"]).build();
+                    let del = gtk4::Button::with_label("Poista linkki");
+                    let del_node = gtk4::Button::with_label("Poista laatikko");
+                    let hint = gtk4::Label::builder().label("Vedä solmua = siirrä. Vedä vihreästä portista keltaiseen = yhdistä. Klikkaa kaapelia/laatikkoa = valitse. Lisää laatikoita vasemmalta.").halign(gtk4::Align::Start).hexpand(true).wrap(true).css_classes(["dim-label"]).build();
                     toolbar.append(&del);
+                    toolbar.append(&del_node);
                     toolbar.append(&hint);
                     let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
                     let header = adw::HeaderBar::new();
@@ -1120,6 +1164,10 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     {
                         let view_c = editor.view.clone();
                         del.connect_clicked(move |_| { view_c.remove_selected_link(); });
+                    }
+                    {
+                        let view_c = editor.view.clone();
+                        del_node.connect_clicked(move |_| { view_c.remove_selected_node(); });
                     }
                     let win = adw::Window::builder()
                         .title("Router graph")
@@ -1149,7 +1197,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                         match router_drafts::save_ui_draft_value(&value) {
                             Ok(path) => {
                                 status_label.set_label(&format!("Tallennettu UI-draftiin: {}", path.display()));
-                                load_list();
+                                // avoid list rebuild here; it can trigger row-selected re-entry
                             }
                             Err(e) => status_label.set_label(&format!("Tallennus epäonnistui:\n{e}")),
                         }
