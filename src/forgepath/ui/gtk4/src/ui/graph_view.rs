@@ -259,17 +259,24 @@ impl GraphView {
             let sel = selected_link.clone();
             let sel_n = selected_node.clone();
             let area_c = area.clone();
+            let on_select_k = on_select.clone();
             let keys = gtk4::EventControllerKey::new();
             keys.connect_key_pressed(move |_, key, _, _| {
                 use gtk4::gdk;
                 match key {
                     gdk::Key::Delete | gdk::Key::BackSpace => {
                         // delete selected link first, then node
-                        if let Some(id) = sel.borrow().clone() {
+                        let selected_link = sel.borrow().clone();
+                        if let Some(id) = selected_link {
                             let ok = g.borrow_mut().remove_link(&id);
-                            if ok { *sel.borrow_mut() = None; area_c.queue_draw(); return gtk4::glib::Propagation::Stop; }
+                            if ok {
+                                *sel.borrow_mut() = None;
+                                area_c.queue_draw();
+                                return gtk4::glib::Propagation::Stop;
+                            }
                         }
-                        if let Some(id) = sel_n.borrow().clone() {
+                        let selected_node = sel_n.borrow().clone();
+                        if let Some(id) = selected_node {
                             let mut graph = g.borrow_mut();
                             let before = graph.nodes.len();
                             graph.nodes.retain(|n| n.id != id);
@@ -277,7 +284,12 @@ impl GraphView {
                             graph.links.retain(|l| port_ids.contains(&l.from_port) && port_ids.contains(&l.to_port));
                             let removed = graph.nodes.len() != before;
                             drop(graph);
-                            if removed { *sel_n.borrow_mut() = None; area_c.queue_draw(); return gtk4::glib::Propagation::Stop; }
+                            if removed {
+                                *sel_n.borrow_mut() = None;
+                                if let Some(cb) = on_select_k.borrow().as_ref() { cb(None); }
+                                area_c.queue_draw();
+                                return gtk4::glib::Propagation::Stop;
+                            }
                         }
                         gtk4::glib::Propagation::Proceed
                     }
