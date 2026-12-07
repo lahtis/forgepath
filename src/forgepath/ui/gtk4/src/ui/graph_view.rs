@@ -246,6 +246,40 @@ impl GraphView {
             area.add_controller(scroll);
         }
 
+        // keyboard delete
+        {
+            let g = graph.clone();
+            let sel = selected_link.clone();
+            let sel_n = selected_node.clone();
+            let area_c = area.clone();
+            let keys = gtk4::EventControllerKey::new();
+            keys.connect_key_pressed(move |_, key, _, _| {
+                use gtk4::gdk;
+                match key {
+                    gdk::Key::Delete | gdk::Key::BackSpace => {
+                        // delete selected link first, then node
+                        if let Some(id) = sel.borrow().clone() {
+                            let ok = g.borrow_mut().remove_link(&id);
+                            if ok { *sel.borrow_mut() = None; area_c.queue_draw(); return gtk4::glib::Propagation::Stop; }
+                        }
+                        if let Some(id) = sel_n.borrow().clone() {
+                            let mut graph = g.borrow_mut();
+                            let before = graph.nodes.len();
+                            graph.nodes.retain(|n| n.id != id);
+                            let port_ids: std::collections::HashSet<String> = graph.nodes.iter().flat_map(|n| n.ports.iter().map(|p| p.id.clone())).collect();
+                            graph.links.retain(|l| port_ids.contains(&l.from_port) && port_ids.contains(&l.to_port));
+                            let removed = graph.nodes.len() != before;
+                            drop(graph);
+                            if removed { *sel_n.borrow_mut() = None; area_c.queue_draw(); return gtk4::glib::Propagation::Stop; }
+                        }
+                        gtk4::glib::Propagation::Proceed
+                    }
+                    _ => gtk4::glib::Propagation::Proceed,
+                }
+            });
+            area.add_controller(keys);
+        }
+
         Self { widget: area, graph, selected_link, selected_node, status, zoom, pan, sim_path, sim_t }
     }
 
