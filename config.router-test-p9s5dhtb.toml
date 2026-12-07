@@ -1,0 +1,114 @@
+[providers.gemini]
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
+model = "gemini-3.8-flash"
+api_key_env = "GEMINI_API_KEY"
+timeout = 120
+
+[providers.groq]
+base_url = "https://api.groq.com/openai/v1"
+model = "openai/gpt-oss-120b"
+api_key_env = "GROQ_API_KEY"
+timeout = 120
+
+[providers.openrouter]
+base_url = "https://openrouter.ai/api/v1"
+model = "nvidia/nemotron-3-ultra-550b-a55b:free"
+api_key_env = "OPENROUTER_API_KEY"
+timeout = 120
+
+[providers.sambanova]
+base_url = "https://api.sambanova.ai/v1"
+model = "MiniMax-M3.1-Flash"
+api_key_env = "SAMBANOVA_API_KEY"
+timeout = 120
+
+[providers.ollama]
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen2.5-coder:14b"
+api_key_env = ""
+timeout = 300
+
+[providers.mistral-mistral-large-2512-97860125]
+base_url = "https://api.mistral.ai/v1"
+api_key_env = "MISTRAL_API_KEY"
+tier = "free"
+model = "mistral-large-2512"
+
+[providers.mistral-mistral-medium-latest-4f9c67d3]
+base_url = "https://api.mistral.ai/v1"
+api_key_env = "MISTRAL_API_KEY"
+tier = "free"
+model = "mistral-medium-latest"
+
+[providers.mistral-mistral-small-2603-2391abd1]
+base_url = "https://api.mistral.ai/v1"
+api_key_env = "MISTRAL_API_KEY"
+tier = "free"
+model = "mistral-small-2603"
+
+[providers.mistral-codestral-2508-7a4dc0cb]
+base_url = "https://api.mistral.ai/v1"
+api_key_env = "MISTRAL_API_KEY"
+tier = "free"
+model = "codestral-2508"
+
+[roles.planner]
+chain = ["gemini", "groq", "openrouter", "sambanova", "ollama"]
+
+[roles.coder]
+chain = ["groq", "gemini", "openrouter", "sambanova", "ollama", "mistral-mistral-large-2512-97860125", "mistral-mistral-medium-latest-4f9c67d3", "mistral-mistral-small-2603-2391abd1", "mistral-codestral-2508-7a4dc0cb"]
+
+[roles.reviewer]
+chain = ["groq", "gemini", "openrouter", "sambanova", "ollama"]
+
+[agent]
+cooldown_seconds = 900
+max_llm_calls_per_run = 40
+max_planner_retries = 1
+hot_reload = true
+state_db = "auto"
+
+[agent.rate_limits]
+use_provider_files = false
+download_provider_files = false
+limits_dir = "limits"
+enabled = true
+reserve_fraction = 0.1
+min_requests = 0
+min_tokens = 0
+priority_weight = 0.1
+cost_weight = 0.1
+latency_weight = 0.1
+reset_weight = 0.05
+max_wait_seconds = 30.0
+max_retries = 2
+
+[router_templates.mistral]
+quota_tier = "tier0"
+provider = "mistral"
+endpoints = ["mistral-mistral-large-2512-97860125", "mistral-mistral-medium-latest-4f9c67d3", "mistral-mistral-small-2603-2391abd1", "mistral-codestral-2508-7a4dc0cb"]
+error_template = "builtin:openai-compatible"
+error_template_sha256 = "f74bc00ecc3b0d3a2c488350cc75c1a93d754e2368de5a9d9c3e5c38c6891b51"
+
+[router_templates.mistral.quota]
+default_tier = "free"
+
+[router_templates.mistral.quota.tiers.free]
+rpm = 60
+tpm = 20000
+
+[router_templates.mistral.quota.tiers.free.models.codestral-2508]
+rpm = 1
+tpm = 40000
+
+[router_templates.mistral.quota.tiers.free.models.mistral-large-2512]
+rpm = 60
+tpm = 250000
+
+[router_templates.mistral.quota.tiers.free.models.mistral-medium-latest]
+rpm = 60
+tpm = 20000
+
+[router_templates.mistral.quota.tiers.free.models.mistral-small-2603]
+rpm = 60
+tpm = 20000

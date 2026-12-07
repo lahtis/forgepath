@@ -1,0 +1,60 @@
+[providers.gemini]
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
+model = "gemini-3.8-flash"          # tarkista ajantasainen malli-ID
+api_key_env = "GEMINI_API_KEY"
+timeout = 120
+
+[providers.groq]
+base_url = "https://api.groq.com/openai/v1"
+model = "openai/gpt-oss-120b"   # tarkista ajantasainen malli-ID
+api_key_env = "GROQ_API_KEY"
+timeout = 120
+
+[providers.openrouter]
+base_url = "https://openrouter.ai/api/v1"
+model = "nvidia/nemotron-3-ultra-550b-a55b:free"    # tarkista saatavilla oleva :free-malli
+api_key_env = "OPENROUTER_API_KEY"
+timeout = 120
+
+[providers.sambanova]
+base_url = "https://api.sambanova.ai/v1"
+model = "MiniMax-M3.1-Flash"    # tarkista saatavilla oleva :free-malli
+api_key_env = "SAMBANOVA_API_KEY"
+timeout = 120
+
+[providers.ollama]
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen2.5-coder:14b"
+api_key_env = ""
+timeout = 300
+
+[roles.planner]
+chain = ["gemini", "groq", "openrouter", "sambanova", "ollama"]
+
+[roles.coder]
+chain = ["groq", "gemini", "openrouter", "sambanova", "ollama"]
+
+[roles.reviewer]
+chain = ["groq", "gemini", "openrouter", "sambanova", "ollama"]
+
+[agent]
+cooldown_seconds = 900
+max_llm_calls_per_run = 40
+max_planner_retries = 1
+hot_reload = true
+state_db = "auto"
+
+[agent.rate_limits]
+use_provider_files = false
+download_provider_files = false
+limits_dir = "limits"
+enabled = true
+reserve_fraction = 0.10
+min_requests = 0
+min_tokens = 0
+priority_weight = 0.10
+cost_weight = 0.10
+latency_weight = 0.10
+reset_weight = 0.05
+max_wait_seconds = 30.0
+max_retries = 2
