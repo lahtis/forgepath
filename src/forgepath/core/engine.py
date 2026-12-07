@@ -309,19 +309,26 @@ class ForgepathEngine:
         return None, raw
 
     @staticmethod
-    def _estimate_tokens(text: str) -> int:
-        # Lightweight heuristic (no tokenizer dependency): ~4 chars/token with floor
+    def _estimate_tokens(text: str, *, model: str = "", provider: str = "") -> int:
         if not text:
             return 0
-        return max(1, (len(text) + 3) // 4)
+        try:
+            from .token_estimation import estimate_text_tokens
+            return estimate_text_tokens(text, model=model, provider=provider)
+        except Exception:
+            return max(1, (len(text) + 3) // 4)
 
     @classmethod
-    def _estimate_message_tokens(cls, messages: list[dict[str, str]]) -> int:
-        total = 0
-        for m in messages or []:
-            total += 4  # role/format overhead
-            total += cls._estimate_tokens(str(m.get("content", "")))
-        return total
+    def _estimate_message_tokens(cls, messages: list[dict[str, str]], *, model: str = "", provider: str = "") -> int:
+        try:
+            from .token_estimation import estimate_messages_tokens
+            return estimate_messages_tokens(messages, model=model, provider=provider)
+        except Exception:
+            total = 0
+            for m in messages or []:
+                total += 4
+                total += cls._estimate_tokens(str(m.get("content", "")), model=model, provider=provider)
+            return total
 
     @staticmethod
     def _scratchpad_priority(entry: dict[str, Any]) -> int:
