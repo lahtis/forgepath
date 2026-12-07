@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Code intel: marked basedpyright/pyright CLI integration as done (`python_pyright`) and added optional LibCST lexical rename tool (`python_cst_rename`, formatting-preserving, dry-run default).
 - Code intel: added best-effort cross-file stdlib name resolution, merged stdlib+jedi+LSP definition results in `python_goto_definition`, made `python_cst_rename` scope-aware via optional `line`, and calibrated semantic chunk budgets from observed chunk-size data.
 - Semantic/indexing: made `semantic_index.build()` incremental (mtime-based refresh/removal of stale files), added `refresh_files()` hooks after `write_file`/`edit_file`/`python_cst_rename(apply)` and `git apply`, lazy incremental refresh before `semantic_search`, git-aware `.gitignore` file listing in semantic index and repo map, and a simple polling watcher (`python -m forgepath.core.semantic_index --watch`). Python nav/typecheck: detect repo `.venv`/`VIRTUAL_ENV` and pass it to Jedi/Pyright best-effort.
+- Analysis core: added shared `core.analysis_core` facade and `forgepath analyze {symbols,outline,graph,quality} --json` CLI for agent/analyzer reuse.
 
 - Exec: added opt-in `bwrap` sandbox runner (`tools.exec.runner="bwrap"`) as a lightweight Linux alternative to OCI, with `BwrapRunner`/config fields, engine wiring, tests, and security/docs updates.
 
