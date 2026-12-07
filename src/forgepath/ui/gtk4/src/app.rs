@@ -1026,6 +1026,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             match std::fs::read_to_string(&path) {
                 Ok(raw) => match raw.parse::<toml::Value>() {
                     Ok(value) => {
+                        let original = std::rc::Rc::new(std::cell::RefCell::new(value.clone()));
                         let graph = crate::services::router_graph::graph_from_toml(&value);
                         let view = ui::graph_view::GraphView::new();
                         view.set_graph(graph);
@@ -1035,13 +1036,35 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                         let toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
                         toolbar.set_margin_start(8); toolbar.set_margin_end(8); toolbar.set_margin_top(6); toolbar.set_margin_bottom(6);
                         let del = gtk4::Button::with_label("Poista valittu linkki / Delete selected link");
-                        let hint = gtk4::Label::builder().label("Virhesääntö-graafi (rule -> code/policy). Vedä solmuja, yhdistä/poista linkkejä.").halign(gtk4::Align::Start).hexpand(true).wrap(true).css_classes(["dim-label"]).build();
-                        toolbar.append(&del); toolbar.append(&hint);
+                        let save = gtk4::Button::with_label("Tallenna TOMLiin");
+                        let status = gtk4::Label::builder().label(path.display().to_string()).halign(gtk4::Align::Start).hexpand(true).wrap(true).selectable(true).css_classes(["dim-label"]).build();
+                        toolbar.append(&del); toolbar.append(&save); toolbar.append(&status);
                         let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
                         let header = adw::HeaderBar::new();
                         content.append(&header); content.append(&toolbar); content.append(&scroller);
-                        let view_c = view.clone();
-                        del.connect_clicked(move |_| { view_c.remove_selected_link(); });
+                        {
+                            let view_c = view.clone();
+                            del.connect_clicked(move |_| { view_c.remove_selected_link(); });
+                        }
+                        {
+                            let view_c = view.clone();
+                            let original = original.clone();
+                            let path = path.clone();
+                            let status = status.clone();
+                            save.connect_clicked(move |_| {
+                                let g = view_c.graph();
+                                match crate::services::router_graph::apply_error_rules_graph(original.borrow().clone(), &g) {
+                                    Ok(updated) => match toml::to_string_pretty(&updated) {
+                                        Ok(text) => match std::fs::write(&path, text) {
+                                            Ok(_) => { *original.borrow_mut() = updated; status.set_label(&format!("Tallennettu: {}", path.display())); }
+                                            Err(e) => status.set_label(&format!("Tallennus epäonnistui: {e}")),
+                                        },
+                                        Err(e) => status.set_label(&format!("TOML-serialisointi epäonnistui: {e}")),
+                                    },
+                                    Err(e) => status.set_label(&format!("Graafin sovitus epäonnistui: {e}")),
+                                }
+                            });
+                        }
                         let win = adw::Window::builder().title("Virhesäännöt (graph)").default_width(1300).default_height(800).content(&content).build();
                         win.present();
                     }

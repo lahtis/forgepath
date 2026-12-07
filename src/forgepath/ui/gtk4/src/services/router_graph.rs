@@ -266,6 +266,40 @@ fn graph_from_router(value: &toml::Value) -> Graph {
     Graph { nodes, links }
 }
 
+pub fn apply_error_rules_graph(mut value: toml::Value, graph: &Graph) -> Result<toml::Value, String> {
+    let root = value.as_table_mut().ok_or("root not table")?;
+    let rules = root.get_mut("rule").and_then(|v| v.as_array_mut()).ok_or("rule array missing")?;
+
+    // map code node id -> code name
+    let mut code_name_by_node: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    for n in &graph.nodes {
+        if let Some(code) = n.id.strip_prefix("code:") {
+            code_name_by_node.insert(n.id.clone(), code.to_string());
+        }
+    }
+
+    // for each rule node, find outgoing link to a code node
+    for (i, rule_val) in rules.iter_mut().enumerate() {
+        let rule_node_id = format!("rule:{i}");
+        if let Some(link) = graph.links.iter().find(|l| l.from_port == format!("{rule_node_id}.out")) {
+            if let Some(code) = code_name_by_node.get(&link.to_port.replace(".in", "")) {
+                if let Some(tbl) = rule_val.as_table_mut() {
+                    tbl.insert("code".into(), toml::Value::String(code.clone()));
+                }
+            } else {
+                // maybe linked directly to node id
+                let to_node = link.to_port.trim_end_matches(".in").to_string();
+                if let Some(code) = code_name_by_node.get(&to_node) {
+                    if let Some(tbl) = rule_val.as_table_mut() {
+                        tbl.insert("code".into(), toml::Value::String(code.clone()));
+                    }
+                }
+            }
+        }
+    }
+    Ok(value)
+}
+
 fn shorten(s: &str, max: usize) -> String {
     if s.chars().count() <= max { return s.to_string(); }
     let mut out: String = s.chars().take(max).collect();
@@ -314,5 +348,34 @@ cooldown = "transient"
         assert!(g.nodes.iter().any(|n| n.id == "input"));
         assert!(g.nodes.iter().any(|n| n.id.starts_with("rule:")));
         assert!(g.nodes.iter().any(|n| n.id == "code:X"));
+    }
+
+    #[test]
+    fn applies_rule_code_change_from_graph() {
+        let toml: toml::Value = toml::from_str(r#"
+schema_version = 1
+[[rule]]
+id = "r1"
+code = "A"
+[rule.when]
+status = 500
+[[rule]]
+id = "r2"
+code = "B"
+[rule.when]
+status = 503
+[policy.A]
+cooldown = "transient"
+[policy.B]
+cooldown = "none"
+"#).unwrap();
+        let mut g = graph_from_toml(&toml);
+        // reconnect rule 0 to code B
+        g.links.retain(|l| l.from_port != "rule:0.out");
+        g.links.push(Link { id: "x".into(), from_port: "rule:0.out".into(), to_port: "code:B.in".into(), order: None });
+        let updated = apply_error_rules_graph(toml, &g).unwrap();
+        let rules = updated.get("rule").unwrap().as_array().unwrap();
+        assert_eq!(rules[0].get("code").unwrap().as_str().unwrap(), "B");
+        assert_eq!(rules[1].get("code").unwrap().as_str().unwrap(), "B");
     }
 }
