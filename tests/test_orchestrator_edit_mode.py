@@ -279,6 +279,26 @@ def test_parse_coverage_plan_allows_task_context_symbols():
     assert symbols2 == []
 
 
+def test_coverage_plan_ignores_annotation_prose():
+    from forgepath.core.orchestrator import _missing_coverage_symbols, _parse_coverage_plan
+
+    signature = "def farewell(name: str) -> str:"
+    symbols = _parse_coverage_plan(
+        "- app.py: farewell, return, annotation, Optional",
+        file_context=f"FILE: app.py\n# Update return annotation\n{signature}\n    return name",
+        extra_context="Import Optional from typing and use Optional[str] as the return annotation of farewell.",
+    )
+    assert symbols == ["farewell", "Optional"]
+    assert _missing_coverage_symbols(symbols, [{
+        "old_string": signature,
+        "new_string": signature.replace("-> str", "-> Optional[str]"),
+    }]) == []
+    assert _missing_coverage_symbols(symbols, [{
+        "old_string": signature,
+        "new_string": signature,
+    }]) == ["Optional"]
+
+
 def test_near_match_hint_tolerates_quotes_and_blank_lines():
     from forgepath.core.orchestrator import _find_near_match_hint
 

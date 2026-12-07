@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import io
 import json
+import keyword
 import os
 import re
 import sys
 import time
+import tokenize
 from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -468,17 +471,25 @@ _COVERAGE_STOPWORDS = {
 
 
 def _parse_coverage_plan(text: str, file_context: str = "", extra_context: str = "") -> list[str]:
-    """Parse plain-text coverage plan into a deduped symbol list.
-
-    A symbol is kept when it appears in file_context, or when it appears in
-    extra_context (task/plan) - the latter allows new symbols that do not exist
-    in the file yet (e.g. a function to be added).
-    """
+    """Keep source identifiers and new names supported by code notation in the task or plan."""
     symbols: list[str] = []
     seen: set[str] = set()
     ctx = str(file_context or "")
-    ctx_lower = ctx.lower()
-    extra_lower = str(extra_context or "").lower()
+    extra = str(extra_context or "")
+    source_names: set[str] = set()
+    source = "\n".join(line for line in ctx.splitlines() if not line.startswith("FILE: "))
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(source).readline):
+            if token.type == tokenize.NAME:
+                source_names.add(token.string)
+    except (tokenize.TokenError, IndentationError):
+        # File context can contain partial snippets. Keep identifiers read so far.
+        pass
+    explicit_names = {
+        name for code in re.findall(r"`([^`\n]+)`", extra)
+        for name in re.findall(r"\b[A-Za-z_][A-Za-z0-9_]*\b", code)
+    }
+    explicit_names.update(re.findall(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(", extra))
     for raw in (text or "").splitlines():
         line = raw.strip()
         if not line:
@@ -495,22 +506,17 @@ def _parse_coverage_plan(text: str, file_context: str = "", extra_context: str =
             if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", sym):
                 continue
             key = sym.lower()
-            if key in seen or key in _COVERAGE_STOPWORDS:
+            if key in seen or keyword.iskeyword(sym):
                 continue
-            if ctx_lower or extra_lower:
-                pat = re.escape(key)
-                in_ctx = bool(
-                    ctx_lower
-                    and (
-                        re.search(rf"\bdef\s+{pat}\b", ctx_lower)
-                        or re.search(rf"\bclass\s+{pat}\b", ctx_lower)
-                        or re.search(rf"\b{pat}\s*\(", ctx_lower)
-                        or re.search(rf"\b{pat}\b", ctx_lower)
-                    )
-                )
-                in_extra = bool(extra_lower and re.search(rf"\b{pat}\b", extra_lower))
-                if not (in_ctx or in_extra):
+            if sym not in source_names and sym not in explicit_names:
+                if key in _COVERAGE_STOPWORDS:
                     continue
+                if ctx or extra:
+                    # Preserve bare code-style names such as Optional and format_message.
+                    if not ("_" in sym or any(char.isupper() for char in sym)):
+                        continue
+                    if not re.search(rf"\b{re.escape(sym)}\b", extra):
+                        continue
             seen.add(key)
             symbols.append(sym)
     return symbols[:20]

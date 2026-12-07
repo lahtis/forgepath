@@ -28,7 +28,7 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [x] Changelogin merkinnät on käännetty englanniksi, ja kielivaatimus on kirjattu [AGENTS.md-tiedostoon](AGENTS.md#recording-changes).
 - [x] Benchmarkin käyttöohjeessa on [kuvakaappaus terminaalimonitorista](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa).
 - [x] Benchmark keskeyttää vertailun, kun tehtävä päättyy tilaan `providers_unavailable`. Osittaiset lokit säilyvät. [Benchmarkin käyttöohje](benchmarks/demo-compare/README.md)
-- [ ] Korjaa edit-kattavuuden virheellinen `annotation`-symbolivaatimus. Se esti tehtävän 02 hyväksynnän ajossa 1.40 sekä suorassa editissä että diffistä käynnistetyssä varapolussa. [Ajoanalyysi](docs/compare-runs/1.40/README.md)
+- [ ] Varmenna benchmarkilla edit-kattavuuden korjaus. Jäsennys suodattaa ajossa 1.40 raportoidun virheellisen `annotation`-vaatimuksen ennen edit-tarkistusta. [Ajoanalyysi](docs/compare-runs/1.40/README.md)
 - [x] Korjauspromptit erottavat Ruff-löydökset testivirheistä ja ohjaavat säilyttämään tarkistukset. Ruffin erillinen esikäsittely kirjataan audit-lokiin, ja MCP-testit estävät oikeat HTTP-kutsut sekä selaimen avauksen. [Laadunvarmistus](docs/fi/kehitys.md#testit-ja-laadunvarmistus)
 - [x] Valinnainen `ruff-format` tarkistaa muotoilun erillään Ruff-lintistä ja pytestistä sekä diff- että edit-ajossa. [Testerin tarkistukset](docs/fi/konfiguraatio.md#testerin-pakolliset-tarkistukset)
 

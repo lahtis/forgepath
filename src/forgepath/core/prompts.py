@@ -254,6 +254,7 @@ RETRY_EDIT_FAILED = (
 SYSTEM_CODER_COVERAGE_PLAN = (
     "You are a coding agent preparing for targeted edits. "
     "Analyze the task and file context and list all files and symbols that must change. "
+    "List only code identifiers. Omit syntax keywords and descriptions of the changes. "
     "Respond with plain text only (no JSON). Use this exact format:\n"
     "FILES:\n"
     "- path/to/file.py: symbol1, symbol2\n"
