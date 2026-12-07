@@ -1074,18 +1074,27 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                             let sim_msg = sim_msg.clone();
                             let sim_out = sim_out.clone();
                             sim_btn.connect_clicked(move |_| {
-                                let status_val = sim_status.text().trim().parse::<i64>().ok();
-                                let input = crate::services::router_graph::SimInput {
-                                    status: status_val,
-                                    body_code: sim_code.text().trim().to_string(),
-                                    message: sim_msg.text().trim().to_string(),
-                                };
-                                let base = original.borrow().clone();
-                                let g = view_c.graph();
-                                let value = crate::services::router_graph::apply_error_rules_graph(base, &g).unwrap_or_else(|_| original.borrow().clone());
-                                match crate::services::router_graph::simulate_error_rules(&value, &input) {
-                                    Some(r) => sim_out.set_label(&format!("Osuma: {} -> {}", r.rule_id, r.code)),
-                                    None => sim_out.set_label("Ei osumaa (UNKNOWN_ERROR fallback)"),
+                                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                    let status_val = sim_status.text().trim().parse::<i64>().ok();
+                                    let input = crate::services::router_graph::SimInput {
+                                        status: status_val,
+                                        body_code: sim_code.text().trim().to_string(),
+                                        message: sim_msg.text().trim().to_string(),
+                                    };
+                                    let base = original.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default()));
+                                    let g = view_c.graph();
+                                    let value = crate::services::router_graph::apply_error_rules_graph(base, &g)
+                                        .unwrap_or_else(|_| original.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default())));
+                                    match crate::services::router_graph::simulate_error_rules(&value, &input) {
+                                        Some(r) => sim_out.set_label(&format!("Osuma: {} -> {}", r.rule_id, r.code)),
+                                        None => sim_out.set_label("Ei osumaa (UNKNOWN_ERROR fallback)"),
+                                    }
+                                }));
+                                if let Err(e) = result {
+                                    let msg = if let Some(s) = e.downcast_ref::<&str>() { s.to_string() }
+                                        else if let Some(s) = e.downcast_ref::<String>() { s.clone() }
+                                        else { "tuntematon panic".to_string() };
+                                    sim_out.set_label(&format!("Simulaatiovirhe: {msg}"));
                                 }
                             });
                         }
