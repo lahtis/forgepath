@@ -400,7 +400,9 @@ def watch_index(repo_path: Path, *, interval: float = 2.0, max_files: int = 2000
     idx = SemanticIndex(root, index_path=default_index_path(root))
     while True:
         stats = idx.build(max_files=max_files)
-        print(json.dumps({"event": "semantic_index_refresh", "repo": str(root), **stats}, ensure_ascii=False), flush=True)
+        import sys
+        sys.stdout.write(json.dumps({"event": "semantic_index_refresh", "repo": str(root), **stats}, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
         if once:
             return
         time.sleep(max(0.2, float(interval)))

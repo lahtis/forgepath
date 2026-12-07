@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 from forgepath.core import analysis_core
+from forgepath.cli._helpers import print_json
 
 
 def add_analyze_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -35,10 +35,7 @@ def add_analyze_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentP
 
 
 def _emit(payload: dict, as_json: bool) -> int:
-    if as_json:
-        print(json.dumps(payload, ensure_ascii=False))
-    else:
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    print_json(payload, indent=None if as_json else 2)
     return 0 if payload.get("status") in {"ok", None} else 1
 
 
