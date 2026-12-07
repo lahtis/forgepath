@@ -596,6 +596,10 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 
 - [ ] **Virhesäännöt dataksi (luonnos → ydin):** muuta `docs/suunnitelmat/virhesäännöt/`-prototyyppi ydinmoduuliksi (`core/error_rules.py`) ja CLI-komennoksi (`forgepath errors check`). Kytke provider-virheiden normalisointi/reititys käyttämään samaa sääntödataa ilman provider-if-haaroja. TODO:t: 413/414-mäppäys, 401/403/499/UNKNOWN jäähypolitiikka, MissingSessionID provider-scope.
 
+## Patchbay / node editor (suunnittelu)
+
+- [~] **GraphView-perusta:** geneerinen `domain::graph`-malli lisätty GTK4-crateen (nodes/ports/links, can_connect, move/auto_layout, testit). Seuraava: read-only piirto (GTK4), sitten signaalit/raahaus; widget pysyy tyhmänä (ei Forgepath-logiikkaa), data = config/TOML, asettelu erillään.
+
 ## UI (opt-in)
 
 - [~] **GTK4 desktop UI (Linux, opt-in, Rust):** toteuta `src/forgepath/ui/gtk4/`-Rust-luuranko toimivaksi Libadwaita-käyttöliittymäksi. MVP: vasen sivupalkki (Asetukset, Uusi projekti, Avaa projekti, Viimeaikaiset projektit), oikea chat-näkymä (Forgepath `--json`-eventit) ja alhaalla tekstikenttä. Käyttää CLI/trace/config-sopimuksia; ei ydinmuutoksia. [Suunnitelma](docs/kehitys/gtk4-rust-ui.md)
