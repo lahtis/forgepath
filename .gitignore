@@ -24,6 +24,7 @@ docs/compare-runs/*/diff/
 docs/compare-runs/*/edit/
 docs/compare-runs/*/gpu/
 docs/compare-runs/*/logs/
+logs/provider-check/
 
 # Generated local artifacts
 /graph-export.json
