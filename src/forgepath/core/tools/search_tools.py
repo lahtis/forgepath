@@ -152,8 +152,14 @@ def semantic_search_repo(repo_path: Path, query: str, top_k: int = 10, max_files
         if idx_path.exists():
             try:
                 idx = SemanticIndex(root, index_path=idx_path)
+                # Lazy incremental refresh: cheap when unchanged (mtime checks).
+                refresh = None
+                try:
+                    refresh = idx.build(max_files=max(2000, int(max_files or 0)))
+                except Exception:
+                    refresh = None
                 results = idx.query(q, top_k=top_k)
-                return {
+                out = {
                     "query": q,
                     "top_k": len(results),
                     "files_scanned": None,
@@ -162,8 +168,16 @@ def semantic_search_repo(repo_path: Path, query: str, top_k: int = 10, max_files
                     "backend": "vector-index-hashing",
                     "index_path": str(idx_path),
                     "results": results,
-                    "note": "Vector semantic search (local hashing embeddings, SQLite index). Use semantic_index_build to refresh index; verify with read_file/grep.",
+                    "note": "Vector semantic search (local hashing embeddings, SQLite index). Index is incrementally refreshed before query; verify with read_file/grep.",
                 }
+                if isinstance(refresh, dict):
+                    out["index_refresh"] = {
+                        "files_indexed": refresh.get("files_indexed"),
+                        "files_skipped_unchanged": refresh.get("files_skipped_unchanged"),
+                        "files_removed": refresh.get("files_removed"),
+                        "incremental": refresh.get("incremental"),
+                    }
+                return out
             except Exception as e:
                 if mode == "vector":
                     return {"query": q, "results": [], "error": f"vector search failed: {e}"}

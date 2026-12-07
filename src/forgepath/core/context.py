@@ -56,6 +56,30 @@ def _should_ignore(rel: Path, ignore_dirs: set[str], ignore_globs: set[str]) -> 
     return any(fnmatch(name, g) or fnmatch(str(rel), g) for g in ignore_globs)
 
 
+def _git_tracked_and_unignored(root: Path) -> list[Path] | None:
+    """Best-effort .gitignore-aware file list. Returns None when git is unavailable/not a repo."""
+    if not (root / ".git").exists():
+        return None
+    try:
+        res = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if res.returncode != 0:
+            return None
+        out: list[Path] = []
+        for part in res.stdout.split("\0"):
+            part = part.strip()
+            if not part:
+                continue
+            out.append((root / part))
+        return out
+    except Exception:
+        return None
+
+
 def _format_func_sig(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
     prefix = "async def" if isinstance(node, ast.AsyncFunctionDef) else "def"
     try:
@@ -113,8 +137,13 @@ def build_repo_map(
     root = repo_path.resolve()
     python_facts = {}
 
-    for path in sorted(root.rglob("*")):
-        rel = path.relative_to(root)
+    candidates = _git_tracked_and_unignored(root)
+    paths = sorted(candidates) if candidates is not None else sorted(root.rglob("*"))
+    for path in paths:
+        try:
+            rel = path.relative_to(root)
+        except Exception:
+            continue
         if _should_ignore(rel, ignore_dirs, ignore_globs):
             continue
         try:
