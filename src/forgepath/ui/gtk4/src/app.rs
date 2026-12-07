@@ -667,14 +667,14 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     let collect_tiers = {
         let tier_rows = tier_rows.clone();
         std::rc::Rc::new(move || {
-            tier_rows.borrow().iter().map(|tw| crate::services::router_drafts::TierForm {
+            tier_rows.try_borrow().map(|rows| rows.iter().map(|tw| crate::services::router_drafts::TierForm {
                 id: tw.id.text().to_string(),
                 label: tw.label.text().to_string(),
                 rpm: tw.rpm.text().to_string(),
                 rpd: tw.rpd.text().to_string(),
                 tpm: tw.tpm.text().to_string(),
                 tpd: tw.tpd.text().to_string(),
-            }).collect::<Vec<_>>()
+            }).collect::<Vec<_>>()).unwrap_or_default()
         })
     };
     {
@@ -1097,12 +1097,16 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                             save.connect_clicked(move |_| {
                                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                                     let g = view_c.graph();
-                                    match crate::services::router_graph::apply_error_rules_graph(original.borrow().clone(), &g) {
+                                    let base = original.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default()));
+                                    match crate::services::router_graph::apply_error_rules_graph(base, &g) {
                                         Ok(updated) => match toml::to_string_pretty(&updated) {
                                             Ok(text) => {
                                                 let save_path = path.with_file_name("errors.default.graph.toml");
                                                 match std::fs::write(&save_path, text) {
-                                                    Ok(_) => { *original.borrow_mut() = updated; status.set_label(&format!("Tallennettu (graafi-export): {}", save_path.display())); }
+                                                    Ok(_) => {
+                                                        if let Ok(mut o) = original.try_borrow_mut() { *o = updated; }
+                                                        status.set_label(&format!("Tallennettu (graafi-export): {}", save_path.display()));
+                                                    }
                                                     Err(e) => status.set_label(&format!("Tallennus epäonnistui: {e}")),
                                                 }
                                             }
