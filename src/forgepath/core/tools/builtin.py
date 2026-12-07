@@ -16,6 +16,7 @@ from ..code_intel import (
 )
 from ..git_ops import GitRepo
 from .exec import (
+    BwrapRunnerConfig,
     ExecSpec,
     OciRunnerConfig,
     build_exec_runner,
@@ -129,6 +130,10 @@ def create_builtin_tools(
     oci_memory: str = "",
     oci_cpus: str = "",
     oci_pids_limit: int | None = None,
+    bwrap_executable: str = "bwrap",
+    bwrap_network: str = "none",
+    bwrap_read_only_root: bool = True,
+    bwrap_extra_args: list[str] | None = None,
     optional_jedi: str = "auto",
     optional_pyright: str = "auto",
     optional_libcst: str = "auto",
@@ -774,6 +779,7 @@ def create_builtin_tools(
         env allowlist sanitization, and allowlist/blocklist checks. These are best-effort
         guardrails, NOT a security boundary. Default runner is local (no sandbox isolation).
         OCI runner is opt-in ([tools.exec].runner="oci") and can use docker/podman.
+        bwrap runner is opt-in ([tools.exec].runner="bwrap") for lightweight Linux sandboxing.
 
         Provide `argv` exactly matching a configured allowlist entry.
         """
@@ -795,7 +801,13 @@ def create_builtin_tools(
             cpus=oci_cpus,
             pids_limit=oci_pids_limit,
         )
-        runner = build_exec_runner(run_shell_runner, oci_cfg)
+        bwrap_cfg = BwrapRunnerConfig(
+            executable=bwrap_executable,
+            network=bwrap_network,
+            read_only_root=bwrap_read_only_root,
+            extra_args=list(bwrap_extra_args or []),
+        )
+        runner = build_exec_runner(run_shell_runner, oci_cfg, bwrap_cfg)
 
         def _run(spec: ExecSpec) -> dict[str, Any]:
             res = runner.run(spec)

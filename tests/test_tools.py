@@ -178,7 +178,7 @@ def test_run_shell_env_sanitization(tmp_path: Path, monkeypatch):
 
 
 def test_build_exec_runner_selects_local_and_oci():
-    from forgepath.core.tools.exec import LocalRunner, OciRunner, OciRunnerConfig, build_exec_runner
+    from forgepath.core.tools.exec import BwrapRunner, BwrapRunnerConfig, LocalRunner, OciRunner, OciRunnerConfig, build_exec_runner
 
     local = build_exec_runner("local")
     assert isinstance(local, LocalRunner)
@@ -188,6 +188,9 @@ def test_build_exec_runner_selects_local_and_oci():
     docker_alias = build_exec_runner("docker")
     assert isinstance(docker_alias, OciRunner)
     assert docker_alias.config.executable == "docker"
+    bwrap = build_exec_runner("bwrap", bwrap_config=BwrapRunnerConfig(executable="bwrap-custom"))
+    assert isinstance(bwrap, BwrapRunner)
+    assert bwrap.config.executable == "bwrap-custom"
 
 
 def test_oci_runner_builds_command_and_env(tmp_path: Path, monkeypatch):
@@ -485,3 +488,89 @@ def test_exec_runners_reject_shell_and_command_strings_before_spawning(monkeypat
     for runner in (LocalRunner(), OciRunner()):
         assert runner.run(ExecSpec(command=["echo", "test"], shell=True)).blocked
         assert runner.run(ExecSpec(command="echo test")).blocked
+
+
+def test_bwrap_runner_builds_command_and_env(tmp_path: Path, monkeypatch):
+    import io
+
+    from forgepath.core.tools.exec import BwrapRunner, BwrapRunnerConfig, ExecSpec
+
+    calls = []
+
+    def fake_which(exe):
+        return f"/usr/bin/{exe}"
+
+    class FakeProc:
+        def __init__(self):
+            self.stdout = io.StringIO("ok\n")
+            self.stderr = io.StringIO("")
+            self.returncode = 0
+
+        def wait(self, timeout=None):
+            self.returncode = 0
+            return 0
+
+        def kill(self):
+            self.returncode = -9
+
+    def fake_popen(cmd, **kwargs):
+        calls.append((cmd, kwargs))
+        return FakeProc()
+
+    monkeypatch.setattr("forgepath.core.tools.exec.shutil.which", fake_which)
+    monkeypatch.setattr("forgepath.core.tools.exec.subprocess.Popen", fake_popen)
+    monkeypatch.setattr("forgepath.core.tools.exec.Path.exists", lambda self: str(self) in {"/usr", "/bin", "/lib", "/lib64", "/etc", "/proc", "/dev"})
+    monkeypatch.setenv("SECRET_SHOULD_NOT_PASS", "x")
+
+    runner = BwrapRunner(BwrapRunnerConfig(executable="bwrap", network="none", read_only_root=True, extra_args=["--new-session"]))
+    spec = ExecSpec(
+        command=["python3", "-c", "print('hi')"],
+        cwd=tmp_path,
+        timeout=12,
+        shell=False,
+        env_allowlist=["PATH", "LANG"],
+        repo_root=tmp_path,
+    )
+    res = runner.run(spec)
+    assert res.success is True
+    assert res.runner == "bwrap"
+    cmd = calls[0][0]
+    assert cmd[0] == "/usr/bin/bwrap"
+    assert "--unshare-net" in cmd
+    assert "--die-with-parent" in cmd
+    assert "--ro-bind" in cmd
+    assert "--bind" in cmd
+    bind_idx = cmd.index("--bind")
+    assert cmd[bind_idx + 2] == "/work"
+    assert "--chdir" in cmd
+    assert cmd[cmd.index("--chdir") + 1] == "/work"
+    assert "--clearenv" in cmd
+    e_args = []
+    for i, x in enumerate(cmd):
+        if x == "--setenv":
+            e_args.append(f"{cmd[i+1]}={cmd[i+2]}")
+    assert all(not a.startswith("SECRET_SHOULD_NOT_PASS=") for a in e_args)
+    assert any(a.startswith("PATH=") or a.startswith("LANG=") for a in e_args)
+    assert cmd[-4:] == ["--", "python3", "-c", "print('hi')"]
+    assert "--new-session" in cmd
+
+
+def test_bwrap_runner_missing_executable(tmp_path: Path, monkeypatch):
+    from forgepath.core.tools.exec import BwrapRunner, BwrapRunnerConfig, ExecSpec
+
+    monkeypatch.setattr("forgepath.core.tools.exec.shutil.which", lambda exe: None)
+    runner = BwrapRunner(BwrapRunnerConfig(executable="bwrap-missing"))
+    res = runner.run(ExecSpec(command=["echo", "hi"], cwd=tmp_path, repo_root=tmp_path, shell=False))
+    assert res.success is False
+    assert res.returncode == 127
+    assert "not found" in res.stderr.lower()
+
+
+def test_bwrap_runner_rejects_unsupported_network(tmp_path: Path, monkeypatch):
+    from forgepath.core.tools.exec import BwrapRunner, BwrapRunnerConfig, ExecSpec
+
+    monkeypatch.setattr("forgepath.core.tools.exec.shutil.which", lambda exe: f"/usr/bin/{exe}")
+    runner = BwrapRunner(BwrapRunnerConfig(network="weird"))
+    res = runner.run(ExecSpec(command=["echo", "hi"], cwd=tmp_path, repo_root=tmp_path, shell=False))
+    assert res.success is False
+    assert "unsupported bwrap network mode" in res.stderr.lower()

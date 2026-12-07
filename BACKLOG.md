@@ -40,7 +40,7 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [ ] Mistral AI:n live-varmennus Studio-avaimella ja toistettava reititysvertailu oman työtilan kiintiöhavainnoilla. [Live-testiohje](docs/fi/providerit/mistral.md#kiintiöt-ja-kulutusrajat)
   - **Riippuvuus:** Riippuvuus: Mistral-provider ja kiintiöreititys **valmis**; vaatii Mistral Studio -avaimen ja live-testiympäristön.
 
-- [ ] **bwrap sandbox runner (myöhempi opt-in):** kevyt Linux-sandbox vaihtoehto OCI:lle; oma profiili/mount/policy, sama `ExecRunner`-rajapinta.
+- [x] **bwrap sandbox runner (myöhempi opt-in):** kevyt Linux-sandbox vaihtoehto OCI:lle; oma profiili/mount/policy, sama `ExecRunner`-rajapinta. Toteutettu: `runner=bwrap` (`BwrapRunner`/`BwrapRunnerConfig`), config-kentät `bwrap_*`, builtin/engine-wiring, testit ja turvallisuusdokut.
   - **Riippuvuus:** Riippuvuus: ExecRunner-rajapinta ja OCI-runner **valmis**; vaatii Linux bwrap/namespace-ympäristön ja security-hyväksynnän.
 - [ ] **Oletus sandbox valittuihin rooleihin/CI:** kun sandbox-runner on vakaa, tee siitä oletus CI:lle ja valituille rooleille/työkaluille. Paikallinen ajuri käyttää täsmällistä argv-sallintalistaa.
   - **Riippuvuus:** bwrap/OCI sandbox-runnerit ja migraatiopolku; riippuu edellisestä bwrap sandbox runner -kohdasta.

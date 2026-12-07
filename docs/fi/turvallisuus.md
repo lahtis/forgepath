@@ -83,6 +83,36 @@ Rajoitukset:
 - Jos `oci_executable` puuttuu, ajo epäonnistuu selkeästi (ei hiljaista fallbackia localiin).
 - Container image ja host-konfiguraatio vaikuttavat turvallisuuteen.
 
+## bwrap-runner (opt-in, Linux)
+
+`runner = "bwrap"` on kevyt Linux-sandbox-vaihtoehto OCI:lle. Se käyttää `bubblewrap`ia (`bwrap`) ja samaa `ExecRunner`-rajapintaa/allowlist-politiikkaa kuin local/OCI.
+
+```toml
+[tools.exec]
+enabled = true
+mode = "allowlist"
+runner = "bwrap"
+bwrap_executable = "bwrap"
+bwrap_network = "none"   # none | host
+bwrap_read_only_root = true
+# bwrap_extra_args = ["--new-session"]
+```
+
+Tyypillinen profiili:
+
+- erilliset Linux-namespacet (`--unshare-pid/ipc/uts`, oletuksena myös `--unshare-net`)
+- `--die-with-parent`, `--proc /proc`, `--dev /dev`, `--tmpfs /tmp`
+- järjestelmähakemistot bindataan read-onlyna (vain olemassa olevat polut)
+- repo bindataan `/work`:iin (kirjoitettava), cwd rajataan repo-juuren alle
+- env välitetään vain allowlistin mukaan (`--clearenv` + `--setenv`)
+
+Rajoitukset:
+
+- bwrap on **opt-in-kovennus**, ei täydellinen turvallisuusraja.
+- Vaatii Linuxin ja toimivan `bwrap`-asennuksen; puuttuessa ajo epäonnistuu selkeästi.
+- Oletusprofiili bindaa hostin järjestelmähakemistoja read-onlyna yhteensopivuuden vuoksi; tämä ei ole sama kuin minimaalinen OCI-image.
+- Ei automaattista fallbackia local/OCI-runneriin.
+
 ## Auditointi ja salaisuudet
 
 - Audit-loki on opt-in (`--audit-log`, `agent.audit_log`, `FORGEPATH_AUDIT_LOG`).
@@ -143,4 +173,4 @@ Vaihtoehto `--secrets --secret-scanner trufflehog` tarkastaa paikalliset tekstit
 - Ei täyttä sandbox-eristystä oletuksena.
 - Blocklistit eivät kata kaikkia vaarallisia komentoja.
 - LLM:n tuottama diff/komento voi olla virheellinen tai haitallinen; tarkista muutokset (`git diff`, testit, audit/trace).
-- Oletus sandbox valituille rooleille/CI ja bwrap-runner ovat myöhempää kehitystä (ks. BACKLOG).
+- Oletus sandbox valituille rooleille/CI on myöhempää kehitystä (ks. BACKLOG).

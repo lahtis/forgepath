@@ -974,7 +974,7 @@ class AgentConfig:
     run_shell_allowlist: list[list[str]] = field(default_factory=list)
     run_shell_env_allowlist: list[str] = field(default_factory=lambda: ["PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TERM", "USER", "TMPDIR", "VIRTUAL_ENV", "PYTHONPATH", "COLORTERM"])
     run_shell_timeout_max: int = 300
-    run_shell_runner: str = "local"  # local | oci
+    run_shell_runner: str = "local"  # local | oci | bwrap
     oci_executable: str = "docker"
     oci_image: str = "python:3.12-slim"
     oci_network: str = "none"
@@ -983,6 +983,10 @@ class AgentConfig:
     oci_memory: str = ""
     oci_cpus: str = ""
     oci_pids_limit: int | None = None
+    bwrap_executable: str = "bwrap"
+    bwrap_network: str = "none"
+    bwrap_read_only_root: bool = True
+    bwrap_extra_args: list[str] = field(default_factory=list)
     optional_tools_jedi: str = "auto"  # auto | enabled | disabled
     optional_tools_pyright: str = "auto"  # auto | enabled | disabled
     optional_tools_libcst: str = "auto"  # auto | enabled | disabled
@@ -1249,8 +1253,8 @@ class AgentConfig:
         run_shell_timeout_max = max(1, int(exec_raw.get("timeout_max", 300)))
 
         run_shell_runner = str(exec_raw.get("runner", "local") or "local").strip().lower()
-        if run_shell_runner not in {"local", "oci"}:
-            raise ValueError("tools.exec.runner must be 'local' or 'oci'")
+        if run_shell_runner not in {"local", "oci", "bwrap"}:
+            raise ValueError("tools.exec.runner must be 'local', 'oci', or 'bwrap'")
         oci_executable = str(exec_raw.get("oci_executable", "docker") or "docker").strip()
         oci_image = str(exec_raw.get("oci_image", "python:3.12-slim") or "python:3.12-slim").strip()
         oci_network = str(exec_raw.get("oci_network", "none") or "none").strip()
@@ -1264,6 +1268,17 @@ class AgentConfig:
         oci_cpus = str(exec_raw.get("oci_cpus", "") or "").strip()
         oci_pids_raw = exec_raw.get("oci_pids_limit", None)
         oci_pids_limit = int(oci_pids_raw) if oci_pids_raw is not None and str(oci_pids_raw) != "" else None
+
+        bwrap_executable = str(exec_raw.get("bwrap_executable", "bwrap") or "bwrap").strip()
+        bwrap_network = str(exec_raw.get("bwrap_network", "none") or "none").strip().lower()
+        if bwrap_network not in {"none", "host"}:
+            raise ValueError("tools.exec.bwrap_network must be 'none' or 'host'")
+        bwrap_read_only_root = bool(exec_raw.get("bwrap_read_only_root", True))
+        raw_bwrap_extra = exec_raw.get("bwrap_extra_args", []) or []
+        if isinstance(raw_bwrap_extra, list) and all(isinstance(x, str) for x in raw_bwrap_extra):
+            bwrap_extra_args = [str(x) for x in raw_bwrap_extra]
+        else:
+            raise ValueError("tools.exec.bwrap_extra_args must be a list of strings")
 
         mcp = McpConfig.from_dict(data.get("mcp"))
         memory = MemoryConfig.from_dict(data.get("memory"))
@@ -1306,6 +1321,10 @@ class AgentConfig:
             oci_memory=oci_memory,
             oci_cpus=oci_cpus,
             oci_pids_limit=oci_pids_limit,
+            bwrap_executable=bwrap_executable,
+            bwrap_network=bwrap_network,
+            bwrap_read_only_root=bwrap_read_only_root,
+            bwrap_extra_args=bwrap_extra_args,
             optional_tools_jedi=optional_tools_jedi,
             optional_tools_pyright=optional_tools_pyright,
             optional_tools_libcst=optional_tools_libcst,
@@ -1438,6 +1457,10 @@ class AgentConfig:
             "oci_extra_args": list(self.oci_extra_args),
             "oci_memory": str(self.oci_memory),
             "oci_cpus": str(self.oci_cpus),
+            "bwrap_executable": str(self.bwrap_executable),
+            "bwrap_network": str(self.bwrap_network),
+            "bwrap_read_only_root": bool(self.bwrap_read_only_root),
+            "bwrap_extra_args": list(self.bwrap_extra_args),
         }
         if self.oci_pids_limit is not None:
             exec_out["oci_pids_limit"] = int(self.oci_pids_limit)

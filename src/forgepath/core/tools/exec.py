@@ -343,7 +343,95 @@ class OciRunner(ExecRunner):
         )
 
 
-def build_exec_runner(runner: str = "local", oci_config: OciRunnerConfig | None = None) -> ExecRunner:
+@dataclass
+class BwrapRunnerConfig:
+    executable: str = "bwrap"
+    network: str = "none"  # none | host
+    read_only_root: bool = True
+    extra_args: list[str] = field(default_factory=list)
+
+
+class BwrapRunner(ExecRunner):
+    name = "bwrap"
+
+    def __init__(self, config: BwrapRunnerConfig | None = None):
+        self.config = config or BwrapRunnerConfig()
+
+    def _resolve_executable(self) -> str | None:
+        exe = str(self.config.executable or "bwrap").strip()
+        if not exe:
+            return None
+        found = shutil.which(exe)
+        return found or (exe if Path(exe).exists() else None)
+
+    def run(self, spec: ExecSpec) -> ExecResult:
+        if spec.shell or isinstance(spec.command, (str, bytes)) or not spec.command:
+            return ExecResult(False, "", "An argv sequence is required; shell execution is disabled.", 126, blocked=True, runner=self.name)
+        cmd_str = " ".join(spec.command)
+        blocked_pat = None if spec.allow_blocked else is_command_blocked(cmd_str)
+        if blocked_pat:
+            return ExecResult(False, "", f"Blocked command (matched: {blocked_pat})", 126, blocked=True, runner=self.name)
+
+        exe = self._resolve_executable()
+        if not exe:
+            return ExecResult(False, "", f"bwrap runner executable not found: {self.config.executable}", 127, runner=self.name)
+
+        repo_root = Path(spec.repo_root or spec.cwd or ".").resolve()
+        workdir = Path(spec.cwd or repo_root).resolve()
+        try:
+            workdir.relative_to(repo_root)
+        except Exception:
+            return ExecResult(False, "", f"cwd escapes repo root: {workdir}", 126, blocked=True, runner=self.name)
+
+        container_workdir = "/work" / workdir.relative_to(repo_root)
+        container_workdir_s = str(container_workdir).replace("\\", "/")
+        env_map = spec.env if spec.env is not None else build_sanitized_env(spec.env_allowlist)
+
+        cmd: list[str] = [exe, "--die-with-parent", "--unshare-pid", "--unshare-ipc", "--unshare-uts"]
+        net = str(self.config.network or "none").strip().lower()
+        if net == "none":
+            cmd.append("--unshare-net")
+        elif net != "host":
+            return ExecResult(False, "", f"Unsupported bwrap network mode: {self.config.network}", 2, runner=self.name)
+
+        # Minimal system binds (read-only). Only bind paths that exist on host.
+        ro_binds = ["/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc", "/run"]
+        for p in ro_binds:
+            if Path(p).exists():
+                cmd.extend(["--ro-bind", p, p])
+        # Common tool locations.
+        for p in ["/nix", "/opt"]:
+            if Path(p).exists():
+                cmd.extend(["--ro-bind", p, p])
+
+        cmd.extend(["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"])
+        # Workspace is writable; system binds above are read-only.
+        # read_only_root is accepted for config parity with OCI; bwrap root is always composed from explicit binds.
+        _ = self.config.read_only_root
+        cmd.extend(["--bind", str(repo_root), "/work"])
+        cmd.extend(["--chdir", container_workdir_s])
+        cmd.append("--clearenv")
+        for k, v in (env_map or {}).items():
+            if isinstance(k, str) and isinstance(v, str):
+                cmd.extend(["--setenv", k, v])
+        for a in self.config.extra_args or []:
+            if isinstance(a, str) and a:
+                cmd.append(a)
+        cmd.append("--")
+        cmd.extend(spec.command)
+
+        return _run_popen_streaming(
+            popen_args=cmd,
+            cwd=repo_root,
+            timeout=spec.timeout,
+            env=os.environ.copy(),
+            max_output_chars=spec.max_output_chars,
+            runner=self.name,
+            on_output=spec.on_output,
+        )
+
+
+def build_exec_runner(runner: str = "local", oci_config: OciRunnerConfig | None = None, bwrap_config: BwrapRunnerConfig | None = None) -> ExecRunner:
     r = (runner or "local").strip().lower()
     if r in {"local"}:
         return LocalRunner()
@@ -352,6 +440,8 @@ def build_exec_runner(runner: str = "local", oci_config: OciRunnerConfig | None 
         if r in {"docker", "podman"}:
             cfg.executable = r
         return OciRunner(cfg)
+    if r in {"bwrap", "bubblewrap"}:
+        return BwrapRunner(bwrap_config or BwrapRunnerConfig())
     raise ValueError(f"Unknown exec runner: {runner}")
 
 
