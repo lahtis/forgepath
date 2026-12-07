@@ -1,6 +1,6 @@
 # Testitapaukset: jokainen rivi dokumentin taulukosta.
 # Kentät: name, status, body_code (valinnainen), text (valinnainen),
-#         expect_code, expect_cooldown (valinnainen, vain kun dokumentti kertoo sen).
+#         expect_code, expect_rule ja expect_cooldown (valinnaiset).
 
 schema_version = 1
 
@@ -180,6 +180,7 @@ name = "429 FreeUsageLimitError"
 status = 429
 body_code = "FreeUsageLimitError"
 expect_code = "DAILY_LIMIT_EXCEEDED"
+expect_rule = "daily-limit-429"
 expect_cooldown = "service_wait"
 
 [[case]]
@@ -235,6 +236,7 @@ expect_cooldown = "transient"
 name = "429 pelkkä status"
 status = 429
 expect_code = "RATE_LIMIT_EXCEEDED"
+expect_rule = "rate-limit-429"
 expect_cooldown = "transient"
 
 [[case]]

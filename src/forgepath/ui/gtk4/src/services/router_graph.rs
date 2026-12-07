@@ -300,60 +300,50 @@ pub fn apply_error_rules_graph(mut value: toml::Value, graph: &Graph) -> Result<
     Ok(value)
 }
 
-#[derive(Debug, Clone, Default)]
+#[cfg(feature = "gui")]
+#[derive(Debug, serde::Serialize)]
 pub struct SimInput {
     pub status: Option<i64>,
+    pub provider: Option<String>,
     pub body_code: String,
-    pub message: String,
+    pub text: String,
 }
 
-#[derive(Debug, Clone)]
+#[cfg(feature = "gui")]
+#[derive(Debug, serde::Deserialize)]
 pub struct SimResult {
-    pub rule_id: String,
-    pub code: String,
+    pub rule_id: Option<String>,
+    pub code: Option<String>,
+    pub cooldown: Option<String>,
 }
 
-pub fn simulate_error_rules(value: &toml::Value, input: &SimInput) -> Option<SimResult> {
-    let rules = value.get("rule")?.as_array()?;
-    for rule in rules {
-        let when = rule.get("when").and_then(|v| v.as_table());
-        let Some(when) = when else { continue; };
-        let mut ok = true;
-        let mut checked = false;
+#[cfg(feature = "gui")]
+pub async fn simulate_error_rules(value: &toml::Value, input: &SimInput) -> Result<SimResult, String> {
+    use gtk4::gio::{Subprocess, SubprocessFlags};
+    use std::ffi::OsStr;
 
-        if let Some(s) = when.get("status").and_then(|v| v.as_integer()) {
-            checked = true;
-            ok &= input.status == Some(s);
-        }
-        if let Some(codes) = when.get("body_code") {
-            checked = true;
-            let wanted: Vec<String> = match codes {
-                toml::Value::String(s) => vec![s.clone()],
-                toml::Value::Array(a) => a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect(),
-                _ => vec![],
-            };
-            let got = input.body_code.trim().to_lowercase();
-            ok &= wanted.iter().any(|w| w.to_lowercase() == got);
-        }
-        if let Some(texts) = when.get("text_contains") {
-            checked = true;
-            let wanted: Vec<String> = match texts {
-                toml::Value::String(s) => vec![s.clone()],
-                toml::Value::Array(a) => a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect(),
-                _ => vec![],
-            };
-            let msg = input.message.to_lowercase();
-            ok &= wanted.iter().any(|w| msg.contains(&w.to_lowercase()));
-        }
-
-        if checked && ok {
-            return Some(SimResult {
-                rule_id: rule.get("id").and_then(|v| v.as_str()).unwrap_or("rule").to_string(),
-                code: rule.get("code").and_then(|v| v.as_str()).unwrap_or("UNKNOWN_ERROR").to_string(),
-            });
-        }
+    #[derive(serde::Serialize)]
+    struct Request<'a> {
+        rules: &'a toml::Value,
+        input: &'a SimInput,
     }
-    None
+
+    let request = serde_json::to_string(&Request { rules: value, input })
+        .map_err(|error| error.to_string())?;
+    let runner = crate::services::runner::ForgepathRunner::default();
+    let process = Subprocess::newv(
+        &[runner.program.as_os_str(), OsStr::new("errors"), OsStr::new("simulate")],
+        SubprocessFlags::STDIN_PIPE | SubprocessFlags::STDOUT_PIPE | SubprocessFlags::STDERR_PIPE,
+    )
+    .map_err(|error| format!("Could not start Forgepath: {error}"))?;
+    let (stdout, stderr) = process.communicate_utf8_future(Some(request)).await
+        .map_err(|error| error.to_string())?;
+    if !process.is_successful() {
+        let detail = stderr.as_deref().unwrap_or("").trim();
+        return Err(format!("Forgepath error simulation failed: {detail}"));
+    }
+    serde_json::from_str(stdout.as_deref().unwrap_or(""))
+        .map_err(|error| format!("Invalid Forgepath simulation result: {error}"))
 }
 
 fn shorten(s: &str, max: usize) -> String {
@@ -433,5 +423,16 @@ cooldown = "none"
         let rules = updated.get("rule").unwrap().as_array().unwrap();
         assert_eq!(rules[0].get("code").unwrap().as_str().unwrap(), "B");
         assert_eq!(rules[1].get("code").unwrap().as_str().unwrap(), "B");
+    }
+
+    #[test]
+    fn inspector_can_round_trip_rule_conditions() {
+        let value: toml::Value = toml::from_str(
+            r#"when = { status_in = [429, 503], body_code_in = ["daily", "busy"], text_contains = "limit" }"#,
+        )
+        .unwrap();
+        let condition = value.get("when").unwrap();
+        let edited: toml::Value = toml::from_str(&format!("when = {condition}")).unwrap();
+        assert_eq!(edited.get("when"), Some(condition));
     }
 }

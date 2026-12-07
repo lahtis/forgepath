@@ -4,42 +4,16 @@
 Käyttö:
     python3 -I check_errors.py errors.default.toml errors.cases.toml
 
-Tämä on prototyyppi tulevalle komennolle `forgepath errors check` / `test`.
-Vain standardikirjasto.
+Tarkistin käyttää samaa sääntötulkintaa kuin `forgepath errors simulate`.
 """
 import sys
 import tomllib
-
-KNOWN_WHEN = {"status", "status_in", "body_code_in", "text_contains"}
+from pathlib import Path
 
 
 def load(path):
     with open(path, "rb") as f:
         return tomllib.load(f)
-
-
-def matches(rule, case):
-    if rule.get("provider") not in (None, case.get("provider")):
-        return False
-    when = rule["when"]
-    if "status" in when and when["status"] != case.get("status"):
-        return False
-    if "status_in" in when and case.get("status") not in when["status_in"]:
-        return False
-    if "body_code_in" in when and case.get("body_code") not in when["body_code_in"]:
-        return False
-    if "text_contains" in when:
-        text = (case.get("text") or "").lower()
-        if when["text_contains"].lower() not in text:
-            return False
-    return True
-
-
-def classify(data, case):
-    for rule in data["rule"]:
-        if matches(rule, case):
-            return rule
-    return None
 
 
 def implies(b, a):
@@ -57,12 +31,23 @@ def implies(b, a):
             if b_val is None or not set(b_val) <= set(a_val):
                 return False
         elif key == "text_contains":
-            if b_val is None or a_val.lower() not in b_val.lower():
+            a_fragments = [a_val] if isinstance(a_val, str) else a_val
+            b_fragments = [b_val] if isinstance(b_val, str) else b_val
+            if not b_fragments or not all(
+                any(a.lower() in b.lower() for a in a_fragments) for b in b_fragments
+            ):
+                return False
+        elif key == "body_code":
+            a_codes = [a_val] if isinstance(a_val, str) else a_val
+            b_codes = [b_val] if isinstance(b_val, str) else b_val
+            if not b_codes or not {code.lower() for code in b_codes} <= {code.lower() for code in a_codes}:
                 return False
     return True
 
 
 def lint(data):
+    from forgepath.core.error_rules import CONDITION_TYPES
+
     problems = []
     rules = data.get("rule", [])
     policies = data.get("policy", {})
@@ -76,7 +61,7 @@ def lint(data):
         if not when:
             problems.append(f"sääntö {rid}: tyhjä ehto osuisi kaikkeen")
             continue
-        unknown = set(when) - KNOWN_WHEN
+        unknown = set(when) - CONDITION_TYPES.keys()
         if unknown:
             problems.append(f"sääntö {rid}: tuntematon ehto {sorted(unknown)}")
         if rule.get("code") not in policies:
@@ -100,23 +85,24 @@ def lint(data):
 
 
 def run_cases(data, cases):
+    from forgepath.core.error_rules import evaluate_error_rules
+
     failures = []
-    fallback = data.get("fallback", {}).get("code")
     for case in cases["case"]:
-        rule = classify(data, case)
-        code = rule["code"] if rule else fallback
-        if code != case["expect_code"]:
-            failures.append(
-                f"{case['name']}: odotettiin {case['expect_code']}, sain {code}"
-                f" (sääntö {rule.get('id') if rule else 'fallback'})"
-            )
-            continue
-        expected = case.get("expect_cooldown")
-        if expected is not None:
-            actual = data["policy"].get(code, {}).get("cooldown")
-            if actual != expected:
+        try:
+            result = evaluate_error_rules(data, case)
+        except ValueError as exc:
+            failures.append(f"{case['name']}: {exc}")
+            break
+        for expected_key, result_key in (
+            ("expect_code", "code"),
+            ("expect_rule", "rule_id"),
+            ("expect_cooldown", "cooldown"),
+        ):
+            if expected_key in case and result[result_key] != case[expected_key]:
                 failures.append(
-                    f"{case['name']}: koodin {code} jäähy on {actual}, odotettiin {expected}"
+                    f"{case['name']}: {result_key}: odotettiin {case[expected_key]}, "
+                    f"sain {result[result_key]} (sääntö {result['rule_id'] or 'fallback'})"
                 )
     return failures
 
@@ -142,4 +128,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
     sys.exit(main(sys.argv))

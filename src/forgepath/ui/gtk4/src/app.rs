@@ -1073,11 +1073,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                         rule_code.append_text("ENDPOINT_UNAVAILABLE");
                         rule_code.append_text("REQUEST_CANCELLED");
                         rule_code.append_text("UNKNOWN_ERROR");
-                        let rule_status = gtk4::Entry::builder().placeholder_text("when.status (esim. 429)").build();
-                        let rule_body = gtk4::Entry::builder().placeholder_text("when.body_code").build();
-                        let rule_text = gtk4::Entry::builder().placeholder_text("when.text_contains").build();
+                        let rule_when = gtk4::Entry::builder().placeholder_text("{ status = 429 }").build();
                         let rule_apply = gtk4::Button::with_label("Käytä sääntöön / Apply rule");
-                        for (lbl, w) in [("id", rule_id.upcast_ref::<gtk4::Widget>()), ("code", rule_code.upcast_ref::<gtk4::Widget>()), ("status", rule_status.upcast_ref::<gtk4::Widget>()), ("body_code", rule_body.upcast_ref::<gtk4::Widget>()), ("text_contains", rule_text.upcast_ref::<gtk4::Widget>())] {
+                        for (lbl, w) in [("id", rule_id.upcast_ref::<gtk4::Widget>()), ("code", rule_code.upcast_ref::<gtk4::Widget>()), ("when (TOML)", rule_when.upcast_ref::<gtk4::Widget>())] {
                             let b = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
                             b.append(&gtk4::Label::builder().label(lbl).halign(gtk4::Align::Start).css_classes(["dim-label"]).build());
                             b.append(w);
@@ -1115,9 +1113,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                             let policy_box = policy_box.clone();
                             let rule_id = rule_id.clone();
                             let rule_code = rule_code.clone();
-                            let rule_status = rule_status.clone();
-                            let rule_body = rule_body.clone();
-                            let rule_text = rule_text.clone();
+                            let rule_when = rule_when.clone();
                             let policy_code = policy_code.clone();
                             let policy_cooldown = policy_cooldown.clone();
                             let policy_failure = policy_failure.clone();
@@ -1145,13 +1141,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                                                     if i > 50 { rule_code.set_active(None); break; }
                                                 }
                                             }
-                                            let when = rule.get("when").and_then(|v| v.as_table());
-                                            let status = when.and_then(|w| w.get("status")).map(|v| v.to_string()).unwrap_or_default();
-                                            let body = when.and_then(|w| w.get("body_code")).and_then(|v| v.as_str()).unwrap_or("");
-                                            let text = when.and_then(|w| w.get("text_contains")).and_then(|v| v.as_str()).unwrap_or("");
-                                            rule_status.set_text(&status);
-                                            rule_body.set_text(body);
-                                            rule_text.set_text(text);
+                                            rule_when.set_text(&rule.get("when").map(|v| v.to_string()).unwrap_or_default());
                                             rule_box.set_visible(true);
                                             return;
                                         }
@@ -1184,9 +1174,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                             let view_c = editor.view.clone();
                             let rule_id = rule_id.clone();
                             let rule_code = rule_code.clone();
-                            let rule_status = rule_status.clone();
-                            let rule_body = rule_body.clone();
-                            let rule_text = rule_text.clone();
+                            let rule_when = rule_when.clone();
                             let insp_kind = insp_kind.clone();
                             rule_apply.connect_clicked(move |_| {
                                 let Some(sel) = view_c.selected_node_id() else { insp_kind.set_label("Ei valittua sääntöä"); return; };
@@ -1198,16 +1186,16 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                                 let new_id = rule_id.text().trim().to_string();
                                 if !new_id.is_empty() { rule.insert("id".into(), toml::Value::String(new_id)); }
                                 if let Some(code) = rule_code.active_text() { rule.insert("code".into(), toml::Value::String(code.to_string())); }
-                                let when = rule.entry("when").or_insert_with(|| toml::Value::Table(Default::default()));
-                                if let Some(when) = when.as_table_mut() {
-                                    let st = rule_status.text().trim().to_string();
-                                    if st.is_empty() { when.remove("status"); }
-                                    else if let Ok(n) = st.parse::<i64>() { when.insert("status".into(), toml::Value::Integer(n)); }
-                                    let bc = rule_body.text().trim().to_string();
-                                    if bc.is_empty() { when.remove("body_code"); } else { when.insert("body_code".into(), toml::Value::String(bc)); }
-                                    let tx = rule_text.text().trim().to_string();
-                                    if tx.is_empty() { when.remove("text_contains"); } else { when.insert("text_contains".into(), toml::Value::String(tx)); }
-                                }
+                                let source = format!("when = {}", rule_when.text().trim());
+                                let Ok(mut entry) = toml::from_str::<toml::Table>(&source) else {
+                                    insp_kind.set_label("Invalid TOML condition");
+                                    return;
+                                };
+                                let Some(toml::Value::Table(when)) = entry.remove("when") else {
+                                    insp_kind.set_label("The condition must be a TOML table");
+                                    return;
+                                };
+                                rule.insert("when".into(), toml::Value::Table(when));
                                 let mut graph = crate::services::router_graph::graph_from_toml(&value);
                                 let old = view_c.graph();
                                 for n in &mut graph.nodes { if let Some(on) = old.nodes.iter().find(|x| x.id == n.id) { n.x = on.x; n.y = on.y; } }
@@ -1256,12 +1244,14 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                         let sim_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
                         sim_row.set_margin_start(8); sim_row.set_margin_end(8); sim_row.set_margin_bottom(6);
                         let sim_status = gtk4::Entry::builder().placeholder_text("status (esim. 429)").width_chars(10).build();
+                        let sim_provider = gtk4::Entry::builder().placeholder_text("provider ID").width_chars(14).build();
                         let sim_code = gtk4::Entry::builder().placeholder_text("body code").width_chars(18).build();
                         let sim_msg = gtk4::Entry::builder().placeholder_text("message contains").hexpand(true).build();
                         let sim_btn = gtk4::Button::with_label("Simuloi");
                         let sim_out = gtk4::Label::builder().label("Simulaatio: -").halign(gtk4::Align::Start).selectable(true).css_classes(["dim-label"]).build();
                         sim_row.append(&gtk4::Label::new(Some("Sim:")));
                         sim_row.append(&sim_status);
+                        sim_row.append(&sim_provider);
                         sim_row.append(&sim_code);
                         sim_row.append(&sim_msg);
                         sim_row.append(&sim_btn);
@@ -1280,51 +1270,76 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                         {
                             let original = original.clone();
                             let view_c = editor.view.clone();
-                            let sim_status = sim_status.clone();
-                            let sim_code = sim_code.clone();
-                            let sim_msg = sim_msg.clone();
-                            let sim_out = sim_out.clone();
-                            sim_btn.connect_clicked(move |_| {
-                                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                    let status_val = sim_status.text().trim().parse::<i64>().ok();
-                                    let input = crate::services::router_graph::SimInput {
-                                        status: status_val,
-                                        body_code: sim_code.text().trim().to_string(),
-                                        message: sim_msg.text().trim().to_string(),
-                                    };
-                                    let base = original.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default()));
-                                    let g = view_c.graph();
-                                    let value = crate::services::router_graph::apply_error_rules_graph(base, &g)
-                                        .unwrap_or_else(|_| original.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default())));
-                                    match crate::services::router_graph::simulate_error_rules(&value, &input) {
-                                        Some(r) => {
-                                            sim_out.set_label(&format!("Osuma: {} -> {}", r.rule_id, r.code));
-                                            // build visual path: input -> matched rule -> code node
-                                            let mut points: Vec<(f64,f64)> = Vec::new();
-                                            let center = |n: &crate::domain::graph::Node| (n.x + 120.0, n.y + 40.0);
-                                            if let Some(n) = g.nodes.iter().find(|n| n.id == "input") { points.push(center(n)); }
-                                            // find rule node by rule id in title
-                                            if let Some(n) = g.nodes.iter().find(|n| n.id.starts_with("rule:") && n.title.starts_with(&format!("{}\n", r.rule_id))) {
-                                                points.push(center(n));
-                                            } else if let Some(n) = g.nodes.iter().find(|n| n.title.starts_with(&r.rule_id)) {
-                                                points.push(center(n));
-                                            }
-                                            let code_id = format!("code:{}", r.code);
-                                            if let Some(n) = g.nodes.iter().find(|n| n.id == code_id) { points.push(center(n)); }
-                                            if points.len() >= 2 { view_c.set_sim_path(points); } else { view_c.clear_sim(); }
-                                        }
-                                        None => {
-                                            sim_out.set_label("Ei osumaa (UNKNOWN_ERROR fallback)");
+                            sim_btn.connect_clicked(move |button| {
+                                let status_text = sim_status.text();
+                                let status = match status_text.trim() {
+                                    "" => None,
+                                    text => match text.parse::<i64>() {
+                                        Ok(status) => Some(status),
+                                        Err(_) => {
                                             view_c.clear_sim();
+                                            sim_out.set_label("Invalid HTTP status");
+                                            return;
                                         }
+                                    },
+                                };
+                                let provider = sim_provider.text().trim().to_string();
+                                let input = crate::services::router_graph::SimInput {
+                                    status,
+                                    provider: (!provider.is_empty()).then_some(provider),
+                                    body_code: sim_code.text().to_string(),
+                                    text: sim_msg.text().to_string(),
+                                };
+                                let graph = view_c.graph();
+                                let value = match crate::services::router_graph::apply_error_rules_graph(
+                                    original.borrow().clone(), &graph,
+                                ) {
+                                    Ok(value) => value,
+                                    Err(error) => {
+                                        view_c.clear_sim();
+                                        sim_out.set_label(&format!("Simulation error: {error}"));
+                                        return;
                                     }
-                                }));
-                                if let Err(e) = result {
-                                    let msg = if let Some(s) = e.downcast_ref::<&str>() { s.to_string() }
-                                        else if let Some(s) = e.downcast_ref::<String>() { s.clone() }
-                                        else { "tuntematon panic".to_string() };
-                                    sim_out.set_label(&format!("Simulaatiovirhe: {msg}"));
-                                }
+                                };
+                                view_c.clear_sim();
+                                sim_out.set_label("Simulating…");
+                                button.set_sensitive(false);
+                                let button = button.clone();
+                                let sim_out = sim_out.clone();
+                                let view = view_c.clone();
+                                glib::MainContext::default().spawn_local(async move {
+                                    let result = crate::services::router_graph::simulate_error_rules(&value, &input).await;
+                                    button.set_sensitive(true);
+                                    let outcome = match result {
+                                        Ok(outcome) => outcome,
+                                        Err(error) => {
+                                            sim_out.set_label(&format!("Simulation error: {error}"));
+                                            return;
+                                        }
+                                    };
+                                    let Some(code) = outcome.code else {
+                                        sim_out.set_label("No matching rule");
+                                        return;
+                                    };
+                                    let rule_id = outcome.rule_id.as_deref().unwrap_or("fallback");
+                                    let cooldown = outcome.cooldown.as_deref().unwrap_or("–");
+                                    sim_out.set_label(&format!("{rule_id} → {code} | Cooldown: {cooldown}"));
+                                    let rule_title = outcome.rule_id.map(|id| format!("{id}\n"));
+                                    let code_id = format!("code:{code}");
+                                    let nodes = [
+                                        graph.nodes.iter().find(|node| node.id == "input"),
+                                        rule_title.as_ref().and_then(|title| graph.nodes.iter().find(|node| {
+                                            node.id.starts_with("rule:") && node.title.starts_with(title)
+                                        })),
+                                        graph.nodes.iter().find(|node| node.id == code_id),
+                                    ];
+                                    let points: Vec<_> = nodes.into_iter().flatten()
+                                        .map(|node| (node.x + 120.0, node.y + 40.0))
+                                        .collect();
+                                    if points.len() >= 2 {
+                                        view.set_sim_path(points);
+                                    }
+                                });
                             });
                         }
                         {

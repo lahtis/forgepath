@@ -17,6 +17,10 @@ python3 -I error-rules/openai-compatible/check_errors.py \
   error-rules/openai-compatible/errors.cases.toml
 ```
 
+Tarkistin ja GTK4:n Blueprint käyttävät Forgepathin samaa sääntötulkintaa. Blueprint lähettää muokatun sääntöpohjan ja simuloidun virheen JSONina komennolle `forgepath errors simulate`. Vastauksessa ovat osuneen säännön tunnus, virhekoodi ja jäähypolitiikka. Varasäännön virhekoodi tulee `[fallback]`-taulusta.
+
+Säännön `provider` rajaa osumat palvelutunnukseen. `when` voi sisältää tilakoodin `status`, tilakoodilistan `status_in`, virhekoodilistan `body_code_in` ja tekstiehdon `text_contains`. `body_code_in` vertaa koodia täsmälleen. Vanhan graafiviennin `body_code`-ehto tulkitaan edelleen kirjainkoosta riippumatta.
+
 ## Palvelukohtaiset säännöt
 
 OpenAI-yhteensopivan palvelun poikkeamat voi mallintaa tarkastetun palveluprofiilin `[errors]`-osiossa. Profiilissa kuvataan esimerkiksi palvelun oma virhekoodin kenttä tai tapa erottaa päiväkiintiö muista HTTP 429 -vastauksista. Kun tuki kytketään ytimeen, tarkka palvelukohtainen sääntö tarkistetaan ennen yleistä varasääntöä. Lisää jokaiselle poikkeamalle testitapaus, joka osoittaa odotetun luokituksen.
@@ -25,6 +29,5 @@ Omalle virherakenteelle voi tehdä rinnakkaisen sääntöpohjan `error-rules/`-h
 
 ## Seuraava askel
 
-- Siirrä ydinlogiikka `src/forgepath/core/error_rules.py`:iin.
-- Lisää CLI: `forgepath errors check ...`
-- Yhtenäistä GTK4-simulaation ja tarkistimen sääntötulkinta. Kytke sen jälkeen normalisointi ja reititys yhteiseen sääntödataan.
+- Lisää CLI: `forgepath errors check ...`.
+- Kytke normalisointi ja reititys yhteiseen sääntödataan erikseen valituille palveluprofiileille.
