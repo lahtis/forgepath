@@ -71,8 +71,9 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
     - **Riippuvuus:** Riippuvuus: MCP stdio-asiakas + tool-registry-kytkentä **valmis**; vaatii docs-palvelimen valinnan, cache-suunnittelun ja käyttöoikeusrajat.
 - [~] **1.3 Pakettirekisterit**
   - **Riippuvuus:** Riippuvuus: `package_info` (PyPI/npm/crates) **valmis**; laajennus vaatii ekosysteemikohtaiset rekisteriadapterit.
-  - [ ] Laajennus muihin ekosysteemeihin (esim. Maven jne.) ja syvempi julkaisu-/yhteensopivuusanalyysi.
-    - **Riippuvuus:** Riippuvuus: pakettirekisteriadapterin rajapinta **valmis**; vaatii kohde-ekosysteemin (Maven jne.) API/rajat.
+  - [x] Maven Central (perus): `package_info` tukee `maven/mvn` (`group:artifact`) Solr search API:lla.
+  - [ ] Muiden ekosysteemien laajennus (esim. NuGet/RubyGems/Go) ja syvempi julkaisu-/yhteensopivuusanalyysi.
+    - **Riippuvuus:** pakettirekisteriadapterin rajapinta **valmis**; vaatii kohde-ekosysteemin API/rajat.
 - [~] **1.4 Ulkoinen verkkohaku (viimeinen keino)**
   - [x] Paikallinen SearXNG JSON -hakutaustaksi asetuksella `FORGEPATH_SEARXNG_URL`. [Käyttöohje](docs/fi/tiedonhaku-ja-tyokalut.md#paikallinen-searxng)
   - **Riippuvuus:** Riippuvuus: `web_search` opt-in + policy **valmis**; hallittu GitHub-haku vaatii erillisen rajauksen.
