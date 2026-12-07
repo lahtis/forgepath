@@ -62,6 +62,12 @@ Jos tarvitset vain tietyn ryhmän, käytä esimerkiksi komentoa `python -m pip i
 | `terminal` | Trace-tiedoston [Rich-tilannekuva ja Textual-monitori](./havainnointi-ja-audit.md#terminaalin-tilanäkymä) |
 | `all` | Kaikki valinnaiset riippuvuudet, mukaan lukien `terminal` |
 
+Debian/Ubuntu-järjestelmässä voit asentaa LibCST:n myös paketista:
+
+```bash
+sudo apt install python3-libcst
+```
+
 Tree-sitter-jäsenninkirjaston lisäksi tarvitset käyttämiesi kielten kieliopit. JavaScriptin sekä TypeScriptin ja TSX:n saat komennolla `python -m pip install tree-sitter-javascript tree-sitter-typescript`. LSP-kielipalvelin ja valinnainen Code Atlas asennetaan erikseen. [Atlasin käyttö vertailussa](./kaytto.md#vertaa-python-graafia-ja-atlasia)
 
 ## Ensimmäinen konfiguraatio
