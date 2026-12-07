@@ -150,11 +150,10 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
   - **Riippuvuudet:** `package_info(name, ecosystem="pypi")` (versio/riippuvuudet/julkaisu, ennen importteja/API-käyttöä).
   - **Dokumentaatio:** `fetch_docs(library, version=None)` (versiotarkka docs/MCP-lähde).
   - **Web (viimeinen keino):** `web_search(query, max_results=5)` (vain virheet/issues/tuntemattomat kirjastot; ei repo-spesifistä hakua).
-- [~] **5.2 Työkalujen rekisteröinti ja skeemagenerointi**
-  - **Riippuvuus:** Riippuvuus: `Tool.from_func`/registry **valmis**; skeemagenerointi vaatii provider-formaattien yhtenäistämisen ja testit.
-  - **Tila:** `Tool.from_func` + `build_parameters_schema` tuottavat skeeman automaattisesti. Lisätty provider-exportit `Tool.to_openai()`, `to_anthropic()`, `to_gemini()`, `to_provider()` ja `ToolRegistry.specs(provider_format="internal|openai|anthropic|gemini")`. Jäljellä: varmistaa exportit vastaavat käytännössä provider-API:en ajantasaisia kenttiä/tool-choice-integraatiota ja lisätä laajemmat skeematestit.
-  - Yhtenäinen `Tool`-rakenne (nimi, kuvaus, funktio, parametriskeema), esim. `Tool.from_func(...)` + introspektio/docstring → automaattinen skeema (OpenAI/Anthropic/Gemini) ilman duplikaatiota.
-  - Keskitetty rekisteri helpottaa reititystä, provider-vaihtoa ja käyttöoikeuspolitiikkoja.
+- [x] **5.2 Työkalujen rekisteröinti ja skeemagenerointi** (perus valmis)
+  - **Riippuvuus:** `Tool.from_func`/registry **valmis**.
+  - **Tila (2026-12-07):** `Tool.from_func` + `build_parameters_schema` tuottavat skeeman automaattisesti. Provider-exportit: `Tool.to_openai()`, `to_anthropic()`, `to_gemini()`, `to_provider()` ja `ToolRegistry.specs(provider_format="internal|openai|anthropic|gemini")`. Lisätty perus-skeemaexport-testit (`tests/test_tools.py`).
+  - Yhtenäinen `Tool`-rakenne (nimi, kuvaus, funktio, parametriskeema) ilman duplikaatiota. Keskitetty rekisteri helpottaa reititystä, provider-vaihtoa ja käyttöoikeuspolitiikkoja.
 - [ ] **5.3 Suoritusympäristö ja komentoturva**
   - **Riippuvuus:** Riippuvuus: exec guardrail + OCI-runner **valmis**; täydellinen hiekkalaatikko vaatii bwrap/default sandbox -päätökset.
   - `run_*`-työkalut eristetysti (kevyt: rajoitettu aliprosessi/cwd, vahvempi: Docker/bwrap/firejail).

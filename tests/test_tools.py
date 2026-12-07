@@ -641,3 +641,25 @@ def test_python_cst_rename_dry_run_and_apply(tmp_path: Path):
     res2 = tool.run(path="a.py", old_name="foo", new_name="bar", apply=True)
     assert res2["applied"] is True
     assert (tmp_path / "a.py").read_text(encoding="utf-8").startswith("def bar():")
+
+
+def test_tool_schema_provider_exports():
+    from forgepath.core.tools.registry import Tool
+
+    def demo(path: str, n: int = 1) -> str:
+        """Demo tool."""
+        return path
+
+    t = Tool.from_func(demo, name="demo")
+    oa = t.to_openai()
+    assert oa["type"] == "function"
+    assert oa["function"]["name"] == "demo"
+    assert oa["function"]["parameters"]["properties"]["path"]["type"] == "string"
+    assert "path" in oa["function"]["parameters"].get("required", [])
+    an = t.to_anthropic()
+    assert an["name"] == "demo"
+    assert an["input_schema"]["properties"]["n"]["type"] == "integer"
+    ge = t.to_gemini()
+    assert ge["name"] == "demo"
+    assert "parameters" in ge
+    assert t.to_provider("internal")["name"] == "demo"
