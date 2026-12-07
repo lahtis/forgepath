@@ -390,3 +390,29 @@ def default_index_path(repo_path: Path) -> Path:
         p = Path(override)
         return p if p.is_absolute() else (repo_path / p)
     return repo_path / ".forgepath_index.sqlite3"
+
+
+def watch_index(repo_path: Path, *, interval: float = 2.0, max_files: int = 2000, once: bool = False) -> None:
+    """Simple polling watcher: incrementally rebuild semantic index when files change."""
+    import time
+
+    root = repo_path.resolve()
+    idx = SemanticIndex(root, index_path=default_index_path(root))
+    while True:
+        stats = idx.build(max_files=max_files)
+        print(json.dumps({"event": "semantic_index_refresh", "repo": str(root), **stats}, ensure_ascii=False), flush=True)
+        if once:
+            return
+        time.sleep(max(0.2, float(interval)))
+
+
+if __name__ == "__main__":
+    import argparse
+
+    ap = argparse.ArgumentParser(description="Build/watch Forgepath semantic index")
+    ap.add_argument("repo", nargs="?", default=".")
+    ap.add_argument("--watch", action="store_true")
+    ap.add_argument("--interval", type=float, default=2.0)
+    ap.add_argument("--max-files", type=int, default=2000)
+    args = ap.parse_args()
+    watch_index(Path(args.repo), interval=args.interval, max_files=args.max_files, once=not args.watch)

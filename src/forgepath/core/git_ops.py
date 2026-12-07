@@ -120,9 +120,38 @@ class GitRepo:
                 args.append("--check")
             args.append(str(tmp_path))
             res = self._run(*args)
+            if res.success and not check_only:
+                self._refresh_semantic_index_for_diff(diff_text)
             return res
         finally:
             tmp_path.unlink(missing_ok=True)
+
+    def _refresh_semantic_index_for_diff(self, diff_text: str) -> None:
+        """Best-effort: refresh semantic index entries for files touched by an applied diff."""
+        try:
+            from .semantic_index import SemanticIndex, default_index_path
+            idx_path = default_index_path(self.repo_path)
+            if not idx_path.exists():
+                return
+            paths: list[str] = []
+            for line in (diff_text or "").splitlines():
+                if line.startswith("+++ b/"):
+                    p = line[6:].strip()
+                    if p and p != "/dev/null":
+                        paths.append(p)
+                elif line.startswith("--- a/"):
+                    p = line[6:].strip()
+                    if p and p != "/dev/null":
+                        paths.append(p)
+            # de-dupe
+            seen = set(); uniq = []
+            for p in paths:
+                if p in seen: continue
+                seen.add(p); uniq.append(p)
+            if uniq:
+                SemanticIndex(self.repo_path, index_path=idx_path).refresh_files(uniq)
+        except Exception:
+            return
 
     def get_diff(self) -> str:
         """Palauttaa nykyiset muutokset näyttöä tai katselmointia varten."""

@@ -1011,6 +1011,7 @@ def create_builtin_tools(
                 out["preview_truncated"] = True
         if changed and apply:
             target.write_text(new_source, encoding="utf-8")
+            _refresh_semantic_index([path])
             out["applied"] = True
         return out
 
