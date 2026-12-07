@@ -250,8 +250,8 @@ class ErrorParser:
             code=code,
             provider=self.provider,
             message=safe_message,
-            temporary=self._is_temporary(code),
-            retryable=self._is_retryable(code),
+            temporary=is_temporary_error(code),
+            retryable=is_retryable_error(code),
             http_status=http_status,
             provider_code=provider_code,
             details=safe_details,
@@ -820,31 +820,30 @@ class ErrorParser:
 
         return UNKNOWN_ERROR
 
-    @staticmethod
-    def _is_temporary(code: str) -> bool:
-        """Return whether an error is considered temporary."""
-        return code in {
-            RATE_LIMIT_EXCEEDED,
-            CONCURRENCY_LIMIT_EXCEEDED,
-            DAILY_LIMIT_EXCEEDED,
-            NETWORK_ERROR,
-            LOCAL_CONNECTION_FAILED,
-            SERVICE_UNAVAILABLE,
-            ENDPOINT_UNAVAILABLE,
-            TIMEOUT,
-            REQUEST_CANCELLED,
-        }
 
-    @staticmethod
-    def _is_retryable(code: str) -> bool:
-        """Return whether an error can normally be retried."""
-        return code in {
-            RATE_LIMIT_EXCEEDED,
-            CONCURRENCY_LIMIT_EXCEEDED,
-            NETWORK_ERROR,
-            LOCAL_CONNECTION_FAILED,
-            SERVICE_UNAVAILABLE,
-            ENDPOINT_UNAVAILABLE,
-            TIMEOUT,
-            REQUEST_CANCELLED,
-        }
+def is_temporary_error(code: str) -> bool:
+    """Return whether an error is considered temporary."""
+    return code in {
+        RATE_LIMIT_EXCEEDED,
+        CONCURRENCY_LIMIT_EXCEEDED,
+        DAILY_LIMIT_EXCEEDED,
+        NETWORK_ERROR,
+        LOCAL_CONNECTION_FAILED,
+        SERVICE_UNAVAILABLE,
+        ENDPOINT_UNAVAILABLE,
+        TIMEOUT,
+        REQUEST_CANCELLED,
+    }
+
+def is_retryable_error(code: str) -> bool:
+    """Return whether an error can normally be retried."""
+    return code in {
+        RATE_LIMIT_EXCEEDED,
+        CONCURRENCY_LIMIT_EXCEEDED,
+        NETWORK_ERROR,
+        LOCAL_CONNECTION_FAILED,
+        SERVICE_UNAVAILABLE,
+        ENDPOINT_UNAVAILABLE,
+        TIMEOUT,
+        REQUEST_CANCELLED,
+    }

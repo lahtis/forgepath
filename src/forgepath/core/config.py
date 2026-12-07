@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 from .errors.providers import is_ollama_endpoint
 from .model_quality import ModelQualityConfig
+from .provider_error_policy import ProviderErrorPolicy
 from .rate_limits import RateLimitConfig
 from .skills import SkillsConfig
 from .utils.safe_http_common import MAX_RESPONSE_BYTES
@@ -458,6 +459,7 @@ class ProviderConfig:
     models_response_max_bytes: int = MAX_RESPONSE_BYTES
     extra_body: dict[str, Any] = field(default_factory=dict)
     num_ctx: int | None = None
+    error_policy: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
@@ -467,6 +469,8 @@ class ProviderConfig:
             out.pop("extra_body", None)
         if self.num_ctx is None:
             out.pop("num_ctx")
+        if not self.error_policy:
+            out.pop("error_policy")
         return out
 
 
@@ -1024,6 +1028,8 @@ class AgentConfig:
     mcp: McpConfig = field(default_factory=McpConfig)
     memory: MemoryConfig = field(default_factory=MemoryConfig)
     skills: SkillsConfig = field(default_factory=SkillsConfig)
+    router_templates: dict[str, Any] = field(default_factory=dict)
+    provider_error_policies: dict[str, ProviderErrorPolicy] = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: str | Path, *, read_dotenv: bool = True) -> AgentConfig:
@@ -1038,7 +1044,7 @@ class AgentConfig:
             if not isinstance(fp, dict):
                 raise ValueError(f"No [tool.forgepath] section found in {p}")
             data = fp
-        cfg = cls.from_dict(data)
+        cfg = cls.from_dict(data, config_dir=p.resolve().parent)
         cfg.config_path = str(p.resolve())
         if read_dotenv:
             try:
@@ -1048,9 +1054,12 @@ class AgentConfig:
         return cfg
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> AgentConfig:
+    def from_dict(cls, data: dict[str, Any], *, config_dir: Path | None = None) -> AgentConfig:
         providers_raw = data.get("providers", {}) or {}
         providers: dict[str, ProviderConfig] = {}
+        templates_raw = data.get("router_templates")
+        router_templates = templates_raw if isinstance(templates_raw, dict) else {}
+        error_policies: dict[str, ProviderErrorPolicy] = {}
         for name, cfg in providers_raw.items():
             if not isinstance(cfg, dict):
                 raise ValueError(f"Provider '{name}' is invalid")
@@ -1068,6 +1077,13 @@ class AgentConfig:
                 )
             num_ctx = cfg.get("num_ctx")
             default_max_ctx = num_ctx if type(num_ctx) is int else 4096
+            error_policy = cfg.get("error_policy", "")
+            if not isinstance(error_policy, str):
+                raise ValueError(f"providers.{name}.error_policy must be a router template name")
+            if error_policy:
+                error_policies[name] = ProviderErrorPolicy.load(
+                    error_policy, router_templates.get(error_policy), name, config_dir or Path.cwd(),
+                )
             providers[name] = ProviderConfig(
                 name=name,
                 base_url=str(base_url),
@@ -1083,6 +1099,7 @@ class AgentConfig:
                 models_response_max_bytes=cfg.get("models_response_max_bytes", MAX_RESPONSE_BYTES),
                 extra_body=dict(extra_body_raw),
                 num_ctx=num_ctx,
+                error_policy=error_policy,
             )
 
         roles_raw = data.get("roles", {}) or {}
@@ -1369,6 +1386,8 @@ class AgentConfig:
             mcp=mcp,
             memory=memory,
             skills=SkillsConfig.from_dict(data.get("skills")),
+            router_templates=router_templates,
+            provider_error_policies=error_policies,
             run_shell_enabled=run_shell_enabled,
             run_shell_mode=run_shell_mode,
             run_shell_allowlist=run_shell_allowlist,
@@ -1513,6 +1532,8 @@ class AgentConfig:
         if self.model_quality != ModelQualityConfig():
             agent["model_quality"] = asdict(self.model_quality)
         out: dict[str, Any] = {"providers": providers, "roles": roles, "agent": agent}
+        if self.router_templates:
+            out["router_templates"] = self.router_templates
         exec_out: dict[str, Any] = {
             "enabled": bool(self.run_shell_enabled),
             "mode": str(self.run_shell_mode),

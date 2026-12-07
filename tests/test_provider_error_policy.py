@@ -1,0 +1,174 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+
+import pytest
+
+from forgepath.core.config import AgentConfig, write_config_file
+from forgepath.core.observability import end_request, start_request
+from forgepath.core.provider_error_policy import BUILTIN_ERROR_TEMPLATE
+from forgepath.core.router import ModelRouter
+from forgepath.core.utils import SafeHTTPError
+from forgepath.core.utils.safe_http_common import JSONPostResponse
+
+
+def _config(reference=BUILTIN_ERROR_TEMPLATE):
+    return {
+        "providers": {
+            "groq": {
+                "base_url": "https://api.groq.com/openai/v1",
+                "model": "pilot-model",
+                "error_policy": "groq-pilot",
+            },
+            "unbound": {"base_url": "https://unbound.example/v1", "model": "other-model"},
+            "backup": {"base_url": "https://backup.example/v1", "model": "backup-model"},
+        },
+        "roles": {"planner": {"chain": ["unbound", "backup"]}, "coder": {"chain": ["groq", "backup"]}},
+        "agent": {
+            "load_dotenv": False, "cooldown_seconds": 60, "max_cooldown_seconds": 180,
+            "rate_limits": {"enabled": True},
+        },
+        "router_templates": {
+            "groq-pilot": {"provider": "groq", "endpoints": ["groq", "unbound"], "error_template": reference},
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    ("body", "embedded", "retry_after", "rule_id", "error_code", "cooldown"),
+    [
+        ({"error": {"code": "FreeUsageLimitError"}}, False, "90", "daily-limit-429", "DAILY_LIMIT_EXCEEDED", 90.0),
+        ({"error": {"type": "FreeUsageLimitError"}, "status": 429}, True, "90000",
+         "daily-limit-429", "DAILY_LIMIT_EXCEEDED", 86400.0),
+        ({}, False, "3", "rate-limit-429", "RATE_LIMIT_EXCEEDED", 60.0),
+    ],
+)
+def test_builtin_pilot_classifies_response_and_uses_backup(
+    tmp_path, monkeypatch, body, embedded, retry_after, rule_id, error_code, cooldown,
+):
+    path = write_config_file(tmp_path / "config.toml", _config())
+    router = ModelRouter.from_config(AgentConfig.load(path, read_dotenv=False))
+    seen = []
+    events = []
+
+    def post(url, *_args, **_kwargs):
+        seen.append(url)
+        if "api.groq.com" in url:
+            if embedded:
+                return JSONPostResponse(body, http_status=200, retry_after_header=retry_after)
+            raise SafeHTTPError(
+                "provider rejected the request", kind="http_status", status_code=429,
+                response_body=json.dumps(body), retry_after_header=retry_after,
+            )
+        return JSONPostResponse({"choices": [{"message": {"content": "ok"}}]}, http_status=200)
+
+    monkeypatch.setattr("forgepath.core.providers.openai_compat._post_json_via_safe_utils", post)
+    monkeypatch.setattr("forgepath.core.router.random.uniform", lambda *_args: 1.0)
+    monkeypatch.setattr("forgepath.core.router.record_event", lambda event, **fields: events.append((event, fields)))
+    trace = start_request()
+    try:
+        answer = router.complete("coder", "system", "hello")
+    finally:
+        end_request()
+
+    assert answer.provider_used == "backup"
+    assert seen == [
+        "https://api.groq.com/openai/v1/chat/completions",
+        "https://backup.example/v1/chat/completions",
+    ]
+    error = trace.records[0]
+    assert error.error_code == error_code
+    assert error.http_status == 429
+    assert error.meta["error_policy"] == "groq-pilot"
+    assert error.meta["error_rule"] == rule_id
+    if embedded:
+        assert error.meta["response_http_status"] == 200
+    openings = [fields for event, fields in events if event == "circuit_open"]
+    assert [(item["provider"], item["cooldown_seconds"]) for item in openings] == [("groq", cooldown)]
+
+
+def test_custom_policy_uses_exact_opt_in_and_preserves_backup_path(tmp_path, monkeypatch):
+    template = tmp_path / "provider-errors.toml"
+    template.write_text(
+        """schema_version = 1
+kind = "custom"
+[parse]
+body_code_fields = ["failure.slug"]
+[[rule]]
+id = "known-gateway"
+provider = "groq"
+code = "SERVICE_UNAVAILABLE"
+when = { status = 503, body_code_in = ["pause"] }
+[policy.SERVICE_UNAVAILABLE]
+cooldown = "none"
+retry_after = "ignore"
+"""
+    )
+    config_path = write_config_file(tmp_path / "config.toml", _config(template.name))
+    cfg = AgentConfig.load(config_path, read_dotenv=False)
+    assert cfg.to_dict()["router_templates"]["groq-pilot"]["error_template"] == template.name
+    assert cfg.to_dict()["providers"]["groq"]["error_policy"] == "groq-pilot"
+    router = ModelRouter.from_config(cfg)
+    monkeypatch.setattr("forgepath.core.router.random.uniform", lambda *_args: 1.0)
+
+    def post(url, *_args, **_kwargs):
+        if "backup.example" in url:
+            return JSONPostResponse({"choices": [{"message": {"content": "ok"}}]}, http_status=200)
+        raise SafeHTTPError(
+            "provider rejected the request", kind="http_status", status_code=503,
+            response_body='{"failure":{"slug":"pause"}}', retry_after_header="90",
+        )
+
+    monkeypatch.setattr("forgepath.core.providers.openai_compat._post_json_via_safe_utils", post)
+    trace = start_request()
+    try:
+        assert router.complete("coder", "system", "hello").provider_used == "backup"
+        assert router.complete("planner", "system", "hello").provider_used == "backup"
+    finally:
+        end_request()
+
+    assert trace.records[0].meta["error_rule"] == "known-gateway"
+    assert "retry_after" not in trace.records[0].meta
+    assert "error_policy" not in trace.records[2].meta
+    assert router._get_health(router.provider_endpoints["groq"]).open_until == 0
+    assert router._get_health(router.provider_endpoints["unbound"]).open_until > 0
+
+
+def test_pinned_policy_fails_validation_if_file_changes(tmp_path):
+    rules = tmp_path / "provider-errors.toml"
+    rules.write_text('schema_version = 1\nkind = "test"\nrule = []\n[policy]\n')
+    data = _config(rules.name)
+    data["router_templates"]["groq-pilot"]["error_template_sha256"] = hashlib.sha256(rules.read_bytes()).hexdigest()
+    config_path = write_config_file(tmp_path / "config.toml", data)
+    assert AgentConfig.load(config_path, read_dotenv=False).providers["groq"].error_policy == "groq-pilot"
+    rules.write_text(rules.read_text() + "# edit\n")
+    with pytest.raises(ValueError, match="changed since it was selected"):
+        AgentConfig.load(config_path, read_dotenv=False)
+    del data["providers"]["groq"]["error_policy"]
+    write_config_file(config_path, data)
+    assert not AgentConfig.load(config_path, read_dotenv=False).provider_error_policies
+
+
+def test_active_policy_requires_matching_endpoint():
+    data = _config()
+    data["router_templates"]["groq-pilot"]["endpoints"] = ["unbound"]
+    with pytest.raises(ValueError, match="not listed in router template"):
+        AgentConfig.from_dict(data)
+
+
+def test_hot_reload_can_remove_a_policy_without_applying_it_to_other_endpoints(tmp_path):
+    data = _config()
+    data["agent"]["hot_reload"] = True
+    config_path = write_config_file(tmp_path / "config.toml", data)
+    router = ModelRouter.from_config(AgentConfig.load(config_path, read_dotenv=False))
+    assert router.role_chains["coder"][0].error_policy is not None
+    assert router.role_chains["planner"][0].error_policy is None
+
+    before = config_path.stat()
+    del data["providers"]["groq"]["error_policy"]
+    write_config_file(config_path, data)
+    os.utime(config_path, ns=(before.st_atime_ns, before.st_mtime_ns + 1_000_000))
+    assert router._reload_config_if_changed()
+    assert router.role_chains["coder"][0].error_policy is None

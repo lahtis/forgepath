@@ -55,35 +55,40 @@ def _matches(rule: dict[str, Any], case: dict[str, Any]) -> bool:
     return True
 
 
-def evaluate_error_rules(data: dict[str, Any], case: dict[str, Any]) -> dict[str, str | None]:
-    """Return the rule ID, error code and cooldown for the first match or fallback."""
+def validate_error_rules(data: dict[str, Any]) -> None:
+    """Validate the conditions and policies referenced by a rule document."""
     if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != 1:
         raise ValueError("Expected an error-rule document with schema_version = 1")
-    if not isinstance(case, dict) or any(
-        case.get(key) is not None and type(case[key]) is not field_type
-        for key, field_type in {"status": int, "body_code": str, "text": str, "provider": str}.items()
-    ):
-        raise ValueError("Expected a simulation input with integer status and string body_code, text and provider")
-
     rules = data.get("rule")
     policies = data.get("policy")
     fallback = data.get("fallback", {})
     if not isinstance(rules, list) or not isinstance(policies, dict) or not isinstance(fallback, dict):
         raise ValueError("Expected a rule array, a policy table, and an optional fallback table")
+    codes = [fallback["code"]] if "code" in fallback else []
     for rule in rules:
         if not isinstance(rule, dict) or not isinstance(rule.get("id"), str) or not isinstance(rule.get("code"), str):
             raise ValueError("Each rule needs a string id and code")
         if "provider" in rule and not isinstance(rule["provider"], str):
             raise ValueError(f"Rule {rule['id']} needs a string provider")
         _validate_conditions(rule)
+        codes.append(rule["code"])
+    for code in codes:
+        if not isinstance(code, str) or not isinstance(policies.get(code), dict):
+            raise ValueError(f"No policy for error code {code}")
+        cooldown = policies[code].get("cooldown")
+        if cooldown is not None and not isinstance(cooldown, str):
+            raise ValueError(f"Expected a string cooldown for error code {code}")
 
-    matched = next((rule for rule in rules if _matches(rule, case)), None)
-    code = matched["code"] if matched is not None else fallback.get("code")
-    if code is None:
-        return {"rule_id": None, "code": None, "cooldown": None}
-    if not isinstance(code, str) or not isinstance(policies.get(code), dict):
-        raise ValueError(f"No policy for error code {code}")
-    cooldown = policies[code].get("cooldown")
-    if cooldown is not None and not isinstance(cooldown, str):
-        raise ValueError(f"Expected a string cooldown for error code {code}")
+
+def evaluate_error_rules(data: dict[str, Any], case: dict[str, Any]) -> dict[str, str | None]:
+    """Return the rule ID, error code and cooldown for the first match or fallback."""
+    validate_error_rules(data)
+    if not isinstance(case, dict) or any(
+        case.get(key) is not None and type(case[key]) is not field_type
+        for key, field_type in {"status": int, "body_code": str, "text": str, "provider": str}.items()
+    ):
+        raise ValueError("Expected a simulation input with integer status and string body_code, text and provider")
+    matched = next((rule for rule in data["rule"] if _matches(rule, case)), None)
+    code = matched["code"] if matched is not None else data.get("fallback", {}).get("code")
+    cooldown = data["policy"][code].get("cooldown") if code is not None else None
     return {"rule_id": matched["id"] if matched is not None else None, "code": code, "cooldown": cooldown}

@@ -25,11 +25,13 @@ GTK4 avaa sisäänrakennetun pohjan myös repohakemiston ulkopuolelta. **Import 
 
 ## Palvelukohtaiset säännöt
 
-OpenAI-yhteensopivan palvelun poikkeamat voi mallintaa tarkastetun palveluprofiilin `[errors]`-osiossa. Profiilissa kuvataan esimerkiksi palvelun oma virhekoodin kenttä tai tapa erottaa päiväkiintiö muista HTTP 429 -vastauksista. Kun tuki kytketään ytimeen, tarkka palvelukohtainen sääntö tarkistetaan ennen yleistä varasääntöä. Lisää jokaiselle poikkeamalle testitapaus, joka osoittaa odotetun luokituksen.
+Ajonaikainen kytkentä tehdään tarjoajalle erikseen `[providers.<tunnus>].error_policy`-asetuksella. Asetus viittaa `[router_templates.<pohja>]`-tauluun, jonka `endpoints`-listalla tarjoajan tunnuksen pitää olla. Pohjan `provider`-arvoa käytetään säännön palvelurajauksessa. Valitse `error_template`-arvoksi sisäänrakennettu tunnus `builtin:openai-compatible` tai TOML-tiedoston polku. Suhteellinen polku tulkitaan asetustiedoston hakemistosta. Jos pohjalle on tallennettu `error_template_sha256`, Forgepath tarkistaa sisällön asetuksia ladattaessa.
 
-Omalle virherakenteelle voi tehdä rinnakkaisen sääntöpohjan `error-rules/`-hakemistoon. Se voi käyttää samoja Forgepathin virheluokkia, jolloin kuittaus, jäähy ja mallin vaihto toimivat yhteisten käytäntöjen mukaan.
+Sääntö arvioidaan rooliketjun tarjoajan HTTP-virheelle tai adapterin tunnistamalle JSON-virhevastaukselle. Ensimmäinen osuma määrää normalisoidun virhekoodin. `cooldown` voi olla `none`, `transient`, `max`, `service_wait` tai `quarantine`. Jos kenttä puuttuu, jäähy lasketaan nykyisestä virheluokasta. Reititin huomioi lisäksi mahdolliset erilliset kiintiöikkunat. Asetus valitaan tarjoaja-aliakselle, joten yhdelle roolille rajatussa kokeilussa käytetään omaa aliasta. [Asetusesimerkki](../../docs/fi/konfiguraatioesimerkit.md#virhepohjan-pilotti-yhdelle-tarjoajalle)
+
+Omalle virherakenteelle voi tehdä jaettavan sääntöpohjan. Sen `[parse]`-taulussa voi kuvata palvelun oman virhekoodikentän sekä rungon statuskentät, kun palvelu ilmoittaa virheestä 2xx-vastauksessa. Lisää jokaiselle poikkeamalle testitapaus, joka osoittaa odotetun luokituksen.
 
 ## Seuraava askel
 
 - Lisää CLI: `forgepath errors check ...`.
-- Kytke normalisointi ja reititys yhteiseen sääntödataan erikseen valituille palveluprofiileille.
+- Varmenna tarjoajakohtainen kytkentä live-ajossa ja laajenna erikseen solmupoolin politiikkaan.

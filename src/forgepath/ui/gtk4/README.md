@@ -25,7 +25,7 @@ Router drafts -ikkunan **Import provider TOML** lisää jaetun palvelupohjan kä
 
 **Prepare test configuration** hyväksyy version 1 palvelupohjan, jonka `[research]`-taulussa on `status = "checked"`. Anna tarvittaessa konkreettinen API-osoite ja avaimen ympäristömuuttujan nimi, valitse yksi tai useampi mallin ID ja anna olemassa olevat roolit. Voit valita myös virhesääntöpohjan.
 
-**Preview** näyttää uudet tarjoajamerkinnät ja rooliketjujen muutokset. **Write test configuration** luo validoidun `config.router-test-*.toml`-kopion lähtöasetuksen viereen, jotta suhteelliset polut säilyvät. Avaa kopio `forgepath config validate --config POLKU` -komennolla tai valitse se testiajoon `--config POLKU` -valinnalla. Virhepohjan valinta näkyy kopion `[router_templates]`-metatiedoissa. Ajonaikainen virhepolitiikka kytketään myöhemmässä vaiheessa.
+**Preview** näyttää uudet tarjoajamerkinnät ja rooliketjujen muutokset. **Write test configuration** luo validoidun `config.router-test-*.toml`-kopion lähtöasetuksen viereen, jotta suhteelliset polut säilyvät. Avaa kopio `forgepath config validate --config POLKU` -komennolla tai valitse se testiajoon `--config POLKU` -valinnalla. Virhepohjan valinta tallentuu kopion `[router_templates]`-tauluun. Kun haluat käyttää pohjaa ajossa, lisää pohjan tunnus kyseisen tarjoajan `error_policy`-kenttään testikopiossa.
 
 ### Virhesääntöjen simulointi
 

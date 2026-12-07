@@ -45,6 +45,7 @@ from .observability import get_current_trace, record_event, record_llm_io, trace
 from .output_guard import guard_output
 from .pool import Node, NodePool, NodeSlot, nodes_from_config, pool_config_from_dict
 from .prompts import edit_json_repair_prompt
+from .provider_error_policy import ErrorPolicyMatch
 from .providers.openai_compat import ProviderEndpoint, ProviderResponseError, post_chat_completion
 from .rate_limits import (
     QuotaSnapshot,
@@ -194,6 +195,7 @@ class ModelRouter:
                 lan_allowlist=config.lan_allowlist,
                 extra_body=dict(getattr(p, "extra_body", {}) or {}),
                 num_ctx=p.num_ctx,
+                error_policy=config.provider_error_policies.get(name),
             )
             for name, p in config.providers.items()
         }
@@ -288,6 +290,7 @@ class ModelRouter:
                 lan_allowlist=new_config.lan_allowlist,
                 extra_body=dict(getattr(pc, "extra_body", {}) or {}),
                 num_ctx=pc.num_ctx,
+                error_policy=new_config.provider_error_policies.get(name),
             )
             for name, pc in new_config.providers.items()
         }
@@ -472,11 +475,40 @@ class ModelRouter:
             base = max(30.0, min(base, 300.0))
         elif failure_class == PROVIDER_CONCURRENCY_LIMIT:
             base = min(base, 5.0)
-        level = max(1, h.cooldown_level + 1)
-        exp = base * (2 ** max(0, level - 1))
+        return self._backoff_delay(h, base, getattr(norm, "retry_after", None))
+
+    def _backoff_delay(
+        self, health: ProviderHealth, base: float, retry_after: float | None, *, growth: bool = True,
+    ) -> float:
+        level = max(0, health.cooldown_level) if growth else 0
+        exp = base * 2**level
         jitter = random.uniform(0.8, 1.2)
-        retry_after = getattr(norm, "retry_after", None) or 0.0
-        return max(1.0, min(max(exp * jitter, retry_after), float(self.max_cooldown_seconds)))
+        return max(1.0, min(max(exp * jitter, retry_after or 0.0), float(self.max_cooldown_seconds)))
+
+    def _policy_cooldown(
+        self, health: ProviderHealth, policy: ErrorPolicyMatch, mode: str, retry_after: float | None,
+    ) -> float:
+        options = policy.options
+        if mode == "none":
+            return 0.0
+        if mode == "max":
+            return float(self.max_cooldown_seconds)
+        if mode == "quarantine":
+            return 3600.0 * options["quarantine_hours"]
+        if mode == "service_wait":
+            delay = 3600.0 * options["default_hours"]
+            if retry_after is not None:
+                delay = retry_after if options.get("retry_after") == "use_capped" else max(delay, retry_after)
+            return max(1.0, min(delay, 3600.0 * options["cap_hours"]))
+        base = float(self.cooldown_seconds)
+        if "base_clamp_seconds" in options:
+            floor, ceiling = options["base_clamp_seconds"]
+            base = min(max(floor, base), ceiling)
+        if "base_max_seconds" in options:
+            base = min(base, options["base_max_seconds"])
+        if retry_after is not None and options.get("retry_after") == "use_capped":
+            return max(1.0, min(retry_after, float(self.max_cooldown_seconds)))
+        return self._backoff_delay(health, base, retry_after, growth=options.get("backoff_growth", True))
 
     def _mark_success(self, ep: ProviderEndpoint, latency_ms: float | None = None) -> None:
         h = self._get_health(ep)
@@ -548,6 +580,7 @@ class ModelRouter:
     def _mark_failure(
         self, ep: ProviderEndpoint, norm, exc: Exception, latency_ms: float | None = None,
         on_event=None, attempt: int = 0, *, provider_delay: float | None = None,
+        error_policy: ErrorPolicyMatch | None = None,
     ) -> float:
         failure_class = classify_provider_error(norm)
         with self._state_lock:
@@ -563,12 +596,16 @@ class ModelRouter:
                     else 0.8 * health.latency_ema_ms + 0.2 * value
                 )
             cooldown = 0.0
-            if not ep.is_ollama or norm.code == LOCAL_CONNECTION_FAILED:
+            cooldown_mode = error_policy.options.get("cooldown") if error_policy else None
+            if error_policy is not None and cooldown_mode is not None:
+                cooldown = self._policy_cooldown(health, error_policy, cooldown_mode, norm.retry_after)
+            elif not ep.is_ollama or norm.code == LOCAL_CONNECTION_FAILED:
                 cooldown = (
                     max(0.05, provider_delay) if provider_delay is not None
                     else self._compute_cooldown(health, norm, failure_class)
                 )
-            if cooldown > 0 and failure_class in EXPONENTIAL_COOLDOWN_CLASSES:
+            uses_backoff = cooldown_mode == "transient" if cooldown_mode else failure_class in EXPONENTIAL_COOLDOWN_CLASSES
+            if cooldown > 0 and uses_backoff and (error_policy is None or error_policy.options.get("backoff_growth", True)):
                 health.cooldown_level = min(health.cooldown_level + 1, 10)
             health.open_until = time.monotonic() + cooldown if cooldown > 0 else 0.0
             health.half_open = False
@@ -1330,7 +1367,11 @@ class ModelRouter:
                             headers, time.time(), endpoint=ep.base_url, mistral=is_mistral,
                         )
                         norm = self._normalize_error(ep, e)
-                        if norm.code == RATE_LIMIT_EXCEEDED and snapshot.has_long_exhaustion():
+                        error_policy = None
+                        http_exception = isinstance(e, urllib.error.HTTPError) or getattr(e, "kind", None) == "http_status"
+                        if ep.error_policy is not None and (http_exception or isinstance(e, ProviderResponseError)):
+                            norm, error_policy = ep.error_policy.apply(norm, http_exception=http_exception)
+                        if error_policy is None and norm.code == RATE_LIMIT_EXCEEDED and snapshot.has_long_exhaustion():
                             norm = replace(norm, code=QUOTA_EXCEEDED, temporary=False, retryable=False)
                         capacity_error = is_mistral and (
                             norm.provider_code in MISTRAL_CAPACITY_CODES
@@ -1354,18 +1395,21 @@ class ModelRouter:
                         limited = failure_class in {
                             PROVIDER_RATE_LIMIT, PROVIDER_CONCURRENCY_LIMIT,
                         }
+                        delay_snapshot = snapshot
+                        if error_policy is not None and not error_policy.use_retry_after:
+                            delay_snapshot = replace(snapshot, retry_after=None)
                         provider_delay = (
-                            snapshot.rate_limit_delay() if policy.enabled and limited else None
+                            delay_snapshot.rate_limit_delay() if policy.enabled and limited else None
                         )
                         if policy.enabled and limited and provider_delay is None:
                             provider_delay = norm.retry_after
                         cooldown = self._mark_failure(
                             ep, norm, e, latency_ms=latency_ms, on_event=on_event,
-                            attempt=attempt_no, provider_delay=provider_delay,
+                            attempt=attempt_no, provider_delay=provider_delay, error_policy=error_policy,
                         )
                         if not capacity_error and (status is not None or headers):
                             # Ollama still honors actual upstream Retry-After with quota routing enabled.
-                            quota_delay = (provider_delay or 0.0) if ep.is_ollama else cooldown
+                            quota_delay = (provider_delay or 0.0) if ep.is_ollama and error_policy is None else cooldown
                             self._quota.observe(
                                 quota_key, snapshot, start_perf, quota_delay if limited else 0.0,
                             )
@@ -1373,7 +1417,9 @@ class ModelRouter:
                         if pool_slot is not None and not capacity_error:
                             node_delay = cooldown if norm.code == LOCAL_CONNECTION_FAILED else provider_delay
                             pool.record_failure(pool_slot, error=norm, provider_delay=node_delay)
-                        if policy.enabled and limited:
+                        if policy.enabled and limited and (
+                            error_policy is None or error_policy.options.get("retryable") is not False
+                        ):
                             wait_seconds = self._quota.hint(quota_key, policy).wait_seconds
                             retry_at[endpoint_key] = time.monotonic() + wait_seconds
                             if pool_slot is not None:
@@ -1389,6 +1435,9 @@ class ModelRouter:
                         )
                         span.record.meta["failure_class"] = failure_class
                         span.record.meta["retryable"] = norm.retryable
+                        if error_policy is not None and ep.error_policy is not None:
+                            span.record.meta["error_policy"] = ep.error_policy.template
+                            span.record.meta["error_rule"] = error_policy.rule_id or "fallback"
                         if capacity_error:
                             span.record.meta["provider_capacity"] = True
                         if norm.provider_code is not None:

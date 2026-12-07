@@ -598,7 +598,7 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 
 ## Virhepolitiikka (data-first)
 
-- [~] **Virhesäännöt dataksi (luonnos → ydin):** [OpenAI-yhteensopiva sääntöpohja](error-rules/openai-compatible/README.md) toimitetaan Python-paketissa ja GTK4-binäärissä. GTK4:n `forgepath errors simulate` ja tarkistin käyttävät yhteistä tulkintaa. GTK4 tuo ja vie käyttäjän pohjia, ja valittu virhepohja tallentuu testikonfiguraation metatietoihin. Seuraava: lisää `forgepath errors check` ja kytke normalisointi/reititys valittuun sääntödataan tarjoajakohtaisesti. TODO:t: 413/414-mäppäys, 401/403/499/UNKNOWN jäähypolitiikka, MissingSessionID provider-scope.
+- [~] **Virhesäännöt dataksi (luonnos → ydin):** [OpenAI-yhteensopiva sääntöpohja](error-rules/openai-compatible/README.md) toimitetaan Python-paketissa ja GTK4-binäärissä. Tarkistin, GTK4 ja erikseen opt-in-reititetyt tarjoajat käyttävät yhteistä sääntötulkintaa. Groq-pilotti rajattu testikonfiguraation `coder`-ketjuun. Simuloidussa kokeessa varamalliin siirtyminen toimi sekä tavallisella 429:llä että päivärajalla. Seuraava: live-varmennus, `forgepath errors check` ja suunniteltujen kenttien tuki solmupoolissa. TODO:t: 401/403/499/UNKNOWN jäähypolitiikka, MissingSessionID provider-scope.
 
 ## Patchbay / node editor (suunnittelu)
 

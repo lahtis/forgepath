@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from forgepath.cli._parser import main
-from forgepath.core.router_templates import load_builtin_error_template
+from forgepath.core.provider_error_policy import load_builtin_error_template
 
 
 @pytest.mark.parametrize("builtin", [True, False])

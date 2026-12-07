@@ -6,19 +6,12 @@ import hashlib
 import re
 import tempfile
 import tomllib
-from importlib import resources
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
 from .config import AgentConfig, _dump_simple_toml, resolve_config_path
-from .error_rules import evaluate_error_rules
-
-BUILTIN_ERROR_TEMPLATE = "builtin:openai-compatible"
-
-
-def load_builtin_error_template() -> bytes:
-    return resources.files("forgepath.data").joinpath("error-rules", "openai-compatible.toml").read_bytes()
+from .provider_error_policy import parse_provider_error_template, read_error_template
 
 
 def _prepare_endpoints(request: dict[str, Any]) -> tuple[str, dict[str, dict[str, Any]]]:
@@ -90,18 +83,10 @@ def _prepare_endpoints(request: dict[str, Any]) -> tuple[str, dict[str, dict[str
 
 
 def _error_selection(reference: str) -> dict[str, str]:
-    if reference == BUILTIN_ERROR_TEMPLATE:
-        content = load_builtin_error_template()
-    else:
-        path = Path(reference).expanduser().resolve()
-        content = path.read_bytes()
-        reference = str(path)
     try:
-        data = tomllib.loads(content.decode("utf-8"))
-        if not isinstance(data.get("kind"), str) or not data["kind"].strip():
-            raise ValueError("The error template needs a kind")
-        evaluate_error_rules(data, {})
-    except ValueError as exc:
+        content, reference = read_error_template(reference, Path.cwd())
+        parse_provider_error_template(content)
+    except (ValueError, OverflowError) as exc:
         raise ValueError(f"Invalid error template: {exc}") from exc
     return {"error_template": reference, "error_template_sha256": hashlib.sha256(content).hexdigest()}
 
@@ -120,7 +105,7 @@ def prepare_router_template(request: dict[str, Any]) -> dict[str, Any]:
         config = config.get("tool", {}).get("forgepath")
         if not isinstance(config, dict):
             raise ValueError("No [tool.forgepath] section found in the selected file")
-    AgentConfig.from_dict(config)
+    AgentConfig.from_dict(config, config_dir=source.parent)
 
     providers = config["providers"]
     for name, endpoint in endpoints.items():
@@ -151,9 +136,13 @@ def prepare_router_template(request: dict[str, Any]) -> dict[str, Any]:
     metadata = {"provider": provider_id, "endpoints": list(endpoints)}
     if error_reference:
         metadata.update(_error_selection(error_reference))
+    if selection.get(provider_id) != metadata and any(
+        provider.get("error_policy") == provider_id for provider in providers.values()
+    ):
+        raise ValueError(f"Router template {provider_id!r} is in use as an active error policy")
     selection[provider_id] = metadata
     content = _dump_simple_toml(config)
-    AgentConfig.from_dict(tomllib.loads(content))
+    AgentConfig.from_dict(tomllib.loads(content), config_dir=source.parent)
     fingerprint = hashlib.sha256(str(source).encode() + b"\x00" + original + b"\x00" + content.encode()).hexdigest()
     result = {
         "source": str(source), "fingerprint": fingerprint, "providers": endpoints,

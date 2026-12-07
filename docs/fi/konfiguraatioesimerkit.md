@@ -188,6 +188,19 @@ forgepath "Korjaa asetusten jäsennysvirhe" --repo . --config config.hybrid.toml
 koskee `providers check` -komentoa. Pilveen reititetyn kutsun konteksti voi
 sisältää valittua lähdekoodia myös dry-runissa. [Reititys ja kiintiöt](./virhekoodit-ja-reititys.md#ennakoiva-reititys) · [Mallille lähetettävä aineisto](./turvallisuus.md)
 
+### Virhepohjan pilotti yhdelle tarjoajalle
+
+Luo asetuksista testikopio. Jos sama tarjoaja on useassa rooliketjussa, tee sille testikopiossa oma alias, esimerkiksi `groq-policy-test`, ja valitse se vain `coder`-ketjuun. Lisää kyseisen aliaksen `[providers.groq-policy-test]`-tauluun `error_policy = "groq-pilot"` ja lisää kopioon seuraava pohjavalinta.
+
+```toml
+[router_templates.groq-pilot]
+provider = "groq"
+endpoints = ["groq-policy-test"]
+error_template = "builtin:openai-compatible"
+```
+
+Validoi testikopio komennolla `forgepath config validate --config POLKU` ja käytä testiajossa samaa `--config`-valintaa. Jäljityksessä `error_policy` ja `error_rule` kertovat käytetyn pohjan ja osuman. Poistamalla tarjoajan `error_policy`-valinnan voi palata aiempaan tulkintaan seuraavassa ajossa. [Virhepohjan säännöt ja rajaus](../../error-rules/openai-compatible/README.md)
+
 ## 4. Paikallinen muisti ja ulkoiset lähteet
 
 Tallenna nimellä `config.research.toml`. Paikallinen Coder voi hakea aiemmin

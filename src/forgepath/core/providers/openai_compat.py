@@ -6,7 +6,7 @@ import time
 import urllib.error
 from dataclasses import dataclass, field
 from email.message import Message
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from forgepath.core.errors import OPENAI_COMPATIBLE, ErrorParser, NormalizedError
 from forgepath.core.errors.parser import is_http_error_status
@@ -22,6 +22,9 @@ from forgepath.core.utils.safe_local_http import (
     model_local_http_options,
     safe_local_http_post_response,
 )
+
+if TYPE_CHECKING:
+    from forgepath.core.provider_error_policy import ProviderErrorPolicy
 
 
 @dataclass
@@ -41,6 +44,7 @@ class ProviderEndpoint:
     provider_type: str = ""
     extra_body: dict[str, Any] = field(default_factory=dict)
     num_ctx: int | None = None
+    error_policy: ProviderErrorPolicy | None = field(default=None, repr=False)
 
     @property
     def is_ollama(self) -> bool:

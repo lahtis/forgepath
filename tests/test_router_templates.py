@@ -11,7 +11,7 @@ import pytest
 
 from forgepath.cli._parser import main
 from forgepath.core.config import AgentConfig
-from forgepath.core.router_templates import BUILTIN_ERROR_TEMPLATE, load_builtin_error_template
+from forgepath.core.provider_error_policy import BUILTIN_ERROR_TEMPLATE, load_builtin_error_template
 
 BASE = """# Keep this config
 [providers.local]
