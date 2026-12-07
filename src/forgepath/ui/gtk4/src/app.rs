@@ -920,7 +920,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         std::rc::Rc::new(move || {
             let (s, e) = raw_view.buffer().bounds();
             let raw = raw_view.buffer().text(&s, &e, false).to_string();
-            raw.parse::<toml::Value>().unwrap_or_else(|_| original_value.borrow().clone())
+            raw.parse::<toml::Value>().unwrap_or_else(|_| {
+                original_value.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default()))
+            })
         })
     };
 
@@ -1028,11 +1030,10 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     Ok(value) => {
                         let original = std::rc::Rc::new(std::cell::RefCell::new(value.clone()));
                         let graph = crate::services::router_graph::graph_from_toml(&value);
-                        let view = ui::graph_view::GraphView::new();
-                        view.set_graph(graph);
-                        view.widget.set_content_width(1600);
-                        view.widget.set_content_height(2400);
-                        let scroller = gtk4::ScrolledWindow::builder().hexpand(true).vexpand(true).child(&view.widget).build();
+                        let editor = ui::graph_view::GraphEditor::new();
+                        editor.view.set_graph(graph);
+                        editor.view.widget.set_content_width(1600);
+                        editor.view.widget.set_content_height(2400);
                         let toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
                         toolbar.set_margin_start(8); toolbar.set_margin_end(8); toolbar.set_margin_top(6); toolbar.set_margin_bottom(6);
                         let del = gtk4::Button::with_label("Poista valittu linkki / Delete selected link");
@@ -1041,13 +1042,13 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                         toolbar.append(&del); toolbar.append(&save); toolbar.append(&status);
                         let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
                         let header = adw::HeaderBar::new();
-                        content.append(&header); content.append(&toolbar); content.append(&scroller);
+                        content.append(&header); content.append(&toolbar); content.append(&editor.root);
                         {
-                            let view_c = view.clone();
+                            let view_c = editor.view.clone();
                             del.connect_clicked(move |_| { view_c.remove_selected_link(); });
                         }
                         {
-                            let view_c = view.clone();
+                            let view_c = editor.view.clone();
                             let original = original.clone();
                             let path = path.clone();
                             let status = status.clone();
@@ -1090,24 +1091,23 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             match value {
                 Some(value) => {
                     let graph = crate::services::router_graph::graph_from_toml(&value);
-                    let view = ui::graph_view::GraphView::new();
-                    view.set_graph(graph);
-                    view.widget.set_content_width(1400);
-                    view.widget.set_content_height(900);
-                    let scroller = gtk4::ScrolledWindow::builder().hexpand(true).vexpand(true).child(&view.widget).build();
+                    let editor = ui::graph_view::GraphEditor::new();
+                    editor.view.set_graph(graph);
+                    editor.view.widget.set_content_width(1400);
+                    editor.view.widget.set_content_height(900);
                     let toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
                     toolbar.set_margin_start(8); toolbar.set_margin_end(8); toolbar.set_margin_top(6); toolbar.set_margin_bottom(6);
                     let del = gtk4::Button::with_label("Poista valittu linkki / Delete selected link");
-                    let hint = gtk4::Label::builder().label("Vedä solmua = siirrä. Vedä vihreästä portista keltaiseen = yhdistä. Klikkaa kaapelia = valitse.").halign(gtk4::Align::Start).hexpand(true).wrap(true).css_classes(["dim-label"]).build();
+                    let hint = gtk4::Label::builder().label("Vedä solmua = siirrä. Vedä vihreästä portista keltaiseen = yhdistä. Klikkaa kaapelia = valitse. Lisää laatikoita vasemmalta.").halign(gtk4::Align::Start).hexpand(true).wrap(true).css_classes(["dim-label"]).build();
                     toolbar.append(&del);
                     toolbar.append(&hint);
                     let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
                     let header = adw::HeaderBar::new();
                     content.append(&header);
                     content.append(&toolbar);
-                    content.append(&scroller);
+                    content.append(&editor.root);
                     {
-                        let view_c = view.clone();
+                        let view_c = editor.view.clone();
                         del.connect_clicked(move |_| { view_c.remove_selected_link(); });
                     }
                     let win = adw::Window::builder()
@@ -1130,19 +1130,27 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let status_label = status_label.clone();
         let load_list = load_list.clone();
         save_btn.connect_clicked(move |_| {
-            let form = collect_form();
-            match router_drafts::apply_form(current_base_value(), &form) {
-                Ok(value) => {
-                    if let Ok(raw) = toml::to_string_pretty(&value) { raw_view.buffer().set_text(&raw); }
-                    match router_drafts::save_ui_draft_value(&value) {
-                        Ok(path) => {
-                            status_label.set_label(&format!("Tallennettu UI-draftiin: {}", path.display()));
-                            load_list();
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let form = collect_form();
+                match router_drafts::apply_form(current_base_value(), &form) {
+                    Ok(value) => {
+                        if let Ok(raw) = toml::to_string_pretty(&value) { raw_view.buffer().set_text(&raw); }
+                        match router_drafts::save_ui_draft_value(&value) {
+                            Ok(path) => {
+                                status_label.set_label(&format!("Tallennettu UI-draftiin: {}", path.display()));
+                                load_list();
+                            }
+                            Err(e) => status_label.set_label(&format!("Tallennus epäonnistui:\n{e}")),
                         }
-                        Err(e) => status_label.set_label(&format!("Tallennus epäonnistui:\n{e}")),
                     }
+                    Err(e) => status_label.set_label(&format!("Virhe: {e}")),
                 }
-                Err(e) => status_label.set_label(&format!("Virhe: {e}")),
+            }));
+            if let Err(e) = result {
+                let msg = if let Some(s) = e.downcast_ref::<&str>() { s.to_string() }
+                    else if let Some(s) = e.downcast_ref::<String>() { s.clone() }
+                    else { "tuntematon panic".to_string() };
+                status_label.set_label(&format!("Sisäinen virhe tallennuksessa: {msg}"));
             }
         });
     }

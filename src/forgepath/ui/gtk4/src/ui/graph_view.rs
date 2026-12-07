@@ -19,6 +19,12 @@ pub struct GraphView {
     status: Rc<RefCell<String>>,
 }
 
+#[derive(Clone)]
+pub struct GraphEditor {
+    pub root: gtk4::Box,
+    pub view: GraphView,
+}
+
 #[derive(Clone, Debug)]
 enum DragMode {
     None,
@@ -175,6 +181,63 @@ impl GraphView {
 
     pub fn status_text(&self) -> String {
         self.status.borrow().clone()
+    }
+}
+
+impl GraphEditor {
+    pub fn new() -> Self {
+        let view = GraphView::new();
+        let root = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+
+        let palette = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+        palette.set_margin_top(8); palette.set_margin_bottom(8); palette.set_margin_start(8); palette.set_margin_end(8);
+        palette.set_width_request(180);
+        let title = gtk4::Label::builder().label("Laatikot / Boxes").halign(gtk4::Align::Start).css_classes(["title-4"]).build();
+        palette.append(&title);
+
+        let items: Vec<(&str, &str, Vec<(&str, PortSide, &str)>)> = vec![
+            ("provider", "Provider", vec![("in", PortSide::In, "flow"), ("out", PortSide::Out, "flow")]),
+            ("tier", "Tier/Limit", vec![("in", PortSide::In, "tier"), ("out", PortSide::Out, "tier")]),
+            ("routing", "Routing", vec![("in", PortSide::In, "routing"), ("out", PortSide::Out, "routing")]),
+            ("error_rule", "Error rule", vec![("in", PortSide::In, "error"), ("out", PortSide::Out, "code")]),
+            ("error_code", "Error code/policy", vec![("in", PortSide::In, "code")]),
+            ("generic", "Generic box", vec![("in", PortSide::In, "flow"), ("out", PortSide::Out, "flow")]),
+        ];
+
+        for (kind, label, ports) in items {
+            let btn = gtk4::Button::with_label(label);
+            let view_c = view.clone();
+            let kind = kind.to_string();
+            let label_s = label.to_string();
+            let ports: Vec<(String, PortSide, String)> = ports.into_iter().map(|(a,b,c)| (a.to_string(),b,c.to_string())).collect();
+            btn.connect_clicked(move |_| {
+                let mut g = view_c.graph();
+                let n = g.nodes.len() + 1;
+                let id = format!("{kind}:{n}");
+                let node_ports = ports.iter().enumerate().map(|(i,(pl,side,pk))| crate::domain::graph::Port {
+                    id: format!("{id}.{pl}{i}"),
+                    side: *side,
+                    label: pl.clone(),
+                    kind: pk.clone(),
+                }).collect();
+                g.nodes.push(crate::domain::graph::Node {
+                    id,
+                    title: label_s.clone(),
+                    x: 60.0 + ((n % 5) as f64) * 30.0,
+                    y: 60.0 + ((n % 7) as f64) * 30.0,
+                    ports: node_ports,
+                });
+                view_c.set_graph(g);
+            });
+            palette.append(&btn);
+        }
+
+        let sep = gtk4::Separator::new(gtk4::Orientation::Vertical);
+        let scroller = gtk4::ScrolledWindow::builder().hexpand(true).vexpand(true).child(&view.widget).build();
+        root.append(&palette);
+        root.append(&sep);
+        root.append(&scroller);
+        Self { root, view }
     }
 }
 
