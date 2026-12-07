@@ -26,7 +26,6 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogready.md#tila)
 
 - [x] Changelogin merkinnät on käännetty englanniksi, ja kielivaatimus on kirjattu [AGENTS.md-tiedostoon](AGENTS.md#recording-changes).
-- [x] [Tarkistusohje](AGENTS.md#setup-and-checks) ohjaa kohdennettuihin testeihin ja hyödyntämään käyttäjän ajamien benchmarkien olemassa olevia raportteja ja lokeja.
 - [x] Benchmarkin käyttöohjeessa on [kuvakaappaus terminaalimonitorista](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa).
 - [x] Benchmark keskeyttää vertailun, kun tehtävä päättyy tilaan `providers_unavailable`. Osittaiset lokit säilyvät. [Benchmarkin käyttöohje](benchmarks/demo-compare/README.md)
 - [ ] Varmenna benchmarkilla edit-kattavuuden korjaus. Jäsennys suodattaa ajossa 1.40 raportoidun virheellisen `annotation`-vaatimuksen ennen edit-tarkistusta. [Ajoanalyysi](docs/compare-runs/1.40/README.md)
