@@ -1,0 +1,7 @@
+# Vertailuajo 1.40
+
+Smoke-ajo valmistui **11 minuutissa ja 14 sekunnissa**. Kesto mitattiin metatietojen aloitusajasta (04.13.02) trace-lokin viimeisen `finished`-merkinnän kirjoitusaikaan (04.24.16). Pytest ja Ruff hyväksyivät **6/7 diffissä ja 5/6 editissä**. Tehtävä 02 epäonnistui molemmissa tiloissa koodilla 4 ennen semanttista tarkistusta. Tehtävän 05 edit oli suunniteltu ohitus. [Raportti](results.md) · [Metatiedot](metadata.txt) · [Ruffin lähtötilanne](ruff-baseline.json)
+
+Tehtävä 02 pyysi muuttamaan `farewell`-funktion paluutyypin muotoon `Optional[str]`. Suoran editin kattavuustarkistus ilmoitti yhdeksän kertaa puuttuvaksi symbolin `annotation`, vaikka tehtävässä sana kuvasi muutettavaa paluutyyppiä. Sama vaatimus näkyi diffistä käynnistetyssä edit-varapolussa. Korjausyritysten jälkeen Ollama 2, Ollama ja Groq oli suljettu pois tehtävän reitityksestä, ja muut tarjoajat olivat cooldownissa. Molemmat tilat päättyivät tilaan `providers_unavailable`. Myöhemmin lisätty benchmarkin keskeytyssääntö (`fed0072`) pysäyttää uuden ajon tähän virheeseen.
+
+Ajo oli 3 minuuttia 34 sekuntia pidempi kuin 1.39. Mallikutsuja oli 100 (aiemmin 83), ja niiden yhteenlaskettu viive oli 621,6 sekuntia (aiemmin 400,9). Tehtävän 02 kutsuihin kului 203,4 sekuntia. Skeemahylkäyksiä ja `TRUNCATED`-virheitä oli nolla. Ollama 2:n kaikki 56 mallikutsua onnistuivat mallikutsutasolla ja pisin kirjattu syötteen ja vastauksen yhteispituus oli 4881 tokenia. [Vertailuajo 1.39](../1.39/README.md)
