@@ -504,6 +504,10 @@ def create_builtin_tools(
         out = f"branch: {branch}\n{st.output or st.error}".strip()
         return out or "(clean)"
 
+    def git_branches(limit: int = 50) -> list[dict[str, Any]]:
+        """List local git branches (read-only). Shows current branch marker and short SHA."""
+        return git.list_branches(limit=max(1, min(int(limit), 200)))
+
     def git_diff(path: str | None = None) -> str:
         """Show uncommitted git diff (optionally for a path)."""
         args = ["diff"]
@@ -1356,6 +1360,7 @@ def create_builtin_tools(
     reg.register(Tool.from_func(lsp_rename, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Request LSP rename WorkspaceEdit for inspection (best-effort) without applying it."))
     reg.register(Tool.from_func(lsp_apply_workspace_edit, risk="high", idempotent=False, priority_group="repo", source_type="local", use_when="Apply a repo-scoped LSP WorkspaceEdit (e.g. from lsp_rename/lsp_code_actions) with path safety checks."))
     reg.register(Tool.from_func(git_status, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Inspect current working tree/repo state."))
+    reg.register(Tool.from_func(git_branches, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="List local branches and identify current branch (read-only)."))
     reg.register(Tool.from_func(git_diff, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Inspect uncommitted or path-specific changes."))
     reg.register(Tool.from_func(git_show, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Inspect a specific commit (summary/patch) as local repository evidence."))
     reg.register(Tool.from_func(git_log, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Understand recent changes/history for a file or repository."))

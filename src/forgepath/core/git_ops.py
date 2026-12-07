@@ -7,6 +7,7 @@ import tempfile
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 
 @dataclass
@@ -75,6 +76,23 @@ class GitRepo:
     def current_branch(self) -> str:
         res = self._run("rev-parse", "--abbrev-ref", "HEAD")
         return res.output if res.success else "HEAD"
+
+    def list_branches(self, limit: int = 50) -> list[dict[str, Any]]:
+        """List local branches (read-only)."""
+        res = self._run("branch", "--format=%(refname:short)	%(HEAD)	%(objectname:short)")
+        out: list[dict[str, Any]] = []
+        for line in (res.output or "").splitlines():
+            if not line.strip():
+                continue
+            parts = line.split("	")
+            name = parts[0].strip()
+            head = len(parts) > 1 and parts[1].strip() == "*"
+            sha = parts[2].strip() if len(parts) > 2 else ""
+            if name:
+                out.append({"name": name, "current": head, "sha": sha})
+            if len(out) >= max(1, int(limit)):
+                break
+        return out
 
     def generate_agent_branch_name(self, prompt: str = "", prefix: str = "agent") -> str:
         ts = datetime.now().strftime("%Y%m%d-%H%M%S")
