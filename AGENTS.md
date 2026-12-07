@@ -19,7 +19,9 @@ pip install -e .
 PYTHONPATH=src python3 -m pytest -q
 ```
 
-Always run tests before/after meaningful changes when possible.
+For meaningful changes, run the tests most relevant to the affected behavior before and after the change when possible. Run the full suite when the scope or regression risk warrants it.
+
+When the user is running a benchmark, leave execution to them. Analyze the existing report and the relevant trace or audit entries. Compare with a previous run when it helps answer the question, and reuse established diagnoses unless new evidence changes them.
 
 ## Recording changes
 
