@@ -687,7 +687,7 @@ def _resolve_import_target(name: str, source: str, path: str, repo_root: Path | 
     mod_index = _index_python_modules(repo_root)
     out: list[dict[str, Any]] = []
     root = repo_root.resolve()
-    for local, mod, imported in matches:
+    for _local, mod, imported in matches:
         candidates: list[Path] = []
         # direct module match
         if mod in mod_index:
@@ -744,13 +744,15 @@ def _resolve_import_target(name: str, source: str, path: str, repo_root: Path | 
                                 except Exception:
                                     rp = str(cand)
                                 out.append({"name": sym, "kind": "assignment", "line": getattr(tnode,'lineno',1), "column": getattr(tnode,'col_offset',0), "scope": "<module>", "module_path": rp, "resolver": "stdlib-cross-file"})
-    # dedupe
-    seen = set(); dedup=[]
-    for d in out:
-        k=(d.get('module_path'),d.get('line'),d.get('column'),d.get('name'),d.get('kind'))
-        if k in seen: continue
-        seen.add(k); dedup.append(d)
-    return dedup[:20]
+    seen = set()
+    unique = []
+    for declaration in out:
+        key = tuple(declaration.get(field) for field in ("module_path", "line", "column", "name", "kind"))
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(declaration)
+    return unique[:20]
 
 
 def resolve_python_name_in_file(

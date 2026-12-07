@@ -8,8 +8,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .code_intel import analyze_file_symbols, analyze_python_outline, format_symbol_summary, resolve_python_name_in_file, validate_python_syntax
-from .python_graph import build_python_graph, collect_facts
+from .code_intel import (
+    analyze_file_symbols,
+    analyze_python_outline,
+    format_symbol_summary,
+    resolve_python_name_in_file,
+    validate_python_syntax,
+)
 from .context import build_repo_map
 
 

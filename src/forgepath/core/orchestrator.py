@@ -465,7 +465,7 @@ def _coverage_source_symbols(file_context: str) -> set[str]:
     blocks = re.split(r"(?m)^(?:=== (.+) ===|FILE: (.+))\n", file_context)
     sources = [blocks[0]] if len(blocks) == 1 else [
         source
-        for heading, filename, source in zip(blocks[1::3], blocks[2::3], blocks[3::3])
+        for heading, filename, source in zip(blocks[1::3], blocks[2::3], blocks[3::3], strict=False)
         if Path(heading or filename).suffix in {".py", ".pyi"}
     ]
     names: set[str] = set()

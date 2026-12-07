@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 
-from forgepath.core import analysis_core
 from forgepath.cli._helpers import print_json
+from forgepath.core import analysis_core
 
 
 def add_analyze_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:

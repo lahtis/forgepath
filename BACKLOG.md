@@ -439,6 +439,7 @@ Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käytt
 ---
 
 - [x] **Benchmarkin Ruff-arviointi:** tallenna lähtöversion löydökset, hylkää uudet löydökset molemmissa ajotavoissa ja vaadi alkuperäisen `I001`-virheen korjaus omassa tehtävässään. [Benchmarkin arviointiohje](benchmarks/demo-compare/README.md#ruff-ja-lähtöversion-virheet)
+  - [x] Repon yleinen Ruff-tarkistus ohittaa vain benchmarkin tarkoituksellisen `I001`-lähtövirheen. Benchmarkin eristetty tarkistus havaitsee virheen ja vaatii korjauksen tehtävässä 07.
 
 - [x] **Monitiedostoisen edit-ehdotuksen testikopio:** esikatselu sisältää jokaisen tiedoston Git-otsakkeen. Valmisteluvirheessä Gitin viesti näkyy ajolokissa ja trace-tapahtumassa.
 - **Vertailut 1.29–1.33 arkistoitu.** Ajossa 1.32 diff läpäisi 6/7 ja edit 4/6. Ajo 1.33 (8 tehtävää, extended) kirjattu: diff tuotti 7/8 simulated_ok + 1 required_checks_failed, edit 6/8 simulated_ok + 2 required_checks_failed; diff käytti fallbackia 5 tehtävässä (4 onnistui), editissä ei fallbackia. Raporttiin lisätty automaattinen Suite-rivi. [Ajoraportit](docs/compare-runs/README.md#ajoraportit)

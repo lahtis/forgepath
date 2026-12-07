@@ -74,7 +74,7 @@ def _git_tracked_and_unignored(root: Path) -> list[Path] | None:
             part = part.strip()
             if not part:
                 continue
-            out.append((root / part))
+            out.append(root / part)
         return out
     except Exception:
         return None

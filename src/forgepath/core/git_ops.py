@@ -280,13 +280,9 @@ class GitRepo:
                     p = line[6:].strip()
                     if p and p != "/dev/null":
                         paths.append(p)
-            # de-dupe
-            seen = set(); uniq = []
-            for p in paths:
-                if p in seen: continue
-                seen.add(p); uniq.append(p)
-            if uniq:
-                SemanticIndex(self.repo_path, index_path=idx_path).refresh_files(uniq)
+            unique_paths = list(dict.fromkeys(paths))
+            if unique_paths:
+                SemanticIndex(self.repo_path, index_path=idx_path).refresh_files(unique_paths)
         except Exception:
             return
 

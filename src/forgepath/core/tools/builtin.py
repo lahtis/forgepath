@@ -1062,7 +1062,7 @@ def create_builtin_tools(
         }
         if changed and not apply:
             # small preview
-            out["preview"] = "\n".join((new_source.splitlines()[:40]))
+            out["preview"] = "\n".join(new_source.splitlines()[:40])
             if len(new_source.splitlines()) > 40:
                 out["preview_truncated"] = True
         if changed and apply:
@@ -1435,7 +1435,6 @@ def create_builtin_tools(
         spec = tool.spec()
         reg.register_lazy(tool.name, lambda t=tool, m=m, fn=available_fn: (t if m == "enabled" or fn() else None), spec=spec)
 
-    jedi_mode = _opt_mode(optional_jedi)
     pyright_mode = _opt_mode(optional_pyright)
     libcst_mode = _opt_mode(optional_libcst)
 

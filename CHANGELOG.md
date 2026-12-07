@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Exec: added opt-in `bwrap` sandbox runner (`tools.exec.runner="bwrap"`) as a lightweight Linux alternative to OCI, with `BwrapRunner`/config fields, engine wiring, tests, and security/docs updates.
 
 ### Changed
+- Fix repository Ruff findings and restore collection of a shadowed tool registry test. Preserve the deliberate import-order defect used by the benchmark.
 - Document provider-specific error rules in TOML and distinguish them from adding a built-in error class.
 - Import a selected provider template tier and its model-specific quota overrides into the request limit catalog. Accept provider templates verified against an account's limits.
 - Allow a provider entry to opt in to a router template's error policy. Use the shared rule evaluator for HTTP and embedded JSON errors, apply the selected cooldown, and trace the policy and matched rule before fallback.

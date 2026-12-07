@@ -178,7 +178,14 @@ def test_run_shell_env_sanitization(tmp_path: Path, monkeypatch):
 
 
 def test_build_exec_runner_selects_local_and_oci():
-    from forgepath.core.tools.exec import BwrapRunner, BwrapRunnerConfig, LocalRunner, OciRunner, OciRunnerConfig, build_exec_runner
+    from forgepath.core.tools.exec import (
+        BwrapRunner,
+        BwrapRunnerConfig,
+        LocalRunner,
+        OciRunner,
+        OciRunnerConfig,
+        build_exec_runner,
+    )
 
     local = build_exec_runner("local")
     assert isinstance(local, LocalRunner)
@@ -329,7 +336,7 @@ def test_builtin_tools_git_show(tmp_path: Path):
     assert "f.txt" in out
 
 
-def test_tool_schema_provider_exports(tmp_path: Path):
+def test_registry_schema_provider_exports():
     reg = ToolRegistry()
     reg.register_func(lambda path: path, name="read_file", description="Read file", priority_group="repo")
     tool = reg.get("read_file")
@@ -689,8 +696,8 @@ def test_package_info_maven_go_shapes(monkeypatch):
     assert n["version"] == "13.0.3"
 
 def test_run_shell_denylist_blocks_before_allow(tmp_path, monkeypatch):
-    from forgepath.core.tools.builtin import create_builtin_tools
     from forgepath.core.git_ops import GitRepo
+    from forgepath.core.tools.builtin import create_builtin_tools
 
     (tmp_path / "a.txt").write_text("x")
     reg = create_builtin_tools(
@@ -705,8 +712,9 @@ def test_run_shell_denylist_blocks_before_allow(tmp_path, monkeypatch):
 
 def test_git_branches_tool(tmp_path):
     import subprocess
-    from forgepath.core.tools.builtin import create_builtin_tools
+
     from forgepath.core.git_ops import GitRepo
+    from forgepath.core.tools.builtin import create_builtin_tools
 
     subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True, text=True)
     subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=tmp_path, check=True)
@@ -721,8 +729,9 @@ def test_git_branches_tool(tmp_path):
 
 def test_git_remote_and_stash_list_tools(tmp_path):
     import subprocess
-    from forgepath.core.tools.builtin import create_builtin_tools
+
     from forgepath.core.git_ops import GitRepo
+    from forgepath.core.tools.builtin import create_builtin_tools
 
     subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True, text=True)
     subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=tmp_path, check=True)
@@ -739,8 +748,9 @@ def test_git_remote_and_stash_list_tools(tmp_path):
 
 def test_git_write_tools_require_opt_in_and_confirm(tmp_path):
     import subprocess
-    from forgepath.core.tools.builtin import create_builtin_tools
+
     from forgepath.core.git_ops import GitRepo
+    from forgepath.core.tools.builtin import create_builtin_tools
 
     subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True, text=True)
     subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=tmp_path, check=True)
@@ -772,6 +782,7 @@ def test_git_write_tools_require_opt_in_and_confirm(tmp_path):
 
 def test_count_tokens_fallback(monkeypatch):
     import builtins
+
     from forgepath.core import token_estimation as te
 
     real_import = builtins.__import__
