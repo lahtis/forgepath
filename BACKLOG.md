@@ -159,11 +159,10 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
   - `run_*`-työkalut eristetysti (kevyt: rajoitettu aliprosessi/cwd, vahvempi: Docker/bwrap/firejail).
   - Minimifiltteri (blocklist) selville vahingoille (esim. `rm -rf /`, `curl | sh`, `git push --force`, `sudo`, fork bomb) — **ei korvaa sandboxia**.
   - Selkeät allow/deny-säännöt, aikakatkaisut ja tulosteiden rajaus.
-- [ ] **5.4 Kontekstin hallinta**
-  - **Riippuvuus:** Riippuvuus: tool-loop kontekstitiivistys ja scratchpad **valmis**; jatko vaatii token-budjetti-/relevanssimittauksen.
-  - Tiivistä `run_shell`/`run_tests`-tulosteet (esim. häntä + virhetiivistelmä) kontekstibudjetin säästämiseksi.
-  - Suosi `edit_file`/diff-pohjaista muokkausta kokonaisten tiedostojen uudelleenkirjoituksen sijaan.
-  - Harkitse “scratchpad”-muistiota havaintojen kirjaamiseen pitkissä sessioissa.
+- [x] **5.4 Kontekstin hallinta**
+  - **Riippuvuus:** tool-loop kontekstitiivistys ja scratchpad **valmis**; token-budjettiarvio käytössä.
+  - **Tila (2026-12-07):** `run_shell`/exec-tulosteet rajataan/trunkoidaan (head+tail), tool-resultit summarisoidaan (`summarize_tool_result`) ja tool-loop käyttää token-arviobudjettia + relevance-priorisoitua scratchpad-muistia. `edit_file`/diff-pohjainen muokkaus on työkalukuvauksissa ensisijainen; koko tiedoston uudelleenkirjoitus vain tarvittaessa.
+  - **Jatkokehitys:** tarkempi token-mittaus provider-kohtaisella tokenizerilla ja laajempi relevanssimittaus datalla.
 - [x] **5.5 Navigaatio ja koodianalyysi (Python `ast` / täydennykset)**
   - **Riippuvuus:** Riippuvuus: `ast`/symboli-indeksi **valmis**; jatkosyvennys voi käyttää valinnaisia `jedi`/`basedpyright`/`libcst`/LSP-polkuja.
   - **Tila (2026-12-07):** `python_outline` (AST+symtable), `python_goto_definition`/`python_find_references` (stdlib same-file + import-cross-file fallback; jedi kun saatavilla; goto_definition yhdistää stdlib+jedi+LSP-tulokset best-effort), `python_pyright` (basedpyright/pyright CLI, `--outputjson`/summary), `python_cst_parse` + `python_cst_rename` (LibCST, formatting säilyy, dry-run oletus; optional `line` rajaa uudelleennimeämisen ympäröivään def/class-scopeen). `chunk_by_ast` chunkkaa AST-solmuista budjetilla; `semantic_index` kalibroi chunk-budjetin otetusta datasta (`calibrate_chunk_budget`).
