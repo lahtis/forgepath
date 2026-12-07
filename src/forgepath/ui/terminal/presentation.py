@@ -15,7 +15,7 @@ from rich.table import Table
 from rich.text import Text
 
 from forgepath.core.redaction import scrub_secret_text
-from forgepath.core.trace_report import is_call_record
+from forgepath.core.trace_report import COOLDOWN_EVENTS, is_call_record
 
 from .trace import TraceSnapshot
 
@@ -53,6 +53,10 @@ def error_rows(records: list[dict[str, Any]]) -> Iterator[tuple[str, ...]]:
     guard_indices: dict[tuple[str, ...], int] = {}
     for record in records:
         event = record.get("event")
+        if event in (*COOLDOWN_EVENTS, "provider_cooldown_skip", "provider_rate_limit_skip"):
+            continue
+        if record.get("outcome") == "cooldown_skip":
+            continue
         if event == "llm_output_guard":
             if record.get("ok") is False:
                 guard_indices[_call_key(record)] = len(errors)

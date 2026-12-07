@@ -37,6 +37,8 @@ Yllä oleva `.[all]`-asennus sisältää terminaalituen. Käynnistä monitori in
 
 ![Forgepathin benchmark-monitori terminaalissa](../../docs/compare-runs/img/bencmark-monitor.png)
 
+Näppäin `5` avaa Errors-välilehden ja `6` Cooldowns-välilehden. Cooldowns näyttää, milloin tarjoajan ja mallin jäähy päättyy.
+
 Voit seurata ajoa myös toisesta päätteestä. Kopioi käynnistimen tulostaman `Benchmark trace` -rivin polku ja anna se komennolle `forgepath monitor POLKU`. Sama polku toimii myös ajon päätyttyä.
 
 ## Tulokset

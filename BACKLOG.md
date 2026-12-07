@@ -527,6 +527,7 @@ Tavoite: pitää core/CLI erillään käyttöliittymästä. UI on vaihdettava as
 - [x] **Benchmarkin monitorin käynnistys.** Tarkista interaktiivinen pääte ennen ajon aloittamista ja näytä valmistelutila ennen ensimmäistä tehtävää.
 - [x] **Monitorin odotustila.** Näytä tarjoajan käynnistystarkistus ja keskeneräinen mallikutsu sekä niiden kulunut aika, vaikka mallikutsujen tulosloki olisi vielä tyhjä.
 - [x] **Monitorin virhevälilehti.** Näppäin `5` avaa Errors-näkymän, jossa näkyvät mallikutsujen virhekoodit, skeemavirheiden tarkat syyt ja epäonnistuneiden benchmark-tehtävien poistumiskoodit.
+- [x] **Monitorin cooldown-välilehti.** Näppäin `6` näyttää tarjoajan, mallin, UTC-ajat ja ajantasaisen tilan. Cooldown-tapahtumat eivät näy Errors-välilehdellä.
 - [x] **Paikallisen mallipalvelimen paluu reititykseen.** Paikallinen yhteysvirhe laukaisee lyhyen, enintään 30 sekunnin jäähyn. Seuraava sopiva mallipyyntö kokeilee palvelinta jäähyn päätyttyä. Aiemmin tallennettu paikallisen tarjoaja–malliparin jäähy rajataan alkuperäisestä virheajasta. [Virhe- ja reitityskäytäntö](docs/fi/virhekoodit-ja-reititys.md#jäähy-varamallit-ja-solmupooli)
 
 ### Provider registry ja probe (data-ohjattu)

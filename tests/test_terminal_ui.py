@@ -177,7 +177,7 @@ def test_error_rows_show_reasons_and_combine_guard_failures_with_model_calls():
             "error_code": "SCHEMA_ERROR",
             "http_status": 200,
         },
-        {**model, "event": "circuit_open", "error_code": "LOCAL_CONNECTION_FAILED"},
+        {**model, "event": "circuit_open", "error": "cooldown started", "error_code": "LOCAL_CONNECTION_FAILED"},
         {
             **model,
             "outcome": "failover",
@@ -185,6 +185,8 @@ def test_error_rows_show_reasons_and_combine_guard_failures_with_model_calls():
             "timestamp": 3662,
         },
         {**model, "event": "provider_cooldown_skip"},
+        {**model, "event": "provider_rate_limit_skip", "outcome": "error"},
+        {**model, "outcome": "cooldown_skip", "error_code": "COOLDOWN"},
         {**model, "outcome": "success"},
         {
             "event": "benchmark_task",
@@ -228,6 +230,7 @@ def test_monitor_follows_file_and_handles_keys(tmp_path, monkeypatch):
             events = app.query_one("#event-table", DataTable)
             providers = app.query_one("#provider-table", DataTable)
             errors = app.query_one("#error-table", DataTable)
+            cooldowns = app.query_one("#cooldown-table", DataTable)
             overview = app.query_one("#cooldown-detail", Static)
 
             def cooldown_text():
@@ -238,6 +241,7 @@ def test_monitor_follows_file_and_handles_keys(tmp_path, monkeypatch):
 
             assert app.snapshot is None
             assert not errors.display
+            assert not cooldowns.display
             path.write_bytes(
                 b'{"provider":"provider-a","role":"coder","outcome":"error","http_status":429,"error_code":"rate_limit"}\n'
                 b'{"event":"circuit_open","provider":"provider-a","model":"cooling-model","timestamp":3661,"cooldown_seconds":30,"error_code":"rate_limit"}\n'
@@ -248,6 +252,12 @@ def test_monitor_follows_file_and_handles_keys(tmp_path, monkeypatch):
             assert "HTTP 429" in errors.get_row_at(0)[-1].plain
             await pilot.press("5")
             assert app.query_one(TabbedContent).active == "errors"
+            await pilot.press("6")
+            assert app.query_one(TabbedContent).active == "cooldowns"
+            assert {value.plain for value in cooldowns.get_row_at(0)} >= {
+                "provider-a", "cooling-model", "1970-01-01 01:01:01",
+                "1970-01-01 01:01:31", "30 s left",
+            }
             assert {value.plain for value in calls.get_row_at(0)} >= {"error", "rate_limit", "429"}
             assert {value.plain for value in events.get_row_at(0)} >= {
                 "circuit_open",
@@ -263,6 +273,7 @@ def test_monitor_follows_file_and_handles_keys(tmp_path, monkeypatch):
             now += 1
             await pilot.pause(1.1)
             assert events.get_cell("0", "cooldown_remaining").plain == "29 s left"
+            assert cooldowns.get_cell("0", "cooldown_remaining").plain == "29 s left"
             assert "29 s left" in cooldown_text()
             assert app.snapshot is original_snapshot
             await pilot.press("3")
@@ -285,6 +296,7 @@ def test_monitor_follows_file_and_handles_keys(tmp_path, monkeypatch):
             now = 3691
             await pilot.pause(1.1)
             assert events.get_cell("1", "cooldown_remaining").plain == "Ended"
+            assert cooldowns.get_cell("1", "cooldown_remaining").plain == "Ready to retry"
             assert "Ready to retry" in cooldown_text()
 
             replacement = path.with_suffix(".new")

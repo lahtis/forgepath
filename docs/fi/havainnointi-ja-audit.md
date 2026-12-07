@@ -108,6 +108,8 @@ Kokeile ilman mallipalvelinta ajamalla repon juuressa `bash demo.sh`. Noin viide
 
 **Errors** (`5`) näyttää viimeisimmät virheet ensin. Valitse rivi nähdäksesi virhekoodin ja traceen kirjatun syyn. Esimerkiksi edit-vastauksen skeemavirheessä näkyy mahdollinen puuttuva kenttä. Vastaustarkistuksen syy ja vastaavan mallikutsun tiedot näytetään samalla rivillä, kun lokissa on molemmat. Näkymä näyttää myös epäonnistuneen benchmark-tehtävän poistumiskoodin.
 
+**Cooldowns** (`6`) näyttää tarjoajan ja mallin, käynnistymis- ja päättymisajan UTC-ajassa sekä sekunnin välein päivittyvän laskurin. Tila vaihtuu päättymishetkellä muotoon `Ready to retry`. Cooldownin käynnistys ja ohitukset ovat tilatapahtumia. Mahdollinen cooldownin laukaissut mallikutsun virhe näkyy Errors-välilehdellä.
+
 Benchmarkin voi käynnistää suoraan monitoriin komennolla `./benchmarks/run-compare.sh --monitor`. Monitori seuraa koko vertailun live-lokia tehtävä- ja ajotilavaihdosten yli. [Benchmarkin monitorin käyttö](../../benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa)
 
 Tilarivi näyttää käynnissä olevan tarjoajan `/models`-tarkistuksen tai mallivastauspyynnön sekä odotusajan sekunteina. Mallikutsu lasketaan mittareihin, kun sen lopputulos kirjataan traceen.

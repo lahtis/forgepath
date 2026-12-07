@@ -57,6 +57,15 @@ EVENT_FIELDS = (
     ("Outcome", "outcome"),
     ("Request", "request_id"),
 )
+COOLDOWN_FIELDS = (
+    ("Provider", "provider"),
+    ("Model", "model"),
+    ("Node", "node"),
+    ("Started UTC", "timestamp"),
+    ("Ends UTC", "cooldown_end"),
+    ("Status", "cooldown_remaining"),
+    ("Reason", "reason"),
+)
 
 
 class TraceMonitor(App[None]):
@@ -67,6 +76,7 @@ class TraceMonitor(App[None]):
     #benchmark-state { height: auto; padding: 0 1; }
     #activity-state { height: auto; padding: 0 1; }
     #cooldown-detail { height: auto; padding: 0 1; }
+    #cooldown-empty { height: auto; padding: 0 1; }
     TabbedContent { height: 1fr; }
     #overview-body { padding: 1; }
     #error-table { height: 1fr; }
@@ -78,6 +88,7 @@ class TraceMonitor(App[None]):
         Binding("3", "show_tab('calls')", "Model calls", show=False, priority=True),
         Binding("4", "show_tab('events')", "Events", show=False, priority=True),
         Binding("5", "show_tab('errors')", "Errors", show=False, priority=True),
+        Binding("6", "show_tab('cooldowns')", "Cooldowns", show=False, priority=True),
         Binding("space", "toggle_pause", "Pause / resume", priority=True),
         Binding("p", "toggle_pause", "Pause / resume", show=False),
         Binding("r", "refresh_trace", "Refresh"),
@@ -114,6 +125,9 @@ class TraceMonitor(App[None]):
                 yield DataTable(id="error-table", cursor_type="row", zebra_stripes=True)
                 with VerticalScroll(id="error-info"):
                     yield Static(id="error-detail")
+            with TabPane("6 Cooldowns", id="cooldowns"):
+                yield Static("No cooldowns in this trace window.", id="cooldown-empty")
+                yield DataTable(id="cooldown-table", cursor_type="row", zebra_stripes=True)
         yield Footer()
 
     def on_mount(self) -> None:
@@ -125,6 +139,9 @@ class TraceMonitor(App[None]):
         for heading, key in EVENT_FIELDS:
             events.add_column(heading, key=key)
         self.query_one("#error-table", DataTable).add_columns(*ERROR_COLUMNS)
+        cooldowns = self.query_one("#cooldown-table", DataTable)
+        for heading, key in COOLDOWN_FIELDS:
+            cooldowns.add_column(heading, key=key)
         self._refresh_trace()
         self.set_interval(1, self._poll)
 
@@ -204,9 +221,12 @@ class TraceMonitor(App[None]):
             detail.update(cooldown_detail(self._latest_cooldown, now))
         if self._cooldown_rows:
             events = self.query_one("#event-table", DataTable)
+            cooldowns = self.query_one("#cooldown-table", DataTable)
             for key, deadline in tuple(self._cooldown_rows.items()):
-                events.update_cell(
-                    key, "cooldown_remaining", Text(cooldown_remaining(deadline, now))
+                remaining = cooldown_remaining(deadline, now)
+                events.update_cell(key, "cooldown_remaining", Text(remaining))
+                cooldowns.update_cell(
+                    key, "cooldown_remaining", Text("Ready to retry" if deadline <= now else remaining),
                 )
                 if deadline <= now:
                     del self._cooldown_rows[key]
@@ -228,7 +248,11 @@ class TraceMonitor(App[None]):
         calls = self.query_one("#call-table", DataTable)
         events = self.query_one("#event-table", DataTable)
         errors = self.query_one("#error-table", DataTable)
-        for table in (providers, calls, events, errors):
+        cooldowns = self.query_one("#cooldown-table", DataTable)
+        cooldown_empty = self.query_one("#cooldown-empty", Static)
+        cooldown_empty.display = True
+        cooldowns.display = False
+        for table in (providers, calls, events, errors, cooldowns):
             table.clear()
         if snapshot is not None:
             errors.add_rows(
@@ -261,7 +285,20 @@ class TraceMonitor(App[None]):
                     values["cooldown_remaining"] = cooldown_remaining(deadline, now)
                     if deadline is not None and deadline > now:
                         self._cooldown_rows[key] = deadline
+                    remaining = values["cooldown_remaining"]
+                    cooldown_values = {
+                        **values,
+                        "timestamp": trace_time(record.get("timestamp"), include_date=True),
+                        "cooldown_remaining": "Ready to retry" if remaining == "Ended" else remaining,
+                        "reason": record.get("reason") or record.get("error_code"),
+                    }
+                    cooldowns.add_row(
+                        *(Text(label(cooldown_values.get(field))) for _, field in COOLDOWN_FIELDS),
+                        key=key,
+                    )
                 events.add_row(
                     *(Text(label(values.get(field))) for _, field in EVENT_FIELDS), key=key
                 )
+        cooldowns.display = cooldowns.row_count > 0
+        cooldown_empty.display = not cooldowns.display
         self._update_timers(now)
