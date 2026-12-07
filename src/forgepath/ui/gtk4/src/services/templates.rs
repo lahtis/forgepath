@@ -119,7 +119,7 @@ mod tests {
                 .and_then(toml::Value::as_array)
                 .unwrap()
                 .len(),
-            23
+            24
         );
     }
 

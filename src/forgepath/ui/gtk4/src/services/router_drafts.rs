@@ -386,6 +386,112 @@ pub fn save_ui_draft_value(value: &toml::Value) -> Result<PathBuf, String> {
     Ok(file)
 }
 
+fn sanitize_name(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars() {
+        if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' {
+            out.push(c);
+        } else {
+            out.push('-');
+        }
+    }
+    let out = out.trim_matches('-').to_string();
+    if out.is_empty() { "model".to_string() } else { out }
+}
+
+fn table_get_i64(t: &toml::value::Table, key: &str) -> Option<i64> {
+    t.get(key).and_then(|v| v.as_integer())
+}
+
+pub fn export_runtime_config_toml(value: &toml::Value) -> Result<String, String> {
+    let root = value.as_table().ok_or("root ei ole taulu")?;
+    let provider = root.get("provider").and_then(|v| v.as_table()).ok_or("provider-taulu puuttuu")?;
+    let id = get_str(Some(provider), "id");
+    if id.trim().is_empty() { return Err("provider.id puuttuu".into()); }
+    let base_url = get_str(Some(provider), "base_url");
+    let api_key_env = get_str(Some(provider), "api_key_env");
+    let tier = get_str(Some(provider), "tier");
+    let timeout = provider.get("timeout").and_then(|v| v.as_integer()).unwrap_or(120);
+    let default_model = get_str(Some(provider), "model");
+    let models: Vec<String> = provider.get("models").and_then(|v| v.as_array())
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.trim().to_string())).filter(|s| !s.is_empty()).collect())
+        .unwrap_or_default();
+    let models = if models.is_empty() && !default_model.trim().is_empty() { vec![default_model.clone()] } else { models };
+    if models.is_empty() { return Err("provider.models/model puuttuu".into()); }
+
+    let mut out = String::new();
+    out.push_str(&format!("# Runtime config snippet exported from router draft: {}\n", id));
+    out.push_str("# Move manually into your Forgepath config. Review before use.\n\n");
+
+    let mut endpoints: Vec<String> = Vec::new();
+    for model in &models {
+        let ep = format!("{}-{}", id, sanitize_name(model));
+        endpoints.push(ep.clone());
+        out.push_str(&format!("[providers.{}]\n", ep));
+        out.push_str(&format!("base_url = {}\n", toml::Value::String(base_url.clone())));
+        out.push_str(&format!("api_key_env = {}\n", toml::Value::String(api_key_env.clone())));
+        if !tier.trim().is_empty() {
+            out.push_str(&format!("tier = {}\n", toml::Value::String(tier.clone())));
+        }
+        out.push_str(&format!("model = {}\n", toml::Value::String(model.clone())));
+        out.push_str(&format!("timeout = {}\n", timeout));
+        out.push_str(&format!("error_policy = {}\n\n", toml::Value::String(id.clone())));
+    }
+
+    out.push_str(&format!("[router_templates.{}]\n", id));
+    out.push_str("quota_tier = \"tier0\"\n");
+    out.push_str(&format!("provider = {}\n", toml::Value::String(id.clone())));
+    out.push_str("endpoints = [\n");
+    for ep in &endpoints { out.push_str(&format!("  {},\n", toml::Value::String(ep.clone()))); }
+    out.push_str("]\n");
+    out.push_str("error_template = \"builtin:openai-compatible\"\n");
+    out.push_str("# error_template_sha256 = \"<set if you pin the template>\"\n\n");
+
+    // Quotas (best-effort from draft tier0 limits/model_limits)
+    let tier0 = provider.get("tier0").and_then(|v| v.as_table());
+    let limits = tier0.and_then(|t| t.get("limits")).and_then(|v| v.as_table());
+    let model_limits = tier0.and_then(|t| t.get("model_limits")).and_then(|v| v.as_table());
+    out.push_str(&format!("[router_templates.{}.quota]\n", id));
+    out.push_str("default_tier = \"free\"\n\n");
+    out.push_str(&format!("[router_templates.{}.quota.tiers.free]\n", id));
+    if let Some(l) = limits {
+        if let Some(v) = table_get_i64(l, "rpm") { out.push_str(&format!("rpm = {}\n", v)); }
+        if let Some(v) = table_get_i64(l, "rpd") { out.push_str(&format!("rpd = {}\n", v)); }
+        if let Some(v) = table_get_i64(l, "tpm") { out.push_str(&format!("tpm = {}\n", v)); }
+        if let Some(v) = table_get_i64(l, "tpd") { out.push_str(&format!("tpd = {}\n", v)); }
+    }
+    out.push_str("\n");
+    if let Some(ml) = model_limits {
+        for (model_name, mv) in ml {
+            let Some(mt) = mv.as_table() else { continue; };
+            out.push_str(&format!("[router_templates.{}.quota.tiers.free.models.{}]\n", id, toml::Value::String(model_name.clone())));
+            if let Some(v) = table_get_i64(mt, "rpm") { out.push_str(&format!("rpm = {}\n", v)); }
+            if let Some(v) = table_get_i64(mt, "rpd") { out.push_str(&format!("rpd = {}\n", v)); }
+            if let Some(v) = table_get_i64(mt, "tpm") { out.push_str(&format!("tpm = {}\n", v)); }
+            if let Some(v) = table_get_i64(mt, "tpd") { out.push_str(&format!("tpd = {}\n", v)); }
+            out.push_str("\n");
+        }
+    }
+
+    Ok(out)
+}
+
+pub fn save_runtime_config_export(value: &toml::Value) -> Result<PathBuf, String> {
+    let body = export_runtime_config_toml(value)?;
+    let dir = ui_drafts_dir().ok_or("no config dir")?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let name = value
+        .get("provider")
+        .and_then(|p| p.get("id"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("draft");
+    let file = dir.join(format!("{}.runtime.toml", name.replace('/', "-")));
+    fs::write(&file, body).map_err(|e| e.to_string())?;
+    Ok(file)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

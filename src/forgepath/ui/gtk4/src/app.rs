@@ -714,6 +714,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     let import_error = gtk4::Button::with_label("Import error TOML");
     let export_provider = gtk4::Button::with_label("Export provider TOML");
     let prepare_provider = gtk4::Button::with_label("Prepare test configuration");
+    let export_runtime = gtk4::Button::with_label("Vie ajokonfigi / Export runtime config");
     save_btn.add_css_class("suggested-action");
     actions.append(&validate_btn);
     actions.append(&save_btn);
@@ -723,6 +724,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     form_box.append(&actions);
     let sharing = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     sharing.append(&export_provider);
+    sharing.append(&export_runtime);
     sharing.append(&prepare_provider);
     root.append(&sharing);
     let error_actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
@@ -1076,6 +1078,27 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     Err(error) => status.set_label(&error),
                 },
             );
+        });
+    }
+    {
+        let status = status_label.clone();
+        let collect_form = collect_form.clone();
+        let current_base_value = current_base_value.clone();
+        let raw_view = raw_view.clone();
+        export_runtime.connect_clicked(move |_| {
+            let (s, e) = raw_view.buffer().bounds();
+            let raw = raw_view.buffer().text(&s, &e, false).to_string();
+            let value = raw.parse::<toml::Value>().ok().or_else(|| {
+                let form = collect_form();
+                crate::services::router_drafts::apply_form(current_base_value(), &form).ok()
+            });
+            match value {
+                Some(value) => match crate::services::router_drafts::save_runtime_config_export(&value) {
+                    Ok(path) => status.set_label(&format!("Ajokonfigi viety: {} (siirrä manuaalisesti configiin)", path.display())),
+                    Err(err) => status.set_label(&format!("Vienti epäonnistui: {err}")),
+                },
+                None => status.set_label("Vienti epäonnistui: TOML ei kelpaa"),
+            }
         });
     }
     {

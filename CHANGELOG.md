@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Error rules: mapped Mistral HTTP 403 provider code `1910` to `MODEL_REQUIRES_PAID_PLAN` (quarantine) in the OpenAI-compatible template and cases.
 - Compare-run summary: added overall pie-chart SVGs (`ok/fail/skip`) to the per-task model success report.
+- GTK4 router drafts: added runtime-config export (`providers` + `router_templates` + `error_policy`) as a manually movable snippet.
 
 - Code intel: added stdlib same-file Python name resolution (`symtable` + AST) and used it as fallback for `python_goto_definition`/`python_find_references` when `jedi` is unavailable.
 - Code intel: marked basedpyright/pyright CLI integration as done (`python_pyright`) and added optional LibCST lexical rename tool (`python_cst_rename`, formatting-preserving, dry-run default).
