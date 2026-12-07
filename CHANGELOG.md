@@ -15,9 +15,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Error-rule spec draft:** Added `docs/suunnitelmat/virhesäännöt/` (rules + cases + checker) for data-first error classification/policy.
 - **Router draft inventory/normalization:** Added `docs/suunnitelmat/router-inventory.md` and normalized `routers/*.toml` minimal metadata (`schema_version=1`, `[research]`, no invented numeric values).
 - Add opt-in Ruff I001 import sorting and optional formatting for J5 edit candidates, with source excerpts for benchmark E402 diagnostics.
-- Added explicitly selected TruffleHog filesystem secret scans with metadata-only output and credential verification disabled.
-- Git secret audits report the Gitleaks version and check the Git scan and report-template options before scanning.
-
 
 ## [0.4.0] - 2026-12-07
 
@@ -37,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.3.0] 2026-12-06
 
 ### Added
+- Added explicitly selected TruffleHog filesystem secret scans with metadata-only output and credential verification disabled.
+- Git secret audits report the Gitleaks version and check the Git scan and report-template options before scanning.
 - Archive smoke compare run 1.35 with 7/7 diff and 6/6 edit semantic passes. Document 48 edit schema rejections before the prompt fix and refresh the per-task model charts.
 - Add a live Errors tab to the terminal monitor with output validation reasons, transport errors, and benchmark task failures. Open it with `5` and select a row for details.
 - Archive smoke compare run 1.34 and refresh per-task model charts. A missing Reviewer `code-review` skill aborted all 13 task runs before semantic acceptance.
