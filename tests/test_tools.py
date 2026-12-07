@@ -718,3 +718,21 @@ def test_git_branches_tool(tmp_path):
     branches = reg.get("git_branches").run()
     assert isinstance(branches, list)
     assert any(b.get("current") is True for b in branches)
+
+def test_git_remote_and_stash_list_tools(tmp_path):
+    import subprocess
+    from forgepath.core.tools.builtin import create_builtin_tools
+    from forgepath.core.git_ops import GitRepo
+
+    subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True, text=True)
+    subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "T"], cwd=tmp_path, check=True)
+    (tmp_path / "a.txt").write_text("x")
+    subprocess.run(["git", "add", "a.txt"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True, capture_output=True, text=True)
+    subprocess.run(["git", "remote", "add", "origin", "https://example.invalid/repo.git"], cwd=tmp_path, check=True)
+    reg = create_builtin_tools(tmp_path, GitRepo(tmp_path))
+    remotes = reg.get("git_remote").run()
+    assert any(r["name"] == "origin" and r["kind"] == "fetch" for r in remotes)
+    stashes = reg.get("git_stash_list").run()
+    assert stashes == []

@@ -508,6 +508,14 @@ def create_builtin_tools(
         """List local git branches (read-only). Shows current branch marker and short SHA."""
         return git.list_branches(limit=max(1, min(int(limit), 200)))
 
+    def git_remote() -> list[dict[str, str]]:
+        """List git remotes (read-only, name/url/kind from `git remote -v`)."""
+        return git.list_remotes()
+
+    def git_stash_list(limit: int = 20) -> list[dict[str, str]]:
+        """List git stashes (read-only)."""
+        return git.list_stashes(limit=max(1, min(int(limit), 200)))
+
     def git_diff(path: str | None = None) -> str:
         """Show uncommitted git diff (optionally for a path)."""
         args = ["diff"]
@@ -1361,6 +1369,8 @@ def create_builtin_tools(
     reg.register(Tool.from_func(lsp_apply_workspace_edit, risk="high", idempotent=False, priority_group="repo", source_type="local", use_when="Apply a repo-scoped LSP WorkspaceEdit (e.g. from lsp_rename/lsp_code_actions) with path safety checks."))
     reg.register(Tool.from_func(git_status, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Inspect current working tree/repo state."))
     reg.register(Tool.from_func(git_branches, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="List local branches and identify current branch (read-only)."))
+    reg.register(Tool.from_func(git_remote, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="List git remotes (read-only)."))
+    reg.register(Tool.from_func(git_stash_list, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="List git stashes (read-only)."))
     reg.register(Tool.from_func(git_diff, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Inspect uncommitted or path-specific changes."))
     reg.register(Tool.from_func(git_show, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Inspect a specific commit (summary/patch) as local repository evidence."))
     reg.register(Tool.from_func(git_log, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Understand recent changes/history for a file or repository."))

@@ -94,6 +94,30 @@ class GitRepo:
                 break
         return out
 
+    def list_remotes(self) -> list[dict[str, str]]:
+        """List remotes (read-only, name + fetch/push URL)."""
+        res = self._run("remote", "-v")
+        out: list[dict[str, str]] = []
+        for line in (res.output or "").splitlines():
+            # name	url (fetch|push)
+            m = re.match(r"^(\S+)\s+(\S+)\s+\((fetch|push)\)\s*$", line.strip())
+            if not m:
+                continue
+            out.append({"name": m.group(1), "url": m.group(2), "kind": m.group(3)})
+        return out
+
+    def list_stashes(self, limit: int = 20) -> list[dict[str, str]]:
+        """List stashes (read-only)."""
+        lim = max(1, min(int(limit), 200))
+        res = self._run("stash", "list", f"-n{lim}", "--format=%gd	%gs")
+        out: list[dict[str, str]] = []
+        for line in (res.output or "").splitlines():
+            if not line.strip():
+                continue
+            ref, _, subject = line.partition("	")
+            out.append({"ref": ref.strip(), "subject": subject.strip()})
+        return out
+
     def generate_agent_branch_name(self, prompt: str = "", prefix: str = "agent") -> str:
         ts = datetime.now().strftime("%Y%m%d-%H%M%S")
         slug = re.sub(r"[^a-zA-Z0-9]+", "-", prompt.lower()).strip("-")[:30].strip("-")

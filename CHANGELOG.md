@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Exec policy: added configurable `tools.exec.denylist` (exact argv) enforced before allowlist in `run_shell`.
 - Exec sandbox: added opt-in `tools.exec.sandbox_profile` (`off|ci|always`) + `sandbox_runner` (`bwrap|oci`) to promote local exec runner to sandbox in CI/always profiles.
 - Tools: added safe read-only `git_branches` tool (local branch list with current marker).
+- Tools: added safe read-only `git_remote` and `git_stash_list` tools.
 
 - Exec: added opt-in `bwrap` sandbox runner (`tools.exec.runner="bwrap"`) as a lightweight Linux alternative to OCI, with `BwrapRunner`/config fields, engine wiring, tests, and security/docs updates.
 
