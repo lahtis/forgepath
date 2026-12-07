@@ -19,11 +19,19 @@ Erillinen GTK4/Libadwaita-käyttöliittymä Forgepathille. UI on asiakas: ydin/C
 - Router UI-draftit (GTK4): `~/.config/forgepath/ui/gtk4/routers/`
 - Core-asetukset (read-only UI:lle): `~/.config/forgepath/config.toml`
 
-`config.toml` on coren omistama; UI ei kirjoita siihen. Router-editori tallentaa vain UI-drafteihin.
+### Pohjien tuonti ja käyttöönotto
+
+Router drafts -ikkunan **Import provider TOML** lisää jaetun palvelupohjan käyttäjän kirjastoon. **Export provider TOML** vie TOML-näkymän sisällön jaettavaksi. Jos muokkaat lomaketta, siirrä muutokset ensin TOML-näkymään.
+
+**Prepare test configuration** hyväksyy version 1 palvelupohjan, jonka `[research]`-taulussa on `status = "checked"`. Anna tarvittaessa konkreettinen API-osoite ja avaimen ympäristömuuttujan nimi, valitse yksi tai useampi mallin ID ja anna olemassa olevat roolit. Voit valita myös virhesääntöpohjan.
+
+**Preview** näyttää uudet tarjoajamerkinnät ja rooliketjujen muutokset. **Write test configuration** luo validoidun `config.router-test-*.toml`-kopion lähtöasetuksen viereen, jotta suhteelliset polut säilyvät. Avaa kopio `forgepath config validate --config POLKU` -komennolla tai valitse se testiajoon `--config POLKU` -valinnalla. Virhepohjan valinta näkyy kopion `[router_templates]`-metatiedoissa. Ajonaikainen virhepolitiikka kytketään myöhemmässä vaiheessa.
 
 ### Virhesääntöjen simulointi
 
 Blueprintin **Simuloi** käyttää PATHissa olevaa `forgepath errors simulate` -komentoa. Käytä Forgepath-versiota, jossa komento on mukana. Syötä HTTP-status, palvelutunnus, virhekoodi tai virheviesti simuloitavan vastauksen mukaan. Tulos näyttää osuneen säännön, virhekoodin ja jäähypolitiikan. Säännön ehtoja voi muokata tarkastimen `when (TOML)` -kentässä.
+
+Sisäänrakennettu virhepohja on GTK4-binäärissä. **Import error TOML** lisää jaetun virhesääntöpohjan `~/.config/forgepath/error-rules/`-kirjastoon (tai vastaavaan XDG-asetushakemistoon). Valitse pohja listalta ja avaa se **Open Error Blueprint** -painikkeella. **Export error TOML** vie muokatun pohjan uuteen tiedostoon.
 
 ## Rakenne
 

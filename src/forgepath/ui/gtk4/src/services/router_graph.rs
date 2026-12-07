@@ -319,31 +319,13 @@ pub struct SimResult {
 
 #[cfg(feature = "gui")]
 pub async fn simulate_error_rules(value: &toml::Value, input: &SimInput) -> Result<SimResult, String> {
-    use gtk4::gio::{Subprocess, SubprocessFlags};
-    use std::ffi::OsStr;
-
     #[derive(serde::Serialize)]
     struct Request<'a> {
         rules: &'a toml::Value,
         input: &'a SimInput,
     }
 
-    let request = serde_json::to_string(&Request { rules: value, input })
-        .map_err(|error| error.to_string())?;
-    let runner = crate::services::runner::ForgepathRunner::default();
-    let process = Subprocess::newv(
-        &[runner.program.as_os_str(), OsStr::new("errors"), OsStr::new("simulate")],
-        SubprocessFlags::STDIN_PIPE | SubprocessFlags::STDOUT_PIPE | SubprocessFlags::STDERR_PIPE,
-    )
-    .map_err(|error| format!("Could not start Forgepath: {error}"))?;
-    let (stdout, stderr) = process.communicate_utf8_future(Some(request)).await
-        .map_err(|error| error.to_string())?;
-    if !process.is_successful() {
-        let detail = stderr.as_deref().unwrap_or("").trim();
-        return Err(format!("Forgepath error simulation failed: {detail}"));
-    }
-    serde_json::from_str(stdout.as_deref().unwrap_or(""))
-        .map_err(|error| format!("Invalid Forgepath simulation result: {error}"))
+    crate::services::runner::forgepath_json("errors", "simulate", &Request { rules: value, input }).await
 }
 
 fn shorten(s: &str, max: usize) -> String {

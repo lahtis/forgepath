@@ -10,14 +10,16 @@ from pathlib import Path
 import pytest
 
 from forgepath.cli._parser import main
+from forgepath.core.router_templates import load_builtin_error_template
 
 
-@pytest.mark.parametrize("filename", ["errors.default.toml", "errors.default.graph.toml"])
-def test_error_rule_spec_lint_and_cases_pass(filename: str) -> None:
+@pytest.mark.parametrize("builtin", [True, False])
+def test_error_rule_spec_lint_and_cases_pass(builtin: bool) -> None:
     root = Path(__file__).resolve().parents[1]
     template = root / "error-rules/openai-compatible"
     script = template / "check_errors.py"
-    rules = template / filename
+    rules = (root / "src/forgepath/data/error-rules/openai-compatible.toml"
+             if builtin else template / "errors.default.graph.toml")
     cases = template / "errors.cases.toml"
     with rules.open("rb") as source:
         metadata = tomllib.load(source)
@@ -36,8 +38,7 @@ def test_error_rule_spec_lint_and_cases_pass(filename: str) -> None:
 
 def test_blueprint_simulation_command_matches_default_cases(monkeypatch, capsys) -> None:
     template = Path(__file__).resolve().parents[1] / "error-rules/openai-compatible"
-    with (template / "errors.default.toml").open("rb") as source:
-        rules = tomllib.load(source)
+    rules = tomllib.loads(load_builtin_error_template().decode())
     with (template / "errors.cases.toml").open("rb") as source:
         cases = tomllib.load(source)["case"]
 

@@ -253,3 +253,35 @@ mod tests {
         assert!(t.is_cancelled());
     }
 }
+
+#[cfg(feature = "gui")]
+pub async fn forgepath_json<T: serde::de::DeserializeOwned>(
+    command: &str,
+    action: &str,
+    request: &impl serde::Serialize,
+) -> Result<T, String> {
+    use gtk4::gio::{Subprocess, SubprocessFlags};
+    use std::ffi::OsStr;
+
+    let request = serde_json::to_string(request).map_err(|error| error.to_string())?;
+    let runner = ForgepathRunner::default();
+    let process = Subprocess::newv(
+        &[
+            runner.program.as_os_str(),
+            OsStr::new(command),
+            OsStr::new(action),
+        ],
+        SubprocessFlags::STDIN_PIPE | SubprocessFlags::STDOUT_PIPE | SubprocessFlags::STDERR_PIPE,
+    )
+    .map_err(|error| format!("Could not start Forgepath: {error}"))?;
+    let (stdout, stderr) = process
+        .communicate_utf8_future(Some(request))
+        .await
+        .map_err(|error| error.to_string())?;
+    if !process.is_successful() {
+        let detail = stderr.as_deref().unwrap_or("").trim();
+        return Err(format!("Forgepath {command} {action} failed: {detail}"));
+    }
+    serde_json::from_str(stdout.as_deref().unwrap_or(""))
+        .map_err(|error| format!("Invalid Forgepath response: {error}"))
+}

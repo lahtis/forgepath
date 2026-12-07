@@ -594,11 +594,11 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 
 ## Router-profiilit (draft)
 
-- [~] **Router-draftien katselmointi/normalisointi:** `routers/` sisältää 95 draft-tiedostoa. Inventaario: `docs/suunnitelmat/router-inventory.md`. Perusnormalisointi tehty (schema_version/research/parse yhtenäinen, ei keksittyjä arvoja). GTK4 MVP-editori lisätty (lista+lomake+validointi+tallennus UI-draftiin). Seuraava: lukitse research/runtime-skeema, validoi automaattisesti, päätä erillinen profiilirepo; ei runtime-kytkentää.
+- [~] **Router-pohjat:** inventaario `docs/suunnitelmat/router-inventory.md`. GTK4-editori tuo ja vie käyttäjän TOML-pohjat. Tarkastetusta version 1 pohjasta voi esikatsella valitut mallit ja roolit ja kirjoittaa erillisen validoidun testikonfiguraation. Seuraava: viimeistele profiiliskeema, automaattinen katalogivalidointi ja mahdollinen erillinen pohjarepo.
 
 ## Virhepolitiikka (data-first)
 
-- [~] **Virhesäännöt dataksi (luonnos → ydin):** [OpenAI-yhteensopiva sääntöpohja](error-rules/openai-compatible/README.md) ja graafivienti pysyvässä sijainnissa. GTK4:n `forgepath errors simulate` ja tarkistin käyttävät samaa `core/error_rules.py`-tulkintaa. Seuraava: lisää `forgepath errors check`, paketoi pohjat, lisää käyttäjän pohjien tuonti ja vienti, ja kytke normalisointi/reititys yhteiseen sääntödataan erikseen valituille palveluprofiileille. TODO:t: 413/414-mäppäys, 401/403/499/UNKNOWN jäähypolitiikka, MissingSessionID provider-scope.
+- [~] **Virhesäännöt dataksi (luonnos → ydin):** [OpenAI-yhteensopiva sääntöpohja](error-rules/openai-compatible/README.md) toimitetaan Python-paketissa ja GTK4-binäärissä. GTK4:n `forgepath errors simulate` ja tarkistin käyttävät yhteistä tulkintaa. GTK4 tuo ja vie käyttäjän pohjia, ja valittu virhepohja tallentuu testikonfiguraation metatietoihin. Seuraava: lisää `forgepath errors check` ja kytke normalisointi/reititys valittuun sääntödataan tarjoajakohtaisesti. TODO:t: 413/414-mäppäys, 401/403/499/UNKNOWN jäähypolitiikka, MissingSessionID provider-scope.
 
 ## Patchbay / node editor (suunnittelu)
 

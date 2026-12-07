@@ -5,3 +5,4 @@ pub mod router_drafts;
 pub mod router_graph;
 pub mod settings;
 pub mod state_store;
+pub mod templates;

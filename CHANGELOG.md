@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Exec: added opt-in `bwrap` sandbox runner (`tools.exec.runner="bwrap"`) as a lightweight Linux alternative to OCI, with `BwrapRunner`/config fields, engine wiring, tests, and security/docs updates.
 
 ### Changed
+- Bundle the OpenAI-compatible error template in the Python package and GTK4 binary. Add TOML import and export for user templates and a checked-provider setup preview that creates a validated test configuration after confirmation.
 - Use the same error-rule evaluator in the rule checker and GTK4 Blueprint through `forgepath errors simulate`. Show the matched rule, error code, and cooldown, including the configured fallback.
 - Move the OpenAI-compatible error-rule template, graph export, and checker to `error-rules/openai-compatible/`. Mark the template and export as `openai_compatible` and update the GTK4 editor to open the new path.
 - Archive smoke run 1.41 and verify that task 02 passes both modes without the earlier false coverage requirement.

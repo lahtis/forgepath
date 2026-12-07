@@ -531,7 +531,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     root.append(&top);
 
     let hint = gtk4::Label::builder()
-        .label("Lähde: routers/ (read-only) + ~/.config/forgepath/ui/gtk4/routers/ (UI-draftit). Ei config.toml-muutoksia.")
+        .label("Choose a provider template from the project or your library, then preview a separate test configuration.")
         .halign(gtk4::Align::Start).wrap(true).css_classes(["dim-label"]).build();
     root.append(&hint);
 
@@ -546,10 +546,12 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     let new_btn = gtk4::Button::with_label("Luo uusi / New");
     let template_btn = gtk4::Button::with_label("Käytä pohjana / Use as template");
     let refresh = gtk4::Button::with_label("Lataa vaihtoehdot / Load");
+    let import_provider = gtk4::Button::with_label("Import provider TOML");
     let search_entry = gtk4::SearchEntry::builder().placeholder_text("Hae... / Search...").build();
     actions_top.append(&new_btn);
     actions_top.append(&template_btn);
     actions_top.append(&refresh);
+    actions_top.append(&import_provider);
     actions_top.append(&search_entry);
     left.append(&actions_top);
     let list = gtk4::ListBox::new();
@@ -706,15 +708,28 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     let form_to_raw_btn = gtk4::Button::with_label("Lomake -> TOML");
     let raw_to_form_btn = gtk4::Button::with_label("TOML -> Lomake");
     let graph_btn = gtk4::Button::with_label("Graafi / Graph");
-    let err_graph_btn = gtk4::Button::with_label("Virhesäännöt-graafi");
+    let err_graph_btn = gtk4::Button::with_label("Open Error Blueprint");
+    let error_catalog = gtk4::ComboBoxText::new();
+    ui::templates::refresh_error_templates(&error_catalog, false);
+    let import_error = gtk4::Button::with_label("Import error TOML");
+    let export_provider = gtk4::Button::with_label("Export provider TOML");
+    let prepare_provider = gtk4::Button::with_label("Prepare test configuration");
     save_btn.add_css_class("suggested-action");
     actions.append(&validate_btn);
     actions.append(&save_btn);
     actions.append(&form_to_raw_btn);
     actions.append(&raw_to_form_btn);
     actions.append(&graph_btn);
-    actions.append(&err_graph_btn);
     form_box.append(&actions);
+    let sharing = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    sharing.append(&export_provider);
+    sharing.append(&prepare_provider);
+    root.append(&sharing);
+    let error_actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    error_actions.append(&error_catalog);
+    error_actions.append(&err_graph_btn);
+    error_actions.append(&import_error);
+    root.append(&error_actions);
 
     let status_label = gtk4::Label::builder().label("").halign(gtk4::Align::Start).wrap(true).selectable(true).build();
     form_box.append(&status_label);
@@ -1020,368 +1035,106 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     }
 
     {
-        let status_label = status_label.clone();
-        let state_c = state.clone();
-        err_graph_btn.connect_clicked(move |_| {
-            const DEFAULT_ERROR_RULES: &str = "error-rules/openai-compatible/errors.default.toml";
-            let repo = state_c.borrow().active_project.clone().unwrap_or_else(|| ".".to_string());
-            let mut path = std::path::Path::new(&repo).join(DEFAULT_ERROR_RULES);
-            if !path.exists() {
-                let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
-                let alt = cwd.join(DEFAULT_ERROR_RULES);
-                if alt.exists() { path = alt; }
-            }
-            match std::fs::read_to_string(&path) {
-                Ok(raw) => match raw.parse::<toml::Value>() {
-                    Ok(value) => {
-                        let original = std::rc::Rc::new(std::cell::RefCell::new(value.clone()));
-                        let graph = crate::services::router_graph::graph_from_toml(&value);
-                        let editor = ui::graph_view::GraphEditor::new();
-                        editor.view.set_graph(graph);
-                        editor.view.widget.set_content_width(1600);
-                        editor.view.widget.set_content_height(2400);
-
-                        // inspector
-                        let inspector = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
-                        inspector.set_margin_top(8); inspector.set_margin_bottom(8); inspector.set_margin_start(8); inspector.set_margin_end(8);
-                        inspector.set_width_request(320);
-                        let insp_title = gtk4::Label::builder().label("Inspector").halign(gtk4::Align::Start).css_classes(["title-4"]).build();
-                        let insp_kind = gtk4::Label::builder().label("Valitse solmu").halign(gtk4::Align::Start).wrap(true).selectable(true).build();
-                        inspector.append(&insp_title);
-                        inspector.append(&insp_kind);
-
-                        let rule_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-                        let rule_id = gtk4::Entry::builder().placeholder_text("rule id").build();
-                        let rule_code = gtk4::ComboBoxText::new();
-                        rule_code.append_text("RATE_LIMIT_EXCEEDED");
-                        rule_code.append_text("QUOTA_EXCEEDED");
-                        rule_code.append_text("DAILY_LIMIT_EXCEEDED");
-                        rule_code.append_text("CONCURRENCY_LIMIT_EXCEEDED");
-                        rule_code.append_text("AUTH_FAILED");
-                        rule_code.append_text("ACCESS_DENIED");
-                        rule_code.append_text("AUTH_BLOCKED");
-                        rule_code.append_text("MISSING_SESSION_ID");
-                        rule_code.append_text("MODEL_REQUIRES_PAID_PLAN");
-                        rule_code.append_text("INVALID_REQUEST");
-                        rule_code.append_text("REQUEST_TOO_LONG");
-                        rule_code.append_text("TEXT_TOO_LONG");
-                        rule_code.append_text("METHOD_NOT_ALLOWED");
-                        rule_code.append_text("ALREADY_EXISTS");
-                        rule_code.append_text("NOT_FOUND");
-                        rule_code.append_text("TIMEOUT");
-                        rule_code.append_text("SERVICE_UNAVAILABLE");
-                        rule_code.append_text("ENDPOINT_UNAVAILABLE");
-                        rule_code.append_text("REQUEST_CANCELLED");
-                        rule_code.append_text("UNKNOWN_ERROR");
-                        let rule_when = gtk4::Entry::builder().placeholder_text("{ status = 429 }").build();
-                        let rule_apply = gtk4::Button::with_label("Käytä sääntöön / Apply rule");
-                        for (lbl, w) in [("id", rule_id.upcast_ref::<gtk4::Widget>()), ("code", rule_code.upcast_ref::<gtk4::Widget>()), ("when (TOML)", rule_when.upcast_ref::<gtk4::Widget>())] {
-                            let b = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
-                            b.append(&gtk4::Label::builder().label(lbl).halign(gtk4::Align::Start).css_classes(["dim-label"]).build());
-                            b.append(w);
-                            rule_box.append(&b);
-                        }
-                        rule_box.append(&rule_apply);
-                        rule_box.set_visible(false);
-                        inspector.append(&rule_box);
-
-                        let policy_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-                        let policy_code = gtk4::Label::builder().label("-").halign(gtk4::Align::Start).selectable(true).build();
-                        let policy_cooldown = gtk4::Entry::builder().placeholder_text("cooldown (none/transient/quota_24h/...)").build();
-                        let policy_failure = gtk4::ComboBoxText::new();
-                        for v in ["provider_transient","provider_permanent_model","provider_auth","provider_request_shape","provider_quota","provider_daily_limit","provider_rate_limit","provider_concurrency_limit","provider_unknown"] { policy_failure.append_text(v); }
-                        let policy_apply = gtk4::Button::with_label("Käytä policyyn / Apply policy");
-                        for (lbl, w) in [("code", policy_code.upcast_ref::<gtk4::Widget>()), ("cooldown", policy_cooldown.upcast_ref::<gtk4::Widget>()), ("failure_class", policy_failure.upcast_ref::<gtk4::Widget>())] {
-                            let b = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
-                            b.append(&gtk4::Label::builder().label(lbl).halign(gtk4::Align::Start).css_classes(["dim-label"]).build());
-                            b.append(w);
-                            policy_box.append(&b);
-                        }
-                        policy_box.append(&policy_apply);
-                        policy_box.set_visible(false);
-                        inspector.append(&policy_box);
-
-                        let sep_insp = gtk4::Separator::new(gtk4::Orientation::Vertical);
-                        editor.root.append(&sep_insp);
-                        editor.root.append(&inspector);
-
-                        // inspector wiring
-                        {
-                            let original = original.clone();
-                            let insp_kind = insp_kind.clone();
-                            let rule_box = rule_box.clone();
-                            let policy_box = policy_box.clone();
-                            let rule_id = rule_id.clone();
-                            let rule_code = rule_code.clone();
-                            let rule_when = rule_when.clone();
-                            let policy_code = policy_code.clone();
-                            let policy_cooldown = policy_cooldown.clone();
-                            let policy_failure = policy_failure.clone();
-                            editor.view.set_on_select(move |sel| {
-                                rule_box.set_visible(false);
-                                policy_box.set_visible(false);
-                                let Some(id) = sel else { insp_kind.set_label("Valitse solmu"); return; };
-                                let value = original.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default()));
-                                if let Some(idx_str) = id.strip_prefix("rule:") {
-                                    if let Ok(idx) = idx_str.parse::<usize>() {
-                                        if let Some(rule) = value.get("rule").and_then(|v| v.as_array()).and_then(|a| a.get(idx)) {
-                                            insp_kind.set_label(&format!("Sääntö: {}", id));
-                                            rule_id.set_text(rule.get("id").and_then(|v| v.as_str()).unwrap_or(""));
-                                            let code = rule.get("code").and_then(|v| v.as_str()).unwrap_or("");
-                                            rule_code.set_active_id(Some(code));
-                                            // fallback: set by matching text
-                                            if rule_code.active_text().as_deref() != Some(code) {
-                                                // try to select by scanning
-                                                let mut i = 0;
-                                                loop {
-                                                    rule_code.set_active(Some(i));
-                                                    if rule_code.active_text().is_none() { rule_code.set_active(None); break; }
-                                                    if rule_code.active_text().as_deref() == Some(code) { break; }
-                                                    i += 1;
-                                                    if i > 50 { rule_code.set_active(None); break; }
-                                                }
-                                            }
-                                            rule_when.set_text(&rule.get("when").map(|v| v.to_string()).unwrap_or_default());
-                                            rule_box.set_visible(true);
-                                            return;
-                                        }
-                                    }
-                                }
-                                if let Some(code) = id.strip_prefix("code:") {
-                                    insp_kind.set_label(&format!("Policy: {}", code));
-                                    policy_code.set_label(code);
-                                    let pol = value.get("policy").and_then(|v| v.as_table()).and_then(|t| t.get(code)).and_then(|v| v.as_table());
-                                    let cooldown = pol.and_then(|p| p.get("cooldown")).and_then(|v| v.as_str()).unwrap_or("");
-                                    policy_cooldown.set_text(cooldown);
-                                    let fc = pol.and_then(|p| p.get("failure_class")).and_then(|v| v.as_str()).unwrap_or("");
-                                    let mut i = 0;
-                                    loop {
-                                        policy_failure.set_active(Some(i));
-                                        if policy_failure.active_text().is_none() { policy_failure.set_active(None); break; }
-                                        if policy_failure.active_text().as_deref() == Some(fc) { break; }
-                                        i += 1;
-                                        if i > 50 { policy_failure.set_active(None); break; }
-                                    }
-                                    policy_box.set_visible(true);
-                                    return;
-                                }
-                                insp_kind.set_label(&format!("Solmu: {}", id));
-                            });
-                        }
-
-                        {
-                            let original = original.clone();
-                            let view_c = editor.view.clone();
-                            let rule_id = rule_id.clone();
-                            let rule_code = rule_code.clone();
-                            let rule_when = rule_when.clone();
-                            let insp_kind = insp_kind.clone();
-                            rule_apply.connect_clicked(move |_| {
-                                let Some(sel) = view_c.selected_node_id() else { insp_kind.set_label("Ei valittua sääntöä"); return; };
-                                let Some(idx_str) = sel.strip_prefix("rule:") else { insp_kind.set_label("Valittu solmu ei ole sääntö"); return; };
-                                let Ok(idx) = idx_str.parse::<usize>() else { return; };
-                                let mut value = original.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default()));
-                                let Some(rules) = value.get_mut("rule").and_then(|v| v.as_array_mut()) else { insp_kind.set_label("rules puuttuu"); return; };
-                                let Some(rule) = rules.get_mut(idx).and_then(|v| v.as_table_mut()) else { insp_kind.set_label("rule indeksi puuttuu"); return; };
-                                let new_id = rule_id.text().trim().to_string();
-                                if !new_id.is_empty() { rule.insert("id".into(), toml::Value::String(new_id)); }
-                                if let Some(code) = rule_code.active_text() { rule.insert("code".into(), toml::Value::String(code.to_string())); }
-                                let source = format!("when = {}", rule_when.text().trim());
-                                let Ok(mut entry) = toml::from_str::<toml::Table>(&source) else {
-                                    insp_kind.set_label("Invalid TOML condition");
-                                    return;
-                                };
-                                let Some(toml::Value::Table(when)) = entry.remove("when") else {
-                                    insp_kind.set_label("The condition must be a TOML table");
-                                    return;
-                                };
-                                rule.insert("when".into(), toml::Value::Table(when));
-                                let mut graph = crate::services::router_graph::graph_from_toml(&value);
-                                let old = view_c.graph();
-                                for n in &mut graph.nodes { if let Some(on) = old.nodes.iter().find(|x| x.id == n.id) { n.x = on.x; n.y = on.y; } }
-                                view_c.set_graph(graph);
-                                if let Ok(mut o) = original.try_borrow_mut() { *o = value; }
-                                insp_kind.set_label("Sääntö päivitetty graafiin (tallenna erikseen)");
-                            });
-                        }
-
-                        {
-                            let original = original.clone();
-                            let view_c = editor.view.clone();
-                            let policy_code = policy_code.clone();
-                            let policy_cooldown = policy_cooldown.clone();
-                            let policy_failure = policy_failure.clone();
-                            let insp_kind = insp_kind.clone();
-                            policy_apply.connect_clicked(move |_| {
-                                let code = policy_code.label().to_string();
-                                if code.is_empty() || code == "-" { insp_kind.set_label("Ei valittua policyä"); return; }
-                                let mut value = original.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default()));
-                                let root = value.as_table_mut();
-                                let Some(root) = root else { return; };
-                                let policy = root.entry("policy").or_insert_with(|| toml::Value::Table(Default::default()));
-                                let Some(policy_tbl) = policy.as_table_mut() else { return; };
-                                let entry = policy_tbl.entry(code.clone()).or_insert_with(|| toml::Value::Table(Default::default()));
-                                let Some(entry_tbl) = entry.as_table_mut() else { return; };
-                                let cd = policy_cooldown.text().trim().to_string();
-                                if cd.is_empty() { entry_tbl.remove("cooldown"); } else { entry_tbl.insert("cooldown".into(), toml::Value::String(cd)); }
-                                if let Some(fc) = policy_failure.active_text() { entry_tbl.insert("failure_class".into(), toml::Value::String(fc.to_string())); }
-                                let mut graph = crate::services::router_graph::graph_from_toml(&value);
-                                let old = view_c.graph();
-                                for n in &mut graph.nodes { if let Some(on) = old.nodes.iter().find(|x| x.id == n.id) { n.x = on.x; n.y = on.y; } }
-                                view_c.set_graph(graph);
-                                if let Ok(mut o) = original.try_borrow_mut() { *o = value; }
-                                insp_kind.set_label(&format!("Policy {} päivitetty graafiin (tallenna erikseen)", code));
-                            });
-                        }
-                        let toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-                        toolbar.set_margin_start(8); toolbar.set_margin_end(8); toolbar.set_margin_top(6); toolbar.set_margin_bottom(6);
-                        let del = gtk4::Button::with_label("Poista linkki");
-                        let del_node = gtk4::Button::with_label("Poista laatikko");
-                        let save = gtk4::Button::with_label("Tallenna TOMLiin");
-                        let status = gtk4::Label::builder().label(path.display().to_string()).halign(gtk4::Align::Start).hexpand(true).wrap(true).selectable(true).css_classes(["dim-label"]).build();
-                        toolbar.append(&del); toolbar.append(&del_node); toolbar.append(&save); toolbar.append(&status);
-
-                        let sim_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-                        sim_row.set_margin_start(8); sim_row.set_margin_end(8); sim_row.set_margin_bottom(6);
-                        let sim_status = gtk4::Entry::builder().placeholder_text("status (esim. 429)").width_chars(10).build();
-                        let sim_provider = gtk4::Entry::builder().placeholder_text("provider ID").width_chars(14).build();
-                        let sim_code = gtk4::Entry::builder().placeholder_text("body code").width_chars(18).build();
-                        let sim_msg = gtk4::Entry::builder().placeholder_text("message contains").hexpand(true).build();
-                        let sim_btn = gtk4::Button::with_label("Simuloi");
-                        let sim_out = gtk4::Label::builder().label("Simulaatio: -").halign(gtk4::Align::Start).selectable(true).css_classes(["dim-label"]).build();
-                        sim_row.append(&gtk4::Label::new(Some("Sim:")));
-                        sim_row.append(&sim_status);
-                        sim_row.append(&sim_provider);
-                        sim_row.append(&sim_code);
-                        sim_row.append(&sim_msg);
-                        sim_row.append(&sim_btn);
-                        sim_row.append(&sim_out);
-                        let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-                        let header = adw::HeaderBar::new();
-                        content.append(&header); content.append(&toolbar); content.append(&sim_row); content.append(&editor.root);
-                        {
-                            let view_c = editor.view.clone();
-                            del.connect_clicked(move |_| { view_c.remove_selected_link(); });
-                        }
-                        {
-                            let view_c = editor.view.clone();
-                            del_node.connect_clicked(move |_| { view_c.remove_selected_node(); });
-                        }
-                        {
-                            let original = original.clone();
-                            let view_c = editor.view.clone();
-                            sim_btn.connect_clicked(move |button| {
-                                let status_text = sim_status.text();
-                                let status = match status_text.trim() {
-                                    "" => None,
-                                    text => match text.parse::<i64>() {
-                                        Ok(status) => Some(status),
-                                        Err(_) => {
-                                            view_c.clear_sim();
-                                            sim_out.set_label("Invalid HTTP status");
-                                            return;
-                                        }
-                                    },
-                                };
-                                let provider = sim_provider.text().trim().to_string();
-                                let input = crate::services::router_graph::SimInput {
-                                    status,
-                                    provider: (!provider.is_empty()).then_some(provider),
-                                    body_code: sim_code.text().to_string(),
-                                    text: sim_msg.text().to_string(),
-                                };
-                                let graph = view_c.graph();
-                                let value = match crate::services::router_graph::apply_error_rules_graph(
-                                    original.borrow().clone(), &graph,
-                                ) {
-                                    Ok(value) => value,
-                                    Err(error) => {
-                                        view_c.clear_sim();
-                                        sim_out.set_label(&format!("Simulation error: {error}"));
-                                        return;
-                                    }
-                                };
-                                view_c.clear_sim();
-                                sim_out.set_label("Simulating…");
-                                button.set_sensitive(false);
-                                let button = button.clone();
-                                let sim_out = sim_out.clone();
-                                let view = view_c.clone();
-                                glib::MainContext::default().spawn_local(async move {
-                                    let result = crate::services::router_graph::simulate_error_rules(&value, &input).await;
-                                    button.set_sensitive(true);
-                                    let outcome = match result {
-                                        Ok(outcome) => outcome,
-                                        Err(error) => {
-                                            sim_out.set_label(&format!("Simulation error: {error}"));
-                                            return;
-                                        }
-                                    };
-                                    let Some(code) = outcome.code else {
-                                        sim_out.set_label("No matching rule");
-                                        return;
-                                    };
-                                    let rule_id = outcome.rule_id.as_deref().unwrap_or("fallback");
-                                    let cooldown = outcome.cooldown.as_deref().unwrap_or("–");
-                                    sim_out.set_label(&format!("{rule_id} → {code} | Cooldown: {cooldown}"));
-                                    let rule_title = outcome.rule_id.map(|id| format!("{id}\n"));
-                                    let code_id = format!("code:{code}");
-                                    let nodes = [
-                                        graph.nodes.iter().find(|node| node.id == "input"),
-                                        rule_title.as_ref().and_then(|title| graph.nodes.iter().find(|node| {
-                                            node.id.starts_with("rule:") && node.title.starts_with(title)
-                                        })),
-                                        graph.nodes.iter().find(|node| node.id == code_id),
-                                    ];
-                                    let points: Vec<_> = nodes.into_iter().flatten()
-                                        .map(|node| (node.x + 120.0, node.y + 40.0))
-                                        .collect();
-                                    if points.len() >= 2 {
-                                        view.set_sim_path(points);
-                                    }
-                                });
-                            });
-                        }
-                        {
-                            let view_c = editor.view.clone();
-                            let original = original.clone();
-                            let path = path.clone();
-                            let status = status.clone();
-                            save.connect_clicked(move |_| {
-                                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                    let g = view_c.graph();
-                                    let base = original.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default()));
-                                    match crate::services::router_graph::apply_error_rules_graph(base, &g) {
-                                        Ok(updated) => match toml::to_string_pretty(&updated) {
-                                            Ok(text) => {
-                                                let save_path = path.with_file_name("errors.default.graph.toml");
-                                                match std::fs::write(&save_path, text) {
-                                                    Ok(_) => {
-                                                        if let Ok(mut o) = original.try_borrow_mut() { *o = updated; }
-                                                        status.set_label(&format!("Tallennettu (graafi-export): {}", save_path.display()));
-                                                    }
-                                                    Err(e) => status.set_label(&format!("Tallennus epäonnistui: {e}")),
-                                                }
-                                            }
-                                            Err(e) => status.set_label(&format!("TOML-serialisointi epäonnistui: {e}")),
-                                        },
-                                        Err(e) => status.set_label(&format!("Graafin sovitus epäonnistui: {e}")),
-                                    }
-                                }));
-                                if let Err(e) = result {
-                                    let msg = if let Some(s) = e.downcast_ref::<&str>() { s.to_string() }
-                                        else if let Some(s) = e.downcast_ref::<String>() { s.clone() }
-                                        else { "tuntematon panic".to_string() };
-                                    status.set_label(&format!("Sisäinen virhe tallennuksessa: {msg}"));
-                                }
-                            });
-                        }
-                        let win = adw::Window::builder().title("Virhesäännöt (graph)").default_width(1300).default_height(800).content(&content).build();
-                        win.present();
+        let status = status_label.clone();
+        let load = load_list.clone();
+        import_provider.connect_clicked(move |button| {
+            let parent = button.root().and_downcast::<gtk4::Window>();
+            let status = status.clone();
+            let load = load.clone();
+            ui::templates::choose_toml(
+                parent.as_ref(), "Import provider template", gtk4::FileChooserAction::Open, None,
+                move |path| match ui::templates::import_provider(&path) {
+                    Ok(target) => {
+                        load();
+                        status.set_label(&format!("Imported {}", target.display()));
                     }
-                    Err(e) => status_label.set_label(&format!("Virhesääntö-TOML virhe: {e}")),
+                    Err(error) => status.set_label(&error),
                 },
-                Err(e) => status_label.set_label(&format!("Virhesääntöjä ei löytynyt: {e} ({})", path.display())),
+            );
+        });
+    }
+    {
+        let status = status_label.clone();
+        let raw_view = raw_view.clone();
+        export_provider.connect_clicked(move |button| {
+            let buffer = raw_view.buffer();
+            let (start, end) = buffer.bounds();
+            let raw = buffer.text(&start, &end, false);
+            let result = raw.parse::<toml::Value>().map_err(|error| error.to_string())
+                .and_then(|value| crate::services::templates::provider_template_id(&value).map(str::to_owned));
+            let id = match result {
+                Ok(id) => id,
+                Err(error) => { status.set_label(&error); return; }
+            };
+            let parent = button.root().and_downcast::<gtk4::Window>();
+            let status = status.clone();
+            ui::templates::choose_toml(
+                parent.as_ref(), "Export provider template", gtk4::FileChooserAction::Save,
+                Some(&format!("{id}.toml")),
+                move |path| match crate::services::templates::write_new(&path, raw.as_str()) {
+                    Ok(()) => status.set_label(&format!("Exported {}", path.display())),
+                    Err(error) => status.set_label(&error),
+                },
+            );
+        });
+    }
+    {
+        let status = status_label.clone();
+        let raw_view = raw_view.clone();
+        let state = state.clone();
+        prepare_provider.connect_clicked(move |button| {
+            let buffer = raw_view.buffer();
+            let (start, end) = buffer.bounds();
+            let result = buffer.text(&start, &end, false).parse::<toml::Value>();
+            match result {
+                Ok(profile) => {
+                    let parent = button.root().and_downcast::<gtk4::Window>();
+                    let state = state.borrow();
+                    ui::templates::show_router_setup(
+                        parent.as_ref(), profile, state.active_project.as_deref().unwrap_or("."),
+                    );
+                }
+                Err(error) => status.set_label(&error.to_string()),
+            }
+        });
+    }
+    {
+        let status = status_label.clone();
+        let catalog = error_catalog.clone();
+        import_error.connect_clicked(move |button| {
+            let parent = button.root().and_downcast::<gtk4::Window>();
+            let status = status.clone();
+            let catalog = catalog.clone();
+            ui::templates::choose_toml(
+                parent.as_ref(), "Import error template", gtk4::FileChooserAction::Open, None,
+                move |path| {
+                    let status = status.clone();
+                    let catalog = catalog.clone();
+                    glib::MainContext::default().spawn_local(async move {
+                        match ui::templates::import_error(&path).await {
+                            Ok(target) => {
+                                ui::templates::refresh_error_templates(&catalog, false);
+                                catalog.set_active_id(target.to_str());
+                                status.set_label(&format!("Imported {}", target.display()));
+                            }
+                            Err(error) => status.set_label(&error),
+                        }
+                    });
+                },
+            );
+        });
+    }
+    {
+        let status = status_label.clone();
+        err_graph_btn.connect_clicked(move |button| {
+            if let Some(reference) = error_catalog.active_id() {
+                match crate::services::templates::load_error_template(&reference) {
+                    Ok(value) => {
+                        let parent = button.root().and_downcast::<gtk4::Window>();
+                        open_error_blueprint(parent.as_ref(), &reference, value);
+                    }
+                    Err(error) => status.set_label(&error),
+                }
             }
         });
     }
@@ -1473,6 +1226,345 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     root.append(&paned);
     (root, load_list)
 }
+fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: toml::Value) {
+    let original = std::rc::Rc::new(std::cell::RefCell::new(value.clone()));
+    let graph = crate::services::router_graph::graph_from_toml(&value);
+    let editor = ui::graph_view::GraphEditor::new();
+    editor.view.set_graph(graph);
+    editor.view.widget.set_content_width(1600);
+    editor.view.widget.set_content_height(2400);
+
+    // inspector
+    let inspector = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    inspector.set_margin_top(8); inspector.set_margin_bottom(8); inspector.set_margin_start(8); inspector.set_margin_end(8);
+    inspector.set_width_request(320);
+    let insp_title = gtk4::Label::builder().label("Inspector").halign(gtk4::Align::Start).css_classes(["title-4"]).build();
+    let insp_kind = gtk4::Label::builder().label("Valitse solmu").halign(gtk4::Align::Start).wrap(true).selectable(true).build();
+    inspector.append(&insp_title);
+    inspector.append(&insp_kind);
+
+    let rule_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+    let rule_id = gtk4::Entry::builder().placeholder_text("rule id").build();
+    let rule_code = gtk4::ComboBoxText::new();
+    rule_code.append_text("RATE_LIMIT_EXCEEDED");
+    rule_code.append_text("QUOTA_EXCEEDED");
+    rule_code.append_text("DAILY_LIMIT_EXCEEDED");
+    rule_code.append_text("CONCURRENCY_LIMIT_EXCEEDED");
+    rule_code.append_text("AUTH_FAILED");
+    rule_code.append_text("ACCESS_DENIED");
+    rule_code.append_text("AUTH_BLOCKED");
+    rule_code.append_text("MISSING_SESSION_ID");
+    rule_code.append_text("MODEL_REQUIRES_PAID_PLAN");
+    rule_code.append_text("INVALID_REQUEST");
+    rule_code.append_text("REQUEST_TOO_LONG");
+    rule_code.append_text("TEXT_TOO_LONG");
+    rule_code.append_text("METHOD_NOT_ALLOWED");
+    rule_code.append_text("ALREADY_EXISTS");
+    rule_code.append_text("NOT_FOUND");
+    rule_code.append_text("TIMEOUT");
+    rule_code.append_text("SERVICE_UNAVAILABLE");
+    rule_code.append_text("ENDPOINT_UNAVAILABLE");
+    rule_code.append_text("REQUEST_CANCELLED");
+    rule_code.append_text("UNKNOWN_ERROR");
+    let rule_when = gtk4::Entry::builder().placeholder_text("{ status = 429 }").build();
+    let rule_apply = gtk4::Button::with_label("Käytä sääntöön / Apply rule");
+    for (lbl, w) in [("id", rule_id.upcast_ref::<gtk4::Widget>()), ("code", rule_code.upcast_ref::<gtk4::Widget>()), ("when (TOML)", rule_when.upcast_ref::<gtk4::Widget>())] {
+        let b = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+        b.append(&gtk4::Label::builder().label(lbl).halign(gtk4::Align::Start).css_classes(["dim-label"]).build());
+        b.append(w);
+        rule_box.append(&b);
+    }
+    rule_box.append(&rule_apply);
+    rule_box.set_visible(false);
+    inspector.append(&rule_box);
+
+    let policy_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+    let policy_code = gtk4::Label::builder().label("-").halign(gtk4::Align::Start).selectable(true).build();
+    let policy_cooldown = gtk4::Entry::builder().placeholder_text("cooldown (none/transient/quota_24h/...)").build();
+    let policy_failure = gtk4::ComboBoxText::new();
+    for v in ["provider_transient","provider_permanent_model","provider_auth","provider_request_shape","provider_quota","provider_daily_limit","provider_rate_limit","provider_concurrency_limit","provider_unknown"] { policy_failure.append_text(v); }
+    let policy_apply = gtk4::Button::with_label("Käytä policyyn / Apply policy");
+    for (lbl, w) in [("code", policy_code.upcast_ref::<gtk4::Widget>()), ("cooldown", policy_cooldown.upcast_ref::<gtk4::Widget>()), ("failure_class", policy_failure.upcast_ref::<gtk4::Widget>())] {
+        let b = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+        b.append(&gtk4::Label::builder().label(lbl).halign(gtk4::Align::Start).css_classes(["dim-label"]).build());
+        b.append(w);
+        policy_box.append(&b);
+    }
+    policy_box.append(&policy_apply);
+    policy_box.set_visible(false);
+    inspector.append(&policy_box);
+
+    let sep_insp = gtk4::Separator::new(gtk4::Orientation::Vertical);
+    editor.root.append(&sep_insp);
+    editor.root.append(&inspector);
+
+    // inspector wiring
+    {
+        let original = original.clone();
+        let insp_kind = insp_kind.clone();
+        let rule_box = rule_box.clone();
+        let policy_box = policy_box.clone();
+        let rule_id = rule_id.clone();
+        let rule_code = rule_code.clone();
+        let rule_when = rule_when.clone();
+        let policy_code = policy_code.clone();
+        let policy_cooldown = policy_cooldown.clone();
+        let policy_failure = policy_failure.clone();
+        editor.view.set_on_select(move |sel| {
+            rule_box.set_visible(false);
+            policy_box.set_visible(false);
+            let Some(id) = sel else { insp_kind.set_label("Valitse solmu"); return; };
+            let value = original.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default()));
+            if let Some(idx_str) = id.strip_prefix("rule:") {
+                if let Ok(idx) = idx_str.parse::<usize>() {
+                    if let Some(rule) = value.get("rule").and_then(|v| v.as_array()).and_then(|a| a.get(idx)) {
+                        insp_kind.set_label(&format!("Sääntö: {}", id));
+                        rule_id.set_text(rule.get("id").and_then(|v| v.as_str()).unwrap_or(""));
+                        let code = rule.get("code").and_then(|v| v.as_str()).unwrap_or("");
+                        rule_code.set_active_id(Some(code));
+                        // fallback: set by matching text
+                        if rule_code.active_text().as_deref() != Some(code) {
+                            // try to select by scanning
+                            let mut i = 0;
+                            loop {
+                                rule_code.set_active(Some(i));
+                                if rule_code.active_text().is_none() { rule_code.set_active(None); break; }
+                                if rule_code.active_text().as_deref() == Some(code) { break; }
+                                i += 1;
+                                if i > 50 { rule_code.set_active(None); break; }
+                            }
+                        }
+                        rule_when.set_text(&rule.get("when").map(|v| v.to_string()).unwrap_or_default());
+                        rule_box.set_visible(true);
+                        return;
+                    }
+                }
+            }
+            if let Some(code) = id.strip_prefix("code:") {
+                insp_kind.set_label(&format!("Policy: {}", code));
+                policy_code.set_label(code);
+                let pol = value.get("policy").and_then(|v| v.as_table()).and_then(|t| t.get(code)).and_then(|v| v.as_table());
+                let cooldown = pol.and_then(|p| p.get("cooldown")).and_then(|v| v.as_str()).unwrap_or("");
+                policy_cooldown.set_text(cooldown);
+                let fc = pol.and_then(|p| p.get("failure_class")).and_then(|v| v.as_str()).unwrap_or("");
+                let mut i = 0;
+                loop {
+                    policy_failure.set_active(Some(i));
+                    if policy_failure.active_text().is_none() { policy_failure.set_active(None); break; }
+                    if policy_failure.active_text().as_deref() == Some(fc) { break; }
+                    i += 1;
+                    if i > 50 { policy_failure.set_active(None); break; }
+                }
+                policy_box.set_visible(true);
+                return;
+            }
+            insp_kind.set_label(&format!("Solmu: {}", id));
+        });
+    }
+
+    {
+        let original = original.clone();
+        let view_c = editor.view.clone();
+        let rule_id = rule_id.clone();
+        let rule_code = rule_code.clone();
+        let rule_when = rule_when.clone();
+        let insp_kind = insp_kind.clone();
+        rule_apply.connect_clicked(move |_| {
+            let Some(sel) = view_c.selected_node_id() else { insp_kind.set_label("Ei valittua sääntöä"); return; };
+            let Some(idx_str) = sel.strip_prefix("rule:") else { insp_kind.set_label("Valittu solmu ei ole sääntö"); return; };
+            let Ok(idx) = idx_str.parse::<usize>() else { return; };
+            let mut value = original.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default()));
+            let Some(rules) = value.get_mut("rule").and_then(|v| v.as_array_mut()) else { insp_kind.set_label("rules puuttuu"); return; };
+            let Some(rule) = rules.get_mut(idx).and_then(|v| v.as_table_mut()) else { insp_kind.set_label("rule indeksi puuttuu"); return; };
+            let new_id = rule_id.text().trim().to_string();
+            if !new_id.is_empty() { rule.insert("id".into(), toml::Value::String(new_id)); }
+            if let Some(code) = rule_code.active_text() { rule.insert("code".into(), toml::Value::String(code.to_string())); }
+            let source = format!("when = {}", rule_when.text().trim());
+            let Ok(mut entry) = toml::from_str::<toml::Table>(&source) else {
+                insp_kind.set_label("Invalid TOML condition");
+                return;
+            };
+            let Some(toml::Value::Table(when)) = entry.remove("when") else {
+                insp_kind.set_label("The condition must be a TOML table");
+                return;
+            };
+            rule.insert("when".into(), toml::Value::Table(when));
+            let mut graph = crate::services::router_graph::graph_from_toml(&value);
+            let old = view_c.graph();
+            for n in &mut graph.nodes { if let Some(on) = old.nodes.iter().find(|x| x.id == n.id) { n.x = on.x; n.y = on.y; } }
+            view_c.set_graph(graph);
+            if let Ok(mut o) = original.try_borrow_mut() { *o = value; }
+            insp_kind.set_label("Sääntö päivitetty graafiin (tallenna erikseen)");
+        });
+    }
+
+    {
+        let original = original.clone();
+        let view_c = editor.view.clone();
+        let policy_code = policy_code.clone();
+        let policy_cooldown = policy_cooldown.clone();
+        let policy_failure = policy_failure.clone();
+        let insp_kind = insp_kind.clone();
+        policy_apply.connect_clicked(move |_| {
+            let code = policy_code.label().to_string();
+            if code.is_empty() || code == "-" { insp_kind.set_label("Ei valittua policyä"); return; }
+            let mut value = original.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default()));
+            let root = value.as_table_mut();
+            let Some(root) = root else { return; };
+            let policy = root.entry("policy").or_insert_with(|| toml::Value::Table(Default::default()));
+            let Some(policy_tbl) = policy.as_table_mut() else { return; };
+            let entry = policy_tbl.entry(code.clone()).or_insert_with(|| toml::Value::Table(Default::default()));
+            let Some(entry_tbl) = entry.as_table_mut() else { return; };
+            let cd = policy_cooldown.text().trim().to_string();
+            if cd.is_empty() { entry_tbl.remove("cooldown"); } else { entry_tbl.insert("cooldown".into(), toml::Value::String(cd)); }
+            if let Some(fc) = policy_failure.active_text() { entry_tbl.insert("failure_class".into(), toml::Value::String(fc.to_string())); }
+            let mut graph = crate::services::router_graph::graph_from_toml(&value);
+            let old = view_c.graph();
+            for n in &mut graph.nodes { if let Some(on) = old.nodes.iter().find(|x| x.id == n.id) { n.x = on.x; n.y = on.y; } }
+            view_c.set_graph(graph);
+            if let Ok(mut o) = original.try_borrow_mut() { *o = value; }
+            insp_kind.set_label(&format!("Policy {} päivitetty graafiin (tallenna erikseen)", code));
+        });
+    }
+    let toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    toolbar.set_margin_start(8); toolbar.set_margin_end(8); toolbar.set_margin_top(6); toolbar.set_margin_bottom(6);
+    let del = gtk4::Button::with_label("Poista linkki");
+    let del_node = gtk4::Button::with_label("Poista laatikko");
+    let save = gtk4::Button::with_label("Export error TOML");
+    let status = gtk4::Label::builder().label(reference).halign(gtk4::Align::Start).hexpand(true).wrap(true).selectable(true).css_classes(["dim-label"]).build();
+    toolbar.append(&del); toolbar.append(&del_node); toolbar.append(&save); toolbar.append(&status);
+
+    let sim_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    sim_row.set_margin_start(8); sim_row.set_margin_end(8); sim_row.set_margin_bottom(6);
+    let sim_status = gtk4::Entry::builder().placeholder_text("status (esim. 429)").width_chars(10).build();
+    let sim_provider = gtk4::Entry::builder().placeholder_text("provider ID").width_chars(14).build();
+    let sim_code = gtk4::Entry::builder().placeholder_text("body code").width_chars(18).build();
+    let sim_msg = gtk4::Entry::builder().placeholder_text("message contains").hexpand(true).build();
+    let sim_btn = gtk4::Button::with_label("Simuloi");
+    let sim_out = gtk4::Label::builder().label("Simulaatio: -").halign(gtk4::Align::Start).selectable(true).css_classes(["dim-label"]).build();
+    sim_row.append(&gtk4::Label::new(Some("Sim:")));
+    sim_row.append(&sim_status);
+    sim_row.append(&sim_provider);
+    sim_row.append(&sim_code);
+    sim_row.append(&sim_msg);
+    sim_row.append(&sim_btn);
+    sim_row.append(&sim_out);
+    let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    let header = adw::HeaderBar::new();
+    content.append(&header); content.append(&toolbar); content.append(&sim_row); content.append(&editor.root);
+    {
+        let view_c = editor.view.clone();
+        del.connect_clicked(move |_| { view_c.remove_selected_link(); });
+    }
+    {
+        let view_c = editor.view.clone();
+        del_node.connect_clicked(move |_| { view_c.remove_selected_node(); });
+    }
+    {
+        let original = original.clone();
+        let view_c = editor.view.clone();
+        sim_btn.connect_clicked(move |button| {
+            let status_text = sim_status.text();
+            let status = match status_text.trim() {
+                "" => None,
+                text => match text.parse::<i64>() {
+                    Ok(status) => Some(status),
+                    Err(_) => {
+                        view_c.clear_sim();
+                        sim_out.set_label("Invalid HTTP status");
+                        return;
+                    }
+                },
+            };
+            let provider = sim_provider.text().trim().to_string();
+            let input = crate::services::router_graph::SimInput {
+                status,
+                provider: (!provider.is_empty()).then_some(provider),
+                body_code: sim_code.text().to_string(),
+                text: sim_msg.text().to_string(),
+            };
+            let graph = view_c.graph();
+            let value = match crate::services::router_graph::apply_error_rules_graph(
+                original.borrow().clone(), &graph,
+            ) {
+                Ok(value) => value,
+                Err(error) => {
+                    view_c.clear_sim();
+                    sim_out.set_label(&format!("Simulation error: {error}"));
+                    return;
+                }
+            };
+            view_c.clear_sim();
+            sim_out.set_label("Simulating…");
+            button.set_sensitive(false);
+            let button = button.clone();
+            let sim_out = sim_out.clone();
+            let view = view_c.clone();
+            glib::MainContext::default().spawn_local(async move {
+                let result = crate::services::router_graph::simulate_error_rules(&value, &input).await;
+                button.set_sensitive(true);
+                let outcome = match result {
+                    Ok(outcome) => outcome,
+                    Err(error) => {
+                        sim_out.set_label(&format!("Simulation error: {error}"));
+                        return;
+                    }
+                };
+                let Some(code) = outcome.code else {
+                    sim_out.set_label("No matching rule");
+                    return;
+                };
+                let rule_id = outcome.rule_id.as_deref().unwrap_or("fallback");
+                let cooldown = outcome.cooldown.as_deref().unwrap_or("–");
+                sim_out.set_label(&format!("{rule_id} → {code} | Cooldown: {cooldown}"));
+                let rule_title = outcome.rule_id.map(|id| format!("{id}\n"));
+                let code_id = format!("code:{code}");
+                let nodes = [
+                    graph.nodes.iter().find(|node| node.id == "input"),
+                    rule_title.as_ref().and_then(|title| graph.nodes.iter().find(|node| {
+                        node.id.starts_with("rule:") && node.title.starts_with(title)
+                    })),
+                    graph.nodes.iter().find(|node| node.id == code_id),
+                ];
+                let points: Vec<_> = nodes.into_iter().flatten()
+                    .map(|node| (node.x + 120.0, node.y + 40.0))
+                    .collect();
+                if points.len() >= 2 {
+                    view.set_sim_path(points);
+                }
+            });
+        });
+    }
+    {
+        let view = editor.view.clone();
+        let original = original.clone();
+        let status = status.clone();
+        save.connect_clicked(move |button| {
+            let updated = match crate::services::router_graph::apply_error_rules_graph(
+                original.borrow().clone(), &view.graph(),
+            ).and_then(|value| toml::to_string_pretty(&value).map_err(|error| error.to_string())) {
+                Ok(text) => text,
+                Err(error) => { status.set_label(&error); return; }
+            };
+            let parent = button.root().and_downcast::<gtk4::Window>();
+            let status = status.clone();
+            ui::templates::choose_toml(
+                parent.as_ref(), "Export error template", gtk4::FileChooserAction::Save,
+                Some("error-rules.toml"),
+                move |path| match crate::services::templates::write_new(&path, &updated) {
+                    Ok(()) => status.set_label(&format!("Exported {}", path.display())),
+                    Err(error) => status.set_label(&error),
+                },
+            );
+        });
+    }
+    let win = adw::Window::builder().title("Virhesäännöt (graph)").default_width(1300).default_height(800).content(&content).build();
+    if let Some(parent) = parent {
+        win.set_transient_for(Some(parent));
+    }
+    win.present();
+}
+
 fn build_settings_page(s: &Strings, settings_path: Option<std::path::PathBuf>, ui_settings: &crate::services::settings::UiSettings, stack: Option<gtk4::Stack>) -> gtk4::Box {
     let page = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
     page.set_margin_top(20);

@@ -3,6 +3,7 @@ pub mod graph_view;
 pub mod composer;
 pub mod sidebar;
 pub mod strings;
+pub mod templates;
 
 use std::cell::RefCell;
 use std::rc::Rc;

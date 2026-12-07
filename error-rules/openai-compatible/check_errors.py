@@ -2,7 +2,7 @@
 """Tarkistaa virhesäännöt: ajaa testitapaukset ja etsii virheet datasta.
 
 Käyttö:
-    python3 -I check_errors.py errors.default.toml errors.cases.toml
+    python3 -I check_errors.py RULES.toml errors.cases.toml
 
 Tarkistin käyttää samaa sääntötulkintaa kuin `forgepath errors simulate`.
 """
