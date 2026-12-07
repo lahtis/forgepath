@@ -409,9 +409,12 @@ Pilvisolmuun voi määrittää julkisen HTTPS-osoitteen ja `api_key_env`-kentän
 [tools.exec]
 enabled = true
 mode = "allowlist"
-runner = "local"            # local | oci
+runner = "local"            # local | oci | bwrap
+sandbox_profile = "off"     # off | ci | always (opt-in)
+sandbox_runner = "bwrap"    # bwrap | oci (käytetään kun profiili aktivoi sandboxin)
 timeout_max = 120
 env_allowlist = ["PATH", "HOME", "LANG", "LC_ALL", "TERM", "VIRTUAL_ENV"]
+denylist = [["git", "push"]]
 commands = [["git", "status"], ["python3", "-m", "pytest", "-q"]]
 
 # OCI-runner (opt-in)
@@ -423,19 +426,49 @@ oci_memory = "512m"
 oci_cpus = "1.0"
 oci_pids_limit = 128
 oci_extra_args = []
+
+# bwrap-runner (opt-in, Linux)
+bwrap_executable = "bwrap"
+bwrap_network = "none"      # none | host
+bwrap_read_only_root = true
+bwrap_extra_args = []
 ```
 
 | Kenttä | Kuvaus |
 |---|---|
 | `enabled` | Rekisteröi `run_shell`-työkalun |
 | `mode` | `allowlist`: tarkka argumenttilistan vastaavuus, suoritus ilman komentotulkkia |
-| `runner` | `local`: paikallinen prosessi; `oci`: docker/podman-kontti |
+| `runner` | `local`: paikallinen prosessi; `oci`: docker/podman; `bwrap`: bubblewrap (Linux) |
+| `sandbox_profile` | Opt-in: `ci` nostaa `local`→sandbox CI-ympäristössä, `always` aina |
+| `sandbox_runner` | Sandbox-runner profiilille (`bwrap` tai `oci`) |
 | `timeout_max` | Suurin sallittu timeout sekunteina |
 | `env_allowlist` | Child-prosessille/kontille välitettävät env-muuttujat |
+| `denylist` | Estetyt argv-komennot (täsmäosuma, tarkistetaan ennen allowlistia) |
 | `commands` | Allowlist-argv-komennot (täsmäosuma) |
-| `oci_*` | OCI-runnerin asetukset (image, verkko, rajat, read-only rootfs) |
+| `oci_*` / `bwrap_*` | Sandbox-runnerien asetukset (verkko, rajat, read-only rootfs) |
 
 Aiempi `mode = "restricted-shell"` aiheuttaa asetusvirheen. Vaihda tilaksi `allowlist` ja määritä käyttämäsi komennot erillisinä argumenttilistoina kentässä `commands`.
+
+## Git-mutaatiotyökalut (opt-in)
+
+`git_add`, `git_commit` ja `git_checkout` ovat **oletuksena pois käytöstä**. Ne ovat mutatoivia työkaluja ja vaativat erillisen luvan + vahvistuksen.
+
+```toml
+[tools.git_write]          # alias: [tools.git]
+enabled = false            # alias: allow_mutations
+require_confirm = true
+protected_branches = ["main", "master"]
+require_clean_checkout = true
+```
+
+| Kenttä | Kuvaus |
+|---|---|
+| `enabled` / `allow_mutations` | Ottaa mutaatiotyökalut käyttöön |
+| `require_confirm` | Vaatii `confirm=true` tool-kutsussa |
+| `protected_branches` | Commit estetään näillä haaroilla (myös detached HEAD estetään) |
+| `require_clean_checkout` | Estää branch-vaihdon/luonnin likaisessa työpuussa |
+
+Turvarajat: ei `--amend/--no-verify/--force/--allow-empty`, ei file-restorea `git_checkout`:ssa (vain branch switch/create), tiukka branch/ref-validointi, eksplisiittinen paths-staging, salaisuustiedostojen perussanitoja (`.env*`, `*.pem`, `*.key`).
 
 ## Valinnaiset työkalut
 

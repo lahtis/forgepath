@@ -27,7 +27,8 @@
 - **Python-graafin vienti ja vaihtoehtoinen kontekstihaku.** `forgepath graph export` vie tuonti- ja kutsugraafin JSONiksi. `--atlas` käyttää valinnaista paikallista Code Atlasia kontekstitiedostojen etsimiseen. [Graafin vienti](../graph-export.md) · [Atlas](./kaytto.md#vertaa-python-graafia-ja-atlasia)
 - **Dokumentaatio, pakettirekisterit ja verkkohaku.** Työkalut hakevat paketti- ja versiotietoja PyPIstä, npm:stä ja crates.io:sta. Valinnainen `web_search` käyttää paikallista SearXNG:tä tai yleistä JSON-hakurajapintaa. [Hakutyökalut](./tiedonhaku-ja-tyokalut.md#webdocsregistry--työkalut)
 - **MCP-työkalut ja projektimuisti.** Työkalusilmukka tukee sallittuja paikallisia `stdio`- ja etä-HTTP-lukutyökaluja. Orkestroitu ajo voi hakea etäkontekstia ennen suunnittelua. SQLite-projektimuisti rajaa muistihaun kohdeprojektiin. [Etä-MCP ja Macro](./konfiguraatio.md#etä-mcp-ja-macro) · [Projektimuisti](./konfiguraatio.md#muisti)
-- **Rajattu komentoajo.** Valinnainen `run_shell` suorittaa sallittujen argumenttilistojen komentoja paikallisesti tai erikseen määritetyssä Docker- tai Podman-kontissa. [Komentoajon asetukset](./konfiguraatio.md#exec-ja-run_shell)
+- **Rajattu komentoajo.** Valinnainen `run_shell` suorittaa sallittujen argumenttilistojen komentoja paikallisesti tai erikseen määritetyssä Docker-, Podman- tai bwrap-sandboxissa. Opt-in `sandbox_profile` voi nostaa execin sandboxiin CI:ssä/aina. [Komentoajon asetukset](./konfiguraatio.md#exec-ja-run_shell)
+- **Turvalliset Git-mutaatiot (opt-in).** `git_add`/`git_commit`/`git_checkout` (vain branch-operaatiot) vaativat `[tools.git_write]`-luvan ja vahvistuksen; suojatut haarat, clean-checkout, ref-validointi ja salaisuussanitoja estävät yleisimmät virheet. [Git-mutaatiotyökalut](./konfiguraatio.md#git-mutaatiotyökalut-opt-in)
 
 ### Reititys, ylläpito ja raportointi
 

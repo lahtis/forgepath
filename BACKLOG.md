@@ -106,6 +106,7 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
   - **Riippuvuus:** Riippuvuus: keskitetty argumenttivalidointi **valmis**; syventäminen vaatii per-tool skeemat ja laajemman untrusted-data-politiikan.
   - [ ] Syvempi skeemavalidointi (työkalukohtaiset argumenttiskeemat/tarkemmat tyypit), laajempi untrusted-input -käsittely ja kattavampi prompt-injektio-/data-exfiltration -hardening eri lähteille.
     - **Riippuvuus:** Riippuvuus: `validate_tool_args` ja prompt/data-erottelu **valmis**; vaatii JSON Schema/tarkemmat tool-skeemat ja kattavammat injektio/exfiltration-testit.
+- [x] **Turvalliset git-mutaatiotyökalut (opt-in):** `git_add`/`git_commit`/`git_checkout` (branch-only) gated (`[tools.git_write].enabled`/`[tools.git].allow_mutations`, `require_confirm`, `protected_branches`, `require_clean_checkout`). Ei `--amend/--no-verify/--force/--allow-empty` eikä file-restorea; tiukka branch/ref-validointi, salaisuussanitoja, protected/detached-commit-esto.
 
 #### Python-projektien tietoturva-auditointi
 
