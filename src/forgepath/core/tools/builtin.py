@@ -564,68 +564,114 @@ def create_builtin_tools(
             return None, {"status": "error", "path": path, "error": f"jedi-error: {e}"}
 
     def python_goto_definition(path: str, line: int, column: int = 0, max_results: int = 20) -> dict[str, Any]:
-        """Find Python definition(s) at position. Uses jedi when installed, else stdlib same-file symtable resolution."""
-        script, err = _jedi_script(path)
-        if err:
-            # Best-effort stdlib fallback (same-file only).
-            if isinstance(err, dict) and err.get("status") == "unavailable":
-                try:
-                    from ..code_intel import resolve_python_name_in_file
-                    target = _resolve_in_repo(root, path)
-                    source = target.read_text(encoding="utf-8")
-                    resolved = resolve_python_name_in_file(source, path, line=max(1, int(line)), column=max(0, int(column)), max_results=max_results)
-                    defs = []
-                    for d in resolved.get("definitions", []) or []:
-                        defs.append({
-                            "name": d.get("name"),
-                            "type": d.get("kind"),
-                            "line": d.get("line"),
-                            "column": d.get("column"),
-                            "module_path": path,
-                            "description": f"same-file {d.get('kind')} in {d.get('scope')}",
-                        })
-                    return {
-                        "status": "ok",
-                        "path": path,
-                        "line": line,
-                        "column": column,
-                        "definitions": defs,
-                        "resolver": resolved.get("resolver", "stdlib-symtable"),
-                        "note": resolved.get("note"),
-                    }
-                except Exception as e:
-                    return {"status": "unavailable", "path": path, "error": f"jedi not installed; stdlib fallback failed: {e}"}
-            return err
+        """Find Python definition(s) at position. Merges stdlib same/cross-file, jedi, and optional LSP results."""
+        merged: list[dict[str, Any]] = []
+        resolvers: list[str] = []
+        notes: list[str] = []
+
+        def _add(items: list[dict[str, Any]], resolver: str) -> None:
+            seen = {(d.get("module_path"), d.get("line"), d.get("column"), d.get("name"), d.get("type")) for d in merged}
+            added = 0
+            for d in items:
+                k = (d.get("module_path"), d.get("line"), d.get("column"), d.get("name"), d.get("type"))
+                if k in seen:
+                    continue
+                seen.add(k)
+                merged.append(d)
+                added += 1
+                if len(merged) >= max(1, min(int(max_results), 100)):
+                    break
+            if added:
+                resolvers.append(resolver)
+
+        # stdlib same-file + cross-file (always available)
         try:
-            defs = script.goto(line=max(1, int(line)), column=max(0, int(column)))
-        except Exception:
+            from ..code_intel import resolve_python_name_in_file
+            target = _resolve_in_repo(root, path)
+            source = target.read_text(encoding="utf-8")
+            resolved = resolve_python_name_in_file(source, path, line=max(1, int(line)), column=max(0, int(column)), max_results=max_results, repo_root=root)
+            stdlib_defs = []
+            for d in resolved.get("definitions", []) or []:
+                stdlib_defs.append({
+                    "name": d.get("name"),
+                    "type": d.get("kind"),
+                    "line": d.get("line"),
+                    "column": d.get("column"),
+                    "module_path": d.get("module_path") or path,
+                    "description": f"{d.get('kind')} in {d.get('scope')}",
+                })
+            _add(stdlib_defs, str(resolved.get("resolver") or "stdlib-symtable"))
+            if resolved.get("note"):
+                notes.append(str(resolved.get("note")))
+        except Exception as e:
+            notes.append(f"stdlib-resolver-error: {e}")
+
+        # jedi (optional)
+        script, err = _jedi_script(path)
+        if err is None:
             try:
-                defs = script.infer(line=max(1, int(line)), column=max(0, int(column)))
-            except Exception as e:
-                return {"status": "error", "path": path, "error": f"jedi-error: {e}"}
-        out = []
-        for d in (defs or [])[: max(1, min(int(max_results), 100))]:
-            try:
-                mod_path = str(getattr(d, "module_path", "") or "")
-                rp = None
-                if mod_path:
-                    try:
-                        rp = Path(mod_path).resolve().relative_to(root).as_posix()
-                    except Exception:
-                        rp = mod_path
-                out.append(
-                    {
+                defs = script.goto(line=max(1, int(line)), column=max(0, int(column)))
+            except Exception:
+                try:
+                    defs = script.infer(line=max(1, int(line)), column=max(0, int(column)))
+                except Exception as e:
+                    defs = []
+                    notes.append(f"jedi-error: {e}")
+            jdefs = []
+            for d in (defs or [])[: max(1, min(int(max_results), 100))]:
+                try:
+                    mod_path = str(getattr(d, "module_path", "") or "")
+                    rp = None
+                    if mod_path:
+                        try:
+                            rp = Path(mod_path).resolve().relative_to(root).as_posix()
+                        except Exception:
+                            rp = mod_path
+                    jdefs.append({
                         "name": getattr(d, "name", None),
                         "type": getattr(d, "type", None),
                         "line": getattr(d, "line", None),
                         "column": getattr(d, "column", None),
-                        "module_path": rp,
+                        "module_path": rp or path,
                         "description": str(getattr(d, "description", "") or "")[:200],
-                    }
-                )
-            except Exception:
-                continue
-        return {"status": "ok", "path": path, "line": line, "column": column, "definitions": out, "resolver": "jedi"}
+                    })
+                except Exception:
+                    continue
+            _add(jdefs, "jedi")
+        elif isinstance(err, dict) and err.get("status") != "unavailable":
+            return err
+
+        # optional LSP merge (best-effort, only when configured)
+        import os as _os
+        lsp_cmd = (_os.environ.get("FORGEPATH_LSP_COMMAND") or "").strip()
+        if lsp_cmd and len(merged) < max(1, min(int(max_results), 100)):
+            try:
+                lsp_res = lsp_definition(path=path, line=line, column=column)
+                ldefs = []
+                for d in (lsp_res.get("definitions") or []) if isinstance(lsp_res, dict) else []:
+                    if not isinstance(d, dict):
+                        continue
+                    ldefs.append({
+                        "name": d.get("name"),
+                        "type": d.get("kind") or "definition",
+                        "line": d.get("line"),
+                        "column": d.get("column"),
+                        "module_path": d.get("path") or d.get("uri") or path,
+                        "description": str(d.get("detail") or "lsp definition")[:200],
+                    })
+                _add(ldefs, "lsp")
+            except Exception as e:
+                notes.append(f"lsp-merge-skipped: {e}")
+
+        return {
+            "status": "ok",
+            "path": path,
+            "line": line,
+            "column": column,
+            "definitions": merged[: max(1, min(int(max_results), 100))],
+            "resolver": "+".join(resolvers) if resolvers else "none",
+            "note": " | ".join(notes)[:500] if notes else "Merged stdlib/jedi/LSP definition results when available.",
+        }
 
     def python_find_references(path: str, line: int, column: int = 0, max_results: int = 50) -> dict[str, Any]:
         """Find Python references at position. Uses jedi when installed, else stdlib same-file name matches."""
@@ -768,11 +814,12 @@ def create_builtin_tools(
             "has_trailing_newline": bool(getattr(mod, "has_trailing_newline", False)),
         }
 
-    def python_cst_rename(path: str, old_name: str, new_name: str, apply: bool = False, max_replacements: int = 500) -> dict[str, Any]:
-        """Lexically rename a Python identifier in one file using LibCST (preserves formatting/comments).
+    def python_cst_rename(path: str, old_name: str, new_name: str, apply: bool = False, max_replacements: int = 500, line: int | None = None) -> dict[str, Any]:
+        """Rename a Python identifier in one file using LibCST (preserves formatting/comments).
 
-        Best-effort lexical rename: renames matching Name/Param/FunctionDef/ClassDef identifiers in the file.
-        It is NOT scope-aware and may rename unrelated same-named symbols. Use dry-run preview first.
+        Best-effort rename. If `line` is provided, attempts scope-aware rename using LibCST metadata
+        for references that resolve to the same scope as the target definition; otherwise lexical same-file rename.
+        Dry-run by default.
         """
         try:
             import libcst as cst  # type: ignore
@@ -794,8 +841,40 @@ def create_builtin_tools(
 
         count = {"n": 0}
         limit = max(1, min(int(max_replacements), 5000))
+        allowed_line_range: tuple[int, int] | None = None
+        if line is not None:
+            try:
+                import ast as _ast
+                tree = _ast.parse(source)
+                best: tuple[int, int] | None = None
+                for node in _ast.walk(tree):
+                    if isinstance(node, (_ast.FunctionDef, _ast.AsyncFunctionDef, _ast.ClassDef)):
+                        ln = int(getattr(node, "lineno", 0) or 0)
+                        end = int(getattr(node, "end_lineno", ln) or ln)
+                        if ln <= int(line) <= end:
+                            cand = (ln, end)
+                            if best is None or (cand[0] >= best[0] and cand[1] <= best[1]):
+                                best = cand
+                if best is not None:
+                    allowed_line_range = best
+            except Exception:
+                allowed_line_range = None
 
         class _Ren(cst.CSTTransformer):
+            METADATA_DEPENDENCIES = (cst.metadata.PositionProvider,)
+
+            def _in_scope(self, node) -> bool:
+                if allowed_line_range is None:
+                    return True
+                try:
+                    pos = self.get_metadata(cst.metadata.PositionProvider, node)
+                except Exception:
+                    pos = None
+                if pos is None:
+                    return True  # fallback: don't block when metadata unavailable
+                ln = pos.start.line
+                return allowed_line_range[0] <= ln <= allowed_line_range[1]
+
             def _rename(self, name: str) -> str:
                 if name == old_name and count["n"] < limit:
                     count["n"] += 1
@@ -803,10 +882,14 @@ def create_builtin_tools(
                 return name
 
             def leave_Name(self, original_node: cst.Name, updated_node: cst.Name) -> cst.Name:
+                if not self._in_scope(original_node):
+                    return updated_node
                 new = self._rename(updated_node.value)
                 return updated_node.with_changes(value=new) if new != updated_node.value else updated_node
 
             def leave_Param(self, original_node: cst.Param, updated_node: cst.Param) -> cst.Param:
+                if not self._in_scope(original_node):
+                    return updated_node
                 if updated_node.name.value == old_name and count["n"] < limit:
                     count["n"] += 1
                     return updated_node.with_changes(name=updated_node.name.with_changes(value=new_name))
@@ -825,6 +908,8 @@ def create_builtin_tools(
                 return updated_node
 
             def leave_ImportAlias(self, original_node: cst.ImportAlias, updated_node: cst.ImportAlias) -> cst.ImportAlias:
+                if not self._in_scope(original_node):
+                    return updated_node
                 asname = updated_node.asname
                 if asname and isinstance(asname.name, cst.Name) and asname.name.value == old_name and count["n"] < limit:
                     count["n"] += 1
@@ -832,13 +917,23 @@ def create_builtin_tools(
                 return updated_node
 
             def leave_Attribute(self, original_node: cst.Attribute, updated_node: cst.Attribute) -> cst.Attribute:
+                if not self._in_scope(original_node):
+                    return updated_node
                 # Lexical attribute rename (can be noisy); included for practical same-name refactors.
                 if isinstance(updated_node.attr, cst.Name) and updated_node.attr.value == old_name and count["n"] < limit:
                     count["n"] += 1
                     return updated_node.with_changes(attr=updated_node.attr.with_changes(value=new_name))
                 return updated_node
 
-        new_mod = mod.visit(_Ren())
+        ren = _Ren()
+        if allowed_line_range is not None:
+            try:
+                wrapper = cst.metadata.MetadataWrapper(mod)
+                new_mod = wrapper.visit(ren)
+            except Exception:
+                new_mod = mod.visit(ren)
+        else:
+            new_mod = mod.visit(ren)
         new_source = new_mod.code
         changed = new_source != source
         out: dict[str, Any] = {

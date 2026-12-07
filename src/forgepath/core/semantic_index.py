@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .code_intel import chunk_by_ast
+from .code_intel import calibrate_chunk_budget, chunk_by_ast
 from .context import DEFAULT_IGNORE_DIRS, DEFAULT_IGNORE_GLOBS, _is_binary_path, _should_ignore
 from .utils.env import get_env
 
@@ -95,14 +95,14 @@ def _iter_repo_files(repo_path: Path, max_files: int = 2000) -> Iterable[Path]:
         yield p
 
 
-def _chunk_file(path: Path, rel: str) -> list[dict[str, Any]]:
+def _chunk_file(path: Path, rel: str, *, max_chunk_chars: int = 1800) -> list[dict[str, Any]]:
     try:
         source = path.read_text(encoding="utf-8", errors="replace")
     except Exception:
         return []
     if path.suffix.lower() == ".py":
         try:
-            chunks = chunk_by_ast(source, rel)
+            chunks = chunk_by_ast(source, rel, max_chunk_chars=max_chunk_chars)
             if chunks:
                 return chunks
         except Exception:
@@ -116,7 +116,7 @@ def _chunk_file(path: Path, rel: str) -> list[dict[str, Any]]:
             return ts_chunks
     except Exception:
         pass
-    # generic text chunking by lines/windows
+    # generic text chunking by lines/windows (budget-calibrated char cap)
     lines = source.splitlines()
     out: list[dict[str, Any]] = []
     window = 40
@@ -126,7 +126,7 @@ def _chunk_file(path: Path, rel: str) -> list[dict[str, Any]]:
         j = min(len(lines), i + window)
         text = "\n".join(lines[i:j]).strip()
         if text:
-            out.append({"text": text[:4000], "metadata": {"file": rel, "name": None, "kind": "text", "lineno": i + 1, "end_lineno": j}})
+            out.append({"text": text[:max(200, int(max_chunk_chars))], "metadata": {"file": rel, "name": None, "kind": "text", "lineno": i + 1, "end_lineno": j}})
         if j >= len(lines):
             break
         i += step
@@ -174,10 +174,25 @@ class SemanticIndex:
                 """
             )
 
-    def build(self, max_files: int = 2000) -> dict[str, Any]:
+    def build(self, max_files: int = 2000, *, max_chunk_chars: int | None = None) -> dict[str, Any]:
         root = self.repo_path
         files_indexed = 0
         chunks_indexed = 0
+        # Calibrate chunk budget from observed data when not explicitly provided.
+        budget = int(max_chunk_chars) if max_chunk_chars else 1800
+        if not max_chunk_chars:
+            sample_sizes: list[int] = []
+            for p in list(_iter_repo_files(root, max_files=min(max_files, 200)))[:50]:
+                rel = p.relative_to(root).as_posix()
+                for ch in _chunk_file(p, rel, max_chunk_chars=budget):
+                    t = ch.get("text") or ""
+                    if t:
+                        sample_sizes.append(len(t))
+                    if len(sample_sizes) >= 400:
+                        break
+                if len(sample_sizes) >= 400:
+                    break
+            budget = calibrate_chunk_budget(sample_sizes, default=budget)
         with self._connect() as con:
             # simple rebuild strategy for correctness
             con.execute("DELETE FROM chunks")
@@ -188,14 +203,14 @@ class SemanticIndex:
                     mtime = p.stat().st_mtime
                 except Exception:
                     mtime = 0.0
-                file_chunks = _chunk_file(p, rel)
+                file_chunks = _chunk_file(p, rel, max_chunk_chars=budget)
                 if not file_chunks:
                     continue
                 files_indexed += 1
                 con.execute("INSERT OR REPLACE INTO files(path, mtime) VALUES (?, ?)", (rel, mtime))
                 for ch in file_chunks:
                     meta = ch.get("metadata") or {}
-                    text = (ch.get("text") or "")[:4000]
+                    text = (ch.get("text") or "")[:max(200, budget)]
                     name = meta.get("qualname") or meta.get("name") or ""
                     kind = meta.get("kind") or ""
                     sig = meta.get("signature") or ""
@@ -214,7 +229,7 @@ class SemanticIndex:
                         ),
                     )
                     chunks_indexed += 1
-        return {"index_path": str(self.index_path), "files_indexed": files_indexed, "chunks_indexed": chunks_indexed, "dim": self.dim}
+        return {"index_path": str(self.index_path), "files_indexed": files_indexed, "chunks_indexed": chunks_indexed, "dim": self.dim, "max_chunk_chars": budget}
 
     def query(self, query: str, top_k: int = 10, max_candidates: int = 5000) -> list[dict[str, Any]]:
         q = (query or "").strip()

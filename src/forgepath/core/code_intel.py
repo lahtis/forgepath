@@ -162,7 +162,48 @@ def _node_signature(source: str, node: ast.AST) -> str | None:
     return None
 
 
-def chunk_by_ast(source: str, path: str) -> list[dict[str, Any]]:
+def _split_chunk_text(text: str, max_chars: int) -> list[str]:
+    if max_chars <= 0 or len(text) <= max_chars:
+        return [text]
+    lines = text.splitlines()
+    parts: list[str] = []
+    cur: list[str] = []
+    cur_len = 0
+    for line in lines:
+        add = len(line) + 1
+        if cur and (cur_len + add) > max_chars:
+            parts.append("\n".join(cur))
+            cur = [line]
+            cur_len = len(line)
+        else:
+            cur.append(line)
+            cur_len += add
+    if cur:
+        parts.append("\n".join(cur))
+    # Hard fallback for single very long lines.
+    out: list[str] = []
+    for p in parts:
+        if len(p) <= max_chars:
+            out.append(p)
+        else:
+            for i in range(0, len(p), max_chars):
+                out.append(p[i:i + max_chars])
+    return out or [text[:max_chars]]
+
+
+def calibrate_chunk_budget(sample_sizes: list[int], *, default: int = 1800, min_chars: int = 600, max_chars: int = 4000) -> int:
+    """Pick a chunk char budget from observed chunk sizes (simple data-driven heuristic)."""
+    vals = sorted(int(v) for v in sample_sizes if isinstance(v, (int, float)) and v > 0)
+    if not vals:
+        return default
+    # Use p75 capped to bounds; keeps most chunks intact while limiting outliers.
+    idx = max(0, min(len(vals) - 1, int(0.75 * (len(vals) - 1))))
+    p75 = vals[idx]
+    budget = max(min_chars, min(max_chars, p75))
+    return int(budget)
+
+
+def chunk_by_ast(source: str, path: str, *, max_chunk_chars: int = 1800) -> list[dict[str, Any]]:
     """Chunk Python source by function/class AST nodes for semantic/context use."""
     tree = parse_python(source, path)
     source = source.removeprefix("\ufeff")
@@ -179,68 +220,74 @@ def chunk_by_ast(source: str, path: str) -> list[dict[str, Any]]:
             if seg:
                 module_lines.append(seg.strip())
     if module_lines:
-        chunks.append(
-            {
-                "text": "\n".join(module_lines)[:4000],
-                "metadata": {
-                    "file": path,
-                    "name": "<module>",
-                    "kind": "Module",
-                    "lineno": 1,
-                    "end_lineno": min(len(source.splitlines()), 1 + len(module_lines)),
-                    "docstring": mod_doc,
-                    "qualname": "<module>",
-                    "parent_qualname": None,
-                    "decorators": [],
-                    "signature": module_lines[0][:200],
-                },
-            }
-        )
+        module_text = "\n".join(module_lines)[:4000]
+        for part_i, part in enumerate(_split_chunk_text(module_text, max_chunk_chars)):
+            chunks.append(
+                {
+                    "text": part,
+                    "metadata": {
+                        "file": path,
+                        "name": "<module>",
+                        "kind": "Module",
+                        "lineno": 1,
+                        "end_lineno": min(len(source.splitlines()), 1 + len(module_lines)),
+                        "docstring": mod_doc,
+                        "qualname": "<module>",
+                        "parent_qualname": None,
+                        "decorators": [],
+                        "signature": module_lines[0][:200],
+                        "chunk_part": part_i,
+                    },
+                }
+            )
 
     for node, qualname, parent in _declarations(tree):
-        chunks.append(
-            {
-                "text": ast.get_source_segment(source, node) or "",
-                "metadata": {
-                    "file": path,
-                    "name": node.name,
-                    "kind": type(node).__name__,
-                    "lineno": node.lineno,
-                    "end_lineno": node.end_lineno,
-                    "docstring": ast.get_docstring(node),
-                    "decorators": _decorators(node),
-                    "signature": _node_signature(source, node),
-                    "qualname": qualname,
-                    "parent_qualname": parent,
-                    "column_utf8": node.col_offset,
-                    "end_column_utf8": node.end_col_offset,
-                },
-            }
-        )
-    # Refine oversized chunks for token/embedding budgets.
-    max_chars = 4000
-    overlap = 200
+        text = ast.get_source_segment(source, node) or ""
+        parts = _split_chunk_text(text, max_chunk_chars)
+        for part_i, part in enumerate(parts):
+            chunks.append(
+                {
+                    "text": part,
+                    "metadata": {
+                        "file": path,
+                        "name": node.name,
+                        "kind": type(node).__name__,
+                        "lineno": node.lineno,
+                        "end_lineno": node.end_lineno,
+                        "docstring": ast.get_docstring(node),
+                        "decorators": _decorators(node),
+                        "signature": _node_signature(source, node),
+                        "qualname": qualname,
+                        "parent_qualname": parent,
+                        "column_utf8": node.col_offset,
+                        "end_column_utf8": node.end_col_offset,
+                        "chunk_part": part_i,
+                    },
+                }
+            )
+    # Safety cap: keep chunk sizes bounded even if caller passes large budget.
+    hard_max = max(4000, int(max_chunk_chars) * 2)
     refined: list[dict[str, Any]] = []
     for ch in chunks:
         text = ch.get("text") or ""
-        if len(text) <= max_chars:
+        if len(text) <= hard_max:
             refined.append(ch)
             continue
         meta = dict(ch.get("metadata") or {})
         start = 0
-        part = 1
+        part = int(meta.get("chunk_part") or 0)
         while start < len(text) and len(refined) < 500:
-            end = min(len(text), start + max_chars)
+            end = min(len(text), start + hard_max)
             sub = text[start:end]
             sub_meta = dict(meta)
-            sub_meta["part"] = part
+            sub_meta["chunk_part"] = part
             sub_meta["truncated"] = end < len(text)
             refined.append({"text": sub, "metadata": sub_meta})
             if end >= len(text):
                 break
-            start = max(0, end - overlap)
+            start = end
             part += 1
-    return sorted(refined, key=lambda c: (c["metadata"].get("lineno") or 0, c["metadata"].get("part") or 0, c["metadata"].get("name") or ""))
+    return sorted(refined, key=lambda c: (c["metadata"].get("lineno") or 0, c["metadata"].get("chunk_part") or 0, c["metadata"].get("name") or ""))
 
 
 def analyze_file_symbols(
@@ -598,6 +645,114 @@ def _scope_chain_for_line(scopes: list[dict[str, Any]], line: int) -> list[str]:
     return chain
 
 
+def _index_python_modules(repo_root: Path, max_files: int = 4000) -> dict[str, Path]:
+    out: dict[str, Path] = {}
+    root = repo_root.resolve()
+    count = 0
+    for p in sorted(root.rglob("*.py")):
+        if count >= max_files:
+            break
+        count += 1
+        rel = p.relative_to(root)
+        if any(part.startswith('.') or part in {"__pycache__", ".venv", "venv", "node_modules"} for part in rel.parts):
+            continue
+        mod = ".".join(rel.with_suffix("").parts)
+        out[mod] = p
+        if rel.name == "__init__.py":
+            out[".".join(rel.parent.parts)] = p
+    return out
+
+
+def _resolve_import_target(name: str, source: str, path: str, repo_root: Path | None) -> list[dict[str, Any]]:
+    if repo_root is None:
+        return []
+    try:
+        tree = parse_python(source, path)
+    except Exception:
+        return []
+    imports: list[tuple[str, str, str | None]] = []  # (local_name, module, imported_name)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                local = alias.asname or alias.name.split(".")[0]
+                imports.append((local, alias.name, None))
+        elif isinstance(node, ast.ImportFrom):
+            mod = "." * int(getattr(node, "level", 0) or 0) + (node.module or "")
+            for alias in node.names:
+                local = alias.asname or alias.name
+                imports.append((local, mod, alias.name))
+    matches = [i for i in imports if i[0] == name]
+    if not matches:
+        return []
+    mod_index = _index_python_modules(repo_root)
+    out: list[dict[str, Any]] = []
+    root = repo_root.resolve()
+    for local, mod, imported in matches:
+        candidates: list[Path] = []
+        # direct module match
+        if mod in mod_index:
+            candidates.append(mod_index[mod])
+        # relative import from file
+        if mod.startswith('.'):
+            base = (root / Path(path)).resolve().parent if path != "<string>" else root
+            dots = len(mod) - len(mod.lstrip('.'))
+            tail = mod.lstrip('.')
+            target = base
+            for _ in range(max(0, dots - 1)):
+                target = target.parent
+            if tail:
+                for part in tail.split('.'):
+                    target = target / part
+            for cand in [target.with_suffix('.py'), target / '__init__.py']:
+                if cand.exists():
+                    candidates.append(cand.resolve())
+        # also try package prefix for absolute
+        if not candidates and imported:
+            # from pkg.mod import name -> look in pkg.mod
+            pass
+        for cand in candidates:
+            try:
+                src2 = cand.read_text(encoding='utf-8')
+                tree2 = parse_python(src2, str(cand))
+            except Exception:
+                continue
+            sym = imported or (name if imported is None else name)
+            # if "import x" and name is x, point to module file
+            if imported is None:
+                try:
+                    rp = cand.relative_to(root).as_posix()
+                except Exception:
+                    rp = str(cand)
+                out.append({"name": name, "kind": "module", "line": 1, "column": 0, "scope": "<module>", "module_path": rp, "resolver": "stdlib-cross-file"})
+                continue
+            for node, qualname, _parent in _declarations(tree2):
+                if node.name == sym:
+                    try:
+                        rp = cand.relative_to(root).as_posix()
+                    except Exception:
+                        rp = str(cand)
+                    out.append({"name": sym, "kind": type(node).__name__, "line": node.lineno, "column": node.col_offset, "scope": "<module>", "module_path": rp, "qualname": qualname, "resolver": "stdlib-cross-file"})
+            # module-level assignment/import target
+            if not any(d.get("name") == sym for d in out):
+                for n in ast.walk(tree2):
+                    if isinstance(n, (ast.Assign, ast.AnnAssign)):
+                        targets = n.targets if isinstance(n, ast.Assign) else [n.target]
+                        for tnode in targets:
+                            if isinstance(tnode, ast.Name) and tnode.id == sym:
+                                try:
+                                    rp = cand.relative_to(root).as_posix()
+                                except Exception:
+                                    rp = str(cand)
+                                out.append({"name": sym, "kind": "assignment", "line": getattr(tnode,'lineno',1), "column": getattr(tnode,'col_offset',0), "scope": "<module>", "module_path": rp, "resolver": "stdlib-cross-file"})
+    # dedupe
+    seen = set(); dedup=[]
+    for d in out:
+        k=(d.get('module_path'),d.get('line'),d.get('column'),d.get('name'),d.get('kind'))
+        if k in seen: continue
+        seen.add(k); dedup.append(d)
+    return dedup[:20]
+
+
 def resolve_python_name_in_file(
     source: str,
     path: str = "<string>",
@@ -606,6 +761,7 @@ def resolve_python_name_in_file(
     *,
     name: str | None = None,
     max_results: int = 20,
+    repo_root: Path | None = None,
 ) -> dict[str, Any]:
     """Resolve a Python name in the same file using stdlib AST + symtable (best-effort)."""
     tree = parse_python(source, path)
@@ -651,6 +807,25 @@ def resolve_python_name_in_file(
         out.append(d)
         if len(out) >= max(1, min(int(max_results), 100)):
             break
+    resolver = "stdlib-symtable"
+    note = "Best-effort same-file resolution using stdlib AST + symtable. Use jedi/LSP for cross-file or type-aware resolution."
+    if repo_root is not None and ident:
+        try:
+            cross = _resolve_import_target(ident, source, path, repo_root)
+        except Exception:
+            cross = []
+        if cross:
+            seen2 = {(d.get("kind"), d.get("line"), d.get("column"), d.get("scope"), d.get("module_path")) for d in out}
+            for d in cross:
+                k=(d.get("kind"), d.get("line"), d.get("column"), d.get("scope"), d.get("module_path"))
+                if k in seen2:
+                    continue
+                seen2.add(k)
+                out.append(d)
+                if len(out) >= max(1, min(int(max_results), 100)):
+                    break
+            resolver = "stdlib-symtable+cross-file"
+            note = "Best-effort same-file + cross-file import resolution using stdlib AST/symtable. Use jedi/LSP for type-aware resolution."
     return {
         "status": "ok" if out else "not_found",
         "path": path,
@@ -658,9 +833,9 @@ def resolve_python_name_in_file(
         "column": column,
         "name": ident,
         "definitions": out,
-        "resolver": "stdlib-symtable",
+        "resolver": resolver,
         "scope_chain": chain,
-        "note": "Best-effort same-file resolution using stdlib AST + symtable. Use jedi/LSP for cross-file or type-aware resolution.",
+        "note": note,
     }
 
 
