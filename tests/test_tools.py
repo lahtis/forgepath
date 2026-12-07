@@ -663,3 +663,27 @@ def test_tool_schema_provider_exports():
     assert ge["name"] == "demo"
     assert "parameters" in ge
     assert t.to_provider("internal")["name"] == "demo"
+
+def test_package_info_maven_go_shapes(monkeypatch):
+    from forgepath.core.tools import info_tools
+
+    def fake_json(url, timeout=10.0, headers=None):
+        if "search.maven.org" in url:
+            return {"response": {"docs": [{"g": "org.slf4j", "a": "slf4j-api", "v": "2.0.13"}]}}
+        if "proxy.golang.org" in url and url.endswith("/@latest"):
+            return {"Version": "v1.2.3", "Time": "2026-01-01T00:00:00Z"}
+        if "rubygems.org" in url:
+            return {"name": "rack", "version": "3.0.0", "info": "Rack"}
+        if "nuget.org" in url:
+            return {"data": [{"id": "Newtonsoft.Json", "version": "13.0.3", "versions": [{"version": "13.0.3"}]}]}
+        raise AssertionError(url)
+
+    monkeypatch.setattr(info_tools, "_safe_http_get_json", fake_json)
+    m = info_tools.package_info("org.slf4j:slf4j-api", ecosystem="maven")
+    assert m["source"] == "maven-central" and m["version"] == "2.0.13"
+    g = info_tools.package_info("example.com/mod", ecosystem="go")
+    assert g["source"] == "go-proxy" and g["version"] == "v1.2.3"
+    r = info_tools.package_info("rack", ecosystem="rubygems")
+    assert r["version"] == "3.0.0"
+    n = info_tools.package_info("Newtonsoft.Json", ecosystem="nuget")
+    assert n["version"] == "13.0.3"

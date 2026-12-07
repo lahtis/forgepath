@@ -191,7 +191,92 @@ def package_info(name: str, ecosystem: str = "pypi", version: str | None = None)
             "freshness": "live-registry",
             "freshness_note": "Live registry response (Maven Central Solr search API). Verify coordinates/version compatibility.",
         }
-    raise ValueError(f"Unsupported ecosystem: {ecosystem} (supported: pypi, npm, crates.io, maven)")
+    if eco in {"nuget"}:
+        pkg = (name or "").strip()
+        if not pkg:
+            raise ValueError("NuGet package name is required")
+        # Use NuGet search/query API (stable, JSON)
+        url = "https://azuresearch-usnc.nuget.org/query?" + urllib.parse.urlencode({"q": f"packageid:{pkg}", "take": "1"})
+        data = _safe_http_get_json(url)
+        items = ((data or {}).get("data") or []) if isinstance(data, dict) else []
+        top = items[0] if items else {}
+        versions = [v.get("version") for v in (top.get("versions") or []) if isinstance(v, dict) and v.get("version")]
+        latest = version or top.get("version") or (versions[-1] if versions else None)
+        return {
+            "source": "nuget",
+            "source_priority": "package-registry",
+            "name": top.get("id") or pkg,
+            "version": latest,
+            "description": top.get("description") or top.get("summary"),
+            "license": (top.get("licenseExpression") or top.get("licenseUrl")),
+            "project_url": top.get("projectUrl"),
+            "repository": (top.get("repository") or {}),
+            "available_versions_tail": versions[-10:],
+            "total_downloads": top.get("totalDownloads"),
+            "freshness": "live-registry",
+            "freshness_note": "Live registry response (NuGet search API). Verify package/version compatibility.",
+        }
+    if eco in {"rubygems", "gem", "gems"}:
+        pkg = (name or "").strip()
+        if not pkg:
+            raise ValueError("RubyGems package name is required")
+        url = f"https://rubygems.org/api/v1/gems/{urllib.parse.quote(pkg)}.json"
+        data = _safe_http_get_json(url)
+        if not isinstance(data, dict):
+            data = {}
+        latest = version or data.get("version")
+        out = {
+            "source": "rubygems",
+            "source_priority": "package-registry",
+            "name": data.get("name") or pkg,
+            "version": latest,
+            "summary": data.get("info") or data.get("description"),
+            "license": data.get("licenses") or data.get("license"),
+            "homepage": data.get("homepage_uri"),
+            "repository": data.get("source_code_uri") or data.get("project_uri"),
+            "documentation": data.get("documentation_uri"),
+            "downloads": data.get("downloads"),
+            "freshness": "live-registry",
+            "freshness_note": "Live registry response (RubyGems API). Verify gem/version compatibility.",
+        }
+        if version:
+            out["requested_version"] = version
+        return out
+    if eco in {"go", "golang", "gomod"}:
+        module = (name or "").strip()
+        if not module:
+            raise ValueError("Go module name is required")
+        # proxy.golang.org expects escaped module path; '/' stays as '/' for most cases, but quote safely
+        mod_esc = urllib.parse.quote(module, safe="/")
+        latest_url = f"https://proxy.golang.org/{mod_esc}/@latest"
+        data = _safe_http_get_json(latest_url)
+        if not isinstance(data, dict):
+            data = {}
+        latest = version or data.get("Version")
+        out = {
+            "source": "go-proxy",
+            "source_priority": "package-registry",
+            "name": module,
+            "version": latest,
+            "time": data.get("Time"),
+            "freshness": "live-registry",
+            "freshness_note": "Live registry response (Go module proxy). Verify module/version compatibility.",
+        }
+        # best-effort versions list (plain text)
+        try:
+            list_url = f"https://proxy.golang.org/{mod_esc}/@v/list"
+            req = urllib.request.Request(list_url, headers={"User-Agent":"forgepath/0.1"}, method="GET")
+            with safe_urlopen(req, timeout=10.0) as resp:
+                raw = read_limited_response(resp, MAX_RESPONSE_BYTES).decode("utf-8", errors="replace")
+            versions = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+            if versions:
+                out["available_versions_tail"] = versions[-10:]
+        except Exception:
+            pass
+        if version:
+            out["requested_version"] = version
+        return out
+    raise ValueError(f"Unsupported ecosystem: {ecosystem} (supported: pypi, npm, crates.io, maven, nuget, rubygems, go)")
 
 
 def fetch_docs(library: str, ecosystem: str = "pypi", version: str | None = None) -> dict[str, Any]:
