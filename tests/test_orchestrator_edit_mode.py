@@ -267,33 +267,42 @@ def test_parse_coverage_plan_allows_task_context_symbols():
 
     file_ctx = "def greet(name):\n    return f'Hello, {name}!'\n"
     # format_message not in file yet, but present in task/plan extra context
-    symbols = _parse_coverage_plan(
+    symbols, notes = _parse_coverage_plan(
         "- app.py: format_message, greet\n",
         file_context=file_ctx,
         extra_context="Refactor app.py: add a helper function format_message(name: str, kind: str) -> str",
     )
     assert "format_message" in symbols
     assert "greet" in symbols
-    # stopwords/noise should still be filtered
-    symbols2 = _parse_coverage_plan("- app.py: add, import, at, top, of, file\n", file_context=file_ctx, extra_context="")
+    assert notes == []
+    symbols2, notes2 = _parse_coverage_plan("- app.py: update callers\n", file_context=file_ctx)
     assert symbols2 == []
+    assert notes2 == ["update callers"]
 
 
 def test_coverage_plan_ignores_annotation_prose():
     from forgepath.core.orchestrator import _missing_coverage_symbols, _parse_coverage_plan
 
     signature = "def farewell(name: str) -> str:"
-    symbols = _parse_coverage_plan(
-        "- app.py: farewell, return, annotation, Optional",
-        file_context=f"FILE: app.py\n# Update return annotation\n{signature}\n    return name",
+    symbols, notes = _parse_coverage_plan(
+        "- app.py: farewell, return, return annotation, import Optional, Named, Alias",
+        file_context=(
+            "=== app.py ===\n"
+            "   1 | from somewhere import Real as Alias\n"
+            "   2 | class Named: pass\n"
+            "   3 | # Update return annotation\n"
+            f"   4 | {signature}\n"
+            "   5 |     return name"
+        ),
         extra_context="Import Optional from typing and use Optional[str] as the return annotation of farewell.",
     )
-    assert symbols == ["farewell", "Optional"]
-    assert _missing_coverage_symbols(symbols, [{
+    assert symbols == ["farewell", "Optional", "Named", "Alias"]
+    assert notes == ["return annotation"]
+    assert _missing_coverage_symbols(symbols[:2], [{
         "old_string": signature,
         "new_string": signature.replace("-> str", "-> Optional[str]"),
     }]) == []
-    assert _missing_coverage_symbols(symbols, [{
+    assert _missing_coverage_symbols(symbols[:2], [{
         "old_string": signature,
         "new_string": signature,
     }]) == ["Optional"]
@@ -582,7 +591,7 @@ def test_edit_mode_missing_edits_vs_coverage_missing_acceptance(tmp_path):
 
     router = SeqRouter([
         '{"files_to_read":["app.py","test_app.py"],"plan":"refactor"}',
-        "FILES:\n- app.py: format_message, greet, farewell",
+        "FILES:\n- app.py: format_message, greet, farewell, preserve behavior",
         raw_form,
         valid_but_incomplete,
         complete,
@@ -608,6 +617,10 @@ def test_edit_mode_missing_edits_vs_coverage_missing_acceptance(tmp_path):
     assert first_edit[0] == {"role": "system", "content": prompts.SYSTEM_CODER_EDIT}
     assert all(message["role"] != "assistant" for message in first_edit)
     assert any("Coverage checklist" in message["content"] for message in first_edit)
+    assert all("preserve behavior" not in message["content"] for message in first_edit)
+    reviewer = next(call for call in router.calls if call["role"] == "reviewer")
+    assert any("def format_message" in message["content"] for message in reviewer["messages"])
+    assert any('["preserve behavior"]' in message["content"] for message in reviewer["messages"])
 
     missing_prompt_msgs = [m.get("content", "") for m in coder_calls[2]["messages"] if m.get("role") == "user"]
     missing_prompt = "\n".join(missing_prompt_msgs)

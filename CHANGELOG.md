@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Validate edit coverage identifiers against the Python AST or explicit task evidence, and pass ambiguous suggestions to the reviewer for consideration.
 - Filter prose and Python keywords out of edit coverage plans before validating proposed edits.
 - Archive smoke run 1.40 with timing, provider exhaustion, and the false coverage requirement for the Optional annotation task.
 - Stop the benchmark when an orchestrated task runs out of model providers. Preserve partial logs and skip the final comparison report.
