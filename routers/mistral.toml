@@ -9,16 +9,70 @@ region = "europe"
 protocol = "openai_chat_completions"
 chat_path = "/chat/completions"
 base_url = "https://api.mistral.ai/v1"
+api_key_env = "MISTRAL_API_KEY"
 models_path = "/models"
-example_model = "mistral-large-latest"
+
+model = "mistral-large-2512"  # oletusmalli (korkein TPM: 250 000)
+
+# Mallilista lennonaikaista vaihtoa varten, mikäli palvelu sitä tukee.
+# Huom: codestral-2508 rajattu alemmaksi (0.03 RPS = ~2 RPM).
+models = [
+  "mistral-large-2512",
+  "mistral-medium-latest",
+  "mistral-small-2603",
+  "codestral-2508",
+]
 
 [provider.auth]
 header = "Authorization"
 scheme = "Bearer"
 description = "Bearer"
 
+[provider.tiers]
+tier0 = "free"       # Nykyinen perustasosi EU-alueella
+tier1 = "developer"  # Korkeamman laskutustason / pyydetyn noston taso
+
+[provider.tier0.limits]
+# Yleisraja 1.00 RPS malleille (large-2512, medium-latest, small-2603)
+rpm = 60             # 1.00 RPS * 60 s
+tpm = 20000          # Varovainen yleisraja (medium/small = 20k, large-2512 = 250k)
+# rpd ei ole Mistralin taulukossa erikseen rajoitettu (jätetty pois tai tyhjäksi)
+
+# Mallikohtaiset poikkeukset (jos skeemasi tukee alitaulukoita)
+[provider.tier0.model_limits."mistral-large-2512"]
+rpm = 60             # 1.00 RPS
+tpm = 250000
+
+[provider.tier0.model_limits."mistral-medium-latest"]
+rpm = 60             # 1.00 RPS
+tpm = 20000
+
+[provider.tier0.model_limits."mistral-small-2603"]
+rpm = 60             # 1.00 RPS
+tpm = 20000
+
+[provider.tier0.model_limits."codestral-2508"]
+rpm = 1              # 0.03 RPS (~1.8 RPM -> pyöristetty alaspäin 1 RPM turvalliseksi)
+tpm = 40000
+
+[provider.tier0.switching]
+enabled = true
+strategy = "on_429"            # "on_429" | "proactive" | "round_robin"
+max_retries_per_model = 1
+cooldown_seconds = 60          # Riittää hyvin 1.00 RPS ja 0.03 RPS (33 s) palautumiseen
+# Varalla oleva tuntemattomien rajojen käsittely
+unknown_limit_policy = "skip"  # "skip" | "retry" | "fail"
+
+[provider.tier1.limits]
+rpm = 1000
+tpm = 250000
+
 [research]
-status = "documentation_only"
-checked_on = "2026-12-06"
-notes = "Forgepathissa dokumentoitu ennestään."
-sources = ["https://docs.mistral.ai/api/endpoint/chat"]
+status = "verified_with_account_limits"
+checked_on = "2026-12-07"
+notes = "API-polut vahvistettu Mistral Chat API -dokumentaatiosta; tier0-rajat muunnettu EU-tilin Rate limits -taulukosta (RPS -> RPM)."
+sources = [
+  "https://docs.mistral.ai/api/endpoint/chat",
+  "https://mistral.ai"
+]
+
