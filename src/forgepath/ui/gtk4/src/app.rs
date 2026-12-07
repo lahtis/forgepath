@@ -1024,7 +1024,12 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let state_c = state.clone();
         err_graph_btn.connect_clicked(move |_| {
             let repo = state_c.borrow().active_project.clone().unwrap_or_else(|| ".".to_string());
-            let path = std::path::Path::new(&repo).join("docs/suunnitelmat/virhesäännöt/errors.default.toml");
+            let mut path = std::path::Path::new(&repo).join("docs/suunnitelmat/virhesäännöt/errors.default.toml");
+            if !path.exists() {
+                let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+                let alt = cwd.join("docs/suunnitelmat/virhesäännöt/errors.default.toml");
+                if alt.exists() { path = alt; }
+            }
             match std::fs::read_to_string(&path) {
                 Ok(raw) => match raw.parse::<toml::Value>() {
                     Ok(value) => {
