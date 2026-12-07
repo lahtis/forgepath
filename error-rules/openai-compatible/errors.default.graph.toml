@@ -216,6 +216,14 @@ body_code_in = ["model_requires_paid_plan"]
 status = 403
 
 [[rule]]
+code = "MODEL_REQUIRES_PAID_PLAN"
+id = "mistral-plan-required-1910"
+
+[rule.when]
+body_code_in = ["1910"]
+status = 403
+
+[[rule]]
 code = "AUTH_BLOCKED"
 id = "free-tier-403"
 

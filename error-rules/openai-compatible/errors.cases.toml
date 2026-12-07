@@ -75,6 +75,13 @@ expect_code = "MODEL_REQUIRES_PAID_PLAN"
 expect_cooldown = "quarantine"
 
 [[case]]
+name = "403 mistral provider code 1910 requires paid plan"
+status = 403
+body_code = "1910"
+expect_code = "MODEL_REQUIRES_PAID_PLAN"
+expect_cooldown = "quarantine"
+
+[[case]]
 name = "403 FreeTierError"
 status = 403
 body_code = "FreeTierError"

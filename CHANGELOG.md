@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Error rules: mapped Mistral HTTP 403 provider code `1910` to `MODEL_REQUIRES_PAID_PLAN` (quarantine) in the OpenAI-compatible template and cases.
+
 - Code intel: added stdlib same-file Python name resolution (`symtable` + AST) and used it as fallback for `python_goto_definition`/`python_find_references` when `jedi` is unavailable.
 - Code intel: marked basedpyright/pyright CLI integration as done (`python_pyright`) and added optional LibCST lexical rename tool (`python_cst_rename`, formatting-preserving, dry-run default).
 - Code intel: added best-effort cross-file stdlib name resolution, merged stdlib+jedi+LSP definition results in `python_goto_definition`, made `python_cst_rename` scope-aware via optional `line`, and calibrated semantic chunk budgets from observed chunk-size data.
