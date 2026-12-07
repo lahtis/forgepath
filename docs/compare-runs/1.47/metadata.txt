@@ -1,0 +1,8 @@
+date=2026-12-07T23:11:01+02:00
+repo=/home/lahtis/Asiakirjat/Oletusprojekti/forgepath/benchmarks/demo-compare
+tasks_file=/home/lahtis/Asiakirjat/Oletusprojekti/forgepath/benchmarks/agent-compare-tools/task.txt
+suite=smoke
+config=/home/lahtis/.config/forgepath/config.toml
+ruff_policy=baseline-delta-v1
+forgepath_version=unknown
+git_commit=0eb5502d407dfb52cf0bd6bc5fb099d5d30baac5
