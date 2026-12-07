@@ -4,11 +4,12 @@ use std::rc::Rc;
 
 use crate::domain::graph::{Graph, PortSide};
 
-const NODE_W: f64 = 180.0;
+const NODE_W: f64 = 240.0;
 const NODE_H: f64 = 72.0;
 const PORT_R: f64 = 7.0;
 const PORT_PAD_Y: f64 = 28.0;
 const PORT_GAP_Y: f64 = 20.0;
+const NODE_PAD_X: f64 = 12.0;
 
 #[derive(Clone)]
 pub struct GraphView {
@@ -179,14 +180,52 @@ impl GraphView {
 
 fn node_id_clone(s: &str) -> String { s.to_string() }
 
+fn wrap_line(s: &str, max_chars: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    for word in s.split_whitespace() {
+        if cur.is_empty() {
+            cur.push_str(word);
+        } else if cur.chars().count() + 1 + word.chars().count() <= max_chars {
+            cur.push(' ');
+            cur.push_str(word);
+        } else {
+            out.push(cur);
+            cur = word.to_string();
+        }
+    }
+    if !cur.is_empty() { out.push(cur); }
+    if out.is_empty() { out.push(String::new()); }
+    out
+}
+
+fn node_lines(node: &crate::domain::graph::Node) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for (i, raw) in node.title.lines().enumerate() {
+        let max = if i == 0 { 24 } else { 28 };
+        for l in wrap_line(raw, max) { lines.push(l); }
+    }
+    if lines.is_empty() { lines.push(node.title.clone()); }
+    lines.truncate(8);
+    lines
+}
+
 fn node_rect(node: &crate::domain::graph::Node) -> (f64, f64, f64, f64) {
-    let h = NODE_H.max(PORT_PAD_Y + (node.ports.len().max(1) as f64) * PORT_GAP_Y);
-    (node.x, node.y, NODE_W, h)
+    let lines = node_lines(node);
+    let max_chars = lines.iter().map(|l| l.chars().count()).max().unwrap_or(10);
+    let w = NODE_W.max((max_chars as f64) * 7.2 + NODE_PAD_X * 2.0).min(420.0);
+    let text_h = 24.0 + (lines.len() as f64) * 13.0;
+    let ports_h = PORT_PAD_Y + (node.ports.len().max(1) as f64) * PORT_GAP_Y;
+    let h = NODE_H.max(text_h.max(ports_h) + 10.0);
+    (node.x, node.y, w, h)
 }
 
 fn port_pos(node: &crate::domain::graph::Node, port_index: usize, side: PortSide) -> (f64, f64) {
     let (x, y, w, _h) = node_rect(node);
-    let py = y + PORT_PAD_Y + (port_index as f64) * PORT_GAP_Y;
+    let lines = node_lines(node);
+    let text_bottom = 24.0 + (lines.len() as f64) * 13.0;
+    let base = PORT_PAD_Y.max(text_bottom);
+    let py = y + base + (port_index as f64) * PORT_GAP_Y;
     let px = match side { PortSide::In => x, PortSide::Out => x + w };
     (px, py)
 }
@@ -280,18 +319,22 @@ fn draw_node(cr: &gtk4::cairo::Context, node: &crate::domain::graph::Node) {
     cr.set_line_width(1.0);
     let _ = cr.stroke();
 
+    let lines = node_lines(node);
     cr.set_source_rgb(0.95, 0.96, 0.98);
     cr.select_font_face("Sans", gtk4::cairo::FontSlant::Normal, gtk4::cairo::FontWeight::Bold);
     cr.set_font_size(13.0);
-    cr.move_to(x + 10.0, y + 18.0);
-    let _ = cr.show_text(&node.title.lines().next().unwrap_or(&node.title));
+    let mut ty = y + 18.0;
+    if let Some(first) = lines.first() {
+        cr.move_to(x + NODE_PAD_X, ty);
+        let _ = cr.show_text(first);
+        ty += 15.0;
+    }
 
     cr.set_source_rgb(0.75, 0.78, 0.84);
     cr.select_font_face("Sans", gtk4::cairo::FontSlant::Normal, gtk4::cairo::FontWeight::Normal);
     cr.set_font_size(10.0);
-    let mut ty = y + 34.0;
-    for line in node.title.lines().skip(1).take(4) {
-        cr.move_to(x + 10.0, ty);
+    for line in lines.iter().skip(1) {
+        cr.move_to(x + NODE_PAD_X, ty);
         let _ = cr.show_text(line);
         ty += 12.0;
     }
@@ -309,12 +352,17 @@ fn draw_node(cr: &gtk4::cairo::Context, node: &crate::domain::graph::Node) {
 
         cr.set_source_rgb(0.85, 0.86, 0.9);
         cr.set_font_size(11.0);
+        let label = if port.label.chars().count() > 18 {
+            let mut s: String = port.label.chars().take(17).collect();
+            s.push('…');
+            s
+        } else { port.label.clone() };
         let tx = match port.side {
             PortSide::In => px + 10.0,
-            PortSide::Out => px - 10.0 - ((port.label.chars().count() as f64) * 6.0),
+            PortSide::Out => px - 10.0 - ((label.chars().count() as f64) * 6.2),
         };
         cr.move_to(tx, py + 4.0);
-        let _ = cr.show_text(&port.label);
+        let _ = cr.show_text(&label);
     }
 }
 
