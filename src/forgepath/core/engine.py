@@ -455,6 +455,7 @@ class ForgepathEngine:
 
     def _build_tool_registry(self, dry_run: bool = False):
         cfg = self.config
+        from .config import resolve_exec_runner
         reg = create_builtin_tools(
             self.repo_path,
             self.git,
@@ -464,7 +465,7 @@ class ForgepathEngine:
             run_shell_denylist=list(getattr(cfg, "run_shell_denylist", []) or []),
             run_shell_env_allowlist=list(getattr(cfg, "run_shell_env_allowlist", []) or []),
             run_shell_timeout_max=int(getattr(cfg, "run_shell_timeout_max", 300) or 300),
-            run_shell_runner=str(getattr(cfg, "run_shell_runner", "local") or "local"),
+            run_shell_runner=resolve_exec_runner(cfg),
             oci_executable=str(getattr(cfg, "oci_executable", "docker") or "docker"),
             oci_image=str(getattr(cfg, "oci_image", "python:3.12-slim") or "python:3.12-slim"),
             oci_network=str(getattr(cfg, "oci_network", "none") or "none"),

@@ -814,3 +814,21 @@ def test_security_scan_only_and_explicit_triage_configuration():
     config = AgentConfig.from_dict(data)
     restored = AgentConfig.from_dict(config.to_dict())
     assert not restored.role_settings["security"].uses_security_model
+
+def test_resolve_exec_runner_sandbox_profile_ci(monkeypatch):
+    from forgepath.core.config import AgentConfig, resolve_exec_runner
+
+    cfg = AgentConfig()
+    cfg.run_shell_runner = "local"
+    cfg.run_shell_sandbox_profile = "ci"
+    cfg.run_shell_sandbox_runner = "bwrap"
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    assert resolve_exec_runner(cfg, env={}) == "local"
+    assert resolve_exec_runner(cfg, env={"CI": "true"}) == "bwrap"
+
+    cfg.run_shell_sandbox_profile = "always"
+    assert resolve_exec_runner(cfg, env={}) == "bwrap"
+
+    cfg.run_shell_runner = "oci"  # explicit runner wins
+    assert resolve_exec_runner(cfg, env={"CI": "true"}) == "oci"

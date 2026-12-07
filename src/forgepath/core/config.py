@@ -109,6 +109,27 @@ def _toml_key(value: str) -> str:
     return value if re.fullmatch(r"[A-Za-z0-9_-]+", value) else _toml_quote(value)
 
 
+def _is_ci_env(env: dict[str, str] | None = None) -> bool:
+    e = os.environ if env is None else env
+    for k in ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE", "JENKINS_URL", "TEAMCITY_VERSION", "TF_BUILD"):
+        v = str(e.get(k, "")).strip().lower()
+        if v and v not in {"0", "false", "no"}:
+            return True
+    return False
+
+
+def resolve_exec_runner(config: Any, *, env: dict[str, str] | None = None) -> str:
+    """Resolve effective exec runner. Opt-in sandbox_profile can promote local->sandbox in CI/always."""
+    runner = str(getattr(config, "run_shell_runner", "local") or "local").lower()
+    profile = str(getattr(config, "run_shell_sandbox_profile", "off") or "off").lower()
+    sandbox_runner = str(getattr(config, "run_shell_sandbox_runner", "bwrap") or "bwrap").lower()
+    if runner != "local" or profile == "off":
+        return runner
+    if profile == "always" or (profile == "ci" and _is_ci_env(env)):
+        return sandbox_runner if sandbox_runner in {"bwrap", "oci"} else "bwrap"
+    return runner
+
+
 def _toml_value(value: Any) -> str:
     if isinstance(value, str):
         return _toml_quote(value)
@@ -976,6 +997,8 @@ class AgentConfig:
     run_shell_env_allowlist: list[str] = field(default_factory=lambda: ["PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TERM", "USER", "TMPDIR", "VIRTUAL_ENV", "PYTHONPATH", "COLORTERM"])
     run_shell_timeout_max: int = 300
     run_shell_runner: str = "local"  # local | oci | bwrap
+    run_shell_sandbox_profile: str = "off"  # off | ci | always
+    run_shell_sandbox_runner: str = "bwrap"  # bwrap | oci
     oci_executable: str = "docker"
     oci_image: str = "python:3.12-slim"
     oci_network: str = "none"
@@ -1269,6 +1292,12 @@ class AgentConfig:
         run_shell_runner = str(exec_raw.get("runner", "local") or "local").strip().lower()
         if run_shell_runner not in {"local", "oci", "bwrap"}:
             raise ValueError("tools.exec.runner must be 'local', 'oci', or 'bwrap'")
+        run_shell_sandbox_profile = str(exec_raw.get("sandbox_profile", "off") or "off").strip().lower()
+        if run_shell_sandbox_profile not in {"off", "ci", "always"}:
+            raise ValueError("tools.exec.sandbox_profile must be 'off', 'ci', or 'always'")
+        run_shell_sandbox_runner = str(exec_raw.get("sandbox_runner", "bwrap") or "bwrap").strip().lower()
+        if run_shell_sandbox_runner not in {"bwrap", "oci"}:
+            raise ValueError("tools.exec.sandbox_runner must be 'bwrap' or 'oci'")
         oci_executable = str(exec_raw.get("oci_executable", "docker") or "docker").strip()
         oci_image = str(exec_raw.get("oci_image", "python:3.12-slim") or "python:3.12-slim").strip()
         oci_network = str(exec_raw.get("oci_network", "none") or "none").strip()
@@ -1328,6 +1357,8 @@ class AgentConfig:
             run_shell_env_allowlist=run_shell_env_allowlist,
             run_shell_timeout_max=run_shell_timeout_max,
             run_shell_runner=run_shell_runner,
+            run_shell_sandbox_profile=run_shell_sandbox_profile,
+            run_shell_sandbox_runner=run_shell_sandbox_runner,
             oci_executable=oci_executable,
             oci_image=oci_image,
             oci_network=oci_network,
@@ -1464,7 +1495,10 @@ class AgentConfig:
             "mode": str(self.run_shell_mode),
             "timeout_max": int(self.run_shell_timeout_max),
             "env_allowlist": list(self.run_shell_env_allowlist),
+            "denylist": [list(x) for x in (self.run_shell_denylist or [])],
             "runner": str(self.run_shell_runner),
+            "sandbox_profile": str(self.run_shell_sandbox_profile),
+            "sandbox_runner": str(self.run_shell_sandbox_runner),
             "oci_executable": str(self.oci_executable),
             "oci_image": str(self.oci_image),
             "oci_network": str(self.oci_network),

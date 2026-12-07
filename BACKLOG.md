@@ -42,8 +42,8 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 
 - [x] **bwrap sandbox runner (myöhempi opt-in):** kevyt Linux-sandbox vaihtoehto OCI:lle; oma profiili/mount/policy, sama `ExecRunner`-rajapinta. Toteutettu: `runner=bwrap` (`BwrapRunner`/`BwrapRunnerConfig`), config-kentät `bwrap_*`, builtin/engine-wiring, testit ja turvallisuusdokut.
   - **Riippuvuus:** Riippuvuus: ExecRunner-rajapinta ja OCI-runner **valmis**; vaatii Linux bwrap/namespace-ympäristön ja security-hyväksynnän.
-- [ ] **Oletus sandbox valittuihin rooleihin/CI:** kun sandbox-runner on vakaa, tee siitä oletus CI:lle ja valituille rooleille/työkaluille. Paikallinen ajuri käyttää täsmällistä argv-sallintalistaa.
-  - **Riippuvuus:** bwrap/OCI sandbox-runnerit ja migraatiopolku; riippuu edellisestä bwrap sandbox runner -kohdasta.
+- [x] **Oletus sandbox valittuihin rooleihin/CI (opt-in profiili):** lisätty `tools.exec.sandbox_profile` (`off|ci|always`, oletus `off`) ja `tools.exec.sandbox_runner` (`bwrap|oci`). Kun profiili on aktiivinen ja `runner=local`, exec-runner nostetaan sandboxiin (CI-ympäristö tunnistetaan envistä). Paikallinen ajuri käyttää täsmällistä argv-sallintalistaa.
+  - **Riippuvuus:** bwrap/OCI sandbox-runnerit ja migraatiopolku; bwrap sandbox runner -kohta valmis.
 
 ## Määritelmä “valmis” (ensimmäinen toimiva iteraatio)
 - Projekti asentuu (`pip install -e .`) ja CLI käynnistyy.
