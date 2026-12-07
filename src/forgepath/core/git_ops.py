@@ -129,15 +129,29 @@ class GitRepo:
         """Luo ja vaihtaa uuteen haaraan agentin muutoksia varten."""
         return self._run("checkout", "-b", branch_name)
 
+    def _validate_branch_ref(self, ref: str, *, label: str = "branch") -> str | None:
+        r = (ref or "").strip()
+        if not r:
+            return f"{label} name is required"
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._/-]{0,99}", r):
+            return f"Unsafe {label} name: {r}"
+        if ".." in r or r.endswith(".lock") or r.endswith("/") or "//" in r or "@{" in r:
+            return f"Unsafe {label} name: {r}"
+        return None
+
     def add_paths(self, paths: list[str]) -> GitResult:
-        """Stage explicit repo paths (no shell globs)."""
+        """Stage explicit repo paths (no shell globs, no '.' or '-A')."""
         clean: list[str] = []
+        deny = {".env", ".env.local", ".envrc"}
         for p in paths or []:
-            s = str(p).strip()
+            s = str(p).strip().replace("\\", "/")
             if not s:
                 continue
-            if s.startswith("-") or s in {".", ".."}:
+            if s in {".", ".."} or s.startswith("-"):
                 return GitResult(False, "", f"Refusing unsafe path: {s}")
+            base = Path(s).name
+            if base in deny or base.startswith(".env.") or s.endswith(".pem") or s.endswith(".key"):
+                return GitResult(False, "", f"Refusing potentially secret path: {s}")
             # validate path stays in repo
             try:
                 rp = (self.repo_path / s).resolve()
@@ -151,28 +165,64 @@ class GitRepo:
             return GitResult(False, "", "No paths provided")
         return self._run("add", "--", *clean)
 
-    def commit(self, message: str, *, allow_empty: bool = False) -> GitResult:
-        """Create a commit from staged changes. No amend/no-verify/force flags."""
+    def commit(self, message: str, *, allow_empty: bool = False, paths: list[str] | None = None,
+               protected_branches: list[str] | None = None) -> GitResult:
+        """Create a commit from staged (or explicitly provided) changes. No amend/no-verify/force."""
+        if allow_empty:
+            return GitResult(False, "", "Empty commits are not allowed")
         msg = (message or "").strip()
         if not msg:
             return GitResult(False, "", "Commit message is required")
-        if "\n" in msg and len(msg) > 5000:
-            return GitResult(False, "", "Commit message too large")
-        args = ["commit", "-m", msg]
-        if allow_empty:
-            args.append("--allow-empty")
-        return self._run(*args)
+        if msg.startswith("-"):
+            return GitResult(False, "", "Commit message must not start with '-'")
+        if len(msg) > 500:
+            return GitResult(False, "", "Commit message too long (max 500 chars)")
+        branch = self.current_branch()
+        protected = set(protected_branches or ["main", "master"])
+        if branch in protected or branch == "HEAD":
+            return GitResult(False, "", f"Refusing commit on protected/detached branch: {branch}")
+        if paths is not None:
+            add_res = self.add_paths(paths)
+            if not add_res.success:
+                return add_res
+        # ensure there is something staged
+        staged = self._run("diff", "--cached", "--name-only")
+        if not (staged.output or "").strip():
+            return GitResult(False, "", "No staged changes to commit")
+        return self._run("commit", "-m", msg)
 
-    def switch_branch(self, name: str, *, create: bool = False) -> GitResult:
+    def switch_branch(self, name: str, *, create: bool = False, base_ref: str | None = None,
+                      require_clean: bool = True, protected_branches: list[str] | None = None) -> GitResult:
         """Switch/create branch safely (no force, no path restore)."""
+        err = self._validate_branch_ref(name, label="branch")
+        if err:
+            return GitResult(False, "", err)
         branch = (name or "").strip()
-        if not branch:
-            return GitResult(False, "", "Branch name is required")
-        if branch.startswith("-") or any(c.isspace() for c in branch) or ".." in branch or "@" in branch and branch == "@":
-            return GitResult(False, "", f"Unsafe branch name: {branch}")
+        if base_ref is not None:
+            if not create:
+                return GitResult(False, "", "base_ref is only allowed when create=True")
+            err2 = self._validate_branch_ref(base_ref, label="base_ref")
+            if err2:
+                # allow commit SHAs / refs like origin/main? keep strict for now
+                if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._/\-]{0,120}", base_ref.strip()) or ".." in base_ref:
+                    return GitResult(False, "", err2)
+        if require_clean and not self.is_clean():
+            return GitResult(False, "", "Working tree is not clean; refusing branch switch/create")
+        prev = self.current_branch()
+        protected = set(protected_branches or [])
+        # switching is allowed; creating with protected name is not
+        if create and branch in protected:
+            return GitResult(False, "", f"Refusing to create protected branch name: {branch}")
         if create:
-            return self._run("checkout", "-b", branch)
-        return self._run("checkout", branch)
+            args = ["checkout", "-b", branch]
+            if base_ref:
+                args.append(base_ref.strip())
+            res = self._run(*args)
+        else:
+            res = self._run("checkout", branch)
+        if res.success:
+            res.output = (res.output + f"\nprev_branch={prev}").strip()
+        return res
 
     def ensure_agent_branch(self, prompt: str = "", branch_name: str | None = None) -> tuple[bool, str, str]:
         """Luo/switchaa agenttihaaraan. Palauttaa (ok, haara, virhe)."""

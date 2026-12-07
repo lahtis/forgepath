@@ -1000,6 +1000,9 @@ class AgentConfig:
     run_shell_sandbox_profile: str = "off"  # off | ci | always
     run_shell_sandbox_runner: str = "bwrap"  # bwrap | oci
     git_write_enabled: bool = False
+    git_write_require_confirm: bool = True
+    git_write_protected_branches: list[str] = field(default_factory=lambda: ["main", "master"])
+    git_write_require_clean_checkout: bool = True
     oci_executable: str = "docker"
     oci_image: str = "python:3.12-slim"
     oci_network: str = "none"
@@ -1300,9 +1303,20 @@ class AgentConfig:
         if run_shell_sandbox_runner not in {"bwrap", "oci"}:
             raise ValueError("tools.exec.sandbox_runner must be 'bwrap' or 'oci'")
         git_write_raw = tools_raw.get("git_write", {}) or {} if isinstance(tools_raw, dict) else {}
+        git_raw = tools_raw.get("git", {}) or {} if isinstance(tools_raw, dict) else {}
         if not isinstance(git_write_raw, dict):
             git_write_raw = {}
-        git_write_enabled = bool(git_write_raw.get("enabled", False))
+        if not isinstance(git_raw, dict):
+            git_raw = {}
+        # allow [tools.git].allow_mutations as alias
+        git_write_enabled = bool(git_write_raw.get("enabled", git_raw.get("allow_mutations", False)))
+        git_write_require_confirm = bool(git_write_raw.get("require_confirm", git_raw.get("require_confirm", True)))
+        pb = git_write_raw.get("protected_branches", git_raw.get("protected_branches", ["main", "master"]))
+        if isinstance(pb, list) and all(isinstance(x, str) for x in pb):
+            git_write_protected_branches = [str(x) for x in pb]
+        else:
+            raise ValueError("tools.git_write.protected_branches must be a list of strings")
+        git_write_require_clean_checkout = bool(git_write_raw.get("require_clean_checkout", git_raw.get("require_clean_checkout", True)))
         oci_executable = str(exec_raw.get("oci_executable", "docker") or "docker").strip()
         oci_image = str(exec_raw.get("oci_image", "python:3.12-slim") or "python:3.12-slim").strip()
         oci_network = str(exec_raw.get("oci_network", "none") or "none").strip()
@@ -1365,6 +1379,9 @@ class AgentConfig:
             run_shell_sandbox_profile=run_shell_sandbox_profile,
             run_shell_sandbox_runner=run_shell_sandbox_runner,
             git_write_enabled=git_write_enabled,
+            git_write_require_confirm=git_write_require_confirm,
+            git_write_protected_branches=git_write_protected_branches,
+            git_write_require_clean_checkout=git_write_require_clean_checkout,
             oci_executable=oci_executable,
             oci_image=oci_image,
             oci_network=oci_network,
@@ -1521,7 +1538,12 @@ class AgentConfig:
             exec_out["oci_pids_limit"] = int(self.oci_pids_limit)
         if self.run_shell_allowlist:
             exec_out["commands"] = [list(x) for x in self.run_shell_allowlist]
-        git_write_out: dict[str, Any] = {"enabled": bool(self.git_write_enabled)}
+        git_write_out: dict[str, Any] = {
+            "enabled": bool(self.git_write_enabled),
+            "require_confirm": bool(self.git_write_require_confirm),
+            "protected_branches": list(self.git_write_protected_branches),
+            "require_clean_checkout": bool(self.git_write_require_clean_checkout),
+        }
         opt_out: dict[str, Any] = {
             "jedi": str(self.optional_tools_jedi),
             "pyright": str(self.optional_tools_pyright),

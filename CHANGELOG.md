@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Exec sandbox: added opt-in `tools.exec.sandbox_profile` (`off|ci|always`) + `sandbox_runner` (`bwrap|oci`) to promote local exec runner to sandbox in CI/always profiles.
 - Tools: added safe read-only `git_branches` tool (local branch list with current marker).
 - Tools: added safe read-only `git_remote` and `git_stash_list` tools.
-- Tools: added gated mutating git tools `git_add`, `git_commit`, and `git_checkout` (branch-only) requiring `[tools.git_write].enabled=true` and `confirm=true`; no amend/no-verify/force/file-restore.
+- Tools: added gated mutating git tools `git_add`, `git_commit`, and `git_checkout` (branch-only) requiring `[tools.git_write].enabled=true` and confirm (configurable). Guards: no amend/no-verify/force/allow-empty/file-restore, protected-branch block, clean-checkout default, strict branch/ref validation, optional commit paths staging.
 
 - Exec: added opt-in `bwrap` sandbox runner (`tools.exec.runner="bwrap"`) as a lightweight Linux alternative to OCI, with `BwrapRunner`/config fields, engine wiring, tests, and security/docs updates.
 

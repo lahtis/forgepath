@@ -123,6 +123,9 @@ def create_builtin_tools(
     run_shell_denylist: list[list[str]] | None = None,
     run_shell_env_allowlist: list[str] | None = None,
     git_write_enabled: bool = False,
+    git_write_require_confirm: bool = True,
+    git_write_protected_branches: list[str] | None = None,
+    git_write_require_clean_checkout: bool = True,
     run_shell_timeout_max: int = 300,
     run_shell_runner: str = "local",
     oci_executable: str = "docker",
@@ -531,32 +534,43 @@ def create_builtin_tools(
         out = git.show_commit(rev, max_chars=max(200, min(int(max_chars), 20000)))
         return out or "(no output)"
 
-    def git_add(paths: list[str], confirm: bool = False) -> dict[str, Any]:
-        """Stage explicit file paths for commit (mutating). Requires [tools.git_write].enabled=true and confirm=true."""
+    def _git_write_block(confirm: bool) -> dict[str, Any] | None:
         if not git_write_enabled:
             return {"blocked": True, "reason": "git_write_disabled", "message": "Enable [tools.git_write] enabled=true to use mutating git tools."}
-        if not confirm:
-            return {"blocked": True, "reason": "confirmation_required", "message": "Pass confirm=true to stage paths."}
+        if git_write_require_confirm and not confirm:
+            return {"blocked": True, "reason": "confirmation_required", "message": "Pass confirm=true to run mutating git tool (or set tools.git_write.require_confirm=false)."}
+        return None
+
+    def git_add(paths: list[str], confirm: bool = False) -> dict[str, Any]:
+        """Stage explicit file paths for commit (mutating). Requires [tools.git_write].enabled=true and confirm when required. No '.' / '-A'."""
+        blocked = _git_write_block(confirm)
+        if blocked:
+            return blocked
         res = git.add_paths(paths)
         return {"success": res.success, "output": res.output, "error": res.error, "paths": list(paths or [])}
 
-    def git_commit(message: str, confirm: bool = False, allow_empty: bool = False) -> dict[str, Any]:
-        """Create a git commit from staged changes (mutating/persistent). Requires [tools.git_write].enabled=true and confirm=true. No amend/no-verify."""
-        if not git_write_enabled:
-            return {"blocked": True, "reason": "git_write_disabled", "message": "Enable [tools.git_write] enabled=true to use mutating git tools."}
-        if not confirm:
-            return {"blocked": True, "reason": "confirmation_required", "message": "Pass confirm=true to create a commit."}
-        res = git.commit(message, allow_empty=allow_empty)
-        return {"success": res.success, "output": res.output, "error": res.error}
+    def git_commit(message: str, paths: list[str] | None = None, confirm: bool = False) -> dict[str, Any]:
+        """Create a git commit from staged changes (mutating/persistent). Requires [tools.git_write].enabled=true and confirm when required. No amend/no-verify/force/allow-empty. Optionally stages explicit paths first."""
+        blocked = _git_write_block(confirm)
+        if blocked:
+            return blocked
+        res = git.commit(message, allow_empty=False, paths=paths, protected_branches=git_write_protected_branches)
+        return {"success": res.success, "output": res.output, "error": res.error, "branch": git.current_branch()}
 
-    def git_checkout(target: str, create: bool = False, confirm: bool = False) -> dict[str, Any]:
-        """Switch or create a git branch (mutating). Requires [tools.git_write].enabled=true and confirm=true. Branch operations only; does not restore file contents."""
-        if not git_write_enabled:
-            return {"blocked": True, "reason": "git_write_disabled", "message": "Enable [tools.git_write] enabled=true to use mutating git tools."}
-        if not confirm:
-            return {"blocked": True, "reason": "confirmation_required", "message": "Pass confirm=true to switch/create a branch."}
-        res = git.switch_branch(target, create=create)
-        return {"success": res.success, "output": res.output, "error": res.error, "target": target, "create": bool(create)}
+    def git_checkout(branch: str, create: bool = False, base_ref: str | None = None, confirm: bool = False) -> dict[str, Any]:
+        """Switch or create a git branch (mutating). Requires [tools.git_write].enabled=true and confirm when required. Branch operations only; does not restore file contents."""
+        blocked = _git_write_block(confirm)
+        if blocked:
+            return blocked
+        prev = git.current_branch()
+        res = git.switch_branch(
+            branch,
+            create=create,
+            base_ref=base_ref,
+            require_clean=bool(git_write_require_clean_checkout),
+            protected_branches=git_write_protected_branches,
+        )
+        return {"success": res.success, "output": res.output, "error": res.error, "branch": branch, "create": bool(create), "base_ref": base_ref, "prev_branch": prev}
 
     # Optional analysis helpers as tools (low risk, read-only)
     def python_symbols(path: str) -> str:

@@ -746,13 +746,26 @@ def test_git_write_tools_require_opt_in_and_confirm(tmp_path):
     subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=tmp_path, check=True)
     subprocess.run(["git", "config", "user.name", "T"], cwd=tmp_path, check=True)
     (tmp_path / "a.txt").write_text("x")
+    subprocess.run(["git", "add", "a.txt"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True, capture_output=True, text=True)
+
     reg = create_builtin_tools(tmp_path, GitRepo(tmp_path), git_write_enabled=False)
     assert reg.get("git_add").run(paths=["a.txt"], confirm=True)["blocked"] is True
     reg2 = create_builtin_tools(tmp_path, GitRepo(tmp_path), git_write_enabled=True)
     assert reg2.get("git_add").run(paths=["a.txt"], confirm=False)["reason"] == "confirmation_required"
+
+    # protected branch (main/master) blocks commit by policy
+    (tmp_path / "a.txt").write_text("y")
     assert reg2.get("git_add").run(paths=["a.txt"], confirm=True)["success"] is True
-    c = reg2.get("git_commit").run(message="test commit", confirm=True)
-    assert c["success"] is True
-    b = reg2.get("git_checkout").run(target="feat-x", create=True, confirm=True)
+    c0 = reg2.get("git_commit").run(message="test commit", confirm=True)
+    assert c0["success"] is False
+
+    # create work branch and commit there
+    # reset staged changes from protected-branch attempt by creating branch from clean state is blocked, so stash-like manual reset:
+    subprocess.run(["git", "reset", "--hard", "HEAD"], cwd=tmp_path, check=True, capture_output=True, text=True)
+    b = reg2.get("git_checkout").run(branch="feat/x-1", create=True, confirm=True)
     assert b["success"] is True
-    assert GitRepo(tmp_path).current_branch() == "feat-x"
+    assert GitRepo(tmp_path).current_branch() == "feat/x-1"
+    (tmp_path / "a.txt").write_text("z")
+    c = reg2.get("git_commit").run(message="test commit", paths=["a.txt"], confirm=True)
+    assert c["success"] is True
