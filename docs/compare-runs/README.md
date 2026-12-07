@@ -84,15 +84,15 @@ Ajoista 1.31 alkaen tulos `pytest_ok` edellyttää myös Ruffin hyväksyntää. 
 - **Diff 04 / 1.23:** `providers_unavailable`, fallback estyi `non_localized_paths`; edit 04 simulated_ok mutta pytest_fail (`rc=1`) - seuraa edit-apply/tester-copy ja semanttista validointia.
 - **Provider-health** näkyy trace/quota-yhteenvedoissa ja orchestrator-varoituksissa; 429/cooldown/failoverit selittävät osan latenssi-/vaihteluista.
 
-## Mallien onnistuminen tehtävittäin (1.10–1.47)
+## Mallien onnistuminen tehtävittäin (1.10–1.48)
 
-Lähde: compare-runien `results.md` (osiot 6 ja 7), ajot 1.10, 1.11, 1.12, 1.13, 1.14, 1.15, 1.16, 1.17, 1.19, 1.20, 1.21, 1.22, 1.23, 1.24, 1.25, 1.26, 1.27, 1.28, 1.29, 1.30, 1.31, 1.32, 1.33, 1.34, 1.35, 1.37, 1.38, 1.39, 1.40, 1.41, 1.42, 1.43, 1.44, 1.45, 1.46, 1.47. Luku `ok/n (f=fail,s=skip)` = tehtävät, joissa malli esiintyi osion 6 onnistuneiden mallien joukossa: `ok` = semanttinen `pytest_ok`, `f` = semanttinen `pytest_fail`, `s` = `skip/no_run/providers_unavailable`. Epäonnistumiset ovat mukana nimittäjässä ja eriteltyinä. Tämä ei laske mallikutsuja, jotka epäonnistuivat ennen kuin malli pääsi osion 6 onnistuneiden listalle; paikalliset trace-tiedostot voivat sisältää tarkemman kutsutason virhedatan. Tämä on korrelaatio, ei kontrolloitu A/B-vertailu. Päivitä: `python3 docs/compare-runs/update_model_success.py`.
+Lähde: compare-runien `results.md` (osiot 6 ja 7), ajot 1.10, 1.11, 1.12, 1.13, 1.14, 1.15, 1.16, 1.17, 1.19, 1.20, 1.21, 1.22, 1.23, 1.24, 1.25, 1.26, 1.27, 1.28, 1.29, 1.30, 1.31, 1.32, 1.33, 1.34, 1.35, 1.37, 1.38, 1.39, 1.40, 1.41, 1.42, 1.43, 1.44, 1.45, 1.46, 1.47, 1.48. Luku `ok/n (f=fail,s=skip)` = tehtävät, joissa malli esiintyi osion 6 onnistuneiden mallien joukossa: `ok` = semanttinen `pytest_ok`, `f` = semanttinen `pytest_fail`, `s` = `skip/no_run/providers_unavailable`. Epäonnistumiset ovat mukana nimittäjässä ja eriteltyinä. Tämä ei laske mallikutsuja, jotka epäonnistuivat ennen kuin malli pääsi osion 6 onnistuneiden listalle; paikalliset trace-tiedostot voivat sisältää tarkemman kutsutason virhedatan. Tämä on korrelaatio, ei kontrolloitu A/B-vertailu. Päivitä: `python3 docs/compare-runs/update_model_success.py`.
 
 ### Pilvimallit
 
-![Pilvimallit pytest_ok-onnistuminen tehtävittäin (1.10–1.47)](model-success-cloud-1.10-1.47.svg)
+![Pilvimallit pytest_ok-onnistuminen tehtävittäin (1.10–1.48)](model-success-cloud-1.10-1.48.svg)
 
-![Pilvimallit kokonaistulos (1.10–1.47)](model-success-cloud-pie-1.10-1.47.svg)
+![Pilvimallit kokonaistulos (1.10–1.48)](model-success-cloud-pie-1.10-1.48.svg)
 
 | Tehtävä | Diff: paras / heikoin | Edit: paras / heikoin |
 |---|---|---|
@@ -115,26 +115,26 @@ Lähde: compare-runien `results.md` (osiot 6 ja 7), ajot 1.10, 1.11, 1.12, 1.13,
 
 ### Paikalliset mallit
 
-![Paikalliset mallit pytest_ok-onnistuminen tehtävittäin (1.10–1.47)](model-success-local-1.10-1.47.svg)
+![Paikalliset mallit pytest_ok-onnistuminen tehtävittäin (1.10–1.48)](model-success-local-1.10-1.48.svg)
 
-![Paikalliset mallit kokonaistulos (1.10–1.47)](model-success-local-pie-1.10-1.47.svg)
+![Paikalliset mallit kokonaistulos (1.10–1.48)](model-success-local-pie-1.10-1.48.svg)
 
 | Tehtävä | Diff: paras / heikoin | Edit: paras / heikoin |
 |---|---|---|
 | fix-the-empty-or-whitespace-only-name-bug-in-app-p | paras: `qwen2.5-coder:14b` 1/1 (f=0,s=0) | - |
-| in-app-py-add-this-docstring-to-the-greet-function | paras: `gemma4:e4b` 6/6 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 9/11 (f=0,s=2) | paras: `qwen2.5-coder:14b` 18/18 (f=0,s=0) · heikoin: `qwen2.5-coder:7b` 1/1 (f=0,s=0) |
+| in-app-py-add-this-docstring-to-the-greet-function | paras: `gemma4:e4b` 6/6 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 10/12 (f=0,s=2) | paras: `qwen2.5-coder:14b` 19/19 (f=0,s=0) · heikoin: `qwen2.5-coder:7b` 1/1 (f=0,s=0) |
 | at-the-top-of-app-py-add-the-line-from-typing-impo | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 8/11 (f=1,s=2) | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 14/15 (f=0,s=1) |
 | extract-greeting-formatting-in-app-py-into-format | paras: `qwen2.5-coder:14b` 1/1 (f=0,s=0) | - |
-| in-app-py-import-optional-from-typing-and-use-opti | paras: `gemma4:e4b` 5/6 (f=0,s=1) · heikoin: `qwen2.5-coder:14b` 4/12 (f=3,s=5) | paras: `gemma4:e4b` 3/4 (f=0,s=1) · heikoin: `qwen2.5-coder:14b` 1/9 (f=1,s=7) |
+| in-app-py-import-optional-from-typing-and-use-opti | paras: `gemma4:e4b` 5/6 (f=0,s=1) · heikoin: `qwen2.5-coder:14b` 4/13 (f=3,s=6) | paras: `gemma4:e4b` 3/4 (f=0,s=1) · heikoin: `qwen2.5-coder:14b` 1/10 (f=1,s=8) |
 | add-total-cents-price-cents-quantity-percent-0-to | paras: `qwen2.5-coder:14b` 1/1 (f=0,s=0) | - |
-| in-app-py-rename-the-parameter-name-to-who-in-the | paras: `gemma4:e4b` 7/7 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 15/23 (f=0,s=8) | paras: `gemma4:e4b` 4/4 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 15/20 (f=0,s=5) |
+| in-app-py-rename-the-parameter-name-to-who-in-the | paras: `gemma4:e4b` 7/7 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 16/24 (f=0,s=8) | paras: `gemma4:e4b` 4/4 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 16/21 (f=0,s=5) |
 | in-app-py-implement-main-argv-none-using-argparse | - | - |
-| in-app-py-update-the-shout-function-if-name-is-not | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 21/25 (f=1,s=3) | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `gemma4:e4b` 3/4 (f=1,s=0) |
-| create-a-new-file-src-new-module-py-with-a-functio | paras: `gemma4:e4b` 4/4 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 16/18 (f=0,s=2) | - |
+| in-app-py-update-the-shout-function-if-name-is-not | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 22/26 (f=1,s=3) | paras: `qwen2.5-coder:7b` 1/1 (f=0,s=0) · heikoin: `gemma4:e4b` 3/4 (f=1,s=0) |
+| create-a-new-file-src-new-module-py-with-a-functio | paras: `gemma4:e4b` 4/4 (f=0,s=0) · heikoin: `qwen2.5-coder:14b` 17/19 (f=0,s=2) | - |
 | in-pricing-py-reject-negative-quantity-or-negative | - | paras: `qwen2.5-coder:14b` 1/1 (f=0,s=0) |
 | in-pricing-py-repair-apply-discount-so-half-cent-d | paras: `qwen2.5-coder:14b` 1/1 (f=0,s=0) | paras: `qwen2.5-coder:14b` 0/1 (f=0,s=1) |
-| refactor-app-py-add-a-helper-function-format-messa | paras: `gemma4:e4b` 6/7 (f=0,s=1) · heikoin: `qwen2.5-coder:7b` 0/1 (f=1,s=0) | paras: `qwen2.5-coder:14b` 23/23 (f=0,s=0) · heikoin: `qwen2.5-coder:7b` 1/1 (f=0,s=0) |
-| fix-ruff-i001-in-test-app-py-by-sorting-the-import | paras: `qwen2.5-coder:14b` 12/12 (f=0,s=0) · heikoin: `gemma4:e4b` 6/6 (f=0,s=0) | paras: `qwen2.5-coder:14b` 7/7 (f=0,s=0) · heikoin: `gemma4:e4b` 4/6 (f=0,s=2) |
+| refactor-app-py-add-a-helper-function-format-messa | paras: `gemma4:e4b` 6/7 (f=0,s=1) · heikoin: `qwen2.5-coder:7b` 0/1 (f=1,s=0) | paras: `qwen2.5-coder:14b` 24/24 (f=0,s=0) · heikoin: `qwen2.5-coder:7b` 1/1 (f=0,s=0) |
+| fix-ruff-i001-in-test-app-py-by-sorting-the-import | paras: `qwen2.5-coder:14b` 13/13 (f=0,s=0) · heikoin: `gemma4:e4b` 6/6 (f=0,s=0) | paras: `qwen2.5-coder:14b` 8/8 (f=0,s=0) · heikoin: `gemma4:e4b` 4/6 (f=0,s=2) |
 | in-app-py-add-subtotal-label-price-cents-quantity | paras: `qwen2.5-coder:14b` 1/1 (f=0,s=0) | paras: `qwen2.5-coder:14b` 1/1 (f=0,s=0) |
 | in-app-py-add-main-argv-none-that-takes-a-name-and | paras: `qwen2.5-coder:14b` 0/1 (f=0,s=1) | paras: `qwen2.5-coder:14b` 0/1 (f=0,s=1) |
 
