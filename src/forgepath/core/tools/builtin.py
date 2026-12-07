@@ -122,6 +122,7 @@ def create_builtin_tools(
     run_shell_allowlist: list[list[str]] | None = None,
     run_shell_denylist: list[list[str]] | None = None,
     run_shell_env_allowlist: list[str] | None = None,
+    git_write_enabled: bool = False,
     run_shell_timeout_max: int = 300,
     run_shell_runner: str = "local",
     oci_executable: str = "docker",
@@ -529,6 +530,33 @@ def create_builtin_tools(
         """Show a git commit (summary + patch, truncated). Use for local history/evidence."""
         out = git.show_commit(rev, max_chars=max(200, min(int(max_chars), 20000)))
         return out or "(no output)"
+
+    def git_add(paths: list[str], confirm: bool = False) -> dict[str, Any]:
+        """Stage explicit file paths for commit (mutating). Requires [tools.git_write].enabled=true and confirm=true."""
+        if not git_write_enabled:
+            return {"blocked": True, "reason": "git_write_disabled", "message": "Enable [tools.git_write] enabled=true to use mutating git tools."}
+        if not confirm:
+            return {"blocked": True, "reason": "confirmation_required", "message": "Pass confirm=true to stage paths."}
+        res = git.add_paths(paths)
+        return {"success": res.success, "output": res.output, "error": res.error, "paths": list(paths or [])}
+
+    def git_commit(message: str, confirm: bool = False, allow_empty: bool = False) -> dict[str, Any]:
+        """Create a git commit from staged changes (mutating/persistent). Requires [tools.git_write].enabled=true and confirm=true. No amend/no-verify."""
+        if not git_write_enabled:
+            return {"blocked": True, "reason": "git_write_disabled", "message": "Enable [tools.git_write] enabled=true to use mutating git tools."}
+        if not confirm:
+            return {"blocked": True, "reason": "confirmation_required", "message": "Pass confirm=true to create a commit."}
+        res = git.commit(message, allow_empty=allow_empty)
+        return {"success": res.success, "output": res.output, "error": res.error}
+
+    def git_checkout(target: str, create: bool = False, confirm: bool = False) -> dict[str, Any]:
+        """Switch or create a git branch (mutating). Requires [tools.git_write].enabled=true and confirm=true. Branch operations only; does not restore file contents."""
+        if not git_write_enabled:
+            return {"blocked": True, "reason": "git_write_disabled", "message": "Enable [tools.git_write] enabled=true to use mutating git tools."}
+        if not confirm:
+            return {"blocked": True, "reason": "confirmation_required", "message": "Pass confirm=true to switch/create a branch."}
+        res = git.switch_branch(target, create=create)
+        return {"success": res.success, "output": res.output, "error": res.error, "target": target, "create": bool(create)}
 
     # Optional analysis helpers as tools (low risk, read-only)
     def python_symbols(path: str) -> str:
@@ -1373,6 +1401,9 @@ def create_builtin_tools(
     reg.register(Tool.from_func(git_stash_list, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="List git stashes (read-only)."))
     reg.register(Tool.from_func(git_diff, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Inspect uncommitted or path-specific changes."))
     reg.register(Tool.from_func(git_show, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Inspect a specific commit (summary/patch) as local repository evidence."))
+    reg.register(Tool.from_func(git_add, risk="high", idempotent=False, priority_group="git", source_type="history", use_when="Stage explicit paths before git_commit. Mutating; requires [tools.git_write].enabled=true and confirm=true."))
+    reg.register(Tool.from_func(git_commit, risk="high", idempotent=False, priority_group="git", source_type="history", use_when="Create a local commit from staged changes. Mutating/persistent; requires [tools.git_write].enabled=true and confirm=true; no amend/no-verify."))
+    reg.register(Tool.from_func(git_checkout, risk="high", idempotent=False, priority_group="git", source_type="history", use_when="Switch or create a branch. Mutating; requires [tools.git_write].enabled=true and confirm=true. Branch operations only (no file restore)."))
     reg.register(Tool.from_func(git_log, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Understand recent changes/history for a file or repository."))
     reg.register(Tool.from_func(git_blame, risk="low", idempotent=True, priority_group="git", source_type="history", use_when="Trace line-level history/authorship for specific code."))
     reg.register(Tool.from_func(python_symbols, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="List Python AST symbols in a file for navigation and edit planning."))

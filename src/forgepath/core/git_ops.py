@@ -129,6 +129,51 @@ class GitRepo:
         """Luo ja vaihtaa uuteen haaraan agentin muutoksia varten."""
         return self._run("checkout", "-b", branch_name)
 
+    def add_paths(self, paths: list[str]) -> GitResult:
+        """Stage explicit repo paths (no shell globs)."""
+        clean: list[str] = []
+        for p in paths or []:
+            s = str(p).strip()
+            if not s:
+                continue
+            if s.startswith("-") or s in {".", ".."}:
+                return GitResult(False, "", f"Refusing unsafe path: {s}")
+            # validate path stays in repo
+            try:
+                rp = (self.repo_path / s).resolve()
+                root = self.repo_path.resolve()
+                if rp != root and root not in rp.parents:
+                    return GitResult(False, "", f"Path escapes repository root: {s}")
+            except Exception:
+                return GitResult(False, "", f"Invalid path: {s}")
+            clean.append(s)
+        if not clean:
+            return GitResult(False, "", "No paths provided")
+        return self._run("add", "--", *clean)
+
+    def commit(self, message: str, *, allow_empty: bool = False) -> GitResult:
+        """Create a commit from staged changes. No amend/no-verify/force flags."""
+        msg = (message or "").strip()
+        if not msg:
+            return GitResult(False, "", "Commit message is required")
+        if "\n" in msg and len(msg) > 5000:
+            return GitResult(False, "", "Commit message too large")
+        args = ["commit", "-m", msg]
+        if allow_empty:
+            args.append("--allow-empty")
+        return self._run(*args)
+
+    def switch_branch(self, name: str, *, create: bool = False) -> GitResult:
+        """Switch/create branch safely (no force, no path restore)."""
+        branch = (name or "").strip()
+        if not branch:
+            return GitResult(False, "", "Branch name is required")
+        if branch.startswith("-") or any(c.isspace() for c in branch) or ".." in branch or "@" in branch and branch == "@":
+            return GitResult(False, "", f"Unsafe branch name: {branch}")
+        if create:
+            return self._run("checkout", "-b", branch)
+        return self._run("checkout", branch)
+
     def ensure_agent_branch(self, prompt: str = "", branch_name: str | None = None) -> tuple[bool, str, str]:
         """Luo/switchaa agenttihaaraan. Palauttaa (ok, haara, virhe)."""
         name = branch_name or self.generate_agent_branch_name(prompt)

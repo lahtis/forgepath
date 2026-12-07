@@ -466,6 +466,7 @@ class ForgepathEngine:
             run_shell_env_allowlist=list(getattr(cfg, "run_shell_env_allowlist", []) or []),
             run_shell_timeout_max=int(getattr(cfg, "run_shell_timeout_max", 300) or 300),
             run_shell_runner=resolve_exec_runner(cfg),
+            git_write_enabled=bool(getattr(cfg, "git_write_enabled", False)),
             oci_executable=str(getattr(cfg, "oci_executable", "docker") or "docker"),
             oci_image=str(getattr(cfg, "oci_image", "python:3.12-slim") or "python:3.12-slim"),
             oci_network=str(getattr(cfg, "oci_network", "none") or "none"),

@@ -999,6 +999,7 @@ class AgentConfig:
     run_shell_runner: str = "local"  # local | oci | bwrap
     run_shell_sandbox_profile: str = "off"  # off | ci | always
     run_shell_sandbox_runner: str = "bwrap"  # bwrap | oci
+    git_write_enabled: bool = False
     oci_executable: str = "docker"
     oci_image: str = "python:3.12-slim"
     oci_network: str = "none"
@@ -1298,6 +1299,10 @@ class AgentConfig:
         run_shell_sandbox_runner = str(exec_raw.get("sandbox_runner", "bwrap") or "bwrap").strip().lower()
         if run_shell_sandbox_runner not in {"bwrap", "oci"}:
             raise ValueError("tools.exec.sandbox_runner must be 'bwrap' or 'oci'")
+        git_write_raw = tools_raw.get("git_write", {}) or {} if isinstance(tools_raw, dict) else {}
+        if not isinstance(git_write_raw, dict):
+            git_write_raw = {}
+        git_write_enabled = bool(git_write_raw.get("enabled", False))
         oci_executable = str(exec_raw.get("oci_executable", "docker") or "docker").strip()
         oci_image = str(exec_raw.get("oci_image", "python:3.12-slim") or "python:3.12-slim").strip()
         oci_network = str(exec_raw.get("oci_network", "none") or "none").strip()
@@ -1359,6 +1364,7 @@ class AgentConfig:
             run_shell_runner=run_shell_runner,
             run_shell_sandbox_profile=run_shell_sandbox_profile,
             run_shell_sandbox_runner=run_shell_sandbox_runner,
+            git_write_enabled=git_write_enabled,
             oci_executable=oci_executable,
             oci_image=oci_image,
             oci_network=oci_network,
@@ -1515,12 +1521,13 @@ class AgentConfig:
             exec_out["oci_pids_limit"] = int(self.oci_pids_limit)
         if self.run_shell_allowlist:
             exec_out["commands"] = [list(x) for x in self.run_shell_allowlist]
+        git_write_out: dict[str, Any] = {"enabled": bool(self.git_write_enabled)}
         opt_out: dict[str, Any] = {
             "jedi": str(self.optional_tools_jedi),
             "pyright": str(self.optional_tools_pyright),
             "libcst": str(self.optional_tools_libcst),
         }
-        out["tools"] = {"exec": exec_out, "optional": opt_out}
+        out["tools"] = {"exec": exec_out, "optional": opt_out, "git_write": git_write_out}
         if self.nodes:
             out["nodes"] = {name: n.to_dict() for name, n in self.nodes.items()}
             out["pool"] = self.pool.to_dict()

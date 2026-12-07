@@ -736,3 +736,23 @@ def test_git_remote_and_stash_list_tools(tmp_path):
     assert any(r["name"] == "origin" and r["kind"] == "fetch" for r in remotes)
     stashes = reg.get("git_stash_list").run()
     assert stashes == []
+
+def test_git_write_tools_require_opt_in_and_confirm(tmp_path):
+    import subprocess
+    from forgepath.core.tools.builtin import create_builtin_tools
+    from forgepath.core.git_ops import GitRepo
+
+    subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True, text=True)
+    subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "T"], cwd=tmp_path, check=True)
+    (tmp_path / "a.txt").write_text("x")
+    reg = create_builtin_tools(tmp_path, GitRepo(tmp_path), git_write_enabled=False)
+    assert reg.get("git_add").run(paths=["a.txt"], confirm=True)["blocked"] is True
+    reg2 = create_builtin_tools(tmp_path, GitRepo(tmp_path), git_write_enabled=True)
+    assert reg2.get("git_add").run(paths=["a.txt"], confirm=False)["reason"] == "confirmation_required"
+    assert reg2.get("git_add").run(paths=["a.txt"], confirm=True)["success"] is True
+    c = reg2.get("git_commit").run(message="test commit", confirm=True)
+    assert c["success"] is True
+    b = reg2.get("git_checkout").run(target="feat-x", create=True, confirm=True)
+    assert b["success"] is True
+    assert GitRepo(tmp_path).current_branch() == "feat-x"
