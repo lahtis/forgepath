@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Add a screenshot of the live benchmark monitor to the benchmark guide.
 - Translate the remaining Finnish changelog entries into English and document the language requirement in `AGENTS.md`.
 
 ### Added

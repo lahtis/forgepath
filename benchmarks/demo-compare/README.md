@@ -35,6 +35,8 @@ Yllä oleva `.[all]`-asennus sisältää terminaalituen. Käynnistä monitori in
 
 `--monitor` toimii myös `--suite extended`- ja `--view-graph`-valitsimien kanssa. Ensimmäinen tila on `Preparing benchmark`. Monitori näyttää valmistelun jälkeen tehtävän numeron, diff- tai edit-tilan, analyysin tilan sekä mallikutsut, virheet ja päivittyvät cooldown-laskurit. Ajon tehtävät käyttävät samaa live-lokia. Näkymä jää auki, kun analyysi valmistuu. `q` sulkee monitorin ja palauttaa benchmarkin tekstitulosteen ajon päätyttyä.
 
+![Forgepathin benchmark-monitori terminaalissa](../../docs/compare-runs/img/bencmark-monitor.png)
+
 Voit seurata ajoa myös toisesta päätteestä. Kopioi käynnistimen tulostaman `Benchmark trace` -rivin polku ja anna se komennolle `forgepath monitor POLKU`. Sama polku toimii myös ajon päätyttyä.
 
 ## Tulokset

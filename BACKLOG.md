@@ -26,6 +26,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogready.md#tila)
 
 - [x] Changelogin merkinnät on käännetty englanniksi, ja kielivaatimus on kirjattu [AGENTS.md-tiedostoon](AGENTS.md#recording-changes).
+- [x] Benchmarkin käyttöohjeessa on [kuvakaappaus terminaalimonitorista](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa).
 - [x] Korjauspromptit erottavat Ruff-löydökset testivirheistä ja ohjaavat säilyttämään tarkistukset. Ruffin erillinen esikäsittely kirjataan audit-lokiin, ja MCP-testit estävät oikeat HTTP-kutsut sekä selaimen avauksen. [Laadunvarmistus](docs/fi/kehitys.md#testit-ja-laadunvarmistus)
 - [x] Valinnainen `ruff-format` tarkistaa muotoilun erillään Ruff-lintistä ja pytestistä sekä diff- että edit-ajossa. [Testerin tarkistukset](docs/fi/konfiguraatio.md#testerin-pakolliset-tarkistukset)
 
