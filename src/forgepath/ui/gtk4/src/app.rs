@@ -1091,8 +1091,26 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                                     let value = crate::services::router_graph::apply_error_rules_graph(base, &g)
                                         .unwrap_or_else(|_| original.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default())));
                                     match crate::services::router_graph::simulate_error_rules(&value, &input) {
-                                        Some(r) => sim_out.set_label(&format!("Osuma: {} -> {}", r.rule_id, r.code)),
-                                        None => sim_out.set_label("Ei osumaa (UNKNOWN_ERROR fallback)"),
+                                        Some(r) => {
+                                            sim_out.set_label(&format!("Osuma: {} -> {}", r.rule_id, r.code));
+                                            // build visual path: input -> matched rule -> code node
+                                            let mut points: Vec<(f64,f64)> = Vec::new();
+                                            let center = |n: &crate::domain::graph::Node| (n.x + 120.0, n.y + 40.0);
+                                            if let Some(n) = g.nodes.iter().find(|n| n.id == "input") { points.push(center(n)); }
+                                            // find rule node by rule id in title
+                                            if let Some(n) = g.nodes.iter().find(|n| n.id.starts_with("rule:") && n.title.starts_with(&format!("{}\n", r.rule_id))) {
+                                                points.push(center(n));
+                                            } else if let Some(n) = g.nodes.iter().find(|n| n.title.starts_with(&r.rule_id)) {
+                                                points.push(center(n));
+                                            }
+                                            let code_id = format!("code:{}", r.code);
+                                            if let Some(n) = g.nodes.iter().find(|n| n.id == code_id) { points.push(center(n)); }
+                                            if points.len() >= 2 { view_c.set_sim_path(points); } else { view_c.clear_sim(); }
+                                        }
+                                        None => {
+                                            sim_out.set_label("Ei osumaa (UNKNOWN_ERROR fallback)");
+                                            view_c.clear_sim();
+                                        }
                                     }
                                 }));
                                 if let Err(e) = result {

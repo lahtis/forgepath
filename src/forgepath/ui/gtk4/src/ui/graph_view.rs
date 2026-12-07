@@ -18,6 +18,10 @@ pub struct GraphView {
     selected_link: Rc<RefCell<Option<String>>>,
     selected_node: Rc<RefCell<Option<String>>>,
     status: Rc<RefCell<String>>,
+    zoom: Rc<RefCell<f64>>,
+    pan: Rc<RefCell<(f64, f64)>>,
+    sim_path: Rc<RefCell<Vec<(f64,f64)>>>,
+    sim_t: Rc<RefCell<f64>>,
 }
 
 #[derive(Clone)]
@@ -47,13 +51,21 @@ impl GraphView {
         let selected_node = Rc::new(RefCell::new(None::<String>));
         let status = Rc::new(RefCell::new(String::new()));
         let drag = Rc::new(RefCell::new(DragMode::None));
+        let zoom = Rc::new(RefCell::new(1.0_f64));
+        let pan = Rc::new(RefCell::new((0.0_f64, 0.0_f64)));
+        let sim_path = Rc::new(RefCell::new(Vec::<(f64,f64)>::new()));
+        let sim_t = Rc::new(RefCell::new(-1.0_f64));
 
         let g = graph.clone();
         let sel = selected_link.clone();
         let sel_n = selected_node.clone();
         let drag_c = drag.clone();
+        let zoom_c = zoom.clone();
+        let pan_c = pan.clone();
+        let sim_path_c = sim_path.clone();
+        let sim_t_c = sim_t.clone();
         area.set_draw_func(move |_, cr, w, h| {
-            draw_graph(cr, w, h, &g.borrow(), sel.borrow().as_deref(), sel_n.borrow().as_deref(), &drag_c.borrow());
+            draw_graph(cr, w, h, &g.borrow(), sel.borrow().as_deref(), sel_n.borrow().as_deref(), &drag_c.borrow(), *zoom_c.borrow(), *pan_c.borrow(), &sim_path_c.borrow(), *sim_t_c.borrow());
         });
 
         // mouse press
@@ -65,8 +77,14 @@ impl GraphView {
             let area_c = area.clone();
             let status_c = status.clone();
             let press = gtk4::GestureClick::new();
-            press.connect_pressed(move |_, _n, x, y| {
+            let zoom_p = zoom.clone();
+            let pan_p = pan.clone();
+            press.connect_pressed(move |_, _n, sx, sy| {
                 area_c.grab_focus();
+                let z = *zoom_p.borrow();
+                let (pxp, pyp) = *pan_p.borrow();
+                let x = (sx - pxp) / z;
+                let y = (sy - pyp) / z;
                 let mut found = None;
                 let graph = g.borrow();
                 // ports first
@@ -114,7 +132,13 @@ impl GraphView {
             let drag_c = drag.clone();
             let area_c = area.clone();
             let motion = gtk4::EventControllerMotion::new();
-            motion.connect_motion(move |_, x, y| {
+            let zoom_m = zoom.clone();
+            let pan_m = pan.clone();
+            motion.connect_motion(move |_, sx, sy| {
+                let z = *zoom_m.borrow();
+                let (pxp, pyp) = *pan_m.borrow();
+                let x = (sx - pxp) / z;
+                let y = (sy - pyp) / z;
                 let mut changed = false;
                 let mut drag = drag_c.borrow_mut();
                 match &mut *drag {
@@ -142,7 +166,13 @@ impl GraphView {
             let area_c = area.clone();
             let status_c = status.clone();
             let release = gtk4::GestureClick::new();
-            release.connect_released(move |_, _, x, y| {
+            let zoom_r = zoom.clone();
+            let pan_r = pan.clone();
+            release.connect_released(move |_, _, sx, sy| {
+                let z = *zoom_r.borrow();
+                let (pxp, pyp) = *pan_r.borrow();
+                let x = (sx - pxp) / z;
+                let y = (sy - pyp) / z;
                 let mode = drag_c.borrow().clone();
                 match mode {
                     DragMode::Connect { from_port, .. } => {
@@ -165,7 +195,25 @@ impl GraphView {
             area.add_controller(release);
         }
 
-        Self { widget: area, graph, selected_link, selected_node, status }
+        // scroll zoom
+        {
+            let zoom_c = zoom.clone();
+            let pan_c = pan.clone();
+            let area_c = area.clone();
+            let scroll = gtk4::EventControllerScroll::new(gtk4::EventControllerScrollFlags::VERTICAL);
+            scroll.connect_scroll(move |_, _dx, dy| {
+                let mut z = zoom_c.borrow_mut();
+                let factor = if dy < 0.0 { 1.1 } else { 0.9 };
+                *z = (*z * factor).clamp(0.3, 3.0);
+                drop(z);
+                let _ = pan_c.borrow();
+                area_c.queue_draw();
+                gtk4::glib::Propagation::Stop
+            });
+            area.add_controller(scroll);
+        }
+
+        Self { widget: area, graph, selected_link, selected_node, status, zoom, pan, sim_path, sim_t }
     }
 
     pub fn set_graph(&self, graph: Graph) {
@@ -205,6 +253,37 @@ impl GraphView {
 
     pub fn status_text(&self) -> String {
         self.status.borrow().clone()
+    }
+
+    pub fn set_sim_path(&self, points: Vec<(f64, f64)>) {
+        *self.sim_path.borrow_mut() = points;
+        *self.sim_t.borrow_mut() = 0.0;
+        let sim_t = self.sim_t.clone();
+        let area = self.widget.clone();
+        let sim_path = self.sim_path.clone();
+        gtk4::glib::timeout_add_local(std::time::Duration::from_millis(30), move || {
+            let mut t = sim_t.borrow_mut();
+            if *t < 0.0 || sim_path.borrow().len() < 2 {
+                return gtk4::glib::ControlFlow::Break;
+            }
+            *t += 0.02;
+            if *t >= 1.0 {
+                *t = 1.0;
+                drop(t);
+                area.queue_draw();
+                return gtk4::glib::ControlFlow::Break;
+            }
+            drop(t);
+            area.queue_draw();
+            gtk4::glib::ControlFlow::Continue
+        });
+        self.widget.queue_draw();
+    }
+
+    pub fn clear_sim(&self) {
+        self.sim_path.borrow_mut().clear();
+        *self.sim_t.borrow_mut() = -1.0;
+        self.widget.queue_draw();
     }
 }
 
@@ -364,11 +443,15 @@ fn hit_link(graph: &Graph, x: f64, y: f64) -> Option<String> {
     None
 }
 
-fn draw_graph(cr: &gtk4::cairo::Context, w: i32, h: i32, graph: &Graph, selected_link: Option<&str>, selected_node: Option<&str>, drag: &DragMode) {
+fn draw_graph(cr: &gtk4::cairo::Context, w: i32, h: i32, graph: &Graph, selected_link: Option<&str>, selected_node: Option<&str>, drag: &DragMode, zoom: f64, pan: (f64, f64), sim_path: &[(f64,f64)], sim_t: f64) {
     let _ = cr.save();
     cr.set_source_rgb(0.11, 0.12, 0.14);
     cr.rectangle(0.0, 0.0, w as f64, h as f64);
     let _ = cr.fill();
+
+    let _ = cr.save();
+    cr.translate(pan.0, pan.1);
+    cr.scale(zoom, zoom);
 
     for link in &graph.links {
         let from = graph.nodes.iter().find_map(|n| n.ports.iter().position(|p| p.id == link.from_port).map(|i| (n, i, PortSide::Out)));
@@ -391,6 +474,37 @@ fn draw_graph(cr: &gtk4::cairo::Context, w: i32, h: i32, graph: &Graph, selected
     for node in &graph.nodes {
         draw_node(cr, node, selected_node == Some(node.id.as_str()));
     }
+
+    // simulation path + ball
+    if sim_path.len() >= 2 {
+        cr.set_source_rgba(1.0, 0.55, 0.15, 0.9);
+        cr.set_line_width(3.0);
+        cr.new_path();
+        cr.move_to(sim_path[0].0, sim_path[0].1);
+        for p in sim_path.iter().skip(1) { cr.line_to(p.0, p.1); }
+        let _ = cr.stroke();
+
+        if sim_t >= 0.0 {
+            let t = sim_t.clamp(0.0, 1.0);
+            let total = (sim_path.len() - 1) as f64;
+            let pos = t * total;
+            let i = (pos.floor() as usize).min(sim_path.len().saturating_sub(2));
+            let frac = pos - (i as f64);
+            let (ax, ay) = sim_path[i];
+            let (bx, by) = sim_path[i + 1];
+            let x = ax + (bx - ax) * frac;
+            let y = ay + (by - ay) * frac;
+            cr.new_path();
+            cr.arc(x, y, 8.0, 0.0, std::f64::consts::PI * 2.0);
+            cr.set_source_rgb(1.0, 0.62, 0.2);
+            let _ = cr.fill_preserve();
+            cr.set_source_rgb(0.2, 0.1, 0.0);
+            cr.set_line_width(1.5);
+            let _ = cr.stroke();
+        }
+    }
+
+    let _ = cr.restore();
     let _ = cr.restore();
 }
 
