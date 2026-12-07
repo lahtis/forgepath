@@ -1187,7 +1187,6 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let current_base_value = current_base_value.clone();
         let raw_view = raw_view.clone();
         let status_label = status_label.clone();
-        let load_list = load_list.clone();
         save_btn.connect_clicked(move |_| {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let form = collect_form();
