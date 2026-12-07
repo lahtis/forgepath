@@ -93,11 +93,11 @@ Tavoite: parantaa agentin päätöksentekoa ja luotettavuutta määrittelemäll�
 ### 3. Turvallisuus ja suoritusrajat (kriittinen)
 
 - [~] **Kirjoitusoikeudet ja komentoajon hallinta**
-  - **Riippuvuus:** Riippuvuus: exec allowlist/OCI opt-in **valmis**; oletushiekkalaatikko vaatii sandbox-runnerin vakauden (kohta 26/27).
+  - **Riippuvuus:** exec allowlist/OCI/bwrap opt-in **valmis**; oletushiekkalaatikko vaatii oletusprofiilin/CI-migraation.
   - [ ] Oletuksena eristetty suoritusympäristö/hiekkalaatikko (esim. erillinen työhakemisto, mahdollisesti Docker/bwrap) työkaluille ja testeille.
-    - **Riippuvuus:** Riippuvuus: sandbox-runner (bwrap/OCI) ja policy-malli **osittain valmis**; vaatii oletusprofiilin ja CI-migraation.
-  - [ ] Laajemmat/konfiguroitavat allow/deny-listat ja työkalukohtainen verkko- ja tiedostojärjestelmäpääsyn rajaus.
-    - **Riippuvuus:** Riippuvuus: nykyinen exec policy/allowlist **valmis**; vaatii konfiguroitavan policy-skeeman ja testit.
+    - **Riippuvuus:** sandbox-runner (bwrap/OCI) ja policy-malli **osittain valmis**; vaatii oletusprofiilin ja CI-migraation.
+  - [~] Laajemmat/konfiguroitavat allow/deny-listat ja työkalukohtainen verkko- ja tiedostojärjestelmäpääsyn rajaus.
+    - **Tila (2026-12-07):** lisätty `tools.exec.denylist` (exact argv) configiin ja run_shell-estoon ennen allowlistia. Jäljellä: työkalukohtainen FS/verkko-politiikka ja laajempi policy-skeema.
 - [~] **Muutosten hyväksyntä ennen persistointia**
   - **Riippuvuus:** Riippuvuus: audit-loki ja `--confirm` **valmis**; laajennus vaatii yhtenäisen tapahtumamallin.
   - [ ] Kattavampi auditointi kaikista relevanteista toiminnoista/lähteistä (mukaan lukien laajempi konteksti ja yhtenäinen tapahtumamalli).

@@ -687,3 +687,18 @@ def test_package_info_maven_go_shapes(monkeypatch):
     assert r["version"] == "3.0.0"
     n = info_tools.package_info("Newtonsoft.Json", ecosystem="nuget")
     assert n["version"] == "13.0.3"
+
+def test_run_shell_denylist_blocks_before_allow(tmp_path, monkeypatch):
+    from forgepath.core.tools.builtin import create_builtin_tools
+    from forgepath.core.git_ops import GitRepo
+
+    (tmp_path / "a.txt").write_text("x")
+    reg = create_builtin_tools(
+        tmp_path, GitRepo(tmp_path),
+        run_shell_enabled=True,
+        run_shell_allowlist=[["echo", "hi"]],
+        run_shell_denylist=[["echo", "hi"]],
+    )
+    out = reg.get("run_shell").run(argv=["echo", "hi"])
+    assert out["blocked"] is True
+    assert out["policy"] == "denylist"

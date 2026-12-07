@@ -972,6 +972,7 @@ class AgentConfig:
     run_shell_enabled: bool = False
     run_shell_mode: str = "allowlist"
     run_shell_allowlist: list[list[str]] = field(default_factory=list)
+    run_shell_denylist: list[list[str]] = field(default_factory=list)
     run_shell_env_allowlist: list[str] = field(default_factory=lambda: ["PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TERM", "USER", "TMPDIR", "VIRTUAL_ENV", "PYTHONPATH", "COLORTERM"])
     run_shell_timeout_max: int = 300
     run_shell_runner: str = "local"  # local | oci | bwrap
@@ -1242,6 +1243,19 @@ class AgentConfig:
                 else:
                     raise ValueError("tools.exec allowlist commands must be argv lists of strings")
 
+        raw_deny = exec_raw.get("denylist") or exec_raw.get("deny_commands") or []
+        run_shell_denylist: list[list[str]] = []
+        if isinstance(raw_deny, list):
+            for item in raw_deny:
+                if isinstance(item, list) and all(isinstance(x, str) for x in item) and item:
+                    run_shell_denylist.append([str(x) for x in item])
+                elif isinstance(item, str) and item.strip():
+                    run_shell_denylist.append(item.strip().split())
+                else:
+                    raise ValueError("tools.exec denylist commands must be argv lists of strings")
+        else:
+            raise ValueError("tools.exec.denylist must be a list of argv command entries")
+
         raw_env_allow = exec_raw.get("env_allowlist")
         if raw_env_allow is None:
             run_shell_env_allowlist = ["PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TERM", "USER", "TMPDIR", "VIRTUAL_ENV", "PYTHONPATH", "COLORTERM"]
@@ -1310,6 +1324,7 @@ class AgentConfig:
             run_shell_enabled=run_shell_enabled,
             run_shell_mode=run_shell_mode,
             run_shell_allowlist=run_shell_allowlist,
+            run_shell_denylist=run_shell_denylist,
             run_shell_env_allowlist=run_shell_env_allowlist,
             run_shell_timeout_max=run_shell_timeout_max,
             run_shell_runner=run_shell_runner,

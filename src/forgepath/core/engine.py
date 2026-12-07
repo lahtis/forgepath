@@ -461,6 +461,7 @@ class ForgepathEngine:
             run_shell_enabled=bool(getattr(cfg, "run_shell_enabled", False)),
             run_shell_mode=str(getattr(cfg, "run_shell_mode", "allowlist") or "allowlist"),
             run_shell_allowlist=list(getattr(cfg, "run_shell_allowlist", []) or []),
+            run_shell_denylist=list(getattr(cfg, "run_shell_denylist", []) or []),
             run_shell_env_allowlist=list(getattr(cfg, "run_shell_env_allowlist", []) or []),
             run_shell_timeout_max=int(getattr(cfg, "run_shell_timeout_max", 300) or 300),
             run_shell_runner=str(getattr(cfg, "run_shell_runner", "local") or "local"),

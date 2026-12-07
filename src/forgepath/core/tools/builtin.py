@@ -22,6 +22,7 @@ from .exec import (
     build_exec_runner,
     get_output_callback,
     is_argv_allowed,
+    is_argv_denied,
     run_subprocess,
 )
 from .info_tools import fetch_docs, package_info, web_search
@@ -119,6 +120,7 @@ def create_builtin_tools(
     run_shell_enabled: bool = False,
     run_shell_mode: str = "allowlist",
     run_shell_allowlist: list[list[str]] | None = None,
+    run_shell_denylist: list[list[str]] | None = None,
     run_shell_env_allowlist: list[str] | None = None,
     run_shell_timeout_max: int = 300,
     run_shell_runner: str = "local",
@@ -1130,6 +1132,13 @@ def create_builtin_tools(
                 "success": False, "returncode": 126, "stdout": "",
                 "stderr": "run_shell requires allowlist mode and an argv list.",
                 "timed_out": False, "blocked": True, "policy": "allowlist", "runner": runner.name,
+            }
+        denylist = run_shell_denylist or []
+        if is_argv_denied(argv, denylist):
+            return {
+                "success": False, "returncode": 126, "stdout": "",
+                "stderr": "Command argv is denied by exec denylist.", "timed_out": False,
+                "blocked": True, "policy": "denylist", "argv": argv, "runner": runner.name,
             }
         if not is_argv_allowed(argv, allowlist):
             return {

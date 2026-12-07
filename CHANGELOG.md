@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Context budgeting: added provider/model-aware token estimation (`core/token_estimation.py`, optional tiktoken) used by engine message-budget compaction.
 - Tools: marked tool schema registration/export baseline done and added provider-schema export tests; added Maven Central ecosystem support to `package_info`.
 - Tools: extended `package_info` with NuGet/RubyGems/Go basic registry adapters (with mocked tests).
+- Exec policy: added configurable `tools.exec.denylist` (exact argv) enforced before allowlist in `run_shell`.
 
 - Exec: added opt-in `bwrap` sandbox runner (`tools.exec.runner="bwrap"`) as a lightweight Linux alternative to OCI, with `BwrapRunner`/config fields, engine wiring, tests, and security/docs updates.
 

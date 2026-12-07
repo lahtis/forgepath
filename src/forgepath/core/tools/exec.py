@@ -111,6 +111,17 @@ def is_argv_allowed(argv: Sequence[str], allowlist: Sequence[Sequence[str]] | No
     return False
 
 
+def is_argv_denied(argv: Sequence[str], denylist: Sequence[Sequence[str]] | None) -> bool:
+    """Return True when argv matches a configured denylist entry (exact argv match)."""
+    if not denylist:
+        return False
+    cand = [str(x) for x in argv]
+    for entry in denylist:
+        if [str(x) for x in entry] == cand:
+            return True
+    return False
+
+
 @dataclass
 class ExecSpec:
     command: Sequence[str]
