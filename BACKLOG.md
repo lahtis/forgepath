@@ -598,6 +598,8 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 
 ## Virhepolitiikka (data-first)
 
+- [x] [Virhekoodiopas](docs/fi/virhekoodit-ja-reititys.md#tarjoajakohtaisen-virhesäännön-lisääminen) kuvaa palvelukohtaisen TOML-säännön, oman virhetunnisteen ja erillisen ytimen virheluokan.
+
 - [~] **Virhesäännöt dataksi (luonnos → ydin):** [OpenAI-yhteensopiva sääntöpohja](error-rules/openai-compatible/README.md) toimitetaan Python-paketissa ja GTK4-binäärissä. Tarkistin, GTK4 ja erikseen opt-in-reititetyt tarjoajat käyttävät yhteistä sääntötulkintaa. Groq-pilotti rajattu testikonfiguraation `coder`-ketjuun. Simuloidussa kokeessa varamalliin siirtyminen toimi sekä tavallisella 429:llä että päivärajalla. Seuraava: live-varmennus, `forgepath errors check` ja suunniteltujen kenttien tuki solmupoolissa. TODO:t: 401/403/499/UNKNOWN jäähypolitiikka, MissingSessionID provider-scope.
 
 ## Patchbay / node editor (suunnittelu)

@@ -2,9 +2,11 @@
 
 Reititin valitsee seuraavan käyttökelpoisen mallin, kun mallikutsu epäonnistuu. Virheen luokka määrää, ohitetaanko epäonnistunut malli vain tämän kutsun aikana vai asetetaanko se jäähylle (cooldown) myös tulevia kutsuja varten.
 
-HTTP-status kertoo kutsun lopputuloksen. JSON-rungon `error.code`, `error.type`, `code` tai `type` voi tarkentaa syyn. `ErrorParser` muuntaa syyn agentin omaksi virhekoodiksi ja säilyttää HTTP-statuksen sekä palvelun oman koodin, kun ne ovat saatavilla. Sama käsittely koskee myös JSON-virhettä, jonka palvelu palauttaa HTTP `200` -vastauksessa.
+HTTP-status kertoo kutsun lopputuloksen. JSON-rungon `error.code`, `error.type`, `code` tai `type` voi tarkentaa syyn. `ErrorParser` muodostaa virheen perustiedot. Tarjoajalle valittu TOML-virhepohja voi määrittää virhekoodin ja jäähyn uudelleen vastaustietojen perusteella. Käsittely kattaa HTTP-virheet sekä adapterin tunnistamat JSON-virheet HTTP `200` -vastauksissa.
 
 ## HTTP- ja JSON-virheet
+
+Taulukko kuvaa oletuskäsittelyä. Tarjoajakohtaiset poikkeukset voi määrittää [TOML-virhepohjassa](#tarjoajakohtaisen-virhesäännön-lisääminen).
 
 | HTTP | JSON-koodi tai viesti | Agentin koodi | Reitityspäätös |
 |---|---|---|---|
@@ -90,13 +92,34 @@ Kun `agent.auto_sync_models` on `suggest` tai `apply`, router voi lähettää `m
 1. Etsi epäonnistunut kutsu jäljityslokista. `error_code` kertoo agentin virhekoodin ja `http_status` virheen statuksen. Kun palvelu antaa oman virhekoodin tai kelvollisen `Retry-After`-otsakkeen, ne näkyvät kentissä `meta.provider_code` ja `meta.retry_after`. Jälkimmäinen kertoo palvelun pyytämän viiveen sekunteina. `circuit_open` kertoo reitittimen laskeman jäähyn keston ja `provider_cooldown_skip` kertoo, mikä malli ohitettiin jäähyn vuoksi. `provider_down`-tapahtuman yksityiskohdissa näkyy myös palvelun oma virhekoodi, kun se on saatavilla.
 2. Tarkista CLI:n poistumiskoodi erikseen. Jos varamalli onnistuu, yksittäinen API-virhe ei tee ajosta epäonnistunutta. Esimerkiksi HTTP `402` on palvelun vastaus, kun taas CLI:n poistumiskoodi `4` kertoo agenttiajon virheestä.
 
-**Uuden virhekoodin lisääminen.** Lisää tarvittaessa uusi normalisoitu vakio tiedostoon `core/errors/codes.py`. Määritä tarjoajan HTTP-statuksen ja JSON-alakoodin vastaavuudet tiedostossa `core/errors/providers.py` sekä mahdollinen yleinen HTTP-oletus tiedostossa `core/errors/parser.py`. Liitä vakio tarvittaessa reititysluokkaan tiedostossa `core/errors/classify.py`. Testaa pelkkä HTTP-status ja JSON-alakoodi tiedostossa `tests/test_errors.py` sekä odotettu varamallin valinta tai jäähy tiedostossa `tests/test_router.py`. Aja `PYTHONPATH=src python3 -m pytest -q` ja tarkista koeajon jäljityslokista (`FORGEPATH_TRACE_FILE`), että uusi tapaus saa odotetun `error_code`-arvon ja että palvelun oma koodi näkyy kentässä `meta.provider_code`, jos palvelu ilmoitti sen. Tutki samalla koeajon uudet `UNKNOWN_ERROR`-merkinnät.
-
 [Konfiguraatio](./konfiguraatio.md#agent-asetukset) · [Havainnointi ja auditointi](./havainnointi-ja-audit.md) · [CLI:n poistumiskoodit](./kaytto.md#poistumiskoodit)
+
+### Tarjoajakohtaisen virhesäännön lisääminen
+
+Lisää tunnistusehto GTK4:n Error Blueprintissä tai suoraan TOML-virhepohjaan. Voit liittää tarjoajan uuden alakoodin olemassa olevaan Forgepath-koodiin, kuten `RATE_LIMIT_EXCEEDED`, tai määrittää oman `code`-tunnisteen ja sille vastaavan `[policy.<koodi>]`-taulun.
+
+```toml
+schema_version = 1
+kind = "openai_compatible"
+
+[[rule]]
+id = "upstream-busy"
+when = { status = 503, body_code_in = ["upstream_busy"] }
+code = "UPSTREAM_BUSY"
+
+[policy.UPSTREAM_BUSY]
+temporary = true
+cooldown = "transient"
+retry_after = "floor"
+```
+
+Säännöt arvioidaan tiedostojärjestyksessä. Lisää tarkka HTTP-statuksen ja alakoodin yhdistelmä ennen yleistä statussääntöä. Simuloi sekä tarkka osuma että pelkkä status Blueprintissä. Valitse pohja testikonfiguraatiossa tarjoajan `error_policy`-asetuksella. Koeajon `meta.error_policy` ja `meta.error_rule` näyttävät käytetyn pohjan ja osuman. `error_code` näyttää säännön palauttaman koodin. [Käyttöönottoesimerkki](./konfiguraatioesimerkit.md#virhepohjan-pilotti-yhdelle-tarjoajalle)
+
+Forgepathin sisäisen virheluokituksen laajentaminen on ytimen kehitystyötä. Kun uusi virheluokka tarvitsee oman käsittelyhaaran ytimen reitityksessä, määritä yhteinen koodivakio `core/errors/codes.py`:ssä ja lisää luokitus `core/errors/classify.py`:hin. TOML-pohjan oma tunniste saa yleisen reititysluokan HTTP-statuksen ja virheen ominaisuuksien perusteella. Pohjan politiikka määrää sille asetetun jäähyn.
 
 ### Paikallisen tarjoajan virhemääritys
 
-HTTP-virheiden käsittelyssä tarjoajan nimi `local` tai etuliite `local-` tai `local_` valitsee `LOCAL`-määrityksen. Muilla nimillä Ollama ja localhost-osoitteet käyttävät tavallista OpenAI-yhteensopivaa virhemääritystä.
+Oletusparserissa tarjoajan nimi `local` tai etuliite `local-` tai `local_` valitsee `LOCAL`-määrityksen. Muilla nimillä Ollama ja localhost-osoitteet käyttävät tavallista OpenAI-yhteensopivaa virhemääritystä.
 
 Paikallinen HTTP-polku hyväksyy loopback-osoitteet ja erikseen sallitut sisäiset isäntänimet. Tavalliset lähiverkon IP-osoitteet, kuten `192.168.x.x`, jäävät tämän sallintalistan ulkopuolelle. Julkisille tarjoajille käytetään HTTPS-polkuja.
 
