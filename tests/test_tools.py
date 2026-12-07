@@ -410,8 +410,9 @@ def test_registry_lazy_loading():
 
 def test_optional_tools_disabled_not_registered(tmp_path: Path):
     reg = create_builtin_tools(tmp_path, GitRepo(tmp_path), optional_jedi="disabled", optional_pyright="disabled", optional_libcst="disabled")
-    assert reg.get("python_goto_definition") is None
-    assert reg.get("python_find_references") is None
+    # goto_definition/find_references now have stdlib same-file fallback and are always registered.
+    assert reg.get("python_goto_definition") is not None
+    assert reg.get("python_find_references") is not None
     assert reg.get("python_pyright") is None
     assert reg.get("python_cst_parse") is None
 
@@ -574,3 +575,52 @@ def test_bwrap_runner_rejects_unsupported_network(tmp_path: Path, monkeypatch):
     res = runner.run(ExecSpec(command=["echo", "hi"], cwd=tmp_path, repo_root=tmp_path, shell=False))
     assert res.success is False
     assert "unsupported bwrap network mode" in res.stderr.lower()
+
+
+def test_resolve_python_name_in_file_stdlib():
+    from forgepath.core.code_intel import resolve_python_name_in_file
+
+    src = '''
+import os
+from pathlib import Path
+
+VALUE = 1
+
+def greet(name: str) -> str:
+    msg = name.upper()
+    return msg
+
+class C:
+    def method(self):
+        return greet("x")
+'''
+    # resolve function name usage
+    res = resolve_python_name_in_file(src, "a.py", line=12, column=15, name="greet")
+    assert res["status"] == "ok"
+    assert res["resolver"] == "stdlib-symtable"
+    assert any(d["kind"] == "function" and d["line"] == 7 for d in res["definitions"])
+
+    # resolve import
+    res2 = resolve_python_name_in_file(src, "a.py", line=12, column=20, name="Path")
+    assert any(d["kind"] == "import_from" and d["name"] == "Path" for d in res2["definitions"])
+
+    # resolve local variable
+    res3 = resolve_python_name_in_file(src, "a.py", line=9, column=11, name="msg")
+    assert any(d["kind"] == "assignment" and d["name"] == "msg" for d in res3["definitions"])
+
+
+def test_python_goto_definition_falls_back_to_stdlib_when_jedi_missing(tmp_path: Path, monkeypatch):
+    (tmp_path / "a.py").write_text("def foo():\n    return 1\n\nx = foo()\n", encoding="utf-8")
+    reg = create_builtin_tools(tmp_path, GitRepo(tmp_path))
+
+    real_import = __import__
+    def fake_import(name, *a, **k):
+        if name == "jedi":
+            raise ImportError("no jedi")
+        return real_import(name, *a, **k)
+
+    monkeypatch.setattr("builtins.__import__", fake_import)
+    res = reg.get("python_goto_definition").run(path="a.py", line=4, column=4)
+    assert res["status"] == "ok"
+    assert res["resolver"] == "stdlib-symtable"
+    assert any(d["name"] == "foo" and d["line"] == 1 for d in res["definitions"])

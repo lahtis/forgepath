@@ -434,6 +434,236 @@ def analyze_python_outline(
     }
 
 
+def _name_at_position(tree: ast.Module, line: int, column: int) -> str | None:
+    best: tuple[int, int, str] | None = None  # (span, -prio, name)
+    for node in ast.walk(tree):
+        name = None
+        nline = getattr(node, "lineno", None)
+        ncol = getattr(node, "col_offset", None)
+        nend = getattr(node, "end_col_offset", None)
+        nendline = getattr(node, "end_lineno", nline)
+        if not isinstance(nline, int) or not isinstance(ncol, int):
+            continue
+        if isinstance(node, ast.Name):
+            name = node.id
+            nend = nend if isinstance(nend, int) else ncol + len(name)
+            nendline = nendline if isinstance(nendline, int) else nline
+        elif isinstance(node, ast.Attribute):
+            # resolve when cursor is on attribute name segment
+            name = node.attr
+            # approximate: attribute ends at end_col_offset; start near end-len(attr)
+            if isinstance(nend, int):
+                ncol_attr = max(ncol, nend - len(name))
+                ncol, nendline = ncol_attr, nendline if isinstance(nendline, int) else nline
+            else:
+                continue
+        elif isinstance(node, ast.arg):
+            name = node.arg
+            nend = nend if isinstance(nend, int) else ncol + len(name)
+            nendline = nendline if isinstance(nendline, int) else nline
+        else:
+            continue
+        if not isinstance(nend, int) or not isinstance(nendline, int):
+            continue
+        if (nline, ncol) <= (line, column) <= (nendline, nend):
+            span = (nendline - nline) * 10000 + (nend - ncol)
+            cand = (span, 0, name)
+            if best is None or cand[0] < best[0]:
+                best = cand
+    return best[2] if best else None
+
+
+def _collect_name_definitions(tree: ast.Module) -> list[dict[str, Any]]:
+    defs: list[dict[str, Any]] = []
+    scope_stack: list[str] = []
+
+    def scope_name() -> str:
+        return ".".join(scope_stack) if scope_stack else "<module>"
+
+    def add(name: str, kind: str, lineno: int | None, col: int | None = None, *, extra: dict[str, Any] | None = None) -> None:
+        if not name:
+            return
+        item = {
+            "name": name,
+            "kind": kind,
+            "line": lineno,
+            "column": col,
+            "scope": scope_name(),
+        }
+        if extra:
+            item.update(extra)
+        defs.append(item)
+
+    class V(ast.NodeVisitor):
+        def visit_FunctionDef(self, node: ast.FunctionDef) -> None:  # noqa: N802
+            add(node.name, "function", node.lineno, node.col_offset)
+            scope_stack.append(node.name)
+            for arg in [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]:
+                add(arg.arg, "parameter", getattr(arg, "lineno", node.lineno), getattr(arg, "col_offset", None))
+            if node.args.vararg:
+                a = node.args.vararg
+                add(a.arg, "parameter", getattr(a, "lineno", node.lineno), getattr(a, "col_offset", None))
+            if node.args.kwarg:
+                a = node.args.kwarg
+                add(a.arg, "parameter", getattr(a, "lineno", node.lineno), getattr(a, "col_offset", None))
+            self.generic_visit(node)
+            scope_stack.pop()
+
+        def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:  # noqa: N802
+            self.visit_FunctionDef(node)  # type: ignore[arg-type]
+
+        def visit_ClassDef(self, node: ast.ClassDef) -> None:  # noqa: N802
+            add(node.name, "class", node.lineno, node.col_offset)
+            scope_stack.append(node.name)
+            self.generic_visit(node)
+            scope_stack.pop()
+
+        def visit_Import(self, node: ast.Import) -> None:  # noqa: N802
+            for alias in node.names:
+                name = alias.asname or alias.name.split(".")[0]
+                add(name, "import", node.lineno, node.col_offset, extra={"imported": alias.name})
+
+        def visit_ImportFrom(self, node: ast.ImportFrom) -> None:  # noqa: N802
+            mod = "." * int(getattr(node, "level", 0) or 0) + (node.module or "")
+            for alias in node.names:
+                name = alias.asname or alias.name
+                add(name, "import_from", node.lineno, node.col_offset, extra={"module": mod, "imported": alias.name})
+
+        def visit_Assign(self, node: ast.Assign) -> None:  # noqa: N802
+            for target in node.targets:
+                for n in _target_names(target):
+                    add(n[0], "assignment", n[1], n[2])
+            self.generic_visit(node)
+
+        def visit_AnnAssign(self, node: ast.AnnAssign) -> None:  # noqa: N802
+            for n in _target_names(node.target):
+                add(n[0], "assignment", n[1], n[2])
+            self.generic_visit(node)
+
+        def visit_NamedExpr(self, node: ast.NamedExpr) -> None:  # noqa: N802
+            for n in _target_names(node.target):
+                add(n[0], "assignment", n[1], n[2])
+            self.generic_visit(node)
+
+        def visit_For(self, node: ast.For) -> None:  # noqa: N802
+            for n in _target_names(node.target):
+                add(n[0], "assignment", n[1], n[2])
+            self.generic_visit(node)
+
+        def visit_AsyncFor(self, node: ast.AsyncFor) -> None:  # noqa: N802
+            self.visit_For(node)  # type: ignore[arg-type]
+
+        def visit_With(self, node: ast.With) -> None:  # noqa: N802
+            for item in node.items:
+                if item.optional_vars is not None:
+                    for n in _target_names(item.optional_vars):
+                        add(n[0], "assignment", n[1], n[2])
+            self.generic_visit(node)
+
+        def visit_AsyncWith(self, node: ast.AsyncWith) -> None:  # noqa: N802
+            self.visit_With(node)  # type: ignore[arg-type]
+
+    def _target_names(node: ast.AST) -> list[tuple[str, int | None, int | None]]:
+        out: list[tuple[str, int | None, int | None]] = []
+        if isinstance(node, ast.Name):
+            out.append((node.id, getattr(node, "lineno", None), getattr(node, "col_offset", None)))
+        elif isinstance(node, (ast.Tuple, ast.List)):
+            for elt in node.elts:
+                out.extend(_target_names(elt))
+        elif isinstance(node, ast.Starred):
+            out.extend(_target_names(node.value))
+        return out
+
+    V().visit(tree)
+    return defs
+
+
+def _scope_chain_for_line(scopes: list[dict[str, Any]], line: int) -> list[str]:
+    # scopes come in preorder from symtable walk; pick deepest scope whose lineno <= line.
+    # We approximate chain by tracking active nested scopes by name.
+    chain: list[str] = ["<module>"]
+    # Better: use symtable directly is hard here; approximate with scope names by type ordering.
+    # We'll return module + any class/function scope whose lineno is <= line and nearest.
+    candidates: list[tuple[int, str]] = []
+    for s in scopes:
+        ln = s.get("lineno")
+        name = str(s.get("name") or "")
+        stype = str(s.get("type") or "")
+        if isinstance(ln, int) and ln <= line and stype in {"function", "class"}:
+            candidates.append((ln, name))
+    # Keep in source order; this is approximate but stable.
+    for _, name in candidates:
+        if name not in chain:
+            chain.append(name)
+    return chain
+
+
+def resolve_python_name_in_file(
+    source: str,
+    path: str = "<string>",
+    line: int = 1,
+    column: int = 0,
+    *,
+    name: str | None = None,
+    max_results: int = 20,
+) -> dict[str, Any]:
+    """Resolve a Python name in the same file using stdlib AST + symtable (best-effort)."""
+    tree = parse_python(source, path)
+    source = source.removeprefix("\ufeff")
+    ident = name or _name_at_position(tree, max(1, int(line)), max(0, int(column)))
+    if not ident:
+        return {
+            "status": "ok",
+            "path": path,
+            "line": line,
+            "column": column,
+            "name": None,
+            "definitions": [],
+            "resolver": "stdlib-symtable",
+            "note": "No identifier found at position.",
+        }
+
+    defs = _collect_name_definitions(tree)
+    scopes = _symtable_scopes(source, path)
+    chain = _scope_chain_for_line(scopes, max(1, int(line)))
+    # Prefer definitions in deepest matching scope, then enclosing, then module.
+    scope_rank = {s: i for i, s in enumerate(chain)}
+    matches = [d for d in defs if d.get("name") == ident]
+    def _rank(d: dict[str, Any]) -> tuple[int, int]:
+        sc = str(d.get("scope") or "<module>")
+        # exact scope or module fallback
+        if sc in scope_rank:
+            return (-scope_rank[sc], int(d.get("line") or 0))
+        # allow class/function scope prefix match
+        for i in range(len(chain) - 1, -1, -1):
+            if sc == chain[i] or sc.endswith("." + chain[i]) or chain[i].endswith("." + sc):
+                return (-i, int(d.get("line") or 0))
+        return (1, int(d.get("line") or 0))  # other scopes last
+    matches.sort(key=_rank)
+    # Deduplicate by (kind,line,column,scope)
+    seen = set()
+    out = []
+    for d in matches:
+        key = (d.get("kind"), d.get("line"), d.get("column"), d.get("scope"))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(d)
+        if len(out) >= max(1, min(int(max_results), 100)):
+            break
+    return {
+        "status": "ok" if out else "not_found",
+        "path": path,
+        "line": line,
+        "column": column,
+        "name": ident,
+        "definitions": out,
+        "resolver": "stdlib-symtable",
+        "scope_chain": chain,
+        "note": "Best-effort same-file resolution using stdlib AST + symtable. Use jedi/LSP for cross-file or type-aware resolution.",
+    }
+
+
 # --- Call-site scanning (F1) ---
 
 def scan_python_call_sites(

@@ -564,9 +564,37 @@ def create_builtin_tools(
             return None, {"status": "error", "path": path, "error": f"jedi-error: {e}"}
 
     def python_goto_definition(path: str, line: int, column: int = 0, max_results: int = 20) -> dict[str, Any]:
-        """Find Python definition(s) at position using jedi if installed (optional dep)."""
+        """Find Python definition(s) at position. Uses jedi when installed, else stdlib same-file symtable resolution."""
         script, err = _jedi_script(path)
         if err:
+            # Best-effort stdlib fallback (same-file only).
+            if isinstance(err, dict) and err.get("status") == "unavailable":
+                try:
+                    from ..code_intel import resolve_python_name_in_file
+                    target = _resolve_in_repo(root, path)
+                    source = target.read_text(encoding="utf-8")
+                    resolved = resolve_python_name_in_file(source, path, line=max(1, int(line)), column=max(0, int(column)), max_results=max_results)
+                    defs = []
+                    for d in resolved.get("definitions", []) or []:
+                        defs.append({
+                            "name": d.get("name"),
+                            "type": d.get("kind"),
+                            "line": d.get("line"),
+                            "column": d.get("column"),
+                            "module_path": path,
+                            "description": f"same-file {d.get('kind')} in {d.get('scope')}",
+                        })
+                    return {
+                        "status": "ok",
+                        "path": path,
+                        "line": line,
+                        "column": column,
+                        "definitions": defs,
+                        "resolver": resolved.get("resolver", "stdlib-symtable"),
+                        "note": resolved.get("note"),
+                    }
+                except Exception as e:
+                    return {"status": "unavailable", "path": path, "error": f"jedi not installed; stdlib fallback failed: {e}"}
             return err
         try:
             defs = script.goto(line=max(1, int(line)), column=max(0, int(column)))
@@ -597,12 +625,41 @@ def create_builtin_tools(
                 )
             except Exception:
                 continue
-        return {"status": "ok", "path": path, "line": line, "column": column, "definitions": out}
+        return {"status": "ok", "path": path, "line": line, "column": column, "definitions": out, "resolver": "jedi"}
 
     def python_find_references(path: str, line: int, column: int = 0, max_results: int = 50) -> dict[str, Any]:
-        """Find Python references at position using jedi if installed (optional dep)."""
+        """Find Python references at position. Uses jedi when installed, else stdlib same-file name matches."""
         script, err = _jedi_script(path)
         if err:
+            if isinstance(err, dict) and err.get("status") == "unavailable":
+                try:
+                    import ast
+                    target = _resolve_in_repo(root, path)
+                    source = target.read_text(encoding="utf-8")
+                    from ..code_intel import _name_at_position, parse_python
+                    tree = parse_python(source, path)
+                    ident = _name_at_position(tree, max(1, int(line)), max(0, int(column)))
+                    if not ident:
+                        return {"status": "ok", "path": path, "line": line, "column": column, "name": None, "references": [], "resolver": "stdlib-symtable", "note": "No identifier found at position."}
+                    out = []
+                    for node in ast.walk(tree):
+                        if isinstance(node, ast.Name) and node.id == ident:
+                            out.append({"name": ident, "line": getattr(node, "lineno", None), "column": getattr(node, "col_offset", None), "module_path": path, "description": "same-file name match"})
+                        elif isinstance(node, ast.Attribute) and node.attr == ident:
+                            end = getattr(node, "end_col_offset", None)
+                            colv = (end - len(ident)) if isinstance(end, int) else getattr(node, "col_offset", None)
+                            out.append({"name": ident, "line": getattr(node, "lineno", None), "column": colv, "module_path": path, "description": "same-file attribute match"})
+                        elif isinstance(node, ast.arg) and node.arg == ident:
+                            out.append({"name": ident, "line": getattr(node, "lineno", None), "column": getattr(node, "col_offset", None), "module_path": path, "description": "same-file parameter match"})
+                        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == ident:
+                            out.append({"name": ident, "line": getattr(node, "lineno", None), "column": getattr(node, "col_offset", None), "module_path": path, "description": f"same-file {type(node).__name__} definition"})
+                        if len(out) >= max(1, min(int(max_results), 200)):
+                            break
+                    # stable order
+                    out.sort(key=lambda r: (int(r.get("line") or 0), int(r.get("column") or 0)))
+                    return {"status": "ok", "path": path, "line": line, "column": column, "name": ident, "references": out[: max(1, min(int(max_results), 200))], "resolver": "stdlib-symtable", "note": "Best-effort same-file name matches (stdlib AST). Use jedi/LSP for cross-file semantic references."}
+                except Exception as e:
+                    return {"status": "unavailable", "path": path, "error": f"jedi not installed; stdlib fallback failed: {e}"}
             return err
         try:
             refs = script.get_references(line=max(1, int(line)), column=max(0, int(column)))
@@ -629,7 +686,7 @@ def create_builtin_tools(
                 )
             except Exception:
                 continue
-        return {"status": "ok", "path": path, "line": line, "column": column, "references": out}
+        return {"status": "ok", "path": path, "line": line, "column": column, "references": out, "resolver": "jedi"}
 
     def python_pyright(path: str = ".", timeout: int = 60) -> dict[str, Any]:
         """Run basedpyright/pyright CLI for Python type diagnostics if installed (optional, best-effort)."""
@@ -1066,16 +1123,8 @@ def create_builtin_tools(
     pyright_mode = _opt_mode(optional_pyright)
     libcst_mode = _opt_mode(optional_libcst)
 
-    _register_optional(
-        jedi_mode,
-        lambda: _module_available("jedi"),
-        Tool.from_func(python_goto_definition, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find Python definition at line/column using jedi (optional dependency; returns unavailable if not installed)."),
-    )
-    _register_optional(
-        jedi_mode,
-        lambda: _module_available("jedi"),
-        Tool.from_func(python_find_references, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find Python references at line/column using jedi (optional dependency; returns unavailable if not installed)."),
-    )
+    reg.register(Tool.from_func(python_goto_definition, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find Python definition at line/column. Uses jedi when installed; falls back to stdlib same-file AST+symtable resolution."))
+    reg.register(Tool.from_func(python_find_references, risk="low", idempotent=True, priority_group="repo", source_type="local", use_when="Find Python references at line/column. Uses jedi when installed; falls back to stdlib same-file name matches."))
     _register_optional(
         pyright_mode,
         lambda: bool(shutil.which("basedpyright") or shutil.which("pyright")),

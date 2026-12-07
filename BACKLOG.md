@@ -171,7 +171,7 @@ Suunnitteluperiaate: työkalukuvaukset ohjaavat reititystä (malli valitsee työ
     - Esimerkkityökalu: `list_symbols(path)` → `{name, type, lineno, docstring, decorators}`.
   - **`ast`:n rajat:** ei semanttinen nimeresoluutio/tyypit cross-file, ei luotettava “go to definition” tai vaikutusanalyysi refaktoroinneissa, dynaaminen koodi vaikea.
   - **Täydennykset tarpeen mukaan:**
-    - `symtable` (stdlib): kevyt nimeresoluutio samassa tiedostossa.
+    - [x] `symtable` (stdlib): kevyt nimeresoluutio samassa tiedostossa. Toteutettu: `resolve_python_name_in_file()` (AST+symtable) ja `python_goto_definition`/`python_find_references` stdlib same-file -fallback kun jedi puuttuu.
     - `jedi` (puhdas Python, kevyt): `goto_definition`, `find_references` ilman erillistä LSP-palvelinta; hyvä seuraava askel `ast`:n rinnalle.
     - `basedpyright` / `pyright` (raskain, valinnainen): tarkat tyypit ja laajempi analyysi. Suositus: aloita CLI-integraatiolla (`basedpyright <file>` / `--outputjson`, tulosten tiivistys) ennen LSP-palvelinta; aja valinnaisena/taustalla (työtilan indeksointi). `basedpyright` PyPI:stä (sis. Node-binäärit), esim. dev-riippuvuudeksi.
     - `libcst`: rakenteellinen muokkaus kommentit/muotoilu säilyttäen (kun merkkijonokorvaus ei riitä).

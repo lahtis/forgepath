@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Code intel: added stdlib same-file Python name resolution (`symtable` + AST) and used it as fallback for `python_goto_definition`/`python_find_references` when `jedi` is unavailable.
+
 - Exec: added opt-in `bwrap` sandbox runner (`tools.exec.runner="bwrap"`) as a lightweight Linux alternative to OCI, with `BwrapRunner`/config fields, engine wiring, tests, and security/docs updates.
 
 ### Changed
