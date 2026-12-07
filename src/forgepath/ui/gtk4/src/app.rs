@@ -1053,16 +1053,27 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                             let path = path.clone();
                             let status = status.clone();
                             save.connect_clicked(move |_| {
-                                let g = view_c.graph();
-                                match crate::services::router_graph::apply_error_rules_graph(original.borrow().clone(), &g) {
-                                    Ok(updated) => match toml::to_string_pretty(&updated) {
-                                        Ok(text) => match std::fs::write(&path, text) {
-                                            Ok(_) => { *original.borrow_mut() = updated; status.set_label(&format!("Tallennettu: {}", path.display())); }
-                                            Err(e) => status.set_label(&format!("Tallennus epäonnistui: {e}")),
+                                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                    let g = view_c.graph();
+                                    match crate::services::router_graph::apply_error_rules_graph(original.borrow().clone(), &g) {
+                                        Ok(updated) => match toml::to_string_pretty(&updated) {
+                                            Ok(text) => {
+                                                let save_path = path.with_file_name("errors.default.graph.toml");
+                                                match std::fs::write(&save_path, text) {
+                                                    Ok(_) => { *original.borrow_mut() = updated; status.set_label(&format!("Tallennettu (graafi-export): {}", save_path.display())); }
+                                                    Err(e) => status.set_label(&format!("Tallennus epäonnistui: {e}")),
+                                                }
+                                            }
+                                            Err(e) => status.set_label(&format!("TOML-serialisointi epäonnistui: {e}")),
                                         },
-                                        Err(e) => status.set_label(&format!("TOML-serialisointi epäonnistui: {e}")),
-                                    },
-                                    Err(e) => status.set_label(&format!("Graafin sovitus epäonnistui: {e}")),
+                                        Err(e) => status.set_label(&format!("Graafin sovitus epäonnistui: {e}")),
+                                    }
+                                }));
+                                if let Err(e) = result {
+                                    let msg = if let Some(s) = e.downcast_ref::<&str>() { s.to_string() }
+                                        else if let Some(s) = e.downcast_ref::<String>() { s.clone() }
+                                        else { "tuntematon panic".to_string() };
+                                    status.set_label(&format!("Sisäinen virhe tallennuksessa: {msg}"));
                                 }
                             });
                         }
