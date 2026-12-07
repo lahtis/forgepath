@@ -190,6 +190,7 @@ run_agent() {
     fi
 
     local result=0
+    local audit="$OUT_DIR/$mode/audit-$slug.jsonl"
     local patch="$WORK_DIR/$mode-$slug.patch"
     local viewer_args=()
     if [[ -n "$view_dir" ]]; then
@@ -207,7 +208,7 @@ run_agent() {
     FORGEPATH_BENCHMARK_RUFF_BASELINE="$ruff_baseline" \
     FORGEPATH_BENCHMARK_RUFF_TASK="$slug" \
     forgepath --repo "$repo" ${CONFIG_ARGS[@]+"${CONFIG_ARGS[@]}"} --orchestrate "$@" --dry-run \
-        --audit-log "$OUT_DIR/$mode/audit-$slug.jsonl" "${viewer_args[@]}" \
+        --audit-log "$audit" "${viewer_args[@]}" \
         "$task" > "$OUT_DIR/logs/$mode-$slug.out" 2>&1 || result=$?
 
     archive_trace
@@ -238,6 +239,13 @@ run_agent() {
         publish_view "$slug-$mode" "$task" "$mode" "$phase" "$candidate" "$changed" "$preview"
     fi
     rm -rf -- "$repo"
+    if (( result != 0 )) && [[ -f "$audit" ]] &&
+        jq -es '[.[] | select(.event_type == "orchestrate") | .details.terminal_status] | last == "providers_unavailable"' \
+            "$audit" >/dev/null; then
+        printf 'Benchmark stopped at task %s (%s): no coder providers available. Partial data: %s\n' \
+            "${slug%%-*}" "$mode" "$OUT_DIR" >&2
+        exit "$result"
+    fi
 }
 
 mapfile -t tasks < "$TASKS_FILE"

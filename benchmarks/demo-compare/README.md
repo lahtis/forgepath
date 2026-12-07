@@ -41,6 +41,8 @@ Voit seurata ajoa myös toisesta päätteestä. Kopioi käynnistimen tulostaman 
 
 ## Tulokset
 
+Jos tehtävä päättyy tilaan `providers_unavailable`, benchmark keskeytyy. Siihen asti kirjoitetut lokit, trace- ja audit-tiedostot säilyvät tuloshakemistossa. Keskeytyneestä vertailusta ei muodosteta automaattista loppuraporttia.
+
 | Tiedosto tai hakemisto | Sisältö |
 | --- | --- |
 | `results.md` | Vertailuraportti, jossa näkyvät diff- ja edit-ajojen tulokset sekä semanttiset tarkistukset. |

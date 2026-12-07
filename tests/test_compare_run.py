@@ -15,8 +15,14 @@ def git(repo, *args):
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True)
 
 
-@pytest.mark.parametrize("bundled", [True, False], ids=["bundled-unborn-repo", "existing-repo"])
-def test_benchmark_runs_in_private_copies(tmp_path, bundled):
+@pytest.mark.parametrize(
+    ("bundled", "stop_early"),
+    [(True, False), (False, False), (True, True)],
+    ids=["bundled-unborn-repo", "existing-repo", "providers-unavailable"],
+)
+def test_benchmark_runs_in_private_copies(tmp_path, bundled, stop_early):
+    if stop_early and shutil.which("jq") is None:
+        pytest.skip("jq is required to read benchmark audit events")
     scripts = tmp_path / "agent-compare-tools"
     scripts.mkdir()
     script = scripts / "compare-run.sh"
@@ -52,14 +58,22 @@ def test_benchmark_runs_in_private_copies(tmp_path, bundled):
         'touch "$2/generated.txt"\n',
         encoding="utf-8",
     )
+    if stop_early:
+        with stub.open("a", encoding="utf-8") as stream:
+            stream.write(
+                'while [[ "$1" != --audit-log ]]; do shift; done\n'
+                'printf \'{"event_type":"orchestrate","details":{"terminal_status":"providers_unavailable"}}\\n\' > "$2"\n'
+                'exit 4\n'
+            )
     stub.chmod(0o755)
-    for command in ("jq", "nvidia-smi"):
+    for command in (("nvidia-smi",) if stop_early else ("jq", "nvidia-smi")):
         shim = bin_dir / command
         shim.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
         shim.chmod(0o755)
 
     tasks = tmp_path / "tasks.txt"
-    tasks.write_text("Update the greeting in app.py.\n", encoding="utf-8")
+    task = "Update the greeting in app.py.\n"
+    tasks.write_text(task * (2 if stop_early else 1), encoding="utf-8")
     output = tmp_path / "results"
     calls = tmp_path / "calls.txt"
     env = dict(
@@ -72,9 +86,11 @@ def test_benchmark_runs_in_private_copies(tmp_path, bundled):
     command = ["bash", str(script), str(source), str(tasks), str(output)]
 
     result = subprocess.run(command, env=env, capture_output=True, text=True)
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.returncode == (4 if stop_early else 0), result.stdout + result.stderr
+    if stop_early:
+        assert "no coder providers available" in result.stderr
     copies = calls.read_text(encoding="utf-8").splitlines()
-    assert len(copies) == len(set(copies)) == 2
+    assert len(copies) == len(set(copies)) == (1 if stop_early else 2)
     assert not any(Path(copy).exists() for copy in copies)
     assert git(source, "status", "--porcelain").stdout == status_before
     assert (source / "local-notes.txt").read_text(encoding="utf-8") == "keep me"
@@ -88,14 +104,17 @@ def test_benchmark_runs_in_private_copies(tmp_path, bundled):
         {"event": "benchmark_run", "phase": "preparing"},
         {"event": "benchmark_run", "phase": "running"},
     ]
-    assert records[-1] == {"event": "benchmark_run", "phase": "tasks_finished"}
-    for index, mode in ((2, "diff"), (5, "edit")):
+    if stop_early:
+        assert len(records) == 5
+    else:
+        assert records[-1] == {"event": "benchmark_run", "phase": "tasks_finished"}
+    for index, mode in ([(2, "diff")] if stop_early else [(2, "diff"), (5, "edit")]):
         start, call, end = records[index : index + 3]
         assert start == {"event": "benchmark_task", "case": "01", "mode": mode, "phase": "running"}
         [archive] = (output / mode).glob("trace-*.jsonl")
         assert [json.loads(line) for line in archive.read_text(encoding="utf-8").splitlines()] == [call]
         assert call["mode"] == mode and call["model"] == "malli-ä"
-        assert end == {**start, "phase": "finished", "exit_code": 0}
+        assert end == {**start, "phase": "finished", "exit_code": 4 if stop_early else 0}
 
     metadata = (output / "metadata.txt").read_bytes()
     retry = subprocess.run(command, env=env, capture_output=True, text=True)
