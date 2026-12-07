@@ -165,11 +165,21 @@ def create_builtin_tools(
             out = out[:max_chars] + "\n... (truncated)"
         return out
 
+    def _refresh_semantic_index(paths: list[str]) -> None:
+        try:
+            from ..semantic_index import SemanticIndex, default_index_path
+            idx = default_index_path(root)
+            if idx.exists():
+                SemanticIndex(root, index_path=idx).refresh_files(paths)
+        except Exception:
+            pass
+
     def write_file(path: str, content: str) -> str:
         """Create or fully replace a file inside the repository. Prefer edit_file for existing files."""
         target = _resolve_in_repo(root, path)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
+        _refresh_semantic_index([path])
         return f"wrote {path} ({len(content)} chars)"
 
     def edit_file(path: str, old_string: str, new_string: str) -> str:
@@ -185,6 +195,7 @@ def create_builtin_tools(
             raise ValueError(f"old_string is not unique ({count} matches)")
         new_text = text.replace(old_string, new_string)
         target.write_text(new_text, encoding="utf-8")
+        _refresh_semantic_index([path])
         return f"edited {path}"
 
     def list_dir(path: str = ".") -> str:
@@ -545,6 +556,27 @@ def create_builtin_tools(
         except Exception as e:
             return {"status": "error", "path": path, "error": f"parse-error: {e}"}
 
+    def _detect_python_environment() -> tuple[str | None, str | None]:
+        """Best-effort venv detection for Jedi/Pyright (repo .venv/venv, then VIRTUAL_ENV)."""
+        import os as _os
+        candidates: list[Path] = []
+        for name in (".venv", "venv"):
+            candidates.append(root / name)
+        env = _os.environ.get("VIRTUAL_ENV")
+        if env:
+            candidates.append(Path(env))
+        for venv in candidates:
+            try:
+                py = venv / "bin" / "python"
+                if py.exists():
+                    return str(py), str(venv)
+                pyw = venv / "Scripts" / "python.exe"
+                if pyw.exists():
+                    return str(pyw), str(venv)
+            except Exception:
+                continue
+        return None, None
+
     def _jedi_script(path: str):
         try:
             import jedi  # type: ignore
@@ -558,7 +590,27 @@ def create_builtin_tools(
         except Exception as e:
             return None, {"status": "error", "path": path, "error": f"read-error: {e}"}
         try:
-            script = jedi.Script(code=source, path=str(target))
+            py_path, venv_path = _detect_python_environment()
+            project = None
+            env = None
+            try:
+                if venv_path and hasattr(jedi, "Project"):
+                    # Prefer explicit environment when supported.
+                    if py_path and hasattr(jedi, "create_environment"):
+                        try:
+                            env = jedi.create_environment(py_path, safe=False)
+                        except Exception:
+                            env = None
+                    project = jedi.Project(path=str(root), environment_path=venv_path)
+            except Exception:
+                project = None
+                env = None
+            kwargs: dict[str, Any] = {"code": source, "path": str(target)}
+            if project is not None:
+                kwargs["project"] = project
+            if env is not None:
+                kwargs["environment"] = env
+            script = jedi.Script(**kwargs)
             return script, None
         except Exception as e:
             return None, {"status": "error", "path": path, "error": f"jedi-error: {e}"}
@@ -743,7 +795,13 @@ def create_builtin_tools(
         exe = shutil.which("basedpyright") or shutil.which("pyright")
         if not exe:
             return {"status": "unavailable", "error": "basedpyright/pyright not installed"}
-        cmd = [exe, "--outputjson", str(target)]
+        cmd = [exe, "--outputjson"]
+        py_path, venv_path = _detect_python_environment()
+        if py_path:
+            cmd.extend(["--pythonpath", py_path])
+        elif venv_path:
+            cmd.extend(["--venvpath", str(Path(venv_path).parent), "--venv", Path(venv_path).name])
+        cmd.append(str(target))
         res = run_subprocess(cmd, cwd=root, timeout=max(5, min(int(timeout), 300)))
         raw = (res.stdout or "").strip()
         payload: dict[str, Any] | None = None

@@ -27,7 +27,7 @@ Tavoite: välttää arvailua ja pitää muutokset repo-kontekstin mukaisina.
 
 Repo-kartta tiivistää Python-tiedostojen määrittelyt Pythonin omalla AST-jäsentimellä. Tavallinen diff-ajo käyttää yhteistä rajattua AST-välimuistia kartan ja myöhemmin valittujen tiedostojen symboliyhteenvetojen muodostamiseen. `python_symbols` näyttää myös sisäkkäiset luokat, funktiot ja metodit sekä niiden täydet nimet. Python-analyysi hyväksyy UTF-8-tiedostot, joissa on BOM, sekä isot `.PY`-tiedostopäätteet.
 
-Repo-kartta ja vektori-indeksi ohittavat repon ulkopuolelle osoittavat symboliset linkit. Mallille kootun tiedostokontekstin merkkirajaan sisältyvät otsikot, erottimet ja lukuvirhe- tai ohitusilmoitukset.
+Repo-kartta ja vektori-indeksi ohittavat repon ulkopuolelle osoittavat symboliset linkit. Git-repossa semanttinen indeksointi käyttää `git ls-files --cached --others --exclude-standard` -listaa, joten `.gitignore`-säännöt huomioidaan; lisäksi käytössä ovat oletusohituslistat (`.venv`, `node_modules`, binäärit, suuret tiedostot). Indeksi päivittyy inkrementaalisesti mtime-pohjaisesti (`semantic_index_build`). Mallille kootun tiedostokontekstin merkkirajaan sisältyvät otsikot, erottimet ja lukuvirhe- tai ohitusilmoitukset.
 
 ## Semanttinen haku ja indeksi
 

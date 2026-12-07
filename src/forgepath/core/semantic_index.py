@@ -73,13 +73,43 @@ def _cosine(a: list[float], b: list[float]) -> float:
     return sum(a[i] * b[i] for i in range(n))
 
 
+def _git_ls_files(root: Path) -> list[Path] | None:
+    """Return non-ignored repo files via git when available (respects .gitignore)."""
+    if not (root / ".git").exists():
+        return None
+    try:
+        import subprocess
+        res = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if res.returncode != 0:
+            return None
+        out = []
+        for part in res.stdout.split("\0"):
+            part = part.strip()
+            if not part:
+                continue
+            out.append(root / part)
+        return out
+    except Exception:
+        return None
+
+
 def _iter_repo_files(repo_path: Path, max_files: int = 2000) -> Iterable[Path]:
     root = repo_path.resolve()
     count = 0
-    for p in sorted(root.rglob("*")):
+    candidates = _git_ls_files(root)
+    paths = sorted(candidates) if candidates is not None else sorted(root.rglob("*"))
+    for p in paths:
         if count >= max_files:
             break
-        rel = p.relative_to(root)
+        try:
+            rel = p.relative_to(root)
+        except Exception:
+            continue
         if _should_ignore(rel, DEFAULT_IGNORE_DIRS, DEFAULT_IGNORE_GLOBS):
             continue
         try:
@@ -174,9 +204,11 @@ class SemanticIndex:
                 """
             )
 
-    def build(self, max_files: int = 2000, *, max_chunk_chars: int | None = None) -> dict[str, Any]:
+    def build(self, max_files: int = 2000, *, max_chunk_chars: int | None = None, force: bool = False) -> dict[str, Any]:
         root = self.repo_path
         files_indexed = 0
+        files_skipped = 0
+        files_removed = 0
         chunks_indexed = 0
         # Calibrate chunk budget from observed data when not explicitly provided.
         budget = int(max_chunk_chars) if max_chunk_chars else 1800
@@ -185,24 +217,39 @@ class SemanticIndex:
             for p in list(_iter_repo_files(root, max_files=min(max_files, 200)))[:50]:
                 rel = p.relative_to(root).as_posix()
                 for ch in _chunk_file(p, rel, max_chunk_chars=budget):
-                    t = ch.get("text") or ""
-                    if t:
-                        sample_sizes.append(len(t))
+                    text = ch.get("text") or ""
+                    if text:
+                        sample_sizes.append(len(text))
                     if len(sample_sizes) >= 400:
                         break
                 if len(sample_sizes) >= 400:
                     break
             budget = calibrate_chunk_budget(sample_sizes, default=budget)
         with self._connect() as con:
-            # simple rebuild strategy for correctness
-            con.execute("DELETE FROM chunks")
-            con.execute("DELETE FROM files")
+            existing = {}
+            try:
+                for row in con.execute("SELECT path, mtime FROM files").fetchall():
+                    existing[str(row[0])] = float(row[1] or 0.0)
+            except Exception:
+                existing = {}
+            seen: set[str] = set()
             for p in _iter_repo_files(root, max_files=max_files):
                 rel = p.relative_to(root).as_posix()
+                seen.add(rel)
                 try:
                     mtime = p.stat().st_mtime
                 except Exception:
                     mtime = 0.0
+                old_mtime = existing.get(rel)
+                if not force and old_mtime is not None and abs(old_mtime - mtime) < 1e-6:
+                    # unchanged; keep existing chunks
+                    row = con.execute("SELECT COUNT(*) FROM chunks WHERE path=?", (rel,)).fetchone()
+                    if row and int(row[0]) > 0:
+                        files_skipped += 1
+                        continue
+                # changed/new: refresh this file's chunks
+                con.execute("DELETE FROM chunks WHERE path=?", (rel,))
+                con.execute("DELETE FROM files WHERE path=?", (rel,))
                 file_chunks = _chunk_file(p, rel, max_chunk_chars=budget)
                 if not file_chunks:
                     continue
@@ -229,7 +276,69 @@ class SemanticIndex:
                         ),
                     )
                     chunks_indexed += 1
-        return {"index_path": str(self.index_path), "files_indexed": files_indexed, "chunks_indexed": chunks_indexed, "dim": self.dim, "max_chunk_chars": budget}
+            # remove deleted files
+            stale = [p for p in existing.keys() if p not in seen]
+            for rel in stale:
+                con.execute("DELETE FROM chunks WHERE path=?", (rel,))
+                con.execute("DELETE FROM files WHERE path=?", (rel,))
+                files_removed += 1
+        return {
+            "index_path": str(self.index_path),
+            "files_indexed": files_indexed,
+            "files_skipped_unchanged": files_skipped,
+            "files_removed": files_removed,
+            "chunks_indexed": chunks_indexed,
+            "dim": self.dim,
+            "max_chunk_chars": budget,
+            "incremental": not force,
+        }
+
+    def refresh_files(self, paths: list[str] | tuple[str, ...], *, max_chunk_chars: int = 1800) -> dict[str, Any]:
+        """Incrementally refresh specific files in the index (best-effort hook after mutations)."""
+        root = self.repo_path
+        refreshed = 0
+        removed = 0
+        chunks_indexed = 0
+        with self._connect() as con:
+            for raw in paths:
+                try:
+                    p = (root / raw).resolve()
+                    rel = p.relative_to(root).as_posix()
+                except Exception:
+                    continue
+                con.execute("DELETE FROM chunks WHERE path=?", (rel,))
+                con.execute("DELETE FROM files WHERE path=?", (rel,))
+                if not p.exists() or not p.is_file():
+                    removed += 1
+                    continue
+                if _should_ignore(p.relative_to(root), DEFAULT_IGNORE_DIRS, DEFAULT_IGNORE_GLOBS) or _is_binary_path(p):
+                    removed += 1
+                    continue
+                try:
+                    mtime = p.stat().st_mtime
+                except Exception:
+                    mtime = 0.0
+                file_chunks = _chunk_file(p, rel, max_chunk_chars=max_chunk_chars)
+                if not file_chunks:
+                    continue
+                refreshed += 1
+                con.execute("INSERT OR REPLACE INTO files(path, mtime) VALUES (?, ?)", (rel, mtime))
+                for ch in file_chunks:
+                    meta = ch.get("metadata") or {}
+                    text = (ch.get("text") or "")[:max(200, max_chunk_chars)]
+                    name = meta.get("qualname") or meta.get("name") or ""
+                    kind = meta.get("kind") or ""
+                    sig = meta.get("signature") or ""
+                    emb = self.embedder.embed(f"{name}\n{kind}\n{sig}\n{text}\n{rel}")
+                    con.execute(
+                        "INSERT INTO chunks(path, lineno, end_lineno, kind, name, text, mtime, embedding) VALUES (?,?,?,?,?,?,?,?)",
+                        (
+                            rel, meta.get("lineno"), meta.get("end_lineno"), meta.get("kind"),
+                            meta.get("name"), text, mtime, json.dumps(emb),
+                        ),
+                    )
+                    chunks_indexed += 1
+        return {"index_path": str(self.index_path), "refreshed": refreshed, "removed": removed, "chunks_indexed": chunks_indexed}
 
     def query(self, query: str, top_k: int = 10, max_candidates: int = 5000) -> list[dict[str, Any]]:
         q = (query or "").strip()
