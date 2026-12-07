@@ -1032,16 +1032,27 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     let graph = crate::services::router_graph::graph_from_toml(&value);
                     let view = ui::graph_view::GraphView::new();
                     view.set_graph(graph);
-                    view.widget.set_content_width(1200);
+                    view.widget.set_content_width(1400);
                     view.widget.set_content_height(900);
                     let scroller = gtk4::ScrolledWindow::builder().hexpand(true).vexpand(true).child(&view.widget).build();
+                    let toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+                    toolbar.set_margin_start(8); toolbar.set_margin_end(8); toolbar.set_margin_top(6); toolbar.set_margin_bottom(6);
+                    let del = gtk4::Button::with_label("Poista valittu linkki / Delete selected link");
+                    let hint = gtk4::Label::builder().label("Vedä solmua = siirrä. Vedä vihreästä portista keltaiseen = yhdistä. Klikkaa kaapelia = valitse.").halign(gtk4::Align::Start).hexpand(true).wrap(true).css_classes(["dim-label"]).build();
+                    toolbar.append(&del);
+                    toolbar.append(&hint);
                     let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
                     let header = adw::HeaderBar::new();
                     content.append(&header);
+                    content.append(&toolbar);
                     content.append(&scroller);
+                    {
+                        let view_c = view.clone();
+                        del.connect_clicked(move |_| { view_c.remove_selected_link(); });
+                    }
                     let win = adw::Window::builder()
-                        .title("Router graph (read-only)")
-                        .default_width(1100)
+                        .title("Router graph")
+                        .default_width(1200)
                         .default_height(760)
                         .content(&content)
                         .build();

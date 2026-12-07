@@ -6,7 +6,7 @@ use crate::domain::graph::{Graph, PortSide};
 
 const NODE_W: f64 = 180.0;
 const NODE_H: f64 = 72.0;
-const PORT_R: f64 = 6.0;
+const PORT_R: f64 = 7.0;
 const PORT_PAD_Y: f64 = 28.0;
 const PORT_GAP_Y: f64 = 20.0;
 
@@ -14,6 +14,15 @@ const PORT_GAP_Y: f64 = 20.0;
 pub struct GraphView {
     pub widget: gtk4::DrawingArea,
     graph: Rc<RefCell<Graph>>,
+    selected_link: Rc<RefCell<Option<String>>>,
+    status: Rc<RefCell<String>>,
+}
+
+#[derive(Clone, Debug)]
+enum DragMode {
+    None,
+    MoveNode { node_id: String, offset_x: f64, offset_y: f64 },
+    Connect { from_port: String, x: f64, y: f64 },
 }
 
 impl GraphView {
@@ -21,78 +30,234 @@ impl GraphView {
         let area = gtk4::DrawingArea::new();
         area.set_hexpand(true);
         area.set_vexpand(true);
-        area.set_content_width(900);
-        area.set_content_height(500);
+        area.set_content_width(1200);
+        area.set_content_height(900);
+        area.set_focusable(true);
+
         let graph = Rc::new(RefCell::new(Graph::default()));
+        let selected_link = Rc::new(RefCell::new(None::<String>));
+        let status = Rc::new(RefCell::new(String::new()));
+        let drag = Rc::new(RefCell::new(DragMode::None));
+
         let g = graph.clone();
+        let sel = selected_link.clone();
+        let drag_c = drag.clone();
         area.set_draw_func(move |_, cr, w, h| {
-            draw_graph(cr, w, h, &g.borrow());
+            draw_graph(cr, w, h, &g.borrow(), sel.borrow().as_deref(), &drag_c.borrow());
         });
-        Self { widget: area, graph }
+
+        // mouse press
+        {
+            let g = graph.clone();
+            let sel = selected_link.clone();
+            let drag_c = drag.clone();
+            let area_c = area.clone();
+            let status_c = status.clone();
+            let press = gtk4::GestureClick::new();
+            press.connect_pressed(move |_, _n, x, y| {
+                area_c.grab_focus();
+                let mut found = None;
+                let graph = g.borrow();
+                // ports first
+                for node in &graph.nodes {
+                    for (i, port) in node.ports.iter().enumerate() {
+                        let (px, py) = port_pos(node, i, port.side);
+                        if (x - px).powi(2) + (y - py).powi(2) <= (PORT_R + 3.0).powi(2) {
+                            if port.side == PortSide::Out {
+                                found = Some(DragMode::Connect { from_port: port.id.clone(), x, y });
+                            }
+                            break;
+                        }
+                    }
+                    if found.is_some() { break; }
+                }
+                if found.is_none() {
+                    // node body
+                    for node in graph.nodes.iter().rev() {
+                        let (nx, ny, nw, nh) = node_rect(node);
+                        if x >= nx && x <= nx + nw && y >= ny && y <= ny + nh {
+                            found = Some(DragMode::MoveNode { node_id: node.id.clone(), offset_x: x - nx, offset_y: y - ny });
+                            break;
+                        }
+                    }
+                }
+                if found.is_none() {
+                    // link select
+                    *sel.borrow_mut() = hit_link(&graph, x, y);
+                }
+                if let Some(mode) = found {
+                    *sel.borrow_mut() = None;
+                    *drag_c.borrow_mut() = mode;
+                }
+                status_c.borrow_mut().clear();
+                area_c.queue_draw();
+            });
+            area.add_controller(press);
+        }
+
+        // motion
+        {
+            let g = graph.clone();
+            let drag_c = drag.clone();
+            let area_c = area.clone();
+            let motion = gtk4::EventControllerMotion::new();
+            motion.connect_motion(move |_, x, y| {
+                let mut changed = false;
+                let mut drag = drag_c.borrow_mut();
+                match &mut *drag {
+                    DragMode::MoveNode { node_id, offset_x, offset_y } => {
+                        let nx = x - *offset_x;
+                        let ny = y - *offset_y;
+                        let id = node_id.clone();
+                        drop(drag);
+                        changed = g.borrow_mut().move_node(&id, nx, ny);
+                    }
+                    DragMode::Connect { x: cx, y: cy, .. } => {
+                        *cx = x; *cy = y; changed = true;
+                    }
+                    DragMode::None => {}
+                }
+                if changed { area_c.queue_draw(); }
+            });
+            area.add_controller(motion);
+        }
+
+        // release
+        {
+            let g = graph.clone();
+            let drag_c = drag.clone();
+            let area_c = area.clone();
+            let status_c = status.clone();
+            let release = gtk4::GestureClick::new();
+            release.connect_released(move |_, _, x, y| {
+                let mode = drag_c.borrow().clone();
+                match mode {
+                    DragMode::Connect { from_port, .. } => {
+                        let graph_ref = g.borrow();
+                        let target = hit_input_port(&graph_ref, x, y);
+                        drop(graph_ref);
+                        if let Some(to_port) = target {
+                            let mut graph_mut = g.borrow_mut();
+                            match graph_mut.connect(&from_port, &to_port) {
+                                Ok(_) => *status_c.borrow_mut() = format!("Yhdistetty: {from_port} -> {to_port}"),
+                                Err(e) => *status_c.borrow_mut() = format!("Yhteys hylätty: {:?}", e),
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                *drag_c.borrow_mut() = DragMode::None;
+                area_c.queue_draw();
+            });
+            area.add_controller(release);
+        }
+
+        Self { widget: area, graph, selected_link, status }
     }
 
     pub fn set_graph(&self, graph: Graph) {
         *self.graph.borrow_mut() = graph;
+        *self.selected_link.borrow_mut() = None;
         self.widget.queue_draw();
     }
 
     pub fn graph(&self) -> Graph {
         self.graph.borrow().clone()
     }
+
+    pub fn remove_selected_link(&self) -> bool {
+        let Some(id) = self.selected_link.borrow().clone() else { return false; };
+        let ok = self.graph.borrow_mut().remove_link(&id);
+        if ok { *self.selected_link.borrow_mut() = None; self.widget.queue_draw(); }
+        ok
+    }
+
+    pub fn status_text(&self) -> String {
+        self.status.borrow().clone()
+    }
 }
 
+fn node_id_clone(s: &str) -> String { s.to_string() }
+
 fn node_rect(node: &crate::domain::graph::Node) -> (f64, f64, f64, f64) {
-    (node.x, node.y, NODE_W, NODE_H.max(PORT_PAD_Y + (node.ports.len().max(1) as f64) * PORT_GAP_Y))
+    let h = NODE_H.max(PORT_PAD_Y + (node.ports.len().max(1) as f64) * PORT_GAP_Y);
+    (node.x, node.y, NODE_W, h)
 }
 
 fn port_pos(node: &crate::domain::graph::Node, port_index: usize, side: PortSide) -> (f64, f64) {
     let (x, y, w, _h) = node_rect(node);
     let py = y + PORT_PAD_Y + (port_index as f64) * PORT_GAP_Y;
-    let px = match side {
-        PortSide::In => x,
-        PortSide::Out => x + w,
-    };
+    let px = match side { PortSide::In => x, PortSide::Out => x + w };
     (px, py)
 }
 
-fn draw_graph(cr: &gtk4::cairo::Context, w: i32, h: i32, graph: &Graph) {
+fn hit_input_port(graph: &Graph, x: f64, y: f64) -> Option<String> {
+    for node in &graph.nodes {
+        for (i, port) in node.ports.iter().enumerate() {
+            if port.side != PortSide::In { continue; }
+            let (px, py) = port_pos(node, i, port.side);
+            if (x - px).powi(2) + (y - py).powi(2) <= (PORT_R + 4.0).powi(2) {
+                return Some(port.id.clone());
+            }
+        }
+    }
+    None
+}
+
+fn hit_link(graph: &Graph, x: f64, y: f64) -> Option<String> {
+    for link in &graph.links {
+        let from = graph.nodes.iter().find_map(|n| n.ports.iter().position(|p| p.id == link.from_port).map(|i| (n, i, PortSide::Out)));
+        let to = graph.nodes.iter().find_map(|n| n.ports.iter().position(|p| p.id == link.to_port).map(|i| (n, i, PortSide::In)));
+        if let (Some((fnn, fi, fs)), Some((tn, ti, ts))) = (from, to) {
+            let (x1, y1) = port_pos(fnn, fi, fs);
+            let (x2, y2) = port_pos(tn, ti, ts);
+            let mx = (x1 + x2) / 2.0;
+            let my = (y1 + y2) / 2.0;
+            if (x - mx).powi(2) + (y - my).powi(2) < 100.0 {
+                return Some(link.id.clone());
+            }
+        }
+    }
+    None
+}
+
+fn draw_graph(cr: &gtk4::cairo::Context, w: i32, h: i32, graph: &Graph, selected_link: Option<&str>, drag: &DragMode) {
     let _ = cr.save();
-    // background
     cr.set_source_rgb(0.11, 0.12, 0.14);
     cr.rectangle(0.0, 0.0, w as f64, h as f64);
     let _ = cr.fill();
 
-    // links first
     for link in &graph.links {
-        let from = graph
-            .nodes
-            .iter()
-            .find_map(|n| n.ports.iter().position(|p| p.id == link.from_port).map(|i| (n, i, PortSide::Out)));
-        let to = graph
-            .nodes
-            .iter()
-            .find_map(|n| n.ports.iter().position(|p| p.id == link.to_port).map(|i| (n, i, PortSide::In)));
+        let from = graph.nodes.iter().find_map(|n| n.ports.iter().position(|p| p.id == link.from_port).map(|i| (n, i, PortSide::Out)));
+        let to = graph.nodes.iter().find_map(|n| n.ports.iter().position(|p| p.id == link.to_port).map(|i| (n, i, PortSide::In)));
         if let (Some((fnn, fi, fs)), Some((tn, ti, ts))) = (from, to) {
             let (x1, y1) = port_pos(fnn, fi, fs);
             let (x2, y2) = port_pos(tn, ti, ts);
-            draw_link(cr, x1, y1, x2, y2, link.order);
+            let selected = selected_link == Some(link.id.as_str());
+            draw_link(cr, x1, y1, x2, y2, link.order, selected);
         }
     }
 
-    // nodes
+    if let DragMode::Connect { from_port, x, y } = drag {
+        if let Some((node, idx, side)) = graph.nodes.iter().find_map(|n| n.ports.iter().position(|p| p.id == *from_port).map(|i| (n, i, PortSide::Out))) {
+            let (x1, y1) = port_pos(node, idx, side);
+            draw_link(cr, x1, y1, *x, *y, None, false);
+        }
+    }
+
     for node in &graph.nodes {
         draw_node(cr, node);
     }
     let _ = cr.restore();
 }
 
-fn draw_link(cr: &gtk4::cairo::Context, x1: f64, y1: f64, x2: f64, y2: f64, order: Option<u32>) {
+fn draw_link(cr: &gtk4::cairo::Context, x1: f64, y1: f64, x2: f64, y2: f64, order: Option<u32>, selected: bool) {
     let dx = ((x2 - x1).abs() * 0.5).max(40.0);
     cr.new_path();
     cr.move_to(x1, y1);
     cr.curve_to(x1 + dx, y1, x2 - dx, y2, x2, y2);
-    cr.set_source_rgb(0.55, 0.72, 0.95);
-    cr.set_line_width(2.0);
+    if selected { cr.set_source_rgb(1.0, 0.75, 0.35); } else { cr.set_source_rgb(0.55, 0.72, 0.95); }
+    cr.set_line_width(if selected { 3.0 } else { 2.0 });
     let _ = cr.stroke();
 
     if let Some(order) = order {
@@ -108,22 +273,29 @@ fn draw_link(cr: &gtk4::cairo::Context, x1: f64, y1: f64, x2: f64, y2: f64, orde
 
 fn draw_node(cr: &gtk4::cairo::Context, node: &crate::domain::graph::Node) {
     let (x, y, w, h) = node_rect(node);
-    let r = 10.0;
-    rounded_rect(cr, x, y, w, h, r);
+    rounded_rect(cr, x, y, w, h, 10.0);
     cr.set_source_rgb(0.20, 0.22, 0.27);
     let _ = cr.fill_preserve();
     cr.set_source_rgb(0.40, 0.45, 0.55);
     cr.set_line_width(1.0);
     let _ = cr.stroke();
 
-    // title
     cr.set_source_rgb(0.95, 0.96, 0.98);
     cr.select_font_face("Sans", gtk4::cairo::FontSlant::Normal, gtk4::cairo::FontWeight::Bold);
     cr.set_font_size(13.0);
     cr.move_to(x + 10.0, y + 18.0);
-    let _ = cr.show_text(&node.title);
+    let _ = cr.show_text(&node.title.lines().next().unwrap_or(&node.title));
 
-    // ports
+    cr.set_source_rgb(0.75, 0.78, 0.84);
+    cr.select_font_face("Sans", gtk4::cairo::FontSlant::Normal, gtk4::cairo::FontWeight::Normal);
+    cr.set_font_size(10.0);
+    let mut ty = y + 34.0;
+    for line in node.title.lines().skip(1).take(4) {
+        cr.move_to(x + 10.0, ty);
+        let _ = cr.show_text(line);
+        ty += 12.0;
+    }
+
     for (i, port) in node.ports.iter().enumerate() {
         let (px, py) = port_pos(node, i, port.side);
         cr.new_path();
@@ -136,11 +308,10 @@ fn draw_node(cr: &gtk4::cairo::Context, node: &crate::domain::graph::Node) {
         let _ = cr.stroke();
 
         cr.set_source_rgb(0.85, 0.86, 0.9);
-        cr.select_font_face("Sans", gtk4::cairo::FontSlant::Normal, gtk4::cairo::FontWeight::Normal);
         cr.set_font_size(11.0);
         let tx = match port.side {
             PortSide::In => px + 10.0,
-            PortSide::Out => px - 10.0 - (port.label.len() as f64) * 6.0,
+            PortSide::Out => px - 10.0 - ((port.label.chars().count() as f64) * 6.0),
         };
         cr.move_to(tx, py + 4.0);
         let _ = cr.show_text(&port.label);
