@@ -1,4 +1,5 @@
 pub mod chat_view;
+pub mod graph_view;
 pub mod composer;
 pub mod sidebar;
 pub mod strings;

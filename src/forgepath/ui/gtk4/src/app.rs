@@ -25,6 +25,38 @@ struct RunState {
 }
 type SharedRunState = Rc<RefCell<RunState>>;
 
+
+fn demo_graph() -> crate::domain::graph::Graph {
+    use crate::domain::graph::{Graph, Link, Node, Port, PortSide};
+    Graph {
+        nodes: vec![
+            Node { id: "role:planner".into(), title: "planner".into(), x: 40.0, y: 60.0, ports: vec![
+                Port { id: "role:planner.out".into(), side: PortSide::Out, label: "provider".into(), kind: "provider".into() },
+            ]},
+            Node { id: "role:coder".into(), title: "coder".into(), x: 40.0, y: 170.0, ports: vec![
+                Port { id: "role:coder.out".into(), side: PortSide::Out, label: "provider".into(), kind: "provider".into() },
+            ]},
+            Node { id: "role:reviewer".into(), title: "reviewer".into(), x: 40.0, y: 280.0, ports: vec![
+                Port { id: "role:reviewer.out".into(), side: PortSide::Out, label: "provider".into(), kind: "provider".into() },
+            ]},
+            Node { id: "prov:ollama".into(), title: "Ollama (local)".into(), x: 360.0, y: 60.0, ports: vec![
+                Port { id: "prov:ollama.in".into(), side: PortSide::In, label: "role".into(), kind: "provider".into() },
+            ]},
+            Node { id: "prov:groq".into(), title: "Groq".into(), x: 360.0, y: 180.0, ports: vec![
+                Port { id: "prov:groq.in".into(), side: PortSide::In, label: "role".into(), kind: "provider".into() },
+            ]},
+            Node { id: "prov:openrouter".into(), title: "OpenRouter".into(), x: 360.0, y: 300.0, ports: vec![
+                Port { id: "prov:openrouter.in".into(), side: PortSide::In, label: "role".into(), kind: "provider".into() },
+            ]},
+        ],
+        links: vec![
+            Link { id: "l1".into(), from_port: "role:planner.out".into(), to_port: "prov:ollama.in".into(), order: Some(1) },
+            Link { id: "l2".into(), from_port: "role:coder.out".into(), to_port: "prov:ollama.in".into(), order: Some(1) },
+            Link { id: "l3".into(), from_port: "role:coder.out".into(), to_port: "prov:groq.in".into(), order: Some(2) },
+            Link { id: "l4".into(), from_port: "role:reviewer.out".into(), to_port: "prov:openrouter.in".into(), order: Some(1) },
+        ],
+    }
+}
 pub fn run() {
     let app = adw::Application::builder()
         .application_id("io.forgepath.Gtk4")
@@ -81,6 +113,7 @@ fn build_ui(app: &adw::Application) {
     program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Ohjelman asetukset", ui::strings::Lang::En => "Program settings" }), Some("win.program-settings"));
     program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Projektin asetukset", ui::strings::Lang::En => "Project settings" }), Some("win.project-settings"));
     program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Router-draftit", ui::strings::Lang::En => "Router drafts" }), Some("win.router-drafts"));
+    program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Graafi (read-only)", ui::strings::Lang::En => "Graph (read-only)" }), Some("win.graph-view"));
     menu.append_section(None, &program_section);
     let help_section = gtk4::gio::Menu::new();
     help_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Ohjeet", ui::strings::Lang::En => "Help" }), Some("win.help"));
@@ -307,6 +340,29 @@ fn build_ui(app: &adw::Application) {
             glib::Propagation::Proceed
         });
         composer.text_view.add_controller(controller);
+    }
+
+    {
+        let window_c = window.clone();
+        let action = gtk4::gio::SimpleAction::new("graph-view", None);
+        action.connect_activate(move |_, _| {
+            let graph = demo_graph();
+            let view = ui::graph_view::GraphView::new();
+            view.set_graph(graph);
+            let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+            let header = adw::HeaderBar::new();
+            content.append(&header);
+            content.append(&view.widget);
+            let win = adw::Window::builder()
+                .transient_for(&window_c)
+                .title("Forgepath Graph (read-only)")
+                .default_width(1000)
+                .default_height(700)
+                .content(&content)
+                .build();
+            win.present();
+        });
+        window.add_action(&action);
     }
 
     window.set_content(Some(&root_stack));
