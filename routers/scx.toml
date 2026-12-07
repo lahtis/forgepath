@@ -2,6 +2,7 @@
 schema_version = 1
 
 [provider]
+models_path = "/models"
 id = "scx"
 name = "SCX.ai"
 country = "Australia"
@@ -15,11 +16,35 @@ header = "Authorization"
 scheme = "Bearer"
 description = "API key"
 
+models = [
+  "MiniMax-M2.7",
+  "gpt-oss-120b",
+  "GLM-5.3",
+  "Qwen3.8-Max",
+  "DeepSeek-V4.1-flash",
+  "DeepSeek-V3.1",
+  "MiniMax-M3",
+  "gemma-4-31B-it",
+  "MAGPiE",
+  "Qwen3-32B",
+  "Llama-4-Maverick-17B-128E-Instruct",
+  "coder",
+  "DeepSeek-V4-pro",
+  "DeepSeek-V4-flash",
+  "Kimi-K3",
+  "Kimi-K2.7-Code",
+  "GLM-5.4",
+  "GLM-5.3-Flash",
+  "Kimi-K3.1-Pro",
+  "Kimi-K3.1-Pro-Highspeed",
+  "DeepSeek-V4.1-flash-1017",
+]
 [research]
 status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Yleisen SCX-rajapinnan ilmaista käyttöä ei vahvistettu. Erillisellä SambaNova Cloud -palvelulla on oma profiili."
-sources = ["https://platform.scx.ai/docs/guides/endpoints-and-limits", "https://platform.scx.ai/docs/models"]
+sources = [
+  "https://api.scx.ai/v1/models","https://platform.scx.ai/docs/guides/endpoints-and-limits", "https://platform.scx.ai/docs/models"]
 
 [research.api_access]
 kind = "unknown"

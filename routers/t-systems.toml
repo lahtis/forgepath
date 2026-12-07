@@ -2,6 +2,7 @@
 schema_version = 1
 
 [provider]
+models_path = "/models"
 id = "t-systems"
 name = "T-Systems – LLM Serving"
 country = "Saksa"

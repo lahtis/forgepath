@@ -2,6 +2,7 @@
 schema_version = 1
 
 [provider]
+models_path = "/models"
 id = "nodecode"
 name = "Nodecode – Foresight Labs"
 country = "Alankomaat"
@@ -15,8 +16,14 @@ header = "Authorization"
 scheme = "Bearer"
 description = "Bearer"
 
+models = [
+  "nodecode-cyber-v1",
+  "nodecode-decide-v1",
+  "nodecode-image-v1",
+]
 [research]
 status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Oma tarjoaja ja laskutus. Operaattori on Foresight Labs."
-sources = ["https://nodecode.ai/eu-llm-api"]
+sources = [
+  "https://api.nodecode.ai/v1/models","https://nodecode.ai/eu-llm-api"]

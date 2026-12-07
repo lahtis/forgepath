@@ -1,6 +1,7 @@
 schema_version = 1
 
 [provider]
+models_addr = "https://generativelanguage.googleapis.com/v1beta/openai/models"
 id = "gemini"
 name = "Gemini"
 base_url = "https://generativelanguage.googleapis.com/v1beta/openai"

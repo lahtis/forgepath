@@ -3,6 +3,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub const BUILTIN_ERROR_ID: &str = "builtin:openai-compatible";
+pub const BUILTIN_MISTRAL_ERROR_ID: &str = "builtin:mistral";
 pub const BUILTIN_ERROR_TOML: &str =
     include_str!("../../../../data/error-rules/openai-compatible.toml");
 
@@ -55,7 +56,7 @@ pub fn provider_template_id(value: &toml::Value) -> Result<&str, String> {
 }
 
 pub fn load_error_template(reference: &str) -> Result<toml::Value, String> {
-    if reference == BUILTIN_ERROR_ID {
+    if reference == BUILTIN_ERROR_ID || reference == BUILTIN_MISTRAL_ERROR_ID {
         BUILTIN_ERROR_TOML
             .parse()
             .map_err(|error: toml::de::Error| error.to_string())

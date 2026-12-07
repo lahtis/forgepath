@@ -144,8 +144,15 @@ def prepare_router_template(request: dict[str, Any]) -> dict[str, Any]:
     for name, endpoint in endpoints.items():
         existing = providers.get(name)
         if existing is not None and existing != endpoint:
-            raise ValueError(f"Provider entry already exists with different settings: {name}")
-        providers[name] = endpoint
+            # Allow adding error_policy to an otherwise identical existing endpoint.
+            merged = dict(existing)
+            if "error_policy" not in merged and endpoint.get("error_policy"):
+                merged["error_policy"] = endpoint["error_policy"]
+            if merged != endpoint:
+                raise ValueError(f"Provider entry already exists with different settings: {name}")
+            providers[name] = merged
+        else:
+            providers[name] = endpoint
 
     preview_roles = {}
     for name in dict.fromkeys(roles):
@@ -171,10 +178,13 @@ def prepare_router_template(request: dict[str, Any]) -> dict[str, Any]:
         metadata.update(_error_selection(error_reference))
     previous = selection.get(provider_id)
     if previous != metadata:
-        if any(provider.get("error_policy") == provider_id for provider in providers.values()):
+        if any(name not in endpoints and provider.get("error_policy") == provider_id for name, provider in providers.items()):
             raise ValueError(f"Router template {provider_id!r} is in use as an active error policy")
         if isinstance(previous, dict) and "quota" in previous:
             raise ValueError(f"Router template {provider_id!r} already supplies quotas; prepare from the base config")
+    if error_reference:
+        for endpoint in endpoints.values():
+            endpoint.setdefault("error_policy", provider_id)
     selection[provider_id] = metadata
     content = _dump_simple_toml(config)
     AgentConfig.from_dict(tomllib.loads(content), config_dir=source.parent)

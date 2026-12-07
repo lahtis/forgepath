@@ -2,6 +2,7 @@
 schema_version = 1
 
 [provider]
+models_path = "/models"
 id = "swisscom"
 name = "Swisscom – Swiss AI Platform"
 country = "Sveitsi"

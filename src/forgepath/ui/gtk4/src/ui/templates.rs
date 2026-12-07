@@ -8,7 +8,7 @@ use serde::Deserialize;
 use crate::services::{
     router_drafts, router_graph,
     runner::forgepath_json,
-    templates::{self, BUILTIN_ERROR_ID},
+    templates::{self, BUILTIN_ERROR_ID, BUILTIN_MISTRAL_ERROR_ID},
 };
 
 pub fn choose_toml(
@@ -57,6 +57,7 @@ pub fn refresh_error_templates(combo: &gtk4::ComboBoxText, include_none: bool) {
     if include_none {
         combo.append(Some(""), "No error template");
     }
+    combo.append(Some(BUILTIN_MISTRAL_ERROR_ID), "Mistral (built-in)");
     combo.append(Some(BUILTIN_ERROR_ID), "OpenAI-compatible (built-in)");
     for path in templates::user_error_templates() {
         if let (Some(id), Some(name)) = (
@@ -67,7 +68,9 @@ pub fn refresh_error_templates(combo: &gtk4::ComboBoxText, include_none: bool) {
         }
     }
     if !selected.is_some_and(|id| combo.set_active_id(Some(&id))) {
-        combo.set_active(Some(0));
+        if !combo.set_active_id(Some(BUILTIN_MISTRAL_ERROR_ID)) {
+            combo.set_active(Some(0));
+        }
     }
 }
 
@@ -224,7 +227,7 @@ pub fn show_router_setup(parent: Option<&gtk4::Window>, profile: toml::Value, re
     let roles = entry_row(
         &form,
         "Existing roles",
-        "coder",
+        "planner,coder,reviewer,tester",
         "Separate multiple roles with commas",
     );
     let account_tier = gtk4::ComboBoxText::new();

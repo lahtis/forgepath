@@ -1,6 +1,7 @@
 schema_version = 1
 
 [provider]
+models_addr = "https://api.sambanova.ai/v1/models"
 id = "sambanova"
 name = "SambaNova"
 base_url = "https://api.sambanova.ai/v1"
@@ -9,6 +10,12 @@ api_key_env = "SAMBANOVA_API_KEY"
 timeout = 120
 tier = "free"
 
+models = [
+  "GLM-5.3",
+  "MiniMax-M3.1-Flash",
+  "gemma-4-31B-it",
+  "gpt-oss-120b",
+]
 [research]
 status = "draft"
 checked_on = ""

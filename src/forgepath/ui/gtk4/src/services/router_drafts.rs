@@ -444,7 +444,8 @@ pub fn export_runtime_config_toml(value: &toml::Value) -> Result<String, String>
     out.push_str("endpoints = [\n");
     for ep in &endpoints { out.push_str(&format!("  {},\n", toml::Value::String(ep.clone()))); }
     out.push_str("]\n");
-    out.push_str("error_template = \"builtin:openai-compatible\"\n");
+    let builtin = if id.to_lowercase().contains("mistral") { "builtin:mistral" } else { "builtin:openai-compatible" };
+    out.push_str(&format!("error_template = \"{}\"\n", builtin));
     out.push_str("# error_template_sha256 = \"<set if you pin the template>\"\n\n");
 
     // Quotas (best-effort from draft tier0 limits/model_limits)

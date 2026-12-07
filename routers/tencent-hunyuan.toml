@@ -2,6 +2,7 @@
 schema_version = 1
 
 [provider]
+models_path = "/models"
 id = "tencent-hunyuan"
 name = "Tencent – Hunyuan"
 country = "Kiina"

@@ -1,6 +1,7 @@
 schema_version = 1
 
 [provider]
+id = "google-aistudio"
 name = "google-aistudio"
 base_url = "https://googleapis.com"
 api_key_env = "GEMINI_API_KEY"

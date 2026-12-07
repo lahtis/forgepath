@@ -10,6 +10,8 @@ protocol = "openai_chat_completions"
 chat_path = "/chat/completions"
 base_url = "https://api.openai.com/v1"
 models_path = "/models"
+models_addr = "https://api.openai.com/v1/models"
+api_key_env = "OPENAI_API_KEY"
 example_model = "gpt-4o-mini"
 
 [provider.auth]

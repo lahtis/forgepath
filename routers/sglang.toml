@@ -2,6 +2,7 @@
 schema_version = 1
 
 [provider]
+models_path = "/models"
 id = "sglang"
 name = "SGLang"
 region = "local"

@@ -1,6 +1,7 @@
 schema_version = 1
 
 [provider]
+models_addr = "http://127.0.0.1:11434/v1/models"
 id = "ollama"
 name = "Ollama"
 base_url = "http://127.0.0.1:11434/v1"
@@ -10,6 +11,20 @@ timeout = 600
 tier = "local"
 num_ctx = 8192
 
+models = [
+  "hf.co/kataguru/Vipunen-35B-A4B-Translator-APA7-GGUF:latest",
+  "muse-glimmer:30b-q4_K_M",
+  "qwen2.5-coder:32b-instruct-q3_K_M",
+  "qwen3-coder:30b",
+  "lfm2.5:8b",
+  "qwen3.5:9b",
+  "qwen3.5:4b",
+  "qwen2.5-coder:latest",
+  "minicpm-v:latest",
+  "deepseek-r1:32b",
+  "qwen2.5-coder:14b",
+  "qwen2.5-coder:32b",
+]
 [research]
 status = "draft"
 checked_on = ""

@@ -2,6 +2,7 @@
 schema_version = 1
 
 [provider]
+models_path = "/models"
 id = "fpt"
 name = "FPT AI Factory – Token Factory"
 country = "Vietnam"
@@ -15,11 +16,45 @@ header = "Authorization"
 scheme = "Bearer"
 description = "Bearer"
 
+models = [
+  "DeepSeek-V4.1-Flash",
+  "Qwen3.6-27B",
+  "Alibaba:DeepSeek-V4.1-Flash",
+  "Alibaba:Deepseek-V4-Pro-0813",
+  "Alibaba:Kimi-K3",
+  "Alibaba:Qwen3.8-Max",
+  "Alibaba:Qwen3.8-Omni-Flash",
+  "Azure:gpt-4.1-nano",
+  "Azure:gpt-5.6-luna",
+  "Azure:gpt-5.6-sol",
+  "Azure:gpt-5.6-terra",
+  "FPT.TTS-pro",
+  "FPT.TTS-ultra",
+  "GLM-5.2",
+  "GLM-5.3",
+  "GLM-5.3-Flash",
+  "Google:Gemini-3.1-Pro-Preview-Custom-Tool",
+  "Google:Gemini-3.5-Flash",
+  "Minimax:Minimax-M3",
+  "Quyet-1.0-Large",
+  "Qwen2.5-VL-7B-Instruct",
+  "Qwen3.8-27B",
+  "Vietnamese_Embedding",
+  "Z.ai:GLM-5.2",
+  "Z.ai:GLM-5.3",
+  "Z.ai:GLM-5.3-Flash",
+  "bge-reranker-v2-m3",
+  "gemma-4-26B-A4B-it",
+  "gemma-4-31B-it",
+  "gpt-oss-120b",
+  "multilingual-e5-large",
+]
 [research]
 status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Serverless-mallien tokenirajapinta. Dedicated Inference on erillinen palvelu."
-sources = ["https://docs.fptcloud.com/docs/fpt-ai-factory/services/serverless-inference/tutorials/call-the-api/"]
+sources = [
+  "https://token-api.fpt.ai/v1/models","https://docs.fptcloud.com/docs/fpt-ai-factory/services/serverless-inference/tutorials/call-the-api/"]
 
 [[errors]]
 http_status = 429

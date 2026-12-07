@@ -2,6 +2,7 @@
 schema_version = 1
 
 [provider]
+models_path = "/models"
 id = "cerebras"
 name = "Cerebras – Inference"
 country = "Yhdysvallat"
@@ -10,6 +11,7 @@ protocol = "openai_chat_completions"
 chat_path = "/chat/completions"
 base_url = "https://api.cerebras.ai/v1"
 example_model = "qwen-3.8-27b"
+api_key_env = "CEREBRAS_API_KEY"
 
 [provider.auth]
 header = "Authorization"

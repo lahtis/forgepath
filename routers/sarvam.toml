@@ -2,6 +2,7 @@
 schema_version = 1
 
 [provider]
+models_path = "/models"
 id = "sarvam"
 name = "Sarvam AI"
 country = "Intia"
@@ -14,8 +15,13 @@ example_model = "sarvam-105b"
 [provider.auth]
 description = "Bearer ja api-subscription-key dokumentoitu"
 
+models = [
+  "sarvam-105b",
+  "sarvam-105b-conversations",
+]
 [research]
 status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Tarkista, mikä otsikkoyhdistelmä tilin avaimelle riittää. Lähteen v1-viite kuvaa molemmat."
-sources = ["https://docs.sarvam.ai/api-reference/chat/chat-completions-v1"]
+sources = [
+  "https://api.sarvam.ai/v1/models","https://docs.sarvam.ai/api-reference/chat/chat-completions-v1"]

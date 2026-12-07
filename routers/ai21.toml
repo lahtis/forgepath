@@ -2,6 +2,7 @@
 schema_version = 1
 
 [provider]
+models_path = "/models"
 id = "ai21"
 name = "AI21 Labs – Jamba"
 country = "Israel"

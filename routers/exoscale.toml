@@ -2,6 +2,7 @@
 schema_version = 1
 
 [provider]
+models_path = "/models"
 id = "exoscale"
 name = "Exoscale – On-Demand Inference"
 country = "Sveitsi"

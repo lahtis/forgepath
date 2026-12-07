@@ -2,6 +2,7 @@
 schema_version = 1
 
 [provider]
+models_path = "/models"
 id = "fikra"
 name = "Fikra API"
 country = "Kenia"
@@ -16,11 +17,57 @@ header = "Authorization"
 scheme = "Bearer"
 description = "API key"
 
+models = [
+  "fikra-qwen-27b-abliterated",
+  "9jalingo-stt-1",
+  "9jalingo-tts-1",
+  "inkling-2-small",
+  "inkling-small",
+  "seedream-5.0-pro",
+  "seedream-5.0-flash",
+  "seedream-5.0-lite",
+  "seedream-4.5",
+  "seedream-4.0",
+  "qwen-plus",
+  "qwen3.6-35b",
+  "dola-seed-2.1-turbo",
+  "seed-2.0-code",
+  "seed-2.0-lite",
+  "seed-2.0-mini",
+  "seed-2.0-pro",
+  "qwen4-max",
+  "gemini-4-hydrogen",
+  "seedream-5-5",
+  "gemini-decision-1",
+  "qwen3.8-max",
+  "deepseek-v4-pro-pinned",
+  "deepseek-v4.1-flash-pinned",
+  "deepseek-v4-flash-pinned",
+  "fikra-tts",
+  "fikra-stt",
+  "qwen-embedding",
+  "glm-5.3",
+  "deepseek-v4.1-flash-1017",
+  "glm-5.2",
+  "mimo-v2.6-pro",
+  "deepseek-v4-flash-0731",
+  "qwen3.8-27b",
+  "kimi-k3",
+  "glm-5.3-flash",
+  "deepseek-v4.1-flash",
+  "nvidia-nemotron-3.5-super-vl",
+  "minimax-h3",
+  "fikra-pro-120b",
+  "fikra-auto",
+  "fikra-auto-pro",
+  "fikra-code-35b",
+]
 [research]
 status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Maksuton mallireitti ilman korttia. Ilmaismallin syötteitä ja vastauksia voidaan käyttää koulutukseen."
-sources = ["https://docs.fikraapi.co.ke/", "https://docs.fikraapi.co.ke/fikra-code"]
+sources = [
+  "https://api.fikraapi.co.ke/v1/models","https://docs.fikraapi.co.ke/", "https://docs.fikraapi.co.ke/fikra-code"]
 
 [research.api_access]
 kind = "free"

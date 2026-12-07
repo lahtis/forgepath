@@ -1,6 +1,7 @@
 schema_version = 1
 
 [provider]
+id = "groq"
 name = "groq"
 base_url = "https://api.groq.com/openai/v1"
 api_key_env = "GROQ_API_KEY"

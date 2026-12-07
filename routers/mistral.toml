@@ -12,15 +12,15 @@ base_url = "https://api.mistral.ai/v1"
 api_key_env = "MISTRAL_API_KEY"
 models_path = "/models"
 
-model = "mistral-large-2512"  # oletusmalli (korkein TPM: 250 000)
+model = "codestral-2508"  # oletusmalli (matalin)
 
 # Mallilista lennonaikaista vaihtoa varten, mikäli palvelu sitä tukee.
 # Huom: codestral-2508 rajattu alemmaksi (0.03 RPS = ~2 RPM).
 models = [
-  "mistral-large-2512",
-  "mistral-medium-latest",
-  "mistral-small-2603",
   "codestral-2508",
+  "mistral-small-2603",
+  "mistral-medium-latest",
+  "mistral-large-2512",
 ]
 
 [provider.auth]

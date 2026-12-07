@@ -2,6 +2,7 @@
 schema_version = 1
 
 [provider]
+models_path = "/models"
 id = "maritaca"
 name = "Maritaca AI – MariTalk"
 country = "Brasilia"

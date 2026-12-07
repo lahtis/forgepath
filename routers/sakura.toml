@@ -2,6 +2,7 @@
 schema_version = 1
 
 [provider]
+models_path = "/models"
 id = "sakura"
 name = "Sakura Internet – AI Engine"
 country = "Japani"
