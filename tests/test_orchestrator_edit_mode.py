@@ -401,12 +401,12 @@ def test_diff_fallback_to_edit_on_patch_check_failure(tmp_path, monkeypatch, tes
         bad_diff,
         bad_diff,
         "FILES:\n- a.py: f, return",  # coverage planning after fallback
-        _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 2"}]),
+        _edits_json([{"path": "a.py", "old_string": "def f():\n    return 1", "new_string": "def f():\n    return 2"}]),
         "APPROVED: ok",
     ]
     if tester_outcome == "repaired":
         responses.extend([
-            _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 3"}]),
+            _edits_json([{"path": "a.py", "old_string": "def f():\n    return 1", "new_string": "def f():\n    return 3"}]),
             "APPROVED: ok",
         ])
     router = SeqRouter(responses)
@@ -440,7 +440,8 @@ def test_diff_fallback_to_edit_on_patch_check_failure(tmp_path, monkeypatch, tes
     if tester_outcome == "unavailable":
         assert result.outcome == "error"
         assert result.terminal_status == "required_checks_failed"
-        assert result.test_results["checks"]["ruff"]["status"] == "unavailable"
+        checks = result.test_results.checks if hasattr(result.test_results, "checks") else result.test_results["checks"]
+        assert checks["ruff"]["status"] == "unavailable"
     else:
         assert result.outcome == "dry_run"
     if tester_outcome == "repaired":
@@ -658,7 +659,8 @@ def test_direct_edit_mode_honors_required_bandit(tmp_path, monkeypatch):
     result = orchestrate_diff_task("change", engine, no_branch=True, edit_mode=True)
 
     assert result.terminal_status == "required_checks_failed"
-    assert result.test_results["checks"]["bandit"]["status"] == "error"
+    checks = result.test_results.checks if hasattr(result.test_results, "checks") else result.test_results["checks"]
+    assert checks["bandit"]["status"] == "error"
     assert (tmp_path / "a.py").read_text() == "def f():\n    return 1\n"
 
 
@@ -720,18 +722,19 @@ def test_ruff_preprocessing_shares_one_candidate_with_checks_reviewer_and_apply(
 ])
 def test_direct_edit_mode_can_require_read_only_ruff_format_check(tmp_path, replacement, status):
     pytest.importorskip("ruff")
-    edits = _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": replacement}])
+    edits = _edits_json([{"path": "a.py", "old_string": "def f():\n    return 1", "new_string": f"def f():\n    {replacement}"}])
     router = SeqRouter(['{"files_to_read":["a.py"],"plan":"change"}', "FILES:\n- a.py: f", *([edits] * 3)])
     engine = _make_engine(tmp_path, router, roles_extra={"tester": {"required_checks": ["ruff-format"]}})
 
     result = orchestrate_diff_task("change", engine, dry_run=True, edit_mode=True, enable_reviewer=False)
 
     assert (tmp_path / "a.py").read_text() == "def f():\n    return 1\n"
-    assert result.test_results["checks"]["ruff-format"]["status"] == status
+    checks = result.test_results.checks if hasattr(result.test_results, "checks") else result.test_results["checks"]
+    assert checks["ruff-format"]["status"] == status
     assert result.diff and f"+    {replacement}" in result.diff
     if status == "failed":
         assert result.terminal_status == "required_checks_failed"
-        summary = result.test_results["checks"]["ruff-format"]["summary"]
+        summary = checks["ruff-format"]["summary"]
         assert "reformat" in summary.lower()
         assert "a.py" in summary
     else:
@@ -752,7 +755,7 @@ def test_diff_fallback_after_required_checks(tmp_path, monkeypatch, check_status
         '{"files_to_read":["a.py"],"plan":"change"}',
         *([diff, "APPROVED: ok"] * 3),
         "FILES:\n- a.py: f, return",
-        _edits_json([{"path": "a.py", "old_string": "return 1", "new_string": "return 3"}]),
+        _edits_json([{"path": "a.py", "old_string": "def f():\n    return 1", "new_string": "def f():\n    return 3"}]),
         "APPROVED: ok",
     ])
     audit_path = tmp_path / "audit.jsonl"
