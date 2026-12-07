@@ -14,11 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **GTK4 graph editor (error/router drafts):** Generic `domain::graph` model + Cairo-based `GraphView` (nodes/ports/Bezier links), cursor-centered zoom/pan, node drag, connect/delete, node palette, error-rule simulation (orange route animation), inspector (rule id/code/when + policy cooldown/failure_class), and `rule -> code` save back to TOML.
 - **Error-rule spec draft:** Added `docs/suunnitelmat/virhesäännöt/` (rules + cases + checker) for data-first error classification/policy.
 - **Router draft inventory/normalization:** Added `docs/suunnitelmat/router-inventory.md` and normalized `routers/*.toml` minimal metadata (`schema_version=1`, `[research]`, no invented numeric values).
-- Add opt-in Ruff I001 import sorting and optional formatting for J5 edit candidates, with source excerpts for benchmark E402 diagnostics.
+
 
 ## [0.4.0] - 2026-12-07
 
 ### Added
+- Add opt-in Ruff I001 import sorting and optional formatting for J5 edit candidates, with source excerpts for benchmark E402 diagnostics.
 - Added explicitly selected TruffleHog filesystem secret scans with metadata-only output and credential verification disabled.
 - Git secret audits report the Gitleaks version and check the Git scan and report-template options before scanning.
 - Set the Forgepath core package version to `0.4.0`.

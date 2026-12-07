@@ -1,0 +1,329 @@
+schema_version = 1
+
+[fallback]
+code = "UNKNOWN_ERROR"
+
+[parse]
+body_code_fields = [
+    "error.code",
+    "error.type",
+    "code",
+    "type",
+]
+body_status_fields = [
+    "status",
+    "code",
+]
+retry_after_header = true
+
+[policy.ACCESS_DENIED]
+hint = "Tarkista palvelun käyttöoikeus."
+temporary = false
+
+[policy.ALREADY_EXISTS]
+cooldown = "none"
+hint = "Pyyntöön liittyvä virhe."
+temporary = false
+
+[policy.AUTH_BLOCKED]
+hint = "Tarkista, salliiko palvelu käytetyn asiakkaan."
+temporary = false
+
+[policy.AUTH_FAILED]
+hint = "Tarkista tunnistautuminen."
+temporary = false
+
+[policy.CONCURRENCY_LIMIT_EXCEEDED]
+affects_quality = false
+base_max_seconds = 5
+cooldown = "transient"
+node_breaker = true
+temporary = true
+
+[policy.DAILY_LIMIT_EXCEEDED]
+affects_quality = false
+backoff_growth = false
+cap_hours = 24
+cooldown = "service_wait"
+default_hours = 24
+node_breaker = false
+retry_after = "use_capped"
+temporary = true
+
+[policy.ENDPOINT_UNAVAILABLE]
+affects_quality = false
+cooldown = "transient"
+node_breaker = true
+retry_after = "floor"
+temporary = true
+
+[policy.INVALID_REQUEST]
+cooldown = "none"
+hint = "Pyynnön virhe. Ei jäähyä."
+temporary = false
+
+[policy.METHOD_NOT_ALLOWED]
+cooldown = "none"
+hint = "Pyyntöön liittyvä virhe."
+temporary = false
+
+[policy.MISSING_SESSION_ID]
+cooldown = "none"
+hint = "Tarkista OpenCode-istunnon vaatimukset."
+temporary = false
+
+[policy.MODEL_REQUIRES_PAID_PLAN]
+backoff_growth = false
+cooldown = "quarantine"
+hint = "Malli vaatii maksullisen suunnitelman."
+quarantine_hours = 24
+scope = "provider_model"
+temporary = false
+
+[policy.NOT_FOUND]
+backoff_growth = false
+cooldown = "quarantine"
+hint = "Tarkista mallin tunniste ja API-osoite."
+quarantine_hours = 24
+scope = "provider_model"
+temporary = false
+
+[policy.QUOTA_EXCEEDED]
+affects_quality = false
+backoff_growth = false
+cooldown = "max"
+hint = "Saldo tai kiintiö on loppu. Sama politiikka kuin HTTP 402."
+retry_after = "ignore"
+temporary = false
+
+[policy.RATE_LIMIT_EXCEEDED]
+affects_quality = false
+base_clamp_seconds = [
+    30,
+    300,
+]
+cooldown = "transient"
+node_breaker = true
+retry_after = "floor"
+temporary = true
+
+[policy.REQUEST_CANCELLED]
+affects_quality = false
+hint = "Käyttäjän oma peruutus ei saa aiheuttaa turhaa automaattista uudelleenajoa ylemmällä tasolla."
+retryable = true
+temporary = true
+
+[policy.REQUEST_TOO_LONG]
+cooldown = "none"
+hint = "Tarkista pyynnön pituus, jos ongelma toistuu."
+temporary = false
+
+[policy.SERVICE_UNAVAILABLE]
+affects_quality = false
+cooldown = "transient"
+node_breaker = true
+retry_after = "floor"
+temporary = true
+
+[policy.TEXT_TOO_LONG]
+cooldown = "none"
+hint = "Tarkista pyynnön pituus, jos ongelma toistuu."
+temporary = false
+
+[policy.TIMEOUT]
+affects_quality = false
+cooldown = "transient"
+node_breaker = true
+retry_after = "floor"
+temporary = true
+
+[policy.UNKNOWN_ERROR]
+node_breaker = false
+temporary = false
+
+[[rule]]
+code = "MISSING_SESSION_ID"
+id = "missing-session-id"
+
+[rule.when]
+body_code_in = [
+    "MissingSessionID",
+    "missing_session_id",
+]
+
+[[rule]]
+code = "QUOTA_EXCEEDED"
+id = "quota-402"
+
+[rule.when]
+status = 402
+
+[[rule]]
+code = "QUOTA_EXCEEDED"
+id = "quota-456"
+
+[rule.when]
+status = 456
+
+[[rule]]
+code = "DAILY_LIMIT_EXCEEDED"
+id = "daily-limit-429"
+
+[rule.when]
+body_code_in = [
+    "FreeUsageLimitError",
+    "free_daily_limit_reached",
+]
+status = 429
+
+[[rule]]
+code = "QUOTA_EXCEEDED"
+id = "quota-429"
+
+[rule.when]
+body_code_in = [
+    "payment_required",
+    "credit_balance_exhausted",
+    "insufficient_quota",
+    "insufficient_balance",
+    "insufficient_credits",
+    "InsufficientBalanceError",
+]
+status = 429
+
+[[rule]]
+code = "CONCURRENCY_LIMIT_EXCEEDED"
+id = "concurrency-429"
+
+[rule.when]
+body_code_in = ["concurrency_limit_reached"]
+status = 429
+
+[[rule]]
+code = "RATE_LIMIT_EXCEEDED"
+id = "rate-limit-429"
+
+[rule.when]
+status = 429
+
+[[rule]]
+code = "MODEL_REQUIRES_PAID_PLAN"
+id = "paid-plan-403"
+
+[rule.when]
+body_code_in = ["model_requires_paid_plan"]
+status = 403
+
+[[rule]]
+code = "AUTH_BLOCKED"
+id = "free-tier-403"
+
+[rule.when]
+body_code_in = ["FreeTierError"]
+status = 403
+
+[[rule]]
+code = "ACCESS_DENIED"
+id = "access-denied-403"
+
+[rule.when]
+status = 403
+
+[[rule]]
+code = "AUTH_FAILED"
+id = "auth-failed-401"
+
+[rule.when]
+status = 401
+
+[[rule]]
+code = "NOT_FOUND"
+id = "not-found-404"
+
+[rule.when]
+status = 404
+
+[[rule]]
+code = "INVALID_REQUEST"
+id = "invalid-request-400"
+
+[rule.when]
+status = 400
+
+[[rule]]
+code = "METHOD_NOT_ALLOWED"
+id = "method-not-allowed-405"
+
+[rule.when]
+status = 405
+
+[[rule]]
+code = "ALREADY_EXISTS"
+id = "already-exists-409"
+
+[rule.when]
+status = 409
+
+[[rule]]
+code = "TIMEOUT"
+id = "timeout-408"
+
+[rule.when]
+status = 408
+
+[[rule]]
+code = "REQUEST_TOO_LONG"
+id = "request-too-long-413"
+
+[rule.when]
+status = 413
+
+[[rule]]
+code = "TEXT_TOO_LONG"
+id = "text-too-long-414"
+
+[rule.when]
+status = 414
+
+[[rule]]
+code = "ENDPOINT_UNAVAILABLE"
+id = "endpoint-unavailable-text"
+
+[rule.when]
+status = 422
+text_contains = "endpoint is unavailable"
+
+[[rule]]
+code = "ENDPOINT_UNAVAILABLE"
+id = "endpoint-unavailable-code"
+
+[rule.when]
+body_code_in = ["endpoint_unavailable"]
+status = 422
+
+[[rule]]
+code = "INVALID_REQUEST"
+id = "invalid-request-422"
+
+[rule.when]
+status = 422
+
+[[rule]]
+code = "REQUEST_CANCELLED"
+id = "request-cancelled-499"
+
+[rule.when]
+status = 499
+
+[[rule]]
+code = "SERVICE_UNAVAILABLE"
+id = "service-unavailable-5xx"
+
+[rule.when]
+status_in = [
+    500,
+    502,
+    503,
+    504,
+    529,
+]
