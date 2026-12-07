@@ -150,7 +150,48 @@ def package_info(name: str, ecosystem: str = "pypi", version: str | None = None)
             "freshness": "live-registry",
             "freshness_note": "Live registry response (crates.io API). Verify crate/version and API usage.",
         }
-    raise ValueError(f"Unsupported ecosystem: {ecosystem} (supported: pypi, npm, crates.io)")
+    if eco in {"maven", "mvn", "maven-central"}:
+        raw = (name or "").strip()
+        group = artifact = None
+        if ":" in raw:
+            parts = raw.split(":")
+            if len(parts) >= 2:
+                group, artifact = parts[0], parts[1]
+        elif "/" in raw:
+            parts = raw.split("/")
+            if len(parts) >= 2:
+                group, artifact = parts[0], parts[1]
+        if not group or not artifact:
+            raise ValueError("Maven package name must be 'group:artifact' (or group/artifact)")
+        if version:
+            url = (
+                "https://search.maven.org/solrsearch/select?"
+                + urllib.parse.urlencode({"q": f'g:"{group}" AND a:"{artifact}" AND v:"{version}"', "rows": "5", "wt": "json"})
+            )
+        else:
+            url = (
+                "https://search.maven.org/solrsearch/select?"
+                + urllib.parse.urlencode({"q": f'g:"{group}" AND a:"{artifact}"', "rows": "5", "wt": "json", "core": "gav"})
+            )
+        data = _safe_http_get_json(url)
+        resp = (data.get("response") or {}) if isinstance(data, dict) else {}
+        docs = resp.get("docs") or []
+        top = docs[0] if docs else {}
+        latest = top.get("v") or top.get("latestVersion") or version
+        versions = [d.get("v") for d in docs if isinstance(d, dict) and d.get("v")]
+        return {
+            "source": "maven-central",
+            "source_priority": "package-registry",
+            "name": f"{group}:{artifact}",
+            "group": group,
+            "artifact": artifact,
+            "version": latest,
+            "repository": top.get("repositoryId"),
+            "available_versions_tail": versions[:10],
+            "freshness": "live-registry",
+            "freshness_note": "Live registry response (Maven Central Solr search API). Verify coordinates/version compatibility.",
+        }
+    raise ValueError(f"Unsupported ecosystem: {ecosystem} (supported: pypi, npm, crates.io, maven)")
 
 
 def fetch_docs(library: str, ecosystem: str = "pypi", version: str | None = None) -> dict[str, Any]:
