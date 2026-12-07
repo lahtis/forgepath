@@ -598,7 +598,7 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 
 ## Virhepolitiikka (data-first)
 
-- [ ] **Virhesäännöt dataksi (luonnos → ydin):** muuta `docs/suunnitelmat/virhesäännöt/`-prototyyppi ydinmoduuliksi (`core/error_rules.py`) ja CLI-komennoksi (`forgepath errors check`). Kytke provider-virheiden normalisointi/reititys käyttämään samaa sääntödataa ilman provider-if-haaroja. TODO:t: 413/414-mäppäys, 401/403/499/UNKNOWN jäähypolitiikka, MissingSessionID provider-scope.
+- [~] **Virhesäännöt dataksi (luonnos → ydin):** [OpenAI-yhteensopiva sääntöpohja](error-rules/openai-compatible/README.md), graafivienti ja tarkistin siirretty pysyvään sijaintiin. Seuraava: yhtenäistä GTK4-simulaatio ja tarkistin, siirrä tulkinta ytimeen ja lisää `forgepath errors check`. Kytke normalisointi ja reititys yhteiseen sääntödataan ja tue tarkastettujen profiilien palvelukohtaisia poikkeamia sekä omien rajapintojen sääntöpohjia. TODO:t: 413/414-mäppäys, 401/403/499/UNKNOWN jäähypolitiikka, MissingSessionID provider-scope.
 
 ## Patchbay / node editor (suunnittelu)
 

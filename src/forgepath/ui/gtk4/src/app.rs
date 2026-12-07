@@ -1023,11 +1023,12 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let status_label = status_label.clone();
         let state_c = state.clone();
         err_graph_btn.connect_clicked(move |_| {
+            const DEFAULT_ERROR_RULES: &str = "error-rules/openai-compatible/errors.default.toml";
             let repo = state_c.borrow().active_project.clone().unwrap_or_else(|| ".".to_string());
-            let mut path = std::path::Path::new(&repo).join("docs/suunnitelmat/virhesäännöt/errors.default.toml");
+            let mut path = std::path::Path::new(&repo).join(DEFAULT_ERROR_RULES);
             if !path.exists() {
                 let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
-                let alt = cwd.join("docs/suunnitelmat/virhesäännöt/errors.default.toml");
+                let alt = cwd.join(DEFAULT_ERROR_RULES);
                 if alt.exists() { path = alt; }
             }
             match std::fs::read_to_string(&path) {

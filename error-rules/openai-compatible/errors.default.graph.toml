@@ -1,4 +1,5 @@
 schema_version = 1
+kind = "openai_compatible"
 
 [fallback]
 code = "UNKNOWN_ERROR"

@@ -1,4 +1,4 @@
-# Forgepath: virheiden tunnistus ja politiikka dataksi (luonnos).
+# Forgepathin virhesääntöpohja OpenAI-yhteensopiville rajapinnoille.
 # Muunnettu dokumentista "Virhekoodit ja mallien reititys".
 #
 # Säännöt arvioidaan tiedostossa ylhäältä alas, ensimmäinen osuma voittaa.
@@ -9,6 +9,7 @@
 # "ehdotus" = uusi kenttä, jota dokumentti ei vielä kuvaa suoraan.
 
 schema_version = 1
+kind = "openai_compatible"
 
 [parse]
 # Mistä kentistä palvelun oma virhekoodi luetaan.
