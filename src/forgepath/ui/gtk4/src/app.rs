@@ -1039,6 +1039,211 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                         editor.view.set_graph(graph);
                         editor.view.widget.set_content_width(1600);
                         editor.view.widget.set_content_height(2400);
+
+                        // inspector
+                        let inspector = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+                        inspector.set_margin_top(8); inspector.set_margin_bottom(8); inspector.set_margin_start(8); inspector.set_margin_end(8);
+                        inspector.set_width_request(320);
+                        let insp_title = gtk4::Label::builder().label("Inspector").halign(gtk4::Align::Start).css_classes(["title-4"]).build();
+                        let insp_kind = gtk4::Label::builder().label("Valitse solmu").halign(gtk4::Align::Start).wrap(true).selectable(true).build();
+                        inspector.append(&insp_title);
+                        inspector.append(&insp_kind);
+
+                        let rule_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+                        let rule_id = gtk4::Entry::builder().placeholder_text("rule id").build();
+                        let rule_code = gtk4::ComboBoxText::new();
+                        rule_code.append_text("RATE_LIMIT_EXCEEDED");
+                        rule_code.append_text("QUOTA_EXCEEDED");
+                        rule_code.append_text("DAILY_LIMIT_EXCEEDED");
+                        rule_code.append_text("CONCURRENCY_LIMIT_EXCEEDED");
+                        rule_code.append_text("AUTH_FAILED");
+                        rule_code.append_text("ACCESS_DENIED");
+                        rule_code.append_text("AUTH_BLOCKED");
+                        rule_code.append_text("MISSING_SESSION_ID");
+                        rule_code.append_text("MODEL_REQUIRES_PAID_PLAN");
+                        rule_code.append_text("INVALID_REQUEST");
+                        rule_code.append_text("REQUEST_TOO_LONG");
+                        rule_code.append_text("TEXT_TOO_LONG");
+                        rule_code.append_text("METHOD_NOT_ALLOWED");
+                        rule_code.append_text("ALREADY_EXISTS");
+                        rule_code.append_text("NOT_FOUND");
+                        rule_code.append_text("TIMEOUT");
+                        rule_code.append_text("SERVICE_UNAVAILABLE");
+                        rule_code.append_text("ENDPOINT_UNAVAILABLE");
+                        rule_code.append_text("REQUEST_CANCELLED");
+                        rule_code.append_text("UNKNOWN_ERROR");
+                        let rule_status = gtk4::Entry::builder().placeholder_text("when.status (esim. 429)").build();
+                        let rule_body = gtk4::Entry::builder().placeholder_text("when.body_code").build();
+                        let rule_text = gtk4::Entry::builder().placeholder_text("when.text_contains").build();
+                        let rule_apply = gtk4::Button::with_label("Käytä sääntöön / Apply rule");
+                        for (lbl, w) in [("id", rule_id.upcast_ref::<gtk4::Widget>()), ("code", rule_code.upcast_ref::<gtk4::Widget>()), ("status", rule_status.upcast_ref::<gtk4::Widget>()), ("body_code", rule_body.upcast_ref::<gtk4::Widget>()), ("text_contains", rule_text.upcast_ref::<gtk4::Widget>())] {
+                            let b = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+                            b.append(&gtk4::Label::builder().label(lbl).halign(gtk4::Align::Start).css_classes(["dim-label"]).build());
+                            b.append(w);
+                            rule_box.append(&b);
+                        }
+                        rule_box.append(&rule_apply);
+                        rule_box.set_visible(false);
+                        inspector.append(&rule_box);
+
+                        let policy_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+                        let policy_code = gtk4::Label::builder().label("-").halign(gtk4::Align::Start).selectable(true).build();
+                        let policy_cooldown = gtk4::Entry::builder().placeholder_text("cooldown (none/transient/quota_24h/...)").build();
+                        let policy_failure = gtk4::ComboBoxText::new();
+                        for v in ["provider_transient","provider_permanent_model","provider_auth","provider_request_shape","provider_quota","provider_daily_limit","provider_rate_limit","provider_concurrency_limit","provider_unknown"] { policy_failure.append_text(v); }
+                        let policy_apply = gtk4::Button::with_label("Käytä policyyn / Apply policy");
+                        for (lbl, w) in [("code", policy_code.upcast_ref::<gtk4::Widget>()), ("cooldown", policy_cooldown.upcast_ref::<gtk4::Widget>()), ("failure_class", policy_failure.upcast_ref::<gtk4::Widget>())] {
+                            let b = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+                            b.append(&gtk4::Label::builder().label(lbl).halign(gtk4::Align::Start).css_classes(["dim-label"]).build());
+                            b.append(w);
+                            policy_box.append(&b);
+                        }
+                        policy_box.append(&policy_apply);
+                        policy_box.set_visible(false);
+                        inspector.append(&policy_box);
+
+                        let sep_insp = gtk4::Separator::new(gtk4::Orientation::Vertical);
+                        editor.root.append(&sep_insp);
+                        editor.root.append(&inspector);
+
+                        // inspector wiring
+                        {
+                            let original = original.clone();
+                            let insp_kind = insp_kind.clone();
+                            let rule_box = rule_box.clone();
+                            let policy_box = policy_box.clone();
+                            let rule_id = rule_id.clone();
+                            let rule_code = rule_code.clone();
+                            let rule_status = rule_status.clone();
+                            let rule_body = rule_body.clone();
+                            let rule_text = rule_text.clone();
+                            let policy_code = policy_code.clone();
+                            let policy_cooldown = policy_cooldown.clone();
+                            let policy_failure = policy_failure.clone();
+                            editor.view.set_on_select(move |sel| {
+                                rule_box.set_visible(false);
+                                policy_box.set_visible(false);
+                                let Some(id) = sel else { insp_kind.set_label("Valitse solmu"); return; };
+                                let value = original.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default()));
+                                if let Some(idx_str) = id.strip_prefix("rule:") {
+                                    if let Ok(idx) = idx_str.parse::<usize>() {
+                                        if let Some(rule) = value.get("rule").and_then(|v| v.as_array()).and_then(|a| a.get(idx)) {
+                                            insp_kind.set_label(&format!("Sääntö: {}", id));
+                                            rule_id.set_text(rule.get("id").and_then(|v| v.as_str()).unwrap_or(""));
+                                            let code = rule.get("code").and_then(|v| v.as_str()).unwrap_or("");
+                                            rule_code.set_active_id(Some(code));
+                                            // fallback: set by matching text
+                                            if rule_code.active_text().as_deref() != Some(code) {
+                                                // try to select by scanning
+                                                let mut i = 0;
+                                                loop {
+                                                    rule_code.set_active(Some(i));
+                                                    if rule_code.active_text().is_none() { rule_code.set_active(None); break; }
+                                                    if rule_code.active_text().as_deref() == Some(code) { break; }
+                                                    i += 1;
+                                                    if i > 50 { rule_code.set_active(None); break; }
+                                                }
+                                            }
+                                            let when = rule.get("when").and_then(|v| v.as_table());
+                                            let status = when.and_then(|w| w.get("status")).map(|v| v.to_string()).unwrap_or_default();
+                                            let body = when.and_then(|w| w.get("body_code")).and_then(|v| v.as_str()).unwrap_or("");
+                                            let text = when.and_then(|w| w.get("text_contains")).and_then(|v| v.as_str()).unwrap_or("");
+                                            rule_status.set_text(&status);
+                                            rule_body.set_text(body);
+                                            rule_text.set_text(text);
+                                            rule_box.set_visible(true);
+                                            return;
+                                        }
+                                    }
+                                }
+                                if let Some(code) = id.strip_prefix("code:") {
+                                    insp_kind.set_label(&format!("Policy: {}", code));
+                                    policy_code.set_label(code);
+                                    let pol = value.get("policy").and_then(|v| v.as_table()).and_then(|t| t.get(code)).and_then(|v| v.as_table());
+                                    let cooldown = pol.and_then(|p| p.get("cooldown")).and_then(|v| v.as_str()).unwrap_or("");
+                                    policy_cooldown.set_text(cooldown);
+                                    let fc = pol.and_then(|p| p.get("failure_class")).and_then(|v| v.as_str()).unwrap_or("");
+                                    let mut i = 0;
+                                    loop {
+                                        policy_failure.set_active(Some(i));
+                                        if policy_failure.active_text().is_none() { policy_failure.set_active(None); break; }
+                                        if policy_failure.active_text().as_deref() == Some(fc) { break; }
+                                        i += 1;
+                                        if i > 50 { policy_failure.set_active(None); break; }
+                                    }
+                                    policy_box.set_visible(true);
+                                    return;
+                                }
+                                insp_kind.set_label(&format!("Solmu: {}", id));
+                            });
+                        }
+
+                        {
+                            let original = original.clone();
+                            let view_c = editor.view.clone();
+                            let rule_id = rule_id.clone();
+                            let rule_code = rule_code.clone();
+                            let rule_status = rule_status.clone();
+                            let rule_body = rule_body.clone();
+                            let rule_text = rule_text.clone();
+                            let insp_kind = insp_kind.clone();
+                            rule_apply.connect_clicked(move |_| {
+                                let Some(sel) = view_c.selected_node_id() else { insp_kind.set_label("Ei valittua sääntöä"); return; };
+                                let Some(idx_str) = sel.strip_prefix("rule:") else { insp_kind.set_label("Valittu solmu ei ole sääntö"); return; };
+                                let Ok(idx) = idx_str.parse::<usize>() else { return; };
+                                let mut value = original.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default()));
+                                let Some(rules) = value.get_mut("rule").and_then(|v| v.as_array_mut()) else { insp_kind.set_label("rules puuttuu"); return; };
+                                let Some(rule) = rules.get_mut(idx).and_then(|v| v.as_table_mut()) else { insp_kind.set_label("rule indeksi puuttuu"); return; };
+                                let new_id = rule_id.text().trim().to_string();
+                                if !new_id.is_empty() { rule.insert("id".into(), toml::Value::String(new_id)); }
+                                if let Some(code) = rule_code.active_text() { rule.insert("code".into(), toml::Value::String(code.to_string())); }
+                                let when = rule.entry("when").or_insert_with(|| toml::Value::Table(Default::default()));
+                                if let Some(when) = when.as_table_mut() {
+                                    let st = rule_status.text().trim().to_string();
+                                    if st.is_empty() { when.remove("status"); }
+                                    else if let Ok(n) = st.parse::<i64>() { when.insert("status".into(), toml::Value::Integer(n)); }
+                                    let bc = rule_body.text().trim().to_string();
+                                    if bc.is_empty() { when.remove("body_code"); } else { when.insert("body_code".into(), toml::Value::String(bc)); }
+                                    let tx = rule_text.text().trim().to_string();
+                                    if tx.is_empty() { when.remove("text_contains"); } else { when.insert("text_contains".into(), toml::Value::String(tx)); }
+                                }
+                                let mut graph = crate::services::router_graph::graph_from_toml(&value);
+                                let old = view_c.graph();
+                                for n in &mut graph.nodes { if let Some(on) = old.nodes.iter().find(|x| x.id == n.id) { n.x = on.x; n.y = on.y; } }
+                                view_c.set_graph(graph);
+                                if let Ok(mut o) = original.try_borrow_mut() { *o = value; }
+                                insp_kind.set_label("Sääntö päivitetty graafiin (tallenna erikseen)");
+                            });
+                        }
+
+                        {
+                            let original = original.clone();
+                            let view_c = editor.view.clone();
+                            let policy_code = policy_code.clone();
+                            let policy_cooldown = policy_cooldown.clone();
+                            let policy_failure = policy_failure.clone();
+                            let insp_kind = insp_kind.clone();
+                            policy_apply.connect_clicked(move |_| {
+                                let code = policy_code.label().to_string();
+                                if code.is_empty() || code == "-" { insp_kind.set_label("Ei valittua policyä"); return; }
+                                let mut value = original.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default()));
+                                let root = value.as_table_mut();
+                                let Some(root) = root else { return; };
+                                let policy = root.entry("policy").or_insert_with(|| toml::Value::Table(Default::default()));
+                                let Some(policy_tbl) = policy.as_table_mut() else { return; };
+                                let entry = policy_tbl.entry(code.clone()).or_insert_with(|| toml::Value::Table(Default::default()));
+                                let Some(entry_tbl) = entry.as_table_mut() else { return; };
+                                let cd = policy_cooldown.text().trim().to_string();
+                                if cd.is_empty() { entry_tbl.remove("cooldown"); } else { entry_tbl.insert("cooldown".into(), toml::Value::String(cd)); }
+                                if let Some(fc) = policy_failure.active_text() { entry_tbl.insert("failure_class".into(), toml::Value::String(fc.to_string())); }
+                                let mut graph = crate::services::router_graph::graph_from_toml(&value);
+                                let old = view_c.graph();
+                                for n in &mut graph.nodes { if let Some(on) = old.nodes.iter().find(|x| x.id == n.id) { n.x = on.x; n.y = on.y; } }
+                                view_c.set_graph(graph);
+                                if let Ok(mut o) = original.try_borrow_mut() { *o = value; }
+                                insp_kind.set_label(&format!("Policy {} päivitetty graafiin (tallenna erikseen)", code));
+                            });
+                        }
                         let toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
                         toolbar.set_margin_start(8); toolbar.set_margin_end(8); toolbar.set_margin_top(6); toolbar.set_margin_bottom(6);
                         let del = gtk4::Button::with_label("Poista linkki");

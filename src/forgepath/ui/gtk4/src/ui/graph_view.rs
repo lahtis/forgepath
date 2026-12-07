@@ -11,6 +11,8 @@ const PORT_PAD_Y: f64 = 28.0;
 const PORT_GAP_Y: f64 = 20.0;
 const NODE_PAD_X: f64 = 12.0;
 
+type SelectCb = Rc<RefCell<Option<Box<dyn Fn(Option<String>)>>>>;
+
 #[derive(Clone)]
 pub struct GraphView {
     pub widget: gtk4::DrawingArea,
@@ -22,6 +24,7 @@ pub struct GraphView {
     pan: Rc<RefCell<(f64, f64)>>,
     sim_path: Rc<RefCell<Vec<(f64,f64)>>>,
     sim_t: Rc<RefCell<f64>>,
+    on_select: SelectCb,
 }
 
 #[derive(Clone)]
@@ -57,6 +60,7 @@ impl GraphView {
         let sim_path = Rc::new(RefCell::new(Vec::<(f64,f64)>::new()));
         let sim_t = Rc::new(RefCell::new(-1.0_f64));
         let last_cursor = Rc::new(RefCell::new((0.0_f64, 0.0_f64)));
+        let on_select: SelectCb = Rc::new(RefCell::new(None));
 
         let g = graph.clone();
         let sel = selected_link.clone();
@@ -86,6 +90,7 @@ impl GraphView {
                 let zoom_c = zoom.clone();
                 let pan_c = pan.clone();
                 let last_cursor_c = last_cursor.clone();
+                let on_select_c = on_select.clone();
                 click.connect_pressed(move |gesture, _n, sx, sy| {
                     area_c.grab_focus();
                     *last_cursor_c.borrow_mut() = (sx, sy);
@@ -139,6 +144,8 @@ impl GraphView {
                         *drag_c.borrow_mut() = mode;
                     }
                     status_c.borrow_mut().clear();
+                    let selected = sel_n.borrow().clone();
+                    if let Some(cb) = on_select_c.borrow().as_ref() { cb(selected); }
                     area_c.queue_draw();
                 });
             }
@@ -280,18 +287,34 @@ impl GraphView {
             area.add_controller(keys);
         }
 
-        Self { widget: area, graph, selected_link, selected_node, status, zoom, pan, sim_path, sim_t }
+        Self { widget: area, graph, selected_link, selected_node, status, zoom, pan, sim_path, sim_t, on_select }
     }
 
     pub fn set_graph(&self, graph: Graph) {
         *self.graph.borrow_mut() = graph;
         *self.selected_link.borrow_mut() = None;
         *self.selected_node.borrow_mut() = None;
+        self.emit_select();
         self.widget.queue_draw();
     }
 
     pub fn graph(&self) -> Graph {
         self.graph.borrow().clone()
+    }
+
+    pub fn selected_node_id(&self) -> Option<String> {
+        self.selected_node.borrow().clone()
+    }
+
+    pub fn set_on_select<F: Fn(Option<String>) + 'static>(&self, f: F) {
+        *self.on_select.borrow_mut() = Some(Box::new(f));
+    }
+
+    fn emit_select(&self) {
+        let id = self.selected_node.borrow().clone();
+        if let Some(cb) = self.on_select.borrow().as_ref() {
+            cb(id);
+        }
     }
 
     pub fn remove_selected_link(&self) -> bool {
@@ -313,6 +336,7 @@ impl GraphView {
         drop(g);
         if removed {
             *self.selected_node.borrow_mut() = None;
+            self.emit_select();
             self.widget.queue_draw();
         }
         removed
