@@ -11,37 +11,6 @@ tier = "free"
 # OpenRouterin malliluettelon päätepiste
 models_addr = "https://openrouter.ai/api/v1/models"
 
-[provider.tiers]
-tier0 = "free"
-tier1 = "tier 1"
-tier2 = "tier 2"
-tier3 = "tier 3"
-tier4 = "tier 4"
-
-# OpenRouterin ilmaistaso: yleensä 20 RPM ja 50 RPD (ilman saldoa)
-# Huom: TPM/TPD ei ole julkisesti taattu kiinteäksi, alla on konservatiivinen arvio
-[provider.tier0.limits]
-rpm = 20
-rpd = 50
-tpm = 8000
-tpd = 200000
-
-# Maksullinen taso (kun tilillä on saldoa, RPD nousee yleensä 1000:een)
-[provider.tier1.limits]
-rpm = 20
-rpd = 1000
-tpm = 8000
-tpd = 200000
-
-# Tier 2-4: OpenRouterilla ei ole julkista kiinteää porrastusta,
-# säilytetään alkuperäiset arvot varalla
-[provider.tier2.limits]
-rpm = 30
-rpd = 1000
-tpm = 8000
-tpd = 200000
-
-
 models = [
   "stealth/tinsel-alpha",
   "qwen/qwen4-35b-a3b",
@@ -514,6 +483,38 @@ models = [
   "openrouter/free",
   "openrouter/bodybuilder",
 ]
+
+[provider.tiers]
+tier0 = "free"
+tier1 = "tier 1"
+tier2 = "tier 2"
+tier3 = "tier 3"
+tier4 = "tier 4"
+
+# OpenRouterin ilmaistaso: yleensä 20 RPM ja 50 RPD (ilman saldoa)
+# Huom: TPM/TPD ei ole julkisesti taattu kiinteäksi, alla on konservatiivinen arvio
+[provider.tier0.limits]
+rpm = 20
+rpd = 50
+tpm = 8000
+tpd = 200000
+
+# Maksullinen taso (kun tilillä on saldoa, RPD nousee yleensä 1000:een)
+[provider.tier1.limits]
+rpm = 20
+rpd = 1000
+tpm = 8000
+tpd = 200000
+
+# Tier 2-4: OpenRouterilla ei ole julkista kiinteää porrastusta,
+# säilytetään alkuperäiset arvot varalla
+[provider.tier2.limits]
+rpm = 30
+rpd = 1000
+tpm = 8000
+tpd = 200000
+
+
 [research]
 status = "draft"
 checked_on = ""

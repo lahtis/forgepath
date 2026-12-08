@@ -23,7 +23,8 @@ Roskakori poistaa palvelun Forgepathin mallivalinnasta. Ollaman asennus ja malli
 
 - **Aseta se minulle** avaa paikallisen moottorin valinnan. Vaihtoehdot ovat Ollama, vLLM, SGLang, LocalAI ja llama.cpp. Valinta näyttää moottorin virallisen asennusohjeen. Automaattinen asennus on vielä työn alla.
 - **Yhdistä olemassa olevaan** ottaa PATHista löytyvän Ollaman käyttöön.
-- **Pilvipalvelu** avaa mukautetun yhteyslomakkeen. Valitse palvelu, anna nimi ja Base URL ja valitse API-muoto sekä tunnistautuminen. API-avaimesta tallennetaan env-tiedoston ja muuttujan nimi tai avainnipun merkinnän nimi. Lisää mallit tarvittaessa käsin ja valitse mallihaku- sekä keskustelukohtainen jakamisasetus. **Tallenna ja yhdistä** tallentaa profiilin paikallisiin GTK4-asetuksiin. Etäyhteyden tarkistus, automaattinen mallihaku ja pilvipalvelujen käyttö chatissa ovat työn alla.
+- **Pilvipalvelu** avaa mukautetun yhteyslomakkeen. Valinta täydentää palvelun oletukset saatavilla olevasta `routers/*.toml`-pohjasta. API-avaimesta tallennetaan env-tiedoston ja muuttujan nimi tai avainnipun merkinnän nimi.
+- **Tallenna ja yhdistä** tallentaa profiilin paikallisiin GTK4-asetuksiin. Kun OpenRouterin automaattinen mallihaku on valittuna, GTK4 hakee julkisen mallilistan `curl`-komennolla. Osoite, aikaraja ja mahdollinen `models_max_bytes`-raja luetaan router-pohjasta. Käsin lisätyt mallit pysyvät käytettävissä. Jos haku epäonnistuu, valitsin näyttää myös TOML-pohjan mallit. Pilvipalvelun käyttö suunnitteluchatissa ja jakamisluvan tarkistus ovat työn alla.
 
 ## Asetukset
 

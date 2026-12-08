@@ -1,0 +1,172 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use serde::Deserialize;
+
+use super::router_drafts;
+
+#[derive(Clone, Debug)]
+pub struct ProviderEntry {
+    pub name: String,
+    pub base_url: String,
+    pub api_key_env: String,
+    pub models_url: String,
+    pub timeout: String,
+    pub protocol: String,
+    pub max_catalog_bytes: i64,
+    pub models: Vec<String>,
+}
+
+pub fn load() -> BTreeMap<String, ProviderEntry> {
+    let mut result = BTreeMap::new();
+    for draft in router_drafts::list_drafts(Path::new("."))
+        .into_iter()
+        .filter(|draft| draft.source != "ui")
+    {
+        let Ok((form, raw)) = router_drafts::load_form(&draft.path) else {
+            continue;
+        };
+        if form.id.is_empty() || !form.base_url.starts_with("https://") {
+            continue;
+        }
+        let models = merge_models(
+            form.models.lines().map(str::to_owned),
+            [form.model].into_iter(),
+        );
+        let fields = raw.get("provider").and_then(toml::Value::as_table);
+        let protocol = fields
+            .and_then(|provider| provider.get("protocol"))
+            .and_then(toml::Value::as_str)
+            .unwrap_or_default();
+        let max_catalog_bytes = fields
+            .and_then(|provider| provider.get("models_max_bytes"))
+            .and_then(toml::Value::as_integer)
+            .filter(|value| *value > 0)
+            .unwrap_or(8 * 1024 * 1024);
+        result.entry(form.id).or_insert(ProviderEntry {
+            name: form.name,
+            base_url: form.base_url,
+            api_key_env: form.api_key_env,
+            models_url: form.models_addr,
+            timeout: form.timeout,
+            protocol: protocol.into(),
+            max_catalog_bytes,
+            models,
+        });
+    }
+    result
+}
+
+pub fn merge_models(
+    first: impl IntoIterator<Item = String>,
+    second: impl IntoIterator<Item = String>,
+) -> Vec<String> {
+    first
+        .into_iter()
+        .chain(second)
+        .filter(|id| !id.is_empty())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+#[derive(Deserialize)]
+struct OpenRouterResponse {
+    data: Vec<ModelEntry>,
+}
+
+#[derive(Deserialize)]
+struct ModelEntry {
+    id: String,
+}
+
+fn parse_openrouter_models(response: &str) -> Result<Vec<String>, String> {
+    let response: OpenRouterResponse = serde_json::from_str(response).map_err(|e| e.to_string())?;
+    Ok(merge_models(
+        response.data.into_iter().map(|model| model.id),
+        [],
+    ))
+}
+
+#[cfg(feature = "gui")]
+pub async fn refresh_openrouter(
+    entry: &ProviderEntry,
+    base_url: &str,
+) -> Result<Vec<String>, String> {
+    use gtk4::{gio, glib};
+    use std::ffi::OsStr;
+
+    let allowed_endpoint = format!("{}/models", entry.base_url.trim_end_matches('/'));
+    let valid_endpoint = entry.models_url == allowed_endpoint
+        && glib::Uri::parse(&entry.models_url, glib::UriFlags::NONE).is_ok_and(|uri| {
+            uri.scheme() == "https"
+                && uri.userinfo().is_none()
+                && uri.query().is_none()
+                && uri.fragment().is_none()
+        });
+    if base_url.trim_end_matches('/') != entry.base_url.trim_end_matches('/') || !valid_endpoint {
+        return Err("The connection URL does not match the catalog endpoint".into());
+    }
+    if !entry
+        .timeout
+        .parse::<f64>()
+        .is_ok_and(|seconds| seconds > 0.0 && seconds.is_finite())
+    {
+        return Err("The router profile has no valid timeout".into());
+    }
+
+    // Public catalog only. Keep the subprocess bounded and ignore user curl configuration.
+    let max_catalog_bytes = entry.max_catalog_bytes.to_string();
+    let args = [
+        "curl",
+        "--disable",
+        "--proto",
+        "=https",
+        "--fail",
+        "--silent",
+        "--max-time",
+        &entry.timeout,
+        "--max-filesize",
+        &max_catalog_bytes,
+        "--globoff",
+        "--",
+        &entry.models_url,
+    ];
+    let argv: Vec<_> = args.iter().map(OsStr::new).collect();
+    let process = gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_PIPE)
+        .map_err(|err| err.to_string())?;
+    let (response, _) = process
+        .communicate_utf8_future(None)
+        .await
+        .map_err(|err| err.to_string())?;
+    if !process.is_successful() {
+        return Err("OpenRouter catalog request failed".into());
+    }
+    parse_openrouter_models(response.as_deref().unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loads_openrouter_defaults_and_model_ids_from_router_toml() {
+        let catalog = load();
+        let openrouter = catalog
+            .get("openrouter")
+            .expect("OpenRouter router template");
+        assert_eq!(openrouter.api_key_env, "OPENROUTER_API_KEY");
+        assert!(openrouter.models_url.starts_with(&openrouter.base_url));
+        assert!(openrouter.models.len() > 1);
+    }
+
+    #[test]
+    fn combines_catalog_and_manual_ids_without_duplicates() {
+        let remote =
+            parse_openrouter_models(r#"{"data":[{"id":"a"},{"id":"a"},{"id":"b"}]}"#).unwrap();
+        assert_eq!(
+            merge_models(["manual".into(), "a".into()], remote),
+            ["a", "b", "manual"]
+        );
+    }
+}

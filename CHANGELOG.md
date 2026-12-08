@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- GTK4: build cloud provider presets from router TOML files and refresh the public OpenRouter model catalog while retaining manually added models.
+
 - GTK4: add a cloud provider form for connection, API compatibility, credential references, manual models, catalog preferences, and message sharing settings.
 
 - GTK4: split Add Provider into guided local engine setup, connecting installed Ollama, and opening cloud provider profiles.

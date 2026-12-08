@@ -622,7 +622,8 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - **Tehty (mallivalikko):** suunnittelukentän alla näkyy haettava lista Ollaman asennetuista keskustelumalleista ja tallennettu valinta.
   - **Tehty (palveluvalikko):** sivupalkin alareunasta voi tarkistaa paikallisen Ollaman ja poistaa tai palauttaa sen Forgepathin mallivalikkoon. Painike näyttää valitun palvelun ja sen käyttövalmiuden. Palvelun voi ottaa käyttöön valikon Lisää palvelu -toiminnolla.
   - **Tehty (palvelun valinta):** Lisää palvelu avaa erilliset ikkunat paikallisen moottorin valinnalle, asennetun Ollaman yhdistämiselle ja pilvipalveluille. Moottorivalinnassa on asennusohjeet. Pilvipalveluikkunassa voi tallentaa yhteysasetukset, avainviitteet, mallivalinnat ja jakamisluvan.
-  - **Seuraava:** toteuta moottorien automaattinen asennus ja pilvipalvelun yhteystarkistus, avainviitteiden käyttö, mallihaku ja jakamisluvan valvonta suunnitteluchatissa. Kytke valittu suunnittelumalli keskusteluun ja käyttäjän valitsemiin liitteisiin. Lisää suunnitelmaluonnos ja käyttäjän valitseman tehtävän luovutus Python-Forgepathille.
+  - **Tehty (palvelukatalogi):** GTK4 lukee pilvipalvelujen oletuksia `routers/*.toml`-pohjista. OpenRouterin julkinen mallihaku yhdistyy käsin lisättyihin malleihin. TOML-pohja toimii varalistana.
+  - **Seuraava:** kytke valittu palvelu suunnitteluchatin lähetykseen ja tarkista jakamislupa viesteille ja liitteille ennen lähetystä. Toteuta avainviitteiden käyttö, muiden palvelujen mallihaku, automaattinen asennus ja suunnitelmaluonnos.
   - **Myöhemmin:** valitun projektin tiedostojen lukeminen suunnittelussa sekä projektin monitorointinäkymä.
 
 ## Valinnainen tulevaisuuden MCP-integraatio

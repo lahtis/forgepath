@@ -4,21 +4,21 @@ use libadwaita::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::services::{cloud_profiles, settings};
+use crate::services::{cloud_profiles, provider_catalog, settings};
 use crate::ui::strings::Strings;
 
-const PRESETS: [(&str, &str, bool); 11] = [
-    ("custom", "Custom Provider", false),
-    ("ollama_cloud", "Ollama Cloud", true),
-    ("openrouter", "OpenRouter", true),
-    ("groq", "Groq", true),
-    ("openai", "OpenAI", true),
-    ("anthropic", "Claude", true),
-    ("gemini", "Gemini", true),
-    ("mistral", "Mistral AI", true),
-    ("deepseek", "DeepSeek", true),
-    ("nvidia", "NVIDIA NIM", true),
-    ("cloudflare", "Cloudflare Workers AI", false),
+const PRESETS: [(&str, &str); 11] = [
+    ("custom", "Custom Provider"),
+    ("ollama_cloud", "Ollama Cloud"),
+    ("openrouter", "OpenRouter"),
+    ("groq", "Groq"),
+    ("openai", "OpenAI"),
+    ("anthropic", "Claude"),
+    ("gemini", "Gemini"),
+    ("mistral", "Mistral AI"),
+    ("deepseek", "DeepSeek"),
+    ("nvidia", "NVIDIA NIM"),
+    ("cloudflare", "Cloudflare Workers AI"),
 ];
 
 const FORMATS: [&str; 4] = ["openai_compatible", "anthropic", "gemini", "ollama"];
@@ -63,8 +63,24 @@ pub fn present(parent: &adw::Window, s: &Strings) {
     );
 
     let connection = group(&page, s.connection_group);
-    let mut preset_names = PRESETS.map(|(_, name, _)| name);
-    preset_names[0] = s.custom_provider_option;
+    let providers = Rc::new(provider_catalog::load());
+    let mut choices: Vec<(String, String)> = PRESETS
+        .iter()
+        .map(|(id, label)| ((*id).into(), (*label).into()))
+        .collect();
+    choices[0].1 = s.custom_provider_option.into();
+    for (id, provider) in providers.iter() {
+        if !PRESETS.iter().any(|(preset_id, _)| *preset_id == id) {
+            let label = if provider.name.is_empty() {
+                id
+            } else {
+                &provider.name
+            };
+            choices.push((id.clone(), label.clone()));
+        }
+    }
+    let presets = Rc::new(choices);
+    let preset_names: Vec<_> = presets.iter().map(|(_, label)| label.as_str()).collect();
     let preset = combo(&connection, s.provider_field, &preset_names);
     preset.set_use_markup(true);
     preset.set_title(&format!(
@@ -113,6 +129,40 @@ pub fn present(parent: &adw::Window, s: &Strings) {
     let discover = adw::SwitchRow::builder().title(s.discover_models).build();
     discover_group.add(&discover);
 
+    let catalog_models = gtk4::StringList::new(&[]);
+    let found = adw::ComboRow::builder()
+        .title(s.catalog_models)
+        .model(&catalog_models)
+        .enable_search(true)
+        .visible(false)
+        .build();
+    let use_model = gtk4::Button::with_label(s.add_model);
+    use_model.set_valign(gtk4::Align::Center);
+    found.add_suffix(&use_model);
+    discover_group.add(&found);
+    let found_ref = found.downgrade();
+    let models_ref = models.downgrade();
+    let entries_ref = Rc::downgrade(&model_entries);
+    let strings = s.clone();
+    use_model.connect_clicked(move |_| {
+        if let (Some(found), Some(models), Some(entries)) = (
+            found_ref.upgrade(),
+            models_ref.upgrade(),
+            entries_ref.upgrade(),
+        ) {
+            if let Some(value) = found.selected_item().and_downcast::<gtk4::StringObject>() {
+                let value = value.string();
+                if !entries
+                    .borrow()
+                    .iter()
+                    .any(|entry| entry.text().trim() == value.as_str())
+                {
+                    add_model(&models, &entries, &strings, &value);
+                }
+            }
+        }
+    });
+
     let sharing = group(&page, s.sharing_permissions);
     sharing.set_description(Some(s.sharing_warning));
     let policy = combo(
@@ -142,24 +192,49 @@ pub fn present(parent: &adw::Window, s: &Strings) {
     let catalog = discover.clone();
     let format_choice = format.clone();
     let auth_choice = auth.clone();
-    let refresh_preset = move |preset: &adw::ComboRow| {
-        let index = preset.selected() as usize;
-        let supports_catalog = PRESETS[index].2;
-        catalog.set_sensitive(supports_catalog || index == 0);
-        catalog.set_active(supports_catalog);
-        format_choice.set_selected(match PRESETS[index].0 {
-            "anthropic" => 1,
-            "gemini" => 2,
-            "ollama_cloud" => 3,
-            _ => 0,
-        });
-        auth_choice.set_selected(u32::from(matches!(
-            PRESETS[index].0,
-            "anthropic" | "gemini"
-        )));
+    let refresh_preset = {
+        let providers = providers.clone();
+        let presets = presets.clone();
+        let name = name.clone();
+        let url = url.clone();
+        let key = key.clone();
+        let found = found.clone();
+        move |preset: &adw::ComboRow| {
+            let Some((id, label)) = presets.get(preset.selected() as usize) else {
+                return;
+            };
+            let metadata = providers.get(id);
+            let supports_catalog =
+                id == "openrouter" && metadata.is_some_and(|entry| !entry.models_url.is_empty());
+            catalog.set_sensitive(supports_catalog);
+            catalog.set_active(supports_catalog);
+            found.set_visible(false);
+            if let Some(metadata) = metadata {
+                name.set_text(label);
+                url.set_text(&metadata.base_url);
+                key.set_text(&metadata.api_key_env);
+            }
+            let protocol = metadata
+                .map(|entry| entry.protocol.as_str())
+                .unwrap_or_default();
+            let native_format = match (protocol, id.as_str()) {
+                ("anthropic_messages", _) | ("", "anthropic") => 1,
+                ("gemini", _) | ("", "gemini") => 2,
+                ("ollama", _) | ("", "ollama_cloud") => 3,
+                _ => 0,
+            };
+            format_choice.set_selected(native_format);
+            auth_choice.set_selected(
+                if metadata.is_some_and(|entry| entry.api_key_env.is_empty()) {
+                    2
+                } else {
+                    u32::from(matches!(native_format, 1 | 2))
+                },
+            );
+        }
     };
     if let Some(saved) = saved {
-        if let Some(index) = PRESETS.iter().position(|(id, _, _)| *id == saved.preset) {
+        if let Some(index) = presets.iter().position(|(id, _)| *id == saved.preset) {
             preset.set_selected(index as u32);
         }
         refresh_preset(&preset);
@@ -172,9 +247,18 @@ pub fn present(parent: &adw::Window, s: &Strings) {
         }
         env_file.set_text(saved.env_file.as_deref().unwrap_or_default());
         key.set_text(saved.key_reference.as_deref().unwrap_or_default());
-        for model in saved.models {
-            add_model(&models, &model_entries, s, &model);
+        for model in &saved.models {
+            add_model(&models, &model_entries, s, model);
         }
+        let from_template = providers
+            .get(&saved.preset)
+            .map(|entry| entry.models.clone())
+            .unwrap_or_default();
+        show_catalog(
+            &found,
+            &catalog_models,
+            provider_catalog::merge_models(saved.models, from_template),
+        );
         discover.set_active(discover.is_sensitive() && saved.discover_models);
         select_id(&policy, &SHARING, &saved.message_sharing);
     } else {
@@ -211,7 +295,7 @@ pub fn present(parent: &adw::Window, s: &Strings) {
     source.connect_selected_notify(move |_| change_source());
 
     let strings = s.clone();
-    save.connect_clicked(move |_| {
+    save.connect_clicked(move |save| {
         let id = preset.selected() as usize;
         let input_name = name.text();
         let name = input_name.trim();
@@ -246,7 +330,7 @@ pub fn present(parent: &adw::Window, s: &Strings) {
                 }
             }
             let profile = cloud_profiles::CloudProfile {
-                preset: PRESETS[id].0.into(),
+                preset: presets[id].0.clone(),
                 name: name.into(),
                 base_url: base_url.into(),
                 api_format: FORMATS[format.selected() as usize].into(),
@@ -258,11 +342,54 @@ pub fn present(parent: &adw::Window, s: &Strings) {
                 discover_models: discover.is_sensitive() && discover.is_active(),
                 message_sharing: SHARING[policy.selected() as usize].into(),
             };
-            save_profile(path.as_ref(), profile)
+            save_profile(path.as_ref(), profile.clone())
+                .map(|()| profile)
                 .map_err(|_| strings.provider_save_failed.to_owned())
         };
+        if let Ok(profile) = &result {
+            let manual = profile.models.clone();
+            let entry = providers.get(&profile.preset).cloned();
+            if profile.preset == "openrouter" && profile.discover_models {
+                if let Some(entry) = entry {
+                    status.set_label(strings.loading_models);
+                    status.set_visible(true);
+                    save.set_sensitive(false);
+                    preset.set_sensitive(false);
+                    let status = status.clone();
+                    let found = found.clone();
+                    let catalog_models = catalog_models.clone();
+                    let save = save.clone();
+                    let preset = preset.clone();
+                    let strings = strings.clone();
+                    let base_url = profile.base_url.clone();
+                    gtk4::glib::MainContext::default().spawn_local(async move {
+                        let outcome = provider_catalog::refresh_openrouter(&entry, &base_url).await;
+                        let (models, message) = match outcome {
+                            Ok(models) => (models, strings.cloud_catalog_loaded),
+                            Err(_) => (entry.models, strings.cloud_catalog_fallback),
+                        };
+                        show_catalog(
+                            &found,
+                            &catalog_models,
+                            provider_catalog::merge_models(manual, models),
+                        );
+                        status.remove_css_class("error");
+                        status.set_label(message);
+                        save.set_sensitive(true);
+                        preset.set_sensitive(true);
+                    });
+                    return;
+                }
+            }
+            let models = entry.map(|entry| entry.models).unwrap_or_default();
+            show_catalog(
+                &found,
+                &catalog_models,
+                provider_catalog::merge_models(manual, models),
+            );
+        }
         let (text, is_error) = match result {
-            Ok(()) => (strings.cloud_profile_saved.to_owned(), false),
+            Ok(_) => (strings.cloud_profile_saved.to_owned(), false),
             Err(err) => (err, true),
         };
         status.set_label(&text);
@@ -275,6 +402,12 @@ pub fn present(parent: &adw::Window, s: &Strings) {
     });
 
     window.present();
+}
+
+fn show_catalog(row: &adw::ComboRow, items: &gtk4::StringList, models: Vec<String>) {
+    let names: Vec<_> = models.iter().map(String::as_str).collect();
+    items.splice(0, items.n_items(), &names);
+    row.set_visible(!names.is_empty());
 }
 
 fn group(page: &gtk4::Box, title: &str) -> adw::PreferencesGroup {
