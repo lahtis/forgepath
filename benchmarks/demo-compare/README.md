@@ -41,6 +41,32 @@ Näppäin `5` avaa Errors-välilehden ja `6` Cooldowns-välilehden. Cooldowns n�
 
 Voit seurata ajoa myös toisesta päätteestä. Kopioi käynnistimen tulostaman `Benchmark trace` -rivin polku ja anna se komennolle `forgepath monitor POLKU`. Sama polku toimii myös ajon päätyttyä.
 
+### Watchdog (koko ajon jumiutumisvahti)
+
+`scripts/watchdog.py` on erillinen stdlib-skripti, joka tappaa komennon jos edistystä ei tule. Se täydentää Forgepathin per-pyyntö timeoutteja (se valvoo koko ajoa).
+
+Seuraa tuloskansiota, älä koko repoa. Ajoskriptit päivittävät ajokohtaisen `docs/compare-runs/1.x/.heartbeat`-tiedoston tehtäväkohtaisesti, joten watchdog näkee edistymisen myös pitkän tapauksen aikana.
+
+```bash
+python3 scripts/watchdog.py \
+  --workdir docs/compare-runs \
+  --stall 1800 \
+  --log /tmp/opencode/forgepath-watchdog.log \
+  -- bash benchmarks/run-compare.sh --suite smoke
+```
+
+Monitorin kanssa sama toimii, kun watchdog ajetaan samassa interaktiivisessa päätteessä (monitori vaatii TTY:n). Watchdog välittää tulosteen läpi:
+
+```bash
+python3 scripts/watchdog.py \
+  --workdir docs/compare-runs \
+  --stall 1800 \
+  --log /tmp/opencode/forgepath-watchdog.log \
+  -- bash benchmarks/run-compare.sh --monitor --suite smoke
+```
+
+Huom: `--workdir docs/compare-runs` on turvallinen oletus, koska uudet tulostiedostot ja `.heartbeat` näkyvät siinä. Tarkin tapa on seurata nimenomaan ajokohtaista hakemistoa (`--workdir docs/compare-runs/1.x --heartbeat docs/compare-runs/1.x/.heartbeat`), mutta 1.x-numero selviää vasta kun ajo on varannut hakemiston. `--output-counts` pidä pois päältä.
+
 ## Tulokset
 
 Jos tehtävä päättyy tilaan `providers_unavailable`, benchmark keskeytyy. Siihen asti kirjoitetut lokit, trace- ja audit-tiedostot säilyvät tuloshakemistossa. Keskeytyneestä vertailusta ei muodosteta automaattista loppuraporttia.
