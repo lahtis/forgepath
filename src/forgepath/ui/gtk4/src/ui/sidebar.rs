@@ -5,9 +5,6 @@ use crate::ui::strings::Strings;
 #[derive(Clone)]
 pub struct SidebarParts {
     pub root: gtk4::Widget,
-    pub new_project_button: gtk4::Button,
-    pub open_project_button: gtk4::Button,
-    pub settings_button: gtk4::Button,
     pub recent_list: gtk4::ListBox,
     pub new_chat_button: gtk4::Button,
     pub chat_list: gtk4::ListBox,
@@ -69,13 +66,6 @@ pub fn build(s: &Strings) -> SidebarParts {
         .build();
     container.append(&title);
 
-    let new_project_button = gtk4::Button::with_label(s.new_project);
-    let open_project_button = gtk4::Button::with_label(s.open_project);
-    let settings_button = gtk4::Button::with_label(s.settings);
-    container.append(&new_project_button);
-    container.append(&open_project_button);
-    container.append(&settings_button);
-
     let recent_label = gtk4::Label::builder()
         .label(s.recent_projects)
         .halign(gtk4::Align::Start)
@@ -103,9 +93,6 @@ pub fn build(s: &Strings) -> SidebarParts {
         .build();
     SidebarParts {
         root: scroller.upcast(),
-        new_project_button,
-        open_project_button,
-        settings_button,
         recent_list,
         new_chat_button,
         chat_list,

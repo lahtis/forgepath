@@ -106,8 +106,12 @@ fn build_ui(app: &adw::Application) {
         .build();
     header.set_title_widget(Some(&status_label));
 
-    // Primary menu (program menu): settings/help/about.
+    // Primary menu: project actions, settings, and help.
     let menu = gtk4::gio::Menu::new();
+    let project_section = gtk4::gio::Menu::new();
+    project_section.append(Some(s.new_project), Some("win.new-project"));
+    project_section.append(Some(s.open_project), Some("win.open-project"));
+    menu.append_section(None, &project_section);
     let program_section = gtk4::gio::Menu::new();
     program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Chat", ui::strings::Lang::En => "Chat" }), Some("win.show-chat"));
     program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Ohjelman asetukset", ui::strings::Lang::En => "Program settings" }), Some("win.program-settings"));
@@ -276,9 +280,12 @@ fn build_ui(app: &adw::Application) {
         let chat_c = chat.clone();
         let composer_c = composer.clone_parts();
         let s2 = s.clone();
-        sidebar.open_project_button.connect_clicked(move |_| {
+        let action = gtk4::gio::SimpleAction::new("open-project", None);
+        sidebar.root.bind_property("sensitive", &action, "enabled").sync_create().build();
+        action.connect_activate(move |_, _| {
             choose_project_folder(window_clone.clone(), state.clone(), sidebar_c.clone(), status.clone(), chat_c.clone(), composer_c.clone_parts(), s2.clone());
         });
+        window.add_action(&action);
     }
     // Wire new project.
     {
@@ -289,16 +296,12 @@ fn build_ui(app: &adw::Application) {
         let chat_c = chat.clone();
         let composer_c = composer.clone_parts();
         let s2 = s.clone();
-        sidebar.new_project_button.connect_clicked(move |_| {
+        let action = gtk4::gio::SimpleAction::new("new-project", None);
+        sidebar.root.bind_property("sensitive", &action, "enabled").sync_create().build();
+        action.connect_activate(move |_, _| {
             open_new_project_window(window_clone.clone(), state.clone(), sidebar_c.clone(), status.clone(), chat_c.clone(), composer_c.clone_parts(), s2.clone());
         });
-    }
-    // Wire settings (placeholder button in sidebar -> open program settings view).
-    {
-        let stack_c = stack.clone();
-        sidebar.settings_button.connect_clicked(move |_| {
-            stack_c.set_visible_child_name("settings");
-        });
+        window.add_action(&action);
     }
     // Wire project and conversation selection.
     {

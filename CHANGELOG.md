@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- GTK4: move project creation and opening into the main menu and keep settings in that menu.
+
 - GTK4: add project-specific planning chat history, a resizable and hideable sidebar, and user-selected UTF-8 text attachments.
 
 - GTK4: keep runs cancellable after stdout closes, report process output errors, and deliver the final run event directly to the UI.
