@@ -67,8 +67,14 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 mkdir -p "$OUT_DIR"/{diff,edit,logs,gpu}
+OUT_DIR_ABS="$(cd -- "$OUT_DIR" && pwd -P)"
+heartbeat_file="$OUT_DIR_ABS/.heartbeat"
+heartbeat() {
+    printf '%s %s\n' "$(date -Iseconds)" "$1" > "$heartbeat_file"
+}
 benchmark_trace="$(cd -- "$OUT_DIR/logs" && pwd -P)/benchmark-trace.jsonl"
 printf '%s\n' '{"event":"benchmark_run","phase":"preparing"}' > "$benchmark_trace"
+heartbeat "preparing"
 
 BASE_REPO="$WORK_DIR/base"
 if [[ "$SOURCE_REPO" == "$BUNDLED_DEMO" ]]; then
@@ -284,26 +290,34 @@ for i in "${!tasks[@]}"; do
 
     echo ""
     echo "=== [$prefix] $task"
+    heartbeat "task:$prefix:start"
 
     # --- Diff-polku ---
     echo "  → diff..."
+    heartbeat "task:$prefix:diff:start"
     run_agent diff "$prefix-$slug" "$task" "$task_class"
+    heartbeat "task:$prefix:diff:done"
 
     # --- Edit-polku (ohita selvästi uudet tiedostot) ---
     if ! is_new_file_task "$task"; then
         echo "  → edit..."
+        heartbeat "task:$prefix:edit:start"
         run_agent edit "$prefix-$slug" "$task" "$task_class" --edit-mode
+        heartbeat "task:$prefix:edit:done"
     else
         echo "  → edit (ohitettu: uusi tiedosto)"
         publish_view "$prefix-$slug-edit" "$task" edit running
         publish_view "$prefix-$slug-edit" "$task" edit skipped
+        heartbeat "task:$prefix:edit:skipped"
     fi
+    heartbeat "task:$prefix:done"
 done
 
 # Yhteenveto ajoista
 DIFF_COUNT=$(find "$OUT_DIR/diff" -name "audit-*.jsonl" | wc -l)
 EDIT_COUNT=$(find "$OUT_DIR/edit" -name "audit-*.jsonl" | wc -l)
 
+heartbeat "tasks:done"
 echo ""
 echo "=== Valmis ==="
 echo "Tehtäviä: $TASK_NUM"

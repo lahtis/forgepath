@@ -118,16 +118,21 @@ printf 'Benchmark trace: %s\n' "$trace"
 tasks="$tools_dir/task.txt"
 if [[ "$suite" == extended ]]; then tasks="$tools_dir/task-extended.txt"; fi
 
+heartbeat() {
+    printf '%s %s\n' "$(date -Iseconds)" "$1" > "$PWD/$output/.heartbeat"
+}
 run_benchmark() {
     local result=0
+    heartbeat "run:start"
     if FORGEPATH_BENCHMARK_SUITE="$suite" bash "$tools_dir/compare-run.sh" \
         "$benchmarks_dir/demo-compare" "$tasks" "$output" "$config"; then
         publish_run_phase analyzing
+        heartbeat "run:analyzing"
         bash "$tools_dir/analyze.sh" "$output" || result=$?
     else
         result=$?
     fi
-    if (( result == 0 )); then publish_run_phase finished; else publish_run_phase failed; fi
+    if (( result == 0 )); then publish_run_phase finished; heartbeat "run:finished"; else publish_run_phase failed; heartbeat "run:failed"; fi
     return "$result"
 }
 

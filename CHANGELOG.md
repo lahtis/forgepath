@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Benchmarks: add standalone `scripts/watchdog.py` and heartbeat updates in compare-run scripts for stall detection during unattended runs.
+
 - GTK4: use a compact variants and GPU button on both installed and available Ollama model rows.
 
 - GTK4: align installed and available model descriptions, move removal into a model menu, and show related model variants and GPU information.
