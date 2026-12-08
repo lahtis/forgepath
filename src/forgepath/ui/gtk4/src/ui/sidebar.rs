@@ -1,14 +1,16 @@
 use gtk4::prelude::*;
-use libadwaita as adw;
 
 use crate::ui::strings::Strings;
 
+#[derive(Clone)]
 pub struct SidebarParts {
     pub root: gtk4::Widget,
     pub new_project_button: gtk4::Button,
     pub open_project_button: gtk4::Button,
     pub settings_button: gtk4::Button,
     pub recent_list: gtk4::ListBox,
+    pub new_chat_button: gtk4::Button,
+    pub chat_list: gtk4::ListBox,
 }
 
 impl SidebarParts {
@@ -28,7 +30,11 @@ impl SidebarParts {
                 .margin_end(8)
                 .css_classes(["dim-label"])
                 .build();
-            self.recent_list.append(&row);
+            let wrapper = gtk4::ListBoxRow::new();
+            wrapper.set_activatable(false);
+            wrapper.set_selectable(false);
+            wrapper.set_child(Some(&row));
+            self.recent_list.append(&wrapper);
             return;
         }
         for p in projects {
@@ -83,12 +89,25 @@ pub fn build(s: &Strings) -> SidebarParts {
     recent_list.set_selection_mode(gtk4::SelectionMode::Single);
     container.append(&recent_list);
 
-    let clamp = adw::Clamp::builder().child(&container).maximum_size(360).build();
+    let new_chat_button = gtk4::Button::with_label(s.new_chat);
+    new_chat_button.set_sensitive(false);
+    container.append(&new_chat_button);
+
+    let chat_list = gtk4::ListBox::new();
+    chat_list.add_css_class("boxed-list");
+    container.append(&chat_list);
+
+    let scroller = gtk4::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk4::PolicyType::Never)
+        .child(&container)
+        .build();
     SidebarParts {
-        root: clamp.upcast(),
+        root: scroller.upcast(),
         new_project_button,
         open_project_button,
         settings_button,
         recent_list,
+        new_chat_button,
+        chat_list,
     }
 }

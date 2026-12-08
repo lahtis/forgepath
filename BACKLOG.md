@@ -610,14 +610,16 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 
 ## UI (opt-in)
 
-- [~] **GTK4 desktop UI (Linux, opt-in, Rust):** toteuta `src/forgepath/ui/gtk4/`-Rust-luuranko toimivaksi Libadwaita-käyttöliittymäksi. MVP: vasen sivupalkki (Asetukset, Uusi projekti, Avaa projekti, Viimeaikaiset projektit), oikea chat-näkymä (Forgepath `--json`-eventit) ja alhaalla tekstikenttä. Käyttää CLI/trace/config-sopimuksia; ei ydinmuutoksia. [Suunnitelma](docs/kehitys/gtk4-rust-ui.md)
+- [~] **GTK4 desktop UI (Linux, opt-in, Rust):** toteuta `src/forgepath/ui/gtk4/`-Rust-luuranko toimivaksi Libadwaita-käyttöliittymäksi. Etusivulla on suunnitteluchat. GTK4 hoitaa suunnittelun ja projektiasetukset sekä myöhemmin projektin monitoroinnin. Python-Forgepath hoitaa koodaustehtävät. [Suunnitelma](docs/kehitys/gtk4-rust-ui.md)
   - **Tehty (vaihe 1):** domain-logiikka (bilingual komennot, task-tilakone guardit, JSONL-event/chat-tyypit), runner command builder + JSONL parser, recent-projects store, append-only chat-loki + perusredaktio, `cargo test` ilman GTK4-riippuvuutta; GUI gate `gui`-featurellä.
   - **Tehty (vaihe 2, kooditaso):** GUI-kytkentä kirjoitettu: sidebar avaa valitsee projektin ja päivittää viimeaikaiset, composer lähettää viestit, `/plan`/`/run`/`/cancel`/`/show-diff`/`/merge`-komennot käsitellään, `/run` käynnistää `forgepath --json --dry-run` taustasäikeessä ja streamaa JSONL-eventit chat-näkymään, chat lokitetaan JSONL:ään. `cargo check --features gui` vahvistettu (GTK4/Libadwaita dev asennettuna).
   - **Tehty (vaihe 2 viimeistely):** chat-lokin lataus käynnistyksessä, Enter-lähetys/Shift+Enter-rivinvaihto, `/peru` peruu aktiivisen ajon, päällekkäiset ajot estetty.
   - **Tehty (UI-asetukset):** ohjelmavalikko headeriin (Ohjelman asetukset/Projektin asetukset/Ohjeet/Tietoja), ohjelman asetussivu oikeaan paneeliin, UI-asetusten polku `~/.config/forgepath/ui/gtk4/settings.toml` (core `config.toml` read-only).
   - **Tehty (Projektin asetukset MVP):** projektikohtainen asetussivu (nimi/polku/notes, dry-run/no-branch, core-config read-only viite, planner/coder/reviewer/tester override-kentät) tallentuu `~/.config/forgepath/ui/gtk4/projects/<slug>.toml`; ei config.toml-kirjoitusta.
   - **Tehty (ajon hallinta):** `/cancel` pysäyttää CLI-prosessin myös stdoutin sulkeuduttua. Prosessivirheet ja tulostevirtojen lukuvirheet näkyvät chatissa, ja ajon lopputapahtuma välitetään suoraan käyttöliittymään.
-  - **Seuraava:** diff/confirm/merge-preview ja daemon/queue-moniajo opt-in-asetuksena.
+  - **Tehty (suunnitteluchatin pohja):** säädettävä ja piilotettava sivupalkki, projektikohtaiset keskustelut, vanhan historian säilytys ja käyttäjän valitsemat UTF-8-tekstitiedostot keskustelun liitteinä.
+  - **Seuraava:** kytke suunnittelumalli keskusteluun ja käyttäjän valitsemiin liitteisiin. Lisää suunnitelmaluonnos ja käyttäjän valitseman tehtävän luovutus Python-Forgepathille.
+  - **Myöhemmin:** valitun projektin tiedostojen lukeminen suunnittelussa sekä projektin monitorointinäkymä.
 
 ## Valinnainen tulevaisuuden MCP-integraatio
 

@@ -4,7 +4,7 @@
 use crate::domain::events::ChatMessage;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -15,6 +15,8 @@ pub struct LogEntry {
     pub project: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
     #[serde(default)]
@@ -28,6 +30,7 @@ impl LogEntry {
             created_at: message.created_at.clone(),
             project: message.project.clone(),
             task_id: None,
+            conversation_id: None,
             run_id: message.run_id.clone(),
             payload: serde_json::to_value(message).unwrap_or(serde_json::Value::Null),
         }
@@ -44,8 +47,7 @@ pub fn append_jsonl(path: &Path, entry: &LogEntry) -> std::io::Result<()> {
     }
     let mut f = OpenOptions::new().create(true).append(true).open(path)?;
     let line = serde_json::to_string(entry).unwrap_or_else(|_| "{}".into());
-    f.write_all(line.as_bytes())?;
-    f.write_all(b"\n")?;
+    f.write_all(format!("{line}\n").as_bytes())?;
     Ok(())
 }
 
@@ -66,6 +68,37 @@ pub fn read_jsonl(path: &Path) -> std::io::Result<Vec<LogEntry>> {
         }
     }
     Ok(out)
+}
+
+pub fn project_entries<'a>(
+    entries: &'a [LogEntry],
+    project: Option<&'a str>,
+) -> impl Iterator<Item = &'a LogEntry> {
+    entries.iter().filter(move |entry| entry.project.as_deref() == project)
+}
+
+pub fn conversation_messages<'a>(
+    entries: &'a [LogEntry],
+    project: Option<&'a str>,
+    conversation: Option<&'a str>,
+) -> impl Iterator<Item = ChatMessage> + 'a {
+    project_entries(entries, project)
+        .filter(move |entry| entry.kind == "chat" && entry.conversation_id.as_deref() == conversation)
+        .filter_map(|entry| ChatMessage::deserialize(&entry.payload).ok())
+}
+
+pub fn read_text_attachment(path: &Path) -> std::io::Result<String> {
+    const MAX_TEXT_BYTES: u64 = 256 * 1024;
+    if !path.metadata()?.is_file() {
+        return Err(std::io::Error::other("Choose a regular text file"));
+    }
+    let file = fs::File::open(path)?;
+    let mut text = String::new();
+    file.take(MAX_TEXT_BYTES + 1).read_to_string(&mut text)?;
+    if text.len() as u64 > MAX_TEXT_BYTES || text.contains('\0') {
+        return Err(std::io::Error::other("Choose a UTF-8 text file up to 256 KiB"));
+    }
+    Ok(text)
 }
 
 pub fn redact_basic(text: &str) -> String {
@@ -105,6 +138,39 @@ mod tests {
         let entries = read_jsonl(&file).unwrap();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].kind, "chat");
+    }
+
+    #[test]
+    fn filters_legacy_and_named_chats_by_project() {
+        let legacy = serde_json::from_str::<LogEntry>(
+            r#"{"kind":"chat","created_at":"1","project":"/a","payload":{"id":"m1","role":"user","kind":"chat","text":"old","created_at":"1","project":"/a"}}"#,
+        ).unwrap();
+        let mut named = legacy.clone();
+        named.conversation_id = Some("chat-1".into());
+        named.payload["text"] = serde_json::json!("proposal");
+        let mut other_project = named.clone();
+        other_project.project = Some("/b".into());
+        other_project.payload["text"] = serde_json::json!("other");
+        let entries = [legacy, named, other_project];
+        let messages = |conversation| {
+            conversation_messages(&entries, Some("/a"), conversation)
+                .map(|message| message.text)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(messages(None), ["old"]);
+        assert_eq!(messages(Some("chat-1")), ["proposal"]);
+    }
+
+    #[test]
+    fn reads_only_bounded_utf8_text_attachments() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("notes.txt");
+        fs::write(&file, "Määrittele tavoitteet").unwrap();
+        assert_eq!(read_text_attachment(&file).unwrap(), "Määrittele tavoitteet");
+        fs::write(&file, [0xff]).unwrap();
+        assert!(read_text_attachment(&file).is_err());
+        fs::write(&file, vec![b'a'; 256 * 1024 + 1]).unwrap();
+        assert!(read_text_attachment(&file).is_err());
     }
 
     #[test]

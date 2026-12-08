@@ -9,10 +9,11 @@ Erillinen GTK4/Libadwaita-käyttöliittymä Forgepathille. UI on asiakas: ydin/C
 
 Komento `/cancel` pysäyttää käynnissä olevan Forgepath-prosessin myös sen jälkeen, kun prosessi on sulkenut stdoutin. Chat näyttää ajon päättymisen, peruutuksen tai prosessi- ja tulostevirheet.
 
-## Layout (MVP)
+## Suunnitteluchat
 
-- **Vasen paneeli:** Asetukset, Uusi projekti, Avaa projekti, Viimeaikaiset projektit.
-- **Oikea paneeli:** chat/ajon tapahtumat + alhaalla tekstikenttä tehtävän lähettämiseen.
+Avaa projekti sivupalkista ja valitse **Uusi keskustelu** tai avaa jokin projektin aiemmista keskusteluista. Ennen keskustelutunnisteita tallentuneet viestit löytyvät projektin **Aiempi keskustelu** -kohdasta. Vedä jakajaa muuttaaksesi sivupalkin leveyttä. Yläpalkin sivupalkkipainike näyttää tai piilottaa sen.
+
+**Liitä tekstitiedosto** tallentaa kopion valitsemasi UTF-8-tiedoston sisällöstä aktiiviseen keskusteluun. Liitteen enimmäiskoko on 256 KiB. Viestit ja liitteet tallentuvat paikalliseen `gtk4-chat.jsonl`-historiaan. Chat ja `/plan` palauttavat tässä vaiheessa vakiovastaukset.
 
 ## Asetukset
 

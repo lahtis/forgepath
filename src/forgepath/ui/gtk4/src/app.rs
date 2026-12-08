@@ -96,7 +96,7 @@ fn build_ui(app: &adw::Application) {
     let composer = ui::composer::build(&s);
 
     refresh_sidebar(&sidebar, &state, &s);
-    load_chat_history(&chat);
+    load_chat_history(&chat, &state, &s);
 
     let header = adw::HeaderBar::new();
     let status_label = gtk4::Label::builder()
@@ -128,6 +128,12 @@ fn build_ui(app: &adw::Application) {
 
     let chat_page = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
     chat_page.append(&chat.root);
+    let attach = gtk4::Button::builder()
+        .label(s.attach_text)
+        .halign(gtk4::Align::Start)
+        .margin_start(12)
+        .build();
+    chat_page.append(&attach);
     chat_page.append(&composer.root);
 
     // Settings page (right pane).
@@ -155,13 +161,22 @@ fn build_ui(app: &adw::Application) {
     content.append(&header);
     content.append(&stack);
 
-    let split = adw::OverlaySplitView::builder()
-        .sidebar_width_fraction(0.28)
-        .min_sidebar_width(240.0)
-        .max_sidebar_width(360.0)
-        .content(&content)
-        .sidebar(&sidebar.root)
+    let split = gtk4::Paned::builder()
+        .orientation(gtk4::Orientation::Horizontal)
+        .start_child(&sidebar.root)
+        .end_child(&content)
+        .resize_start_child(false)
+        .shrink_start_child(false)
+        .position(280)
         .build();
+    let toggle_sidebar = gtk4::ToggleButton::builder()
+        .icon_name("sidebar-show-symbolic")
+        .tooltip_text(s.toggle_sidebar)
+        .active(true)
+        .build();
+    let sidebar_root = sidebar.root.clone();
+    toggle_sidebar.connect_toggled(move |button| sidebar_root.set_visible(button.is_active()));
+    header.pack_start(&toggle_sidebar);
 
     let root_stack = gtk4::Stack::new();
     root_stack.add_named(&split, Some("main"));
@@ -256,25 +271,26 @@ fn build_ui(app: &adw::Application) {
     {
         let window_clone = window.clone();
         let state = state.clone();
-        let sidebar_c = sidebar.clone_refs();
+        let sidebar_c = sidebar.clone();
         let status = status_label.clone();
         let chat_c = chat.clone();
+        let composer_c = composer.clone_parts();
         let s2 = s.clone();
         sidebar.open_project_button.connect_clicked(move |_| {
-            choose_project_folder(window_clone.clone(), state.clone(), sidebar_c.clone_refs(), status.clone(), chat_c.clone(), s2.clone());
+            choose_project_folder(window_clone.clone(), state.clone(), sidebar_c.clone(), status.clone(), chat_c.clone(), composer_c.clone_parts(), s2.clone());
         });
     }
     // Wire new project.
     {
         let window_clone = window.clone();
         let state = state.clone();
-        let sidebar_c = sidebar.clone_refs();
+        let sidebar_c = sidebar.clone();
         let status = status_label.clone();
         let chat_c = chat.clone();
         let composer_c = composer.clone_parts();
         let s2 = s.clone();
         sidebar.new_project_button.connect_clicked(move |_| {
-            open_new_project_window(window_clone.clone(), state.clone(), sidebar_c.clone_refs(), status.clone(), chat_c.clone(), composer_c.clone_parts(), s2.clone());
+            open_new_project_window(window_clone.clone(), state.clone(), sidebar_c.clone(), status.clone(), chat_c.clone(), composer_c.clone_parts(), s2.clone());
         });
     }
     // Wire settings (placeholder button in sidebar -> open program settings view).
@@ -284,18 +300,87 @@ fn build_ui(app: &adw::Application) {
             stack_c.set_visible_child_name("settings");
         });
     }
-    // Wire recent selection.
+    // Wire project and conversation selection.
+    {
+        let activate_project = {
+            let state = state.clone();
+            let status = status_label.clone();
+            let chat = chat.clone();
+            let chat_list = sidebar.chat_list.clone();
+            let new_chat = sidebar.new_chat_button.clone();
+            let composer = composer.clone_parts();
+            let stack = stack.clone();
+            let s = s.clone();
+            move |path: String| {
+                status.set_label(&format!("{}: {path} ({})", s.project_prefix, s.dry_run));
+                select_project(path, &state, &chat_list, &new_chat, &chat, &s);
+                composer.clear();
+                stack.set_visible_child_name("chat");
+            }
+        };
+        sidebar.recent_list.connect_row_activated(move |_, row| {
+            activate_project(row.widget_name().to_string());
+        });
+    }
     {
         let state = state.clone();
-        let status = status_label.clone();
-        let chat_c = chat.clone();
-        let s2 = s.clone();
-        sidebar.recent_list.connect_row_activated(move |_, row| {
-            let path = row.widget_name().to_string();
-            if path.is_empty() { return; }
-            state.borrow_mut().active_project = Some(path.clone());
-            status.set_label(&format!("{}: {path} ({})", s2.project_prefix, s2.dry_run));
-            chat_c.append_message("system", &format!("{}: {path}", s2.active_project));
+        let chat = chat.clone();
+        let composer = composer.clone_parts();
+        let stack = stack.clone();
+        let s = s.clone();
+        sidebar.chat_list.connect_row_activated(move |_, row| {
+            let id = row.widget_name();
+            state.borrow_mut().conversation_id = (!id.is_empty()).then(|| id.to_string());
+            composer.clear();
+            load_chat_history(&chat, &state, &s);
+            stack.set_visible_child_name("chat");
+        });
+    }
+    {
+        let state = state.clone();
+        let chat = chat.clone();
+        let chat_list = sidebar.chat_list.downgrade();
+        let composer = composer.clone_parts();
+        let stack = stack.clone();
+        let s = s.clone();
+        sidebar.new_chat_button.connect_clicked(move |_| {
+            let Some(project) = state.borrow().active_project.clone() else { return; };
+            let id = glib::uuid_string_random().to_string();
+            let entry = LogEntry {
+                kind: "conversation".into(),
+                created_at: now_ts(),
+                project: Some(project),
+                task_id: None,
+                conversation_id: Some(id.clone()),
+                run_id: None,
+                payload: serde_json::Value::Null,
+            };
+            if let Err(err) = append_history(&entry) {
+                chat.append_message("error", &err.to_string());
+                return;
+            }
+            state.borrow_mut().conversation_id = Some(id);
+            composer.clear();
+            if let Some(chat_list) = chat_list.upgrade() {
+                refresh_conversations(&chat_list, &state, &s);
+            }
+            load_chat_history(&chat, &state, &s);
+            stack.set_visible_child_name("chat");
+        });
+    }
+
+    {
+        let window = window.clone();
+        let state = state.clone();
+        let run_state = run_state.clone();
+        let chat = chat.clone();
+        let s = s.clone();
+        attach.connect_clicked(move |_| {
+            if run_state.borrow().running {
+                chat.append_message("system", s.run_already_running);
+                return;
+            }
+            choose_chat_attachment(&window, &state, &chat, &s);
         });
     }
 
@@ -303,6 +388,7 @@ fn build_ui(app: &adw::Application) {
     {
         let state = state.clone();
         let run_state = run_state.clone();
+        let sidebar_root = sidebar.root.clone();
         let chat_c = chat.clone();
         let composer_c = composer.clone_parts();
         let status = status_label.clone();
@@ -312,7 +398,7 @@ fn build_ui(app: &adw::Application) {
             let text = text.trim().to_string();
             if text.is_empty() { return; }
             composer_c.clear();
-            handle_user_input(text, state.clone(), run_state.clone(), chat_c.clone(), status.clone(), s2.clone());
+            handle_user_input(text, state.clone(), run_state.clone(), chat_c.clone(), status.clone(), s2.clone(), &sidebar_root);
         });
     }
 
@@ -320,6 +406,7 @@ fn build_ui(app: &adw::Application) {
     {
         let state = state.clone();
         let run_state = run_state.clone();
+        let sidebar_root = sidebar.root.clone();
         let chat_c = chat.clone();
         let composer_c = composer.clone_parts();
         let status = status_label.clone();
@@ -333,7 +420,7 @@ fn build_ui(app: &adw::Application) {
                 let text = text.trim().to_string();
                 if !text.is_empty() {
                     composer_c.clear();
-                    handle_user_input(text, state.clone(), run_state.clone(), chat_c.clone(), status.clone(), s2.clone());
+                    handle_user_input(text, state.clone(), run_state.clone(), chat_c.clone(), status.clone(), s2.clone(), &sidebar_root);
                 }
                 return glib::Propagation::Stop;
             }
@@ -1696,21 +1783,132 @@ fn refresh_sidebar(sidebar: &SidebarParts, state: &SharedState, s: &Strings) {
     sidebar.set_recent_projects(&recent, s.no_recent_projects);
 }
 
-fn load_chat_history(chat: &ChatView) {
-    let Some(path) = state_store::default_log_file() else { return; };
-    let Ok(entries) = state_store::read_jsonl(&path) else { return; };
-    let start = entries.len().saturating_sub(100);
-    for entry in entries.into_iter().skip(start) {
-        if let Some(msg) = entry.payload.as_object() {
-            let role = msg.get("role").and_then(|v| v.as_str()).unwrap_or(&entry.kind);
-            let text = msg.get("text").and_then(|v| v.as_str()).unwrap_or("");
-            if !text.is_empty() {
-                chat.append_message(role, text);
+fn read_history() -> std::io::Result<Vec<LogEntry>> {
+    match state_store::default_log_file() {
+        Some(path) => state_store::read_jsonl(&path),
+        None => Ok(Vec::new()),
+    }
+}
+
+fn append_history(entry: &LogEntry) -> std::io::Result<()> {
+    let path = state_store::default_log_file()
+        .ok_or_else(|| std::io::Error::other("Chat history directory is unavailable"))?;
+    state_store::append_jsonl(&path, entry)
+}
+
+fn choose_chat_attachment(parent: &adw::ApplicationWindow, state: &SharedState, chat: &ChatView, s: &Strings) {
+    let (project, conversation) = {
+        let state = state.borrow();
+        (state.active_project.clone(), state.conversation_id.clone())
+    };
+    let dialog = gtk4::FileChooserDialog::new(
+        Some(s.attach_text),
+        Some(parent),
+        gtk4::FileChooserAction::Open,
+        &[(s.cancel, gtk4::ResponseType::Cancel), (s.attach_text, gtk4::ResponseType::Accept)],
+    );
+    dialog.set_modal(true);
+    let chat = chat.clone();
+    let role = s.attach_text;
+    dialog.connect_response(move |dialog, response| {
+        if response == gtk4::ResponseType::Accept {
+            if let Some(path) = dialog.file().and_then(|file| file.path()) {
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                let result = state_store::read_text_attachment(&path).and_then(|text| {
+                    let text = format!("{name}\n\n{text}");
+                    save_chat_message(&project, conversation.as_deref(), "attachment", "attachment", &text)?;
+                    chat.append_message(role, &state_store::redact_basic(&text));
+                    Ok(())
+                });
+                if let Err(err) = result {
+                    chat.append_message("error", &err.to_string());
+                }
             }
+        }
+        dialog.close();
+    });
+    dialog.show();
+}
+
+fn select_project(
+    path: String,
+    state: &SharedState,
+    chat_list: &gtk4::ListBox,
+    new_chat: &gtk4::Button,
+    chat: &ChatView,
+    s: &Strings,
+) {
+    {
+        let mut state = state.borrow_mut();
+        if state.active_project.as_deref() != Some(&path) {
+            state.active_project = Some(path);
+            state.conversation_id = None;
+        }
+    }
+    new_chat.set_sensitive(true);
+    refresh_conversations(chat_list, state, s);
+    load_chat_history(chat, state, s);
+}
+
+fn refresh_conversations(list: &gtk4::ListBox, state: &SharedState, s: &Strings) {
+    while let Some(child) = list.first_child() {
+        list.remove(&child);
+    }
+    let Ok(entries) = read_history() else { return; };
+    let state = state.borrow();
+    let project = state.active_project.as_deref();
+    let add_row = |id: Option<&str>, title: &str| {
+        let row = gtk4::ListBoxRow::new();
+        row.set_widget_name(id.unwrap_or_default());
+        let label = gtk4::Label::builder()
+            .label(title)
+            .xalign(0.0)
+            .ellipsize(gtk4::pango::EllipsizeMode::End)
+            .margin_top(8)
+            .margin_bottom(8)
+            .margin_start(8)
+            .margin_end(8)
+            .build();
+        row.set_child(Some(&label));
+        list.append(&row);
+        if state.conversation_id.as_deref() == id {
+            list.select_row(Some(&row));
+        }
+    };
+    add_row(None, s.previous_chat);
+    for (index, entry) in state_store::project_entries(&entries, project)
+        .filter(|entry| entry.kind == "conversation")
+        .enumerate()
+    {
+        if let Some(id) = entry.conversation_id.as_deref() {
+            add_row(Some(id), &format!("{} {}", s.planning_chat, index + 1));
         }
     }
 }
 
+fn load_chat_history(chat: &ChatView, state: &SharedState, s: &Strings) {
+    chat.clear();
+    let entries = match read_history() {
+        Ok(entries) => entries,
+        Err(err) => {
+            chat.append_message("error", &err.to_string());
+            return;
+        }
+    };
+    let state = state.borrow();
+    for msg in state_store::conversation_messages(
+        &entries,
+        state.active_project.as_deref(),
+        state.conversation_id.as_deref(),
+    ) {
+        let role = match msg.role.as_str() {
+            "user" => s.you,
+            "attachment" => s.attach_text,
+            role => role,
+        };
+        chat.append_message(role, &msg.text);
+    }
+}
 
 fn open_new_project_window(
     parent: adw::ApplicationWindow,
@@ -1851,7 +2049,6 @@ fn open_new_project_window(
                 if n.is_empty() { projects::project_name_from_path(&path) } else { n }
             };
 
-            state.borrow_mut().active_project = Some(path.clone());
             {
                 let mut s = state.borrow_mut();
                 s.recent_projects.retain(|p| p != &path);
@@ -1867,10 +2064,9 @@ fn open_new_project_window(
             }
 
             status.set_label(&format!("{}: {path} ({})", s_create.project_prefix, s_create.dry_run));
-            chat.clear();
+            select_project(path.clone(), &state, &sidebar.chat_list, &sidebar.new_chat_button, &chat, &s_create);
             composer.clear();
             chat.append_message("system", &format!("{}: {display_name} ({path})", s_create.new_project_created));
-            log_chat(&Some(path.clone()), "system", "project_created", &format!("new project: {display_name}"), None);
             refresh_sidebar(&sidebar, &state, &s_create);
             win2.close();
         });
@@ -1884,6 +2080,7 @@ fn choose_project_folder(
     sidebar: SidebarParts,
     status: gtk4::Label,
     chat: ChatView,
+    composer: ComposerParts,
     s: Rc<Strings>,
 ) {
     let dialog = gtk4::FileChooserDialog::new(
@@ -1901,7 +2098,6 @@ fn choose_project_folder(
             if let Some(file) = d.file() {
                 if let Some(path) = file.path() {
                     let path_str = path.display().to_string();
-                    state.borrow_mut().active_project = Some(path_str.clone());
                     {
                         let mut st = state.borrow_mut();
                         st.recent_projects.retain(|p| p != &path_str);
@@ -1916,7 +2112,8 @@ fn choose_project_folder(
                         );
                     }
                     status.set_label(&format!("{}: {path_str} ({})", s.project_prefix, s.dry_run));
-                    chat.append_message("system", &format!("{}: {path_str}", s.project_selected));
+                    select_project(path_str, &state, &sidebar.chat_list, &sidebar.new_chat_button, &chat, &s);
+                    composer.clear();
                     refresh_sidebar(&sidebar, &state, &s);
                 }
             }
@@ -1926,9 +2123,12 @@ fn choose_project_folder(
     dialog.show();
 }
 
-fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, s: Rc<Strings>) {
-    let project = state.borrow().active_project.clone();
-    log_chat(&project, "user", "chat", &text, None);
+fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, s: Rc<Strings>, sidebar: &gtk4::Widget) {
+    let (project, conversation) = {
+        let state = state.borrow();
+        (state.active_project.clone(), state.conversation_id.clone())
+    };
+    log_chat(&project, conversation.as_deref(), "user", "chat", &text);
     chat.append_message(s.you, &text);
 
     if let Some(cmd) = commands::parse_command(&text) {
@@ -1936,7 +2136,7 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
             Command::Plan => {
                 let msg = s.plan_draft;
                 chat.append_message("agent", msg);
-                log_chat(&project, "assistant", "plan", msg, None);
+                log_chat(&project, conversation.as_deref(), "assistant", "plan", msg);
             }
             Command::Run { name } => {
                 let Some(repo) = project.clone() else {
@@ -1951,14 +2151,14 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                 let req = RunRequest::new(prompt.clone(), repo.clone());
                 chat.append_message("system", &format!("{}: {prompt} ({})", s.run_started, s.dry_run));
                 status.set_label(&format!("{}: {repo}", s.run_started));
-                start_runner(req, run_state, chat, status, s.clone());
+                start_runner(req, run_state, chat, status, s.clone(), conversation, sidebar.clone());
             }
             Command::Cancel => {
                 let token = run_state.borrow().cancel.clone();
                 if let Some(token) = token {
                     token.cancel();
                     chat.append_message("system", s.cancel_requested);
-                    log_chat(&project, "system", "cancel_requested", "cancel requested", None);
+                    log_chat(&project, conversation.as_deref(), "system", "cancel_requested", "cancel requested");
                 } else {
                     chat.append_message("system", s.no_active_run);
                 }
@@ -1968,7 +2168,7 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
             }
             Command::Merge => {
                 chat.append_message("system", s.merge_requires_confirmation);
-                log_chat(&project, "system", "merge_request", "merge requested by user; requires explicit confirmation", None);
+                log_chat(&project, conversation.as_deref(), "system", "merge_request", "merge requested by user; requires explicit confirmation");
             }
         }
         return;
@@ -1977,10 +2177,11 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
     // Plain chat: planning mode only, no code changes.
     let reply = s.planning_mode_reply;
     chat.append_message("agent", reply);
-    log_chat(&project, "assistant", "chat", reply, None);
+    log_chat(&project, conversation.as_deref(), "assistant", "chat", reply);
 }
 
-fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, s: Rc<Strings>) {
+fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, s: Rc<Strings>, conversation: Option<String>, sidebar: gtk4::Widget) {
+    sidebar.set_sensitive(false);
     let (tx, mut rx) = mpsc::unbounded_channel::<RunnerEvent>();
     let cancel = CancelToken::new();
     {
@@ -2020,7 +2221,7 @@ fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, stat
                             chat.append_message("diff", &preview);
                         }
                     }
-                    log_chat(&project, "assistant", &e.kind, &msg, None);
+                    log_chat(&project, conversation.as_deref(), "assistant", &e.kind, &msg);
                 }
                 RunnerEvent::ParseError(err) => {
                     chat.append_message("system", &format!("JSONL parse error: {err}"));
@@ -2032,34 +2233,37 @@ fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, stat
                     let ok = status_code == Some(0);
                     chat.append_message("system", &format!("{}: exit={:?}", s.run_finished, status_code));
                     status.set_label(&format!("{}: {repo} ({})", s.project_prefix, if ok { s.ready } else { s.error }));
-                    log_chat(&project, "system", "run_finished", &format!("exit={:?}", status_code), None);
+                    log_chat(&project, conversation.as_deref(), "system", "run_finished", &format!("exit={:?}", status_code));
                     {
                         let mut rs = run_state_done.borrow_mut();
                         rs.running = false;
                         rs.cancel = None;
                     }
+                    sidebar.set_sensitive(true);
                     return glib::ControlFlow::Break;
                 }
                 RunnerEvent::Cancelled => {
                     chat.append_message("system", s.run_cancelled);
                     status.set_label(&format!("{}: {repo} ({})", s.project_prefix, s.cancelled));
-                    log_chat(&project, "system", "run_cancelled", "cancelled", None);
+                    log_chat(&project, conversation.as_deref(), "system", "run_cancelled", "cancelled");
                     {
                         let mut rs = run_state_done.borrow_mut();
                         rs.running = false;
                         rs.cancel = None;
                     }
+                    sidebar.set_sensitive(true);
                     return glib::ControlFlow::Break;
                 }
                 RunnerEvent::Failed(msg) => {
                     chat.append_message("error", &msg);
                     status.set_label(&format!("{}: {repo} ({})", s.project_prefix, s.error));
-                    log_chat(&project, "system", "run_failed", &msg, None);
+                    log_chat(&project, conversation.as_deref(), "system", "run_failed", &msg);
                     {
                         let mut rs = run_state_done.borrow_mut();
                         rs.running = false;
                         rs.cancel = None;
                     }
+                    sidebar.set_sensitive(true);
                     return glib::ControlFlow::Break;
                 }
                 RunnerEvent::Line(_) => {}
@@ -2069,34 +2273,23 @@ fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, stat
     });
 }
 
-fn log_chat(project: &Option<String>, role: &str, kind: &str, text: &str, run_id: Option<String>) {
-    let Some(path) = state_store::default_log_file() else { return; };
+fn log_chat(project: &Option<String>, conversation: Option<&str>, role: &str, kind: &str, text: &str) {
+    let _ = save_chat_message(project, conversation, role, kind, text);
+}
+
+fn save_chat_message(project: &Option<String>, conversation: Option<&str>, role: &str, kind: &str, text: &str) -> std::io::Result<()> {
     let msg = ChatMessage {
-        id: format!("msg-{}-{}", now_ts(), role),
+        id: glib::uuid_string_random().to_string(),
         role: role.to_string(),
         kind: kind.to_string(),
         text: state_store::redact_basic(text),
         created_at: now_ts(),
-        run_id,
+        run_id: None,
         project: project.clone(),
     };
-    let _ = state_store::append_jsonl(&path, &LogEntry::chat(msg));
-}
-
-// Small helper traits to clone parts without making GTK types weird.
-trait SidebarClone {
-    fn clone_refs(&self) -> SidebarParts;
-}
-impl SidebarClone for SidebarParts {
-    fn clone_refs(&self) -> SidebarParts {
-        SidebarParts {
-            root: self.root.clone(),
-            new_project_button: self.new_project_button.clone(),
-            open_project_button: self.open_project_button.clone(),
-            settings_button: self.settings_button.clone(),
-            recent_list: self.recent_list.clone(),
-        }
-    }
+    let mut entry = LogEntry::chat(msg);
+    entry.conversation_id = conversation.map(str::to_owned);
+    append_history(&entry)
 }
 
 trait ComposerClone {

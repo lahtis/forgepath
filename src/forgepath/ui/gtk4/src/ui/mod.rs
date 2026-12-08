@@ -11,6 +11,7 @@ use std::rc::Rc;
 #[derive(Clone)]
 pub struct AppState {
     pub active_project: Option<String>,
+    pub conversation_id: Option<String>,
     pub recent_projects: Vec<String>,
     pub dry_run: bool,
     pub lang: strings::Lang,
@@ -20,6 +21,7 @@ impl Default for AppState {
     fn default() -> Self {
         Self {
             active_project: None,
+            conversation_id: None,
             recent_projects: Vec::new(),
             dry_run: true,
             lang: strings::Lang::Fi,
