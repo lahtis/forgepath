@@ -1,3 +1,4 @@
+use super::cloud_profiles::CloudProfile;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
@@ -14,6 +15,8 @@ pub struct UiSettings {
     pub chat_model: Option<String>,
     #[serde(default)]
     pub ollama_hidden: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cloud_profiles: Vec<CloudProfile>,
 }
 
 fn default_language() -> String { "fi".to_string() }
@@ -27,6 +30,7 @@ impl Default for UiSettings {
             forgepath_bin: None,
             chat_model: None,
             ollama_hidden: false,
+            cloud_profiles: Vec::new(),
         }
     }
 }

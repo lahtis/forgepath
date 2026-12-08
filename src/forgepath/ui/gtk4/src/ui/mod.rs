@@ -1,3 +1,4 @@
+pub mod cloud_provider;
 pub mod model_picker;
 pub mod provider_picker;
 pub mod provider_setup;

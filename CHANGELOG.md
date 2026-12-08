@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- GTK4: add a cloud provider form for connection, API compatibility, credential references, manual models, catalog preferences, and message sharing settings.
+
 - GTK4: split Add Provider into guided local engine setup, connecting installed Ollama, and opening cloud provider profiles.
 
 - GTK4: show the selected Ollama service and its readiness in the sidebar, and add an Add Provider action to the provider menu.

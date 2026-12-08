@@ -3,7 +3,7 @@ use libadwaita as adw;
 use libadwaita::prelude::AdwWindowExt;
 
 use crate::services::chat_models;
-use crate::ui::strings::Strings;
+use crate::ui::{cloud_provider, strings::Strings};
 
 const ENGINES: [(&str, &str); 5] = [
     ("Ollama", "https://docs.ollama.com/linux"),
@@ -61,10 +61,9 @@ pub fn present(
 
     let strings = s.clone();
     let cloud_window = window.downgrade();
-    let main_window = parent.downgrade();
     cloud.connect_clicked(move |_| {
-        if let (Some(window), Some(main)) = (cloud_window.upgrade(), main_window.upgrade()) {
-            present_cloud(&window, &main, &strings);
+        if let Some(window) = cloud_window.upgrade() {
+            cloud_provider::present(&window, &strings);
         }
     });
     window.present();
@@ -98,23 +97,6 @@ fn present_existing(
             },
         );
     }
-    window.present();
-}
-
-fn present_cloud(parent: &adw::Window, main: &gtk4::Window, s: &Strings) {
-    let (window, page) = build_window(parent.upcast_ref(), s.cloud_provider);
-    append_note(&page, s.cloud_chat_pending);
-    let profiles = gtk4::Button::with_label(s.open_provider_profiles);
-    page.append(&profiles);
-
-    let main = main.downgrade();
-    let parent = parent.downgrade();
-    profiles.connect_clicked(move |_| {
-        if let (Some(main), Some(parent)) = (main.upgrade(), parent.upgrade()) {
-            parent.close();
-            let _ = main.activate_action("win.router-drafts", None);
-        }
-    });
     window.present();
 }
 
