@@ -9,16 +9,16 @@ pub fn ollama_is_installed() -> bool {
 }
 
 #[cfg(feature = "gui")]
-pub async fn ollama_is_ready() -> bool {
-    ollama_output(&["list"]).await.is_ok()
+pub async fn ollama_is_ready(host: Option<&str>) -> bool {
+    ollama_output(&["list"], host).await.is_ok()
 }
 
 #[cfg(feature = "gui")]
-pub async fn installed_chat_models() -> Result<Vec<String>, String> {
-    let output = ollama_output(&["list"]).await?;
+pub async fn installed_chat_models(host: Option<&str>) -> Result<Vec<String>, String> {
+    let output = ollama_output(&["list"], host).await?;
     let mut models = Vec::new();
     for model in listed_names(&output) {
-        let details = ollama_output(&["show", "--", model]).await?;
+        let details = ollama_output(&["show", "--", model], host).await?;
         if supports_chat(&details) {
             models.push(model.to_owned());
         }
@@ -29,19 +29,20 @@ pub async fn installed_chat_models() -> Result<Vec<String>, String> {
 }
 
 #[cfg(feature = "gui")]
-async fn ollama_output(args: &[&str]) -> Result<String, String> {
-    use gtk4::gio::{Subprocess, SubprocessFlags};
+async fn ollama_output(args: &[&str], host: Option<&str>) -> Result<String, String> {
+    use gtk4::gio::{SubprocessFlags, SubprocessLauncher};
     use std::ffi::OsStr;
 
     let argv: Vec<_> = std::iter::once(OLLAMA_COMMAND)
         .chain(args.iter().copied())
         .map(OsStr::new)
         .collect();
-    let process = Subprocess::newv(
-        &argv,
-        SubprocessFlags::STDOUT_PIPE | SubprocessFlags::STDERR_PIPE,
-    )
-    .map_err(|err| err.to_string())?;
+    let launcher =
+        SubprocessLauncher::new(SubprocessFlags::STDOUT_PIPE | SubprocessFlags::STDERR_PIPE);
+    if let Some(host) = host {
+        launcher.setenv("OLLAMA_HOST", host, true);
+    }
+    let process = launcher.spawn(&argv).map_err(|err| err.to_string())?;
     let (stdout, stderr) = process
         .communicate_utf8_future(None)
         .await

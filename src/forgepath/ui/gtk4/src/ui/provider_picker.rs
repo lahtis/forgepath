@@ -1,29 +1,27 @@
 use gtk4::prelude::*;
-use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
 use crate::services::{chat_models, settings};
-use crate::ui::{provider_setup, strings::Strings};
+use crate::ui::{cloud_provider, provider_setup, strings::Strings};
 
 const LOCAL_ICON: &str = "video-display-symbolic";
+const CLOUD_ICON: &str = "weather-overcast-symbolic";
 const OLLAMA_NAME: &str = "Managed Ollama";
 
 pub fn build(
     s: &Strings,
     model_picker: &gtk4::MenuButton,
-    ollama_hidden: bool,
     settings_path: Option<PathBuf>,
 ) -> gtk4::MenuButton {
-    let readiness = gtk4::Label::builder()
-        .xalign(0.0)
-        .css_classes(["caption", "dim-label"])
-        .build();
+    let name = gtk4::Label::builder().xalign(0.0).build();
+    let readiness = caption("");
     let summary = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-    summary.append(&gtk4::Label::builder().label("Ollama").xalign(0.0).build());
+    summary.append(&name);
     summary.append(&readiness);
+    let icon = gtk4::Image::from_icon_name(LOCAL_ICON);
     let trigger = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    trigger.append(&gtk4::Image::from_icon_name(LOCAL_ICON));
+    trigger.append(&icon);
     trigger.append(&summary);
 
     let button = gtk4::MenuButton::builder()
@@ -46,44 +44,20 @@ pub fn build(
             .css_classes(["heading"])
             .build(),
     );
-    let popover = gtk4::Popover::builder().child(&panel).build();
-    button.set_popover(Some(&popover));
-
-    let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    row.append(&gtk4::Image::from_icon_name(LOCAL_ICON));
-
-    let labels = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
-    labels.set_hexpand(true);
-    let name = gtk4::Label::new(Some(OLLAMA_NAME));
-    name.set_xalign(0.0);
-    labels.append(&name);
-    let local = gtk4::Label::new(Some("Local"));
-    local.set_xalign(0.0);
-    local.add_css_class("caption");
-    local.add_css_class("dim-label");
-    labels.append(&local);
-    row.append(&labels);
-
-    // Ollama is the only selectable provider. The other group member represents no provider.
-    let no_provider = gtk4::CheckButton::new();
-    let active = gtk4::CheckButton::new();
-    active.set_group(Some(&no_provider));
-    active.update_property(&[gtk4::accessible::Property::Label(OLLAMA_NAME)]);
-    row.append(&active);
-
-    let remove = gtk4::Button::builder()
-        .icon_name("user-trash-symbolic")
-        .tooltip_text(s.remove_provider)
-        .css_classes(["flat"])
+    let rows = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+    let scroll = gtk4::ScrolledWindow::builder()
+        .child(&rows)
+        .hscrollbar_policy(gtk4::PolicyType::Never)
+        .min_content_width(272)
+        .max_content_width(360)
+        .max_content_height(320)
+        .propagate_natural_width(true)
+        .propagate_natural_height(true)
         .build();
-    remove.update_property(&[gtk4::accessible::Property::Label(s.remove_provider)]);
-    row.append(&remove);
-    panel.append(&row);
-
+    panel.append(&scroll);
     panel.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
     let add = gtk4::Button::with_label(s.add_provider);
     panel.append(&add);
-
     let status = gtk4::Label::builder()
         .label(s.provider_save_failed)
         .xalign(0.0)
@@ -92,87 +66,377 @@ pub fn build(
         .css_classes(["error"])
         .build();
     panel.append(&status);
+    let popover = gtk4::Popover::builder().child(&panel).build();
+    button.set_popover(Some(&popover));
 
-    let in_flight = Rc::new(Cell::new(false));
-    let readiness_ref = readiness.downgrade();
-    let summary_ref = summary.downgrade();
-    let refresh_readiness = move || {
-        let (Some(readiness), Some(summary)) = (readiness_ref.upgrade(), summary_ref.upgrade())
-        else {
-            return;
-        };
-        if !summary.is_visible() || in_flight.replace(true) {
-            return;
-        }
-        let in_flight = in_flight.clone();
-        let readiness = readiness.downgrade();
-        gtk4::glib::MainContext::default().spawn_local(async move {
-            let ready = chat_models::ollama_is_ready().await;
-            if let Some(readiness) = readiness.upgrade() {
-                readiness.set_label(if ready { "Ready" } else { "Not ready" });
-            }
-            in_flight.set(false);
-        });
-    };
-    let refresh_on_open = refresh_readiness.clone();
+    let menu = Rc::new(ProviderMenu {
+        path: settings_path,
+        strings: s.clone(),
+        button: button.downgrade(),
+        model_picker: model_picker.downgrade(),
+        icon,
+        name,
+        summary,
+        readiness,
+        status,
+        rows,
+        group: gtk4::CheckButton::new(),
+    });
+    let on_open = menu.clone();
     popover.connect_visible_notify(move |popover| {
         if popover.is_visible() {
-            refresh_on_open();
+            on_open.refresh();
         }
     });
-
-    let row_ref = row.downgrade();
-    let active_ref = active.downgrade();
-    let summary_ref = summary.downgrade();
-    let model_ref = model_picker.downgrade();
-    let show_provider = move |enabled: bool| {
-        if let Some(row) = row_ref.upgrade() {
-            row.set_visible(enabled);
+    add.connect_clicked({
+        let menu = Rc::downgrade(&menu);
+        move |_| {
+            let Some(menu) = menu.upgrade() else {
+                return;
+            };
+            let Some(parent) = menu.open_window() else {
+                return;
+            };
+            let ollama_visible = menu.has_ollama(&menu.current());
+            let enable = Rc::downgrade(&menu);
+            let on_saved = Rc::downgrade(&menu);
+            provider_setup::present(
+                &parent,
+                &menu.strings,
+                ollama_visible,
+                move || {
+                    enable.upgrade().is_some_and(|menu| {
+                        menu.change(|current| {
+                            current.ollama_hidden = false;
+                            current.active_cloud_profile = None;
+                        })
+                    })
+                },
+                move || {
+                    if let Some(menu) = on_saved.upgrade() {
+                        menu.refresh();
+                    }
+                },
+            );
         }
-        if let Some(summary) = summary_ref.upgrade() {
-            summary.set_visible(enabled);
-        }
-        if enabled {
-            if let Some(active) = active_ref.upgrade() {
-                active.set_active(true);
-            }
-            refresh_readiness();
-        } else {
-            no_provider.set_active(true);
-        }
-        if let Some(model_picker) = model_ref.upgrade() {
-            model_picker.set_sensitive(enabled);
-        }
-    };
-    show_provider(!ollama_hidden && chat_models::ollama_is_installed());
-
-    let save_visibility = move |enabled: bool| {
-        if let Some(path) = &settings_path {
-            let mut current = settings::load_settings(path);
-            current.ollama_hidden = !enabled;
-            if settings::save_settings(path, &current).is_err() {
-                return false;
-            }
-        }
-        show_provider(enabled);
-        true
-    };
-    let remove_visibility = save_visibility.clone();
-    remove.connect_clicked(move |_| status.set_visible(!remove_visibility(false)));
-
-    let menu = button.downgrade();
-    let strings = s.clone();
-    add.connect_clicked(move |_| {
-        let Some(button) = menu.upgrade() else {
-            return;
-        };
-        let Some(parent) = button.root().and_downcast::<gtk4::Window>() else {
-            return;
-        };
-        button.popdown();
-        let enable = save_visibility.clone();
-        provider_setup::present(&parent, &strings, row.is_visible(), move || enable(true));
     });
-
+    menu.refresh();
     button
+}
+
+struct ProviderMenu {
+    path: Option<PathBuf>,
+    strings: Strings,
+    button: gtk4::glib::WeakRef<gtk4::MenuButton>,
+    model_picker: gtk4::glib::WeakRef<gtk4::MenuButton>,
+    icon: gtk4::Image,
+    name: gtk4::Label,
+    summary: gtk4::Box,
+    readiness: gtk4::Label,
+    status: gtk4::Label,
+    rows: gtk4::Box,
+    group: gtk4::CheckButton,
+}
+
+impl ProviderMenu {
+    fn current(&self) -> settings::UiSettings {
+        self.path
+            .as_ref()
+            .map(settings::load_settings)
+            .unwrap_or_default()
+    }
+
+    fn has_ollama(&self, current: &settings::UiSettings) -> bool {
+        !current.ollama_hidden && chat_models::ollama_is_installed()
+    }
+
+    fn open_window(&self) -> Option<gtk4::Window> {
+        let button = self.button.upgrade()?;
+        let root = button.root().and_downcast::<gtk4::Window>()?;
+        button.popdown();
+        Some(root)
+    }
+
+    fn change(self: &Rc<Self>, update: impl FnOnce(&mut settings::UiSettings)) -> bool {
+        let mut current = self.current();
+        update(&mut current);
+        let saved = self
+            .path
+            .as_ref()
+            .is_some_and(|path| settings::save_settings(path, &current).is_ok());
+        self.status.set_visible(!saved);
+        if saved {
+            let menu = Rc::downgrade(self);
+            gtk4::glib::idle_add_local_once(move || {
+                if let Some(menu) = menu.upgrade() {
+                    menu.refresh();
+                }
+            });
+        }
+        saved
+    }
+
+    fn refresh(self: &Rc<Self>) {
+        let current = self.current();
+        let cloud = current.active_cloud();
+        let local = self.has_ollama(&current);
+        self.summary.set_visible(cloud.is_some() || local);
+        self.icon.set_icon_name(Some(if cloud.is_some() {
+            CLOUD_ICON
+        } else {
+            LOCAL_ICON
+        }));
+        if let Some(profile) = cloud {
+            self.name.set_label(&profile.name);
+            self.readiness.set_label(self.strings.configured_provider);
+        } else if local {
+            self.name
+                .set_label(current.ollama_display_name.as_deref().unwrap_or("Ollama"));
+            self.refresh_ollama_status(current.ollama_host.clone());
+        }
+        if let Some(picker) = self.model_picker.upgrade() {
+            let model = if let Some(profile) = cloud {
+                profile.primary_model.as_deref()
+            } else {
+                current.chat_model.as_deref()
+            };
+            picker.set_label(model.unwrap_or(self.strings.select_model));
+            picker.set_sensitive(cloud.is_some() || local);
+        }
+
+        while let Some(row) = self.rows.first_child() {
+            self.rows.remove(&row);
+        }
+        self.group.set_active(true);
+        if local {
+            let name = current
+                .ollama_display_name
+                .as_deref()
+                .unwrap_or(OLLAMA_NAME);
+            self.add_row(&self.group, name, None, cloud.is_none());
+        }
+        for profile in &current.cloud_profiles {
+            self.add_row(
+                &self.group,
+                &profile.name,
+                Some(&profile.name),
+                cloud.is_some_and(|active| active.name == profile.name),
+            );
+        }
+    }
+
+    fn refresh_ollama_status(self: &Rc<Self>, host: Option<String>) {
+        self.readiness.set_label("");
+        let menu = Rc::downgrade(self);
+        gtk4::glib::MainContext::default().spawn_local(async move {
+            let ready = chat_models::ollama_is_ready(host.as_deref()).await;
+            if let Some(menu) = menu.upgrade() {
+                let current = menu.current();
+                if current.active_cloud().is_none()
+                    && menu.has_ollama(&current)
+                    && current.ollama_host == host
+                {
+                    menu.readiness
+                        .set_label(if ready { "Ready" } else { "Not ready" });
+                }
+            }
+        });
+    }
+
+    fn add_row(
+        self: &Rc<Self>,
+        group: &gtk4::CheckButton,
+        name: &str,
+        profile: Option<&str>,
+        selected: bool,
+    ) {
+        let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let icon = if profile.is_some() {
+            CLOUD_ICON
+        } else {
+            LOCAL_ICON
+        };
+        row.append(&gtk4::Image::from_icon_name(icon));
+        let labels = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+        labels.set_hexpand(true);
+        labels.append(
+            &gtk4::Label::builder()
+                .label(name)
+                .xalign(0.0)
+                .ellipsize(gtk4::pango::EllipsizeMode::End)
+                .max_width_chars(28)
+                .build(),
+        );
+        labels.append(&caption(if profile.is_some() {
+            self.strings.cloud_provider_label
+        } else {
+            "Local"
+        }));
+        row.append(&labels);
+
+        let active = gtk4::CheckButton::new();
+        active.set_group(Some(group));
+        active.set_active(selected);
+        active.update_property(&[gtk4::accessible::Property::Label(name)]);
+        row.append(&active);
+        let edit = icon_button("document-edit-symbolic", self.strings.edit_provider);
+        row.append(&edit);
+        let remove = icon_button("user-trash-symbolic", self.strings.remove_provider);
+        row.append(&remove);
+        self.rows.append(&row);
+
+        let profile = profile.map(str::to_owned);
+        let target = profile.clone();
+        let menu = Rc::downgrade(self);
+        // Connecting all toggles after rows have been grouped avoids writes during setup.
+        active.connect_toggled(move |radio| {
+            if radio.is_active() {
+                if let Some(menu) = menu.upgrade() {
+                    menu.change(|current| current.active_cloud_profile = target.clone());
+                }
+            }
+        });
+        let target = profile.clone();
+        let menu = Rc::downgrade(self);
+        edit.connect_clicked(move |_| {
+            let Some(menu) = menu.upgrade() else {
+                return;
+            };
+            let Some(parent) = menu.open_window() else {
+                return;
+            };
+            if let Some(name) = &target {
+                let refresh = Rc::downgrade(&menu);
+                cloud_provider::present(
+                    &parent,
+                    &menu.strings,
+                    Some(name.clone()),
+                    false,
+                    move || {
+                        if let Some(menu) = refresh.upgrade() {
+                            menu.refresh();
+                        }
+                    },
+                );
+            } else {
+                menu.edit_ollama(&parent);
+            }
+        });
+        let menu = Rc::downgrade(self);
+        remove.connect_clicked(move |_| {
+            if let Some(menu) = menu.upgrade() {
+                menu.change(|current| {
+                    if let Some(name) = &profile {
+                        current.cloud_profiles.retain(|saved| &saved.name != name);
+                        if current.active_cloud_profile.as_ref() == Some(name) {
+                            current.active_cloud_profile = None;
+                        }
+                    } else {
+                        current.ollama_hidden = true;
+                    }
+                    if current.active_cloud().is_none() && !menu.has_ollama(current) {
+                        current.active_cloud_profile = current
+                            .cloud_profiles
+                            .first()
+                            .map(|saved| saved.name.clone());
+                    }
+                });
+            }
+        });
+    }
+
+    fn edit_ollama(self: &Rc<Self>, parent: &gtk4::Window) {
+        let current = self.current();
+        let dialog = gtk4::Dialog::builder()
+            .title(self.strings.edit_ollama)
+            .transient_for(parent)
+            .modal(true)
+            .default_width(420)
+            .build();
+        dialog.add_button(self.strings.cancel, gtk4::ResponseType::Cancel);
+        dialog.add_button(self.strings.save, gtk4::ResponseType::Accept);
+        dialog.set_default_response(gtk4::ResponseType::Accept);
+        let area = dialog.content_area();
+        area.set_spacing(8);
+        area.set_margin_start(12);
+        area.set_margin_end(12);
+        area.set_margin_top(12);
+        area.set_margin_bottom(12);
+        let name = labeled_entry(
+            &area,
+            self.strings.provider_name,
+            current.ollama_display_name.as_deref(),
+        );
+        name.set_placeholder_text(Some(OLLAMA_NAME));
+        let host = labeled_entry(
+            &area,
+            self.strings.ollama_endpoint,
+            current.ollama_host.as_deref(),
+        );
+        host.set_placeholder_text(Some("OLLAMA_HOST"));
+        let error = caption("");
+        error.add_css_class("error");
+        area.append(&error);
+        let menu = Rc::downgrade(self);
+        dialog.connect_response(move |dialog, response| {
+            if response == gtk4::ResponseType::Accept {
+                let Some(menu) = menu.upgrade() else {
+                    return;
+                };
+                let host = host.text().trim().to_owned();
+                if !host.is_empty() && !valid_ollama_endpoint(&host) {
+                    error.set_label(menu.strings.invalid_provider_url);
+                    return;
+                }
+                let name = name.text().trim().to_owned();
+                if !menu.change(|current| {
+                    current.ollama_display_name = (!name.is_empty()).then_some(name);
+                    current.ollama_host = (!host.is_empty()).then_some(host);
+                }) {
+                    error.set_label(menu.strings.provider_save_failed);
+                    return;
+                }
+            }
+            dialog.close();
+        });
+        dialog.present();
+    }
+}
+
+fn caption(text: &str) -> gtk4::Label {
+    gtk4::Label::builder()
+        .label(text)
+        .xalign(0.0)
+        .css_classes(["caption", "dim-label"])
+        .build()
+}
+
+fn icon_button(icon: &str, label: &str) -> gtk4::Button {
+    let button = gtk4::Button::builder()
+        .icon_name(icon)
+        .tooltip_text(label)
+        .css_classes(["flat"])
+        .build();
+    button.update_property(&[gtk4::accessible::Property::Label(label)]);
+    button
+}
+
+fn labeled_entry(area: &gtk4::Box, label: &str, value: Option<&str>) -> gtk4::Entry {
+    area.append(&gtk4::Label::builder().label(label).xalign(0.0).build());
+    let entry = gtk4::Entry::builder()
+        .text(value.unwrap_or_default())
+        .build();
+    entry.update_property(&[gtk4::accessible::Property::Label(label)]);
+    area.append(&entry);
+    entry
+}
+
+fn valid_ollama_endpoint(value: &str) -> bool {
+    gtk4::glib::Uri::parse(value, gtk4::glib::UriFlags::NONE).is_ok_and(|uri| {
+        matches!(uri.scheme().as_str(), "http" | "https")
+            && uri.host().is_some_and(|host| !host.is_empty())
+            && uri.userinfo().is_none()
+            && uri.query().is_none()
+            && uri.fragment().is_none()
+    })
 }

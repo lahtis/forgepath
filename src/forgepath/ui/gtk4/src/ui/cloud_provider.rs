@@ -26,7 +26,13 @@ const AUTH: [&str; 3] = ["bearer_token", "api_key", "none"];
 const SOURCES: [&str; 2] = ["env_file", "keyring"];
 const SHARING: [&str; 2] = ["ask_each_chat", "allow_all_chats"];
 
-pub fn present(parent: &adw::Window, s: &Strings) {
+pub fn present(
+    parent: &gtk4::Window,
+    s: &Strings,
+    profile_name: Option<String>,
+    close_parent: bool,
+    on_saved: impl Fn() + Clone + 'static,
+) {
     let path = settings::default_settings_file();
     let ui_settings = path
         .as_ref()
@@ -36,7 +42,16 @@ pub fn present(parent: &adw::Window, s: &Strings) {
         .as_ref()
         .zip(ui_settings.provider_catalog_dir.as_ref())
         .map(|(path, directory)| settings::resolve_catalog_dir(path, directory));
-    let saved = ui_settings.cloud_profiles.into_iter().last();
+    let saved = profile_name.as_ref().and_then(|name| {
+        ui_settings
+            .cloud_profiles
+            .into_iter()
+            .find(|profile| &profile.name == name)
+    });
+    if profile_name.is_some() && saved.is_none() {
+        return;
+    }
+    let editing = Rc::new(RefCell::new(profile_name));
     let window = adw::Window::builder()
         .title(s.custom_provider_title)
         .default_width(620)
@@ -313,17 +328,22 @@ pub fn present(parent: &adw::Window, s: &Strings) {
     let finish = move || {
         let dialog = dialog.clone();
         let setup = setup.clone();
+        let on_saved = on_saved.clone();
         gtk4::glib::idle_add_local_once(move || {
+            on_saved();
             if let Some(dialog) = dialog.upgrade() {
                 dialog.close();
             }
-            if let Some(setup) = setup.upgrade() {
-                setup.close();
+            if close_parent {
+                if let Some(setup) = setup.upgrade() {
+                    setup.close();
+                }
             }
         });
     };
     let dialog = window.downgrade();
     save.connect_clicked(move |save| {
+        let profile_name = editing.borrow().clone();
         let id = preset.selected() as usize;
         let input_name = name.text();
         let name = input_name.trim();
@@ -389,6 +409,7 @@ pub fn present(parent: &adw::Window, s: &Strings) {
             let preset = preset.clone();
             let strings = strings.clone();
             let path = path.clone();
+            let editing = editing.clone();
             let dialog = dialog.clone();
             let finish = finish.clone();
             gtk4::glib::MainContext::default().spawn_local(async move {
@@ -403,7 +424,7 @@ pub fn present(parent: &adw::Window, s: &Strings) {
                 } else if let Some(path) = &path {
                     let current = settings::load_settings(path);
                     if let Some(saved) = current.cloud_profiles.into_iter().find(|saved| {
-                        saved.name == profile.name
+                        saved.name == profile_name.as_deref().unwrap_or(&profile.name)
                             && saved.preset == profile.preset
                             && saved.base_url == profile.base_url
                     }) {
@@ -411,10 +432,19 @@ pub fn present(parent: &adw::Window, s: &Strings) {
                     }
                 }
                 let cached = profile.discovered_models.clone();
-                if save_profile(path.as_ref(), profile).is_err() {
+                let saved_name = profile.name.clone();
+                if save_profile(
+                    path.as_ref(),
+                    profile,
+                    profile_name.as_deref(),
+                    close_parent && outcome.is_ok(),
+                )
+                .is_err()
+                {
                     show_status(&status, strings.provider_save_failed, true);
                     return;
                 }
+                *editing.borrow_mut() = Some(saved_name);
                 if outcome.is_ok() {
                     finish();
                     return;
@@ -428,7 +458,14 @@ pub fn present(parent: &adw::Window, s: &Strings) {
                 ));
                 show_status(&status, strings.cloud_catalog_fallback, true);
             });
-        } else if save_profile(path.as_ref(), profile).is_ok() {
+        } else if save_profile(
+            path.as_ref(),
+            profile,
+            profile_name.as_deref(),
+            close_parent,
+        )
+        .is_ok()
+        {
             finish();
         } else {
             show_status(&status, strings.provider_save_failed, true);
@@ -707,9 +744,17 @@ fn valid_env_name(value: &str) -> bool {
 fn save_profile(
     path: Option<&std::path::PathBuf>,
     profile: cloud_profiles::CloudProfile,
+    original_name: Option<&str>,
+    activate_new: bool,
 ) -> std::io::Result<()> {
     let path = path.ok_or_else(|| std::io::Error::other("Settings file path unavailable"))?;
     let mut current = settings::load_settings(path);
-    cloud_profiles::save_profile(&mut current.cloud_profiles, profile);
+    cloud_profiles::update_profile(
+        &mut current.cloud_profiles,
+        &mut current.active_cloud_profile,
+        profile,
+        original_name,
+        activate_new,
+    )?;
     settings::save_settings(path, &current)
 }

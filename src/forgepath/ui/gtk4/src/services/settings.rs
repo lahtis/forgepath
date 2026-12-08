@@ -16,6 +16,12 @@ pub struct UiSettings {
     #[serde(default)]
     pub ollama_hidden: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ollama_display_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ollama_host: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_cloud_profile: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider_catalog_dir: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cloud_profiles: Vec<CloudProfile>,
@@ -32,9 +38,19 @@ impl Default for UiSettings {
             forgepath_bin: None,
             chat_model: None,
             ollama_hidden: false,
+            ollama_display_name: None,
+            ollama_host: None,
+            active_cloud_profile: None,
             provider_catalog_dir: None,
             cloud_profiles: Vec::new(),
         }
+    }
+}
+
+impl UiSettings {
+    pub fn active_cloud(&self) -> Option<&CloudProfile> {
+        let name = self.active_cloud_profile.as_deref()?;
+        self.cloud_profiles.iter().find(|profile| profile.name == name)
     }
 }
 

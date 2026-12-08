@@ -47,6 +47,44 @@ pub fn save_profile(profiles: &mut Vec<CloudProfile>, profile: CloudProfile) {
     profiles.push(profile);
 }
 
+pub fn update_profile(
+    profiles: &mut Vec<CloudProfile>,
+    active: &mut Option<String>,
+    profile: CloudProfile,
+    original_name: Option<&str>,
+    activate_new: bool,
+) -> std::io::Result<()> {
+    if original_name != Some(&profile.name)
+        && profiles.iter().any(|saved| saved.name == profile.name)
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "Provider name already exists",
+        ));
+    }
+    if let Some(original) = original_name {
+        let saved = profiles
+            .iter_mut()
+            .find(|saved| saved.name == original)
+            .ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "Provider profile no longer exists",
+                )
+            })?;
+        if active.as_deref() == Some(original) || activate_new {
+            *active = Some(profile.name.clone());
+        }
+        *saved = profile;
+    } else {
+        if activate_new {
+            *active = Some(profile.name.clone());
+        }
+        profiles.push(profile);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -100,8 +138,30 @@ mod tests {
         save_profile(&mut settings.cloud_profiles, profile.clone());
         save_settings(&path, &settings).unwrap();
 
-        let settings = load_settings(&path);
+        let mut settings = load_settings(&path);
         assert_eq!(settings.chat_model.as_deref(), Some("local:latest"));
-        assert_eq!(settings.cloud_profiles, [profile]);
+        assert_eq!(settings.cloud_profiles, [profile.clone()]);
+        settings.active_cloud_profile = Some(profile.name.clone());
+        let mut renamed = profile.clone();
+        renamed.name = "Renamed".into();
+        update_profile(
+            &mut settings.cloud_profiles,
+            &mut settings.active_cloud_profile,
+            renamed.clone(),
+            Some(&profile.name),
+            false,
+        )
+        .unwrap();
+        assert_eq!(settings.active_cloud(), Some(&renamed));
+        assert_eq!(settings.cloud_profiles, [renamed.clone()]);
+        assert!(update_profile(
+            &mut settings.cloud_profiles,
+            &mut settings.active_cloud_profile,
+            renamed,
+            None,
+            true,
+        )
+        .is_err());
+        assert_eq!(settings.cloud_profiles.len(), 1);
     }
 }

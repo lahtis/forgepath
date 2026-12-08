@@ -17,9 +17,11 @@ Suunnittelukentän vasemmassa alakulmassa oleva klemmaripainike (**Liitä teksti
 
 Suunnittelukentän alla **Valitse malli** avaa Ollaman asennettujen keskustelumallien listan. Hakukenttä suodattaa listaa nimen perusteella. Valittu malli näkyy valikon painikkeessa ja on merkitty listassa. Valinta tallennetaan UI-asetuksiin. Mallien listaus käyttää PATHista löytyvää `ollama`-komentoa ja sen normaalia palvelinasetusta.
 
-Sivupalkin alareunasta avautuu **Palvelut**-valikko. Kun Ollama on valittu, painikkeessa näkyy **Ollama** ja sen tila. **Ready** tarkoittaa, että `ollama list` onnistui. **Not ready** tarkoittaa, että kysely epäonnistui. Tila tarkistetaan sovelluksen käynnistyessä, valikkoa avattaessa ja Ollaman käyttöönotossa.
+Sivupalkin alareunasta avautuva **Palvelut**-valikko näyttää paikallisen Ollaman ja tallennetut pilvipalvelut. Pyöreä valitsin vaihtaa aktiivisen palvelun ja sen mallit. Kynä avaa kyseisen palvelun asetukset ja roskakori poistaa palvelun valikosta. Ollaman asennus ja mallit säilyvät koneella.
 
-Roskakori poistaa palvelun Forgepathin mallivalinnasta. Ollaman asennus ja mallit säilyvät koneella. **+ Lisää palvelu** avaa kolme vaihtoehtoa.
+Paikalliselle Ollamalle voi asettaa oman nimen ja palvelinosoitteen. Tyhjä osoite käyttää Ollaman normaalia `OLLAMA_HOST`-asetusta. **Ready** tarkoittaa, että `ollama list` onnistui, ja **Not ready** tarkoittaa, että kysely epäonnistui.
+
+**+ Lisää palvelu** avaa kolme vaihtoehtoa.
 
 - **Aseta se minulle** avaa paikallisen moottorin valinnan. Vaihtoehdot ovat Ollama, vLLM, SGLang, LocalAI ja llama.cpp. Valinta näyttää moottorin virallisen asennusohjeen. Automaattinen asennus on vielä työn alla.
 - **Yhdistä olemassa olevaan** ottaa PATHista löytyvän Ollaman käyttöön.

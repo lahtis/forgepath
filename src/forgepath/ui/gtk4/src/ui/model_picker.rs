@@ -3,7 +3,7 @@ use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use crate::services::{chat_models, settings};
+use crate::services::{chat_models, provider_catalog, settings};
 use crate::ui::strings::Strings;
 
 pub fn build(
@@ -64,24 +64,34 @@ pub fn build(
         }
     });
 
-    let selection = Rc::new(std::cell::RefCell::new(selected.map(str::to_owned)));
+    let save_path = settings_path.clone();
     let button_ref = button.downgrade();
     let popover_ref = popover.downgrade();
-    let choose = selection.clone();
     let error = save_error.clone();
     let save_failed = s.model_save_failed;
     list.connect_row_activated(move |list, row| {
         let model = row.widget_name().to_string();
-        if let Some(path) = &settings_path {
+        if let Some(path) = &save_path {
             let mut current = settings::load_settings(path);
-            current.chat_model = Some(model.clone());
+            let active = current.active_cloud_profile.as_deref();
+            if let Some(profile) = current
+                .cloud_profiles
+                .iter_mut()
+                .find(|profile| Some(profile.name.as_str()) == active)
+            {
+                profile.primary_model = Some(model.clone());
+                profile
+                    .fallback_models
+                    .retain(|fallback| fallback != &model);
+            } else {
+                current.chat_model = Some(model.clone());
+            }
             if settings::save_settings(path, &current).is_err() {
                 error.set_label(save_failed);
                 error.set_visible(true);
                 return;
             }
         }
-        *choose.borrow_mut() = Some(model.clone());
         if let Some(button) = button_ref.upgrade() {
             button.set_label(&model);
         }
@@ -91,7 +101,7 @@ pub fn build(
         }
     });
 
-    let loading = Rc::new(Cell::new(false));
+    let revision = Rc::new(Cell::new(0_u64));
     let strings = s.clone();
     popover.connect_visible_notify(move |popover| {
         if !popover.is_visible() {
@@ -100,56 +110,87 @@ pub fn build(
         search.set_text("");
         search.grab_focus();
         save_error.set_visible(false);
-        if loading.replace(true) {
-            return;
-        }
-
         while let Some(row) = list.row_at_index(0) {
             list.remove(&row);
         }
+        let request = revision.get().wrapping_add(1);
+        revision.set(request);
+        let current = settings_path
+            .as_ref()
+            .map(settings::load_settings)
+            .unwrap_or_default();
+        if let Some(profile) = current.active_cloud() {
+            let selected = profile.primary_model.as_deref().unwrap_or_default();
+            let manual = profile
+                .models
+                .iter()
+                .cloned()
+                .chain(profile.primary_model.iter().cloned())
+                .chain(profile.fallback_models.iter().cloned());
+            let models = provider_catalog::merge_models(manual, profile.discovered_models.clone());
+            populate(&list, &status, &strings, models, selected);
+            return;
+        }
+
         status.set_label(strings.loading_models);
         let strings = strings.clone();
-        let selection = selection.clone();
-        let loading = loading.clone();
+        let revision = revision.clone();
         let list = list.clone();
         let status = status.clone();
         gtk4::glib::MainContext::default().spawn_local(async move {
-            match chat_models::installed_chat_models().await {
-                Ok(models) => {
-                    status.set_label(if models.is_empty() {
-                        strings.no_installed_models
-                    } else {
-                        strings.no_matching_models
-                    });
-                    for model in models {
-                        let row = gtk4::ListBoxRow::new();
-                        row.set_widget_name(&model);
-                        let content = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-                        content.set_margin_top(6);
-                        content.set_margin_bottom(6);
-                        content.set_margin_start(6);
-                        content.set_margin_end(6);
-                        let label = gtk4::Label::builder()
-                            .label(&model)
-                            .ellipsize(gtk4::pango::EllipsizeMode::End)
-                            .xalign(0.0)
-                            .hexpand(true)
-                            .build();
-                        let check = gtk4::Image::from_icon_name("object-select-symbolic");
-                        content.append(&label);
-                        content.append(&check);
-                        row.set_child(Some(&content));
-                        list.append(&row);
-                    }
-                    update_checks(&list, selection.borrow().as_deref().unwrap_or_default());
-                }
+            let outcome = chat_models::installed_chat_models(current.ollama_host.as_deref()).await;
+            if revision.get() != request {
+                return;
+            }
+            match outcome {
+                Ok(models) => populate(
+                    &list,
+                    &status,
+                    &strings,
+                    models,
+                    current.chat_model.as_deref().unwrap_or_default(),
+                ),
                 Err(err) => status.set_label(&format!("{}\n{err}", strings.model_load_failed)),
             }
-            loading.set(false);
         });
     });
 
     button
+}
+
+fn populate(
+    list: &gtk4::ListBox,
+    status: &gtk4::Label,
+    strings: &Strings,
+    models: Vec<String>,
+    selected: &str,
+) {
+    status.set_label(if models.is_empty() {
+        strings.no_installed_models
+    } else {
+        strings.no_matching_models
+    });
+    for model in models {
+        let row = gtk4::ListBoxRow::new();
+        row.set_widget_name(&model);
+        let content = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        content.set_margin_top(6);
+        content.set_margin_bottom(6);
+        content.set_margin_start(6);
+        content.set_margin_end(6);
+        let label = gtk4::Label::builder()
+            .label(&model)
+            .ellipsize(gtk4::pango::EllipsizeMode::End)
+            .xalign(0.0)
+            .hexpand(true)
+            .build();
+        let check = gtk4::Image::from_icon_name("object-select-symbolic");
+        content.append(&label);
+        content.append(&check);
+        row.set_child(Some(&content));
+        list.append(&row);
+    }
+    update_checks(list, selected);
 }
 
 fn update_checks(list: &gtk4::ListBox, active: &str) {

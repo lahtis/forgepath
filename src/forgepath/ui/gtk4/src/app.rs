@@ -99,7 +99,6 @@ fn build_ui(app: &adw::Application) {
     let provider_picker = ui::provider_picker::build(
         &s,
         &model_picker,
-        ui_settings.ollama_hidden,
         settings_path.clone(),
     );
     let sidebar = ui::sidebar::build(&s, &provider_picker);

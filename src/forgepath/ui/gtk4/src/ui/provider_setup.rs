@@ -24,6 +24,7 @@ pub fn present(
     s: &Strings,
     ollama_active: bool,
     enable_ollama: impl Fn() -> bool + Clone + 'static,
+    on_cloud_saved: impl Fn() + Clone + 'static,
 ) {
     let (window, page) = build_window(parent, s.add_provider_title);
 
@@ -63,7 +64,13 @@ pub fn present(
     let cloud_window = window.downgrade();
     cloud.connect_clicked(move |_| {
         if let Some(window) = cloud_window.upgrade() {
-            cloud_provider::present(&window, &strings);
+            cloud_provider::present(
+                window.upcast_ref(),
+                &strings,
+                None,
+                true,
+                on_cloud_saved.clone(),
+            );
         }
     });
     window.present();
