@@ -13,7 +13,7 @@ Komento `/cancel` pysäyttää käynnissä olevan Forgepath-prosessin myös sen 
 
 Luo tai avaa projekti yläpalkin valikosta tai avaa viimeaikainen projekti sivupalkista. Ohjelman ja projektin asetukset löytyvät yläpalkin valikosta. Valitse sitten **Uusi keskustelu** tai avaa jokin projektin aiemmista keskusteluista. Ennen keskustelutunnisteita tallentuneet viestit löytyvät projektin **Aiempi keskustelu** -kohdasta. Vedä jakajaa muuttaaksesi sivupalkin leveyttä. Yläpalkin sivupalkkipainike näyttää tai piilottaa sen.
 
-Klemmaripainike (**Liitä tekstitiedosto**) tallentaa kopion valitsemasi UTF-8-tiedoston sisällöstä aktiiviseen keskusteluun. Liitteen enimmäiskoko on 256 KiB. Viestit ja liitteet tallentuvat paikalliseen `gtk4-chat.jsonl`-historiaan. Chat ja `/plan` palauttavat tässä vaiheessa vakiovastaukset.
+Suunnittelukentän vasemmassa alakulmassa oleva klemmaripainike (**Liitä tekstitiedosto**) tallentaa kopion valitsemasi UTF-8-tiedoston sisällöstä aktiiviseen keskusteluun. Liitteen enimmäiskoko on 256 KiB. Viestit ja liitteet tallentuvat paikalliseen `gtk4-chat.jsonl`-historiaan. Chat ja `/plan` palauttavat tässä vaiheessa vakiovastaukset.
 
 ## Asetukset
 

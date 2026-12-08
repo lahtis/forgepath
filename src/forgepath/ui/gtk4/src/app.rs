@@ -132,14 +132,6 @@ fn build_ui(app: &adw::Application) {
 
     let chat_page = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
     chat_page.append(&chat.root);
-    let attach = gtk4::Button::builder()
-        .icon_name("mail-attachment-symbolic")
-        .tooltip_text(s.attach_text)
-        .halign(gtk4::Align::Start)
-        .margin_start(12)
-        .build();
-    attach.update_property(&[gtk4::accessible::Property::Label(s.attach_text)]);
-    chat_page.append(&attach);
     chat_page.append(&composer.root);
 
     // Settings page (right pane).
@@ -380,7 +372,7 @@ fn build_ui(app: &adw::Application) {
         let run_state = run_state.clone();
         let chat = chat.clone();
         let s = s.clone();
-        attach.connect_clicked(move |_| {
+        composer.attach_button.connect_clicked(move |_| {
             if run_state.borrow().running {
                 chat.append_message("system", s.run_already_running);
                 return;
@@ -2306,6 +2298,7 @@ impl ComposerClone for ComposerParts {
             root: self.root.clone(),
             text_view: self.text_view.clone(),
             send_button: self.send_button.clone(),
+            attach_button: self.attach_button.clone(),
         }
     }
 }

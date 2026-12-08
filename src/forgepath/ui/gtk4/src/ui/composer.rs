@@ -4,6 +4,7 @@ pub struct ComposerParts {
     pub root: gtk4::Widget,
     pub text_view: gtk4::TextView,
     pub send_button: gtk4::Button,
+    pub attach_button: gtk4::Button,
 }
 
 impl ComposerParts {
@@ -68,16 +69,32 @@ pub fn build(s: &crate::ui::strings::Strings) -> ComposerParts {
         buffer.connect_changed(move |buf| update(buf));
     }
 
-    let frame = gtk4::Frame::new(None);
-    frame.set_hexpand(true);
-    frame.set_child(Some(&overlay));
+    let attach_button = gtk4::Button::builder()
+        .icon_name("mail-attachment-symbolic")
+        .tooltip_text(s.attach_text)
+        .css_classes(["flat"])
+        .build();
+    attach_button.update_property(&[gtk4::accessible::Property::Label(s.attach_text)]);
 
     let send_button = gtk4::Button::with_label(s.send);
     send_button.add_css_class("suggested-action");
-    send_button.set_valign(gtk4::Align::End);
-    send_button.set_margin_bottom(2);
+
+    let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    actions.set_margin_start(6);
+    actions.set_margin_end(6);
+    actions.set_margin_bottom(6);
+    actions.append(&attach_button);
+    actions.append(&gtk4::Box::builder().hexpand(true).build());
+    actions.append(&send_button);
+
+    let editor = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    editor.append(&overlay);
+    editor.append(&actions);
+
+    let frame = gtk4::Frame::new(None);
+    frame.set_hexpand(true);
+    frame.set_child(Some(&editor));
 
     container.append(&frame);
-    container.append(&send_button);
-    ComposerParts { root: container.upcast(), text_view, send_button }
+    ComposerParts { root: container.upcast(), text_view, send_button, attach_button }
 }
