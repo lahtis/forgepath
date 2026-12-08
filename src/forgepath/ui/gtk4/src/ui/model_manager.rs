@@ -393,6 +393,7 @@ impl ModelsView {
                 });
                 row.add_suffix(&download);
             }
+            row.add_suffix(&self.details_button(InstalledModel::from_name(model.id.clone())));
             list.append(&row);
         }
     }
@@ -446,16 +447,7 @@ impl ModelsView {
                 row.add_suffix(&use_model);
             }
             if matches!(self.target, Target::Ollama { .. }) {
-                let details = gtk4::Button::with_label(self.strings.model_variants_and_gpu);
-                details.set_valign(gtk4::Align::Center);
-                let view = Rc::downgrade(self);
-                let model = model.clone();
-                details.connect_clicked(move |_| {
-                    if let Some(view) = view.upgrade() {
-                        view.model_details(&model);
-                    }
-                });
-                row.add_suffix(&details);
+                row.add_suffix(&self.details_button(model.clone()));
             }
             if self.can_manage {
                 let remove = gtk4::Button::with_label(self.strings.remove_model);
@@ -487,6 +479,25 @@ impl ModelsView {
             }
             self.list.append(&row);
         }
+    }
+
+    fn details_button(self: &Rc<Self>, model: InstalledModel) -> gtk4::Button {
+        let button = gtk4::Button::builder()
+            .label(">>")
+            .valign(gtk4::Align::Center)
+            .tooltip_text(self.strings.model_variants_and_gpu)
+            .css_classes(["flat"])
+            .build();
+        button.update_property(&[gtk4::accessible::Property::Label(
+            self.strings.model_variants_and_gpu,
+        )]);
+        let view = Rc::downgrade(self);
+        button.connect_clicked(move |_| {
+            if let Some(view) = view.upgrade() {
+                view.model_details(&model);
+            }
+        });
+        button
     }
 
     fn model_details(self: &Rc<Self>, model: &InstalledModel) {
