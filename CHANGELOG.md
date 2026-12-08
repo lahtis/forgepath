@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- GTK4: keep runs cancellable after stdout closes, report process output errors, and deliver the final run event directly to the UI.
+
 - Error rules: mapped Mistral HTTP 403 provider code `1910` to `MODEL_REQUIRES_PAID_PLAN` (quarantine) in the OpenAI-compatible template and cases.
 - Compare-run summary: added overall pie-chart SVGs (`ok/fail/skip`) to the per-task model success report.
 - GTK4 router drafts: added runtime-config export (`providers` + `router_templates` + `error_policy`) as a manually movable snippet.

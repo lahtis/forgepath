@@ -7,6 +7,8 @@ Erillinen GTK4/Libadwaita-käyttöliittymä Forgepathille. UI on asiakas: ydin/C
 - **Vaihe 1:** domain-logiikka (komennot, tilakone, eventit), runner-adapteri, recent-projects ja append-only chat-loki testattavissa ilman GTK-riippuvuuksia.
 - **Vaihe 2 (koodi kytketty, GUI-käännös vaatii GTK4-dev):** sidebar avaa projektin/viimeaikaiset, composer lähettää chatin, `/run` käynnistää `forgepath --json --dry-run` runnerin taustasäikeessä, JSONL-eventit streamataan chat-näkymään, viestit lokitetaan append-only JSONL:ään. GTK4-ikkuna on `gui`-feature:n takana.
 
+Komento `/cancel` pysäyttää käynnissä olevan Forgepath-prosessin myös sen jälkeen, kun prosessi on sulkenut stdoutin. Chat näyttää ajon päättymisen, peruutuksen tai prosessi- ja tulostevirheet.
+
 ## Layout (MVP)
 
 - **Vasen paneeli:** Asetukset, Uusi projekti, Avaa projekti, Viimeaikaiset projektit.

@@ -4,7 +4,7 @@ use gtk4::prelude::*;
 use libadwaita as adw;
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::mpsc;
+use tokio::sync::mpsc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::domain::commands::{self, Command};
@@ -1981,7 +1981,7 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
 }
 
 fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, s: Rc<Strings>) {
-    let (tx, rx) = mpsc::channel::<RunnerEvent>();
+    let (tx, mut rx) = mpsc::unbounded_channel::<RunnerEvent>();
     let cancel = CancelToken::new();
     {
         let mut rs = run_state.borrow_mut();
@@ -2000,16 +2000,7 @@ fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, stat
         };
         rt.block_on(async {
             let runner = ForgepathRunner::default();
-            runner.run_stream_cancellable(&req, {
-                let (atx, mut arx) = tokio::sync::mpsc::unbounded_channel();
-                let tx2 = tx.clone();
-                tokio::spawn(async move {
-                    while let Some(ev) = arx.recv().await {
-                        if tx2.send(ev).is_err() { break; }
-                    }
-                });
-                atx
-            }, cancel).await;
+            runner.run_stream_cancellable(&req, tx, cancel).await;
         });
     });
     let project = Some(repo.clone());

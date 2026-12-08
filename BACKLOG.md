@@ -616,7 +616,8 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - **Tehty (vaihe 2 viimeistely):** chat-lokin lataus käynnistyksessä, Enter-lähetys/Shift+Enter-rivinvaihto, `/peru` peruu aktiivisen ajon, päällekkäiset ajot estetty.
   - **Tehty (UI-asetukset):** ohjelmavalikko headeriin (Ohjelman asetukset/Projektin asetukset/Ohjeet/Tietoja), ohjelman asetussivu oikeaan paneeliin, UI-asetusten polku `~/.config/forgepath/ui/gtk4/settings.toml` (core `config.toml` read-only).
   - **Tehty (Projektin asetukset MVP):** projektikohtainen asetussivu (nimi/polku/notes, dry-run/no-branch, core-config read-only viite, planner/coder/reviewer/tester override-kentät) tallentuu `~/.config/forgepath/ui/gtk4/projects/<slug>.toml`; ei config.toml-kirjoitusta.
-  - **Riippuvuus/seuraava:** vahvista `cargo check --features gui` GTK4/Libadwaita-koneella, lisää event-streamin virheenkäsittely/cancel oikealle prosessille, diff/confirm/merge-preview, daemon/queue moniajo opt-in asetuksena.
+  - **Tehty (ajon hallinta):** `/cancel` pysäyttää CLI-prosessin myös stdoutin sulkeuduttua. Prosessivirheet ja tulostevirtojen lukuvirheet näkyvät chatissa, ja ajon lopputapahtuma välitetään suoraan käyttöliittymään.
+  - **Seuraava:** diff/confirm/merge-preview ja daemon/queue-moniajo opt-in-asetuksena.
 
 ## Valinnainen tulevaisuuden MCP-integraatio
 
