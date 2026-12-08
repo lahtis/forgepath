@@ -5,7 +5,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::services::{cloud_profiles, provider_catalog, settings};
-use crate::ui::strings::Strings;
+use crate::ui::{
+    provider_form::{self, combo, group},
+    strings::Strings,
+};
 
 const PRESETS: [(&str, &str); 11] = [
     ("custom", "Custom Provider"),
@@ -52,35 +55,11 @@ pub fn present(
         return;
     }
     let editing = Rc::new(RefCell::new(profile_name));
-    let window = adw::Window::builder()
-        .title(s.custom_provider_title)
-        .default_width(620)
-        .default_height(720)
-        .modal(true)
-        .transient_for(parent)
-        .destroy_with_parent(true)
-        .build();
-    let toolbar = adw::ToolbarView::new();
-    toolbar.add_top_bar(&adw::HeaderBar::new());
-    let page = gtk4::Box::new(gtk4::Orientation::Vertical, 18);
-    page.set_margin_start(20);
-    page.set_margin_end(20);
-    page.set_margin_top(16);
-    page.set_margin_bottom(20);
-    let scroller = gtk4::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk4::PolicyType::Never)
-        .child(&page)
-        .build();
-    toolbar.set_content(Some(&scroller));
-    window.set_content(Some(&toolbar));
-
-    page.append(
-        &gtk4::Label::builder()
-            .label(s.custom_provider_description)
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["dim-label"])
-            .build(),
+    let (window, page) = provider_form::window(
+        parent,
+        s.custom_provider_title,
+        s.custom_provider_description,
+        720,
     );
 
     let connection = group(&page, s.connection_group);
@@ -662,21 +641,6 @@ fn set_model_choice(row: &adw::ComboRow, model: Option<&str>) {
         (1..list.n_items()).find(|index| list.string(*index).is_some_and(|id| id == model))
     });
     row.set_selected(index.unwrap_or(0));
-}
-
-fn group(page: &gtk4::Box, title: &str) -> adw::PreferencesGroup {
-    let group = adw::PreferencesGroup::builder().title(title).build();
-    page.append(&group);
-    group
-}
-
-fn combo(group: &adw::PreferencesGroup, title: &str, choices: &[&str]) -> adw::ComboRow {
-    let row = adw::ComboRow::builder()
-        .title(title)
-        .model(&gtk4::StringList::new(choices))
-        .build();
-    group.add(&row);
-    row
 }
 
 fn entry(group: &adw::PreferencesGroup, title: &str) -> adw::EntryRow {

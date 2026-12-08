@@ -1,9 +1,9 @@
 use gtk4::prelude::*;
 use libadwaita as adw;
-use libadwaita::prelude::AdwWindowExt;
+use libadwaita::prelude::*;
 
 use crate::services::chat_models;
-use crate::ui::{cloud_provider, strings::Strings};
+use crate::ui::{cloud_provider, provider_form, strings::Strings};
 
 const ENGINES: [(&str, &str); 5] = [
     ("Ollama", "https://docs.ollama.com/linux"),
@@ -123,30 +123,48 @@ fn present_engines(
     ollama_active: bool,
     enable_ollama: impl Fn() -> bool + 'static,
 ) {
-    let (window, page) = build_window(parent, s.choose_local_engine);
-    let picker = gtk4::DropDown::from_strings(&ENGINES.map(|(name, _)| name));
-    page.append(&picker);
+    let (window, page) = provider_form::window(
+        parent,
+        s.choose_local_engine,
+        s.local_engine_description,
+        460,
+    );
+    let connection = provider_form::group(&page, s.connection_group);
+    let picker = provider_form::combo(
+        &connection,
+        s.local_engine_field,
+        &ENGINES.map(|(name, _)| name),
+    );
+    picker.set_use_markup(true);
+    picker.set_title(&format!(
+        "<b>{}</b>",
+        gtk4::glib::markup_escape_text(s.local_engine_field)
+    ));
 
-    let guide = gtk4::LinkButton::with_label(ENGINES[0].1, s.install_guide);
-    guide.set_halign(gtk4::Align::Start);
-    page.append(&guide);
+    let installation = provider_form::group(&page, s.local_installation);
+    let status = adw::ActionRow::builder()
+        .title(s.local_engine_status)
+        .build();
+    installation.add(&status);
+    let help = adw::ActionRow::builder().title(s.install_guide).build();
+    let guide = gtk4::LinkButton::with_label(ENGINES[0].1, s.open_install_guide);
+    guide.set_valign(gtk4::Align::Center);
+    help.add_suffix(&guide);
+    help.set_activatable_widget(Some(&guide));
+    installation.add(&help);
 
     let installed = chat_models::ollama_is_installed();
-    let note = gtk4::Label::builder()
-        .xalign(0.0)
-        .wrap(true)
-        .css_classes(["dim-label"])
-        .build();
-    page.append(&note);
-
     let enable = (!ollama_active && installed).then(|| {
         add_enable_button(&page, &window, s, {
             let parent = parent.downgrade();
             move || {
                 if enable_ollama() {
-                    if let Some(parent) = parent.upgrade() {
-                        parent.close();
-                    }
+                    let parent = parent.clone();
+                    gtk4::glib::idle_add_local_once(move || {
+                        if let Some(parent) = parent.upgrade() {
+                            parent.close();
+                        }
+                    });
                     true
                 } else {
                     false
@@ -154,29 +172,35 @@ fn present_engines(
             }
         })
     });
+    let cancel = gtk4::Button::with_label(s.cancel);
+    page.append(&cancel);
+    let dialog = window.downgrade();
+    cancel.connect_clicked(move |_| {
+        if let Some(dialog) = dialog.upgrade() {
+            dialog.close();
+        }
+    });
 
     let strings = s.clone();
-    let update = move |picker: &gtk4::DropDown| {
+    let update = move |picker: &adw::ComboRow| {
         let Some((name, uri)) = ENGINES.get(picker.selected() as usize) else {
             return;
         };
         let existing = *name == "Ollama" && installed;
         guide.set_uri(uri);
-        note.set_label(if existing && ollama_active {
+        status.set_subtitle(if existing && ollama_active {
             strings.ollama_already_active
         } else if existing {
-            ""
+            strings.local_ollama_installed
         } else {
             strings.automatic_install_pending
         });
-        note.set_visible(!existing || ollama_active);
         if let Some(enable) = &enable {
             enable.set_visible(existing);
         }
     };
     update(&picker);
     picker.connect_selected_notify(move |picker| update(picker));
-
     window.present();
 }
 
@@ -188,6 +212,7 @@ fn add_enable_button(
 ) -> gtk4::Box {
     let actions = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     let enable = gtk4::Button::with_label(s.use_installed_ollama);
+    enable.add_css_class("suggested-action");
     let error = gtk4::Label::builder()
         .label(s.provider_save_failed)
         .xalign(0.0)
@@ -201,9 +226,12 @@ fn add_enable_button(
     let window = window.downgrade();
     enable.connect_clicked(move |_| {
         if enable_ollama() {
-            if let Some(window) = window.upgrade() {
-                window.close();
-            }
+            let window = window.clone();
+            gtk4::glib::idle_add_local_once(move || {
+                if let Some(window) = window.upgrade() {
+                    window.close();
+                }
+            });
         } else {
             error.set_visible(true);
         }
