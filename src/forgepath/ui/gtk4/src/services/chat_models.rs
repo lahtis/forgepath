@@ -9,6 +9,11 @@ pub fn ollama_is_installed() -> bool {
 }
 
 #[cfg(feature = "gui")]
+pub async fn ollama_is_ready() -> bool {
+    ollama_output(&["list"]).await.is_ok()
+}
+
+#[cfg(feature = "gui")]
 pub async fn installed_chat_models() -> Result<Vec<String>, String> {
     let output = ollama_output(&["list"]).await?;
     let mut models = Vec::new();

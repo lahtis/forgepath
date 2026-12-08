@@ -1,5 +1,7 @@
 use gtk4::prelude::*;
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use crate::services::{chat_models, settings};
 use crate::ui::strings::Strings;
@@ -13,8 +15,19 @@ pub fn build(
     ollama_hidden: bool,
     settings_path: Option<PathBuf>,
 ) -> gtk4::MenuButton {
+    let readiness = gtk4::Label::builder()
+        .xalign(0.0)
+        .css_classes(["caption", "dim-label"])
+        .build();
+    let summary = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    summary.append(&gtk4::Label::builder().label("Ollama").xalign(0.0).build());
+    summary.append(&readiness);
+    let trigger = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    trigger.append(&gtk4::Image::from_icon_name(LOCAL_ICON));
+    trigger.append(&summary);
+
     let button = gtk4::MenuButton::builder()
-        .icon_name(LOCAL_ICON)
+        .child(&trigger)
         .direction(gtk4::ArrowType::Up)
         .tooltip_text(s.providers)
         .halign(gtk4::Align::Start)
@@ -35,14 +48,6 @@ pub fn build(
     );
     let popover = gtk4::Popover::builder().child(&panel).build();
     button.set_popover(Some(&popover));
-
-    if !chat_models::ollama_is_installed() {
-        let empty = gtk4::Label::new(Some(s.ollama_not_installed));
-        empty.add_css_class("dim-label");
-        panel.append(&empty);
-        model_picker.set_sensitive(false);
-        return button;
-    }
 
     let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     row.append(&gtk4::Image::from_icon_name(LOCAL_ICON));
@@ -75,8 +80,46 @@ pub fn build(
     row.append(&remove);
     panel.append(&row);
 
-    let restore = gtk4::Button::with_label(s.restore_provider);
-    panel.append(&restore);
+    panel.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
+    let add = gtk4::Button::with_label(s.add_provider);
+    panel.append(&add);
+
+    let restore = gtk4::Button::with_label(OLLAMA_NAME);
+    let unavailable = gtk4::Label::builder()
+        .xalign(0.0)
+        .css_classes(["dim-label"])
+        .build();
+    let choices = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+    choices.append(&restore);
+    choices.append(&unavailable);
+    let add_choices = gtk4::Revealer::builder().child(&choices).build();
+    panel.append(&add_choices);
+
+    let row_ref = row.downgrade();
+    let restore_ref = restore.downgrade();
+    let unavailable_ref = unavailable.downgrade();
+    let choices_ref = add_choices.downgrade();
+    let strings = s.clone();
+    add.connect_clicked(move |_| {
+        let (Some(row), Some(restore), Some(unavailable), Some(choices)) = (
+            row_ref.upgrade(),
+            restore_ref.upgrade(),
+            unavailable_ref.upgrade(),
+            choices_ref.upgrade(),
+        ) else {
+            return;
+        };
+        let available = chat_models::ollama_is_installed() && !row.is_visible();
+        restore.set_visible(available);
+        unavailable.set_visible(!available);
+        unavailable.set_label(if row.is_visible() {
+            strings.no_other_providers
+        } else {
+            strings.ollama_not_installed
+        });
+        choices.set_reveal_child(!choices.reveals_child());
+    });
+
     let status = gtk4::Label::builder()
         .label(s.provider_save_failed)
         .xalign(0.0)
@@ -86,21 +129,57 @@ pub fn build(
         .build();
     panel.append(&status);
 
+    let in_flight = Rc::new(Cell::new(false));
+    let readiness_ref = readiness.downgrade();
+    let summary_ref = summary.downgrade();
+    let refresh_readiness = move || {
+        let (Some(readiness), Some(summary)) = (readiness_ref.upgrade(), summary_ref.upgrade())
+        else {
+            return;
+        };
+        if !summary.is_visible() || in_flight.replace(true) {
+            return;
+        }
+        let in_flight = in_flight.clone();
+        let readiness = readiness.downgrade();
+        gtk4::glib::MainContext::default().spawn_local(async move {
+            let ready = chat_models::ollama_is_ready().await;
+            if let Some(readiness) = readiness.upgrade() {
+                readiness.set_label(if ready { "Ready" } else { "Not ready" });
+            }
+            in_flight.set(false);
+        });
+    };
+    let refresh_on_open = refresh_readiness.clone();
+    let choices_ref = add_choices.downgrade();
+    popover.connect_visible_notify(move |popover| {
+        if popover.is_visible() {
+            refresh_on_open();
+        } else if let Some(choices) = choices_ref.upgrade() {
+            choices.set_reveal_child(false);
+        }
+    });
+
     let row_ref = row.downgrade();
-    let restore_ref = restore.downgrade();
     let active_ref = active.downgrade();
+    let summary_ref = summary.downgrade();
+    let choices_ref = add_choices.downgrade();
     let model_ref = model_picker.downgrade();
     let show_provider = move |enabled: bool| {
         if let Some(row) = row_ref.upgrade() {
             row.set_visible(enabled);
         }
-        if let Some(restore) = restore_ref.upgrade() {
-            restore.set_visible(!enabled);
+        if let Some(summary) = summary_ref.upgrade() {
+            summary.set_visible(enabled);
+        }
+        if let Some(choices) = choices_ref.upgrade() {
+            choices.set_reveal_child(false);
         }
         if enabled {
             if let Some(active) = active_ref.upgrade() {
                 active.set_active(true);
             }
+            refresh_readiness();
         } else {
             no_provider.set_active(true);
         }
@@ -108,7 +187,7 @@ pub fn build(
             model_picker.set_sensitive(enabled);
         }
     };
-    show_provider(!ollama_hidden);
+    show_provider(!ollama_hidden && chat_models::ollama_is_installed());
 
     let save_visibility = move |enabled: bool| {
         if let Some(path) = &settings_path {

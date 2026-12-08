@@ -17,7 +17,9 @@ Suunnittelukentän vasemmassa alakulmassa oleva klemmaripainike (**Liitä teksti
 
 Suunnittelukentän alla **Valitse malli** avaa Ollaman asennettujen keskustelumallien listan. Hakukenttä suodattaa listaa nimen perusteella. Valittu malli näkyy valikon painikkeessa ja on merkitty listassa. Valinta tallennetaan UI-asetuksiin. Mallien listaus käyttää PATHista löytyvää `ollama`-komentoa ja sen normaalia palvelinasetusta.
 
-Sivupalkin alareunan näyttökuvake avaa **Palvelut**-valikon. **Managed Ollama** näkyy, kun `ollama` löytyy PATHista. Roskakori poistaa palvelun Forgepathin mallivalinnasta. Samasta valikosta voi palauttaa palvelun. Ollaman asennus ja mallit säilyvät koneella.
+Sivupalkin alareunasta avautuu **Palvelut**-valikko. Kun Ollama on valittu, painikkeessa näkyy **Ollama** ja sen tila. **Ready** tarkoittaa, että `ollama list` onnistui. **Not ready** tarkoittaa, että kysely epäonnistui. Tila tarkistetaan sovelluksen käynnistyessä, valikkoa avattaessa ja Ollaman käyttöönotossa.
+
+Roskakori poistaa palvelun Forgepathin mallivalinnasta. Valitse **+ Lisää palvelu** ja sitten **Managed Ollama**, kun haluat ottaa PATHista löytyvän Ollaman käyttöön. Ollaman asennus ja mallit säilyvät koneella.
 
 ## Asetukset
 
