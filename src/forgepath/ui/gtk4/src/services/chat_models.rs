@@ -33,6 +33,7 @@ pub struct InstalledModel {
     pub size: Option<String>,
     pub digest: Option<String>,
     pub supports_chat: Option<bool>,
+    pub supports_images: bool,
 }
 
 impl InstalledModel {
@@ -42,6 +43,7 @@ impl InstalledModel {
             size: None,
             digest: None,
             supports_chat: None,
+            supports_images: false,
         }
     }
 }
@@ -74,10 +76,10 @@ pub async fn installed_models(
     let output = ollama_output(&["list"], host).await?;
     let mut models = parse_installed_models(&output);
     for model in &mut models {
-        model.supports_chat = ollama_output(&["show", "--", &model.name], host)
-            .await
-            .ok()
-            .map(|details| supports_chat(&details));
+        if let Ok(details) = ollama_output(&["show", "--", &model.name], host).await {
+            model.supports_chat = Some(supports_chat(&details));
+            model.supports_images = capabilities(&details).any(|capability| capability == "vision");
+        }
     }
     models.sort_by(|first, second| first.name.cmp(&second.name));
     models.dedup_by(|first, second| first.name == second.name);
@@ -156,6 +158,7 @@ fn parse_installed_models(output: &str) -> Vec<InstalledModel> {
                 size,
                 digest,
                 supports_chat: None,
+                supports_images: false,
             })
         })
         .collect()
@@ -172,17 +175,59 @@ pub fn split_tag(model_id: &str) -> (&str, Option<&str>) {
 }
 
 fn supports_chat(details: &str) -> bool {
+    capabilities(details).any(|capability| capability == "completion")
+}
+
+fn capabilities(details: &str) -> impl Iterator<Item = &str> {
     details
         .lines()
         .skip_while(|line| line.trim() != "Capabilities")
         .skip(1)
-        .take_while(|line| !line.trim().is_empty())
-        .any(|line| line.trim() == "completion")
+        .map(str::trim)
+        .take_while(|line| !line.is_empty())
+}
+
+#[cfg(feature = "gui")]
+pub async fn model_placement(
+    model: &InstalledModel,
+    host: Option<&str>,
+) -> Result<Option<String>, String> {
+    let output = ollama_output(&["ps"], host).await?;
+    Ok(parse_placement(&output, model).map(str::to_owned))
+}
+
+fn parse_placement<'a>(output: &'a str, model: &InstalledModel) -> Option<&'a str> {
+    output.lines().skip(1).find_map(|line| {
+        let mut columns = line
+            .split("  ")
+            .map(str::trim)
+            .filter(|column| !column.is_empty());
+        let name = columns.next()?;
+        let digest = columns.next()?;
+        if name != model.name && model.digest.as_deref() != Some(digest) {
+            return None;
+        }
+        columns.nth(1)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_ollama_processor_placement_for_the_requested_model() {
+        let processes = "NAME    ID    SIZE    PROCESSOR    CONTEXT    RUNNER    UNTIL\n                       qwen:7b    abc    5 GB    60%/40% CPU/GPU    4096    native    5 minutes";
+        let running = InstalledModel::from_name("qwen:7b".into());
+        assert_eq!(
+            parse_placement(processes, &running),
+            Some("60%/40% CPU/GPU")
+        );
+        let mut alias = InstalledModel::from_name("qwen:latest".into());
+        assert_eq!(parse_placement(processes, &alias), None);
+        alias.digest = Some("abc".into());
+        assert_eq!(parse_placement(processes, &alias), Some("60%/40% CPU/GPU"));
+    }
 
     #[test]
     fn splits_model_tags_after_the_registry_path() {

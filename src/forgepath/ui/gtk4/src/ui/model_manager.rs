@@ -8,10 +8,11 @@ use std::rc::Rc;
 use crate::services::{
     chat_models::{self, InstalledModel},
     local_engines::{self, EngineProtocol},
+    model_hardware,
     ollama_catalog::{self, CatalogModel, Purpose},
     provider_catalog, settings,
 };
-use crate::ui::strings::Strings;
+use crate::ui::{provider_form, strings::Strings};
 
 enum Target {
     Ollama {
@@ -372,11 +373,7 @@ impl ModelsView {
             .iter()
             .filter(|model| !model.is_installed(&installed))
         {
-            let purpose = match model.purpose {
-                Purpose::Coding => self.strings.catalog_coding,
-                Purpose::Chat => self.strings.catalog_chat,
-                Purpose::Images => self.strings.catalog_images,
-            };
+            let purpose = purpose_label(&self.strings, model.purpose);
             let row = adw::ActionRow::builder()
                 .title(&model.title)
                 .subtitle(format!("{purpose} · {}", model.size))
@@ -405,37 +402,32 @@ impl ModelsView {
             self.list.remove(&row);
         }
         for model in self.models.borrow().iter() {
-            let (title, tag) = if matches!(self.target, Target::Profile { local: false, .. }) {
-                (model.name.as_str(), None)
-            } else {
-                chat_models::split_tag(&model.name)
-            };
             let row = adw::ActionRow::builder()
-                .title(title)
+                .title(&model.name)
                 .title_lines(1)
                 .use_markup(false)
                 .build();
             row.set_widget_name(&model.name);
-            if let Some(tag) = tag {
-                let badge = gtk4::Label::builder()
-                    .label(tag)
-                    .valign(gtk4::Align::Center)
-                    .ellipsize(gtk4::pango::EllipsizeMode::End)
-                    .max_width_chars(24)
-                    .css_classes(["caption", "dim-label"])
-                    .tooltip_text(format!("{}: {tag}", self.strings.model_tag))
-                    .build();
-                row.add_suffix(&badge);
-            }
-            if let Some(size) = &model.size {
-                row.set_subtitle(size);
-            }
-            if model.supports_chat == Some(false) {
-                row.set_subtitle(&match &model.size {
-                    Some(size) => format!("{size} · {}", self.strings.non_chat_model),
-                    None => self.strings.non_chat_model.into(),
-                });
+            let purpose = if model.supports_chat == Some(false) {
+                self.strings.non_chat_model
+            } else if let Some(known) = self
+                .catalog
+                .iter()
+                .find(|candidate| candidate.matches(model))
+            {
+                purpose_label(&self.strings, known.purpose)
+            } else if model.supports_images {
+                self.strings.catalog_images
+            } else if model.supports_chat == Some(true) {
+                self.strings.catalog_chat
             } else {
+                self.strings.catalog_unknown
+            };
+            row.set_subtitle(&match &model.size {
+                Some(size) => format!("{purpose} · {size}"),
+                None => purpose.into(),
+            });
+            if model.supports_chat != Some(false) {
                 let active = self.selected.borrow().as_deref() == Some(&model.name);
                 let use_model = gtk4::Button::with_label(if active {
                     self.strings.active_model
@@ -453,27 +445,175 @@ impl ModelsView {
                 });
                 row.add_suffix(&use_model);
             }
+            if matches!(self.target, Target::Ollama { .. }) {
+                let details = gtk4::Button::with_label(self.strings.model_variants_and_gpu);
+                details.set_valign(gtk4::Align::Center);
+                let view = Rc::downgrade(self);
+                let model = model.clone();
+                details.connect_clicked(move |_| {
+                    if let Some(view) = view.upgrade() {
+                        view.model_details(&model);
+                    }
+                });
+                row.add_suffix(&details);
+            }
             if self.can_manage {
-                let remove = gtk4::Button::builder()
-                    .icon_name("user-trash-symbolic")
-                    .tooltip_text(self.strings.remove_model)
+                let remove = gtk4::Button::with_label(self.strings.remove_model);
+                remove.add_css_class("destructive-action");
+                remove.add_css_class("flat");
+                let popover = gtk4::Popover::builder().child(&remove).build();
+                let options = gtk4::MenuButton::builder()
+                    .icon_name("view-more-symbolic")
+                    .tooltip_text(self.strings.model_options)
                     .valign(gtk4::Align::Center)
                     .css_classes(["flat"])
+                    .popover(&popover)
                     .build();
-                remove.update_property(&[gtk4::accessible::Property::Label(
-                    self.strings.remove_model,
+                options.update_property(&[gtk4::accessible::Property::Label(
+                    self.strings.model_options,
                 )]);
                 let view = Rc::downgrade(self);
+                let popup = popover.downgrade();
                 let name = model.name.clone();
                 remove.connect_clicked(move |_| {
+                    if let Some(popover) = popup.upgrade() {
+                        popover.popdown();
+                    }
                     if let Some(view) = view.upgrade() {
                         view.model_dialog(Some(&name));
                     }
                 });
-                row.add_suffix(&remove);
+                row.add_suffix(&options);
             }
             self.list.append(&row);
         }
+    }
+
+    fn model_details(self: &Rc<Self>, model: &InstalledModel) {
+        let Some(parent) = self.window.upgrade() else {
+            return;
+        };
+        let Target::Ollama { host } = &self.target else {
+            return;
+        };
+        let (window, page) = provider_form::window(
+            parent.upcast_ref(),
+            self.strings.model_variants_and_gpu,
+            &model.name,
+            660,
+        );
+        let variants = ollama_catalog::variants(&self.catalog, model);
+        if variants.smaller.is_empty() && variants.larger.is_empty() && variants.other.is_empty() {
+            let group = provider_form::group(&page, self.strings.related_model_variants);
+            group.add(
+                &adw::ActionRow::builder()
+                    .title(self.strings.no_related_models)
+                    .build(),
+            );
+        } else {
+            for (title, models) in [
+                (self.strings.smaller_model_variants, variants.smaller),
+                (self.strings.larger_model_variants, variants.larger),
+                (self.strings.related_model_variants, variants.other),
+            ] {
+                if models.is_empty() {
+                    continue;
+                }
+                let group = provider_form::group(&page, title);
+                for candidate in models {
+                    let row = adw::ActionRow::builder()
+                        .title(&candidate.title)
+                        .subtitle(format!("{} · {}", candidate.id, candidate.size))
+                        .use_markup(false)
+                        .build();
+                    if self.can_manage && !candidate.is_installed(&self.models.borrow()) {
+                        let download = gtk4::Button::with_label(self.strings.download_model);
+                        download.set_valign(gtk4::Align::Center);
+                        let view = Rc::downgrade(self);
+                        let dialog = window.downgrade();
+                        let name = candidate.id.clone();
+                        download.connect_clicked(move |_| {
+                            let name = name.clone();
+                            let dialog = dialog.clone();
+                            let view = view.clone();
+                            gtk4::glib::idle_add_local_once(move || {
+                                if let Some(dialog) = dialog.upgrade() {
+                                    dialog.close();
+                                }
+                                if let Some(view) = view.upgrade() {
+                                    view.change_model(name, false);
+                                }
+                            });
+                        });
+                        row.add_suffix(&download);
+                    }
+                    group.add(&row);
+                }
+            }
+        }
+
+        let hardware = provider_form::group(&page, self.strings.gpu_group);
+        let placement = adw::ActionRow::builder()
+            .title(self.strings.model_placement)
+            .subtitle(self.strings.reading_gpu_info)
+            .build();
+        hardware.add(&placement);
+        let cards = adw::PreferencesGroup::builder()
+            .title(self.strings.local_gpu_group)
+            .build();
+        page.append(&cards);
+        let card_status = adw::ActionRow::builder()
+            .title(self.strings.reading_gpu_info)
+            .build();
+        cards.add(&card_status);
+
+        let placement = placement.downgrade();
+        let card_status = card_status.downgrade();
+        let cards = cards.downgrade();
+        let model = model.clone();
+        let host = host.clone();
+        let strings = self.strings.clone();
+        gtk4::glib::MainContext::default().spawn_local(async move {
+            let (where_running, gpus) = tokio::join!(
+                chat_models::model_placement(&model, host.as_deref()),
+                model_hardware::nvidia_cards(),
+            );
+            if let Some(placement) = placement.upgrade() {
+                match where_running {
+                    Ok(Some(processor)) => placement.set_subtitle(&processor),
+                    Ok(None) => placement.set_subtitle(strings.model_not_loaded),
+                    Err(_) => placement.set_subtitle(strings.model_placement_unavailable),
+                }
+            }
+            if let (Some(cards), Some(status)) = (cards.upgrade(), card_status.upgrade()) {
+                if gpus.is_empty() {
+                    status.set_title(strings.local_gpu_unavailable);
+                    return;
+                }
+                cards.remove(&status);
+                for gpu in gpus {
+                    let used = gpu
+                        .memory_used
+                        .map(|size| format!("{size} MiB"))
+                        .unwrap_or_else(|| strings.gpu_value_unavailable.into());
+                    let total = gpu
+                        .memory_total
+                        .map(|size| format!("{size} MiB"))
+                        .unwrap_or_else(|| strings.gpu_value_unavailable.into());
+                    cards.add(
+                        &adw::ActionRow::builder()
+                            .title(&gpu.name)
+                            .subtitle(format!(
+                                "{} {} · {} {used} / {total}",
+                                strings.gpu_driver, gpu.driver, strings.gpu_memory
+                            ))
+                            .use_markup(false)
+                            .build(),
+                    );
+                }
+            }
+        });
+        window.present();
     }
 
     fn select(self: &Rc<Self>, model: Option<String>) {
@@ -634,5 +774,13 @@ impl ModelsView {
                 view.status.set_label(view.strings.model_operation_failed);
             }
         });
+    }
+}
+
+fn purpose_label(strings: &Strings, purpose: Purpose) -> &'static str {
+    match purpose {
+        Purpose::Coding => strings.catalog_coding,
+        Purpose::Chat => strings.catalog_chat,
+        Purpose::Images => strings.catalog_images,
     }
 }

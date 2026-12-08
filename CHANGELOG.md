@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- GTK4: align installed and available model descriptions, move removal into a model menu, and show related model variants and GPU information.
+
 - GTK4: show installed model tags separately and allow collapsing the Installed section.
 
 - GTK4: add a searchable offline catalog of downloadable Ollama models, with installed variants and aliases filtered out.

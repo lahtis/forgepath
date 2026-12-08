@@ -55,3 +55,31 @@ title = "Ministral 3 · 14B"
 purpose = "images"
 size = "9.1 GB"
 digest_prefix = "4760c35aeb9d"
+
+[[models]]
+id = "qwen2.5-coder:14b"
+title = "Qwen 2.5 Coder · 14B"
+purpose = "coding"
+size = "9.0 GB"
+digest_prefix = "9ec8897f747e"
+
+[[models]]
+id = "qwen2.5-coder:32b"
+title = "Qwen 2.5 Coder · 32B"
+purpose = "coding"
+size = "20 GB"
+digest_prefix = "b92d6a0bd47e"
+
+[[models]]
+id = "gemma3:12b"
+title = "Gemma 3 · 12B"
+purpose = "images"
+size = "8.2 GB"
+digest_prefix = "b92b218582c5"
+
+[[models]]
+id = "ministral-3:8b"
+title = "Ministral 3 · 8B"
+purpose = "images"
+size = "6.0 GB"
+digest_prefix = "1922accd5827"

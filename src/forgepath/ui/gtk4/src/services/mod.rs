@@ -11,3 +11,4 @@ pub mod settings;
 pub mod state_store;
 pub mod templates;
 pub mod ollama_catalog;
+pub mod model_hardware;
