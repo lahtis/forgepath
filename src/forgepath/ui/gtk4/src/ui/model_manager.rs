@@ -156,15 +156,32 @@ pub fn present(
     progress.append(&stop);
     page.append(&progress);
 
+    let installed = !matches!(target, Target::Profile { local: false, .. });
     let group = adw::PreferencesGroup::builder()
-        .title(if matches!(target, Target::Profile { local: false, .. }) {
-            s.available_models
-        } else {
+        .title(if installed {
             s.installed_models
+        } else {
+            s.available_models
         })
         .build();
     let list = model_list(&search, s.no_matching_models);
     group.add(&list);
+    if installed {
+        let toggle = gtk4::ToggleButton::with_label(s.hide_models);
+        toggle.set_active(true);
+        toggle.set_valign(gtk4::Align::Center);
+        group.set_header_suffix(Some(&toggle));
+        let list = list.downgrade();
+        let show = s.show_models;
+        let hide = s.hide_models;
+        toggle.connect_toggled(move |toggle| {
+            let open = toggle.is_active();
+            toggle.set_label(if open { hide } else { show });
+            if let Some(list) = list.upgrade() {
+                list.set_visible(open);
+            }
+        });
+    }
     let lists = gtk4::Box::new(gtk4::Orientation::Vertical, 24);
     lists.append(&group);
     let available_list = matches!(target, Target::Ollama { .. }).then(|| {
@@ -388,12 +405,28 @@ impl ModelsView {
             self.list.remove(&row);
         }
         for model in self.models.borrow().iter() {
+            let (title, tag) = if matches!(self.target, Target::Profile { local: false, .. }) {
+                (model.name.as_str(), None)
+            } else {
+                chat_models::split_tag(&model.name)
+            };
             let row = adw::ActionRow::builder()
-                .title(&model.name)
+                .title(title)
                 .title_lines(1)
                 .use_markup(false)
                 .build();
             row.set_widget_name(&model.name);
+            if let Some(tag) = tag {
+                let badge = gtk4::Label::builder()
+                    .label(tag)
+                    .valign(gtk4::Align::Center)
+                    .ellipsize(gtk4::pango::EllipsizeMode::End)
+                    .max_width_chars(24)
+                    .css_classes(["caption", "dim-label"])
+                    .tooltip_text(format!("{}: {tag}", self.strings.model_tag))
+                    .build();
+                row.add_suffix(&badge);
+            }
             if let Some(size) = &model.size {
                 row.set_subtitle(size);
             }

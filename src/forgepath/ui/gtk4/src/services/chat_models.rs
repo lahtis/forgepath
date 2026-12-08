@@ -161,6 +161,16 @@ fn parse_installed_models(output: &str) -> Vec<InstalledModel> {
         .collect()
 }
 
+pub fn split_tag(model_id: &str) -> (&str, Option<&str>) {
+    let last_segment = model_id.rsplit('/').next().unwrap_or(model_id);
+    if let Some((_, tag)) = last_segment.rsplit_once(':') {
+        if !tag.is_empty() {
+            return (&model_id[..model_id.len() - tag.len() - 1], Some(tag));
+        }
+    }
+    (model_id, None)
+}
+
 fn supports_chat(details: &str) -> bool {
     details
         .lines()
@@ -173,6 +183,22 @@ fn supports_chat(details: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn splits_model_tags_after_the_registry_path() {
+        assert_eq!(
+            split_tag("qwen2.5-coder:latest"),
+            ("qwen2.5-coder", Some("latest"))
+        );
+        assert_eq!(
+            split_tag("registry.test:5000/team/model:3b"),
+            ("registry.test:5000/team/model", Some("3b"))
+        );
+        assert_eq!(
+            split_tag("registry.test:5000/team/model"),
+            ("registry.test:5000/team/model", None)
+        );
+    }
 
     #[test]
     fn parses_installed_names_and_chat_capability() {
