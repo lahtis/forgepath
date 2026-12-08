@@ -28,9 +28,15 @@ const SHARING: [&str; 2] = ["ask_each_chat", "allow_all_chats"];
 
 pub fn present(parent: &adw::Window, s: &Strings) {
     let path = settings::default_settings_file();
-    let saved = path
+    let ui_settings = path
         .as_ref()
-        .and_then(|path| settings::load_settings(path).cloud_profiles.pop());
+        .map(settings::load_settings)
+        .unwrap_or_default();
+    let directory = path
+        .as_ref()
+        .zip(ui_settings.provider_catalog_dir.as_ref())
+        .map(|(path, directory)| settings::resolve_catalog_dir(path, directory));
+    let saved = ui_settings.cloud_profiles.into_iter().last();
     let window = adw::Window::builder()
         .title(s.custom_provider_title)
         .default_width(620)
@@ -63,7 +69,14 @@ pub fn present(parent: &adw::Window, s: &Strings) {
     );
 
     let connection = group(&page, s.connection_group);
-    let providers = Rc::new(provider_catalog::load());
+    let catalog = provider_catalog::load(directory.as_deref());
+    if let Err(error) = &catalog {
+        connection.set_description(Some(&format!(
+            "{} {error}",
+            s.catalog_directory_unavailable
+        )));
+    }
+    let providers = Rc::new(catalog.unwrap_or_default());
     let mut choices: Vec<(String, String)> = PRESETS
         .iter()
         .map(|(id, label)| ((*id).into(), (*label).into()))

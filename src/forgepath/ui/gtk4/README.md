@@ -33,6 +33,8 @@ Roskakori poistaa palvelun Forgepathin mallivalinnasta. Ollaman asennus ja malli
 - Router UI-draftit (GTK4): `~/.config/forgepath/ui/gtk4/routers/`
 - Core-asetukset (read-only UI:lle): `~/.config/forgepath/config.toml`
 
+**Ohjelman asetukset → Palvelukatalogin kansio** vaihtaa pilvipalvelulomakkeen TOML-kansion. Tyhjä kenttä käyttää oletuksena `routers/`-hakemiston hakua. GTK4:n käyttäjäkohtainen `routers/`-kansio täydentää katalogia. Samalla palvelutunnuksella ensisijainen kansio voittaa. Suhteellinen polku tulkitaan GTK4:n `settings.toml`-tiedoston hakemistosta. Muutos tulee voimaan, kun avaat pilvipalvelulomakkeen uudelleen.
+
 ### Pohjien tuonti ja käyttöönotto
 
 Router drafts -ikkunan **Import provider TOML** lisää jaetun palvelupohjan käyttäjän kirjastoon. **Export provider TOML** vie TOML-näkymän sisällön jaettavaksi. Jos muokkaat lomaketta, siirrä muutokset ensin TOML-näkymään.

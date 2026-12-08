@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
@@ -17,13 +18,40 @@ pub struct ProviderEntry {
     pub models: Vec<String>,
 }
 
-pub fn load() -> BTreeMap<String, ProviderEntry> {
+pub fn load(directory: Option<&Path>) -> std::io::Result<BTreeMap<String, ProviderEntry>> {
+    load_from(directory, router_drafts::ui_drafts_dir().as_deref())
+}
+
+fn toml_paths(directory: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut paths = Vec::new();
+    for entry in fs::read_dir(directory)? {
+        let path = entry?.path();
+        if path.extension().is_some_and(|ext| ext == "toml") && path.is_file() {
+            paths.push(path);
+        }
+    }
+    paths.sort_unstable();
+    Ok(paths)
+}
+
+fn load_from(
+    directory: Option<&Path>,
+    user_directory: Option<&Path>,
+) -> std::io::Result<BTreeMap<String, ProviderEntry>> {
+    let mut paths = match directory {
+        Some(directory) => toml_paths(directory)?,
+        None => router_drafts::list_drafts(Path::new("."))
+            .into_iter()
+            .filter(|draft| draft.source != "ui")
+            .map(|draft| draft.path)
+            .collect(),
+    };
+    if let Some(user_paths) = user_directory.and_then(|directory| toml_paths(directory).ok()) {
+        paths.extend(user_paths);
+    }
     let mut result = BTreeMap::new();
-    for draft in router_drafts::list_drafts(Path::new("."))
-        .into_iter()
-        .filter(|draft| draft.source != "ui")
-    {
-        let Ok((form, raw)) = router_drafts::load_form(&draft.path) else {
+    for path in paths {
+        let Ok((form, raw)) = router_drafts::load_form(&path) else {
             continue;
         };
         if form.id.is_empty() || !form.base_url.starts_with("https://") {
@@ -54,7 +82,7 @@ pub fn load() -> BTreeMap<String, ProviderEntry> {
             models,
         });
     }
-    result
+    Ok(result)
 }
 
 pub fn merge_models(
@@ -151,13 +179,41 @@ mod tests {
 
     #[test]
     fn loads_openrouter_defaults_and_model_ids_from_router_toml() {
-        let catalog = load();
+        let catalog = load(None).unwrap();
         let openrouter = catalog
             .get("openrouter")
             .expect("OpenRouter router template");
         assert_eq!(openrouter.api_key_env, "OPENROUTER_API_KEY");
         assert!(openrouter.models_url.starts_with(&openrouter.base_url));
         assert!(openrouter.models.len() > 1);
+    }
+
+    #[test]
+    fn uses_configured_and_user_directories_with_primary_precedence() {
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path().join("moved");
+        assert!(load_from(Some(&directory), None).is_err());
+        fs::create_dir(&directory).unwrap();
+        fs::write(
+            directory.join("demo.toml"),
+            "[provider]\nid = 'demo'\nbase_url = 'https://example.test/v1'\n",
+        )
+        .unwrap();
+        let user = temp.path().join("user");
+        fs::create_dir(&user).unwrap();
+        fs::write(
+            user.join("demo.toml"),
+            "[provider]\nid = 'demo'\nbase_url = 'https://duplicate.test/v1'\n",
+        )
+        .unwrap();
+        fs::write(
+            user.join("extra.toml"),
+            "[provider]\nid = 'extra'\nbase_url = 'https://extra.test/v1'\n",
+        )
+        .unwrap();
+        let catalog = load_from(Some(&directory), Some(&user)).unwrap();
+        assert_eq!(catalog["demo"].base_url, "https://example.test/v1");
+        assert_eq!(catalog.into_keys().collect::<Vec<_>>(), ["demo", "extra"]);
     }
 
     #[test]

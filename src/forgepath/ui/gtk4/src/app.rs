@@ -1743,6 +1743,18 @@ fn build_settings_page(s: &Strings, settings_path: Option<std::path::PathBuf>, u
     dry_run.set_active(ui_settings.dry_run_default);
     page.append(&dry_run);
 
+    let catalog_label = gtk4::Label::builder()
+        .label(s.catalog_directory)
+        .halign(gtk4::Align::Start)
+        .build();
+    page.append(&catalog_label);
+    let catalog_directory = gtk4::Entry::builder()
+        .placeholder_text("routers/")
+        .text(ui_settings.provider_catalog_dir.as_deref().and_then(std::path::Path::to_str).unwrap_or_default())
+        .build();
+    catalog_directory.update_property(&[gtk4::accessible::Property::Label(s.catalog_directory)]);
+    page.append(&catalog_directory);
+
     let save = gtk4::Button::with_label("Tallenna / Save");
     save.add_css_class("suggested-action");
     save.set_halign(gtk4::Align::Start);
@@ -1752,10 +1764,20 @@ fn build_settings_page(s: &Strings, settings_path: Option<std::path::PathBuf>, u
     page.append(&status);
 
     let settings_path_c = settings_path.clone();
+    let invalid_catalog = s.catalog_directory_unavailable;
     save.connect_clicked(move |_| {
         let lang = match lang_combo.selected() { 1 => "en", _ => "fi" }.to_string();
         if let Some(path) = &settings_path_c {
             let mut settings = crate::services::settings::load_settings(path);
+            let text = catalog_directory.text();
+            let directory = (!text.trim().is_empty()).then(|| std::path::PathBuf::from(text.trim()));
+            if let Some(directory) = &directory {
+                if !crate::services::settings::resolve_catalog_dir(path, directory).is_dir() {
+                    status.set_label(invalid_catalog);
+                    return;
+                }
+            }
+            settings.provider_catalog_dir = directory;
             settings.language = lang;
             settings.dry_run_default = dry_run.is_active();
             match crate::services::settings::save_settings(path, &settings) {

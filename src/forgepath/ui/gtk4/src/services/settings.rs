@@ -1,7 +1,7 @@
 use super::cloud_profiles::CloudProfile;
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UiSettings {
@@ -15,6 +15,8 @@ pub struct UiSettings {
     pub chat_model: Option<String>,
     #[serde(default)]
     pub ollama_hidden: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_catalog_dir: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cloud_profiles: Vec<CloudProfile>,
 }
@@ -30,6 +32,7 @@ impl Default for UiSettings {
             forgepath_bin: None,
             chat_model: None,
             ollama_hidden: false,
+            provider_catalog_dir: None,
             cloud_profiles: Vec::new(),
         }
     }
@@ -42,6 +45,10 @@ pub fn default_settings_file() -> Option<PathBuf> {
 pub fn load_settings(path: &PathBuf) -> UiSettings {
     let Ok(data) = fs::read_to_string(path) else { return UiSettings::default(); };
     toml::from_str(&data).unwrap_or_default()
+}
+
+pub fn resolve_catalog_dir(settings_file: &Path, directory: &Path) -> PathBuf {
+    settings_file.parent().unwrap_or_else(|| Path::new(".")).join(directory)
 }
 
 pub fn save_settings(path: &PathBuf, settings: &UiSettings) -> std::io::Result<()> {
