@@ -129,50 +129,27 @@ pub fn present(parent: &adw::Window, s: &Strings) {
     let add = gtk4::Button::with_label(s.add_model);
     add.set_valign(gtk4::Align::Center);
     models.set_header_suffix(Some(&add));
-    let model_entries = Rc::new(RefCell::new(Vec::new()));
-    let models_ref = models.downgrade();
-    let entries_ref = Rc::downgrade(&model_entries);
-    let strings = s.clone();
-    add.connect_clicked(move |_| {
-        if let (Some(models), Some(entries)) = (models_ref.upgrade(), entries_ref.upgrade()) {
-            add_model(&models, &entries, &strings, "");
-        }
-    });
     let discover_group = group(&page, "");
     let discover = adw::SwitchRow::builder().title(s.discover_models).build();
     discover_group.add(&discover);
 
-    let catalog_models = gtk4::StringList::new(&[]);
-    let found = adw::ComboRow::builder()
-        .title(s.catalog_models)
-        .model(&catalog_models)
-        .enable_search(true)
-        .visible(false)
-        .build();
-    let use_model = gtk4::Button::with_label(s.add_model);
-    use_model.set_valign(gtk4::Align::Center);
-    found.add_suffix(&use_model);
-    discover_group.add(&found);
-    let found_ref = found.downgrade();
+    let model_choices = Rc::new(ModelChoices {
+        primary: combo(&discover_group, s.primary_model, &[s.select_model]),
+        fallback: combo(&discover_group, s.fallback_model, &[s.no_fallback_model]),
+        first_label: s.select_model,
+        fallback_label: s.no_fallback_model,
+        catalog: RefCell::new(Vec::new()),
+        entries: RefCell::new(Vec::new()),
+    });
+    model_choices.primary.set_enable_search(true);
+    model_choices.fallback.set_enable_search(true);
+
     let models_ref = models.downgrade();
-    let entries_ref = Rc::downgrade(&model_entries);
+    let choices_ref = Rc::downgrade(&model_choices);
     let strings = s.clone();
-    use_model.connect_clicked(move |_| {
-        if let (Some(found), Some(models), Some(entries)) = (
-            found_ref.upgrade(),
-            models_ref.upgrade(),
-            entries_ref.upgrade(),
-        ) {
-            if let Some(value) = found.selected_item().and_downcast::<gtk4::StringObject>() {
-                let value = value.string();
-                if !entries
-                    .borrow()
-                    .iter()
-                    .any(|entry| entry.text().trim() == value.as_str())
-                {
-                    add_model(&models, &entries, &strings, &value);
-                }
-            }
+    add.connect_clicked(move |_| {
+        if let (Some(models), Some(choices)) = (models_ref.upgrade(), choices_ref.upgrade()) {
+            add_model(&models, &choices, &strings, "");
         }
     });
 
@@ -211,7 +188,7 @@ pub fn present(parent: &adw::Window, s: &Strings) {
         let name = name.clone();
         let url = url.clone();
         let key = key.clone();
-        let found = found.clone();
+        let model_choices = model_choices.clone();
         move |preset: &adw::ComboRow| {
             let Some((id, label)) = presets.get(preset.selected() as usize) else {
                 return;
@@ -221,7 +198,13 @@ pub fn present(parent: &adw::Window, s: &Strings) {
                 id == "openrouter" && metadata.is_some_and(|entry| !entry.models_url.is_empty());
             catalog.set_sensitive(supports_catalog);
             catalog.set_active(supports_catalog);
-            found.set_visible(false);
+            model_choices.primary.set_selected(0);
+            model_choices.fallback.set_selected(0);
+            model_choices.set_catalog(
+                metadata
+                    .map(|entry| entry.models.clone())
+                    .unwrap_or_default(),
+            );
             if let Some(metadata) = metadata {
                 name.set_text(label);
                 url.set_text(&metadata.base_url);
@@ -261,17 +244,20 @@ pub fn present(parent: &adw::Window, s: &Strings) {
         env_file.set_text(saved.env_file.as_deref().unwrap_or_default());
         key.set_text(saved.key_reference.as_deref().unwrap_or_default());
         for model in &saved.models {
-            add_model(&models, &model_entries, s, model);
+            add_model(&models, &model_choices, s, model);
         }
-        let from_template = providers
-            .get(&saved.preset)
-            .map(|entry| entry.models.clone())
-            .unwrap_or_default();
-        show_catalog(
-            &found,
-            &catalog_models,
-            provider_catalog::merge_models(saved.models, from_template),
-        );
+        let saved_choices = saved
+            .primary_model
+            .iter()
+            .chain(&saved.fallback_model)
+            .cloned();
+        let initial_catalog = model_choices.catalog.borrow().clone();
+        model_choices.set_catalog(provider_catalog::merge_models(
+            initial_catalog,
+            saved_choices,
+        ));
+        set_model_choice(&model_choices.primary, saved.primary_model.as_deref());
+        set_model_choice(&model_choices.fallback, saved.fallback_model.as_deref());
         discover.set_active(discover.is_sensitive() && saved.discover_models);
         select_id(&policy, &SHARING, &saved.message_sharing);
     } else {
@@ -321,6 +307,8 @@ pub fn present(parent: &adw::Window, s: &Strings) {
         let file_ref = env_file.text();
         let file_ref = file_ref.trim();
 
+        let primary_model = selected_model(&model_choices.primary);
+        let fallback_model = selected_model(&model_choices.fallback);
         let error = if name.is_empty() {
             Some(strings.provider_name_required)
         } else if !valid_base_url(base_url) {
@@ -329,19 +317,16 @@ pub fn present(parent: &adw::Window, s: &Strings) {
             Some(strings.env_reference_required)
         } else if key_type && key_ref.is_empty() {
             Some(strings.keyring_reference_required)
+        } else if fallback_model.is_some() && primary_model.is_none() {
+            Some(strings.primary_model_required)
+        } else if fallback_model.is_some() && fallback_model == primary_model {
+            Some(strings.fallback_must_differ)
         } else {
             None
         };
         let result = if let Some(error) = error {
             Err(error.to_owned())
         } else {
-            let mut selected_models = Vec::new();
-            for entry in model_entries.borrow().iter() {
-                let model = entry.text().trim().to_owned();
-                if !model.is_empty() && !selected_models.contains(&model) {
-                    selected_models.push(model);
-                }
-            }
             let profile = cloud_profiles::CloudProfile {
                 preset: presets[id].0.clone(),
                 name: name.into(),
@@ -351,7 +336,9 @@ pub fn present(parent: &adw::Window, s: &Strings) {
                 key_source: key_type.then(|| SOURCES[source.selected() as usize].into()),
                 env_file: env_source.then(|| file_ref.into()),
                 key_reference: key_type.then(|| key_ref.into()),
-                models: selected_models,
+                models: model_choices.manual_models(),
+                primary_model,
+                fallback_model,
                 discover_models: discover.is_sensitive() && discover.is_active(),
                 message_sharing: SHARING[policy.selected() as usize].into(),
             };
@@ -360,7 +347,6 @@ pub fn present(parent: &adw::Window, s: &Strings) {
                 .map_err(|_| strings.provider_save_failed.to_owned())
         };
         if let Ok(profile) = &result {
-            let manual = profile.models.clone();
             let entry = providers.get(&profile.preset).cloned();
             if profile.preset == "openrouter" && profile.discover_models {
                 if let Some(entry) = entry {
@@ -369,8 +355,7 @@ pub fn present(parent: &adw::Window, s: &Strings) {
                     save.set_sensitive(false);
                     preset.set_sensitive(false);
                     let status = status.clone();
-                    let found = found.clone();
-                    let catalog_models = catalog_models.clone();
+                    let model_choices = model_choices.clone();
                     let save = save.clone();
                     let preset = preset.clone();
                     let strings = strings.clone();
@@ -381,11 +366,13 @@ pub fn present(parent: &adw::Window, s: &Strings) {
                             Ok(models) => (models, strings.cloud_catalog_loaded),
                             Err(_) => (entry.models, strings.cloud_catalog_fallback),
                         };
-                        show_catalog(
-                            &found,
-                            &catalog_models,
-                            provider_catalog::merge_models(manual, models),
-                        );
+                        let chosen = [
+                            selected_model(&model_choices.primary),
+                            selected_model(&model_choices.fallback),
+                        ]
+                        .into_iter()
+                        .flatten();
+                        model_choices.set_catalog(provider_catalog::merge_models(models, chosen));
                         status.remove_css_class("error");
                         status.set_label(message);
                         save.set_sensitive(true);
@@ -394,12 +381,6 @@ pub fn present(parent: &adw::Window, s: &Strings) {
                     return;
                 }
             }
-            let models = entry.map(|entry| entry.models).unwrap_or_default();
-            show_catalog(
-                &found,
-                &catalog_models,
-                provider_catalog::merge_models(manual, models),
-            );
         }
         let (text, is_error) = match result {
             Ok(_) => (strings.cloud_profile_saved.to_owned(), false),
@@ -417,10 +398,63 @@ pub fn present(parent: &adw::Window, s: &Strings) {
     window.present();
 }
 
-fn show_catalog(row: &adw::ComboRow, items: &gtk4::StringList, models: Vec<String>) {
-    let names: Vec<_> = models.iter().map(String::as_str).collect();
-    items.splice(0, items.n_items(), &names);
-    row.set_visible(!names.is_empty());
+struct ModelChoices {
+    primary: adw::ComboRow,
+    fallback: adw::ComboRow,
+    first_label: &'static str,
+    fallback_label: &'static str,
+    catalog: RefCell<Vec<String>>,
+    entries: RefCell<Vec<adw::EntryRow>>,
+}
+
+impl ModelChoices {
+    fn set_catalog(&self, models: Vec<String>) {
+        *self.catalog.borrow_mut() = models;
+        self.refresh();
+    }
+
+    fn manual_models(&self) -> Vec<String> {
+        provider_catalog::merge_models(
+            self.entries
+                .borrow()
+                .iter()
+                .map(|row| row.text().trim().to_owned()),
+            [],
+        )
+    }
+
+    fn refresh(&self) {
+        let models =
+            provider_catalog::merge_models(self.manual_models(), self.catalog.borrow().clone());
+        for (row, placeholder) in [
+            (&self.primary, self.first_label),
+            (&self.fallback, self.fallback_label),
+        ] {
+            let selected = selected_model(row);
+            let labels: Vec<_> = std::iter::once(placeholder)
+                .chain(models.iter().map(String::as_str))
+                .collect();
+            row.set_model(Some(&gtk4::StringList::new(&labels)));
+            set_model_choice(row, selected.as_deref());
+        }
+    }
+}
+
+fn selected_model(row: &adw::ComboRow) -> Option<String> {
+    if row.selected() == 0 {
+        return None;
+    }
+    row.selected_item()
+        .and_downcast::<gtk4::StringObject>()
+        .map(|item| item.string().to_string())
+}
+
+fn set_model_choice(row: &adw::ComboRow, model: Option<&str>) {
+    let list = row.model().and_downcast::<gtk4::StringList>();
+    let index = list.zip(model).and_then(|(list, model)| {
+        (1..list.n_items()).find(|index| list.string(*index).is_some_and(|id| id == model))
+    });
+    row.set_selected(index.unwrap_or(0));
 }
 
 fn group(page: &gtk4::Box, title: &str) -> adw::PreferencesGroup {
@@ -450,15 +484,17 @@ fn select_id(row: &adw::ComboRow, ids: &[&str], id: &str) {
     }
 }
 
-fn add_model(
-    group: &adw::PreferencesGroup,
-    entries: &Rc<RefCell<Vec<adw::EntryRow>>>,
-    s: &Strings,
-    value: &str,
-) {
+fn add_model(group: &adw::PreferencesGroup, choices: &Rc<ModelChoices>, s: &Strings, value: &str) {
     let row = entry(group, s.model_id);
     row.set_text(value);
-    entries.borrow_mut().push(row.clone());
+    choices.entries.borrow_mut().push(row.clone());
+    choices.refresh();
+    let choices_ref = Rc::downgrade(choices);
+    row.connect_changed(move |_| {
+        if let Some(choices) = choices_ref.upgrade() {
+            choices.refresh();
+        }
+    });
     let remove = gtk4::Button::builder()
         .icon_name("user-trash-symbolic")
         .tooltip_text(s.remove_model)
@@ -468,13 +504,14 @@ fn add_model(
     row.add_suffix(&remove);
     let group = group.downgrade();
     let row = row.downgrade();
-    let entries = Rc::downgrade(entries);
+    let choices = Rc::downgrade(choices);
     remove.connect_clicked(move |_| {
-        if let (Some(group), Some(row), Some(entries)) =
-            (group.upgrade(), row.upgrade(), entries.upgrade())
+        if let (Some(group), Some(row), Some(choices)) =
+            (group.upgrade(), row.upgrade(), choices.upgrade())
         {
-            entries.borrow_mut().retain(|entry| entry != &row);
+            choices.entries.borrow_mut().retain(|entry| entry != &row);
             group.remove(&row);
+            choices.refresh();
         }
     });
 }

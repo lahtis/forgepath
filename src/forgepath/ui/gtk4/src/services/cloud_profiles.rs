@@ -11,6 +11,10 @@ pub struct CloudProfile {
     pub env_file: Option<String>,
     pub key_reference: Option<String>,
     pub models: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub primary_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback_model: Option<String>,
     pub discover_models: bool,
     pub message_sharing: String,
 }
@@ -40,7 +44,9 @@ mod tests {
             key_source: Some("env_file".into()),
             env_file: Some("/tmp/provider.env".into()),
             key_reference: Some("EXAMPLE_API_KEY".into()),
-            models: vec!["example-model".into()],
+            models: vec!["example-model".into(), "fallback-model".into()],
+            primary_model: Some("example-model".into()),
+            fallback_model: Some("fallback-model".into()),
             discover_models: false,
             message_sharing: "ask_each_chat".into(),
         };

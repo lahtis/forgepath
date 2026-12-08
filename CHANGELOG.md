@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- GTK4: select and remember primary and optional fallback models in cloud provider profiles.
+
 - GTK4: allow changing the primary cloud provider catalog directory and include additional user router templates.
 
 - GTK4: build cloud provider presets from router TOML files and refresh the public OpenRouter model catalog while retaining manually added models.
