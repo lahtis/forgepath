@@ -158,33 +158,20 @@ pub fn present(
     page.append(&progress);
 
     let installed = !matches!(target, Target::Profile { local: false, .. });
-    let group = adw::PreferencesGroup::builder()
-        .title(if installed {
-            s.installed_models
-        } else {
-            s.available_models
-        })
-        .build();
     let list = model_list(&search, s.no_matching_models);
-    group.add(&list);
-    if installed {
-        let toggle = gtk4::ToggleButton::with_label(s.hide_models);
-        toggle.set_active(true);
-        toggle.set_valign(gtk4::Align::Center);
-        group.set_header_suffix(Some(&toggle));
-        let list = list.downgrade();
-        let show = s.show_models;
-        let hide = s.hide_models;
-        toggle.connect_toggled(move |toggle| {
-            let open = toggle.is_active();
-            toggle.set_label(if open { hide } else { show });
-            if let Some(list) = list.upgrade() {
-                list.set_visible(open);
-            }
-        });
-    }
     let lists = gtk4::Box::new(gtk4::Orientation::Vertical, 24);
-    lists.append(&group);
+    if installed {
+        let section = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+        section.append(&installed_heading(s.installed_models, &list));
+        section.append(&list);
+        lists.append(&section);
+    } else {
+        let group = adw::PreferencesGroup::builder()
+            .title(s.available_models)
+            .build();
+        group.add(&list);
+        lists.append(&group);
+    }
     let available_list = matches!(target, Target::Ollama { .. }).then(|| {
         let available = adw::PreferencesGroup::builder()
             .title(s.available_models)
@@ -260,6 +247,40 @@ pub fn present(
     view.render_catalog();
     window.present();
     view.reload();
+}
+
+fn installed_heading(title: &str, list: &gtk4::ListBox) -> gtk4::Button {
+    let heading = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    heading.append(
+        &gtk4::Label::builder()
+            .label(title)
+            .xalign(0.0)
+            .hexpand(true)
+            .css_classes(["heading"])
+            .build(),
+    );
+    let arrow = gtk4::Image::from_icon_name("pan-down-symbolic");
+    heading.append(&arrow);
+    let button = gtk4::Button::builder()
+        .child(&heading)
+        .css_classes(["flat"])
+        .build();
+    button.update_property(&[gtk4::accessible::Property::Label(title)]);
+    button.update_state(&[gtk4::accessible::State::Expanded(Some(true))]);
+    let list = list.downgrade();
+    button.connect_clicked(move |button| {
+        if let Some(list) = list.upgrade() {
+            let open = !list.is_visible();
+            list.set_visible(open);
+            arrow.set_icon_name(Some(if open {
+                "pan-down-symbolic"
+            } else {
+                "pan-end-symbolic"
+            }));
+            button.update_state(&[gtk4::accessible::State::Expanded(Some(open))]);
+        }
+    });
+    button
 }
 
 fn model_list(search: &gtk4::SearchEntry, empty: &str) -> gtk4::ListBox {

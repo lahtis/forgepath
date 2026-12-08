@@ -33,7 +33,7 @@ Paikalliselle Ollamalle voi asettaa oman nimen ja palvelinosoitteen. Tyhjä osoi
 
 **Yläpalkin valikko → Mallit** näyttää aktiivisen palvelun mallit. Hakukenttä suodattaa mallinimellä, **Päivitä** lukee paikallisen mallilistan uudelleen ja **Käytä** vaihtaa chatin mallivalinnan. Pilvipalveluille näkyvät profiiliin tallennetut mallit.
 
-**Asennetut** näyttää mallin koko tunnuksen, käyttötarkoituksen ja koon. Osion **Piilota**-painike taittaa listan ja **Näytä** avaa sen uudelleen. Kummankin mallilistan **>>**-painike avaa **Versiot ja GPU** -ikkunan, joka näyttää katalogin pienemmät ja suuremmat versiot samasta malliperheestä, Ollaman ilmoittaman suoritinjaon sekä paikallisten NVIDIA-korttien ajuriversiot ja käytetyn sekä kokonais-VRAMin.
+**Asennetut** näyttää mallin koko tunnuksen, käyttötarkoituksen ja koon. Napsauta **Asennetut**-otsikkoriviä taittaaksesi tai avataksesi listan. Otsikon nuoli näyttää listan tilan. Kummankin mallilistan **>>**-painike avaa **Versiot ja GPU** -ikkunan, joka näyttää katalogin pienemmät ja suuremmat versiot samasta malliperheestä, Ollaman ilmoittaman suoritinjaon sekä paikallisten NVIDIA-korttien ajuriversiot ja käytetyn sekä kokonais-VRAMin.
 
 Ollaman **Saatavilla**-osio lukee mukana toimitetun `data/ollama-models.toml`-katalogin. Haku kattaa mallin nimen, tunnuksen ja käyttötarkoituksen. Jo asennetut mallit suodatetaan pois mallin tunnuksen tai Ollaman ilmoittaman manifestitunnisteen perusteella. Katalogin selaus toimii ilman internetyhteyttä. Lataus käynnistyy **Lataa malli** -painikkeesta.
 
