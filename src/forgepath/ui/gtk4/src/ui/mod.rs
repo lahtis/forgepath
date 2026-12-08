@@ -1,5 +1,6 @@
 pub mod model_picker;
 pub mod provider_picker;
+pub mod provider_setup;
 pub mod chat_view;
 pub mod graph_view;
 pub mod composer;

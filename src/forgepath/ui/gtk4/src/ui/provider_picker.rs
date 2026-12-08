@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use crate::services::{chat_models, settings};
-use crate::ui::strings::Strings;
+use crate::ui::{provider_setup, strings::Strings};
 
 const LOCAL_ICON: &str = "video-display-symbolic";
 const OLLAMA_NAME: &str = "Managed Ollama";
@@ -84,42 +84,6 @@ pub fn build(
     let add = gtk4::Button::with_label(s.add_provider);
     panel.append(&add);
 
-    let restore = gtk4::Button::with_label(OLLAMA_NAME);
-    let unavailable = gtk4::Label::builder()
-        .xalign(0.0)
-        .css_classes(["dim-label"])
-        .build();
-    let choices = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
-    choices.append(&restore);
-    choices.append(&unavailable);
-    let add_choices = gtk4::Revealer::builder().child(&choices).build();
-    panel.append(&add_choices);
-
-    let row_ref = row.downgrade();
-    let restore_ref = restore.downgrade();
-    let unavailable_ref = unavailable.downgrade();
-    let choices_ref = add_choices.downgrade();
-    let strings = s.clone();
-    add.connect_clicked(move |_| {
-        let (Some(row), Some(restore), Some(unavailable), Some(choices)) = (
-            row_ref.upgrade(),
-            restore_ref.upgrade(),
-            unavailable_ref.upgrade(),
-            choices_ref.upgrade(),
-        ) else {
-            return;
-        };
-        let available = chat_models::ollama_is_installed() && !row.is_visible();
-        restore.set_visible(available);
-        unavailable.set_visible(!available);
-        unavailable.set_label(if row.is_visible() {
-            strings.no_other_providers
-        } else {
-            strings.ollama_not_installed
-        });
-        choices.set_reveal_child(!choices.reveals_child());
-    });
-
     let status = gtk4::Label::builder()
         .label(s.provider_save_failed)
         .xalign(0.0)
@@ -151,19 +115,15 @@ pub fn build(
         });
     };
     let refresh_on_open = refresh_readiness.clone();
-    let choices_ref = add_choices.downgrade();
     popover.connect_visible_notify(move |popover| {
         if popover.is_visible() {
             refresh_on_open();
-        } else if let Some(choices) = choices_ref.upgrade() {
-            choices.set_reveal_child(false);
         }
     });
 
     let row_ref = row.downgrade();
     let active_ref = active.downgrade();
     let summary_ref = summary.downgrade();
-    let choices_ref = add_choices.downgrade();
     let model_ref = model_picker.downgrade();
     let show_provider = move |enabled: bool| {
         if let Some(row) = row_ref.upgrade() {
@@ -171,9 +131,6 @@ pub fn build(
         }
         if let Some(summary) = summary_ref.upgrade() {
             summary.set_visible(enabled);
-        }
-        if let Some(choices) = choices_ref.upgrade() {
-            choices.set_reveal_child(false);
         }
         if enabled {
             if let Some(active) = active_ref.upgrade() {
@@ -194,16 +151,28 @@ pub fn build(
             let mut current = settings::load_settings(path);
             current.ollama_hidden = !enabled;
             if settings::save_settings(path, &current).is_err() {
-                status.set_visible(true);
-                return;
+                return false;
             }
         }
-        status.set_visible(false);
         show_provider(enabled);
+        true
     };
-    let restore_visibility = save_visibility.clone();
-    remove.connect_clicked(move |_| save_visibility(false));
-    restore.connect_clicked(move |_| restore_visibility(true));
+    let remove_visibility = save_visibility.clone();
+    remove.connect_clicked(move |_| status.set_visible(!remove_visibility(false)));
+
+    let menu = button.downgrade();
+    let strings = s.clone();
+    add.connect_clicked(move |_| {
+        let Some(button) = menu.upgrade() else {
+            return;
+        };
+        let Some(parent) = button.root().and_downcast::<gtk4::Window>() else {
+            return;
+        };
+        button.popdown();
+        let enable = save_visibility.clone();
+        provider_setup::present(&parent, &strings, row.is_visible(), move || enable(true));
+    });
 
     button
 }
