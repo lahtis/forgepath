@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- GTK4: support an ordered list of cloud fallback models and migrate previously saved single fallback models.
+
 - GTK4: select and remember primary and optional fallback models in cloud provider profiles.
 
 - GTK4: allow changing the primary cloud provider catalog directory and include additional user router templates.

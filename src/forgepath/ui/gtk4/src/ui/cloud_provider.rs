@@ -133,16 +133,27 @@ pub fn present(parent: &adw::Window, s: &Strings) {
     let discover = adw::SwitchRow::builder().title(s.discover_models).build();
     discover_group.add(&discover);
 
+    let fallbacks = group(&page, s.fallback_models);
+    let add_fallback = gtk4::Button::with_label(s.add_fallback_model);
+    add_fallback.set_valign(gtk4::Align::Center);
+    fallbacks.set_header_suffix(Some(&add_fallback));
     let model_choices = Rc::new(ModelChoices {
         primary: combo(&discover_group, s.primary_model, &[s.select_model]),
-        fallback: combo(&discover_group, s.fallback_model, &[s.no_fallback_model]),
+        fallback_group: fallbacks,
+        fallback_rows: RefCell::new(Vec::new()),
+        fallback_title: s.fallback_model,
+        remove_fallback_label: s.remove_model,
         first_label: s.select_model,
-        fallback_label: s.no_fallback_model,
         catalog: RefCell::new(Vec::new()),
         entries: RefCell::new(Vec::new()),
     });
     model_choices.primary.set_enable_search(true);
-    model_choices.fallback.set_enable_search(true);
+    let choices_ref = Rc::downgrade(&model_choices);
+    add_fallback.connect_clicked(move |_| {
+        if let Some(choices) = choices_ref.upgrade() {
+            choices.add_fallback(None);
+        }
+    });
 
     let models_ref = models.downgrade();
     let choices_ref = Rc::downgrade(&model_choices);
@@ -199,7 +210,7 @@ pub fn present(parent: &adw::Window, s: &Strings) {
             catalog.set_sensitive(supports_catalog);
             catalog.set_active(supports_catalog);
             model_choices.primary.set_selected(0);
-            model_choices.fallback.set_selected(0);
+            model_choices.clear_fallbacks();
             model_choices.set_catalog(
                 metadata
                     .map(|entry| entry.models.clone())
@@ -249,7 +260,7 @@ pub fn present(parent: &adw::Window, s: &Strings) {
         let saved_choices = saved
             .primary_model
             .iter()
-            .chain(&saved.fallback_model)
+            .chain(&saved.fallback_models)
             .cloned();
         let initial_catalog = model_choices.catalog.borrow().clone();
         model_choices.set_catalog(provider_catalog::merge_models(
@@ -257,7 +268,9 @@ pub fn present(parent: &adw::Window, s: &Strings) {
             saved_choices,
         ));
         set_model_choice(&model_choices.primary, saved.primary_model.as_deref());
-        set_model_choice(&model_choices.fallback, saved.fallback_model.as_deref());
+        for model in &saved.fallback_models {
+            model_choices.add_fallback(Some(model));
+        }
         discover.set_active(discover.is_sensitive() && saved.discover_models);
         select_id(&policy, &SHARING, &saved.message_sharing);
     } else {
@@ -308,7 +321,7 @@ pub fn present(parent: &adw::Window, s: &Strings) {
         let file_ref = file_ref.trim();
 
         let primary_model = selected_model(&model_choices.primary);
-        let fallback_model = selected_model(&model_choices.fallback);
+        let fallback_models = model_choices.selected_fallbacks();
         let error = if name.is_empty() {
             Some(strings.provider_name_required)
         } else if !valid_base_url(base_url) {
@@ -317,9 +330,11 @@ pub fn present(parent: &adw::Window, s: &Strings) {
             Some(strings.env_reference_required)
         } else if key_type && key_ref.is_empty() {
             Some(strings.keyring_reference_required)
-        } else if fallback_model.is_some() && primary_model.is_none() {
+        } else if !fallback_models.is_empty() && primary_model.is_none() {
             Some(strings.primary_model_required)
-        } else if fallback_model.is_some() && fallback_model == primary_model {
+        } else if fallback_models.iter().enumerate().any(|(index, id)| {
+            primary_model.as_ref() == Some(id) || fallback_models[..index].contains(id)
+        }) {
             Some(strings.fallback_must_differ)
         } else {
             None
@@ -338,7 +353,7 @@ pub fn present(parent: &adw::Window, s: &Strings) {
                 key_reference: key_type.then(|| key_ref.into()),
                 models: model_choices.manual_models(),
                 primary_model,
-                fallback_model,
+                fallback_models,
                 discover_models: discover.is_sensitive() && discover.is_active(),
                 message_sharing: SHARING[policy.selected() as usize].into(),
             };
@@ -366,12 +381,9 @@ pub fn present(parent: &adw::Window, s: &Strings) {
                             Ok(models) => (models, strings.cloud_catalog_loaded),
                             Err(_) => (entry.models, strings.cloud_catalog_fallback),
                         };
-                        let chosen = [
-                            selected_model(&model_choices.primary),
-                            selected_model(&model_choices.fallback),
-                        ]
-                        .into_iter()
-                        .flatten();
+                        let chosen = selected_model(&model_choices.primary)
+                            .into_iter()
+                            .chain(model_choices.selected_fallbacks());
                         model_choices.set_catalog(provider_catalog::merge_models(models, chosen));
                         status.remove_css_class("error");
                         status.set_label(message);
@@ -400,9 +412,11 @@ pub fn present(parent: &adw::Window, s: &Strings) {
 
 struct ModelChoices {
     primary: adw::ComboRow,
-    fallback: adw::ComboRow,
+    fallback_group: adw::PreferencesGroup,
+    fallback_rows: RefCell<Vec<adw::ComboRow>>,
+    fallback_title: &'static str,
+    remove_fallback_label: &'static str,
     first_label: &'static str,
-    fallback_label: &'static str,
     catalog: RefCell<Vec<String>>,
     entries: RefCell<Vec<adw::EntryRow>>,
 }
@@ -423,18 +437,73 @@ impl ModelChoices {
         )
     }
 
+    fn selected_fallbacks(&self) -> Vec<String> {
+        self.fallback_rows
+            .borrow()
+            .iter()
+            .filter_map(selected_model)
+            .collect()
+    }
+
+    fn clear_fallbacks(&self) {
+        for row in self.fallback_rows.borrow_mut().drain(..) {
+            self.fallback_group.remove(&row);
+        }
+    }
+
+    fn add_fallback(self: &Rc<Self>, model: Option<&str>) {
+        let row = combo(
+            &self.fallback_group,
+            self.fallback_title,
+            &[self.first_label],
+        );
+        row.set_enable_search(true);
+        self.fallback_rows.borrow_mut().push(row.clone());
+        self.renumber_fallbacks();
+        self.refresh();
+        set_model_choice(&row, model);
+
+        let remove = gtk4::Button::builder()
+            .icon_name("user-trash-symbolic")
+            .tooltip_text(self.remove_fallback_label)
+            .valign(gtk4::Align::Center)
+            .css_classes(["flat"])
+            .build();
+        remove.update_property(&[gtk4::accessible::Property::Label(
+            self.remove_fallback_label,
+        )]);
+        row.add_suffix(&remove);
+        let row = row.downgrade();
+        let choices = Rc::downgrade(self);
+        remove.connect_clicked(move |_| {
+            if let (Some(row), Some(choices)) = (row.upgrade(), choices.upgrade()) {
+                choices
+                    .fallback_rows
+                    .borrow_mut()
+                    .retain(|item| item != &row);
+                choices.fallback_group.remove(&row);
+                choices.renumber_fallbacks();
+            }
+        });
+    }
+
+    fn renumber_fallbacks(&self) {
+        for (index, row) in self.fallback_rows.borrow().iter().enumerate() {
+            row.set_title(&format!("{} {}", self.fallback_title, index + 1));
+        }
+    }
+
     fn refresh(&self) {
         let models =
             provider_catalog::merge_models(self.manual_models(), self.catalog.borrow().clone());
-        for (row, placeholder) in [
-            (&self.primary, self.first_label),
-            (&self.fallback, self.fallback_label),
-        ] {
+        let labels: Vec<_> = std::iter::once(self.first_label)
+            .chain(models.iter().map(String::as_str))
+            .collect();
+        let items = gtk4::StringList::new(&labels);
+        let fallbacks = self.fallback_rows.borrow();
+        for row in std::iter::once(&self.primary).chain(fallbacks.iter()) {
             let selected = selected_model(row);
-            let labels: Vec<_> = std::iter::once(placeholder)
-                .chain(models.iter().map(String::as_str))
-                .collect();
-            row.set_model(Some(&gtk4::StringList::new(&labels)));
+            row.set_model(Some(&items));
             set_model_choice(row, selected.as_deref());
         }
     }

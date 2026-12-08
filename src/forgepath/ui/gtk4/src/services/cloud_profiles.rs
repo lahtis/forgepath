@@ -13,10 +13,31 @@ pub struct CloudProfile {
     pub models: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub primary_model: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fallback_model: Option<String>,
+    #[serde(
+        default,
+        alias = "fallback_model",
+        deserialize_with = "read_fallback_models",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub fallback_models: Vec<String>,
     pub discover_models: bool,
     pub message_sharing: String,
+}
+
+fn read_fallback_models<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum FallbackModels {
+        Models(Vec<String>),
+        LegacyModel(String),
+    }
+    Ok(match FallbackModels::deserialize(deserializer)? {
+        FallbackModels::Models(models) => models,
+        FallbackModels::LegacyModel(model) => vec![model],
+    })
 }
 
 pub fn save_profile(profiles: &mut Vec<CloudProfile>, profile: CloudProfile) {
@@ -28,6 +49,25 @@ pub fn save_profile(profiles: &mut Vec<CloudProfile>, profile: CloudProfile) {
 mod tests {
     use super::*;
     use crate::services::settings::{load_settings, save_settings};
+
+    #[test]
+    fn loads_a_legacy_fallback_model_as_the_first_in_the_list() {
+        let config = r#"
+            [[cloud_profiles]]
+            preset = "custom"
+            name = "Example"
+            base_url = "https://example.test"
+            api_format = "openai_compatible"
+            authentication = "none"
+            models = []
+            primary_model = "primary"
+            fallback_model = "previous"
+            discover_models = false
+            message_sharing = "ask_each_chat"
+        "#;
+        let settings: crate::services::settings::UiSettings = toml::from_str(config).unwrap();
+        assert_eq!(settings.cloud_profiles[0].fallback_models, ["previous"]);
+    }
 
     #[test]
     fn cloud_profiles_round_trip_without_replacing_local_model_settings() {
@@ -46,7 +86,9 @@ mod tests {
             key_reference: Some("EXAMPLE_API_KEY".into()),
             models: vec!["example-model".into(), "fallback-model".into()],
             primary_model: Some("example-model".into()),
-            fallback_model: Some("fallback-model".into()),
+            fallback_models: ["first", "second", "third", "fourth"]
+                .map(str::to_owned)
+                .into(),
             discover_models: false,
             message_sharing: "ask_each_chat".into(),
         };
