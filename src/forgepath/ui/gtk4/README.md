@@ -15,6 +15,8 @@ Luo tai avaa projekti yläpalkin valikosta tai avaa viimeaikainen projekti sivup
 
 Suunnittelukentän vasemmassa alakulmassa oleva klemmaripainike (**Liitä tekstitiedosto**) tallentaa kopion valitsemasi UTF-8-tiedoston sisällöstä aktiiviseen keskusteluun. Liitteen enimmäiskoko on 256 KiB. Viestit ja liitteet tallentuvat paikalliseen `gtk4-chat.jsonl`-historiaan. Chat ja `/plan` palauttavat tässä vaiheessa vakiovastaukset.
 
+Suunnittelukentän alla **Valitse malli** avaa Ollaman asennettujen keskustelumallien listan. Hakukenttä suodattaa listaa nimen perusteella. Valittu malli näkyy valikon painikkeessa ja on merkitty listassa. Valinta tallennetaan UI-asetuksiin. Mallien listaus käyttää PATHista löytyvää `ollama`-komentoa ja sen normaalia palvelinasetusta.
+
 ## Asetukset
 
 - UI-asetukset (GTK4): `~/.config/forgepath/ui/gtk4/settings.toml`

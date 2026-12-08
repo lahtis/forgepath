@@ -1,3 +1,4 @@
+pub mod chat_models;
 pub mod projects;
 pub mod project_settings;
 pub mod runner;

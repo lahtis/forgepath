@@ -619,7 +619,8 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - **Tehty (ajon hallinta):** `/cancel` pysäyttää CLI-prosessin myös stdoutin sulkeuduttua. Prosessivirheet ja tulostevirtojen lukuvirheet näkyvät chatissa, ja ajon lopputapahtuma välitetään suoraan käyttöliittymään.
   - **Tehty (suunnitteluchatin pohja):** säädettävä ja piilotettava sivupalkki, projektikohtaiset keskustelut, vanhan historian säilytys ja käyttäjän valitsemat UTF-8-tekstitiedostot keskustelun liitteinä.
   - **Tehty (sivupalkki):** projektin luonti, avaus ja asetukset löytyvät yläpalkin valikosta. Sivupalkissa ovat projektit ja keskustelut. Suunnittelukentän alarivin vasemmassa reunassa on klemmari ja oikeassa reunassa Lähetä.
-  - **Seuraava:** kytke suunnittelumalli keskusteluun ja käyttäjän valitsemiin liitteisiin. Lisää suunnitelmaluonnos ja käyttäjän valitseman tehtävän luovutus Python-Forgepathille.
+  - **Tehty (mallivalikko):** suunnittelukentän alla näkyy haettava lista Ollaman asennetuista keskustelumalleista ja tallennettu valinta.
+  - **Seuraava:** kytke valittu suunnittelumalli keskusteluun ja käyttäjän valitsemiin liitteisiin. Lisää suunnitelmaluonnos ja käyttäjän valitseman tehtävän luovutus Python-Forgepathille.
   - **Myöhemmin:** valitun projektin tiedostojen lukeminen suunnittelussa sekä projektin monitorointinäkymä.
 
 ## Valinnainen tulevaisuuden MCP-integraatio

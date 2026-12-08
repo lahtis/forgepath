@@ -1,0 +1,79 @@
+//! Discover locally installed Ollama models that support text generation.
+
+#[cfg(feature = "gui")]
+pub async fn installed_chat_models() -> Result<Vec<String>, String> {
+    let output = ollama_output(&["list"]).await?;
+    let mut models = Vec::new();
+    for model in listed_names(&output) {
+        let details = ollama_output(&["show", "--", model]).await?;
+        if supports_chat(&details) {
+            models.push(model.to_owned());
+        }
+    }
+    models.sort_unstable();
+    models.dedup();
+    Ok(models)
+}
+
+#[cfg(feature = "gui")]
+async fn ollama_output(args: &[&str]) -> Result<String, String> {
+    use gtk4::gio::{Subprocess, SubprocessFlags};
+    use std::ffi::OsStr;
+
+    let argv: Vec<_> = std::iter::once("ollama")
+        .chain(args.iter().copied())
+        .map(OsStr::new)
+        .collect();
+    let process = Subprocess::newv(
+        &argv,
+        SubprocessFlags::STDOUT_PIPE | SubprocessFlags::STDERR_PIPE,
+    )
+    .map_err(|err| err.to_string())?;
+    let (stdout, stderr) = process
+        .communicate_utf8_future(None)
+        .await
+        .map_err(|err| err.to_string())?;
+    if !process.is_successful() {
+        let detail = stderr.as_deref().unwrap_or("").trim();
+        return Err(if detail.is_empty() {
+            "Ollama command failed".into()
+        } else {
+            detail.into()
+        });
+    }
+    Ok(stdout.map(|output| output.to_string()).unwrap_or_default())
+}
+
+fn listed_names(output: &str) -> impl Iterator<Item = &str> {
+    output
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .skip(1)
+        .filter_map(|line| line.split_whitespace().next())
+}
+
+fn supports_chat(details: &str) -> bool {
+    details
+        .lines()
+        .skip_while(|line| line.trim() != "Capabilities")
+        .skip(1)
+        .take_while(|line| !line.trim().is_empty())
+        .any(|line| line.trim() == "completion")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_installed_names_and_chat_capability() {
+        let table = "NAME   ID   SIZE   MODIFIED\nministral-3:14b   abc   8 GB   1 day ago\n";
+        assert_eq!(listed_names(table).collect::<Vec<_>>(), ["ministral-3:14b"]);
+        assert!(supports_chat(
+            "  Capabilities\n    completion  \n    vision\n\n  Parameters\n"
+        ));
+        assert!(!supports_chat(
+            "  Capabilities\n    embedding\n\n  License\n    completion\n"
+        ));
+    }
+}

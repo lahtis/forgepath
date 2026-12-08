@@ -133,6 +133,14 @@ fn build_ui(app: &adw::Application) {
     let chat_page = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
     chat_page.append(&chat.root);
     chat_page.append(&composer.root);
+    let model_picker = ui::model_picker::build(
+        &s,
+        ui_settings.chat_model.as_deref(),
+        settings_path.clone(),
+    );
+    model_picker.set_margin_start(12);
+    model_picker.set_margin_bottom(12);
+    chat_page.append(&model_picker);
 
     // Settings page (right pane).
     let settings_page = build_settings_page(&s, settings_path.clone(), &ui_settings, None);
@@ -1740,12 +1748,10 @@ fn build_settings_page(s: &Strings, settings_path: Option<std::path::PathBuf>, u
     let settings_path_c = settings_path.clone();
     save.connect_clicked(move |_| {
         let lang = match lang_combo.selected() { 1 => "en", _ => "fi" }.to_string();
-        let settings = crate::services::settings::UiSettings {
-            language: lang,
-            dry_run_default: dry_run.is_active(),
-            forgepath_bin: None,
-        };
         if let Some(path) = &settings_path_c {
+            let mut settings = crate::services::settings::load_settings(path);
+            settings.language = lang;
+            settings.dry_run_default = dry_run.is_active();
             match crate::services::settings::save_settings(path, &settings) {
                 Ok(()) => status.set_label(&format!("Tallennettu: {}", path.display())),
                 Err(e) => status.set_label(&format!("Tallennus epäonnistui: {e}")),

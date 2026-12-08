@@ -10,6 +10,8 @@ pub struct UiSettings {
     pub dry_run_default: bool,
     #[serde(default)]
     pub forgepath_bin: Option<String>,
+    #[serde(default)]
+    pub chat_model: Option<String>,
 }
 
 fn default_language() -> String { "fi".to_string() }
@@ -21,6 +23,7 @@ impl Default for UiSettings {
             language: default_language(),
             dry_run_default: true,
             forgepath_bin: None,
+            chat_model: None,
         }
     }
 }
