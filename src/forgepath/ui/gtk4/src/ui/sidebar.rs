@@ -52,7 +52,7 @@ impl SidebarParts {
     }
 }
 
-pub fn build(s: &Strings) -> SidebarParts {
+pub fn build(s: &Strings, provider_picker: &gtk4::MenuButton) -> SidebarParts {
     let container = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     container.set_margin_top(12);
     container.set_margin_bottom(12);
@@ -88,11 +88,17 @@ pub fn build(s: &Strings) -> SidebarParts {
     container.append(&chat_list);
 
     let scroller = gtk4::ScrolledWindow::builder()
+        .vexpand(true)
         .hscrollbar_policy(gtk4::PolicyType::Never)
         .child(&container)
         .build();
+    let root = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    root.append(&scroller);
+    provider_picker.set_margin_start(12);
+    provider_picker.set_margin_bottom(12);
+    root.append(provider_picker);
     SidebarParts {
-        root: scroller.upcast(),
+        root: root.upcast(),
         recent_list,
         new_chat_button,
         chat_list,

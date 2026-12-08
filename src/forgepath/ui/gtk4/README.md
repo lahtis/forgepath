@@ -17,6 +17,8 @@ Suunnittelukentän vasemmassa alakulmassa oleva klemmaripainike (**Liitä teksti
 
 Suunnittelukentän alla **Valitse malli** avaa Ollaman asennettujen keskustelumallien listan. Hakukenttä suodattaa listaa nimen perusteella. Valittu malli näkyy valikon painikkeessa ja on merkitty listassa. Valinta tallennetaan UI-asetuksiin. Mallien listaus käyttää PATHista löytyvää `ollama`-komentoa ja sen normaalia palvelinasetusta.
 
+Sivupalkin alareunan näyttökuvake avaa **Palvelut**-valikon. **Managed Ollama** näkyy, kun `ollama` löytyy PATHista. Roskakori poistaa palvelun Forgepathin mallivalinnasta. Samasta valikosta voi palauttaa palvelun. Ollaman asennus ja mallit säilyvät koneella.
+
 ## Asetukset
 
 - UI-asetukset (GTK4): `~/.config/forgepath/ui/gtk4/settings.toml`

@@ -620,6 +620,7 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - **Tehty (suunnitteluchatin pohja):** säädettävä ja piilotettava sivupalkki, projektikohtaiset keskustelut, vanhan historian säilytys ja käyttäjän valitsemat UTF-8-tekstitiedostot keskustelun liitteinä.
   - **Tehty (sivupalkki):** projektin luonti, avaus ja asetukset löytyvät yläpalkin valikosta. Sivupalkissa ovat projektit ja keskustelut. Suunnittelukentän alarivin vasemmassa reunassa on klemmari ja oikeassa reunassa Lähetä.
   - **Tehty (mallivalikko):** suunnittelukentän alla näkyy haettava lista Ollaman asennetuista keskustelumalleista ja tallennettu valinta.
+  - **Tehty (palveluvalikko):** sivupalkin alareunasta voi tarkistaa paikallisen Ollaman ja poistaa tai palauttaa sen Forgepathin mallivalikkoon.
   - **Seuraava:** kytke valittu suunnittelumalli keskusteluun ja käyttäjän valitsemiin liitteisiin. Lisää suunnitelmaluonnos ja käyttäjän valitseman tehtävän luovutus Python-Forgepathille.
   - **Myöhemmin:** valitun projektin tiedostojen lukeminen suunnittelussa sekä projektin monitorointinäkymä.
 

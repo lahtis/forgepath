@@ -1,6 +1,14 @@
 //! Discover locally installed Ollama models that support text generation.
 
 #[cfg(feature = "gui")]
+const OLLAMA_COMMAND: &str = "ollama";
+
+#[cfg(feature = "gui")]
+pub fn ollama_is_installed() -> bool {
+    gtk4::glib::find_program_in_path(OLLAMA_COMMAND).is_some()
+}
+
+#[cfg(feature = "gui")]
 pub async fn installed_chat_models() -> Result<Vec<String>, String> {
     let output = ollama_output(&["list"]).await?;
     let mut models = Vec::new();
@@ -20,7 +28,7 @@ async fn ollama_output(args: &[&str]) -> Result<String, String> {
     use gtk4::gio::{Subprocess, SubprocessFlags};
     use std::ffi::OsStr;
 
-    let argv: Vec<_> = std::iter::once("ollama")
+    let argv: Vec<_> = std::iter::once(OLLAMA_COMMAND)
         .chain(args.iter().copied())
         .map(OsStr::new)
         .collect();

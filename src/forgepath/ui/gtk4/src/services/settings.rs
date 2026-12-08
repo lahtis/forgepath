@@ -12,6 +12,8 @@ pub struct UiSettings {
     pub forgepath_bin: Option<String>,
     #[serde(default)]
     pub chat_model: Option<String>,
+    #[serde(default)]
+    pub ollama_hidden: bool,
 }
 
 fn default_language() -> String { "fi".to_string() }
@@ -24,6 +26,7 @@ impl Default for UiSettings {
             dry_run_default: true,
             forgepath_bin: None,
             chat_model: None,
+            ollama_hidden: false,
         }
     }
 }

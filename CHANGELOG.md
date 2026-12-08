@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- GTK4: add a provider menu to the sidebar footer and allow hiding or restoring the locally installed Ollama provider.
+
 - GTK4: add a searchable picker for installed Ollama chat models below the planning composer and remember the selected model.
 
 - GTK4: move the attachment icon to the lower left of the planning composer, with Send on the right.

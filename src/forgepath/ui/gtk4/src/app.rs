@@ -91,7 +91,18 @@ fn build_ui(app: &adw::Application) {
     state.borrow_mut().lang = ui::strings::Lang::from_code(&ui_settings.language);
     let s = Rc::new(strings::strings(state.borrow().lang));
 
-    let sidebar = ui::sidebar::build(&s);
+    let model_picker = ui::model_picker::build(
+        &s,
+        ui_settings.chat_model.as_deref(),
+        settings_path.clone(),
+    );
+    let provider_picker = ui::provider_picker::build(
+        &s,
+        &model_picker,
+        ui_settings.ollama_hidden,
+        settings_path.clone(),
+    );
+    let sidebar = ui::sidebar::build(&s, &provider_picker);
     let chat = ui::chat_view::build();
     let composer = ui::composer::build(&s);
 
@@ -133,11 +144,6 @@ fn build_ui(app: &adw::Application) {
     let chat_page = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
     chat_page.append(&chat.root);
     chat_page.append(&composer.root);
-    let model_picker = ui::model_picker::build(
-        &s,
-        ui_settings.chat_model.as_deref(),
-        settings_path.clone(),
-    );
     model_picker.set_margin_start(12);
     model_picker.set_margin_bottom(12);
     chat_page.append(&model_picker);
