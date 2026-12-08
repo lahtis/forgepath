@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- GTK4: detect and reuse existing local Ollama, vLLM, SGLang, LocalAI, and llama.cpp endpoints before installation.
+
 - GTK4: use the same grouped setup form for local engine selection and cloud provider configuration.
 
 - GTK4: list saved cloud providers alongside Ollama with selection, editing, and removal, and expose local Ollama name and endpoint settings.

@@ -1,0 +1,382 @@
+use gtk4::prelude::*;
+use libadwaita as adw;
+use libadwaita::prelude::*;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use crate::services::{
+    cloud_profiles::{self, CloudProfile},
+    local_engines::{self, EngineProtocol, ProbeError},
+    provider_catalog, settings,
+};
+use crate::ui::{provider_form, strings::Strings};
+
+struct Engine {
+    id: &'static str,
+    name: &'static str,
+    guide: &'static str,
+    protocol: EngineProtocol,
+    command: Option<&'static str>,
+}
+
+const ENGINES: [Engine; 5] = [
+    Engine {
+        id: "ollama",
+        name: "Ollama",
+        guide: "https://docs.ollama.com/linux",
+        protocol: EngineProtocol::Ollama,
+        command: Some("ollama"),
+    },
+    Engine {
+        id: "vllm",
+        name: "vLLM",
+        guide: "https://docs.vllm.ai/en/latest/getting_started/installation/",
+        protocol: EngineProtocol::OpenAiCompatible,
+        command: Some("vllm"),
+    },
+    Engine {
+        id: "sglang",
+        name: "SGLang",
+        guide: "https://docs.sglang.io/docs/get-started/install",
+        protocol: EngineProtocol::OpenAiCompatible,
+        command: None,
+    },
+    Engine {
+        id: "localai",
+        name: "LocalAI",
+        guide: "https://localai.io/docs/installation/",
+        protocol: EngineProtocol::OpenAiCompatible,
+        command: Some("local-ai"),
+    },
+    Engine {
+        id: "llamacpp",
+        name: "llama.cpp",
+        guide: "https://github.com/ggml-org/llama.cpp#quick-start",
+        protocol: EngineProtocol::OpenAiCompatible,
+        command: Some("llama-server"),
+    },
+];
+
+struct Verified {
+    base_url: String,
+    models: Vec<String>,
+}
+
+pub fn present(
+    parent: &gtk4::Window,
+    s: &Strings,
+    editing: Option<CloudProfile>,
+    close_parent: bool,
+    on_saved: impl Fn() + 'static,
+) {
+    let path = settings::default_settings_file();
+    let current = path
+        .as_ref()
+        .map(settings::load_settings)
+        .unwrap_or_default();
+    let directory = path
+        .as_ref()
+        .zip(current.provider_catalog_dir.as_ref())
+        .map(|(path, dir)| settings::resolve_catalog_dir(path, dir));
+    let defaults = provider_catalog::local_defaults(directory.as_deref());
+    let ollama_name = current.ollama_display_name.clone();
+    let ollama_host = current
+        .ollama_host
+        .clone()
+        .or_else(|| std::env::var("OLLAMA_HOST").ok())
+        .filter(|host| !host.trim().is_empty())
+        .map(|host| {
+            if host.contains("://") {
+                host
+            } else {
+                format!("http://{host}")
+            }
+        });
+
+    let (window, page) = provider_form::window(
+        parent,
+        s.choose_local_engine,
+        s.local_engine_description,
+        680,
+    );
+    let connection = provider_form::group(&page, s.connection_group);
+    let names = ENGINES.each_ref().map(|engine| engine.name);
+    let picker = provider_form::combo(&connection, s.local_engine_field, &names);
+    let name = adw::EntryRow::builder().title(s.provider_name).build();
+    let address = adw::EntryRow::builder()
+        .title(s.local_server_address)
+        .input_purpose(gtk4::InputPurpose::Url)
+        .build();
+    connection.add(&name);
+    connection.add(&address);
+    let installation = provider_form::group(&page, s.local_installation);
+    let status = adw::ActionRow::builder()
+        .title(s.local_engine_status)
+        .build();
+    installation.add(&status);
+    let help = adw::ActionRow::builder().title(s.install_guide).build();
+    let guide = gtk4::LinkButton::with_label(ENGINES[0].guide, s.open_install_guide);
+    guide.set_valign(gtk4::Align::Center);
+    help.add_suffix(&guide);
+    help.set_activatable_widget(Some(&guide));
+    installation.add(&help);
+
+    let test = gtk4::Button::with_label(s.test_local_connection);
+    page.append(&test);
+    let connect = gtk4::Button::with_label(s.use_existing_local_engine);
+    connect.set_sensitive(false);
+    connect.add_css_class("suggested-action");
+    page.append(&connect);
+    let cancel = gtk4::Button::with_label(s.cancel);
+    page.append(&cancel);
+
+    let probe = Rc::new(ProbeControls {
+        picker: picker.clone(),
+        address: address.clone(),
+        status: status.clone(),
+        connect: connect.clone(),
+        timeout: current.local_probe_timeout_seconds.max(1),
+        revision: Cell::new(0),
+        verified: RefCell::new(None),
+        strings: s.clone(),
+    });
+    let current_probe = Rc::downgrade(&probe);
+    address.connect_changed(move |_| {
+        if let Some(probe) = current_probe.upgrade() {
+            probe.invalidate();
+            probe
+                .status
+                .set_subtitle(probe.strings.local_connection_untested);
+        }
+    });
+    let current_probe = probe.clone();
+    test.connect_clicked(move |_| current_probe.start());
+    let engine_changed = {
+        let name = name.clone();
+        let address = address.clone();
+        let guide = guide.clone();
+        move |index: u32| {
+            let engine = &ENGINES[index as usize];
+            guide.set_uri(engine.guide);
+            name.set_text(if engine.protocol == EngineProtocol::Ollama {
+                ollama_name.as_deref().unwrap_or(engine.name)
+            } else {
+                engine.name
+            });
+            let default = if engine.protocol == EngineProtocol::Ollama {
+                ollama_host.as_deref()
+            } else {
+                None
+            };
+            address.set_text(
+                default
+                    .or_else(|| defaults.get(engine.id).map(|entry| entry.base_url.as_str()))
+                    .unwrap_or_default(),
+            );
+        }
+    };
+    if let Some(profile) = &editing {
+        let index = ENGINES
+            .iter()
+            .position(|engine| engine.id == profile.preset)
+            .unwrap_or(0);
+        picker.set_selected(index as u32);
+        engine_changed(index as u32);
+        picker.set_sensitive(false);
+        name.set_text(&profile.name);
+        address.set_text(&profile.base_url);
+    } else {
+        engine_changed(picker.selected());
+    }
+
+    let current_probe = Rc::downgrade(&probe);
+    picker.connect_selected_notify(move |picker| {
+        engine_changed(picker.selected());
+        if let Some(probe) = current_probe.upgrade() {
+            probe.start();
+        }
+    });
+    let dialog = window.downgrade();
+    cancel.connect_clicked(move |_| {
+        if let Some(dialog) = dialog.upgrade() {
+            dialog.close();
+        }
+    });
+    let dialog = window.downgrade();
+    let setup = parent.downgrade();
+    let on_saved = Rc::new(on_saved);
+    let current_probe = Rc::downgrade(&probe);
+    connect.connect_clicked(move |_| {
+        let Some(probe) = current_probe.upgrade() else {
+            return;
+        };
+        let verified = probe.verified.borrow();
+        let Some(verified) = verified.as_ref() else {
+            return;
+        };
+        let engine = &ENGINES[probe.picker.selected() as usize];
+        let name = name.text();
+        let name = name.trim();
+        if name.is_empty() {
+            status.set_subtitle(probe.strings.provider_name_required);
+            return;
+        }
+        let Some(path) = &path else {
+            return;
+        };
+        if save_local(path, engine, name, verified, editing.as_ref()).is_err() {
+            status.set_subtitle(probe.strings.provider_save_failed);
+            return;
+        }
+        let dialog = dialog.clone();
+        let setup = setup.clone();
+        let on_saved = on_saved.clone();
+        gtk4::glib::idle_add_local_once(move || {
+            on_saved();
+            if let Some(dialog) = dialog.upgrade() {
+                dialog.close();
+            }
+            if close_parent {
+                if let Some(setup) = setup.upgrade() {
+                    setup.close();
+                }
+            }
+        });
+    });
+
+    window.present();
+    probe.start();
+}
+
+struct ProbeControls {
+    picker: adw::ComboRow,
+    address: adw::EntryRow,
+    status: adw::ActionRow,
+    connect: gtk4::Button,
+    timeout: u32,
+    revision: Cell<u64>,
+    verified: RefCell<Option<Verified>>,
+    strings: Strings,
+}
+
+impl ProbeControls {
+    fn invalidate(&self) {
+        self.revision.set(self.revision.get().wrapping_add(1));
+        self.verified.borrow_mut().take();
+        self.connect.set_sensitive(false);
+    }
+
+    fn start(self: &Rc<Self>) {
+        self.invalidate();
+        let engine = &ENGINES[self.picker.selected() as usize];
+        let Ok((base_url, endpoint)) =
+            local_engines::endpoint(&self.address.text(), engine.protocol)
+        else {
+            self.status
+                .set_subtitle(self.strings.local_address_required);
+            return;
+        };
+        self.status
+            .set_subtitle(self.strings.testing_local_connection);
+        let revision = self.revision.get();
+        let timeout = self.timeout;
+        let probe = Rc::downgrade(self);
+        gtk4::glib::MainContext::default().spawn_local(async move {
+            let result = local_engines::probe(&endpoint, engine.protocol, timeout).await;
+            let Some(probe) = probe.upgrade() else {
+                return;
+            };
+            if probe.revision.get() != revision {
+                return;
+            }
+            match result {
+                Ok(models) => {
+                    let message = if engine.protocol == EngineProtocol::Ollama {
+                        probe.strings.ollama_server_found
+                    } else {
+                        probe.strings.compatible_server_found
+                    };
+                    probe.status.set_subtitle(&format!(
+                        "{message} {} {}",
+                        models.len(),
+                        probe.strings.local_models_found
+                    ));
+                    *probe.verified.borrow_mut() = Some(Verified { base_url, models });
+                    probe.connect.set_sensitive(true);
+                }
+                Err(error) => {
+                    let installed = engine
+                        .command
+                        .is_some_and(|command| gtk4::glib::find_program_in_path(command).is_some());
+                    probe.status.set_subtitle(match error {
+                        ProbeError::InvalidAddress => probe.strings.local_address_required,
+                        ProbeError::AuthenticationRequired => probe.strings.local_auth_required,
+                        ProbeError::UnexpectedResponse => probe.strings.local_server_unrecognized,
+                        ProbeError::Unreachable if installed => probe.strings.local_cli_found,
+                        ProbeError::Unreachable => probe.strings.local_server_unreachable,
+                    });
+                }
+            }
+        });
+    }
+}
+
+fn save_local(
+    path: &std::path::PathBuf,
+    engine: &Engine,
+    name: &str,
+    verified: &Verified,
+    editing: Option<&CloudProfile>,
+) -> std::io::Result<()> {
+    let mut current = settings::load_settings(path);
+    if engine.protocol == EngineProtocol::Ollama {
+        current.ollama_hidden = false;
+        current.ollama_display_name = Some(name.into());
+        current.ollama_host = Some(verified.base_url.clone());
+        current.active_provider_profile = None;
+    } else {
+        let matching = current
+            .cloud_profiles
+            .iter()
+            .find(|profile| profile.local_engine && profile.base_url == verified.base_url)
+            .cloned();
+        if editing.is_some_and(|profile| {
+            matching
+                .as_ref()
+                .is_some_and(|saved| saved.name != profile.name)
+        }) {
+            return Err(std::io::Error::other(
+                "This local endpoint is already configured",
+            ));
+        }
+        let previous = editing.or(matching.as_ref());
+        let mut profile = previous.cloned().unwrap_or_else(|| CloudProfile {
+            preset: engine.id.into(),
+            local_engine: true,
+            name: name.into(),
+            base_url: verified.base_url.clone(),
+            api_format: "openai_compatible".into(),
+            authentication: "none".into(),
+            key_source: None,
+            env_file: None,
+            key_reference: None,
+            models: Vec::new(),
+            primary_model: None,
+            fallback_models: Vec::new(),
+            discover_models: false,
+            discovered_models: Vec::new(),
+            message_sharing: "ask_each_chat".into(),
+        });
+        profile.name = name.into();
+        profile.base_url.clone_from(&verified.base_url);
+        profile.discovered_models.clone_from(&verified.models);
+        cloud_profiles::update_profile(
+            &mut current.cloud_profiles,
+            &mut current.active_provider_profile,
+            profile,
+            previous.map(|profile| profile.name.as_str()),
+            true,
+        )?;
+    }
+    settings::save_settings(path, &current)
+}

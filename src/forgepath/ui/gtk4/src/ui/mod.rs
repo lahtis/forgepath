@@ -39,3 +39,5 @@ pub type SharedState = Rc<RefCell<AppState>>;
 pub fn shared_state() -> SharedState {
     Rc::new(RefCell::new(AppState::default()))
 }
+
+pub mod local_setup;

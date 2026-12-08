@@ -19,12 +19,13 @@ Suunnittelukentän alla **Valitse malli** avaa Ollaman asennettujen keskusteluma
 
 Sivupalkin alareunasta avautuva **Palvelut**-valikko näyttää paikallisen Ollaman ja tallennetut pilvipalvelut. Pyöreä valitsin vaihtaa aktiivisen palvelun ja sen mallit. Kynä avaa kyseisen palvelun asetukset ja roskakori poistaa palvelun valikosta. Ollaman asennus ja mallit säilyvät koneella.
 
-Paikalliselle Ollamalle voi asettaa oman nimen ja palvelinosoitteen. Tyhjä osoite käyttää Ollaman normaalia `OLLAMA_HOST`-asetusta. **Ready** tarkoittaa, että `ollama list` onnistui, ja **Not ready** tarkoittaa, että kysely epäonnistui.
+Paikalliselle Ollamalle voi asettaa oman nimen ja palvelinosoitteen. Tyhjä osoite käyttää Ollaman normaalia `OLLAMA_HOST`-asetusta. **Ready** tarkoittaa, että Ollaman mallilista vastasi. Forgepath käyttää `ollama list` -komentoa tai paikallista HTTP-rajapintaa, jos komentoa ei ole käytettävissä.
 
 **+ Lisää palvelu** avaa kolme vaihtoehtoa.
 
-- **Aseta se minulle** avaa paikallisen moottorin valinnan. Vaihtoehdot ovat Ollama, vLLM, SGLang, LocalAI ja llama.cpp. Valitun moottorin tila ja linkki viralliseen asennusohjeeseen näkyvät Asennus-ryhmässä. Automaattinen asennus on vielä työn alla.
-- **Yhdistä olemassa olevaan** ottaa PATHista löytyvän Ollaman käyttöön.
+- **Aseta se minulle** ja **Yhdistä olemassa olevaan** avaavat paikallisen moottorin valinnan. Vaihtoehdot ovat Ollama, vLLM, SGLang, LocalAI ja llama.cpp. Oletusosoite luetaan router-pohjasta. Ollamalle aiemmin määritetty palvelinosoite tai `OLLAMA_HOST` on etusijalla.
+- Forgepath kokeilee vain tämän koneen osoitteita. Ollamalle käytetään sen omaa mallilistaa ja muille moottoreille OpenAI-yhteensopivaa mallilistaa. **Tarkista yhteys** tarkistaa muokatun osoitteen. **Käytä olemassa olevaa palvelinta** tallentaa toimivan yhteyden ja näyttää mallit valitsimessa. Yhteys käyttää `curl`-komentoa ja `local_probe_timeout_seconds`-asetusta. Tunnistautumista vaativat palvelimet näkyvät erikseen.
+- Jos palvelin ei vastaa, valitun moottorin asennusohjeen voi avata samasta ikkunasta. Automaattinen asennus ja keskustelun lähetys paikallisille moottoreille ovat vielä työn alla.
 - **Pilvipalvelu** avaa mukautetun yhteyslomakkeen. Valinta täydentää palvelun oletukset saatavilla olevasta `routers/*.toml`-pohjasta. API-avaimesta tallennetaan env-tiedoston ja muuttujan nimi tai avainnipun merkinnän nimi.
 - **Tallenna ja yhdistä** tallentaa profiilin paikallisiin GTK4-asetuksiin. Kun OpenRouterin automaattinen mallihaku on valittuna, GTK4 hakee julkisen mallilistan `curl`-komennolla. Osoite, aikaraja ja mahdollinen `models_max_bytes`-raja luetaan router-pohjasta. Automaattisen mallinhaun alla voi valita ensisijaisen mallin ja lisätä varamalleja käyttöjärjestyksessä. Valitse jokaiselle riville eri malli. Muuta käyttöjärjestystä vetämällä rivejä niiden vasemman reunan kahvasta. Aiemmin tallennettu yksittäinen varamalli näkyy listan ensimmäisenä. Valitsimet sisältävät myös käsin lisätyt mallit ja näyttävät hakuhäiriössä TOML-pohjan mallit. Mallivalinnat ja onnistuneen haun mallilista tallentuvat profiiliin. Onnistunut tallennus sulkee lomakkeen. Hakuhäiriön jälkeen profiili tallentuu ja lomake jää auki. Pilvipalvelun käyttö suunnitteluchatissa, varamalliin siirtyminen ja jakamisluvan tarkistus ovat työn alla.
 

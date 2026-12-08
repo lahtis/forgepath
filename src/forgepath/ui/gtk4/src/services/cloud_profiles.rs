@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct CloudProfile {
     pub preset: String,
+    #[serde(default)]
+    pub local_engine: bool,
     pub name: String,
     pub base_url: String,
     pub api_format: String,
@@ -117,6 +119,7 @@ mod tests {
         let mut settings = load_settings(&path);
         let mut profile = CloudProfile {
             preset: "custom".into(),
+            local_engine: false,
             name: "Example".into(),
             base_url: "https://example.test/v1".into(),
             api_format: "openai_compatible".into(),
@@ -141,22 +144,22 @@ mod tests {
         let mut settings = load_settings(&path);
         assert_eq!(settings.chat_model.as_deref(), Some("local:latest"));
         assert_eq!(settings.cloud_profiles, [profile.clone()]);
-        settings.active_cloud_profile = Some(profile.name.clone());
+        settings.active_provider_profile = Some(profile.name.clone());
         let mut renamed = profile.clone();
         renamed.name = "Renamed".into();
         update_profile(
             &mut settings.cloud_profiles,
-            &mut settings.active_cloud_profile,
+            &mut settings.active_provider_profile,
             renamed.clone(),
             Some(&profile.name),
             false,
         )
         .unwrap();
-        assert_eq!(settings.active_cloud(), Some(&renamed));
+        assert_eq!(settings.active_profile(), Some(&renamed));
         assert_eq!(settings.cloud_profiles, [renamed.clone()]);
         assert!(update_profile(
             &mut settings.cloud_profiles,
-            &mut settings.active_cloud_profile,
+            &mut settings.active_provider_profile,
             renamed,
             None,
             true,

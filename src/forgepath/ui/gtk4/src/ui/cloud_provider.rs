@@ -360,6 +360,7 @@ pub fn present(
         }
         let mut profile = cloud_profiles::CloudProfile {
             preset: presets[id].0.clone(),
+            local_engine: false,
             name: name.into(),
             base_url: base_url.into(),
             api_format: FORMATS[format.selected() as usize].into(),
@@ -715,7 +716,7 @@ fn save_profile(
     let mut current = settings::load_settings(path);
     cloud_profiles::update_profile(
         &mut current.cloud_profiles,
-        &mut current.active_cloud_profile,
+        &mut current.active_provider_profile,
         profile,
         original_name,
         activate_new,

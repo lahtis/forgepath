@@ -19,7 +19,11 @@ pub struct ProviderEntry {
 }
 
 pub fn load(directory: Option<&Path>) -> std::io::Result<BTreeMap<String, ProviderEntry>> {
-    load_from(directory, router_drafts::ui_drafts_dir().as_deref())
+    load_from(directory, router_drafts::ui_drafts_dir().as_deref(), false)
+}
+
+pub fn local_defaults(directory: Option<&Path>) -> BTreeMap<String, ProviderEntry> {
+    load_from(directory, router_drafts::ui_drafts_dir().as_deref(), true).unwrap_or_default()
 }
 
 fn toml_paths(directory: &Path) -> std::io::Result<Vec<PathBuf>> {
@@ -37,6 +41,7 @@ fn toml_paths(directory: &Path) -> std::io::Result<Vec<PathBuf>> {
 fn load_from(
     directory: Option<&Path>,
     user_directory: Option<&Path>,
+    include_local: bool,
 ) -> std::io::Result<BTreeMap<String, ProviderEntry>> {
     let mut paths = match directory {
         Some(directory) => toml_paths(directory)?,
@@ -54,7 +59,10 @@ fn load_from(
         let Ok((form, raw)) = router_drafts::load_form(&path) else {
             continue;
         };
-        if form.id.is_empty() || !form.base_url.starts_with("https://") {
+        if form.id.is_empty()
+            || !(form.base_url.starts_with("https://")
+                || include_local && form.base_url.starts_with("http://"))
+        {
             continue;
         }
         let models = merge_models(
@@ -192,7 +200,7 @@ mod tests {
     fn uses_configured_and_user_directories_with_primary_precedence() {
         let temp = tempfile::tempdir().unwrap();
         let directory = temp.path().join("moved");
-        assert!(load_from(Some(&directory), None).is_err());
+        assert!(load_from(Some(&directory), None, false).is_err());
         fs::create_dir(&directory).unwrap();
         fs::write(
             directory.join("demo.toml"),
@@ -211,7 +219,7 @@ mod tests {
             "[provider]\nid = 'extra'\nbase_url = 'https://extra.test/v1'\n",
         )
         .unwrap();
-        let catalog = load_from(Some(&directory), Some(&user)).unwrap();
+        let catalog = load_from(Some(&directory), Some(&user), false).unwrap();
         assert_eq!(catalog["demo"].base_url, "https://example.test/v1");
         assert_eq!(catalog.into_keys().collect::<Vec<_>>(), ["demo", "extra"]);
     }

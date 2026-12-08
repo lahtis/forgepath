@@ -1,3 +1,4 @@
+pub mod local_engines;
 pub mod provider_catalog;
 pub mod cloud_profiles;
 pub mod chat_models;

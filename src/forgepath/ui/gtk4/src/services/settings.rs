@@ -19,8 +19,10 @@ pub struct UiSettings {
     pub ollama_display_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ollama_host: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub active_cloud_profile: Option<String>,
+    #[serde(default = "default_probe_timeout")]
+    pub local_probe_timeout_seconds: u32,
+    #[serde(default, alias = "active_cloud_profile", skip_serializing_if = "Option::is_none")]
+    pub active_provider_profile: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider_catalog_dir: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -29,6 +31,7 @@ pub struct UiSettings {
 
 fn default_language() -> String { "fi".to_string() }
 fn default_true() -> bool { true }
+fn default_probe_timeout() -> u32 { 5 }
 
 impl Default for UiSettings {
     fn default() -> Self {
@@ -40,7 +43,8 @@ impl Default for UiSettings {
             ollama_hidden: false,
             ollama_display_name: None,
             ollama_host: None,
-            active_cloud_profile: None,
+            local_probe_timeout_seconds: default_probe_timeout(),
+            active_provider_profile: None,
             provider_catalog_dir: None,
             cloud_profiles: Vec::new(),
         }
@@ -48,8 +52,8 @@ impl Default for UiSettings {
 }
 
 impl UiSettings {
-    pub fn active_cloud(&self) -> Option<&CloudProfile> {
-        let name = self.active_cloud_profile.as_deref()?;
+    pub fn active_profile(&self) -> Option<&CloudProfile> {
+        let name = self.active_provider_profile.as_deref()?;
         self.cloud_profiles.iter().find(|profile| profile.name == name)
     }
 }

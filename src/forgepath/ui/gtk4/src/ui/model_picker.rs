@@ -73,7 +73,7 @@ pub fn build(
         let model = row.widget_name().to_string();
         if let Some(path) = &save_path {
             let mut current = settings::load_settings(path);
-            let active = current.active_cloud_profile.as_deref();
+            let active = current.active_provider_profile.as_deref();
             if let Some(profile) = current
                 .cloud_profiles
                 .iter_mut()
@@ -119,7 +119,7 @@ pub fn build(
             .as_ref()
             .map(settings::load_settings)
             .unwrap_or_default();
-        if let Some(profile) = current.active_cloud() {
+        if let Some(profile) = current.active_profile() {
             let selected = profile.primary_model.as_deref().unwrap_or_default();
             let manual = profile
                 .models
@@ -138,7 +138,11 @@ pub fn build(
         let list = list.clone();
         let status = status.clone();
         gtk4::glib::MainContext::default().spawn_local(async move {
-            let outcome = chat_models::installed_chat_models(current.ollama_host.as_deref()).await;
+            let outcome = chat_models::installed_chat_models(
+                current.ollama_host.as_deref(),
+                current.local_probe_timeout_seconds.max(1),
+            )
+            .await;
             if revision.get() != request {
                 return;
             }

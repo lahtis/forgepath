@@ -9,12 +9,32 @@ pub fn ollama_is_installed() -> bool {
 }
 
 #[cfg(feature = "gui")]
-pub async fn ollama_is_ready(host: Option<&str>) -> bool {
-    ollama_output(&["list"], host).await.is_ok()
+pub async fn ollama_is_ready(host: Option<&str>, timeout: u32) -> bool {
+    if ollama_is_installed() {
+        return ollama_output(&["list"], host).await.is_ok();
+    }
+    http_models(host, timeout).await.is_ok()
 }
 
 #[cfg(feature = "gui")]
-pub async fn installed_chat_models(host: Option<&str>) -> Result<Vec<String>, String> {
+async fn http_models(host: Option<&str>, timeout: u32) -> Result<Vec<String>, String> {
+    use super::local_engines::{self, EngineProtocol};
+    let address = host.ok_or("Ollama address not configured")?;
+    let (_, endpoint) = local_engines::endpoint(address, EngineProtocol::Ollama)
+        .map_err(|_| "Invalid local Ollama address")?;
+    local_engines::probe(&endpoint, EngineProtocol::Ollama, timeout)
+        .await
+        .map_err(|_| "Could not read the Ollama model list".into())
+}
+
+#[cfg(feature = "gui")]
+pub async fn installed_chat_models(
+    host: Option<&str>,
+    timeout: u32,
+) -> Result<Vec<String>, String> {
+    if !ollama_is_installed() {
+        return http_models(host, timeout).await;
+    }
     let output = ollama_output(&["list"], host).await?;
     let mut models = Vec::new();
     for model in listed_names(&output) {

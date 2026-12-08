@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use crate::services::{chat_models, settings};
-use crate::ui::{cloud_provider, provider_setup, strings::Strings};
+use crate::ui::{cloud_provider, local_setup, provider_setup, strings::Strings};
 
 const LOCAL_ICON: &str = "video-display-symbolic";
 const CLOUD_ICON: &str = "weather-overcast-symbolic";
@@ -97,27 +97,12 @@ pub fn build(
             let Some(parent) = menu.open_window() else {
                 return;
             };
-            let ollama_visible = menu.has_ollama(&menu.current());
-            let enable = Rc::downgrade(&menu);
             let on_saved = Rc::downgrade(&menu);
-            provider_setup::present(
-                &parent,
-                &menu.strings,
-                ollama_visible,
-                move || {
-                    enable.upgrade().is_some_and(|menu| {
-                        menu.change(|current| {
-                            current.ollama_hidden = false;
-                            current.active_cloud_profile = None;
-                        })
-                    })
-                },
-                move || {
-                    if let Some(menu) = on_saved.upgrade() {
-                        menu.refresh();
-                    }
-                },
-            );
+            provider_setup::present(&parent, &menu.strings, move || {
+                if let Some(menu) = on_saved.upgrade() {
+                    menu.refresh();
+                }
+            });
         }
     });
     menu.refresh();
@@ -147,7 +132,8 @@ impl ProviderMenu {
     }
 
     fn has_ollama(&self, current: &settings::UiSettings) -> bool {
-        !current.ollama_hidden && chat_models::ollama_is_installed()
+        !current.ollama_hidden
+            && (current.ollama_host.is_some() || chat_models::ollama_is_installed())
     }
 
     fn open_window(&self) -> Option<gtk4::Window> {
@@ -178,30 +164,36 @@ impl ProviderMenu {
 
     fn refresh(self: &Rc<Self>) {
         let current = self.current();
-        let cloud = current.active_cloud();
+        let profile = current.active_profile();
         let local = self.has_ollama(&current);
-        self.summary.set_visible(cloud.is_some() || local);
-        self.icon.set_icon_name(Some(if cloud.is_some() {
-            CLOUD_ICON
-        } else {
-            LOCAL_ICON
-        }));
-        if let Some(profile) = cloud {
+        self.summary.set_visible(profile.is_some() || local);
+        self.icon.set_icon_name(Some(
+            if profile.is_some_and(|profile| !profile.local_engine) {
+                CLOUD_ICON
+            } else {
+                LOCAL_ICON
+            },
+        ));
+        if let Some(profile) = profile {
             self.name.set_label(&profile.name);
-            self.readiness.set_label(self.strings.configured_provider);
+            self.readiness.set_label(if profile.local_engine {
+                "Local"
+            } else {
+                self.strings.configured_provider
+            });
         } else if local {
             self.name
                 .set_label(current.ollama_display_name.as_deref().unwrap_or("Ollama"));
             self.refresh_ollama_status(current.ollama_host.clone());
         }
         if let Some(picker) = self.model_picker.upgrade() {
-            let model = if let Some(profile) = cloud {
+            let model = if let Some(profile) = profile {
                 profile.primary_model.as_deref()
             } else {
                 current.chat_model.as_deref()
             };
             picker.set_label(model.unwrap_or(self.strings.select_model));
-            picker.set_sensitive(cloud.is_some() || local);
+            picker.set_sensitive(profile.is_some() || local);
         }
 
         while let Some(row) = self.rows.first_child() {
@@ -213,14 +205,15 @@ impl ProviderMenu {
                 .ollama_display_name
                 .as_deref()
                 .unwrap_or(OLLAMA_NAME);
-            self.add_row(&self.group, name, None, cloud.is_none());
+            self.add_row(&self.group, name, None, true, profile.is_none());
         }
-        for profile in &current.cloud_profiles {
+        for entry in &current.cloud_profiles {
             self.add_row(
                 &self.group,
-                &profile.name,
-                Some(&profile.name),
-                cloud.is_some_and(|active| active.name == profile.name),
+                &entry.name,
+                Some(&entry.name),
+                entry.local_engine,
+                profile.is_some_and(|active| active.name == entry.name),
             );
         }
     }
@@ -229,10 +222,15 @@ impl ProviderMenu {
         self.readiness.set_label("");
         let menu = Rc::downgrade(self);
         gtk4::glib::MainContext::default().spawn_local(async move {
-            let ready = chat_models::ollama_is_ready(host.as_deref()).await;
+            let Some(provider_menu) = menu.upgrade() else {
+                return;
+            };
+            let timeout = provider_menu.current().local_probe_timeout_seconds.max(1);
+            drop(provider_menu);
+            let ready = chat_models::ollama_is_ready(host.as_deref(), timeout).await;
             if let Some(menu) = menu.upgrade() {
                 let current = menu.current();
-                if current.active_cloud().is_none()
+                if current.active_profile().is_none()
                     && menu.has_ollama(&current)
                     && current.ollama_host == host
                 {
@@ -248,14 +246,11 @@ impl ProviderMenu {
         group: &gtk4::CheckButton,
         name: &str,
         profile: Option<&str>,
+        local: bool,
         selected: bool,
     ) {
         let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        let icon = if profile.is_some() {
-            CLOUD_ICON
-        } else {
-            LOCAL_ICON
-        };
+        let icon = if local { LOCAL_ICON } else { CLOUD_ICON };
         row.append(&gtk4::Image::from_icon_name(icon));
         let labels = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
         labels.set_hexpand(true);
@@ -267,10 +262,10 @@ impl ProviderMenu {
                 .max_width_chars(28)
                 .build(),
         );
-        labels.append(&caption(if profile.is_some() {
-            self.strings.cloud_provider_label
-        } else {
+        labels.append(&caption(if local {
             "Local"
+        } else {
+            self.strings.cloud_provider_label
         }));
         row.append(&labels);
 
@@ -292,7 +287,7 @@ impl ProviderMenu {
         active.connect_toggled(move |radio| {
             if radio.is_active() {
                 if let Some(menu) = menu.upgrade() {
-                    menu.change(|current| current.active_cloud_profile = target.clone());
+                    menu.change(|current| current.active_provider_profile = target.clone());
                 }
             }
         });
@@ -307,17 +302,29 @@ impl ProviderMenu {
             };
             if let Some(name) = &target {
                 let refresh = Rc::downgrade(&menu);
-                cloud_provider::present(
-                    &parent,
-                    &menu.strings,
-                    Some(name.clone()),
-                    false,
-                    move || {
-                        if let Some(menu) = refresh.upgrade() {
-                            menu.refresh();
-                        }
-                    },
-                );
+                let refresh = move || {
+                    if let Some(menu) = refresh.upgrade() {
+                        menu.refresh();
+                    }
+                };
+                if local {
+                    if let Some(profile) = menu
+                        .current()
+                        .cloud_profiles
+                        .into_iter()
+                        .find(|saved| &saved.name == name)
+                    {
+                        local_setup::present(&parent, &menu.strings, Some(profile), false, refresh);
+                    }
+                } else {
+                    cloud_provider::present(
+                        &parent,
+                        &menu.strings,
+                        Some(name.clone()),
+                        false,
+                        refresh,
+                    );
+                }
             } else {
                 menu.edit_ollama(&parent);
             }
@@ -328,14 +335,14 @@ impl ProviderMenu {
                 menu.change(|current| {
                     if let Some(name) = &profile {
                         current.cloud_profiles.retain(|saved| &saved.name != name);
-                        if current.active_cloud_profile.as_ref() == Some(name) {
-                            current.active_cloud_profile = None;
+                        if current.active_provider_profile.as_ref() == Some(name) {
+                            current.active_provider_profile = None;
                         }
                     } else {
                         current.ollama_hidden = true;
                     }
-                    if current.active_cloud().is_none() && !menu.has_ollama(current) {
-                        current.active_cloud_profile = current
+                    if current.active_profile().is_none() && !menu.has_ollama(current) {
+                        current.active_provider_profile = current
                             .cloud_profiles
                             .first()
                             .map(|saved| saved.name.clone());
