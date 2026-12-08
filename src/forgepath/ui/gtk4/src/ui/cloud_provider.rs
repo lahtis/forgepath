@@ -143,6 +143,7 @@ pub fn present(parent: &adw::Window, s: &Strings) {
         fallback_rows: RefCell::new(Vec::new()),
         fallback_title: s.fallback_model,
         remove_fallback_label: s.remove_model,
+        drag_fallback_label: s.drag_fallback_model,
         first_label: s.select_model,
         catalog: RefCell::new(Vec::new()),
         entries: RefCell::new(Vec::new()),
@@ -416,6 +417,7 @@ struct ModelChoices {
     fallback_rows: RefCell<Vec<adw::ComboRow>>,
     fallback_title: &'static str,
     remove_fallback_label: &'static str,
+    drag_fallback_label: &'static str,
     first_label: &'static str,
     catalog: RefCell<Vec<String>>,
     entries: RefCell<Vec<adw::EntryRow>>,
@@ -463,6 +465,45 @@ impl ModelChoices {
         self.refresh();
         set_model_choice(&row, model);
 
+        let handle = gtk4::Image::from_icon_name("list-drag-handle-symbolic");
+        handle.set_tooltip_text(Some(self.drag_fallback_label));
+        handle.set_cursor_from_name(Some("grab"));
+        row.add_prefix(&handle);
+
+        let drag = gtk4::DragSource::builder()
+            .actions(gtk4::gdk::DragAction::MOVE)
+            .build();
+        let source_row = row.downgrade();
+        drag.connect_prepare(move |_, _, _| {
+            source_row
+                .upgrade()
+                .map(|row| gtk4::gdk::ContentProvider::for_value(&row.to_value()))
+        });
+        let source_row = row.downgrade();
+        drag.connect_drag_begin(move |drag, _| {
+            if let Some(row) = source_row.upgrade() {
+                let preview = gtk4::WidgetPaintable::new(Some(&row));
+                drag.set_icon(Some(&preview), 12, 12);
+            }
+        });
+        handle.add_controller(drag);
+
+        let drop = gtk4::DropTarget::new(adw::ComboRow::static_type(), gtk4::gdk::DragAction::MOVE);
+        let target_row = row.downgrade();
+        let choices = Rc::downgrade(self);
+        drop.connect_drop(move |_, value, _, y| {
+            let (Ok(source), Some(target), Some(choices)) = (
+                value.get::<adw::ComboRow>(),
+                target_row.upgrade(),
+                choices.upgrade(),
+            ) else {
+                return false;
+            };
+            let after = y > f64::from(target.height()) / 2.0;
+            choices.move_fallback(&source, &target, after)
+        });
+        row.add_controller(drop);
+
         let remove = gtk4::Button::builder()
             .icon_name("user-trash-symbolic")
             .tooltip_text(self.remove_fallback_label)
@@ -485,6 +526,29 @@ impl ModelChoices {
                 choices.renumber_fallbacks();
             }
         });
+    }
+
+    fn move_fallback(&self, source: &adw::ComboRow, target: &adw::ComboRow, after: bool) -> bool {
+        let rows = self.fallback_rows.borrow();
+        let (Some(from), Some(to)) = (
+            rows.iter().position(|row| row == source),
+            rows.iter().position(|row| row == target),
+        ) else {
+            return false;
+        };
+
+        // Move the model selections between the numbered slots without rebuilding the rows.
+        let boundary = to + usize::from(after);
+        let insertion = boundary - usize::from(from < boundary);
+        if insertion != from {
+            let mut selected: Vec<_> = rows.iter().map(selected_model).collect();
+            let moved = selected.remove(from);
+            selected.insert(insertion, moved);
+            for (row, model) in rows.iter().zip(selected) {
+                set_model_choice(row, model.as_deref());
+            }
+        }
+        true
     }
 
     fn renumber_fallbacks(&self) {
