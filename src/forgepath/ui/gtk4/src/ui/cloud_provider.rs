@@ -265,7 +265,7 @@ pub fn present(parent: &adw::Window, s: &Strings) {
             .cloned();
         let initial_catalog = model_choices.catalog.borrow().clone();
         model_choices.set_catalog(provider_catalog::merge_models(
-            initial_catalog,
+            initial_catalog.into_iter().chain(saved.discovered_models),
             saved_choices,
         ));
         set_model_choice(&model_choices.primary, saved.primary_model.as_deref());
@@ -308,6 +308,21 @@ pub fn present(parent: &adw::Window, s: &Strings) {
     source.connect_selected_notify(move |_| change_source());
 
     let strings = s.clone();
+    let dialog = window.downgrade();
+    let setup = parent.downgrade();
+    let finish = move || {
+        let dialog = dialog.clone();
+        let setup = setup.clone();
+        gtk4::glib::idle_add_local_once(move || {
+            if let Some(dialog) = dialog.upgrade() {
+                dialog.close();
+            }
+            if let Some(setup) = setup.upgrade() {
+                setup.close();
+            }
+        });
+    };
+    let dialog = window.downgrade();
     save.connect_clicked(move |save| {
         let id = preset.selected() as usize;
         let input_name = name.text();
@@ -340,75 +355,97 @@ pub fn present(parent: &adw::Window, s: &Strings) {
         } else {
             None
         };
-        let result = if let Some(error) = error {
-            Err(error.to_owned())
-        } else {
-            let profile = cloud_profiles::CloudProfile {
-                preset: presets[id].0.clone(),
-                name: name.into(),
-                base_url: base_url.into(),
-                api_format: FORMATS[format.selected() as usize].into(),
-                authentication: AUTH[auth.selected() as usize].into(),
-                key_source: key_type.then(|| SOURCES[source.selected() as usize].into()),
-                env_file: env_source.then(|| file_ref.into()),
-                key_reference: key_type.then(|| key_ref.into()),
-                models: model_choices.manual_models(),
-                primary_model,
-                fallback_models,
-                discover_models: discover.is_sensitive() && discover.is_active(),
-                message_sharing: SHARING[policy.selected() as usize].into(),
-            };
-            save_profile(path.as_ref(), profile.clone())
-                .map(|()| profile)
-                .map_err(|_| strings.provider_save_failed.to_owned())
+        if let Some(error) = error {
+            show_status(&status, error, true);
+            return;
+        }
+        let mut profile = cloud_profiles::CloudProfile {
+            preset: presets[id].0.clone(),
+            name: name.into(),
+            base_url: base_url.into(),
+            api_format: FORMATS[format.selected() as usize].into(),
+            authentication: AUTH[auth.selected() as usize].into(),
+            key_source: key_type.then(|| SOURCES[source.selected() as usize].into()),
+            env_file: env_source.then(|| file_ref.into()),
+            key_reference: key_type.then(|| key_ref.into()),
+            models: model_choices.manual_models(),
+            primary_model,
+            fallback_models,
+            discover_models: discover.is_sensitive() && discover.is_active(),
+            discovered_models: Vec::new(),
+            message_sharing: SHARING[policy.selected() as usize].into(),
         };
-        if let Ok(profile) = &result {
-            let entry = providers.get(&profile.preset).cloned();
-            if profile.preset == "openrouter" && profile.discover_models {
-                if let Some(entry) = entry {
-                    status.set_label(strings.loading_models);
-                    status.set_visible(true);
-                    save.set_sensitive(false);
-                    preset.set_sensitive(false);
-                    let status = status.clone();
-                    let model_choices = model_choices.clone();
-                    let save = save.clone();
-                    let preset = preset.clone();
-                    let strings = strings.clone();
-                    let base_url = profile.base_url.clone();
-                    gtk4::glib::MainContext::default().spawn_local(async move {
-                        let outcome = provider_catalog::refresh_openrouter(&entry, &base_url).await;
-                        let (models, message) = match outcome {
-                            Ok(models) => (models, strings.cloud_catalog_loaded),
-                            Err(_) => (entry.models, strings.cloud_catalog_fallback),
-                        };
-                        let chosen = selected_model(&model_choices.primary)
-                            .into_iter()
-                            .chain(model_choices.selected_fallbacks());
-                        model_choices.set_catalog(provider_catalog::merge_models(models, chosen));
-                        status.remove_css_class("error");
-                        status.set_label(message);
-                        save.set_sensitive(true);
-                        preset.set_sensitive(true);
-                    });
+        if let Some(entry) = providers
+            .get(&profile.preset)
+            .filter(|_| profile.preset == "openrouter" && profile.discover_models)
+            .cloned()
+        {
+            show_status(&status, strings.loading_models, false);
+            save.set_sensitive(false);
+            preset.set_sensitive(false);
+            let status = status.clone();
+            let model_choices = model_choices.clone();
+            let save = save.clone();
+            let preset = preset.clone();
+            let strings = strings.clone();
+            let path = path.clone();
+            let dialog = dialog.clone();
+            let finish = finish.clone();
+            gtk4::glib::MainContext::default().spawn_local(async move {
+                let outcome = provider_catalog::refresh_openrouter(&entry, &profile.base_url).await;
+                if !dialog.upgrade().is_some_and(|window| window.is_visible()) {
                     return;
                 }
-            }
-        }
-        let (text, is_error) = match result {
-            Ok(_) => (strings.cloud_profile_saved.to_owned(), false),
-            Err(err) => (err, true),
-        };
-        status.set_label(&text);
-        if is_error {
-            status.add_css_class("error");
+                save.set_sensitive(true);
+                preset.set_sensitive(true);
+                if let Ok(models) = &outcome {
+                    profile.discovered_models.clone_from(models);
+                } else if let Some(path) = &path {
+                    let current = settings::load_settings(path);
+                    if let Some(saved) = current.cloud_profiles.into_iter().find(|saved| {
+                        saved.name == profile.name
+                            && saved.preset == profile.preset
+                            && saved.base_url == profile.base_url
+                    }) {
+                        profile.discovered_models = saved.discovered_models;
+                    }
+                }
+                let cached = profile.discovered_models.clone();
+                if save_profile(path.as_ref(), profile).is_err() {
+                    show_status(&status, strings.provider_save_failed, true);
+                    return;
+                }
+                if outcome.is_ok() {
+                    finish();
+                    return;
+                }
+                let chosen = selected_model(&model_choices.primary)
+                    .into_iter()
+                    .chain(model_choices.selected_fallbacks());
+                model_choices.set_catalog(provider_catalog::merge_models(
+                    entry.models.into_iter().chain(cached),
+                    chosen,
+                ));
+                show_status(&status, strings.cloud_catalog_fallback, true);
+            });
+        } else if save_profile(path.as_ref(), profile).is_ok() {
+            finish();
         } else {
-            status.remove_css_class("error");
+            show_status(&status, strings.provider_save_failed, true);
         }
-        status.set_visible(true);
     });
 
     window.present();
+}
+
+fn show_status(status: &gtk4::Label, text: &str, is_error: bool) {
+    status.set_label(text);
+    if is_error {
+        status.add_css_class("error");
+    } else {
+        status.remove_css_class("error");
+    }
+    status.set_visible(true);
 }
 
 struct ModelChoices {

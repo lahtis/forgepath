@@ -21,6 +21,8 @@ pub struct CloudProfile {
     )]
     pub fallback_models: Vec<String>,
     pub discover_models: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub discovered_models: Vec<String>,
     pub message_sharing: String,
 }
 
@@ -90,6 +92,7 @@ mod tests {
                 .map(str::to_owned)
                 .into(),
             discover_models: false,
+            discovered_models: vec!["discovered-model".into()],
             message_sharing: "ask_each_chat".into(),
         };
         save_profile(&mut settings.cloud_profiles, profile.clone());

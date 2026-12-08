@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- GTK4: close cloud provider setup on a successful save and retain the discovered catalog when reopening the profile.
+
 - GTK4: reorder cloud fallback models by dragging their handles.
 
 - GTK4: support an ordered list of cloud fallback models and migrate previously saved single fallback models.
