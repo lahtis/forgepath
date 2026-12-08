@@ -123,6 +123,7 @@ fn build_ui(app: &adw::Application) {
     project_section.append(Some(s.open_project), Some("win.open-project"));
     menu.append_section(None, &project_section);
     let program_section = gtk4::gio::Menu::new();
+    program_section.append(Some(s.models), Some("win.models"));
     program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Chat", ui::strings::Lang::En => "Chat" }), Some("win.show-chat"));
     program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Ohjelman asetukset", ui::strings::Lang::En => "Program settings" }), Some("win.program-settings"));
     program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Projektin asetukset", ui::strings::Lang::En => "Project settings" }), Some("win.project-settings"));
@@ -194,6 +195,19 @@ fn build_ui(app: &adw::Application) {
     root_stack.set_visible_child_name("main");
 
     // Actions
+    {
+        let parent = window.downgrade();
+        let picker = model_picker.clone();
+        let path = settings_path.clone();
+        let strings = s.clone();
+        let action = gtk4::gio::SimpleAction::new("models", None);
+        action.connect_activate(move |_, _| {
+            if let Some(parent) = parent.upgrade() {
+                ui::model_manager::present(parent.upcast_ref(), &strings, path.clone(), &picker);
+            }
+        });
+        window.add_action(&action);
+    }
     {
         let stack_c = stack.clone();
         let root_c = root_stack.clone();

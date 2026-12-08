@@ -72,21 +72,14 @@ pub fn build(
     list.connect_row_activated(move |list, row| {
         let model = row.widget_name().to_string();
         if let Some(path) = &save_path {
-            let mut current = settings::load_settings(path);
-            let active = current.active_provider_profile.as_deref();
-            if let Some(profile) = current
-                .cloud_profiles
-                .iter_mut()
-                .find(|profile| Some(profile.name.as_str()) == active)
+            let current = settings::load_settings(path);
+            if settings::select_chat_model(
+                path,
+                current.active_provider_profile.as_deref(),
+                Some(model.clone()),
+            )
+            .is_err()
             {
-                profile.primary_model = Some(model.clone());
-                profile
-                    .fallback_models
-                    .retain(|fallback| fallback != &model);
-            } else {
-                current.chat_model = Some(model.clone());
-            }
-            if settings::save_settings(path, &current).is_err() {
                 error.set_label(save_failed);
                 error.set_visible(true);
                 return;

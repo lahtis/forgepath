@@ -29,6 +29,12 @@ Paikalliselle Ollamalle voi asettaa oman nimen ja palvelinosoitteen. Tyhjä osoi
 - **Pilvipalvelu** avaa mukautetun yhteyslomakkeen. Valinta täydentää palvelun oletukset saatavilla olevasta `routers/*.toml`-pohjasta. API-avaimesta tallennetaan env-tiedoston ja muuttujan nimi tai avainnipun merkinnän nimi.
 - **Tallenna ja yhdistä** tallentaa profiilin paikallisiin GTK4-asetuksiin. Kun OpenRouterin automaattinen mallihaku on valittuna, GTK4 hakee julkisen mallilistan `curl`-komennolla. Osoite, aikaraja ja mahdollinen `models_max_bytes`-raja luetaan router-pohjasta. Automaattisen mallinhaun alla voi valita ensisijaisen mallin ja lisätä varamalleja käyttöjärjestyksessä. Valitse jokaiselle riville eri malli. Muuta käyttöjärjestystä vetämällä rivejä niiden vasemman reunan kahvasta. Aiemmin tallennettu yksittäinen varamalli näkyy listan ensimmäisenä. Valitsimet sisältävät myös käsin lisätyt mallit ja näyttävät hakuhäiriössä TOML-pohjan mallit. Mallivalinnat ja onnistuneen haun mallilista tallentuvat profiiliin. Onnistunut tallennus sulkee lomakkeen. Hakuhäiriön jälkeen profiili tallentuu ja lomake jää auki. Pilvipalvelun käyttö suunnitteluchatissa, varamalliin siirtyminen ja jakamisluvan tarkistus ovat työn alla.
 
+## Mallit
+
+**Yläpalkin valikko → Mallit** näyttää aktiivisen palvelun mallit. Hakukenttä suodattaa mallinimellä, **Päivitä** lukee paikallisen mallilistan uudelleen ja **Käytä** vaihtaa chatin mallivalinnan. Pilvipalveluille näkyvät profiiliin tallennetut mallit.
+
+Ollaman **Lisää malli** lataa mallin tunnuksen perusteella käytössä olevalle Ollama-palvelimelle. Ikkuna näyttää latauksen tilan ja latauskomennon voi keskeyttää. Roskakori avaa vahvistuksen ennen mallin poistamista palvelimelta. Lataus ja poisto käyttävät PATHista löytyvää Ollama-komentoa.
+
 ## Asetukset
 
 - UI-asetukset (GTK4): `~/.config/forgepath/ui/gtk4/settings.toml`

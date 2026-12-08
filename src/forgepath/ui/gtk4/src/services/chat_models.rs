@@ -27,42 +27,101 @@ async fn http_models(host: Option<&str>, timeout: u32) -> Result<Vec<String>, St
         .map_err(|_| "Could not read the Ollama model list".into())
 }
 
+#[derive(Clone)]
+pub struct InstalledModel {
+    pub name: String,
+    pub size: Option<String>,
+    pub supports_chat: Option<bool>,
+}
+
+impl InstalledModel {
+    pub fn from_name(name: String) -> Self {
+        Self {
+            name,
+            size: None,
+            supports_chat: None,
+        }
+    }
+}
+
 #[cfg(feature = "gui")]
 pub async fn installed_chat_models(
     host: Option<&str>,
     timeout: u32,
 ) -> Result<Vec<String>, String> {
+    Ok(installed_models(host, timeout)
+        .await?
+        .into_iter()
+        .filter(|model| model.supports_chat != Some(false))
+        .map(|model| model.name)
+        .collect())
+}
+
+#[cfg(feature = "gui")]
+pub async fn installed_models(
+    host: Option<&str>,
+    timeout: u32,
+) -> Result<Vec<InstalledModel>, String> {
     if !ollama_is_installed() {
-        return http_models(host, timeout).await;
+        return Ok(http_models(host, timeout)
+            .await?
+            .into_iter()
+            .map(InstalledModel::from_name)
+            .collect());
     }
     let output = ollama_output(&["list"], host).await?;
-    let mut models = Vec::new();
-    for model in listed_names(&output) {
-        let details = ollama_output(&["show", "--", model], host).await?;
-        if supports_chat(&details) {
-            models.push(model.to_owned());
-        }
+    let mut models = parse_installed_models(&output);
+    for model in &mut models {
+        model.supports_chat = ollama_output(&["show", "--", &model.name], host)
+            .await
+            .ok()
+            .map(|details| supports_chat(&details));
     }
-    models.sort_unstable();
-    models.dedup();
+    models.sort_by(|first, second| first.name.cmp(&second.name));
+    models.dedup_by(|first, second| first.name == second.name);
     Ok(models)
 }
 
 #[cfg(feature = "gui")]
-async fn ollama_output(args: &[&str], host: Option<&str>) -> Result<String, String> {
-    use gtk4::gio::{SubprocessFlags, SubprocessLauncher};
-    use std::ffi::OsStr;
+pub fn change_ollama_model(
+    model: &str,
+    remove: bool,
+    host: Option<&str>,
+) -> Result<gtk4::gio::Subprocess, gtk4::glib::Error> {
+    let verb = if remove { "rm" } else { "pull" };
+    let flags =
+        gtk4::gio::SubprocessFlags::STDOUT_SILENCE | gtk4::gio::SubprocessFlags::STDERR_SILENCE;
+    launch_ollama(&[verb, "--", model], host, flags)
+}
 
+#[cfg(feature = "gui")]
+fn launch_ollama(
+    args: &[&str],
+    host: Option<&str>,
+    flags: gtk4::gio::SubprocessFlags,
+) -> Result<gtk4::gio::Subprocess, gtk4::glib::Error> {
+    use gtk4::gio::SubprocessLauncher;
+    use std::ffi::OsStr;
     let argv: Vec<_> = std::iter::once(OLLAMA_COMMAND)
         .chain(args.iter().copied())
         .map(OsStr::new)
         .collect();
-    let launcher =
-        SubprocessLauncher::new(SubprocessFlags::STDOUT_PIPE | SubprocessFlags::STDERR_PIPE);
+    let launcher = SubprocessLauncher::new(flags);
     if let Some(host) = host {
         launcher.setenv("OLLAMA_HOST", host, true);
     }
-    let process = launcher.spawn(&argv).map_err(|err| err.to_string())?;
+    launcher.spawn(&argv)
+}
+
+#[cfg(feature = "gui")]
+async fn ollama_output(args: &[&str], host: Option<&str>) -> Result<String, String> {
+    use gtk4::gio::SubprocessFlags;
+    let process = launch_ollama(
+        args,
+        host,
+        SubprocessFlags::STDOUT_PIPE | SubprocessFlags::STDERR_PIPE,
+    )
+    .map_err(|err| err.to_string())?;
     let (stdout, stderr) = process
         .communicate_utf8_future(None)
         .await
@@ -78,12 +137,25 @@ async fn ollama_output(args: &[&str], host: Option<&str>) -> Result<String, Stri
     Ok(stdout.map(|output| output.to_string()).unwrap_or_default())
 }
 
-fn listed_names(output: &str) -> impl Iterator<Item = &str> {
+fn parse_installed_models(output: &str) -> Vec<InstalledModel> {
     output
         .lines()
-        .filter(|line| !line.trim().is_empty())
         .skip(1)
-        .filter_map(|line| line.split_whitespace().next())
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let name = fields.next()?.to_owned();
+            fields.next(); // Model ID.
+            let size = fields
+                .next()
+                .zip(fields.next())
+                .map(|(value, unit)| format!("{value} {unit}"));
+            Some(InstalledModel {
+                name,
+                size,
+                supports_chat: None,
+            })
+        })
+        .collect()
 }
 
 fn supports_chat(details: &str) -> bool {
@@ -102,7 +174,9 @@ mod tests {
     #[test]
     fn parses_installed_names_and_chat_capability() {
         let table = "NAME   ID   SIZE   MODIFIED\nministral-3:14b   abc   8 GB   1 day ago\n";
-        assert_eq!(listed_names(table).collect::<Vec<_>>(), ["ministral-3:14b"]);
+        let models = parse_installed_models(table);
+        assert_eq!(models[0].name, "ministral-3:14b");
+        assert_eq!(models[0].size.as_deref(), Some("8 GB"));
         assert!(supports_chat(
             "  Capabilities\n    completion  \n    vision\n\n  Parameters\n"
         ));

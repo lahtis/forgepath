@@ -1,5 +1,6 @@
 pub mod cloud_provider;
 pub mod model_picker;
+pub mod model_manager;
 pub mod provider_form;
 pub mod provider_picker;
 pub mod provider_setup;

@@ -71,6 +71,29 @@ pub fn resolve_catalog_dir(settings_file: &Path, directory: &Path) -> PathBuf {
     settings_file.parent().unwrap_or_else(|| Path::new(".")).join(directory)
 }
 
+pub fn select_chat_model(
+    path: &PathBuf,
+    expected_profile: Option<&str>,
+    model: Option<String>,
+) -> std::io::Result<()> {
+    let mut current = load_settings(path);
+    if current.active_provider_profile.as_deref() != expected_profile {
+        return Err(std::io::Error::other("The active provider changed"));
+    }
+    if let Some(profile_name) = expected_profile {
+        let profile = current.cloud_profiles.iter_mut()
+            .find(|profile| profile.name == profile_name)
+            .ok_or_else(|| std::io::Error::other("The active provider no longer exists"))?;
+        if let Some(model) = &model {
+            profile.fallback_models.retain(|fallback| fallback != model);
+        }
+        profile.primary_model = model;
+    } else {
+        current.chat_model = model;
+    }
+    save_settings(path, &current)
+}
+
 pub fn save_settings(path: &PathBuf, settings: &UiSettings) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
