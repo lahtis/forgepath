@@ -133,10 +133,12 @@ fn build_ui(app: &adw::Application) {
     let chat_page = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
     chat_page.append(&chat.root);
     let attach = gtk4::Button::builder()
-        .label(s.attach_text)
+        .icon_name("mail-attachment-symbolic")
+        .tooltip_text(s.attach_text)
         .halign(gtk4::Align::Start)
         .margin_start(12)
         .build();
+    attach.update_property(&[gtk4::accessible::Property::Label(s.attach_text)]);
     chat_page.append(&attach);
     chat_page.append(&composer.root);
 

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- GTK4: use a paperclip icon with a localized tooltip and accessible label for attaching text files.
+
 - GTK4: move project creation and opening into the main menu and keep settings in that menu.
 
 - GTK4: add project-specific planning chat history, a resizable and hideable sidebar, and user-selected UTF-8 text attachments.
