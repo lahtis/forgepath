@@ -1,0 +1,57 @@
+# Curated local Ollama downloads. Sizes and manifest IDs come from each
+# model's tags page in the Ollama library.
+[[models]]
+id = "qwen2.5-coder:3b"
+title = "Qwen 2.5 Coder · 3B"
+purpose = "coding"
+size = "1.9 GB"
+digest_prefix = "f72c60cabf62"
+
+[[models]]
+id = "qwen2.5-coder:7b"
+title = "Qwen 2.5 Coder · 7B"
+purpose = "coding"
+size = "4.7 GB"
+digest_prefix = "dae161e27b0e"
+
+[[models]]
+id = "llama3.2:1b"
+title = "Llama 3.2 · 1B"
+purpose = "chat"
+size = "1.3 GB"
+digest_prefix = "baf6a787fdff"
+
+[[models]]
+id = "llama3.2:3b"
+title = "Llama 3.2 · 3B"
+purpose = "chat"
+size = "2.0 GB"
+digest_prefix = "a80c4f17acd5"
+
+[[models]]
+id = "gemma3:1b"
+title = "Gemma 3 · 1B"
+purpose = "chat"
+size = "806 MB"
+digest_prefix = "97558784bdc9"
+
+[[models]]
+id = "gemma3:4b"
+title = "Gemma 3 · 4B"
+purpose = "images"
+size = "3.4 GB"
+digest_prefix = "68ceab7e468a"
+
+[[models]]
+id = "ministral-3:3b"
+title = "Ministral 3 · 3B"
+purpose = "images"
+size = "3.0 GB"
+digest_prefix = "f04aa1c738f6"
+
+[[models]]
+id = "ministral-3:14b"
+title = "Ministral 3 · 14B"
+purpose = "images"
+size = "9.1 GB"
+digest_prefix = "4760c35aeb9d"

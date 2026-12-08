@@ -31,6 +31,7 @@ async fn http_models(host: Option<&str>, timeout: u32) -> Result<Vec<String>, St
 pub struct InstalledModel {
     pub name: String,
     pub size: Option<String>,
+    pub digest: Option<String>,
     pub supports_chat: Option<bool>,
 }
 
@@ -39,6 +40,7 @@ impl InstalledModel {
         Self {
             name,
             size: None,
+            digest: None,
             supports_chat: None,
         }
     }
@@ -144,7 +146,7 @@ fn parse_installed_models(output: &str) -> Vec<InstalledModel> {
         .filter_map(|line| {
             let mut fields = line.split_whitespace();
             let name = fields.next()?.to_owned();
-            fields.next(); // Model ID.
+            let digest = fields.next().map(str::to_owned);
             let size = fields
                 .next()
                 .zip(fields.next())
@@ -152,6 +154,7 @@ fn parse_installed_models(output: &str) -> Vec<InstalledModel> {
             Some(InstalledModel {
                 name,
                 size,
+                digest,
                 supports_chat: None,
             })
         })

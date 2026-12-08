@@ -8,6 +8,7 @@ use std::rc::Rc;
 use crate::services::{
     chat_models::{self, InstalledModel},
     local_engines::{self, EngineProtocol},
+    ollama_catalog::{self, CatalogModel, Purpose},
     provider_catalog, settings,
 };
 use crate::ui::strings::Strings;
@@ -162,44 +163,33 @@ pub fn present(
             s.installed_models
         })
         .build();
-    let list = gtk4::ListBox::builder()
-        .selection_mode(gtk4::SelectionMode::None)
-        .css_classes(["boxed-list"])
-        .build();
-    list.set_placeholder(Some(
-        &gtk4::Label::builder()
-            .label(s.no_matching_models)
-            .margin_top(12)
-            .margin_bottom(12)
-            .build(),
-    ));
+    let list = model_list(&search, s.no_matching_models);
     group.add(&list);
+    let lists = gtk4::Box::new(gtk4::Orientation::Vertical, 24);
+    lists.append(&group);
+    let available_list = matches!(target, Target::Ollama { .. }).then(|| {
+        let available = adw::PreferencesGroup::builder()
+            .title(s.available_models)
+            .build();
+        let list = model_list(&search, s.no_matching_models);
+        available.add(&list);
+        lists.append(&available);
+        list
+    });
+    let catalog = if available_list.is_some() {
+        ollama_catalog::bundled()
+    } else {
+        Vec::new()
+    };
     page.append(
         &gtk4::ScrolledWindow::builder()
             .vexpand(true)
             .hscrollbar_policy(gtk4::PolicyType::Never)
-            .child(&group)
+            .child(&lists)
             .build(),
     );
     toolbar.set_content(Some(&page));
     window.set_content(Some(&toolbar));
-
-    let search_ref = search.downgrade();
-    list.set_filter_func(move |row| {
-        let query = search_ref
-            .upgrade()
-            .map(|search| search.text())
-            .unwrap_or_default();
-        row.widget_name()
-            .to_lowercase()
-            .contains(&query.trim().to_lowercase())
-    });
-    let list_ref = list.downgrade();
-    search.connect_search_changed(move |_| {
-        if let Some(list) = list_ref.upgrade() {
-            list.invalidate_filter();
-        }
-    });
 
     let view = Rc::new(ModelsView {
         target,
@@ -207,6 +197,8 @@ pub fn present(
         selected: RefCell::new(selected),
         strings: s.clone(),
         list,
+        available_list,
+        catalog,
         models: RefCell::new(Vec::new()),
         status,
         spinner,
@@ -247,8 +239,40 @@ pub fn present(
         }
     });
 
+    view.render_catalog();
     window.present();
     view.reload();
+}
+
+fn model_list(search: &gtk4::SearchEntry, empty: &str) -> gtk4::ListBox {
+    let list = gtk4::ListBox::builder()
+        .selection_mode(gtk4::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    list.set_placeholder(Some(
+        &gtk4::Label::builder()
+            .label(empty)
+            .margin_top(12)
+            .margin_bottom(12)
+            .build(),
+    ));
+    let search_ref = search.downgrade();
+    list.set_filter_func(move |row| {
+        let query = search_ref
+            .upgrade()
+            .map(|search| search.text())
+            .unwrap_or_default();
+        row.widget_name()
+            .to_lowercase()
+            .contains(&query.trim().to_lowercase())
+    });
+    let list_ref = list.downgrade();
+    search.connect_search_changed(move |_| {
+        if let Some(list) = list_ref.upgrade() {
+            list.invalidate_filter();
+        }
+    });
+    list
 }
 
 struct ModelsView {
@@ -257,6 +281,8 @@ struct ModelsView {
     selected: RefCell<Option<String>>,
     strings: Strings,
     list: gtk4::ListBox,
+    available_list: Option<gtk4::ListBox>,
+    catalog: Vec<CatalogModel>,
     models: RefCell<Vec<InstalledModel>>,
     status: gtk4::Label,
     spinner: gtk4::Spinner,
@@ -277,6 +303,9 @@ impl ModelsView {
         self.busy.set(busy);
         self.spinner.set_spinning(busy);
         self.list.set_sensitive(!busy);
+        if let Some(list) = &self.available_list {
+            list.set_sensitive(!busy);
+        }
         if let Some(refresh) = self.refresh.upgrade() {
             refresh.set_sensitive(!busy && !matches!(self.target, Target::None));
         }
@@ -298,6 +327,7 @@ impl ModelsView {
             if !models.is_empty() || !failed {
                 *view.models.borrow_mut() = models;
                 view.render_rows();
+                view.render_catalog();
             }
             view.status
                 .set_label(if failed && !view.models.borrow().is_empty() {
@@ -310,6 +340,47 @@ impl ModelsView {
                     ""
                 });
         });
+    }
+
+    fn render_catalog(self: &Rc<Self>) {
+        let Some(list) = &self.available_list else {
+            return;
+        };
+        while let Some(row) = list.row_at_index(0) {
+            list.remove(&row);
+        }
+        let installed = self.models.borrow();
+        for model in self
+            .catalog
+            .iter()
+            .filter(|model| !model.is_installed(&installed))
+        {
+            let purpose = match model.purpose {
+                Purpose::Coding => self.strings.catalog_coding,
+                Purpose::Chat => self.strings.catalog_chat,
+                Purpose::Images => self.strings.catalog_images,
+            };
+            let row = adw::ActionRow::builder()
+                .title(&model.title)
+                .subtitle(format!("{purpose} · {}", model.size))
+                .use_markup(false)
+                .build();
+            row.set_widget_name(&format!("{} {} {purpose}", model.title, model.id));
+            if self.can_manage {
+                let download = gtk4::Button::with_label(self.strings.download_model);
+                download.set_valign(gtk4::Align::Center);
+                download.set_tooltip_text(Some(&model.id));
+                let view = Rc::downgrade(self);
+                let name = model.id.clone();
+                download.connect_clicked(move |_| {
+                    if let Some(view) = view.upgrade() {
+                        view.change_model(name.clone(), false);
+                    }
+                });
+                row.add_suffix(&download);
+            }
+            list.append(&row);
+        }
     }
 
     fn render_rows(self: &Rc<Self>) {

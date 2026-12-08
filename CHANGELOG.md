@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- GTK4: add a searchable offline catalog of downloadable Ollama models, with installed variants and aliases filtered out.
+
 - GTK4: add a Models window for the active provider with search, model selection, and Ollama download and removal actions.
 
 - GTK4: detect and reuse existing local Ollama, vLLM, SGLang, LocalAI, and llama.cpp endpoints before installation.

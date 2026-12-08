@@ -10,3 +10,4 @@ pub mod router_graph;
 pub mod settings;
 pub mod state_store;
 pub mod templates;
+pub mod ollama_catalog;
