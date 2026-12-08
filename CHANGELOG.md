@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- GTK4: show a labeled removal action in the overflow menu for installed Ollama models.
 - GTK4: expand and collapse installed models from the section heading.
 
 - Benchmarks: add standalone `scripts/watchdog.py` and heartbeat updates in compare-run scripts for stall detection during unattended runs.

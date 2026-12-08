@@ -37,7 +37,7 @@ Paikalliselle Ollamalle voi asettaa oman nimen ja palvelinosoitteen. Tyhjä osoi
 
 Ollaman **Saatavilla**-osio lukee mukana toimitetun `data/ollama-models.toml`-katalogin. Haku kattaa mallin nimen, tunnuksen ja käyttötarkoituksen. Jo asennetut mallit suodatetaan pois mallin tunnuksen tai Ollaman ilmoittaman manifestitunnisteen perusteella. Katalogin selaus toimii ilman internetyhteyttä. Lataus käynnistyy **Lataa malli** -painikkeesta.
 
-Ollaman **Lisää malli** lataa mallin tunnuksen perusteella käytössä olevalle Ollama-palvelimelle. Ikkuna näyttää latauksen tilan ja latauskomennon voi keskeyttää. Rivin kolmen pisteen valikon **Poista malli** avaa vahvistuksen ennen poistoa palvelimelta. Lataus ja poisto käyttävät PATHista löytyvää Ollama-komentoa.
+Ollaman **Lisää malli** lataa mallin tunnuksen perusteella käytössä olevalle Ollama-palvelimelle. Ikkuna näyttää latauksen tilan ja latauskomennon voi keskeyttää. Asennetun mallin rivin kolmen pisteen valikon **Poista malli** avaa vahvistuksen ennen poistoa palvelimelta. Lataus ja poisto käyttävät PATHista löytyvää Ollama-komentoa.
 
 ## Asetukset
 

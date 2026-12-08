@@ -471,31 +471,30 @@ impl ModelsView {
                 row.add_suffix(&self.details_button(model.clone()));
             }
             if self.can_manage {
-                let remove = gtk4::Button::with_label(self.strings.remove_model);
-                remove.add_css_class("destructive-action");
-                remove.add_css_class("flat");
-                let popover = gtk4::Popover::builder().child(&remove).build();
+                let menu = gtk4::gio::Menu::new();
+                menu.append(Some(self.strings.remove_model), Some("model.remove"));
                 let options = gtk4::MenuButton::builder()
                     .icon_name("view-more-symbolic")
                     .tooltip_text(self.strings.model_options)
                     .valign(gtk4::Align::Center)
                     .css_classes(["flat"])
-                    .popover(&popover)
+                    .menu_model(&menu)
                     .build();
                 options.update_property(&[gtk4::accessible::Property::Label(
                     self.strings.model_options,
                 )]);
+
                 let view = Rc::downgrade(self);
-                let popup = popover.downgrade();
                 let name = model.name.clone();
-                remove.connect_clicked(move |_| {
-                    if let Some(popover) = popup.upgrade() {
-                        popover.popdown();
-                    }
+                let remove = gtk4::gio::SimpleAction::new("remove", None);
+                remove.connect_activate(move |_, _| {
                     if let Some(view) = view.upgrade() {
                         view.model_dialog(Some(&name));
                     }
                 });
+                let actions = gtk4::gio::SimpleActionGroup::new();
+                actions.add_action(&remove);
+                options.insert_action_group("model", Some(&actions));
                 row.add_suffix(&options);
             }
             self.list.append(&row);
