@@ -382,16 +382,17 @@ impl ModelsView {
         gtk4::glib::MainContext::default().spawn_local(async move {
             let (models, failed) = view.target.models(view.timeout).await;
             view.set_busy(false);
-            if !failed {
+            if failed {
+                // Avoid hiding downloadable catalog entries behind stale install state.
+                view.models.borrow_mut().clear();
+            } else {
                 *view.models.borrow_mut() = models;
             }
             // Always re-render so catalog availability reflects current installed list.
             view.render_rows();
             view.render_catalog();
             view.status
-                .set_label(if failed && !view.models.borrow().is_empty() {
-                    view.strings.using_saved_models
-                } else if failed {
+                .set_label(if failed {
                     view.strings.model_load_failed
                 } else {
                     ""
