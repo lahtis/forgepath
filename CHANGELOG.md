@@ -7,8 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- GTK4: show a real-time progress bar for Ollama model downloads, including percent and size status when available, and keep cancel/reset behavior on completion or failure.
+- GTK4: add a per-engine model catalog/download-import interface with a shared progress type (fraction, downloaded/total bytes, status text) for the Models progress bar.
 - GTK4: refresh the Ollama downloadable-model catalog from `https://ollama.com/api/tags`, cache it at `~/.cache/forgepath/ollama-models.toml` (seeded from the bundled default when missing), and reload it on refresh.
+- GTK4: add a Hugging Face GGUF catalog source (cached at `~/.cache/forgepath/huggingface-gguf-models.toml`) and per-engine download/import paths (Ollama pull, Hugging Face file download, LocalAI import URI); vLLM/SGLang remain model-selection/startup configured.
 
 - egui: document installation commands and runtime requirements in the README.
 
