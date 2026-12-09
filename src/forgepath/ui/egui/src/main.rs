@@ -1,3 +1,4 @@
+mod animation;
 mod graph;
 mod network;
 mod profiles;
@@ -257,6 +258,7 @@ impl Editor {
             Ok(run) => {
                 if source == &self.draft && source == &self.graph_source {
                     self.active = Some(self.history.len());
+                    self.network.replay_path();
                 }
                 self.message = run
                     .outcome
@@ -396,11 +398,17 @@ impl Editor {
         codes.sort();
         codes.dedup();
         self.network.update(ui.ctx());
+        let outcome = self
+            .active
+            .filter(|_| self.network.simulates())
+            .and_then(|index| self.history[index].outcome.as_ref().ok());
+        let route =
+            outcome.and_then(|outcome| animation::Route::from_outcome(&self.graph, outcome));
+        let positions = animation::PinPositions::default();
         let mut viewer = PolicyViewer {
-            outcome: self
-                .active
-                .filter(|_| self.network.simulates())
-                .and_then(|index| self.history[index].outcome.as_ref().ok()),
+            outcome,
+            route: route.as_ref(),
+            positions: &positions,
             network: &mut self.network,
             codes: &codes,
             rules: &rules,
@@ -424,6 +432,16 @@ impl Editor {
             });
         let transform = viewer.transform;
         let action = viewer.action;
+        if let Some(route) = &route
+            && let Some(progress) = self.network.animation_progress(ui.ctx())
+        {
+            route.paint(
+                &positions,
+                progress,
+                transform,
+                &ui.painter().with_clip_rect(canvas),
+            );
+        }
         if let Some((template, position)) = dropped.or_else(|| {
             self.add_template
                 .take()

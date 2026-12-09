@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 use serde::Deserialize;
 
+const PATH_DURATION_SECONDS: f32 = 1.8;
 const REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 const TRACE_WINDOW_BYTES: u64 = 64 * 1024;
 
@@ -30,6 +31,8 @@ pub struct Network {
     pub enabled: bool,
     pub mode: Mode,
     path: String,
+    simulation_speed: f32,
+    playback: Option<(Instant, f32)>,
     next_refresh: Option<Instant>,
     live: Option<Result<Option<CallRecord>, io::Error>>,
 }
@@ -40,6 +43,8 @@ impl Default for Network {
             enabled: true,
             mode: Mode::Simulation,
             path: std::env::var("FORGEPATH_TRACE_FILE").unwrap_or_default(),
+            simulation_speed: 1.0,
+            playback: None,
             next_refresh: None,
             live: None,
         }
@@ -49,6 +54,30 @@ impl Default for Network {
 impl Network {
     pub fn simulates(&self) -> bool {
         self.enabled && self.mode == Mode::Simulation
+    }
+
+    pub fn replay_path(&mut self) {
+        if self.simulates() {
+            self.playback = Some((Instant::now(), 0.0));
+        }
+    }
+
+    pub fn animation_progress(&mut self, ctx: &egui::Context) -> Option<f32> {
+        if !self.simulates() {
+            self.playback = None;
+            return None;
+        }
+        let (previous, progress) = self.playback.as_mut()?;
+        let now = Instant::now();
+        *progress = (*progress
+            + now.duration_since(*previous).as_secs_f32() * self.simulation_speed
+                / PATH_DURATION_SECONDS)
+            .min(1.0);
+        *previous = now;
+        if *progress < 1.0 {
+            ctx.request_repaint();
+        }
+        Some(*progress)
     }
 
     pub fn has_live_data(&self) -> bool {
@@ -97,6 +126,20 @@ impl Network {
             return;
         }
         if self.mode == Mode::Simulation {
+            ui.add(
+                egui::Slider::new(&mut self.simulation_speed, 0.25..=4.0)
+                    .text("Speed")
+                    .fixed_decimals(2)
+                    .suffix("×")
+                    .logarithmic(true),
+            );
+            if ui
+                .add_enabled(simulation.is_some(), egui::Button::new("Replay path"))
+                .clicked()
+            {
+                self.replay_path();
+                ui.ctx().request_repaint();
+            }
             ui.label(simulation.unwrap_or("Waiting for a simulation"));
             return;
         }

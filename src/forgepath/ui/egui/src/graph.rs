@@ -4,7 +4,12 @@ use egui_snarl::{
     ui::{PinInfo, SnarlViewer},
 };
 
-use crate::{Outcome, network::Network, rules::DraftRule};
+use crate::{
+    Outcome,
+    animation::{self, PinPositions, Port, Route},
+    network::Network,
+    rules::DraftRule,
+};
 
 pub enum PolicyNode {
     Input,
@@ -150,6 +155,8 @@ pub enum RuleAction {
 
 pub struct PolicyViewer<'a> {
     pub outcome: Option<&'a Outcome>,
+    pub route: Option<&'a Route>,
+    pub positions: &'a PinPositions,
     pub network: &'a mut Network,
     pub codes: &'a [String],
     pub rules: &'a [String],
@@ -217,9 +224,10 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
         } else {
             WIRE
         };
-        PinInfo::circle()
+        let info = PinInfo::circle()
             .with_fill(egui::Color32::WHITE)
-            .with_wire_color(wire)
+            .with_wire_color(wire);
+        animation::pin(info, Port::In(pin.id), self.route, self.positions)
     }
 
     fn show_output(
@@ -236,7 +244,8 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
         } else {
             WIRE
         };
-        PinInfo::circle().with_fill(OUTPUT).with_wire_color(wire)
+        let info = PinInfo::circle().with_fill(OUTPUT).with_wire_color(wire);
+        animation::pin(info, Port::Out(pin.id), self.route, self.positions)
     }
 
     fn has_body(&mut self, node: &PolicyNode) -> bool {

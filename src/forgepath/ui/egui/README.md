@@ -66,12 +66,16 @@ Valkoinen portti vastaanottaa ja vihreä lähettää. Uusi sääntöluonnos saa
 sisääntulon Network-solmusta. Network on oletuksena päällä **Simulation**-tilassa.
 **On/Off** kytkee lähteen päälle tai pois, ja **None** jättää lähteen ilman syötettä.
 
+**Simulation** näyttää simuloidun tapauksen reitin graafissa. **Speed** hidastaa
+tai nopeuttaa animaatiota, ja **Replay path** toistaa viimeisimmän reitin.
+Pallura kulkee toteutunutta reittiä pitkin: vihreä tarkoittaa onnistumista,
+keltainen cooldowniin johtavaa osumaa ja punainen virhettä ilman cooldownia.
+
 **Live** lukee ForgePathin jo kirjoittaman JSONL-jäljen uusimman kokonaisen
 tarjoajatapahtuman noin kerran sekunnissa. Anna tiedoston polku solmun kentässä
 tai käynnistä sekä ForgePath että editori samalla `FORGEPATH_TRACE_FILE`-arvolla.
 Solmu näyttää onnistuneen kutsun tai virheen metatiedot sekä lokin ilmoittaman
-sääntöosuman, jos se on saatavilla. Nykyisen luonnoksen reittiä voi tarkastella
-**Simulation**-tilassa.
+sääntöosuman, jos se on saatavilla.
 
 ## Tarjoajaprofiilit
 
