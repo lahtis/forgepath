@@ -58,8 +58,20 @@ Odotettu virheluokka tulee vertailupohjasta. Simulaatio ei käynnistä varamalli
    Kokeile sääntöä **Simulate**-painikkeella ja vie halutessasi TOML-kopio.
 
 Olemassa olevia sääntöjä voi muokata **Policy TOML** -välilehdeltä.
-Simulaatiohistoria säilyy istunnon ajan. Live-ajoja varten tarvitaan
-jäljitystapahtumat, joista näkyy osunut sääntö.
+Simulaatiohistoria säilyy istunnon ajan.
+
+## Network-solmu
+
+Valkoinen portti vastaanottaa ja vihreä lähettää. Uusi sääntöluonnos saa
+sisääntulon Network-solmusta. Network on oletuksena päällä **Simulation**-tilassa.
+**On/Off** kytkee lähteen päälle tai pois, ja **None** jättää lähteen ilman syötettä.
+
+**Live** lukee ForgePathin jo kirjoittaman JSONL-jäljen uusimman kokonaisen
+tarjoajatapahtuman noin kerran sekunnissa. Anna tiedoston polku solmun kentässä
+tai käynnistä sekä ForgePath että editori samalla `FORGEPATH_TRACE_FILE`-arvolla.
+Solmu näyttää onnistuneen kutsun tai virheen metatiedot sekä lokin ilmoittaman
+sääntöosuman, jos se on saatavilla. Nykyisen luonnoksen reittiä voi tarkastella
+**Simulation**-tilassa.
 
 ## Tarjoajaprofiilit
 

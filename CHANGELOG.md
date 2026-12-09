@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- egui: color input and output pins, connect new rule drafts to the Network node, and add switchable simulation and live trace inputs.
+
 - egui: add spacing between graph output pins and their labels.
 
 - egui: create error rules by dropping templates into the graph and setting match conditions, classification, and priority inside the node.

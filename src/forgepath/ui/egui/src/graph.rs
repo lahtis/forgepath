@@ -4,7 +4,7 @@ use egui_snarl::{
     ui::{PinInfo, SnarlViewer},
 };
 
-use crate::{Outcome, rules::DraftRule};
+use crate::{Outcome, network::Network, rules::DraftRule};
 
 pub enum PolicyNode {
     Input,
@@ -101,11 +101,27 @@ pub fn build(value: &toml::Value) -> Snarl<PolicyNode> {
     graph
 }
 
+pub fn insert_draft(graph: &mut Snarl<PolicyNode>, position: egui::Pos2, draft: DraftRule) {
+    let incoming = graph
+        .node_ids()
+        .find_map(|(id, node)| matches!(node, PolicyNode::Input).then_some(id));
+    let node = graph.insert_node(position, PolicyNode::Draft(draft));
+    if let Some(incoming) = incoming {
+        graph.connect(
+            OutPinId {
+                node: incoming,
+                output: 0,
+            },
+            InPinId { node, input: 0 },
+        );
+    }
+}
+
 pub fn rebuild(value: &toml::Value, previous: &Snarl<PolicyNode>) -> Snarl<PolicyNode> {
     let mut next = build(value);
     for (_, position, node) in previous.nodes_pos_ids() {
         if let PolicyNode::Draft(draft) = node {
-            next.insert_node(position, PolicyNode::Draft(draft.clone()));
+            insert_draft(&mut next, position, draft.clone());
             continue;
         }
         let matching = next
@@ -134,6 +150,7 @@ pub enum RuleAction {
 
 pub struct PolicyViewer<'a> {
     pub outcome: Option<&'a Outcome>,
+    pub network: &'a mut Network,
     pub codes: &'a [String],
     pub rules: &'a [String],
     pub transform: egui::emath::TSTransform,
@@ -142,11 +159,14 @@ pub struct PolicyViewer<'a> {
 
 impl PolicyViewer<'_> {
     fn active(&self, node: &PolicyNode) -> bool {
+        if matches!(node, PolicyNode::Input) {
+            return self.network.has_live_data() || self.outcome.is_some();
+        }
         let Some(outcome) = self.outcome else {
             return false;
         };
         match node {
-            PolicyNode::Input => outcome.code.is_some(),
+            PolicyNode::Input => false,
             PolicyNode::Rule { id, .. } => outcome.rule_id.as_ref() == Some(id),
             PolicyNode::Fallback => outcome.rule_id.is_none() && outcome.code.is_some(),
             PolicyNode::Policy(code) => outcome.code.as_ref() == Some(code),
@@ -156,11 +176,13 @@ impl PolicyViewer<'_> {
 }
 
 const ACTIVE: egui::Color32 = egui::Color32::from_rgb(46, 192, 154);
+const OUTPUT: egui::Color32 = egui::Color32::from_rgb(60, 195, 86);
+const WIRE: egui::Color32 = egui::Color32::GRAY;
 
 impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
     fn title(&mut self, node: &PolicyNode) -> String {
         let title = match node {
-            PolicyNode::Input => "Incoming error",
+            PolicyNode::Input => "Network",
             PolicyNode::Rule { label, .. } => label,
             PolicyNode::Fallback => "Fallback",
             PolicyNode::Policy(code) => code,
@@ -174,7 +196,7 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
     }
 
     fn inputs(&mut self, node: &PolicyNode) -> usize {
-        usize::from(!matches!(node, PolicyNode::Input | PolicyNode::Draft(_)))
+        usize::from(!matches!(node, PolicyNode::Input))
     }
 
     fn outputs(&mut self, node: &PolicyNode) -> usize {
@@ -187,13 +209,17 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
         ui: &mut egui::Ui,
         graph: &mut Snarl<PolicyNode>,
     ) -> impl egui_snarl::ui::SnarlPin + 'static {
+        ui.add_space(8.0);
         ui.label("In");
         let node = &graph[pin.id.node];
-        if self.active(node) && !matches!(node, PolicyNode::Policy(_)) {
-            PinInfo::circle().with_fill(ACTIVE).with_wire_color(ACTIVE)
+        let wire = if self.active(node) && !matches!(node, PolicyNode::Policy(_)) {
+            ACTIVE
         } else {
-            PinInfo::circle()
-        }
+            WIRE
+        };
+        PinInfo::circle()
+            .with_fill(egui::Color32::WHITE)
+            .with_wire_color(wire)
     }
 
     fn show_output(
@@ -205,15 +231,19 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
         ui.add_space(8.0);
         ui.label("Out");
         let node = &graph[pin.id.node];
-        if self.active(node) && !matches!(node, PolicyNode::Input) {
-            PinInfo::circle().with_fill(ACTIVE).with_wire_color(ACTIVE)
+        let wire = if self.active(node) && !matches!(node, PolicyNode::Input) {
+            ACTIVE
         } else {
-            PinInfo::circle()
-        }
+            WIRE
+        };
+        PinInfo::circle().with_fill(OUTPUT).with_wire_color(wire)
     }
 
     fn has_body(&mut self, node: &PolicyNode) -> bool {
-        matches!(node, PolicyNode::Rule { .. } | PolicyNode::Draft(_))
+        matches!(
+            node,
+            PolicyNode::Input | PolicyNode::Rule { .. } | PolicyNode::Draft(_)
+        )
     }
 
     fn show_body(
@@ -225,6 +255,13 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
         graph: &mut Snarl<PolicyNode>,
     ) {
         match &mut graph[node] {
+            PolicyNode::Input => {
+                let simulation = self.outcome.map(Outcome::summary);
+                self.network.show(ui, simulation.as_deref());
+                if !self.network.simulates() {
+                    self.outcome = None;
+                }
+            }
             PolicyNode::Rule { condition, .. } => {
                 ui.set_max_width(320.0);
                 ui.add(egui::Label::new(condition.as_str()).truncate())

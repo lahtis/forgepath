@@ -1,4 +1,5 @@
 mod graph;
+mod network;
 mod profiles;
 mod rules;
 
@@ -15,6 +16,7 @@ use egui_snarl::{Snarl, ui::SnarlWidget};
 use serde::{Deserialize, Serialize};
 
 use graph::{PolicyNode, PolicyViewer, RuleAction};
+use network::Network;
 use rules::{DraftRule, Template};
 
 const EXAMPLE: &str = include_str!("../example-policy.toml");
@@ -185,6 +187,7 @@ struct Editor {
     catalog: TestCatalog,
     profiles: profiles::Profiles,
     graph: Snarl<PolicyNode>,
+    network: Network,
     graph_source: String,
     reference_codes: Vec<String>,
     add_template: Option<Template>,
@@ -208,6 +211,7 @@ impl Editor {
             profiles: profiles::Profiles::default(),
             graph: graph::build(&EXAMPLE.parse().expect("example TOML must parse")),
             graph_source: EXAMPLE.into(),
+            network: Network::default(),
             reference_codes: rules::reference_codes(),
             add_template: None,
             pending: None,
@@ -391,10 +395,13 @@ impl Editor {
         }
         codes.sort();
         codes.dedup();
+        self.network.update(ui.ctx());
         let mut viewer = PolicyViewer {
             outcome: self
                 .active
+                .filter(|_| self.network.simulates())
                 .and_then(|index| self.history[index].outcome.as_ref().ok()),
+            network: &mut self.network,
             codes: &codes,
             rules: &rules,
             transform: egui::emath::TSTransform::IDENTITY,
@@ -422,9 +429,10 @@ impl Editor {
                 .take()
                 .map(|template| (template, canvas.center()))
         }) {
-            self.graph.insert_node(
+            graph::insert_draft(
+                &mut self.graph,
                 transform.inverse() * position,
-                PolicyNode::Draft(DraftRule::new(template)),
+                DraftRule::new(template),
             );
             ui.ctx().request_repaint();
         }
@@ -492,7 +500,11 @@ impl Editor {
                 );
             }
             if ui
-                .add_enabled(self.pending.is_none(), egui::Button::new("Simulate"))
+                .add_enabled(
+                    self.pending.is_none() && self.network.simulates(),
+                    egui::Button::new("Simulate"),
+                )
+                .on_disabled_hover_text("Turn on Network in Simulation mode to simulate")
                 .clicked()
                 && let Err(error) = self.simulate(ui.ctx())
             {
@@ -658,6 +670,20 @@ mod tests {
                 .count(),
             1
         );
+        let draft_id = editor
+            .graph
+            .node_ids()
+            .find_map(|(id, node)| matches!(node, PolicyNode::Draft(_)).then_some(id))
+            .unwrap();
+        let input = editor.graph.in_pin(egui_snarl::InPinId {
+            node: draft_id,
+            input: 0,
+        });
+        assert_eq!(input.remotes.len(), 1);
+        assert!(matches!(
+            editor.graph[input.remotes[0].node],
+            PolicyNode::Input
+        ));
         assert_eq!(editor.draft, original);
     }
 
