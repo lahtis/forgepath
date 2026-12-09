@@ -33,6 +33,7 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [x] egui-editorin Providers-välilehti näyttää ajokonfiguraation tarjoajat ja API-tilat sekä täyttää simulaation tarjoajatunnuksen.
 - [x] Providers-välilehti suosii globaalia ForgePath-konfiguraatiota, kun tiedostopolkua ei ole valittu.
 - [x] egui-editorin Rule templates -välilehdeltä voi vetää uusia sääntöjä graafiin ja tallentaa ehdot, luokituksen sekä prioriteetin suoraan laatikosta TOML-luonnokseen.
+- [x] egui-graafin Out-merkinnän ja ulostuloportin väliin lisättiin tilaa.
 - [ ] Vertaa editoreita samoilla virhepohjilla. Arvioi graafimuokkaus, pysyvä simulaatiohistoria ja live-reittien näyttö.
 - [x] Changelogin merkinnät on käännetty englanniksi, ja kielivaatimus on kirjattu [AGENTS.md-tiedostoon](AGENTS.md#recording-changes).
 - [x] Benchmarkin käyttöohjeessa on [kuvakaappaus terminaalimonitorista](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa).

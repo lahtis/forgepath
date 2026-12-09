@@ -202,6 +202,7 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
         ui: &mut egui::Ui,
         graph: &mut Snarl<PolicyNode>,
     ) -> impl egui_snarl::ui::SnarlPin + 'static {
+        ui.add_space(8.0);
         ui.label("Out");
         let node = &graph[pin.id.node];
         if self.active(node) && !matches!(node, PolicyNode::Input) {

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- egui: add spacing between graph output pins and their labels.
+
 - egui: create error rules by dropping templates into the graph and setting match conditions, classification, and priority inside the node.
 
 - egui: prefer the global ForgePath configuration in the Providers tab when no path is selected.
