@@ -386,6 +386,28 @@ impl Editor {
 
     fn policy_graph(&mut self, ui: &mut egui::Ui) {
         let canvas = ui.available_rect_before_wrap();
+        let pointer_in_canvas = ui.ctx().input(|input| {
+            input
+                .pointer
+                .hover_pos()
+                .is_some_and(|position| canvas.contains(position))
+        });
+        if pointer_in_canvas {
+            ui.ctx().input_mut(|input| {
+                let mut scroll = 0.0;
+                for event in &mut input.events {
+                    if let egui::Event::MouseWheel { delta, .. } = event {
+                        scroll += delta.y;
+                        *delta = egui::Vec2::ZERO;
+                    }
+                }
+                if scroll != 0.0 {
+                    input
+                        .events
+                        .push(egui::Event::Zoom((scroll * 0.0015).exp().clamp(0.2, 5.0)));
+                }
+            });
+        }
         let mut codes = self.reference_codes.clone();
         let mut rules = Vec::new();
         for (_, _, node) in self.graph.nodes_pos_ids() {

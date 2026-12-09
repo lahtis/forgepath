@@ -36,6 +36,7 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [x] egui-graafin Out-merkinnän ja ulostuloportin väliin lisättiin tilaa.
 - [x] Network-solmussa on Simulation-, Live- ja None-tilat sekä virtakytkin. Live näyttää tarjoajan uusimman jäljitystapahtuman.
 - [x] egui-simulaatio näyttää reittianimaation nopeudensäädöllä ja värikoodatun lopputilan.
+- [x] egui-graafia voi zoomata hiiren rullalla.
 - [ ] Vertaa editoreita samoilla virhepohjilla. Arvioi graafimuokkaus, pysyvä simulaatiohistoria ja live-reittien näyttö.
 - [x] Changelogin merkinnät on käännetty englanniksi, ja kielivaatimus on kirjattu [AGENTS.md-tiedostoon](AGENTS.md#recording-changes).
 - [x] Benchmarkin käyttöohjeessa on [kuvakaappaus terminaalimonitorista](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa).

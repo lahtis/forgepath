@@ -46,6 +46,8 @@ Odotettu virheluokka tulee vertailupohjasta. Simulaatio ei käynnistä varamalli
 
 ## Uuden säännön lisääminen graafissa
 
+Hiiren rulla zoomaa graafia.
+
 1. Avaa **Rule templates** ja vedä graafiin **HTTP status**, **Provider error code**
    tai molemmat ehdot sisältävä pohja. **Add** avaa saman laatikon graafin keskelle.
 2. Täytä ehdot suoraan laatikossa. Tavallisille HTTP-virheille on valmiit valinnat.

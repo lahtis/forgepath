@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- egui: zoom the policy graph with the mouse wheel.
+
 - egui: keep simulation status text below Network speed controls.
 
 - egui: animate simulated policy routes with speed control and outcome-colored path markers.
