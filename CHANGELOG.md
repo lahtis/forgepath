@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- egui: open policy TOML files through a native file picker.
+
 - egui: report HTTP 2xx responses without error details as successful in the policy simulator.
 
 - egui: add a Test cases tab with documented error rules and representative benchmark HTTP inputs.

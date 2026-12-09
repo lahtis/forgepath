@@ -13,10 +13,12 @@ cargo run --locked --manifest-path src/forgepath/ui/egui/Cargo.toml
 
 Editorin käyttämä `forgepath`-komento haetaan PATHista. Aseta tarvittaessa
 `FORGEPATH_BIN` osoittamaan tiettyyn ForgePath-ohjelmatiedostoon. Linuxissa
-ikkuna tarvitsee Wayland- tai X11-istunnon ja OpenGL:n.
+ikkuna tarvitsee Wayland- tai X11-istunnon ja OpenGL:n. Tiedostonvalitsin
+käyttää Linuxissa työpöydän XDG-portaalia tai `zenity`-ohjelmaa.
 
 1. Käynnistyksessä aukeaa [vertailupohja](example-policy.toml). Voit avata saman
-   tiedoston GTK4-editorissa tai ladata oman tiedoston **Policy file** -kentästä.
+   tiedoston GTK4-editorissa tai avata oman TOML-pohjan **Policy file…**
+   -painikkeen tiedostonvalitsimesta. Voit myös kirjoittaa polun ja painaa **Load**.
 2. Avaa vasemman paneelin **Test cases** -välilehti. **Use input** täyttää
    simulaattorin kentät. Voit myös kirjoittaa HTTP-statuksen, tarjoajatunnuksen,
    vastausrungon koodin ja viestin käsin. **Simulate** näyttää sääntöosuman, luokituksen ja cooldownin.

@@ -3,6 +3,7 @@ mod graph;
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
@@ -273,27 +274,46 @@ impl Editor {
             .map_err(|error| error.to_string())
     }
 
-    fn files(&mut self, ui: &mut egui::Ui) {
+    fn load_policy(&mut self, path: &Path) -> Result<(), String> {
+        let draft = fs::read_to_string(path).map_err(|error| error.to_string())?;
+        let rules = draft
+            .parse::<toml::Value>()
+            .map_err(|error| error.to_string())?;
+        self.draft = draft;
+        self.active = None;
+        self.refresh_graph(&rules);
+        Ok(())
+    }
+
+    fn files(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
+        let mut selected = None;
         ui.horizontal(|ui| {
-            ui.label("Policy file");
+            if ui.button("Policy file…").clicked() {
+                let mut dialog = rfd::FileDialog::new()
+                    .set_title("Open policy TOML")
+                    .add_filter("TOML policy", &["toml"])
+                    .set_parent(frame);
+                if let Some(directory) = Path::new(&self.loaded_path).parent()
+                    && directory.is_dir()
+                {
+                    dialog = dialog.set_directory(directory);
+                }
+                selected = dialog.pick_file();
+            }
             ui.text_edit_singleline(&mut self.loaded_path);
             if ui.button("Load").clicked() {
-                let loaded = fs::read_to_string(self.loaded_path.trim())
-                    .map_err(|error| error.to_string())
-                    .and_then(|draft| {
-                        let rules = draft
-                            .parse::<toml::Value>()
-                            .map_err(|error| error.to_string())?;
-                        self.draft = draft;
-                        self.active = None;
-                        self.refresh_graph(&rules);
-                        Ok(())
-                    });
-                self.message = loaded
-                    .map(|()| "Policy loaded".into())
-                    .unwrap_or_else(|error| error);
+                selected = Some(self.loaded_path.trim().into());
             }
         });
+        if let Some(path) = selected {
+            self.message = match self.load_policy(&path) {
+                Ok(()) => {
+                    self.loaded_path = path.to_string_lossy().into_owned();
+                    "Policy loaded".into()
+                }
+                Err(error) => format!("Could not open {}: {error}", path.display()),
+            };
+        }
         ui.horizontal(|ui| {
             ui.label("Export path");
             ui.text_edit_singleline(&mut self.export_path);
@@ -362,7 +382,7 @@ impl Editor {
 }
 
 impl eframe::App for Editor {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.receive_result();
         egui::Panel::top("simulation").show(ui, |ui| {
             ui.heading("ForgePath Error Policy");
@@ -380,7 +400,7 @@ impl eframe::App for Editor {
                     self.test_cases(ui);
                     return;
                 }
-                self.files(ui);
+                self.files(ui, frame);
                 if ui.button("Refresh graph").clicked() {
                     match self.draft.parse::<toml::Value>() {
                         Ok(rules) => self.refresh_graph(&rules),

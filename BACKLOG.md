@@ -29,6 +29,7 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [x] egui-editorista voi kopioida yksittäisen simulaation tai koko istunnon historian leikepöydälle.
 - [x] egui-editorin Test cases -välilehti sisältää dokumentoidut virhetapaukset ja benchmarkeissa havaitut HTTP-syötteet.
 - [x] egui-simulaattori näyttää HTTP 2xx -vastauksen onnistumisena, kun virhekoodi ja virheviesti ovat tyhjiä.
+- [x] egui-editorin Policy file -painike avaa tiedostonvalitsimen TOML-pohjille.
 - [ ] Vertaa editoreita samoilla virhepohjilla. Arvioi graafimuokkaus, pysyvä simulaatiohistoria ja live-reittien näyttö.
 - [x] Changelogin merkinnät on käännetty englanniksi, ja kielivaatimus on kirjattu [AGENTS.md-tiedostoon](AGENTS.md#recording-changes).
 - [x] Benchmarkin käyttöohjeessa on [kuvakaappaus terminaalimonitorista](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa).
