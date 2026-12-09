@@ -1,0 +1,363 @@
+mod graph;
+
+use std::ffi::OsString;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::process::{Command, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
+
+use eframe::egui;
+use egui_snarl::{Snarl, ui::SnarlWidget};
+use serde::{Deserialize, Serialize};
+
+use graph::{PolicyNode, PolicyViewer};
+
+const EXAMPLE: &str = include_str!("../example-policy.toml");
+
+#[derive(Clone, Default)]
+struct Case {
+    status: String,
+    provider: String,
+    body_code: String,
+    text: String,
+}
+
+#[derive(Deserialize)]
+struct Outcome {
+    rule_id: Option<String>,
+    code: Option<String>,
+    cooldown: Option<String>,
+}
+
+impl Outcome {
+    fn summary(&self) -> String {
+        match &self.code {
+            Some(code) => format!(
+                "{} → {} · Cooldown: {}",
+                self.rule_id.as_deref().unwrap_or("Fallback"),
+                code,
+                self.cooldown.as_deref().unwrap_or("—"),
+            ),
+            None => "No matching rule".into(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct Input<'a> {
+    status: Option<u16>,
+    provider: Option<&'a str>,
+    body_code: &'a str,
+    text: &'a str,
+}
+
+#[derive(Serialize)]
+struct Request<'a> {
+    rules: &'a toml::Value,
+    input: Input<'a>,
+}
+
+fn evaluate(program: &OsString, rules: &toml::Value, case: &Case) -> Result<Outcome, String> {
+    let status = match case.status.trim() {
+        "" => None,
+        value => Some(
+            value
+                .parse::<u16>()
+                .ok()
+                .filter(|n| (100..=599).contains(n))
+                .ok_or("HTTP status must be between 100 and 599")?,
+        ),
+    };
+    let provider = case.provider.trim();
+    let request = serde_json::to_vec(&Request {
+        rules,
+        input: Input {
+            status,
+            provider: (!provider.is_empty()).then_some(provider),
+            body_code: case.body_code.trim(),
+            text: &case.text,
+        },
+    })
+    .map_err(|error| error.to_string())?;
+    let mut child = Command::new(program)
+        .args(["errors", "simulate"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("Could not start ForgePath: {error}"))?;
+    let sent = child.stdin.take().expect("piped stdin").write_all(&request);
+    let output = child
+        .wait_with_output()
+        .map_err(|error| error.to_string())?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+    }
+    sent.map_err(|error| error.to_string())?;
+    serde_json::from_slice(&output.stdout).map_err(|error| error.to_string())
+}
+
+struct Run {
+    case: Case,
+    outcome: Result<Outcome, String>,
+}
+
+struct Editor {
+    program: OsString,
+    draft: String,
+    loaded_path: String,
+    export_path: String,
+    case: Case,
+    graph: Snarl<PolicyNode>,
+    graph_source: String,
+    pending: Option<(String, Receiver<Run>)>,
+    history: Vec<Run>,
+    active: Option<usize>,
+    message: String,
+}
+
+impl Editor {
+    fn new() -> Self {
+        Self {
+            program: std::env::var_os("FORGEPATH_BIN").unwrap_or_else(|| "forgepath".into()),
+            draft: EXAMPLE.into(),
+            loaded_path: String::new(),
+            export_path: String::new(),
+            case: Case::default(),
+            graph: graph::build(&EXAMPLE.parse().expect("example TOML must parse")),
+            graph_source: EXAMPLE.into(),
+            pending: None,
+            history: Vec::new(),
+            active: None,
+            message: String::new(),
+        }
+    }
+
+    fn refresh_graph(&mut self, rules: &toml::Value) {
+        if self.graph_source != self.draft {
+            self.graph = graph::build(rules);
+            self.graph_source.clone_from(&self.draft);
+        }
+    }
+
+    fn simulate(&mut self, ctx: &egui::Context) -> Result<(), String> {
+        let rules: toml::Value = self
+            .draft
+            .parse()
+            .map_err(|error: toml::de::Error| error.to_string())?;
+        self.refresh_graph(&rules);
+        let case = self.case.clone();
+        let program = self.program.clone();
+        let ctx = ctx.clone();
+        let (sender, receiver) = mpsc::channel();
+        thread::spawn(move || {
+            let outcome = evaluate(&program, &rules, &case);
+            let _ = sender.send(Run { case, outcome });
+            ctx.request_repaint();
+        });
+        self.pending = Some((self.draft.clone(), receiver));
+        self.active = None;
+        self.message = "Simulating…".into();
+        Ok(())
+    }
+
+    fn receive_result(&mut self) {
+        let Some((source, receiver)) = &self.pending else {
+            return;
+        };
+        match receiver.try_recv() {
+            Ok(run) => {
+                if source == &self.draft && source == &self.graph_source {
+                    self.active = Some(self.history.len());
+                }
+                self.message = run
+                    .outcome
+                    .as_ref()
+                    .map(Outcome::summary)
+                    .unwrap_or_else(|error| error.clone());
+                self.history.push(run);
+                self.pending = None;
+            }
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.pending = None;
+                self.message = "Simulation worker stopped".into();
+            }
+            Err(mpsc::TryRecvError::Empty) => {}
+        }
+    }
+
+    fn export(&self) -> Result<(), String> {
+        let rules = self
+            .draft
+            .parse()
+            .map_err(|error: toml::de::Error| error.to_string())?;
+        evaluate(&self.program, &rules, &Case::default())?;
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(self.export_path.trim())
+            .map_err(|error| error.to_string())?;
+        file.write_all(self.draft.as_bytes())
+            .map_err(|error| error.to_string())
+    }
+
+    fn files(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label("Policy file");
+            ui.text_edit_singleline(&mut self.loaded_path);
+            if ui.button("Load").clicked() {
+                let loaded = fs::read_to_string(self.loaded_path.trim())
+                    .map_err(|error| error.to_string())
+                    .and_then(|draft| {
+                        let rules = draft
+                            .parse::<toml::Value>()
+                            .map_err(|error| error.to_string())?;
+                        self.draft = draft;
+                        self.active = None;
+                        self.refresh_graph(&rules);
+                        Ok(())
+                    });
+                self.message = loaded
+                    .map(|()| "Policy loaded".into())
+                    .unwrap_or_else(|error| error);
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("Export path");
+            ui.text_edit_singleline(&mut self.export_path);
+            if ui.button("Export copy").clicked() {
+                self.message = self
+                    .export()
+                    .map(|()| "Policy exported".into())
+                    .unwrap_or_else(|error| error);
+            }
+        });
+    }
+
+    fn simulator(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Test cases");
+            for (name, status, provider, code) in [
+                ("HTTP 405", "405", "", ""),
+                ("Provider 5670", "400", "custom", "5670"),
+                ("Other provider 5670", "400", "other", "5670"),
+                ("Fallback", "418", "", ""),
+            ] {
+                if ui.button(name).clicked() {
+                    self.case = Case {
+                        status: status.into(),
+                        provider: provider.into(),
+                        body_code: code.into(),
+                        text: String::new(),
+                    };
+                }
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            for (hint, value, width) in [
+                ("HTTP status", &mut self.case.status, 85.0),
+                ("Provider ID", &mut self.case.provider, 120.0),
+                ("Body code", &mut self.case.body_code, 100.0),
+                ("Error message", &mut self.case.text, 220.0),
+            ] {
+                ui.add(
+                    egui::TextEdit::singleline(value)
+                        .hint_text(hint)
+                        .desired_width(width),
+                );
+            }
+            if ui
+                .add_enabled(self.pending.is_none(), egui::Button::new("Simulate"))
+                .clicked()
+                && let Err(error) = self.simulate(ui.ctx())
+            {
+                self.active = None;
+                self.message = error;
+            }
+        });
+        if !self.message.is_empty() {
+            ui.label(&self.message);
+        }
+    }
+}
+
+impl eframe::App for Editor {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.receive_result();
+        egui::Panel::top("simulation").show(ui, |ui| {
+            ui.heading("ForgePath Error Policy");
+            self.simulator(ui);
+        });
+        egui::Panel::left("policy")
+            .default_size(385.0)
+            .resizable(true)
+            .show(ui, |ui| {
+                ui.heading("Policy TOML");
+                self.files(ui);
+                if ui.button("Refresh graph").clicked() {
+                    match self.draft.parse::<toml::Value>() {
+                        Ok(rules) => self.refresh_graph(&rules),
+                        Err(error) => self.message = error.to_string(),
+                    }
+                }
+                if self.draft != self.graph_source {
+                    ui.label("Graph shows an earlier draft");
+                }
+                egui::ScrollArea::both().show(ui, |ui| {
+                    if ui
+                        .add(
+                            egui::TextEdit::multiline(&mut self.draft)
+                                .code_editor()
+                                .desired_width(f32::INFINITY),
+                        )
+                        .changed()
+                    {
+                        self.active = None;
+                    }
+                });
+            });
+        egui::Panel::bottom("history")
+            .default_size(145.0)
+            .resizable(true)
+            .show(ui, |ui| {
+                ui.heading("Simulation history");
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    for run in self.history.iter().rev() {
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.button("Reuse input").clicked() {
+                                self.case = run.case.clone();
+                            }
+                            ui.label(format!(
+                                "HTTP {} · {} · {}",
+                                run.case.status, run.case.provider, run.case.body_code
+                            ));
+                            ui.label(
+                                run.outcome
+                                    .as_ref()
+                                    .map(Outcome::summary)
+                                    .unwrap_or_else(|error| error.clone()),
+                            );
+                        });
+                    }
+                });
+            });
+        egui::CentralPanel::default().show(ui, |ui| {
+            let outcome = self
+                .active
+                .and_then(|index| self.history[index].outcome.as_ref().ok());
+            SnarlWidget::new().show(&mut self.graph, &mut PolicyViewer { outcome }, ui);
+        });
+    }
+}
+
+fn main() -> eframe::Result {
+    eframe::run_native(
+        "ForgePath Error Policy",
+        eframe::NativeOptions {
+            viewport: egui::ViewportBuilder::default().with_inner_size([1440.0, 900.0]),
+            ..Default::default()
+        },
+        Box::new(|_| Ok(Box::new(Editor::new()))),
+    )
+}

@@ -105,3 +105,8 @@ cargo run --features gui
 - Ei duplikoi agenttilogiikkaa.
 - Käyttää Forgepathin sopimuksia: CLI, `--json` JSONL, trace/audit, config.
 - Chat-loki on source of truth; vektori-indeksi johdetaan myöhemmin.
+
+## Rinnakkainen policyeditori
+
+[egui-prototyyppi](../egui/README.md) käynnistyy omana ikkunanaan. Voit avata
+saman virhesääntöpohjan molemmissa editoreissa ja verrata simulaation reittejä.

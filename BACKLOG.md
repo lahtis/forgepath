@@ -25,6 +25,8 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogready.md#tila)
 
+- [x] [egui-policyeditorin rinnakkaisprototyyppi](src/forgepath/ui/egui/README.md) käyttää samaa virhesääntö-TOMLia ja simulaattoria kuin GTK4.
+- [ ] Vertaa editoreita samoilla virhepohjilla. Arvioi graafimuokkaus, pysyvä simulaatiohistoria ja live-reittien näyttö.
 - [x] Changelogin merkinnät on käännetty englanniksi, ja kielivaatimus on kirjattu [AGENTS.md-tiedostoon](AGENTS.md#recording-changes).
 - [x] Benchmarkin käyttöohjeessa on [kuvakaappaus terminaalimonitorista](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa).
 - [x] Benchmark keskeyttää vertailun, kun tehtävä päättyy tilaan `providers_unavailable`. Osittaiset lokit säilyvät. [Benchmarkin käyttöohje](benchmarks/demo-compare/README.md)
