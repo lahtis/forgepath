@@ -1,10 +1,10 @@
 use eframe::egui;
 use egui_snarl::{
-    InPin, InPinId, OutPin, OutPinId, Snarl,
+    InPin, InPinId, NodeId, OutPin, OutPinId, Snarl,
     ui::{PinInfo, SnarlViewer},
 };
 
-use crate::Outcome;
+use crate::{Outcome, rules::DraftRule};
 
 pub enum PolicyNode {
     Input,
@@ -15,6 +15,7 @@ pub enum PolicyNode {
     },
     Fallback,
     Policy(String),
+    Draft(DraftRule),
 }
 
 pub fn build(value: &toml::Value) -> Snarl<PolicyNode> {
@@ -100,8 +101,43 @@ pub fn build(value: &toml::Value) -> Snarl<PolicyNode> {
     graph
 }
 
+pub fn rebuild(value: &toml::Value, previous: &Snarl<PolicyNode>) -> Snarl<PolicyNode> {
+    let mut next = build(value);
+    for (_, position, node) in previous.nodes_pos_ids() {
+        if let PolicyNode::Draft(draft) = node {
+            next.insert_node(position, PolicyNode::Draft(draft.clone()));
+            continue;
+        }
+        let matching = next
+            .nodes_pos_ids()
+            .find(|(_, _, candidate)| match (node, candidate) {
+                (PolicyNode::Input, PolicyNode::Input)
+                | (PolicyNode::Fallback, PolicyNode::Fallback) => true,
+                (PolicyNode::Rule { id, .. }, PolicyNode::Rule { id: other, .. })
+                | (PolicyNode::Policy(id), PolicyNode::Policy(other)) => id == other,
+                _ => false,
+            })
+            .map(|(id, _, _)| id);
+        if let Some(id) = matching
+            && let Some(info) = next.get_node_info_mut(id)
+        {
+            info.pos = position;
+        }
+    }
+    next
+}
+
+pub enum RuleAction {
+    Save(NodeId),
+    Cancel(NodeId),
+}
+
 pub struct PolicyViewer<'a> {
     pub outcome: Option<&'a Outcome>,
+    pub codes: &'a [String],
+    pub rules: &'a [String],
+    pub transform: egui::emath::TSTransform,
+    pub action: Option<RuleAction>,
 }
 
 impl PolicyViewer<'_> {
@@ -114,6 +150,7 @@ impl PolicyViewer<'_> {
             PolicyNode::Rule { id, .. } => outcome.rule_id.as_ref() == Some(id),
             PolicyNode::Fallback => outcome.rule_id.is_none() && outcome.code.is_some(),
             PolicyNode::Policy(code) => outcome.code.as_ref() == Some(code),
+            PolicyNode::Draft(_) => false,
         }
     }
 }
@@ -127,6 +164,7 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
             PolicyNode::Rule { label, .. } => label,
             PolicyNode::Fallback => "Fallback",
             PolicyNode::Policy(code) => code,
+            PolicyNode::Draft(draft) => draft.template.label(),
         };
         if self.active(node) {
             format!("● {title}")
@@ -136,7 +174,7 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
     }
 
     fn inputs(&mut self, node: &PolicyNode) -> usize {
-        usize::from(!matches!(node, PolicyNode::Input))
+        usize::from(!matches!(node, PolicyNode::Input | PolicyNode::Draft(_)))
     }
 
     fn outputs(&mut self, node: &PolicyNode) -> usize {
@@ -174,7 +212,7 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
     }
 
     fn has_body(&mut self, node: &PolicyNode) -> bool {
-        matches!(node, PolicyNode::Rule { .. })
+        matches!(node, PolicyNode::Rule { .. } | PolicyNode::Draft(_))
     }
 
     fn show_body(
@@ -185,14 +223,57 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
         ui: &mut egui::Ui,
         graph: &mut Snarl<PolicyNode>,
     ) {
-        if let PolicyNode::Rule { condition, .. } = &graph[node] {
-            ui.set_max_width(320.0);
-            ui.add(egui::Label::new(condition).truncate())
-                .on_hover_text(condition);
+        match &mut graph[node] {
+            PolicyNode::Rule { condition, .. } => {
+                ui.set_max_width(320.0);
+                ui.add(egui::Label::new(condition.as_str()).truncate())
+                    .on_hover_text(condition.as_str());
+            }
+            PolicyNode::Draft(draft) => {
+                let previous_code = draft.code.clone();
+                ui.push_id(node, |ui| {
+                    draft.fields(ui, self.codes, self.rules);
+                    if !draft.error.is_empty() {
+                        ui.colored_label(ui.visuals().error_fg_color, &draft.error);
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("Add rule").clicked() {
+                            self.action = Some(RuleAction::Save(node));
+                        }
+                        if ui.button("Cancel").clicked() {
+                            self.action = Some(RuleAction::Cancel(node));
+                        }
+                    });
+                });
+                if previous_code != draft.code {
+                    graph.drop_outputs(OutPinId { node, output: 0 });
+                }
+            }
+            _ => {}
         }
     }
 
-    fn connect(&mut self, _: &OutPin, _: &InPin, _: &mut Snarl<PolicyNode>) {}
+    fn current_transform(
+        &mut self,
+        to_global: &mut egui::emath::TSTransform,
+        _: &mut Snarl<PolicyNode>,
+    ) {
+        self.transform = *to_global;
+    }
+
+    fn connect(&mut self, from: &OutPin, to: &InPin, graph: &mut Snarl<PolicyNode>) {
+        let PolicyNode::Policy(code) = &graph[to.id.node] else {
+            return;
+        };
+        let code = code.clone();
+        let PolicyNode::Draft(draft) = &mut graph[from.id.node] else {
+            return;
+        };
+        draft.code = code;
+        graph.drop_outputs(from.id);
+        graph.connect(from.id, to.id);
+    }
+
     fn disconnect(&mut self, _: &OutPin, _: &InPin, _: &mut Snarl<PolicyNode>) {}
     fn drop_outputs(&mut self, _: &OutPin, _: &mut Snarl<PolicyNode>) {}
     fn drop_inputs(&mut self, _: &InPin, _: &mut Snarl<PolicyNode>) {}

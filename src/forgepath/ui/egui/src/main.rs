@@ -1,5 +1,6 @@
 mod graph;
 mod profiles;
+mod rules;
 
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
@@ -13,7 +14,8 @@ use eframe::egui;
 use egui_snarl::{Snarl, ui::SnarlWidget};
 use serde::{Deserialize, Serialize};
 
-use graph::{PolicyNode, PolicyViewer};
+use graph::{PolicyNode, PolicyViewer, RuleAction};
+use rules::{DraftRule, Template};
 
 const EXAMPLE: &str = include_str!("../example-policy.toml");
 
@@ -54,6 +56,7 @@ enum PolicyTab {
     Toml,
     TestCases,
     Providers,
+    RuleTemplates,
 }
 
 #[derive(Deserialize)]
@@ -183,6 +186,8 @@ struct Editor {
     profiles: profiles::Profiles,
     graph: Snarl<PolicyNode>,
     graph_source: String,
+    reference_codes: Vec<String>,
+    add_template: Option<Template>,
     pending: Option<(String, Receiver<Run>)>,
     history: Vec<Run>,
     active: Option<usize>,
@@ -203,6 +208,8 @@ impl Editor {
             profiles: profiles::Profiles::default(),
             graph: graph::build(&EXAMPLE.parse().expect("example TOML must parse")),
             graph_source: EXAMPLE.into(),
+            reference_codes: rules::reference_codes(),
+            add_template: None,
             pending: None,
             history: Vec::new(),
             active: None,
@@ -212,7 +219,7 @@ impl Editor {
 
     fn refresh_graph(&mut self, rules: &toml::Value) {
         if self.graph_source != self.draft {
-            self.graph = graph::build(rules);
+            self.graph = graph::rebuild(rules, &self.graph);
             self.graph_source.clone_from(&self.draft);
         }
     }
@@ -285,7 +292,8 @@ impl Editor {
             .map_err(|error| error.to_string())?;
         self.draft = draft;
         self.active = None;
-        self.refresh_graph(&rules);
+        self.graph = graph::build(&rules);
+        self.graph_source.clone_from(&self.draft);
         Ok(())
     }
 
@@ -356,6 +364,119 @@ impl Editor {
         });
     }
 
+    fn rule_templates(&mut self, ui: &mut egui::Ui) {
+        ui.label("Drag a template into the graph to create a rule.");
+        for template in Template::ALL {
+            ui.horizontal_wrapped(|ui| {
+                ui.dnd_drag_source(ui.id().with(template.label()), template, |ui| {
+                    ui.strong(template.label());
+                });
+                if ui.button("Add").clicked() {
+                    self.add_template = Some(template);
+                }
+            });
+        }
+    }
+
+    fn policy_graph(&mut self, ui: &mut egui::Ui) {
+        let canvas = ui.available_rect_before_wrap();
+        let mut codes = self.reference_codes.clone();
+        let mut rules = Vec::new();
+        for (_, _, node) in self.graph.nodes_pos_ids() {
+            match node {
+                PolicyNode::Policy(code) => codes.push(code.clone()),
+                PolicyNode::Rule { id, .. } => rules.push(id.clone()),
+                _ => {}
+            }
+        }
+        codes.sort();
+        codes.dedup();
+        let mut viewer = PolicyViewer {
+            outcome: self
+                .active
+                .and_then(|index| self.history[index].outcome.as_ref().ok()),
+            codes: &codes,
+            rules: &rules,
+            transform: egui::emath::TSTransform::IDENTITY,
+            action: None,
+        };
+        SnarlWidget::new().show(&mut self.graph, &mut viewer, ui);
+        let dropped = ui
+            .ctx()
+            .input(|input| {
+                input
+                    .pointer
+                    .any_released()
+                    .then(|| input.pointer.interact_pos())
+                    .flatten()
+            })
+            .filter(|point| canvas.contains(*point))
+            .and_then(|point| {
+                egui::DragAndDrop::take_payload::<Template>(ui.ctx())
+                    .map(|template| (*template, point))
+            });
+        let transform = viewer.transform;
+        let action = viewer.action;
+        if let Some((template, position)) = dropped.or_else(|| {
+            self.add_template
+                .take()
+                .map(|template| (template, canvas.center()))
+        }) {
+            self.graph.insert_node(
+                transform.inverse() * position,
+                PolicyNode::Draft(DraftRule::new(template)),
+            );
+            ui.ctx().request_repaint();
+        }
+        match action {
+            Some(RuleAction::Save(node)) => self.save_rule(node),
+            Some(RuleAction::Cancel(node)) => {
+                self.graph.remove_node(node);
+            }
+            None => {}
+        }
+    }
+
+    fn save_rule(&mut self, node: egui_snarl::NodeId) {
+        let PolicyNode::Draft(draft) = &self.graph[node] else {
+            return;
+        };
+        let result = draft.insert(&self.draft).and_then(|(text, id)| {
+            let rules = text
+                .parse::<toml::Value>()
+                .map_err(|error| error.to_string())?;
+            Ok((text, id, rules))
+        });
+        match result {
+            Ok((text, id, rules)) => {
+                let position = self
+                    .graph
+                    .get_node_info(node)
+                    .expect("draft node exists")
+                    .pos;
+                self.graph.remove_node(node);
+                self.draft = text;
+                self.active = None;
+                self.refresh_graph(&rules);
+                let saved = self.graph.node_ids().find_map(|(key, entry)| {
+                    matches!(entry, PolicyNode::Rule { id: saved_id, .. } if saved_id == &id)
+                        .then_some(key)
+                });
+                if let Some(key) = saved
+                    && let Some(info) = self.graph.get_node_info_mut(key)
+                {
+                    info.pos = position;
+                }
+                self.message = format!("Added rule {id}");
+            }
+            Err(error) => {
+                if let PolicyNode::Draft(draft) = &mut self.graph[node] {
+                    draft.error = error;
+                }
+            }
+        }
+    }
+
     fn simulator(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
             for (hint, value, width) in [
@@ -396,10 +517,11 @@ impl eframe::App for Editor {
             .default_size(385.0)
             .resizable(true)
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.selectable_value(&mut self.tab, PolicyTab::Toml, "Policy TOML");
                     ui.selectable_value(&mut self.tab, PolicyTab::TestCases, "Test cases");
                     ui.selectable_value(&mut self.tab, PolicyTab::Providers, "Providers");
+                    ui.selectable_value(&mut self.tab, PolicyTab::RuleTemplates, "Rule templates");
                 });
                 match self.tab {
                     PolicyTab::TestCases => {
@@ -409,6 +531,10 @@ impl eframe::App for Editor {
                     PolicyTab::Providers => {
                         self.profiles
                             .show(ui, &self.program, &mut self.case.provider);
+                        return;
+                    }
+                    PolicyTab::RuleTemplates => {
+                        self.rule_templates(ui);
                         return;
                     }
                     PolicyTab::Toml => {}
@@ -476,12 +602,7 @@ impl eframe::App for Editor {
                     }
                 });
             });
-        egui::CentralPanel::default().show(ui, |ui| {
-            let outcome = self
-                .active
-                .and_then(|index| self.history[index].outcome.as_ref().ok());
-            SnarlWidget::new().show(&mut self.graph, &mut PolicyViewer { outcome }, ui);
-        });
+        egui::CentralPanel::default().show(ui, |ui| self.policy_graph(ui));
     }
 }
 
@@ -499,6 +620,46 @@ fn main() -> eframe::Result {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dropping_a_template_on_the_canvas_adds_a_draft_node() {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new();
+        let original = editor.draft.clone();
+        let point = egui::pos2(450.0, 300.0);
+        let screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(900.0, 600.0),
+        ));
+        for pressed in [true, false] {
+            let input = egui::RawInput {
+                screen_rect,
+                events: vec![egui::Event::PointerButton {
+                    pos: point,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                if pressed {
+                    egui::DragAndDrop::set_payload(&ctx, Template::Http);
+                }
+                editor.policy_graph(ui);
+            });
+            output.textures_delta.clear();
+        }
+        assert_eq!(
+            editor
+                .graph
+                .nodes()
+                .filter(|node| matches!(node, PolicyNode::Draft(_)))
+                .count(),
+            1
+        );
+        assert_eq!(editor.draft, original);
+    }
 
     #[test]
     fn successful_response_without_error_fields_skips_policy_evaluation() {

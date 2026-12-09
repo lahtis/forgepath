@@ -44,9 +44,22 @@ Groqin 429 on ajosta [1.48](../../../../docs/compare-runs/1.48/results.md#9-prov
 OpenRouterin 429 ja Geminin 503 ajosta [1.28](../../../../docs/compare-runs/1.28/results.md#9-provider-vaihdot-429rate_limit-ja-cooldown-trace).
 Odotettu virheluokka tulee vertailupohjasta. Simulaatio ei käynnistä varamallia.
 
-Graafissa voi siirtää solmuja ja tarkastella kytkentöjä. Säännöt ja niiden
-järjestys muokataan TOMLissa. Simulaatiohistoria säilyy istunnon ajan. Live-ajoja
-varten tarvitaan jäljitystapahtumat, joista näkyy osunut sääntö.
+## Uuden säännön lisääminen graafissa
+
+1. Avaa **Rule templates** ja vedä graafiin **HTTP status**, **Provider error code**
+   tai molemmat ehdot sisältävä pohja. **Add** avaa saman laatikon graafin keskelle.
+2. Täytä ehdot suoraan laatikossa. Tavallisille HTTP-virheille on valmiit valinnat.
+   Tarjoajatunnus on valinnainen ja tarjoajan oma virhekoodi syötetään käsin.
+   Valitse luokitus tai vedä laatikon ulostulosta johto olemassa olevaan luokituslaatikkoon.
+3. Valitse **Priority**-kentästä, minkä säännön edelle uusi sääntö lisätään.
+   Oletus on listan loppu. Simulaatiossa ensimmäinen täsmäävä sääntö voittaa.
+4. **Add rule** kirjoittaa säännön nykyiseen TOML-luonnokseen. Jos luokituksen
+   policy puuttuu, editori kopioi sen OpenAI-yhteensopivasta vertailupohjasta.
+   Kokeile sääntöä **Simulate**-painikkeella ja vie halutessasi TOML-kopio.
+
+Olemassa olevia sääntöjä voi muokata **Policy TOML** -välilehdeltä.
+Simulaatiohistoria säilyy istunnon ajan. Live-ajoja varten tarvitaan
+jäljitystapahtumat, joista näkyy osunut sääntö.
 
 ## Tarjoajaprofiilit
 
