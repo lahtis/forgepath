@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- GTK4: show a real-time progress bar for Ollama model downloads, including percent and size status when available, and keep cancel/reset behavior on completion or failure.
+
 - egui: document installation commands and runtime requirements in the README.
 
 - egui: zoom the policy graph with the mouse wheel.

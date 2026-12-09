@@ -86,6 +86,14 @@ pub async fn installed_models(
     Ok(models)
 }
 
+#[derive(Clone, Debug)]
+pub struct PullProgress {
+    pub fraction: Option<f64>,
+    pub text: String,
+    pub done: bool,
+    pub success: bool,
+}
+
 #[cfg(feature = "gui")]
 pub fn change_ollama_model(
     model: &str,
@@ -96,6 +104,116 @@ pub fn change_ollama_model(
     let flags =
         gtk4::gio::SubprocessFlags::STDOUT_SILENCE | gtk4::gio::SubprocessFlags::STDERR_SILENCE;
     launch_ollama(&[verb, "--", model], host, flags)
+}
+
+#[cfg(feature = "gui")]
+pub fn start_ollama_pull(
+    model: &str,
+    host: Option<&str>,
+) -> Result<(std::sync::mpsc::Receiver<PullProgress>, std::sync::Arc<std::sync::atomic::AtomicBool>), String> {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{mpsc, Arc};
+
+    let mut cmd = Command::new(OLLAMA_COMMAND);
+    cmd.args(["pull", "--", model]);
+    if let Some(host) = host {
+        cmd.env("OLLAMA_HOST", host);
+    }
+    cmd.stdout(Stdio::null());
+    cmd.stderr(Stdio::piped());
+    let mut child = cmd.spawn().map_err(|err| err.to_string())?;
+    let stderr = child.stderr.take().ok_or("no stderr")?;
+    let (tx, rx) = mpsc::channel();
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let cancelled_flag = cancelled.clone();
+    let model_name = model.to_owned();
+    std::thread::spawn(move || {
+        let mut bytes = std::io::BufReader::new(stderr);
+        let mut chunk = [0u8; 1024];
+        let mut pending = String::new();
+        loop {
+            match bytes.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => {
+                    pending.push_str(&String::from_utf8_lossy(&chunk[..n]));
+                    while let Some(pos) = pending.find(['\r', '\n']) {
+                        let line = pending[..pos].trim().to_string();
+                        pending = pending[pos + 1..].to_string();
+                        if line.is_empty() {
+                            continue;
+                        }
+                        if let Some(progress) = parse_pull_line(&line) {
+                            let _ = tx.send(progress);
+                        }
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        let tail = pending.trim();
+        if !tail.is_empty() {
+            if let Some(progress) = parse_pull_line(tail) {
+                let _ = tx.send(progress);
+            }
+        }
+        let success = loop {
+            if cancelled_flag.load(Ordering::Relaxed) {
+                let _ = child.kill();
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => break status.success() && !cancelled_flag.load(Ordering::Relaxed),
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
+                Err(_) => break false,
+            }
+        };
+        let _ = tx.send(PullProgress {
+            fraction: Some(if success { 1.0 } else { 0.0 }),
+            text: model_name,
+            done: true,
+            success,
+        });
+    });
+    Ok((rx, cancelled))
+}
+
+pub fn parse_pull_line(line: &str) -> Option<PullProgress> {
+    let line = line.trim();
+    if line.is_empty() {
+        return None;
+    }
+    let lower = line.to_lowercase();
+    if lower.starts_with("pulling manifest") {
+        return Some(PullProgress { fraction: Some(0.0), text: line.to_string(), done: false, success: false });
+    }
+    if lower.starts_with("verifying") {
+        return Some(PullProgress { fraction: None, text: line.to_string(), done: false, success: false });
+    }
+    if lower.starts_with("writing manifest") || lower.starts_with("writing") {
+        return Some(PullProgress { fraction: Some(0.99), text: line.to_string(), done: false, success: false });
+    }
+    if lower.starts_with("success") {
+        return Some(PullProgress { fraction: Some(1.0), text: line.to_string(), done: false, success: false });
+    }
+    // progress line like: pulling abcdef:  45% ▕...▏ 1.2 GB/2.7 GB  ...
+    if lower.starts_with("pulling ") {
+        if let Some(percent_pos) = line.find('%') {
+            // find number before %
+            let before = &line[..percent_pos];
+            let num: String = before.chars().rev().take_while(|c| c.is_ascii_digit()).collect::<String>().chars().rev().collect();
+            if let Ok(pct) = num.parse::<f64>() {
+                let fraction = (pct / 100.0).clamp(0.0, 1.0);
+                // try to extract human readable size/speed tail
+                let text = line.to_string();
+                return Some(PullProgress { fraction: Some(fraction), text, done: false, success: false });
+            }
+        }
+        // pulling digest line without percent yet
+        return Some(PullProgress { fraction: None, text: line.to_string(), done: false, success: false });
+    }
+    // fallback: show line, keep indeterminate
+    Some(PullProgress { fraction: None, text: line.to_string(), done: false, success: false })
 }
 
 #[cfg(feature = "gui")]
@@ -214,6 +332,27 @@ fn parse_placement<'a>(output: &'a str, model: &InstalledModel) -> Option<&'a st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_ollama_pull_progress_lines() {
+        let p = parse_pull_line("pulling manifest").unwrap();
+        assert_eq!(p.fraction, Some(0.0));
+        assert!(!p.done);
+
+        let p = parse_pull_line("pulling abcdef:  45% ▕██▏ 1.2 GB/2.7 GB  10 MB/s  2m").unwrap();
+        assert_eq!(p.fraction, Some(0.45));
+        assert!(p.text.contains("45%"));
+
+        let p = parse_pull_line("verifying sha256 digest").unwrap();
+        assert_eq!(p.fraction, None);
+        assert!(p.text.to_lowercase().contains("verifying"));
+
+        let p = parse_pull_line("writing manifest").unwrap();
+        assert_eq!(p.fraction, Some(0.99));
+
+        let p = parse_pull_line("success").unwrap();
+        assert_eq!(p.fraction, Some(1.0));
+    }
 
     #[test]
     fn reads_ollama_processor_placement_for_the_requested_model() {

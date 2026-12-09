@@ -143,6 +143,13 @@ pub fn present(
     controls.append(&add);
     page.append(&controls);
 
+    let download_bar = gtk4::ProgressBar::builder()
+        .hexpand(true)
+        .show_text(true)
+        .build();
+    download_bar.set_visible(false);
+    page.append(&download_bar);
+
     let progress = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let spinner = gtk4::Spinner::new();
     progress.append(&spinner);
@@ -206,6 +213,7 @@ pub fn present(
         catalog,
         models: RefCell::new(Vec::new()),
         status,
+        download_bar,
         spinner,
         stop,
         refresh: refresh.downgrade(),
@@ -213,6 +221,7 @@ pub fn present(
         window: window.downgrade(),
         picker: picker.downgrade(),
         process: RefCell::new(None),
+        pull_cancel: RefCell::new(None),
         cancelled: Cell::new(false),
         busy: Cell::new(false),
         can_manage,
@@ -225,7 +234,11 @@ pub fn present(
     let current = Rc::downgrade(&view);
     view.stop.connect_clicked(move |button| {
         if let Some(current) = current.upgrade() {
-            if let Some(process) = current.process.borrow().as_ref() {
+            if let Some(flag) = current.pull_cancel.borrow().as_ref() {
+                current.cancelled.set(true);
+                flag.store(true, std::sync::atomic::Ordering::Relaxed);
+                button.set_sensitive(false);
+            } else if let Some(process) = current.process.borrow().as_ref() {
                 current.cancelled.set(true);
                 process.force_exit();
                 button.set_sensitive(false);
@@ -234,10 +247,9 @@ pub fn present(
     });
     let current = Rc::downgrade(&view);
     window.connect_close_request(move |_| {
-        if current
-            .upgrade()
-            .is_some_and(|view| view.process.borrow().is_some())
-        {
+        if current.upgrade().is_some_and(|view| {
+            view.process.borrow().is_some() || view.pull_cancel.borrow().is_some()
+        }) {
             gtk4::glib::Propagation::Stop
         } else {
             gtk4::glib::Propagation::Proceed
@@ -324,6 +336,7 @@ struct ModelsView {
     catalog: Vec<CatalogModel>,
     models: RefCell<Vec<InstalledModel>>,
     status: gtk4::Label,
+    download_bar: gtk4::ProgressBar,
     spinner: gtk4::Spinner,
     stop: gtk4::Button,
     refresh: gtk4::glib::WeakRef<gtk4::Button>,
@@ -331,6 +344,7 @@ struct ModelsView {
     window: gtk4::glib::WeakRef<adw::Window>,
     picker: gtk4::glib::WeakRef<gtk4::MenuButton>,
     process: RefCell<Option<gtk4::gio::Subprocess>>,
+    pull_cancel: RefCell<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>>,
     cancelled: Cell<bool>,
     busy: Cell<bool>,
     can_manage: bool,
@@ -765,6 +779,21 @@ impl ModelsView {
         dialog.present();
     }
 
+    fn hide_download_progress(&self) {
+        self.download_bar.set_visible(false);
+        self.download_bar.set_fraction(0.0);
+        self.download_bar.set_text(None);
+    }
+
+    fn show_download_progress(&self, fraction: Option<f64>, text: &str) {
+        self.download_bar.set_visible(true);
+        match fraction {
+            Some(f) => self.download_bar.set_fraction(f.clamp(0.0, 1.0)),
+            None => self.download_bar.pulse(),
+        }
+        self.download_bar.set_text(Some(text));
+    }
+
     fn change_model(self: &Rc<Self>, name: String, remove: bool) {
         let Target::Ollama { host } = &self.target else {
             return;
@@ -772,38 +801,116 @@ impl ModelsView {
         if self.busy.get() {
             return;
         }
-        let Ok(process) = chat_models::change_ollama_model(&name, remove, host.as_deref()) else {
-            self.status.set_label(self.strings.model_operation_failed);
-            return;
-        };
 
-        *self.process.borrow_mut() = Some(process.clone());
+        // Removal: keep simple subprocess path (no meaningful byte progress).
+        if remove {
+            let Ok(process) = chat_models::change_ollama_model(&name, true, host.as_deref()) else {
+                self.status.set_label(self.strings.model_operation_failed);
+                return;
+            };
+            *self.process.borrow_mut() = Some(process.clone());
+            self.set_busy(true);
+            self.cancelled.set(false);
+            self.stop.set_sensitive(true);
+            self.stop.set_visible(false);
+            self.hide_download_progress();
+            self.status
+                .set_label(&format!("{} {name}", self.strings.removing_model));
+            let view = self.clone();
+            gtk4::glib::MainContext::default().spawn_local(async move {
+                let success = process.wait_check_future().await.is_ok();
+                view.process.borrow_mut().take();
+                view.set_busy(false);
+                view.stop.set_visible(false);
+                if success {
+                    if view.selected.borrow().as_deref() == Some(&name) {
+                        view.select(None);
+                    }
+                    view.reload();
+                } else if view.cancelled.get() {
+                    view.status.set_label(view.strings.cancelled);
+                } else {
+                    view.status.set_label(view.strings.model_operation_failed);
+                }
+            });
+            return;
+        }
+
+        // Download/pull: stream progress from stderr for a real-time progress bar.
+        let (rx, cancel_flag) = match chat_models::start_ollama_pull(&name, host.as_deref()) {
+            Ok(v) => v,
+            Err(_) => {
+                self.status.set_label(self.strings.model_operation_failed);
+                return;
+            }
+        };
+        *self.pull_cancel.borrow_mut() = Some(cancel_flag);
         self.set_busy(true);
         self.cancelled.set(false);
         self.stop.set_sensitive(true);
-        self.stop.set_visible(!remove);
-        let action = if remove {
-            self.strings.removing_model
-        } else {
-            self.strings.downloading_model
-        };
-        self.status.set_label(&format!("{action} {name}"));
+        self.stop.set_visible(true);
+        self.status
+            .set_label(&format!("{} {name}", self.strings.downloading_model));
+        self.show_download_progress(Some(0.0), self.strings.download_preparing);
+
         let view = self.clone();
-        gtk4::glib::MainContext::default().spawn_local(async move {
-            let success = process.wait_check_future().await.is_ok();
-            view.process.borrow_mut().take();
-            view.set_busy(false);
-            view.stop.set_visible(false);
-            if success {
-                if remove && view.selected.borrow().as_deref() == Some(&name) {
-                    view.select(None);
-                }
-                view.reload();
-            } else if view.cancelled.get() {
-                view.status.set_label(view.strings.cancelled);
-            } else {
-                view.status.set_label(view.strings.model_operation_failed);
+        let name_for_done = name.clone();
+        gtk4::glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
+            let mut last: Option<chat_models::PullProgress> = None;
+            while let Ok(progress) = rx.try_recv() {
+                last = Some(progress);
             }
+            if let Some(progress) = last {
+                if progress.done {
+                    view.pull_cancel.borrow_mut().take();
+                    view.set_busy(false);
+                    view.stop.set_visible(false);
+                    if progress.success {
+                        view.show_download_progress(Some(1.0), view.strings.download_complete);
+                        view.status
+                            .set_label(&format!("{} {}", view.strings.download_complete, name_for_done));
+                        // keep bar visible briefly, then refresh/hide
+                        let v = view.clone();
+                        gtk4::glib::timeout_add_local_once(std::time::Duration::from_millis(800), move || {
+                            v.hide_download_progress();
+                            v.reload();
+                        });
+                    } else if view.cancelled.get() {
+                        view.hide_download_progress();
+                        view.status.set_label(view.strings.cancelled);
+                    } else {
+                        view.hide_download_progress();
+                        view.status.set_label(view.strings.model_operation_failed);
+                    }
+                    return gtk4::glib::ControlFlow::Break;
+                } else {
+                    let text = if progress.text.to_lowercase().contains("verifying") {
+                        view.strings.download_verifying.to_string()
+                    } else if progress.text.to_lowercase().contains("writing") {
+                        view.strings.download_writing.to_string()
+                    } else {
+                        // Keep the informative ollama line (includes % / sizes) when present.
+                        progress.text.clone()
+                    };
+                    // If we have a percent but also a descriptive ollama line, show it as bar text.
+                    let bar_text = if progress.fraction.is_some() {
+                        progress.text.as_str()
+                    } else {
+                        text.as_str()
+                    };
+                    view.status
+                        .set_label(&format!("{} {name_for_done}", view.strings.downloading_model));
+                    view.show_download_progress(progress.fraction, bar_text);
+                }
+            } else if view.cancelled.get() {
+                // waiting for thread to report done
+            } else {
+                // no new line: pulse if indeterminate
+                if view.download_bar.is_visible() && view.download_bar.fraction() <= 0.0 {
+                    view.download_bar.pulse();
+                }
+            }
+            gtk4::glib::ControlFlow::Continue
         });
     }
 }
