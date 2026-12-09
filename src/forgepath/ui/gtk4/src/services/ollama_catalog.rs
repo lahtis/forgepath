@@ -87,6 +87,7 @@ struct Catalog {
 }
 
 const BUNDLED_CATALOG_TOML: &str = include_str!("../../data/ollama-models.toml");
+const OLLAMA_LIBRARY_URL: &str = "https://ollama.com/api/tags";
 
 pub fn cache_path() -> Option<std::path::PathBuf> {
     dirs::cache_dir().map(|dir| dir.join("forgepath").join("ollama-models.toml"))
@@ -96,6 +97,31 @@ pub fn bundled() -> Vec<CatalogModel> {
     toml::from_str::<Catalog>(BUNDLED_CATALOG_TOML)
         .expect("bundled Ollama model catalog must be valid TOML")
         .models
+}
+
+fn save_cache(models: &[CatalogModel]) -> Option<std::path::PathBuf> {
+    let path = cache_path()?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).ok()?;
+    }
+    let mut out = String::from(
+        "# Cached Ollama model catalog. Refreshed from ollama.com/api/tags.\n",
+    );
+    for model in models {
+        let purpose = match model.purpose {
+            Purpose::Coding => "coding",
+            Purpose::Chat => "chat",
+            Purpose::Images => "images",
+        };
+        out.push_str("\n[[models]]\n");
+        out.push_str(&format!("id = {:?}\n", model.id));
+        out.push_str(&format!("title = {:?}\n", model.title));
+        out.push_str(&format!("purpose = {:?}\n", purpose));
+        out.push_str(&format!("size = {:?}\n", model.size));
+        out.push_str(&format!("digest_prefix = {:?}\n", model.digest_prefix));
+    }
+    std::fs::write(&path, out).ok()?;
+    Some(path)
 }
 
 /// Load the Ollama model catalog from the user cache, falling back to the
@@ -110,19 +136,189 @@ pub fn load() -> Vec<CatalogModel> {
             }
         } else {
             // Seed the cache with the bundled default so it can be updated.
-            if let Some(parent) = path.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            let _ = std::fs::write(&path, BUNDLED_CATALOG_TOML);
+            let _ = save_cache(&bundled());
         }
     }
     bundled()
+}
+
+#[derive(Deserialize)]
+struct RemoteTags {
+    models: Vec<RemoteModel>,
+}
+
+#[derive(Deserialize)]
+struct RemoteModel {
+    name: String,
+    #[serde(default)]
+    size: u64,
+    #[serde(default)]
+    digest: String,
+    #[serde(default)]
+    capabilities: Vec<String>,
+    #[serde(default)]
+    details: RemoteDetails,
+}
+
+#[derive(Default, Deserialize)]
+struct RemoteDetails {
+    #[serde(default)]
+    parameter_size: String,
+}
+
+fn format_size(bytes: u64) -> String {
+    if bytes == 0 {
+        return "?".to_string();
+    }
+    let gb = bytes as f64 / 1_000_000_000.0;
+    if gb >= 1.0 {
+        if gb >= 10.0 {
+            format!("{:.0} GB", gb)
+        } else {
+            format!("{:.1} GB", gb).replace(".0 ", " ")
+        }
+    } else {
+        let mb = bytes as f64 / 1_000_000.0;
+        format!("{:.0} MB", mb)
+    }
+}
+
+fn title_for(name: &str, param: &str) -> String {
+    let (family, tag) = split_tag(name);
+    let base = family
+        .split(['-', '_', '/'])
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            let mut chars = p.chars();
+            match chars.next() {
+                Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    let suffix = if !param.trim().is_empty() {
+        param.trim().to_uppercase()
+    } else if let Some(tag) = tag {
+        tag.to_uppercase()
+    } else {
+        String::new()
+    };
+    if suffix.is_empty() || base.to_uppercase().ends_with(&suffix.to_uppercase()) {
+        base
+    } else {
+        format!("{base} · {suffix}")
+    }
+}
+
+fn purpose_for(caps: &[String], name: &str) -> Purpose {
+    let has = |needle: &str| caps.iter().any(|c| c.eq_ignore_ascii_case(needle));
+    let lower = name.to_lowercase();
+    if has("vision") {
+        return Purpose::Images;
+    }
+    if lower.contains("coder") || lower.contains("code") || lower.contains("devstral") {
+        return Purpose::Coding;
+    }
+    // Default to chat for general completion models.
+    Purpose::Chat
+}
+
+fn parse_remote_catalog(body: &str) -> Result<Vec<CatalogModel>, String> {
+    let parsed: RemoteTags = serde_json::from_str(body).map_err(|e| e.to_string())?;
+    let mut models = Vec::new();
+    for m in parsed.models {
+        let name = m.name.trim().to_string();
+        if name.is_empty() {
+            continue;
+        }
+        let digest_prefix = m
+            .digest
+            .trim()
+            .trim_start_matches("sha256:")
+            .chars()
+            .take(12)
+            .collect::<String>();
+        models.push(CatalogModel {
+            title: title_for(&name, &m.details.parameter_size),
+            purpose: purpose_for(&m.capabilities, &name),
+            size: format_size(m.size),
+            digest_prefix,
+            id: name,
+        });
+    }
+    models.sort_by(|a, b| a.id.cmp(&b.id));
+    models.dedup_by(|a, b| a.id == b.id);
+    Ok(models)
+}
+
+#[cfg(feature = "gui")]
+pub async fn refresh_remote() -> Result<Vec<CatalogModel>, String> {
+    use gtk4::gio::{Subprocess, SubprocessFlags};
+    use std::ffi::OsStr;
+    let args = [
+        "curl",
+        "--disable",
+        "--noproxy",
+        "*",
+        "--proto",
+        "=http,https",
+        "--silent",
+        "--location",
+        "--max-time",
+        "15",
+        "--max-filesize",
+        "8388608",
+        "--write-out",
+        "\n%{http_code}",
+        "--globoff",
+        "--",
+        OLLAMA_LIBRARY_URL,
+    ];
+    let argv: Vec<_> = args.iter().map(OsStr::new).collect();
+    let process = Subprocess::newv(&argv, SubprocessFlags::STDOUT_PIPE).map_err(|e| e.to_string())?;
+    let (stdout, _) = process
+        .communicate_utf8_future(None)
+        .await
+        .map_err(|e| e.to_string())?;
+    if !process.is_successful() {
+        return Err("curl failed".into());
+    }
+    let (body, code) = stdout
+        .as_deref()
+        .and_then(|output| output.rsplit_once('\n'))
+        .ok_or("invalid response")?;
+    if code != "200" {
+        return Err(format!("HTTP {code}"));
+    }
+    let models = parse_remote_catalog(body)?;
+    if models.is_empty() {
+        return Err("empty catalog".into());
+    }
+    let _ = save_cache(&models);
+    Ok(models)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn parses_remote_ollama_library_catalog() {
+        let body = r#"{"models":[
+            {"name":"qwen3:4b","size":2600000000,"digest":"sha256:abc123def456789","capabilities":["completion","tools"],"details":{"parameter_size":"4B"}},
+            {"name":"llava:7b","size":4700000000,"digest":"def456abc123789","capabilities":["completion","vision"],"details":{"parameter_size":"7B"}}
+        ]}"#;
+        let models = parse_remote_catalog(body).expect("parse");
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].id, "llava:7b");
+        assert_eq!(models[0].digest_prefix, "def456abc123");
+        assert_eq!(models[1].id, "qwen3:4b");
+        assert_eq!(models[1].size, "2.6 GB");
+        assert!(matches!(models[0].purpose, Purpose::Images));
+        assert!(matches!(models[1].purpose, Purpose::Chat));
+    }
 
     #[test]
     fn recommends_nearest_smaller_and_larger_variants_for_an_alias() {

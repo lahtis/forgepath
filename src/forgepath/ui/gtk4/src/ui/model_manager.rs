@@ -384,8 +384,14 @@ impl ModelsView {
         self.set_busy(true);
         self.status.set_label(self.strings.loading_models);
         let view = self.clone();
+        let refresh_catalog = view.available_list.is_some();
         gtk4::glib::MainContext::default().spawn_local(async move {
             let (models, failed) = view.target.models(view.timeout).await;
+            let remote = if refresh_catalog {
+                Some(ollama_catalog::refresh_remote().await)
+            } else {
+                None
+            };
             view.set_busy(false);
             if failed {
                 // Avoid hiding downloadable catalog entries behind stale install state.
@@ -393,15 +399,29 @@ impl ModelsView {
             } else {
                 *view.models.borrow_mut() = models;
             }
+            let mut catalog_note = None;
+            if let Some(result) = remote {
+                match result {
+                    Ok(models) if !models.is_empty() => {
+                        *view.catalog.borrow_mut() = models;
+                    }
+                    Ok(_) => {}
+                    Err(_) => {
+                        // Keep cached/bundled catalog on network errors.
+                        catalog_note = Some(view.strings.using_saved_models);
+                    }
+                }
+            }
             // Always re-render so catalog availability reflects current installed list.
             view.render_rows();
             view.render_catalog();
-            view.status
-                .set_label(if failed {
-                    view.strings.model_load_failed
-                } else {
-                    ""
-                });
+            view.status.set_label(if failed {
+                view.strings.model_load_failed
+            } else if let Some(note) = catalog_note {
+                note
+            } else {
+                ""
+            });
         });
     }
 
