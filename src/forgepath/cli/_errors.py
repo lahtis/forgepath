@@ -3,8 +3,12 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
+from urllib.parse import urlsplit
 
+from forgepath.core.config import AgentConfig, resolve_config_path
 from forgepath.core.error_rules import evaluate_error_rules
+from forgepath.core.utils.safe_local_http import LOOPBACK_HOSTS
 
 from ._helpers import eprint, print_json
 
@@ -16,6 +20,11 @@ def add_errors_parser(subparsers: argparse._SubParsersAction) -> None:
         "simulate", help="Evaluate a JSON object with rules and input fields from stdin",
     )
     simulate.set_defaults(func=cmd_simulate)
+    profiles = commands.add_parser(
+        "profiles", help="List configured providers and API modes as JSON",
+    )
+    profiles.add_argument("--config", help="Explicit configuration file")
+    profiles.set_defaults(func=cmd_profiles)
 
 
 def cmd_simulate(_args: argparse.Namespace) -> int:
@@ -28,4 +37,55 @@ def cmd_simulate(_args: argparse.Namespace) -> int:
         eprint(f"error: {exc}")
         return 2
     print_json(result, indent=None)
+    return 0
+
+
+def cmd_profiles(args: argparse.Namespace) -> int:
+    resolved = resolve_config_path(args.config, repo_path=Path.cwd())
+    try:
+        config = AgentConfig.load(resolved.path, read_dotenv=False)
+    except (OSError, ValueError):
+        eprint(f"error: could not load provider profiles from {resolved.path}")
+        return 2
+
+    roles_by_provider: dict[str, list[str]] = {name: [] for name in config.providers}
+    for role, chain in config.role_chains.items():
+        if config.is_role_enabled(role):
+            for provider in dict.fromkeys(chain):
+                roles_by_provider[provider].append(role)
+
+    def deployment(url: str, tier: str) -> str:
+        if tier == "local":
+            return "Local"
+        try:
+            hostname = urlsplit(url).hostname
+        except ValueError:
+            return "Unknown"
+        return "Local" if hostname in LOOPBACK_HOSTS or hostname in config.lan_allowlist else "Remote"
+
+    profiles = [
+        {
+            "id": name,
+            "models": [provider.model],
+            "roles": roles_by_provider[name],
+            "api_mode": "Ollama native" if provider.num_ctx is not None else "OpenAI-compatible",
+            "error_policy": provider.error_policy,
+            "pool_node": False,
+            "deployment": deployment(provider.base_url, provider.tier),
+        }
+        for name, provider in config.providers.items()
+    ]
+    profiles.extend(
+        {
+            "id": name,
+            "models": node.models,
+            "roles": [],
+            "api_mode": "OpenAI-compatible",
+            "error_policy": "",
+            "pool_node": True,
+            "deployment": deployment(node.endpoint, node.tier),
+        }
+        for name, node in config.nodes.items()
+    )
+    print_json({"path": str(resolved.path), "profiles": profiles})
     return 0

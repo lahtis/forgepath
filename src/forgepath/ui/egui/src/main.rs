@@ -1,4 +1,5 @@
 mod graph;
+mod profiles;
 
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
@@ -52,6 +53,7 @@ enum PolicyTab {
     #[default]
     Toml,
     TestCases,
+    Providers,
 }
 
 #[derive(Deserialize)]
@@ -178,6 +180,7 @@ struct Editor {
     case: Case,
     tab: PolicyTab,
     catalog: TestCatalog,
+    profiles: profiles::Profiles,
     graph: Snarl<PolicyNode>,
     graph_source: String,
     pending: Option<(String, Receiver<Run>)>,
@@ -197,6 +200,7 @@ impl Editor {
             tab: PolicyTab::default(),
             catalog: toml::from_str(include_str!("../test-cases.toml"))
                 .expect("bundled test cases must parse"),
+            profiles: profiles::Profiles::default(),
             graph: graph::build(&EXAMPLE.parse().expect("example TOML must parse")),
             graph_source: EXAMPLE.into(),
             pending: None,
@@ -395,10 +399,19 @@ impl eframe::App for Editor {
                 ui.horizontal(|ui| {
                     ui.selectable_value(&mut self.tab, PolicyTab::Toml, "Policy TOML");
                     ui.selectable_value(&mut self.tab, PolicyTab::TestCases, "Test cases");
+                    ui.selectable_value(&mut self.tab, PolicyTab::Providers, "Providers");
                 });
-                if self.tab == PolicyTab::TestCases {
-                    self.test_cases(ui);
-                    return;
+                match self.tab {
+                    PolicyTab::TestCases => {
+                        self.test_cases(ui);
+                        return;
+                    }
+                    PolicyTab::Providers => {
+                        self.profiles
+                            .show(ui, &self.program, &mut self.case.provider);
+                        return;
+                    }
+                    PolicyTab::Toml => {}
                 }
                 self.files(ui, frame);
                 if ui.button("Refresh graph").clicked() {

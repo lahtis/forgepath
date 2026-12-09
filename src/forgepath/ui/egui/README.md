@@ -47,3 +47,15 @@ Odotettu virheluokka tulee vertailupohjasta. Simulaatio ei käynnistä varamalli
 Graafissa voi siirtää solmuja ja tarkastella kytkentöjä. Säännöt ja niiden
 järjestys muokataan TOMLissa. Simulaatiohistoria säilyy istunnon ajan. Live-ajoja
 varten tarvitaan jäljitystapahtumat, joista näkyy osunut sääntö.
+
+## Tarjoajaprofiilit
+
+**Providers** näyttää ForgePathin ratkaisemasta ajokonfiguraatiosta tarjoajat,
+mallit, käytössä olevat rooliketjut, API-tilan ja erikseen asetetun virhepolitiikan.
+Myös konfiguroidut solmupoolin solmut näkyvät. Tyhjä **Config path** käyttää
+ForgePathin normaalia konfiguraation hakujärjestystä. Voit valita toisen
+konfiguraation kirjoittamalla polun ja painamalla **Refresh**.
+
+**Use provider ID** siirtää tunnuksen simulaattoriin. Simulaatio arvioi
+editorissa auki olevan TOML-luonnoksen. **Providers** ei tee API-kutsuja.
+Samat tiedot saa komentoriviltä komennolla `forgepath errors profiles`.
