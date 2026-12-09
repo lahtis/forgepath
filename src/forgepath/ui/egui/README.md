@@ -4,17 +4,25 @@ Erillinen työpöytäprototyyppi GTK4:n Blueprint-editorin rinnalle. Molemmat av
 saman virhesääntö-TOMLin ja käyttävät ForgePathin Python-sääntömoottoria.
 Prototyyppi ei käynnistä tarjoajapyyntöjä eikä ota luonnosta käyttöön.
 
-Asenna ForgePath aktiiviseen Python-ympäristöön komennolla `python -m pip install -e .`.
-Käynnistä editori repon juuresta.
+## Vaatimukset
+
+- Python 3.11+ ja aktiivinen virtuaaliympäristö
+- [Rust](https://rustup.rs/) ja Cargo
+- ForgePath asennettuna samaan ympäristöön (`forgepath`-komento PATHissa)
+- Linux: Wayland- tai X11-istunto ja OpenGL
+- Tiedostonvalitsin: XDG-portaali tai `zenity`
+
+## Asennus ja käynnistys
+
+Asenna ForgePath repon juuresta ja käynnistä editori:
 
 ```bash
+python -m pip install -e .
 cargo run --locked --manifest-path src/forgepath/ui/egui/Cargo.toml
 ```
 
 Editorin käyttämä `forgepath`-komento haetaan PATHista. Aseta tarvittaessa
-`FORGEPATH_BIN` osoittamaan tiettyyn ForgePath-ohjelmatiedostoon. Linuxissa
-ikkuna tarvitsee Wayland- tai X11-istunnon ja OpenGL:n. Tiedostonvalitsin
-käyttää Linuxissa työpöydän XDG-portaalia tai `zenity`-ohjelmaa.
+`FORGEPATH_BIN` osoittamaan tiettyyn ForgePath-ohjelmatiedostoon.
 
 1. Käynnistyksessä aukeaa [vertailupohja](example-policy.toml). Voit avata saman
    tiedoston GTK4-editorissa tai avata oman TOML-pohjan **Policy file…**
