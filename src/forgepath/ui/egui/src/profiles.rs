@@ -34,6 +34,8 @@ impl Profiles {
         let config_path = self.config_path.trim();
         if !config_path.is_empty() {
             command.args(["--config", config_path]);
+        } else {
+            command.arg("--prefer-global");
         }
         let output = command.output().map_err(|error| error.to_string())?;
         if !output.status.success() {
@@ -49,7 +51,7 @@ impl Profiles {
         ui.horizontal_wrapped(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.config_path)
-                    .hint_text("Config path (optional)")
+                    .hint_text("Config path (global by default)")
                     .desired_width(200.0),
             );
             if ui.button("Refresh").clicked() || self.report.is_none() {

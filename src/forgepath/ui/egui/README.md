@@ -53,9 +53,10 @@ varten tarvitaan jäljitystapahtumat, joista näkyy osunut sääntö.
 **Providers** näyttää ForgePathin ratkaisemasta ajokonfiguraatiosta tarjoajat,
 mallit, käytössä olevat rooliketjut, API-tilan ja erikseen asetetun virhepolitiikan.
 Myös konfiguroidut solmupoolin solmut näkyvät. Tyhjä **Config path** käyttää
-ForgePathin normaalia konfiguraation hakujärjestystä. Voit valita toisen
+oletuksena globaalia XDG-konfiguraatiota (tavallisesti `~/.config/forgepath/config.toml`).
+Jos globaalia tiedostoa ei ole, käytetään ForgePathin normaalia hakujärjestystä. Voit valita toisen
 konfiguraation kirjoittamalla polun ja painamalla **Refresh**.
 
 **Use provider ID** siirtää tunnuksen simulaattoriin. Simulaatio arvioi
 editorissa auki olevan TOML-luonnoksen. **Providers** ei tee API-kutsuja.
-Samat tiedot saa komentoriviltä komennolla `forgepath errors profiles`.
+Samat tiedot saa komentoriviltä komennolla `forgepath errors profiles --prefer-global`.

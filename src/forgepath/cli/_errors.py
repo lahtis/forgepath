@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from forgepath.core.config import AgentConfig, resolve_config_path
+from forgepath.core.config import AgentConfig, get_global_config_path, resolve_config_path
 from forgepath.core.error_rules import evaluate_error_rules
 from forgepath.core.utils.safe_local_http import LOOPBACK_HOSTS
 
@@ -24,6 +24,9 @@ def add_errors_parser(subparsers: argparse._SubParsersAction) -> None:
         "profiles", help="List configured providers and API modes as JSON",
     )
     profiles.add_argument("--config", help="Explicit configuration file")
+    profiles.add_argument(
+        "--prefer-global", action="store_true", help="Prefer the global config when no path is specified",
+    )
     profiles.set_defaults(func=cmd_profiles)
 
 
@@ -41,7 +44,12 @@ def cmd_simulate(_args: argparse.Namespace) -> int:
 
 
 def cmd_profiles(args: argparse.Namespace) -> int:
-    resolved = resolve_config_path(args.config, repo_path=Path.cwd())
+    config_path = args.config
+    if not config_path and args.prefer_global:
+        global_config = get_global_config_path()
+        if global_config.is_file():
+            config_path = str(global_config)
+    resolved = resolve_config_path(config_path, repo_path=Path.cwd())
     try:
         config = AgentConfig.load(resolved.path, read_dotenv=False)
     except (OSError, ValueError):

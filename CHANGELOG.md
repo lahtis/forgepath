@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- egui: prefer the global ForgePath configuration in the Providers tab when no path is selected.
+
 - egui: list configured providers, models, roles, API modes, and error policy overrides in a Providers tab.
 
 - egui: open policy TOML files through a native file picker.

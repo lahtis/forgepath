@@ -31,6 +31,7 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [x] egui-simulaattori näyttää HTTP 2xx -vastauksen onnistumisena, kun virhekoodi ja virheviesti ovat tyhjiä.
 - [x] egui-editorin Policy file -painike avaa tiedostonvalitsimen TOML-pohjille.
 - [x] egui-editorin Providers-välilehti näyttää ajokonfiguraation tarjoajat ja API-tilat sekä täyttää simulaation tarjoajatunnuksen.
+- [x] Providers-välilehti suosii globaalia ForgePath-konfiguraatiota, kun tiedostopolkua ei ole valittu.
 - [ ] Vertaa editoreita samoilla virhepohjilla. Arvioi graafimuokkaus, pysyvä simulaatiohistoria ja live-reittien näyttö.
 - [x] Changelogin merkinnät on käännetty englanniksi, ja kielivaatimus on kirjattu [AGENTS.md-tiedostoon](AGENTS.md#recording-changes).
 - [x] Benchmarkin käyttöohjeessa on [kuvakaappaus terminaalimonitorista](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa).
