@@ -194,7 +194,7 @@ pub fn present(
         list
     });
     let catalog = if available_list.is_some() {
-        ollama_catalog::bundled()
+        ollama_catalog::load()
     } else {
         Vec::new()
     };
@@ -215,7 +215,7 @@ pub fn present(
         strings: s.clone(),
         list,
         available_list,
-        catalog,
+        catalog: RefCell::new(catalog),
         models: RefCell::new(Vec::new()),
         status,
         download_bar,
@@ -338,7 +338,7 @@ struct ModelsView {
     strings: Strings,
     list: gtk4::ListBox,
     available_list: Option<gtk4::ListBox>,
-    catalog: Vec<CatalogModel>,
+    catalog: RefCell<Vec<CatalogModel>>,
     models: RefCell<Vec<InstalledModel>>,
     status: gtk4::Label,
     download_bar: gtk4::ProgressBar,
@@ -376,6 +376,11 @@ impl ModelsView {
         if self.busy.get() || matches!(self.target, Target::None) {
             return;
         }
+        // Reload catalog from cache so external updates are visible.
+        let refreshed_catalog = ollama_catalog::load();
+        if !refreshed_catalog.is_empty() {
+            *self.catalog.borrow_mut() = refreshed_catalog;
+        }
         self.set_busy(true);
         self.status.set_label(self.strings.loading_models);
         let view = self.clone();
@@ -408,8 +413,8 @@ impl ModelsView {
             list.remove(&row);
         }
         let installed = self.models.borrow();
-        for model in self
-            .catalog
+        let catalog = self.catalog.borrow();
+        for model in catalog
             .iter()
             .filter(|model| !model.is_installed(&installed))
         {
@@ -453,6 +458,7 @@ impl ModelsView {
                 self.strings.non_chat_model
             } else if let Some(known) = self
                 .catalog
+                .borrow()
                 .iter()
                 .find(|candidate| candidate.matches(model))
             {
@@ -552,7 +558,8 @@ impl ModelsView {
             &model.name,
             660,
         );
-        let variants = ollama_catalog::variants(&self.catalog, model);
+        let catalog = self.catalog.borrow().clone();
+        let variants = ollama_catalog::variants(&catalog, model);
         if variants.smaller.is_empty() && variants.larger.is_empty() && variants.other.is_empty() {
             let group = provider_form::group(&page, self.strings.related_model_variants);
             group.add(

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 - GTK4: show a real-time progress bar for Ollama model downloads, including percent and size status when available, and keep cancel/reset behavior on completion or failure.
+- GTK4: load the Ollama model catalog from the user cache at `~/.cache/forgepath/ollama-models.toml` (seeded from the bundled default when missing) and reload it on refresh.
 
 - egui: document installation commands and runtime requirements in the README.
 

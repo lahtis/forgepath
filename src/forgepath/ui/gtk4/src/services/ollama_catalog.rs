@@ -10,7 +10,7 @@ pub enum Purpose {
     Images,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct CatalogModel {
     pub id: String,
     pub title: String,
@@ -86,10 +86,37 @@ struct Catalog {
     models: Vec<CatalogModel>,
 }
 
+const BUNDLED_CATALOG_TOML: &str = include_str!("../../data/ollama-models.toml");
+
+pub fn cache_path() -> Option<std::path::PathBuf> {
+    dirs::cache_dir().map(|dir| dir.join("forgepath").join("ollama-models.toml"))
+}
+
 pub fn bundled() -> Vec<CatalogModel> {
-    toml::from_str::<Catalog>(include_str!("../../data/ollama-models.toml"))
+    toml::from_str::<Catalog>(BUNDLED_CATALOG_TOML)
         .expect("bundled Ollama model catalog must be valid TOML")
         .models
+}
+
+/// Load the Ollama model catalog from the user cache, falling back to the
+/// bundled default. The cache file is `~/.cache/forgepath/ollama-models.toml`.
+pub fn load() -> Vec<CatalogModel> {
+    if let Some(path) = cache_path() {
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            if let Ok(parsed) = toml::from_str::<Catalog>(&text) {
+                if !parsed.models.is_empty() {
+                    return parsed.models;
+                }
+            }
+        } else {
+            // Seed the cache with the bundled default so it can be updated.
+            if let Some(parent) = path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::write(&path, BUNDLED_CATALOG_TOML);
+        }
+    }
+    bundled()
 }
 
 #[cfg(test)]
