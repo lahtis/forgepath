@@ -88,6 +88,7 @@ struct Catalog {
 
 const BUNDLED_CATALOG_TOML: &str = include_str!("../../data/ollama-models.toml");
 const OLLAMA_LIBRARY_URL: &str = "https://ollama.com/api/tags";
+const HF_GGUF_MODELS_URL: &str = "https://huggingface.co/api/models?filter=gguf&sort=downloads&direction=-1&limit=100&full=false";
 
 pub fn cache_path() -> Option<std::path::PathBuf> {
     dirs::cache_dir().map(|dir| dir.join("forgepath").join("ollama-models.toml"))
@@ -252,50 +253,123 @@ fn parse_remote_catalog(body: &str) -> Result<Vec<CatalogModel>, String> {
     Ok(models)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CatalogSource {
+    OllamaLibrary,
+    HuggingFaceGguf,
+}
+
+impl CatalogSource {
+    pub fn cache_name(self) -> &'static str {
+        match self {
+            Self::OllamaLibrary => "ollama-models.toml",
+            Self::HuggingFaceGguf => "huggingface-gguf-models.toml",
+        }
+    }
+    pub fn url(self) -> &'static str {
+        match self {
+            Self::OllamaLibrary => OLLAMA_LIBRARY_URL,
+            Self::HuggingFaceGguf => HF_GGUF_MODELS_URL,
+        }
+    }
+}
+
+pub fn cache_path_for(source: CatalogSource) -> Option<std::path::PathBuf> {
+    dirs::cache_dir().map(|dir| dir.join("forgepath").join(source.cache_name()))
+}
+
+fn save_cache_to(path: &std::path::Path, models: &[CatalogModel]) -> Option<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).ok()?;
+    }
+    let mut out = String::from("# Cached model catalog. Auto-refreshed by Forgepath.\n");
+    for model in models {
+        let purpose = match model.purpose {
+            Purpose::Coding => "coding",
+            Purpose::Chat => "chat",
+            Purpose::Images => "images",
+        };
+        out.push_str("\n[[models]]\n");
+        out.push_str(&format!("id = {:?}\n", model.id));
+        out.push_str(&format!("title = {:?}\n", model.title));
+        out.push_str(&format!("purpose = {:?}\n", purpose));
+        out.push_str(&format!("size = {:?}\n", model.size));
+        out.push_str(&format!("digest_prefix = {:?}\n", model.digest_prefix));
+    }
+    std::fs::write(path, out).ok()?;
+    Some(())
+}
+
+pub fn load_for(source: CatalogSource) -> Vec<CatalogModel> {
+    if let Some(path) = cache_path_for(source) {
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            if let Ok(parsed) = toml::from_str::<Catalog>(&text) {
+                if !parsed.models.is_empty() {
+                    return parsed.models;
+                }
+            }
+        } else if source == CatalogSource::OllamaLibrary {
+            let _ = save_cache_to(&path, &bundled());
+        }
+    }
+    if source == CatalogSource::OllamaLibrary { bundled() } else { Vec::new() }
+}
+
+fn compact_count(n: u64) -> String {
+    if n >= 1_000_000 { format!("{:.1}M", n as f64 / 1_000_000.0) }
+    else if n >= 1_000 { format!("{:.1}k", n as f64 / 1_000.0) }
+    else { n.to_string() }
+}
+
+fn parse_hf_catalog(body: &str) -> Result<Vec<CatalogModel>, String> {
+    let items: Vec<serde_json::Value> = serde_json::from_str(body).map_err(|e| e.to_string())?;
+    let mut models = Vec::new();
+    for item in items {
+        let id = item.get("modelId").or_else(|| item.get("id")).and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+        if id.is_empty() { continue; }
+        let downloads = item.get("downloads").and_then(|v| v.as_u64()).unwrap_or(0);
+        let pipeline = item.get("pipeline_tag").and_then(|v| v.as_str()).unwrap_or("");
+        let tags: Vec<String> = item.get("tags").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
+        let lower = id.to_lowercase();
+        let purpose = if tags.iter().any(|t| t.contains("vision")) || lower.contains("vision") || lower.contains("llava") {
+            Purpose::Images
+        } else if lower.contains("coder") || lower.contains("code") || pipeline.contains("code") {
+            Purpose::Coding
+        } else {
+            Purpose::Chat
+        };
+        let title = id.replace('/', " / ");
+        let size = if downloads > 0 { format!("↓{}", compact_count(downloads)) } else { "?".into() };
+        models.push(CatalogModel { id, title, purpose, size, digest_prefix: String::new() });
+    }
+    models.sort_by(|a, b| a.id.cmp(&b.id));
+    models.dedup_by(|a, b| a.id == b.id);
+    Ok(models)
+}
+
 #[cfg(feature = "gui")]
-pub async fn refresh_remote() -> Result<Vec<CatalogModel>, String> {
+pub async fn refresh_remote(source: CatalogSource) -> Result<Vec<CatalogModel>, String> {
     use gtk4::gio::{Subprocess, SubprocessFlags};
     use std::ffi::OsStr;
+    let url = source.url();
     let args = [
-        "curl",
-        "--disable",
-        "--noproxy",
-        "*",
-        "--proto",
-        "=http,https",
-        "--silent",
-        "--location",
-        "--max-time",
-        "15",
-        "--max-filesize",
-        "8388608",
-        "--write-out",
-        "\n%{http_code}",
-        "--globoff",
-        "--",
-        OLLAMA_LIBRARY_URL,
+        "curl", "--disable", "--noproxy", "*", "--proto", "=http,https",
+        "--silent", "--location", "--max-time", "20", "--max-filesize", "8388608",
+        "--write-out", "\n%{http_code}", "--globoff",
+        "--header", "Accept: application/json", "--", url,
     ];
     let argv: Vec<_> = args.iter().map(OsStr::new).collect();
     let process = Subprocess::newv(&argv, SubprocessFlags::STDOUT_PIPE).map_err(|e| e.to_string())?;
-    let (stdout, _) = process
-        .communicate_utf8_future(None)
-        .await
-        .map_err(|e| e.to_string())?;
-    if !process.is_successful() {
-        return Err("curl failed".into());
-    }
-    let (body, code) = stdout
-        .as_deref()
-        .and_then(|output| output.rsplit_once('\n'))
-        .ok_or("invalid response")?;
-    if code != "200" {
-        return Err(format!("HTTP {code}"));
-    }
-    let models = parse_remote_catalog(body)?;
-    if models.is_empty() {
-        return Err("empty catalog".into());
-    }
-    let _ = save_cache(&models);
+    let (stdout, _) = process.communicate_utf8_future(None).await.map_err(|e| e.to_string())?;
+    if !process.is_successful() { return Err("curl failed".into()); }
+    let (body, code) = stdout.as_deref().and_then(|output| output.rsplit_once('\n')).ok_or("invalid response")?;
+    if code != "200" { return Err(format!("HTTP {code}")); }
+    let models = match source {
+        CatalogSource::OllamaLibrary => parse_remote_catalog(body)?,
+        CatalogSource::HuggingFaceGguf => parse_hf_catalog(body)?,
+    };
+    if models.is_empty() { return Err("empty catalog".into()); }
+    if let Some(path) = cache_path_for(source) { let _ = save_cache_to(&path, &models); }
     Ok(models)
 }
 
@@ -318,6 +392,20 @@ mod tests {
         assert_eq!(models[1].size, "2.6 GB");
         assert!(matches!(models[0].purpose, Purpose::Images));
         assert!(matches!(models[1].purpose, Purpose::Chat));
+    }
+
+    #[test]
+    fn parses_huggingface_gguf_catalog() {
+        let body = r#"[
+            {"modelId":"TheBloke/CodeLlama-7B-GGUF","downloads":12345,"pipeline_tag":"text-generation","tags":["gguf","code"]},
+            {"modelId":"mys/llava-gguf","downloads":99,"pipeline_tag":"image-text-to-text","tags":["gguf","vision"]}
+        ]"#;
+        let models = parse_hf_catalog(body).expect("parse");
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].id, "TheBloke/CodeLlama-7B-GGUF");
+        assert!(matches!(models[0].purpose, Purpose::Coding));
+        assert_eq!(models[1].id, "mys/llava-gguf");
+        assert!(matches!(models[1].purpose, Purpose::Images));
     }
 
     #[test]
