@@ -8,6 +8,7 @@ use std::rc::Rc;
 use crate::services::{
     chat_models::{self, InstalledModel},
     local_engines::{self, EngineProtocol},
+    model_download,
     model_hardware,
     ollama_catalog::{self, CatalogModel, Purpose},
     provider_catalog, settings,
@@ -108,6 +109,18 @@ pub fn present(
         (Target::None, s.no_model_provider.into(), None)
     };
     let can_manage = matches!(target, Target::Ollama { .. }) && chat_models::ollama_is_installed();
+    let catalog_source = match &target {
+        Target::Ollama { .. } => Some(ollama_catalog::CatalogSource::OllamaLibrary),
+        Target::Profile { local: true, base_url, .. } => {
+            let b = base_url.to_lowercase();
+            if b.contains(":11434") || b.ends_with("/api") || b.contains("/api/") {
+                Some(ollama_catalog::CatalogSource::OllamaLibrary)
+            } else {
+                Some(ollama_catalog::CatalogSource::HuggingFaceGguf)
+            }
+        }
+        _ => None,
+    };
 
     let window = adw::Window::builder()
         .title(s.models)
@@ -184,7 +197,7 @@ pub fn present(
         group.add(&list);
         lists.append(&group);
     }
-    let available_list = matches!(target, Target::Ollama { .. }).then(|| {
+    let available_list = catalog_source.map(|_| {
         let available = adw::PreferencesGroup::builder()
             .title(s.available_models)
             .build();
@@ -193,11 +206,7 @@ pub fn present(
         lists.append(&available);
         list
     });
-    let catalog = if available_list.is_some() {
-        ollama_catalog::load()
-    } else {
-        Vec::new()
-    };
+    let catalog = catalog_source.map(ollama_catalog::load_for).unwrap_or_default();
     page.append(
         &gtk4::ScrolledWindow::builder()
             .vexpand(true)
@@ -216,6 +225,7 @@ pub fn present(
         list,
         available_list,
         catalog: RefCell::new(catalog),
+        catalog_source,
         models: RefCell::new(Vec::new()),
         status,
         download_bar,
@@ -339,6 +349,7 @@ struct ModelsView {
     list: gtk4::ListBox,
     available_list: Option<gtk4::ListBox>,
     catalog: RefCell<Vec<CatalogModel>>,
+    catalog_source: Option<ollama_catalog::CatalogSource>,
     models: RefCell<Vec<InstalledModel>>,
     status: gtk4::Label,
     download_bar: gtk4::ProgressBar,
@@ -357,6 +368,14 @@ struct ModelsView {
 }
 
 impl ModelsView {
+    fn engine_kind(&self) -> model_download::EngineKind {
+        match &self.target {
+            Target::Ollama { .. } => model_download::EngineKind::Ollama,
+            Target::Profile { local, base_url, .. } => model_download::EngineKind::from_profile(*local, base_url),
+            Target::None => model_download::EngineKind::GenericOpenAi,
+        }
+    }
+
     fn set_busy(&self, busy: bool) {
         self.busy.set(busy);
         self.spinner.set_spinning(busy);
@@ -377,18 +396,20 @@ impl ModelsView {
             return;
         }
         // Reload catalog from cache so external updates are visible.
-        let refreshed_catalog = ollama_catalog::load();
-        if !refreshed_catalog.is_empty() {
-            *self.catalog.borrow_mut() = refreshed_catalog;
+        if let Some(source) = self.catalog_source {
+            let refreshed_catalog = ollama_catalog::load_for(source);
+            if !refreshed_catalog.is_empty() {
+                *self.catalog.borrow_mut() = refreshed_catalog;
+            }
         }
         self.set_busy(true);
         self.status.set_label(self.strings.loading_models);
         let view = self.clone();
-        let refresh_catalog = view.available_list.is_some();
+        let source = view.catalog_source;
         gtk4::glib::MainContext::default().spawn_local(async move {
             let (models, failed) = view.target.models(view.timeout).await;
-            let remote = if refresh_catalog {
-                Some(ollama_catalog::refresh_remote().await)
+            let remote = if let Some(source) = source {
+                Some(ollama_catalog::refresh_remote(source).await)
             } else {
                 None
             };
@@ -445,7 +466,14 @@ impl ModelsView {
                 .use_markup(false)
                 .build();
             row.set_widget_name(&format!("{} {} {purpose}", model.title, model.id));
-            if self.can_manage {
+            let can_download = match self.engine_kind() {
+                model_download::EngineKind::Ollama => chat_models::ollama_is_installed(),
+                // HF catalog entries are repo IDs; direct download needs repo::file or URL.
+                model_download::EngineKind::LlamaCpp => model.id.contains("::") || model.id.starts_with("http://") || model.id.starts_with("https://"),
+                model_download::EngineKind::LocalAI => model.id.contains('/'),
+                _ => false,
+            };
+            if can_download {
                 let download = gtk4::Button::with_label(self.strings.download_model);
                 download.set_valign(gtk4::Align::Center);
                 download.set_tooltip_text(Some(&model.id));
@@ -830,15 +858,20 @@ impl ModelsView {
     }
 
     fn change_model(self: &Rc<Self>, name: String, remove: bool) {
-        let Target::Ollama { host } = &self.target else {
-            return;
-        };
         if self.busy.get() {
             return;
         }
 
-        // Removal: keep simple subprocess path (no meaningful byte progress).
+        // Removal: Ollama only (no meaningful byte progress).
         if remove {
+            let host = match &self.target {
+                Target::Ollama { host } => host.clone(),
+                Target::Profile { base_url, .. } if self.engine_kind() == model_download::EngineKind::Ollama => Some(base_url.clone()),
+                _ => {
+                    self.status.set_label(self.strings.model_operation_failed);
+                    return;
+                }
+            };
             let Ok(process) = chat_models::change_ollama_model(&name, true, host.as_deref()) else {
                 self.status.set_label(self.strings.model_operation_failed);
                 return;
@@ -871,15 +904,30 @@ impl ModelsView {
             return;
         }
 
-        // Download/pull: stream progress from stderr for a real-time progress bar.
-        let (rx, cancel_flag) = match chat_models::start_ollama_pull(&name, host.as_deref()) {
+        // Download/import via per-engine interface with common progress type.
+        let kind = self.engine_kind();
+        if !kind.supports_download() {
+            self.status.set_label(self.strings.model_operation_failed);
+            return;
+        }
+        let req = model_download::DownloadRequest {
+            model: name.clone(),
+            host: match &self.target { Target::Ollama { host } => host.clone(), _ => None },
+            base_url: match &self.target {
+                Target::Profile { base_url, .. } => Some(base_url.clone()),
+                Target::Ollama { host } => host.clone(),
+                Target::None => None,
+            },
+            hf_token: std::env::var("HF_TOKEN").ok().or_else(|| std::env::var("HUGGING_FACE_HUB_TOKEN").ok()),
+        };
+        let handle = match model_download::start_download(kind, req) {
             Ok(v) => v,
             Err(_) => {
                 self.status.set_label(self.strings.model_operation_failed);
                 return;
             }
         };
-        *self.pull_cancel.borrow_mut() = Some(cancel_flag);
+        *self.pull_cancel.borrow_mut() = Some(handle.cancel.clone());
         self.set_busy(true);
         self.cancelled.set(false);
         self.stop.set_sensitive(true);
@@ -891,8 +939,8 @@ impl ModelsView {
         let view = self.clone();
         let name_for_done = name.clone();
         gtk4::glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
-            let mut last: Option<chat_models::PullProgress> = None;
-            while let Ok(progress) = rx.try_recv() {
+            let mut last: Option<model_download::DownloadProgress> = None;
+            while let Ok(progress) = handle.rx.try_recv() {
                 last = Some(progress);
             }
             if let Some(progress) = last {
@@ -904,7 +952,6 @@ impl ModelsView {
                         view.show_download_progress(Some(1.0), view.strings.download_complete);
                         view.status
                             .set_label(&format!("{} {}", view.strings.download_complete, name_for_done));
-                        // keep bar visible briefly, then refresh/hide
                         let v = view.clone();
                         gtk4::glib::timeout_add_local_once(std::time::Duration::from_millis(800), move || {
                             v.hide_download_progress();
@@ -921,29 +968,24 @@ impl ModelsView {
                     }
                     return gtk4::glib::ControlFlow::Break;
                 } else {
-                    let text = if progress.text.to_lowercase().contains("verifying") {
+                    let lower = progress.text.to_lowercase();
+                    let label = if lower.contains("verifying") {
                         view.strings.download_verifying.to_string()
-                    } else if progress.text.to_lowercase().contains("writing") {
+                    } else if lower.contains("writing") || lower.contains("manifest") {
                         view.strings.download_writing.to_string()
                     } else {
-                        // Keep the informative ollama line (includes % / sizes) when present.
                         progress.text.clone()
                     };
-                    // If we have a percent but also a descriptive ollama line, show it as bar text.
-                    let bar_text = if progress.fraction.is_some() {
-                        progress.text.as_str()
-                    } else {
-                        text.as_str()
-                    };
-                    // Keep status stable/short; detailed progress goes to the bar.
+                    let fraction = progress.fraction.or_else(|| match (progress.downloaded_bytes, progress.total_bytes) {
+                        (Some(d), Some(t)) if t > 0 => Some((d as f64 / t as f64).clamp(0.0, 1.0)),
+                        _ => None,
+                    });
+                    let bar_text = if fraction.is_some() { progress.text.as_str() } else { label.as_str() };
                     view.status
                         .set_label(&format!("{} {name_for_done}", view.strings.downloading_model));
-                    view.show_download_progress(progress.fraction, bar_text);
+                    view.show_download_progress(fraction, bar_text);
                 }
-            } else if view.cancelled.get() {
-                // waiting for thread to report done
-            } else {
-                // no new line: pulse if indeterminate
+            } else if !view.cancelled.get() {
                 if view.download_bar.is_visible() && view.download_bar.fraction() <= 0.0 {
                     view.download_bar.pulse();
                 }

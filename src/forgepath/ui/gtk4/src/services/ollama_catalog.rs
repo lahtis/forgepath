@@ -90,57 +90,10 @@ const BUNDLED_CATALOG_TOML: &str = include_str!("../../data/ollama-models.toml")
 const OLLAMA_LIBRARY_URL: &str = "https://ollama.com/api/tags";
 const HF_GGUF_MODELS_URL: &str = "https://huggingface.co/api/models?filter=gguf&sort=downloads&direction=-1&limit=100&full=false";
 
-pub fn cache_path() -> Option<std::path::PathBuf> {
-    dirs::cache_dir().map(|dir| dir.join("forgepath").join("ollama-models.toml"))
-}
-
 pub fn bundled() -> Vec<CatalogModel> {
     toml::from_str::<Catalog>(BUNDLED_CATALOG_TOML)
         .expect("bundled Ollama model catalog must be valid TOML")
         .models
-}
-
-fn save_cache(models: &[CatalogModel]) -> Option<std::path::PathBuf> {
-    let path = cache_path()?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).ok()?;
-    }
-    let mut out = String::from(
-        "# Cached Ollama model catalog. Refreshed from ollama.com/api/tags.\n",
-    );
-    for model in models {
-        let purpose = match model.purpose {
-            Purpose::Coding => "coding",
-            Purpose::Chat => "chat",
-            Purpose::Images => "images",
-        };
-        out.push_str("\n[[models]]\n");
-        out.push_str(&format!("id = {:?}\n", model.id));
-        out.push_str(&format!("title = {:?}\n", model.title));
-        out.push_str(&format!("purpose = {:?}\n", purpose));
-        out.push_str(&format!("size = {:?}\n", model.size));
-        out.push_str(&format!("digest_prefix = {:?}\n", model.digest_prefix));
-    }
-    std::fs::write(&path, out).ok()?;
-    Some(path)
-}
-
-/// Load the Ollama model catalog from the user cache, falling back to the
-/// bundled default. The cache file is `~/.cache/forgepath/ollama-models.toml`.
-pub fn load() -> Vec<CatalogModel> {
-    if let Some(path) = cache_path() {
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            if let Ok(parsed) = toml::from_str::<Catalog>(&text) {
-                if !parsed.models.is_empty() {
-                    return parsed.models;
-                }
-            }
-        } else {
-            // Seed the cache with the bundled default so it can be updated.
-            let _ = save_cache(&bundled());
-        }
-    }
-    bundled()
 }
 
 #[derive(Deserialize)]
