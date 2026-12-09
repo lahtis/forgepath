@@ -20,6 +20,7 @@ ikkuna tarvitsee Wayland- tai X11-istunnon ja OpenGL:n.
 2. Avaa vasemman paneelin **Test cases** -välilehti. **Use input** täyttää
    simulaattorin kentät. Voit myös kirjoittaa HTTP-statuksen, tarjoajatunnuksen,
    vastausrungon koodin ja viestin käsin. **Simulate** näyttää sääntöosuman, luokituksen ja cooldownin.
+   HTTP 2xx näkyy onnistumisena, kun virhekoodi ja virheviesti ovat tyhjiä.
    Graafi merkitsee osuman ja sen kohteen. **Reuse input** palauttaa syötteen istunnon historiasta. **Copy** kopioi yhden ajon ja **Copy history** koko
    istunnon historian uusimmasta vanhimpaan. Kopioon sisältyvät syöte ja tulos.
 3. Muokkaa sääntöjä vasemman reunan TOML-luonnoksessa. **Refresh graph** päivittää

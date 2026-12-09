@@ -55,6 +55,8 @@ enum PolicyTab {
 
 #[derive(Deserialize)]
 struct Outcome {
+    #[serde(skip)]
+    success_status: Option<u16>,
     rule_id: Option<String>,
     code: Option<String>,
     cooldown: Option<String>,
@@ -62,6 +64,9 @@ struct Outcome {
 
 impl Outcome {
     fn summary(&self) -> String {
+        if let Some(status) = self.success_status {
+            return format!("HTTP {status} → Success");
+        }
         match &self.code {
             Some(code) => format!(
                 "{} → {} · Cooldown: {}",
@@ -99,6 +104,17 @@ fn evaluate(program: &OsString, rules: &toml::Value, case: &Case) -> Result<Outc
                 .ok_or("HTTP status must be between 100 and 599")?,
         ),
     };
+    if let Some(status @ 200..=299) = status
+        && case.body_code.trim().is_empty()
+        && case.text.trim().is_empty()
+    {
+        return Ok(Outcome {
+            success_status: Some(status),
+            rule_id: None,
+            code: None,
+            cooldown: None,
+        });
+    }
     let provider = case.provider.trim();
     let request = serde_json::to_vec(&Request {
         rules,
@@ -445,4 +461,22 @@ fn main() -> eframe::Result {
         },
         Box::new(|_| Ok(Box::new(Editor::new()))),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn successful_response_without_error_fields_skips_policy_evaluation() {
+        let case = Case {
+            status: "200".into(),
+            provider: "openrouter".into(),
+            ..Case::default()
+        };
+        let outcome = evaluate(&OsString::new(), &EXAMPLE.parse().unwrap(), &case).unwrap();
+        assert_eq!(outcome.summary(), "HTTP 200 → Success");
+        assert!(outcome.code.is_none());
+        assert!(outcome.cooldown.is_none());
+    }
 }

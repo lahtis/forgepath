@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- egui: report HTTP 2xx responses without error details as successful in the policy simulator.
+
 - egui: add a Test cases tab with documented error rules and representative benchmark HTTP inputs.
 
 - egui: allow copying individual simulations or the full session history with inputs and results.
