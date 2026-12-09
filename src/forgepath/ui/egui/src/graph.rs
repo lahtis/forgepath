@@ -161,6 +161,7 @@ pub struct PolicyViewer<'a> {
     pub codes: &'a [String],
     pub rules: &'a [String],
     pub transform: egui::emath::TSTransform,
+    pub wheel_zoom: Option<(egui::Pos2, egui::Vec2)>,
     pub action: Option<RuleAction>,
 }
 
@@ -305,6 +306,17 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
         to_global: &mut egui::emath::TSTransform,
         _: &mut Snarl<PolicyNode>,
     ) {
+        if let Some((pointer, pan)) = self.wheel_zoom.take() {
+            // Scene treats mouse wheel as pan; convert vertical wheel to zoom.
+            *to_global = egui::emath::TSTransform::from_translation(-pan) * *to_global;
+            let factor = (pan.y * 0.002).exp().clamp(0.2, 5.0);
+            let graph_pos = to_global.inverse() * pointer;
+            *to_global = *to_global
+                * egui::emath::TSTransform::from_translation(graph_pos.to_vec2())
+                * egui::emath::TSTransform::from_scaling(factor)
+                * egui::emath::TSTransform::from_translation(-graph_pos.to_vec2());
+            to_global.scaling = to_global.scaling.clamp(0.1, 5.0);
+        }
         self.transform = *to_global;
     }
 
