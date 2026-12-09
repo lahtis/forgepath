@@ -126,21 +126,26 @@ impl Network {
             return;
         }
         if self.mode == Mode::Simulation {
-            ui.add(
-                egui::Slider::new(&mut self.simulation_speed, 0.25..=4.0)
-                    .text("Speed")
-                    .fixed_decimals(2)
-                    .suffix("×")
-                    .logarithmic(true),
-            );
-            if ui
-                .add_enabled(simulation.is_some(), egui::Button::new("Replay path"))
-                .clicked()
-            {
-                self.replay_path();
-                ui.ctx().request_repaint();
-            }
-            ui.label(simulation.unwrap_or("Waiting for a simulation"));
+            ui.vertical(|ui| {
+                ui.add(
+                    egui::Slider::new(&mut self.simulation_speed, 0.25..=4.0)
+                        .text("Speed")
+                        .fixed_decimals(2)
+                        .suffix("×")
+                        .logarithmic(true),
+                );
+                if ui
+                    .add_enabled(simulation.is_some(), egui::Button::new("Replay path"))
+                    .clicked()
+                {
+                    self.replay_path();
+                    ui.ctx().request_repaint();
+                }
+                ui.add_space(2.0);
+                ui.add(
+                    egui::Label::new(simulation.unwrap_or("Waiting for a simulation")).wrap(),
+                );
+            });
             return;
         }
         if ui
