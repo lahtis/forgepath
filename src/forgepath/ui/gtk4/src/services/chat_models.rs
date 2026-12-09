@@ -73,7 +73,16 @@ pub async fn installed_models(
             .map(InstalledModel::from_name)
             .collect());
     }
-    let output = ollama_output(&["list"], host).await?;
+    let output = match ollama_output(&["list"], host).await {
+        Ok(output) => output,
+        Err(err) => {
+            // Fallback to HTTP API when the CLI fails (e.g. transient issue).
+            if let Ok(names) = http_models(host, timeout).await {
+                return Ok(names.into_iter().map(InstalledModel::from_name).collect());
+            }
+            return Err(err);
+        }
+    };
     let mut models = parse_installed_models(&output);
     for model in &mut models {
         if let Ok(details) = ollama_output(&["show", "--", &model.name], host).await {

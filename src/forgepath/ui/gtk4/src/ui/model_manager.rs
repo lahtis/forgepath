@@ -393,8 +393,6 @@ impl ModelsView {
                     view.strings.using_saved_models
                 } else if failed {
                     view.strings.model_load_failed
-                } else if view.models.borrow().is_empty() {
-                    view.strings.no_installed_models
                 } else {
                     ""
                 });
