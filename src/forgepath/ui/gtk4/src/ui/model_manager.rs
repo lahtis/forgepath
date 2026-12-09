@@ -148,6 +148,7 @@ pub fn present(
         .show_text(true)
         .build();
     download_bar.set_visible(false);
+    download_bar.set_ellipsize(gtk4::pango::EllipsizeMode::End);
     page.append(&download_bar);
 
     let progress = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
@@ -156,7 +157,11 @@ pub fn present(
     let status = gtk4::Label::builder()
         .xalign(0.0)
         .wrap(true)
+        .wrap_mode(gtk4::pango::WrapMode::WordChar)
         .hexpand(true)
+        .max_width_chars(48)
+        .ellipsize(gtk4::pango::EllipsizeMode::End)
+        .lines(2)
         .build();
     progress.append(&status);
     let stop = gtk4::Button::with_label(s.cancel);
@@ -791,7 +796,10 @@ impl ModelsView {
             Some(f) => self.download_bar.set_fraction(f.clamp(0.0, 1.0)),
             None => self.download_bar.pulse(),
         }
-        self.download_bar.set_text(Some(text));
+        // Keep bar text short to avoid widening the window.
+        let compact = compact_progress_text(text, 56);
+        self.download_bar.set_text(Some(&compact));
+        self.download_bar.set_tooltip_text(Some(text));
     }
 
     fn change_model(self: &Rc<Self>, name: String, remove: bool) {
@@ -898,6 +906,7 @@ impl ModelsView {
                     } else {
                         text.as_str()
                     };
+                    // Keep status stable/short; detailed progress goes to the bar.
                     view.status
                         .set_label(&format!("{} {name_for_done}", view.strings.downloading_model));
                     view.show_download_progress(progress.fraction, bar_text);
@@ -921,4 +930,88 @@ fn purpose_label(strings: &Strings, purpose: Purpose) -> &'static str {
         Purpose::Chat => strings.catalog_chat,
         Purpose::Images => strings.catalog_images,
     }
+}
+
+fn compact_progress_text(text: &str, max_chars: usize) -> String {
+    let t = text.trim();
+    if t.is_empty() {
+        return String::new();
+    }
+    // For Ollama pull lines like:
+    // "pulling digest:  45% ▕██▏ 1.2 GB/2.7 GB  10 MB/s  2m"
+    // show a compact "45% · 1.2 GB/2.7 GB".
+    if let Some(percent_pos) = t.find('%') {
+        let before = &t[..percent_pos];
+        let num: String = before
+            .chars()
+            .rev()
+            .take_while(|c| c.is_ascii_digit())
+            .collect::<String>()
+            .chars()
+            .rev()
+            .collect();
+        if !num.is_empty() {
+            // find size pair like "1.2 GB/2.7 GB"
+            let after = &t[percent_pos + 1..];
+            let mut size_pair: Option<String> = None;
+            let tokens: Vec<&str> = after.split_whitespace().collect();
+            for i in 0..tokens.len() {
+                if tokens[i].contains('/') {
+                    // include unit after if present (e.g. "GB/2.7" unlikely) or "1.2 GB/2.7 GB"
+                    // common forms: "1.2" "GB/2.7" "GB" OR "1.2" "GB/2.7" ...
+                    // easier: look for token with '/'
+                    let candidate = tokens[i];
+                    // if previous looks like number and next looks like unit, build "1.2 GB/2.7 GB"
+                    if i > 0 && i + 1 < tokens.len() {
+                        let prev = tokens[i - 1];
+                        let next = tokens[i + 1];
+                        if prev.chars().any(|c| c.is_ascii_digit()) && next.chars().any(|c| c.is_ascii_alphabetic()) {
+                            size_pair = Some(format!("{prev} {candidate} {next}"));
+                            break;
+                        }
+                    }
+                    size_pair = Some(candidate.to_string());
+                    break;
+                }
+            }
+            // Fallback: sometimes format is "1.2 GB/2.7 GB" split across tokens
+            if size_pair.is_none() {
+                // try to detect "X GB/.."
+                for w in tokens.windows(3) {
+                    if w[1].contains('/') {
+                        size_pair = Some(w.join(" "));
+                        break;
+                    }
+                }
+            }
+            if let Some(size) = size_pair {
+                return format!("{num}% · {size}");
+            }
+            return format!("{num}%");
+        }
+    }
+    // Non-percent lines (verifying/writing/manifest): keep short.
+    let lower = t.to_lowercase();
+    if lower.starts_with("pulling manifest") {
+        return "Pulling manifest…".to_string();
+    }
+    if lower.starts_with("verifying") {
+        return "Verifying…".to_string();
+    }
+    if lower.starts_with("writing manifest") || lower.starts_with("writing") {
+        return "Writing…".to_string();
+    }
+    if lower.starts_with("success") {
+        return "Done".to_string();
+    }
+    // Generic truncation by chars.
+    let mut out = String::new();
+    for (i, ch) in t.chars().enumerate() {
+        if i >= max_chars {
+            out.push('…');
+            return out;
+        }
+        out.push(ch);
+    }
+    out
 }
