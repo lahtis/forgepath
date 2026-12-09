@@ -17,8 +17,9 @@ ikkuna tarvitsee Wayland- tai X11-istunnon ja OpenGL:n.
 
 1. Käynnistyksessä aukeaa [vertailupohja](example-policy.toml). Voit avata saman
    tiedoston GTK4-editorissa tai ladata oman tiedoston **Policy file** -kentästä.
-2. Valitse valmis testitapaus tai syötä HTTP-status, tarjoajatunnus, vastausrungon
-   koodi ja viesti. **Simulate** näyttää sääntöosuman, luokituksen ja cooldownin.
+2. Avaa vasemman paneelin **Test cases** -välilehti. **Use input** täyttää
+   simulaattorin kentät. Voit myös kirjoittaa HTTP-statuksen, tarjoajatunnuksen,
+   vastausrungon koodin ja viestin käsin. **Simulate** näyttää sääntöosuman, luokituksen ja cooldownin.
    Graafi merkitsee osuman ja sen kohteen. **Reuse input** palauttaa syötteen istunnon historiasta. **Copy** kopioi yhden ajon ja **Copy history** koko
    istunnon historian uusimmasta vanhimpaan. Kopioon sisältyvät syöte ja tulos.
 3. Muokkaa sääntöjä vasemman reunan TOML-luonnoksessa. **Refresh graph** päivittää
@@ -28,6 +29,17 @@ ikkuna tarvitsee Wayland- tai X11-istunnon ja OpenGL:n.
 Vertailupohjalla HTTP 405 ja tarjoajan `custom` koodi `5670` palauttavat
 `METHOD_NOT_ALLOWED`. Tarjoaja `other` koodilla `5670` ja HTTP 418 käyttävät
 fallbackia `UNKNOWN_ERROR`.
+
+[Testitapausten luettelo](test-cases.toml) näyttää odotetun luokituksen
+kunkin ryhmän vertailupohjalle. Dokumentaatio- ja benchmark-tapauksia varten voit
+avata [OpenAI-yhteensopivan virhepohjan](../../data/error-rules/openai-compatible.toml)
+Policy TOML -välilehdeltä. Simulaatio arvioi aina editorin nykyistä luonnosta.
+
+Dokumentaatioskenaariot perustuvat [virhereititysohjeeseen](../../../../docs/fi/virhekoodit-ja-reititys.md).
+Benchmark-syötteissä käytetään raporteissa näkyviä tarjoajia ja HTTP-statuksia.
+Groqin 429 on ajosta [1.48](../../../../docs/compare-runs/1.48/results.md#9-provider-vaihdot-429rate_limit-ja-cooldown-trace),
+OpenRouterin 429 ja Geminin 503 ajosta [1.28](../../../../docs/compare-runs/1.28/results.md#9-provider-vaihdot-429rate_limit-ja-cooldown-trace).
+Odotettu virheluokka tulee vertailupohjasta. Simulaatio ei käynnistä varamallia.
 
 Graafissa voi siirtää solmuja ja tarkastella kytkentöjä. Säännöt ja niiden
 järjestys muokataan TOMLissa. Simulaatiohistoria säilyy istunnon ajan. Live-ajoja

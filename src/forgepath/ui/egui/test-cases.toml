@@ -1,0 +1,98 @@
+[[group]]
+title = "Editor comparison"
+reference = "example-policy.toml"
+
+[[group.cases]]
+name = "HTTP 405"
+status = "405"
+expected = "METHOD_NOT_ALLOWED"
+
+[[group.cases]]
+name = "Provider-specific 5670"
+status = "400"
+provider = "custom"
+body_code = "5670"
+expected = "METHOD_NOT_ALLOWED"
+
+[[group.cases]]
+name = "Provider mismatch on 5670"
+status = "400"
+provider = "other"
+body_code = "5670"
+expected = "UNKNOWN_ERROR"
+
+[[group.cases]]
+name = "Unmatched HTTP status"
+status = "418"
+expected = "UNKNOWN_ERROR"
+
+[[group]]
+title = "Documented error rules"
+reference = "openai-compatible.toml"
+
+[[group.cases]]
+name = "Invalid API key"
+status = "401"
+body_code = "invalid_api_key"
+expected = "AUTH_FAILED"
+
+[[group.cases]]
+name = "HTTP 402 takes priority over rate-limit code"
+status = "402"
+body_code = "rate_limit_exceeded"
+expected = "QUOTA_EXCEEDED"
+
+[[group.cases]]
+name = "Daily free-tier limit"
+status = "429"
+body_code = "FreeUsageLimitError"
+expected = "DAILY_LIMIT_EXCEEDED"
+
+[[group.cases]]
+name = "Quota exhausted"
+status = "429"
+body_code = "insufficient_quota"
+expected = "QUOTA_EXCEEDED"
+
+[[group.cases]]
+name = "Concurrency limit"
+status = "429"
+body_code = "concurrency_limit_reached"
+expected = "CONCURRENCY_LIMIT_EXCEEDED"
+
+[[group.cases]]
+name = "Endpoint unavailable in response text"
+status = "422"
+text = "The endpoint is unavailable for this model."
+expected = "ENDPOINT_UNAVAILABLE"
+
+[[group.cases]]
+name = "HTTP 422 without an endpoint error"
+status = "422"
+expected = "INVALID_REQUEST"
+
+[[group]]
+title = "Benchmark HTTP observations"
+reference = "openai-compatible.toml"
+description = "Inputs use the provider and HTTP status recorded in the reports."
+
+[[group.cases]]
+name = "Groq HTTP 429"
+status = "429"
+provider = "groq"
+expected = "RATE_LIMIT_EXCEEDED"
+source = "Compare run 1.48"
+
+[[group.cases]]
+name = "OpenRouter HTTP 429"
+status = "429"
+provider = "openrouter"
+expected = "RATE_LIMIT_EXCEEDED"
+source = "Compare run 1.28"
+
+[[group.cases]]
+name = "Gemini HTTP 503"
+status = "503"
+provider = "gemini"
+expected = "SERVICE_UNAVAILABLE"
+source = "Compare run 1.28"

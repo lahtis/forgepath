@@ -15,12 +15,42 @@ use graph::{PolicyNode, PolicyViewer};
 
 const EXAMPLE: &str = include_str!("../example-policy.toml");
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
 struct Case {
     status: String,
     provider: String,
     body_code: String,
     text: String,
+}
+
+#[derive(Deserialize)]
+struct TestCatalog {
+    group: Vec<TestGroup>,
+}
+
+#[derive(Deserialize)]
+struct TestGroup {
+    title: String,
+    reference: String,
+    description: Option<String>,
+    cases: Vec<TestCase>,
+}
+
+#[derive(Deserialize)]
+struct TestCase {
+    name: String,
+    expected: String,
+    source: Option<String>,
+    #[serde(flatten)]
+    input: Case,
+}
+
+#[derive(Default, PartialEq)]
+enum PolicyTab {
+    #[default]
+    Toml,
+    TestCases,
 }
 
 #[derive(Deserialize)]
@@ -129,6 +159,8 @@ struct Editor {
     loaded_path: String,
     export_path: String,
     case: Case,
+    tab: PolicyTab,
+    catalog: TestCatalog,
     graph: Snarl<PolicyNode>,
     graph_source: String,
     pending: Option<(String, Receiver<Run>)>,
@@ -145,6 +177,9 @@ impl Editor {
             loaded_path: String::new(),
             export_path: String::new(),
             case: Case::default(),
+            tab: PolicyTab::default(),
+            catalog: toml::from_str(include_str!("../test-cases.toml"))
+                .expect("bundled test cases must parse"),
             graph: graph::build(&EXAMPLE.parse().expect("example TOML must parse")),
             graph_source: EXAMPLE.into(),
             pending: None,
@@ -255,25 +290,33 @@ impl Editor {
         });
     }
 
-    fn simulator(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Test cases");
-            for (name, status, provider, code) in [
-                ("HTTP 405", "405", "", ""),
-                ("Provider 5670", "400", "custom", "5670"),
-                ("Other provider 5670", "400", "other", "5670"),
-                ("Fallback", "418", "", ""),
-            ] {
-                if ui.button(name).clicked() {
-                    self.case = Case {
-                        status: status.into(),
-                        provider: provider.into(),
-                        body_code: code.into(),
-                        text: String::new(),
-                    };
+    fn test_cases(&mut self, ui: &mut egui::Ui) {
+        ui.label("Use input fills the simulator above. Simulate evaluates the current TOML draft.");
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            for group in &self.catalog.group {
+                ui.heading(&group.title);
+                ui.label(format!("Expected results for {}", group.reference));
+                if let Some(description) = &group.description {
+                    ui.label(description);
                 }
+                for test in &group.cases {
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button("Use input").clicked() {
+                            self.case = test.input.clone();
+                        }
+                        ui.strong(&test.name);
+                    });
+                    ui.label(&test.expected);
+                    if let Some(source) = &test.source {
+                        ui.label(source);
+                    }
+                }
+                ui.separator();
             }
         });
+    }
+
+    fn simulator(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
             for (hint, value, width) in [
                 ("HTTP status", &mut self.case.status, 85.0),
@@ -313,7 +356,14 @@ impl eframe::App for Editor {
             .default_size(385.0)
             .resizable(true)
             .show(ui, |ui| {
-                ui.heading("Policy TOML");
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut self.tab, PolicyTab::Toml, "Policy TOML");
+                    ui.selectable_value(&mut self.tab, PolicyTab::TestCases, "Test cases");
+                });
+                if self.tab == PolicyTab::TestCases {
+                    self.test_cases(ui);
+                    return;
+                }
                 self.files(ui);
                 if ui.button("Refresh graph").clicked() {
                     match self.draft.parse::<toml::Value>() {
