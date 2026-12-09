@@ -382,11 +382,12 @@ impl ModelsView {
         gtk4::glib::MainContext::default().spawn_local(async move {
             let (models, failed) = view.target.models(view.timeout).await;
             view.set_busy(false);
-            if !models.is_empty() || !failed {
+            if !failed {
                 *view.models.borrow_mut() = models;
-                view.render_rows();
-                view.render_catalog();
             }
+            // Always re-render so catalog availability reflects current installed list.
+            view.render_rows();
+            view.render_catalog();
             view.status
                 .set_label(if failed && !view.models.borrow().is_empty() {
                     view.strings.using_saved_models
@@ -886,9 +887,11 @@ impl ModelsView {
                     } else if view.cancelled.get() {
                         view.hide_download_progress();
                         view.status.set_label(view.strings.cancelled);
+                        view.reload();
                     } else {
                         view.hide_download_progress();
                         view.status.set_label(view.strings.model_operation_failed);
+                        view.reload();
                     }
                     return gtk4::glib::ControlFlow::Break;
                 } else {
