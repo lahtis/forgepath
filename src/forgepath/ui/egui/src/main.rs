@@ -103,6 +103,26 @@ struct Run {
     outcome: Result<Outcome, String>,
 }
 
+impl Run {
+    fn result_text(&self) -> String {
+        match &self.outcome {
+            Ok(outcome) => outcome.summary(),
+            Err(error) => format!("Simulation error: {error}"),
+        }
+    }
+
+    fn clipboard_text(&self) -> String {
+        format!(
+            "HTTP status: {:?}\nProvider: {:?}\nBody code: {:?}\nMessage: {:?}\nResult: {}",
+            self.case.status,
+            self.case.provider,
+            self.case.body_code,
+            self.case.text,
+            self.result_text(),
+        )
+    }
+}
+
 struct Editor {
     program: OsString,
     draft: String,
@@ -321,23 +341,38 @@ impl eframe::App for Editor {
             .default_size(145.0)
             .resizable(true)
             .show(ui, |ui| {
-                ui.heading("Simulation history");
+                ui.horizontal(|ui| {
+                    ui.heading("Simulation history");
+                    if ui
+                        .add_enabled(!self.history.is_empty(), egui::Button::new("Copy history"))
+                        .clicked()
+                    {
+                        let text = self
+                            .history
+                            .iter()
+                            .rev()
+                            .map(Run::clipboard_text)
+                            .collect::<Vec<_>>()
+                            .join("\n\n");
+                        ui.ctx().copy_text(text);
+                        self.message = "Simulation history copied".into();
+                    }
+                });
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     for run in self.history.iter().rev() {
                         ui.horizontal_wrapped(|ui| {
                             if ui.button("Reuse input").clicked() {
                                 self.case = run.case.clone();
                             }
+                            if ui.button("Copy").clicked() {
+                                ui.ctx().copy_text(run.clipboard_text());
+                                self.message = "Simulation copied".into();
+                            }
                             ui.label(format!(
                                 "HTTP {} · {} · {}",
                                 run.case.status, run.case.provider, run.case.body_code
                             ));
-                            ui.label(
-                                run.outcome
-                                    .as_ref()
-                                    .map(Outcome::summary)
-                                    .unwrap_or_else(|error| error.clone()),
-                            );
+                            ui.label(run.result_text());
                         });
                     }
                 });

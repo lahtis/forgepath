@@ -19,7 +19,8 @@ ikkuna tarvitsee Wayland- tai X11-istunnon ja OpenGL:n.
    tiedoston GTK4-editorissa tai ladata oman tiedoston **Policy file** -kentästä.
 2. Valitse valmis testitapaus tai syötä HTTP-status, tarjoajatunnus, vastausrungon
    koodi ja viesti. **Simulate** näyttää sääntöosuman, luokituksen ja cooldownin.
-   Graafi merkitsee osuman ja sen kohteen. **Reuse input** palauttaa syötteen istunnon historiasta.
+   Graafi merkitsee osuman ja sen kohteen. **Reuse input** palauttaa syötteen istunnon historiasta. **Copy** kopioi yhden ajon ja **Copy history** koko
+   istunnon historian uusimmasta vanhimpaan. Kopioon sisältyvät syöte ja tulos.
 3. Muokkaa sääntöjä vasemman reunan TOML-luonnoksessa. **Refresh graph** päivittää
    näkymän ja **Export copy** validoi säännöt ForgePathilla ennen uuden tiedoston
    luomista. Syötä viennille polku, jota ei vielä ole olemassa.

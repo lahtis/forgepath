@@ -26,6 +26,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogready.md#tila)
 
 - [x] [egui-policyeditorin rinnakkaisprototyyppi](src/forgepath/ui/egui/README.md) käyttää samaa virhesääntö-TOMLia ja simulaattoria kuin GTK4.
+- [x] egui-editorista voi kopioida yksittäisen simulaation tai koko istunnon historian leikepöydälle.
 - [ ] Vertaa editoreita samoilla virhepohjilla. Arvioi graafimuokkaus, pysyvä simulaatiohistoria ja live-reittien näyttö.
 - [x] Changelogin merkinnät on käännetty englanniksi, ja kielivaatimus on kirjattu [AGENTS.md-tiedostoon](AGENTS.md#recording-changes).
 - [x] Benchmarkin käyttöohjeessa on [kuvakaappaus terminaalimonitorista](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa).

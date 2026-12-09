@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- egui: allow copying individual simulations or the full session history with inputs and results.
+
 - Add a standalone egui error-policy prototype with TOML editing, route visualization, simulation presets, and session history.
 
 - GTK4: show a labeled removal action in the overflow menu for installed Ollama models.
