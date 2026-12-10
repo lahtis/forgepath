@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- egui: create a missing policy table when adding a rule and preserve an empty table after deleting its last classification.
+
 - egui: remove and restore the Network source from Rule templates and make graph deletion controls consistent.
 
 - egui: show a Delete button on rule drafts, saved rules, fallback, and classification nodes.

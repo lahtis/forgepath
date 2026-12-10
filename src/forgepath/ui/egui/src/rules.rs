@@ -645,9 +645,10 @@ fn editable_rule<'a>(
 
 fn ensure_policy(document: &mut DocumentMut, code: &str) -> Result<(), String> {
     let policies = document
-        .get_mut("policy")
-        .and_then(Item::as_table_like_mut)
-        .ok_or("Missing policy table")?;
+        .entry("policy")
+        .or_insert(Item::Table(Table::new()))
+        .as_table_like_mut()
+        .ok_or("Expected policy to be a TOML table")?;
     if !policies.contains_key(code) {
         let reference = REFERENCE
             .parse::<DocumentMut>()
@@ -683,6 +684,9 @@ pub fn remove_policy(source: &str, code: &str) -> Result<String, String> {
         .and_then(Item::as_table_like_mut)
         .ok_or("Missing policy table")?;
     policies.remove(code);
+    if policies.is_empty() {
+        document["policy"] = Item::Table(Table::new());
+    }
     Ok(document.to_string())
 }
 
@@ -761,6 +765,26 @@ pub fn reference_codes() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adds_http_400_when_the_policy_table_is_missing() {
+        let source = "schema_version = 1\nrule = []\n";
+        let mut rule = DraftRule::new(Template::Http);
+        rule.status = "400".into();
+        rule.code = "INVALID_REQUEST".into();
+        let (updated, _) = rule.insert(source).unwrap();
+        let policy: toml::Value = updated.parse().unwrap();
+        assert_eq!(policy["rule"][0]["when"]["status"].as_integer(), Some(400));
+        assert_eq!(policy["rule"][0]["code"].as_str(), Some("INVALID_REQUEST"));
+        assert!(policy["policy"]["INVALID_REQUEST"].is_table());
+
+        let used = source.to_owned() + "[policy.INVALID_REQUEST]\n";
+        let empty: toml::Value = remove_policy(&used, "INVALID_REQUEST")
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!(empty["policy"].as_table().unwrap().is_empty());
+    }
 
     #[test]
     fn only_unused_classifications_can_be_removed() {
