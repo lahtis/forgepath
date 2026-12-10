@@ -52,6 +52,16 @@ Groqin 429 on ajosta [1.48](../../../../docs/compare-runs/1.48/results.md#9-prov
 OpenRouterin 429 ja Geminin 503 ajosta [1.28](../../../../docs/compare-runs/1.28/results.md#9-provider-vaihdot-429rate_limit-ja-cooldown-trace).
 Odotettu virheluokka tulee vertailupohjasta. Simulaatio ei käynnistä varamallia.
 
+## Tyhjä policy
+
+**Policy TOML → New policy** avaa tyhjän luonnoksen ja graafin. Lisää ensin
+**Rule templates** -välilehdeltä **Network**, sitten haluamasi sääntölaatikot.
+Testaa **Simulation**-tilassa ja tallenna **Export copy** -toiminnolla.
+
+Käynnistyksen oletuslaatikot tulevat editorin [vertailupohjasta](example-policy.toml).
+Sääntöpohjat muodostavat ehdot graafissa valituista arvoista. Jos valitulta
+luokitukselta puuttuu policy, editori kopioi sen [virhepohjasta](../../data/error-rules/openai-compatible.toml).
+
 ## Uuden säännön lisääminen graafissa
 
 **Rule templates** avaa muokattavan policygraafin myös benchmark-toiston aikana.

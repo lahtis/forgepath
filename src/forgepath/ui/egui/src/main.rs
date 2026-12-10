@@ -24,6 +24,7 @@ use network::Network;
 use rules::{DraftRule, RuleEdit, SavedForm, Template};
 
 const EXAMPLE: &str = include_str!("../example-policy.toml");
+const EMPTY_POLICY: &str = "schema_version = 1\nrule = []\n\n[policy]\n";
 
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
@@ -221,6 +222,8 @@ struct Editor {
     drag_positions: BTreeMap<egui_snarl::NodeId, egui::Pos2>,
     network: Network,
     graph_source: String,
+    saved_policy: String,
+    confirm_new_policy: bool,
     reference_codes: Vec<String>,
     add_template: Option<PaletteItem>,
     pending: Option<(String, Receiver<Run>)>,
@@ -243,6 +246,8 @@ impl Editor {
             profiles: profiles::Profiles::default(),
             graph: graph::build(&EXAMPLE.parse().expect("example TOML must parse")),
             graph_source: EXAMPLE.into(),
+            saved_policy: EXAMPLE.into(),
+            confirm_new_policy: false,
             network: Network::default(),
             benchmark_graph: graph::benchmark_graph(&[]),
             benchmark_revision: 0,
@@ -330,7 +335,7 @@ impl Editor {
         }
     }
 
-    fn export(&self) -> Result<(), String> {
+    fn export(&mut self) -> Result<(), String> {
         let rules = self
             .draft
             .parse()
@@ -343,6 +348,7 @@ impl Editor {
             .map_err(|error| error.to_string())?;
         file.write_all(self.draft.as_bytes())
             .map_err(|error| error.to_string())?;
+        self.saved_policy.clone_from(&self.draft);
         self.capture_layout()
             .save(Path::new(self.export_path.trim()))
             .map_err(|error| format!("Policy exported, but layout could not be saved: {error}"))
@@ -413,13 +419,64 @@ impl Editor {
             }
             Err(error) => format!("Policy loaded, but layout could not be restored: {error}"),
         };
+        self.saved_policy.clone_from(&self.draft);
+        self.confirm_new_policy = false;
         self.graph_source.clone_from(&self.draft);
         self.drag_positions.clear();
         self.layout_state = Some((path, self.capture_layout()));
         Ok(message)
     }
 
+    fn new_policy(&mut self) {
+        self.draft = EMPTY_POLICY.into();
+        self.saved_policy.clone_from(&self.draft);
+        self.graph_source.clone_from(&self.draft);
+        self.graph = Snarl::new();
+        self.loaded_path.clear();
+        self.export_path.clear();
+        self.layout_state = None;
+        self.drag_positions.clear();
+        self.selected_rule = None;
+        self.rule_edit = None;
+        self.saved_forms.clear();
+        self.add_template = None;
+        self.pending = None;
+        self.active = None;
+        self.confirm_new_policy = false;
+        self.network.select_single_input();
+        self.tab = PolicyTab::RuleTemplates;
+        self.message = "New policy. Add Network and rule templates.".into();
+    }
+
+    fn new_policy_controls(&mut self, ui: &mut egui::Ui) {
+        if ui.button("New policy").clicked() {
+            if self.draft != self.saved_policy
+                || self.rule_edit.is_some()
+                || self
+                    .graph
+                    .nodes()
+                    .any(|node| matches!(node, PolicyNode::Draft(_)))
+            {
+                self.confirm_new_policy = true;
+            } else {
+                self.new_policy();
+            }
+        }
+        if self.confirm_new_policy {
+            ui.label("Start a new policy and discard the current draft?");
+            ui.horizontal(|ui| {
+                if ui.button("Discard and start new").clicked() {
+                    self.new_policy();
+                }
+                if ui.button("Keep draft").clicked() {
+                    self.confirm_new_policy = false;
+                }
+            });
+        }
+    }
+
     fn files(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
+        self.new_policy_controls(ui);
         let mut selected = None;
         ui.horizontal(|ui| {
             if ui.button("Policy file…").clicked() {
@@ -1024,6 +1081,27 @@ fn main() -> eframe::Result {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_policy_has_no_network_or_rules_and_accepts_a_network_template() {
+        let mut editor = Editor::new();
+        editor.loaded_path = "old.toml".into();
+        editor.new_policy();
+        assert!(editor.loaded_path.is_empty());
+        assert_eq!(editor.graph.nodes().count(), 0);
+        let policy: toml::Value = editor.draft.parse().unwrap();
+        assert!(policy["rule"].as_array().unwrap().is_empty());
+        assert!(policy["policy"].as_table().unwrap().is_empty());
+        assert!(editor.tab == PolicyTab::RuleTemplates);
+
+        editor.add_template = Some(PaletteItem::Network);
+        let mut output =
+            egui::Context::default().run_ui(Default::default(), |ui| editor.policy_graph(ui));
+        output.textures_delta.clear();
+        assert_eq!(editor.graph.nodes().count(), 1);
+        assert!(graph::network_node(&editor.graph).is_some());
+        assert_eq!(editor.draft, EMPTY_POLICY);
+    }
 
     #[test]
     fn network_can_be_removed_reopened_and_added_from_the_palette() {
