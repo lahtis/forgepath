@@ -1,0 +1,10 @@
+# Changelog
+
+All notable changes to the Forgepath GTK4 UI are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
+
+## [Unreleased]
+
+- Add a GTK4-specific changelog and update agent instructions to use it for UI changes.
