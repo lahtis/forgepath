@@ -24,7 +24,7 @@ const STATUSES: &[(i64, &str, &str)] = &[
     (504, "Gateway timeout", "SERVICE_UNAVAILABLE"),
 ];
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Template {
     Http,
     BodyCode,
@@ -429,6 +429,62 @@ impl SavedForm {
             draft,
             edit: RuleEdit::open(source, id)?,
         })
+    }
+
+    pub fn restore(template: Template, source: &str, rule: &toml::Value) -> Result<Self, String> {
+        let id = rule
+            .get("id")
+            .and_then(toml::Value::as_str)
+            .ok_or("Missing rule ID")?;
+        let when = rule.get("when").ok_or("Missing rule conditions")?;
+        let get_str = |key| {
+            when.get(key)
+                .and_then(toml::Value::as_str)
+                .unwrap_or_default()
+        };
+        let mut draft = DraftRule::new(template);
+        draft.provider = rule
+            .get("provider")
+            .and_then(toml::Value::as_str)
+            .unwrap_or_default()
+            .into();
+        draft.code = rule
+            .get("code")
+            .and_then(toml::Value::as_str)
+            .unwrap_or_default()
+            .into();
+        if let Some(status) = when.get("status").and_then(toml::Value::as_integer) {
+            draft.status = status.to_string();
+            draft.custom_status = !STATUSES.iter().any(|(known, _, _)| *known == status);
+        }
+        draft.body_code = get_str("body_code").into();
+        draft.condition_values = match template {
+            Template::MessageContains => get_str("text_contains").into(),
+            Template::HttpStatusSet => when
+                .get("status_in")
+                .and_then(toml::Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", "),
+            Template::ProviderCodeSet => when
+                .get("body_code_in")
+                .and_then(toml::Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(toml::Value::as_str)
+                .collect::<Vec<_>>()
+                .join("\n"),
+            _ => String::new(),
+        };
+        let reconstructed = format!("when = {}", draft.conditions()?)
+            .parse::<toml::Value>()
+            .map_err(|error| error.to_string())?;
+        if reconstructed.get("when") != Some(when) {
+            return Err("The rule conditions no longer match the template".into());
+        }
+        Self::new(draft, source, id)
     }
 
     pub fn apply(&mut self, source: &str) -> Result<String, String> {

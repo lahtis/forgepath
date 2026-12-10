@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- egui: restore policy graph layout and open rule forms from a sidecar, snap moved nodes to a grid, and suppress wheel zoom while a dropdown is open.
+
 - egui: keep the original rule form open after adding a rule and apply subsequent changes in place.
 
 - egui: keep the rule template title after saving and show order and ID inside the node.

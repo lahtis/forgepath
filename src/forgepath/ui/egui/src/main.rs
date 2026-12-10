@@ -1,6 +1,7 @@
 mod animation;
 mod benchmark;
 mod graph;
+mod layout;
 mod network;
 mod profiles;
 mod rules;
@@ -9,7 +10,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
@@ -195,6 +196,8 @@ struct Editor {
     selected_rule: Option<egui_snarl::NodeId>,
     rule_edit: Option<RuleEdit>,
     saved_forms: BTreeMap<String, SavedForm>,
+    layout_state: Option<(PathBuf, layout::Layout)>,
+    drag_positions: BTreeMap<egui_snarl::NodeId, egui::Pos2>,
     network: Network,
     graph_source: String,
     reference_codes: Vec<String>,
@@ -225,6 +228,8 @@ impl Editor {
             selected_rule: None,
             rule_edit: None,
             saved_forms: BTreeMap::new(),
+            layout_state: None,
+            drag_positions: BTreeMap::new(),
             reference_codes: rules::reference_codes(),
             add_template: None,
             pending: None,
@@ -316,10 +321,38 @@ impl Editor {
             .open(self.export_path.trim())
             .map_err(|error| error.to_string())?;
         file.write_all(self.draft.as_bytes())
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())?;
+        self.capture_layout()
+            .save(Path::new(self.export_path.trim()))
+            .map_err(|error| format!("Policy exported, but layout could not be saved: {error}"))
     }
 
-    fn load_policy(&mut self, path: &Path) -> Result<(), String> {
+    fn capture_layout(&self) -> layout::Layout {
+        layout::Layout::capture(
+            &self.graph,
+            &self.saved_forms,
+            self.rule_edit.as_ref().map(|edit| edit.id.clone()),
+        )
+    }
+
+    fn save_layout(&mut self) {
+        let Some((path, previous)) = &self.layout_state else {
+            return;
+        };
+        let current = self.capture_layout();
+        if previous == &current {
+            return;
+        }
+        let result = current.save(path);
+        if let Some((_, previous)) = &mut self.layout_state {
+            *previous = current;
+        }
+        if let Err(error) = result {
+            self.message = format!("Could not save layout: {error}");
+        }
+    }
+
+    fn load_policy(&mut self, path: &Path) -> Result<String, String> {
         let draft = fs::read_to_string(path).map_err(|error| error.to_string())?;
         let rules = draft
             .parse::<toml::Value>()
@@ -330,8 +363,34 @@ impl Editor {
         self.selected_rule = None;
         self.rule_edit = None;
         self.saved_forms.clear();
+        let path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
+        let message = match layout::Layout::load(&path) {
+            Ok(layout) => {
+                layout.restore_positions(&mut self.graph);
+                if let Some(rules) = rules.get("rule").and_then(toml::Value::as_array) {
+                    for rule in rules {
+                        if let Some(id) = rule.get("id").and_then(toml::Value::as_str)
+                            && let Some(&template) = layout.open_templates.get(id)
+                        {
+                            if let Ok(form) = SavedForm::restore(template, &self.draft, rule) {
+                                self.saved_forms.insert(id.into(), form);
+                            } else if self.rule_edit.is_none() {
+                                self.rule_edit = RuleEdit::open(&self.draft, id).ok();
+                            }
+                        }
+                    }
+                }
+                if let Some(id) = layout.open_rule {
+                    self.rule_edit = RuleEdit::open(&self.draft, &id).ok();
+                }
+                "Policy loaded".into()
+            }
+            Err(error) => format!("Policy loaded, but layout could not be restored: {error}"),
+        };
         self.graph_source.clone_from(&self.draft);
-        Ok(())
+        self.drag_positions.clear();
+        self.layout_state = Some((path, self.capture_layout()));
+        Ok(message)
     }
 
     fn files(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
@@ -356,9 +415,9 @@ impl Editor {
         });
         if let Some(path) = selected {
             self.message = match self.load_policy(&path) {
-                Ok(()) => {
+                Ok(message) => {
                     self.loaded_path = path.to_string_lossy().into_owned();
-                    "Policy loaded".into()
+                    message
                 }
                 Err(error) => format!("Could not open {}: {error}", path.display()),
             };
@@ -424,17 +483,24 @@ impl Editor {
 
     fn policy_graph(&mut self, ui: &mut egui::Ui) {
         let canvas = ui.available_rect_before_wrap();
-        let graph_zoom = ui.ctx().input(|input| {
-            let pointer = input.pointer.hover_pos()?;
-            if !canvas.contains(pointer) {
-                return None;
-            }
-            let pan = input.smooth_scroll_delta();
-            if pan.y == 0.0 {
-                return None;
-            }
-            Some((pointer, (pan.y * 0.002).exp().clamp(0.2, 5.0), pan))
+        let graph_zoom = wheel_zoom(ui.ctx(), canvas);
+        let (drag_started, drag_released) = ui.input(|input| {
+            let pointer = &input.pointer;
+            (
+                pointer.button_pressed(egui::PointerButton::Primary)
+                    && pointer
+                        .interact_pos()
+                        .is_some_and(|point| canvas.contains(point)),
+                pointer.button_released(egui::PointerButton::Primary),
+            )
         });
+        if drag_started && !self.network.is_benchmark() {
+            self.drag_positions = self
+                .graph
+                .nodes_pos_ids()
+                .map(|(id, pos, _)| (id, pos))
+                .collect();
+        }
         let mut codes = self.reference_codes.clone();
         let mut rules = Vec::new();
         for (_, _, node) in self.graph.nodes_pos_ids() {
@@ -481,7 +547,7 @@ impl Editor {
             codes: &codes,
             rules: &rules,
             transform: egui::emath::TSTransform::IDENTITY,
-            wheel_zoom: graph_zoom.map(|(pointer, _, pan)| (pointer, pan)),
+            wheel_zoom: graph_zoom,
             action: None,
             rule_edit: &mut self.rule_edit,
             saved_forms: &mut self.saved_forms,
@@ -527,6 +593,18 @@ impl Editor {
         if is_benchmark {
             return;
         }
+        if drag_released {
+            for (id, info) in self.graph.nodes_ids_data_mut() {
+                if self
+                    .drag_positions
+                    .get(&id)
+                    .is_some_and(|original| original.distance(info.pos) > 0.1)
+                {
+                    info.pos = layout::snap(info.pos);
+                }
+            }
+            self.drag_positions.clear();
+        }
         if let Some((template, position)) = dropped.or_else(|| {
             self.add_template
                 .take()
@@ -534,7 +612,7 @@ impl Editor {
         }) {
             graph::insert_draft(
                 &mut self.graph,
-                transform.inverse() * position,
+                layout::snap(transform.inverse() * position),
                 DraftRule::new(template),
             );
             ui.ctx().request_repaint();
@@ -549,6 +627,7 @@ impl Editor {
                 None
             }
         });
+        let action_taken = action.is_some();
         match action {
             Some(RuleAction::Save(node)) => self.save_rule(node),
             Some(RuleAction::Delete(node)) => self.delete_rule(node),
@@ -569,6 +648,9 @@ impl Editor {
             }
             Some(RuleAction::CancelEdit) => self.rule_edit = None,
             None => {}
+        }
+        if action_taken || drag_released {
+            self.save_layout();
         }
     }
 
@@ -865,6 +947,17 @@ impl eframe::App for Editor {
     }
 }
 
+fn wheel_zoom(ctx: &egui::Context, canvas: egui::Rect) -> Option<(egui::Pos2, egui::Vec2)> {
+    if egui::Popup::is_any_open(ctx) {
+        return None;
+    }
+    ctx.input(|input| {
+        let pointer = input.pointer.hover_pos()?;
+        let pan = input.smooth_scroll_delta();
+        (canvas.contains(pointer) && pan.y != 0.0).then_some((pointer, pan))
+    })
+}
+
 fn main() -> eframe::Result {
     eframe::run_native(
         "ForgePath Error Policy",
@@ -879,6 +972,71 @@ fn main() -> eframe::Result {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reopening_a_policy_restores_positions_and_open_template_forms() {
+        let directory = tempfile::tempdir().unwrap();
+        let policy = directory.path().join("policy.toml");
+        fs::write(&policy, EXAMPLE).unwrap();
+        let id = "http-method-not-allowed";
+        let mut editor = Editor::new();
+        editor.load_policy(&policy).unwrap();
+        let point = layout::snap(egui::pos2(483.0, 269.0));
+        let rule_node = editor
+            .graph
+            .nodes_info_mut()
+            .find(|node| {
+                matches!(
+                    &node.value, PolicyNode::Rule { id: rule_id, .. } if rule_id == id
+                )
+            })
+            .unwrap();
+        rule_node.pos = point;
+        let document: toml::Value = EXAMPLE.parse().unwrap();
+        editor.saved_forms.insert(
+            id.into(),
+            SavedForm::restore(Template::Http, EXAMPLE, &document["rule"][1]).unwrap(),
+        );
+        editor.rule_edit = Some(RuleEdit::open(EXAMPLE, "custom-method-not-allowed").unwrap());
+        editor.save_layout();
+
+        let mut reopened = Editor::new();
+        reopened.load_policy(&policy).unwrap();
+        assert!(reopened.graph.nodes_pos().any(|(pos, node)| {
+            pos == point && matches!(node, PolicyNode::Rule { id: rule_id, .. } if rule_id == id)
+        }));
+        assert!(reopened.saved_forms.contains_key(id));
+        assert_eq!(reopened.rule_edit.unwrap().id, "custom-method-not-allowed");
+        assert_eq!(fs::read_to_string(policy).unwrap(), EXAMPLE);
+    }
+
+    #[test]
+    fn an_open_dropdown_blocks_mouse_wheel_zoom() {
+        for popup_open in [false, true] {
+            let ctx = egui::Context::default();
+            let canvas = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 480.0));
+            let input = egui::RawInput {
+                screen_rect: Some(canvas),
+                events: vec![
+                    egui::Event::PointerMoved(canvas.center()),
+                    egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: egui::vec2(0.0, 120.0),
+                        phase: egui::TouchPhase::Move,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |_| {
+                if popup_open {
+                    egui::Popup::open_id(&ctx, egui::Id::new("test-dropdown"));
+                }
+                assert_eq!(wheel_zoom(&ctx, canvas).is_none(), popup_open);
+            });
+            output.textures_delta.clear();
+        }
+    }
 
     #[test]
     fn deleting_fallback_preserves_the_unknown_error_policy() {

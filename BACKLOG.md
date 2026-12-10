@@ -46,6 +46,7 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [x] Fallback-laatikon voi poistaa Single input -graafista. Simulaattori muistuttaa lisäämään keskeneräisen säännön TOML-luonnokseen.
 - [x] Tallennettu sääntölaatikko näyttää pohjatyypin otsikkona ja järjestysnumeron sekä tunnuksen laatikon sisällä.
 - [x] Add rule jättää saman pohjalomakkeen näkyviin tallennuksen jälkeen. Apply päivittää saman säännön.
+- [x] egui tallentaa laatikoiden ruudukkopaikat ja avoimet sääntölomakkeet tiedostokohtaisesti. Avoin valintalista estää graafin rullazoomauksen.
 - [ ] Vertaa editoreita samoilla virhepohjilla. Arvioi graafimuokkaus, pysyvä simulaatiohistoria ja live-reittien näyttö.
 - [x] Changelogin merkinnät on käännetty englanniksi, ja kielivaatimus on kirjattu [AGENTS.md-tiedostoon](AGENTS.md#recording-changes).
 - [x] Benchmarkin käyttöohjeessa on [kuvakaappaus terminaalimonitorista](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa).

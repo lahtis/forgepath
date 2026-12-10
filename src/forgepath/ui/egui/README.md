@@ -85,6 +85,12 @@ Poisto päivittyy TOML-luonnokseen. Fallback tulee käyttöön vain silloin, kun
 yksikään sääntö ei osu. **Add rule** ottaa uuden laatikon ehdot mukaan simulaatioon.
 Simulaatiohistoria säilyy istunnon ajan.
 
+Laatikot kohdistuvat ruudukkoon, kun päästät irti raahauksesta. Editorin
+tallentama `policy.toml.layout.json` säilyttää laatikoiden paikat ja avoimet
+lomakkeet policy-tiedoston vieressä. **Export copy** tallentaa myös asettelun
+uuden kopion viereen. Lomakkeiden arvot luetaan uudelleen avatusta TOMLista.
+Avoimen valintalistan selaaminen hiiren rullalla ei zoomaa graafia.
+
 ## Network-solmu
 
 Valkoinen portti vastaanottaa ja vihreä lähettää. Uusi sääntöluonnos saa
