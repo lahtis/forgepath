@@ -43,6 +43,7 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [x] Rule templates vaihtaa benchmark-toistosta muokattavaan policygraafiin, jossa Add ja pudotus toimivat.
 - [x] Single input -graafissa sääntölaatikon voi poistaa Delete-näppäimellä tai laatikon valikosta.
 - [x] Single input -graafissa olemassa olevan säännön ehdot, tarjoajan ja luokituksen voi muokata samassa laatikossa.
+- [x] Fallback-laatikon voi poistaa Single input -graafista. Simulaattori muistuttaa lisäämään keskeneräisen säännön TOML-luonnokseen.
 - [ ] Vertaa editoreita samoilla virhepohjilla. Arvioi graafimuokkaus, pysyvä simulaatiohistoria ja live-reittien näyttö.
 - [x] Changelogin merkinnät on käännetty englanniksi, ja kielivaatimus on kirjattu [AGENTS.md-tiedostoon](AGENTS.md#recording-changes).
 - [x] Benchmarkin käyttöohjeessa on [kuvakaappaus terminaalimonitorista](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa).

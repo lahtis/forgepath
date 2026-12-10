@@ -607,6 +607,26 @@ impl Editor {
                     }
                 }
             }
+            Some(PolicyNode::Fallback) => {
+                let updated = rules::remove_fallback(&self.draft).and_then(|draft| {
+                    let parsed = draft
+                        .parse::<toml::Value>()
+                        .map_err(|error| error.to_string())?;
+                    Ok((draft, parsed))
+                });
+                match updated {
+                    Ok((draft, parsed)) => {
+                        self.message = "Deleted fallback".into();
+                        self.draft = draft;
+                        self.active = None;
+                        self.refresh_graph(&parsed);
+                    }
+                    Err(error) => {
+                        self.message = error;
+                        return;
+                    }
+                }
+            }
             _ => return,
         }
         self.selected_rule = None;
@@ -681,6 +701,15 @@ impl Editor {
                 self.message = error;
             }
         });
+        if self.network.simulates()
+            && !self.network.is_benchmark()
+            && self
+                .graph
+                .nodes()
+                .any(|node| matches!(node, PolicyNode::Draft(_)))
+        {
+            ui.label("Use Add rule on draft nodes to include them in the simulation.");
+        }
         if !self.message.is_empty() {
             ui.label(&self.message);
         }
@@ -806,6 +835,26 @@ fn main() -> eframe::Result {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deleting_fallback_preserves_the_unknown_error_policy() {
+        let mut editor = Editor::new();
+        let fallback = editor
+            .graph
+            .node_ids()
+            .find_map(|(id, entry)| matches!(entry, PolicyNode::Fallback).then_some(id))
+            .unwrap();
+        editor.delete_rule(fallback);
+        let draft: toml::Value = editor.draft.parse().unwrap();
+        assert!(draft.get("fallback").is_none());
+        assert!(draft["policy"].get("UNKNOWN_ERROR").is_some());
+        assert!(
+            !editor
+                .graph
+                .nodes()
+                .any(|node| matches!(node, PolicyNode::Fallback))
+        );
+    }
 
     #[test]
     fn delete_key_removes_the_selected_rule_from_toml_and_graph() {

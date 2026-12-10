@@ -266,8 +266,11 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
         if response.contains_pointer()
             && ui.input(|input| input.pointer.button_clicked(egui::PointerButton::Primary))
         {
-            self.selected = matches!(graph[node], PolicyNode::Rule { .. } | PolicyNode::Draft(_))
-                .then_some(node);
+            self.selected = matches!(
+                graph[node],
+                PolicyNode::Rule { .. } | PolicyNode::Draft(_) | PolicyNode::Fallback
+            )
+            .then_some(node);
             if let Some(focused) = ui.ctx().memory(|memory| memory.focused()) {
                 ui.ctx()
                     .memory_mut(|memory| memory.surrender_focus(focused));
@@ -277,7 +280,10 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
 
     fn has_node_menu(&mut self, node: &PolicyNode) -> bool {
         !self.network.is_benchmark()
-            && matches!(node, PolicyNode::Rule { .. } | PolicyNode::Draft(_))
+            && matches!(
+                node,
+                PolicyNode::Rule { .. } | PolicyNode::Draft(_) | PolicyNode::Fallback
+            )
     }
 
     fn show_node_menu(

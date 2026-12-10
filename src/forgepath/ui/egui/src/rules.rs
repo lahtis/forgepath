@@ -560,6 +560,14 @@ fn ensure_policy(document: &mut DocumentMut, code: &str) -> Result<(), String> {
     Ok(())
 }
 
+pub fn remove_fallback(source: &str) -> Result<String, String> {
+    let mut document = source
+        .parse::<DocumentMut>()
+        .map_err(|error| error.to_string())?;
+    document.remove("fallback");
+    Ok(document.to_string())
+}
+
 pub fn remove_rule(source: &str, id: &str) -> Result<String, String> {
     let mut document = source
         .parse::<DocumentMut>()
