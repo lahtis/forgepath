@@ -112,6 +112,14 @@ impl DraftRule {
         }
     }
 
+    #[cfg(all(test, unix))]
+    pub(crate) fn for_http_test(status: i64, code: &str) -> Self {
+        let mut draft = Self::new(Template::Http);
+        draft.status = status.to_string();
+        draft.code = code.into();
+        draft
+    }
+
     pub fn fields(
         &mut self,
         ui: &mut egui::Ui,
@@ -840,9 +848,9 @@ mod tests {
         form.draft.status = "504".into();
         let updated: toml::Value = form.apply(&source).unwrap().parse().unwrap();
         let rules = updated["rule"].as_array().unwrap();
-        assert_eq!(rules.len(), 3);
-        assert_eq!(rules[2]["id"].as_str(), Some(id.as_str()));
-        assert_eq!(rules[2]["when"]["status"].as_integer(), Some(504));
+        assert_eq!(rules.len(), 2);
+        assert_eq!(rules[1]["id"].as_str(), Some(id.as_str()));
+        assert_eq!(rules[1]["when"]["status"].as_integer(), Some(504));
     }
 
     #[test]

@@ -1,12 +1,6 @@
 schema_version = 1
 
 [[rule]]
-id = "custom-method-not-allowed"
-provider = "custom"
-when = { body_code = "5670" }
-code = "METHOD_NOT_ALLOWED"
-
-[[rule]]
 id = "http-method-not-allowed"
 when = { status = 405 }
 code = "METHOD_NOT_ALLOWED"

@@ -421,29 +421,33 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
                 }
                 if let Some(form) = self.saved_forms.get_mut(id) {
                     ui.push_id(node, |ui| {
-                        form.draft.fields(ui, self.codes, self.rules, *order);
-                        if !form.draft.error.is_empty() {
-                            ui.colored_label(ui.visuals().error_fg_color, &form.draft.error);
-                        }
-                        ui.horizontal(|ui| {
-                            if ui.button("Apply").clicked() {
-                                self.action = Some(RuleAction::ApplyForm(node));
+                        ui.vertical(|ui| {
+                            form.draft.fields(ui, self.codes, self.rules, *order);
+                            if !form.draft.error.is_empty() {
+                                ui.colored_label(ui.visuals().error_fg_color, &form.draft.error);
                             }
-                            if ui.button("Delete").clicked() {
-                                self.action = Some(RuleAction::Delete(node));
-                            }
+                            ui.horizontal(|ui| {
+                                if ui.button("Apply").clicked() {
+                                    self.action = Some(RuleAction::ApplyForm(node));
+                                }
+                                if ui.button("Delete").clicked() {
+                                    self.action = Some(RuleAction::Delete(node));
+                                }
+                            });
                         });
                     });
                 } else if let Some(edit) = self.rule_edits.get_mut(id) {
                     ui.push_id(node, |ui| {
-                        edit.fields(ui, self.codes);
-                        ui.horizontal(|ui| {
-                            if ui.button("Apply").clicked() {
-                                self.action = Some(RuleAction::ApplyEdit(node));
-                            }
-                            if ui.button("Delete").clicked() {
-                                self.action = Some(RuleAction::Delete(node));
-                            }
+                        ui.vertical(|ui| {
+                            edit.fields(ui, self.codes);
+                            ui.horizontal(|ui| {
+                                if ui.button("Apply").clicked() {
+                                    self.action = Some(RuleAction::ApplyEdit(node));
+                                }
+                                if ui.button("Delete").clicked() {
+                                    self.action = Some(RuleAction::Delete(node));
+                                }
+                            });
                         });
                     });
                 } else {
@@ -463,17 +467,19 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
             PolicyNode::Draft(draft) => {
                 let previous_code = draft.code.clone();
                 ui.push_id(node, |ui| {
-                    draft.fields(ui, self.codes, self.rules, None);
-                    if !draft.error.is_empty() {
-                        ui.colored_label(ui.visuals().error_fg_color, &draft.error);
-                    }
-                    ui.horizontal(|ui| {
-                        if ui.button("Add rule").clicked() {
-                            self.action = Some(RuleAction::Save(node));
+                    ui.vertical(|ui| {
+                        draft.fields(ui, self.codes, self.rules, None);
+                        if !draft.error.is_empty() {
+                            ui.colored_label(ui.visuals().error_fg_color, &draft.error);
                         }
-                        if ui.button("Delete").clicked() {
-                            self.action = Some(RuleAction::Delete(node));
-                        }
+                        ui.horizontal(|ui| {
+                            if ui.button("Add rule").clicked() {
+                                self.action = Some(RuleAction::Save(node));
+                            }
+                            if ui.button("Delete").clicked() {
+                                self.action = Some(RuleAction::Delete(node));
+                            }
+                        });
                     });
                 });
                 if previous_code != draft.code {

@@ -37,9 +37,8 @@ Editorin käyttämä `forgepath`-komento haetaan PATHista. Aseta tarvittaessa
    näkymän ja **Export copy** validoi säännöt ForgePathilla ennen uuden tiedoston
    luomista. Syötä viennille polku, jota ei vielä ole olemassa.
 
-Vertailupohjalla HTTP 405 ja tarjoajan `custom` koodi `5670` palauttavat
-`METHOD_NOT_ALLOWED`. Tarjoaja `other` koodilla `5670` ja HTTP 418 käyttävät
-fallbackia `UNKNOWN_ERROR`.
+Vertailupohjalla HTTP 405 palauttaa `METHOD_NOT_ALLOWED` ja HTTP 418
+käyttää fallbackia `UNKNOWN_ERROR`.
 
 [Testitapausten luettelo](test-cases.toml) näyttää odotetun luokituksen
 kunkin ryhmän vertailupohjalle. Dokumentaatio- ja benchmark-tapauksia varten voit

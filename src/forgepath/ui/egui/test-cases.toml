@@ -8,20 +8,6 @@ status = "405"
 expected = "METHOD_NOT_ALLOWED"
 
 [[group.cases]]
-name = "Provider-specific 5670"
-status = "400"
-provider = "custom"
-body_code = "5670"
-expected = "METHOD_NOT_ALLOWED"
-
-[[group.cases]]
-name = "Provider mismatch on 5670"
-status = "400"
-provider = "other"
-body_code = "5670"
-expected = "UNKNOWN_ERROR"
-
-[[group.cases]]
 name = "Unmatched HTTP status"
 status = "418"
 expected = "UNKNOWN_ERROR"

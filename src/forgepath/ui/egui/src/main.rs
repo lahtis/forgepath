@@ -1097,6 +1097,139 @@ fn main() -> eframe::Result {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
+    #[test]
+    #[ignore = "requires Python 3 for the real ForgePath export validator"]
+    fn two_rule_forms_remain_editable_after_export_and_reopen() {
+        use std::os::unix::fs::PermissionsExt;
+
+        fn labels(shape: &egui::Shape, label: &str, points: &mut Vec<egui::Pos2>) {
+            match shape {
+                egui::Shape::Text(text) if text.galley.text() == label => {
+                    points.push(text.visual_bounding_rect().center());
+                }
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        labels(shape, label, points);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        fn frame(
+            editor: &mut Editor,
+            ctx: &egui::Context,
+            events: Vec<egui::Event>,
+            label: &str,
+        ) -> Vec<egui::Pos2> {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1920.0, 1200.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| editor.policy_graph(ui));
+            });
+            output.textures_delta.clear();
+            let mut points = Vec::new();
+            for shape in &output.shapes {
+                labels(&shape.shape, label, &mut points);
+            }
+            points
+        }
+
+        let directory = tempfile::tempdir().unwrap();
+        let executable = directory.path().join("forgepath");
+        let python_src = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../..")
+            .canonicalize()
+            .unwrap();
+        fs::write(&executable, format!(
+            "#!/usr/bin/env python3\nimport sys\nsys.path.insert(0, {})\nfrom forgepath.cli.main import main\nraise SystemExit(main())\n",
+            serde_json::to_string(&python_src).unwrap()
+        )).unwrap();
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
+
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new();
+        editor.new_policy();
+        graph::insert_network(&mut editor.graph, egui::pos2(-720.0, -250.0));
+        for (status, code, point) in [
+            (400, "INVALID_REQUEST", egui::pos2(-350.0, -270.0)),
+            (503, "SERVICE_UNAVAILABLE", egui::pos2(-350.0, -35.0)),
+        ] {
+            graph::insert_draft(
+                &mut editor.graph,
+                point,
+                DraftRule::for_http_test(status, code),
+            );
+        }
+
+        frame(&mut editor, &ctx, vec![], "Add rule");
+        for expected_count in [2, 1] {
+            let mut buttons = frame(&mut editor, &ctx, vec![], "Add rule");
+            buttons.sort_by(|first, second| first.y.total_cmp(&second.y));
+            assert_eq!(buttons.len(), expected_count);
+            let pos = buttons[0];
+            for pressed in [true, false] {
+                frame(
+                    &mut editor,
+                    &ctx,
+                    vec![
+                        egui::Event::PointerMoved(pos),
+                        egui::Event::PointerButton {
+                            pos,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
+                    "Add rule",
+                );
+            }
+        }
+        let visible = frame(&mut editor, &ctx, vec![], "Apply");
+        assert_eq!(visible.len(), 2);
+        let before: BTreeMap<_, _> = editor
+            .graph
+            .nodes_pos()
+            .filter_map(|(pos, node)| {
+                if let PolicyNode::Rule { id, .. } = node {
+                    Some((id.clone(), pos))
+                } else {
+                    None
+                }
+            })
+            .collect();
+
+        let path = directory.path().join("two-rules.toml");
+        editor.program = executable.into();
+        editor.export_path = path.to_string_lossy().into_owned();
+        editor.export().unwrap();
+        let mut reopened = Editor::new();
+        reopened.load_policy(&path).unwrap();
+        let reopened_ctx = egui::Context::default();
+        assert_eq!(
+            frame(&mut reopened, &reopened_ctx, vec![], "Apply").len(),
+            2
+        );
+        assert!(frame(&mut reopened, &reopened_ctx, vec![], "Close form").is_empty());
+        for (pos, node) in reopened.graph.nodes_pos() {
+            if let PolicyNode::Rule { id, .. } = node {
+                assert_eq!(Some(&pos), before.get(id));
+                assert!(reopened.saved_forms.contains_key(id));
+            }
+        }
+        let rules: toml::Value = reopened.draft.parse().unwrap();
+        assert_eq!(rules["rule"].as_array().unwrap().len(), 2);
+        assert_eq!(rules["rule"][0]["when"]["status"].as_integer(), Some(400));
+        assert_eq!(rules["rule"][1]["when"]["status"].as_integer(), Some(503));
+    }
+
     #[test]
     fn loaded_rules_have_editable_forms_without_layout_metadata() {
         let directory = tempfile::tempdir().unwrap();
@@ -1105,7 +1238,6 @@ mod tests {
         fs::write(&policy, text).unwrap();
         let mut editor = Editor::new();
         editor.load_policy(&policy).unwrap();
-        assert!(editor.saved_forms.contains_key("custom-method-not-allowed"));
         assert!(editor.rule_edits.contains_key("http-method-not-allowed"));
     }
 
@@ -1170,7 +1302,7 @@ mod tests {
             node: source,
             output: 0,
         });
-        assert_eq!(outgoing.remotes.len(), 3);
+        assert_eq!(outgoing.remotes.len(), 2);
         assert_eq!(reopened.draft, EXAMPLE);
     }
 
@@ -1196,7 +1328,7 @@ mod tests {
         let document: toml::Value = EXAMPLE.parse().unwrap();
         editor.saved_forms.insert(
             id.into(),
-            SavedForm::restore(Template::Http, EXAMPLE, &document["rule"][1]).unwrap(),
+            SavedForm::restore(Template::Http, EXAMPLE, &document["rule"][0]).unwrap(),
         );
         editor.save_layout();
 
@@ -1206,11 +1338,7 @@ mod tests {
             pos == point && matches!(node, PolicyNode::Rule { id: rule_id, .. } if rule_id == id)
         }));
         assert!(reopened.saved_forms.contains_key(id));
-        assert!(
-            reopened
-                .saved_forms
-                .contains_key("custom-method-not-allowed")
-        );
+
         assert_eq!(fs::read_to_string(policy).unwrap(), EXAMPLE);
     }
 
