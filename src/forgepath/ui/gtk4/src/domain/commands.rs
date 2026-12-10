@@ -6,7 +6,10 @@ pub enum Command {
     ShowDiff,
     Merge,
     MemorySearch { query: String },
-    MemorySave { content: String },
+    MemorySave { content: String, title: Option<String>, tags: Vec<String> },
+    MemoryRead { id: String },
+    MemoryAsk { question: String },
+    MemorySpaces,
     MemoryTools,
 }
 
@@ -39,10 +42,67 @@ fn parse_memory_command(arg: Option<&str>) -> Option<Command> {
     let rest = parts.next().map(str::trim).filter(|s| !s.is_empty());
     match sub.as_str() {
         "hae" | "haku" | "etsi" | "search" | "find" => rest.map(|q| Command::MemorySearch { query: q.to_string() }),
-        "tallenna" | "save" | "add" => rest.map(|c| Command::MemorySave { content: c.to_string() }),
+        "tallenna" | "save" | "add" => rest.and_then(parse_memory_save),
+        "lue" | "read" | "get" => rest.map(|id| Command::MemoryRead { id: id.to_string() }),
+        "kysy" | "ask" => rest.map(|q| Command::MemoryAsk { question: q.to_string() }),
+        "tilat" | "spaces" => Some(Command::MemorySpaces),
         "tyokalut" | "tools" | "list" => Some(Command::MemoryTools),
         _ => None,
     }
+}
+
+fn parse_memory_save(input: &str) -> Option<Command> {
+    let mut title: Option<String> = None;
+    let mut tags: Vec<String> = Vec::new();
+    let mut content_parts: Vec<String> = Vec::new();
+    let tokens: Vec<&str> = input.split_whitespace().collect();
+    let mut i = 0;
+    while i < tokens.len() {
+        match tokens[i] {
+            "--title" | "--otsikko" => {
+                i += 1;
+                let mut value: Vec<String> = Vec::new();
+                // collect until next flag or end; if quoted, handle simple quotes
+                if i < tokens.len() {
+                    let t = tokens[i];
+                    if (t.starts_with('"') && !t.ends_with('"')) || (t.starts_with('\'') && !t.ends_with('\'')) {
+                        let quote = t.chars().next().unwrap();
+                        value.push(t.trim_start_matches(quote).to_string());
+                        i += 1;
+                        while i < tokens.len() {
+                            let t = tokens[i];
+                            value.push(t.trim_end_matches(quote).to_string());
+                            let end = t.ends_with(quote);
+                            i += 1;
+                            if end { break; }
+                        }
+                    } else {
+                        value.push(t.trim_matches('"').trim_matches('\'').to_string());
+                        i += 1;
+                    }
+                }
+                let v = value.join(" ").trim().to_string();
+                if !v.is_empty() { title = Some(v); }
+            }
+            "--tag" | "--tags" | "--tagi" => {
+                i += 1;
+                if i < tokens.len() {
+                    for tag in tokens[i].split(',') {
+                        let tag = tag.trim().trim_start_matches('#');
+                        if !tag.is_empty() { tags.push(tag.to_string()); }
+                    }
+                    i += 1;
+                }
+            }
+            _ => {
+                content_parts.push(tokens[i].to_string());
+                i += 1;
+            }
+        }
+    }
+    let content = content_parts.join(" ").trim().to_string();
+    if content.is_empty() { return None; }
+    Some(Command::MemorySave { content, title, tags })
 }
 
 fn normalize_command_name(cmd: &str) -> String {
@@ -99,7 +159,11 @@ mod tests {
     #[test]
     fn parses_memory_commands() {
         assert_eq!(parse_command("/muisti hae foo bar"), Some(Command::MemorySearch { query: "foo bar".into() }));
-        assert_eq!(parse_command("/muisti tallenna hello"), Some(Command::MemorySave { content: "hello".into() }));
+        assert_eq!(parse_command("/muisti tallenna hello"), Some(Command::MemorySave { content: "hello".into(), title: None, tags: vec![] }));
+        assert_eq!(parse_command("/muisti tallenna --title Hei --tag forgepath --tag gtk4 sisältö tähän"), Some(Command::MemorySave { content: "sisältö tähän".into(), title: Some("Hei".into()), tags: vec!["forgepath".into(), "gtk4".into()] }));
+        assert_eq!(parse_command("/muisti lue add-123"), Some(Command::MemoryRead { id: "add-123".into() }));
+        assert_eq!(parse_command("/muisti kysy mitä tiedät forgepathista"), Some(Command::MemoryAsk { question: "mitä tiedät forgepathista".into() }));
+        assert_eq!(parse_command("/muisti tilat"), Some(Command::MemorySpaces));
         assert_eq!(parse_command("/muisti työkalut"), Some(Command::MemoryTools));
         assert_eq!(parse_command("/memory tools"), Some(Command::MemoryTools));
     }

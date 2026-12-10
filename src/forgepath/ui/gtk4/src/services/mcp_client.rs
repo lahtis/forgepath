@@ -1,7 +1,10 @@
 //! Minimal MCP Streamable HTTP client (first slice).
 //! Supports initialize + tools/call over HTTPS with Bearer auth.
 
-use serde_json::{json, Value};
+use serde_json::Value;
+#[cfg(feature = "gui")]
+use serde_json::json;
+#[cfg(feature = "gui")]
 use std::ffi::OsString;
 
 #[derive(Clone, Debug)]

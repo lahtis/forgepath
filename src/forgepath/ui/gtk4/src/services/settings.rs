@@ -28,6 +28,9 @@ pub struct McpSettings {
     /// Optional .env file path for API key lookup (KEY=VALUE lines).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub env_file: Option<String>,
+    /// When true, planning chat fetches relevant memories before asking the model.
+    #[serde(default)]
+    pub auto_context: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
