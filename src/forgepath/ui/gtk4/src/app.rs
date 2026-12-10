@@ -153,7 +153,7 @@ fn build_ui(app: &adw::Application) {
     chat_page.append(&model_picker);
 
     // Settings page (right pane).
-    let settings_page = build_settings_page(&s, settings_path.clone(), &ui_settings, None);
+    let settings_page = build_settings_page(s.lang, settings_path.clone(), &ui_settings, None);
     let settings_scroller = gtk4::ScrolledWindow::builder()
         .vexpand(true)
         .hexpand(true)
@@ -313,7 +313,7 @@ fn build_ui(app: &adw::Application) {
         let action = gtk4::gio::SimpleAction::new("open-project", None);
         sidebar.root.bind_property("sensitive", &action, "enabled").sync_create().build();
         action.connect_activate(move |_, _| {
-            choose_project_folder(window_clone.clone(), state.clone(), sidebar_c.clone(), status.clone(), chat_c.clone(), composer_c.clone_parts(), s2.clone());
+            choose_project_folder(window_clone.clone(), state.clone(), sidebar_c.clone(), status.clone(), chat_c.clone(), composer_c.clone_parts(), s2.lang);
         });
         window.add_action(&action);
     }
@@ -329,7 +329,7 @@ fn build_ui(app: &adw::Application) {
         let action = gtk4::gio::SimpleAction::new("new-project", None);
         sidebar.root.bind_property("sensitive", &action, "enabled").sync_create().build();
         action.connect_activate(move |_, _| {
-            open_new_project_window(window_clone.clone(), state.clone(), sidebar_c.clone(), status.clone(), chat_c.clone(), composer_c.clone_parts(), s2.clone());
+            open_new_project_window(window_clone.clone(), state.clone(), sidebar_c.clone(), status.clone(), chat_c.clone(), composer_c.clone_parts(), s2.lang);
         });
         window.add_action(&action);
     }
@@ -431,7 +431,7 @@ fn build_ui(app: &adw::Application) {
             let text = text.trim().to_string();
             if text.is_empty() { return; }
             composer_c.clear();
-            handle_user_input(text, state.clone(), run_state.clone(), chat_c.clone(), status.clone(), s2.clone(), &sidebar_root);
+            handle_user_input(text, state.clone(), run_state.clone(), chat_c.clone(), status.clone(), s2.lang, &sidebar_root);
         });
     }
 
@@ -453,7 +453,7 @@ fn build_ui(app: &adw::Application) {
                 let text = text.trim().to_string();
                 if !text.is_empty() {
                     composer_c.clear();
-                    handle_user_input(text, state.clone(), run_state.clone(), chat_c.clone(), status.clone(), s2.clone(), &sidebar_root);
+                    handle_user_input(text, state.clone(), run_state.clone(), chat_c.clone(), status.clone(), s2.lang, &sidebar_root);
                 }
                 return glib::Propagation::Stop;
             }
@@ -1708,7 +1708,7 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
     win.present();
 }
 
-fn build_settings_page(s: &Strings, settings_path: Option<std::path::PathBuf>, ui_settings: &crate::services::settings::UiSettings, stack: Option<gtk4::Stack>) -> gtk4::Box {
+fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui_settings: &crate::services::settings::UiSettings, stack: Option<gtk4::Stack>) -> gtk4::Box {
     let page = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
     page.set_margin_top(20);
     page.set_margin_bottom(20);
@@ -1716,7 +1716,7 @@ fn build_settings_page(s: &Strings, settings_path: Option<std::path::PathBuf>, u
     page.set_margin_end(20);
 
     let top = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    let settings_title = crate::i18n::t(s.lang, "ui-settings");
+    let settings_title = crate::i18n::t(lang, "ui-settings");
     let title = gtk4::Label::builder()
         .label(&settings_title)
         .halign(gtk4::Align::Start)
@@ -1725,14 +1725,14 @@ fn build_settings_page(s: &Strings, settings_path: Option<std::path::PathBuf>, u
         .build();
     top.append(&title);
     if let Some(stack) = stack.clone() {
-        let back = gtk4::Button::with_label(&crate::i18n::t(s.lang, "common-close"));
+        let back = gtk4::Button::with_label(&crate::i18n::t(lang, "common-close"));
         back.connect_clicked(move |_| stack.set_visible_child_name("chat"));
         top.append(&back);
     }
     page.append(&top);
 
     let hint = gtk4::Label::builder()
-        .label(&crate::i18n::t(s.lang, "chat-settings-placeholder"))
+        .label(&crate::i18n::t(lang, "chat-settings-placeholder"))
         .halign(gtk4::Align::Start)
         .wrap(true)
         .css_classes(["dim-label"])
@@ -1771,7 +1771,7 @@ fn build_settings_page(s: &Strings, settings_path: Option<std::path::PathBuf>, u
     page.append(&dry_run);
 
     let catalog_label = gtk4::Label::builder()
-        .label(&crate::i18n::t(s.lang, "providers-catalog-directory"))
+        .label(&crate::i18n::t(lang, "providers-catalog-directory"))
         .halign(gtk4::Align::Start)
         .build();
     page.append(&catalog_label);
@@ -1779,7 +1779,7 @@ fn build_settings_page(s: &Strings, settings_path: Option<std::path::PathBuf>, u
         .placeholder_text("routers/")
         .text(ui_settings.provider_catalog_dir.as_deref().and_then(std::path::Path::to_str).unwrap_or_default())
         .build();
-    catalog_directory.update_property(&[gtk4::accessible::Property::Label(&crate::i18n::t(s.lang, "providers-catalog-directory"))]);
+    catalog_directory.update_property(&[gtk4::accessible::Property::Label(&crate::i18n::t(lang, "providers-catalog-directory"))]);
     page.append(&catalog_directory);
 
     let save = gtk4::Button::with_label("Tallenna / Save");
@@ -1791,7 +1791,7 @@ fn build_settings_page(s: &Strings, settings_path: Option<std::path::PathBuf>, u
     page.append(&status);
 
     let settings_path_c = settings_path.clone();
-    let invalid_catalog = crate::i18n::t(s.lang, "providers-catalog-directory-unavailable");
+    let invalid_catalog = crate::i18n::t(lang, "providers-catalog-directory-unavailable");
     save.connect_clicked(move |_| {
         let lang = crate::i18n::SUPPORTED_LANGS.get(lang_combo.selected() as usize).copied().unwrap_or(crate::i18n::Lang::Fi).code().to_string();
         if let Some(path) = &settings_path_c {
@@ -1975,12 +1975,12 @@ fn open_new_project_window(
     status: gtk4::Label,
     chat: ChatView,
     composer: ComposerParts,
-    s: Rc<Strings>,
+    lang: Lang,
 ) {
     let win = adw::Window::builder()
         .transient_for(&parent)
         .modal(true)
-        .title(&crate::i18n::t(s.lang, "chat-new-project-window-title"))
+        .title(&crate::i18n::t(lang, "chat-new-project-window-title"))
         .default_width(560)
         .default_height(360)
         .build();
@@ -1992,7 +1992,7 @@ fn open_new_project_window(
     content.set_margin_end(16);
 
     let title = gtk4::Label::builder()
-        .label(&crate::i18n::t(s.lang, "chat-new-project-heading"))
+        .label(&crate::i18n::t(lang, "chat-new-project-heading"))
         .halign(gtk4::Align::Start)
         .css_classes(["title-3"])
         .build();
@@ -2003,23 +2003,23 @@ fn open_new_project_window(
         .hexpand(true)
         .placeholder_text("Projektin kansio (polku)")
         .build();
-    let t_common = crate::i18n::I18n::new(s.lang);
-    let browse = gtk4::Button::with_label(&crate::i18n::t(s.lang, "chat-browse"));
+    let t_common = crate::i18n::I18n::new(lang);
+    let browse = gtk4::Button::with_label(&crate::i18n::t(lang, "chat-browse"));
     browse.set_tooltip_text(Some(&t_common.text("common-browse-hint")));
-    browse.update_property(&[gtk4::accessible::Property::Label(&crate::i18n::t(s.lang, "chat-browse"))]);
+    browse.update_property(&[gtk4::accessible::Property::Label(&crate::i18n::t(lang, "chat-browse"))]);
     browse.update_property(&[gtk4::accessible::Property::Description(&t_common.text("common-browse-hint"))]);
     path_row.append(&path_entry);
     path_row.append(&browse);
     content.append(&path_row);
 
     let name_entry = gtk4::Entry::builder()
-        .placeholder_text(&crate::i18n::t(s.lang, "chat-project-name-placeholder"))
+        .placeholder_text(&crate::i18n::t(lang, "chat-project-name-placeholder"))
         .build();
     content.append(&name_entry);
 
-    let init_git = gtk4::CheckButton::with_label(&crate::i18n::t(s.lang, "ui-init-git"));
+    let init_git = gtk4::CheckButton::with_label(&crate::i18n::t(lang, "ui-init-git"));
     init_git.set_active(true);
-    let create_config = gtk4::CheckButton::with_label(&crate::i18n::t(s.lang, "ui-create-config"));
+    let create_config = gtk4::CheckButton::with_label(&crate::i18n::t(lang, "ui-create-config"));
     create_config.set_active(false);
     content.append(&init_git);
     content.append(&create_config);
@@ -2030,9 +2030,9 @@ fn open_new_project_window(
     cancel.set_tooltip_text(Some(&t_common.text("common-cancel-hint")));
     cancel.update_property(&[gtk4::accessible::Property::Label(&t_common.text("common-cancel"))]);
     cancel.update_property(&[gtk4::accessible::Property::Description(&t_common.text("common-cancel-hint"))]);
-    let create = gtk4::Button::with_label(&crate::i18n::t(s.lang, "chat-create-project"));
+    let create = gtk4::Button::with_label(&crate::i18n::t(lang, "chat-create-project"));
     create.set_tooltip_text(Some(&t_common.text("common-add-hint")));
-    create.update_property(&[gtk4::accessible::Property::Label(&crate::i18n::t(s.lang, "chat-create-project"))]);
+    create.update_property(&[gtk4::accessible::Property::Label(&crate::i18n::t(lang, "chat-create-project"))]);
     create.update_property(&[gtk4::accessible::Property::Description(&t_common.text("common-add-hint"))]);
     create.add_css_class("suggested-action");
     actions.append(&cancel);
@@ -2051,15 +2051,15 @@ fn open_new_project_window(
     {
         let parent2 = parent.clone();
         let path_entry2 = path_entry.clone();
-        let s_browse = s.clone();
+        let s_browse = lang;
         browse.connect_clicked(move |_| {
             let dialog = gtk4::FileChooserDialog::new(
-                Some(crate::i18n::t(s_browse.lang, "chat-choose-project-folder")),
+                Some(crate::i18n::t(s_browse, "chat-choose-project-folder")),
                 Some(&parent2),
                 gtk4::FileChooserAction::SelectFolder,
                 &[
-                    (&crate::i18n::t(s_browse.lang, "common-cancel"), gtk4::ResponseType::Cancel),
-                    (&crate::i18n::t(s_browse.lang, "chat-choose-folder-accept"), gtk4::ResponseType::Accept),
+                    (&crate::i18n::t(s_browse, "common-cancel"), gtk4::ResponseType::Cancel),
+                    (&crate::i18n::t(s_browse, "chat-choose-folder-accept"), gtk4::ResponseType::Accept),
                 ],
             );
             dialog.set_modal(true);
@@ -2079,7 +2079,7 @@ fn open_new_project_window(
     }
     {
         let win2 = win.clone();
-        let s_create = s.clone();
+        let s_create = lang;
         create.connect_clicked(move |_| {
             let path = path_entry.text().trim().to_string();
             if path.is_empty() {
@@ -2087,7 +2087,7 @@ fn open_new_project_window(
             }
             let project_path = std::path::PathBuf::from(&path);
             if let Err(e) = std::fs::create_dir_all(&project_path) {
-                chat.append_message("error", &format!("{}: {e}", crate::i18n::t(s_create.lang, "chat-project-folder-create-failed")));
+                chat.append_message("error", &format!("{}: {e}", crate::i18n::t(s_create, "chat-project-folder-create-failed")));
                 return;
             }
 
@@ -2098,9 +2098,9 @@ fn open_new_project_window(
                     .current_dir(&project_path)
                     .output();
                 match out {
-                    Ok(o) if o.status.success() => chat.append_message("system", &crate::i18n::t(s_create.lang, "chat-git-initialized")),
-                    Ok(o) => chat.append_message("error", &format!("{}: {}", &crate::i18n::t(s_create.lang, "chat-git-init-failed"), String::from_utf8_lossy(&o.stderr))),
-                    Err(e) => chat.append_message("error", &format!("{}: {e}", &crate::i18n::t(s_create.lang, "chat-git-init-failed"))),
+                    Ok(o) if o.status.success() => chat.append_message("system", &crate::i18n::t(s_create, "chat-git-initialized")),
+                    Ok(o) => chat.append_message("error", &format!("{}: {}", &crate::i18n::t(s_create, "chat-git-init-failed"), String::from_utf8_lossy(&o.stderr))),
+                    Err(e) => chat.append_message("error", &format!("{}: {e}", &crate::i18n::t(s_create, "chat-git-init-failed"))),
                 }
             }
 
@@ -2108,7 +2108,7 @@ fn open_new_project_window(
                 let cfg = project_path.join("config.toml");
                 if !cfg.exists() {
                     let _ = std::fs::write(&cfg, "# Forgepath project config\n# Lisää provider- ja rooliasetukset tähän.\n");
-                    chat.append_message("system", &crate::i18n::t(s_create.lang, "chat-config-created"));
+                    chat.append_message("system", &crate::i18n::t(s_create, "chat-config-created"));
                 }
             }
 
@@ -2131,11 +2131,11 @@ fn open_new_project_window(
                 );
             }
 
-            status.set_label(&format!("{}: {path} ({})", crate::i18n::t(s_create.lang, "chat-project-prefix"), crate::i18n::t(s_create.lang, "chat-dry-run")));
-            select_project(path.clone(), &state, &sidebar.chat_list, &sidebar.new_chat_button, &chat, s_create.lang);
+            status.set_label(&format!("{}: {path} ({})", crate::i18n::t(s_create, "chat-project-prefix"), crate::i18n::t(s_create, "chat-dry-run")));
+            select_project(path.clone(), &state, &sidebar.chat_list, &sidebar.new_chat_button, &chat, s_create);
             composer.clear();
-            chat.append_message("system", &format!("{}: {display_name} ({path})", crate::i18n::t(s_create.lang, "chat-new-project-created")));
-            refresh_sidebar(&sidebar, &state, s_create.lang);
+            chat.append_message("system", &format!("{}: {display_name} ({path})", crate::i18n::t(s_create, "chat-new-project-created")));
+            refresh_sidebar(&sidebar, &state, s_create);
             win2.close();
         });
     }
@@ -2149,15 +2149,15 @@ fn choose_project_folder(
     status: gtk4::Label,
     chat: ChatView,
     composer: ComposerParts,
-    s: Rc<Strings>,
+    lang: Lang,
 ) {
     let dialog = gtk4::FileChooserDialog::new(
-        Some(&crate::i18n::t(s.lang, "chat-open-project")),
+        Some(&crate::i18n::t(lang, "chat-open-project")),
         Some(&window),
         gtk4::FileChooserAction::SelectFolder,
         &[
-            (&crate::i18n::t(s.lang, "common-cancel"), gtk4::ResponseType::Cancel),
-            (&crate::i18n::t(s.lang, "chat-choose-folder-accept"), gtk4::ResponseType::Accept),
+            (&crate::i18n::t(lang, "common-cancel"), gtk4::ResponseType::Cancel),
+            (&crate::i18n::t(lang, "chat-choose-folder-accept"), gtk4::ResponseType::Accept),
         ],
     );
     dialog.set_modal(true);
@@ -2179,10 +2179,10 @@ fn choose_project_folder(
                             20,
                         );
                     }
-                    status.set_label(&format!("{}: {path_str} ({})", &crate::i18n::t(s.lang, "chat-project-prefix"), &crate::i18n::t(s.lang, "chat-dry-run")));
-                    select_project(path_str, &state, &sidebar.chat_list, &sidebar.new_chat_button, &chat, s.lang);
+                    status.set_label(&format!("{}: {path_str} ({})", &crate::i18n::t(lang, "chat-project-prefix"), &crate::i18n::t(lang, "chat-dry-run")));
+                    select_project(path_str, &state, &sidebar.chat_list, &sidebar.new_chat_button, &chat, lang);
                     composer.clear();
-                    refresh_sidebar(&sidebar, &state, s.lang);
+                    refresh_sidebar(&sidebar, &state, lang);
                 }
             }
         }
@@ -2191,51 +2191,51 @@ fn choose_project_folder(
     dialog.show();
 }
 
-fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, s: Rc<Strings>, sidebar: &gtk4::Widget) {
+fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, lang: Lang, sidebar: &gtk4::Widget) {
     let (project, conversation) = {
         let state = state.borrow();
         (state.active_project.clone(), state.conversation_id.clone())
     };
     log_chat(&project, conversation.as_deref(), "user", "chat", &text);
-    chat.append_message(&crate::i18n::t(s.lang, "ui-you"), &text);
+    chat.append_message(&crate::i18n::t(lang, "ui-you"), &text);
 
     if let Some(cmd) = commands::parse_command(&text) {
         match cmd {
             Command::Plan => {
-                let msg = &crate::i18n::t(s.lang, "chat-plan-draft");
+                let msg = &crate::i18n::t(lang, "chat-plan-draft");
                 chat.append_message("agent", msg);
                 log_chat(&project, conversation.as_deref(), "assistant", "plan", msg);
             }
             Command::Run { name } => {
                 let Some(repo) = project.clone() else {
-                    chat.append_message("system", &crate::i18n::t(s.lang, "chat-select-project-first"));
+                    chat.append_message("system", &crate::i18n::t(lang, "chat-select-project-first"));
                     return;
                 };
                 if run_state.borrow().running {
-                    chat.append_message("system", &crate::i18n::t(s.lang, "chat-run-already-running"));
+                    chat.append_message("system", &crate::i18n::t(lang, "chat-run-already-running"));
                     return;
                 }
                 let prompt = name.clone().unwrap_or_else(|| "Toteuta viimeisin suunnitelma".to_string());
                 let req = RunRequest::new(prompt.clone(), repo.clone());
-                chat.append_message("system", &format!("{}: {prompt} ({})", &crate::i18n::t(s.lang, "chat-run-started"), &crate::i18n::t(s.lang, "chat-dry-run")));
-                status.set_label(&format!("{}: {repo}", &crate::i18n::t(s.lang, "chat-run-started")));
-                start_runner(req, run_state, chat, status, s.clone(), conversation, sidebar.clone());
+                chat.append_message("system", &format!("{}: {prompt} ({})", &crate::i18n::t(lang, "chat-run-started"), &crate::i18n::t(lang, "chat-dry-run")));
+                status.set_label(&format!("{}: {repo}", &crate::i18n::t(lang, "chat-run-started")));
+                start_runner(req, run_state, chat, status, lang, conversation, sidebar.clone());
             }
             Command::Cancel => {
                 let token = run_state.borrow().cancel.clone();
                 if let Some(token) = token {
                     token.cancel();
-                    chat.append_message("system", &crate::i18n::t(s.lang, "chat-cancel-requested"));
+                    chat.append_message("system", &crate::i18n::t(lang, "chat-cancel-requested"));
                     log_chat(&project, conversation.as_deref(), "system", "cancel_requested", "cancel requested");
                 } else {
-                    chat.append_message("system", &crate::i18n::t(s.lang, "chat-no-active-run"));
+                    chat.append_message("system", &crate::i18n::t(lang, "chat-no-active-run"));
                 }
             }
             Command::ShowDiff => {
-                chat.append_message("system", &crate::i18n::t(s.lang, "chat-diff-later"));
+                chat.append_message("system", &crate::i18n::t(lang, "chat-diff-later"));
             }
             Command::Merge => {
-                chat.append_message("system", &crate::i18n::t(s.lang, "chat-merge-requires-confirmation"));
+                chat.append_message("system", &crate::i18n::t(lang, "chat-merge-requires-confirmation"));
                 log_chat(&project, conversation.as_deref(), "system", "merge_request", "merge requested by user; requires explicit confirmation");
             }
         }
@@ -2243,12 +2243,12 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
     }
 
     // Plain chat: planning mode only, no code changes.
-    let reply = &crate::i18n::t(s.lang, "chat-planning-mode-reply");
+    let reply = &crate::i18n::t(lang, "chat-planning-mode-reply");
     chat.append_message("agent", reply);
     log_chat(&project, conversation.as_deref(), "assistant", "chat", reply);
 }
 
-fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, s: Rc<Strings>, conversation: Option<String>, sidebar: gtk4::Widget) {
+fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, lang: Lang, conversation: Option<String>, sidebar: gtk4::Widget) {
     sidebar.set_sensitive(false);
     let (tx, mut rx) = mpsc::unbounded_channel::<RunnerEvent>();
     let cancel = CancelToken::new();
@@ -2278,7 +2278,7 @@ fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, stat
         while let Ok(ev) = rx.try_recv() {
             match ev {
                 RunnerEvent::Started { prompt, repo } => {
-                    chat.append_message("system", &format!("{}: {prompt} ({repo})", &crate::i18n::t(s.lang, "chat-run-started")));
+                    chat.append_message("system", &format!("{}: {prompt} ({repo})", &crate::i18n::t(lang, "chat-run-started")));
                 }
                 RunnerEvent::Event(e) => {
                     let msg = if e.message.is_empty() { format!("[{}]", e.kind) } else { e.message.clone() };
@@ -2299,10 +2299,10 @@ fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, stat
                 }
                 RunnerEvent::Finished { status_code } => {
                     let ok = status_code == Some(0);
-                    chat.append_message("system", &format!("{}: exit={:?}", &crate::i18n::t(s.lang, "chat-run-finished"), status_code));
-                    let ready = crate::i18n::t(s.lang, "common-ready");
-                    let err = crate::i18n::t(s.lang, "common-error");
-                    status.set_label(&format!("{}: {repo} ({})", &crate::i18n::t(s.lang, "chat-project-prefix"), if ok { &ready } else { &err }));
+                    chat.append_message("system", &format!("{}: exit={:?}", &crate::i18n::t(lang, "chat-run-finished"), status_code));
+                    let ready = crate::i18n::t(lang, "common-ready");
+                    let err = crate::i18n::t(lang, "common-error");
+                    status.set_label(&format!("{}: {repo} ({})", &crate::i18n::t(lang, "chat-project-prefix"), if ok { &ready } else { &err }));
                     log_chat(&project, conversation.as_deref(), "system", "run_finished", &format!("exit={:?}", status_code));
                     {
                         let mut rs = run_state_done.borrow_mut();
@@ -2313,8 +2313,8 @@ fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, stat
                     return glib::ControlFlow::Break;
                 }
                 RunnerEvent::Cancelled => {
-                    chat.append_message("system", &crate::i18n::t(s.lang, "chat-run-cancelled"));
-                    status.set_label(&format!("{}: {repo} ({})", &crate::i18n::t(s.lang, "chat-project-prefix"), &crate::i18n::t(s.lang, "models-cancelled")));
+                    chat.append_message("system", &crate::i18n::t(lang, "chat-run-cancelled"));
+                    status.set_label(&format!("{}: {repo} ({})", &crate::i18n::t(lang, "chat-project-prefix"), &crate::i18n::t(lang, "models-cancelled")));
                     log_chat(&project, conversation.as_deref(), "system", "run_cancelled", "cancelled");
                     {
                         let mut rs = run_state_done.borrow_mut();
@@ -2326,7 +2326,7 @@ fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, stat
                 }
                 RunnerEvent::Failed(msg) => {
                     chat.append_message("error", &msg);
-                    status.set_label(&format!("{}: {repo} ({})", &crate::i18n::t(s.lang, "chat-project-prefix"), &crate::i18n::t(s.lang, "common-error")));
+                    status.set_label(&format!("{}: {repo} ({})", &crate::i18n::t(lang, "chat-project-prefix"), &crate::i18n::t(lang, "common-error")));
                     log_chat(&project, conversation.as_deref(), "system", "run_failed", &msg);
                     {
                         let mut rs = run_state_done.borrow_mut();

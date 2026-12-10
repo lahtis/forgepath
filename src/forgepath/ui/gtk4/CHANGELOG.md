@@ -25,3 +25,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add i18n key-usage test (code-used keys must exist in en/fi locales), add `SUPPORTED_LANGS`/native-name locale registration, and make settings language dropdown follow the registered locale list.
 - Move help/search placeholder UI texts to Fluent keys.
 - Start removing `Strings` shim from GTK4 UI: convert provider/model/sidebar/composer modules and key app.rs call sites to `Lang` (copy) incrementally.
+- Convert remaining app.rs functions (`build_settings_page`, `open_new_project_window`, `choose_project_folder`, `handle_user_input`, `start_runner`, and related helpers) to `Lang` signatures.
