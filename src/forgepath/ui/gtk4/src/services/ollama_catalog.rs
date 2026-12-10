@@ -260,18 +260,7 @@ impl CatalogSource {
 }
 
 pub fn cache_path_for(source: CatalogSource) -> Option<std::path::PathBuf> {
-    let base = dirs::cache_dir()?;
-    let new_path = base.join("forgepath").join("ui").join("gtk4").join(source.cache_name());
-    let old_path = base.join("forgepath").join(source.cache_name());
-    if !new_path.exists() && old_path.exists() {
-        if let Some(parent) = new_path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        let _ = std::fs::rename(&old_path, &new_path).or_else(|_| {
-            std::fs::copy(&old_path, &new_path).map(|_| ()).and_then(|_| std::fs::remove_file(&old_path))
-        });
-    }
-    Some(new_path)
+    Some(dirs::cache_dir()?.join("forgepath").join("ui").join("gtk4").join(source.cache_name()))
 }
 
 fn save_cache_to(path: &std::path::Path, models: &[CatalogModel]) -> Option<()> {
@@ -297,37 +286,19 @@ fn save_cache_to(path: &std::path::Path, models: &[CatalogModel]) -> Option<()> 
 }
 
 pub fn load_for(source: CatalogSource) -> Vec<CatalogModel> {
-    let base = dirs::cache_dir().map(|dir| dir.join("forgepath"));
-    let new_path = base.as_ref().map(|b| b.join("ui").join("gtk4").join(source.cache_name()));
-    let old_path = base.as_ref().map(|b| b.join(source.cache_name()));
-
-    let read_models = |path: &std::path::Path| -> Option<Vec<CatalogModel>> {
-        let text = std::fs::read_to_string(path).ok()?;
-        let parsed = toml::from_str::<Catalog>(&text).ok()?;
-        (!parsed.models.is_empty()).then_some(parsed.models)
-    };
-
-    if let Some(path) = new_path.as_ref() {
-        if let Some(models) = read_models(path) {
-            return models;
-        }
-    }
-    if let Some(path) = old_path.as_ref() {
-        if let Some(models) = read_models(path) {
-            // Best-effort migration to the new location.
-            if let Some(new_path) = new_path.as_ref() {
-                let _ = save_cache_to(new_path, &models);
+    let path = cache_path_for(source);
+    if let Some(path) = path.as_ref() {
+        if let Ok(text) = std::fs::read_to_string(path) {
+            if let Ok(parsed) = toml::from_str::<Catalog>(&text) {
+                if !parsed.models.is_empty() {
+                    return parsed.models;
+                }
             }
-            return models;
-        }
-    }
-    if source == CatalogSource::OllamaLibrary {
-        if let Some(path) = new_path.as_ref() {
+        } else if source == CatalogSource::OllamaLibrary {
             let _ = save_cache_to(path, &bundled());
         }
-        return bundled();
     }
-    Vec::new()
+    if source == CatalogSource::OllamaLibrary { bundled() } else { Vec::new() }
 }
 
 fn compact_count(n: u64) -> String {

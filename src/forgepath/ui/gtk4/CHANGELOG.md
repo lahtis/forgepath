@@ -35,4 +35,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Show model details in a separate window from the Models view (inline card was hard to notice): variants/quantizations, GPU placement/cards, and a limited heuristic "best for this machine" recommendation based on detected VRAM.
 - Relax model-family grouping in the GTK4 catalog so related series versions/qualifiers (e.g. `glm-5.3`/`glm-5.4`/`glm-5.3-flash`, `kimi-k2.6`/`kimi-k2.7-code`, `minimax-m3`/`minimax-m3.1-flash`) appear as related variants when present in the catalog.
 - Show the model details button for catalog-backed installed models (not only Ollama targets) so related not-installed variants can be opened from the same installed row.
-- Fix catalog loading fallback: when the new GTK4 cache file is missing/invalid, fall back to the legacy cache file and migrate it to `~/.cache/forgepath/ui/gtk4/`.
+- Remove legacy cache path fallback/migration for GTK4 model catalog/downloads; use only `~/.cache/forgepath/ui/gtk4/` (no other users yet).

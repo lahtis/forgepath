@@ -13,7 +13,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 - [x] Yhtenäistetty config-polku `~/.config/forgepath/ui/gtk4/settings.toml` (GTK4 settings käyttää tätä polkua; hakemistot luodaan tallennuksessa).
-- [x] Yhtenäistetty cache-polut `~/.cache/forgepath/ui/gtk4/`-rakenteeseen (mallikatalogit + ladatut mallit); vanhat `~/.cache/forgepath/`-polut migroidaan kohdattaessa.
+- [x] Yhtenäistetty cache-polut `~/.cache/forgepath/ui/gtk4/`-rakenteeseen (mallikatalogit + ladatut mallit). Ei vanhojen polkujen fallbackia/migraatiota (ei muita käyttäjiä vielä).
 - [ ] Siirrä i18n Fluent-rakenteeseen ennen kielten kasvua. Suunnitelma: [docs/fi/suunnitelmat/fluent-i18n.md](docs/fi/suunnitelmat/fluent-i18n.md). (Migraatio 1 tehty: Fluent-riippuvuudet + `src/i18n/`-pohja + FI/EN `.ftl`-embed. Migraatio 2 aloitettu: common-napit/tilat/hintit FI/EN + avainpariteettitesti. Common-hintit/napit kytketty keskeisiin widgetteihin, dialogeihin ja valikkoon. Models/providers/chat/settings/misc-avaimet lisätty FTL:ään. Migraatio 4 aloitettu: model_manager + model_picker kytketty i18n-avaimiin; provider picker/setup/local setup/cloud provider -tekstejä kytketty laajasti i18n-avaimiin; composer/sidebar/app.rs kytketty. strings.rs kutistettu minimishimiksi (Lang+compat), kenttädata poistettu.)
 - [x] Poista `Strings`-shim kokonaan: allekirjoitukset/kutsut siirretty `Lang`-tyyppiin, `Rc<Strings>`/`strings::strings(...)` poistettu, `src/ui/strings.rs` ja `pub mod strings;` poistettu.
 - [x] Siivottu app.rs:n näkyvät kovakoodatut UI-tekstit (projektiasetukset, asetussivu, router draftit/toiminnot/tilaviestit, error blueprint inspector/simulaatio, uuden projektin placeholderit) Fluent-avaimiksi; i18n-kutsutyyli yhtenäistetty (`Lang` + `t()`/`I18n`).

@@ -46,6 +46,8 @@ Collect first. Analyze second. Optimize third. Verify through reproducible bench
 - Do **not** hardcode API keys. Use environment variables referenced by `api_key_env` in provider configs.
 - Roles typically include `planner`, `coder`, and optional `reviewer` with provider fallback chains.
 
+- **No legacy path fallback/migration.** There are no other users yet. Do not read or migrate old config/cache paths; use only current canonical paths. GTK4 UI paths: config `~/.config/forgepath/ui/gtk4/`, cache `~/.cache/forgepath/ui/gtk4/`.
+
 ## Running the agent
 
 The tool operates on a **Git repository** and may modify the working tree unless `--dry-run` is used.
