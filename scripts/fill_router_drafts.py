@@ -50,13 +50,17 @@ def ensure_research_block(text: str) -> tuple[str, list[str]]:
         text = text + sep + "\n[research]\nstatus = \"draft\"\nchecked_on = \"\"\nnotes = \"\"\nsources = []\n"
         return text, ["research.status=draft", "research.checked_on", "research.notes", "research.sources=[]"]
     if not has_key(text, "research", "status"):
-        text = insert_into_table(text, "research", 'status = "draft"'); changes.append("research.status=draft")
+        text = insert_into_table(text, "research", 'status = "draft"')
+        changes.append("research.status=draft")
     if not has_key(text, "research", "checked_on"):
-        text = insert_into_table(text, "research", 'checked_on = ""'); changes.append("research.checked_on")
+        text = insert_into_table(text, "research", 'checked_on = ""')
+        changes.append("research.checked_on")
     if not has_key(text, "research", "notes"):
-        text = insert_into_table(text, "research", 'notes = ""'); changes.append("research.notes")
+        text = insert_into_table(text, "research", 'notes = ""')
+        changes.append("research.notes")
     if not has_key(text, "research", "sources"):
-        text = insert_into_table(text, "research", 'sources = []'); changes.append("research.sources=[]")
+        text = insert_into_table(text, "research", 'sources = []')
+        changes.append("research.sources=[]")
     return text, changes
 
 
@@ -98,10 +102,12 @@ def fetch_models(data: dict, timeout: int = 20) -> tuple[list[str], str]:
             elif isinstance(item, str):
                 out.append(item.strip())
     # de-dupe preserve order
-    seen = set(); res=[]
+    seen = set()
+    res = []
     for m in out:
         if m and m not in seen:
-            seen.add(m); res.append(m)
+            seen.add(m)
+            res.append(m)
     return res, url
 
 
@@ -156,11 +162,13 @@ def fill_text(path: Path, *, discover: bool = False, timeout: int = 20) -> tuple
         if not str(provider.get("chat_path", "")).strip():
             text = insert_into_table(text, "provider", 'chat_path = "/chat/completions"')
             changes.append("provider.chat_path=/chat/completions")
-            data = tomllib.loads(text); provider = data.get("provider") if isinstance(data.get("provider"), dict) else {}
+            data = tomllib.loads(text)
+            provider = data.get("provider") if isinstance(data.get("provider"), dict) else {}
         if str(provider.get("base_url", "")).strip() and not str(provider.get("models_path", "")).strip() and not str(provider.get("models_addr", "")).strip():
             text = insert_into_table(text, "provider", 'models_path = "/models"')
             changes.append("provider.models_path=/models")
-            data = tomllib.loads(text); provider = data.get("provider") if isinstance(data.get("provider"), dict) else {}
+            data = tomllib.loads(text)
+            provider = data.get("provider") if isinstance(data.get("provider"), dict) else {}
 
     if discover:
         models, models_url = fetch_models(tomllib.loads(text), timeout=timeout)
