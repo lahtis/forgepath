@@ -44,3 +44,27 @@ common-not-selected = Ei valittu
 models-download = Lataa malli
 models-download-hint = Lataa tämän mallin valitulle palvelimelle.
 models-downloading = Ladataan mallia: { $name }
+
+common-ok = OK
+common-ok-hint = Vahvistaa ja sulkee tämän valintaikkunan.
+common-close-hint-dialog = Sulkee tämän valintaikkunan ilman muutoksia.
+common-remove-confirm-hint = Poistaa valitun kohteen vahvistuksen jälkeen.
+common-open-hint-action = Avaa valitun kohteen.
+
+# Valikko
+menu-chat = Chat
+menu-chat-hint = Avaa keskustelunäkymän.
+menu-program-settings = Ohjelman asetukset
+menu-program-settings-hint = Avaa ohjelman asetukset.
+menu-project-settings = Projektin asetukset
+menu-project-settings-hint = Avaa aktiivisen projektin asetukset.
+menu-router-drafts = Router-draftit
+menu-router-drafts-hint = Avaa router-draftien hallinnan.
+menu-graph = Graafi (vain luku)
+menu-graph-hint = Avaa vain luku -tilassa olevan graafinäkymän.
+menu-help = Ohjeet
+menu-help-hint = Avaa ohjeet.
+menu-about = Tietoja
+menu-about-hint = Näyttää tietoja tästä ohjelmasta.
+menu-main = Päävalikko
+menu-main-hint = Avaa päävalikon.

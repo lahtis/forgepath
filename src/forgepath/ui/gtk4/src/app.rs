@@ -117,6 +117,7 @@ fn build_ui(app: &adw::Application) {
     header.set_title_widget(Some(&status_label));
 
     // Primary menu: project actions, settings, and help.
+    let t_menu = crate::i18n::I18n::new(state.borrow().lang);
     let menu = gtk4::gio::Menu::new();
     let project_section = gtk4::gio::Menu::new();
     project_section.append(Some(s.new_project), Some("win.new-project"));
@@ -124,21 +125,23 @@ fn build_ui(app: &adw::Application) {
     menu.append_section(None, &project_section);
     let program_section = gtk4::gio::Menu::new();
     program_section.append(Some(s.models), Some("win.models"));
-    program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Chat", ui::strings::Lang::En => "Chat" }), Some("win.show-chat"));
-    program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Ohjelman asetukset", ui::strings::Lang::En => "Program settings" }), Some("win.program-settings"));
-    program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Projektin asetukset", ui::strings::Lang::En => "Project settings" }), Some("win.project-settings"));
-    program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Router-draftit", ui::strings::Lang::En => "Router drafts" }), Some("win.router-drafts"));
-    program_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Graafi (read-only)", ui::strings::Lang::En => "Graph (read-only)" }), Some("win.graph-view"));
+    program_section.append(Some(&t_menu.text("menu-chat")), Some("win.show-chat"));
+    program_section.append(Some(&t_menu.text("menu-program-settings")), Some("win.program-settings"));
+    program_section.append(Some(&t_menu.text("menu-project-settings")), Some("win.project-settings"));
+    program_section.append(Some(&t_menu.text("menu-router-drafts")), Some("win.router-drafts"));
+    program_section.append(Some(&t_menu.text("menu-graph")), Some("win.graph-view"));
     menu.append_section(None, &program_section);
     let help_section = gtk4::gio::Menu::new();
-    help_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Ohjeet", ui::strings::Lang::En => "Help" }), Some("win.help"));
-    help_section.append(Some(match state.borrow().lang { ui::strings::Lang::Fi => "Tietoja", ui::strings::Lang::En => "About" }), Some("win.about"));
+    help_section.append(Some(&t_menu.text("menu-help")), Some("win.help"));
+    help_section.append(Some(&t_menu.text("menu-about")), Some("win.about"));
     menu.append_section(None, &help_section);
     let menu_button = gtk4::MenuButton::builder()
         .icon_name("open-menu-symbolic")
         .menu_model(&menu)
-        .tooltip_text(match state.borrow().lang { ui::strings::Lang::Fi => "Valikko", ui::strings::Lang::En => "Menu" })
+        .tooltip_text(t_menu.text("menu-main"))
         .build();
+    menu_button.update_property(&[gtk4::accessible::Property::Label(&t_menu.text("menu-main"))]);
+    menu_button.update_property(&[gtk4::accessible::Property::Description(&t_menu.text("menu-main-hint"))]);
     header.pack_end(&menu_button);
 
     let chat_page = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
@@ -264,8 +267,10 @@ fn build_ui(app: &adw::Application) {
     }
     {
         let window_c = window.clone();
+        let lang = s.lang;
         let action = gtk4::gio::SimpleAction::new("help", None);
         action.connect_activate(move |_, _| {
+            let t = crate::i18n::I18n::new(lang);
             let dialog = gtk4::MessageDialog::builder()
                 .transient_for(&window_c)
                 .modal(true)
@@ -273,7 +278,7 @@ fn build_ui(app: &adw::Application) {
                 .text("Forgepath GTK4")
                 .secondary_text("Käytä vasenta paneelia projektin valintaan. Kirjoita tehtävä oikealle ja lähetä. /toteuta käynnistää dry-run-ajon.")
                 .build();
-            dialog.add_button("OK", gtk4::ResponseType::Ok);
+            dialog.add_button(&t.text("common-ok"), gtk4::ResponseType::Ok);
             dialog.connect_response(|d, _| d.close());
             dialog.show();
         });
@@ -2015,9 +2020,9 @@ fn open_new_project_window(
 
     let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     actions.set_halign(gtk4::Align::End);
-    let cancel = gtk4::Button::with_label(s.cancel);
+    let cancel = gtk4::Button::with_label(&t_common.text("common-cancel"));
     cancel.set_tooltip_text(Some(&t_common.text("common-cancel-hint")));
-    cancel.update_property(&[gtk4::accessible::Property::Label(s.cancel)]);
+    cancel.update_property(&[gtk4::accessible::Property::Label(&t_common.text("common-cancel"))]);
     cancel.update_property(&[gtk4::accessible::Property::Description(&t_common.text("common-cancel-hint"))]);
     let create = gtk4::Button::with_label(s.create_project);
     create.set_tooltip_text(Some(&t_common.text("common-add-hint")));

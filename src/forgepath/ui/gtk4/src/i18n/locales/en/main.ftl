@@ -44,3 +44,27 @@ common-not-selected = Not selected
 models-download = Download model
 models-download-hint = Downloads this model to the selected server.
 models-downloading = Downloading model: { $name }
+
+common-ok = OK
+common-ok-hint = Confirms and closes this dialog.
+common-close-hint-dialog = Closes this dialog without applying changes.
+common-remove-confirm-hint = Removes the selected item after confirmation.
+common-open-hint-action = Opens the selected item.
+
+# Menu
+menu-chat = Chat
+menu-chat-hint = Opens the chat view.
+menu-program-settings = Program settings
+menu-program-settings-hint = Opens application settings.
+menu-project-settings = Project settings
+menu-project-settings-hint = Opens settings for the active project.
+menu-router-drafts = Router drafts
+menu-router-drafts-hint = Opens router draft management.
+menu-graph = Graph (read-only)
+menu-graph-hint = Opens the read-only graph view.
+menu-help = Help
+menu-help-hint = Opens help information.
+menu-about = About
+menu-about-hint = Shows information about this application.
+menu-main = Main menu
+menu-main-hint = Opens the main menu.

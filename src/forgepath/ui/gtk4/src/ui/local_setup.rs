@@ -132,9 +132,9 @@ pub fn present(
     connect.set_sensitive(false);
     connect.add_css_class("suggested-action");
     page.append(&connect);
-    let cancel = gtk4::Button::with_label(s.cancel);
+    let cancel = gtk4::Button::with_label(&t.text("common-cancel"));
     cancel.set_tooltip_text(Some(&t.text("common-cancel-hint")));
-    cancel.update_property(&[gtk4::accessible::Property::Label(s.cancel)]);
+    cancel.update_property(&[gtk4::accessible::Property::Label(&t.text("common-cancel"))]);
     cancel.update_property(&[gtk4::accessible::Property::Description(&t.text("common-cancel-hint"))]);
     page.append(&cancel);
 

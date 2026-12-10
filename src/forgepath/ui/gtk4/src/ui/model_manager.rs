@@ -185,9 +185,9 @@ pub fn present(
         .lines(2)
         .build();
     progress.append(&status);
-    let stop = gtk4::Button::with_label(s.cancel);
+    let stop = gtk4::Button::with_label(&t.text("common-cancel"));
     stop.set_tooltip_text(Some(&t.text("common-cancel-hint")));
-    stop.update_property(&[gtk4::accessible::Property::Label(s.cancel)]);
+    stop.update_property(&[gtk4::accessible::Property::Label(&t.text("common-cancel"))]);
     stop.update_property(&[gtk4::accessible::Property::Description(&t.text("common-cancel-hint"))]);
     stop.set_visible(false);
     progress.append(&stop);
@@ -761,13 +761,14 @@ impl ModelsView {
         } else {
             self.strings.add_model
         };
+        let t = crate::i18n::I18n::new(self.strings.lang);
         let dialog = gtk4::Dialog::builder()
             .title(title)
             .transient_for(&window)
             .modal(true)
             .default_width(400)
             .build();
-        dialog.add_button(self.strings.cancel, gtk4::ResponseType::Cancel);
+        dialog.add_button(&t.text("common-cancel"), gtk4::ResponseType::Cancel);
         dialog.add_button(
             if removing {
                 self.strings.remove_model
@@ -781,12 +782,19 @@ impl ModelsView {
         } else {
             gtk4::ResponseType::Accept
         });
+        if let Some(btn) = dialog.widget_for_response(gtk4::ResponseType::Cancel) {
+            btn.set_tooltip_text(Some(&t.text("common-cancel-hint")));
+            btn.update_property(&[gtk4::accessible::Property::Description(&t.text("common-cancel-hint"))]);
+        }
         if let Some(button) = dialog.widget_for_response(gtk4::ResponseType::Accept) {
             button.add_css_class(if removing {
                 "destructive-action"
             } else {
                 "suggested-action"
             });
+            let hint = if removing { t.text("common-remove-confirm-hint") } else { t.text("models-download-hint") };
+            button.set_tooltip_text(Some(&hint));
+            button.update_property(&[gtk4::accessible::Property::Description(&hint)]);
         }
         let area = dialog.content_area();
         area.set_spacing(12);
