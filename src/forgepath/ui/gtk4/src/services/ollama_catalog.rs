@@ -287,18 +287,32 @@ fn save_cache_to(path: &std::path::Path, models: &[CatalogModel]) -> Option<()> 
 
 pub fn load_for(source: CatalogSource) -> Vec<CatalogModel> {
     let path = cache_path_for(source);
-    if let Some(path) = path.as_ref() {
-        if let Ok(text) = std::fs::read_to_string(path) {
-            if let Ok(parsed) = toml::from_str::<Catalog>(&text) {
-                if !parsed.models.is_empty() {
-                    return parsed.models;
+    let cached = path.as_ref().and_then(|path| {
+        let text = std::fs::read_to_string(path).ok()?;
+        let parsed = toml::from_str::<Catalog>(&text).ok()?;
+        (!parsed.models.is_empty()).then_some(parsed.models)
+    });
+    match source {
+        CatalogSource::OllamaLibrary => {
+            let mut models = cached.unwrap_or_else(bundled);
+            merge_missing(&mut models, bundled());
+            if let Some(path) = path.as_ref() {
+                if !path.exists() {
+                    let _ = save_cache_to(path, &models);
                 }
             }
-        } else if source == CatalogSource::OllamaLibrary {
-            let _ = save_cache_to(path, &bundled());
+            models
+        }
+        CatalogSource::HuggingFaceGguf => cached.unwrap_or_default(),
+    }
+}
+
+fn merge_missing(models: &mut Vec<CatalogModel>, extra: Vec<CatalogModel>) {
+    for item in extra {
+        if !models.iter().any(|m| m.id == item.id) {
+            models.push(item);
         }
     }
-    if source == CatalogSource::OllamaLibrary { bundled() } else { Vec::new() }
 }
 
 fn compact_count(n: u64) -> String {
@@ -350,11 +364,14 @@ pub async fn refresh_remote(source: CatalogSource) -> Result<Vec<CatalogModel>, 
     if !process.is_successful() { return Err("curl failed".into()); }
     let (body, code) = stdout.as_deref().and_then(|output| output.rsplit_once('\n')).ok_or("invalid response")?;
     if code != "200" { return Err(format!("HTTP {code}")); }
-    let models = match source {
+    let mut models = match source {
         CatalogSource::OllamaLibrary => parse_remote_catalog(body)?,
         CatalogSource::HuggingFaceGguf => parse_hf_catalog(body)?,
     };
     if models.is_empty() { return Err("empty catalog".into()); }
+    if source == CatalogSource::OllamaLibrary {
+        merge_missing(&mut models, bundled());
+    }
     if let Some(path) = cache_path_for(source) { let _ = save_cache_to(&path, &models); }
     Ok(models)
 }
