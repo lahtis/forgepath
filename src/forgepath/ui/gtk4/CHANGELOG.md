@@ -31,3 +31,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Align GTK4 cache paths to `~/.cache/forgepath/ui/gtk4/` (model catalogs and downloaded model files) and migrate legacy cache files/directories when encountered. Confirm GTK4 settings path uses `~/.config/forgepath/ui/gtk4/settings.toml`.
 - Localize the GTK4 About dialog comment.
 - Improve Models view UX: show active/installed state clearly on installed model rows, sort the active model to the top, and keep selection updates in the same view.
+- Extend GTK4 graphics card detection beyond NVIDIA: detect NVIDIA via `nvidia-smi`, AMD via `rocm-smi` (best-effort), and fall back to `lspci` display-controller names when vendor tools are unavailable (memory usage may be unavailable).

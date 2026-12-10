@@ -724,7 +724,7 @@ impl ModelsView {
         gtk4::glib::MainContext::default().spawn_local(async move {
             let (where_running, gpus) = tokio::join!(
                 chat_models::model_placement(&model, host.as_deref()),
-                model_hardware::nvidia_cards(),
+                model_hardware::graphics_cards(),
             );
             if let Some(placement) = placement.upgrade() {
                 match where_running {

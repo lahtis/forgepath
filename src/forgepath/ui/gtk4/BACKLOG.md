@@ -20,6 +20,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] Siivottu router-draft-lomakkeen kenttäotsikot/placeholderit (provider/research/tier), policy-editorin pienet kentät ja panic-fallback-teksti i18n-avaimiksi.
 - [x] Lokalisoitu graph-editorin paletin näkyvät tekstit ja viimeiset app.rs:n käyttäjälle näkyvät kovakoodatut viestit (sääntö/policy-inspector, uuden projektin config-kommentti).
 - [x] Mallit-näkymän UX: asennetut mallit järjestetään yläosaan (aktiivinen ensin), rivillä näkyy selkeä tila (`Käytössä`/`Asennettu`) ja valinta päivittää saman näkymän paikallaan.
+- [x] GPU-tunnistus laajennettu: NVIDIA (`nvidia-smi`) + AMD (`rocm-smi`, best-effort) + nimi-fallback `lspci`:stä (muistikäyttö ei aina saatavilla).
 - [ ] Jäljellä vain teknisiä tunnisteita/lyhenteitä (esim. rpm/rpd/tpm/tpd, porttinimet, action-id:t) ja ei-UI-lokitekstejä; ei lokalisoida ilman käyttäjäarvoa.
 - [ ] Erottele GTK4 UI:n omat suunnitelmat/dokumentit `docs/fi/`-alle ja pidä ne ajan tasalla.
 
