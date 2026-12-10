@@ -21,7 +21,14 @@ pub fn build(
     summary.append(&name);
     summary.append(&readiness);
     let icon = gtk4::Image::from_icon_name(LOCAL_ICON);
+    let status_dot = gtk4::Label::builder()
+        .label("●")
+        .visible(false)
+        .valign(gtk4::Align::Center)
+        .build();
+    status_dot.set_accessible_role(gtk4::AccessibleRole::Presentation);
     let trigger = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    trigger.append(&status_dot);
     trigger.append(&icon);
     trigger.append(&summary);
 
@@ -81,6 +88,7 @@ pub fn build(
         button: button.downgrade(),
         model_picker: model_picker.downgrade(),
         icon,
+        status_dot,
         name,
         summary,
         readiness,
@@ -122,6 +130,7 @@ struct ProviderMenu {
     button: gtk4::glib::WeakRef<gtk4::MenuButton>,
     model_picker: gtk4::glib::WeakRef<gtk4::MenuButton>,
     icon: gtk4::Image,
+    status_dot: gtk4::Label,
     name: gtk4::Label,
     summary: gtk4::Box,
     readiness: gtk4::Label,
@@ -189,10 +198,21 @@ impl ProviderMenu {
             } else {
                 &configured
             });
+            self.status_dot.set_visible(false);
+            self.status_dot.remove_css_class("success");
+            self.status_dot.remove_css_class("error");
         } else if local {
             self.name
                 .set_label(current.ollama_display_name.as_deref().unwrap_or("Ollama"));
+            self.status_dot.set_visible(true);
+            self.status_dot.remove_css_class("success");
+            self.status_dot.remove_css_class("error");
+            self.status_dot.add_css_class("dim-label");
             self.refresh_ollama_status(current.ollama_host.clone());
+        } else {
+            self.status_dot.set_visible(false);
+            self.status_dot.remove_css_class("success");
+            self.status_dot.remove_css_class("error");
         }
         if let Some(picker) = self.model_picker.upgrade() {
             let model = if let Some(profile) = profile {
@@ -242,8 +262,14 @@ impl ProviderMenu {
                     && menu.has_ollama(&current)
                     && current.ollama_host == host
                 {
-                    menu.readiness
-                        .set_label(&if ready { menu.i18n.text("common-ready") } else { menu.i18n.text("providers-not-ready") });
+                    let ready_text = if ready { menu.i18n.text("common-ready") } else { menu.i18n.text("providers-not-ready") };
+                    menu.readiness.set_label(&ready_text);
+                    menu.status_dot.set_visible(true);
+                    menu.status_dot.remove_css_class("dim-label");
+                    menu.status_dot.remove_css_class("success");
+                    menu.status_dot.remove_css_class("error");
+                    menu.status_dot.add_css_class(if ready { "success" } else { "error" });
+                    menu.status_dot.set_tooltip_text(Some(&ready_text));
                 }
             }
         });
