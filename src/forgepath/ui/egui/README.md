@@ -79,8 +79,8 @@ HTTP-virhestatukset, esimerkiksi `500, 502, 503`.
 Muokkaa olemassa olevaa sääntöä Single input -graafissa painamalla laatikon
 **Edit**-painiketta. Voit muuttaa tarjoajarajausta, TOML-muotoisia ehtoja ja
 luokitusta. **Apply** validoi muutoksen ForgePathilla ja päivittää luonnoksen. Poista
-sääntölaatikko valitsemalla sen otsikko ja painamalla **Delete**, tai valitse
-oikean painikkeen valikosta **Delete node**. Samoin voi poistaa **Fallback**-laatikon.
+sääntölaatikko sen **Delete**-painikkeella, valitsemalla otsikko ja painamalla
+Delete-näppäintä tai valitsemalla oikean painikkeen valikosta **Delete node**. Samoin voi poistaa **Fallback**-laatikon ja käyttämättömän luokituksen.
 Poisto päivittyy TOML-luonnokseen. Fallback tulee käyttöön vain silloin, kun
 yksikään sääntö ei osu. **Add rule** ottaa uuden laatikon ehdot mukaan simulaatioon.
 Simulaatiohistoria säilyy istunnon ajan.

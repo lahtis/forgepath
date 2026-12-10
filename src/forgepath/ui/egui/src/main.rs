@@ -731,16 +731,26 @@ impl Editor {
                     }
                 }
             }
-            Some(PolicyNode::Fallback) => {
-                let updated = rules::remove_fallback(&self.draft).and_then(|draft| {
+            Some(PolicyNode::Fallback | PolicyNode::Policy(_)) => {
+                let (updated, message) = if let PolicyNode::Policy(code) = &self.graph[node] {
+                    (
+                        rules::remove_policy(&self.draft, code),
+                        format!("Deleted classification {code}"),
+                    )
+                } else {
+                    (
+                        rules::remove_fallback(&self.draft),
+                        "Deleted fallback".into(),
+                    )
+                };
+                match updated.and_then(|draft| {
                     let parsed = draft
                         .parse::<toml::Value>()
                         .map_err(|error| error.to_string())?;
                     Ok((draft, parsed))
-                });
-                match updated {
+                }) {
                     Ok((draft, parsed)) => {
-                        self.message = "Deleted fallback".into();
+                        self.message = message;
                         self.draft = draft;
                         self.active = None;
                         self.refresh_graph(&parsed);

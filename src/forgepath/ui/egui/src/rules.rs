@@ -661,6 +661,31 @@ fn ensure_policy(document: &mut DocumentMut, code: &str) -> Result<(), String> {
     Ok(())
 }
 
+pub fn remove_policy(source: &str, code: &str) -> Result<String, String> {
+    let policy = source
+        .parse::<toml::Value>()
+        .map_err(|error| error.to_string())?;
+    let referenced = policy
+        .get("rule")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .chain(policy.get("fallback"))
+        .any(|rule| rule.get("code").and_then(toml::Value::as_str) == Some(code));
+    if referenced {
+        return Err(format!("{code} is still used by a rule or fallback"));
+    }
+    let mut document = source
+        .parse::<DocumentMut>()
+        .map_err(|error| error.to_string())?;
+    let policies = document
+        .get_mut("policy")
+        .and_then(Item::as_table_like_mut)
+        .ok_or("Missing policy table")?;
+    policies.remove(code);
+    Ok(document.to_string())
+}
+
 pub fn remove_fallback(source: &str) -> Result<String, String> {
     let mut document = source
         .parse::<DocumentMut>()
@@ -736,6 +761,18 @@ pub fn reference_codes() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_unused_classifications_can_be_removed() {
+        assert!(remove_policy(crate::EXAMPLE, "UNKNOWN_ERROR").is_err());
+        let source = remove_fallback(crate::EXAMPLE).unwrap();
+        let updated: toml::Value = remove_policy(&source, "UNKNOWN_ERROR")
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!(updated["policy"].get("UNKNOWN_ERROR").is_none());
+        assert!(updated["policy"].get("METHOD_NOT_ALLOWED").is_some());
+    }
 
     #[test]
     fn saved_form_keeps_its_fields_and_updates_the_existing_rule() {

@@ -372,7 +372,11 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
     fn has_body(&mut self, node: &PolicyNode) -> bool {
         matches!(
             node,
-            PolicyNode::Input | PolicyNode::Rule { .. } | PolicyNode::Draft(_)
+            PolicyNode::Input
+                | PolicyNode::Rule { .. }
+                | PolicyNode::Draft(_)
+                | PolicyNode::Fallback
+                | PolicyNode::Policy(_)
         )
     }
 
@@ -417,6 +421,9 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
                             if ui.button("Close form").clicked() {
                                 self.action = Some(RuleAction::CloseForm(node));
                             }
+                            if ui.button("Delete").clicked() {
+                                self.action = Some(RuleAction::Delete(node));
+                            }
                         });
                     });
                 } else if let Some(edit) = self.rule_edit.as_mut().filter(|edit| &edit.id == id) {
@@ -429,6 +436,9 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
                             if ui.button("Cancel").clicked() {
                                 self.action = Some(RuleAction::CancelEdit);
                             }
+                            if ui.button("Delete").clicked() {
+                                self.action = Some(RuleAction::Delete(node));
+                            }
                         });
                     });
                 } else {
@@ -438,12 +448,17 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
                         }
                         ui.add(egui::Label::new(condition.as_str()).truncate())
                             .on_hover_text(condition.as_str());
-                        if ui
-                            .add_enabled(self.rule_edit.is_none(), egui::Button::new("Edit"))
-                            .clicked()
-                        {
-                            self.action = Some(RuleAction::Edit(node));
-                        }
+                        ui.horizontal(|ui| {
+                            if ui
+                                .add_enabled(self.rule_edit.is_none(), egui::Button::new("Edit"))
+                                .clicked()
+                            {
+                                self.action = Some(RuleAction::Edit(node));
+                            }
+                            if ui.button("Delete").clicked() {
+                                self.action = Some(RuleAction::Delete(node));
+                            }
+                        });
                     });
                 }
             }
@@ -458,7 +473,7 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
                         if ui.button("Add rule").clicked() {
                             self.action = Some(RuleAction::Save(node));
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button("Delete").clicked() {
                             self.action = Some(RuleAction::Delete(node));
                         }
                     });
@@ -466,6 +481,11 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
                 if previous_code != draft.code {
                     graph.drop_outputs(OutPinId { node, output: 0 });
                 }
+            }
+            PolicyNode::Fallback | PolicyNode::Policy(_)
+                if !self.network.is_benchmark() && ui.button("Delete").clicked() =>
+            {
+                self.action = Some(RuleAction::Delete(node));
             }
             _ => {}
         }
