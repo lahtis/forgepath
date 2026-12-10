@@ -2660,7 +2660,7 @@ fn start_mcp_memory_save(content: String, project: Option<String>, conversation:
             Ok(v) => v,
             Err(err) => { chat_done.append_message("error", &err); status_done.set_label(&crate::i18n::t(lang, "common-error")); return; }
         };
-        let mut args = serde_json::json!({"content": content});
+        let mut args = serde_json::json!({"text": content, "content": content});
         if let Some(space_id) = space_id {
             args["spaces"] = serde_json::json!([space_id]);
         }
