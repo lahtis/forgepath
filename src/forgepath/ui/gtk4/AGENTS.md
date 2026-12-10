@@ -6,6 +6,7 @@ Guidance for AI agents (and automation) working in this GTK4/Rust UI crate.
 
 - **Name:** `forgepath-gtk4` (GTK4/Libadwaita desktop UI for Forgepath)
 - **Language:** Rust (edition 2021), GTK4/Libadwaita UI. This crate is a client; the Python core/CLI (`src/forgepath/`) is the canonical backend.
+- **Boundary:** This GTK4 UI is completely separate from the Python coding-agent core/CLI layer. The repository root changelog/backlog belong primarily to the Python CLI/core; this UI may later use its own `src/forgepath/ui/gtk4/CHANGELOG.md` and `src/forgepath/ui/gtk4/BACKLOG.md`.
 - **Layout:** `src/main.rs`, `src/app.rs`, `src/domain/` (commands/events/task/graph), `src/services/` (settings, projects, chat/models, provider/catalog/download, router drafts/graph, runner, state store), `src/ui/` (views/widgets/strings), `data/` (bundled catalogs), `Cargo.toml`, `README.md`.
 - **Key docs:** `README.md` (this directory), repo root `README.md`, `docs/fi/` docs, `docs/suunnitelma/gtk4.md`, root `CHANGELOG.md`, root `BACKLOG.md`.
 
@@ -34,7 +35,7 @@ Run checks before/after meaningful changes when possible. If you change UI behav
 
 Write all changelog prose in English, including headings and entries for past releases. Preserve file paths, commands, identifiers, and link anchors as written.
 
-For every repository change you implement, update the repo-root [CHANGELOG.md](../../../CHANGELOG.md) and [BACKLOG.md](../../../BACKLOG.md) as part of the same work before reporting completion. Summarize the change under `Unreleased` and bring the backlog status in line with the work completed and any remaining follow-up. Update relevant documentation when the change affects usage, installation, configuration, or contributor workflows (including `src/forgepath/ui/gtk4/README.md` for GTK4 UI behavior).
+For every repository change you implement, update the repo-root [CHANGELOG.md](../../../CHANGELOG.md) and [BACKLOG.md](../../../BACKLOG.md) as part of the same work before reporting completion (until GTK4-specific `CHANGELOG.md`/`BACKLOG.md` are added in this directory, then use those for UI-only changes). Summarize the change under `Unreleased` and bring the backlog status in line with the work completed and any remaining follow-up. Update relevant documentation when the change affects usage, installation, configuration, or contributor workflows (including `src/forgepath/ui/gtk4/README.md` for GTK4 UI behavior).
 
 After verification, review and stage only the changes for the current task, including documentation updates, and create a local Git commit before reporting completion. Keep unrelated changes outside the commit. Follow any user instruction to defer the commit. **Never push**; the user pushes manually.
 
