@@ -190,6 +190,7 @@ struct Editor {
     profiles: profiles::Profiles,
     graph: Snarl<PolicyNode>,
     benchmark_graph: Snarl<PolicyNode>,
+    benchmark_revision: usize,
     network: Network,
     graph_source: String,
     reference_codes: Vec<String>,
@@ -215,7 +216,8 @@ impl Editor {
             graph: graph::build(&EXAMPLE.parse().expect("example TOML must parse")),
             graph_source: EXAMPLE.into(),
             network: Network::default(),
-            benchmark_graph: graph::benchmark_graph(),
+            benchmark_graph: graph::benchmark_graph(&[]),
+            benchmark_revision: 0,
             reference_codes: rules::reference_codes(),
             add_template: None,
             pending: None,
@@ -416,9 +418,14 @@ impl Editor {
         self.network.update(ui.ctx());
         let is_benchmark = self.network.is_benchmark();
         let benchmark_outcome = if is_benchmark {
-            let event = self.network.benchmark_event();
-            graph::update_benchmark(&mut self.benchmark_graph, event);
-            event.map(benchmark::Event::outcome)
+            let (revision, events) = self.network.benchmark_routes();
+            if revision != self.benchmark_revision {
+                self.benchmark_graph = graph::benchmark_graph(events);
+                self.benchmark_revision = revision;
+            }
+            self.network
+                .benchmark_event()
+                .map(benchmark::Event::outcome)
         } else {
             None
         };

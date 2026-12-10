@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- egui: keep benchmark event and result nodes visible throughout playback.
+
 - egui: replay benchmark provider responses, cooldowns, and skips in an animated graph with stepping and playback speed controls.
 
 - GTK4: rewrite `src/forgepath/ui/gtk4/AGENTS.md` for Rust/GTK4 workflow and clarify GTK4 settings storage and commit policy.

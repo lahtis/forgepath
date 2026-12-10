@@ -32,6 +32,7 @@ impl Mode {
 struct BenchmarkReplay {
     path: String,
     events: Vec<Event>,
+    revision: usize,
     current: Option<usize>,
     playing: bool,
     error: Option<String>,
@@ -42,6 +43,7 @@ impl Default for BenchmarkReplay {
         Self {
             path: benchmark::default_path().to_string_lossy().into_owned(),
             events: Vec::new(),
+            revision: 0,
             current: None,
             playing: false,
             error: None,
@@ -92,6 +94,10 @@ impl Network {
             .and_then(|index| self.benchmark.events.get(index))
     }
 
+    pub fn benchmark_routes(&self) -> (usize, &[Event]) {
+        (self.benchmark.revision, &self.benchmark.events)
+    }
+
     fn step_benchmark(&mut self) {
         let next = self.benchmark.current.map_or(0, |index| index + 1);
         if next < self.benchmark.events.len() {
@@ -103,6 +109,7 @@ impl Network {
     }
 
     fn load_benchmark(&mut self) {
+        self.benchmark.revision = self.benchmark.revision.wrapping_add(1);
         self.benchmark.playing = false;
         self.benchmark.current = None;
         self.playback = None;
@@ -177,9 +184,15 @@ impl Network {
             }
         });
         ui.label(format!("{step} / {count}"));
-        if let Some(event) = self.benchmark_event() {
-            ui.add(egui::Label::new(format!("{} · {}", event.label, event.result)).wrap());
-        }
+        let detail = self.benchmark_event().map_or_else(
+            || "Waiting for playback".into(),
+            |event| event.source.clone(),
+        );
+        ui.add_sized(
+            [240.0, ui.text_style_height(&egui::TextStyle::Body)],
+            egui::Label::new(&detail).truncate(),
+        )
+        .on_hover_text(detail);
     }
 
     pub fn replay_path(&mut self) {

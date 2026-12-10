@@ -106,50 +106,42 @@ pub fn build(value: &toml::Value) -> Snarl<PolicyNode> {
     graph
 }
 
-pub fn benchmark_graph() -> Snarl<PolicyNode> {
+pub fn benchmark_graph(events: &[crate::benchmark::Event]) -> Snarl<PolicyNode> {
     let mut graph = Snarl::new();
     let source = graph.insert_node(egui::pos2(30.0, 60.0), PolicyNode::Input);
-    let event = graph.insert_node(
-        egui::pos2(365.0, 60.0),
-        PolicyNode::Rule {
-            id: "benchmark-event".into(),
-            label: "Recorded event".into(),
-            condition: String::new(),
-        },
-    );
-    let outcome = graph.insert_node(
-        egui::pos2(775.0, 60.0),
-        PolicyNode::Policy("Recorded result".into()),
-    );
-    for (from, to) in [(source, event), (event, outcome)] {
-        graph.connect(
-            OutPinId {
-                node: from,
-                output: 0,
-            },
-            InPinId { node: to, input: 0 },
-        );
-    }
-    graph
-}
-
-pub fn update_benchmark(graph: &mut Snarl<PolicyNode>, event: Option<&crate::benchmark::Event>) {
-    for node in graph.nodes_mut() {
-        match node {
+    let mut seen_routes = std::collections::BTreeSet::new();
+    let mut results = std::collections::BTreeMap::new();
+    for event in events {
+        let id = event.route_id();
+        if !seen_routes.insert(id.clone()) {
+            continue;
+        }
+        let y = 60.0 + (seen_routes.len() - 1) as f32 * 105.0;
+        let action = graph.insert_node(
+            egui::pos2(365.0, y),
             PolicyNode::Rule {
-                label, condition, ..
-            } => {
-                *label = event.map_or("Recorded event", |event| &event.label).into();
-                *condition = event.map_or("", |event| &event.source).into();
-            }
-            PolicyNode::Policy(result) => {
-                *result = event
-                    .map_or("Recorded result", |event| &event.result)
-                    .into();
-            }
-            _ => {}
+                id,
+                label: event.label.clone(),
+                condition: String::new(),
+            },
+        );
+        let result = *results.entry(&event.result).or_insert_with(|| {
+            graph.insert_node(
+                egui::pos2(650.0, y),
+                PolicyNode::Policy(event.result.clone()),
+            )
+        });
+        for (from, to) in [(source, action), (action, result)] {
+            graph.connect(
+                OutPinId {
+                    node: from,
+                    output: 0,
+                },
+                InPinId { node: to, input: 0 },
+            );
         }
     }
+    graph
 }
 
 pub fn insert_draft(graph: &mut Snarl<PolicyNode>, position: egui::Pos2, draft: DraftRule) {
@@ -242,7 +234,7 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
             PolicyNode::Policy(code) => code,
             PolicyNode::Draft(draft) => draft.template.label(),
         };
-        if self.active(node) {
+        if !self.network.is_benchmark() && self.active(node) {
             format!("● {title}")
         } else {
             title.into()

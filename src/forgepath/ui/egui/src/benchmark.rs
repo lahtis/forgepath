@@ -41,9 +41,13 @@ pub struct Event {
 }
 
 impl Event {
+    pub fn route_id(&self) -> String {
+        format!("{}\0{}", self.label, self.result)
+    }
+
     pub fn outcome(&self) -> Outcome {
         Outcome {
-            rule_id: Some("benchmark-event".into()),
+            rule_id: Some(self.route_id()),
             code: Some(self.result.clone()),
             cooldown: self.cooldown.then(|| "recorded".into()),
             success_status: self.status.filter(|_| self.success),
@@ -155,6 +159,16 @@ mod tests {
         assert_eq!(events[start + 2].result, "Cooldown skip");
         assert_eq!(events[start + 3].result, "Rate limit skip");
         assert!(events[start + 6].success);
+        let graph = crate::graph::benchmark_graph(&events);
+        let route_count = graph
+            .nodes()
+            .filter(|node| matches!(node, crate::graph::PolicyNode::Rule { .. }))
+            .count();
+        assert_eq!(route_count, 5);
+        for event in &events {
+            assert!(graph.nodes().any(|node| matches!(node, crate::graph::PolicyNode::Rule { id, .. } if id == &event.route_id())));
+            assert!(crate::animation::Route::from_outcome(&graph, &event.outcome()).is_some());
+        }
     }
 
     #[test]

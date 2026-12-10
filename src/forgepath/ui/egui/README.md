@@ -99,7 +99,8 @@ automaattista toistoa, **Reset** palaa alkuun ja **Speed** säätää sekä tois
 että pallon etenemistä. Toisto käyttää tiedoston tapahtumajärjestystä ja
 tiivistää pitkät tauot. Lyhyet välit antavat pallolle aikaa kulkea reitti.
 Tarjoajavastaukset, jäähyn aloitukset ja tarjoajaohitukset näkyvät omassa
-graafissaan. Pallo päätyy vihreäksi onnistumisessa, keltaiseksi jäähyssä ja
+graafissaan. Kaikki lokista löytyvät tapahtuma- ja tuloslaatikot näkyvät
+samaan aikaan, ja pallo vaihtaa reittiä tapahtuman mukaan. Pallo päätyy vihreäksi onnistumisessa, keltaiseksi jäähyssä ja
 punaiseksi virheessä tai kutsurajan aiheuttamassa ohituksessa.
 **Single input** palaa muokattavaan policygraafiin.
 
