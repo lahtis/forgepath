@@ -101,6 +101,84 @@ pub fn read_text_attachment(path: &Path) -> std::io::Result<String> {
     Ok(text)
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct ConversationMeta {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub archived: bool,
+    #[serde(default)]
+    pub pinned: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+struct ConversationMetaFile {
+    #[serde(default)]
+    entries: std::collections::BTreeMap<String, ConversationMeta>,
+}
+
+fn conversation_meta_key(project: Option<&str>, conversation_id: &str) -> String {
+    format!("{}\0{}", project.unwrap_or_default(), conversation_id)
+}
+
+pub fn conversation_meta_path() -> Option<PathBuf> {
+    dirs::config_dir().map(|p| p.join("forgepath").join("ui").join("gtk4").join("conversations.json"))
+}
+
+fn load_conversation_meta_file(path: &Path) -> ConversationMetaFile {
+    let Ok(text) = fs::read_to_string(path) else { return ConversationMetaFile::default(); };
+    serde_json::from_str(&text).unwrap_or_default()
+}
+
+fn save_conversation_meta_file(path: &Path, file: &ConversationMetaFile) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let text = serde_json::to_string_pretty(file).unwrap_or_else(|_| "{}".into());
+    fs::write(path, text)
+}
+
+pub fn get_conversation_meta(project: Option<&str>, conversation_id: &str) -> ConversationMeta {
+    let Some(path) = conversation_meta_path() else { return ConversationMeta::default(); };
+    let file = load_conversation_meta_file(&path);
+    file.entries.get(&conversation_meta_key(project, conversation_id)).cloned().unwrap_or_default()
+}
+
+pub fn set_conversation_meta(project: Option<&str>, conversation_id: &str, meta: ConversationMeta) -> std::io::Result<()> {
+    let Some(path) = conversation_meta_path() else { return Err(std::io::Error::other("no config dir")); };
+    let mut file = load_conversation_meta_file(&path);
+    let key = conversation_meta_key(project, conversation_id);
+    if meta.title.as_deref().unwrap_or("").trim().is_empty() && !meta.archived && !meta.pinned {
+        file.entries.remove(&key);
+    } else {
+        file.entries.insert(key, meta);
+    }
+    save_conversation_meta_file(&path, &file)
+}
+
+pub fn delete_conversation(project: Option<&str>, conversation_id: &str) -> std::io::Result<()> {
+    let Some(path) = default_log_file() else { return Err(std::io::Error::other("no log file")); };
+    let entries = read_jsonl(&path)?;
+    let mut kept = Vec::new();
+    for entry in entries {
+        let same = entry.project.as_deref() == project && entry.conversation_id.as_deref() == Some(conversation_id);
+        if !same {
+            kept.push(entry);
+        }
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut f = OpenOptions::new().create(true).write(true).truncate(true).open(&path)?;
+    for entry in kept {
+        let line = serde_json::to_string(&entry).unwrap_or_else(|_| "{}".into());
+        f.write_all(format!("{line}\n").as_bytes())?;
+    }
+    // Also remove metadata.
+    let _ = set_conversation_meta(project, conversation_id, ConversationMeta::default());
+    Ok(())
+}
+
 pub fn redact_basic(text: &str) -> String {
     // Phase 1 redaction: mask obvious key/token assignments.
     // This is intentionally conservative; deeper redaction belongs in shared core.

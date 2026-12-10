@@ -396,7 +396,7 @@ fn build_ui(app: &adw::Application) {
             state.borrow_mut().conversation_id = Some(id);
             composer.clear();
             if let Some(chat_list) = chat_list.upgrade() {
-                refresh_conversations(&chat_list, &state, s);
+                refresh_conversations(&chat_list, &state, s, &chat);
             }
             load_chat_history(&chat, &state, s);
             stack.set_visible_child_name("chat");
@@ -1916,42 +1916,177 @@ fn select_project(
         }
     }
     new_chat.set_sensitive(true);
-    refresh_conversations(chat_list, state, lang);
+    refresh_conversations(chat_list, state, lang, chat);
     load_chat_history(chat, state, lang);
 }
 
-fn refresh_conversations(list: &gtk4::ListBox, state: &SharedState, lang: Lang) {
+fn refresh_conversations(list: &gtk4::ListBox, state: &SharedState, lang: Lang, chat: &ChatView) {
     while let Some(child) = list.first_child() {
         list.remove(&child);
     }
     let Ok(entries) = read_history() else { return; };
-    let state = state.borrow();
-    let project = state.active_project.as_deref();
-    let add_row = |id: Option<&str>, title: &str| {
+    let (project, active_id) = {
+        let st = state.borrow();
+        (st.active_project.clone(), st.conversation_id.clone())
+    };
+    let project_ref = project.as_deref();
+    let add_row = |id: Option<String>, title: String| {
         let row = gtk4::ListBoxRow::new();
-        row.set_widget_name(id.unwrap_or_default());
+        row.set_widget_name(id.as_deref().unwrap_or_default());
+        let box_ = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        box_.set_margin_top(4);
+        box_.set_margin_bottom(4);
+        box_.set_margin_start(8);
+        box_.set_margin_end(4);
         let label = gtk4::Label::builder()
-            .label(title)
+            .label(&title)
             .xalign(0.0)
+            .hexpand(true)
             .ellipsize(gtk4::pango::EllipsizeMode::End)
-            .margin_top(8)
-            .margin_bottom(8)
-            .margin_start(8)
-            .margin_end(8)
             .build();
-        row.set_child(Some(&label));
+        box_.append(&label);
+
+        if let Some(conversation_id) = id.clone() {
+            let menu = gtk4::gio::Menu::new();
+            menu.append(Some(&crate::i18n::t(lang, "chat-rename-conversation")), Some("conv.rename"));
+            menu.append(Some(&crate::i18n::t(lang, "chat-delete-conversation")), Some("conv.delete"));
+            let options = gtk4::MenuButton::builder()
+                .icon_name("view-more-symbolic")
+                .tooltip_text(&crate::i18n::t(lang, "chat-conversation-options"))
+                .valign(gtk4::Align::Center)
+                .css_classes(["flat"])
+                .menu_model(&menu)
+                .build();
+            options.update_property(&[gtk4::accessible::Property::Label(
+                &crate::i18n::t(lang, "chat-conversation-options"),
+            )]);
+            options.update_property(&[gtk4::accessible::Property::Description(
+                &crate::i18n::t(lang, "chat-conversation-options"),
+            )]);
+
+            let actions = gtk4::gio::SimpleActionGroup::new();
+            let rename_action = gtk4::gio::SimpleAction::new("rename", None);
+            {
+                let list = list.clone();
+                let state = state.clone();
+                let chat = chat.clone();
+                let project = project.clone();
+                let conversation_id = conversation_id.clone();
+                let title = title.clone();
+                rename_action.connect_activate(move |_, _| {
+                    let Some(root) = list.root().and_downcast::<gtk4::Window>() else { return; };
+                    let dialog = gtk4::Dialog::with_buttons(
+                        Some(&crate::i18n::t(lang, "chat-rename-conversation-title")),
+                        Some(&root),
+                        gtk4::DialogFlags::MODAL | gtk4::DialogFlags::DESTROY_WITH_PARENT,
+                        &[
+                            (&crate::i18n::t(lang, "common-cancel"), gtk4::ResponseType::Cancel),
+                            (&crate::i18n::t(lang, "chat-rename-conversation"), gtk4::ResponseType::Accept),
+                        ],
+                    );
+                    let content = dialog.content_area();
+                    content.set_spacing(8);
+                    content.set_margin_top(12);
+                    content.set_margin_bottom(12);
+                    content.set_margin_start(12);
+                    content.set_margin_end(12);
+                    let entry = gtk4::Entry::builder()
+                        .text(&title)
+                        .placeholder_text(&crate::i18n::t(lang, "chat-conversation-name"))
+                        .activates_default(true)
+                        .build();
+                    entry.update_property(&[gtk4::accessible::Property::Label(
+                        &crate::i18n::t(lang, "chat-conversation-name"),
+                    )]);
+                    content.append(&entry);
+                    dialog.set_default_response(gtk4::ResponseType::Accept);
+                    let list = list.clone();
+                    let state = state.clone();
+                    let chat = chat.clone();
+                    let project = project.clone();
+                    let conversation_id = conversation_id.clone();
+                    dialog.connect_response(move |dialog, response| {
+                        if response == gtk4::ResponseType::Accept {
+                            let new_title = entry.text().trim().to_string();
+                            let mut meta = state_store::get_conversation_meta(project.as_deref(), &conversation_id);
+                            meta.title = (!new_title.is_empty()).then_some(new_title);
+                            let _ = state_store::set_conversation_meta(project.as_deref(), &conversation_id, meta);
+                            refresh_conversations(&list, &state, lang, &chat);
+                        }
+                        dialog.close();
+                    });
+                    dialog.present();
+                });
+            }
+            let delete_action = gtk4::gio::SimpleAction::new("delete", None);
+            {
+                let list = list.clone();
+                let state = state.clone();
+                let chat = chat.clone();
+                let project = project.clone();
+                let conversation_id = conversation_id.clone();
+                delete_action.connect_activate(move |_, _| {
+                    let Some(root) = list.root().and_downcast::<gtk4::Window>() else { return; };
+                    let dialog = gtk4::MessageDialog::builder()
+                        .transient_for(&root)
+                        .modal(true)
+                        .message_type(gtk4::MessageType::Warning)
+                        .text(&crate::i18n::t(lang, "chat-delete-conversation"))
+                        .secondary_text(&crate::i18n::t(lang, "chat-delete-conversation-confirm"))
+                        .build();
+                    dialog.add_button(&crate::i18n::t(lang, "common-cancel"), gtk4::ResponseType::Cancel);
+                    dialog.add_button(&crate::i18n::t(lang, "chat-delete-conversation"), gtk4::ResponseType::Accept);
+                    let list = list.clone();
+                    let state = state.clone();
+                    let chat = chat.clone();
+                    let project = project.clone();
+                    let conversation_id = conversation_id.clone();
+                    dialog.connect_response(move |dialog, response| {
+                        if response == gtk4::ResponseType::Accept {
+                            let _ = state_store::delete_conversation(project.as_deref(), &conversation_id);
+                            if state.borrow().conversation_id.as_deref() == Some(&conversation_id) {
+                                state.borrow_mut().conversation_id = None;
+                            }
+                            refresh_conversations(&list, &state, lang, &chat);
+                            load_chat_history(&chat, &state, lang);
+                        }
+                        dialog.close();
+                    });
+                    dialog.present();
+                });
+            }
+            actions.add_action(&rename_action);
+            actions.add_action(&delete_action);
+            options.insert_action_group("conv", Some(&actions));
+            box_.append(&options);
+
+            // Right-click menu.
+            let gesture = gtk4::GestureClick::new();
+            gesture.set_button(3);
+            let options_for_gesture = options.clone();
+            gesture.connect_pressed(move |_, _, _, _| {
+                options_for_gesture.emit_activate();
+            });
+            row.add_controller(gesture);
+        }
+
+        row.set_child(Some(&box_));
         list.append(&row);
-        if state.conversation_id.as_deref() == id {
+        if active_id.as_deref() == id.as_deref() {
             list.select_row(Some(&row));
         }
     };
-    add_row(None, &crate::i18n::t(lang, "chat-previous-chat"));
-    for (index, entry) in state_store::project_entries(&entries, project)
+    add_row(None, crate::i18n::t(lang, "chat-previous-chat"));
+    for (index, entry) in state_store::project_entries(&entries, project_ref)
         .filter(|entry| entry.kind == "conversation")
         .enumerate()
     {
         if let Some(id) = entry.conversation_id.as_deref() {
-            add_row(Some(id), &format!("{} {}", &crate::i18n::t(lang, "chat-planning-chat"), index + 1));
+            let meta = state_store::get_conversation_meta(project_ref, id);
+            let title = meta.title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| {
+                format!("{} {}", &crate::i18n::t(lang, "chat-planning-chat"), index + 1)
+            });
+            add_row(Some(id.to_string()), title);
         }
     }
 }
