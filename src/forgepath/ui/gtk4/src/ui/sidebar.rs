@@ -36,17 +36,23 @@ impl SidebarParts {
         }
         for p in projects {
             let row = gtk4::ListBoxRow::new();
+            let display = std::path::Path::new(p)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .filter(|n| !n.is_empty())
+                .unwrap_or(p);
             let label = gtk4::Label::builder()
-                .label(p)
+                .label(display)
                 .halign(gtk4::Align::Start)
                 .margin_top(8)
                 .margin_bottom(8)
                 .margin_start(8)
                 .margin_end(8)
-                .ellipsize(gtk4::pango::EllipsizeMode::Middle)
+                .ellipsize(gtk4::pango::EllipsizeMode::End)
                 .build();
             row.set_child(Some(&label));
             row.set_widget_name(p);
+            row.set_tooltip_text(Some(p));
             self.recent_list.append(&row);
         }
     }

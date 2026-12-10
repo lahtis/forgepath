@@ -24,6 +24,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] Mallivaihtoehdot/tiedot: Mallit-näkymän >> avaa erillisen tietoikkunan (inline-kortti jäi huomaamattomaksi), näyttää variantit/kvantisoinnit + GPU-tilan + heuristisen ‘paras tähän koneeseen’ -suosituksen VRAMin perusteella (rajattu).
 - [x] Pieni Mallit-näkymän saavutettavuusläpikatsaus/korjaukset: ruudunlukijan nimi+kuvaus >>-napille ja latauksen etenemispalkille, tilarooli tilatekstille, varianttien latausnapeille selkeä tavoitekuvaus, asennus-/käytössä-tila näkyy tekstinä (ei vain väri).
 - [x] Etusivun moottorin tilapiste: vihreä=valmis, punainen=ongelma (tekstitila säilyy saavutettavuuden vuoksi).
+- [x] Viimeisimmät projektit: näytä vain projektikansion nimi (koko polku tooltipissä/tunnisteena).
 - [x] Malliperhe-ryhmitys: sarjaversiot (esim. `glm-5.3`/`glm-5.4`, `llama3.1`/`llama3.2`) tunnistetaan samaan sarjaan, jos ne löytyvät katalogista.
 - [ ] Jäljellä vain teknisiä tunnisteita/lyhenteitä (esim. rpm/rpd/tpm/tpd, porttinimet, action-id:t) ja ei-UI-lokitekstejä; ei lokalisoida ilman käyttäjäarvoa.
 - [ ] Erottele GTK4 UI:n omat suunnitelmat/dokumentit `docs/fi/`-alle ja pidä ne ajan tasalla.

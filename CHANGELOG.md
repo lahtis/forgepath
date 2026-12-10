@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GTK4: improve Models view accessibility (screen-reader labels/descriptions, progress/status accessibility, and text-visible installed/not-installed states).
 - Add accessibility as an explicit project goal in AGENTS.md.
 - GTK4: show a colored provider readiness dot next to the engine icon on the front page while keeping readiness text visible.
+- GTK4: show recent projects by folder name only, keeping the full path as tooltip.
 - GTK4: refresh the Ollama downloadable-model catalog from `https://ollama.com/api/tags`, cache it at `~/.cache/forgepath/ollama-models.toml` (seeded from the bundled default when missing), and reload it on refresh.
 - GTK4: add a Hugging Face GGUF catalog source (cached at `~/.cache/forgepath/huggingface-gguf-models.toml`) and per-engine download/import paths (Ollama pull, Hugging Face file download, LocalAI import URI); vLLM/SGLang remain model-selection/startup configured.
 
