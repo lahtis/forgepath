@@ -77,18 +77,28 @@ pub fn variants<'a>(catalog: &'a [CatalogModel], model: &InstalledModel) -> Vari
 }
 
 fn series_key(family: &str) -> String {
-    let lower = family.to_ascii_lowercase();
-    // Drop trailing version segment: glm-5.3 -> glm-5, llama3.2 -> llama3, qwen2.5-coder? (no)
-    // Only trim when the family ends with a version-like number.
+    let mut lower = family.to_ascii_lowercase();
+    // Strip common qualifier suffixes so glm-5.3-flash groups with glm-5.3.
+    for suffix in [
+        "-flash", "-lite", "-pro", "-code", "-small", "-mini", "-large", "-medium",
+        "-instruct", "-chat", "-preview", "-distill", "-thinking",
+    ] {
+        if lower.ends_with(suffix) && lower.len() > suffix.len() + 2 {
+            lower.truncate(lower.len() - suffix.len());
+            break;
+        }
+    }
+    // Drop trailing version segment: glm-5.3 -> glm-5, llama3.2 -> llama3.
     let mut s = lower.as_str();
-    // If ends with digits.digits, drop last .digits (keep major).
     if let Some((head, tail)) = s.rsplit_once('.') {
-        if !head.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) && head.chars().last().is_some_and(|c| c.is_ascii_digit() || c == '-') {
+        if !head.is_empty()
+            && tail.chars().all(|c| c.is_ascii_digit())
+            && head.chars().last().is_some_and(|c| c.is_ascii_digit() || c == '-')
+        {
             s = head;
             return s.trim_end_matches(['-', '_', '.']).to_string();
         }
     }
-    // If ends with -digits (e.g. model-5) keep as-is; but glm-5 alone would not match glm-5.3 case.
     s.trim_end_matches(['-', '_', '.']).to_string()
 }
 
@@ -423,20 +433,36 @@ mod tests {
         let catalog = vec![
             CatalogModel { id: "glm-5.3:cloud".into(), title: "GLM 5.3".into(), purpose: Purpose::Chat, size: "-".into(), digest_prefix: "".into() },
             CatalogModel { id: "glm-5.4:cloud".into(), title: "GLM 5.4".into(), purpose: Purpose::Chat, size: "-".into(), digest_prefix: "".into() },
+            CatalogModel { id: "glm-5.3-flash".into(), title: "GLM 5.3 Flash".into(), purpose: Purpose::Chat, size: "-".into(), digest_prefix: "".into() },
             CatalogModel { id: "llama3.2:3b".into(), title: "Llama 3.2 3B".into(), purpose: Purpose::Chat, size: "2 GB".into(), digest_prefix: "".into() },
             CatalogModel { id: "llama3.1:8b".into(), title: "Llama 3.1 8B".into(), purpose: Purpose::Chat, size: "4.7 GB".into(), digest_prefix: "".into() },
             CatalogModel { id: "qwen3:8b".into(), title: "Qwen3 8B".into(), purpose: Purpose::Chat, size: "5 GB".into(), digest_prefix: "".into() },
+            CatalogModel { id: "kimi-k2.6".into(), title: "Kimi K2.6".into(), purpose: Purpose::Chat, size: "-".into(), digest_prefix: "".into() },
+            CatalogModel { id: "kimi-k2.7-code".into(), title: "Kimi K2.7 Code".into(), purpose: Purpose::Chat, size: "-".into(), digest_prefix: "".into() },
+            CatalogModel { id: "minimax-m3".into(), title: "Minimax M3".into(), purpose: Purpose::Chat, size: "-".into(), digest_prefix: "".into() },
+            CatalogModel { id: "minimax-m3.1-flash".into(), title: "Minimax M3.1 Flash".into(), purpose: Purpose::Chat, size: "-".into(), digest_prefix: "".into() },
         ];
         let installed = InstalledModel::from_name("glm-5.3:cloud".into());
         let related = variants(&catalog, &installed);
         let ids: Vec<_> = related.other.iter().map(|m| m.id.as_str()).collect();
         assert!(ids.contains(&"glm-5.4:cloud"));
+        assert!(ids.contains(&"glm-5.3-flash"));
 
         let installed = InstalledModel::from_name("llama3.2:3b".into());
         let related = variants(&catalog, &installed);
         let ids: Vec<_> = related.smaller.iter().chain(related.larger.iter()).chain(related.other.iter()).map(|m| m.id.as_str()).collect();
         assert!(ids.contains(&"llama3.1:8b"));
         assert!(!ids.contains(&"qwen3:8b"));
+
+        let installed = InstalledModel::from_name("kimi-k2.6".into());
+        let related = variants(&catalog, &installed);
+        let ids: Vec<_> = related.smaller.iter().chain(related.larger.iter()).chain(related.other.iter()).map(|m| m.id.as_str()).collect();
+        assert!(ids.contains(&"kimi-k2.7-code"));
+
+        let installed = InstalledModel::from_name("minimax-m3".into());
+        let related = variants(&catalog, &installed);
+        let ids: Vec<_> = related.smaller.iter().chain(related.larger.iter()).chain(related.other.iter()).map(|m| m.id.as_str()).collect();
+        assert!(ids.contains(&"minimax-m3.1-flash"));
     }
 
     #[test]
