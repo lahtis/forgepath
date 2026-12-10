@@ -74,7 +74,9 @@ useista tarjoajan virhekoodeista (yksi per rivi). Molemmissa voi rajata ehdon
 myös HTTP-statuksella. **HTTP status set** hyväksyy pilkuilla erotetut
 HTTP-virhestatukset, esimerkiksi `500, 502, 503`.
 
-Olemassa olevia sääntöjä voi muokata **Policy TOML** -välilehdeltä. Poista
+Muokkaa olemassa olevaa sääntöä Single input -graafissa painamalla laatikon
+**Edit**-painiketta. Voit muuttaa tarjoajarajausta, TOML-muotoisia ehtoja ja
+luokitusta. **Apply** validoi muutoksen ForgePathilla ja päivittää luonnoksen. Poista
 sääntölaatikko valitsemalla sen otsikko ja painamalla **Delete**, tai valitse
 oikean painikkeen valikosta **Delete node**. Poisto päivittyy TOML-luonnokseen.
 Simulaatiohistoria säilyy istunnon ajan.

@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use graph::{PolicyNode, PolicyViewer, RuleAction};
 use network::Network;
-use rules::{DraftRule, Template};
+use rules::{DraftRule, RuleEdit, Template};
 
 const EXAMPLE: &str = include_str!("../example-policy.toml");
 
@@ -192,6 +192,7 @@ struct Editor {
     benchmark_graph: Snarl<PolicyNode>,
     benchmark_revision: usize,
     selected_rule: Option<egui_snarl::NodeId>,
+    rule_edit: Option<RuleEdit>,
     network: Network,
     graph_source: String,
     reference_codes: Vec<String>,
@@ -220,6 +221,7 @@ impl Editor {
             benchmark_graph: graph::benchmark_graph(&[]),
             benchmark_revision: 0,
             selected_rule: None,
+            rule_edit: None,
             reference_codes: rules::reference_codes(),
             add_template: None,
             pending: None,
@@ -232,6 +234,14 @@ impl Editor {
     fn refresh_graph(&mut self, rules: &toml::Value) {
         if self.graph_source != self.draft {
             self.graph = graph::rebuild(rules, &self.graph);
+            if self.rule_edit.as_ref().is_some_and(|edit| {
+                !self
+                    .graph
+                    .nodes()
+                    .any(|node| matches!(node, PolicyNode::Rule { id, .. } if id == &edit.id))
+            }) {
+                self.rule_edit = None;
+            }
             self.selected_rule = None;
             self.graph_source.clone_from(&self.draft);
         }
@@ -310,6 +320,7 @@ impl Editor {
         self.active = None;
         self.graph = graph::build(&rules);
         self.selected_rule = None;
+        self.rule_edit = None;
         self.graph_source.clone_from(&self.draft);
         Ok(())
     }
@@ -463,6 +474,7 @@ impl Editor {
             transform: egui::emath::TSTransform::IDENTITY,
             wheel_zoom: graph_zoom.map(|(pointer, _, pan)| (pointer, pan)),
             action: None,
+            rule_edit: &mut self.rule_edit,
             selected: (!is_benchmark).then_some(self.selected_rule).flatten(),
         };
         let graph_id = if is_benchmark { "benchmark" } else { "policy" };
@@ -530,7 +542,40 @@ impl Editor {
         match action {
             Some(RuleAction::Save(node)) => self.save_rule(node),
             Some(RuleAction::Delete(node)) => self.delete_rule(node),
+            Some(RuleAction::Edit(node)) => {
+                if let Some(PolicyNode::Rule { id, .. }) = self.graph.get_node(node) {
+                    match RuleEdit::open(&self.draft, id) {
+                        Ok(edit) => self.rule_edit = Some(edit),
+                        Err(error) => self.message = error,
+                    }
+                }
+            }
+            Some(RuleAction::ApplyEdit) => self.apply_rule_edit(),
+            Some(RuleAction::CancelEdit) => self.rule_edit = None,
             None => {}
+        }
+    }
+
+    fn apply_rule_edit(&mut self) {
+        let Some(edit) = &mut self.rule_edit else {
+            return;
+        };
+        let result = edit.apply(&self.draft).and_then(|draft| {
+            let parsed = draft
+                .parse::<toml::Value>()
+                .map_err(|error| error.to_string())?;
+            evaluate(&self.program, &parsed, &Case::default())?;
+            Ok((draft, parsed))
+        });
+        match result {
+            Ok((draft, parsed)) => {
+                self.message = format!("Updated rule {}", edit.id);
+                self.draft = draft;
+                self.active = None;
+                self.rule_edit = None;
+                self.refresh_graph(&parsed);
+            }
+            Err(error) => edit.error = error,
         }
     }
 
@@ -549,6 +594,9 @@ impl Editor {
                 match updated {
                     Ok((draft, parsed)) => {
                         self.message = format!("Deleted rule {id}");
+                        if self.rule_edit.as_ref().is_some_and(|edit| &edit.id == id) {
+                            self.rule_edit = None;
+                        }
                         self.draft = draft;
                         self.active = None;
                         self.refresh_graph(&parsed);

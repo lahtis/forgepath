@@ -394,23 +394,170 @@ impl DraftRule {
             document
         };
 
-        let policies = document
-            .get_mut("policy")
-            .and_then(Item::as_table_like_mut)
-            .ok_or("Missing policy table")?;
-        if !policies.contains_key(code) {
-            let reference = REFERENCE
-                .parse::<DocumentMut>()
-                .expect("bundled policy must parse");
-            let policy = reference["policy"]
-                .get(code)
-                .ok_or("This classification has no policy")?
-                .clone();
-            policies.insert(code, policy);
-        }
+        ensure_policy(&mut document, code)?;
 
         Ok((document.to_string(), id))
     }
+}
+
+#[derive(PartialEq, Eq, Clone)]
+struct RuleFields {
+    provider: String,
+    condition: String,
+    code: String,
+}
+
+impl RuleFields {
+    fn read(rule: &dyn toml_edit::TableLike) -> Result<Self, String> {
+        let condition = rule
+            .get("when")
+            .cloned()
+            .and_then(|item| item.into_value().ok())
+            .ok_or("Rule must have a when table")?;
+        if !condition.is_inline_table() {
+            return Err("Rule must have a when table".into());
+        }
+        Ok(Self {
+            provider: rule
+                .get("provider")
+                .and_then(Item::as_str)
+                .unwrap_or_default()
+                .into(),
+            condition: condition.to_string().trim().into(),
+            code: rule
+                .get("code")
+                .and_then(Item::as_str)
+                .unwrap_or_default()
+                .into(),
+        })
+    }
+}
+
+pub struct RuleEdit {
+    pub id: String,
+    original: RuleFields,
+    fields: RuleFields,
+    pub error: String,
+}
+
+impl RuleEdit {
+    pub fn open(source: &str, id: &str) -> Result<Self, String> {
+        let mut document = source
+            .parse::<DocumentMut>()
+            .map_err(|error| error.to_string())?;
+        let original = RuleFields::read(editable_rule(&mut document, id)?)?;
+        Ok(Self {
+            id: id.into(),
+            fields: original.clone(),
+            original,
+            error: String::new(),
+        })
+    }
+
+    pub fn fields(&mut self, ui: &mut egui::Ui, codes: &[String]) {
+        ui.vertical(|ui| {
+            ui.label("Provider ID");
+            ui.add(
+                egui::TextEdit::singleline(&mut self.fields.provider)
+                    .hint_text("Any provider")
+                    .desired_width(220.0),
+            );
+            ui.label("Match conditions (TOML)");
+            ui.add(
+                egui::TextEdit::multiline(&mut self.fields.condition)
+                    .code_editor()
+                    .desired_rows(3)
+                    .desired_width(250.0),
+            );
+            egui::ComboBox::from_id_salt("edit-classification")
+                .selected_text(&self.fields.code)
+                .show_ui(ui, |ui| {
+                    for code in codes {
+                        ui.selectable_value(&mut self.fields.code, code.clone(), code);
+                    }
+                });
+            if !self.error.is_empty() {
+                ui.colored_label(ui.visuals().error_fg_color, &self.error);
+            }
+        });
+    }
+
+    pub fn apply(&self, source: &str) -> Result<String, String> {
+        let mut document = source
+            .parse::<DocumentMut>()
+            .map_err(|error| error.to_string())?;
+        let rule = editable_rule(&mut document, &self.id)?;
+        if RuleFields::read(rule)? != self.original {
+            return Err("The rule changed in Policy TOML. Cancel and reopen it".into());
+        }
+        let provider = self.fields.provider.trim();
+        if provider != self.original.provider {
+            if provider.is_empty() {
+                rule.remove("provider");
+            } else {
+                rule.insert("provider", value(provider));
+            }
+        }
+        if self.fields.condition != self.original.condition {
+            let input = format!("when = {}", self.fields.condition.trim());
+            let mut parsed = input
+                .parse::<DocumentMut>()
+                .map_err(|error| error.to_string())?;
+            if parsed.as_table().len() != 1 {
+                return Err("Enter a single TOML condition table".into());
+            }
+            let conditions = parsed
+                .remove("when")
+                .filter(|item| {
+                    item.as_inline_table()
+                        .is_some_and(|table| !table.is_empty())
+                })
+                .ok_or("Enter a non-empty TOML condition table")?;
+            rule.insert("when", conditions);
+        }
+        if self.fields.code != self.original.code {
+            rule.insert("code", value(self.fields.code.as_str()));
+            ensure_policy(&mut document, &self.fields.code)?;
+        }
+        Ok(document.to_string())
+    }
+}
+
+fn editable_rule<'a>(
+    document: &'a mut DocumentMut,
+    id: &str,
+) -> Result<&'a mut dyn toml_edit::TableLike, String> {
+    let rules = document.get_mut("rule").ok_or("Missing rule array")?;
+    let index = rule_index(rules, id)?;
+    match rules {
+        Item::ArrayOfTables(array) => array
+            .get_mut(index)
+            .map(|table| table as &mut dyn toml_edit::TableLike),
+        Item::Value(Value::Array(array)) => array
+            .get_mut(index)
+            .and_then(Value::as_inline_table_mut)
+            .map(|table| table as &mut dyn toml_edit::TableLike),
+        _ => None,
+    }
+    .ok_or_else(|| "Expected a rule table".into())
+}
+
+fn ensure_policy(document: &mut DocumentMut, code: &str) -> Result<(), String> {
+    let policies = document
+        .get_mut("policy")
+        .and_then(Item::as_table_like_mut)
+        .ok_or("Missing policy table")?;
+    if !policies.contains_key(code) {
+        let reference = REFERENCE
+            .parse::<DocumentMut>()
+            .expect("bundled policy must parse");
+        let policy = reference["policy"]
+            .get(code)
+            .ok_or("This classification has no policy")?
+            .clone();
+        policies.insert(code, policy);
+    }
+    Ok(())
 }
 
 pub fn remove_rule(source: &str, id: &str) -> Result<String, String> {
@@ -418,6 +565,19 @@ pub fn remove_rule(source: &str, id: &str) -> Result<String, String> {
         .parse::<DocumentMut>()
         .map_err(|error| error.to_string())?;
     let rules = document.get_mut("rule").ok_or("Missing rule array")?;
+    let index = rule_index(rules, id)?;
+    if let Some(array) = rules.as_array_of_tables_mut() {
+        array.remove(index);
+        if array.is_empty() {
+            *rules = value(Array::new());
+        }
+    } else if let Some(array) = rules.as_array_mut() {
+        array.remove(index);
+    }
+    Ok(document.to_string())
+}
+
+fn rule_index(rules: &Item, id: &str) -> Result<usize, String> {
     let ids = rule_ids(rules)?;
     let mut matches = ids
         .iter()
@@ -429,15 +589,7 @@ pub fn remove_rule(source: &str, id: &str) -> Result<String, String> {
     if matches.next().is_some() {
         return Err("The TOML draft contains duplicate rule IDs".into());
     }
-    if let Some(array) = rules.as_array_of_tables_mut() {
-        array.remove(index);
-        if array.is_empty() {
-            *rules = value(Array::new());
-        }
-    } else if let Some(array) = rules.as_array_mut() {
-        array.remove(index);
-    }
-    Ok(document.to_string())
+    Ok(index)
 }
 
 fn rule_ids(rules: &Item) -> Result<Vec<Option<&str>>, String> {
@@ -475,6 +627,59 @@ pub fn reference_codes() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn editing_preserves_order_comments_and_untouched_conditions() {
+        let source = r#"schema_version = 1
+
+[[rule]]
+id = "existing"
+code = "AUTH_FAILED"
+[rule.when]
+# Keep this comment.
+status = 401
+body_code_in = ["bad_key", "revoked"]
+
+[[rule]]
+id = "second"
+when = { status = 403 }
+code = "AUTH_FAILED"
+
+[policy.AUTH_FAILED]
+"#;
+        let mut edit = RuleEdit::open(source, "existing").unwrap();
+        edit.fields.provider = "my-provider".into();
+        edit.fields.code = "ACCESS_DENIED".into();
+        let updated = edit.apply(source).unwrap();
+        let parsed: toml::Value = updated.parse().unwrap();
+        assert_eq!(parsed["rule"][0]["id"].as_str(), Some("existing"));
+        assert_eq!(parsed["rule"][0]["provider"].as_str(), Some("my-provider"));
+        assert_eq!(parsed["rule"][0]["code"].as_str(), Some("ACCESS_DENIED"));
+        assert_eq!(parsed["rule"][1]["id"].as_str(), Some("second"));
+        assert!(updated.contains("# Keep this comment."));
+        assert!(parsed["policy"].get("ACCESS_DENIED").is_some());
+        assert!(edit.apply(&updated).unwrap_err().contains("changed"));
+    }
+
+    #[test]
+    fn editing_an_inline_rule_replaces_its_condition() {
+        let source = r#"schema_version = 1
+rule = [{ id = "existing", when = { status = 401 }, code = "AUTH_FAILED" }]
+policy = { AUTH_FAILED = {} }
+"#;
+        let mut edit = RuleEdit::open(source, "existing").unwrap();
+        edit.fields.condition = r#"{ status_in = [401, 403], text_contains = "invalid" }"#.into();
+        let updated = edit.apply(source).unwrap();
+        let parsed: toml::Value = updated.parse().unwrap();
+        assert_eq!(
+            parsed["rule"][0]["when"]["status_in"][1].as_integer(),
+            Some(403)
+        );
+        assert_eq!(
+            parsed["rule"][0]["when"]["text_contains"].as_str(),
+            Some("invalid")
+        );
+    }
 
     #[test]
     fn new_templates_emit_supported_match_conditions() {

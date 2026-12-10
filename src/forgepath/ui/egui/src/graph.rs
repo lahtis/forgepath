@@ -8,7 +8,7 @@ use crate::{
     Outcome,
     animation::{self, PinPositions, Port, Route},
     network::Network,
-    rules::DraftRule,
+    rules::{DraftRule, RuleEdit},
 };
 
 pub enum PolicyNode {
@@ -189,6 +189,9 @@ pub fn rebuild(value: &toml::Value, previous: &Snarl<PolicyNode>) -> Snarl<Polic
 pub enum RuleAction {
     Save(NodeId),
     Delete(NodeId),
+    Edit(NodeId),
+    ApplyEdit,
+    CancelEdit,
 }
 
 pub struct PolicyViewer<'a> {
@@ -201,6 +204,7 @@ pub struct PolicyViewer<'a> {
     pub transform: egui::emath::TSTransform,
     pub wheel_zoom: Option<(egui::Pos2, egui::Vec2)>,
     pub action: Option<RuleAction>,
+    pub rule_edit: &'a mut Option<RuleEdit>,
     pub selected: Option<NodeId>,
 }
 
@@ -359,10 +363,37 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
                     self.outcome = None;
                 }
             }
-            PolicyNode::Rule { condition, .. } => {
+            PolicyNode::Rule { id, condition, .. } => {
                 ui.set_max_width(320.0);
-                ui.add(egui::Label::new(condition.as_str()).truncate())
-                    .on_hover_text(condition.as_str());
+                if self.network.is_benchmark() {
+                    ui.add(egui::Label::new(condition.as_str()).truncate())
+                        .on_hover_text(condition.as_str());
+                    return;
+                }
+                if let Some(edit) = self.rule_edit.as_mut().filter(|edit| &edit.id == id) {
+                    ui.push_id(node, |ui| {
+                        edit.fields(ui, self.codes);
+                        ui.horizontal(|ui| {
+                            if ui.button("Apply").clicked() {
+                                self.action = Some(RuleAction::ApplyEdit);
+                            }
+                            if ui.button("Cancel").clicked() {
+                                self.action = Some(RuleAction::CancelEdit);
+                            }
+                        });
+                    });
+                } else {
+                    ui.vertical(|ui| {
+                        ui.add(egui::Label::new(condition.as_str()).truncate())
+                            .on_hover_text(condition.as_str());
+                        if ui
+                            .add_enabled(self.rule_edit.is_none(), egui::Button::new("Edit"))
+                            .clicked()
+                        {
+                            self.action = Some(RuleAction::Edit(node));
+                        }
+                    });
+                }
             }
             PolicyNode::Draft(draft) => {
                 let previous_code = draft.code.clone();
