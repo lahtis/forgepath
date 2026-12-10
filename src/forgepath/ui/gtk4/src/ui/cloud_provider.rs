@@ -143,10 +143,10 @@ pub fn present(
         primary: combo(&discover_group, &t.text("models-primary-model"), &[&t.text("providers-select-model")]),
         fallback_group: fallbacks,
         fallback_rows: RefCell::new(Vec::new()),
-        fallback_title: s.fallback_model,
-        remove_fallback_label: s.remove_model,
-        drag_fallback_label: s.drag_fallback_model,
-        first_label: s.select_model,
+        fallback_title: Box::leak(crate::i18n::t(s.lang, "providers-fallback-model").into_boxed_str()),
+        remove_fallback_label: Box::leak(crate::i18n::t(s.lang, "models-remove-model").into_boxed_str()),
+        drag_fallback_label: Box::leak(crate::i18n::t(s.lang, "providers-drag-fallback-model").into_boxed_str()),
+        first_label: Box::leak(crate::i18n::t(s.lang, "providers-select-model").into_boxed_str()),
         catalog: RefCell::new(Vec::new()),
         entries: RefCell::new(Vec::new()),
     });
@@ -354,24 +354,24 @@ pub fn present(
         let primary_model = selected_model(&model_choices.primary);
         let fallback_models = model_choices.selected_fallbacks();
         let error = if name.is_empty() {
-            Some(strings.provider_name_required)
+            Some(crate::i18n::t(strings.lang, "providers-provider-name-required"))
         } else if !valid_base_url(base_url) {
-            Some(strings.invalid_provider_url)
+            Some(crate::i18n::t(strings.lang, "providers-invalid-provider-url"))
         } else if env_source && (file_ref.is_empty() || !valid_env_name(key_ref)) {
-            Some(strings.env_reference_required)
+            Some(crate::i18n::t(strings.lang, "providers-env-reference-required"))
         } else if key_type && key_ref.is_empty() {
-            Some(strings.keyring_reference_required)
+            Some(crate::i18n::t(strings.lang, "providers-keyring-reference-required"))
         } else if !fallback_models.is_empty() && primary_model.is_none() {
-            Some(strings.primary_model_required)
+            Some(crate::i18n::t(strings.lang, "models-primary-model-required"))
         } else if fallback_models.iter().enumerate().any(|(index, id)| {
             primary_model.as_ref() == Some(id) || fallback_models[..index].contains(id)
         }) {
-            Some(strings.fallback_must_differ)
+            Some(crate::i18n::t(strings.lang, "providers-fallback-must-differ"))
         } else {
             None
         };
         if let Some(error) = error {
-            show_status(&status, error, true);
+            show_status(&status, &error, true);
             return;
         }
         let mut profile = cloud_profiles::CloudProfile {
@@ -396,7 +396,7 @@ pub fn present(
             .filter(|_| profile.preset == "openrouter" && profile.discover_models)
             .cloned()
         {
-            show_status(&status, strings.loading_models, false);
+            show_status(&status, &crate::i18n::t(strings.lang, "models-loading-models"), false);
             save.set_sensitive(false);
             preset.set_sensitive(false);
             let status = status.clone();
@@ -437,7 +437,7 @@ pub fn present(
                 )
                 .is_err()
                 {
-                    show_status(&status, strings.provider_save_failed, true);
+                    show_status(&status, &crate::i18n::t(strings.lang, "providers-provider-save-failed"), true);
                     return;
                 }
                 *editing.borrow_mut() = Some(saved_name);
@@ -452,7 +452,7 @@ pub fn present(
                     entry.models.into_iter().chain(cached),
                     chosen,
                 ));
-                show_status(&status, strings.cloud_catalog_fallback, true);
+                show_status(&status, &crate::i18n::t(strings.lang, "providers-cloud-catalog-fallback"), true);
             });
         } else if save_profile(
             path.as_ref(),
@@ -464,7 +464,7 @@ pub fn present(
         {
             finish();
         } else {
-            show_status(&status, strings.provider_save_failed, true);
+            show_status(&status, &crate::i18n::t(strings.lang, "providers-provider-save-failed"), true);
         }
     });
 

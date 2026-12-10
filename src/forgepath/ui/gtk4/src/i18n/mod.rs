@@ -32,6 +32,14 @@ pub struct I18n {
     lang: Lang,
 }
 
+pub fn t(lang: Lang, key: &str) -> String {
+    I18n::new(lang).text(key)
+}
+
+pub fn tf(lang: Lang, key: &str, args: &[(&str, &str)]) -> String {
+    I18n::new(lang).format(key, args)
+}
+
 impl I18n {
     pub fn new(lang: Lang) -> Self {
         let mut bundle = FluentBundle::new(vec![lang.locale()]);

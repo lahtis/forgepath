@@ -266,3 +266,5 @@ providers-reading-gpu-info = Reading GPU info...
 providers-gpu-value-unavailable = unavailable
 providers-gpu-driver = Driver
 providers-gpu-memory = VRAM in use
+providers-edit-ollama = Edit Ollama
+providers-not-ready = Not ready

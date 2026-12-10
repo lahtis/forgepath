@@ -123,7 +123,7 @@ pub fn present(
     };
 
     let window = adw::Window::builder()
-        .title(s.models)
+        .title(crate::i18n::t(s.lang, "models-models"))
         .default_width(740)
         .default_height(590)
         .transient_for(parent)
@@ -132,7 +132,7 @@ pub fn present(
         .build();
     let toolbar = adw::ToolbarView::new();
     let header = adw::HeaderBar::new();
-    header.set_title_widget(Some(&adw::WindowTitle::new(s.models, &provider)));
+    header.set_title_widget(Some(&adw::WindowTitle::new(&crate::i18n::t(s.lang, "models-models"), &provider)));
     toolbar.add_top_bar(&header);
 
     let page = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
@@ -143,21 +143,21 @@ pub fn present(
     let controls = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let t = crate::i18n::I18n::new(s.lang);
     let search = gtk4::SearchEntry::builder()
-        .placeholder_text(s.search_models)
+        .placeholder_text(&t.text("models-search-models"))
         .hexpand(true)
         .build();
-    search.update_property(&[gtk4::accessible::Property::Label(s.search_models)]);
+    search.update_property(&[gtk4::accessible::Property::Label(&t.text("models-search-models"))]);
     search.set_tooltip_text(Some(&t.text("common-search-hint")));
     controls.append(&search);
-    let refresh = gtk4::Button::with_label(s.refresh_models);
+    let refresh = gtk4::Button::with_label(&t.text("models-refresh-models"));
     refresh.set_tooltip_text(Some(&t.text("common-refresh-hint")));
-    refresh.update_property(&[gtk4::accessible::Property::Label(s.refresh_models)]);
+    refresh.update_property(&[gtk4::accessible::Property::Label(&t.text("models-refresh-models"))]);
     refresh.update_property(&[gtk4::accessible::Property::Description(&t.text("common-refresh-hint"))]);
     refresh.set_sensitive(!matches!(target, Target::None));
     controls.append(&refresh);
-    let add = gtk4::Button::with_label(s.add_model);
+    let add = gtk4::Button::with_label(&t.text("models-add-model"));
     add.set_tooltip_text(Some(&t.text("common-add-hint")));
-    add.update_property(&[gtk4::accessible::Property::Label(s.add_model)]);
+    add.update_property(&[gtk4::accessible::Property::Label(&t.text("models-add-model"))]);
     add.update_property(&[gtk4::accessible::Property::Description(&t.text("common-add-hint"))]);
     add.set_visible(can_manage);
     add.add_css_class("suggested-action");
@@ -445,17 +445,19 @@ impl ModelsView {
                     Ok(_) => {}
                     Err(_) => {
                         // Keep cached/bundled catalog on network errors.
-                        catalog_note = Some(view.strings.using_saved_models);
+                        catalog_note = Some(crate::i18n::t(view.strings.lang, "models-using-saved-models"));
                     }
                 }
             }
             // Always re-render so catalog availability reflects current installed list.
             view.render_rows();
             view.render_catalog();
+            let failed_label = crate::i18n::t(view.strings.lang, "models-model-load-failed");
+            let note_label = catalog_note.unwrap_or_default();
             view.status.set_label(if failed {
-                view.strings.model_load_failed
-            } else if let Some(note) = catalog_note {
-                note
+                &failed_label
+            } else if !note_label.is_empty() {
+                &note_label
             } else {
                 ""
             });

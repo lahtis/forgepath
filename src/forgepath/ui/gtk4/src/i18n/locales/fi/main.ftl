@@ -266,3 +266,5 @@ providers-reading-gpu-info = Luetaan GPU-tietoja...
 providers-gpu-value-unavailable = ei saatavilla
 providers-gpu-driver = Ajuri
 providers-gpu-memory = VRAM käytössä
+providers-edit-ollama = Muokkaa Ollamaa
+providers-not-ready = Ei valmis
