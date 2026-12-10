@@ -55,19 +55,20 @@ pub fn present(
         return;
     }
     let editing = Rc::new(RefCell::new(profile_name));
+    let t = crate::i18n::I18n::new(s.lang);
     let (window, page) = provider_form::window(
         parent,
-        s.custom_provider_title,
-        s.custom_provider_description,
+        &t.text("providers-custom-provider-title"),
+        &t.text("providers-custom-provider-description"),
         720,
     );
 
-    let connection = group(&page, s.connection_group);
+    let connection = group(&page, &t.text("providers-connection-group"));
     let catalog = provider_catalog::load(directory.as_deref());
     if let Err(error) = &catalog {
         connection.set_description(Some(&format!(
             "{} {error}",
-            s.catalog_directory_unavailable
+            &t.text("providers-catalog-directory-unavailable")
         )));
     }
     let providers = Rc::new(catalog.unwrap_or_default());
@@ -75,7 +76,7 @@ pub fn present(
         .iter()
         .map(|(id, label)| ((*id).into(), (*label).into()))
         .collect();
-    choices[0].1 = s.custom_provider_option.into();
+    choices[0].1 = t.text("providers-custom-provider-option");
     for (id, provider) in providers.iter() {
         if !PRESETS.iter().any(|(preset_id, _)| *preset_id == id) {
             let label = if provider.name.is_empty() {
@@ -88,19 +89,19 @@ pub fn present(
     }
     let presets = Rc::new(choices);
     let preset_names: Vec<_> = presets.iter().map(|(_, label)| label.as_str()).collect();
-    let preset = combo(&connection, s.provider_field, &preset_names);
+    let preset = combo(&connection, &t.text("providers-provider-field"), &preset_names);
     preset.set_use_markup(true);
     preset.set_title(&format!(
         "<b>{}</b>",
-        gtk4::glib::markup_escape_text(s.provider_field)
+        gtk4::glib::markup_escape_text(&t.text("providers-provider-field"))
     ));
-    let name = entry(&connection, s.provider_name);
+    let name = entry(&connection, &t.text("providers-provider-name"));
     let url = entry(&connection, "Base URL");
 
-    let compatibility = group(&page, s.api_compatibility);
+    let compatibility = group(&page, &t.text("providers-api-compatibility"));
     let format = combo(
         &compatibility,
-        s.api_format,
+        &t.text("providers-api-format"),
         &[
             "OpenAI-compatible",
             "Anthropic Messages",
@@ -110,36 +111,36 @@ pub fn present(
     );
     let auth = combo(
         &compatibility,
-        s.authentication,
-        &["Bearer Token", "API Token", s.no_authentication],
+        &t.text("providers-authentication"),
+        &["Bearer Token", "API Token", &t.text("providers-no-authentication")],
     );
 
-    let credentials = group(&page, s.api_key_group);
-    let source = combo(&credentials, s.key_source, &[s.env_file, s.keyring]);
-    let env_file = entry(&credentials, s.env_file_path);
-    let key = entry(&credentials, s.env_key_name);
+    let credentials = group(&page, &t.text("providers-api-key-group"));
+    let source = combo(&credentials, &t.text("providers-key-source"), &[&t.text("providers-env-file"), &t.text("providers-keyring")]);
+    let env_file = entry(&credentials, &t.text("providers-env-file-path"));
+    let key = entry(&credentials, &t.text("providers-env-key-name"));
 
     let t_models = crate::i18n::I18n::new(s.lang);
-    let models = group(&page, s.models);
-    let add = gtk4::Button::with_label(s.add_model);
+    let models = group(&page, &t.text("models-models"));
+    let add = gtk4::Button::with_label(&t.text("models-add-model"));
     add.set_tooltip_text(Some(&t_models.text("common-add-hint")));
-    add.update_property(&[gtk4::accessible::Property::Label(s.add_model)]);
+    add.update_property(&[gtk4::accessible::Property::Label(&t.text("models-add-model"))]);
     add.update_property(&[gtk4::accessible::Property::Description(&t_models.text("common-add-hint"))]);
     add.set_valign(gtk4::Align::Center);
     models.set_header_suffix(Some(&add));
     let discover_group = group(&page, "");
-    let discover = adw::SwitchRow::builder().title(s.discover_models).build();
+    let discover = adw::SwitchRow::builder().title(&t.text("models-discover-models")).build();
     discover_group.add(&discover);
 
-    let fallbacks = group(&page, s.fallback_models);
-    let add_fallback = gtk4::Button::with_label(s.add_fallback_model);
+    let fallbacks = group(&page, &t.text("providers-fallback-models"));
+    let add_fallback = gtk4::Button::with_label(&t.text("providers-add-fallback-model"));
     add_fallback.set_tooltip_text(Some(&t_models.text("common-add-hint")));
-    add_fallback.update_property(&[gtk4::accessible::Property::Label(s.add_fallback_model)]);
+    add_fallback.update_property(&[gtk4::accessible::Property::Label(&t.text("providers-add-fallback-model"))]);
     add_fallback.update_property(&[gtk4::accessible::Property::Description(&t_models.text("common-add-hint"))]);
     add_fallback.set_valign(gtk4::Align::Center);
     fallbacks.set_header_suffix(Some(&add_fallback));
     let model_choices = Rc::new(ModelChoices {
-        primary: combo(&discover_group, s.primary_model, &[s.select_model]),
+        primary: combo(&discover_group, &t.text("models-primary-model"), &[&t.text("providers-select-model")]),
         fallback_group: fallbacks,
         fallback_rows: RefCell::new(Vec::new()),
         fallback_title: s.fallback_model,
@@ -166,12 +167,12 @@ pub fn present(
         }
     });
 
-    let sharing = group(&page, s.sharing_permissions);
-    sharing.set_description(Some(s.sharing_warning));
+    let sharing = group(&page, &t.text("providers-sharing-permissions"));
+    sharing.set_description(Some(&t.text("providers-sharing-warning")));
     let policy = combo(
         &sharing,
-        s.message_sharing,
-        &[s.ask_each_chat, s.allow_all_chats],
+        &t.text("providers-message-sharing"),
+        &[&t.text("chat-ask-each-chat"), &t.text("chat-allow-all-chats")],
     );
 
     let status = gtk4::Label::builder()
@@ -181,9 +182,9 @@ pub fn present(
         .build();
     page.append(&status);
     let t = crate::i18n::I18n::new(s.lang);
-    let save = gtk4::Button::with_label(s.save_and_connect);
+    let save = gtk4::Button::with_label(&t.text("ui-save-and-connect"));
     save.set_tooltip_text(Some(&t.text("common-save-hint")));
-    save.update_property(&[gtk4::accessible::Property::Label(s.save_and_connect)]);
+    save.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-save-and-connect"))]);
     save.update_property(&[gtk4::accessible::Property::Description(&t.text("common-save-hint"))]);
     save.add_css_class("suggested-action");
     page.append(&save);
@@ -287,7 +288,8 @@ pub fn present(
     }
     preset.connect_selected_notify(move |preset| refresh_preset(preset));
 
-    let labels = (s.env_key_name, s.keyring_entry);
+    let label_env = t.text("providers-env-key-name");
+    let label_keyring = t.text("providers-keyring-entry");
     let show_key_fields = {
         let auth = auth.downgrade();
         let source = source.downgrade();
@@ -307,7 +309,7 @@ pub fn present(
             let use_env = source.selected() == 0;
             credentials.set_visible(auth.selected() != 2);
             env_file.set_visible(use_env);
-            key.set_title(if use_env { labels.0 } else { labels.1 });
+            key.set_title(if use_env { &label_env } else { &label_keyring });
         }
     };
     show_key_fields();
@@ -671,7 +673,8 @@ fn select_id(row: &adw::ComboRow, ids: &[&str], id: &str) {
 }
 
 fn add_model(group: &adw::PreferencesGroup, choices: &Rc<ModelChoices>, s: &Strings, value: &str) {
-    let row = entry(group, s.model_id);
+    let t = crate::i18n::I18n::new(s.lang);
+    let row = entry(group, &t.text("models-model-id"));
     row.set_text(value);
     choices.entries.borrow_mut().push(row.clone());
     choices.refresh();
@@ -683,7 +686,7 @@ fn add_model(group: &adw::PreferencesGroup, choices: &Rc<ModelChoices>, s: &Stri
     });
     let remove = gtk4::Button::builder()
         .icon_name("user-trash-symbolic")
-        .tooltip_text(s.remove_model)
+        .tooltip_text(&t.text("models-remove-model"))
         .valign(gtk4::Align::Center)
         .css_classes(["flat"])
         .build();

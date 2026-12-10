@@ -147,6 +147,7 @@ pub fn present(
         revision: Cell::new(0),
         verified: RefCell::new(None),
         strings: s.clone(),
+        i18n: crate::i18n::I18n::new(s.lang),
     });
     let current_probe = Rc::downgrade(&probe);
     address.connect_changed(move |_| {
@@ -154,7 +155,7 @@ pub fn present(
             probe.invalidate();
             probe
                 .status
-                .set_subtitle(probe.strings.local_connection_untested);
+                .set_subtitle(&probe.i18n.text("providers-local-connection-untested"));
         }
     });
     let current_probe = probe.clone();
@@ -226,14 +227,14 @@ pub fn present(
         let name = name.text();
         let name = name.trim();
         if name.is_empty() {
-            status.set_subtitle(&probe.strings.provider_name_required);
+            status.set_subtitle(&probe.i18n.text("providers-provider-name-required"));
             return;
         }
         let Some(path) = &path else {
             return;
         };
         if save_local(path, engine, name, verified, editing.as_ref()).is_err() {
-            status.set_subtitle(probe.strings.provider_save_failed);
+            status.set_subtitle(&probe.i18n.text("providers-provider-save-failed"));
             return;
         }
         let dialog = dialog.clone();
@@ -265,6 +266,7 @@ struct ProbeControls {
     revision: Cell<u64>,
     verified: RefCell<Option<Verified>>,
     strings: Strings,
+    i18n: crate::i18n::I18n,
 }
 
 impl ProbeControls {
@@ -281,11 +283,11 @@ impl ProbeControls {
             local_engines::endpoint(&self.address.text(), engine.protocol)
         else {
             self.status
-                .set_subtitle(self.strings.local_address_required);
+                .set_subtitle(&self.i18n.text("providers-local-address-required"));
             return;
         };
         self.status
-            .set_subtitle(self.strings.testing_local_connection);
+            .set_subtitle(&self.i18n.text("providers-testing-local-connection"));
         let revision = self.revision.get();
         let timeout = self.timeout;
         let probe = Rc::downgrade(self);
@@ -300,14 +302,15 @@ impl ProbeControls {
             match result {
                 Ok(models) => {
                     let message = if engine.protocol == EngineProtocol::Ollama {
-                        probe.strings.ollama_server_found
+                        probe.i18n.text("providers-ollama-server-found")
                     } else {
-                        probe.strings.compatible_server_found
+                        probe.i18n.text("providers-compatible-server-found")
                     };
+                    let found = probe.i18n.text("providers-local-models-found");
                     probe.status.set_subtitle(&format!(
                         "{message} {} {}",
                         models.len(),
-                        probe.strings.local_models_found
+                        found
                     ));
                     *probe.verified.borrow_mut() = Some(Verified { base_url, models });
                     probe.connect.set_sensitive(true);
@@ -316,13 +319,14 @@ impl ProbeControls {
                     let installed = engine
                         .command
                         .is_some_and(|command| gtk4::glib::find_program_in_path(command).is_some());
-                    probe.status.set_subtitle(match error {
-                        ProbeError::InvalidAddress => probe.strings.local_address_required,
-                        ProbeError::AuthenticationRequired => probe.strings.local_auth_required,
-                        ProbeError::UnexpectedResponse => probe.strings.local_server_unrecognized,
-                        ProbeError::Unreachable if installed => probe.strings.local_cli_found,
-                        ProbeError::Unreachable => probe.strings.local_server_unreachable,
-                    });
+                    let msg = match error {
+                        ProbeError::InvalidAddress => probe.i18n.text("providers-local-address-required"),
+                        ProbeError::AuthenticationRequired => probe.i18n.text("providers-local-auth-required"),
+                        ProbeError::UnexpectedResponse => probe.i18n.text("providers-local-server-unrecognized"),
+                        ProbeError::Unreachable if installed => probe.i18n.text("providers-local-cli-found"),
+                        ProbeError::Unreachable => probe.i18n.text("providers-local-server-unreachable"),
+                    };
+                    probe.status.set_subtitle(&msg);
                 }
             }
         });

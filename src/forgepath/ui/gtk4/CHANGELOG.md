@@ -19,3 +19,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add model/provider/chat/settings/misc string keys to FI/EN Fluent locale files (key parity kept green; wiring still pending for most keys).
 - Wire model manager and model picker UI texts/hints to the Fluent i18n module (common + models phase).
 - Start wiring provider UI (provider picker/setup/local setup top-level labels and actions) to Fluent i18n keys.
+- Wire local setup and cloud provider internal labels/status/validation texts to Fluent i18n (broad pass; remaining `Strings` struct cleanup still pending).
