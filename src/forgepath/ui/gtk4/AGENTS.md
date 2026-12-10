@@ -29,7 +29,7 @@ Write all changelog prose in English, including headings and entries for past re
 
 For every repository change you implement, update the repo-root [CHANGELOG.md](../../../CHANGELOG.md) and [BACKLOG.md](../../../BACKLOG.md) as part of the same work before reporting completion. Summarize the change under `Unreleased` and bring the backlog status in line with the work completed and any remaining follow-up. Update relevant documentation when the change affects usage, installation, configuration, or contributor workflows (including `src/forgepath/ui/gtk4/README.md` for GTK4 UI behavior).
 
-After verification, review and stage only the changes for the current task, including documentation updates, and create a local Git commit before reporting completion. Keep unrelated changes outside the commit. Follow any user instruction to defer the commit. Push only when the user requests it.
+After verification, review and stage only the changes for the current task, including documentation updates, and create a local Git commit before reporting completion. Keep unrelated changes outside the commit. Follow any user instruction to defer the commit. **Never push**; the user pushes manually.
 
 ## Configuration
 
@@ -38,7 +38,7 @@ After verification, review and stage only the changes for the current task, incl
 - Project UI settings: `~/.config/forgepath/ui/gtk4/projects/<slug>.toml`.
 - Router UI drafts: `~/.config/forgepath/ui/gtk4/routers/`.
 - Core config (read-only context for the UI): `~/.config/forgepath/config.toml`.
-- User cache (catalogs/downloads): `~/.cache/forgepath/` (e.g. `ollama-models.toml`, `huggingface-gguf-models.toml`, downloaded model files).
+- All GTK4 UI-related cache data is saved under `~/.cache/forgepath/ui/gtk4/` (catalog caches, downloaded model files, etc.).
 - **Do not hardcode configurable values, secrets, or machine-specific paths in source code.** Read values from settings/config/environment where applicable. Do not hardcode API keys; use environment variables / configured key references (`api_key_env`, keyring/env-file references).
 
 ## Safety and workflow guidelines
