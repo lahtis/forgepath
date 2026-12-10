@@ -2448,7 +2448,8 @@ fn start_model_chat(
     let project_done = project.clone();
     let conversation_done = conversation.clone();
     gtk4::glib::MainContext::default().spawn_local(async move {
-        let timeout = settings.local_probe_timeout_seconds.max(30);
+        // Chat can take longer than a probe, especially on first model load.
+        let timeout = settings.local_probe_timeout_seconds.max(120);
         let result = crate::services::chat_client::send_chat(&target, &messages, timeout).await;
         match result {
             Ok(reply) => {

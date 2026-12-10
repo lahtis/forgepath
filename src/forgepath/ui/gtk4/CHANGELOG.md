@@ -41,5 +41,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Show a colored readiness dot (green=ready, red=problem) next to the provider/engine icon on the front page; readiness text remains visible for accessibility.
 - Show recent projects by folder name only (full path kept as tooltip and internal identifier).
 - Add a small first conversation menu in the sidebar (right-click / options button): rename and delete conversation, with local metadata stored in `~/.config/forgepath/ui/gtk4/conversations.json`.
-- Connect planning chat to the selected provider/model (Ollama `/api/chat` or OpenAI-compatible `/chat/completions`) as a separate mode from `/run`; `/run` remains reserved for coding work.
+- Connect planning chat to the selected provider/model (Ollama `/api/chat` or OpenAI-compatible `/chat/completions`) as a separate mode from `/run`; `/run` remains reserved for coding work. Use a longer default timeout for chat requests (minimum 120s) than for local probe checks.
 - Remove legacy cache path fallback/migration for GTK4 model catalog/downloads; use only `~/.cache/forgepath/ui/gtk4/` (no other users yet).
