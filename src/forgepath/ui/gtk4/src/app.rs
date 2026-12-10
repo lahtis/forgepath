@@ -106,7 +106,8 @@ fn build_ui(app: &adw::Application) {
     let composer = ui::composer::build(s);
 
     refresh_sidebar(&sidebar, &state, s);
-    load_chat_history(&chat, &state, s);
+    // Don't auto-load legacy unnamed bucket on startup.
+    chat.clear();
 
     let header = adw::HeaderBar::new();
     let status_label = gtk4::Label::builder()
