@@ -11,6 +11,7 @@ pub enum Command {
     MemoryAsk { question: String },
     MemorySpaces,
     MemoryTools,
+    MemoryHelp,
 }
 
 pub fn parse_command(input: &str) -> Option<Command> {
@@ -47,6 +48,7 @@ fn parse_memory_command(arg: Option<&str>) -> Option<Command> {
         "kysy" | "ask" => rest.map(|q| Command::MemoryAsk { question: q.to_string() }),
         "tilat" | "spaces" => Some(Command::MemorySpaces),
         "tyokalut" | "tools" | "list" => Some(Command::MemoryTools),
+        "apua" | "ohje" | "help" => Some(Command::MemoryHelp),
         _ => None,
     }
 }
@@ -166,6 +168,8 @@ mod tests {
         assert_eq!(parse_command("/muisti tilat"), Some(Command::MemorySpaces));
         assert_eq!(parse_command("/muisti työkalut"), Some(Command::MemoryTools));
         assert_eq!(parse_command("/memory tools"), Some(Command::MemoryTools));
+        assert_eq!(parse_command("/muisti apua"), Some(Command::MemoryHelp));
+        assert_eq!(parse_command("/memory help"), Some(Command::MemoryHelp));
     }
 
     #[test]
