@@ -56,6 +56,7 @@ Odotettu virheluokka tulee vertailupohjasta. Simulaatio ei käynnistä varamalli
 
 **Policy TOML → New policy** avaa tyhjän luonnoksen ja graafin. Lisää ensin
 **Rule templates** -välilehdeltä **Network**, sitten haluamasi sääntölaatikot.
+Välilehden himmennetty vihje ehdottaa ensimmäistä sääntöä.
 Testaa **Simulation**-tilassa ja tallenna **Export copy** -toiminnolla.
 
 Käynnistyksen oletuslaatikot tulevat editorin [vertailupohjasta](example-policy.toml).

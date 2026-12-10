@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- egui: show a subdued next-step hint when building a new policy graph.
+
 - egui: start a blank policy and add the Network source and rule nodes manually.
 
 - egui: create a missing policy table when adding a rule and preserve an empty table after deleting its last classification.

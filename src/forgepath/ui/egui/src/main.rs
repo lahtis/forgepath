@@ -543,8 +543,32 @@ impl Editor {
         });
     }
 
+    fn template_hint(&self) -> Option<&'static str> {
+        if graph::network_node(&self.graph).is_none() {
+            return Some("Suggested next step: add Network as the input source.");
+        }
+        let mut nodes = self.graph.nodes();
+        if nodes.any(|node| matches!(node, PolicyNode::Rule { .. })) {
+            return None;
+        }
+        if self
+            .graph
+            .nodes()
+            .any(|node| matches!(node, PolicyNode::Draft(_)))
+        {
+            Some(
+                "Suggested next step: fill in the rule, choose its classification, then select Add rule.",
+            )
+        } else {
+            Some("Suggested next step: add HTTP status and start with 400 → INVALID_REQUEST.")
+        }
+    }
+
     fn rule_templates(&mut self, ui: &mut egui::Ui) {
         ui.label("Drag a template into the graph.");
+        if let Some(hint) = self.template_hint() {
+            ui.label(egui::RichText::new(hint).weak());
+        }
         if graph::network_node(&self.graph).is_none() {
             self.template_row(ui, PaletteItem::Network);
         }
@@ -1093,6 +1117,7 @@ mod tests {
         assert!(policy["rule"].as_array().unwrap().is_empty());
         assert!(policy["policy"].as_table().unwrap().is_empty());
         assert!(editor.tab == PolicyTab::RuleTemplates);
+        assert!(editor.template_hint().unwrap().contains("add Network"));
 
         editor.add_template = Some(PaletteItem::Network);
         let mut output =
@@ -1101,6 +1126,18 @@ mod tests {
         assert_eq!(editor.graph.nodes().count(), 1);
         assert!(graph::network_node(&editor.graph).is_some());
         assert_eq!(editor.draft, EMPTY_POLICY);
+        assert!(
+            editor
+                .template_hint()
+                .unwrap()
+                .contains("400 → INVALID_REQUEST")
+        );
+        graph::insert_draft(
+            &mut editor.graph,
+            egui::pos2(300.0, 100.0),
+            DraftRule::new(Template::Http),
+        );
+        assert!(editor.template_hint().unwrap().contains("Add rule"));
     }
 
     #[test]
