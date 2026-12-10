@@ -421,3 +421,5 @@ chat-config-template-comment =
     # Forgepath project config
     # Lisää provider- ja rooliasetukset tähän.
 ui-about-comments = Valinnainen GTK4-työpöytäkäyttöliittymä Forgepathille. Core config.toml pysyy coren omistamana.
+models-installed-badge = Asennettu
+models-active-badge = Käytössä

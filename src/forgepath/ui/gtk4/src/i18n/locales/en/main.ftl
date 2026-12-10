@@ -421,3 +421,5 @@ chat-config-template-comment =
     # Forgepath project config
     # Add provider and role settings here.
 ui-about-comments = Opt-in GTK4 desktop UI for Forgepath. Core config.toml remains core-owned.
+models-installed-badge = Installed
+models-active-badge = In use

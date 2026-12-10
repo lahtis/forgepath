@@ -12,14 +12,14 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - Kun tehtävä valmistuu, päivitä tila tähän backlogiin samassa commitissa.
 
 ## Nyt
-- [ ] Yhtenäistä config-polut `~/.config/forgepath/ui/gtk4/`-rakenteeseen (migroi vanhat `~/.config/forgepath/`-polut koskettaessa).
-- [ ] Yhtenäistä cache-polut `~/.cache/forgepath/ui/gtk4/`-rakenteeseen (migroi vanhat `~/.cache/forgepath/`-polut koskettaessa).
+- [x] Yhtenäistetty config-polku `~/.config/forgepath/ui/gtk4/settings.toml` (GTK4 settings käyttää tätä polkua; hakemistot luodaan tallennuksessa).
+- [x] Yhtenäistetty cache-polut `~/.cache/forgepath/ui/gtk4/`-rakenteeseen (mallikatalogit + ladatut mallit); vanhat `~/.cache/forgepath/`-polut migroidaan kohdattaessa.
 - [ ] Siirrä i18n Fluent-rakenteeseen ennen kielten kasvua. Suunnitelma: [docs/fi/suunnitelmat/fluent-i18n.md](docs/fi/suunnitelmat/fluent-i18n.md). (Migraatio 1 tehty: Fluent-riippuvuudet + `src/i18n/`-pohja + FI/EN `.ftl`-embed. Migraatio 2 aloitettu: common-napit/tilat/hintit FI/EN + avainpariteettitesti. Common-hintit/napit kytketty keskeisiin widgetteihin, dialogeihin ja valikkoon. Models/providers/chat/settings/misc-avaimet lisätty FTL:ään. Migraatio 4 aloitettu: model_manager + model_picker kytketty i18n-avaimiin; provider picker/setup/local setup/cloud provider -tekstejä kytketty laajasti i18n-avaimiin; composer/sidebar/app.rs kytketty. strings.rs kutistettu minimishimiksi (Lang+compat), kenttädata poistettu.)
 - [x] Poista `Strings`-shim kokonaan: allekirjoitukset/kutsut siirretty `Lang`-tyyppiin, `Rc<Strings>`/`strings::strings(...)` poistettu, `src/ui/strings.rs` ja `pub mod strings;` poistettu.
 - [x] Siivottu app.rs:n näkyvät kovakoodatut UI-tekstit (projektiasetukset, asetussivu, router draftit/toiminnot/tilaviestit, error blueprint inspector/simulaatio, uuden projektin placeholderit) Fluent-avaimiksi; i18n-kutsutyyli yhtenäistetty (`Lang` + `t()`/`I18n`).
 - [x] Siivottu router-draft-lomakkeen kenttäotsikot/placeholderit (provider/research/tier), policy-editorin pienet kentät ja panic-fallback-teksti i18n-avaimiksi.
 - [x] Lokalisoitu graph-editorin paletin näkyvät tekstit ja viimeiset app.rs:n käyttäjälle näkyvät kovakoodatut viestit (sääntö/policy-inspector, uuden projektin config-kommentti).
-- [x] GTK4 cache-polut yhtenäistetty `~/.cache/forgepath/ui/gtk4/`-alle (mallikatalogit + ladatut mallit) ja vanhat polut migroidaan kohdattaessa. Config-polku on `~/.config/forgepath/ui/gtk4/settings.toml`.
+- [x] Mallit-näkymän UX: asennetut mallit järjestetään yläosaan (aktiivinen ensin), rivillä näkyy selkeä tila (`Käytössä`/`Asennettu`) ja valinta päivittää saman näkymän paikallaan.
 - [ ] Jäljellä vain teknisiä tunnisteita/lyhenteitä (esim. rpm/rpd/tpm/tpd, porttinimet, action-id:t) ja ei-UI-lokitekstejä; ei lokalisoida ilman käyttäjäarvoa.
 - [ ] Erottele GTK4 UI:n omat suunnitelmat/dokumentit `docs/fi/`-alle ja pidä ne ajan tasalla.
 

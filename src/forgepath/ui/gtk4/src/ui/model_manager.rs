@@ -517,7 +517,15 @@ impl ModelsView {
         while let Some(row) = self.list.row_at_index(0) {
             self.list.remove(&row);
         }
-        for model in self.models.borrow().iter() {
+        let selected = self.selected.borrow().clone();
+        let mut models: Vec<InstalledModel> = self.models.borrow().iter().cloned().collect();
+        // Keep the active model at the top of the installed list for quick confirmation.
+        models.sort_by(|a, b| {
+            let a_active = selected.as_deref() == Some(&a.name);
+            let b_active = selected.as_deref() == Some(&b.name);
+            b_active.cmp(&a_active).then_with(|| a.name.cmp(&b.name))
+        });
+        for model in &models {
             let row = adw::ActionRow::builder()
                 .title(&model.name)
                 .title_lines(1)
@@ -540,12 +548,25 @@ impl ModelsView {
             } else {
                 self.t("models-catalog-unknown")
             };
+            let active = selected.as_deref() == Some(&model.name);
+            let state = if active {
+                self.t("models-active-badge")
+            } else {
+                self.t("models-installed-badge")
+            };
             row.set_subtitle(&match &model.size {
-                Some(size) => format!("{purpose} · {size}"),
-                None => purpose.clone(),
+                Some(size) => format!("{purpose} · {size} · {state}"),
+                None => format!("{purpose} · {state}"),
             });
+            if active {
+                let badge = gtk4::Label::builder()
+                    .label(&self.t("models-active-badge"))
+                    .valign(gtk4::Align::Center)
+                    .css_classes(["dim-label"])
+                    .build();
+                row.add_suffix(&badge);
+            }
             if model.supports_chat != Some(false) {
-                let active = self.selected.borrow().as_deref() == Some(&model.name);
                 let use_model = gtk4::Button::with_label(&if active {
                     self.t("models-active-model")
                 } else {
