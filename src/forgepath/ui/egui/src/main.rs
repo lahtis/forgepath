@@ -216,7 +216,7 @@ struct Editor {
     benchmark_graph: Snarl<PolicyNode>,
     benchmark_revision: usize,
     selected_rule: Option<egui_snarl::NodeId>,
-    rule_edit: Option<RuleEdit>,
+    rule_edits: BTreeMap<String, RuleEdit>,
     saved_forms: BTreeMap<String, SavedForm>,
     layout_state: Option<(PathBuf, layout::Layout)>,
     drag_positions: BTreeMap<egui_snarl::NodeId, egui::Pos2>,
@@ -234,7 +234,8 @@ struct Editor {
 
 impl Editor {
     fn new() -> Self {
-        Self {
+        let rules = EXAMPLE.parse().expect("example TOML must parse");
+        let mut editor = Self {
             program: std::env::var_os("FORGEPATH_BIN").unwrap_or_else(|| "forgepath".into()),
             draft: EXAMPLE.into(),
             loaded_path: String::new(),
@@ -244,7 +245,7 @@ impl Editor {
             catalog: toml::from_str(include_str!("../test-cases.toml"))
                 .expect("bundled test cases must parse"),
             profiles: profiles::Profiles::default(),
-            graph: graph::build(&EXAMPLE.parse().expect("example TOML must parse")),
+            graph: graph::build(&rules),
             graph_source: EXAMPLE.into(),
             saved_policy: EXAMPLE.into(),
             confirm_new_policy: false,
@@ -252,7 +253,7 @@ impl Editor {
             benchmark_graph: graph::benchmark_graph(&[]),
             benchmark_revision: 0,
             selected_rule: None,
-            rule_edit: None,
+            rule_edits: BTreeMap::new(),
             saved_forms: BTreeMap::new(),
             layout_state: None,
             drag_positions: BTreeMap::new(),
@@ -262,25 +263,49 @@ impl Editor {
             history: Vec::new(),
             active: None,
             message: String::new(),
+        };
+        editor.sync_rule_forms(&rules);
+        editor
+    }
+
+    fn sync_rule_forms(&mut self, policy: &toml::Value) {
+        let mut previous_forms = std::mem::take(&mut self.saved_forms);
+        let mut previous_edits = std::mem::take(&mut self.rule_edits);
+        for rule in policy
+            .get("rule")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let Some(id) = rule.get("id").and_then(toml::Value::as_str) else {
+                continue;
+            };
+            let Ok(edit) = RuleEdit::open(&self.draft, id) else {
+                continue;
+            };
+            if let Some(form) = previous_forms
+                .remove(id)
+                .filter(|form| form.matches_rule(&edit))
+                .or_else(|| {
+                    let template = Template::from_conditions(rule.get("when"))?;
+                    SavedForm::restore(template, &self.draft, rule).ok()
+                })
+            {
+                self.saved_forms.insert(id.into(), form);
+            } else {
+                let edit = previous_edits
+                    .remove(id)
+                    .filter(|old| old.matches_rule(&edit))
+                    .unwrap_or(edit);
+                self.rule_edits.insert(id.into(), edit);
+            }
         }
     }
 
     fn refresh_graph(&mut self, rules: &toml::Value) {
         if self.graph_source != self.draft {
             self.graph = graph::rebuild(rules, &self.graph);
-            self.saved_forms.retain(|rule_id, _| {
-                self.graph
-                    .nodes()
-                    .any(|entry| matches!(entry, PolicyNode::Rule { id, .. } if id == rule_id))
-            });
-            if self.rule_edit.as_ref().is_some_and(|edit| {
-                !self
-                    .graph
-                    .nodes()
-                    .any(|node| matches!(node, PolicyNode::Rule { id, .. } if id == &edit.id))
-            }) {
-                self.rule_edit = None;
-            }
+            self.sync_rule_forms(rules);
             self.selected_rule = None;
             self.graph_source.clone_from(&self.draft);
         }
@@ -355,11 +380,7 @@ impl Editor {
     }
 
     fn capture_layout(&self) -> layout::Layout {
-        layout::Layout::capture(
-            &self.graph,
-            &self.saved_forms,
-            self.rule_edit.as_ref().map(|edit| edit.id.clone()),
-        )
+        layout::Layout::capture(&self.graph)
     }
 
     fn save_layout(&mut self) {
@@ -388,7 +409,7 @@ impl Editor {
         self.active = None;
         self.graph = graph::build(&rules);
         self.selected_rule = None;
-        self.rule_edit = None;
+        self.rule_edits.clear();
         self.saved_forms.clear();
         let path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
         let message = match layout::Layout::load(&path) {
@@ -399,26 +420,11 @@ impl Editor {
                     self.graph.remove_node(node);
                 }
                 layout.restore_positions(&mut self.graph);
-                if let Some(rules) = rules.get("rule").and_then(toml::Value::as_array) {
-                    for rule in rules {
-                        if let Some(id) = rule.get("id").and_then(toml::Value::as_str)
-                            && let Some(&template) = layout.open_templates.get(id)
-                        {
-                            if let Ok(form) = SavedForm::restore(template, &self.draft, rule) {
-                                self.saved_forms.insert(id.into(), form);
-                            } else if self.rule_edit.is_none() {
-                                self.rule_edit = RuleEdit::open(&self.draft, id).ok();
-                            }
-                        }
-                    }
-                }
-                if let Some(id) = layout.open_rule {
-                    self.rule_edit = RuleEdit::open(&self.draft, &id).ok();
-                }
                 "Policy loaded".into()
             }
             Err(error) => format!("Policy loaded, but layout could not be restored: {error}"),
         };
+        self.sync_rule_forms(&rules);
         self.saved_policy.clone_from(&self.draft);
         self.confirm_new_policy = false;
         self.graph_source.clone_from(&self.draft);
@@ -437,7 +443,7 @@ impl Editor {
         self.layout_state = None;
         self.drag_positions.clear();
         self.selected_rule = None;
-        self.rule_edit = None;
+        self.rule_edits.clear();
         self.saved_forms.clear();
         self.add_template = None;
         self.pending = None;
@@ -451,7 +457,7 @@ impl Editor {
     fn new_policy_controls(&mut self, ui: &mut egui::Ui) {
         if ui.button("New policy").clicked() {
             if self.draft != self.saved_policy
-                || self.rule_edit.is_some()
+                || self.rule_edits.values().any(RuleEdit::has_changes)
                 || self
                     .graph
                     .nodes()
@@ -659,7 +665,7 @@ impl Editor {
             transform: egui::emath::TSTransform::IDENTITY,
             wheel_zoom: graph_zoom,
             action: None,
-            rule_edit: &mut self.rule_edit,
+            rule_edits: &mut self.rule_edits,
             saved_forms: &mut self.saved_forms,
             selected: (!is_benchmark).then_some(self.selected_rule).flatten(),
         };
@@ -746,22 +752,8 @@ impl Editor {
         match action {
             Some(RuleAction::Save(node)) => self.save_rule(node),
             Some(RuleAction::Delete(node)) => self.delete_rule(node),
-            Some(RuleAction::Edit(node)) => {
-                if let Some(PolicyNode::Rule { id, .. }) = self.graph.get_node(node) {
-                    match RuleEdit::open(&self.draft, id) {
-                        Ok(edit) => self.rule_edit = Some(edit),
-                        Err(error) => self.message = error,
-                    }
-                }
-            }
-            Some(RuleAction::ApplyEdit) => self.apply_rule_edit(),
+            Some(RuleAction::ApplyEdit(node)) => self.apply_rule_edit(node),
             Some(RuleAction::ApplyForm(node)) => self.apply_saved_form(node),
-            Some(RuleAction::CloseForm(node)) => {
-                if let Some(PolicyNode::Rule { id, .. }) = self.graph.get_node(node) {
-                    self.saved_forms.remove(id);
-                }
-            }
-            Some(RuleAction::CancelEdit) => self.rule_edit = None,
             None => {}
         }
         if action_taken || drag_released {
@@ -795,8 +787,11 @@ impl Editor {
         }
     }
 
-    fn apply_rule_edit(&mut self) {
-        let Some(edit) = &mut self.rule_edit else {
+    fn apply_rule_edit(&mut self, node: egui_snarl::NodeId) {
+        let Some(PolicyNode::Rule { id, .. }) = self.graph.get_node(node) else {
+            return;
+        };
+        let Some(edit) = self.rule_edits.get_mut(id) else {
             return;
         };
         let result = edit.apply(&self.draft).and_then(|draft| {
@@ -811,7 +806,6 @@ impl Editor {
                 self.message = format!("Updated rule {}", edit.id);
                 self.draft = draft;
                 self.active = None;
-                self.rule_edit = None;
                 self.refresh_graph(&parsed);
             }
             Err(error) => edit.error = error,
@@ -838,9 +832,6 @@ impl Editor {
                 match updated {
                     Ok((draft, parsed)) => {
                         self.message = format!("Deleted rule {id}");
-                        if self.rule_edit.as_ref().is_some_and(|edit| &edit.id == id) {
-                            self.rule_edit = None;
-                        }
                         self.draft = draft;
                         self.active = None;
                         self.refresh_graph(&parsed);
@@ -1107,6 +1098,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn loaded_rules_have_editable_forms_without_layout_metadata() {
+        let directory = tempfile::tempdir().unwrap();
+        let policy = directory.path().join("policy.toml");
+        let text = EXAMPLE.replace("status = 405", "status = 405, status_in = [405, 409]");
+        fs::write(&policy, text).unwrap();
+        let mut editor = Editor::new();
+        editor.load_policy(&policy).unwrap();
+        assert!(editor.saved_forms.contains_key("custom-method-not-allowed"));
+        assert!(editor.rule_edits.contains_key("http-method-not-allowed"));
+    }
+
+    #[test]
     fn new_policy_has_no_network_or_rules_and_accepts_a_network_template() {
         let mut editor = Editor::new();
         editor.loaded_path = "old.toml".into();
@@ -1195,7 +1198,6 @@ mod tests {
             id.into(),
             SavedForm::restore(Template::Http, EXAMPLE, &document["rule"][1]).unwrap(),
         );
-        editor.rule_edit = Some(RuleEdit::open(EXAMPLE, "custom-method-not-allowed").unwrap());
         editor.save_layout();
 
         let mut reopened = Editor::new();
@@ -1204,7 +1206,11 @@ mod tests {
             pos == point && matches!(node, PolicyNode::Rule { id: rule_id, .. } if rule_id == id)
         }));
         assert!(reopened.saved_forms.contains_key(id));
-        assert_eq!(reopened.rule_edit.unwrap().id, "custom-method-not-allowed");
+        assert!(
+            reopened
+                .saved_forms
+                .contains_key("custom-method-not-allowed")
+        );
         assert_eq!(fs::read_to_string(policy).unwrap(), EXAMPLE);
     }
 

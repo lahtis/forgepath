@@ -55,6 +55,20 @@ impl Template {
         }
     }
 
+    pub fn from_conditions(when: Option<&toml::Value>) -> Option<Self> {
+        let mut keys: Vec<_> = when?.as_table()?.keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        match keys.as_slice() {
+            ["status"] => Some(Self::Http),
+            ["body_code"] => Some(Self::BodyCode),
+            ["body_code", "status"] => Some(Self::HttpAndBodyCode),
+            ["text_contains"] | ["status", "text_contains"] => Some(Self::MessageContains),
+            ["status_in"] => Some(Self::HttpStatusSet),
+            ["body_code_in"] | ["body_code_in", "status"] => Some(Self::ProviderCodeSet),
+            _ => None,
+        }
+    }
+
     fn has_status(self) -> bool {
         matches!(self, Self::Http | Self::HttpAndBodyCode) || self.optional_status()
     }
@@ -487,6 +501,10 @@ impl SavedForm {
         Self::new(draft, source, id)
     }
 
+    pub fn matches_rule(&self, edit: &RuleEdit) -> bool {
+        self.edit.matches_rule(edit)
+    }
+
     pub fn apply(&mut self, source: &str) -> Result<String, String> {
         self.edit.fields.provider = self.draft.provider.trim().into();
         self.edit.fields.condition = self.draft.conditions()?.to_string();
@@ -553,6 +571,14 @@ impl RuleEdit {
             original,
             error: String::new(),
         })
+    }
+
+    pub fn matches_rule(&self, other: &Self) -> bool {
+        self.original == other.original
+    }
+
+    pub fn has_changes(&self) -> bool {
+        self.fields != self.original
     }
 
     pub fn fields(&mut self, ui: &mut egui::Ui, codes: &[String]) {

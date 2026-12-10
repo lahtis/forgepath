@@ -8,33 +8,21 @@ use egui_snarl::Snarl;
 use serde::{Deserialize, Serialize};
 
 use crate::graph::PolicyNode;
-use crate::rules::{SavedForm, Template};
 
 #[derive(Default, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Layout {
     positions: BTreeMap<String, [f32; 2]>,
-    pub open_templates: BTreeMap<String, Template>,
-    pub open_rule: Option<String>,
     pub network_hidden: bool,
 }
 
 impl Layout {
-    pub fn capture(
-        graph: &Snarl<PolicyNode>,
-        forms: &BTreeMap<String, SavedForm>,
-        open_rule: Option<String>,
-    ) -> Self {
+    pub fn capture(graph: &Snarl<PolicyNode>) -> Self {
         Self {
             positions: graph
                 .nodes_pos()
                 .filter_map(|(pos, node)| node_key(node).map(|key| (key, [pos.x, pos.y])))
                 .collect(),
-            open_templates: forms
-                .iter()
-                .map(|(id, form)| (id.clone(), form.draft.template))
-                .collect(),
-            open_rule,
             network_hidden: crate::graph::network_node(graph).is_none(),
         }
     }

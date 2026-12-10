@@ -24,6 +24,8 @@ pub enum PolicyNode {
     Draft(DraftRule),
 }
 
+const RULE_ROW_SPACING: f32 = 250.0;
+
 pub fn build(value: &toml::Value) -> Snarl<PolicyNode> {
     let mut graph = Snarl::new();
     let incoming = graph.insert_node(egui::pos2(30.0, 50.0), PolicyNode::Input);
@@ -56,7 +58,7 @@ pub fn build(value: &toml::Value) -> Snarl<PolicyNode> {
             .map(|provider| format!("{provider} · {when}"))
             .unwrap_or(when);
         let node = graph.insert_node(
-            egui::pos2(285.0, 50.0 + index as f32 * 125.0),
+            egui::pos2(285.0, 50.0 + index as f32 * RULE_ROW_SPACING),
             PolicyNode::Rule {
                 id: id.into(),
                 label: rule_title(rule.get("when")).into(),
@@ -86,7 +88,7 @@ pub fn build(value: &toml::Value) -> Snarl<PolicyNode> {
         .and_then(|fallback| fallback.get("code"))
         .and_then(toml::Value::as_str)
     {
-        let y = 50.0 + rules.map_or(0, Vec::len) as f32 * 125.0;
+        let y = 50.0 + rules.map_or(0, Vec::len) as f32 * RULE_ROW_SPACING;
         let node = graph.insert_node(egui::pos2(285.0, y), PolicyNode::Fallback);
         graph.connect(
             OutPinId {
@@ -109,20 +111,7 @@ pub fn build(value: &toml::Value) -> Snarl<PolicyNode> {
 }
 
 fn rule_title(when: Option<&toml::Value>) -> &'static str {
-    let Some(conditions) = when.and_then(toml::Value::as_table) else {
-        return "Rule";
-    };
-    let mut keys: Vec<_> = conditions.keys().map(String::as_str).collect();
-    keys.sort_unstable();
-    match keys.as_slice() {
-        ["status"] => Template::Http.label(),
-        ["body_code"] => Template::BodyCode.label(),
-        ["body_code", "status"] => Template::HttpAndBodyCode.label(),
-        ["text_contains"] | ["status", "text_contains"] => Template::MessageContains.label(),
-        ["status_in"] => Template::HttpStatusSet.label(),
-        ["body_code_in"] | ["body_code_in", "status"] => Template::ProviderCodeSet.label(),
-        _ => "Rule",
-    }
+    Template::from_conditions(when).map_or("Rule", Template::label)
 }
 
 pub fn benchmark_graph(events: &[crate::benchmark::Event]) -> Snarl<PolicyNode> {
@@ -239,11 +228,8 @@ pub fn rebuild(value: &toml::Value, previous: &Snarl<PolicyNode>) -> Snarl<Polic
 pub enum RuleAction {
     Save(NodeId),
     Delete(NodeId),
-    Edit(NodeId),
-    ApplyEdit,
+    ApplyEdit(NodeId),
     ApplyForm(NodeId),
-    CloseForm(NodeId),
-    CancelEdit,
 }
 
 pub struct PolicyViewer<'a> {
@@ -256,7 +242,7 @@ pub struct PolicyViewer<'a> {
     pub transform: egui::emath::TSTransform,
     pub wheel_zoom: Option<(egui::Pos2, egui::Vec2)>,
     pub action: Option<RuleAction>,
-    pub rule_edit: &'a mut Option<RuleEdit>,
+    pub rule_edits: &'a mut std::collections::BTreeMap<String, RuleEdit>,
     pub saved_forms: &'a mut std::collections::BTreeMap<String, SavedForm>,
     pub selected: Option<NodeId>,
 }
@@ -443,23 +429,17 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
                             if ui.button("Apply").clicked() {
                                 self.action = Some(RuleAction::ApplyForm(node));
                             }
-                            if ui.button("Close form").clicked() {
-                                self.action = Some(RuleAction::CloseForm(node));
-                            }
                             if ui.button("Delete").clicked() {
                                 self.action = Some(RuleAction::Delete(node));
                             }
                         });
                     });
-                } else if let Some(edit) = self.rule_edit.as_mut().filter(|edit| &edit.id == id) {
+                } else if let Some(edit) = self.rule_edits.get_mut(id) {
                     ui.push_id(node, |ui| {
                         edit.fields(ui, self.codes);
                         ui.horizontal(|ui| {
                             if ui.button("Apply").clicked() {
-                                self.action = Some(RuleAction::ApplyEdit);
-                            }
-                            if ui.button("Cancel").clicked() {
-                                self.action = Some(RuleAction::CancelEdit);
+                                self.action = Some(RuleAction::ApplyEdit(node));
                             }
                             if ui.button("Delete").clicked() {
                                 self.action = Some(RuleAction::Delete(node));
@@ -473,17 +453,10 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
                         }
                         ui.add(egui::Label::new(condition.as_str()).truncate())
                             .on_hover_text(condition.as_str());
-                        ui.horizontal(|ui| {
-                            if ui
-                                .add_enabled(self.rule_edit.is_none(), egui::Button::new("Edit"))
-                                .clicked()
-                            {
-                                self.action = Some(RuleAction::Edit(node));
-                            }
-                            if ui.button("Delete").clicked() {
-                                self.action = Some(RuleAction::Delete(node));
-                            }
-                        });
+                        ui.label("Correct this rule in Policy TOML.");
+                        if ui.button("Delete").clicked() {
+                            self.action = Some(RuleAction::Delete(node));
+                        }
                     });
                 }
             }

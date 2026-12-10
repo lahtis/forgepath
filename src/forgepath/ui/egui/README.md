@@ -77,8 +77,7 @@ Hiiren rulla zoomaa graafia.
 3. Valitse **Priority**-kentästä, minkä säännön edelle uusi sääntö lisätään.
    Oletus on listan loppu. Simulaatiossa ensimmäinen täsmäävä sääntö voittaa.
 4. **Add rule** kirjoittaa säännön nykyiseen TOML-luonnokseen ja jättää
-   lomakkeen näkyviin. **Apply** päivittää saman säännön ja **Close form**
-   sulkee lomakkeen. Jos luokituksen
+   lomakkeen näkyviin. **Apply** päivittää saman säännön. Jos luokituksen
    policy puuttuu, editori kopioi sen OpenAI-yhteensopivasta vertailupohjasta.
    Kokeile sääntöä **Simulate**-painikkeella ja vie halutessasi TOML-kopio.
 
@@ -87,9 +86,9 @@ useista tarjoajan virhekoodeista (yksi per rivi). Molemmissa voi rajata ehdon
 myös HTTP-statuksella. **HTTP status set** hyväksyy pilkuilla erotetut
 HTTP-virhestatukset, esimerkiksi `500, 502, 503`.
 
-Muokkaa olemassa olevaa sääntöä Single input -graafissa painamalla laatikon
-**Edit**-painiketta. Voit muuttaa tarjoajarajausta, TOML-muotoisia ehtoja ja
-luokitusta. **Apply** validoi muutoksen ForgePathilla ja päivittää luonnoksen. Poista
+Olemassa olevat säännöt avautuvat suoraan muokattavina lomakkeina Single input
+-graafissa. Valmiiden pohjien ehdot näkyvät omissa kentissään. Muiden sääntöjen
+ehtoja voi muokata samassa laatikossa TOML-muodossa. **Apply** validoi muutoksen ForgePathilla ja päivittää luonnoksen. Poista
 sääntölaatikko sen **Delete**-painikkeella, valitsemalla otsikko ja painamalla
 Delete-näppäintä tai valitsemalla oikean painikkeen valikosta **Delete node**. Samoin voi poistaa **Fallback**-laatikon ja käyttämättömän luokituksen.
 Poisto päivittyy TOML-luonnokseen. Fallback tulee käyttöön vain silloin, kun
@@ -97,9 +96,8 @@ yksikään sääntö ei osu. **Add rule** ottaa uuden laatikon ehdot mukaan simu
 Simulaatiohistoria säilyy istunnon ajan.
 
 Laatikot kohdistuvat ruudukkoon, kun päästät irti raahauksesta. Editorin
-tallentama `policy.toml.layout.json` säilyttää laatikoiden paikat ja avoimet
-lomakkeet policy-tiedoston vieressä. **Export copy** tallentaa myös asettelun
-uuden kopion viereen. Lomakkeiden arvot luetaan uudelleen avatusta TOMLista.
+tallentama `policy.toml.layout.json` säilyttää laatikoiden paikat policy-tiedoston vieressä. **Export copy** tallentaa myös asettelun
+uuden kopion viereen. Lomakkeet ja niiden arvot luodaan avatusta TOMLista.
 Avoimen valintalistan selaaminen hiiren rullalla ei zoomaa graafia.
 
 ## Network-solmu
