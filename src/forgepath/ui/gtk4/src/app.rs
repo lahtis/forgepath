@@ -2529,7 +2529,11 @@ async fn ensure_mcp_space(
 
     // Resolve by name.
     let listed = crate::services::mcp_client::call_tool(server, "list_spaces", serde_json::json!({})).await?;
-    let spaces = extract_spaces(&listed).ok_or("MCP list_spaces returned an invalid response")?;
+    let spaces = extract_spaces(&listed).ok_or_else(|| {
+        let raw = crate::services::mcp_client::extract_text_content(&listed);
+        let sample: String = raw.chars().take(300).collect();
+        format!("MCP list_spaces returned an invalid response: {sample}")
+    })?;
     let matches: Vec<_> = spaces.into_iter().filter(|s| s.name.as_deref() == Some(space_name.as_str()) && s.uuid.as_deref().is_some()).collect();
     if matches.len() == 1 {
         let uuid = matches[0].uuid.clone().unwrap();
@@ -2554,10 +2558,24 @@ struct SpaceInfo { uuid: Option<String>, name: Option<String> }
 
 fn extract_spaces(value: &serde_json::Value) -> Option<Vec<SpaceInfo>> {
     let v = unwrap_mcp_json(value);
-    let arr = v.get("spaces").and_then(|v| v.as_array())?.clone();
-    Some(arr.into_iter().map(|s| SpaceInfo {
-        uuid: s.get("uuid").and_then(|v| v.as_str()).map(|s| s.to_string()).or_else(|| s.get("id").and_then(|v| v.as_str()).map(|s| s.to_string())),
-        name: s.get("name").and_then(|v| v.as_str()).map(|s| s.to_string()).or_else(|| s.get("spaceName").and_then(|v| v.as_str()).map(|s| s.to_string())),
+    let arr = v.get("spaces").and_then(|v| v.as_array())
+        .or_else(|| v.get("data").and_then(|v| v.as_array()))
+        .or_else(|| v.as_array())
+        .cloned()?;
+    Some(arr.into_iter().map(|s| {
+        if let Some(name) = s.as_str() {
+            return SpaceInfo { uuid: Some(name.to_string()), name: Some(name.to_string()) };
+        }
+        SpaceInfo {
+            uuid: s.get("uuid").and_then(|v| v.as_str())
+                .or_else(|| s.get("spaceId").and_then(|v| v.as_str()))
+                .or_else(|| s.get("id").and_then(|v| v.as_str()))
+                .map(|s| s.to_string()),
+            name: s.get("name").and_then(|v| v.as_str())
+                .or_else(|| s.get("spaceName").and_then(|v| v.as_str()))
+                .or_else(|| s.get("title").and_then(|v| v.as_str()))
+                .map(|s| s.to_string()),
+        }
     }).collect())
 }
 
