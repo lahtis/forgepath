@@ -7,6 +7,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 - Kirjaa GTK4 UI -muutokset myös `CHANGELOG.md`-tiedostoon (`Unreleased`).
 - Pidä kirjauskieli changelogissa englanniksi; backlog voi olla suomeksi.
+- Pienet suunnitelmat voi kirjata suoraan tähän backlogiin.
+- Isommat suunnitelmat tehdään `docs/fi/suunnitelmat/`-kansioon; backlogiin lisätään viittaus/linkki suunnitelmaan.
 - Kun tehtävä valmistuu, päivitä tila tähän backlogiin samassa commitissa.
 
 ## Nyt

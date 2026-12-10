@@ -9,3 +9,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add a GTK4-specific changelog and update agent instructions to use it for UI changes.
 - Add a GTK4-specific backlog and update agent instructions to use it for UI status tracking.
+- Document backlog/plans convention: small plans in backlog, larger plans in `docs/fi/suunnitelmat/` with backlog references.
