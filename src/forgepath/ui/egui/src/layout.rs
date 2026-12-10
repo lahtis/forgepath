@@ -16,6 +16,7 @@ pub struct Layout {
     positions: BTreeMap<String, [f32; 2]>,
     pub open_templates: BTreeMap<String, Template>,
     pub open_rule: Option<String>,
+    pub network_hidden: bool,
 }
 
 impl Layout {
@@ -34,6 +35,7 @@ impl Layout {
                 .map(|(id, form)| (id.clone(), form.draft.template))
                 .collect(),
             open_rule,
+            network_hidden: crate::graph::network_node(graph).is_none(),
         }
     }
 

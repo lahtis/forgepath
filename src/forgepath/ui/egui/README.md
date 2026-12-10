@@ -96,6 +96,8 @@ Avoimen valintalistan selaaminen hiiren rullalla ei zoomaa graafia.
 Valkoinen portti vastaanottaa ja vihreä lähettää. Uusi sääntöluonnos saa
 sisääntulon Network-solmusta. Network on oletuksena päällä **Simulation**-tilassa.
 **On/Off** kytkee lähteen päälle tai pois, ja **None** jättää lähteen ilman syötettä.
+**Delete** poistaa lähteen asettelusta. Palauta se **Rule templates** -välilehden
+**Network**-pohjalla. Lähde kytkeytyy takaisin sääntöihin ja fallbackiin.
 
 **Simulation** näyttää simuloidun tapauksen reitin graafissa. **Speed** hidastaa
 tai nopeuttaa animaatiota, ja **Replay path** toistaa viimeisimmän reitin.

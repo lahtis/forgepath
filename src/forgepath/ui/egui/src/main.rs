@@ -181,6 +181,27 @@ impl Run {
     }
 }
 
+#[derive(Clone, Copy)]
+enum PaletteItem {
+    Rule(Template),
+    Network,
+}
+
+impl From<Template> for PaletteItem {
+    fn from(template: Template) -> Self {
+        Self::Rule(template)
+    }
+}
+
+impl PaletteItem {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Rule(template) => template.label(),
+            Self::Network => "Network",
+        }
+    }
+}
+
 struct Editor {
     program: OsString,
     draft: String,
@@ -201,7 +222,7 @@ struct Editor {
     network: Network,
     graph_source: String,
     reference_codes: Vec<String>,
-    add_template: Option<Template>,
+    add_template: Option<PaletteItem>,
     pending: Option<(String, Receiver<Run>)>,
     history: Vec<Run>,
     active: Option<usize>,
@@ -366,6 +387,11 @@ impl Editor {
         let path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
         let message = match layout::Layout::load(&path) {
             Ok(layout) => {
+                if layout.network_hidden
+                    && let Some(node) = graph::network_node(&self.graph)
+                {
+                    self.graph.remove_node(node);
+                }
                 layout.restore_positions(&mut self.graph);
                 if let Some(rules) = rules.get("rule").and_then(toml::Value::as_array) {
                     for rule in rules {
@@ -461,13 +487,16 @@ impl Editor {
     }
 
     fn rule_templates(&mut self, ui: &mut egui::Ui) {
-        ui.label("Drag a template into the graph to create a rule.");
+        ui.label("Drag a template into the graph.");
+        if graph::network_node(&self.graph).is_none() {
+            self.template_row(ui, PaletteItem::Network);
+        }
         for template in Template::ALL {
-            self.template_row(ui, template);
+            self.template_row(ui, template.into());
         }
     }
 
-    fn template_row(&mut self, ui: &mut egui::Ui, template: Template) -> egui::Response {
+    fn template_row(&mut self, ui: &mut egui::Ui, template: PaletteItem) -> egui::Response {
         ui.horizontal_wrapped(|ui| {
             ui.dnd_drag_source(ui.id().with(template.label()), template, |ui| {
                 ui.strong(template.label());
@@ -568,7 +597,7 @@ impl Editor {
             })
             .filter(|point| canvas.contains(*point))
             .and_then(|point| {
-                egui::DragAndDrop::take_payload::<Template>(ui.ctx())
+                egui::DragAndDrop::take_payload::<PaletteItem>(ui.ctx())
                     .map(|template| (*template, point))
             });
         let transform = viewer.transform;
@@ -610,11 +639,16 @@ impl Editor {
                 .take()
                 .map(|template| (template, canvas.center()))
         }) {
-            graph::insert_draft(
-                &mut self.graph,
-                layout::snap(transform.inverse() * position),
-                DraftRule::new(template),
-            );
+            let position = layout::snap(transform.inverse() * position);
+            match template {
+                PaletteItem::Rule(template) => {
+                    graph::insert_draft(&mut self.graph, position, DraftRule::new(template))
+                }
+                PaletteItem::Network => {
+                    graph::insert_network(&mut self.graph, position);
+                    self.save_layout();
+                }
+            }
             ui.ctx().request_repaint();
         }
         let action = action.or_else(|| {
@@ -705,6 +739,11 @@ impl Editor {
 
     fn delete_rule(&mut self, node: egui_snarl::NodeId) {
         match self.graph.get_node(node) {
+            Some(PolicyNode::Input) => {
+                self.graph.remove_node(node);
+                self.active = None;
+                self.message = "Network removed. Add it again from Rule templates.".into();
+            }
             Some(PolicyNode::Draft(_)) => {
                 self.graph.remove_node(node);
             }
@@ -826,10 +865,13 @@ impl Editor {
                 .add_enabled(
                     self.pending.is_none()
                         && self.network.simulates()
-                        && !self.network.is_benchmark(),
+                        && !self.network.is_benchmark()
+                        && graph::network_node(&self.graph).is_some(),
                     egui::Button::new("Simulate"),
                 )
-                .on_disabled_hover_text("Turn on Network in Simulation mode to simulate")
+                .on_disabled_hover_text(
+                    "Add Network from Rule templates and turn on Simulation mode",
+                )
                 .clicked()
                 && let Err(error) = self.simulate(ui.ctx())
             {
@@ -984,6 +1026,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn network_can_be_removed_reopened_and_added_from_the_palette() {
+        let directory = tempfile::tempdir().unwrap();
+        let policy = directory.path().join("policy.toml");
+        fs::write(&policy, EXAMPLE).unwrap();
+        let mut editor = Editor::new();
+        editor.load_policy(&policy).unwrap();
+        editor.delete_rule(graph::network_node(&editor.graph).unwrap());
+        editor.save_layout();
+        assert_eq!(editor.draft, EXAMPLE);
+
+        let mut reopened = Editor::new();
+        reopened.load_policy(&policy).unwrap();
+        assert!(graph::network_node(&reopened.graph).is_none());
+        let parsed = EXAMPLE.parse().unwrap();
+        let rebuilt = graph::rebuild(&parsed, &reopened.graph);
+        assert!(graph::network_node(&rebuilt).is_none());
+
+        reopened.add_template = Some(PaletteItem::Network);
+        let mut output =
+            egui::Context::default().run_ui(Default::default(), |ui| reopened.policy_graph(ui));
+        output.textures_delta.clear();
+        let source = graph::network_node(&reopened.graph).unwrap();
+        let outgoing = reopened.graph.out_pin(egui_snarl::OutPinId {
+            node: source,
+            output: 0,
+        });
+        assert_eq!(outgoing.remotes.len(), 3);
+        assert_eq!(reopened.draft, EXAMPLE);
+    }
+
+    #[test]
     fn reopening_a_policy_restores_positions_and_open_template_forms() {
         let directory = tempfile::tempdir().unwrap();
         let policy = directory.path().join("policy.toml");
@@ -1125,7 +1198,9 @@ mod tests {
                 },
                 |ui| {
                     egui::Panel::left("test-templates").show(ui, |ui| {
-                        button = editor.template_row(ui, Template::MessageContains).rect;
+                        button = editor
+                            .template_row(ui, Template::MessageContains.into())
+                            .rect;
                     });
                     egui::CentralPanel::default().show(ui, |ui| editor.policy_graph(ui));
                 },
@@ -1160,7 +1235,7 @@ mod tests {
             };
             let mut output = ctx.run_ui(input, |ui| {
                 if pressed {
-                    egui::DragAndDrop::set_payload(&ctx, Template::Http);
+                    egui::DragAndDrop::set_payload(&ctx, PaletteItem::Rule(Template::Http));
                 }
                 editor.policy_graph(ui);
             });

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- egui: remove and restore the Network source from Rule templates and make graph deletion controls consistent.
+
 - egui: show a Delete button on rule drafts, saved rules, fallback, and classification nodes.
 
 - egui: restore policy graph layout and open rule forms from a sidecar, snap moved nodes to a grid, and suppress wheel zoom while a dropdown is open.

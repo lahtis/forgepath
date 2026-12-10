@@ -164,10 +164,35 @@ pub fn benchmark_graph(events: &[crate::benchmark::Event]) -> Snarl<PolicyNode> 
     graph
 }
 
-pub fn insert_draft(graph: &mut Snarl<PolicyNode>, position: egui::Pos2, draft: DraftRule) {
-    let incoming = graph
+pub fn network_node(graph: &Snarl<PolicyNode>) -> Option<NodeId> {
+    graph
         .node_ids()
-        .find_map(|(id, node)| matches!(node, PolicyNode::Input).then_some(id));
+        .find_map(|(id, node)| matches!(node, PolicyNode::Input).then_some(id))
+}
+
+pub fn insert_network(graph: &mut Snarl<PolicyNode>, position: egui::Pos2) {
+    if network_node(graph).is_some() {
+        return;
+    }
+    let inputs: Vec<_> = graph
+        .node_ids()
+        .filter_map(|(id, node)| {
+            matches!(
+                node,
+                PolicyNode::Rule { .. } | PolicyNode::Fallback | PolicyNode::Draft(_)
+            )
+            .then_some(InPinId { node: id, input: 0 })
+        })
+        .collect();
+    let node = graph.insert_node(position, PolicyNode::Input);
+    let output = OutPinId { node, output: 0 };
+    for input in inputs {
+        graph.connect(output, input);
+    }
+}
+
+pub fn insert_draft(graph: &mut Snarl<PolicyNode>, position: egui::Pos2, draft: DraftRule) {
+    let incoming = network_node(graph);
     let node = graph.insert_node(position, PolicyNode::Draft(draft));
     if let Some(incoming) = incoming {
         graph.connect(
@@ -182,6 +207,11 @@ pub fn insert_draft(graph: &mut Snarl<PolicyNode>, position: egui::Pos2, draft: 
 
 pub fn rebuild(value: &toml::Value, previous: &Snarl<PolicyNode>) -> Snarl<PolicyNode> {
     let mut next = build(value);
+    if network_node(previous).is_none()
+        && let Some(id) = network_node(&next)
+    {
+        next.remove_node(id);
+    }
     for (_, position, node) in previous.nodes_pos_ids() {
         if let PolicyNode::Draft(draft) = node {
             insert_draft(&mut next, position, draft.clone());
@@ -289,11 +319,7 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
         if response.contains_pointer()
             && ui.input(|input| input.pointer.button_clicked(egui::PointerButton::Primary))
         {
-            self.selected = matches!(
-                graph[node],
-                PolicyNode::Rule { .. } | PolicyNode::Draft(_) | PolicyNode::Fallback
-            )
-            .then_some(node);
+            self.selected = (!self.network.is_benchmark()).then_some(node);
             if let Some(focused) = ui.ctx().memory(|memory| memory.focused()) {
                 ui.ctx()
                     .memory_mut(|memory| memory.surrender_focus(focused));
@@ -301,12 +327,8 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
         }
     }
 
-    fn has_node_menu(&mut self, node: &PolicyNode) -> bool {
+    fn has_node_menu(&mut self, _: &PolicyNode) -> bool {
         !self.network.is_benchmark()
-            && matches!(
-                node,
-                PolicyNode::Rule { .. } | PolicyNode::Draft(_) | PolicyNode::Fallback
-            )
     }
 
     fn show_node_menu(
@@ -394,6 +416,9 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
                 self.network.show(ui, simulation.as_deref());
                 if !self.network.simulates() {
                     self.outcome = None;
+                }
+                if !self.network.is_benchmark() && ui.button("Delete").clicked() {
+                    self.action = Some(RuleAction::Delete(node));
                 }
             }
             PolicyNode::Rule {

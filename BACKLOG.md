@@ -48,6 +48,7 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [x] Add rule jättää saman pohjalomakkeen näkyviin tallennuksen jälkeen. Apply päivittää saman säännön.
 - [x] egui tallentaa laatikoiden ruudukkopaikat ja avoimet sääntölomakkeet tiedostokohtaisesti. Avoin valintalista estää graafin rullazoomauksen.
 - [x] Sääntö-, luonnos-, fallback- ja luokituslaatikoissa näkyy Delete-painike.
+- [x] Network-laatikon voi poistaa ja palauttaa Rule templates -välilehdeltä. Lähteen poisto tallentuu asetteluun.
 - [ ] Vertaa editoreita samoilla virhepohjilla. Arvioi graafimuokkaus, pysyvä simulaatiohistoria ja live-reittien näyttö.
 - [x] Changelogin merkinnät on käännetty englanniksi, ja kielivaatimus on kirjattu [AGENTS.md-tiedostoon](AGENTS.md#recording-changes).
 - [x] Benchmarkin käyttöohjeessa on [kuvakaappaus terminaalimonitorista](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa).
