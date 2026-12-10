@@ -52,6 +52,7 @@ After verification, review and stage only the changes for the current task, incl
 
 ## Safety and workflow guidelines
 
+- If something is unclear, ask before guessing.
 - Do not run destructive Git operations unless explicitly requested.
 - Keep changes small and consistent with existing GTK4/Rust patterns.
 - Do not add fake telemetry or claim network/model-download behavior that was not implemented/verified.
