@@ -35,6 +35,12 @@ After verification, review and stage the changes for the current task, including
 - Do not auto-bump the version silently. When `CHANGELOG.md` `Unreleased` has accumulated enough user-facing changes for a release, remind the programmer to consider a version bump.
 - When releasing, bump `src/forgepath/_version.py` and move the relevant `Unreleased` entries under a new `## [x.y.z] - YYYY-MM-DD` heading in `CHANGELOG.md`. Put the date in the CHANGELOG release heading, not in the version number.
 
+## Accessibility
+
+- Accessibility is a project goal. Design UIs to be usable by beginners and people with visual impairments.
+- Prefer clear plain language, visible text states (not color-only), keyboard navigation, and screen-reader-friendly names/descriptions that explain purpose.
+- When changing GTK/UI flows, check focus order, labels, status/progress announcements, and error messages.
+
 ## Routing and telemetry
 
 Collect first. Analyze second. Optimize third. Verify through reproducible benchmarks. Never make routing decisions based on fabricated or unverified telemetry.
