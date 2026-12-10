@@ -1,5 +1,7 @@
 use eframe::egui;
-use toml_edit::{ArrayOfTables, DocumentMut, ImDocument, InlineTable, Item, Table, Value, value};
+use toml_edit::{
+    Array, ArrayOfTables, DocumentMut, ImDocument, InlineTable, Item, Table, Value, value,
+};
 
 const REFERENCE: &str = include_str!("../../../data/error-rules/openai-compatible.toml");
 
@@ -27,25 +29,42 @@ pub enum Template {
     Http,
     BodyCode,
     HttpAndBodyCode,
+    MessageContains,
+    HttpStatusSet,
+    ProviderCodeSet,
 }
 
 impl Template {
-    pub const ALL: [Self; 3] = [Self::Http, Self::BodyCode, Self::HttpAndBodyCode];
+    pub const ALL: [Self; 6] = [
+        Self::Http,
+        Self::BodyCode,
+        Self::HttpAndBodyCode,
+        Self::MessageContains,
+        Self::HttpStatusSet,
+        Self::ProviderCodeSet,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Http => "HTTP status",
             Self::BodyCode => "Provider error code",
             Self::HttpAndBodyCode => "HTTP status and provider error code",
+            Self::MessageContains => "Message contains",
+            Self::HttpStatusSet => "HTTP status set",
+            Self::ProviderCodeSet => "Provider code set",
         }
     }
 
     fn has_status(self) -> bool {
-        !matches!(self, Self::BodyCode)
+        matches!(self, Self::Http | Self::HttpAndBodyCode) || self.optional_status()
     }
 
     fn has_body_code(self) -> bool {
-        !matches!(self, Self::Http)
+        matches!(self, Self::BodyCode | Self::HttpAndBodyCode)
+    }
+
+    fn optional_status(self) -> bool {
+        matches!(self, Self::MessageContains | Self::ProviderCodeSet)
     }
 }
 
@@ -56,6 +75,7 @@ pub struct DraftRule {
     status: String,
     custom_status: bool,
     body_code: String,
+    condition_values: String,
     provider: String,
     pub code: String,
     before: Option<(usize, String)>,
@@ -70,6 +90,7 @@ impl DraftRule {
             status: String::new(),
             custom_status: false,
             body_code: String::new(),
+            condition_values: String::new(),
             provider: String::new(),
             code: String::new(),
             before: None,
@@ -91,6 +112,8 @@ impl DraftRule {
                 ui.label("HTTP status");
                 let label = if self.custom_status {
                     "Custom".into()
+                } else if self.status.is_empty() && self.template.optional_status() {
+                    "Any status".into()
                 } else {
                     STATUSES
                         .iter()
@@ -103,6 +126,17 @@ impl DraftRule {
                 egui::ComboBox::from_id_salt("http-status")
                     .selected_text(label)
                     .show_ui(ui, |ui| {
+                        if self.template.optional_status()
+                            && ui
+                                .selectable_label(
+                                    !self.custom_status && self.status.is_empty(),
+                                    "Any status",
+                                )
+                                .clicked()
+                        {
+                            self.custom_status = false;
+                            self.status.clear();
+                        }
                         for (status, name, code) in STATUSES {
                             if ui
                                 .selectable_label(
@@ -135,6 +169,36 @@ impl DraftRule {
                 ui.label("Body code");
                 ui.add(egui::TextEdit::singleline(&mut self.body_code).desired_width(155.0));
                 ui.end_row();
+            }
+
+            match self.template {
+                Template::MessageContains => {
+                    ui.label("Message contains");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.condition_values).desired_width(180.0),
+                    );
+                    ui.end_row();
+                }
+                Template::HttpStatusSet => {
+                    ui.label("HTTP statuses");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.condition_values)
+                            .hint_text("500, 502, 503")
+                            .desired_width(180.0),
+                    );
+                    ui.end_row();
+                }
+                Template::ProviderCodeSet => {
+                    ui.label("Provider codes");
+                    ui.add(
+                        egui::TextEdit::multiline(&mut self.condition_values)
+                            .hint_text("One code per line")
+                            .desired_rows(3)
+                            .desired_width(180.0),
+                    );
+                    ui.end_row();
+                }
+                _ => {}
             }
 
             ui.label("Provider ID");
@@ -189,12 +253,15 @@ impl DraftRule {
         let rules = parsed.get("rule").ok_or("Missing rule array")?;
         let ids = rule_ids(rules)?;
         let mut when = InlineTable::new();
-        if self.template.has_status() {
-            let (minimum, message) = if self.template.has_body_code() {
-                (100, "Choose an HTTP status between 100 and 599")
-            } else {
-                (400, "Choose an HTTP error status between 400 and 599")
-            };
+        if self.template.has_status()
+            && (!self.template.optional_status() || self.custom_status || !self.status.is_empty())
+        {
+            let (minimum, message) =
+                if self.template.has_body_code() || self.template.optional_status() {
+                    (100, "Choose an HTTP status between 100 and 599")
+                } else {
+                    (400, "Choose an HTTP error status between 400 and 599")
+                };
             let status = self
                 .status
                 .trim()
@@ -211,6 +278,44 @@ impl DraftRule {
             }
             when.insert("body_code", Value::from(code));
         }
+        match self.template {
+            Template::MessageContains => {
+                let text = self.condition_values.trim();
+                if text.is_empty() {
+                    return Err("Enter a message fragment".into());
+                }
+                when.insert("text_contains", Value::from(text));
+            }
+            Template::HttpStatusSet => {
+                let mut statuses = Array::new();
+                for item in self.condition_values.split(',') {
+                    let status = item
+                        .trim()
+                        .parse::<i64>()
+                        .ok()
+                        .filter(|status| (400..=599).contains(status))
+                        .ok_or("Enter comma-separated HTTP error statuses between 400 and 599")?;
+                    statuses.push(status);
+                }
+                when.insert("status_in", Value::Array(statuses));
+            }
+            Template::ProviderCodeSet => {
+                let mut codes = Array::new();
+                for code in self
+                    .condition_values
+                    .lines()
+                    .map(str::trim)
+                    .filter(|code| !code.is_empty())
+                {
+                    codes.push(code);
+                }
+                if codes.is_empty() {
+                    return Err("Enter at least one provider error code".into());
+                }
+                when.insert("body_code_in", Value::Array(codes));
+            }
+            _ => {}
+        }
         let code = self.code.trim();
         if code.is_empty() {
             return Err("Choose a classification".into());
@@ -218,7 +323,13 @@ impl DraftRule {
         let base_id = if let Some(status) = when.get("status").and_then(Value::as_integer) {
             format!("http-{status}")
         } else {
-            "provider-error".into()
+            match self.template {
+                Template::MessageContains => "message-contains",
+                Template::HttpStatusSet => "http-status-set",
+                Template::ProviderCodeSet => "provider-code-set",
+                _ => "provider-error",
+            }
+            .into()
         };
         let mut id = self.id.trim().to_owned();
         if id.is_empty() {
@@ -337,6 +448,50 @@ pub fn reference_codes() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_templates_emit_supported_match_conditions() {
+        for (template, input, status, expected) in [
+            (
+                Template::MessageContains,
+                "endpoint is unavailable",
+                "422",
+                r#"{ status = 422, text_contains = "endpoint is unavailable" }"#,
+            ),
+            (
+                Template::HttpStatusSet,
+                "500, 502, 503",
+                "",
+                "{ status_in = [500, 502, 503] }",
+            ),
+            (
+                Template::ProviderCodeSet,
+                "insufficient_quota\ncredit_balance_exhausted",
+                "",
+                r#"{ body_code_in = ["insufficient_quota", "credit_balance_exhausted"] }"#,
+            ),
+        ] {
+            let mut draft = DraftRule::new(template);
+            draft.condition_values = input.into();
+            draft.status = status.into();
+            draft.code = "SERVICE_UNAVAILABLE".into();
+            let (updated, _) = draft.insert(crate::EXAMPLE).unwrap();
+            let value: toml::Value = updated.parse().unwrap();
+            let reference: toml::Value = format!("when = {expected}").parse().unwrap();
+            assert_eq!(
+                value["rule"].as_array().unwrap().last().unwrap()["when"],
+                reference["when"]
+            );
+        }
+        let mut invalid = DraftRule::new(Template::HttpStatusSet);
+        invalid.condition_values = "503, abc".into();
+        assert!(
+            invalid
+                .insert(crate::EXAMPLE)
+                .unwrap_err()
+                .contains("comma-separated")
+        );
+    }
 
     #[test]
     fn inserts_specific_array_table_before_general_rule_with_comments_intact() {

@@ -67,6 +67,11 @@ Hiiren rulla zoomaa graafia.
    policy puuttuu, editori kopioi sen OpenAI-yhteensopivasta vertailupohjasta.
    Kokeile sääntöä **Simulate**-painikkeella ja vie halutessasi TOML-kopio.
 
+**Message contains** täsmää viestikatkelmaan ja **Provider code set** yhteen
+useista tarjoajan virhekoodeista (yksi per rivi). Molemmissa voi rajata ehdon
+myös HTTP-statuksella. **HTTP status set** hyväksyy pilkuilla erotetut
+HTTP-virhestatukset, esimerkiksi `500, 502, 503`.
+
 Olemassa olevia sääntöjä voi muokata **Policy TOML** -välilehdeltä.
 Simulaatiohistoria säilyy istunnon ajan.
 
