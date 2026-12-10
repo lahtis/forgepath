@@ -12,3 +12,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Document backlog/plans convention: small plans in backlog, larger plans in `docs/fi/suunnitelmat/` with backlog references.
 - Add a Fluent i18n migration plan for the GTK4 UI (`docs/fi/suunnitelmat/fluent-i18n.md`).
 - Start Fluent i18n migration step 1: add `fluent-bundle`/`unic-langid`, embed initial FI/EN `.ftl` resources, and add `src/i18n/` API skeleton with tests.
+- Add initial common Fluent keys (actions, states, accessibility hints) for FI/EN and a locale key-parity test.

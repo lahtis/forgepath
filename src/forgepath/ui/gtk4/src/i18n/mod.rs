@@ -92,6 +92,26 @@ impl I18n {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeSet;
+
+    fn keys(source: &str) -> BTreeSet<String> {
+        source
+            .lines()
+            .filter_map(|line| {
+                let line = line.trim();
+                if line.is_empty() || line.starts_with('#') {
+                    return None;
+                }
+                // fluent term/attribute lines start with '.'; skip attributes for now
+                if line.starts_with('.') {
+                    return None;
+                }
+                let (key, _) = line.split_once('=')?;
+                let key = key.trim();
+                if key.is_empty() { None } else { Some(key.to_string()) }
+            })
+            .collect()
+    }
 
     #[test]
     fn loads_embedded_locales() {
@@ -105,5 +125,12 @@ mod tests {
     fn formats_args() {
         let en = I18n::new(Lang::En);
         assert_eq!(en.format("models-downloading", &[("name", "qwen")]), "Downloading model: qwen");
+    }
+
+    #[test]
+    fn locales_have_same_keys() {
+        let en = keys(include_str!("locales/en/main.ftl"));
+        let fi = keys(include_str!("locales/fi/main.ftl"));
+        assert_eq!(en, fi, "fi/en Fluent key sets must match");
     }
 }
