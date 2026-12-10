@@ -1911,13 +1911,25 @@ fn select_project(
     {
         let mut state = state.borrow_mut();
         if state.active_project.as_deref() != Some(&path) {
-            state.active_project = Some(path);
-            state.conversation_id = None;
+            state.active_project = Some(path.clone());
+            // Default to newest named conversation; avoid auto-loading legacy unnamed bucket.
+            let next = read_history().ok().and_then(|entries| {
+                state_store::project_entries(&entries, Some(path.as_str()))
+                    .filter(|entry| entry.kind == "conversation")
+                    .filter_map(|entry| entry.conversation_id.clone())
+                    .last()
+            });
+            state.conversation_id = next;
         }
     }
     new_chat.set_sensitive(true);
     refresh_conversations(chat_list, state, lang, chat);
-    load_chat_history(chat, state, lang);
+    if state.borrow().conversation_id.is_some() {
+        load_chat_history(chat, state, lang);
+    } else {
+        chat.clear();
+        chat_list.unselect_all();
+    }
 }
 
 fn refresh_conversations(list: &gtk4::ListBox, state: &SharedState, lang: Lang, chat: &ChatView) {
@@ -2085,7 +2097,7 @@ fn refresh_conversations(list: &gtk4::ListBox, state: &SharedState, lang: Lang, 
 
         row.set_child(Some(&box_));
         list.append(&row);
-        if active_id.as_deref() == id.as_deref() {
+        if active_id.as_deref().is_some() && active_id.as_deref() == id.as_deref() {
             list.select_row(Some(&row));
         }
     };
