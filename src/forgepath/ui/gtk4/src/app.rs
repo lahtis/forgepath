@@ -700,25 +700,25 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     let selected_path = std::rc::Rc::new(std::cell::RefCell::new(None::<std::path::PathBuf>));
     let original_value = std::rc::Rc::new(std::cell::RefCell::new(toml::Value::Table(Default::default())));
 
-    let id_entry = gtk4::Entry::builder().placeholder_text("provider.id").build();
-    let name_entry = gtk4::Entry::builder().placeholder_text("provider.name").build();
-    let base_url_entry = gtk4::Entry::builder().placeholder_text("provider.base_url").build();
-    let api_key_env_entry = gtk4::Entry::builder().placeholder_text("provider.api_key_env").build();
-    let timeout_entry = gtk4::Entry::builder().placeholder_text("provider.timeout (numero tai tyhjä)").build();
-    let tier_entry = gtk4::Entry::builder().placeholder_text("provider.tier").build();
-    let num_ctx_entry = gtk4::Entry::builder().placeholder_text("provider.num_ctx (esim. 8192 paikalliselle Ollamalle)").build();
-    let model_entry = gtk4::Entry::builder().placeholder_text("provider.model").build();
-    let models_addr_entry = gtk4::Entry::builder().placeholder_text("provider.models_addr").build();
+    let id_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-id")).build();
+    let name_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-name")).build();
+    let base_url_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-base-url")).build();
+    let api_key_env_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-api-key-env")).build();
+    let timeout_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-timeout")).build();
+    let tier_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-tier")).build();
+    let num_ctx_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-num-ctx")).build();
+    let model_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-model")).build();
+    let models_addr_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-models-addr")).build();
     let models_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
-    let models_frame = gtk4::Frame::new(Some("provider.models (one per line)"));
+    let models_frame = gtk4::Frame::new(Some(t.text("ui-router-field-models").as_str()));
     models_frame.set_child(Some(&gtk4::ScrolledWindow::builder().min_content_height(70).child(&models_view).build()));
-    let status_entry = gtk4::Entry::builder().placeholder_text("research.status").build();
-    let checked_entry = gtk4::Entry::builder().placeholder_text("research.checked_on").build();
+    let status_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-research-status")).build();
+    let checked_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-research-checked-on")).build();
     let notes_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
-    let notes_frame = gtk4::Frame::new(Some("research.notes"));
+    let notes_frame = gtk4::Frame::new(Some(t.text("ui-router-field-notes").as_str()));
     notes_frame.set_child(Some(&gtk4::ScrolledWindow::builder().min_content_height(70).child(&notes_view).build()));
     let sources_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
-    let sources_frame = gtk4::Frame::new(Some("research.sources (one per line)"));
+    let sources_frame = gtk4::Frame::new(Some(t.text("ui-router-field-sources").as_str()));
     sources_frame.set_child(Some(&gtk4::ScrolledWindow::builder().min_content_height(70).child(&sources_view).build()));
 
     fn add_row(parent: &gtk4::Box, label: &str, widget: &impl IsA<gtk4::Widget>) {
@@ -730,21 +730,21 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         parent.append(&row);
     }
 
-    add_row(&form_box, "id", &id_entry);
-    add_row(&form_box, "name", &name_entry);
-    add_row(&form_box, "base_url", &base_url_entry);
-    add_row(&form_box, "api_key_env", &api_key_env_entry);
-    add_row(&form_box, "timeout", &timeout_entry);
-    add_row(&form_box, "tier", &tier_entry);
-    add_row(&form_box, "num_ctx", &num_ctx_entry);
-    add_row(&form_box, "model", &model_entry);
-    add_row(&form_box, "models_addr", &models_addr_entry);
+    add_row(&form_box, &t.text("ui-router-field-id"), &id_entry);
+    add_row(&form_box, &t.text("ui-router-field-name"), &name_entry);
+    add_row(&form_box, &t.text("ui-router-field-base-url"), &base_url_entry);
+    add_row(&form_box, &t.text("ui-router-field-api-key-env"), &api_key_env_entry);
+    add_row(&form_box, &t.text("ui-router-field-timeout"), &timeout_entry);
+    add_row(&form_box, &t.text("ui-router-field-tier"), &tier_entry);
+    add_row(&form_box, &t.text("ui-router-field-num-ctx"), &num_ctx_entry);
+    add_row(&form_box, &t.text("ui-router-field-model"), &model_entry);
+    add_row(&form_box, &t.text("ui-router-field-models-addr"), &models_addr_entry);
     form_box.append(&models_frame);
 
     #[derive(Clone)]
     struct TierWidgets { row: gtk4::Box, id: gtk4::Entry, label: gtk4::Entry, rpm: gtk4::Entry, rpd: gtk4::Entry, tpm: gtk4::Entry, tpd: gtk4::Entry }
 
-    let tiers_frame = gtk4::Frame::new(Some("Tiers / limiitit (kaikki)")); 
+    let tiers_frame = gtk4::Frame::new(Some(t.text("ui-router-tiers-title").as_str())); 
     let tiers_outer = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     tiers_outer.set_margin_top(6); tiers_outer.set_margin_bottom(6); tiers_outer.set_margin_start(6); tiers_outer.set_margin_end(6);
     let tiers_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
@@ -766,8 +766,8 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                 let row = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
                 row.set_margin_top(4); row.set_margin_bottom(4);
                 let head = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-                let id = gtk4::Entry::builder().placeholder_text("tier id (tier0)").text(&t.id).hexpand(true).build();
-                let label = gtk4::Entry::builder().placeholder_text("label (free)").text(&t.label).hexpand(true).build();
+                let id = gtk4::Entry::builder().placeholder_text(&crate::i18n::t(lang, "ui-router-tier-id-placeholder")).text(&t.id).hexpand(true).build();
+                let label = gtk4::Entry::builder().placeholder_text(&crate::i18n::t(lang, "ui-router-tier-label-placeholder")).text(&t.label).hexpand(true).build();
                 let remove = gtk4::Button::with_label(&crate::i18n::t(lang, "ui-router-remove"));
                 head.append(&id); head.append(&label); head.append(&remove);
                 let limits = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
@@ -820,8 +820,8 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     rebuild_tiers((0..=5).map(|i| crate::services::router_drafts::TierForm {
         id: format!("tier{i}"), label: String::new(), rpm: String::new(), rpd: String::new(), tpm: String::new(), tpd: String::new()
     }).collect());
-    add_row(&form_box, "status", &status_entry);
-    add_row(&form_box, "checked_on", &checked_entry);
+    add_row(&form_box, &t.text("ui-router-field-status"), &status_entry);
+    add_row(&form_box, &t.text("ui-router-field-checked-on"), &checked_entry);
     form_box.append(&notes_frame);
     form_box.append(&sources_frame);
 
@@ -1368,7 +1368,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             if let Err(e) = result {
                 let msg = if let Some(s) = e.downcast_ref::<&str>() { s.to_string() }
                     else if let Some(s) = e.downcast_ref::<String>() { s.clone() }
-                    else { "tuntematon panic".to_string() };
+                    else { crate::i18n::t(lang, "ui-router-unknown-panic") };
                 status_label.set_label(&crate::i18n::tf(lang, "ui-router-save-internal-error", &[("error", &msg)]));
             }
         });
@@ -1432,7 +1432,7 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
 
     let policy_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     let policy_code = gtk4::Label::builder().label("-").halign(gtk4::Align::Start).selectable(true).build();
-    let policy_cooldown = gtk4::Entry::builder().placeholder_text("cooldown (none/transient/quota_24h/...)").build();
+    let policy_cooldown = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-policy-cooldown-placeholder")).build();
     let policy_failure = gtk4::ComboBoxText::new();
     for v in ["provider_transient","provider_permanent_model","provider_auth","provider_request_shape","provider_quota","provider_daily_limit","provider_rate_limit","provider_concurrency_limit","provider_unknown"] { policy_failure.append_text(v); }
     let policy_apply = gtk4::Button::with_label(&t.text("ui-router-apply-policy"));
