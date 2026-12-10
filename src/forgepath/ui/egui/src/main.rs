@@ -1198,6 +1198,24 @@ hint = "Tarkista OpenCode-istunnon vaatimukset."
 "#;
 
     #[test]
+    fn template_test_policy_loads_one_editable_form_per_template() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("template-test-policy.toml");
+        let mut editor = Editor::new();
+        editor.load_policy(&path).unwrap();
+        assert_eq!(editor.saved_forms.len(), Template::ALL.len());
+        for template in Template::ALL {
+            assert_eq!(
+                editor
+                    .saved_forms
+                    .values()
+                    .filter(|form| form.draft.template == template)
+                    .count(),
+                1
+            );
+        }
+    }
+
+    #[test]
     fn in_place_save_keeps_inline_rules_and_rejects_external_changes() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("policy.toml");

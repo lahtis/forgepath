@@ -1,0 +1,50 @@
+# One example for each Rule templates rule. Use the Template examples test cases.
+schema_version = 1
+
+[[rule]]
+id = "template-http-status"
+when = { status = 405 }
+code = "METHOD_NOT_ALLOWED"
+
+[[rule]]
+id = "template-provider-code"
+when = { body_code = "MissingSessionID" }
+code = "MISSING_SESSION_ID"
+
+[[rule]]
+id = "template-http-and-provider-code"
+when = { status = 429, body_code = "concurrency_limit_reached" }
+code = "CONCURRENCY_LIMIT_EXCEEDED"
+
+[[rule]]
+id = "template-message-contains"
+when = { status = 422, text_contains = "endpoint is unavailable" }
+code = "ENDPOINT_UNAVAILABLE"
+
+[[rule]]
+id = "template-http-status-set"
+when = { status_in = [502, 503, 504] }
+code = "SERVICE_UNAVAILABLE"
+
+[[rule]]
+id = "template-provider-code-set"
+when = { status = 429, body_code_in = ["insufficient_quota", "credit_balance_exhausted"] }
+code = "QUOTA_EXCEEDED"
+
+[policy.METHOD_NOT_ALLOWED]
+cooldown = "none"
+
+[policy.MISSING_SESSION_ID]
+cooldown = "none"
+
+[policy.CONCURRENCY_LIMIT_EXCEEDED]
+cooldown = "transient"
+
+[policy.ENDPOINT_UNAVAILABLE]
+cooldown = "transient"
+
+[policy.SERVICE_UNAVAILABLE]
+cooldown = "transient"
+
+[policy.QUOTA_EXCEEDED]
+cooldown = "max"

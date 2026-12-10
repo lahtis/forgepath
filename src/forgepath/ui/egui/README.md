@@ -60,6 +60,15 @@ näyttää yksittäisen HTTP-statuksen, `service-unavailable-5xx` statusjoukon,
 HTTP-statuksella rajatun tarjoajakoodijoukon. Yksittäistä tarjoajakoodia
 voi kokeilla lisäämällä oman Provider error code -laatikon.
 
+## Kuuden sääntöpohjan testipolicy
+
+Avaa [template-test-policy.toml](template-test-policy.toml) **Policy file…**
+-painikkeella. Siinä on yksi muokattava sääntölaatikko kutakin sääntöpohjaa varten.
+Valitse **Test cases → Template examples → Use input** ja paina **Simulate**.
+Jos haluat säilyttää alkuperäisen testipohjan vertailua varten, tee ensin
+**Export copy** ja avaa kopio. Testipohjan policy-tauluissa on simulaation
+jäähymerkinnät.
+
 ## Tyhjä policy
 
 **Policy TOML → New policy** avaa tyhjän luonnoksen ja graafin. Lisää ensin

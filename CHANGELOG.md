@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- egui: include a small policy and simulation inputs for all six rule templates.
+
 - egui: verify in-place saves of three inline rules through the Save policy button.
 
 - egui: save validated policy drafts and graph layouts back to the open file, with protection against external edits.

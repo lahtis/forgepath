@@ -1,4 +1,42 @@
 [[group]]
+title = "Template examples"
+reference = "template-test-policy.toml"
+
+[[group.cases]]
+name = "HTTP status"
+status = "405"
+expected = "METHOD_NOT_ALLOWED"
+
+[[group.cases]]
+name = "Provider error code"
+status = "400"
+body_code = "MissingSessionID"
+expected = "MISSING_SESSION_ID"
+
+[[group.cases]]
+name = "HTTP status and provider error code"
+status = "429"
+body_code = "concurrency_limit_reached"
+expected = "CONCURRENCY_LIMIT_EXCEEDED"
+
+[[group.cases]]
+name = "Message contains"
+status = "422"
+text = "The endpoint is unavailable for this model."
+expected = "ENDPOINT_UNAVAILABLE"
+
+[[group.cases]]
+name = "HTTP status set"
+status = "503"
+expected = "SERVICE_UNAVAILABLE"
+
+[[group.cases]]
+name = "Provider code set"
+status = "429"
+body_code = "credit_balance_exhausted"
+expected = "QUOTA_EXCEEDED"
+
+[[group]]
 title = "Editor comparison"
 reference = "example-policy.toml"
 
