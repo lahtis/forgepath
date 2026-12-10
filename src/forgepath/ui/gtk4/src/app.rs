@@ -2046,10 +2046,17 @@ fn refresh_conversations(list: &gtk4::ListBox, state: &SharedState, lang: Lang, 
                             let _ = state_store::delete_conversation(project.as_deref(), &conversation_id);
                             let was_active = state.borrow().conversation_id.as_deref() == Some(&conversation_id);
                             if was_active {
-                                state.borrow_mut().conversation_id = None;
+                                // Select newest remaining named conversation, if any.
+                                let next = read_history().ok().and_then(|entries| {
+                                    state_store::project_entries(&entries, project.as_deref())
+                                        .filter(|entry| entry.kind == "conversation")
+                                        .filter_map(|entry| entry.conversation_id.clone())
+                                        .last()
+                                });
+                                state.borrow_mut().conversation_id = next;
                             }
                             refresh_conversations(&list, &state, lang, &chat);
-                            if was_active {
+                            if was_active && state.borrow().conversation_id.is_none() {
                                 chat.clear();
                                 list.unselect_all();
                             } else {
