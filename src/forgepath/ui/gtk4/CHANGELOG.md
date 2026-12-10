@@ -16,3 +16,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wire initial common accessibility hints/descriptions to GTK4 controls (sidebar toggle, attach/send, model manager search/refresh/add/cancel/download) via the i18n module.
 - Wire common dialog/control button hints (Browse/Cancel/Save/Add) in new-project, local setup, cloud provider, and provider picker flows.
 - Use i18n common names/hints for menu items (Chat/Settings/Router drafts/Graph/Help/About), help dialog OK, and common Cancel/Remove-confirm actions.
+- Add model/provider/chat/settings/misc string keys to FI/EN Fluent locale files (key parity kept green; wiring still pending for most keys).
