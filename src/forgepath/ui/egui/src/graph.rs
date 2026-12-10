@@ -8,7 +8,7 @@ use crate::{
     Outcome,
     animation::{self, PinPositions, Port, Route},
     network::Network,
-    rules::{DraftRule, RuleEdit, Template},
+    rules::{DraftRule, RuleEdit, SavedForm, Template},
 };
 
 pub enum PolicyNode {
@@ -211,6 +211,8 @@ pub enum RuleAction {
     Delete(NodeId),
     Edit(NodeId),
     ApplyEdit,
+    ApplyForm(NodeId),
+    CloseForm(NodeId),
     CancelEdit,
 }
 
@@ -225,6 +227,7 @@ pub struct PolicyViewer<'a> {
     pub wheel_zoom: Option<(egui::Pos2, egui::Vec2)>,
     pub action: Option<RuleAction>,
     pub rule_edit: &'a mut Option<RuleEdit>,
+    pub saved_forms: &'a mut std::collections::BTreeMap<String, SavedForm>,
     pub selected: Option<NodeId>,
 }
 
@@ -401,7 +404,22 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
                         .on_hover_text(condition.as_str());
                     return;
                 }
-                if let Some(edit) = self.rule_edit.as_mut().filter(|edit| &edit.id == id) {
+                if let Some(form) = self.saved_forms.get_mut(id) {
+                    ui.push_id(node, |ui| {
+                        form.draft.fields(ui, self.codes, self.rules, *order);
+                        if !form.draft.error.is_empty() {
+                            ui.colored_label(ui.visuals().error_fg_color, &form.draft.error);
+                        }
+                        ui.horizontal(|ui| {
+                            if ui.button("Apply").clicked() {
+                                self.action = Some(RuleAction::ApplyForm(node));
+                            }
+                            if ui.button("Close form").clicked() {
+                                self.action = Some(RuleAction::CloseForm(node));
+                            }
+                        });
+                    });
+                } else if let Some(edit) = self.rule_edit.as_mut().filter(|edit| &edit.id == id) {
                     ui.push_id(node, |ui| {
                         edit.fields(ui, self.codes);
                         ui.horizontal(|ui| {
@@ -432,7 +450,7 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
             PolicyNode::Draft(draft) => {
                 let previous_code = draft.code.clone();
                 ui.push_id(node, |ui| {
-                    draft.fields(ui, self.codes, self.rules);
+                    draft.fields(ui, self.codes, self.rules, None);
                     if !draft.error.is_empty() {
                         ui.colored_label(ui.visuals().error_fg_color, &draft.error);
                     }

@@ -65,8 +65,9 @@ Hiiren rulla zoomaa graafia.
    Valitse luokitus tai vedä laatikon ulostulosta johto olemassa olevaan luokituslaatikkoon.
 3. Valitse **Priority**-kentästä, minkä säännön edelle uusi sääntö lisätään.
    Oletus on listan loppu. Simulaatiossa ensimmäinen täsmäävä sääntö voittaa.
-4. **Add rule** kirjoittaa säännön nykyiseen TOML-luonnokseen. Laatikon otsikkona
-   säilyy pohjan nimi. Järjestysnumero ja säännön tunnus näkyvät laatikon sisällä. Jos luokituksen
+4. **Add rule** kirjoittaa säännön nykyiseen TOML-luonnokseen ja jättää
+   lomakkeen näkyviin. **Apply** päivittää saman säännön ja **Close form**
+   sulkee lomakkeen. Jos luokituksen
    policy puuttuu, editori kopioi sen OpenAI-yhteensopivasta vertailupohjasta.
    Kokeile sääntöä **Simulate**-painikkeella ja vie halutessasi TOML-kopio.
 

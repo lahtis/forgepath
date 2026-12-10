@@ -98,10 +98,17 @@ impl DraftRule {
         }
     }
 
-    pub fn fields(&mut self, ui: &mut egui::Ui, codes: &[String], rules: &[String]) {
+    pub fn fields(
+        &mut self,
+        ui: &mut egui::Ui,
+        codes: &[String],
+        rules: &[String],
+        saved_order: Option<usize>,
+    ) {
         egui::Grid::new("rule-fields").show(ui, |ui| {
             ui.label("Rule ID");
-            ui.add(
+            ui.add_enabled(
+                saved_order.is_none(),
                 egui::TextEdit::singleline(&mut self.id)
                     .hint_text("Automatic")
                     .desired_width(155.0),
@@ -225,33 +232,31 @@ impl DraftRule {
             ui.end_row();
 
             ui.label("Priority");
-            let label = self.before.as_ref().map_or_else(
-                || "Last rule".into(),
-                |(i, id)| format!("Before {} · {id}", i + 1),
-            );
-            egui::ComboBox::from_id_salt("priority")
-                .selected_text(label)
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.before, None, "Last rule");
-                    for (i, id) in rules.iter().enumerate() {
-                        ui.selectable_value(
-                            &mut self.before,
-                            Some((i, id.clone())),
-                            format!("Before {} · {id}", i + 1),
-                        );
-                    }
-                });
+            if let Some(order) = saved_order {
+                ui.label(format!("Rule {order}"));
+            } else {
+                let label = self.before.as_ref().map_or_else(
+                    || "Last rule".into(),
+                    |(i, id)| format!("Before {} · {id}", i + 1),
+                );
+                egui::ComboBox::from_id_salt("priority")
+                    .selected_text(label)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.before, None, "Last rule");
+                        for (i, id) in rules.iter().enumerate() {
+                            ui.selectable_value(
+                                &mut self.before,
+                                Some((i, id.clone())),
+                                format!("Before {} · {id}", i + 1),
+                            );
+                        }
+                    });
+            }
             ui.end_row();
         });
     }
 
-    pub fn insert(&self, source: &str) -> Result<(String, String), String> {
-        let parsed = ImDocument::parse(source).map_err(|error| error.to_string())?;
-        if parsed.get("schema_version").and_then(Item::as_integer) != Some(1) {
-            return Err("Expected an error policy with schema_version = 1".into());
-        }
-        let rules = parsed.get("rule").ok_or("Missing rule array")?;
-        let ids = rule_ids(rules)?;
+    fn conditions(&self) -> Result<InlineTable, String> {
         let mut when = InlineTable::new();
         if self.template.has_status()
             && (!self.template.optional_status() || self.custom_status || !self.status.is_empty())
@@ -316,6 +321,17 @@ impl DraftRule {
             }
             _ => {}
         }
+        Ok(when)
+    }
+
+    pub fn insert(&self, source: &str) -> Result<(String, String), String> {
+        let parsed = ImDocument::parse(source).map_err(|error| error.to_string())?;
+        if parsed.get("schema_version").and_then(Item::as_integer) != Some(1) {
+            return Err("Expected an error policy with schema_version = 1".into());
+        }
+        let rules = parsed.get("rule").ok_or("Missing rule array")?;
+        let ids = rule_ids(rules)?;
+        let when = self.conditions()?;
         let code = self.code.trim();
         if code.is_empty() {
             return Err("Choose a classification".into());
@@ -397,6 +413,35 @@ impl DraftRule {
         ensure_policy(&mut document, code)?;
 
         Ok((document.to_string(), id))
+    }
+}
+
+pub struct SavedForm {
+    pub draft: DraftRule,
+    edit: RuleEdit,
+}
+
+impl SavedForm {
+    pub fn new(mut draft: DraftRule, source: &str, id: &str) -> Result<Self, String> {
+        draft.id = id.into();
+        draft.error.clear();
+        Ok(Self {
+            draft,
+            edit: RuleEdit::open(source, id)?,
+        })
+    }
+
+    pub fn apply(&mut self, source: &str) -> Result<String, String> {
+        self.edit.fields.provider = self.draft.provider.trim().into();
+        self.edit.fields.condition = self.draft.conditions()?.to_string();
+        self.edit.fields.code.clone_from(&self.draft.code);
+        self.edit.apply(source)
+    }
+
+    pub fn mark_applied(&mut self, source: &str) -> Result<(), String> {
+        self.edit = RuleEdit::open(source, &self.edit.id)?;
+        self.draft.error.clear();
+        Ok(())
     }
 }
 
@@ -635,6 +680,27 @@ pub fn reference_codes() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_form_keeps_its_fields_and_updates_the_existing_rule() {
+        let mut draft = DraftRule::new(Template::Http);
+        draft.status = "500".into();
+        draft.code = "UNKNOWN_ERROR".into();
+        let (source, id) = draft.insert(crate::EXAMPLE).unwrap();
+        let mut form = SavedForm::new(draft, &source, &id).unwrap();
+        assert_eq!(form.draft.status, "500");
+        assert_eq!(form.draft.code, "UNKNOWN_ERROR");
+
+        form.draft.status = "503".into();
+        let source = form.apply(&source).unwrap();
+        form.mark_applied(&source).unwrap();
+        form.draft.status = "504".into();
+        let updated: toml::Value = form.apply(&source).unwrap().parse().unwrap();
+        let rules = updated["rule"].as_array().unwrap();
+        assert_eq!(rules.len(), 3);
+        assert_eq!(rules[2]["id"].as_str(), Some(id.as_str()));
+        assert_eq!(rules[2]["when"]["status"].as_integer(), Some(504));
+    }
 
     #[test]
     fn editing_preserves_order_comments_and_untouched_conditions() {

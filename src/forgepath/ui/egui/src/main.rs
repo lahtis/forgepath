@@ -5,6 +5,7 @@ mod network;
 mod profiles;
 mod rules;
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -19,7 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use graph::{PolicyNode, PolicyViewer, RuleAction};
 use network::Network;
-use rules::{DraftRule, RuleEdit, Template};
+use rules::{DraftRule, RuleEdit, SavedForm, Template};
 
 const EXAMPLE: &str = include_str!("../example-policy.toml");
 
@@ -193,6 +194,7 @@ struct Editor {
     benchmark_revision: usize,
     selected_rule: Option<egui_snarl::NodeId>,
     rule_edit: Option<RuleEdit>,
+    saved_forms: BTreeMap<String, SavedForm>,
     network: Network,
     graph_source: String,
     reference_codes: Vec<String>,
@@ -222,6 +224,7 @@ impl Editor {
             benchmark_revision: 0,
             selected_rule: None,
             rule_edit: None,
+            saved_forms: BTreeMap::new(),
             reference_codes: rules::reference_codes(),
             add_template: None,
             pending: None,
@@ -234,6 +237,11 @@ impl Editor {
     fn refresh_graph(&mut self, rules: &toml::Value) {
         if self.graph_source != self.draft {
             self.graph = graph::rebuild(rules, &self.graph);
+            self.saved_forms.retain(|rule_id, _| {
+                self.graph
+                    .nodes()
+                    .any(|entry| matches!(entry, PolicyNode::Rule { id, .. } if id == rule_id))
+            });
             if self.rule_edit.as_ref().is_some_and(|edit| {
                 !self
                     .graph
@@ -321,6 +329,7 @@ impl Editor {
         self.graph = graph::build(&rules);
         self.selected_rule = None;
         self.rule_edit = None;
+        self.saved_forms.clear();
         self.graph_source.clone_from(&self.draft);
         Ok(())
     }
@@ -475,6 +484,7 @@ impl Editor {
             wheel_zoom: graph_zoom.map(|(pointer, _, pan)| (pointer, pan)),
             action: None,
             rule_edit: &mut self.rule_edit,
+            saved_forms: &mut self.saved_forms,
             selected: (!is_benchmark).then_some(self.selected_rule).flatten(),
         };
         let graph_id = if is_benchmark { "benchmark" } else { "policy" };
@@ -551,8 +561,40 @@ impl Editor {
                 }
             }
             Some(RuleAction::ApplyEdit) => self.apply_rule_edit(),
+            Some(RuleAction::ApplyForm(node)) => self.apply_saved_form(node),
+            Some(RuleAction::CloseForm(node)) => {
+                if let Some(PolicyNode::Rule { id, .. }) = self.graph.get_node(node) {
+                    self.saved_forms.remove(id);
+                }
+            }
             Some(RuleAction::CancelEdit) => self.rule_edit = None,
             None => {}
+        }
+    }
+
+    fn apply_saved_form(&mut self, node: egui_snarl::NodeId) {
+        let Some(PolicyNode::Rule { id, .. }) = self.graph.get_node(node) else {
+            return;
+        };
+        let Some(form) = self.saved_forms.get_mut(id) else {
+            return;
+        };
+        let result = form.apply(&self.draft).and_then(|draft| {
+            let parsed = draft
+                .parse::<toml::Value>()
+                .map_err(|error| error.to_string())?;
+            evaluate(&self.program, &parsed, &Case::default())?;
+            form.mark_applied(&draft)?;
+            Ok((draft, parsed))
+        });
+        match result {
+            Ok((draft, parsed)) => {
+                self.message = format!("Updated rule {id}");
+                self.draft = draft;
+                self.active = None;
+                self.refresh_graph(&parsed);
+            }
+            Err(error) => form.draft.error = error,
         }
     }
 
@@ -640,10 +682,12 @@ impl Editor {
             let rules = text
                 .parse::<toml::Value>()
                 .map_err(|error| error.to_string())?;
-            Ok((text, id, rules))
+            let form = SavedForm::new(draft.clone(), &text, &id)?;
+            Ok((text, id, rules, form))
         });
         match result {
-            Ok((text, id, rules)) => {
+            Ok((text, id, rules, form)) => {
+                self.saved_forms.insert(id.clone(), form);
                 let position = self
                     .graph
                     .get_node_info(node)
