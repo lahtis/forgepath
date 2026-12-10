@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 use serde::Deserialize;
 
+use crate::benchmark::{self, Event};
+
 const PATH_DURATION_SECONDS: f32 = 1.8;
 const REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 const TRACE_WINDOW_BYTES: u64 = 64 * 1024;
@@ -27,11 +29,33 @@ impl Mode {
     }
 }
 
+struct BenchmarkReplay {
+    path: String,
+    events: Vec<Event>,
+    current: Option<usize>,
+    playing: bool,
+    error: Option<String>,
+}
+
+impl Default for BenchmarkReplay {
+    fn default() -> Self {
+        Self {
+            path: benchmark::default_path().to_string_lossy().into_owned(),
+            events: Vec::new(),
+            current: None,
+            playing: false,
+            error: None,
+        }
+    }
+}
+
 pub struct Network {
     pub enabled: bool,
     pub mode: Mode,
     path: String,
     simulation_speed: f32,
+    benchmark_selected: bool,
+    benchmark: BenchmarkReplay,
     playback: Option<(Instant, f32)>,
     next_refresh: Option<Instant>,
     live: Option<Result<Option<CallRecord>, io::Error>>,
@@ -44,6 +68,8 @@ impl Default for Network {
             mode: Mode::Simulation,
             path: std::env::var("FORGEPATH_TRACE_FILE").unwrap_or_default(),
             simulation_speed: 1.0,
+            benchmark_selected: false,
+            benchmark: BenchmarkReplay::default(),
             playback: None,
             next_refresh: None,
             live: None,
@@ -56,6 +82,106 @@ impl Network {
         self.enabled && self.mode == Mode::Simulation
     }
 
+    pub fn is_benchmark(&self) -> bool {
+        self.simulates() && self.benchmark_selected
+    }
+
+    pub fn benchmark_event(&self) -> Option<&Event> {
+        self.benchmark
+            .current
+            .and_then(|index| self.benchmark.events.get(index))
+    }
+
+    fn step_benchmark(&mut self) {
+        let next = self.benchmark.current.map_or(0, |index| index + 1);
+        if next < self.benchmark.events.len() {
+            self.benchmark.current = Some(next);
+            self.replay_path();
+        } else {
+            self.benchmark.playing = false;
+        }
+    }
+
+    fn load_benchmark(&mut self) {
+        self.benchmark.playing = false;
+        self.benchmark.current = None;
+        self.playback = None;
+        match benchmark::load(Path::new(self.benchmark.path.trim())) {
+            Ok(events) => {
+                self.benchmark.events = events;
+                self.benchmark.error = None;
+            }
+            Err(error) => {
+                self.benchmark.events.clear();
+                self.benchmark.error = Some(error);
+            }
+        }
+    }
+
+    fn benchmark_controls(&mut self, ui: &mut egui::Ui) {
+        ui.label("1.48 · Diff · Task 02");
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.benchmark.path)
+                    .hint_text("Benchmark JSONL path")
+                    .desired_width(170.0),
+            );
+            if ui.button("Load").clicked() {
+                self.load_benchmark();
+            }
+        });
+        if let Some(error) = &self.benchmark.error {
+            ui.add(egui::Label::new(error).wrap());
+        }
+        let count = self.benchmark.events.len();
+        let step = self.benchmark.current.map_or(0, |index| index + 1);
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(step < count, egui::Button::new("Step"))
+                .clicked()
+            {
+                self.benchmark.playing = false;
+                self.step_benchmark();
+                ui.ctx().request_repaint();
+            }
+            let label = if self.benchmark.playing {
+                "Pause"
+            } else {
+                "Play"
+            };
+            if ui
+                .add_enabled(count > 0, egui::Button::new(label))
+                .clicked()
+            {
+                self.benchmark.playing = !self.benchmark.playing;
+                if self.benchmark.playing {
+                    if step == 0 || step == count {
+                        self.benchmark.current = None;
+                        self.step_benchmark();
+                    } else if let Some((previous, _)) = &mut self.playback {
+                        *previous = Instant::now();
+                    } else {
+                        self.replay_path();
+                    }
+                }
+                ui.ctx().request_repaint();
+            }
+            if ui
+                .add_enabled(step > 0, egui::Button::new("Reset"))
+                .clicked()
+            {
+                self.benchmark.playing = false;
+                self.benchmark.current = None;
+                self.playback = None;
+                ui.ctx().request_repaint();
+            }
+        });
+        ui.label(format!("{step} / {count}"));
+        if let Some(event) = self.benchmark_event() {
+            ui.add(egui::Label::new(format!("{} · {}", event.label, event.result)).wrap());
+        }
+    }
+
     pub fn replay_path(&mut self) {
         if self.simulates() {
             self.playback = Some((Instant::now(), 0.0));
@@ -65,19 +191,36 @@ impl Network {
     pub fn animation_progress(&mut self, ctx: &egui::Context) -> Option<f32> {
         if !self.simulates() {
             self.playback = None;
+            self.benchmark.playing = false;
             return None;
         }
-        let (previous, progress) = self.playback.as_mut()?;
+        let autoplay = self.is_benchmark() && self.benchmark.playing;
+        let (previous, elapsed) = self.playback.as_mut()?;
         let now = Instant::now();
-        *progress = (*progress
-            + now.duration_since(*previous).as_secs_f32() * self.simulation_speed
-                / PATH_DURATION_SECONDS)
-            .min(1.0);
+        *elapsed += now.duration_since(*previous).as_secs_f32() * self.simulation_speed;
         *previous = now;
-        if *progress < 1.0 {
+        let elapsed = *elapsed;
+        if autoplay && let Some(index) = self.benchmark.current {
+            let time = self.benchmark.events[index].time;
+            let next_time = self
+                .benchmark
+                .events
+                .get(index + 1)
+                .and_then(|event| event.time);
+            let delay = time
+                .zip(next_time)
+                .map_or(0.0, |(from, to)| (to - from) as f32);
+            let interval = delay.clamp(PATH_DURATION_SECONDS + 0.25, PATH_DURATION_SECONDS + 2.0);
+            if elapsed >= interval {
+                self.step_benchmark();
+                ctx.request_repaint();
+                return Some(1.0);
+            }
+        }
+        if autoplay || elapsed < PATH_DURATION_SECONDS {
             ctx.request_repaint();
         }
-        Some(*progress)
+        Some((elapsed / PATH_DURATION_SECONDS).min(1.0))
     }
 
     pub fn has_live_data(&self) -> bool {
@@ -134,6 +277,23 @@ impl Network {
                         .suffix("×")
                         .logarithmic(true),
                 );
+                ui.horizontal(|ui| {
+                    let before = self.benchmark_selected;
+                    ui.selectable_value(&mut self.benchmark_selected, false, "Single input");
+                    ui.selectable_value(&mut self.benchmark_selected, true, "Benchmark replay");
+                    if before != self.benchmark_selected {
+                        self.benchmark.playing = false;
+                        self.playback = None;
+                        if self.benchmark_selected && self.benchmark.events.is_empty() {
+                            self.load_benchmark();
+                        }
+                        ui.ctx().request_repaint();
+                    }
+                });
+                if self.benchmark_selected {
+                    self.benchmark_controls(ui);
+                    return;
+                }
                 if ui
                     .add_enabled(simulation.is_some(), egui::Button::new("Replay path"))
                     .clicked()
@@ -142,9 +302,7 @@ impl Network {
                     ui.ctx().request_repaint();
                 }
                 ui.add_space(2.0);
-                ui.add(
-                    egui::Label::new(simulation.unwrap_or("Waiting for a simulation")).wrap(),
-                );
+                ui.add(egui::Label::new(simulation.unwrap_or("Waiting for a simulation")).wrap());
             });
             return;
         }
@@ -236,6 +394,30 @@ fn latest_complete_record(bytes: &[u8], partial_start: bool) -> Option<CallRecor
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn benchmark_step_and_fast_play_advance_the_recorded_route() {
+        let ctx = egui::Context::default();
+        let trace = b"{\"event\":\"provider_cooldown_skip\",\"provider\":\"groq\",\"model\":\"test\"}\n{\"provider\":\"ollama\",\"model\":\"test\",\"http_status\":200,\"outcome\":\"success\"}\n";
+        let mut network = Network {
+            benchmark_selected: true,
+            simulation_speed: 4.0,
+            ..Network::default()
+        };
+        network.benchmark.events = benchmark::parse(&trace[..]).unwrap();
+        network.step_benchmark();
+        assert_eq!(network.benchmark_event().unwrap().result, "Cooldown skip");
+
+        network.benchmark.playing = true;
+        network.playback = Some((Instant::now() - Duration::from_secs(1), 0.0));
+        network.animation_progress(&ctx);
+        assert!(network.benchmark_event().unwrap().success);
+
+        network.playback = Some((Instant::now() - Duration::from_secs(1), 0.0));
+        network.animation_progress(&ctx);
+        assert!(!network.benchmark.playing);
+        assert!(network.benchmark_event().unwrap().success);
+    }
 
     #[test]
     fn reads_latest_complete_provider_record_and_ignores_other_events() {

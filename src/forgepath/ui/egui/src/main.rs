@@ -1,4 +1,5 @@
 mod animation;
+mod benchmark;
 mod graph;
 mod network;
 mod profiles;
@@ -188,6 +189,7 @@ struct Editor {
     catalog: TestCatalog,
     profiles: profiles::Profiles,
     graph: Snarl<PolicyNode>,
+    benchmark_graph: Snarl<PolicyNode>,
     network: Network,
     graph_source: String,
     reference_codes: Vec<String>,
@@ -213,6 +215,7 @@ impl Editor {
             graph: graph::build(&EXAMPLE.parse().expect("example TOML must parse")),
             graph_source: EXAMPLE.into(),
             network: Network::default(),
+            benchmark_graph: graph::benchmark_graph(),
             reference_codes: rules::reference_codes(),
             add_template: None,
             pending: None,
@@ -258,7 +261,9 @@ impl Editor {
             Ok(run) => {
                 if source == &self.draft && source == &self.graph_source {
                     self.active = Some(self.history.len());
-                    self.network.replay_path();
+                    if !self.network.is_benchmark() {
+                        self.network.replay_path();
+                    }
                 }
                 self.message = run
                     .outcome
@@ -409,12 +414,26 @@ impl Editor {
         codes.sort();
         codes.dedup();
         self.network.update(ui.ctx());
+        let is_benchmark = self.network.is_benchmark();
+        let benchmark_outcome = if is_benchmark {
+            let event = self.network.benchmark_event();
+            graph::update_benchmark(&mut self.benchmark_graph, event);
+            event.map(benchmark::Event::outcome)
+        } else {
+            None
+        };
         let outcome = self
             .active
+            .filter(|_| !is_benchmark)
             .filter(|_| self.network.simulates())
             .and_then(|index| self.history[index].outcome.as_ref().ok());
-        let route =
-            outcome.and_then(|outcome| animation::Route::from_outcome(&self.graph, outcome));
+        let outcome = benchmark_outcome.as_ref().or(outcome);
+        let graph = if is_benchmark {
+            &mut self.benchmark_graph
+        } else {
+            &mut self.graph
+        };
+        let route = outcome.and_then(|outcome| animation::Route::from_outcome(graph, outcome));
         let positions = animation::PinPositions::default();
         let mut viewer = PolicyViewer {
             outcome,
@@ -427,7 +446,10 @@ impl Editor {
             wheel_zoom: graph_zoom.map(|(pointer, _, pan)| (pointer, pan)),
             action: None,
         };
-        SnarlWidget::new().show(&mut self.graph, &mut viewer, ui);
+        let graph_id = if is_benchmark { "benchmark" } else { "policy" };
+        SnarlWidget::new()
+            .id_salt(graph_id)
+            .show(graph, &mut viewer, ui);
         let dropped = ui
             .ctx()
             .input(|input| {
@@ -444,8 +466,9 @@ impl Editor {
             });
         let transform = viewer.transform;
         let action = viewer.action;
+        let progress = self.network.animation_progress(ui.ctx());
         if let Some(route) = &route
-            && let Some(progress) = self.network.animation_progress(ui.ctx())
+            && let Some(progress) = progress
         {
             route.paint(
                 &positions,
@@ -453,6 +476,10 @@ impl Editor {
                 transform,
                 &ui.painter().with_clip_rect(canvas),
             );
+        }
+        if is_benchmark {
+            self.add_template = None;
+            return;
         }
         if let Some((template, position)) = dropped.or_else(|| {
             self.add_template
@@ -531,7 +558,9 @@ impl Editor {
             }
             if ui
                 .add_enabled(
-                    self.pending.is_none() && self.network.simulates(),
+                    self.pending.is_none()
+                        && self.network.simulates()
+                        && !self.network.is_benchmark(),
                     egui::Button::new("Simulate"),
                 )
                 .on_disabled_hover_text("Turn on Network in Simulation mode to simulate")

@@ -87,6 +87,22 @@ tai käynnistä sekä ForgePath että editori samalla `FORGEPATH_TRACE_FILE`-arv
 Solmu näyttää onnistuneen kutsun tai virheen metatiedot sekä lokin ilmoittaman
 sääntöosuman, jos se on saatavilla.
 
+## Benchmark-toisto
+
+Valitse Network-laatikon **Simulation → Benchmark replay**. Editorin oletus on
+ajon 1.48 Diff-tehtävän 02 paikallinen raakaloki. Jos loki on toisessa
+hakemistossa, syötä sen polku ja paina **Load**. Raakaloki on gitignored ja
+saatavilla ajon paikallisista artefakteista.
+
+**Step** näyttää seuraavan tarjoajatapahtuman. **Play / Pause** ohjaa
+automaattista toistoa, **Reset** palaa alkuun ja **Speed** säätää sekä toistoa
+että pallon etenemistä. Toisto käyttää tiedoston tapahtumajärjestystä ja
+tiivistää pitkät tauot. Lyhyet välit antavat pallolle aikaa kulkea reitti.
+Tarjoajavastaukset, jäähyn aloitukset ja tarjoajaohitukset näkyvät omassa
+graafissaan. Pallo päätyy vihreäksi onnistumisessa, keltaiseksi jäähyssä ja
+punaiseksi virheessä tai kutsurajan aiheuttamassa ohituksessa.
+**Single input** palaa muokattavaan policygraafiin.
+
 ## Tarjoajaprofiilit
 
 **Providers** näyttää ForgePathin ratkaisemasta ajokonfiguraatiosta tarjoajat,
