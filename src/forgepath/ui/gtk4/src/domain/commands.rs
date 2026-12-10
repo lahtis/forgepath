@@ -38,7 +38,7 @@ fn parse_memory_command(arg: Option<&str>) -> Option<Command> {
     let sub = normalize_command_name(parts.next().unwrap_or_default());
     let rest = parts.next().map(str::trim).filter(|s| !s.is_empty());
     match sub.as_str() {
-        "hae" | "search" | "find" => rest.map(|q| Command::MemorySearch { query: q.to_string() }),
+        "hae" | "haku" | "etsi" | "search" | "find" => rest.map(|q| Command::MemorySearch { query: q.to_string() }),
         "tallenna" | "save" | "add" => rest.map(|c| Command::MemorySave { content: c.to_string() }),
         "tyokalut" | "tools" | "list" => Some(Command::MemoryTools),
         _ => None,
