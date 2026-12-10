@@ -8,7 +8,7 @@ use crate::{
     Outcome,
     animation::{self, PinPositions, Port, Route},
     network::Network,
-    rules::{DraftRule, RuleEdit},
+    rules::{DraftRule, RuleEdit, Template},
 };
 
 pub enum PolicyNode {
@@ -16,6 +16,7 @@ pub enum PolicyNode {
     Rule {
         id: String,
         label: String,
+        order: Option<usize>,
         condition: String,
     },
     Fallback,
@@ -58,7 +59,8 @@ pub fn build(value: &toml::Value) -> Snarl<PolicyNode> {
             egui::pos2(285.0, 50.0 + index as f32 * 125.0),
             PolicyNode::Rule {
                 id: id.into(),
-                label: format!("{} · {id}", index + 1),
+                label: rule_title(rule.get("when")).into(),
+                order: Some(index + 1),
                 condition,
             },
         );
@@ -106,6 +108,23 @@ pub fn build(value: &toml::Value) -> Snarl<PolicyNode> {
     graph
 }
 
+fn rule_title(when: Option<&toml::Value>) -> &'static str {
+    let Some(conditions) = when.and_then(toml::Value::as_table) else {
+        return "Rule";
+    };
+    let mut keys: Vec<_> = conditions.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    match keys.as_slice() {
+        ["status"] => Template::Http.label(),
+        ["body_code"] => Template::BodyCode.label(),
+        ["body_code", "status"] => Template::HttpAndBodyCode.label(),
+        ["text_contains"] | ["status", "text_contains"] => Template::MessageContains.label(),
+        ["status_in"] => Template::HttpStatusSet.label(),
+        ["body_code_in"] | ["body_code_in", "status"] => Template::ProviderCodeSet.label(),
+        _ => "Rule",
+    }
+}
+
 pub fn benchmark_graph(events: &[crate::benchmark::Event]) -> Snarl<PolicyNode> {
     let mut graph = Snarl::new();
     let source = graph.insert_node(egui::pos2(30.0, 60.0), PolicyNode::Input);
@@ -122,6 +141,7 @@ pub fn benchmark_graph(events: &[crate::benchmark::Event]) -> Snarl<PolicyNode> 
             PolicyNode::Rule {
                 id,
                 label: event.label.clone(),
+                order: None,
                 condition: String::new(),
             },
         );
@@ -369,7 +389,12 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
                     self.outcome = None;
                 }
             }
-            PolicyNode::Rule { id, condition, .. } => {
+            PolicyNode::Rule {
+                id,
+                order,
+                condition,
+                ..
+            } => {
                 ui.set_max_width(320.0);
                 if self.network.is_benchmark() {
                     ui.add(egui::Label::new(condition.as_str()).truncate())
@@ -390,6 +415,9 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
                     });
                 } else {
                     ui.vertical(|ui| {
+                        if let Some(order) = order {
+                            ui.label(egui::RichText::new(format!("{order} · {id}")).weak());
+                        }
                         ui.add(egui::Label::new(condition.as_str()).truncate())
                             .on_hover_text(condition.as_str());
                         if ui
@@ -460,4 +488,27 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
     fn disconnect(&mut self, _: &OutPin, _: &InPin, _: &mut Snarl<PolicyNode>) {}
     fn drop_outputs(&mut self, _: &OutPin, _: &mut Snarl<PolicyNode>) {}
     fn drop_inputs(&mut self, _: &InPin, _: &mut Snarl<PolicyNode>) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_http_rule_uses_the_same_title_as_its_template() {
+        let policy: toml::Value = r#"
+            [[rule]]
+            id = "http-500"
+            when = { status = 500 }
+            code = "UNKNOWN_ERROR"
+            [policy.UNKNOWN_ERROR]
+        "#
+        .parse()
+        .unwrap();
+        let graph = build(&policy);
+        assert!(graph.nodes().any(|node| matches!(
+            node, PolicyNode::Rule { id, label, order: Some(1), .. }
+                if id == "http-500" && label == Template::Http.label()
+        )));
+    }
 }
