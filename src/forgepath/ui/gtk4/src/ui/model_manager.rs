@@ -598,7 +598,7 @@ impl ModelsView {
                 });
                 row.add_suffix(&use_model);
             }
-            if matches!(self.target, Target::Ollama { .. }) {
+            if self.catalog_source.is_some() || !self.catalog.borrow().is_empty() {
                 row.add_suffix(&self.details_button(model.clone()));
             }
             if self.can_manage {
