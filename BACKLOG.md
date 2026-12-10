@@ -40,6 +40,7 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [x] Networkin benchmark-toisto askeltaa ajon 1.48 Diff-tehtävän 02 tarjoajatapahtumat JSONL-lokista ja näyttää ne animoidussa reittigraafissa.
 - [x] Benchmark-toiston tapahtuma- ja tuloslaatikot näkyvät yhtä aikaa, ja pallo vaihtaa reittiä tapahtuman mukaan.
 - [x] Rule templates sisältää viestikatkelman, HTTP-statusjoukon ja tarjoajakoodijoukon muokattavina graafilaatikkoina.
+- [x] Rule templates vaihtaa benchmark-toistosta muokattavaan policygraafiin, jossa Add ja pudotus toimivat.
 - [ ] Vertaa editoreita samoilla virhepohjilla. Arvioi graafimuokkaus, pysyvä simulaatiohistoria ja live-reittien näyttö.
 - [x] Changelogin merkinnät on käännetty englanniksi, ja kielivaatimus on kirjattu [AGENTS.md-tiedostoon](AGENTS.md#recording-changes).
 - [x] Benchmarkin käyttöohjeessa on [kuvakaappaus terminaalimonitorista](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa).

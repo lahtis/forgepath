@@ -54,6 +54,8 @@ Odotettu virheluokka tulee vertailupohjasta. Simulaatio ei käynnistä varamalli
 
 ## Uuden säännön lisääminen graafissa
 
+**Rule templates** avaa muokattavan policygraafin myös benchmark-toiston aikana.
+
 Hiiren rulla zoomaa graafia.
 
 1. Avaa **Rule templates** ja vedä graafiin **HTTP status**, **Provider error code**

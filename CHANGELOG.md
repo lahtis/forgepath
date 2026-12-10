@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- egui: reopen the editable policy graph when selecting Rule templates during benchmark replay.
+
 - egui: add editable Message contains, HTTP status set, and Provider code set rule templates.
 
 - egui: keep benchmark event and result nodes visible throughout playback.

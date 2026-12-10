@@ -88,6 +88,14 @@ impl Network {
         self.simulates() && self.benchmark_selected
     }
 
+    pub fn select_single_input(&mut self) {
+        if self.benchmark_selected {
+            self.benchmark_selected = false;
+            self.benchmark.playing = false;
+            self.playback = None;
+        }
+    }
+
     pub fn benchmark_event(&self) -> Option<&Event> {
         self.benchmark
             .current

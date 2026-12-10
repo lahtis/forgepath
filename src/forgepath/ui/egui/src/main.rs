@@ -380,15 +380,22 @@ impl Editor {
     fn rule_templates(&mut self, ui: &mut egui::Ui) {
         ui.label("Drag a template into the graph to create a rule.");
         for template in Template::ALL {
-            ui.horizontal_wrapped(|ui| {
-                ui.dnd_drag_source(ui.id().with(template.label()), template, |ui| {
-                    ui.strong(template.label());
-                });
-                if ui.button("Add").clicked() {
-                    self.add_template = Some(template);
-                }
-            });
+            self.template_row(ui, template);
         }
+    }
+
+    fn template_row(&mut self, ui: &mut egui::Ui, template: Template) -> egui::Response {
+        ui.horizontal_wrapped(|ui| {
+            ui.dnd_drag_source(ui.id().with(template.label()), template, |ui| {
+                ui.strong(template.label());
+            });
+            let add = ui.button("Add");
+            if add.clicked() {
+                self.add_template = Some(template);
+            }
+            add
+        })
+        .inner
     }
 
     fn policy_graph(&mut self, ui: &mut egui::Ui) {
@@ -484,8 +491,10 @@ impl Editor {
                 &ui.painter().with_clip_rect(canvas),
             );
         }
+        if !is_benchmark && self.network.is_benchmark() && self.tab == PolicyTab::RuleTemplates {
+            self.tab = PolicyTab::TestCases;
+        }
         if is_benchmark {
-            self.add_template = None;
             return;
         }
         if let Some((template, position)) = dropped.or_else(|| {
@@ -599,7 +608,12 @@ impl eframe::App for Editor {
                     ui.selectable_value(&mut self.tab, PolicyTab::Toml, "Policy TOML");
                     ui.selectable_value(&mut self.tab, PolicyTab::TestCases, "Test cases");
                     ui.selectable_value(&mut self.tab, PolicyTab::Providers, "Providers");
-                    ui.selectable_value(&mut self.tab, PolicyTab::RuleTemplates, "Rule templates");
+                    if ui
+                        .selectable_value(&mut self.tab, PolicyTab::RuleTemplates, "Rule templates")
+                        .clicked()
+                    {
+                        self.network.select_single_input();
+                    }
                 });
                 match self.tab {
                     PolicyTab::TestCases => {
@@ -698,6 +712,48 @@ fn main() -> eframe::Result {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clicking_add_creates_the_selected_template_in_the_policy_graph() {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new();
+        let mut button = egui::Rect::NOTHING;
+        let screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(900.0, 600.0),
+        ));
+        for pressed in [None, Some(true), Some(false)] {
+            let events = pressed.map_or_else(Vec::new, |pressed| {
+                let pos = button.center();
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ]
+            });
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect,
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::Panel::left("test-templates").show(ui, |ui| {
+                        button = editor.template_row(ui, Template::MessageContains).rect;
+                    });
+                    egui::CentralPanel::default().show(ui, |ui| editor.policy_graph(ui));
+                },
+            );
+            output.textures_delta.clear();
+        }
+        assert!(editor.graph.nodes().any(|node| matches!(
+            node, PolicyNode::Draft(draft) if matches!(draft.template, Template::MessageContains)
+        )));
+    }
 
     #[test]
     fn dropping_a_template_on_the_canvas_adds_a_draft_node() {
