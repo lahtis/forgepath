@@ -2,6 +2,8 @@
 mod domain;
 #[allow(dead_code)]
 mod services;
+#[allow(dead_code)]
+mod i18n;
 
 #[cfg(feature = "gui")]
 #[allow(dead_code)]

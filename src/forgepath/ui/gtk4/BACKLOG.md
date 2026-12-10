@@ -14,7 +14,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 ## Nyt
 
 - [ ] Yhtenäistä cache-polut `~/.cache/forgepath/ui/gtk4/`-rakenteeseen (migroi vanhat `~/.cache/forgepath/`-polut koskettaessa).
-- [ ] Siirrä i18n Fluent-rakenteeseen ennen kielten kasvua. Suunnitelma: [docs/fi/suunnitelmat/fluent-i18n.md](docs/fi/suunnitelmat/fluent-i18n.md).
+- [ ] Siirrä i18n Fluent-rakenteeseen ennen kielten kasvua. Suunnitelma: [docs/fi/suunnitelmat/fluent-i18n.md](docs/fi/suunnitelmat/fluent-i18n.md). (Migraatio 1 tehty: Fluent-riippuvuudet + `src/i18n/`-pohja + FI/EN `.ftl`-embed.)
 - [ ] Erottele GTK4 UI:n omat suunnitelmat/dokumentit `docs/fi/`-alle ja pidä ne ajan tasalla.
 
 ## Valmiit
