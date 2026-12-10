@@ -162,7 +162,7 @@ pub async fn call_tool(server: &McpServer, tool: &str, arguments: Value) -> Resu
         "params": {
             "protocolVersion": "2025-03-26",
             "capabilities": {},
-            "clientInfo": {"name": "forgepath-gtk4", "version": "0.1.0"}
+            "clientInfo": {"name": "forgepath", "version": "0.1.0"}
         }
     });
     let (_init_resp, session_id) = post_jsonrpc(server, &init, None).await?;
@@ -272,7 +272,7 @@ pub async fn list_tools(server: &McpServer) -> Result<Vec<McpTool>, String> {
         "params": {
             "protocolVersion": "2025-03-26",
             "capabilities": {},
-            "clientInfo": {"name": "forgepath-gtk4", "version": "0.1.0"}
+            "clientInfo": {"name": "forgepath", "version": "0.1.0"}
         }
     });
     let (_init_resp, session_id) = post_jsonrpc(server, &init, None).await?;
