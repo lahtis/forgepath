@@ -119,8 +119,12 @@ pub fn present(
     let env_file = entry(&credentials, s.env_file_path);
     let key = entry(&credentials, s.env_key_name);
 
+    let t_models = crate::i18n::I18n::new(s.lang);
     let models = group(&page, s.models);
     let add = gtk4::Button::with_label(s.add_model);
+    add.set_tooltip_text(Some(&t_models.text("common-add-hint")));
+    add.update_property(&[gtk4::accessible::Property::Label(s.add_model)]);
+    add.update_property(&[gtk4::accessible::Property::Description(&t_models.text("common-add-hint"))]);
     add.set_valign(gtk4::Align::Center);
     models.set_header_suffix(Some(&add));
     let discover_group = group(&page, "");
@@ -129,6 +133,9 @@ pub fn present(
 
     let fallbacks = group(&page, s.fallback_models);
     let add_fallback = gtk4::Button::with_label(s.add_fallback_model);
+    add_fallback.set_tooltip_text(Some(&t_models.text("common-add-hint")));
+    add_fallback.update_property(&[gtk4::accessible::Property::Label(s.add_fallback_model)]);
+    add_fallback.update_property(&[gtk4::accessible::Property::Description(&t_models.text("common-add-hint"))]);
     add_fallback.set_valign(gtk4::Align::Center);
     fallbacks.set_header_suffix(Some(&add_fallback));
     let model_choices = Rc::new(ModelChoices {
@@ -173,10 +180,17 @@ pub fn present(
         .visible(false)
         .build();
     page.append(&status);
+    let t = crate::i18n::I18n::new(s.lang);
     let save = gtk4::Button::with_label(s.save_and_connect);
+    save.set_tooltip_text(Some(&t.text("common-save-hint")));
+    save.update_property(&[gtk4::accessible::Property::Label(s.save_and_connect)]);
+    save.update_property(&[gtk4::accessible::Property::Description(&t.text("common-save-hint"))]);
     save.add_css_class("suggested-action");
     page.append(&save);
     let cancel = gtk4::Button::with_label(s.cancel);
+    cancel.set_tooltip_text(Some(&t.text("common-cancel-hint")));
+    cancel.update_property(&[gtk4::accessible::Property::Label(s.cancel)]);
+    cancel.update_property(&[gtk4::accessible::Property::Description(&t.text("common-cancel-hint"))]);
     page.append(&cancel);
     let close = window.downgrade();
     cancel.connect_clicked(move |_| {

@@ -121,13 +121,21 @@ pub fn present(
     help.set_activatable_widget(Some(&guide));
     installation.add(&help);
 
+    let t = crate::i18n::I18n::new(s.lang);
     let test = gtk4::Button::with_label(s.test_local_connection);
+    test.update_property(&[gtk4::accessible::Property::Label(s.test_local_connection)]);
+    test.set_tooltip_text(Some(s.test_local_connection));
     page.append(&test);
     let connect = gtk4::Button::with_label(s.use_existing_local_engine);
+    connect.update_property(&[gtk4::accessible::Property::Label(s.use_existing_local_engine)]);
+    connect.set_tooltip_text(Some(s.use_existing_local_engine));
     connect.set_sensitive(false);
     connect.add_css_class("suggested-action");
     page.append(&connect);
     let cancel = gtk4::Button::with_label(s.cancel);
+    cancel.set_tooltip_text(Some(&t.text("common-cancel-hint")));
+    cancel.update_property(&[gtk4::accessible::Property::Label(s.cancel)]);
+    cancel.update_property(&[gtk4::accessible::Property::Description(&t.text("common-cancel-hint"))]);
     page.append(&cancel);
 
     let probe = Rc::new(ProbeControls {

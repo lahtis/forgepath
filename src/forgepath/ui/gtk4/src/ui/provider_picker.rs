@@ -56,7 +56,11 @@ pub fn build(
         .build();
     panel.append(&scroll);
     panel.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
+    let t = crate::i18n::I18n::new(s.lang);
     let add = gtk4::Button::with_label(s.add_provider);
+    add.set_tooltip_text(Some(&t.text("common-add-hint")));
+    add.update_property(&[gtk4::accessible::Property::Label(s.add_provider)]);
+    add.update_property(&[gtk4::accessible::Property::Description(&t.text("common-add-hint"))]);
     panel.append(&add);
     let status = gtk4::Label::builder()
         .label(s.provider_save_failed)

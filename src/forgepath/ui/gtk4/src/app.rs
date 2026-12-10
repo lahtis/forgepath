@@ -1992,7 +1992,11 @@ fn open_new_project_window(
         .hexpand(true)
         .placeholder_text("Projektin kansio (polku)")
         .build();
+    let t_common = crate::i18n::I18n::new(s.lang);
     let browse = gtk4::Button::with_label(s.browse);
+    browse.set_tooltip_text(Some(&t_common.text("common-browse-hint")));
+    browse.update_property(&[gtk4::accessible::Property::Label(s.browse)]);
+    browse.update_property(&[gtk4::accessible::Property::Description(&t_common.text("common-browse-hint"))]);
     path_row.append(&path_entry);
     path_row.append(&browse);
     content.append(&path_row);
@@ -2012,7 +2016,13 @@ fn open_new_project_window(
     let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     actions.set_halign(gtk4::Align::End);
     let cancel = gtk4::Button::with_label(s.cancel);
+    cancel.set_tooltip_text(Some(&t_common.text("common-cancel-hint")));
+    cancel.update_property(&[gtk4::accessible::Property::Label(s.cancel)]);
+    cancel.update_property(&[gtk4::accessible::Property::Description(&t_common.text("common-cancel-hint"))]);
     let create = gtk4::Button::with_label(s.create_project);
+    create.set_tooltip_text(Some(&t_common.text("common-add-hint")));
+    create.update_property(&[gtk4::accessible::Property::Label(s.create_project)]);
+    create.update_property(&[gtk4::accessible::Property::Description(&t_common.text("common-add-hint"))]);
     create.add_css_class("suggested-action");
     actions.append(&cancel);
     actions.append(&create);
