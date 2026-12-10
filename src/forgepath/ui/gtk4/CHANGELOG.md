@@ -8,3 +8,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 - Add a GTK4-specific changelog and update agent instructions to use it for UI changes.
+- Add a GTK4-specific backlog and update agent instructions to use it for UI status tracking.

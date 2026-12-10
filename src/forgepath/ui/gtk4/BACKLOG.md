@@ -1,0 +1,20 @@
+# GTK4 UI – backlog
+
+Tämä backlog koskee vain Forgepathin GTK4/Libadwaita-käyttöliittymää (`src/forgepath/ui/gtk4/`).
+Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
+
+## Käytännöt
+
+- Kirjaa GTK4 UI -muutokset myös `CHANGELOG.md`-tiedostoon (`Unreleased`).
+- Pidä kirjauskieli changelogissa englanniksi; backlog voi olla suomeksi.
+- Kun tehtävä valmistuu, päivitä tila tähän backlogiin samassa commitissa.
+
+## Nyt
+
+- [ ] Yhtenäistä cache-polut `~/.cache/forgepath/ui/gtk4/`-rakenteeseen (migroi vanhat `~/.cache/forgepath/`-polut koskettaessa).
+- [ ] Erottele GTK4 UI:n omat suunnitelmat/dokumentit `docs/fi/`-alle ja pidä ne ajan tasalla.
+
+## Valmiit
+
+- [x] Oma GTK4 UI -changelog (`CHANGELOG.md`).
+- [x] Oma GTK4 UI -backlog (`BACKLOG.md`).
