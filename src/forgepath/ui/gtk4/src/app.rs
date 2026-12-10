@@ -2411,6 +2411,11 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                 chat.append_message("system", &crate::i18n::t(lang, "chat-merge-requires-confirmation"));
                 log_chat(&project, conversation.as_deref(), "system", "merge_request", "merge requested by user; requires explicit confirmation");
             }
+            Command::Clear => {
+                let _ = state_store::clear_conversation(project.as_deref(), conversation.as_deref());
+                chat.clear();
+                chat.append_message("system", &crate::i18n::t(lang, "chat-cleared"));
+            }
             Command::MemorySearch { query } => {
                 start_mcp_memory_search(query, project.clone(), conversation.clone(), chat.clone(), status.clone(), lang);
             }

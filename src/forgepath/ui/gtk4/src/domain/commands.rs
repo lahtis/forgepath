@@ -5,6 +5,7 @@ pub enum Command {
     Cancel,
     ShowDiff,
     Merge,
+    Clear,
     MemorySearch { query: String },
     MemorySave { content: String, title: Option<String>, tags: Vec<String> },
     MemoryRead { id: String },
@@ -31,6 +32,7 @@ pub fn parse_command(input: &str) -> Option<Command> {
         "/cancel" | "/peru" => Some(Command::Cancel),
         "/show-diff" | "/diff" | "/nayta-diff" => Some(Command::ShowDiff),
         "/merge" | "/yhdista" => Some(Command::Merge),
+        "/clear" | "/tyhjenna" | "/tyhjennä" => Some(Command::Clear),
         "/muisti" | "/memory" => parse_memory_command(arg),
         _ => None,
     }
@@ -156,6 +158,8 @@ mod tests {
         assert_eq!(parse_command("/merge"), Some(Command::Merge));
         assert_eq!(parse_command("/yhdista"), Some(Command::Merge));
         assert_eq!(parse_command("/yhdistä"), Some(Command::Merge));
+        assert_eq!(parse_command("/clear"), Some(Command::Clear));
+        assert_eq!(parse_command("/tyhjennä"), Some(Command::Clear));
     }
 
     #[test]

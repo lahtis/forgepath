@@ -157,11 +157,18 @@ pub fn set_conversation_meta(project: Option<&str>, conversation_id: &str, meta:
 }
 
 pub fn delete_conversation(project: Option<&str>, conversation_id: &str) -> std::io::Result<()> {
+    clear_conversation(project, Some(conversation_id))?;
+    let _ = set_conversation_meta(project, conversation_id, ConversationMeta::default());
+    Ok(())
+}
+
+pub fn clear_conversation(project: Option<&str>, conversation_id: Option<&str>) -> std::io::Result<()> {
     let Some(path) = default_log_file() else { return Err(std::io::Error::other("no log file")); };
     let entries = read_jsonl(&path)?;
     let mut kept = Vec::new();
     for entry in entries {
-        let same = entry.project.as_deref() == project && entry.conversation_id.as_deref() == Some(conversation_id);
+        let same = entry.project.as_deref() == project && entry.conversation_id.as_deref() == conversation_id;
+        // Keep conversation marker entries? No, clear means clear.
         if !same {
             kept.push(entry);
         }
@@ -174,8 +181,6 @@ pub fn delete_conversation(project: Option<&str>, conversation_id: &str) -> std:
         let line = serde_json::to_string(&entry).unwrap_or_else(|_| "{}".into());
         f.write_all(format!("{line}\n").as_bytes())?;
     }
-    // Also remove metadata.
-    let _ = set_conversation_meta(project, conversation_id, ConversationMeta::default());
     Ok(())
 }
 
