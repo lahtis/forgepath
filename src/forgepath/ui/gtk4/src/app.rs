@@ -181,11 +181,14 @@ fn build_ui(app: &adw::Application) {
         .shrink_start_child(false)
         .position(280)
         .build();
+    let t = crate::i18n::I18n::new(state.borrow().lang);
     let toggle_sidebar = gtk4::ToggleButton::builder()
         .icon_name("sidebar-show-symbolic")
         .tooltip_text(s.toggle_sidebar)
         .active(true)
         .build();
+    toggle_sidebar.update_property(&[gtk4::accessible::Property::Label(s.toggle_sidebar)]);
+    toggle_sidebar.update_property(&[gtk4::accessible::Property::Description(&t.text("common-sidebar-toggle-hint"))]);
     let sidebar_root = sidebar.root.clone();
     toggle_sidebar.connect_toggled(move |button| sidebar_root.set_visible(button.is_active()));
     header.pack_start(&toggle_sidebar);

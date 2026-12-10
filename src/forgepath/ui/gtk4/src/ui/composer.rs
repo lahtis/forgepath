@@ -69,14 +69,19 @@ pub fn build(s: &crate::ui::strings::Strings) -> ComposerParts {
         buffer.connect_changed(move |buf| update(buf));
     }
 
+    let t = crate::i18n::I18n::new(s.lang);
     let attach_button = gtk4::Button::builder()
         .icon_name("mail-attachment-symbolic")
         .tooltip_text(s.attach_text)
         .css_classes(["flat"])
         .build();
     attach_button.update_property(&[gtk4::accessible::Property::Label(s.attach_text)]);
+    attach_button.update_property(&[gtk4::accessible::Property::Description(&t.text("common-attach-text-hint"))]);
 
     let send_button = gtk4::Button::with_label(s.send);
+    send_button.set_tooltip_text(Some(&t.text("common-send-hint")));
+    send_button.update_property(&[gtk4::accessible::Property::Label(s.send)]);
+    send_button.update_property(&[gtk4::accessible::Property::Description(&t.text("common-send-hint"))]);
     send_button.add_css_class("suggested-action");
 
     let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);

@@ -141,16 +141,24 @@ pub fn present(
     page.set_margin_top(16);
     page.set_margin_bottom(20);
     let controls = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let t = crate::i18n::I18n::new(s.lang);
     let search = gtk4::SearchEntry::builder()
         .placeholder_text(s.search_models)
         .hexpand(true)
         .build();
     search.update_property(&[gtk4::accessible::Property::Label(s.search_models)]);
+    search.set_tooltip_text(Some(&t.text("common-search-hint")));
     controls.append(&search);
     let refresh = gtk4::Button::with_label(s.refresh_models);
+    refresh.set_tooltip_text(Some(&t.text("common-refresh-hint")));
+    refresh.update_property(&[gtk4::accessible::Property::Label(s.refresh_models)]);
+    refresh.update_property(&[gtk4::accessible::Property::Description(&t.text("common-refresh-hint"))]);
     refresh.set_sensitive(!matches!(target, Target::None));
     controls.append(&refresh);
     let add = gtk4::Button::with_label(s.add_model);
+    add.set_tooltip_text(Some(&t.text("common-add-hint")));
+    add.update_property(&[gtk4::accessible::Property::Label(s.add_model)]);
+    add.update_property(&[gtk4::accessible::Property::Description(&t.text("common-add-hint"))]);
     add.set_visible(can_manage);
     add.add_css_class("suggested-action");
     controls.append(&add);
@@ -178,6 +186,9 @@ pub fn present(
         .build();
     progress.append(&status);
     let stop = gtk4::Button::with_label(s.cancel);
+    stop.set_tooltip_text(Some(&t.text("common-cancel-hint")));
+    stop.update_property(&[gtk4::accessible::Property::Label(s.cancel)]);
+    stop.update_property(&[gtk4::accessible::Property::Description(&t.text("common-cancel-hint"))]);
     stop.set_visible(false);
     progress.append(&stop);
     page.append(&progress);
@@ -474,9 +485,12 @@ impl ModelsView {
                 _ => false,
             };
             if can_download {
+                let t = crate::i18n::I18n::new(self.strings.lang);
                 let download = gtk4::Button::with_label(self.strings.download_model);
                 download.set_valign(gtk4::Align::Center);
-                download.set_tooltip_text(Some(&model.id));
+                download.set_tooltip_text(Some(&format!("{} — {}", t.text("models-download-hint"), model.id)));
+                download.update_property(&[gtk4::accessible::Property::Label(self.strings.download_model)]);
+                download.update_property(&[gtk4::accessible::Property::Description(&t.text("models-download-hint"))]);
                 let view = Rc::downgrade(self);
                 let name = model.id.clone();
                 download.connect_clicked(move |_| {

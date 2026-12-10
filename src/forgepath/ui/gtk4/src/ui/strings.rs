@@ -1,20 +1,8 @@
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Lang {
-    Fi,
-    En,
-}
-
-impl Lang {
-    pub fn from_code(code: &str) -> Self {
-        match code.trim().to_lowercase().as_str() {
-            "en" | "en-us" | "en-gb" | "english" => Self::En,
-            _ => Self::Fi,
-        }
-    }
-}
+pub use crate::i18n::Lang;
 
 #[derive(Debug, Clone)]
 pub struct Strings {
+    pub lang: Lang,
     pub app_title: &'static str,
     pub new_project: &'static str,
     pub open_project: &'static str,
@@ -192,6 +180,7 @@ pub struct Strings {
 pub fn strings(lang: Lang) -> Strings {
     match lang {
         Lang::Fi => Strings {
+            lang: Lang::Fi,
             app_title: "Forgepath",
             new_project: "Uusi projekti",
             open_project: "Avaa projekti",
@@ -366,6 +355,7 @@ pub fn strings(lang: Lang) -> Strings {
             you: "sinä",
         },
         Lang::En => Strings {
+            lang: Lang::En,
             app_title: "Forgepath",
             new_project: "New project",
             open_project: "Open project",
