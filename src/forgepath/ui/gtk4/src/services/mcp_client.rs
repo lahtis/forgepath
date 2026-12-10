@@ -9,17 +9,38 @@ pub struct McpServer {
     pub name: String,
     pub url: String,
     pub bearer_env: Option<String>,
+    pub env_file: Option<String>,
 }
 
 fn bearer(server: &McpServer) -> Result<Option<String>, String> {
     let Some(env) = server.bearer_env.as_ref().filter(|s| !s.trim().is_empty()) else {
         return Ok(None);
     };
-    let val = std::env::var(env).ok().filter(|v| !v.trim().is_empty());
-    if val.is_none() {
-        return Err(format!("Missing MCP API key environment variable: {env}"));
+    if let Some(val) = std::env::var(env).ok().filter(|v| !v.trim().is_empty()) {
+        return Ok(Some(val));
     }
-    Ok(val)
+    if let Some(path) = server.env_file.as_ref().filter(|s| !s.trim().is_empty()) {
+        if let Some(val) = read_env_file_value(std::path::Path::new(path), env) {
+            return Ok(Some(val));
+        }
+    }
+    Err(format!("Missing MCP API key environment variable: {env} (set env or configure mcp.env_file)"))
+}
+
+fn read_env_file_value(path: &std::path::Path, key: &str) -> Option<String> {
+    let text = std::fs::read_to_string(path).ok()?;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') { continue; }
+        let Some((k, v)) = line.split_once('=') else { continue; };
+        if k.trim() != key { continue; }
+        let mut v = v.trim().to_string();
+        if (v.starts_with('"') && v.ends_with('"') && v.len() >= 2) || (v.starts_with('\'') && v.ends_with('\'') && v.len() >= 2) {
+            v = v[1..v.len()-1].to_string();
+        }
+        if !v.is_empty() { return Some(v); }
+    }
+    None
 }
 
 #[cfg(feature = "gui")]

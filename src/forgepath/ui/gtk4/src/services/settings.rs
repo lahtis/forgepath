@@ -25,6 +25,9 @@ pub struct McpSettings {
     /// Optional MCP tool name override for save/add.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_save: Option<String>,
+    /// Optional .env file path for API key lookup (KEY=VALUE lines).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env_file: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

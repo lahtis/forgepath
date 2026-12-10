@@ -2496,6 +2496,7 @@ fn mcp_server_from_settings(settings: &crate::services::settings::UiSettings) ->
         name: mcp.name.clone().unwrap_or_else(|| "mcp".into()),
         url: mcp.url.clone().unwrap_or_default(),
         bearer_env: mcp.api_key_env.clone(),
+        env_file: mcp.env_file.clone(),
     }
 }
 
