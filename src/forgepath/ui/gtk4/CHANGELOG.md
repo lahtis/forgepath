@@ -27,3 +27,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Remove the `Strings` shim from GTK4 UI: convert provider/model/sidebar/composer/app modules to `Lang` (copy), drop `Rc<Strings>`/`strings::strings(...)`, and delete `src/ui/strings.rs`.
 - Migrate remaining GTK4 app.rs UI strings (project settings, settings page, router drafts/actions/statuses, error blueprint inspector/simulation, new-project placeholders) to Fluent keys and unify call style (`t()`/`I18n::text` with `Lang`).
 - Localize remaining router draft form labels/placeholders (provider/research/tier fields), policy editor small fields, and panic fallback text in app.rs.
+- Localize graph editor palette labels/tooltips and last visible app.rs strings (rule/policy inspector messages, new-project config template comment).

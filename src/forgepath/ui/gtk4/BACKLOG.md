@@ -18,7 +18,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] Poista `Strings`-shim kokonaan: allekirjoitukset/kutsut siirretty `Lang`-tyyppiin, `Rc<Strings>`/`strings::strings(...)` poistettu, `src/ui/strings.rs` ja `pub mod strings;` poistettu.
 - [x] Siivottu app.rs:n näkyvät kovakoodatut UI-tekstit (projektiasetukset, asetussivu, router draftit/toiminnot/tilaviestit, error blueprint inspector/simulaatio, uuden projektin placeholderit) Fluent-avaimiksi; i18n-kutsutyyli yhtenäistetty (`Lang` + `t()`/`I18n`).
 - [x] Siivottu router-draft-lomakkeen kenttäotsikot/placeholderit (provider/research/tier), policy-editorin pienet kentät ja panic-fallback-teksti i18n-avaimiksi.
-- [ ] Tarkista jäljellä olevat tekniset/harvinaiset kovakoodatut merkkijonot app.rs:ssä (esim. graph-viewin sisäiset tekstit, loki/debug-viestit) ja päätä tapauskohtaisesti lokalisoidaanko.
+- [x] Lokalisoitu graph-editorin paletin näkyvät tekstit ja viimeiset app.rs:n käyttäjälle näkyvät kovakoodatut viestit (sääntö/policy-inspector, uuden projektin config-kommentti).
+- [ ] Jäljellä vain teknisiä tunnisteita/lyhenteitä (esim. rpm/rpd/tpm/tpd, porttinimet, action-id:t) ja ei-UI-lokitekstejä; ei lokalisoida ilman käyttäjäarvoa.
 - [ ] Erottele GTK4 UI:n omat suunnitelmat/dokumentit `docs/fi/`-alle ja pidä ne ajan tasalla.
 
 ## Valmiit

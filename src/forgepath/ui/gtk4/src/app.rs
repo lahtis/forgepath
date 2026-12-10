@@ -1305,7 +1305,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             match value {
                 Some(value) => {
                     let graph = crate::services::router_graph::graph_from_toml(&value);
-                    let editor = ui::graph_view::GraphEditor::new();
+                    let editor = ui::graph_view::GraphEditor::new(lang);
                     editor.view.set_graph(graph);
                     editor.view.widget.set_content_width(1400);
                     editor.view.widget.set_content_height(900);
@@ -1381,7 +1381,7 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
     let t = crate::i18n::I18n::new(lang);
     let original = std::rc::Rc::new(std::cell::RefCell::new(value.clone()));
     let graph = crate::services::router_graph::graph_from_toml(&value);
-    let editor = ui::graph_view::GraphEditor::new();
+    let editor = ui::graph_view::GraphEditor::new(lang);
     editor.view.set_graph(graph);
     editor.view.widget.set_content_width(1600);
     editor.view.widget.set_content_height(2400);
@@ -1470,7 +1470,7 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
             if let Some(idx_str) = id.strip_prefix("rule:") {
                 if let Ok(idx) = idx_str.parse::<usize>() {
                     if let Some(rule) = value.get("rule").and_then(|v| v.as_array()).and_then(|a| a.get(idx)) {
-                        insp_kind.set_label(&format!("Sääntö: {}", id));
+                        insp_kind.set_label(&crate::i18n::tf(lang, "ui-router-rule-label", &[("id", &id)]));
                         rule_id.set_text(rule.get("id").and_then(|v| v.as_str()).unwrap_or(""));
                         let code = rule.get("code").and_then(|v| v.as_str()).unwrap_or("");
                         rule_code.set_active_id(Some(code));
@@ -1575,7 +1575,7 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
             for n in &mut graph.nodes { if let Some(on) = old.nodes.iter().find(|x| x.id == n.id) { n.x = on.x; n.y = on.y; } }
             view_c.set_graph(graph);
             if let Ok(mut o) = original.try_borrow_mut() { *o = value; }
-            insp_kind.set_label(&format!("Policy {} päivitetty graafiin (tallenna erikseen)", code));
+            insp_kind.set_label(&crate::i18n::tf(lang, "ui-router-policy-updated", &[("code", &code)]));
         });
     }
     let toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
@@ -2118,7 +2118,7 @@ fn open_new_project_window(
             if create_config.is_active() {
                 let cfg = project_path.join("config.toml");
                 if !cfg.exists() {
-                    let _ = std::fs::write(&cfg, "# Forgepath project config\n# Lisää provider- ja rooliasetukset tähän.\n");
+                    let _ = std::fs::write(&cfg, crate::i18n::t(lang, "chat-config-template-comment") + "\n");
                     chat.append_message("system", &crate::i18n::t(s_create, "chat-config-created"));
                 }
             }

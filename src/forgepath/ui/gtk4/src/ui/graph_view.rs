@@ -391,27 +391,28 @@ impl GraphView {
 }
 
 impl GraphEditor {
-    pub fn new() -> Self {
+    pub fn new(lang: crate::i18n::Lang) -> Self {
+        let t = crate::i18n::I18n::new(lang);
         let view = GraphView::new();
         let root = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
 
         let palette = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
         palette.set_margin_top(8); palette.set_margin_bottom(8); palette.set_margin_start(8); palette.set_margin_end(8);
         palette.set_width_request(180);
-        let title = gtk4::Label::builder().label("Laatikot / Boxes").halign(gtk4::Align::Start).css_classes(["title-4"]).build();
+        let title = gtk4::Label::builder().label(&t.text("ui-graph-boxes")).halign(gtk4::Align::Start).css_classes(["title-4"]).build();
         palette.append(&title);
 
-        let items: Vec<(&str, &str, Vec<(&str, PortSide, &str)>)> = vec![
-            ("provider", "Provider", vec![("in", PortSide::In, "flow"), ("out", PortSide::Out, "flow")]),
-            ("tier", "Tier/Limit", vec![("in", PortSide::In, "tier"), ("out", PortSide::Out, "tier")]),
-            ("routing", "Routing", vec![("in", PortSide::In, "routing"), ("out", PortSide::Out, "routing")]),
-            ("error_rule", "Error rule", vec![("in", PortSide::In, "error"), ("out", PortSide::Out, "code")]),
-            ("error_code", "Error code/policy", vec![("in", PortSide::In, "code")]),
-            ("generic", "Generic box", vec![("in", PortSide::In, "flow"), ("out", PortSide::Out, "flow")]),
+        let items: Vec<(&str, String, Vec<(&str, PortSide, &str)>)> = vec![
+            ("provider", t.text("ui-graph-provider"), vec![("in", PortSide::In, "flow"), ("out", PortSide::Out, "flow")]),
+            ("tier", t.text("ui-graph-tier-limit"), vec![("in", PortSide::In, "tier"), ("out", PortSide::Out, "tier")]),
+            ("routing", t.text("ui-graph-routing"), vec![("in", PortSide::In, "routing"), ("out", PortSide::Out, "routing")]),
+            ("error_rule", t.text("ui-graph-error-rule"), vec![("in", PortSide::In, "error"), ("out", PortSide::Out, "code")]),
+            ("error_code", t.text("ui-graph-error-code-policy"), vec![("in", PortSide::In, "code")]),
+            ("generic", t.text("ui-graph-generic-box"), vec![("in", PortSide::In, "flow"), ("out", PortSide::Out, "flow")]),
         ];
 
         for (kind, label, ports) in items {
-            let btn = gtk4::Button::with_label(label);
+            let btn = gtk4::Button::with_label(&label);
             let view_c = view.clone();
             let kind = kind.to_string();
             let label_s = label.to_string();

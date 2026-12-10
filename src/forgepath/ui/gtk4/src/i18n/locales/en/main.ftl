@@ -408,3 +408,15 @@ ui-router-policy-cooldown-placeholder = cooldown (none/transient/quota_24h/...)
 ui-router-policy-backoff-placeholder = backoff
 ui-router-policy-fallback = Fallback
 ui-router-unknown-panic = unknown panic
+ui-graph-boxes = Boxes
+ui-graph-provider = Provider
+ui-graph-tier-limit = Tier/Limit
+ui-graph-routing = Routing
+ui-graph-error-rule = Error rule
+ui-graph-error-code-policy = Error code/policy
+ui-graph-generic-box = Generic box
+ui-router-rule-label = Rule: { $id }
+ui-router-policy-updated = Policy { $code } updated in graph (save separately)
+chat-config-template-comment =
+    # Forgepath project config
+    # Add provider and role settings here.

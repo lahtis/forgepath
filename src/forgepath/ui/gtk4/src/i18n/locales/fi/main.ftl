@@ -408,3 +408,15 @@ ui-router-policy-cooldown-placeholder = cooldown (none/transient/quota_24h/...)
 ui-router-policy-backoff-placeholder = backoff
 ui-router-policy-fallback = Fallback
 ui-router-unknown-panic = tuntematon panic
+ui-graph-boxes = Laatikot
+ui-graph-provider = Provider
+ui-graph-tier-limit = Tier/Limit
+ui-graph-routing = Reititys
+ui-graph-error-rule = Virhesääntö
+ui-graph-error-code-policy = Virhekoodi/policy
+ui-graph-generic-box = Yleinen laatikko
+ui-router-rule-label = Sääntö: { $id }
+ui-router-policy-updated = Policy { $code } päivitetty graafiin (tallenna erikseen)
+chat-config-template-comment =
+    # Forgepath project config
+    # Lisää provider- ja rooliasetukset tähän.
