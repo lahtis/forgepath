@@ -35,7 +35,9 @@ Editorin käyttämä `forgepath`-komento haetaan PATHista. Aseta tarvittaessa
    istunnon historian uusimmasta vanhimpaan. Kopioon sisältyvät syöte ja tulos.
 3. Muokkaa sääntöjä vasemman reunan TOML-luonnoksessa. **Refresh graph** päivittää
    näkymän ja **Export copy** validoi säännöt ForgePathilla ennen uuden tiedoston
-   luomista. Syötä viennille polku, jota ei vielä ole olemassa.
+   luomista. Syötä viennille polku, jota ei vielä ole olemassa. **Save policy**
+   validoi ja tallentaa luonnoksen takaisin avattuun tiedostoon. Käytä ensin
+   laatikon **Add rule**- tai **Apply**-painiketta, jotta muutos tulee luonnokseen.
 
 Vertailupohjalla HTTP 405 palauttaa `METHOD_NOT_ALLOWED` ja HTTP 418
 käyttää fallbackia `UNKNOWN_ERROR`.
@@ -96,7 +98,8 @@ Simulaatiohistoria säilyy istunnon ajan.
 
 Laatikot kohdistuvat ruudukkoon, kun päästät irti raahauksesta. Editorin
 tallentama `policy.toml.layout.json` säilyttää laatikoiden paikat policy-tiedoston vieressä. **Export copy** tallentaa myös asettelun
-uuden kopion viereen. Lomakkeet ja niiden arvot luodaan avatusta TOMLista.
+uuden kopion viereen. **Save policy** tallentaa sen avatun tiedoston viereen.
+Lomakkeet ja niiden arvot luodaan avatusta TOMLista.
 Avoimen valintalistan selaaminen hiiren rullalla ei zoomaa graafia.
 
 ## Network-solmu

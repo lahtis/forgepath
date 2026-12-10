@@ -223,6 +223,7 @@ struct Editor {
     network: Network,
     graph_source: String,
     saved_policy: String,
+    opened_policy_contents: Option<String>,
     confirm_new_policy: bool,
     reference_codes: Vec<String>,
     add_template: Option<PaletteItem>,
@@ -248,6 +249,7 @@ impl Editor {
             graph: graph::build(&rules),
             graph_source: EXAMPLE.into(),
             saved_policy: EXAMPLE.into(),
+            opened_policy_contents: None,
             confirm_new_policy: false,
             network: Network::default(),
             benchmark_graph: graph::benchmark_graph(&[]),
@@ -361,22 +363,57 @@ impl Editor {
     }
 
     fn export(&mut self) -> Result<(), String> {
-        let rules = self
-            .draft
-            .parse()
-            .map_err(|error: toml::de::Error| error.to_string())?;
-        evaluate(&self.program, &rules, &Case::default())?;
+        self.validate_policy_draft()?;
+        let path = PathBuf::from(self.export_path.trim());
         let mut file = OpenOptions::new()
             .write(true)
             .create_new(true)
-            .open(self.export_path.trim())
+            .open(&path)
             .map_err(|error| error.to_string())?;
         file.write_all(self.draft.as_bytes())
             .map_err(|error| error.to_string())?;
         self.saved_policy.clone_from(&self.draft);
-        self.capture_layout()
-            .save(Path::new(self.export_path.trim()))
+        let layout = self.capture_layout();
+        if self.layout_state.is_none() {
+            let opened = path.canonicalize().unwrap_or_else(|_| path.clone());
+            self.loaded_path = opened.to_string_lossy().into_owned();
+            self.opened_policy_contents = Some(self.draft.clone());
+            self.layout_state = Some((opened, self.capture_layout()));
+        }
+        layout
+            .save(&path)
             .map_err(|error| format!("Policy exported, but layout could not be saved: {error}"))
+    }
+
+    fn validate_policy_draft(&self) -> Result<toml::Value, String> {
+        let rules = self
+            .draft
+            .parse::<toml::Value>()
+            .map_err(|error| error.to_string())?;
+        evaluate(&self.program, &rules, &Case::default())?;
+        Ok(rules)
+    }
+
+    fn save_open_policy(&mut self) -> Result<(), String> {
+        let Some((path, _)) = &self.layout_state else {
+            return Err("Open a policy file or use Export copy for a new policy".into());
+        };
+        let expected = self
+            .opened_policy_contents
+            .as_deref()
+            .ok_or("Missing opened policy contents")?;
+        let path = path.clone();
+        let rules = self.validate_policy_draft()?;
+        replace_open_policy(&path, expected, &self.draft)?;
+        self.opened_policy_contents = Some(self.draft.clone());
+        self.saved_policy.clone_from(&self.draft);
+        self.refresh_graph(&rules);
+        let layout = self.capture_layout();
+        layout
+            .save(&path)
+            .map_err(|error| format!("Policy saved, but layout could not be saved: {error}"))?;
+        self.layout_state = Some((path, layout));
+        Ok(())
     }
 
     fn capture_layout(&self) -> layout::Layout {
@@ -425,6 +462,7 @@ impl Editor {
             Err(error) => format!("Policy loaded, but layout could not be restored: {error}"),
         };
         self.sync_rule_forms(&rules);
+        self.opened_policy_contents = Some(self.draft.clone());
         self.saved_policy.clone_from(&self.draft);
         self.confirm_new_policy = false;
         self.graph_source.clone_from(&self.draft);
@@ -440,6 +478,7 @@ impl Editor {
         self.graph = Snarl::new();
         self.loaded_path.clear();
         self.export_path.clear();
+        self.opened_policy_contents = None;
         self.layout_state = None;
         self.drag_positions.clear();
         self.selected_rule = None;
@@ -510,6 +549,19 @@ impl Editor {
                 }
                 Err(error) => format!("Could not open {}: {error}", path.display()),
             };
+        }
+        if ui
+            .add_enabled(
+                self.layout_state.is_some(),
+                egui::Button::new("Save policy"),
+            )
+            .on_disabled_hover_text("Use Export copy to give a new policy its first filename")
+            .clicked()
+        {
+            self.message = self
+                .save_open_policy()
+                .map(|()| "Policy saved".into())
+                .unwrap_or_else(|error| error);
         }
         ui.horizontal(|ui| {
             ui.label("Export path");
@@ -1071,6 +1123,34 @@ impl eframe::App for Editor {
     }
 }
 
+fn replace_open_policy(path: &Path, expected: &str, draft: &str) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let metadata = fs::metadata(path).map_err(|error| error.to_string())?;
+    if !metadata.is_file() {
+        return Err("Expected an existing policy file".into());
+    }
+    let mut temporary =
+        tempfile::NamedTempFile::new_in(parent).map_err(|error| error.to_string())?;
+    temporary
+        .write_all(draft.as_bytes())
+        .map_err(|error| error.to_string())?;
+    temporary
+        .as_file()
+        .set_permissions(metadata.permissions())
+        .map_err(|error| error.to_string())?;
+    let latest = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    if latest != expected {
+        return Err(
+            "Policy changed on disk. Reload it or use Export copy to keep this draft.".into(),
+        );
+    }
+    temporary.persist(path).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
 fn wheel_zoom(ctx: &egui::Context, canvas: egui::Rect) -> Option<(egui::Pos2, egui::Vec2)> {
     if egui::Popup::is_any_open(ctx) {
         return None;
@@ -1096,6 +1176,37 @@ fn main() -> eframe::Result {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn in_place_save_keeps_inline_rules_and_rejects_external_changes() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("policy.toml");
+        let original = r#"schema_version = 1
+rule = [{ id = "http-400", when = { status = 400 }, code = "UNKNOWN_ERROR" }, { id = "http-500", when = { status = 500 }, code = "UNKNOWN_ERROR" }, { id = "http-401", when = { status = 401 }, code = "MISSING_SESSION_ID" }]
+
+[policy]
+# Keep this policy comment.
+[policy.UNKNOWN_ERROR]
+temporary = false
+node_breaker = false
+
+[policy.MISSING_SESSION_ID]
+temporary = false
+cooldown = "none"
+hint = "Check OpenCode session requirements."
+"#;
+        fs::write(&path, original).unwrap();
+        let edit = original.replace("status = 500", "status = 503");
+        replace_open_policy(&path, original, &edit).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), edit);
+        let paste = original.replace("status = 500", "status = 502");
+        assert!(
+            replace_open_policy(&path, original, &paste)
+                .unwrap_err()
+                .contains("changed on disk")
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), edit);
+    }
 
     #[cfg(unix)]
     #[test]
@@ -1228,6 +1339,19 @@ mod tests {
         assert_eq!(rules["rule"].as_array().unwrap().len(), 2);
         assert_eq!(rules["rule"][0]["when"]["status"].as_integer(), Some(400));
         assert_eq!(rules["rule"][1]["when"]["status"].as_integer(), Some(503));
+
+        reopened.program = editor.program;
+        reopened.draft = reopened.draft.replace("status = 503", "status = 502");
+        reopened.save_open_policy().unwrap();
+        let mut saved_again = Editor::new();
+        saved_again.load_policy(&path).unwrap();
+        let parsed: toml::Value = saved_again.draft.parse().unwrap();
+        assert_eq!(parsed["rule"][1]["when"]["status"].as_integer(), Some(502));
+        for (pos, node) in saved_again.graph.nodes_pos() {
+            if let PolicyNode::Rule { id, .. } = node {
+                assert_eq!(Some(&pos), before.get(id));
+            }
+        }
     }
 
     #[test]
