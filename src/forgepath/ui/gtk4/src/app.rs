@@ -2102,7 +2102,6 @@ fn refresh_conversations(list: &gtk4::ListBox, state: &SharedState, lang: Lang, 
             list.select_row(Some(&row));
         }
     };
-    add_row(None, crate::i18n::t(lang, "chat-previous-chat"));
     for (index, entry) in state_store::project_entries(&entries, project_ref)
         .filter(|entry| entry.kind == "conversation")
         .enumerate()
