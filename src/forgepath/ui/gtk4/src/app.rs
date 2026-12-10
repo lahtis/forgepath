@@ -2664,25 +2664,36 @@ fn format_mcp_search_result(value: &serde_json::Value) -> String {
         // If it's JSON with results array, render a compact summary.
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
             if let Some(results) = v.get("results").and_then(|r| r.as_array()) {
-                return format_search_results(results);
+                return format_search_results(results, ignored_fields(&v));
             }
         }
         if let Some(results) = value.get("results").and_then(|r| r.as_array()) {
-            return format_search_results(results);
+            return format_search_results(results, ignored_fields(value));
         }
         return text;
     }
     if let Some(results) = value.get("results").and_then(|r| r.as_array()) {
-        return format_search_results(results);
+        return format_search_results(results, ignored_fields(value));
     }
     serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string())
 }
 
-fn format_search_results(results: &[serde_json::Value]) -> String {
-    if results.is_empty() {
-        return "No results.".to_string();
-    }
+fn ignored_fields(v: &serde_json::Value) -> Vec<String> {
+    v.get("ignoredFields")
+        .and_then(|v| v.as_array())
+        .map(|arr| arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+        .unwrap_or_default()
+}
+
+fn format_search_results(results: &[serde_json::Value], ignored: Vec<String>) -> String {
     let mut out = String::new();
+    if !ignored.is_empty() {
+        out.push_str(&format!("Warning: ignored fields: {}\n\n", ignored.join(", ")));
+    }
+    if results.is_empty() {
+        out.push_str("No results.");
+        return out;
+    }
     for (i, r) in results.iter().take(10).enumerate() {
         let title = r.get("title").and_then(|v| v.as_str()).unwrap_or("(untitled)");
         let url = r.get("url").and_then(|v| v.as_str()).unwrap_or("");

@@ -60,13 +60,13 @@ async fn post_jsonrpc(server: &McpServer, body: &Value, session_id: Option<&str>
     let stdout = stdout.unwrap_or_default();
     let (raw, status) = stdout.rsplit_once("\n__HTTP_STATUS__:").ok_or("invalid MCP response")?;
     let status = status.trim();
-    if status != "200" && status != "202" {
-        return Err(format!("HTTP {status}"));
-    }
     // Split headers/body
     let (headers, body_text) = split_headers_body(raw);
     let new_session = header_value(&headers, "mcp-session-id").map(|s| s.to_string());
     let body_text = body_text.trim();
+    if status != "200" && status != "202" {
+        return Err(format_http_error(status, body_text));
+    }
     if body_text.is_empty() {
         return Ok((json!({}), new_session.or(session_id.map(str::to_string))));
     }
@@ -142,10 +142,74 @@ pub async fn call_tool(server: &McpServer, tool: &str, arguments: Value) -> Resu
     });
     let (resp, _) = post_jsonrpc(server, &call, session_id.as_deref()).await?;
     if let Some(err) = resp.get("error") {
-        let msg = err.get("message").and_then(|v| v.as_str()).unwrap_or("MCP error");
-        return Err(msg.to_string());
+        return Err(format_jsonrpc_error(err));
     }
-    Ok(resp.get("result").cloned().unwrap_or(resp))
+    let result = resp.get("result").cloned().unwrap_or(resp);
+    if result.get("isError").and_then(|v| v.as_bool()) == Some(true) {
+        let msg = extract_text_content(&result);
+        return Err(classify_message(if msg.trim().is_empty() { "MCP tool error".into() } else { msg }));
+    }
+    Ok(result)
+}
+
+fn format_http_error(status: &str, body: &str) -> String {
+    if let Ok(v) = serde_json::from_str::<Value>(body) {
+        let msg = v.get("message").and_then(|v| v.as_str())
+            .or_else(|| v.get("error").and_then(|v| v.as_str()))
+            .or_else(|| v.pointer("/error/message").and_then(|v| v.as_str()))
+            .unwrap_or("");
+        if !msg.is_empty() {
+            return classify_http_status(status, msg);
+        }
+    }
+    classify_http_status(status, body.trim())
+}
+
+fn classify_http_status(status: &str, detail: &str) -> String {
+    let prefix = match status {
+        "400" => "Invalid request",
+        "401" => "Authentication failed (check API key)",
+        "403" => "Access denied",
+        "404" => "Not found",
+        "409" => "Already exists",
+        "429" => "Rate limit or quota exceeded",
+        "500" | "502" | "503" | "504" => "Server error",
+        _ => "Request failed",
+    };
+    let detail = detail.trim();
+    if detail.is_empty() || detail.starts_with('{') {
+        format!("{prefix} (HTTP {status})")
+    } else {
+        format!("{prefix} (HTTP {status}): {detail}")
+    }
+}
+
+fn format_jsonrpc_error(err: &Value) -> String {
+    let msg = err.get("message").and_then(|v| v.as_str()).unwrap_or("MCP error");
+    let code = err.get("code").and_then(|v| v.as_i64());
+    let detail = err.get("data").map(|d| {
+        if let Some(s) = d.as_str() { s.to_string() } else { d.to_string() }
+    }).unwrap_or_default();
+    let base = if detail.is_empty() || detail == "null" { msg.to_string() } else { format!("{msg}: {detail}") };
+    let classified = classify_message(base);
+    match code {
+        Some(code) => format!("{classified} (MCP code {code})"),
+        None => classified,
+    }
+}
+
+fn classify_message(msg: String) -> String {
+    let lower = msg.to_lowercase();
+    if lower.contains("rate limit") || lower.contains("quota") {
+        return format!("Rate limit/quota: {msg}");
+    }
+    if lower.contains("unauthorized") || lower.contains("invalid api key") || lower.contains("auth") {
+        return format!("Authentication: {msg}");
+    }
+    if lower.contains("not found") {
+        return format!("Not found: {msg}");
+    }
+    msg
 }
 
 pub fn extract_text_content(result: &Value) -> String {
