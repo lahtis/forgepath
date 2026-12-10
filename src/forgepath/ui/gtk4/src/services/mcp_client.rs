@@ -226,3 +226,58 @@ pub fn extract_text_content(result: &Value) -> String {
     if let Some(s) = result.as_str() { return s.to_string(); }
     serde_json::to_string_pretty(result).unwrap_or_else(|_| result.to_string())
 }
+
+#[cfg(feature = "gui")]
+pub async fn list_tools(server: &McpServer) -> Result<Vec<McpTool>, String> {
+    let init = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-03-26",
+            "capabilities": {},
+            "clientInfo": {"name": "forgepath-gtk4", "version": "0.1.0"}
+        }
+    });
+    let (_init_resp, session_id) = post_jsonrpc(server, &init, None).await?;
+    let initialized = json!({"jsonrpc":"2.0","method":"notifications/initialized","params":{}});
+    let _ = post_jsonrpc(server, &initialized, session_id.as_deref()).await;
+
+    let req = json!({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}});
+    let (resp, _) = post_jsonrpc(server, &req, session_id.as_deref()).await?;
+    if let Some(err) = resp.get("error") {
+        return Err(format_jsonrpc_error(err));
+    }
+    let result = resp.get("result").cloned().unwrap_or(resp);
+    let tools = result.get("tools").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+    Ok(tools.into_iter().filter_map(|t| {
+        let name = t.get("name").and_then(|v| v.as_str())?.to_string();
+        let description = t.get("description").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        Some(McpTool { name, description })
+    }).collect())
+}
+
+#[derive(Clone, Debug)]
+pub struct McpTool {
+    pub name: String,
+    pub description: String,
+}
+
+pub fn resolve_tool_name(tools: &[McpTool], configured: Option<&str>, preferred: &[&str]) -> Option<String> {
+    if let Some(name) = configured.map(str::trim).filter(|s| !s.is_empty()) {
+        return Some(name.to_string());
+    }
+    for candidate in preferred {
+        if tools.iter().any(|t| t.name == *candidate) {
+            return Some((*candidate).to_string());
+        }
+    }
+    // fuzzy fallback: contains keyword
+    for candidate in preferred {
+        let needle = candidate.trim_start_matches("search_").trim_start_matches("save_").trim_start_matches("add_");
+        if let Some(tool) = tools.iter().find(|t| t.name.contains(needle)) {
+            return Some(tool.name.clone());
+        }
+    }
+    None
+}

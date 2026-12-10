@@ -19,6 +19,12 @@ pub struct McpSettings {
     /// Optional MyMemory space name used when creating/resolving a space.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub space_name: Option<String>,
+    /// Optional MCP tool name override for search.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_search: Option<String>,
+    /// Optional MCP tool name override for save/add.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_save: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

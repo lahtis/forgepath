@@ -2391,6 +2391,9 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
             Command::MemorySave { content } => {
                 start_mcp_memory_save(content, project.clone(), conversation.clone(), chat.clone(), status.clone(), lang);
             }
+            Command::MemoryTools => {
+                start_mcp_memory_tools(project.clone(), conversation.clone(), chat.clone(), status.clone(), lang);
+            }
         }
         return;
     }
@@ -2583,23 +2586,24 @@ fn start_mcp_memory_search(query: String, project: Option<String>, conversation:
         }
     };
     let server = mcp_server_from_settings(&settings);
+    let configured = settings.mcp.tool_search.clone();
     status.set_label(&crate::i18n::t(lang, "chat-mcp-searching"));
     let chat_done = chat.clone();
     let status_done = status.clone();
     gtk4::glib::MainContext::default().spawn_local(async move {
         let space_id = match ensure_mcp_space(&server, &settings_path, &mut settings).await {
             Ok(v) => v,
-            Err(err) => {
-                chat_done.append_message("error", &err);
-                status_done.set_label(&crate::i18n::t(lang, "common-error"));
-                return;
-            }
+            Err(err) => { chat_done.append_message("error", &err); status_done.set_label(&crate::i18n::t(lang, "common-error")); return; }
+        };
+        let tool = match resolve_mcp_tool(&server, configured.as_deref(), &["search_memories", "search", "memory_search"]).await {
+            Ok(v) => v,
+            Err(err) => { chat_done.append_message("error", &err); status_done.set_label(&crate::i18n::t(lang, "common-error")); return; }
         };
         let mut args = serde_json::json!({"query": query, "limit": 5});
         if let Some(space_id) = space_id {
             args["spaceId"] = serde_json::json!(space_id);
         }
-        let result = crate::services::mcp_client::call_tool(&server, "search_memories", args).await;
+        let result = crate::services::mcp_client::call_tool(&server, &tool, args).await;
         match result {
             Ok(value) => {
                 let text = format_mcp_search_result(&value);
@@ -2624,29 +2628,76 @@ fn start_mcp_memory_save(content: String, project: Option<String>, conversation:
         }
     };
     let server = mcp_server_from_settings(&settings);
+    let configured = settings.mcp.tool_save.clone();
     status.set_label(&crate::i18n::t(lang, "chat-mcp-saving"));
     let chat_done = chat.clone();
     let status_done = status.clone();
     gtk4::glib::MainContext::default().spawn_local(async move {
         let space_id = match ensure_mcp_space(&server, &settings_path, &mut settings).await {
             Ok(v) => v,
-            Err(err) => {
-                chat_done.append_message("error", &err);
-                status_done.set_label(&crate::i18n::t(lang, "common-error"));
-                return;
-            }
+            Err(err) => { chat_done.append_message("error", &err); status_done.set_label(&crate::i18n::t(lang, "common-error")); return; }
+        };
+        let tool = match resolve_mcp_tool(&server, configured.as_deref(), &["save_memory", "add_memory", "memory_add"]).await {
+            Ok(v) => v,
+            Err(err) => { chat_done.append_message("error", &err); status_done.set_label(&crate::i18n::t(lang, "common-error")); return; }
         };
         let mut args = serde_json::json!({"content": content});
         if let Some(space_id) = space_id {
             args["spaces"] = serde_json::json!([space_id]);
         }
-        let result = crate::services::mcp_client::call_tool(&server, "save_memory", args).await;
+        let result = crate::services::mcp_client::call_tool(&server, &tool, args).await;
         match result {
             Ok(value) => {
                 let text = crate::services::mcp_client::extract_text_content(&value);
                 let msg = if text.trim().is_empty() { "Saved.".to_string() } else { text };
                 chat_done.append_message("mcp/memory", &msg);
                 log_chat(&project, conversation.as_deref(), "assistant", "mcp_save", &msg);
+                status_done.set_label(&crate::i18n::t(lang, "common-ready"));
+            }
+            Err(err) => {
+                chat_done.append_message("error", &err);
+                status_done.set_label(&crate::i18n::t(lang, "common-error"));
+            }
+        }
+    });
+}
+
+async fn resolve_mcp_tool(server: &crate::services::mcp_client::McpServer, configured: Option<&str>, preferred: &[&str]) -> Result<String, String> {
+    if let Some(name) = configured.map(str::trim).filter(|s| !s.is_empty()) {
+        return Ok(name.to_string());
+    }
+    match crate::services::mcp_client::list_tools(server).await {
+        Ok(tools) => crate::services::mcp_client::resolve_tool_name(&tools, None, preferred)
+            .ok_or_else(|| format!("No matching MCP tool found. Available: {}", tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join(", "))),
+        Err(_) => {
+            // Fallback to first preferred name when list fails.
+            preferred.first().map(|s| s.to_string()).ok_or_else(|| "No MCP tool configured".to_string())
+        }
+    }
+}
+
+fn start_mcp_memory_tools(project: Option<String>, conversation: Option<String>, chat: ChatView, status: gtk4::Label, lang: Lang) {
+    let (_settings_path, settings) = match load_mcp_settings() {
+        Ok(v) => v,
+        Err(err) => {
+            chat.append_message("error", &format!("{}: {err}", &crate::i18n::t(lang, "chat-mcp-not-configured")));
+            return;
+        }
+    };
+    let server = mcp_server_from_settings(&settings);
+    status.set_label(&crate::i18n::t(lang, "chat-mcp-searching"));
+    let chat_done = chat.clone();
+    let status_done = status.clone();
+    gtk4::glib::MainContext::default().spawn_local(async move {
+        match crate::services::mcp_client::list_tools(&server).await {
+            Ok(tools) => {
+                let mut out = String::new();
+                for t in &tools {
+                    out.push_str(&format!("- {}{}\n", t.name, if t.description.is_empty() { String::new() } else { format!(": {}", t.description) }));
+                }
+                if out.is_empty() { out = "No tools.".to_string(); }
+                chat_done.append_message("mcp/tools", out.trim_end());
+                log_chat(&project, conversation.as_deref(), "assistant", "mcp_tools", out.trim_end());
                 status_done.set_label(&crate::i18n::t(lang, "common-ready"));
             }
             Err(err) => {

@@ -7,6 +7,7 @@ pub enum Command {
     Merge,
     MemorySearch { query: String },
     MemorySave { content: String },
+    MemoryTools,
 }
 
 pub fn parse_command(input: &str) -> Option<Command> {
@@ -39,6 +40,7 @@ fn parse_memory_command(arg: Option<&str>) -> Option<Command> {
     match sub.as_str() {
         "hae" | "search" | "find" => rest.map(|q| Command::MemorySearch { query: q.to_string() }),
         "tallenna" | "save" | "add" => rest.map(|c| Command::MemorySave { content: c.to_string() }),
+        "tyokalut" | "tools" | "list" => Some(Command::MemoryTools),
         _ => None,
     }
 }
