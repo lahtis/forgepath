@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
-authors = [{ name = "Local user" }]
+authors = [{ name = "Tuomas Lähteenmäki" }]
 dependencies = [
   "platformdirs>=4.0",
   "tomli-w>=1.0",
@@ -39,7 +39,7 @@ validation = [
   "forgepath[dev,typecheck]",
 ]
 all = [
-  "forgepath[dev,typecheck,navigation,treesitter,semantic,hardware,security,terminal,tokens]",
+  "forgepath[dev,typecheck,navigation,treesitter,semantic,hardware,security,terminal,tokens,skills]",
 ]
 terminal = [
   "rich>=13.3.3",
