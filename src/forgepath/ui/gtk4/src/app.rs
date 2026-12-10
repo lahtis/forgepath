@@ -2389,10 +2389,81 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
         return;
     }
 
-    // Plain chat: planning mode only, no code changes.
-    let reply = &crate::i18n::t(lang, "chat-planning-mode-reply");
-    chat.append_message("agent", reply);
-    log_chat(&project, conversation.as_deref(), "assistant", "chat", reply);
+    // Planning chat with selected model/provider (separate from /run).
+    start_model_chat(text, project, conversation, state, chat, status, lang);
+}
+
+fn start_model_chat(
+    user_text: String,
+    project: Option<String>,
+    conversation: Option<String>,
+    _state: SharedState,
+    chat: ChatView,
+    status: gtk4::Label,
+    lang: Lang,
+) {
+    let Some(settings_path) = crate::services::settings::default_settings_file() else {
+        chat.append_message("error", &crate::i18n::t(lang, "chat-no-provider-selected"));
+        return;
+    };
+    let settings = crate::services::settings::load_settings(&settings_path);
+    let target = match crate::services::chat_client::resolve_target(&settings) {
+        Ok(t) => t,
+        Err(err) => {
+            chat.append_message("error", &format!("{}: {err}", &crate::i18n::t(lang, "chat-no-provider-selected")));
+            log_chat(&project, conversation.as_deref(), "system", "chat_error", &err);
+            return;
+        }
+    };
+
+    // Build message context from stored conversation history.
+    let mut messages: Vec<crate::services::chat_client::ChatMsg> = Vec::new();
+    messages.push(crate::services::chat_client::ChatMsg {
+        role: "system".into(),
+        content: "You are a helpful planning assistant. Help the user plan and discuss. Do not claim you changed files or ran commands. Keep answers clear and practical.".into(),
+    });
+    if let Ok(entries) = read_history() {
+        for msg in state_store::conversation_messages(&entries, project.as_deref(), conversation.as_deref()) {
+            let role = match msg.role.as_str() {
+                "user" => "user",
+                "assistant" => "assistant",
+                _ => continue,
+            };
+            // Skip the message we just appended? It's already in history? log_chat appended it.
+            // log_chat wrote to file; we also just appended to UI. Avoid duplicating by using history as-is.
+            // But we need to be safe about the last message being the current one.
+            let content = msg.text.trim().to_string();
+            if content.is_empty() { continue; }
+            messages.push(crate::services::chat_client::ChatMsg { role: role.into(), content });
+        }
+    }
+    // Ensure the current user message is present (in case log/history timing differs).
+    if messages.last().map(|m| m.role.as_str()) != Some("user") {
+        messages.push(crate::services::chat_client::ChatMsg { role: "user".into(), content: user_text });
+    }
+
+    status.set_label(&format!("{}: {} / {}", &crate::i18n::t(lang, "chat-thinking"), target.provider_name, target.model));
+    let chat_done = chat.clone();
+    let status_done = status.clone();
+    let project_done = project.clone();
+    let conversation_done = conversation.clone();
+    gtk4::glib::MainContext::default().spawn_local(async move {
+        let timeout = settings.local_probe_timeout_seconds.max(30);
+        let result = crate::services::chat_client::send_chat(&target, &messages, timeout).await;
+        match result {
+            Ok(reply) => {
+                let reply = if reply.trim().is_empty() { "(empty response)".to_string() } else { reply };
+                chat_done.append_message(&format!("{} ({})", target.provider_name, target.model), &reply);
+                log_chat(&project_done, conversation_done.as_deref(), "assistant", "chat", &reply);
+                status_done.set_label(&format!("{} / {}", target.provider_name, target.model));
+            }
+            Err(err) => {
+                chat_done.append_message("error", &err);
+                log_chat(&project_done, conversation_done.as_deref(), "system", "chat_error", &err);
+                status_done.set_label(&crate::i18n::t(lang, "common-error"));
+            }
+        }
+    });
 }
 
 fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, lang: Lang, conversation: Option<String>, sidebar: gtk4::Widget) {

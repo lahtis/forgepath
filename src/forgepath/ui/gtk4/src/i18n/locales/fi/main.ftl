@@ -441,3 +441,5 @@ chat-delete-conversation = Poista
 chat-delete-conversation-confirm = Poistetaanko tämä keskustelu? Tämä poistaa sen paikallisen historian.
 chat-rename-conversation-title = Nimeä keskustelu uudelleen
 chat-conversation-name = Nimi
+chat-no-provider-selected = Mallia tai tarjoajaa ei ole valittu
+chat-thinking = Ajattelee

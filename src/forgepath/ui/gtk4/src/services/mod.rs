@@ -2,6 +2,7 @@ pub mod local_engines;
 pub mod provider_catalog;
 pub mod cloud_profiles;
 pub mod chat_models;
+pub mod chat_client;
 pub mod projects;
 pub mod project_settings;
 pub mod runner;

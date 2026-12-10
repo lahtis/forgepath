@@ -26,6 +26,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] Etusivun moottorin tilapiste: vihreä=valmis, punainen=ongelma (tekstitila säilyy saavutettavuuden vuoksi).
 - [x] Viimeisimmät projektit: näytä vain projektikansion nimi (koko polku tooltipissä/tunnisteena).
 - [~] Keskustelurivien valikko (pieni alku): oikea klikkaus + `...`-nappi, toiminnot Nimeä uudelleen/Poista. Kesken: kopioi, arkistoi, siirrä, kiinnitä (vaatii lisää metatietoa/UX-päätöksen).
+- [x] Suunnitteluchat kytketty valittuun malliin/provideriin (Ollama `/api/chat`, OpenAI-yhteensopiva `/chat/completions`), erillään `/run`-agenttipolusta. [~] Jatkokehitys: streaming, parempi virhe-/avainohjaus, kontekstin rajaus, keskeytys.
 - [x] Malliperhe-ryhmitys: sarjaversiot (esim. `glm-5.3`/`glm-5.4`, `llama3.1`/`llama3.2`) tunnistetaan samaan sarjaan, jos ne löytyvät katalogista.
 - [ ] Jäljellä vain teknisiä tunnisteita/lyhenteitä (esim. rpm/rpd/tpm/tpd, porttinimet, action-id:t) ja ei-UI-lokitekstejä; ei lokalisoida ilman käyttäjäarvoa.
 - [ ] Erottele GTK4 UI:n omat suunnitelmat/dokumentit `docs/fi/`-alle ja pidä ne ajan tasalla.

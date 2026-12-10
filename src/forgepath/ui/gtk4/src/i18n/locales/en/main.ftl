@@ -441,3 +441,5 @@ chat-delete-conversation = Delete
 chat-delete-conversation-confirm = Delete this conversation? This removes its local history.
 chat-rename-conversation-title = Rename conversation
 chat-conversation-name = Name
+chat-no-provider-selected = No provider/model selected
+chat-thinking = Thinking
