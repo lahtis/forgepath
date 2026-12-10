@@ -260,7 +260,8 @@ fn build_ui(app: &adw::Application) {
         let action = gtk4::gio::SimpleAction::new("project-settings", None);
         action.connect_activate(move |_, _| {
             let project = state_c.borrow().active_project.clone();
-            rebuild_project_settings_page(&holder, project, state_c.clone(), status_c.clone(), stack_c.clone());
+            let lang = state_c.borrow().lang;
+            rebuild_project_settings_page(&holder, project, state_c.clone(), status_c.clone(), stack_c.clone(), lang);
             stack_c.set_visible_child_name("project-settings");
         });
         window.add_action(&action);
@@ -498,6 +499,7 @@ fn rebuild_project_settings_page(
     _state: SharedState,
     status: gtk4::Label,
     stack: gtk4::Stack,
+    lang: Lang,
 ) {
     while let Some(child) = holder.first_child() {
         holder.remove(&child);
@@ -509,15 +511,16 @@ fn rebuild_project_settings_page(
     page.set_margin_start(20);
     page.set_margin_end(20);
 
+    let t = crate::i18n::I18n::new(lang);
     let top = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let title = gtk4::Label::builder()
-        .label("Projektin asetukset / Project settings")
+        .label(&t.text("ui-project-settings-title"))
         .halign(gtk4::Align::Start)
         .hexpand(true)
         .css_classes(["title-2"])
         .build();
     top.append(&title);
-    let back = gtk4::Button::with_label("Sulje / Close");
+    let back = gtk4::Button::with_label(&t.text("common-close"));
     {
         let stack = stack.clone();
         back.connect_clicked(move |_| stack.set_visible_child_name("chat"));
@@ -527,7 +530,7 @@ fn rebuild_project_settings_page(
 
     let Some(project_path) = project else {
         let msg = gtk4::Label::builder()
-            .label("Valitse ensin projekti. / Select a project first.")
+            .label(&t.text("ui-project-settings-select-first"))
             .halign(gtk4::Align::Start)
             .wrap(true)
             .build();
@@ -542,7 +545,7 @@ fn rebuild_project_settings_page(
     let cfg_init = cfg.borrow().clone();
 
     let hint = gtk4::Label::builder()
-        .label("UI-projektiasetukset. Core config.toml on erillinen eikä tätä näkymää kirjoita siihen.")
+        .label(&t.text("ui-project-settings-hint"))
         .halign(gtk4::Align::Start)
         .wrap(true)
         .css_classes(["dim-label"])
@@ -550,43 +553,47 @@ fn rebuild_project_settings_page(
     page.append(&hint);
 
     // Identity
-    let id_title = gtk4::Label::builder().label("Identity").halign(gtk4::Align::Start).css_classes(["heading"]).build();
+    let id_title = gtk4::Label::builder().label(&t.text("ui-project-settings-identity")).halign(gtk4::Align::Start).css_classes(["heading"]).build();
     page.append(&id_title);
-    let name_entry = gtk4::Entry::builder().text(&cfg_init.name).placeholder_text("Projektin nimi / Project name").build();
+    let name_entry = gtk4::Entry::builder().text(&cfg_init.name).placeholder_text(&t.text("ui-project-settings-name-placeholder")).build();
     page.append(&name_entry);
-    let path_entry = gtk4::Entry::builder().text(&cfg_init.path).placeholder_text("Projektin pääkansio (Git main)").build();
+    let path_entry = gtk4::Entry::builder().text(&cfg_init.path).placeholder_text(&t.text("ui-project-settings-path-placeholder")).build();
     path_entry.set_editable(false);
     page.append(&path_entry);
     let notes = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
     notes.buffer().set_text(&cfg_init.notes);
-    let notes_frame = gtk4::Frame::new(Some("Notes"));
+    let notes_frame = gtk4::Frame::new(Some(t.text("ui-project-settings-notes").as_str()));
     let notes_scroll = gtk4::ScrolledWindow::builder().min_content_height(80).child(&notes).build();
     notes_frame.set_child(Some(&notes_scroll));
     page.append(&notes_frame);
 
     // Run defaults
-    let run_title = gtk4::Label::builder().label("Run defaults").halign(gtk4::Align::Start).css_classes(["heading"]).margin_top(8).build();
+    let run_title = gtk4::Label::builder().label(&t.text("ui-project-settings-run-defaults")).halign(gtk4::Align::Start).css_classes(["heading"]).margin_top(8).build();
     page.append(&run_title);
-    let dry_run = gtk4::CheckButton::with_label("Dry-run oletuksena / Dry-run by default");
+    let dry_run = gtk4::CheckButton::with_label(&t.text("ui-project-settings-dry-run-default"));
     dry_run.set_active(cfg_init.dry_run_default);
-    let no_branch = gtk4::CheckButton::with_label("No branch (käytä nykyistä haaraa) / Use current branch");
+    let no_branch = gtk4::CheckButton::with_label(&t.text("ui-project-settings-no-branch"));
     no_branch.set_active(cfg_init.no_branch_default);
     page.append(&dry_run);
     page.append(&no_branch);
 
-    let core_cfg_label = gtk4::Label::builder().label("Core config path (read-only reference)").halign(gtk4::Align::Start).build();
+    let core_cfg_label = gtk4::Label::builder().label(&t.text("ui-project-settings-core-config")).halign(gtk4::Align::Start).build();
     page.append(&core_cfg_label);
-    let core_cfg = gtk4::Entry::builder().text(&cfg_init.core_config_path).placeholder_text("~/.config/forgepath/config.toml (optional reference)").build();
+    let core_cfg = gtk4::Entry::builder().text(&cfg_init.core_config_path).placeholder_text(&t.text("ui-project-settings-core-config-placeholder")).build();
     page.append(&core_cfg);
 
     // Role overrides
-    let model_title = gtk4::Label::builder().label("Role model overrides (empty = use config/default)").halign(gtk4::Align::Start).css_classes(["heading"]).margin_top(8).build();
+    let model_title = gtk4::Label::builder().label(&t.text("ui-project-settings-role-overrides")).halign(gtk4::Align::Start).css_classes(["heading"]).margin_top(8).build();
     page.append(&model_title);
-    let planner = gtk4::Entry::builder().text(&cfg_init.planner_model).placeholder_text("planner model override").build();
-    let coder = gtk4::Entry::builder().text(&cfg_init.coder_model).placeholder_text("coder model override").build();
-    let reviewer = gtk4::Entry::builder().text(&cfg_init.reviewer_model).placeholder_text("reviewer model override").build();
-    let tester = gtk4::Entry::builder().text(&cfg_init.tester_model).placeholder_text("tester model override").build();
-    for (label, entry) in [("Planner", &planner), ("Coder", &coder), ("Reviewer", &reviewer), ("Tester", &tester)] {
+    let planner = gtk4::Entry::builder().text(&cfg_init.planner_model).placeholder_text(&t.text("ui-project-settings-planner-placeholder")).build();
+    let coder = gtk4::Entry::builder().text(&cfg_init.coder_model).placeholder_text(&t.text("ui-project-settings-coder-placeholder")).build();
+    let reviewer = gtk4::Entry::builder().text(&cfg_init.reviewer_model).placeholder_text(&t.text("ui-project-settings-reviewer-placeholder")).build();
+    let tester = gtk4::Entry::builder().text(&cfg_init.tester_model).placeholder_text(&t.text("ui-project-settings-tester-placeholder")).build();
+    let role_planner = t.text("ui-project-settings-role-planner");
+    let role_coder = t.text("ui-project-settings-role-coder");
+    let role_reviewer = t.text("ui-project-settings-role-reviewer");
+    let role_tester = t.text("ui-project-settings-role-tester");
+    for (label, entry) in [(role_planner.as_str(), &planner), (role_coder.as_str(), &coder), (role_reviewer.as_str(), &reviewer), (role_tester.as_str(), &tester)] {
         let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         row.append(&gtk4::Label::builder().label(label).width_chars(10).xalign(0.0).build());
         entry.set_hexpand(true);
@@ -595,7 +602,7 @@ fn rebuild_project_settings_page(
     }
 
     let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    let save = gtk4::Button::with_label("Tallenna / Save");
+    let save = gtk4::Button::with_label(&t.text("common-save"));
     save.add_css_class("suggested-action");
     let status_msg = gtk4::Label::builder().label("").halign(gtk4::Align::Start).hexpand(true).css_classes(["dim-label"]).build();
     actions.append(&save);
@@ -622,10 +629,10 @@ fn rebuild_project_settings_page(
         match crate::services::project_settings::save_project_settings(&next) {
             Ok(()) => {
                 *cfg_c.borrow_mut() = next.clone();
-                status_msg.set_label("Tallennettu / Saved");
-                status.set_label(&format!("Projekti: {} (asetukset tallennettu)", next.path));
+                status_msg.set_label(&crate::i18n::t(lang, "ui-project-settings-saved"));
+                status.set_label(&crate::i18n::tf(lang, "ui-project-settings-saved-status", &[("path", &next.path)]));
             }
-            Err(e) => status_msg.set_label(&format!("Virhe / Error: {e}")),
+            Err(e) => status_msg.set_label(&crate::i18n::tf(lang, "ui-project-settings-save-error", &[("error", &e.to_string())])),
         }
     });
 
@@ -634,6 +641,8 @@ fn rebuild_project_settings_page(
 
 fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) -> (gtk4::Box, std::rc::Rc<dyn Fn()>) {
     use crate::services::router_drafts::{self, RouterForm};
+    let lang = state.borrow().lang;
+    let t = crate::i18n::I18n::new(lang);
 
     let root = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     root.set_margin_top(12);
@@ -642,15 +651,15 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     root.set_margin_end(12);
 
     let top = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    let title = gtk4::Label::builder().label("Router-draftit / Router drafts").halign(gtk4::Align::Start).hexpand(true).css_classes(["title-2"]).build();
-    let back = gtk4::Button::with_label("Sulje / Close");
+    let title = gtk4::Label::builder().label(&t.text("ui-router-drafts-title")).halign(gtk4::Align::Start).hexpand(true).css_classes(["title-2"]).build();
+    let back = gtk4::Button::with_label(&t.text("common-close"));
     back.connect_clicked(move |_| on_back());
     top.append(&title);
     top.append(&back);
     root.append(&top);
 
     let hint = gtk4::Label::builder()
-        .label("Choose a provider template from the project or your library, then preview a separate test configuration.")
+        .label(&t.text("ui-router-drafts-hint"))
         .halign(gtk4::Align::Start).wrap(true).css_classes(["dim-label"]).build();
     root.append(&hint);
 
@@ -662,10 +671,10 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     // Left: list
     let left = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     let actions_top = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-    let new_btn = gtk4::Button::with_label("Luo uusi / New");
-    let template_btn = gtk4::Button::with_label("Käytä pohjana / Use as template");
-    let refresh = gtk4::Button::with_label("Lataa vaihtoehdot / Load");
-    let import_provider = gtk4::Button::with_label("Import provider TOML");
+    let new_btn = gtk4::Button::with_label(&t.text("ui-router-new"));
+    let template_btn = gtk4::Button::with_label(&t.text("ui-router-use-as-template"));
+    let refresh = gtk4::Button::with_label(&t.text("ui-router-load-options"));
+    let import_provider = gtk4::Button::with_label(&t.text("ui-router-import-provider-toml"));
     let search_entry = gtk4::SearchEntry::builder().placeholder_text(&crate::i18n::t(state.borrow().lang, "ui-search-placeholder")).build();
     actions_top.append(&new_btn);
     actions_top.append(&template_btn);
@@ -739,7 +748,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     let tiers_outer = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     tiers_outer.set_margin_top(6); tiers_outer.set_margin_bottom(6); tiers_outer.set_margin_start(6); tiers_outer.set_margin_end(6);
     let tiers_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-    let add_tier_btn = gtk4::Button::with_label("Lisää tier / Add tier");
+    let add_tier_btn = gtk4::Button::with_label(&t.text("ui-router-add-tier"));
     tiers_outer.append(&tiers_box);
     tiers_outer.append(&add_tier_btn);
     tiers_frame.set_child(Some(&tiers_outer));
@@ -759,7 +768,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                 let head = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
                 let id = gtk4::Entry::builder().placeholder_text("tier id (tier0)").text(&t.id).hexpand(true).build();
                 let label = gtk4::Entry::builder().placeholder_text("label (free)").text(&t.label).hexpand(true).build();
-                let remove = gtk4::Button::with_label("Poista");
+                let remove = gtk4::Button::with_label(&crate::i18n::t(lang, "ui-router-remove"));
                 head.append(&id); head.append(&label); head.append(&remove);
                 let limits = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
                 let rpm = gtk4::Entry::builder().placeholder_text("rpm").text(&t.rpm).hexpand(true).build();
@@ -816,24 +825,24 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     form_box.append(&notes_frame);
     form_box.append(&sources_frame);
 
-    let raw_frame = gtk4::Frame::new(Some("Koko draft (TOML) — muokattava / Full draft TOML (editable)")); 
+    let raw_frame = gtk4::Frame::new(Some(t.text("ui-router-raw-toml-title").as_str())); 
     let raw_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::None).monospace(true).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
     raw_frame.set_child(Some(&gtk4::ScrolledWindow::builder().min_content_height(220).vexpand(true).child(&raw_view).build()));
     form_box.append(&raw_frame);
 
     let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    let validate_btn = gtk4::Button::with_label("Validoi / Validate");
-    let save_btn = gtk4::Button::with_label("Tallenna UI-draftiin / Save UI draft");
-    let form_to_raw_btn = gtk4::Button::with_label("Lomake -> TOML");
-    let raw_to_form_btn = gtk4::Button::with_label("TOML -> Lomake");
-    let graph_btn = gtk4::Button::with_label("Graafi / Graph");
-    let err_graph_btn = gtk4::Button::with_label("Open Error Blueprint");
+    let validate_btn = gtk4::Button::with_label(&t.text("ui-router-validate"));
+    let save_btn = gtk4::Button::with_label(&t.text("ui-router-save-ui-draft"));
+    let form_to_raw_btn = gtk4::Button::with_label(&t.text("ui-router-form-to-toml"));
+    let raw_to_form_btn = gtk4::Button::with_label(&t.text("ui-router-toml-to-form"));
+    let graph_btn = gtk4::Button::with_label(&t.text("ui-router-graph"));
+    let err_graph_btn = gtk4::Button::with_label(&t.text("ui-router-open-error-blueprint"));
     let error_catalog = gtk4::ComboBoxText::new();
     ui::templates::refresh_error_templates(&error_catalog, false);
-    let import_error = gtk4::Button::with_label("Import error TOML");
-    let export_provider = gtk4::Button::with_label("Export provider TOML");
-    let prepare_provider = gtk4::Button::with_label("Prepare test configuration");
-    let export_runtime = gtk4::Button::with_label("Vie ajokonfigi / Export runtime config");
+    let import_error = gtk4::Button::with_label(&t.text("ui-router-import-error-toml"));
+    let export_provider = gtk4::Button::with_label(&t.text("ui-router-export-provider-toml"));
+    let prepare_provider = gtk4::Button::with_label(&t.text("ui-router-prepare-test-config"));
+    let export_runtime = gtk4::Button::with_label(&t.text("ui-router-export-runtime-config"));
     save_btn.add_css_class("suggested-action");
     actions.append(&validate_btn);
     actions.append(&save_btn);
@@ -941,7 +950,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             notes_view.buffer().set_text("");
             sources_view.buffer().set_text("");
             raw_view.buffer().set_text("schema_version = 1\n\n[provider]\nid = \"\"\nname = \"\"\nbase_url = \"\"\napi_key_env = \"\"\ntier = \"\"\n\n[research]\nstatus = \"draft\"\nchecked_on = \"\"\nnotes = \"\"\nsources = []\n");
-            status_label.set_label("Uusi draft / New draft");
+            status_label.set_label(&crate::i18n::t(lang, "ui-router-new-draft"));
         });
     }
 
@@ -951,7 +960,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let status_label = status_label.clone();
         template_btn.connect_clicked(move |_| {
             *selected_path.borrow_mut() = None;
-            status_label.set_label("Pohja kopioitu: muuta id/nimi ja tallenna UI-draftiin / Template copied: change id/name and save as UI draft");
+            status_label.set_label(&crate::i18n::t(lang, "ui-router-template-copied"));
         });
     }
 
@@ -1000,9 +1009,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     notes_view.buffer().set_text(&form.notes);
                     sources_view.buffer().set_text(&form.sources);
                     raw_view.buffer().set_text(&raw);
-                    status_label.set_label(&format!("Ladattu: {}", path.display()));
+                    status_label.set_label(&crate::i18n::tf(lang, "ui-router-loaded", &[("path", &path.display().to_string())]));
                 }
-                Err(e) => status_label.set_label(&format!("Latausvirhe: {e}")),
+                Err(e) => status_label.set_label(&crate::i18n::tf(lang, "ui-router-load-error", &[("error", &e.to_string())])),
             }
         });
     }
@@ -1071,10 +1080,10 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             let form = collect_form();
             match router_drafts::apply_form(current_base_value(), &form) {
                 Ok(value) => match toml::to_string_pretty(&value) {
-                    Ok(raw) => { raw_view.buffer().set_text(&raw); status_label.set_label("Lomake -> TOML ok."); }
-                    Err(e) => status_label.set_label(&format!("TOML-serialisointi epäonnistui: {e}")),
+                    Ok(raw) => { raw_view.buffer().set_text(&raw); status_label.set_label(&crate::i18n::t(lang, "ui-router-form-to-toml-ok")); }
+                    Err(e) => status_label.set_label(&crate::i18n::tf(lang, "ui-router-toml-serialize-error", &[("error", &e.to_string())])),
                 },
-                Err(e) => status_label.set_label(&format!("Virhe: {e}")),
+                Err(e) => status_label.set_label(&crate::i18n::tf(lang, "ui-router-error", &[("error", &e.to_string())])),
             }
         });
     }
@@ -1123,12 +1132,12 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                             checked_entry.set_text(&form.checked_on);
                             notes_view.buffer().set_text(&form.notes);
                             sources_view.buffer().set_text(&form.sources);
-                            status_label.set_label("TOML -> Lomake ok.");
+                            status_label.set_label(&crate::i18n::t(lang, "ui-router-toml-to-form-ok"));
                         }
-                        Err(err) => status_label.set_label(&format!("Virhe: {err}")),
+                        Err(err) => status_label.set_label(&crate::i18n::tf(lang, "ui-router-error", &[("error", &err.to_string())])),
                     }
                 }
-                Err(err) => status_label.set_label(&format!("TOML-virhe: {err}")),
+                Err(err) => status_label.set_label(&crate::i18n::tf(lang, "ui-router-toml-error", &[("error", &err.to_string())])),
             }
         });
     }
@@ -1145,12 +1154,12 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     if let Ok(raw) = toml::to_string_pretty(&value) { raw_view.buffer().set_text(&raw); }
                     let problems = router_drafts::validate_value(&value);
                     if problems.is_empty() {
-                        status_label.set_label("OK: validi draft.");
+                        status_label.set_label(&crate::i18n::t(lang, "ui-router-valid"));
                     } else {
-                        status_label.set_label(&format!("Validointivirheet:\n- {}", problems.join("\n- ")));
+                        status_label.set_label(&crate::i18n::tf(lang, "ui-router-validation-errors", &[("errors", &problems.join("\n- "))]));
                     }
                 }
-                Err(e) => status_label.set_label(&format!("Virhe: {e}")),
+                Err(e) => status_label.set_label(&crate::i18n::tf(lang, "ui-router-error", &[("error", &e.to_string())])),
             }
         });
     }
@@ -1167,7 +1176,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                 move |path| match ui::templates::import_provider(&path) {
                     Ok(target) => {
                         load();
-                        status.set_label(&format!("Imported {}", target.display()));
+                        status.set_label(&crate::i18n::tf(lang, "ui-router-imported", &[("path", &target.display().to_string())]));
                     }
                     Err(error) => status.set_label(&error),
                 },
@@ -1193,7 +1202,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                 parent.as_ref(), "Export provider template", gtk4::FileChooserAction::Save,
                 Some(&format!("{id}.toml")),
                 move |path| match crate::services::templates::write_new(&path, raw.as_str()) {
-                    Ok(()) => status.set_label(&format!("Exported {}", path.display())),
+                    Ok(()) => status.set_label(&crate::i18n::tf(lang, "ui-router-exported", &[("path", &path.display().to_string())])),
                     Err(error) => status.set_label(&error),
                 },
             );
@@ -1213,10 +1222,10 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             });
             match value {
                 Some(value) => match crate::services::router_drafts::save_runtime_config_export(&value) {
-                    Ok(path) => status.set_label(&format!("Ajokonfigi viety: {} (siirrä manuaalisesti configiin)", path.display())),
-                    Err(err) => status.set_label(&format!("Vienti epäonnistui: {err}")),
+                    Ok(path) => status.set_label(&crate::i18n::tf(lang, "ui-router-export-runtime-ok", &[("path", &path.display().to_string())])),
+                    Err(err) => status.set_label(&crate::i18n::tf(lang, "ui-router-export-failed", &[("error", &err.to_string())])),
                 },
-                None => status.set_label("Vienti epäonnistui: TOML ei kelpaa"),
+                None => status.set_label(&crate::i18n::t(lang, "ui-router-export-failed-invalid")),
             }
         });
     }
@@ -1257,7 +1266,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                             Ok(target) => {
                                 ui::templates::refresh_error_templates(&catalog, false);
                                 catalog.set_active_id(target.to_str());
-                                status.set_label(&format!("Imported {}", target.display()));
+                                status.set_label(&crate::i18n::tf(lang, "ui-router-imported", &[("path", &target.display().to_string())]));
                             }
                             Err(error) => status.set_label(&error),
                         }
@@ -1273,7 +1282,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                 match crate::services::templates::load_error_template(&reference) {
                     Ok(value) => {
                         let parent = button.root().and_downcast::<gtk4::Window>();
-                        open_error_blueprint(parent.as_ref(), &reference, value);
+                        open_error_blueprint(parent.as_ref(), &reference, value, lang);
                     }
                     Err(error) => status.set_label(&error),
                 }
@@ -1302,9 +1311,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     editor.view.widget.set_content_height(900);
                     let toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
                     toolbar.set_margin_start(8); toolbar.set_margin_end(8); toolbar.set_margin_top(6); toolbar.set_margin_bottom(6);
-                    let del = gtk4::Button::with_label("Poista linkki");
-                    let del_node = gtk4::Button::with_label("Poista laatikko");
-                    let hint = gtk4::Label::builder().label("Vedä solmua = siirrä. Vedä vihreästä portista keltaiseen = yhdistä. Klikkaa kaapelia/laatikkoa = valitse. Lisää laatikoita vasemmalta.").halign(gtk4::Align::Start).hexpand(true).wrap(true).css_classes(["dim-label"]).build();
+                    let del = gtk4::Button::with_label(&crate::i18n::t(lang, "ui-router-remove-link"));
+                    let del_node = gtk4::Button::with_label(&crate::i18n::t(lang, "ui-router-remove-node"));
+                    let hint = gtk4::Label::builder().label(&crate::i18n::t(lang, "ui-router-graph-hint")).halign(gtk4::Align::Start).hexpand(true).wrap(true).css_classes(["dim-label"]).build();
                     toolbar.append(&del);
                     toolbar.append(&del_node);
                     toolbar.append(&hint);
@@ -1329,7 +1338,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                         .build();
                     win.present();
                 }
-                None => status_label.set_label("Graafia ei voitu luoda: TOML/formaatti virheellinen"),
+                None => status_label.set_label(&crate::i18n::t(lang, "ui-router-graph-invalid")),
             }
         });
     }
@@ -1347,20 +1356,20 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                         if let Ok(raw) = toml::to_string_pretty(&value) { raw_view.buffer().set_text(&raw); }
                         match router_drafts::save_ui_draft_value(&value) {
                             Ok(path) => {
-                                status_label.set_label(&format!("Tallennettu UI-draftiin: {}", path.display()));
+                                status_label.set_label(&crate::i18n::tf(lang, "ui-router-saved-ui-draft", &[("path", &path.display().to_string())]));
                                 // avoid list rebuild here; it can trigger row-selected re-entry
                             }
-                            Err(e) => status_label.set_label(&format!("Tallennus epäonnistui:\n{e}")),
+                            Err(e) => status_label.set_label(&crate::i18n::tf(lang, "ui-router-save-failed", &[("error", &e.to_string())])),
                         }
                     }
-                    Err(e) => status_label.set_label(&format!("Virhe: {e}")),
+                    Err(e) => status_label.set_label(&crate::i18n::tf(lang, "ui-router-error", &[("error", &e.to_string())])),
                 }
             }));
             if let Err(e) = result {
                 let msg = if let Some(s) = e.downcast_ref::<&str>() { s.to_string() }
                     else if let Some(s) = e.downcast_ref::<String>() { s.clone() }
                     else { "tuntematon panic".to_string() };
-                status_label.set_label(&format!("Sisäinen virhe tallennuksessa: {msg}"));
+                status_label.set_label(&crate::i18n::tf(lang, "ui-router-save-internal-error", &[("error", &msg)]));
             }
         });
     }
@@ -1368,7 +1377,8 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     root.append(&paned);
     (root, load_list)
 }
-fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: toml::Value) {
+fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: toml::Value, lang: Lang) {
+    let t = crate::i18n::I18n::new(lang);
     let original = std::rc::Rc::new(std::cell::RefCell::new(value.clone()));
     let graph = crate::services::router_graph::graph_from_toml(&value);
     let editor = ui::graph_view::GraphEditor::new();
@@ -1380,13 +1390,13 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
     let inspector = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     inspector.set_margin_top(8); inspector.set_margin_bottom(8); inspector.set_margin_start(8); inspector.set_margin_end(8);
     inspector.set_width_request(320);
-    let insp_title = gtk4::Label::builder().label("Inspector").halign(gtk4::Align::Start).css_classes(["title-4"]).build();
-    let insp_kind = gtk4::Label::builder().label("Valitse solmu").halign(gtk4::Align::Start).wrap(true).selectable(true).build();
+    let insp_title = gtk4::Label::builder().label(&t.text("ui-router-inspector")).halign(gtk4::Align::Start).css_classes(["title-4"]).build();
+    let insp_kind = gtk4::Label::builder().label(&t.text("ui-router-select-node")).halign(gtk4::Align::Start).wrap(true).selectable(true).build();
     inspector.append(&insp_title);
     inspector.append(&insp_kind);
 
     let rule_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-    let rule_id = gtk4::Entry::builder().placeholder_text("rule id").build();
+    let rule_id = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-rule-id-placeholder")).build();
     let rule_code = gtk4::ComboBoxText::new();
     rule_code.append_text("RATE_LIMIT_EXCEEDED");
     rule_code.append_text("QUOTA_EXCEEDED");
@@ -1408,8 +1418,8 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
     rule_code.append_text("ENDPOINT_UNAVAILABLE");
     rule_code.append_text("REQUEST_CANCELLED");
     rule_code.append_text("UNKNOWN_ERROR");
-    let rule_when = gtk4::Entry::builder().placeholder_text("{ status = 429 }").build();
-    let rule_apply = gtk4::Button::with_label("Käytä sääntöön / Apply rule");
+    let rule_when = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-rule-when-placeholder")).build();
+    let rule_apply = gtk4::Button::with_label(&t.text("ui-router-apply-rule"));
     for (lbl, w) in [("id", rule_id.upcast_ref::<gtk4::Widget>()), ("code", rule_code.upcast_ref::<gtk4::Widget>()), ("when (TOML)", rule_when.upcast_ref::<gtk4::Widget>())] {
         let b = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
         b.append(&gtk4::Label::builder().label(lbl).halign(gtk4::Align::Start).css_classes(["dim-label"]).build());
@@ -1425,7 +1435,7 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
     let policy_cooldown = gtk4::Entry::builder().placeholder_text("cooldown (none/transient/quota_24h/...)").build();
     let policy_failure = gtk4::ComboBoxText::new();
     for v in ["provider_transient","provider_permanent_model","provider_auth","provider_request_shape","provider_quota","provider_daily_limit","provider_rate_limit","provider_concurrency_limit","provider_unknown"] { policy_failure.append_text(v); }
-    let policy_apply = gtk4::Button::with_label("Käytä policyyn / Apply policy");
+    let policy_apply = gtk4::Button::with_label(&t.text("ui-router-apply-policy"));
     for (lbl, w) in [("code", policy_code.upcast_ref::<gtk4::Widget>()), ("cooldown", policy_cooldown.upcast_ref::<gtk4::Widget>()), ("failure_class", policy_failure.upcast_ref::<gtk4::Widget>())] {
         let b = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
         b.append(&gtk4::Label::builder().label(lbl).halign(gtk4::Align::Start).css_classes(["dim-label"]).build());
@@ -1455,7 +1465,7 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
         editor.view.set_on_select(move |sel| {
             rule_box.set_visible(false);
             policy_box.set_visible(false);
-            let Some(id) = sel else { insp_kind.set_label("Valitse solmu"); return; };
+            let Some(id) = sel else { insp_kind.set_label(&crate::i18n::t(lang, "ui-router-select-node")); return; };
             let value = original.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default()));
             if let Some(idx_str) = id.strip_prefix("rule:") {
                 if let Ok(idx) = idx_str.parse::<usize>() {
@@ -1512,22 +1522,22 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
         let rule_when = rule_when.clone();
         let insp_kind = insp_kind.clone();
         rule_apply.connect_clicked(move |_| {
-            let Some(sel) = view_c.selected_node_id() else { insp_kind.set_label("Ei valittua sääntöä"); return; };
-            let Some(idx_str) = sel.strip_prefix("rule:") else { insp_kind.set_label("Valittu solmu ei ole sääntö"); return; };
+            let Some(sel) = view_c.selected_node_id() else { insp_kind.set_label(&crate::i18n::t(lang, "ui-router-no-rule-selected")); return; };
+            let Some(idx_str) = sel.strip_prefix("rule:") else { insp_kind.set_label(&crate::i18n::t(lang, "ui-router-selected-not-rule")); return; };
             let Ok(idx) = idx_str.parse::<usize>() else { return; };
             let mut value = original.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default()));
-            let Some(rules) = value.get_mut("rule").and_then(|v| v.as_array_mut()) else { insp_kind.set_label("rules puuttuu"); return; };
-            let Some(rule) = rules.get_mut(idx).and_then(|v| v.as_table_mut()) else { insp_kind.set_label("rule indeksi puuttuu"); return; };
+            let Some(rules) = value.get_mut("rule").and_then(|v| v.as_array_mut()) else { insp_kind.set_label(&crate::i18n::t(lang, "ui-router-rules-missing")); return; };
+            let Some(rule) = rules.get_mut(idx).and_then(|v| v.as_table_mut()) else { insp_kind.set_label(&crate::i18n::t(lang, "ui-router-rule-index-missing")); return; };
             let new_id = rule_id.text().trim().to_string();
             if !new_id.is_empty() { rule.insert("id".into(), toml::Value::String(new_id)); }
             if let Some(code) = rule_code.active_text() { rule.insert("code".into(), toml::Value::String(code.to_string())); }
             let source = format!("when = {}", rule_when.text().trim());
             let Ok(mut entry) = toml::from_str::<toml::Table>(&source) else {
-                insp_kind.set_label("Invalid TOML condition");
+                insp_kind.set_label(&crate::i18n::t(lang, "ui-router-invalid-toml-condition"));
                 return;
             };
             let Some(toml::Value::Table(when)) = entry.remove("when") else {
-                insp_kind.set_label("The condition must be a TOML table");
+                insp_kind.set_label(&crate::i18n::t(lang, "ui-router-condition-must-be-table"));
                 return;
             };
             rule.insert("when".into(), toml::Value::Table(when));
@@ -1536,7 +1546,7 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
             for n in &mut graph.nodes { if let Some(on) = old.nodes.iter().find(|x| x.id == n.id) { n.x = on.x; n.y = on.y; } }
             view_c.set_graph(graph);
             if let Ok(mut o) = original.try_borrow_mut() { *o = value; }
-            insp_kind.set_label("Sääntö päivitetty graafiin (tallenna erikseen)");
+            insp_kind.set_label(&crate::i18n::t(lang, "ui-router-rule-updated"));
         });
     }
 
@@ -1549,7 +1559,7 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
         let insp_kind = insp_kind.clone();
         policy_apply.connect_clicked(move |_| {
             let code = policy_code.label().to_string();
-            if code.is_empty() || code == "-" { insp_kind.set_label("Ei valittua policyä"); return; }
+            if code.is_empty() || code == "-" { insp_kind.set_label(&crate::i18n::t(lang, "ui-router-no-policy-selected")); return; }
             let mut value = original.try_borrow().map(|v| v.clone()).unwrap_or(toml::Value::Table(Default::default()));
             let root = value.as_table_mut();
             let Some(root) = root else { return; };
@@ -1570,20 +1580,20 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
     }
     let toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     toolbar.set_margin_start(8); toolbar.set_margin_end(8); toolbar.set_margin_top(6); toolbar.set_margin_bottom(6);
-    let del = gtk4::Button::with_label("Poista linkki");
-    let del_node = gtk4::Button::with_label("Poista laatikko");
-    let save = gtk4::Button::with_label("Export error TOML");
+    let del = gtk4::Button::with_label(&t.text("ui-router-remove-link"));
+    let del_node = gtk4::Button::with_label(&t.text("ui-router-remove-node"));
+    let save = gtk4::Button::with_label(&t.text("ui-router-export-error-toml"));
     let status = gtk4::Label::builder().label(reference).halign(gtk4::Align::Start).hexpand(true).wrap(true).selectable(true).css_classes(["dim-label"]).build();
     toolbar.append(&del); toolbar.append(&del_node); toolbar.append(&save); toolbar.append(&status);
 
     let sim_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     sim_row.set_margin_start(8); sim_row.set_margin_end(8); sim_row.set_margin_bottom(6);
-    let sim_status = gtk4::Entry::builder().placeholder_text("status (esim. 429)").width_chars(10).build();
-    let sim_provider = gtk4::Entry::builder().placeholder_text("provider ID").width_chars(14).build();
-    let sim_code = gtk4::Entry::builder().placeholder_text("body code").width_chars(18).build();
-    let sim_msg = gtk4::Entry::builder().placeholder_text("message contains").hexpand(true).build();
-    let sim_btn = gtk4::Button::with_label("Simuloi");
-    let sim_out = gtk4::Label::builder().label("Simulaatio: -").halign(gtk4::Align::Start).selectable(true).css_classes(["dim-label"]).build();
+    let sim_status = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-sim-status-placeholder")).width_chars(10).build();
+    let sim_provider = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-sim-provider-placeholder")).width_chars(14).build();
+    let sim_code = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-sim-code-placeholder")).width_chars(18).build();
+    let sim_msg = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-sim-message-placeholder")).hexpand(true).build();
+    let sim_btn = gtk4::Button::with_label(&t.text("ui-router-simulate"));
+    let sim_out = gtk4::Label::builder().label(&t.text("ui-router-simulation-none")).halign(gtk4::Align::Start).selectable(true).css_classes(["dim-label"]).build();
     sim_row.append(&gtk4::Label::new(Some("Sim:")));
     sim_row.append(&sim_status);
     sim_row.append(&sim_provider);
@@ -1613,7 +1623,7 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
                     Ok(status) => Some(status),
                     Err(_) => {
                         view_c.clear_sim();
-                        sim_out.set_label("Invalid HTTP status");
+                        sim_out.set_label(&crate::i18n::t(lang, "ui-router-invalid-http-status"));
                         return;
                     }
                 },
@@ -1637,7 +1647,7 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
                 }
             };
             view_c.clear_sim();
-            sim_out.set_label("Simulating…");
+            sim_out.set_label(&crate::i18n::t(lang, "ui-router-simulating"));
             button.set_sensitive(false);
             let button = button.clone();
             let sim_out = sim_out.clone();
@@ -1653,7 +1663,7 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
                     }
                 };
                 let Some(code) = outcome.code else {
-                    sim_out.set_label("No matching rule");
+                    sim_out.set_label(&crate::i18n::t(lang, "ui-router-no-matching-rule"));
                     return;
                 };
                 let rule_id = outcome.rule_id.as_deref().unwrap_or("fallback");
@@ -1694,13 +1704,13 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
                 parent.as_ref(), "Export error template", gtk4::FileChooserAction::Save,
                 Some("error-rules.toml"),
                 move |path| match crate::services::templates::write_new(&path, &updated) {
-                    Ok(()) => status.set_label(&format!("Exported {}", path.display())),
+                    Ok(()) => status.set_label(&crate::i18n::tf(lang, "ui-router-exported", &[("path", &path.display().to_string())])),
                     Err(error) => status.set_label(&error),
                 },
             );
         });
     }
-    let win = adw::Window::builder().title("Virhesäännöt (graph)").default_width(1300).default_height(800).content(&content).build();
+    let win = adw::Window::builder().title(&crate::i18n::t(lang, "ui-router-open-error-blueprint")).default_width(1300).default_height(800).content(&content).build();
     if let Some(parent) = parent {
         win.set_transient_for(Some(parent));
     }
@@ -1708,6 +1718,7 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
 }
 
 fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui_settings: &crate::services::settings::UiSettings, stack: Option<gtk4::Stack>) -> gtk4::Box {
+    let t = crate::i18n::I18n::new(lang);
     let page = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
     page.set_margin_top(20);
     page.set_margin_bottom(20);
@@ -1715,31 +1726,31 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
     page.set_margin_end(20);
 
     let top = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    let settings_title = crate::i18n::t(lang, "ui-settings");
     let title = gtk4::Label::builder()
-        .label(&settings_title)
+        .label(&t.text("ui-settings"))
         .halign(gtk4::Align::Start)
         .hexpand(true)
         .css_classes(["title-2"])
         .build();
     top.append(&title);
     if let Some(stack) = stack.clone() {
-        let back = gtk4::Button::with_label(&crate::i18n::t(lang, "common-close"));
+        let back = gtk4::Button::with_label(&t.text("common-close"));
         back.connect_clicked(move |_| stack.set_visible_child_name("chat"));
         top.append(&back);
     }
     page.append(&top);
 
     let hint = gtk4::Label::builder()
-        .label(&crate::i18n::t(lang, "chat-settings-placeholder"))
+        .label(&t.text("chat-settings-placeholder"))
         .halign(gtk4::Align::Start)
         .wrap(true)
         .css_classes(["dim-label"])
         .build();
     page.append(&hint);
 
+    let settings_path_text = settings_path.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "-".into());
     let path_label = gtk4::Label::builder()
-        .label(&format!("Settings file: {}", settings_path.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "-".into())))
+        .label(&t.format("ui-settings-file-label", &[("path", &settings_path_text)]))
         .halign(gtk4::Align::Start)
         .selectable(true)
         .wrap(true)
@@ -1747,7 +1758,7 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
     page.append(&path_label);
 
     let core_label = gtk4::Label::builder()
-        .label("Core config (read-only): ~/.config/forgepath/config.toml")
+        .label(&t.text("ui-settings-core-config-readonly"))
         .halign(gtk4::Align::Start)
         .selectable(true)
         .wrap(true)
@@ -1755,7 +1766,7 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
     page.append(&core_label);
 
     let lang_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    lang_row.append(&gtk4::Label::builder().label("Kieli / Language").halign(gtk4::Align::Start).hexpand(true).build());
+    lang_row.append(&gtk4::Label::builder().label(&t.text("ui-settings-language-label")).halign(gtk4::Align::Start).hexpand(true).build());
     let lang_names: Vec<&str> = crate::i18n::SUPPORTED_LANGS.iter().map(|l| l.native_name()).collect();
     let lang_combo = gtk4::DropDown::from_strings(&lang_names);
     let current_lang = crate::i18n::Lang::from_code(&ui_settings.language);
@@ -1765,23 +1776,23 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
     lang_row.append(&lang_combo);
     page.append(&lang_row);
 
-    let dry_run = gtk4::CheckButton::with_label("Dry-run oletuksena / Dry-run by default");
+    let dry_run = gtk4::CheckButton::with_label(&t.text("ui-settings-dry-run-default"));
     dry_run.set_active(ui_settings.dry_run_default);
     page.append(&dry_run);
 
     let catalog_label = gtk4::Label::builder()
-        .label(&crate::i18n::t(lang, "providers-catalog-directory"))
+        .label(&t.text("providers-catalog-directory"))
         .halign(gtk4::Align::Start)
         .build();
     page.append(&catalog_label);
     let catalog_directory = gtk4::Entry::builder()
-        .placeholder_text("routers/")
+        .placeholder_text(&t.text("ui-settings-routers-dir-placeholder"))
         .text(ui_settings.provider_catalog_dir.as_deref().and_then(std::path::Path::to_str).unwrap_or_default())
         .build();
-    catalog_directory.update_property(&[gtk4::accessible::Property::Label(&crate::i18n::t(lang, "providers-catalog-directory"))]);
+    catalog_directory.update_property(&[gtk4::accessible::Property::Label(&t.text("providers-catalog-directory"))]);
     page.append(&catalog_directory);
 
-    let save = gtk4::Button::with_label("Tallenna / Save");
+    let save = gtk4::Button::with_label(&t.text("common-save"));
     save.add_css_class("suggested-action");
     save.set_halign(gtk4::Align::Start);
     page.append(&save);
@@ -1790,9 +1801,10 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
     page.append(&status);
 
     let settings_path_c = settings_path.clone();
-    let invalid_catalog = crate::i18n::t(lang, "providers-catalog-directory-unavailable");
+    let invalid_catalog = t.text("providers-catalog-directory-unavailable");
     save.connect_clicked(move |_| {
-        let lang = crate::i18n::SUPPORTED_LANGS.get(lang_combo.selected() as usize).copied().unwrap_or(crate::i18n::Lang::Fi).code().to_string();
+        let selected_lang = crate::i18n::SUPPORTED_LANGS.get(lang_combo.selected() as usize).copied().unwrap_or(crate::i18n::Lang::Fi);
+        let lang_code = selected_lang.code().to_string();
         if let Some(path) = &settings_path_c {
             let mut settings = crate::services::settings::load_settings(path);
             let text = catalog_directory.text();
@@ -1804,19 +1816,19 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
                 }
             }
             settings.provider_catalog_dir = directory;
-            settings.language = lang;
+            settings.language = lang_code;
             settings.dry_run_default = dry_run.is_active();
             match crate::services::settings::save_settings(path, &settings) {
-                Ok(()) => status.set_label(&format!("Tallennettu: {}", path.display())),
-                Err(e) => status.set_label(&format!("Tallennus epäonnistui: {e}")),
+                Ok(()) => status.set_label(&crate::i18n::tf(selected_lang, "ui-settings-saved-path", &[("path", &path.display().to_string())])),
+                Err(e) => status.set_label(&crate::i18n::tf(selected_lang, "ui-settings-save-failed", &[("error", &e.to_string())])),
             }
         } else {
-            status.set_label("Asetustiedoston polkua ei löytynyt.");
+            status.set_label(&crate::i18n::t(selected_lang, "ui-settings-path-missing"));
         }
     });
 
     let note = gtk4::Label::builder()
-        .label("Kielen vaihto tulee voimaan uudelleenkäynnistyksessä (ei kielinappia).")
+        .label(&t.text("ui-settings-language-restart-hint"))
         .halign(gtk4::Align::Start)
         .wrap(true)
         .css_classes(["dim-label"])
@@ -2000,7 +2012,7 @@ fn open_new_project_window(
     let path_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let path_entry = gtk4::Entry::builder()
         .hexpand(true)
-        .placeholder_text("Projektin kansio (polku)")
+        .placeholder_text(&crate::i18n::t(lang, "ui-project-folder-placeholder"))
         .build();
     let t_common = crate::i18n::I18n::new(lang);
     let browse = gtk4::Button::with_label(&crate::i18n::t(lang, "chat-browse"));
