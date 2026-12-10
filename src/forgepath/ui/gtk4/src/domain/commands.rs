@@ -35,7 +35,7 @@ pub fn parse_command(input: &str) -> Option<Command> {
 fn parse_memory_command(arg: Option<&str>) -> Option<Command> {
     let arg = arg?;
     let mut parts = arg.splitn(2, char::is_whitespace);
-    let sub = parts.next().unwrap_or_default().trim().to_lowercase();
+    let sub = normalize_command_name(parts.next().unwrap_or_default());
     let rest = parts.next().map(str::trim).filter(|s| !s.is_empty());
     match sub.as_str() {
         "hae" | "search" | "find" => rest.map(|q| Command::MemorySearch { query: q.to_string() }),
@@ -94,6 +94,14 @@ mod tests {
         assert_eq!(parse_command("/merge"), Some(Command::Merge));
         assert_eq!(parse_command("/yhdista"), Some(Command::Merge));
         assert_eq!(parse_command("/yhdistä"), Some(Command::Merge));
+    }
+
+    #[test]
+    fn parses_memory_commands() {
+        assert_eq!(parse_command("/muisti hae foo bar"), Some(Command::MemorySearch { query: "foo bar".into() }));
+        assert_eq!(parse_command("/muisti tallenna hello"), Some(Command::MemorySave { content: "hello".into() }));
+        assert_eq!(parse_command("/muisti työkalut"), Some(Command::MemoryTools));
+        assert_eq!(parse_command("/memory tools"), Some(Command::MemoryTools));
     }
 
     #[test]
