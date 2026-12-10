@@ -2044,11 +2044,17 @@ fn refresh_conversations(list: &gtk4::ListBox, state: &SharedState, lang: Lang, 
                     dialog.connect_response(move |dialog, response| {
                         if response == gtk4::ResponseType::Accept {
                             let _ = state_store::delete_conversation(project.as_deref(), &conversation_id);
-                            if state.borrow().conversation_id.as_deref() == Some(&conversation_id) {
+                            let was_active = state.borrow().conversation_id.as_deref() == Some(&conversation_id);
+                            if was_active {
                                 state.borrow_mut().conversation_id = None;
                             }
                             refresh_conversations(&list, &state, lang, &chat);
-                            load_chat_history(&chat, &state, lang);
+                            if was_active {
+                                chat.clear();
+                                list.unselect_all();
+                            } else {
+                                load_chat_history(&chat, &state, lang);
+                            }
                         }
                         dialog.close();
                     });
