@@ -219,6 +219,10 @@ pub fn present(
         list
     });
     let catalog = catalog_source.map(ollama_catalog::load_for).unwrap_or_default();
+    let details_card = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    details_card.set_visible(false);
+    details_card.set_margin_top(4);
+    lists.append(&details_card);
     page.append(
         &gtk4::ScrolledWindow::builder()
             .vexpand(true)
@@ -253,6 +257,7 @@ pub fn present(
         cancelled: Cell::new(false),
         busy: Cell::new(false),
         can_manage,
+        details_card,
         timeout: settings.local_probe_timeout_seconds.max(1),
     });
     let current = view.clone();
@@ -287,6 +292,21 @@ pub fn present(
     view.render_catalog();
     window.present();
     view.reload();
+}
+
+fn recommendation_for_gpus(
+    gpus: &[crate::services::model_hardware::GraphicsCard],
+    i18n: &crate::i18n::I18n,
+) -> String {
+    let max_total_mib = gpus.iter().filter_map(|g| g.memory_total).max();
+    match max_total_mib {
+        Some(mib) if mib >= 24 * 1024 => i18n.text("models-recommendation-24gb"),
+        Some(mib) if mib >= 12 * 1024 => i18n.text("models-recommendation-12gb"),
+        Some(mib) if mib >= 8 * 1024 => i18n.text("models-recommendation-8gb"),
+        Some(mib) if mib >= 4 * 1024 => i18n.text("models-recommendation-4gb"),
+        Some(_) => i18n.text("models-recommendation-low"),
+        None => i18n.text("models-recommendation-unknown"),
+    }
 }
 
 fn installed_heading(title: &str, list: &gtk4::ListBox) -> gtk4::Button {
@@ -378,6 +398,7 @@ struct ModelsView {
     cancelled: Cell<bool>,
     busy: Cell<bool>,
     can_manage: bool,
+    details_card: gtk4::Box,
     timeout: u32,
 }
 
@@ -630,96 +651,128 @@ impl ModelsView {
         let view = Rc::downgrade(self);
         button.connect_clicked(move |_| {
             if let Some(view) = view.upgrade() {
-                view.model_details(&model);
+                view.show_details(&model);
             }
         });
         button
     }
 
-    fn model_details(self: &Rc<Self>, model: &InstalledModel) {
-        let Some(parent) = self.window.upgrade() else {
-            return;
-        };
-        let Target::Ollama { host } = &self.target else {
-            return;
-        };
-        let (window, page) = provider_form::window(
-            parent.upcast_ref(),
-            &self.t("models-model-variants-and-gpu"),
-            &model.name,
-            660,
-        );
+    fn show_details(self: &Rc<Self>, model: &InstalledModel) {
+        // Clear previous details.
+        while let Some(child) = self.details_card.first_child() {
+            self.details_card.remove(&child);
+        }
+        self.details_card.set_visible(true);
+
+        let t = crate::i18n::I18n::new(self.lang);
+        let header = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let title = gtk4::Label::builder()
+            .label(&format!("{}: {}", t.text("models-details"), model.name))
+            .halign(gtk4::Align::Start)
+            .hexpand(true)
+            .css_classes(["heading"])
+            .wrap(true)
+            .build();
+        header.append(&title);
+        let close = gtk4::Button::with_label(&t.text("common-close"));
+        close.set_tooltip_text(Some(&t.text("models-close-details")));
+        let details_card = self.details_card.clone();
+        close.connect_clicked(move |_| {
+            while let Some(child) = details_card.first_child() {
+                details_card.remove(&child);
+            }
+            details_card.set_visible(false);
+        });
+        header.append(&close);
+        self.details_card.append(&header);
+
+        // Variants / quantizations
+        let variants_group = adw::PreferencesGroup::builder()
+            .title(&t.text("models-variants"))
+            .build();
         let catalog = self.catalog.borrow().clone();
         let variants = ollama_catalog::variants(&catalog, model);
-        if variants.smaller.is_empty() && variants.larger.is_empty() && variants.other.is_empty() {
-            let group = provider_form::group(&page, &self.t("models-related-model-variants"));
-            group.add(
+        let mut any_variant = false;
+        for (title, models) in [
+            (self.t("models-smaller-model-variants"), variants.smaller),
+            (self.t("models-larger-model-variants"), variants.larger),
+            (self.t("models-related-model-variants"), variants.other),
+        ] {
+            if models.is_empty() {
+                continue;
+            }
+            any_variant = true;
+            let sub = gtk4::Label::builder()
+                .label(&title)
+                .halign(gtk4::Align::Start)
+                .css_classes(["dim-label"])
+                .margin_top(4)
+                .build();
+            self.details_card.append(&sub);
+            for candidate in models {
+                let row = adw::ActionRow::builder()
+                    .title(&candidate.title)
+                    .subtitle(format!("{} · {}", candidate.id, candidate.size))
+                    .use_markup(false)
+                    .build();
+                if self.can_manage && !candidate.is_installed(&self.models.borrow()) {
+                    let download = gtk4::Button::with_label(&self.t("models-download-model"));
+                    download.set_valign(gtk4::Align::Center);
+                    let view = Rc::downgrade(self);
+                    let name = candidate.id.clone();
+                    download.connect_clicked(move |_| {
+                        if let Some(view) = view.upgrade() {
+                            view.change_model(name.clone(), false);
+                        }
+                    });
+                    row.add_suffix(&download);
+                }
+                variants_group.add(&row);
+            }
+        }
+        if !any_variant {
+            variants_group.add(
                 &adw::ActionRow::builder()
                     .title(&self.t("models-no-related-models"))
                     .build(),
             );
-        } else {
-            for (title, models) in [
-                (self.t("models-smaller-model-variants"), variants.smaller),
-                (self.t("models-larger-model-variants"), variants.larger),
-                (self.t("models-related-model-variants"), variants.other),
-            ] {
-                if models.is_empty() {
-                    continue;
-                }
-                let group = provider_form::group(&page, &title);
-                for candidate in models {
-                    let row = adw::ActionRow::builder()
-                        .title(&candidate.title)
-                        .subtitle(format!("{} · {}", candidate.id, candidate.size))
-                        .use_markup(false)
-                        .build();
-                    if self.can_manage && !candidate.is_installed(&self.models.borrow()) {
-                        let download = gtk4::Button::with_label(&self.t("models-download-model"));
-                        download.set_valign(gtk4::Align::Center);
-                        let view = Rc::downgrade(self);
-                        let dialog = window.downgrade();
-                        let name = candidate.id.clone();
-                        download.connect_clicked(move |_| {
-                            let name = name.clone();
-                            let dialog = dialog.clone();
-                            let view = view.clone();
-                            gtk4::glib::idle_add_local_once(move || {
-                                if let Some(dialog) = dialog.upgrade() {
-                                    dialog.close();
-                                }
-                                if let Some(view) = view.upgrade() {
-                                    view.change_model(name, false);
-                                }
-                            });
-                        });
-                        row.add_suffix(&download);
-                    }
-                    group.add(&row);
-                }
-            }
         }
+        self.details_card.append(&variants_group);
 
-        let hardware = provider_form::group(&page, &self.t("providers-gpu-group"));
+        // GPU / placement
+        let hardware_group = adw::PreferencesGroup::builder()
+            .title(&self.t("providers-gpu-group"))
+            .build();
         let placement = adw::ActionRow::builder()
             .title(&self.t("models-model-placement"))
             .subtitle(&self.t("providers-reading-gpu-info"))
             .build();
-        hardware.add(&placement);
-        let cards = adw::PreferencesGroup::builder()
+        hardware_group.add(&placement);
+        let rec_row = adw::ActionRow::builder()
+            .title(&t.text("models-recommendation"))
+            .subtitle(&t.text("models-recommendation-unknown"))
+            .build();
+        hardware_group.add(&rec_row);
+        self.details_card.append(&hardware_group);
+
+        let cards_group = adw::PreferencesGroup::builder()
             .title(&self.t("models-local-gpu-group"))
             .build();
-        page.append(&cards);
         let card_status = adw::ActionRow::builder()
             .title(&self.t("providers-reading-gpu-info"))
             .build();
-        cards.add(&card_status);
+        cards_group.add(&card_status);
+        self.details_card.append(&cards_group);
 
         let placement = placement.downgrade();
         let card_status = card_status.downgrade();
-        let cards = cards.downgrade();
+        let cards_group = cards_group.downgrade();
+        let rec_row = rec_row.downgrade();
         let model = model.clone();
-        let host = host.clone();
+        let host = match &self.target {
+            Target::Ollama { host } => host.clone(),
+            _ => None,
+        };
         let i18n = crate::i18n::I18n::new(self.lang);
         gtk4::glib::MainContext::default().spawn_local(async move {
             let (where_running, gpus) = tokio::join!(
@@ -733,12 +786,16 @@ impl ModelsView {
                     Err(_) => placement.set_subtitle(&i18n.text("models-model-placement-unavailable")),
                 }
             }
-            if let (Some(cards), Some(status)) = (cards.upgrade(), card_status.upgrade()) {
+            let recommendation = recommendation_for_gpus(&gpus, &i18n);
+            if let Some(rec_row) = rec_row.upgrade() {
+                rec_row.set_subtitle(&recommendation);
+            }
+            if let (Some(cards_group), Some(status)) = (cards_group.upgrade(), card_status.upgrade()) {
                 if gpus.is_empty() {
                     status.set_title(&i18n.text("models-local-gpu-unavailable"));
                     return;
                 }
-                cards.remove(&status);
+                cards_group.remove(&status);
                 for gpu in gpus {
                     let used = gpu
                         .memory_used
@@ -748,12 +805,17 @@ impl ModelsView {
                         .memory_total
                         .map(|size| format!("{size} MiB"))
                         .unwrap_or_else(|| i18n.text("providers-gpu-value-unavailable"));
-                    cards.add(
+                    let driver = if gpu.driver.trim().is_empty() {
+                        i18n.text("providers-gpu-value-unavailable")
+                    } else {
+                        gpu.driver.clone()
+                    };
+                    cards_group.add(
                         &adw::ActionRow::builder()
                             .title(&gpu.name)
                             .subtitle(format!(
                                 "{} {} · {} {used} / {total}",
-                                i18n.text("providers-gpu-driver"), gpu.driver, i18n.text("providers-gpu-memory")
+                                i18n.text("providers-gpu-driver"), driver, i18n.text("providers-gpu-memory")
                             ))
                             .use_markup(false)
                             .build(),
@@ -761,7 +823,6 @@ impl ModelsView {
                 }
             }
         });
-        window.present();
     }
 
     fn select(self: &Rc<Self>, model: Option<String>) {
