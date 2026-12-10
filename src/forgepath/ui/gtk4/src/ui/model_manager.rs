@@ -219,10 +219,6 @@ pub fn present(
         list
     });
     let catalog = catalog_source.map(ollama_catalog::load_for).unwrap_or_default();
-    let details_card = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
-    details_card.set_visible(false);
-    details_card.set_margin_top(4);
-    lists.append(&details_card);
     page.append(
         &gtk4::ScrolledWindow::builder()
             .vexpand(true)
@@ -257,7 +253,6 @@ pub fn present(
         cancelled: Cell::new(false),
         busy: Cell::new(false),
         can_manage,
-        details_card,
         timeout: settings.local_probe_timeout_seconds.max(1),
     });
     let current = view.clone();
@@ -398,7 +393,6 @@ struct ModelsView {
     cancelled: Cell<bool>,
     busy: Cell<bool>,
     can_manage: bool,
-    details_card: gtk4::Box,
     timeout: u32,
 }
 
@@ -658,115 +652,90 @@ impl ModelsView {
     }
 
     fn show_details(self: &Rc<Self>, model: &InstalledModel) {
-        // Clear previous details.
-        while let Some(child) = self.details_card.first_child() {
-            self.details_card.remove(&child);
-        }
-        self.details_card.set_visible(true);
-
+        let Some(parent) = self.window.upgrade() else {
+            return;
+        };
+        let (window, page) = provider_form::window(
+            parent.upcast_ref(),
+            &self.t("models-model-variants-and-gpu"),
+            &model.name,
+            660,
+        );
         let t = crate::i18n::I18n::new(self.lang);
-        let header = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        let title = gtk4::Label::builder()
-            .label(&format!("{}: {}", t.text("models-details"), model.name))
-            .halign(gtk4::Align::Start)
-            .hexpand(true)
-            .css_classes(["heading"])
-            .wrap(true)
-            .build();
-        header.append(&title);
-        let close = gtk4::Button::with_label(&t.text("common-close"));
-        close.set_tooltip_text(Some(&t.text("models-close-details")));
-        let details_card = self.details_card.clone();
-        close.connect_clicked(move |_| {
-            while let Some(child) = details_card.first_child() {
-                details_card.remove(&child);
-            }
-            details_card.set_visible(false);
-        });
-        header.append(&close);
-        self.details_card.append(&header);
-
-        // Variants / quantizations
-        let variants_group = adw::PreferencesGroup::builder()
-            .title(&t.text("models-variants"))
-            .build();
         let catalog = self.catalog.borrow().clone();
         let variants = ollama_catalog::variants(&catalog, model);
-        let mut any_variant = false;
-        for (title, models) in [
-            (self.t("models-smaller-model-variants"), variants.smaller),
-            (self.t("models-larger-model-variants"), variants.larger),
-            (self.t("models-related-model-variants"), variants.other),
-        ] {
-            if models.is_empty() {
-                continue;
-            }
-            any_variant = true;
-            let sub = gtk4::Label::builder()
-                .label(&title)
-                .halign(gtk4::Align::Start)
-                .css_classes(["dim-label"])
-                .margin_top(4)
-                .build();
-            self.details_card.append(&sub);
-            for candidate in models {
-                let row = adw::ActionRow::builder()
-                    .title(&candidate.title)
-                    .subtitle(format!("{} · {}", candidate.id, candidate.size))
-                    .use_markup(false)
-                    .build();
-                if self.can_manage && !candidate.is_installed(&self.models.borrow()) {
-                    let download = gtk4::Button::with_label(&self.t("models-download-model"));
-                    download.set_valign(gtk4::Align::Center);
-                    let view = Rc::downgrade(self);
-                    let name = candidate.id.clone();
-                    download.connect_clicked(move |_| {
-                        if let Some(view) = view.upgrade() {
-                            view.change_model(name.clone(), false);
-                        }
-                    });
-                    row.add_suffix(&download);
-                }
-                variants_group.add(&row);
-            }
-        }
-        if !any_variant {
-            variants_group.add(
+        if variants.smaller.is_empty() && variants.larger.is_empty() && variants.other.is_empty() {
+            let group = provider_form::group(&page, &self.t("models-related-model-variants"));
+            group.add(
                 &adw::ActionRow::builder()
                     .title(&self.t("models-no-related-models"))
                     .build(),
             );
+        } else {
+            for (title, models) in [
+                (self.t("models-smaller-model-variants"), variants.smaller),
+                (self.t("models-larger-model-variants"), variants.larger),
+                (self.t("models-related-model-variants"), variants.other),
+            ] {
+                if models.is_empty() {
+                    continue;
+                }
+                let group = provider_form::group(&page, &title);
+                for candidate in models {
+                    let row = adw::ActionRow::builder()
+                        .title(&candidate.title)
+                        .subtitle(format!("{} · {}", candidate.id, candidate.size))
+                        .use_markup(false)
+                        .build();
+                    if self.can_manage && !candidate.is_installed(&self.models.borrow()) {
+                        let download = gtk4::Button::with_label(&self.t("models-download-model"));
+                        download.set_valign(gtk4::Align::Center);
+                        let view = Rc::downgrade(self);
+                        let dialog = window.downgrade();
+                        let name = candidate.id.clone();
+                        download.connect_clicked(move |_| {
+                            let name = name.clone();
+                            let dialog = dialog.clone();
+                            let view = view.clone();
+                            gtk4::glib::idle_add_local_once(move || {
+                                if let Some(dialog) = dialog.upgrade() {
+                                    dialog.close();
+                                }
+                                if let Some(view) = view.upgrade() {
+                                    view.change_model(name, false);
+                                }
+                            });
+                        });
+                        row.add_suffix(&download);
+                    }
+                    group.add(&row);
+                }
+            }
         }
-        self.details_card.append(&variants_group);
 
-        // GPU / placement
-        let hardware_group = adw::PreferencesGroup::builder()
-            .title(&self.t("providers-gpu-group"))
-            .build();
+        let hardware = provider_form::group(&page, &self.t("providers-gpu-group"));
         let placement = adw::ActionRow::builder()
             .title(&self.t("models-model-placement"))
             .subtitle(&self.t("providers-reading-gpu-info"))
             .build();
-        hardware_group.add(&placement);
+        hardware.add(&placement);
         let rec_row = adw::ActionRow::builder()
             .title(&t.text("models-recommendation"))
             .subtitle(&t.text("models-recommendation-unknown"))
             .build();
-        hardware_group.add(&rec_row);
-        self.details_card.append(&hardware_group);
-
-        let cards_group = adw::PreferencesGroup::builder()
+        hardware.add(&rec_row);
+        let cards = adw::PreferencesGroup::builder()
             .title(&self.t("models-local-gpu-group"))
             .build();
+        page.append(&cards);
         let card_status = adw::ActionRow::builder()
             .title(&self.t("providers-reading-gpu-info"))
             .build();
-        cards_group.add(&card_status);
-        self.details_card.append(&cards_group);
+        cards.add(&card_status);
 
         let placement = placement.downgrade();
         let card_status = card_status.downgrade();
-        let cards_group = cards_group.downgrade();
+        let cards = cards.downgrade();
         let rec_row = rec_row.downgrade();
         let model = model.clone();
         let host = match &self.target {
@@ -790,12 +759,12 @@ impl ModelsView {
             if let Some(rec_row) = rec_row.upgrade() {
                 rec_row.set_subtitle(&recommendation);
             }
-            if let (Some(cards_group), Some(status)) = (cards_group.upgrade(), card_status.upgrade()) {
+            if let (Some(cards), Some(status)) = (cards.upgrade(), card_status.upgrade()) {
                 if gpus.is_empty() {
                     status.set_title(&i18n.text("models-local-gpu-unavailable"));
                     return;
                 }
-                cards_group.remove(&status);
+                cards.remove(&status);
                 for gpu in gpus {
                     let used = gpu
                         .memory_used
@@ -810,7 +779,7 @@ impl ModelsView {
                     } else {
                         gpu.driver.clone()
                     };
-                    cards_group.add(
+                    cards.add(
                         &adw::ActionRow::builder()
                             .title(&gpu.name)
                             .subtitle(format!(
@@ -823,6 +792,7 @@ impl ModelsView {
                 }
             }
         });
+        window.present();
     }
 
     fn select(self: &Rc<Self>, model: Option<String>) {
