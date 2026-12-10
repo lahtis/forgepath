@@ -2473,7 +2473,7 @@ fn start_model_chat(
     });
 }
 
-fn resolve_mcp_server() -> Result<crate::services::mcp_client::McpServer, String> {
+fn resolve_mcp_settings() -> Result<(crate::services::mcp_client::McpServer, Option<String>), String> {
     let Some(path) = crate::services::settings::default_settings_file() else {
         return Err("No settings file".into());
     };
@@ -2484,12 +2484,13 @@ fn resolve_mcp_server() -> Result<crate::services::mcp_client::McpServer, String
     }
     let url = mcp.url.filter(|s| !s.trim().is_empty()).ok_or("MCP server URL is missing")?;
     let name = mcp.name.unwrap_or_else(|| "mcp".into());
-    Ok(crate::services::mcp_client::McpServer { name, url, bearer_env: mcp.api_key_env })
+    let space_id = mcp.space_id.filter(|s| !s.trim().is_empty());
+    Ok((crate::services::mcp_client::McpServer { name, url, bearer_env: mcp.api_key_env }, space_id))
 }
 
 fn start_mcp_memory_search(query: String, project: Option<String>, conversation: Option<String>, chat: ChatView, status: gtk4::Label, lang: Lang) {
-    let server = match resolve_mcp_server() {
-        Ok(s) => s,
+    let (server, space_id) = match resolve_mcp_settings() {
+        Ok(v) => v,
         Err(err) => {
             chat.append_message("error", &format!("{}: {err}", &crate::i18n::t(lang, "chat-mcp-not-configured")));
             return;
@@ -2499,10 +2500,14 @@ fn start_mcp_memory_search(query: String, project: Option<String>, conversation:
     let chat_done = chat.clone();
     let status_done = status.clone();
     gtk4::glib::MainContext::default().spawn_local(async move {
-        let result = crate::services::mcp_client::call_tool(&server, "search_memories", serde_json::json!({"query": query, "limit": 5})).await;
+        let mut args = serde_json::json!({"query": query, "limit": 5});
+        if let Some(space_id) = space_id {
+            args["spaceId"] = serde_json::json!(space_id);
+        }
+        let result = crate::services::mcp_client::call_tool(&server, "search_memories", args).await;
         match result {
             Ok(value) => {
-                let text = crate::services::mcp_client::extract_text_content(&value);
+                let text = format_mcp_search_result(&value);
                 chat_done.append_message("mcp/memory", &text);
                 log_chat(&project, conversation.as_deref(), "assistant", "mcp_search", &text);
                 status_done.set_label(&crate::i18n::t(lang, "common-ready"));
@@ -2516,8 +2521,8 @@ fn start_mcp_memory_search(query: String, project: Option<String>, conversation:
 }
 
 fn start_mcp_memory_save(content: String, project: Option<String>, conversation: Option<String>, chat: ChatView, status: gtk4::Label, lang: Lang) {
-    let server = match resolve_mcp_server() {
-        Ok(s) => s,
+    let (server, space_id) = match resolve_mcp_settings() {
+        Ok(v) => v,
         Err(err) => {
             chat.append_message("error", &format!("{}: {err}", &crate::i18n::t(lang, "chat-mcp-not-configured")));
             return;
@@ -2527,7 +2532,12 @@ fn start_mcp_memory_save(content: String, project: Option<String>, conversation:
     let chat_done = chat.clone();
     let status_done = status.clone();
     gtk4::glib::MainContext::default().spawn_local(async move {
-        let result = crate::services::mcp_client::call_tool(&server, "save_memory", serde_json::json!({"content": content})).await;
+        let mut args = serde_json::json!({"content": content});
+        if let Some(space_id) = space_id {
+            // MCP save_memory accepts spaces; REST accepts spaces. Keep both harmless.
+            args["spaces"] = serde_json::json!([space_id]);
+        }
+        let result = crate::services::mcp_client::call_tool(&server, "save_memory", args).await;
         match result {
             Ok(value) => {
                 let text = crate::services::mcp_client::extract_text_content(&value);
@@ -2542,6 +2552,47 @@ fn start_mcp_memory_save(content: String, project: Option<String>, conversation:
             }
         }
     });
+}
+
+fn format_mcp_search_result(value: &serde_json::Value) -> String {
+    // Prefer readable text content from MCP.
+    let text = crate::services::mcp_client::extract_text_content(value);
+    if !text.trim().is_empty() && text.trim() != "null" {
+        // If it's JSON with results array, render a compact summary.
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
+            if let Some(results) = v.get("results").and_then(|r| r.as_array()) {
+                return format_search_results(results);
+            }
+        }
+        if let Some(results) = value.get("results").and_then(|r| r.as_array()) {
+            return format_search_results(results);
+        }
+        return text;
+    }
+    if let Some(results) = value.get("results").and_then(|r| r.as_array()) {
+        return format_search_results(results);
+    }
+    serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string())
+}
+
+fn format_search_results(results: &[serde_json::Value]) -> String {
+    if results.is_empty() {
+        return "No results.".to_string();
+    }
+    let mut out = String::new();
+    for (i, r) in results.iter().take(10).enumerate() {
+        let title = r.get("title").and_then(|v| v.as_str()).unwrap_or("(untitled)");
+        let url = r.get("url").and_then(|v| v.as_str()).unwrap_or("");
+        let snippet = r.get("content").and_then(|v| v.as_str())
+            .or_else(|| r.get("description").and_then(|v| v.as_str()))
+            .unwrap_or("");
+        let snippet: String = snippet.chars().take(180).collect();
+        out.push_str(&format!("{}. {}", i + 1, title));
+        if !url.is_empty() { out.push_str(&format!("\n   {url}")); }
+        if !snippet.trim().is_empty() { out.push_str(&format!("\n   {}", snippet.trim())); }
+        out.push('\n');
+    }
+    out.trim_end().to_string()
 }
 
 fn start_runner(req: RunRequest, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, lang: Lang, conversation: Option<String>, sidebar: gtk4::Widget) {

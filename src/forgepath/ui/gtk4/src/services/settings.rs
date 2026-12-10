@@ -13,6 +13,9 @@ pub struct McpSettings {
     pub url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api_key_env: Option<String>,
+    /// Optional MyMemory space UUID to scope save/search.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
