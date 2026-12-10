@@ -11,15 +11,17 @@ pub fn build(
     selected: Option<&str>,
     settings_path: Option<PathBuf>,
 ) -> gtk4::MenuButton {
+    let t = crate::i18n::I18n::new(s.lang);
     let button = gtk4::MenuButton::builder()
-        .label(selected.unwrap_or(s.select_model))
+        .label(selected.unwrap_or(&t.text("providers-select-model")))
         .halign(gtk4::Align::Start)
         .direction(gtk4::ArrowType::Down)
         .build();
     let search = gtk4::SearchEntry::builder()
-        .placeholder_text(s.search_models)
+        .placeholder_text(&t.text("models-search-models"))
         .build();
-    search.update_property(&[gtk4::accessible::Property::Label(s.search_models)]);
+    search.update_property(&[gtk4::accessible::Property::Label(&t.text("models-search-models"))]);
+    search.set_tooltip_text(Some(&t.text("common-search-hint")));
     let list = gtk4::ListBox::builder()
         .selection_mode(gtk4::SelectionMode::None)
         .build();
@@ -68,7 +70,7 @@ pub fn build(
     let button_ref = button.downgrade();
     let popover_ref = popover.downgrade();
     let error = save_error.clone();
-    let save_failed = s.model_save_failed;
+    let save_failed = t.text("models-model-save-failed");
     list.connect_row_activated(move |list, row| {
         let model = row.widget_name().to_string();
         if let Some(path) = &save_path {
@@ -80,7 +82,7 @@ pub fn build(
             )
             .is_err()
             {
-                error.set_label(save_failed);
+                error.set_label(&save_failed);
                 error.set_visible(true);
                 return;
             }
@@ -95,7 +97,7 @@ pub fn build(
     });
 
     let revision = Rc::new(Cell::new(0_u64));
-    let strings = s.clone();
+    let lang = s.lang;
     popover.connect_visible_notify(move |popover| {
         if !popover.is_visible() {
             return;
@@ -121,12 +123,12 @@ pub fn build(
                 .chain(profile.primary_model.iter().cloned())
                 .chain(profile.fallback_models.iter().cloned());
             let models = provider_catalog::merge_models(manual, profile.discovered_models.clone());
-            populate(&list, &status, &strings, models, selected);
+            populate(&list, &status, lang, models, selected);
             return;
         }
 
-        status.set_label(strings.loading_models);
-        let strings = strings.clone();
+        let t = crate::i18n::I18n::new(lang);
+        status.set_label(&t.text("models-loading-models"));
         let revision = revision.clone();
         let list = list.clone();
         let status = status.clone();
@@ -139,15 +141,16 @@ pub fn build(
             if revision.get() != request {
                 return;
             }
+            let t = crate::i18n::I18n::new(lang);
             match outcome {
                 Ok(models) => populate(
                     &list,
                     &status,
-                    &strings,
+                    lang,
                     models,
                     current.chat_model.as_deref().unwrap_or_default(),
                 ),
-                Err(err) => status.set_label(&format!("{}\n{err}", strings.model_load_failed)),
+                Err(err) => status.set_label(&format!("{}\n{err}", t.text("models-model-load-failed"))),
             }
         });
     });
@@ -158,14 +161,15 @@ pub fn build(
 fn populate(
     list: &gtk4::ListBox,
     status: &gtk4::Label,
-    strings: &Strings,
+    lang: crate::i18n::Lang,
     models: Vec<String>,
     selected: &str,
 ) {
-    status.set_label(if models.is_empty() {
-        strings.no_installed_models
+    let t = crate::i18n::I18n::new(lang);
+    status.set_label(&if models.is_empty() {
+        t.text("models-no-installed-models")
     } else {
-        strings.no_matching_models
+        t.text("models-no-matching-models")
     });
     for model in models {
         let row = gtk4::ListBoxRow::new();

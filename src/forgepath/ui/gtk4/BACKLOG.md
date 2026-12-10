@@ -14,7 +14,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 ## Nyt
 
 - [ ] Yhtenäistä cache-polut `~/.cache/forgepath/ui/gtk4/`-rakenteeseen (migroi vanhat `~/.cache/forgepath/`-polut koskettaessa).
-- [ ] Siirrä i18n Fluent-rakenteeseen ennen kielten kasvua. Suunnitelma: [docs/fi/suunnitelmat/fluent-i18n.md](docs/fi/suunnitelmat/fluent-i18n.md). (Migraatio 1 tehty: Fluent-riippuvuudet + `src/i18n/`-pohja + FI/EN `.ftl`-embed. Migraatio 2 aloitettu: common-napit/tilat/hintit FI/EN + avainpariteettitesti. Common-hintit/napit kytketty keskeisiin widgetteihin, dialogeihin ja valikkoon. Models/providers/chat/settings/misc-avaimet lisätty FTL:ään; kytkentä kesken.)
+- [ ] Siirrä i18n Fluent-rakenteeseen ennen kielten kasvua. Suunnitelma: [docs/fi/suunnitelmat/fluent-i18n.md](docs/fi/suunnitelmat/fluent-i18n.md). (Migraatio 1 tehty: Fluent-riippuvuudet + `src/i18n/`-pohja + FI/EN `.ftl`-embed. Migraatio 2 aloitettu: common-napit/tilat/hintit FI/EN + avainpariteettitesti. Common-hintit/napit kytketty keskeisiin widgetteihin, dialogeihin ja valikkoon. Models/providers/chat/settings/misc-avaimet lisätty FTL:ään. Migraatio 4 aloitettu: model_manager + model_picker kytketty i18n-avaimiin.)
 - [ ] Erottele GTK4 UI:n omat suunnitelmat/dokumentit `docs/fi/`-alle ja pidä ne ajan tasalla.
 
 ## Valmiit

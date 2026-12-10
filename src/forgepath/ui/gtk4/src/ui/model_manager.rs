@@ -106,7 +106,7 @@ pub fn present(
             settings.chat_model,
         )
     } else {
-        (Target::None, s.no_model_provider.into(), None)
+        (Target::None, crate::i18n::I18n::new(s.lang).text("models-no-model-provider"), None)
     };
     let can_manage = matches!(target, Target::Ollama { .. }) && chat_models::ollama_is_installed();
     let catalog_source = match &target {
@@ -194,25 +194,25 @@ pub fn present(
     page.append(&progress);
 
     let installed = !matches!(target, Target::Profile { local: false, .. });
-    let list = model_list(&search, s.no_matching_models);
+    let list = model_list(&search, &t.text("models-no-matching-models"));
     let lists = gtk4::Box::new(gtk4::Orientation::Vertical, 24);
     if installed {
         let section = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-        section.append(&installed_heading(s.installed_models, &list));
+        section.append(&installed_heading(&t.text("models-installed-models"), &list));
         section.append(&list);
         lists.append(&section);
     } else {
         let group = adw::PreferencesGroup::builder()
-            .title(s.available_models)
+            .title(&t.text("models-available-models"))
             .build();
         group.add(&list);
         lists.append(&group);
     }
     let available_list = catalog_source.map(|_| {
         let available = adw::PreferencesGroup::builder()
-            .title(s.available_models)
+            .title(&t.text("models-available-models"))
             .build();
-        let list = model_list(&search, s.no_matching_models);
+        let list = model_list(&search, &t.text("models-no-matching-models"));
         available.add(&list);
         lists.append(&available);
         list
@@ -233,6 +233,7 @@ pub fn present(
         path,
         selected: RefCell::new(selected),
         strings: s.clone(),
+        i18n: crate::i18n::I18n::new(s.lang),
         list,
         available_list,
         catalog: RefCell::new(catalog),
@@ -357,6 +358,7 @@ struct ModelsView {
     path: Option<PathBuf>,
     selected: RefCell<Option<String>>,
     strings: Strings,
+    i18n: crate::i18n::I18n,
     list: gtk4::ListBox,
     available_list: Option<gtk4::ListBox>,
     catalog: RefCell<Vec<CatalogModel>>,
@@ -379,6 +381,9 @@ struct ModelsView {
 }
 
 impl ModelsView {
+    fn t(&self, key: &str) -> String { self.i18n.text(key) }
+    fn tf(&self, key: &str, args: &[(&str, &str)]) -> String { self.i18n.format(key, args) }
+
     fn engine_kind(&self) -> model_download::EngineKind {
         match &self.target {
             Target::Ollama { .. } => model_download::EngineKind::Ollama,
@@ -414,7 +419,7 @@ impl ModelsView {
             }
         }
         self.set_busy(true);
-        self.status.set_label(self.strings.loading_models);
+        self.status.set_label(&self.t("models-loading-models"));
         let view = self.clone();
         let source = view.catalog_source;
         gtk4::glib::MainContext::default().spawn_local(async move {
@@ -470,7 +475,7 @@ impl ModelsView {
             .iter()
             .filter(|model| !model.is_installed(&installed))
         {
-            let purpose = purpose_label(&self.strings, model.purpose);
+            let purpose = purpose_label(&self.i18n, model.purpose);
             let row = adw::ActionRow::builder()
                 .title(&model.title)
                 .subtitle(format!("{purpose} · {}", model.size))
@@ -486,10 +491,10 @@ impl ModelsView {
             };
             if can_download {
                 let t = crate::i18n::I18n::new(self.strings.lang);
-                let download = gtk4::Button::with_label(self.strings.download_model);
+                let download = gtk4::Button::with_label(&self.t("models-download-model"));
                 download.set_valign(gtk4::Align::Center);
                 download.set_tooltip_text(Some(&format!("{} — {}", t.text("models-download-hint"), model.id)));
-                download.update_property(&[gtk4::accessible::Property::Label(self.strings.download_model)]);
+                download.update_property(&[gtk4::accessible::Property::Label(&self.t("models-download-model"))]);
                 download.update_property(&[gtk4::accessible::Property::Description(&t.text("models-download-hint"))]);
                 let view = Rc::downgrade(self);
                 let name = model.id.clone();
@@ -517,31 +522,31 @@ impl ModelsView {
                 .build();
             row.set_widget_name(&model.name);
             let purpose = if model.supports_chat == Some(false) {
-                self.strings.non_chat_model
+                self.t("models-non-chat-model")
             } else if let Some(known) = self
                 .catalog
                 .borrow()
                 .iter()
                 .find(|candidate| candidate.matches(model))
             {
-                purpose_label(&self.strings, known.purpose)
+                purpose_label(&self.i18n, known.purpose)
             } else if model.supports_images {
-                self.strings.catalog_images
+                self.t("models-catalog-images")
             } else if model.supports_chat == Some(true) {
-                self.strings.catalog_chat
+                self.t("models-catalog-chat")
             } else {
-                self.strings.catalog_unknown
+                self.t("models-catalog-unknown")
             };
             row.set_subtitle(&match &model.size {
                 Some(size) => format!("{purpose} · {size}"),
-                None => purpose.into(),
+                None => purpose.clone(),
             });
             if model.supports_chat != Some(false) {
                 let active = self.selected.borrow().as_deref() == Some(&model.name);
-                let use_model = gtk4::Button::with_label(if active {
-                    self.strings.active_model
+                let use_model = gtk4::Button::with_label(&if active {
+                    self.t("models-active-model")
                 } else {
-                    self.strings.use_model
+                    self.t("models-use-model")
                 });
                 use_model.set_valign(gtk4::Align::Center);
                 use_model.set_sensitive(!active);
@@ -559,16 +564,16 @@ impl ModelsView {
             }
             if self.can_manage {
                 let menu = gtk4::gio::Menu::new();
-                menu.append(Some(self.strings.remove_model), Some("model.remove"));
+                menu.append(Some(self.t("models-remove-model").as_str()), Some("model.remove"));
                 let options = gtk4::MenuButton::builder()
                     .icon_name("view-more-symbolic")
-                    .tooltip_text(self.strings.model_options)
+                    .tooltip_text(&self.t("models-model-options"))
                     .valign(gtk4::Align::Center)
                     .css_classes(["flat"])
                     .menu_model(&menu)
                     .build();
                 options.update_property(&[gtk4::accessible::Property::Label(
-                    self.strings.model_options,
+                    &self.t("models-model-options"),
                 )]);
 
                 let view = Rc::downgrade(self);
@@ -592,11 +597,11 @@ impl ModelsView {
         let button = gtk4::Button::builder()
             .label(">>")
             .valign(gtk4::Align::Center)
-            .tooltip_text(self.strings.model_variants_and_gpu)
+            .tooltip_text(&self.t("models-model-variants-and-gpu"))
             .css_classes(["flat"])
             .build();
         button.update_property(&[gtk4::accessible::Property::Label(
-            self.strings.model_variants_and_gpu,
+            &self.t("models-model-variants-and-gpu"),
         )]);
         let view = Rc::downgrade(self);
         button.connect_clicked(move |_| {
@@ -616,29 +621,29 @@ impl ModelsView {
         };
         let (window, page) = provider_form::window(
             parent.upcast_ref(),
-            self.strings.model_variants_and_gpu,
+            &self.t("models-model-variants-and-gpu"),
             &model.name,
             660,
         );
         let catalog = self.catalog.borrow().clone();
         let variants = ollama_catalog::variants(&catalog, model);
         if variants.smaller.is_empty() && variants.larger.is_empty() && variants.other.is_empty() {
-            let group = provider_form::group(&page, self.strings.related_model_variants);
+            let group = provider_form::group(&page, &self.t("models-related-model-variants"));
             group.add(
                 &adw::ActionRow::builder()
-                    .title(self.strings.no_related_models)
+                    .title(&self.t("models-no-related-models"))
                     .build(),
             );
         } else {
             for (title, models) in [
-                (self.strings.smaller_model_variants, variants.smaller),
-                (self.strings.larger_model_variants, variants.larger),
-                (self.strings.related_model_variants, variants.other),
+                (self.t("models-smaller-model-variants"), variants.smaller),
+                (self.t("models-larger-model-variants"), variants.larger),
+                (self.t("models-related-model-variants"), variants.other),
             ] {
                 if models.is_empty() {
                     continue;
                 }
-                let group = provider_form::group(&page, title);
+                let group = provider_form::group(&page, &title);
                 for candidate in models {
                     let row = adw::ActionRow::builder()
                         .title(&candidate.title)
@@ -646,7 +651,7 @@ impl ModelsView {
                         .use_markup(false)
                         .build();
                     if self.can_manage && !candidate.is_installed(&self.models.borrow()) {
-                        let download = gtk4::Button::with_label(self.strings.download_model);
+                        let download = gtk4::Button::with_label(&self.t("models-download-model"));
                         download.set_valign(gtk4::Align::Center);
                         let view = Rc::downgrade(self);
                         let dialog = window.downgrade();
@@ -671,18 +676,18 @@ impl ModelsView {
             }
         }
 
-        let hardware = provider_form::group(&page, self.strings.gpu_group);
+        let hardware = provider_form::group(&page, &self.t("providers-gpu-group"));
         let placement = adw::ActionRow::builder()
-            .title(self.strings.model_placement)
-            .subtitle(self.strings.reading_gpu_info)
+            .title(&self.t("models-model-placement"))
+            .subtitle(&self.t("providers-reading-gpu-info"))
             .build();
         hardware.add(&placement);
         let cards = adw::PreferencesGroup::builder()
-            .title(self.strings.local_gpu_group)
+            .title(&self.t("models-local-gpu-group"))
             .build();
         page.append(&cards);
         let card_status = adw::ActionRow::builder()
-            .title(self.strings.reading_gpu_info)
+            .title(&self.t("providers-reading-gpu-info"))
             .build();
         cards.add(&card_status);
 
@@ -691,7 +696,7 @@ impl ModelsView {
         let cards = cards.downgrade();
         let model = model.clone();
         let host = host.clone();
-        let strings = self.strings.clone();
+        let i18n = crate::i18n::I18n::new(self.strings.lang);
         gtk4::glib::MainContext::default().spawn_local(async move {
             let (where_running, gpus) = tokio::join!(
                 chat_models::model_placement(&model, host.as_deref()),
@@ -700,13 +705,13 @@ impl ModelsView {
             if let Some(placement) = placement.upgrade() {
                 match where_running {
                     Ok(Some(processor)) => placement.set_subtitle(&processor),
-                    Ok(None) => placement.set_subtitle(strings.model_not_loaded),
-                    Err(_) => placement.set_subtitle(strings.model_placement_unavailable),
+                    Ok(None) => placement.set_subtitle(&i18n.text("models-model-not-loaded")),
+                    Err(_) => placement.set_subtitle(&i18n.text("models-model-placement-unavailable")),
                 }
             }
             if let (Some(cards), Some(status)) = (cards.upgrade(), card_status.upgrade()) {
                 if gpus.is_empty() {
-                    status.set_title(strings.local_gpu_unavailable);
+                    status.set_title(&i18n.text("models-local-gpu-unavailable"));
                     return;
                 }
                 cards.remove(&status);
@@ -714,17 +719,17 @@ impl ModelsView {
                     let used = gpu
                         .memory_used
                         .map(|size| format!("{size} MiB"))
-                        .unwrap_or_else(|| strings.gpu_value_unavailable.into());
+                        .unwrap_or_else(|| i18n.text("providers-gpu-value-unavailable"));
                     let total = gpu
                         .memory_total
                         .map(|size| format!("{size} MiB"))
-                        .unwrap_or_else(|| strings.gpu_value_unavailable.into());
+                        .unwrap_or_else(|| i18n.text("providers-gpu-value-unavailable"));
                     cards.add(
                         &adw::ActionRow::builder()
                             .title(&gpu.name)
                             .subtitle(format!(
                                 "{} {} · {} {used} / {total}",
-                                strings.gpu_driver, gpu.driver, strings.gpu_memory
+                                i18n.text("providers-gpu-driver"), gpu.driver, i18n.text("providers-gpu-memory")
                             ))
                             .use_markup(false)
                             .build(),
@@ -739,12 +744,12 @@ impl ModelsView {
         if let Some(path) = &self.path {
             if settings::select_chat_model(path, self.target.profile_name(), model.clone()).is_err()
             {
-                self.status.set_label(self.strings.model_save_failed);
+                self.status.set_label(&self.t("models-model-save-failed"));
                 return;
             }
         }
         if let Some(picker) = self.picker.upgrade() {
-            picker.set_label(model.as_deref().unwrap_or(self.strings.select_model));
+            picker.set_label(model.as_deref().unwrap_or(&self.t("providers-select-model")));
         }
         *self.selected.borrow_mut() = model;
         let view = self.clone();
@@ -757,9 +762,9 @@ impl ModelsView {
         };
         let removing = remove.is_some();
         let title = if removing {
-            self.strings.remove_model
+            self.t("models-remove-model")
         } else {
-            self.strings.add_model
+            self.t("models-add-model")
         };
         let t = crate::i18n::I18n::new(self.strings.lang);
         let dialog = gtk4::Dialog::builder()
@@ -770,10 +775,10 @@ impl ModelsView {
             .build();
         dialog.add_button(&t.text("common-cancel"), gtk4::ResponseType::Cancel);
         dialog.add_button(
-            if removing {
-                self.strings.remove_model
+            &if removing {
+                self.t("models-remove-model")
             } else {
-                self.strings.download_model
+                self.t("models-download-model")
             },
             gtk4::ResponseType::Accept,
         );
@@ -805,7 +810,7 @@ impl ModelsView {
         let entry = if let Some(name) = remove {
             area.append(
                 &gtk4::Label::builder()
-                    .label(self.strings.remove_model_prompt)
+                    .label(&self.t("models-remove-model-prompt"))
                     .xalign(0.0)
                     .wrap(true)
                     .build(),
@@ -820,14 +825,14 @@ impl ModelsView {
             None
         } else {
             let entry = gtk4::Entry::builder()
-                .placeholder_text(self.strings.model_id)
+                .placeholder_text(&self.t("models-model-id"))
                 .activates_default(true)
                 .build();
-            entry.update_property(&[gtk4::accessible::Property::Label(self.strings.model_id)]);
+            entry.update_property(&[gtk4::accessible::Property::Label(&self.t("models-model-id"))]);
             area.append(&entry);
             area.append(&gtk4::LinkButton::with_label(
                 "https://ollama.com/library",
-                self.strings.ollama_model_library,
+                &self.t("models-ollama-model-library"),
             ));
             dialog.set_response_sensitive(gtk4::ResponseType::Accept, false);
             let target = dialog.downgrade();
@@ -890,12 +895,12 @@ impl ModelsView {
                 Target::Ollama { host } => host.clone(),
                 Target::Profile { base_url, .. } if self.engine_kind() == model_download::EngineKind::Ollama => Some(base_url.clone()),
                 _ => {
-                    self.status.set_label(self.strings.model_operation_failed);
+                    self.status.set_label(&self.t("models-model-operation-failed"));
                     return;
                 }
             };
             let Ok(process) = chat_models::change_ollama_model(&name, true, host.as_deref()) else {
-                self.status.set_label(self.strings.model_operation_failed);
+                self.status.set_label(&self.t("models-model-operation-failed"));
                 return;
             };
             *self.process.borrow_mut() = Some(process.clone());
@@ -905,7 +910,7 @@ impl ModelsView {
             self.stop.set_visible(false);
             self.hide_download_progress();
             self.status
-                .set_label(&format!("{} {name}", self.strings.removing_model));
+                .set_label(&format!("{} {name}", self.t("models-removing-model")));
             let view = self.clone();
             gtk4::glib::MainContext::default().spawn_local(async move {
                 let success = process.wait_check_future().await.is_ok();
@@ -918,9 +923,9 @@ impl ModelsView {
                     }
                     view.reload();
                 } else if view.cancelled.get() {
-                    view.status.set_label(view.strings.cancelled);
+                    view.status.set_label(&view.t("models-cancelled"));
                 } else {
-                    view.status.set_label(view.strings.model_operation_failed);
+                    view.status.set_label(&view.t("models-model-operation-failed"));
                 }
             });
             return;
@@ -929,7 +934,7 @@ impl ModelsView {
         // Download/import via per-engine interface with common progress type.
         let kind = self.engine_kind();
         if !kind.supports_download() {
-            self.status.set_label(self.strings.model_operation_failed);
+            self.status.set_label(&self.t("models-model-operation-failed"));
             return;
         }
         let req = model_download::DownloadRequest {
@@ -945,7 +950,7 @@ impl ModelsView {
         let handle = match model_download::start_download(kind, req) {
             Ok(v) => v,
             Err(_) => {
-                self.status.set_label(self.strings.model_operation_failed);
+                self.status.set_label(&self.t("models-model-operation-failed"));
                 return;
             }
         };
@@ -955,8 +960,8 @@ impl ModelsView {
         self.stop.set_sensitive(true);
         self.stop.set_visible(true);
         self.status
-            .set_label(&format!("{} {name}", self.strings.downloading_model));
-        self.show_download_progress(Some(0.0), self.strings.download_preparing);
+            .set_label(&format!("{} {name}", self.t("models-downloading-model")));
+        self.show_download_progress(Some(0.0), &self.t("models-download-preparing"));
 
         let view = self.clone();
         let name_for_done = name.clone();
@@ -971,9 +976,9 @@ impl ModelsView {
                     view.set_busy(false);
                     view.stop.set_visible(false);
                     if progress.success {
-                        view.show_download_progress(Some(1.0), view.strings.download_complete);
+                        view.show_download_progress(Some(1.0), &view.t("models-download-complete"));
                         view.status
-                            .set_label(&format!("{} {}", view.strings.download_complete, name_for_done));
+                            .set_label(&format!("{} {}", view.t("models-download-complete"), name_for_done));
                         let v = view.clone();
                         gtk4::glib::timeout_add_local_once(std::time::Duration::from_millis(800), move || {
                             v.hide_download_progress();
@@ -981,20 +986,21 @@ impl ModelsView {
                         });
                     } else if view.cancelled.get() {
                         view.hide_download_progress();
-                        view.status.set_label(view.strings.cancelled);
+                        view.status.set_label(&view.t("models-cancelled"));
                         view.reload();
                     } else {
+                        let msg = if progress.text.trim().is_empty() { view.t("models-model-operation-failed") } else { progress.text.clone() };
                         view.hide_download_progress();
-                        view.status.set_label(view.strings.model_operation_failed);
+                        view.status.set_label(&msg);
                         view.reload();
                     }
                     return gtk4::glib::ControlFlow::Break;
                 } else {
                     let lower = progress.text.to_lowercase();
                     let label = if lower.contains("verifying") {
-                        view.strings.download_verifying.to_string()
+                        view.t("models-download-verifying")
                     } else if lower.contains("writing") || lower.contains("manifest") {
-                        view.strings.download_writing.to_string()
+                        view.t("models-download-writing")
                     } else {
                         progress.text.clone()
                     };
@@ -1004,7 +1010,7 @@ impl ModelsView {
                     });
                     let bar_text = if fraction.is_some() { progress.text.as_str() } else { label.as_str() };
                     view.status
-                        .set_label(&format!("{} {name_for_done}", view.strings.downloading_model));
+                        .set_label(&format!("{} {name_for_done}", view.t("models-downloading-model")));
                     view.show_download_progress(fraction, bar_text);
                 }
             } else if !view.cancelled.get() {
@@ -1017,11 +1023,11 @@ impl ModelsView {
     }
 }
 
-fn purpose_label(strings: &Strings, purpose: Purpose) -> &'static str {
+fn purpose_label(i18n: &crate::i18n::I18n, purpose: Purpose) -> String {
     match purpose {
-        Purpose::Coding => strings.catalog_coding,
-        Purpose::Chat => strings.catalog_chat,
-        Purpose::Images => strings.catalog_images,
+        Purpose::Coding => i18n.text("models-catalog-coding"),
+        Purpose::Chat => i18n.text("models-catalog-chat"),
+        Purpose::Images => i18n.text("models-catalog-images"),
     }
 }
 
