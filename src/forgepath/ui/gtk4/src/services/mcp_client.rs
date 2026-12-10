@@ -20,11 +20,26 @@ fn bearer(server: &McpServer) -> Result<Option<String>, String> {
         return Ok(Some(val));
     }
     if let Some(path) = server.env_file.as_ref().filter(|s| !s.trim().is_empty()) {
-        if let Some(val) = read_env_file_value(std::path::Path::new(path), env) {
+        let path = expand_tilde(path);
+        if let Some(val) = read_env_file_value(&path, env) {
             return Ok(Some(val));
         }
     }
     Err(format!("Missing MCP API key environment variable: {env} (set env or configure mcp.env_file)"))
+}
+
+fn expand_tilde(path: &str) -> std::path::PathBuf {
+    if path == "~" {
+        if let Some(home) = std::env::var_os("HOME") {
+            return std::path::PathBuf::from(home);
+        }
+    }
+    if let Some(rest) = path.strip_prefix("~/") {
+        if let Some(home) = std::env::var_os("HOME") {
+            return std::path::PathBuf::from(home).join(rest);
+        }
+    }
+    std::path::PathBuf::from(path)
 }
 
 fn read_env_file_value(path: &std::path::Path, key: &str) -> Option<String> {
