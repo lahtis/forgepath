@@ -443,3 +443,6 @@ chat-rename-conversation-title = Nimeä keskustelu uudelleen
 chat-conversation-name = Nimi
 chat-no-provider-selected = Mallia tai tarjoajaa ei ole valittu
 chat-thinking = Ajattelee
+chat-mcp-not-configured = MCP ei ole määritetty
+chat-mcp-searching = Haetaan muistista...
+chat-mcp-saving = Tallennetaan muistiin...

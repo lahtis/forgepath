@@ -2385,6 +2385,12 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                 chat.append_message("system", &crate::i18n::t(lang, "chat-merge-requires-confirmation"));
                 log_chat(&project, conversation.as_deref(), "system", "merge_request", "merge requested by user; requires explicit confirmation");
             }
+            Command::MemorySearch { query } => {
+                start_mcp_memory_search(query, project.clone(), conversation.clone(), chat.clone(), status.clone(), lang);
+            }
+            Command::MemorySave { content } => {
+                start_mcp_memory_save(content, project.clone(), conversation.clone(), chat.clone(), status.clone(), lang);
+            }
         }
         return;
     }
@@ -2461,6 +2467,77 @@ fn start_model_chat(
             Err(err) => {
                 chat_done.append_message("error", &err);
                 log_chat(&project_done, conversation_done.as_deref(), "system", "chat_error", &err);
+                status_done.set_label(&crate::i18n::t(lang, "common-error"));
+            }
+        }
+    });
+}
+
+fn resolve_mcp_server() -> Result<crate::services::mcp_client::McpServer, String> {
+    let Some(path) = crate::services::settings::default_settings_file() else {
+        return Err("No settings file".into());
+    };
+    let settings = crate::services::settings::load_settings(&path);
+    let mcp = settings.mcp;
+    if !mcp.enabled {
+        return Err("MCP is not enabled in settings".into());
+    }
+    let url = mcp.url.filter(|s| !s.trim().is_empty()).ok_or("MCP server URL is missing")?;
+    let name = mcp.name.unwrap_or_else(|| "mcp".into());
+    Ok(crate::services::mcp_client::McpServer { name, url, bearer_env: mcp.api_key_env })
+}
+
+fn start_mcp_memory_search(query: String, project: Option<String>, conversation: Option<String>, chat: ChatView, status: gtk4::Label, lang: Lang) {
+    let server = match resolve_mcp_server() {
+        Ok(s) => s,
+        Err(err) => {
+            chat.append_message("error", &format!("{}: {err}", &crate::i18n::t(lang, "chat-mcp-not-configured")));
+            return;
+        }
+    };
+    status.set_label(&crate::i18n::t(lang, "chat-mcp-searching"));
+    let chat_done = chat.clone();
+    let status_done = status.clone();
+    gtk4::glib::MainContext::default().spawn_local(async move {
+        let result = crate::services::mcp_client::call_tool(&server, "search_memories", serde_json::json!({"query": query, "limit": 5})).await;
+        match result {
+            Ok(value) => {
+                let text = crate::services::mcp_client::extract_text_content(&value);
+                chat_done.append_message("mcp/memory", &text);
+                log_chat(&project, conversation.as_deref(), "assistant", "mcp_search", &text);
+                status_done.set_label(&crate::i18n::t(lang, "common-ready"));
+            }
+            Err(err) => {
+                chat_done.append_message("error", &err);
+                status_done.set_label(&crate::i18n::t(lang, "common-error"));
+            }
+        }
+    });
+}
+
+fn start_mcp_memory_save(content: String, project: Option<String>, conversation: Option<String>, chat: ChatView, status: gtk4::Label, lang: Lang) {
+    let server = match resolve_mcp_server() {
+        Ok(s) => s,
+        Err(err) => {
+            chat.append_message("error", &format!("{}: {err}", &crate::i18n::t(lang, "chat-mcp-not-configured")));
+            return;
+        }
+    };
+    status.set_label(&crate::i18n::t(lang, "chat-mcp-saving"));
+    let chat_done = chat.clone();
+    let status_done = status.clone();
+    gtk4::glib::MainContext::default().spawn_local(async move {
+        let result = crate::services::mcp_client::call_tool(&server, "save_memory", serde_json::json!({"content": content})).await;
+        match result {
+            Ok(value) => {
+                let text = crate::services::mcp_client::extract_text_content(&value);
+                let msg = if text.trim().is_empty() { "Saved.".to_string() } else { text };
+                chat_done.append_message("mcp/memory", &msg);
+                log_chat(&project, conversation.as_deref(), "assistant", "mcp_save", &msg);
+                status_done.set_label(&crate::i18n::t(lang, "common-ready"));
+            }
+            Err(err) => {
+                chat_done.append_message("error", &err);
                 status_done.set_label(&crate::i18n::t(lang, "common-error"));
             }
         }

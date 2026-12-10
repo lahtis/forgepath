@@ -3,6 +3,18 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct McpSettings {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_key_env: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UiSettings {
     #[serde(default = "default_language")]
@@ -27,6 +39,8 @@ pub struct UiSettings {
     pub provider_catalog_dir: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cloud_profiles: Vec<CloudProfile>,
+    #[serde(default)]
+    pub mcp: McpSettings,
 }
 
 fn default_language() -> String { "fi".to_string() }
@@ -47,6 +61,7 @@ impl Default for UiSettings {
             active_provider_profile: None,
             provider_catalog_dir: None,
             cloud_profiles: Vec::new(),
+            mcp: McpSettings::default(),
         }
     }
 }

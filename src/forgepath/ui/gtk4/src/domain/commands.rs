@@ -5,6 +5,8 @@ pub enum Command {
     Cancel,
     ShowDiff,
     Merge,
+    MemorySearch { query: String },
+    MemorySave { content: String },
 }
 
 pub fn parse_command(input: &str) -> Option<Command> {
@@ -24,6 +26,19 @@ pub fn parse_command(input: &str) -> Option<Command> {
         "/cancel" | "/peru" => Some(Command::Cancel),
         "/show-diff" | "/diff" | "/nayta-diff" => Some(Command::ShowDiff),
         "/merge" | "/yhdista" => Some(Command::Merge),
+        "/muisti" | "/memory" => parse_memory_command(arg),
+        _ => None,
+    }
+}
+
+fn parse_memory_command(arg: Option<&str>) -> Option<Command> {
+    let arg = arg?;
+    let mut parts = arg.splitn(2, char::is_whitespace);
+    let sub = parts.next().unwrap_or_default().trim().to_lowercase();
+    let rest = parts.next().map(str::trim).filter(|s| !s.is_empty());
+    match sub.as_str() {
+        "hae" | "search" | "find" => rest.map(|q| Command::MemorySearch { query: q.to_string() }),
+        "tallenna" | "save" | "add" => rest.map(|c| Command::MemorySave { content: c.to_string() }),
         _ => None,
     }
 }

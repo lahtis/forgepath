@@ -1,0 +1,164 @@
+//! Minimal MCP Streamable HTTP client (first slice).
+//! Supports initialize + tools/call over HTTPS with Bearer auth.
+
+use serde_json::{json, Value};
+use std::ffi::OsString;
+
+#[derive(Clone, Debug)]
+pub struct McpServer {
+    pub name: String,
+    pub url: String,
+    pub bearer_env: Option<String>,
+}
+
+fn bearer(server: &McpServer) -> Result<Option<String>, String> {
+    let Some(env) = server.bearer_env.as_ref().filter(|s| !s.trim().is_empty()) else {
+        return Ok(None);
+    };
+    let val = std::env::var(env).ok().filter(|v| !v.trim().is_empty());
+    if val.is_none() {
+        return Err(format!("Missing MCP API key environment variable: {env}"));
+    }
+    Ok(val)
+}
+
+#[cfg(feature = "gui")]
+async fn post_jsonrpc(server: &McpServer, body: &Value, session_id: Option<&str>) -> Result<(Value, Option<String>), String> {
+    use gtk4::gio::{Subprocess, SubprocessFlags};
+    let token = bearer(server)?;
+    let mut args: Vec<OsString> = [
+        "curl", "--disable", "--silent", "--show-error",
+        "--max-time", "60",
+        "--max-filesize", "10485760",
+        "--write-out", "\n__HTTP_STATUS__:%{http_code}\n",
+        "-H", "Content-Type: application/json",
+        "-H", "Accept: application/json, text/event-stream",
+        "--data-binary", "@-",
+    ].into_iter().map(OsString::from).collect();
+    if let Some(token) = token.as_deref() {
+        args.push(OsString::from("-H"));
+        args.push(OsString::from(format!("Authorization: Bearer {token}")));
+    }
+    if let Some(sid) = session_id {
+        args.push(OsString::from("-H"));
+        args.push(OsString::from(format!("Mcp-Session-Id: {sid}")));
+    }
+    // include headers to capture session id
+    args.push(OsString::from("-i"));
+    args.push(OsString::from("--globoff"));
+    args.push(OsString::from("--"));
+    args.push(OsString::from(&server.url));
+
+    let argv: Vec<_> = args.iter().map(|s| s.as_os_str()).collect();
+    let process = Subprocess::newv(&argv, SubprocessFlags::STDOUT_PIPE | SubprocessFlags::STDERR_PIPE | SubprocessFlags::STDIN_PIPE)
+        .map_err(|e| e.to_string())?;
+    let (stdout, stderr) = process.communicate_utf8_future(Some(body.to_string())).await.map_err(|e| e.to_string())?;
+    if !process.is_successful() {
+        let msg = stderr.unwrap_or_default();
+        return Err(if msg.trim().is_empty() { "curl failed".into() } else { msg.trim().to_string() });
+    }
+    let stdout = stdout.unwrap_or_default();
+    let (raw, status) = stdout.rsplit_once("\n__HTTP_STATUS__:").ok_or("invalid MCP response")?;
+    let status = status.trim();
+    if status != "200" && status != "202" {
+        return Err(format!("HTTP {status}"));
+    }
+    // Split headers/body
+    let (headers, body_text) = split_headers_body(raw);
+    let new_session = header_value(&headers, "mcp-session-id").map(|s| s.to_string());
+    let body_text = body_text.trim();
+    if body_text.is_empty() {
+        return Ok((json!({}), new_session.or(session_id.map(str::to_string))));
+    }
+    // Handle SSE: pick last data: JSON line with "result" or "error".
+    if body_text.starts_with("event:") || body_text.starts_with("data:") {
+        let mut last = None;
+        for line in body_text.lines() {
+            let line = line.trim();
+            if let Some(data) = line.strip_prefix("data:") {
+                let data = data.trim();
+                if data.is_empty() || data == "[DONE]" { continue; }
+                if let Ok(v) = serde_json::from_str::<Value>(data) {
+                    last = Some(v);
+                }
+            }
+        }
+        return Ok((last.unwrap_or(json!({})), new_session.or(session_id.map(str::to_string))));
+    }
+    let v: Value = serde_json::from_str(body_text).map_err(|e| format!("invalid JSON response: {e}"))?;
+    Ok((v, new_session.or(session_id.map(str::to_string))))
+}
+
+fn split_headers_body(raw: &str) -> (String, String) {
+    // curl -i may include multiple header blocks (HTTP/1.1 100 etc); take last.
+    let normalized = raw.replace("\r\n", "\n");
+    if let Some(idx) = normalized.rfind("\n\n") {
+        let before = &normalized[..idx];
+        // If there are multiple header blocks, find the last HTTP status line block.
+        if let Some(pos) = before.rfind("\nHTTP/") {
+            let headers = &before[pos+1..];
+            return (headers.to_string(), normalized[idx+2..].to_string());
+        }
+        if before.starts_with("HTTP/") {
+            return (before.to_string(), normalized[idx+2..].to_string());
+        }
+    }
+    (String::new(), normalized)
+}
+
+fn header_value<'a>(headers: &'a str, name: &str) -> Option<&'a str> {
+    for line in headers.lines() {
+        if let Some((k, v)) = line.split_once(':') {
+            if k.trim().eq_ignore_ascii_case(name) {
+                return Some(v.trim());
+            }
+        }
+    }
+    None
+}
+
+#[cfg(feature = "gui")]
+pub async fn call_tool(server: &McpServer, tool: &str, arguments: Value) -> Result<Value, String> {
+    let init = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-03-26",
+            "capabilities": {},
+            "clientInfo": {"name": "forgepath-gtk4", "version": "0.1.0"}
+        }
+    });
+    let (_init_resp, session_id) = post_jsonrpc(server, &init, None).await?;
+    // Best-effort initialized notification (some servers require it)
+    let initialized = json!({"jsonrpc":"2.0","method":"notifications/initialized","params":{}});
+    let _ = post_jsonrpc(server, &initialized, session_id.as_deref()).await;
+
+    let call = json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {"name": tool, "arguments": arguments}
+    });
+    let (resp, _) = post_jsonrpc(server, &call, session_id.as_deref()).await?;
+    if let Some(err) = resp.get("error") {
+        let msg = err.get("message").and_then(|v| v.as_str()).unwrap_or("MCP error");
+        return Err(msg.to_string());
+    }
+    Ok(resp.get("result").cloned().unwrap_or(resp))
+}
+
+pub fn extract_text_content(result: &Value) -> String {
+    if let Some(content) = result.get("content").and_then(|v| v.as_array()) {
+        let texts: Vec<String> = content.iter().filter_map(|item| {
+            if item.get("type").and_then(|v| v.as_str()) == Some("text") {
+                item.get("text").and_then(|v| v.as_str()).map(|s| s.to_string())
+            } else {
+                None
+            }
+        }).collect();
+        if !texts.is_empty() { return texts.join("\n"); }
+    }
+    if let Some(s) = result.as_str() { return s.to_string(); }
+    serde_json::to_string_pretty(result).unwrap_or_else(|_| result.to_string())
+}
