@@ -28,3 +28,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Migrate remaining GTK4 app.rs UI strings (project settings, settings page, router drafts/actions/statuses, error blueprint inspector/simulation, new-project placeholders) to Fluent keys and unify call style (`t()`/`I18n::text` with `Lang`).
 - Localize remaining router draft form labels/placeholders (provider/research/tier fields), policy editor small fields, and panic fallback text in app.rs.
 - Localize graph editor palette labels/tooltips and last visible app.rs strings (rule/policy inspector messages, new-project config template comment).
+- Align GTK4 cache paths to `~/.cache/forgepath/ui/gtk4/` (model catalogs and downloaded model files) and migrate legacy cache files/directories when encountered. Confirm GTK4 settings path uses `~/.config/forgepath/ui/gtk4/settings.toml`.

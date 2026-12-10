@@ -228,7 +228,18 @@ impl CatalogSource {
 }
 
 pub fn cache_path_for(source: CatalogSource) -> Option<std::path::PathBuf> {
-    dirs::cache_dir().map(|dir| dir.join("forgepath").join(source.cache_name()))
+    let base = dirs::cache_dir()?;
+    let new_path = base.join("forgepath").join("ui").join("gtk4").join(source.cache_name());
+    let old_path = base.join("forgepath").join(source.cache_name());
+    if !new_path.exists() && old_path.exists() {
+        if let Some(parent) = new_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::rename(&old_path, &new_path).or_else(|_| {
+            std::fs::copy(&old_path, &new_path).map(|_| ()).and_then(|_| std::fs::remove_file(&old_path))
+        });
+    }
+    Some(new_path)
 }
 
 fn save_cache_to(path: &std::path::Path, models: &[CatalogModel]) -> Option<()> {

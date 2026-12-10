@@ -19,6 +19,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] Siivottu app.rs:n näkyvät kovakoodatut UI-tekstit (projektiasetukset, asetussivu, router draftit/toiminnot/tilaviestit, error blueprint inspector/simulaatio, uuden projektin placeholderit) Fluent-avaimiksi; i18n-kutsutyyli yhtenäistetty (`Lang` + `t()`/`I18n`).
 - [x] Siivottu router-draft-lomakkeen kenttäotsikot/placeholderit (provider/research/tier), policy-editorin pienet kentät ja panic-fallback-teksti i18n-avaimiksi.
 - [x] Lokalisoitu graph-editorin paletin näkyvät tekstit ja viimeiset app.rs:n käyttäjälle näkyvät kovakoodatut viestit (sääntö/policy-inspector, uuden projektin config-kommentti).
+- [x] GTK4 cache-polut yhtenäistetty `~/.cache/forgepath/ui/gtk4/`-alle (mallikatalogit + ladatut mallit) ja vanhat polut migroidaan kohdattaessa. Config-polku on `~/.config/forgepath/ui/gtk4/settings.toml`.
 - [ ] Jäljellä vain teknisiä tunnisteita/lyhenteitä (esim. rpm/rpd/tpm/tpd, porttinimet, action-id:t) ja ei-UI-lokitekstejä; ei lokalisoida ilman käyttäjäarvoa.
 - [ ] Erottele GTK4 UI:n omat suunnitelmat/dokumentit `docs/fi/`-alle ja pidä ne ajan tasalla.
 

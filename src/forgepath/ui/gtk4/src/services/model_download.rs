@@ -209,8 +209,19 @@ fn start_hf_download(req: &DownloadRequest) -> Result<DownloadHandle, String> {
             (url, file)
         };
 
-        let cache_dir = dirs::cache_dir().ok_or("no cache dir")?.join("forgepath").join("models");
-        std::fs::create_dir_all(&cache_dir).map_err(|e| e.to_string())?;
+        let base = dirs::cache_dir().ok_or("no cache dir")?.join("forgepath");
+        let cache_dir = base.join("ui").join("gtk4").join("models");
+        let old_dir = base.join("models");
+        if !cache_dir.exists() && old_dir.exists() {
+            if let Some(parent) = cache_dir.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            if std::fs::rename(&old_dir, &cache_dir).is_err() {
+                std::fs::create_dir_all(&cache_dir).map_err(|e| e.to_string())?;
+            }
+        } else {
+            std::fs::create_dir_all(&cache_dir).map_err(|e| e.to_string())?;
+        }
         let dest = cache_dir.join(&filename);
         let part = cache_dir.join(format!("{filename}.part"));
 
