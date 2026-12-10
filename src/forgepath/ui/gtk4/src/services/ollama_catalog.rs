@@ -44,6 +44,7 @@ pub fn variants<'a>(catalog: &'a [CatalogModel], model: &InstalledModel) -> Vari
     let identity = catalog.iter().find(|candidate| candidate.matches(model));
     let id = identity.map_or(model.name.as_str(), |candidate| candidate.id.as_str());
     let (family, _) = split_tag(id);
+    let series = series_key(family);
     let current = parameter_count(id);
     let mut variants = Variants {
         smaller: Vec::new(),
@@ -52,12 +53,17 @@ pub fn variants<'a>(catalog: &'a [CatalogModel], model: &InstalledModel) -> Vari
     };
     let mut candidates: Vec<_> = catalog
         .iter()
-        .filter(|candidate| split_tag(&candidate.id).0 == family && !candidate.matches(model))
+        .filter(|candidate| {
+            let candidate_family = split_tag(&candidate.id).0;
+            !candidate.matches(model)
+                && (candidate_family == family || series_key(candidate_family) == series)
+        })
         .collect();
     candidates.sort_by(|first, second| {
         parameter_count(&first.id)
             .unwrap_or_default()
             .total_cmp(&parameter_count(&second.id).unwrap_or_default())
+            .then_with(|| first.id.cmp(&second.id))
     });
     for candidate in candidates {
         match (current, parameter_count(&candidate.id)) {
@@ -68,6 +74,22 @@ pub fn variants<'a>(catalog: &'a [CatalogModel], model: &InstalledModel) -> Vari
     }
     variants.smaller.reverse();
     variants
+}
+
+fn series_key(family: &str) -> String {
+    let lower = family.to_ascii_lowercase();
+    // Drop trailing version segment: glm-5.3 -> glm-5, llama3.2 -> llama3, qwen2.5-coder? (no)
+    // Only trim when the family ends with a version-like number.
+    let mut s = lower.as_str();
+    // If ends with digits.digits, drop last .digits (keep major).
+    if let Some((head, tail)) = s.rsplit_once('.') {
+        if !head.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) && head.chars().last().is_some_and(|c| c.is_ascii_digit() || c == '-') {
+            s = head;
+            return s.trim_end_matches(['-', '_', '.']).to_string();
+        }
+    }
+    // If ends with -digits (e.g. model-5) keep as-is; but glm-5 alone would not match glm-5.3 case.
+    s.trim_end_matches(['-', '_', '.']).to_string()
 }
 
 fn parameter_count(id: &str) -> Option<f64> {
@@ -394,6 +416,27 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["qwen2.5-coder:14b", "qwen2.5-coder:32b"]
         );
+    }
+
+    #[test]
+    fn groups_same_series_versions_as_related_variants() {
+        let catalog = vec![
+            CatalogModel { id: "glm-5.3:cloud".into(), title: "GLM 5.3".into(), purpose: Purpose::Chat, size: "-".into(), digest_prefix: "".into() },
+            CatalogModel { id: "glm-5.4:cloud".into(), title: "GLM 5.4".into(), purpose: Purpose::Chat, size: "-".into(), digest_prefix: "".into() },
+            CatalogModel { id: "llama3.2:3b".into(), title: "Llama 3.2 3B".into(), purpose: Purpose::Chat, size: "2 GB".into(), digest_prefix: "".into() },
+            CatalogModel { id: "llama3.1:8b".into(), title: "Llama 3.1 8B".into(), purpose: Purpose::Chat, size: "4.7 GB".into(), digest_prefix: "".into() },
+            CatalogModel { id: "qwen3:8b".into(), title: "Qwen3 8B".into(), purpose: Purpose::Chat, size: "5 GB".into(), digest_prefix: "".into() },
+        ];
+        let installed = InstalledModel::from_name("glm-5.3:cloud".into());
+        let related = variants(&catalog, &installed);
+        let ids: Vec<_> = related.other.iter().map(|m| m.id.as_str()).collect();
+        assert!(ids.contains(&"glm-5.4:cloud"));
+
+        let installed = InstalledModel::from_name("llama3.2:3b".into());
+        let related = variants(&catalog, &installed);
+        let ids: Vec<_> = related.smaller.iter().chain(related.larger.iter()).chain(related.other.iter()).map(|m| m.id.as_str()).collect();
+        assert!(ids.contains(&"llama3.1:8b"));
+        assert!(!ids.contains(&"qwen3:8b"));
     }
 
     #[test]
