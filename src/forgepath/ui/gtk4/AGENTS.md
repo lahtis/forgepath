@@ -53,6 +53,8 @@ After verification, review and stage only the changes for the current task, incl
 - GUI code is behind the `gui` feature (`gtk4`, `libadwaita`). Keep non-GUI logic testable when practical.
 - Keep the UI responsive: run slow/network/process work off the main thread; update GTK widgets only on the GTK main context (`glib::MainContext::default().spawn_local` / `glib::idle_add_local_once` / `glib::timeout_add_local`).
 - User-facing UI strings belong in `src/ui/strings.rs` (Finnish and English variants).
+- Prefer a modular structure: multiple small files/folders over one large file. Split by responsibility (domain/services/ui/helpers) when adding features.
+- If new settings or cache directories/files are needed under `~/.config/forgepath/ui/gtk4/` or `~/.cache/forgepath/ui/gtk4/`, create them in code as needed (do not assume they already exist).
 - Service logic goes in `src/services/` (catalog fetch/cache, model install/download, settings, runner/process integration); presentation in `src/ui/`.
 - Model catalog/download behavior is per-engine. Use the shared progress type (`DownloadProgress`: fraction/downloaded_bytes/total_bytes/text/done/success) and per-engine catalog/download interface instead of engine-specific UI hacks.
 - For external HTTP/process calls, keep existing bounded `curl`/subprocess patterns (timeouts, size limits, explicit args, no shell) and handle failures gracefully.
