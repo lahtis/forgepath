@@ -5,16 +5,17 @@ use libadwaita::prelude::*;
 use crate::ui::{cloud_provider, local_setup, strings::Strings};
 
 pub fn present(parent: &gtk4::Window, s: &Strings, on_provider_saved: impl Fn() + Clone + 'static) {
-    let (window, page) = build_window(parent, s.add_provider_title);
+    let t = crate::i18n::I18n::new(s.lang);
+    let (window, page) = build_window(parent, &t.text("providers-add-provider-title"));
 
-    let setup = gtk4::Button::with_label(s.set_up_for_me);
+    let setup = gtk4::Button::with_label(&t.text("ui-set-up-for-me"));
     setup.add_css_class("suggested-action");
     page.append(&setup);
 
-    let connect = gtk4::Button::with_label(s.connect_existing);
+    let connect = gtk4::Button::with_label(&t.text("providers-connect-existing"));
     page.append(&connect);
 
-    let cloud = gtk4::Button::with_label(s.cloud_provider);
+    let cloud = gtk4::Button::with_label(&t.text("providers-cloud-provider"));
     page.append(&cloud);
 
     for action in [&setup, &connect] {

@@ -93,42 +93,42 @@ pub fn present(
             }
         });
 
+    let t = crate::i18n::I18n::new(s.lang);
     let (window, page) = provider_form::window(
         parent,
-        s.choose_local_engine,
-        s.local_engine_description,
+        &t.text("providers-choose-local-engine"),
+        &t.text("providers-local-engine-description"),
         680,
     );
-    let connection = provider_form::group(&page, s.connection_group);
+    let connection = provider_form::group(&page, &t.text("providers-connection-group"));
     let names = ENGINES.each_ref().map(|engine| engine.name);
-    let picker = provider_form::combo(&connection, s.local_engine_field, &names);
-    let name = adw::EntryRow::builder().title(s.provider_name).build();
+    let picker = provider_form::combo(&connection, &t.text("providers-local-engine-field"), &names);
+    let name = adw::EntryRow::builder().title(&t.text("providers-provider-name")).build();
     let address = adw::EntryRow::builder()
-        .title(s.local_server_address)
+        .title(&t.text("providers-local-server-address"))
         .input_purpose(gtk4::InputPurpose::Url)
         .build();
     connection.add(&name);
     connection.add(&address);
-    let installation = provider_form::group(&page, s.local_installation);
+    let installation = provider_form::group(&page, &t.text("providers-local-installation"));
     let status = adw::ActionRow::builder()
-        .title(s.local_engine_status)
+        .title(&t.text("providers-local-engine-status"))
         .build();
     installation.add(&status);
-    let help = adw::ActionRow::builder().title(s.install_guide).build();
-    let guide = gtk4::LinkButton::with_label(ENGINES[0].guide, s.open_install_guide);
+    let help = adw::ActionRow::builder().title(&t.text("providers-install-guide")).build();
+    let guide = gtk4::LinkButton::with_label(ENGINES[0].guide, &t.text("providers-open-install-guide"));
     guide.set_valign(gtk4::Align::Center);
     help.add_suffix(&guide);
     help.set_activatable_widget(Some(&guide));
     installation.add(&help);
 
-    let t = crate::i18n::I18n::new(s.lang);
-    let test = gtk4::Button::with_label(s.test_local_connection);
-    test.update_property(&[gtk4::accessible::Property::Label(s.test_local_connection)]);
-    test.set_tooltip_text(Some(s.test_local_connection));
+    let test = gtk4::Button::with_label(&t.text("providers-test-local-connection"));
+    test.update_property(&[gtk4::accessible::Property::Label(&t.text("providers-test-local-connection"))]);
+    test.set_tooltip_text(Some(&t.text("providers-test-local-connection")));
     page.append(&test);
-    let connect = gtk4::Button::with_label(s.use_existing_local_engine);
-    connect.update_property(&[gtk4::accessible::Property::Label(s.use_existing_local_engine)]);
-    connect.set_tooltip_text(Some(s.use_existing_local_engine));
+    let connect = gtk4::Button::with_label(&t.text("providers-use-existing-local-engine"));
+    connect.update_property(&[gtk4::accessible::Property::Label(&t.text("providers-use-existing-local-engine"))]);
+    connect.set_tooltip_text(Some(&t.text("providers-use-existing-local-engine")));
     connect.set_sensitive(false);
     connect.add_css_class("suggested-action");
     page.append(&connect);
@@ -226,7 +226,7 @@ pub fn present(
         let name = name.text();
         let name = name.trim();
         if name.is_empty() {
-            status.set_subtitle(probe.strings.provider_name_required);
+            status.set_subtitle(&probe.strings.provider_name_required);
             return;
         }
         let Some(path) = &path else {

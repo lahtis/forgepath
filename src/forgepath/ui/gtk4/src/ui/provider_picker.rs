@@ -24,13 +24,14 @@ pub fn build(
     trigger.append(&icon);
     trigger.append(&summary);
 
+    let t = crate::i18n::I18n::new(s.lang);
     let button = gtk4::MenuButton::builder()
         .child(&trigger)
         .direction(gtk4::ArrowType::Up)
-        .tooltip_text(s.providers)
+        .tooltip_text(&t.text("providers-providers"))
         .halign(gtk4::Align::Start)
         .build();
-    button.update_property(&[gtk4::accessible::Property::Label(s.providers)]);
+    button.update_property(&[gtk4::accessible::Property::Label(&t.text("providers-providers"))]);
 
     let panel = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     panel.set_margin_top(6);
@@ -39,7 +40,7 @@ pub fn build(
     panel.set_margin_end(6);
     panel.append(
         &gtk4::Label::builder()
-            .label(s.providers)
+            .label(&t.text("providers-providers"))
             .xalign(0.0)
             .css_classes(["heading"])
             .build(),
@@ -56,14 +57,13 @@ pub fn build(
         .build();
     panel.append(&scroll);
     panel.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
-    let t = crate::i18n::I18n::new(s.lang);
-    let add = gtk4::Button::with_label(s.add_provider);
+    let add = gtk4::Button::with_label(&t.text("providers-add-provider"));
     add.set_tooltip_text(Some(&t.text("common-add-hint")));
-    add.update_property(&[gtk4::accessible::Property::Label(s.add_provider)]);
+    add.update_property(&[gtk4::accessible::Property::Label(&t.text("providers-add-provider"))]);
     add.update_property(&[gtk4::accessible::Property::Description(&t.text("common-add-hint"))]);
     panel.append(&add);
     let status = gtk4::Label::builder()
-        .label(s.provider_save_failed)
+        .label(&t.text("providers-provider-save-failed"))
         .xalign(0.0)
         .wrap(true)
         .visible(false)
@@ -76,6 +76,7 @@ pub fn build(
     let menu = Rc::new(ProviderMenu {
         path: settings_path,
         strings: s.clone(),
+        i18n: crate::i18n::I18n::new(s.lang),
         button: button.downgrade(),
         model_picker: model_picker.downgrade(),
         icon,
@@ -116,6 +117,7 @@ pub fn build(
 struct ProviderMenu {
     path: Option<PathBuf>,
     strings: Strings,
+    i18n: crate::i18n::I18n,
     button: gtk4::glib::WeakRef<gtk4::MenuButton>,
     model_picker: gtk4::glib::WeakRef<gtk4::MenuButton>,
     icon: gtk4::Image,
@@ -180,10 +182,11 @@ impl ProviderMenu {
         ));
         if let Some(profile) = profile {
             self.name.set_label(&profile.name);
+            let configured = self.i18n.text("providers-configured-provider");
             self.readiness.set_label(if profile.local_engine {
                 "Local"
             } else {
-                self.strings.configured_provider
+                &configured
             });
         } else if local {
             self.name
@@ -196,7 +199,7 @@ impl ProviderMenu {
             } else {
                 current.chat_model.as_deref()
             };
-            picker.set_label(model.unwrap_or(self.strings.select_model));
+            picker.set_label(model.unwrap_or(&self.i18n.text("providers-select-model")));
             picker.set_sensitive(profile.is_some() || local);
         }
 
@@ -239,7 +242,7 @@ impl ProviderMenu {
                     && current.ollama_host == host
                 {
                     menu.readiness
-                        .set_label(if ready { "Ready" } else { "Not ready" });
+                        .set_label(&if ready { menu.i18n.text("common-ready") } else { menu.i18n.text("providers-not-ready") });
                 }
             }
         });
@@ -266,11 +269,8 @@ impl ProviderMenu {
                 .max_width_chars(28)
                 .build(),
         );
-        labels.append(&caption(if local {
-            "Local"
-        } else {
-            self.strings.cloud_provider_label
-        }));
+        let kind = if local { "Local".to_string() } else { self.i18n.text("providers-cloud-provider-label") };
+        labels.append(&caption(&kind));
         row.append(&labels);
 
         let active = gtk4::CheckButton::new();
@@ -278,9 +278,9 @@ impl ProviderMenu {
         active.set_active(selected);
         active.update_property(&[gtk4::accessible::Property::Label(name)]);
         row.append(&active);
-        let edit = icon_button("document-edit-symbolic", self.strings.edit_provider);
+        let edit = icon_button("document-edit-symbolic", &self.i18n.text("providers-edit-provider"));
         row.append(&edit);
-        let remove = icon_button("user-trash-symbolic", self.strings.remove_provider);
+        let remove = icon_button("user-trash-symbolic", &self.i18n.text("providers-remove-provider"));
         row.append(&remove);
         self.rows.append(&row);
 
@@ -359,13 +359,13 @@ impl ProviderMenu {
     fn edit_ollama(self: &Rc<Self>, parent: &gtk4::Window) {
         let current = self.current();
         let dialog = gtk4::Dialog::builder()
-            .title(self.strings.edit_ollama)
+            .title(&self.i18n.text("providers-edit-ollama"))
             .transient_for(parent)
             .modal(true)
             .default_width(420)
             .build();
-        dialog.add_button(self.strings.cancel, gtk4::ResponseType::Cancel);
-        dialog.add_button(self.strings.save, gtk4::ResponseType::Accept);
+        dialog.add_button(&self.i18n.text("common-cancel"), gtk4::ResponseType::Cancel);
+        dialog.add_button(&self.i18n.text("common-save"), gtk4::ResponseType::Accept);
         dialog.set_default_response(gtk4::ResponseType::Accept);
         let area = dialog.content_area();
         area.set_spacing(8);
@@ -375,13 +375,13 @@ impl ProviderMenu {
         area.set_margin_bottom(12);
         let name = labeled_entry(
             &area,
-            self.strings.provider_name,
+            &self.i18n.text("providers-provider-name"),
             current.ollama_display_name.as_deref(),
         );
         name.set_placeholder_text(Some(OLLAMA_NAME));
         let host = labeled_entry(
             &area,
-            self.strings.ollama_endpoint,
+            &self.i18n.text("providers-ollama-endpoint"),
             current.ollama_host.as_deref(),
         );
         host.set_placeholder_text(Some("OLLAMA_HOST"));
@@ -396,7 +396,7 @@ impl ProviderMenu {
                 };
                 let host = host.text().trim().to_owned();
                 if !host.is_empty() && !valid_ollama_endpoint(&host) {
-                    error.set_label(menu.strings.invalid_provider_url);
+                    error.set_label(&menu.i18n.text("providers-invalid-provider-url"));
                     return;
                 }
                 let name = name.text().trim().to_owned();
@@ -404,7 +404,7 @@ impl ProviderMenu {
                     current.ollama_display_name = (!name.is_empty()).then_some(name);
                     current.ollama_host = (!host.is_empty()).then_some(host);
                 }) {
-                    error.set_label(menu.strings.provider_save_failed);
+                    error.set_label(&menu.i18n.text("providers-provider-save-failed"));
                     return;
                 }
             }
