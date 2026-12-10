@@ -7,10 +7,19 @@ pub enum Lang {
     En,
 }
 
+pub const SUPPORTED_LANGS: &[Lang] = &[Lang::Fi, Lang::En];
+
 impl Lang {
+    /// Add new language: add enum variant + SUPPORTED_LANGS + code/native_name + locale .ftl file.
     pub fn from_code(code: &str) -> Self {
-        match code.trim().to_lowercase().as_str() {
-            "en" | "en-us" | "en-gb" | "english" => Self::En,
+        let code = code.trim().to_lowercase();
+        for lang in SUPPORTED_LANGS {
+            if lang.code() == code {
+                return *lang;
+            }
+        }
+        match code.as_str() {
+            "en-us" | "en-gb" | "english" => Self::En,
             _ => Self::Fi,
         }
     }
@@ -19,6 +28,13 @@ impl Lang {
         match self {
             Self::Fi => "fi",
             Self::En => "en",
+        }
+    }
+
+    pub fn native_name(self) -> &'static str {
+        match self {
+            Self::Fi => "Suomi",
+            Self::En => "English",
         }
     }
 
@@ -140,5 +156,48 @@ mod tests {
         let en = keys(include_str!("locales/en/main.ftl"));
         let fi = keys(include_str!("locales/fi/main.ftl"));
         assert_eq!(en, fi, "fi/en Fluent key sets must match");
+    }
+
+    #[test]
+    fn used_keys_exist_in_locales() {
+        let en = keys(include_str!("locales/en/main.ftl"));
+        let fi = keys(include_str!("locales/fi/main.ftl"));
+        let mut used = std::collections::BTreeSet::new();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut stack = vec![root];
+        let prefixes = ["common-", "chat-", "models-", "providers-", "ui-", "menu-"];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).expect("read src dir") {
+                let entry = entry.expect("dir entry");
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                if path.extension().and_then(|e| e.to_str()) != Some("rs") {
+                    continue;
+                }
+                let src = std::fs::read_to_string(&path).expect("read rs");
+                for marker in ["text(\"", "t(s.lang, \"", "t(s, \"", "t(lang, \""] {
+                    let mut rest = src.as_str();
+                    while let Some(pos) = rest.find(marker) {
+                        let after = &rest[pos + marker.len()..];
+                        if let Some(end) = after.find('"') {
+                            let key = &after[..end];
+                            if prefixes.iter().any(|p| key.starts_with(p)) {
+                                used.insert(key.to_string());
+                            }
+                            rest = &after[end + 1..];
+                        } else {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        let missing_en: Vec<_> = used.iter().filter(|k| !en.contains(*k)).cloned().collect();
+        let missing_fi: Vec<_> = used.iter().filter(|k| !fi.contains(*k)).cloned().collect();
+        assert!(missing_en.is_empty(), "keys used in code missing from en/main.ftl: {missing_en:?}");
+        assert!(missing_fi.is_empty(), "keys used in code missing from fi/main.ftl: {missing_fi:?}");
     }
 }

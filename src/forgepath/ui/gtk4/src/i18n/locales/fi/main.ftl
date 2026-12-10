@@ -268,3 +268,7 @@ providers-gpu-driver = Ajuri
 providers-gpu-memory = VRAM käytössä
 providers-edit-ollama = Muokkaa Ollamaa
 providers-not-ready = Ei valmis
+chat-settings-placeholder = UI-asetukset tallennetaan erilliseen tiedostoon. Core config.toml on vain luettavaa tietoa täällä.
+chat-help-text = Käytä vasenta paneelia projektin valintaan. Kirjoita tehtävä oikealle ja lähetä. /toteuta käynnistää dry-run-ajon.
+ui-search-placeholder = Hae...
+providers-connect-existing = Yhdistä olemassa oleva

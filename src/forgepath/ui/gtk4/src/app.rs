@@ -276,7 +276,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .message_type(gtk4::MessageType::Info)
                 .text("Forgepath GTK4")
-                .secondary_text("Käytä vasenta paneelia projektin valintaan. Kirjoita tehtävä oikealle ja lähetä. /toteuta käynnistää dry-run-ajon.")
+                .secondary_text(&crate::i18n::t(lang, "chat-help-text"))
                 .build();
             dialog.add_button(&t.text("common-ok"), gtk4::ResponseType::Ok);
             dialog.connect_response(|d, _| d.close());
@@ -666,7 +666,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     let template_btn = gtk4::Button::with_label("Käytä pohjana / Use as template");
     let refresh = gtk4::Button::with_label("Lataa vaihtoehdot / Load");
     let import_provider = gtk4::Button::with_label("Import provider TOML");
-    let search_entry = gtk4::SearchEntry::builder().placeholder_text("Hae... / Search...").build();
+    let search_entry = gtk4::SearchEntry::builder().placeholder_text(&crate::i18n::t(state.borrow().lang, "ui-search-placeholder")).build();
     actions_top.append(&new_btn);
     actions_top.append(&template_btn);
     actions_top.append(&refresh);
@@ -1756,8 +1756,12 @@ fn build_settings_page(s: &Strings, settings_path: Option<std::path::PathBuf>, u
 
     let lang_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     lang_row.append(&gtk4::Label::builder().label("Kieli / Language").halign(gtk4::Align::Start).hexpand(true).build());
-    let lang_combo = gtk4::DropDown::from_strings(&["fi", "en"]);
-    if ui_settings.language == "en" { lang_combo.set_selected(1); } else { lang_combo.set_selected(0); }
+    let lang_names: Vec<&str> = crate::i18n::SUPPORTED_LANGS.iter().map(|l| l.native_name()).collect();
+    let lang_combo = gtk4::DropDown::from_strings(&lang_names);
+    let current_lang = crate::i18n::Lang::from_code(&ui_settings.language);
+    if let Some(idx) = crate::i18n::SUPPORTED_LANGS.iter().position(|l| *l == current_lang) {
+        lang_combo.set_selected(idx as u32);
+    }
     lang_row.append(&lang_combo);
     page.append(&lang_row);
 
@@ -1788,7 +1792,7 @@ fn build_settings_page(s: &Strings, settings_path: Option<std::path::PathBuf>, u
     let settings_path_c = settings_path.clone();
     let invalid_catalog = crate::i18n::t(s.lang, "providers-catalog-directory-unavailable");
     save.connect_clicked(move |_| {
-        let lang = match lang_combo.selected() { 1 => "en", _ => "fi" }.to_string();
+        let lang = crate::i18n::SUPPORTED_LANGS.get(lang_combo.selected() as usize).copied().unwrap_or(crate::i18n::Lang::Fi).code().to_string();
         if let Some(path) = &settings_path_c {
             let mut settings = crate::services::settings::load_settings(path);
             let text = catalog_directory.text();

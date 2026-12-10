@@ -268,3 +268,7 @@ providers-gpu-driver = Driver
 providers-gpu-memory = VRAM in use
 providers-edit-ollama = Edit Ollama
 providers-not-ready = Not ready
+chat-settings-placeholder = UI settings are saved in a separate file. Core config.toml is shown here as read-only information.
+chat-help-text = Use the left panel to select a project. Type a task on the right and send. /toteuta starts a dry-run.
+ui-search-placeholder = Search...
+providers-connect-existing = Connect existing

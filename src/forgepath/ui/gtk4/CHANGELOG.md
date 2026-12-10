@@ -22,3 +22,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wire local setup and cloud provider internal labels/status/validation texts to Fluent i18n (broad pass; remaining `Strings` struct cleanup still pending).
 - Wire composer and sidebar UI labels/hints to Fluent i18n; chat view had no string-field references.
 - Migrate remaining app.rs and provider/model UI string-field usages to Fluent lookups and reduce `strings.rs` to a minimal `Lang`/compat shim (source of truth is `src/i18n/locales/*/main.ftl`).
+- Add i18n key-usage test (code-used keys must exist in en/fi locales), add `SUPPORTED_LANGS`/native-name locale registration, and make settings language dropdown follow the registered locale list.
+- Move help/search placeholder UI texts to Fluent keys.
