@@ -53,6 +53,13 @@ Groqin 429 on ajosta [1.48](../../../../docs/compare-runs/1.48/results.md#9-prov
 OpenRouterin 429 ja Geminin 503 ajosta [1.28](../../../../docs/compare-runs/1.28/results.md#9-provider-vaihdot-429rate_limit-ja-cooldown-trace).
 Odotettu virheluokka tulee vertailupohjasta. Simulaatio ei käynnistä varamallia.
 
+Valmiissa OpenAI-yhteensopivassa virhepohjassa on kokeiltavia sääntöjä
+useille laatikkotyypeille. Esimerkiksi `invalid-request-400`
+näyttää yksittäisen HTTP-statuksen, `service-unavailable-5xx` statusjoukon,
+`endpoint-unavailable-text` viestikatkelman ja `daily-limit-429`
+HTTP-statuksella rajatun tarjoajakoodijoukon. Yksittäistä tarjoajakoodia
+voi kokeilla lisäämällä oman Provider error code -laatikon.
+
 ## Tyhjä policy
 
 **Policy TOML → New policy** avaa tyhjän luonnoksen ja graafin. Lisää ensin

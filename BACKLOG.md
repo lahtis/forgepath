@@ -55,6 +55,7 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [x] Policygraafi avaa säännöt suoraan muokattavina lomakkeina. Vanha yhteenvetolaatikko ja Close form -painike on poistettu.
 - [x] Kahden sääntölaatikon käyttöliittymätesti varmistaa lomakkeiden ja sijaintien säilymisen viennissä ja uudelleenavauksessa. Synteettinen tarjoajakoodiesimerkki poistettiin.
 - [x] Save policy tallentaa säännöt avattuun TOML-tiedostoon ja laatikoiden paikat sen asettelutiedostoon.
+- [x] Save policy -painikkeen käyttöliittymätesti varmistaa kolmen inline-säännön tallennuksen, sijainnit ja lomakkeet.
 - [ ] Vertaa editoreita samoilla virhepohjilla. Arvioi graafimuokkaus, pysyvä simulaatiohistoria ja live-reittien näyttö.
 - [x] Changelogin merkinnät on käännetty englanniksi, ja kielivaatimus on kirjattu [AGENTS.md-tiedostoon](AGENTS.md#recording-changes).
 - [x] Benchmarkin käyttöohjeessa on [kuvakaappaus terminaalimonitorista](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa).

@@ -550,19 +550,7 @@ impl Editor {
                 Err(error) => format!("Could not open {}: {error}", path.display()),
             };
         }
-        if ui
-            .add_enabled(
-                self.layout_state.is_some(),
-                egui::Button::new("Save policy"),
-            )
-            .on_disabled_hover_text("Use Export copy to give a new policy its first filename")
-            .clicked()
-        {
-            self.message = self
-                .save_open_policy()
-                .map(|()| "Policy saved".into())
-                .unwrap_or_else(|error| error);
-        }
+        self.save_policy_control(ui);
         ui.horizontal(|ui| {
             ui.label("Export path");
             ui.text_edit_singleline(&mut self.export_path);
@@ -573,6 +561,22 @@ impl Editor {
                     .unwrap_or_else(|error| error);
             }
         });
+    }
+
+    fn save_policy_control(&mut self, ui: &mut egui::Ui) -> egui::Response {
+        let response = ui
+            .add_enabled(
+                self.layout_state.is_some(),
+                egui::Button::new("Save policy"),
+            )
+            .on_disabled_hover_text("Use Export copy to give a new policy its first filename");
+        if response.clicked() {
+            self.message = self
+                .save_open_policy()
+                .map(|()| "Policy saved".into())
+                .unwrap_or_else(|error| error);
+        }
+        response
     }
 
     fn test_cases(&mut self, ui: &mut egui::Ui) {
@@ -1177,15 +1181,12 @@ fn main() -> eframe::Result {
 mod tests {
     use super::*;
 
-    #[test]
-    fn in_place_save_keeps_inline_rules_and_rejects_external_changes() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("policy.toml");
-        let original = r#"schema_version = 1
+    const THREE_RULE_POLICY: &str = r#"schema_version = 1
 rule = [{ id = "http-400", when = { status = 400 }, code = "UNKNOWN_ERROR" }, { id = "http-500", when = { status = 500 }, code = "UNKNOWN_ERROR" }, { id = "http-401", when = { status = 401 }, code = "MISSING_SESSION_ID" }]
 
 [policy]
-# Keep this policy comment.
+# TODO tarkista koodista: UNKNOWN_ERROR-politiikka (jäähy). Dokumentin mukaan
+# tuntematon virhe ei laukaise solmun katkaisijaa.
 [policy.UNKNOWN_ERROR]
 temporary = false
 node_breaker = false
@@ -1193,8 +1194,14 @@ node_breaker = false
 [policy.MISSING_SESSION_ID]
 temporary = false
 cooldown = "none"
-hint = "Check OpenCode session requirements."
+hint = "Tarkista OpenCode-istunnon vaatimukset."
 "#;
+
+    #[test]
+    fn in_place_save_keeps_inline_rules_and_rejects_external_changes() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("policy.toml");
+        let original = THREE_RULE_POLICY;
         fs::write(&path, original).unwrap();
         let edit = original.replace("status = 500", "status = 503");
         replace_open_policy(&path, original, &edit).unwrap();
@@ -1211,7 +1218,7 @@ hint = "Check OpenCode session requirements."
     #[cfg(unix)]
     #[test]
     #[ignore = "requires Python 3 for the real ForgePath export validator"]
-    fn two_rule_forms_remain_editable_after_export_and_reopen() {
+    fn policy_forms_remain_editable_after_export_and_in_place_save() {
         use std::os::unix::fs::PermissionsExt;
 
         fn labels(shape: &egui::Shape, label: &str, points: &mut Vec<egui::Pos2>) {
@@ -1352,6 +1359,75 @@ hint = "Check OpenCode session requirements."
                 assert_eq!(Some(&pos), before.get(id));
             }
         }
+
+        let three_path = directory.path().join("three-rules.toml");
+        fs::write(&three_path, THREE_RULE_POLICY).unwrap();
+        let mut three = Editor::new();
+        three.program = reopened.program;
+        three.load_policy(&three_path).unwrap();
+        let positions = BTreeMap::from([
+            ("http-400", egui::pos2(-352.0, -320.0)),
+            ("http-500", egui::pos2(-352.0, -128.0)),
+            ("http-401", egui::pos2(-352.0, 64.0)),
+        ]);
+        for node in three.graph.nodes_info_mut() {
+            if let PolicyNode::Rule { id, .. } = &node.value {
+                node.pos = positions[id.as_str()];
+            }
+        }
+        // Change just the 500 rule by the same edit path used by its form.
+        let mut edit = RuleEdit::open(&three.draft, "http-500").unwrap();
+        edit.set_condition_for_test("{ status = 503 }");
+        three.draft = edit.apply(&three.draft).unwrap();
+        let save_ctx = egui::Context::default();
+        let mut save_button = egui::Rect::NOTHING;
+        for pressed in [None, Some(true), Some(false)] {
+            let events = pressed.map_or_else(Vec::new, |pressed| {
+                let pos = save_button.center();
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ]
+            });
+            let mut output = save_ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    save_button = three.save_policy_control(ui).rect;
+                },
+            );
+            output.textures_delta.clear();
+        }
+        assert_eq!(three.message, "Policy saved");
+        let text = fs::read_to_string(&three_path).unwrap();
+        assert!(text.contains("rule = ["));
+        assert!(text.contains("# tuntematon virhe ei laukaise solmun katkaisijaa."));
+        let mut three_reopened = Editor::new();
+        three_reopened.load_policy(&three_path).unwrap();
+        assert_eq!(three_reopened.saved_forms.len(), 3);
+        for (pos, node) in three_reopened.graph.nodes_pos() {
+            if let PolicyNode::Rule { id, .. } = node {
+                assert_eq!(pos, positions[id.as_str()]);
+            }
+        }
+        let graph_ctx = egui::Context::default();
+        assert_eq!(
+            frame(&mut three_reopened, &graph_ctx, vec![], "Apply").len(),
+            3
+        );
+        let parsed: toml::Value = three_reopened.draft.parse().unwrap();
+        let old: toml::Value = THREE_RULE_POLICY.parse().unwrap();
+        assert_eq!(parsed["policy"], old["policy"]);
+        assert_eq!(parsed["rule"][0], old["rule"][0]);
+        assert_eq!(parsed["rule"][2], old["rule"][2]);
+        assert_eq!(parsed["rule"][1]["when"]["status"].as_integer(), Some(503));
     }
 
     #[test]

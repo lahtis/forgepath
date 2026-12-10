@@ -589,6 +589,11 @@ impl RuleEdit {
         self.fields != self.original
     }
 
+    #[cfg(all(test, unix))]
+    pub(crate) fn set_condition_for_test(&mut self, condition: &str) {
+        self.fields.condition = condition.into();
+    }
+
     pub fn fields(&mut self, ui: &mut egui::Ui, codes: &[String]) {
         ui.vertical(|ui| {
             ui.label("Provider ID");
