@@ -36,8 +36,9 @@ pub fn build(s: &crate::ui::strings::Strings) -> ComposerParts {
         .right_margin(10)
         .build();
 
+    let t = crate::i18n::I18n::new(s.lang);
     let placeholder = gtk4::Label::builder()
-        .label(s.composer_placeholder)
+        .label(&t.text("chat-composer-placeholder"))
         .halign(gtk4::Align::Start)
         .valign(gtk4::Align::Start)
         .margin_top(10)
@@ -69,18 +70,17 @@ pub fn build(s: &crate::ui::strings::Strings) -> ComposerParts {
         buffer.connect_changed(move |buf| update(buf));
     }
 
-    let t = crate::i18n::I18n::new(s.lang);
     let attach_button = gtk4::Button::builder()
         .icon_name("mail-attachment-symbolic")
-        .tooltip_text(s.attach_text)
+        .tooltip_text(&t.text("chat-attach-text"))
         .css_classes(["flat"])
         .build();
-    attach_button.update_property(&[gtk4::accessible::Property::Label(s.attach_text)]);
+    attach_button.update_property(&[gtk4::accessible::Property::Label(&t.text("chat-attach-text"))]);
     attach_button.update_property(&[gtk4::accessible::Property::Description(&t.text("common-attach-text-hint"))]);
 
-    let send_button = gtk4::Button::with_label(s.send);
+    let send_button = gtk4::Button::with_label(&t.text("common-send"));
     send_button.set_tooltip_text(Some(&t.text("common-send-hint")));
-    send_button.update_property(&[gtk4::accessible::Property::Label(s.send)]);
+    send_button.update_property(&[gtk4::accessible::Property::Label(&t.text("common-send"))]);
     send_button.update_property(&[gtk4::accessible::Property::Description(&t.text("common-send-hint"))]);
     send_button.add_css_class("suggested-action");
 

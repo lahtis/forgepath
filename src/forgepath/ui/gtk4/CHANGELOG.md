@@ -20,3 +20,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wire model manager and model picker UI texts/hints to the Fluent i18n module (common + models phase).
 - Start wiring provider UI (provider picker/setup/local setup top-level labels and actions) to Fluent i18n keys.
 - Wire local setup and cloud provider internal labels/status/validation texts to Fluent i18n (broad pass; remaining `Strings` struct cleanup still pending).
+- Wire composer and sidebar UI labels/hints to Fluent i18n; chat view had no string-field references.

@@ -53,6 +53,7 @@ impl SidebarParts {
 }
 
 pub fn build(s: &Strings, provider_picker: &gtk4::MenuButton) -> SidebarParts {
+    let t = crate::i18n::I18n::new(s.lang);
     let container = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     container.set_margin_top(12);
     container.set_margin_bottom(12);
@@ -60,14 +61,14 @@ pub fn build(s: &Strings, provider_picker: &gtk4::MenuButton) -> SidebarParts {
     container.set_margin_end(12);
 
     let title = gtk4::Label::builder()
-        .label(s.app_title)
+        .label(&t.text("ui-app-title"))
         .halign(gtk4::Align::Start)
         .css_classes(["title-2"])
         .build();
     container.append(&title);
 
     let recent_label = gtk4::Label::builder()
-        .label(s.recent_projects)
+        .label(&t.text("chat-recent-projects"))
         .halign(gtk4::Align::Start)
         .margin_top(12)
         .css_classes(["heading"])
@@ -79,7 +80,7 @@ pub fn build(s: &Strings, provider_picker: &gtk4::MenuButton) -> SidebarParts {
     recent_list.set_selection_mode(gtk4::SelectionMode::Single);
     container.append(&recent_list);
 
-    let new_chat_button = gtk4::Button::with_label(s.new_chat);
+    let new_chat_button = gtk4::Button::with_label(&t.text("chat-new-chat"));
     new_chat_button.set_sensitive(false);
     container.append(&new_chat_button);
 
