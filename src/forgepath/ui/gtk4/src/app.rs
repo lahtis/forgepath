@@ -15,7 +15,6 @@ use crate::services::state_store::{self, LogEntry};
 use crate::ui::chat_view::ChatView;
 use crate::ui::composer::ComposerParts;
 use crate::ui::sidebar::SidebarParts;
-use crate::ui::strings::{self, Strings};
 use crate::i18n::Lang;
 use crate::ui::{self, SharedState};
 
@@ -89,29 +88,29 @@ fn build_ui(app: &adw::Application) {
         .as_ref()
         .map(crate::services::settings::load_settings)
         .unwrap_or_default();
-    state.borrow_mut().lang = ui::strings::Lang::from_code(&ui_settings.language);
-    let s = Rc::new(strings::strings(state.borrow().lang));
+    state.borrow_mut().lang = Lang::from_code(&ui_settings.language);
+    let s: Lang = state.borrow().lang;
 
     let model_picker = ui::model_picker::build(
-        s.lang,
+        s,
         ui_settings.chat_model.as_deref(),
         settings_path.clone(),
     );
     let provider_picker = ui::provider_picker::build(
-        s.lang,
+        s,
         &model_picker,
         settings_path.clone(),
     );
-    let sidebar = ui::sidebar::build(s.lang, &provider_picker);
+    let sidebar = ui::sidebar::build(s, &provider_picker);
     let chat = ui::chat_view::build();
-    let composer = ui::composer::build(s.lang);
+    let composer = ui::composer::build(s);
 
-    refresh_sidebar(&sidebar, &state, s.lang);
-    load_chat_history(&chat, &state, s.lang);
+    refresh_sidebar(&sidebar, &state, s);
+    load_chat_history(&chat, &state, s);
 
     let header = adw::HeaderBar::new();
     let status_label = gtk4::Label::builder()
-        .label(&format!("{} ({})", &crate::i18n::t(s.lang, "chat-no-project-selected"), &crate::i18n::t(s.lang, "chat-dry-run")))
+        .label(&format!("{} ({})", &crate::i18n::t(s, "chat-no-project-selected"), &crate::i18n::t(s, "chat-dry-run")))
         .halign(gtk4::Align::Start)
         .ellipsize(gtk4::pango::EllipsizeMode::End)
         .build();
@@ -121,11 +120,11 @@ fn build_ui(app: &adw::Application) {
     let t_menu = crate::i18n::I18n::new(state.borrow().lang);
     let menu = gtk4::gio::Menu::new();
     let project_section = gtk4::gio::Menu::new();
-    project_section.append(Some(&crate::i18n::t(s.lang, "chat-new-project")), Some("win.new-project"));
-    project_section.append(Some(&crate::i18n::t(s.lang, "chat-open-project")), Some("win.open-project"));
+    project_section.append(Some(&crate::i18n::t(s, "chat-new-project")), Some("win.new-project"));
+    project_section.append(Some(&crate::i18n::t(s, "chat-open-project")), Some("win.open-project"));
     menu.append_section(None, &project_section);
     let program_section = gtk4::gio::Menu::new();
-    program_section.append(Some(&crate::i18n::t(s.lang, "models-models")), Some("win.models"));
+    program_section.append(Some(&crate::i18n::t(s, "models-models")), Some("win.models"));
     program_section.append(Some(&t_menu.text("menu-chat")), Some("win.show-chat"));
     program_section.append(Some(&t_menu.text("menu-program-settings")), Some("win.program-settings"));
     program_section.append(Some(&t_menu.text("menu-project-settings")), Some("win.project-settings"));
@@ -153,7 +152,7 @@ fn build_ui(app: &adw::Application) {
     chat_page.append(&model_picker);
 
     // Settings page (right pane).
-    let settings_page = build_settings_page(s.lang, settings_path.clone(), &ui_settings, None);
+    let settings_page = build_settings_page(s, settings_path.clone(), &ui_settings, None);
     let settings_scroller = gtk4::ScrolledWindow::builder()
         .vexpand(true)
         .hexpand(true)
@@ -188,10 +187,10 @@ fn build_ui(app: &adw::Application) {
     let t = crate::i18n::I18n::new(state.borrow().lang);
     let toggle_sidebar = gtk4::ToggleButton::builder()
         .icon_name("sidebar-show-symbolic")
-        .tooltip_text(&crate::i18n::t(s.lang, "chat-toggle-sidebar"))
+        .tooltip_text(&crate::i18n::t(s, "chat-toggle-sidebar"))
         .active(true)
         .build();
-    toggle_sidebar.update_property(&[gtk4::accessible::Property::Label(&crate::i18n::t(s.lang, "chat-toggle-sidebar"))]);
+    toggle_sidebar.update_property(&[gtk4::accessible::Property::Label(&crate::i18n::t(s, "chat-toggle-sidebar"))]);
     toggle_sidebar.update_property(&[gtk4::accessible::Property::Description(&t.text("common-sidebar-toggle-hint"))]);
     let sidebar_root = sidebar.root.clone();
     toggle_sidebar.connect_toggled(move |button| sidebar_root.set_visible(button.is_active()));
@@ -206,7 +205,7 @@ fn build_ui(app: &adw::Application) {
         let parent = window.downgrade();
         let picker = model_picker.clone();
         let path = settings_path.clone();
-        let lang = s.lang;
+        let lang = s;
         let action = gtk4::gio::SimpleAction::new("models", None);
         action.connect_activate(move |_, _| {
             if let Some(parent) = parent.upgrade() {
@@ -268,7 +267,7 @@ fn build_ui(app: &adw::Application) {
     }
     {
         let window_c = window.clone();
-        let lang = s.lang;
+        let lang = s;
         let action = gtk4::gio::SimpleAction::new("help", None);
         action.connect_activate(move |_, _| {
             let t = crate::i18n::I18n::new(lang);
@@ -309,11 +308,11 @@ fn build_ui(app: &adw::Application) {
         let status = status_label.clone();
         let chat_c = chat.clone();
         let composer_c = composer.clone_parts();
-        let s2 = s.clone();
+        let s2 = s;
         let action = gtk4::gio::SimpleAction::new("open-project", None);
         sidebar.root.bind_property("sensitive", &action, "enabled").sync_create().build();
         action.connect_activate(move |_, _| {
-            choose_project_folder(window_clone.clone(), state.clone(), sidebar_c.clone(), status.clone(), chat_c.clone(), composer_c.clone_parts(), s2.lang);
+            choose_project_folder(window_clone.clone(), state.clone(), sidebar_c.clone(), status.clone(), chat_c.clone(), composer_c.clone_parts(), s2);
         });
         window.add_action(&action);
     }
@@ -325,11 +324,11 @@ fn build_ui(app: &adw::Application) {
         let status = status_label.clone();
         let chat_c = chat.clone();
         let composer_c = composer.clone_parts();
-        let s2 = s.clone();
+        let s2 = s;
         let action = gtk4::gio::SimpleAction::new("new-project", None);
         sidebar.root.bind_property("sensitive", &action, "enabled").sync_create().build();
         action.connect_activate(move |_, _| {
-            open_new_project_window(window_clone.clone(), state.clone(), sidebar_c.clone(), status.clone(), chat_c.clone(), composer_c.clone_parts(), s2.lang);
+            open_new_project_window(window_clone.clone(), state.clone(), sidebar_c.clone(), status.clone(), chat_c.clone(), composer_c.clone_parts(), s2);
         });
         window.add_action(&action);
     }
@@ -343,10 +342,10 @@ fn build_ui(app: &adw::Application) {
             let new_chat = sidebar.new_chat_button.clone();
             let composer = composer.clone_parts();
             let stack = stack.clone();
-            let s = s.clone();
+            let s = s;
             move |path: String| {
-                status.set_label(&format!("{}: {path} ({})", &crate::i18n::t(s.lang, "chat-project-prefix"), &crate::i18n::t(s.lang, "chat-dry-run")));
-                select_project(path, &state, &chat_list, &new_chat, &chat, s.lang);
+                status.set_label(&format!("{}: {path} ({})", &crate::i18n::t(s, "chat-project-prefix"), &crate::i18n::t(s, "chat-dry-run")));
+                select_project(path, &state, &chat_list, &new_chat, &chat, s);
                 composer.clear();
                 stack.set_visible_child_name("chat");
             }
@@ -360,12 +359,12 @@ fn build_ui(app: &adw::Application) {
         let chat = chat.clone();
         let composer = composer.clone_parts();
         let stack = stack.clone();
-        let s = s.clone();
+        let s = s;
         sidebar.chat_list.connect_row_activated(move |_, row| {
             let id = row.widget_name();
             state.borrow_mut().conversation_id = (!id.is_empty()).then(|| id.to_string());
             composer.clear();
-            load_chat_history(&chat, &state, s.lang);
+            load_chat_history(&chat, &state, s);
             stack.set_visible_child_name("chat");
         });
     }
@@ -375,7 +374,7 @@ fn build_ui(app: &adw::Application) {
         let chat_list = sidebar.chat_list.downgrade();
         let composer = composer.clone_parts();
         let stack = stack.clone();
-        let s = s.clone();
+        let s = s;
         sidebar.new_chat_button.connect_clicked(move |_| {
             let Some(project) = state.borrow().active_project.clone() else { return; };
             let id = glib::uuid_string_random().to_string();
@@ -395,9 +394,9 @@ fn build_ui(app: &adw::Application) {
             state.borrow_mut().conversation_id = Some(id);
             composer.clear();
             if let Some(chat_list) = chat_list.upgrade() {
-                refresh_conversations(&chat_list, &state, s.lang);
+                refresh_conversations(&chat_list, &state, s);
             }
-            load_chat_history(&chat, &state, s.lang);
+            load_chat_history(&chat, &state, s);
             stack.set_visible_child_name("chat");
         });
     }
@@ -407,13 +406,13 @@ fn build_ui(app: &adw::Application) {
         let state = state.clone();
         let run_state = run_state.clone();
         let chat = chat.clone();
-        let s = s.clone();
+        let s = s;
         composer.attach_button.connect_clicked(move |_| {
             if run_state.borrow().running {
-                chat.append_message("system", &crate::i18n::t(s.lang, "chat-run-already-running"));
+                chat.append_message("system", &crate::i18n::t(s, "chat-run-already-running"));
                 return;
             }
-            choose_chat_attachment(&window, &state, &chat, s.lang);
+            choose_chat_attachment(&window, &state, &chat, s);
         });
     }
 
@@ -425,13 +424,13 @@ fn build_ui(app: &adw::Application) {
         let chat_c = chat.clone();
         let composer_c = composer.clone_parts();
         let status = status_label.clone();
-        let s2 = s.clone();
+        let s2 = s;
         composer.send_button.connect_clicked(move |_| {
             let text = composer_c.text();
             let text = text.trim().to_string();
             if text.is_empty() { return; }
             composer_c.clear();
-            handle_user_input(text, state.clone(), run_state.clone(), chat_c.clone(), status.clone(), s2.lang, &sidebar_root);
+            handle_user_input(text, state.clone(), run_state.clone(), chat_c.clone(), status.clone(), s2, &sidebar_root);
         });
     }
 
@@ -443,7 +442,7 @@ fn build_ui(app: &adw::Application) {
         let chat_c = chat.clone();
         let composer_c = composer.clone_parts();
         let status = status_label.clone();
-        let s2 = s.clone();
+        let s2 = s;
         let controller = gtk4::EventControllerKey::new();
         controller.connect_key_pressed(move |_, key, _, modifiers| {
             let is_enter = matches!(key, gtk4::gdk::Key::Return | gtk4::gdk::Key::KP_Enter);
@@ -453,7 +452,7 @@ fn build_ui(app: &adw::Application) {
                 let text = text.trim().to_string();
                 if !text.is_empty() {
                     composer_c.clear();
-                    handle_user_input(text, state.clone(), run_state.clone(), chat_c.clone(), status.clone(), s2.lang, &sidebar_root);
+                    handle_user_input(text, state.clone(), run_state.clone(), chat_c.clone(), status.clone(), s2, &sidebar_root);
                 }
                 return glib::Propagation::Stop;
             }

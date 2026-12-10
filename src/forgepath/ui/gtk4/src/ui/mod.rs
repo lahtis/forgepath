@@ -8,7 +8,6 @@ pub mod chat_view;
 pub mod graph_view;
 pub mod composer;
 pub mod sidebar;
-pub mod strings;
 pub mod templates;
 
 use std::cell::RefCell;
@@ -20,7 +19,7 @@ pub struct AppState {
     pub conversation_id: Option<String>,
     pub recent_projects: Vec<String>,
     pub dry_run: bool,
-    pub lang: strings::Lang,
+    pub lang: crate::i18n::Lang,
 }
 
 impl Default for AppState {
@@ -30,7 +29,7 @@ impl Default for AppState {
             conversation_id: None,
             recent_projects: Vec::new(),
             dry_run: true,
-            lang: strings::Lang::Fi,
+            lang: crate::i18n::Lang::Fi,
         }
     }
 }
