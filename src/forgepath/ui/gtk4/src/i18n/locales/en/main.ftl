@@ -433,3 +433,4 @@ models-recommendation-8gb = Detected VRAM suggests ~7B quantized models are a go
 models-recommendation-4gb = Detected VRAM suggests small quantized models (1B–3B) are safer.
 models-recommendation-low = Detected VRAM is limited; prefer very small models or CPU offload.
 models-variants = Variants / quantizations
+models-not-installed = Not installed

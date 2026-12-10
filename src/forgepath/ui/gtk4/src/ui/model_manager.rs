@@ -682,12 +682,28 @@ impl ModelsView {
                 }
                 let group = provider_form::group(&page, &title);
                 for candidate in models {
+                    let installed = candidate.is_installed(&self.models.borrow());
+                    let active = self.selected.borrow().as_deref() == Some(&candidate.id);
+                    let status_text = if active {
+                        self.t("models-active-badge")
+                    } else if installed {
+                        self.t("models-installed-badge")
+                    } else {
+                        self.t("models-not-installed")
+                    };
                     let row = adw::ActionRow::builder()
                         .title(&candidate.title)
-                        .subtitle(format!("{} · {}", candidate.id, candidate.size))
+                        .subtitle(format!("{} · {} · {}", candidate.id, candidate.size, status_text))
                         .use_markup(false)
                         .build();
-                    if self.can_manage && !candidate.is_installed(&self.models.borrow()) {
+                    if installed {
+                        let badge = gtk4::Label::builder()
+                            .label(&status_text)
+                            .valign(gtk4::Align::Center)
+                            .css_classes(["dim-label"])
+                            .build();
+                        row.add_suffix(&badge);
+                    } else if self.can_manage {
                         let download = gtk4::Button::with_label(&self.t("models-download-model"));
                         download.set_valign(gtk4::Align::Center);
                         let view = Rc::downgrade(self);
@@ -707,6 +723,13 @@ impl ModelsView {
                             });
                         });
                         row.add_suffix(&download);
+                    } else {
+                        let badge = gtk4::Label::builder()
+                            .label(&status_text)
+                            .valign(gtk4::Align::Center)
+                            .css_classes(["dim-label"])
+                            .build();
+                        row.add_suffix(&badge);
                     }
                     group.add(&row);
                 }

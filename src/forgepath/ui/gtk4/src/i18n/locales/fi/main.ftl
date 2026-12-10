@@ -433,3 +433,4 @@ models-recommendation-8gb = Havaittu VRAM viittaa siihen, että ~7B-kvantisoidut
 models-recommendation-4gb = Havaittu VRAM viittaa siihen, että pienet kvantisoidut mallit (1B–3B) ovat turvallisempia.
 models-recommendation-low = Havaittu VRAM on rajallinen; suosi hyvin pieniä malleja tai CPU-offloadia.
 models-variants = Variantit / kvantisoinnit
+models-not-installed = Ei asennettu
