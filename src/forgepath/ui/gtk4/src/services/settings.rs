@@ -16,6 +16,9 @@ pub struct McpSettings {
     /// Optional MyMemory space UUID to scope save/search.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub space_id: Option<String>,
+    /// Optional MyMemory space name used when creating/resolving a space.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GTK4: show recent projects by folder name only, keeping the full path as tooltip.
 - GTK4: add a small first sidebar conversation menu (right-click/options): rename and delete.
 - GTK4: connect planning chat to the selected provider/model (Ollama/OpenAI-compatible chat) while keeping `/run` separate for coding work.
-- GTK4: add a minimal first MCP slice (Streamable HTTP, settings + chat commands for memory search/save, optional space scoping).
+- GTK4: add a minimal first MCP slice (Streamable HTTP, settings + chat commands for memory search/save, optional space scoping, and space ensure/create).
 - GTK4: refresh the Ollama downloadable-model catalog from `https://ollama.com/api/tags`, cache it at `~/.cache/forgepath/ollama-models.toml` (seeded from the bundled default when missing), and reload it on refresh.
 - GTK4: add a Hugging Face GGUF catalog source (cached at `~/.cache/forgepath/huggingface-gguf-models.toml`) and per-engine download/import paths (Ollama pull, Hugging Face file download, LocalAI import URI); vLLM/SGLang remain model-selection/startup configured.
 

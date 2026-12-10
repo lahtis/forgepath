@@ -2473,33 +2473,128 @@ fn start_model_chat(
     });
 }
 
-fn resolve_mcp_settings() -> Result<(crate::services::mcp_client::McpServer, Option<String>), String> {
+fn load_mcp_settings() -> Result<(std::path::PathBuf, crate::services::settings::UiSettings), String> {
     let Some(path) = crate::services::settings::default_settings_file() else {
         return Err("No settings file".into());
     };
     let settings = crate::services::settings::load_settings(&path);
-    let mcp = settings.mcp;
-    if !mcp.enabled {
+    if !settings.mcp.enabled {
         return Err("MCP is not enabled in settings".into());
     }
-    let url = mcp.url.filter(|s| !s.trim().is_empty()).ok_or("MCP server URL is missing")?;
-    let name = mcp.name.unwrap_or_else(|| "mcp".into());
-    let space_id = mcp.space_id.filter(|s| !s.trim().is_empty());
-    Ok((crate::services::mcp_client::McpServer { name, url, bearer_env: mcp.api_key_env }, space_id))
+    if settings.mcp.url.as_deref().unwrap_or("").trim().is_empty() {
+        return Err("MCP server URL is missing".into());
+    }
+    Ok((path, settings))
+}
+
+fn mcp_server_from_settings(settings: &crate::services::settings::UiSettings) -> crate::services::mcp_client::McpServer {
+    let mcp = &settings.mcp;
+    crate::services::mcp_client::McpServer {
+        name: mcp.name.clone().unwrap_or_else(|| "mcp".into()),
+        url: mcp.url.clone().unwrap_or_default(),
+        bearer_env: mcp.api_key_env.clone(),
+    }
+}
+
+async fn ensure_mcp_space(
+    server: &crate::services::mcp_client::McpServer,
+    settings_path: &std::path::PathBuf,
+    settings: &mut crate::services::settings::UiSettings,
+) -> Result<Option<String>, String> {
+    let configured = settings.mcp.space_id.clone().filter(|s| !s.trim().is_empty());
+    let space_name = settings.mcp.space_name.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "Forgepath Memory".to_string());
+
+    // If configured, verify it still exists by listing spaces (MCP has no get_space tool).
+    if let Some(space_id) = configured.clone() {
+        let listed = crate::services::mcp_client::call_tool(server, "list_spaces", serde_json::json!({})).await;
+        if let Ok(value) = listed {
+            if let Some(spaces) = extract_spaces(&value) {
+                if spaces.iter().any(|s| s.uuid.as_deref() == Some(space_id.as_str())) {
+                    return Ok(Some(space_id));
+                }
+                // Stale/missing configured ID: fall through to resolve by name.
+            } else {
+                // Couldn't parse list; keep configured ID to avoid destructive surprises.
+                return Ok(Some(space_id));
+            }
+        } else {
+            // Listing failed; keep configured ID.
+            return Ok(Some(space_id));
+        }
+    }
+
+    // Resolve by name.
+    let listed = crate::services::mcp_client::call_tool(server, "list_spaces", serde_json::json!({})).await?;
+    let spaces = extract_spaces(&listed).ok_or("MCP list_spaces returned an invalid response")?;
+    let matches: Vec<_> = spaces.into_iter().filter(|s| s.name.as_deref() == Some(space_name.as_str()) && s.uuid.as_deref().is_some()).collect();
+    if matches.len() == 1 {
+        let uuid = matches[0].uuid.clone().unwrap();
+        settings.mcp.space_id = Some(uuid.clone());
+        let _ = crate::services::settings::save_settings(settings_path, settings);
+        return Ok(Some(uuid));
+    }
+    if matches.len() > 1 {
+        return Err(format!("Multiple MyMemory spaces named '{space_name}' found; set mcp.space_id manually"));
+    }
+
+    // Create.
+    let created = crate::services::mcp_client::call_tool(server, "create_space", serde_json::json!({"spaceName": space_name, "isPublic": false})).await?;
+    let uuid = extract_created_space_id(&created).ok_or("MCP create_space did not return a space UUID")?;
+    settings.mcp.space_id = Some(uuid.clone());
+    let _ = crate::services::settings::save_settings(settings_path, settings);
+    Ok(Some(uuid))
+}
+
+#[derive(Clone, Debug, Default)]
+struct SpaceInfo { uuid: Option<String>, name: Option<String> }
+
+fn extract_spaces(value: &serde_json::Value) -> Option<Vec<SpaceInfo>> {
+    let v = unwrap_mcp_json(value);
+    let arr = v.get("spaces").and_then(|v| v.as_array())?.clone();
+    Some(arr.into_iter().map(|s| SpaceInfo {
+        uuid: s.get("uuid").and_then(|v| v.as_str()).map(|s| s.to_string()).or_else(|| s.get("id").and_then(|v| v.as_str()).map(|s| s.to_string())),
+        name: s.get("name").and_then(|v| v.as_str()).map(|s| s.to_string()).or_else(|| s.get("spaceName").and_then(|v| v.as_str()).map(|s| s.to_string())),
+    }).collect())
+}
+
+fn extract_created_space_id(value: &serde_json::Value) -> Option<String> {
+    let v = unwrap_mcp_json(value);
+    v.get("uuid").and_then(|v| v.as_str())
+        .or_else(|| v.get("id").and_then(|v| v.as_str()))
+        .or_else(|| v.get("space").and_then(|s| s.get("uuid")).and_then(|v| v.as_str()))
+        .map(|s| s.to_string())
+}
+
+fn unwrap_mcp_json(value: &serde_json::Value) -> serde_json::Value {
+    // Sometimes MCP content text contains JSON.
+    let text = crate::services::mcp_client::extract_text_content(value);
+    if let Ok(v) = serde_json::from_str::<serde_json::Value>(text.trim()) {
+        return v;
+    }
+    value.clone()
 }
 
 fn start_mcp_memory_search(query: String, project: Option<String>, conversation: Option<String>, chat: ChatView, status: gtk4::Label, lang: Lang) {
-    let (server, space_id) = match resolve_mcp_settings() {
+    let (settings_path, mut settings) = match load_mcp_settings() {
         Ok(v) => v,
         Err(err) => {
             chat.append_message("error", &format!("{}: {err}", &crate::i18n::t(lang, "chat-mcp-not-configured")));
             return;
         }
     };
+    let server = mcp_server_from_settings(&settings);
     status.set_label(&crate::i18n::t(lang, "chat-mcp-searching"));
     let chat_done = chat.clone();
     let status_done = status.clone();
     gtk4::glib::MainContext::default().spawn_local(async move {
+        let space_id = match ensure_mcp_space(&server, &settings_path, &mut settings).await {
+            Ok(v) => v,
+            Err(err) => {
+                chat_done.append_message("error", &err);
+                status_done.set_label(&crate::i18n::t(lang, "common-error"));
+                return;
+            }
+        };
         let mut args = serde_json::json!({"query": query, "limit": 5});
         if let Some(space_id) = space_id {
             args["spaceId"] = serde_json::json!(space_id);
@@ -2521,20 +2616,28 @@ fn start_mcp_memory_search(query: String, project: Option<String>, conversation:
 }
 
 fn start_mcp_memory_save(content: String, project: Option<String>, conversation: Option<String>, chat: ChatView, status: gtk4::Label, lang: Lang) {
-    let (server, space_id) = match resolve_mcp_settings() {
+    let (settings_path, mut settings) = match load_mcp_settings() {
         Ok(v) => v,
         Err(err) => {
             chat.append_message("error", &format!("{}: {err}", &crate::i18n::t(lang, "chat-mcp-not-configured")));
             return;
         }
     };
+    let server = mcp_server_from_settings(&settings);
     status.set_label(&crate::i18n::t(lang, "chat-mcp-saving"));
     let chat_done = chat.clone();
     let status_done = status.clone();
     gtk4::glib::MainContext::default().spawn_local(async move {
+        let space_id = match ensure_mcp_space(&server, &settings_path, &mut settings).await {
+            Ok(v) => v,
+            Err(err) => {
+                chat_done.append_message("error", &err);
+                status_done.set_label(&crate::i18n::t(lang, "common-error"));
+                return;
+            }
+        };
         let mut args = serde_json::json!({"content": content});
         if let Some(space_id) = space_id {
-            // MCP save_memory accepts spaces; REST accepts spaces. Keep both harmless.
             args["spaces"] = serde_json::json!([space_id]);
         }
         let result = crate::services::mcp_client::call_tool(&server, "save_memory", args).await;
