@@ -413,6 +413,33 @@ impl DraftRule {
     }
 }
 
+pub fn remove_rule(source: &str, id: &str) -> Result<String, String> {
+    let mut document = source
+        .parse::<DocumentMut>()
+        .map_err(|error| error.to_string())?;
+    let rules = document.get_mut("rule").ok_or("Missing rule array")?;
+    let ids = rule_ids(rules)?;
+    let mut matches = ids
+        .iter()
+        .enumerate()
+        .filter(|(_, rule_id)| **rule_id == Some(id));
+    let (index, _) = matches
+        .next()
+        .ok_or("Rule no longer exists in the TOML draft")?;
+    if matches.next().is_some() {
+        return Err("The TOML draft contains duplicate rule IDs".into());
+    }
+    if let Some(array) = rules.as_array_of_tables_mut() {
+        array.remove(index);
+        if array.is_empty() {
+            *rules = value(Array::new());
+        }
+    } else if let Some(array) = rules.as_array_mut() {
+        array.remove(index);
+    }
+    Ok(document.to_string())
+}
+
 fn rule_ids(rules: &Item) -> Result<Vec<Option<&str>>, String> {
     if let Some(array) = rules.as_array_of_tables() {
         Ok(array

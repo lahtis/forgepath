@@ -191,6 +191,7 @@ struct Editor {
     graph: Snarl<PolicyNode>,
     benchmark_graph: Snarl<PolicyNode>,
     benchmark_revision: usize,
+    selected_rule: Option<egui_snarl::NodeId>,
     network: Network,
     graph_source: String,
     reference_codes: Vec<String>,
@@ -218,6 +219,7 @@ impl Editor {
             network: Network::default(),
             benchmark_graph: graph::benchmark_graph(&[]),
             benchmark_revision: 0,
+            selected_rule: None,
             reference_codes: rules::reference_codes(),
             add_template: None,
             pending: None,
@@ -230,6 +232,7 @@ impl Editor {
     fn refresh_graph(&mut self, rules: &toml::Value) {
         if self.graph_source != self.draft {
             self.graph = graph::rebuild(rules, &self.graph);
+            self.selected_rule = None;
             self.graph_source.clone_from(&self.draft);
         }
     }
@@ -306,6 +309,7 @@ impl Editor {
         self.draft = draft;
         self.active = None;
         self.graph = graph::build(&rules);
+        self.selected_rule = None;
         self.graph_source.clone_from(&self.draft);
         Ok(())
     }
@@ -459,6 +463,7 @@ impl Editor {
             transform: egui::emath::TSTransform::IDENTITY,
             wheel_zoom: graph_zoom.map(|(pointer, _, pan)| (pointer, pan)),
             action: None,
+            selected: (!is_benchmark).then_some(self.selected_rule).flatten(),
         };
         let graph_id = if is_benchmark { "benchmark" } else { "policy" };
         SnarlWidget::new()
@@ -480,6 +485,9 @@ impl Editor {
             });
         let transform = viewer.transform;
         let action = viewer.action;
+        if !is_benchmark {
+            self.selected_rule = viewer.selected;
+        }
         let progress = self.network.animation_progress(ui.ctx());
         if let Some(route) = &route
             && let Some(progress) = progress
@@ -509,13 +517,51 @@ impl Editor {
             );
             ui.ctx().request_repaint();
         }
+        let action = action.or_else(|| {
+            let node = self.selected_rule?;
+            if !ui.ctx().text_edit_focused()
+                && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Delete))
+            {
+                Some(RuleAction::Delete(node))
+            } else {
+                None
+            }
+        });
         match action {
             Some(RuleAction::Save(node)) => self.save_rule(node),
-            Some(RuleAction::Cancel(node)) => {
-                self.graph.remove_node(node);
-            }
+            Some(RuleAction::Delete(node)) => self.delete_rule(node),
             None => {}
         }
+    }
+
+    fn delete_rule(&mut self, node: egui_snarl::NodeId) {
+        match self.graph.get_node(node) {
+            Some(PolicyNode::Draft(_)) => {
+                self.graph.remove_node(node);
+            }
+            Some(PolicyNode::Rule { id, .. }) => {
+                let updated = rules::remove_rule(&self.draft, id).and_then(|draft| {
+                    let parsed = draft
+                        .parse::<toml::Value>()
+                        .map_err(|error| error.to_string())?;
+                    Ok((draft, parsed))
+                });
+                match updated {
+                    Ok((draft, parsed)) => {
+                        self.message = format!("Deleted rule {id}");
+                        self.draft = draft;
+                        self.active = None;
+                        self.refresh_graph(&parsed);
+                    }
+                    Err(error) => {
+                        self.message = error;
+                        return;
+                    }
+                }
+            }
+            _ => return,
+        }
+        self.selected_rule = None;
     }
 
     fn save_rule(&mut self, node: egui_snarl::NodeId) {
@@ -712,6 +758,33 @@ fn main() -> eframe::Result {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delete_key_removes_the_selected_rule_from_toml_and_graph() {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new();
+        editor.selected_rule = editor.graph.node_ids().find_map(|(node, entry)| {
+            matches!(entry, PolicyNode::Rule { id, .. } if id == "http-method-not-allowed")
+                .then_some(node)
+        });
+        let input = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::Delete,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| editor.policy_graph(ui));
+        output.textures_delta.clear();
+        assert!(!editor.draft.contains("http-method-not-allowed"));
+        assert!(!editor.graph.nodes().any(
+            |entry| matches!(entry, PolicyNode::Rule { id, .. } if id == "http-method-not-allowed")
+        ));
+        assert!(editor.draft.contains("[policy.METHOD_NOT_ALLOWED]"));
+    }
 
     #[test]
     fn clicking_add_creates_the_selected_template_in_the_policy_graph() {

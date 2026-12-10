@@ -188,7 +188,7 @@ pub fn rebuild(value: &toml::Value, previous: &Snarl<PolicyNode>) -> Snarl<Polic
 
 pub enum RuleAction {
     Save(NodeId),
-    Cancel(NodeId),
+    Delete(NodeId),
 }
 
 pub struct PolicyViewer<'a> {
@@ -201,6 +201,7 @@ pub struct PolicyViewer<'a> {
     pub transform: egui::emath::TSTransform,
     pub wheel_zoom: Option<(egui::Pos2, egui::Vec2)>,
     pub action: Option<RuleAction>,
+    pub selected: Option<NodeId>,
 }
 
 impl PolicyViewer<'_> {
@@ -238,6 +239,54 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
             format!("● {title}")
         } else {
             title.into()
+        }
+    }
+
+    fn show_header(
+        &mut self,
+        node: NodeId,
+        _: &[InPin],
+        _: &[OutPin],
+        ui: &mut egui::Ui,
+        graph: &mut Snarl<PolicyNode>,
+    ) {
+        let title = self.title(&graph[node]);
+        let text = if self.selected == Some(node) {
+            egui::RichText::new(title)
+                .strong()
+                .color(ui.visuals().selection.stroke.color)
+        } else {
+            egui::RichText::new(title)
+        };
+        let response = ui.label(text);
+        if response.contains_pointer()
+            && ui.input(|input| input.pointer.button_clicked(egui::PointerButton::Primary))
+        {
+            self.selected = matches!(graph[node], PolicyNode::Rule { .. } | PolicyNode::Draft(_))
+                .then_some(node);
+            if let Some(focused) = ui.ctx().memory(|memory| memory.focused()) {
+                ui.ctx()
+                    .memory_mut(|memory| memory.surrender_focus(focused));
+            }
+        }
+    }
+
+    fn has_node_menu(&mut self, node: &PolicyNode) -> bool {
+        !self.network.is_benchmark()
+            && matches!(node, PolicyNode::Rule { .. } | PolicyNode::Draft(_))
+    }
+
+    fn show_node_menu(
+        &mut self,
+        node: NodeId,
+        _: &[InPin],
+        _: &[OutPin],
+        ui: &mut egui::Ui,
+        _: &mut Snarl<PolicyNode>,
+    ) {
+        if ui.button("Delete node").clicked() {
+            self.action = Some(RuleAction::Delete(node));
+            ui.close();
         }
     }
 
@@ -327,7 +376,7 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
                             self.action = Some(RuleAction::Save(node));
                         }
                         if ui.button("Cancel").clicked() {
-                            self.action = Some(RuleAction::Cancel(node));
+                            self.action = Some(RuleAction::Delete(node));
                         }
                     });
                 });
