@@ -4,14 +4,14 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use crate::services::{chat_models, provider_catalog, settings};
-use crate::ui::strings::Strings;
+use crate::i18n::Lang;
 
 pub fn build(
-    s: &Strings,
+    lang: Lang,
     selected: Option<&str>,
     settings_path: Option<PathBuf>,
 ) -> gtk4::MenuButton {
-    let t = crate::i18n::I18n::new(s.lang);
+    let t = crate::i18n::I18n::new(lang);
     let button = gtk4::MenuButton::builder()
         .label(selected.unwrap_or(&t.text("providers-select-model")))
         .halign(gtk4::Align::Start)
@@ -97,7 +97,7 @@ pub fn build(
     });
 
     let revision = Rc::new(Cell::new(0_u64));
-    let lang = s.lang;
+    let lang = lang;
     popover.connect_visible_notify(move |popover| {
         if !popover.is_visible() {
             return;

@@ -16,6 +16,7 @@ use crate::ui::chat_view::ChatView;
 use crate::ui::composer::ComposerParts;
 use crate::ui::sidebar::SidebarParts;
 use crate::ui::strings::{self, Strings};
+use crate::i18n::Lang;
 use crate::ui::{self, SharedState};
 
 #[derive(Clone, Default)]
@@ -92,21 +93,21 @@ fn build_ui(app: &adw::Application) {
     let s = Rc::new(strings::strings(state.borrow().lang));
 
     let model_picker = ui::model_picker::build(
-        &s,
+        s.lang,
         ui_settings.chat_model.as_deref(),
         settings_path.clone(),
     );
     let provider_picker = ui::provider_picker::build(
-        &s,
+        s.lang,
         &model_picker,
         settings_path.clone(),
     );
-    let sidebar = ui::sidebar::build(&s, &provider_picker);
+    let sidebar = ui::sidebar::build(s.lang, &provider_picker);
     let chat = ui::chat_view::build();
-    let composer = ui::composer::build(&s);
+    let composer = ui::composer::build(s.lang);
 
-    refresh_sidebar(&sidebar, &state, &s);
-    load_chat_history(&chat, &state, &s);
+    refresh_sidebar(&sidebar, &state, s.lang);
+    load_chat_history(&chat, &state, s.lang);
 
     let header = adw::HeaderBar::new();
     let status_label = gtk4::Label::builder()
@@ -205,11 +206,11 @@ fn build_ui(app: &adw::Application) {
         let parent = window.downgrade();
         let picker = model_picker.clone();
         let path = settings_path.clone();
-        let strings = s.clone();
+        let lang = s.lang;
         let action = gtk4::gio::SimpleAction::new("models", None);
         action.connect_activate(move |_, _| {
             if let Some(parent) = parent.upgrade() {
-                ui::model_manager::present(parent.upcast_ref(), &strings, path.clone(), &picker);
+                ui::model_manager::present(parent.upcast_ref(), lang, path.clone(), &picker);
             }
         });
         window.add_action(&action);
@@ -345,7 +346,7 @@ fn build_ui(app: &adw::Application) {
             let s = s.clone();
             move |path: String| {
                 status.set_label(&format!("{}: {path} ({})", &crate::i18n::t(s.lang, "chat-project-prefix"), &crate::i18n::t(s.lang, "chat-dry-run")));
-                select_project(path, &state, &chat_list, &new_chat, &chat, &s);
+                select_project(path, &state, &chat_list, &new_chat, &chat, s.lang);
                 composer.clear();
                 stack.set_visible_child_name("chat");
             }
@@ -364,7 +365,7 @@ fn build_ui(app: &adw::Application) {
             let id = row.widget_name();
             state.borrow_mut().conversation_id = (!id.is_empty()).then(|| id.to_string());
             composer.clear();
-            load_chat_history(&chat, &state, &s);
+            load_chat_history(&chat, &state, s.lang);
             stack.set_visible_child_name("chat");
         });
     }
@@ -394,9 +395,9 @@ fn build_ui(app: &adw::Application) {
             state.borrow_mut().conversation_id = Some(id);
             composer.clear();
             if let Some(chat_list) = chat_list.upgrade() {
-                refresh_conversations(&chat_list, &state, &s);
+                refresh_conversations(&chat_list, &state, s.lang);
             }
-            load_chat_history(&chat, &state, &s);
+            load_chat_history(&chat, &state, s.lang);
             stack.set_visible_child_name("chat");
         });
     }
@@ -412,7 +413,7 @@ fn build_ui(app: &adw::Application) {
                 chat.append_message("system", &crate::i18n::t(s.lang, "chat-run-already-running"));
                 return;
             }
-            choose_chat_attachment(&window, &state, &chat, &s);
+            choose_chat_attachment(&window, &state, &chat, s.lang);
         });
     }
 
@@ -1835,9 +1836,9 @@ fn load_recent_into_state(state: &SharedState) {
     }
 }
 
-fn refresh_sidebar(sidebar: &SidebarParts, state: &SharedState, s: &Strings) {
+fn refresh_sidebar(sidebar: &SidebarParts, state: &SharedState, lang: Lang) {
     let recent = state.borrow().recent_projects.clone();
-    sidebar.set_recent_projects(&recent, &crate::i18n::t(s.lang, "chat-no-recent-projects"));
+    sidebar.set_recent_projects(&recent, &crate::i18n::t(lang, "chat-no-recent-projects"));
 }
 
 fn read_history() -> std::io::Result<Vec<LogEntry>> {
@@ -1853,20 +1854,20 @@ fn append_history(entry: &LogEntry) -> std::io::Result<()> {
     state_store::append_jsonl(&path, entry)
 }
 
-fn choose_chat_attachment(parent: &adw::ApplicationWindow, state: &SharedState, chat: &ChatView, s: &Strings) {
+fn choose_chat_attachment(parent: &adw::ApplicationWindow, state: &SharedState, chat: &ChatView, lang: Lang) {
     let (project, conversation) = {
         let state = state.borrow();
         (state.active_project.clone(), state.conversation_id.clone())
     };
     let dialog = gtk4::FileChooserDialog::new(
-        Some(&crate::i18n::t(s.lang, "chat-attach-text")),
+        Some(&crate::i18n::t(lang, "chat-attach-text")),
         Some(parent),
         gtk4::FileChooserAction::Open,
-        &[(&crate::i18n::t(s.lang, "common-cancel"), gtk4::ResponseType::Cancel), (&crate::i18n::t(s.lang, "chat-attach-text"), gtk4::ResponseType::Accept)],
+        &[(&crate::i18n::t(lang, "common-cancel"), gtk4::ResponseType::Cancel), (&crate::i18n::t(lang, "chat-attach-text"), gtk4::ResponseType::Accept)],
     );
     dialog.set_modal(true);
     let chat = chat.clone();
-    let role = crate::i18n::t(s.lang, "chat-attach-text");
+    let role = crate::i18n::t(lang, "chat-attach-text");
     dialog.connect_response(move |dialog, response| {
         if response == gtk4::ResponseType::Accept {
             if let Some(path) = dialog.file().and_then(|file| file.path()) {
@@ -1893,7 +1894,7 @@ fn select_project(
     chat_list: &gtk4::ListBox,
     new_chat: &gtk4::Button,
     chat: &ChatView,
-    s: &Strings,
+    lang: Lang,
 ) {
     {
         let mut state = state.borrow_mut();
@@ -1903,11 +1904,11 @@ fn select_project(
         }
     }
     new_chat.set_sensitive(true);
-    refresh_conversations(chat_list, state, s);
-    load_chat_history(chat, state, s);
+    refresh_conversations(chat_list, state, lang);
+    load_chat_history(chat, state, lang);
 }
 
-fn refresh_conversations(list: &gtk4::ListBox, state: &SharedState, s: &Strings) {
+fn refresh_conversations(list: &gtk4::ListBox, state: &SharedState, lang: Lang) {
     while let Some(child) = list.first_child() {
         list.remove(&child);
     }
@@ -1932,18 +1933,18 @@ fn refresh_conversations(list: &gtk4::ListBox, state: &SharedState, s: &Strings)
             list.select_row(Some(&row));
         }
     };
-    add_row(None, &crate::i18n::t(s.lang, "chat-previous-chat"));
+    add_row(None, &crate::i18n::t(lang, "chat-previous-chat"));
     for (index, entry) in state_store::project_entries(&entries, project)
         .filter(|entry| entry.kind == "conversation")
         .enumerate()
     {
         if let Some(id) = entry.conversation_id.as_deref() {
-            add_row(Some(id), &format!("{} {}", &crate::i18n::t(s.lang, "chat-planning-chat"), index + 1));
+            add_row(Some(id), &format!("{} {}", &crate::i18n::t(lang, "chat-planning-chat"), index + 1));
         }
     }
 }
 
-fn load_chat_history(chat: &ChatView, state: &SharedState, s: &Strings) {
+fn load_chat_history(chat: &ChatView, state: &SharedState, lang: Lang) {
     chat.clear();
     let entries = match read_history() {
         Ok(entries) => entries,
@@ -1959,8 +1960,8 @@ fn load_chat_history(chat: &ChatView, state: &SharedState, s: &Strings) {
         state.conversation_id.as_deref(),
     ) {
         let role = match msg.role.as_str() {
-            "user" => &crate::i18n::t(s.lang, "ui-you"),
-            "attachment" => &crate::i18n::t(s.lang, "chat-attach-text"),
+            "user" => &crate::i18n::t(lang, "ui-you"),
+            "attachment" => &crate::i18n::t(lang, "chat-attach-text"),
             role => role,
         };
         chat.append_message(role, &msg.text);
@@ -2131,10 +2132,10 @@ fn open_new_project_window(
             }
 
             status.set_label(&format!("{}: {path} ({})", crate::i18n::t(s_create.lang, "chat-project-prefix"), crate::i18n::t(s_create.lang, "chat-dry-run")));
-            select_project(path.clone(), &state, &sidebar.chat_list, &sidebar.new_chat_button, &chat, &s_create);
+            select_project(path.clone(), &state, &sidebar.chat_list, &sidebar.new_chat_button, &chat, s_create.lang);
             composer.clear();
             chat.append_message("system", &format!("{}: {display_name} ({path})", crate::i18n::t(s_create.lang, "chat-new-project-created")));
-            refresh_sidebar(&sidebar, &state, &s_create);
+            refresh_sidebar(&sidebar, &state, s_create.lang);
             win2.close();
         });
     }
@@ -2179,9 +2180,9 @@ fn choose_project_folder(
                         );
                     }
                     status.set_label(&format!("{}: {path_str} ({})", &crate::i18n::t(s.lang, "chat-project-prefix"), &crate::i18n::t(s.lang, "chat-dry-run")));
-                    select_project(path_str, &state, &sidebar.chat_list, &sidebar.new_chat_button, &chat, &s);
+                    select_project(path_str, &state, &sidebar.chat_list, &sidebar.new_chat_button, &chat, s.lang);
                     composer.clear();
-                    refresh_sidebar(&sidebar, &state, &s);
+                    refresh_sidebar(&sidebar, &state, s.lang);
                 }
             }
         }

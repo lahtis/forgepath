@@ -19,7 +19,7 @@ impl ComposerParts {
     }
 }
 
-pub fn build(s: &crate::ui::strings::Strings) -> ComposerParts {
+pub fn build(lang: crate::i18n::Lang) -> ComposerParts {
     let container = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     container.set_margin_top(8);
     container.set_margin_bottom(12);
@@ -36,7 +36,7 @@ pub fn build(s: &crate::ui::strings::Strings) -> ComposerParts {
         .right_margin(10)
         .build();
 
-    let t = crate::i18n::I18n::new(s.lang);
+    let t = crate::i18n::I18n::new(lang);
     let placeholder = gtk4::Label::builder()
         .label(&t.text("chat-composer-placeholder"))
         .halign(gtk4::Align::Start)

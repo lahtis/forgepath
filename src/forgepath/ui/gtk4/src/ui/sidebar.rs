@@ -1,6 +1,6 @@
 use gtk4::prelude::*;
 
-use crate::ui::strings::Strings;
+use crate::i18n::Lang;
 
 #[derive(Clone)]
 pub struct SidebarParts {
@@ -52,8 +52,8 @@ impl SidebarParts {
     }
 }
 
-pub fn build(s: &Strings, provider_picker: &gtk4::MenuButton) -> SidebarParts {
-    let t = crate::i18n::I18n::new(s.lang);
+pub fn build(lang: Lang, provider_picker: &gtk4::MenuButton) -> SidebarParts {
+    let t = crate::i18n::I18n::new(lang);
     let container = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     container.set_margin_top(12);
     container.set_margin_bottom(12);

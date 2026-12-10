@@ -3,14 +3,15 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use crate::services::{chat_models, settings};
-use crate::ui::{cloud_provider, local_setup, provider_setup, strings::Strings};
+use crate::i18n::Lang;
+use crate::ui::{cloud_provider, local_setup, provider_setup};
 
 const LOCAL_ICON: &str = "video-display-symbolic";
 const CLOUD_ICON: &str = "weather-overcast-symbolic";
 const OLLAMA_NAME: &str = "Managed Ollama";
 
 pub fn build(
-    s: &Strings,
+    lang: Lang,
     model_picker: &gtk4::MenuButton,
     settings_path: Option<PathBuf>,
 ) -> gtk4::MenuButton {
@@ -24,7 +25,7 @@ pub fn build(
     trigger.append(&icon);
     trigger.append(&summary);
 
-    let t = crate::i18n::I18n::new(s.lang);
+    let t = crate::i18n::I18n::new(lang);
     let button = gtk4::MenuButton::builder()
         .child(&trigger)
         .direction(gtk4::ArrowType::Up)
@@ -75,8 +76,8 @@ pub fn build(
 
     let menu = Rc::new(ProviderMenu {
         path: settings_path,
-        strings: s.clone(),
-        i18n: crate::i18n::I18n::new(s.lang),
+        lang,
+        i18n: crate::i18n::I18n::new(lang),
         button: button.downgrade(),
         model_picker: model_picker.downgrade(),
         icon,
@@ -103,7 +104,7 @@ pub fn build(
                 return;
             };
             let on_saved = Rc::downgrade(&menu);
-            provider_setup::present(&parent, &menu.strings, move || {
+            provider_setup::present(&parent, menu.lang, move || {
                 if let Some(menu) = on_saved.upgrade() {
                     menu.refresh();
                 }
@@ -116,7 +117,7 @@ pub fn build(
 
 struct ProviderMenu {
     path: Option<PathBuf>,
-    strings: Strings,
+    lang: Lang,
     i18n: crate::i18n::I18n,
     button: gtk4::glib::WeakRef<gtk4::MenuButton>,
     model_picker: gtk4::glib::WeakRef<gtk4::MenuButton>,
@@ -318,12 +319,12 @@ impl ProviderMenu {
                         .into_iter()
                         .find(|saved| &saved.name == name)
                     {
-                        local_setup::present(&parent, &menu.strings, Some(profile), false, refresh);
+                        local_setup::present(&parent, menu.lang, Some(profile), false, refresh);
                     }
                 } else {
                     cloud_provider::present(
                         &parent,
-                        &menu.strings,
+                        menu.lang,
                         Some(name.clone()),
                         false,
                         refresh,

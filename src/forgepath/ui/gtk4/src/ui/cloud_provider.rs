@@ -5,10 +5,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::services::{cloud_profiles, provider_catalog, settings};
-use crate::ui::{
-    provider_form::{self, combo, group},
-    strings::Strings,
-};
+use crate::i18n::Lang;
+use crate::ui::provider_form::{self, combo, group};
 
 const PRESETS: [(&str, &str); 11] = [
     ("custom", "Custom Provider"),
@@ -31,7 +29,7 @@ const SHARING: [&str; 2] = ["ask_each_chat", "allow_all_chats"];
 
 pub fn present(
     parent: &gtk4::Window,
-    s: &Strings,
+    lang: Lang,
     profile_name: Option<String>,
     close_parent: bool,
     on_saved: impl Fn() + Clone + 'static,
@@ -55,7 +53,7 @@ pub fn present(
         return;
     }
     let editing = Rc::new(RefCell::new(profile_name));
-    let t = crate::i18n::I18n::new(s.lang);
+    let t = crate::i18n::I18n::new(lang);
     let (window, page) = provider_form::window(
         parent,
         &t.text("providers-custom-provider-title"),
@@ -120,7 +118,7 @@ pub fn present(
     let env_file = entry(&credentials, &t.text("providers-env-file-path"));
     let key = entry(&credentials, &t.text("providers-env-key-name"));
 
-    let t_models = crate::i18n::I18n::new(s.lang);
+    let t_models = crate::i18n::I18n::new(lang);
     let models = group(&page, &t.text("models-models"));
     let add = gtk4::Button::with_label(&t.text("models-add-model"));
     add.set_tooltip_text(Some(&t_models.text("common-add-hint")));
@@ -143,10 +141,10 @@ pub fn present(
         primary: combo(&discover_group, &t.text("models-primary-model"), &[&t.text("providers-select-model")]),
         fallback_group: fallbacks,
         fallback_rows: RefCell::new(Vec::new()),
-        fallback_title: Box::leak(crate::i18n::t(s.lang, "providers-fallback-model").into_boxed_str()),
-        remove_fallback_label: Box::leak(crate::i18n::t(s.lang, "models-remove-model").into_boxed_str()),
-        drag_fallback_label: Box::leak(crate::i18n::t(s.lang, "providers-drag-fallback-model").into_boxed_str()),
-        first_label: Box::leak(crate::i18n::t(s.lang, "providers-select-model").into_boxed_str()),
+        fallback_title: Box::leak(crate::i18n::t(lang, "providers-fallback-model").into_boxed_str()),
+        remove_fallback_label: Box::leak(crate::i18n::t(lang, "models-remove-model").into_boxed_str()),
+        drag_fallback_label: Box::leak(crate::i18n::t(lang, "providers-drag-fallback-model").into_boxed_str()),
+        first_label: Box::leak(crate::i18n::t(lang, "providers-select-model").into_boxed_str()),
         catalog: RefCell::new(Vec::new()),
         entries: RefCell::new(Vec::new()),
     });
@@ -160,10 +158,9 @@ pub fn present(
 
     let models_ref = models.downgrade();
     let choices_ref = Rc::downgrade(&model_choices);
-    let strings = s.clone();
     add.connect_clicked(move |_| {
         if let (Some(models), Some(choices)) = (models_ref.upgrade(), choices_ref.upgrade()) {
-            add_model(&models, &choices, &strings, "");
+            add_model(&models, &choices, lang, "");
         }
     });
 
@@ -181,7 +178,7 @@ pub fn present(
         .visible(false)
         .build();
     page.append(&status);
-    let t = crate::i18n::I18n::new(s.lang);
+    let t = crate::i18n::I18n::new(lang);
     let save = gtk4::Button::with_label(&t.text("ui-save-and-connect"));
     save.set_tooltip_text(Some(&t.text("common-save-hint")));
     save.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-save-and-connect"))]);
@@ -265,7 +262,7 @@ pub fn present(
         env_file.set_text(saved.env_file.as_deref().unwrap_or_default());
         key.set_text(saved.key_reference.as_deref().unwrap_or_default());
         for model in &saved.models {
-            add_model(&models, &model_choices, s, model);
+            add_model(&models, &model_choices, lang, &model);
         }
         let saved_choices = saved
             .primary_model
@@ -317,7 +314,6 @@ pub fn present(
     auth.connect_selected_notify(move |_| show_key_fields());
     source.connect_selected_notify(move |_| change_source());
 
-    let strings = s.clone();
     let dialog = window.downgrade();
     let setup = parent.downgrade();
     let finish = move || {
@@ -354,19 +350,19 @@ pub fn present(
         let primary_model = selected_model(&model_choices.primary);
         let fallback_models = model_choices.selected_fallbacks();
         let error = if name.is_empty() {
-            Some(crate::i18n::t(strings.lang, "providers-provider-name-required"))
+            Some(crate::i18n::t(lang, "providers-provider-name-required"))
         } else if !valid_base_url(base_url) {
-            Some(crate::i18n::t(strings.lang, "providers-invalid-provider-url"))
+            Some(crate::i18n::t(lang, "providers-invalid-provider-url"))
         } else if env_source && (file_ref.is_empty() || !valid_env_name(key_ref)) {
-            Some(crate::i18n::t(strings.lang, "providers-env-reference-required"))
+            Some(crate::i18n::t(lang, "providers-env-reference-required"))
         } else if key_type && key_ref.is_empty() {
-            Some(crate::i18n::t(strings.lang, "providers-keyring-reference-required"))
+            Some(crate::i18n::t(lang, "providers-keyring-reference-required"))
         } else if !fallback_models.is_empty() && primary_model.is_none() {
-            Some(crate::i18n::t(strings.lang, "models-primary-model-required"))
+            Some(crate::i18n::t(lang, "models-primary-model-required"))
         } else if fallback_models.iter().enumerate().any(|(index, id)| {
             primary_model.as_ref() == Some(id) || fallback_models[..index].contains(id)
         }) {
-            Some(crate::i18n::t(strings.lang, "providers-fallback-must-differ"))
+            Some(crate::i18n::t(lang, "providers-fallback-must-differ"))
         } else {
             None
         };
@@ -396,14 +392,13 @@ pub fn present(
             .filter(|_| profile.preset == "openrouter" && profile.discover_models)
             .cloned()
         {
-            show_status(&status, &crate::i18n::t(strings.lang, "models-loading-models"), false);
+            show_status(&status, &crate::i18n::t(lang, "models-loading-models"), false);
             save.set_sensitive(false);
             preset.set_sensitive(false);
             let status = status.clone();
             let model_choices = model_choices.clone();
             let save = save.clone();
             let preset = preset.clone();
-            let strings = strings.clone();
             let path = path.clone();
             let editing = editing.clone();
             let dialog = dialog.clone();
@@ -437,7 +432,7 @@ pub fn present(
                 )
                 .is_err()
                 {
-                    show_status(&status, &crate::i18n::t(strings.lang, "providers-provider-save-failed"), true);
+                    show_status(&status, &crate::i18n::t(lang, "providers-provider-save-failed"), true);
                     return;
                 }
                 *editing.borrow_mut() = Some(saved_name);
@@ -452,7 +447,7 @@ pub fn present(
                     entry.models.into_iter().chain(cached),
                     chosen,
                 ));
-                show_status(&status, &crate::i18n::t(strings.lang, "providers-cloud-catalog-fallback"), true);
+                show_status(&status, &crate::i18n::t(lang, "providers-cloud-catalog-fallback"), true);
             });
         } else if save_profile(
             path.as_ref(),
@@ -464,7 +459,7 @@ pub fn present(
         {
             finish();
         } else {
-            show_status(&status, &crate::i18n::t(strings.lang, "providers-provider-save-failed"), true);
+            show_status(&status, &crate::i18n::t(lang, "providers-provider-save-failed"), true);
         }
     });
 
@@ -672,8 +667,8 @@ fn select_id(row: &adw::ComboRow, ids: &[&str], id: &str) {
     }
 }
 
-fn add_model(group: &adw::PreferencesGroup, choices: &Rc<ModelChoices>, s: &Strings, value: &str) {
-    let t = crate::i18n::I18n::new(s.lang);
+fn add_model(group: &adw::PreferencesGroup, choices: &Rc<ModelChoices>, lang: Lang, value: &str) {
+    let t = crate::i18n::I18n::new(lang);
     let row = entry(group, &t.text("models-model-id"));
     row.set_text(value);
     choices.entries.borrow_mut().push(row.clone());

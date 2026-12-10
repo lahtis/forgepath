@@ -15,7 +15,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [ ] Yhtenäistä config-polut `~/.config/forgepath/ui/gtk4/`-rakenteeseen (migroi vanhat `~/.config/forgepath/`-polut koskettaessa).
 - [ ] Yhtenäistä cache-polut `~/.cache/forgepath/ui/gtk4/`-rakenteeseen (migroi vanhat `~/.cache/forgepath/`-polut koskettaessa).
 - [ ] Siirrä i18n Fluent-rakenteeseen ennen kielten kasvua. Suunnitelma: [docs/fi/suunnitelmat/fluent-i18n.md](docs/fi/suunnitelmat/fluent-i18n.md). (Migraatio 1 tehty: Fluent-riippuvuudet + `src/i18n/`-pohja + FI/EN `.ftl`-embed. Migraatio 2 aloitettu: common-napit/tilat/hintit FI/EN + avainpariteettitesti. Common-hintit/napit kytketty keskeisiin widgetteihin, dialogeihin ja valikkoon. Models/providers/chat/settings/misc-avaimet lisätty FTL:ään. Migraatio 4 aloitettu: model_manager + model_picker kytketty i18n-avaimiin; provider picker/setup/local setup/cloud provider -tekstejä kytketty laajasti i18n-avaimiin; composer/sidebar/app.rs kytketty. strings.rs kutistettu minimishimiksi (Lang+compat), kenttädata poistettu.)
-- [ ] Poista `Strings`-shim kokonaan (vaihda allekirjoitukset `Lang`/suoraan `I18n`) ja poista `src/ui/strings.rs` + importit (mekaaninen refaktorointi, tee erissä).
+- [ ] Poista `Strings`-shim kokonaan (vaihda allekirjoitukset `Lang`/suoraan `I18n`) ja poista `src/ui/strings.rs` + importit (mekaaninen refaktorointi, tee erissä). Inkrementti 1 tehty: provider_*/model_*/composer/sidebar + osa app.rs-kutsuista käyttää `Lang`ia.
 - [ ] Siivoa loput kovakoodatut UI-tekstit app.rs:stä i18n-avaimiksi (router drafts/settings/projektisivu yms.).
 - [ ] Erottele GTK4 UI:n omat suunnitelmat/dokumentit `docs/fi/`-alle ja pidä ne ajan tasalla.
 

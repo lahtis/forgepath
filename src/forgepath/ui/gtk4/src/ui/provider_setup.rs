@@ -2,10 +2,11 @@ use gtk4::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use crate::ui::{cloud_provider, local_setup, strings::Strings};
+use crate::i18n::Lang;
+use crate::ui::{cloud_provider, local_setup};
 
-pub fn present(parent: &gtk4::Window, s: &Strings, on_provider_saved: impl Fn() + Clone + 'static) {
-    let t = crate::i18n::I18n::new(s.lang);
+pub fn present(parent: &gtk4::Window, lang: Lang, on_provider_saved: impl Fn() + Clone + 'static) {
+    let t = crate::i18n::I18n::new(lang);
     let (window, page) = build_window(parent, &t.text("providers-add-provider-title"));
 
     let setup = gtk4::Button::with_label(&t.text("ui-set-up-for-me"));
@@ -19,23 +20,21 @@ pub fn present(parent: &gtk4::Window, s: &Strings, on_provider_saved: impl Fn() 
     page.append(&cloud);
 
     for action in [&setup, &connect] {
-        let strings = s.clone();
         let dialog = window.downgrade();
         let on_saved = on_provider_saved.clone();
         action.connect_clicked(move |_| {
             if let Some(window) = dialog.upgrade() {
-                local_setup::present(window.upcast_ref(), &strings, None, true, on_saved.clone());
+                local_setup::present(window.upcast_ref(), lang, None, true, on_saved.clone());
             }
         });
     }
 
-    let strings = s.clone();
     let cloud_window = window.downgrade();
     cloud.connect_clicked(move |_| {
         if let Some(window) = cloud_window.upgrade() {
             cloud_provider::present(
                 window.upcast_ref(),
-                &strings,
+                lang,
                 None,
                 true,
                 on_provider_saved.clone(),

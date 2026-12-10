@@ -9,7 +9,8 @@ use crate::services::{
     local_engines::{self, EngineProtocol, ProbeError},
     provider_catalog, settings,
 };
-use crate::ui::{provider_form, strings::Strings};
+use crate::ui::provider_form;
+use crate::i18n::Lang;
 
 struct Engine {
     id: &'static str,
@@ -64,7 +65,7 @@ struct Verified {
 
 pub fn present(
     parent: &gtk4::Window,
-    s: &Strings,
+    lang: Lang,
     editing: Option<CloudProfile>,
     close_parent: bool,
     on_saved: impl Fn() + 'static,
@@ -93,7 +94,7 @@ pub fn present(
             }
         });
 
-    let t = crate::i18n::I18n::new(s.lang);
+    let t = crate::i18n::I18n::new(lang);
     let (window, page) = provider_form::window(
         parent,
         &t.text("providers-choose-local-engine"),
@@ -146,8 +147,8 @@ pub fn present(
         timeout: current.local_probe_timeout_seconds.max(1),
         revision: Cell::new(0),
         verified: RefCell::new(None),
-        strings: s.clone(),
-        i18n: crate::i18n::I18n::new(s.lang),
+        lang,
+        i18n: crate::i18n::I18n::new(lang),
     });
     let current_probe = Rc::downgrade(&probe);
     address.connect_changed(move |_| {
@@ -265,7 +266,7 @@ struct ProbeControls {
     timeout: u32,
     revision: Cell<u64>,
     verified: RefCell<Option<Verified>>,
-    strings: Strings,
+    lang: Lang,
     i18n: crate::i18n::I18n,
 }
 

@@ -13,7 +13,8 @@ use crate::services::{
     ollama_catalog::{self, CatalogModel, Purpose},
     provider_catalog, settings,
 };
-use crate::ui::{provider_form, strings::Strings};
+use crate::ui::provider_form;
+use crate::i18n::Lang;
 
 enum Target {
     Ollama {
@@ -68,7 +69,7 @@ impl Target {
 
 pub fn present(
     parent: &gtk4::Window,
-    s: &Strings,
+    lang: Lang,
     path: Option<PathBuf>,
     picker: &gtk4::MenuButton,
 ) {
@@ -106,7 +107,7 @@ pub fn present(
             settings.chat_model,
         )
     } else {
-        (Target::None, crate::i18n::I18n::new(s.lang).text("models-no-model-provider"), None)
+        (Target::None, crate::i18n::I18n::new(lang).text("models-no-model-provider"), None)
     };
     let can_manage = matches!(target, Target::Ollama { .. }) && chat_models::ollama_is_installed();
     let catalog_source = match &target {
@@ -123,7 +124,7 @@ pub fn present(
     };
 
     let window = adw::Window::builder()
-        .title(crate::i18n::t(s.lang, "models-models"))
+        .title(crate::i18n::t(lang, "models-models"))
         .default_width(740)
         .default_height(590)
         .transient_for(parent)
@@ -132,7 +133,7 @@ pub fn present(
         .build();
     let toolbar = adw::ToolbarView::new();
     let header = adw::HeaderBar::new();
-    header.set_title_widget(Some(&adw::WindowTitle::new(&crate::i18n::t(s.lang, "models-models"), &provider)));
+    header.set_title_widget(Some(&adw::WindowTitle::new(&crate::i18n::t(lang, "models-models"), &provider)));
     toolbar.add_top_bar(&header);
 
     let page = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
@@ -141,7 +142,7 @@ pub fn present(
     page.set_margin_top(16);
     page.set_margin_bottom(20);
     let controls = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    let t = crate::i18n::I18n::new(s.lang);
+    let t = crate::i18n::I18n::new(lang);
     let search = gtk4::SearchEntry::builder()
         .placeholder_text(&t.text("models-search-models"))
         .hexpand(true)
@@ -232,8 +233,8 @@ pub fn present(
         target,
         path,
         selected: RefCell::new(selected),
-        strings: s.clone(),
-        i18n: crate::i18n::I18n::new(s.lang),
+        lang,
+        i18n: crate::i18n::I18n::new(lang),
         list,
         available_list,
         catalog: RefCell::new(catalog),
@@ -357,7 +358,7 @@ struct ModelsView {
     target: Target,
     path: Option<PathBuf>,
     selected: RefCell<Option<String>>,
-    strings: Strings,
+    lang: Lang,
     i18n: crate::i18n::I18n,
     list: gtk4::ListBox,
     available_list: Option<gtk4::ListBox>,
@@ -445,14 +446,14 @@ impl ModelsView {
                     Ok(_) => {}
                     Err(_) => {
                         // Keep cached/bundled catalog on network errors.
-                        catalog_note = Some(crate::i18n::t(view.strings.lang, "models-using-saved-models"));
+                        catalog_note = Some(crate::i18n::t(view.lang, "models-using-saved-models"));
                     }
                 }
             }
             // Always re-render so catalog availability reflects current installed list.
             view.render_rows();
             view.render_catalog();
-            let failed_label = crate::i18n::t(view.strings.lang, "models-model-load-failed");
+            let failed_label = crate::i18n::t(view.lang, "models-model-load-failed");
             let note_label = catalog_note.unwrap_or_default();
             view.status.set_label(if failed {
                 &failed_label
@@ -492,7 +493,7 @@ impl ModelsView {
                 _ => false,
             };
             if can_download {
-                let t = crate::i18n::I18n::new(self.strings.lang);
+                let t = crate::i18n::I18n::new(self.lang);
                 let download = gtk4::Button::with_label(&self.t("models-download-model"));
                 download.set_valign(gtk4::Align::Center);
                 download.set_tooltip_text(Some(&format!("{} — {}", t.text("models-download-hint"), model.id)));
@@ -698,7 +699,7 @@ impl ModelsView {
         let cards = cards.downgrade();
         let model = model.clone();
         let host = host.clone();
-        let i18n = crate::i18n::I18n::new(self.strings.lang);
+        let i18n = crate::i18n::I18n::new(self.lang);
         gtk4::glib::MainContext::default().spawn_local(async move {
             let (where_running, gpus) = tokio::join!(
                 chat_models::model_placement(&model, host.as_deref()),
@@ -768,7 +769,7 @@ impl ModelsView {
         } else {
             self.t("models-add-model")
         };
-        let t = crate::i18n::I18n::new(self.strings.lang);
+        let t = crate::i18n::I18n::new(self.lang);
         let dialog = gtk4::Dialog::builder()
             .title(title)
             .transient_for(&window)
