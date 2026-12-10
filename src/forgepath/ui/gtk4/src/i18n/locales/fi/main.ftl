@@ -420,3 +420,4 @@ ui-router-policy-updated = Policy { $code } päivitetty graafiin (tallenna eriks
 chat-config-template-comment =
     # Forgepath project config
     # Lisää provider- ja rooliasetukset tähän.
+ui-about-comments = Valinnainen GTK4-työpöytäkäyttöliittymä Forgepathille. Core config.toml pysyy coren omistamana.

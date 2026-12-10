@@ -287,6 +287,7 @@ fn build_ui(app: &adw::Application) {
     }
     {
         let window_c = window.clone();
+        let about_lang = s;
         let action = gtk4::gio::SimpleAction::new("about", None);
         action.connect_activate(move |_, _| {
             let dialog = adw::AboutWindow::builder()
@@ -294,7 +295,7 @@ fn build_ui(app: &adw::Application) {
                 .application_name("Forgepath GTK4")
                 .developer_name("Forgepath")
                 .version("0.1.0")
-                .comments("Opt-in GTK4 desktop UI for Forgepath. Core config.toml remains core-owned.")
+                .comments(&crate::i18n::t(about_lang, "ui-about-comments"))
                 .build();
             dialog.present();
         });
