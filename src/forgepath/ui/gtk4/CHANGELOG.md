@@ -37,4 +37,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Show the model details button for catalog-backed installed models (not only Ollama targets) so related not-installed variants can be opened from the same installed row.
 - Merge bundled Ollama catalog entries into cached/refreshed catalog results so known models (e.g. qwen2.5-coder variants) remain available when remote catalog omits them.
 - Show installed/not-installed state for related model variants in the model details window.
+- Improve Models view accessibility: clearer icon button labels/descriptions (screen-reader purpose text), status/progress accessible labels, and visible installed/not-installed state text (not color-only).
 - Remove legacy cache path fallback/migration for GTK4 model catalog/downloads; use only `~/.cache/forgepath/ui/gtk4/` (no other users yet).

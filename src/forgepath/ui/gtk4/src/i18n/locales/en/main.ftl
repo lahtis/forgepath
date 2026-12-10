@@ -434,3 +434,4 @@ models-recommendation-4gb = Detected VRAM suggests small quantized models (1B–
 models-recommendation-low = Detected VRAM is limited; prefer very small models or CPU offload.
 models-variants = Variants / quantizations
 models-not-installed = Not installed
+models-download-progress = Model download progress

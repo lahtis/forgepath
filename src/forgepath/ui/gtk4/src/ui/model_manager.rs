@@ -171,6 +171,12 @@ pub fn present(
         .build();
     download_bar.set_visible(false);
     download_bar.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+    download_bar.update_property(&[gtk4::accessible::Property::Label(
+        &t.text("models-download-progress"),
+    )]);
+    download_bar.update_property(&[gtk4::accessible::Property::Description(
+        &t.text("models-download-progress"),
+    )]);
     page.append(&download_bar);
 
     let progress = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
@@ -185,6 +191,7 @@ pub fn present(
         .ellipsize(gtk4::pango::EllipsizeMode::End)
         .lines(2)
         .build();
+    status.set_accessible_role(gtk4::AccessibleRole::Status);
     progress.append(&status);
     let stop = gtk4::Button::with_label(&t.text("common-cancel"));
     stop.set_tooltip_text(Some(&t.text("common-cancel-hint")));
@@ -614,6 +621,9 @@ impl ModelsView {
                 options.update_property(&[gtk4::accessible::Property::Label(
                     &self.t("models-model-options"),
                 )]);
+                options.update_property(&[gtk4::accessible::Property::Description(
+                    &self.t("models-model-options"),
+                )]);
 
                 let view = Rc::downgrade(self);
                 let name = model.name.clone();
@@ -633,15 +643,15 @@ impl ModelsView {
     }
 
     fn details_button(self: &Rc<Self>, model: InstalledModel) -> gtk4::Button {
+        let label = self.t("models-model-variants-and-gpu");
         let button = gtk4::Button::builder()
-            .label(">>")
+            .icon_name("dialog-information-symbolic")
             .valign(gtk4::Align::Center)
-            .tooltip_text(&self.t("models-model-variants-and-gpu"))
+            .tooltip_text(&label)
             .css_classes(["flat"])
             .build();
-        button.update_property(&[gtk4::accessible::Property::Label(
-            &self.t("models-model-variants-and-gpu"),
-        )]);
+        button.update_property(&[gtk4::accessible::Property::Label(&label)]);
+        button.update_property(&[gtk4::accessible::Property::Description(&label)]);
         let view = Rc::downgrade(self);
         button.connect_clicked(move |_| {
             if let Some(view) = view.upgrade() {
@@ -706,6 +716,10 @@ impl ModelsView {
                     } else if self.can_manage {
                         let download = gtk4::Button::with_label(&self.t("models-download-model"));
                         download.set_valign(gtk4::Align::Center);
+                        let hint = format!("{} — {}", self.t("models-download-hint"), candidate.id);
+                        download.set_tooltip_text(Some(&hint));
+                        download.update_property(&[gtk4::accessible::Property::Label(&self.t("models-download-model"))]);
+                        download.update_property(&[gtk4::accessible::Property::Description(&hint)]);
                         let view = Rc::downgrade(self);
                         let dialog = window.downgrade();
                         let name = candidate.id.clone();

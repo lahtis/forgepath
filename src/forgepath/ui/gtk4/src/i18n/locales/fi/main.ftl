@@ -434,3 +434,4 @@ models-recommendation-4gb = Havaittu VRAM viittaa siihen, että pienet kvantisoi
 models-recommendation-low = Havaittu VRAM on rajallinen; suosi hyvin pieniä malleja tai CPU-offloadia.
 models-variants = Variantit / kvantisoinnit
 models-not-installed = Ei asennettu
+models-download-progress = Mallin latauksen edistyminen
