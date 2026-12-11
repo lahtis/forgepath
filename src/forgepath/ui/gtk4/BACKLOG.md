@@ -50,3 +50,5 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] Tilitasojen RPM/RPD/TPM/TPD-kenttien FI/EN-työkaluvihjeet ja ruudunlukijakuvaukset selittävät yksiköt ja numeroiden syöttötavan.
 
 - [x] Tarkistuksen tila valitaan FI/EN-pudotusvalikosta. Nykyiset TOML-tilat sekä mahdolliset omat/tyhjät arvot säilyvät pohjaa avattaessa.
+
+- [x] Router-pohjille ja GTK4:n omille reititinpohjille erilliset lähdevalinnat: vain yhden kansion tiedostot kerrallaan, lähdepolku ja muokattavan pohjan polku näkyviin. Katalogikansion asetus huomioidaan; tallennus päivittää listan.

@@ -466,3 +466,8 @@ ui-router-status-checked = Tarkistettu
 ui-router-status-documentation = Vain dokumentaatio
 ui-router-status-account-limits = Tarkistettu tilikohtaisilla rajoilla
 ui-router-status-unspecified = Ei määritetty
+
+ui-router-source-catalog = Router-pohjat
+ui-router-source-own = Omat reititinpohjat
+ui-router-source-empty = Ei pohjia tässä lähteessä tai tällä haulla.
+ui-router-source-unavailable = Asetuskansiota ei voitu selvittää.

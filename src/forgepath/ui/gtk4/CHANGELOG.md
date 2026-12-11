@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Separate catalog router templates and personal GTK4 router templates into exclusive source selectors. Show the selected directory and editor origin, preserve unsaved form edits when switching sources, and refresh the selected list after saving.
+
 - Replace the provider template verification-status text field with a localized dropdown for draft, checked, documentation-only, and account-limit-verified states, preserving existing custom or unspecified values.
 
 - Explain RPM, RPD, TPM, and TPD in localized account-tier field tooltips and screen-reader descriptions, including request-limit examples and numeric input guidance.

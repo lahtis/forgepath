@@ -672,6 +672,15 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
 
     // Left: list
     let left = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+    let catalog_source = gtk4::CheckButton::with_label(&t.text("ui-router-source-catalog"));
+    let own_source = gtk4::CheckButton::with_label(&t.text("ui-router-source-own"));
+    own_source.set_group(Some(&catalog_source));
+    catalog_source.set_active(true);
+    left.append(&catalog_source);
+    left.append(&own_source);
+    let source_path = gtk4::Label::builder().xalign(0.0).wrap(true)
+        .max_width_chars(28).selectable(true).css_classes(["dim-label"]).build();
+    left.append(&source_path);
     let actions_top = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     let new_btn = gtk4::Button::with_label(&t.text("ui-router-new"));
     let template_btn = gtk4::Button::with_label(&t.text("ui-router-use-as-template"));
@@ -688,6 +697,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     list.add_css_class("boxed-list");
     let list_scroll = gtk4::ScrolledWindow::builder().vexpand(true).child(&list).build();
     left.append(&list_scroll);
+    let list_message = gtk4::Label::builder().xalign(0.0).wrap(true).build();
+    list_message.set_accessible_role(gtk4::AccessibleRole::Status);
+    left.append(&list_message);
     paned.set_start_child(Some(&left));
 
     // Right: form
@@ -696,6 +708,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     form_box.set_margin_bottom(8);
     form_box.set_margin_start(12);
     form_box.set_margin_end(12);
+    let editing_path = gtk4::Label::builder()
+        .label(&t.text("ui-router-new-draft")).xalign(0.0).wrap(true).selectable(true).build();
+    form_box.append(&editing_path);
     let form_scroll = gtk4::ScrolledWindow::builder().vexpand(true).hexpand(true).child(&form_box).build();
     paned.set_end_child(Some(&form_scroll));
     root.append(&paned);
@@ -933,6 +948,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let list = list.clone();
         let all_drafts = all_drafts.clone();
         let search_entry = search_entry.clone();
+        let list_message = list_message.clone();
         std::rc::Rc::new(move || {
             let mut child = list.first_child();
             while let Some(c) = child {
@@ -950,22 +966,53 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                 row.set_widget_name(&d.path.to_string_lossy());
                 list.append(&row);
             }
+            let message = if list.first_child().is_none() {
+                crate::i18n::t(lang, "ui-router-source-empty")
+            } else { String::new() };
+            list_message.set_label(&message);
         })
     };
     let load_list = {
         let state = state.clone();
         let all_drafts = all_drafts.clone();
         let render_list = render_list.clone();
+        let own_source = own_source.clone();
+        let source_path = source_path.clone();
+        let list_message = list_message.clone();
         std::rc::Rc::new(move || {
-            let repo = state.borrow().active_project.clone().unwrap_or_else(|| ".".to_string());
-            let drafts = router_drafts::list_drafts(std::path::Path::new(&repo));
+            let directory = if own_source.is_active() {
+                router_drafts::ui_drafts_dir()
+            } else {
+                let repo = state.borrow().active_project.clone().unwrap_or_else(|| ".".to_string());
+                let settings_path = crate::services::settings::default_settings_file();
+                let configured = settings_path.as_ref().and_then(|path| {
+                    crate::services::settings::load_settings(path).provider_catalog_dir
+                        .map(|dir| crate::services::settings::resolve_catalog_dir(path, &dir))
+                });
+                Some(configured.unwrap_or_else(|| router_drafts::catalog_directory(std::path::Path::new(&repo))))
+            };
+            source_path.set_label(&directory.as_ref().map(|dir| dir.display().to_string())
+                .unwrap_or_else(|| crate::i18n::t(lang, "ui-router-source-unavailable")));
+            let result = directory.as_ref().map(|dir| router_drafts::list_directory(dir));
+            let (drafts, error) = match result {
+                Some(Ok(drafts)) => (drafts, None),
+                Some(Err(error)) => (Vec::new(), Some(error.to_string())),
+                None => (Vec::new(), Some(crate::i18n::t(lang, "ui-router-source-unavailable"))),
+            };
             *all_drafts.borrow_mut() = drafts;
             render_list();
+            if let Some(error) = error { list_message.set_label(&error); }
         })
     };
     {
         let load_list = load_list.clone();
         refresh.connect_clicked(move |_| load_list());
+    }
+    for source in [&catalog_source, &own_source] {
+        let load_list = load_list.clone();
+        source.connect_toggled(move |button| {
+            if button.is_active() { load_list(); }
+        });
     }
     {
         let render_list = render_list.clone();
@@ -993,7 +1040,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let models_view = models_view.clone();
         let rebuild_tiers = rebuild_tiers.clone();
         let raw_view = raw_view.clone();
+        let editing_path = editing_path.clone();
         new_btn.connect_clicked(move |_| {
+            editing_path.set_label(&crate::i18n::t(lang, "ui-router-new-draft"));
             *selected_path.borrow_mut() = None;
             *original_value.borrow_mut() = toml::Value::Table(Default::default());
             id_entry.set_text("");
@@ -1022,7 +1071,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     {
         let selected_path = selected_path.clone();
         let status_label = status_label.clone();
+        let editing_path = editing_path.clone();
         template_btn.connect_clicked(move |_| {
+            editing_path.set_label(&crate::i18n::t(lang, "ui-router-template-copied"));
             *selected_path.borrow_mut() = None;
             status_label.set_label(&crate::i18n::t(lang, "ui-router-template-copied"));
         });
@@ -1049,11 +1100,13 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let models_view = models_view.clone();
         let rebuild_tiers = rebuild_tiers.clone();
         let raw_view = raw_view.clone();
+        let editing_path = editing_path.clone();
         list.connect_row_selected(move |_, row| {
             let Some(row) = row else { return; };
             let path = std::path::PathBuf::from(row.widget_name().to_string());
             match router_drafts::load_form(&path) {
                 Ok((form, value)) => {
+                    editing_path.set_label(&crate::i18n::tf(lang, "ui-router-loaded", &[("path", &path.display().to_string())]));
                     if let Ok(mut sp) = selected_path.try_borrow_mut() { *sp = Some(path.clone()); }
                     let raw = toml::to_string_pretty(&value).unwrap_or_default();
                     if let Ok(mut ov) = original_value.try_borrow_mut() { *ov = value; }
@@ -1412,6 +1465,8 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let current_base_value = current_base_value.clone();
         let raw_view = raw_view.clone();
         let status_label = status_label.clone();
+        let load_list = load_list.clone();
+        let editing_path = editing_path.clone();
         save_btn.connect_clicked(move |_| {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let form = collect_form();
@@ -1421,7 +1476,10 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                         match router_drafts::save_ui_draft_value(&value) {
                             Ok(path) => {
                                 status_label.set_label(&crate::i18n::tf(lang, "ui-router-saved-ui-draft", &[("path", &path.display().to_string())]));
-                                // avoid list rebuild here; it can trigger row-selected re-entry
+                                editing_path.set_label(&crate::i18n::tf(lang, "ui-router-loaded", &[("path", &path.display().to_string())]));
+                                // Refresh after the save callback to avoid selection re-entry.
+                                let load_list = load_list.clone();
+                                gtk4::glib::idle_add_local_once(move || load_list());
                             }
                             Err(e) => status_label.set_label(&crate::i18n::tf(lang, "ui-router-save-failed", &[("error", &e.to_string())])),
                         }

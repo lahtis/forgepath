@@ -94,14 +94,37 @@ pub fn list_drafts(repo_root: &Path) -> Vec<RouterDraftSummary> {
     out
 }
 
-fn read_dir(dir: &Path, source: &str, out: &mut Vec<RouterDraftSummary>) {
-    let Ok(entries) = fs::read_dir(dir) else { return; };
-    for e in entries.flatten() {
-        let path = e.path();
-        if path.extension().and_then(|s| s.to_str()) != Some("toml") { continue; }
-        let name = path.file_name().and_then(|s| s.to_str()).unwrap_or_default().to_string();
-        out.push(RouterDraftSummary { name, path, source: source.to_string() });
+/// Resolve one catalog directory, without mixing in user drafts.
+pub fn catalog_directory(repo_root: &Path) -> PathBuf {
+    let repo = repo_routers_dir(repo_root);
+    if repo.is_dir() {
+        return repo;
     }
+    std::env::current_dir().ok().and_then(|cwd| find_routers_upwards(&cwd))
+        .or_else(|| std::env::current_exe().ok().and_then(|exe| {
+            exe.parent().and_then(find_routers_upwards)
+        }))
+        .unwrap_or(repo)
+}
+
+/// List only files from the explicitly selected source directory.
+pub fn list_directory(dir: &Path) -> std::io::Result<Vec<RouterDraftSummary>> {
+    let mut out = Vec::new();
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(out),
+        Err(error) => return Err(error),
+    };
+    for entry in entries {
+        let path = entry?.path();
+        if !path.is_file() || path.extension().and_then(|s| s.to_str()) != Some("toml") {
+            continue;
+        }
+        let name = path.file_name().and_then(|s| s.to_str()).unwrap_or_default().to_owned();
+        out.push(RouterDraftSummary { name, path, source: String::new() });
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
 }
 
 pub fn load_form(path: &Path) -> Result<(RouterForm, toml::Value), String> {
@@ -496,6 +519,30 @@ pub fn save_runtime_config_export(value: &toml::Value) -> Result<PathBuf, String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selected_directory_does_not_mix_same_named_templates() {
+        let temp = tempfile::tempdir().unwrap();
+        let catalog = temp.path().join("routers");
+        let own = temp.path().join("config/routers");
+        fs::create_dir_all(&catalog).unwrap();
+        fs::create_dir_all(&own).unwrap();
+        for dir in [&catalog, &own] {
+            fs::write(dir.join("demo.toml"), "").unwrap();
+        }
+        fs::write(own.join("private.toml"), "").unwrap();
+        fs::write(catalog.join("README.md"), "").unwrap();
+        fs::create_dir(catalog.join("folder.toml")).unwrap();
+        let templates = list_directory(&catalog).unwrap();
+        assert_eq!(templates.len(), 1);
+        assert_eq!(templates[0].path, catalog.join("demo.toml"));
+        let templates = list_directory(&own).unwrap();
+        assert_eq!(templates.len(), 2);
+        assert!(templates.iter().all(|entry| entry.path.parent() == Some(own.as_path())));
+        assert!(list_directory(&temp.path().join("missing")).unwrap().is_empty());
+        assert!(list_directory(&catalog.join("demo.toml")).is_err());
+        assert_eq!(catalog_directory(temp.path()), catalog);
+    }
 
     #[test]
     fn validate_accepts_minimal_draft() {

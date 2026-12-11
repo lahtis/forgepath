@@ -466,3 +466,8 @@ ui-router-status-checked = Checked
 ui-router-status-documentation = Documentation only
 ui-router-status-account-limits = Verified with account limits
 ui-router-status-unspecified = Not specified
+
+ui-router-source-catalog = Router templates
+ui-router-source-own = My router templates
+ui-router-source-empty = No templates in this source or matching this search.
+ui-router-source-unavailable = The configuration directory could not be determined.
