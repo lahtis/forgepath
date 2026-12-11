@@ -22,7 +22,8 @@ VALIDATION_REPAIR_GUIDANCE = (
     "Distinguish lint diagnostics from failing behavior tests. Fix the underlying cause and preserve the checks. "
     "Update a stale test only when the requested behavior justifies it, preserving equivalent assertions. "
     "Keep Ruff rules active unless a deliberate exception is supported by project evidence. "
-    "Use Ruff autofix only as a separate, explicitly authorized step."
+    "Use Ruff autofix only as a separate, explicitly authorized step. "
+    "Preserve existing import order and formatting; add only imports required by the task and keep them lint-clean."
 )
 
 SYSTEM_PLANNER = (

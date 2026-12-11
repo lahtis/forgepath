@@ -1935,12 +1935,12 @@ def orchestrate_diff_task(
                             return False
 
                         # Same provider: feed error back for correction
-                        if diff_for_ctx:
+                        coder_messages.append({"role": "assistant", "content": scrub_secret_text(str(getattr(coder_resp, "content", "") or ""))})
+                        if diff_for_ctx and failure_class not in {"empty_patch", "invalid_diff", "empty_model_response"}:
                             err_text = f"[{failure_class}] {detail or 'patch does not apply'}"
                             context_snippet = _build_apply_context(
                                 engine, diff_for_ctx, fallback=shared.file_context or "", error_text=str(detail or err_text)
                             )
-                            coder_messages.append({"role": "assistant", "content": scrub_secret_text(str(getattr(coder_resp, "content", "") or ""))})
                             coder_messages.append({
                                 "role": "user",
                                 "content": scrub_secret_text(prompts.RETRY_APPLY_FAILED.format(
@@ -1949,8 +1949,14 @@ def orchestrate_diff_task(
                                 )),
                             })
                         else:
-                            coder_messages.append({"role": "assistant", "content": scrub_secret_text(str(getattr(coder_resp, "content", "") or ""))})
-                            coder_messages.append({"role": "user", "content": scrub_secret_text(prompts.RETRY_INVALID_DIFF)})
+                            msg = prompts.RETRY_INVALID_DIFF
+                            if detail:
+                                msg = (
+                                    f"\n\nThe previous patch was not usable ({failure_class}).\n"
+                                    f"Error: {str(detail)[:400]}\n"
+                                    + msg
+                                )
+                            coder_messages.append({"role": "user", "content": scrub_secret_text(msg)})
                         label = "Patch check failed" if failure_class in {"patch_check_failed", "apply_context_mismatch", "empty_patch"} else "Content failure"
                         emit("status", f"{label} ({failure_class}) from {provider_used or 'unknown'}; asking coder to fix...")
                         return True
