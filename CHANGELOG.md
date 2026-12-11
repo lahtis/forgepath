@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Document watchdog usage for long compare runs and note that `--monitor` requires an interactive TTY (not compatible with watchdog piping).
 - Improve diff repair prompts for `empty_patch`/invalid diff responses and add coder guidance to preserve import order and avoid unnecessary imports.
 - Add a Finnish model-observation note documenting a narrow Unsloth/Qwen4-35B-A3B-GGUF (UD-Q4_K_XL) agent-behavior test.
+- Add a GTK4 planning note for optional notes-recall cues and scaffold profiles.
 - GTK4: refresh the Ollama downloadable-model catalog from `https://ollama.com/api/tags`, cache it at `~/.cache/forgepath/ollama-models.toml` (seeded from the bundled default when missing), and reload it on refresh.
 - GTK4: add a Hugging Face GGUF catalog source (cached at `~/.cache/forgepath/huggingface-gguf-models.toml`) and per-engine download/import paths (Ollama pull, Hugging Face file download, LocalAI import URI); vLLM/SGLang remain model-selection/startup configured.
 

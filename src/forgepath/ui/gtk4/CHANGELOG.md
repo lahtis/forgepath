@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Added planning note for optional notes-recall cues and scaffold profiles (`docs/fi/suunnitelmat/notes-recall-ja-profiilit.md`).
+
 - Replace the default-tier text field with a localized selector for no default, free, paid (subscription or pay as you go), and local. Preserve custom tier values when loading existing provider configurations.
 
 - Fill the verification date with the current local date when marking a provider as checked or verified with account limits. Keep the date editable and preserve stored dates when loading provider files or TOML.
