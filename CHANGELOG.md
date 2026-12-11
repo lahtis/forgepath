@@ -55,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add GTK4 settings schema and a planning-chat notes-recall panel MVP (local read-only hints).
 - Add scaffold profile planning/apply (create-missing-only) in Python core and GTK4 `/rakenne` command MVP.
 - Ignore Rust build output directories for GTK4 and egui UIs (`src/forgepath/ui/gtk4/target/`, `src/forgepath/ui/egui/target/`).
+- Remove previously tracked `src/forgepath/ui/egui/target/` build artifacts from Git tracking (kept locally).
 - GTK4: refresh the Ollama downloadable-model catalog from `https://ollama.com/api/tags`, cache it at `~/.cache/forgepath/ollama-models.toml` (seeded from the bundled default when missing), and reload it on refresh.
 - GTK4: add a Hugging Face GGUF catalog source (cached at `~/.cache/forgepath/huggingface-gguf-models.toml`) and per-engine download/import paths (Ollama pull, Hugging Face file download, LocalAI import URI); vLLM/SGLang remain model-selection/startup configured.
 
