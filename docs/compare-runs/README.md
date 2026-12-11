@@ -16,6 +16,21 @@ Valitsin avaa benchmark-katselimen, joka seuraa tehtävää, diff- tai edit-tila
 bash benchmarks/run-compare.sh --view-graph
 ```
 
+## Watchdog (pitkät ajot)
+
+`--monitor` vaatii interaktiivisen terminaalin, joten sitä ei voi käyttää `scripts/watchdog.py`-ajon alla (watchdog ohjaa tulosteen putkeen). Käytä watchdogia ilman `--monitor`-lippua; watchdog seuraa `--workdir`-hakemiston etenemistä ja katkaisee ajon, jos tuloksia ei synny.
+
+```bash
+cd /home/lahtis/Asiakirjat/Oletusprojekti/forgepath
+python3 scripts/watchdog.py \
+  --workdir docs/compare-runs \
+  --stall 1800 \
+  --log /tmp/opencode/forgepath-watchdog.log \
+  -- bash "$PWD/benchmarks/run-compare.sh" --suite smoke
+```
+
+Huom: watchdog ajaa komennon `--workdir`-hakemistossa, joten anna `run-compare.sh` absoluuttisella polulla (tai `../../benchmarks/run-compare.sh`).
+
 ## Ajoraportit
 
 - [1.10](1.10/README.md)

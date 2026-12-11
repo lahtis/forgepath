@@ -62,6 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix `pyproject.toml` license metadata deprecation warning by using PEP 639 SPDX license metadata and requiring `setuptools>=77`.
 - Include `skills` in the `all` optional dependency extra and set package author metadata in `pyproject.toml`.
 - Allow `benchmarks/agent-compare-tools/compare-run.sh` to accept an output directory pre-reserved by `run-compare.sh` when it contains only `.heartbeat`.
+- Document watchdog usage for long compare runs and note that `--monitor` requires an interactive TTY (not compatible with watchdog piping).
 - GTK4: refresh the Ollama downloadable-model catalog from `https://ollama.com/api/tags`, cache it at `~/.cache/forgepath/ollama-models.toml` (seeded from the bundled default when missing), and reload it on refresh.
 - GTK4: add a Hugging Face GGUF catalog source (cached at `~/.cache/forgepath/huggingface-gguf-models.toml`) and per-engine download/import paths (Ollama pull, Hugging Face file download, LocalAI import URI); vLLM/SGLang remain model-selection/startup configured.
 
