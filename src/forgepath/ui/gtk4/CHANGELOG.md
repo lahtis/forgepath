@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Default the error-handling selector to the built-in OpenAI-compatible template instead of the provider-specific Mistral template, while preserving an existing selection on refresh.
+
 - Rename the provider editor, menu, source selectors, save actions, and status messages to service-provider terminology in Finnish and English. Keep technical paths and configuration identifiers unchanged.
 
 - Fix template validation to allow an omitted default `provider.tier`, including the Groq catalog template. Avoid treating the default tier string as an account-tier table on reload, and clarify identifier/default-tier fields with localized hints.

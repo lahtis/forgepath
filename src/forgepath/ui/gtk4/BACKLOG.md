@@ -56,3 +56,5 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] Groq-pohjan validointi: oletustaso `provider.tier` on valinnainen, eikä sitä tulkita `tier0`/`tier1`-tilitasotaulukoksi uudelleenladattaessa. Tunnisteen pakollisuus säilyy; kenttävihjeet selittävät eron nimeen. Regressiotestit lisätty.
 
 - [x] Käyttöliittymän nimeäminen: Palveluntarjoajat, Palveluntarjoajakatalogi ja Omat palveluntarjoajat. Tallennus-, tuonti-, vienti- ja tilatekstit yhtenäistetty FI/EN; `routers/`-polut säilyvät teknisinä niminä.
+
+- [x] Virheenkäsittelyn oletus on OpenAI-compatible. Mistralin oma pohja säilyy erikseen valittavana; listan päivitys säilyttää käyttäjän nykyisen valinnan.
