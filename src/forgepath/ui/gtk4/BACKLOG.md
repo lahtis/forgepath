@@ -54,3 +54,5 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] Router-pohjille ja GTK4:n omille reititinpohjille erilliset lähdevalinnat: vain yhden kansion tiedostot kerrallaan, lähdepolku ja muokattavan pohjan polku näkyviin. Katalogikansion asetus huomioidaan; tallennus päivittää listan.
 
 - [x] Groq-pohjan validointi: oletustaso `provider.tier` on valinnainen, eikä sitä tulkita `tier0`/`tier1`-tilitasotaulukoksi uudelleenladattaessa. Tunnisteen pakollisuus säilyy; kenttävihjeet selittävät eron nimeen. Regressiotestit lisätty.
+
+- [x] Käyttöliittymän nimeäminen: Palveluntarjoajat, Palveluntarjoajakatalogi ja Omat palveluntarjoajat. Tallennus-, tuonti-, vienti- ja tilatekstit yhtenäistetty FI/EN; `routers/`-polut säilyvät teknisinä niminä.

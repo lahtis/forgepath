@@ -23,11 +23,11 @@ Paikalliselle Ollamalle voi asettaa oman nimen ja palvelinosoitteen. Tyhjä osoi
 
 **+ Lisää palvelu** avaa kolme vaihtoehtoa.
 
-- **Aseta se minulle** ja **Yhdistä olemassa olevaan** avaavat paikallisen moottorin valinnan. Vaihtoehdot ovat Ollama, vLLM, SGLang, LocalAI ja llama.cpp. Oletusosoite luetaan router-pohjasta. Ollamalle aiemmin määritetty palvelinosoite tai `OLLAMA_HOST` on etusijalla.
+- **Aseta se minulle** ja **Yhdistä olemassa olevaan** avaavat paikallisen moottorin valinnan. Vaihtoehdot ovat Ollama, vLLM, SGLang, LocalAI ja llama.cpp. Oletusosoite luetaan palveluntarjoajan määrityksestä. Ollamalle aiemmin määritetty palvelinosoite tai `OLLAMA_HOST` on etusijalla.
 - Forgepath kokeilee vain tämän koneen osoitteita. Ollamalle käytetään sen omaa mallilistaa ja muille moottoreille OpenAI-yhteensopivaa mallilistaa. **Tarkista yhteys** tarkistaa muokatun osoitteen. **Käytä olemassa olevaa palvelinta** tallentaa toimivan yhteyden ja näyttää mallit valitsimessa. Yhteys käyttää `curl`-komentoa ja `local_probe_timeout_seconds`-asetusta. Tunnistautumista vaativat palvelimet näkyvät erikseen.
 - Jos palvelin ei vastaa, valitun moottorin asennusohjeen voi avata samasta ikkunasta. Automaattinen asennus ja keskustelun lähetys paikallisille moottoreille ovat vielä työn alla.
 - **Pilvipalvelu** avaa mukautetun yhteyslomakkeen. Valinta täydentää palvelun oletukset saatavilla olevasta `routers/*.toml`-pohjasta. API-avaimesta tallennetaan env-tiedoston ja muuttujan nimi tai avainnipun merkinnän nimi.
-- **Tallenna ja yhdistä** tallentaa profiilin paikallisiin GTK4-asetuksiin. Kun OpenRouterin automaattinen mallihaku on valittuna, GTK4 hakee julkisen mallilistan `curl`-komennolla. Osoite, aikaraja ja mahdollinen `models_max_bytes`-raja luetaan router-pohjasta. Automaattisen mallinhaun alla voi valita ensisijaisen mallin ja lisätä varamalleja käyttöjärjestyksessä. Valitse jokaiselle riville eri malli. Muuta käyttöjärjestystä vetämällä rivejä niiden vasemman reunan kahvasta. Aiemmin tallennettu yksittäinen varamalli näkyy listan ensimmäisenä. Valitsimet sisältävät myös käsin lisätyt mallit ja näyttävät hakuhäiriössä TOML-pohjan mallit. Mallivalinnat ja onnistuneen haun mallilista tallentuvat profiiliin. Onnistunut tallennus sulkee lomakkeen. Hakuhäiriön jälkeen profiili tallentuu ja lomake jää auki. Pilvipalvelun käyttö suunnitteluchatissa, varamalliin siirtyminen ja jakamisluvan tarkistus ovat työn alla.
+- **Tallenna ja yhdistä** tallentaa profiilin paikallisiin GTK4-asetuksiin. Kun OpenRouterin automaattinen mallihaku on valittuna, GTK4 hakee julkisen mallilistan `curl`-komennolla. Osoite, aikaraja ja mahdollinen `models_max_bytes`-raja luetaan palveluntarjoajan määrityksestä. Automaattisen mallinhaun alla voi valita ensisijaisen mallin ja lisätä varamalleja käyttöjärjestyksessä. Valitse jokaiselle riville eri malli. Muuta käyttöjärjestystä vetämällä rivejä niiden vasemman reunan kahvasta. Aiemmin tallennettu yksittäinen varamalli näkyy listan ensimmäisenä. Valitsimet sisältävät myös käsin lisätyt mallit ja näyttävät hakuhäiriössä TOML-pohjan mallit. Mallivalinnat ja onnistuneen haun mallilista tallentuvat profiiliin. Onnistunut tallennus sulkee lomakkeen. Hakuhäiriön jälkeen profiili tallentuu ja lomake jää auki. Pilvipalvelun käyttö suunnitteluchatissa, varamalliin siirtyminen ja jakamisluvan tarkistus ovat työn alla.
 
 ## Mallit
 
@@ -52,7 +52,7 @@ Ollaman **Lisää malli** lataa mallin tunnuksen perusteella käytössä olevall
 
 ### Pohjien tuonti ja käyttöönotto
 
-Router drafts -ikkunan **Import provider TOML** lisää jaetun palvelupohjan käyttäjän kirjastoon. **Export provider TOML** vie TOML-näkymän sisällön jaettavaksi. Jos muokkaat lomaketta, siirrä muutokset ensin TOML-näkymään.
+Palveluntarjoajat-ikkunan **Tuo palveluntarjoaja (TOML)** lisää jaetun palveluntarjoajan määrityksen käyttäjän kirjastoon. **Vie palveluntarjoaja (TOML)** vie TOML-näkymän sisällön jaettavaksi. Jos muokkaat lomaketta, siirrä muutokset ensin TOML-näkymään.
 
 **Prepare test configuration** hyväksyy version 1 palvelupohjan, jonka `[research]`-tilana on `checked` tai `verified_with_account_limits`. Anna tarvittaessa konkreettinen API-osoite ja avaimen ympäristömuuttujan nimi, valitse mallit ja anna olemassa olevat roolit. **Use all listed models** kopioi pohjan mallilistan järjestyksessä. Voit valita myös virhesääntöpohjan.
 
@@ -113,16 +113,16 @@ cargo run --features gui
 [egui-prototyyppi](../egui/README.md) käynnistyy omana ikkunanaan. Voit avata
 saman virhesääntöpohjan molemmissa editoreissa ja verrata simulaation reittejä.
 
-### Palveluntarjoajapohjien muokkaus (Router drafts)
+### Palveluntarjoajien määritysten muokkaus
 
-Avaa Router drafts ohjelman valikosta. Valitse pohja vasemman reunan hausta tai luo uusi. **Yhteys ja palveluntarjoaja** sekä **Mallit** ovat aluksi auki. Tilitasot ja käyttörajat, tarkistustiedot, TOML/kaavio, vienti sekä virheenkäsittely avautuvat omista otsikoistaan. Osioita voi avata ja sulkea myös näppäimistöllä.
+Avaa **Palveluntarjoajat** ohjelman valikosta. Valitse palveluntarjoaja vasemman reunan hausta tai luo uusi. **Yhteys ja palveluntarjoaja** sekä **Mallit** ovat aluksi auki. Tilitasot ja käyttörajat, tarkistustiedot, TOML/kaavio, vienti sekä virheenkäsittely avautuvat omista otsikoistaan. Osioita voi avata ja sulkea myös näppäimistöllä.
 
-Tarkistus- ja tallennuspainikkeet sekä tulosviesti pysyvät lomakkeen vierittämisen ulkopuolella. Tallennus luo käyttäjän oman pohjan nykyiseen GTK4:n `routers/`-hakemistoon. TOML-tekstimuokkauksessa siirrä ensin lomake TOML:ään ja tekstimuokkauksen jälkeen TOML takaisin lomakkeeseen ennen tarkistusta ja tallennusta.
+Tarkistus- ja tallennuspainikkeet sekä tulosviesti pysyvät lomakkeen vierittämisen ulkopuolella. Tallennus luo käyttäjän oman palveluntarjoajamäärityksen nykyiseen GTK4:n `routers/`-hakemistoon. TOML-tekstimuokkauksessa siirrä ensin lomake TOML:ään ja tekstimuokkauksen jälkeen TOML takaisin lomakkeeseen ennen tarkistusta ja tallennusta.
 
 Tilitasojen käyttörajakenttien työkaluvihjeet selittävät lyhenteet: RPM = pyyntöjä minuutissa, RPD = pyyntöjä päivässä, TPM = tokeneita minuutissa ja TPD = tokeneita päivässä. Vie osoitin kentän päälle nähdäksesi vihjeen; sama kuvaus on saatavilla ruudunlukijalle. Kenttiin syötetään pelkkä numero.
 
-**Tarkistuksen tila** on pudotusvalikko: Luonnos (`draft`), Tarkistettu (`checked`), Vain dokumentaatio (`documentation_only`) ja Tarkistettu tilikohtaisilla rajoilla (`verified_with_account_limits`). Valinta kirjaa käyttäjän ilmoittaman tarkistustilan; se ei suorita yhteystestiä. Olemassa olevan pohjan muu tai määrittämätön tila säilyy, kunnes valitset uuden tilan.
+**Tarkistuksen tila** on pudotusvalikko: Luonnos (`draft`), Tarkistettu (`checked`), Vain dokumentaatio (`documentation_only`) ja Tarkistettu tilikohtaisilla rajoilla (`verified_with_account_limits`). Valinta kirjaa käyttäjän ilmoittaman tarkistustilan; se ei suorita yhteystestiä. Olemassa olevan määrityksen muu tai määrittämätön tila säilyy, kunnes valitset uuden tilan.
 
-Pohjalistan yläpuolella **Router-pohjat** avaa yhden katalogikansion: asetuksissa valitun kansion tai oletuksena projektin `routers/`-kansion (jos projektissa ei ole sitä, haetaan sovelluksen katalogikansio). **Omat reititinpohjat** näyttää vain `~/.config/forgepath/ui/gtk4/routers/`-kansion. XDG-asetushakemisto huomioidaan. Kansioita ei yhdistetä samaan listaan, ja valittu polku näkyy valintojen alla. Lähteen vaihtaminen säilyttää lomakkeen keskeneräiset muutokset; muokattavan pohjan polku näkyy lomakkeen alussa. Tallennus kohdistuu edelleen omiin pohjiin ja päivittää näkyvän lähdelistan.
+Listan yläpuolella **Palveluntarjoajakatalogi** avaa yhden katalogikansion: asetuksissa valitun kansion tai oletuksena projektin `routers/`-kansion (jos projektissa ei ole sitä, haetaan sovelluksen katalogikansio). **Omat palveluntarjoajat** näyttää vain `~/.config/forgepath/ui/gtk4/routers/`-kansion. XDG-asetushakemisto huomioidaan. Kansioita ei yhdistetä samaan listaan, ja valittu polku näkyy valintojen alla. Lähteen vaihtaminen säilyttää lomakkeen keskeneräiset muutokset; muokattavan määrityksen polku näkyy lomakkeen alussa. Tallennus kohdistuu omiin palveluntarjoajiin ja päivittää näkyvän lähdelistan.
 
-Pohjan **Tunniste** (`provider.id`) on pakollinen tekninen tunniste, esimerkiksi `groq`; pelkkä **Nimi** ei korvaa sitä. **Oletustaso (valinnainen)** (`provider.tier`) voi jäädä tyhjäksi myös silloin, kun pohjassa on useita tilitasoja (`tier0`, `tier1`). Tämä kenttä ei ole tilitasorivin tunniste.
+Palveluntarjoajan **Tunniste** (`provider.id`) on pakollinen tekninen tunniste, esimerkiksi `groq`; pelkkä **Nimi** ei korvaa sitä. **Oletustaso (valinnainen)** (`provider.tier`) voi jäädä tyhjäksi myös silloin, kun määrityksessä on useita tilitasoja (`tier0`, `tier1`). Tämä kenttä ei ole tilitasorivin tunniste.
