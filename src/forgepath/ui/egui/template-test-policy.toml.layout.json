@@ -1,0 +1,57 @@
+{
+  "positions": {
+    "network": [
+      30.0,
+      50.0
+    ],
+    "policy:CONCURRENCY_LIMIT_EXCEEDED": [
+      1056.0,
+      224.0
+    ],
+    "policy:ENDPOINT_UNAVAILABLE": [
+      1056.0,
+      512.0
+    ],
+    "policy:METHOD_NOT_ALLOWED": [
+      1072.0,
+      -64.0
+    ],
+    "policy:MISSING_SESSION_ID": [
+      1088.0,
+      96.0
+    ],
+    "policy:QUOTA_EXCEEDED": [
+      992.0,
+      896.0
+    ],
+    "policy:SERVICE_UNAVAILABLE": [
+      976.0,
+      736.0
+    ],
+    "rule:template-http-and-provider-code": [
+      560.0,
+      288.0
+    ],
+    "rule:template-http-status": [
+      560.0,
+      -96.0
+    ],
+    "rule:template-http-status-set": [
+      544.0,
+      704.0
+    ],
+    "rule:template-message-contains": [
+      560.0,
+      496.0
+    ],
+    "rule:template-provider-code": [
+      560.0,
+      96.0
+    ],
+    "rule:template-provider-code-set": [
+      544.0,
+      896.0
+    ]
+  },
+  "network_hidden": false
+}
