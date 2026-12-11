@@ -28,9 +28,21 @@ if [[ "$SOURCE_REPO" != "$BUNDLED_DEMO" ]]; then
         exit 1
     fi
 fi
-if [[ -e "$OUT_DIR" ]] && { [[ ! -d "$OUT_DIR" ]] || [[ -n "$(find "$OUT_DIR" -mindepth 1 -maxdepth 1 -print -quit)" ]]; }; then
-    echo "VIRHE: tuloshakemisto $OUT_DIR on jo käytössä. Valitse tyhjä tai uusi hakemisto." >&2
-    exit 1
+if [[ -e "$OUT_DIR" ]]; then
+    if [[ ! -d "$OUT_DIR" ]]; then
+        echo "VIRHE: tuloshakemisto $OUT_DIR on jo käytössä. Valitse tyhjä tai uusi hakemisto." >&2
+        exit 1
+    fi
+    # Allow an empty directory or a run-compare.sh reservation containing only .heartbeat.
+    extra_entries="$(find "$OUT_DIR" -mindepth 1 -maxdepth 1 ! -name '.heartbeat' -print -quit)"
+    heartbeat_only=false
+    if [[ -z "$extra_entries" && -f "$OUT_DIR/.heartbeat" ]]; then
+        heartbeat_only=true
+    fi
+    if [[ -n "$extra_entries" ]] || { [[ -n "$(find "$OUT_DIR" -mindepth 1 -maxdepth 1 -print -quit)" ]] && [[ "$heartbeat_only" != true ]]; }; then
+        echo "VIRHE: tuloshakemisto $OUT_DIR on jo käytössä. Valitse tyhjä tai uusi hakemisto." >&2
+        exit 1
+    fi
 fi
 
 gpu_pid=""
