@@ -29,3 +29,30 @@ def test_apply_scaffold_creates_missing_only(tmp_path: Path) -> None:
     assert (tmp_path / "src" / "myapp").is_dir()
     assert (tmp_path / "tests").is_dir()
     assert created == ["src/myapp"]
+
+from forgepath.core.scaffold import apply_gitignore, gitignore_lines_for_profile, plan_gitignore
+
+
+def test_gitignore_plan_creates_when_missing(tmp_path: Path) -> None:
+    cfg = ScaffoldConfig(profile="gtk4_rust")
+    plan = plan_gitignore(tmp_path, cfg)
+    assert plan.exists is False
+    assert "/target/" in plan.missing_lines
+    changed = apply_gitignore(plan)
+    assert changed is True
+    text = (tmp_path / ".gitignore").read_text(encoding="utf-8")
+    assert "/target/" in text
+
+
+def test_gitignore_plan_appends_missing_only(tmp_path: Path) -> None:
+    (tmp_path / ".gitignore").write_text("__pycache__/\n", encoding="utf-8")
+    cfg = ScaffoldConfig(profile="python_modular")
+    plan = plan_gitignore(tmp_path, cfg)
+    assert plan.exists is True
+    assert "__pycache__/" not in plan.missing_lines
+    assert ".venv/" in plan.missing_lines
+    changed = apply_gitignore(plan)
+    assert changed is True
+    text = (tmp_path / ".gitignore").read_text(encoding="utf-8")
+    assert text.count("__pycache__/") == 1
+    assert ".venv/" in text

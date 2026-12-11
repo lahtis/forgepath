@@ -31,10 +31,15 @@ Profiili on suositus (ei automaattinen refaktorointi).
 
 ### Chat-komennot
 
-- `/rakenne` — näyttää profiilin esikatselun (puuttuvat/olemassa olevat kansiot)
-- `/rakenne luo` — luo vain puuttuvat kansiot
+- `/rakenne` — näyttää profiilin esikatselun (puuttuvat/olemassa olevat kansiot ja `.gitignore`-rivien puutteet)
+- `/rakenne luo` — luo vain puuttuvat kansiot ja lisää puuttuvat `.gitignore`-rivit (ei ylikirjoita olemassa olevaa tiedostoa)
 
 Myös englanninkielinen alias toimii: `/scaffold`, `/scaffold create`.
+
+### .gitignore
+
+Scaffold-profiili voi ehdottaa `.gitignore`-rivejä profiilin mukaan (Python/Rust/monorepo).
+Jos `.gitignore` puuttuu, se luodaan. Jos se on olemassa, lisätään vain puuttuvat rivit.
 
 ## Notes recall (MVP)
 

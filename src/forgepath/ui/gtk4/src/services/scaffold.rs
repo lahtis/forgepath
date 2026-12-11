@@ -8,6 +8,9 @@ pub struct ScaffoldPlan {
     pub profile: String,
     pub missing: Vec<String>,
     pub existing: Vec<String>,
+    pub gitignore_path: String,
+    pub gitignore_missing: Vec<String>,
+    pub gitignore_exists: bool,
 }
 
 pub fn profile_directories(profile: &str) -> Vec<String> {
@@ -20,6 +23,21 @@ pub fn profile_directories(profile: &str) -> Vec<String> {
     }
 }
 
+pub fn gitignore_lines(profile: &str) -> Vec<String> {
+    match profile {
+        "python_minimal" | "python_modular" => vec![
+            "__pycache__/".into(), "*.py[cod]".into(), ".venv/".into(), "venv/".into(),
+            ".pytest_cache/".into(), ".ruff_cache/".into(), "*.egg-info/".into(), "dist/".into(), "build/".into(),
+        ],
+        "gtk4_rust" => vec!["/target/".into(), "**/*.rs.bk".into()],
+        "forgepath_monorepo" => vec![
+            "__pycache__/".into(), "*.py[cod]".into(), ".venv/".into(), "venv/".into(),
+            ".pytest_cache/".into(), ".ruff_cache/".into(), "/target/".into(), "**/*.rs.bk".into(),
+        ],
+        _ => Vec::new(),
+    }
+}
+
 pub fn plan(root: &str, settings: &ScaffoldSettings) -> ScaffoldPlan {
     let dirs = profile_directories(&settings.profile);
     let mut missing = Vec::new();
@@ -28,7 +46,17 @@ pub fn plan(root: &str, settings: &ScaffoldSettings) -> ScaffoldPlan {
         let p = Path::new(root).join(&rel);
         if p.exists() { existing.push(rel); } else { missing.push(rel); }
     }
-    ScaffoldPlan { profile: settings.profile.clone(), missing, existing }
+    let gi_path = Path::new(root).join(".gitignore");
+    let wanted = gitignore_lines(&settings.profile);
+    let (gitignore_exists, gitignore_missing) = if gi_path.exists() {
+        let text = fs::read_to_string(&gi_path).unwrap_or_default();
+        let existing_lines: std::collections::HashSet<String> = text.lines().map(|l| l.trim().to_string()).collect();
+        let missing: Vec<String> = wanted.into_iter().filter(|l| !existing_lines.contains(l)).collect();
+        (true, missing)
+    } else {
+        (false, wanted)
+    };
+    ScaffoldPlan { profile: settings.profile.clone(), missing, existing, gitignore_path: gi_path.display().to_string(), gitignore_missing, gitignore_exists }
 }
 
 pub fn create_missing_in(root: &str, plan: &ScaffoldPlan) -> Vec<String> {
@@ -40,4 +68,17 @@ pub fn create_missing_in(root: &str, plan: &ScaffoldPlan) -> Vec<String> {
         }
     }
     created
+}
+
+pub fn apply_gitignore(plan: &ScaffoldPlan) -> bool {
+    if plan.gitignore_missing.is_empty() { return false; }
+    let path = Path::new(&plan.gitignore_path);
+    if !path.exists() {
+        let content = format!("# Generated/managed by Forgepath scaffold\n{}\n", plan.gitignore_missing.join("\n"));
+        return fs::write(path, content).is_ok();
+    }
+    let existing = fs::read_to_string(path).unwrap_or_default();
+    let prefix = if existing.is_empty() || existing.ends_with('\n') { "" } else { "\n" };
+    let block = format!("{}\n# Forgepath scaffold\n{}\n", prefix, plan.gitignore_missing.join("\n"));
+    fs::write(path, format!("{}{}", existing, block)).is_ok()
 }

@@ -38,6 +38,46 @@ PROFILES: dict[str, list[str]] = {
     "custom": [],
 }
 
+GITIGNORE_TEMPLATES: dict[str, list[str]] = {
+    "python_minimal": [
+        "__pycache__/",
+        "*.py[cod]",
+        ".venv/",
+        "venv/",
+        ".pytest_cache/",
+        ".ruff_cache/",
+        "*.egg-info/",
+        "dist/",
+        "build/",
+    ],
+    "python_modular": [
+        "__pycache__/",
+        "*.py[cod]",
+        ".venv/",
+        "venv/",
+        ".pytest_cache/",
+        ".ruff_cache/",
+        "*.egg-info/",
+        "dist/",
+        "build/",
+    ],
+    "gtk4_rust": [
+        "/target/",
+        "**/*.rs.bk",
+    ],
+    "forgepath_monorepo": [
+        "__pycache__/",
+        "*.py[cod]",
+        ".venv/",
+        "venv/",
+        ".pytest_cache/",
+        ".ruff_cache/",
+        "/target/",
+        "**/*.rs.bk",
+    ],
+    "custom": [],
+}
+
 
 @dataclass(frozen=True)
 class ScaffoldPlan:
@@ -99,3 +139,50 @@ def apply_scaffold(plan: ScaffoldPlan, *, create_missing_only: bool = True) -> l
         p.mkdir(parents=True, exist_ok=True)
         created.append(rel)
     return created
+
+
+@dataclass(frozen=True)
+class GitignorePlan:
+    path: str
+    exists: bool
+    missing_lines: list[str]
+
+    def to_dict(self) -> dict[str, object]:
+        return {"path": self.path, "exists": self.exists, "missing_lines": list(self.missing_lines)}
+
+
+def gitignore_lines_for_profile(profile: str) -> list[str]:
+    return list(GITIGNORE_TEMPLATES.get(profile, []))
+
+
+def plan_gitignore(root: str | Path, cfg: ScaffoldConfig) -> GitignorePlan:
+    root_path = Path(root)
+    path = root_path / ".gitignore"
+    wanted = gitignore_lines_for_profile(cfg.profile)
+    if not path.exists():
+        return GitignorePlan(path=str(path), exists=False, missing_lines=wanted)
+    try:
+        existing = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+    except OSError:
+        existing = []
+    existing_set = {line.strip() for line in existing if line.strip()}
+    missing = [line for line in wanted if line not in existing_set]
+    return GitignorePlan(path=str(path), exists=True, missing_lines=missing)
+
+
+def apply_gitignore(plan: GitignorePlan) -> bool:
+    if not plan.missing_lines:
+        return False
+    path = Path(plan.path)
+    if not path.exists():
+        content = "# Generated/managed by Forgepath scaffold\n" + "\n".join(plan.missing_lines) + "\n"
+        path.write_text(content, encoding="utf-8")
+        return True
+    try:
+        existing = path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        existing = ""
+    prefix = "" if not existing or existing.endswith("\n") else "\n"
+    block = prefix + "\n# Forgepath scaffold\n" + "\n".join(plan.missing_lines) + "\n"
+    path.write_text(existing + block, encoding="utf-8")
+    return True

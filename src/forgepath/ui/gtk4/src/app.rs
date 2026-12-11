@@ -2651,6 +2651,13 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                     lines.push("Missing folders:".to_string());
                     for p in &plan.missing { lines.push(format!("- {p}")); }
                 }
+                if plan.gitignore_missing.is_empty() {
+                    lines.push(".gitignore: ok".to_string());
+                } else {
+                    let label = if plan.gitignore_exists { ".gitignore missing lines:" } else { ".gitignore will be created with:" };
+                    lines.push(label.to_string());
+                    for p in &plan.gitignore_missing { lines.push(format!("- {p}")); }
+                }
                 if !plan.existing.is_empty() {
                     lines.push("Existing:".to_string());
                     for p in &plan.existing { lines.push(format!("- {p}")); }
@@ -2667,11 +2674,18 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                 let settings = settings_path.as_ref().map(crate::services::settings::load_settings).unwrap_or_default();
                 let plan = crate::services::scaffold::plan(&repo, &settings.scaffold);
                 let created = crate::services::scaffold::create_missing_in(&repo, &plan);
-                if created.is_empty() {
-                    chat.append_message("system", "No missing folders to create.");
+                let gitignore_changed = crate::services::scaffold::apply_gitignore(&plan);
+                if created.is_empty() && !gitignore_changed {
+                    chat.append_message("system", "No missing folders or .gitignore lines to create.");
                 } else {
-                    let mut lines = vec!["Created folders:".to_string()];
-                    for p in &created { lines.push(format!("- {p}")); }
+                    let mut lines = vec!["Scaffold applied:".to_string()];
+                    if !created.is_empty() {
+                        lines.push("Created folders:".to_string());
+                        for p in &created { lines.push(format!("- {p}")); }
+                    }
+                    if gitignore_changed {
+                        lines.push(".gitignore updated/created.".to_string());
+                    }
                     chat.append_message("system", &lines.join("\n"));
                 }
             }

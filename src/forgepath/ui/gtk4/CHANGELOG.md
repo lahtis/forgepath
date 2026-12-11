@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `notes_recall`/`scaffold` settings schema and a planning-chat notes-recall panel MVP (local read-only hints).
 - Added `/rakenne` (`/scaffold`) command MVP for scaffold profile preview and create-missing-folders.
 - Added scaffold profile selector to Program Settings GUI and added Finnish docs page for settings/profiles (`docs/fi/asetukset-ja-profiilit.md`).
+- Extended `/rakenne` scaffold preview/create to include `.gitignore` creation or missing-line append for Python/Rust profiles.
 - Added `docs/fi/README.md` as the Finnish docs table of contents and clarified GTK4 AGENTS docs guidance.
 - Clarified in GTK4 AGENTS that Python-codebase-related documentation must also follow the repository root `AGENTS.md`.
 

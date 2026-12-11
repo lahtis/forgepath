@@ -54,6 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wire notes recall into repository evidence behind `notes_recall.enabled` and `notes_recall.inject_into_planner`.
 - Add GTK4 settings schema and a planning-chat notes-recall panel MVP (local read-only hints).
 - Add scaffold profile planning/apply (create-missing-only) in Python core and GTK4 `/rakenne` command MVP.
+- Add scaffold `.gitignore` planning/apply (create-if-missing, append-missing-lines-only) for Python/Rust profiles.
 - Ignore Rust build output directories for GTK4 and egui UIs (`src/forgepath/ui/gtk4/target/`, `src/forgepath/ui/egui/target/`).
 - Remove previously tracked `src/forgepath/ui/egui/target/` build artifacts from Git tracking (kept locally).
 - GTK4: refresh the Ollama downloadable-model catalog from `https://ollama.com/api/tags`, cache it at `~/.cache/forgepath/ollama-models.toml` (seeded from the bundled default when missing), and reload it on refresh.
