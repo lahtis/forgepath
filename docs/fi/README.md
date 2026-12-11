@@ -39,6 +39,7 @@ Tämä hakemisto sisältää `forgepath`-projektin käyttäjä- ja ylläpitodoku
    - [Havainnointi ja auditointi](./havainnointi-ja-audit.md)
 6. **Viite**
    - [Virhekoodit ja mallien reititys](./virhekoodit-ja-reititys.md)
+   - [Mallihavainnot](./mallihavainnot.md)
    - [Rajoitukset ja tunnetut ongelmat](./rajoitukset-ja-tunnetut-ongelmat.md)
    - [Kehittäminen](./kehitys.md)
 
