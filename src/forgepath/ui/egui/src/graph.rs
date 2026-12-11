@@ -271,18 +271,14 @@ const WIRE: egui::Color32 = egui::Color32::GRAY;
 
 impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
     fn title(&mut self, node: &PolicyNode) -> String {
-        let title = match node {
+        match node {
             PolicyNode::Input => "Network",
             PolicyNode::Rule { label, .. } => label,
             PolicyNode::Fallback => "Fallback",
             PolicyNode::Policy(code) => code,
             PolicyNode::Draft(draft) => draft.template.label(),
-        };
-        if !self.network.is_benchmark() && self.active(node) {
-            format!("● {title}")
-        } else {
-            title.into()
         }
+        .into()
     }
 
     fn show_header(
@@ -298,6 +294,8 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
             egui::RichText::new(title)
                 .strong()
                 .color(ui.visuals().selection.stroke.color)
+        } else if self.active(&graph[node]) {
+            egui::RichText::new(title).color(ACTIVE)
         } else {
             egui::RichText::new(title)
         };

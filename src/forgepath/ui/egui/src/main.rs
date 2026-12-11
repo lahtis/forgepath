@@ -16,7 +16,10 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 
 use eframe::egui;
-use egui_snarl::{Snarl, ui::SnarlWidget};
+use egui_snarl::{
+    Snarl,
+    ui::{SnarlStyle, SnarlWidget, WireStyle},
+};
 use serde::{Deserialize, Serialize};
 
 use graph::{PolicyNode, PolicyViewer, RuleAction};
@@ -727,6 +730,10 @@ impl Editor {
         };
         let graph_id = if is_benchmark { "benchmark" } else { "policy" };
         SnarlWidget::new()
+            .style(SnarlStyle {
+                wire_style: Some(WireStyle::Line),
+                ..Default::default()
+            })
             .id_salt(graph_id)
             .show(graph, &mut viewer, ui);
         let dropped = ui
@@ -1016,9 +1023,14 @@ impl Editor {
         {
             ui.label("Use Add rule on draft nodes to include them in the simulation.");
         }
-        if !self.message.is_empty() {
-            ui.label(&self.message);
-        }
+        ui.add_sized(
+            [
+                ui.available_width(),
+                ui.text_style_height(&egui::TextStyle::Body),
+            ],
+            egui::Label::new(&self.message).truncate(),
+        )
+        .on_hover_text(&self.message);
     }
 }
 
@@ -1446,6 +1458,129 @@ hint = "Tarkista OpenCode-istunnon vaatimukset."
         assert_eq!(parsed["rule"][0], old["rule"][0]);
         assert_eq!(parsed["rule"][2], old["rule"][2]);
         assert_eq!(parsed["rule"][1]["when"]["status"].as_integer(), Some(503));
+
+        let template_path = directory.path().join("template-test-policy.toml");
+        fs::write(&template_path, include_str!("../template-test-policy.toml")).unwrap();
+        let mut simulator = Editor::new();
+        simulator.program = three.program;
+        simulator.load_policy(&template_path).unwrap();
+        let templates: toml::Value = simulator.draft.parse().unwrap();
+        let rules = templates["rule"].as_array().unwrap();
+        for (index, rule) in rules.iter().enumerate() {
+            let rule_id = rule["id"].as_str().unwrap();
+            let code = rule["code"].as_str().unwrap();
+            let y = -620.0 + index as f32 * 225.0;
+            for node in simulator.graph.nodes_info_mut() {
+                match &node.value {
+                    PolicyNode::Rule { id, .. } if id == rule_id => {
+                        node.pos = egui::pos2(-560.0, y)
+                    }
+                    PolicyNode::Policy(id) if id == code => node.pos = egui::pos2(100.0, y),
+                    PolicyNode::Input => node.pos = egui::pos2(-970.0, -620.0),
+                    _ => {}
+                }
+            }
+        }
+
+        fn has_ball(shape: &egui::Shape) -> bool {
+            match shape {
+                egui::Shape::Circle(circle) => {
+                    circle.radius == 6.0 && circle.stroke.color == egui::Color32::BLACK
+                }
+                egui::Shape::Vec(shapes) => shapes.iter().any(has_ball),
+                _ => false,
+            }
+        }
+
+        fn simulation_frame(
+            editor: &mut Editor,
+            ctx: &egui::Context,
+            events: Vec<egui::Event>,
+        ) -> (egui::Pos2, Vec<egui::Pos2>, bool) {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(3000.0, 3200.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                editor.receive_result();
+                egui::Panel::top("test-simulation").show(ui, |ui| editor.simulator(ui));
+                egui::CentralPanel::default().show(ui, |ui| editor.policy_graph(ui));
+            });
+            output.textures_delta.clear();
+            let mut buttons = Vec::new();
+            let mut forms = Vec::new();
+            for shape in &output.shapes {
+                labels(&shape.shape, "Simulate", &mut buttons);
+                labels(&shape.shape, "Apply", &mut forms);
+            }
+            forms.sort_by(|left, right| left.y.total_cmp(&right.y));
+            (
+                buttons[0],
+                forms,
+                output.shapes.iter().any(|entry| has_ball(&entry.shape)),
+            )
+        }
+
+        let ctx = egui::Context::default();
+        simulation_frame(&mut simulator, &ctx, vec![]);
+        let (_, baseline, _) = simulation_frame(&mut simulator, &ctx, vec![]);
+        assert_eq!(baseline.len(), 6);
+        for (test, rule) in simulator.catalog.group[0]
+            .cases
+            .iter()
+            .map(|case| (case.input.clone(), case.expected.clone()))
+            .collect::<Vec<_>>()
+            .into_iter()
+            .zip(rules)
+        {
+            simulator.case = test.0;
+            let (pos, _, _) = simulation_frame(&mut simulator, &ctx, vec![]);
+            for pressed in [true, false] {
+                simulation_frame(
+                    &mut simulator,
+                    &ctx,
+                    vec![
+                        egui::Event::PointerMoved(pos),
+                        egui::Event::PointerButton {
+                            pos,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
+                );
+            }
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while simulator.pending.is_some() && std::time::Instant::now() < deadline {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                simulation_frame(&mut simulator, &ctx, vec![]);
+            }
+            assert!(simulator.pending.is_none());
+            let outcome = simulator.history.last().unwrap().outcome.as_ref().unwrap();
+            assert_eq!(outcome.rule_id.as_deref(), rule["id"].as_str());
+            assert_eq!(outcome.code.as_deref(), Some(test.1.as_str()));
+            let route = animation::Route::from_outcome(&simulator.graph, outcome).unwrap();
+            let [
+                animation::Port::Out(_),
+                animation::Port::In(input),
+                animation::Port::Out(output),
+                animation::Port::In(_),
+            ] = route.ports()
+            else {
+                panic!("expected Network → rule → classification")
+            };
+            assert_eq!(input.node, output.node);
+            assert!(
+                matches!(&simulator.graph[input.node], PolicyNode::Rule { id, .. } if Some(id.as_str()) == rule["id"].as_str())
+            );
+            let (_, after, drawn) = simulation_frame(&mut simulator, &ctx, vec![]);
+            assert!(drawn, "route ball was not painted for {}", rule["id"]);
+            assert_eq!(after, baseline, "rule forms shifted after simulation");
+        }
     }
 
     #[test]

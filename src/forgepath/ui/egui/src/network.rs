@@ -323,7 +323,12 @@ impl Network {
                     ui.ctx().request_repaint();
                 }
                 ui.add_space(2.0);
-                ui.add(egui::Label::new(simulation.unwrap_or("Waiting for a simulation")).wrap());
+                let status = simulation.unwrap_or("Waiting for a simulation");
+                ui.add_sized(
+                    [240.0, ui.text_style_height(&egui::TextStyle::Body)],
+                    egui::Label::new(status).truncate(),
+                )
+                .on_hover_text(status);
             });
             return;
         }

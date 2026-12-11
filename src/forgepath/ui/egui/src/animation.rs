@@ -5,7 +5,7 @@ use std::rc::Rc;
 use eframe::egui;
 use egui_snarl::{
     InPinId, NodeId, OutPinId, Snarl,
-    ui::{PinInfo, PinWireInfo, SnarlPin, SnarlStyle, WireStyle},
+    ui::{PinInfo, PinWireInfo, SnarlPin, SnarlStyle},
 };
 
 use crate::{Outcome, graph::PolicyNode};
@@ -51,12 +51,6 @@ pub fn pin(
     positions: &PinPositions,
 ) -> MeasuredPin {
     let tracks_port = route.is_some_and(|route| route.ports.contains(&port));
-    let straight = route.is_some_and(|route| route.straight_pins.contains(&port));
-    let info = if straight {
-        info.with_wire_style(WireStyle::Line)
-    } else {
-        info
-    };
     MeasuredPin {
         info,
         port,
@@ -66,7 +60,6 @@ pub fn pin(
 
 pub struct Route {
     ports: Vec<Port>,
-    straight_pins: Vec<Port>,
     arrival: egui::Color32,
 }
 
@@ -83,7 +76,6 @@ impl Route {
             output: 0,
         };
         let mut ports = vec![Port::Out(source_port)];
-        let mut straight_pins = Vec::new();
 
         if let Some(code) = &outcome.code
             && let Some(matched) = find(&|node| match node {
@@ -98,7 +90,6 @@ impl Route {
             };
             if graph.out_pin(source_port).remotes.contains(&rule_input) {
                 ports.push(Port::In(rule_input));
-                straight_pins.push(Port::In(rule_input));
                 if let Some(policy) =
                     find(&|node| matches!(node, PolicyNode::Policy(id) if id == code))
                     && let Some(target) = connected_target(graph, matched, policy)
@@ -108,15 +99,18 @@ impl Route {
                         output: 0,
                     };
                     ports.extend([Port::Out(rule_output), Port::In(target)]);
-                    straight_pins.push(Port::Out(rule_output));
                 }
             }
         }
         Some(Self {
             ports,
-            straight_pins,
             arrival: arrival_color(outcome),
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn ports(&self) -> &[Port] {
+        &self.ports
     }
 
     pub fn paint(
@@ -215,7 +209,6 @@ mod tests {
         };
         let route = Route::from_outcome(&graph, &outcome).unwrap();
         assert_eq!(route.ports.len(), 4);
-        assert_eq!(route.straight_pins.len(), 2);
         assert_eq!(route.arrival, RED);
         outcome.cooldown = Some("transient".into());
         assert_eq!(arrival_color(&outcome), YELLOW);

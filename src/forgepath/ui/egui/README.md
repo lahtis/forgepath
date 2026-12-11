@@ -65,6 +65,7 @@ voi kokeilla lisäämällä oman Provider error code -laatikon.
 Avaa [template-test-policy.toml](template-test-policy.toml) **Policy file…**
 -painikkeella. Siinä on yksi muokattava sääntölaatikko kutakin sääntöpohjaa varten.
 Valitse **Test cases → Template examples → Use input** ja paina **Simulate**.
+Pallo näyttää osuneen reitin. Laatikot ja suorat johdot pysyvät paikoillaan.
 Jos haluat säilyttää alkuperäisen testipohjan vertailua varten, tee ensin
 **Export copy** ja avaa kopio. Testipohjan policy-tauluissa on simulaation
 jäähymerkinnät.
