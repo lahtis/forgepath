@@ -1987,6 +1987,30 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
     catalog_directory.update_property(&[gtk4::accessible::Property::Label(&t.text("providers-catalog-directory"))]);
     page.append(&catalog_directory);
 
+    let scaffold_title = gtk4::Label::builder()
+        .label("Scaffold-profiili")
+        .halign(gtk4::Align::Start)
+        .margin_top(8)
+        .css_classes(["heading"])
+        .build();
+    page.append(&scaffold_title);
+    let scaffold_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    scaffold_row.append(&gtk4::Label::builder().label("Profiili").halign(gtk4::Align::Start).hexpand(true).build());
+    let scaffold_profiles = ["python_minimal", "python_modular", "gtk4_rust", "forgepath_monorepo", "custom"];
+    let scaffold_combo = gtk4::DropDown::from_strings(&scaffold_profiles);
+    if let Some(idx) = scaffold_profiles.iter().position(|p| *p == ui_settings.scaffold.profile.as_str()) {
+        scaffold_combo.set_selected(idx as u32);
+    }
+    scaffold_row.append(&scaffold_combo);
+    page.append(&scaffold_row);
+    let scaffold_note = gtk4::Label::builder()
+        .label("Käytä chat-komentoa /rakenne (esikatselu) tai /rakenne luo (luo puuttuvat kansiot).")
+        .halign(gtk4::Align::Start)
+        .wrap(true)
+        .css_classes(["dim-label"])
+        .build();
+    page.append(&scaffold_note);
+
     let save = gtk4::Button::with_label(&t.text("common-save"));
     save.add_css_class("suggested-action");
     save.set_halign(gtk4::Align::Start);
@@ -1997,6 +2021,8 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
 
     let settings_path_c = settings_path.clone();
     let invalid_catalog = t.text("providers-catalog-directory-unavailable");
+    let scaffold_combo_c = scaffold_combo.clone();
+    let scaffold_profiles_c = scaffold_profiles;
     save.connect_clicked(move |_| {
         let selected_lang = crate::i18n::SUPPORTED_LANGS.get(lang_combo.selected() as usize).copied().unwrap_or(crate::i18n::Lang::Fi);
         let lang_code = selected_lang.code().to_string();
@@ -2013,6 +2039,8 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
             settings.provider_catalog_dir = directory;
             settings.language = lang_code;
             settings.dry_run_default = dry_run.is_active();
+            let selected_profile = scaffold_profiles_c.get(scaffold_combo_c.selected() as usize).copied().unwrap_or("python_modular");
+            settings.scaffold.profile = selected_profile.to_string();
             match crate::services::settings::save_settings(path, &settings) {
                 Ok(()) => status.set_label(&crate::i18n::tf(selected_lang, "ui-settings-saved-path", &[("path", &path.display().to_string())])),
                 Err(e) => status.set_label(&crate::i18n::tf(selected_lang, "ui-settings-save-failed", &[("error", &e.to_string())])),
