@@ -55,3 +55,19 @@ def test_format_recall_evidence() -> None:
     assert "evidence only" in text.lower()
     assert "AGENTS.md:1" in text
     assert "legacy" in text
+
+
+def test_engine_build_repo_evidence_includes_notes_recall(tmp_path: Path) -> None:
+    from forgepath.core.config import AgentConfig
+    from forgepath.core.engine import ForgepathEngine
+
+    _write(tmp_path / "AGENTS.md", "Use canonical GTK4 paths only. No legacy fallback.")
+    cfg = AgentConfig()
+    cfg.notes_recall.enabled = True
+    cfg.notes_recall.inject_into_planner = True
+    cfg.notes_recall.sources = ["AGENTS.md"]
+
+    engine = ForgepathEngine(tmp_path, router=None, config=cfg)
+    evidence = engine._build_repo_evidence("How should GTK4 paths work?", ["AGENTS.md"])
+    assert "Project notes recall" in evidence
+    assert "AGENTS.md" in evidence
