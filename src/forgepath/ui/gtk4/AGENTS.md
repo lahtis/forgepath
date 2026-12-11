@@ -9,7 +9,7 @@ Guidance for AI agents (and automation) working in this GTK4/Rust UI crate.
 - **Boundary:** This GTK4 UI is completely separate from the Python coding-agent core/CLI layer. The repository root changelog/backlog belong primarily to the Python CLI/core.
 - **UI changelog/backlog:** GTK4 UI changes are recorded in `src/forgepath/ui/gtk4/CHANGELOG.md` and UI backlog/status in `src/forgepath/ui/gtk4/BACKLOG.md` (this directory). Use the repo-root changelog/backlog only for Python CLI/core changes.
 - **Layout:** `src/main.rs`, `src/app.rs`, `src/domain/` (commands/events/task/graph), `src/services/` (settings, projects, chat/models, provider/catalog/download, router drafts/graph, runner, state store), `src/ui/` (views/widgets/strings), `data/` (bundled catalogs), `docs/` (UI docs/plans), `Cargo.toml`, `README.md`.
-- **Key docs:** `README.md` (this directory), `CHANGELOG.md` and `BACKLOG.md` (this directory, GTK4 UI), `docs/fi/` (UI docs, including `docs/fi/suunnitelmat/`), repo root docs for Python/core context.
+- **Key docs:** `README.md` (this directory), `CHANGELOG.md` and `BACKLOG.md` (this directory, GTK4 UI), `docs/fi/` (Finnish UI docs; `docs/fi/README.md` is the table of contents, `docs/fi/suunnitelmat/` for larger plans), repo root docs for Python/core context.
 
 ## Setup and checks
 
@@ -36,7 +36,7 @@ Run checks before/after meaningful changes when possible. If you change UI behav
 
 Write all changelog prose in English, including headings and entries for past releases. Preserve file paths, commands, identifiers, and link anchors as written.
 
-For every GTK4 UI change you implement, update [CHANGELOG.md](CHANGELOG.md) and [BACKLOG.md](BACKLOG.md) in this directory as part of the same work before reporting completion. Summarize the change under `Unreleased` and keep backlog status in line with completed/follow-up work. Small plans can be written directly in `BACKLOG.md`; larger plans go to `docs/fi/suunnitelmat/` and `BACKLOG.md` must include a reference/link to the larger plan. For Python CLI/core changes, use the repo-root changelog/backlog instead. Update relevant documentation when the change affects usage, installation, configuration, or contributor workflows (including `README.md` in this directory for GTK4 UI behavior).
+For every GTK4 UI change you implement, update [CHANGELOG.md](CHANGELOG.md) and [BACKLOG.md](BACKLOG.md) in this directory as part of the same work before reporting completion. Summarize the change under `Unreleased` and keep backlog status in line with completed/follow-up work. Small plans can be written directly in `BACKLOG.md`; larger plans go to `docs/fi/suunnitelmat/` and `BACKLOG.md` must include a reference/link to the larger plan. For Python CLI/core changes, use the repo-root changelog/backlog instead. Update relevant documentation when the change affects usage, installation, configuration, or contributor workflows (including `README.md` in this directory for GTK4 UI behavior). Also write/update GTK4 UI documentation in `docs/fi/` when appropriate; `docs/fi/README.md` is the table of contents and must be updated when adding a new doc.
 
 After verification, review and stage only the changes for the current task, including documentation updates, and create a local Git commit before reporting completion. Keep unrelated changes outside the commit. Follow any user instruction to defer the commit. **Never push**; the user pushes manually.
 
