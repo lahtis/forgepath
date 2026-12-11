@@ -28,3 +28,7 @@ docs/compare-runs/*/logs/
 # Generated local artifacts
 /graph-export.json
 
+# Rust build artifacts (GTK4/egui UIs)
+/src/forgepath/ui/gtk4/target/
+/src/forgepath/ui/egui/target/
+
