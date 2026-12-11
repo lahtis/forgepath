@@ -41,3 +41,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 - [x] Oma GTK4 UI -changelog (`CHANGELOG.md`).
 - [x] Oma GTK4 UI -backlog (`BACKLOG.md`).
+
+## Palveluntarjoajapohjien editori
+
+- [x] Ryhmittele Router draft -lomake: yhteys ja mallit auki, tilitasot, tarkistustiedot, TOML/kaavio, vienti ja virheenkäsittely avattavissa erikseen. Tarkistus, tallennus ja tilaviestit pysyvät näkyvissä. Selkeät FI/EN-kenttäotsikot ja saavutettavat nimet.
+- [ ] Jatkokehitys: lomakkeen ja TOML-editorin muutostilan selkeä seuranta sekä kenttäkohtaiset validointivirheet.

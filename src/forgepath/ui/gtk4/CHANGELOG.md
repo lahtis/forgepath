@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Organize the provider template editor into collapsible connection, model, quota, verification, TOML, export, and error-handling sections. Keep validation, saving, and status visible outside the scrolling form; clarify FI/EN field labels and accessible names.
+
 - Add a GTK4-specific changelog and update agent instructions to use it for UI changes.
 - Add a GTK4-specific backlog and update agent instructions to use it for UI status tracking.
 - Document backlog/plans convention: small plans in backlog, larger plans in `docs/fi/suunnitelmat/` with backlog references.

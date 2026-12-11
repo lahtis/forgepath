@@ -236,7 +236,7 @@ fn build_ui(app: &adw::Application) {
         action.connect_activate(move |_, _| {
             let win = adw::Window::builder()
                 .transient_for(&window_c)
-                .title("Router-draftit")
+                .title(&crate::i18n::t(state_c.borrow().lang, "ui-router-drafts-title"))
                 .default_width(1100)
                 .default_height(760)
                 .modal(false)
@@ -698,6 +698,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     form_box.set_margin_end(12);
     let form_scroll = gtk4::ScrolledWindow::builder().vexpand(true).hexpand(true).child(&form_box).build();
     paned.set_end_child(Some(&form_scroll));
+    root.append(&paned);
 
     let selected_path = std::rc::Rc::new(std::cell::RefCell::new(None::<std::path::PathBuf>));
     let original_value = std::rc::Rc::new(std::cell::RefCell::new(toml::Value::Table(Default::default())));
@@ -712,14 +713,17 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     let model_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-model")).build();
     let models_addr_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-models-addr")).build();
     let models_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
+    models_view.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-router-field-models"))]);
     let models_frame = gtk4::Frame::new(Some(t.text("ui-router-field-models").as_str()));
     models_frame.set_child(Some(&gtk4::ScrolledWindow::builder().min_content_height(70).child(&models_view).build()));
     let status_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-research-status")).build();
     let checked_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-research-checked-on")).build();
     let notes_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
+    notes_view.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-router-field-notes"))]);
     let notes_frame = gtk4::Frame::new(Some(t.text("ui-router-field-notes").as_str()));
     notes_frame.set_child(Some(&gtk4::ScrolledWindow::builder().min_content_height(70).child(&notes_view).build()));
     let sources_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
+    sources_view.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-router-field-sources"))]);
     let sources_frame = gtk4::Frame::new(Some(t.text("ui-router-field-sources").as_str()));
     sources_frame.set_child(Some(&gtk4::ScrolledWindow::builder().min_content_height(70).child(&sources_view).build()));
 
@@ -728,20 +732,36 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         row.append(&gtk4::Label::builder().label(label).width_chars(18).xalign(0.0).build());
         let w: gtk4::Widget = widget.clone().upcast();
         w.set_hexpand(true);
+        w.update_property(&[gtk4::accessible::Property::Label(label)]);
         row.append(&w);
         parent.append(&row);
     }
 
-    add_row(&form_box, &t.text("ui-router-field-id"), &id_entry);
-    add_row(&form_box, &t.text("ui-router-field-name"), &name_entry);
-    add_row(&form_box, &t.text("ui-router-field-base-url"), &base_url_entry);
-    add_row(&form_box, &t.text("ui-router-field-api-key-env"), &api_key_env_entry);
-    add_row(&form_box, &t.text("ui-router-field-timeout"), &timeout_entry);
-    add_row(&form_box, &t.text("ui-router-field-tier"), &tier_entry);
-    add_row(&form_box, &t.text("ui-router-field-num-ctx"), &num_ctx_entry);
-    add_row(&form_box, &t.text("ui-router-field-model"), &model_entry);
-    add_row(&form_box, &t.text("ui-router-field-models-addr"), &models_addr_entry);
-    form_box.append(&models_frame);
+    fn section(parent: &gtk4::Box, title: &str, expanded: bool) -> gtk4::Box {
+        let content = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+        content.set_margin_top(12);
+        content.set_margin_bottom(12);
+        content.set_margin_start(12);
+        content.set_margin_end(12);
+        let expander = gtk4::Expander::builder()
+            .label(title).expanded(expanded).child(&content).build();
+        parent.append(&expander);
+        content
+    }
+
+    let connection = section(&form_box, &t.text("ui-router-section-connection"), true);
+    add_row(&connection, &t.text("ui-router-field-name"), &name_entry);
+    add_row(&connection, &t.text("ui-router-field-id"), &id_entry);
+    add_row(&connection, &t.text("ui-router-field-base-url"), &base_url_entry);
+    add_row(&connection, &t.text("ui-router-field-api-key-env"), &api_key_env_entry);
+    add_row(&connection, &t.text("ui-router-field-timeout"), &timeout_entry);
+    let models = section(&form_box, &t.text("ui-router-section-models"), true);
+    add_row(&models, &t.text("ui-router-field-model"), &model_entry);
+    add_row(&models, &t.text("ui-router-field-models-addr"), &models_addr_entry);
+    models.append(&models_frame);
+    add_row(&models, &t.text("ui-router-field-num-ctx"), &num_ctx_entry);
+    let limits = section(&form_box, &t.text("ui-router-tiers-title"), false);
+    add_row(&limits, &t.text("ui-router-field-tier"), &tier_entry);
 
     #[derive(Clone)]
     struct TierWidgets { row: gtk4::Box, id: gtk4::Entry, label: gtk4::Entry, rpm: gtk4::Entry, rpd: gtk4::Entry, tpm: gtk4::Entry, tpd: gtk4::Entry }
@@ -754,7 +774,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     tiers_outer.append(&tiers_box);
     tiers_outer.append(&add_tier_btn);
     tiers_frame.set_child(Some(&tiers_outer));
-    form_box.append(&tiers_frame);
+    limits.append(&tiers_frame);
 
     let tier_rows: std::rc::Rc<std::cell::RefCell<Vec<TierWidgets>>> = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let rebuild_tiers = {
@@ -822,15 +842,20 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     rebuild_tiers((0..=5).map(|i| crate::services::router_drafts::TierForm {
         id: format!("tier{i}"), label: String::new(), rpm: String::new(), rpd: String::new(), tpm: String::new(), tpd: String::new()
     }).collect());
-    add_row(&form_box, &t.text("ui-router-field-status"), &status_entry);
-    add_row(&form_box, &t.text("ui-router-field-checked-on"), &checked_entry);
-    form_box.append(&notes_frame);
-    form_box.append(&sources_frame);
+    let research = section(&form_box, &t.text("ui-router-section-research"), false);
+    add_row(&research, &t.text("ui-router-field-status"), &status_entry);
+    add_row(&research, &t.text("ui-router-field-checked-on"), &checked_entry);
+    research.append(&notes_frame);
+    research.append(&sources_frame);
 
     let raw_frame = gtk4::Frame::new(Some(t.text("ui-router-raw-toml-title").as_str())); 
     let raw_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::None).monospace(true).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
+    raw_view.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-router-raw-toml-title"))]);
     raw_frame.set_child(Some(&gtk4::ScrolledWindow::builder().min_content_height(220).vexpand(true).child(&raw_view).build()));
-    form_box.append(&raw_frame);
+    let advanced = section(&form_box, &t.text("ui-router-section-advanced"), false);
+    advanced.append(&gtk4::Label::builder()
+        .label(&t.text("ui-router-advanced-hint")).wrap(true).xalign(0.0).build());
+    advanced.append(&raw_frame);
 
     let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let validate_btn = gtk4::Button::with_label(&t.text("ui-router-validate"));
@@ -848,23 +873,25 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     save_btn.add_css_class("suggested-action");
     actions.append(&validate_btn);
     actions.append(&save_btn);
-    actions.append(&form_to_raw_btn);
-    actions.append(&raw_to_form_btn);
-    actions.append(&graph_btn);
-    form_box.append(&actions);
-    let sharing = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let raw_actions = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+    raw_actions.append(&form_to_raw_btn);
+    raw_actions.append(&raw_to_form_btn);
+    raw_actions.append(&graph_btn);
+    advanced.append(&raw_actions);
+    root.append(&actions);
+    let sharing = section(&form_box, &t.text("ui-router-section-export"), false);
     sharing.append(&export_provider);
     sharing.append(&export_runtime);
     sharing.append(&prepare_provider);
-    root.append(&sharing);
-    let error_actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let error_actions = section(&form_box, &t.text("ui-router-section-errors"), false);
     error_actions.append(&error_catalog);
     error_actions.append(&err_graph_btn);
     error_actions.append(&import_error);
-    root.append(&error_actions);
+    error_catalog.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-router-section-errors"))]);
 
     let status_label = gtk4::Label::builder().label("").halign(gtk4::Align::Start).wrap(true).selectable(true).build();
-    form_box.append(&status_label);
+    status_label.set_accessible_role(gtk4::AccessibleRole::Status);
+    root.append(&status_label);
 
     let all_drafts = std::rc::Rc::new(std::cell::RefCell::new(Vec::<crate::services::router_drafts::RouterDraftSummary>::new()));
     let render_list = {
@@ -1376,7 +1403,6 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         });
     }
 
-    root.append(&paned);
     (root, load_list)
 }
 fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: toml::Value, lang: Lang) {

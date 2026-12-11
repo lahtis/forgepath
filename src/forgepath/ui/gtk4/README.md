@@ -112,3 +112,9 @@ cargo run --features gui
 
 [egui-prototyyppi](../egui/README.md) käynnistyy omana ikkunanaan. Voit avata
 saman virhesääntöpohjan molemmissa editoreissa ja verrata simulaation reittejä.
+
+### Palveluntarjoajapohjien muokkaus (Router drafts)
+
+Avaa Router drafts ohjelman valikosta. Valitse pohja vasemman reunan hausta tai luo uusi. **Yhteys ja palveluntarjoaja** sekä **Mallit** ovat aluksi auki. Tilitasot ja käyttörajat, tarkistustiedot, TOML/kaavio, vienti sekä virheenkäsittely avautuvat omista otsikoistaan. Osioita voi avata ja sulkea myös näppäimistöllä.
+
+Tarkistus- ja tallennuspainikkeet sekä tulosviesti pysyvät lomakkeen vierittämisen ulkopuolella. Tallennus luo käyttäjän oman pohjan nykyiseen GTK4:n `routers/`-hakemistoon. TOML-tekstimuokkauksessa siirrä ensin lomake TOML:ään ja tekstimuokkauksen jälkeen TOML takaisin lomakkeeseen ennen tarkistusta ja tallennusta.
