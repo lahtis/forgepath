@@ -71,6 +71,7 @@ animaation nopeutta Network-laatikon **Speed**-säätimellä. Lopuksi näet,
 montako tulosta vastasi odotettua, ja kaikki ajot löytyvät simulaatiohistoriasta.
 **Test cases** näyttää ajossa olevan testin nimen. Tapausten vieressä näkyy
 **Passed**, **Failed** tai **Simulation error**, ja tulokset jäävät näkyviin ajon jälkeen.
+**Failed**-tapauksen alla **Expected** näyttää odotetun tuloksen ja **Actual** saadun tuloksen.
 Yksittäisen tapauksen voit ajaa painamalla **Use input** ja sitten **Simulate**.
 Jos haluat säilyttää alkuperäisen testipohjan vertailua varten, tee ensin
 **Export copy** ja avaa kopio. Testipohjan policy-tauluissa on simulaation

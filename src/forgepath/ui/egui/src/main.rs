@@ -198,7 +198,7 @@ impl From<Template> for PaletteItem {
 }
 
 impl PaletteItem {
-    fn label(self) -> &'static str {
+    fn label(&self) -> &'static str {
         match self {
             Self::Rule(template) => template.label(),
             Self::Network => "Network",
@@ -213,18 +213,18 @@ struct TestRun {
     started: usize,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(PartialEq)]
 enum TestResult {
     Passed,
-    Failed,
+    Failed { expected: String, actual: String },
     Error,
 }
 
 impl TestResult {
-    fn label(self) -> &'static str {
+    fn label(&self) -> &'static str {
         match self {
             Self::Passed => "Passed",
-            Self::Failed => "Failed",
+            Self::Failed { .. } => "Failed",
             Self::Error => "Simulation error",
         }
     }
@@ -397,7 +397,13 @@ impl Editor {
                             let result = if outcome.code.as_deref() == Some(&test.expected) {
                                 TestResult::Passed
                             } else {
-                                TestResult::Failed
+                                TestResult::Failed {
+                                    expected: test.expected.clone(),
+                                    actual: outcome
+                                        .code
+                                        .clone()
+                                        .unwrap_or_else(|| outcome.summary()),
+                                }
                             };
                             self.test_results.push(result);
                             self.message = format!("{} · {}", test.name, self.message);
@@ -697,7 +703,7 @@ impl Editor {
             let passed = self
                 .test_results
                 .iter()
-                .filter(|&&result| result == TestResult::Passed)
+                .filter(|result| **result == TestResult::Passed)
                 .count();
             self.message = format!(
                 "Finished {} tests · {passed} matched the expected result",
@@ -764,7 +770,15 @@ impl Editor {
                             ui.label(status);
                         }
                     });
-                    ui.label(&test.expected);
+                    if template_examples
+                        && let Some(TestResult::Failed { expected, actual }) =
+                            self.test_results.get(index)
+                    {
+                        ui.label(format!("Expected: {expected}"));
+                        ui.label(format!("Actual: {actual}"));
+                    } else {
+                        ui.label(&test.expected);
+                    }
                     if let Some(source) = &test.source {
                         ui.label(source);
                     }
@@ -1771,7 +1785,26 @@ hint = "Tarkista OpenCode-istunnon vaatimukset."
             assert_eq!(passed_labels.len(), if fail_one { 5 } else { 6 });
             assert_eq!(failed_labels.len(), usize::from(fail_one));
             if fail_one {
-                assert!(simulator.test_results[1] == TestResult::Failed);
+                assert!(
+                    matches!(&simulator.test_results[1], TestResult::Failed { expected, actual }
+                    if expected == "INTENTIONAL_TEST_MISMATCH" && actual == "MISSING_SESSION_ID")
+                );
+                let mut expected_labels = Vec::new();
+                let mut actual_labels = Vec::new();
+                for shape in &output.shapes {
+                    labels(
+                        &shape.shape,
+                        "Expected: INTENTIONAL_TEST_MISMATCH",
+                        &mut expected_labels,
+                    );
+                    labels(
+                        &shape.shape,
+                        "Actual: MISSING_SESSION_ID",
+                        &mut actual_labels,
+                    );
+                }
+                assert_eq!(expected_labels.len(), 1);
+                assert_eq!(actual_labels.len(), 1);
                 assert!(
                     simulator.test_results[2..]
                         .iter()
