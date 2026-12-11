@@ -128,3 +128,5 @@ Listan yläpuolella **Palveluntarjoajakatalogi** avaa yhden katalogikansion: ase
 Palveluntarjoajan **Tunniste** (`provider.id`) on pakollinen tekninen tunniste, esimerkiksi `groq`; pelkkä **Nimi** ei korvaa sitä. **Oletustaso (valinnainen)** (`provider.tier`) voi jäädä tyhjäksi myös silloin, kun määrityksessä on useita tilitasoja (`tier0`, `tier1`). Tämä kenttä ei ole tilitasorivin tunniste.
 
 Virheenkäsittelyn valitsimen oletus on **OpenAI-compatible (built-in)**. **Mistral (built-in)** on erikseen valittava palvelukohtainen vaihtoehto. Listan päivittäminen säilyttää nykyisen valinnan, jos se on edelleen saatavilla.
+
+**API-avaimen ympäristömuuttuja** -kentän **Ehdota nimeä** täyttää kenttään palveluntarjoajan tunnisteesta muodostetun nimen, esimerkiksi `nvidia` → `NVIDIA_API_KEY`. Jos tunniste puuttuu, käytetään nimeä. Ehdotus korvaa kentän nykyisen tekstin vain painiketta painettaessa ja sitä voi muokata. Painike ei luo API-avainta eikä aseta ympäristömuuttujaa.

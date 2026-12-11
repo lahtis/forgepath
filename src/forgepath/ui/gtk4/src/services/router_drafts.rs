@@ -38,6 +38,27 @@ pub struct RouterForm {
     pub sources: String, // one per line
 }
 
+/// Suggest a portable environment-variable name, preferring the stable provider ID.
+pub fn suggest_api_key_env(id: &str, name: &str) -> Option<String> {
+    let source = if id.trim().is_empty() { name.trim() } else { id.trim() };
+    let mut prefix = String::new();
+    for ch in source.chars() {
+        if ch.is_ascii_alphanumeric() {
+            prefix.push(ch.to_ascii_uppercase());
+        } else if !prefix.is_empty() && !prefix.ends_with('_') {
+            prefix.push('_');
+        }
+    }
+    let mut prefix = prefix.trim_end_matches('_').to_owned();
+    if prefix.is_empty() {
+        return None;
+    }
+    if prefix.starts_with(|ch: char| ch.is_ascii_digit()) {
+        prefix.insert(0, '_');
+    }
+    Some(format!("{prefix}_API_KEY"))
+}
+
 pub fn repo_routers_dir(repo_root: &Path) -> PathBuf {
     repo_root.join("routers")
 }
@@ -579,6 +600,20 @@ mod tests {
         let errors = validate_value(&updated);
         assert_eq!(errors.len(), 1);
         assert!(errors[0].contains("provider.id"));
+    }
+
+    #[test]
+    fn api_key_env_suggestions_are_portable_and_prefer_the_identifier() {
+        for (id, name, expected) in [
+            ("nvidia", "NVIDIA NIM", Some("NVIDIA_API_KEY")),
+            ("my-provider", "Other", Some("MY_PROVIDER_API_KEY")),
+            ("", " NVIDIA NIM ", Some("NVIDIA_NIM_API_KEY")),
+            (" 123 / cloud ", "", Some("_123_CLOUD_API_KEY")),
+            ("", "", None),
+            ("---", "", None),
+        ] {
+            assert_eq!(suggest_api_key_env(id, name).as_deref(), expected);
+        }
     }
 
     #[test]

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add a localized “Suggest name” button beside the provider API-key environment-variable field. Generate a portable variable name from the provider identifier (or display name when empty), such as `NVIDIA_API_KEY`, and leave the result editable.
+
 - Default the error-handling selector to the built-in OpenAI-compatible template instead of the provider-specific Mistral template, while preserving an existing selection on refresh.
 
 - Rename the provider editor, menu, source selectors, save actions, and status messages to service-provider terminology in Finnish and English. Keep technical paths and configuration identifiers unchanged.

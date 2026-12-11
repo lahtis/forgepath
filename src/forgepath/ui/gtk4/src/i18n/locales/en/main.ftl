@@ -474,3 +474,6 @@ ui-router-source-unavailable = The configuration directory could not be determin
 
 ui-router-id-hint = Technical identifier, for example groq. The Name field is separate and does not replace the identifier.
 ui-router-default-tier-hint = Optional default tier, for example free or paid. Leave empty when the provider configuration only defines the available account tiers.
+
+ui-router-suggest-api-key = Suggest name
+ui-router-suggest-api-key-hint = Fills the field with a name based on the identifier, for example nvidia → NVIDIA_API_KEY. Uses the provider name if the identifier is empty. Does not create an API key or set an environment variable.

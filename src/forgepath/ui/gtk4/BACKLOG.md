@@ -58,3 +58,5 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] Käyttöliittymän nimeäminen: Palveluntarjoajat, Palveluntarjoajakatalogi ja Omat palveluntarjoajat. Tallennus-, tuonti-, vienti- ja tilatekstit yhtenäistetty FI/EN; `routers/`-polut säilyvät teknisinä niminä.
 
 - [x] Virheenkäsittelyn oletus on OpenAI-compatible. Mistralin oma pohja säilyy erikseen valittavana; listan päivitys säilyttää käyttäjän nykyisen valinnan.
+
+- [x] API-avaimen ympäristömuuttujan Ehdota nimeä -painike: tunnisteesta esim. `nvidia` → `NVIDIA_API_KEY`, nimestä jos tunniste puuttuu. FI/EN-vihje ja ruudunlukijakuvaus; ehdotus jää muokattavaksi.

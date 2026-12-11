@@ -798,7 +798,41 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     add_row(&connection, &t.text("ui-router-field-name"), &name_entry);
     add_row(&connection, &t.text("ui-router-field-id"), &id_entry);
     add_row(&connection, &t.text("ui-router-field-base-url"), &base_url_entry);
-    add_row(&connection, &t.text("ui-router-field-api-key-env"), &api_key_env_entry);
+    let api_key_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    api_key_env_entry.set_hexpand(true);
+    api_key_env_entry.update_property(&[
+        gtk4::accessible::Property::Label(&t.text("ui-router-field-api-key-env")),
+    ]);
+    let suggest_key = gtk4::Button::with_label(&t.text("ui-router-suggest-api-key"));
+    let suggestion_hint = t.text("ui-router-suggest-api-key-hint");
+    suggest_key.set_tooltip_text(Some(&suggestion_hint));
+    suggest_key.update_property(&[
+        gtk4::accessible::Property::Description(&suggestion_hint),
+    ]);
+    suggest_key.set_sensitive(false);
+    api_key_row.append(&api_key_env_entry);
+    api_key_row.append(&suggest_key);
+    add_row(&connection, &t.text("ui-router-field-api-key-env"), &api_key_row);
+    for entry in [&id_entry, &name_entry] {
+        let id = id_entry.clone();
+        let name = name_entry.clone();
+        let button = suggest_key.clone();
+        entry.connect_changed(move |_| {
+            button.set_sensitive(router_drafts::suggest_api_key_env(&id.text(), &name.text()).is_some());
+        });
+    }
+    {
+        let id = id_entry.clone();
+        let name = name_entry.clone();
+        let target = api_key_env_entry.clone();
+        suggest_key.connect_clicked(move |_| {
+            if let Some(suggestion) = router_drafts::suggest_api_key_env(&id.text(), &name.text()) {
+                target.set_text(&suggestion);
+                target.grab_focus();
+                target.select_region(0, -1);
+            }
+        });
+    }
     add_row(&connection, &t.text("ui-router-field-timeout"), &timeout_entry);
     let models = section(&form_box, &t.text("ui-router-section-models"), true);
     add_row(&models, &t.text("ui-router-field-model"), &model_entry);
