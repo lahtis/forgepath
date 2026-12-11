@@ -460,3 +460,9 @@ ui-router-rpm-hint = RPM = pyyntöjä minuutissa. Esimerkiksi 30 tarkoittaa enin
 ui-router-rpd-hint = RPD = pyyntöjä päivässä. Esimerkiksi 1000 tarkoittaa enintään 1 000 pyyntöä päivässä. Syötä pelkkä numero.
 ui-router-tpm-hint = TPM = tokeneita minuutissa. Token on mallin käsittelemä tekstiyksikkö, esimerkiksi sanan osa. Syötä pelkkä numero.
 ui-router-tpd-hint = TPD = tokeneita päivässä. Token on mallin käsittelemä tekstiyksikkö, esimerkiksi sanan osa. Syötä pelkkä numero.
+
+ui-router-status-draft = Luonnos
+ui-router-status-checked = Tarkistettu
+ui-router-status-documentation = Vain dokumentaatio
+ui-router-status-account-limits = Tarkistettu tilikohtaisilla rajoilla
+ui-router-status-unspecified = Ei määritetty

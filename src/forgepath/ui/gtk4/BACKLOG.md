@@ -48,3 +48,5 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [ ] Jatkokehitys: lomakkeen ja TOML-editorin muutostilan selkeä seuranta sekä kenttäkohtaiset validointivirheet.
 
 - [x] Tilitasojen RPM/RPD/TPM/TPD-kenttien FI/EN-työkaluvihjeet ja ruudunlukijakuvaukset selittävät yksiköt ja numeroiden syöttötavan.
+
+- [x] Tarkistuksen tila valitaan FI/EN-pudotusvalikosta. Nykyiset TOML-tilat sekä mahdolliset omat/tyhjät arvot säilyvät pohjaa avattaessa.

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Replace the provider template verification-status text field with a localized dropdown for draft, checked, documentation-only, and account-limit-verified states, preserving existing custom or unspecified values.
+
 - Explain RPM, RPD, TPM, and TPD in localized account-tier field tooltips and screen-reader descriptions, including request-limit examples and numeric input guidance.
 
 - Organize the provider template editor into collapsible connection, model, quota, verification, TOML, export, and error-handling sections. Keep validation, saving, and status visible outside the scrolling form; clarify FI/EN field labels and accessible names.

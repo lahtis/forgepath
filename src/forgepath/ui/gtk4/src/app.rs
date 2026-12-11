@@ -716,7 +716,29 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     models_view.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-router-field-models"))]);
     let models_frame = gtk4::Frame::new(Some(t.text("ui-router-field-models").as_str()));
     models_frame.set_child(Some(&gtk4::ScrolledWindow::builder().min_content_height(70).child(&models_view).build()));
-    let status_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-research-status")).build();
+    fn set_research_status(combo: &gtk4::ComboBoxText, value: &str, lang: Lang) {
+        combo.remove_all();
+        for (id, key) in [
+            ("draft", "ui-router-status-draft"),
+            ("checked", "ui-router-status-checked"),
+            ("documentation_only", "ui-router-status-documentation"),
+            ("verified_with_account_limits", "ui-router-status-account-limits"),
+        ] {
+            combo.append(Some(id), &crate::i18n::t(lang, key));
+        }
+        // Preserve unspecified or custom values when opening existing templates.
+        if !combo.set_active_id(Some(value)) {
+            let label = if value.is_empty() {
+                crate::i18n::t(lang, "ui-router-status-unspecified")
+            } else {
+                value.to_owned()
+            };
+            combo.append(Some(value), &label);
+            combo.set_active_id(Some(value));
+        }
+    }
+    let status_entry = gtk4::ComboBoxText::new();
+    set_research_status(&status_entry, "draft", lang);
     let checked_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-research-checked-on")).build();
     let notes_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
     notes_view.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-router-field-notes"))]);
@@ -987,7 +1009,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             rebuild_tiers((0..=5).map(|i| crate::services::router_drafts::TierForm {
                 id: format!("tier{i}"), label: String::new(), rpm: String::new(), rpd: String::new(), tpm: String::new(), tpd: String::new()
             }).collect());
-            status_entry.set_text("draft");
+            set_research_status(&status_entry, "draft", lang);
             checked_entry.set_text("");
             notes_view.buffer().set_text("");
             sources_view.buffer().set_text("");
@@ -1046,7 +1068,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     models_addr_entry.set_text(&form.models_addr);
                     models_view.buffer().set_text(&form.models);
                     rebuild_tiers(form.tiers.clone());
-                    status_entry.set_text(&form.research_status);
+                    set_research_status(&status_entry, &form.research_status, lang);
                     checked_entry.set_text(&form.checked_on);
                     notes_view.buffer().set_text(&form.notes);
                     sources_view.buffer().set_text(&form.sources);
@@ -1093,7 +1115,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                 models_addr: models_addr_entry.text().to_string(),
                 num_ctx: num_ctx_entry.text().to_string(),
                 tiers: collect_tiers(),
-                research_status: status_entry.text().to_string(),
+                research_status: status_entry.active_id().map(|id| id.to_string()).unwrap_or_default(),
                 checked_on: checked_entry.text().to_string(),
                 notes,
                 sources,
@@ -1170,7 +1192,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                             models_addr_entry.set_text(&form.models_addr);
                             models_view.buffer().set_text(&form.models);
                             rebuild_tiers(form.tiers.clone());
-                            status_entry.set_text(&form.research_status);
+                            set_research_status(&status_entry, &form.research_status, lang);
                             checked_entry.set_text(&form.checked_on);
                             notes_view.buffer().set_text(&form.notes);
                             sources_view.buffer().set_text(&form.sources);

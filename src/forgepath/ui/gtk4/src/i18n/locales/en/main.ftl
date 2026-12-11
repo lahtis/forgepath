@@ -460,3 +460,9 @@ ui-router-rpm-hint = RPM = requests per minute. For example, 30 means at most 30
 ui-router-rpd-hint = RPD = requests per day. For example, 1000 means at most 1,000 requests per day. Enter a number only.
 ui-router-tpm-hint = TPM = tokens per minute. A token is a unit of text processed by the model, such as part of a word. Enter a number only.
 ui-router-tpd-hint = TPD = tokens per day. A token is a unit of text processed by the model, such as part of a word. Enter a number only.
+
+ui-router-status-draft = Draft
+ui-router-status-checked = Checked
+ui-router-status-documentation = Documentation only
+ui-router-status-account-limits = Verified with account limits
+ui-router-status-unspecified = Not specified
