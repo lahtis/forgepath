@@ -130,3 +130,5 @@ Palveluntarjoajan **Tunniste** (`provider.id`) on pakollinen tekninen tunniste, 
 Virheenkäsittelyn valitsimen oletus on **OpenAI-compatible (built-in)**. **Mistral (built-in)** on erikseen valittava palvelukohtainen vaihtoehto. Listan päivittäminen säilyttää nykyisen valinnan, jos se on edelleen saatavilla.
 
 **API-avaimen ympäristömuuttuja** -kentän **Ehdota nimeä** täyttää kenttään palveluntarjoajan tunnisteesta muodostetun nimen, esimerkiksi `nvidia` → `NVIDIA_API_KEY`. Jos tunniste puuttuu, käytetään nimeä. Ehdotus korvaa kentän nykyisen tekstin vain painiketta painettaessa ja sitä voi muokata. Painike ei luo API-avainta eikä aseta ympäristömuuttujaa.
+
+Kun valitset tarkistuksen tilaksi **Tarkistettu** tai **Tarkistettu tilikohtaisilla rajoilla**, **Tarkistuspäivä** päivittyy koneen paikalliseksi päivämääräksi muodossa `YYYY-MM-DD`. Päivää voi korjata käsin. Tallennetun määrityksen avaaminen tai TOML:n siirtäminen lomakkeeseen säilyttää tallennetun päivän. Muiden tilojen valinta ei tyhjennä aiempaa tarkistuspäivää.

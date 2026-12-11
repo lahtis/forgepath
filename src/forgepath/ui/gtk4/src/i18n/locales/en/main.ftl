@@ -477,3 +477,5 @@ ui-router-default-tier-hint = Optional default tier, for example free or paid. L
 
 ui-router-suggest-api-key = Suggest name
 ui-router-suggest-api-key-hint = Fills the field with a name based on the identifier, for example nvidia → NVIDIA_API_KEY. Uses the provider name if the identifier is empty. Does not create an API key or set an environment variable.
+
+ui-router-checked-on-hint = Automatically filled with today’s local date when selecting Checked or Verified with account limits. Format: YYYY-MM-DD. You can also edit the date manually.

@@ -60,3 +60,5 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] Virheenkäsittelyn oletus on OpenAI-compatible. Mistralin oma pohja säilyy erikseen valittavana; listan päivitys säilyttää käyttäjän nykyisen valinnan.
 
 - [x] API-avaimen ympäristömuuttujan Ehdota nimeä -painike: tunnisteesta esim. `nvidia` → `NVIDIA_API_KEY`, nimestä jos tunniste puuttuu. FI/EN-vihje ja ruudunlukijakuvaus; ehdotus jää muokattavaksi.
+
+- [x] Tarkistuspäivä täyttyy paikallisella päivämäärällä (`YYYY-MM-DD`), kun valitaan Tarkistettu tai Tarkistettu tilikohtaisilla rajoilla. Tiedoston/TOML:n avaus säilyttää tallennetun päivän; päivää voi muokata käsin.

@@ -477,3 +477,5 @@ ui-router-default-tier-hint = Valinnainen oletustaso, esimerkiksi free tai paid.
 
 ui-router-suggest-api-key = Ehdota nimeä
 ui-router-suggest-api-key-hint = Täyttää kenttään tunnisteesta muodostetun nimen, esimerkiksi nvidia → NVIDIA_API_KEY. Jos tunniste puuttuu, käytetään palveluntarjoajan nimeä. Ei luo API-avainta eikä aseta ympäristömuuttujaa.
+
+ui-router-checked-on-hint = Täytetään automaattisesti tämän päivän paikallisella päivämäärällä, kun tilaksi valitaan Tarkistettu tai Tarkistettu tilikohtaisilla rajoilla. Muoto: VVVV-KK-PP. Päivää voi myös muokata itse.

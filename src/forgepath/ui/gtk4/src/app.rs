@@ -763,6 +763,22 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     let status_entry = gtk4::ComboBoxText::new();
     set_research_status(&status_entry, "draft", lang);
     let checked_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-research-checked-on")).build();
+    let checked_hint = t.text("ui-router-checked-on-hint");
+    checked_entry.set_tooltip_text(Some(&checked_hint));
+    checked_entry.update_property(&[gtk4::accessible::Property::Description(&checked_hint)]);
+    {
+        let checked_entry = checked_entry.clone();
+        status_entry.connect_changed(move |combo| {
+            if matches!(combo.active_id().as_deref(), Some("checked" | "verified_with_account_limits")) {
+                if let Ok(today) = gtk4::glib::DateTime::now_local().and_then(|date| date.format("%Y-%m-%d")) {
+                    checked_entry.set_text(&today);
+                }
+            }
+        });
+    }
+    // File/TOML loading below restores checked_on after setting the status,
+    // preserving the stored date instead of treating a load as a new verification.
+
     let notes_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
     notes_view.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-router-field-notes"))]);
     let notes_frame = gtk4::Frame::new(Some(t.text("ui-router-field-notes").as_str()));
