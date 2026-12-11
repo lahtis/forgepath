@@ -977,6 +977,101 @@ class MemoryConfig:
 
 
 @dataclass
+class NotesRecallConfig:
+    enabled: bool = False
+    show_panel: bool = True
+    inject_into_planner: bool = True
+    max_files: int = 3
+    max_snippets: int = 3
+    sources: list[str] = field(default_factory=lambda: ["AGENTS.md", "BACKLOG.md", "CHANGELOG.md", "docs", "README.md"])
+    extra_paths: list[str] = field(default_factory=list)
+    exclude: list[str] = field(default_factory=lambda: [".git", "node_modules", "__pycache__", "target", ".venv"])
+
+    @classmethod
+    def from_dict(cls, data: Any) -> "NotesRecallConfig":
+        if data is None:
+            return cls()
+        if not isinstance(data, dict):
+            raise ValueError("notes_recall must be a table")
+        def _str_list(key: str, default: list[str]) -> list[str]:
+            raw = data.get(key, default)
+            if not isinstance(raw, list) or not all(isinstance(x, str) for x in raw):
+                raise ValueError(f"notes_recall.{key} must be a list of strings")
+            out: list[str] = []
+            for item in raw:
+                val = str(item).strip()
+                if val and val not in out:
+                    out.append(val)
+            return out
+        return cls(
+            enabled=bool(data.get("enabled", False)),
+            show_panel=bool(data.get("show_panel", True)),
+            inject_into_planner=bool(data.get("inject_into_planner", True)),
+            max_files=max(0, int(data.get("max_files", 3))),
+            max_snippets=max(0, int(data.get("max_snippets", 3))),
+            sources=_str_list("sources", ["AGENTS.md", "BACKLOG.md", "CHANGELOG.md", "docs", "README.md"]),
+            extra_paths=_str_list("extra_paths", []),
+            exclude=_str_list("exclude", [".git", "node_modules", "__pycache__", "target", ".venv"]),
+        )
+
+    def validate(self) -> None:
+        for name, val in (("max_files", self.max_files), ("max_snippets", self.max_snippets)):
+            if type(val) is not int or val < 0:
+                raise ValueError(f"notes_recall.{name} must be a non-negative integer")
+        for name in ("sources", "extra_paths", "exclude"):
+            val = getattr(self, name)
+            if not isinstance(val, list) or not all(isinstance(x, str) and x.strip() for x in val):
+                raise ValueError(f"notes_recall.{name} must be a list of non-empty strings")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "enabled": bool(self.enabled),
+            "show_panel": bool(self.show_panel),
+            "inject_into_planner": bool(self.inject_into_planner),
+            "max_files": int(self.max_files),
+            "max_snippets": int(self.max_snippets),
+            "sources": list(self.sources),
+            "extra_paths": list(self.extra_paths),
+            "exclude": list(self.exclude),
+        }
+
+
+@dataclass
+class ScaffoldConfig:
+    profile: str = "python_modular"
+    preview: bool = True
+    create_missing_only: bool = True
+
+    @classmethod
+    def from_dict(cls, data: Any) -> "ScaffoldConfig":
+        if data is None:
+            return cls()
+        if not isinstance(data, dict):
+            raise ValueError("scaffold must be a table")
+        profile = str(data.get("profile", "python_modular") or "python_modular").strip()
+        allowed = {"python_minimal", "python_modular", "gtk4_rust", "forgepath_monorepo", "custom"}
+        if profile not in allowed:
+            raise ValueError("scaffold.profile must be one of: " + ", ".join(sorted(allowed)))
+        return cls(
+            profile=profile,
+            preview=bool(data.get("preview", True)),
+            create_missing_only=bool(data.get("create_missing_only", True)),
+        )
+
+    def validate(self) -> None:
+        allowed = {"python_minimal", "python_modular", "gtk4_rust", "forgepath_monorepo", "custom"}
+        if self.profile not in allowed:
+            raise ValueError("scaffold.profile must be one of: " + ", ".join(sorted(allowed)))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "profile": str(self.profile),
+            "preview": bool(self.preview),
+            "create_missing_only": bool(self.create_missing_only),
+        }
+
+
+@dataclass
 class AgentConfig:
     providers: dict[str, ProviderConfig] = field(default_factory=dict)
     role_chains: dict[str, list[str]] = field(default_factory=dict)
@@ -1029,6 +1124,8 @@ class AgentConfig:
     model_quality: ModelQualityConfig = field(default_factory=ModelQualityConfig)
     mcp: McpConfig = field(default_factory=McpConfig)
     memory: MemoryConfig = field(default_factory=MemoryConfig)
+    notes_recall: NotesRecallConfig = field(default_factory=NotesRecallConfig)
+    scaffold: ScaffoldConfig = field(default_factory=ScaffoldConfig)
     skills: SkillsConfig = field(default_factory=SkillsConfig)
     router_templates: dict[str, Any] = field(default_factory=dict)
     provider_error_policies: dict[str, ProviderErrorPolicy] = field(default_factory=dict)
@@ -1364,6 +1461,8 @@ class AgentConfig:
 
         mcp = McpConfig.from_dict(data.get("mcp"))
         memory = MemoryConfig.from_dict(data.get("memory"))
+        notes_recall = NotesRecallConfig.from_dict(data.get("notes_recall"))
+        scaffold = ScaffoldConfig.from_dict(data.get("scaffold"))
 
         cfg = cls(
             providers=providers,
@@ -1388,6 +1487,8 @@ class AgentConfig:
             model_quality=ModelQualityConfig.from_dict(agent_raw.get("model_quality", {})),
             mcp=mcp,
             memory=memory,
+            notes_recall=notes_recall,
+            scaffold=scaffold,
             skills=SkillsConfig.from_dict(data.get("skills")),
             router_templates=router_templates,
             provider_error_policies=error_policies,
@@ -1488,6 +1589,8 @@ class AgentConfig:
             raise ValueError("agent.dotenv_path must be a user-specific path outside git repositories")
         self.mcp.validate()
         self.memory.validate()
+        self.notes_recall.validate()
+        self.scaffold.validate()
         self.skills.validate()
 
     def role_config(self, role: str) -> RoleConfig | None:
@@ -1586,6 +1689,10 @@ class AgentConfig:
             out["mcp"] = self.mcp.to_dict()
         if self.memory != MemoryConfig():
             out["memory"] = self.memory.to_dict()
+        if self.notes_recall != NotesRecallConfig():
+            out["notes_recall"] = self.notes_recall.to_dict()
+        if self.scaffold != ScaffoldConfig():
+            out["scaffold"] = self.scaffold.to_dict()
         if self.skills != SkillsConfig():
             out["skills"] = asdict(self.skills)
         return out
