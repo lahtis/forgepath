@@ -2608,6 +2608,45 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                 chat.clear();
                 chat.append_message("system", &crate::i18n::t(lang, "chat-cleared"));
             }
+            Command::ScaffoldPreview => {
+                let Some(repo) = project.clone() else {
+                    chat.append_message("system", &crate::i18n::t(lang, "chat-select-project-first"));
+                    return;
+                };
+                let settings_path = crate::services::settings::default_settings_file();
+                let settings = settings_path.as_ref().map(crate::services::settings::load_settings).unwrap_or_default();
+                let plan = crate::services::scaffold::plan(&repo, &settings.scaffold);
+                let mut lines = vec![format!("Scaffold profile: {}", plan.profile)];
+                if plan.missing.is_empty() {
+                    lines.push("No missing folders.".to_string());
+                } else {
+                    lines.push("Missing folders:".to_string());
+                    for p in &plan.missing { lines.push(format!("- {p}")); }
+                }
+                if !plan.existing.is_empty() {
+                    lines.push("Existing:".to_string());
+                    for p in &plan.existing { lines.push(format!("- {p}")); }
+                }
+                lines.push("Create with: /rakenne luo".to_string());
+                chat.append_message("system", &lines.join("\n"));
+            }
+            Command::ScaffoldCreate => {
+                let Some(repo) = project.clone() else {
+                    chat.append_message("system", &crate::i18n::t(lang, "chat-select-project-first"));
+                    return;
+                };
+                let settings_path = crate::services::settings::default_settings_file();
+                let settings = settings_path.as_ref().map(crate::services::settings::load_settings).unwrap_or_default();
+                let plan = crate::services::scaffold::plan(&repo, &settings.scaffold);
+                let created = crate::services::scaffold::create_missing_in(&repo, &plan);
+                if created.is_empty() {
+                    chat.append_message("system", "No missing folders to create.");
+                } else {
+                    let mut lines = vec!["Created folders:".to_string()];
+                    for p in &created { lines.push(format!("- {p}")); }
+                    chat.append_message("system", &lines.join("\n"));
+                }
+            }
             Command::MemorySearch { query } => {
                 start_mcp_memory_search(query, project.clone(), conversation.clone(), chat.clone(), status.clone(), lang);
             }

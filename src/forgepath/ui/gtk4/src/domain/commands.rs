@@ -6,6 +6,8 @@ pub enum Command {
     ShowDiff,
     Merge,
     Clear,
+    ScaffoldPreview,
+    ScaffoldCreate,
     MemorySearch { query: String },
     MemorySave { content: String, title: Option<String>, tags: Vec<String> },
     MemoryRead { id: String },
@@ -33,8 +35,17 @@ pub fn parse_command(input: &str) -> Option<Command> {
         "/show-diff" | "/diff" | "/nayta-diff" => Some(Command::ShowDiff),
         "/merge" | "/yhdista" => Some(Command::Merge),
         "/clear" | "/tyhjenna" | "/tyhjennä" => Some(Command::Clear),
+        "/rakenne" | "/scaffold" => Some(parse_scaffold_command(arg)),
         "/muisti" | "/memory" => parse_memory_command(arg),
         _ => None,
+    }
+}
+
+fn parse_scaffold_command(arg: Option<&str>) -> Command {
+    let sub = arg.unwrap_or("").trim().to_lowercase();
+    match sub.as_str() {
+        "luo" | "create" | "apply" => Command::ScaffoldCreate,
+        _ => Command::ScaffoldPreview,
     }
 }
 
