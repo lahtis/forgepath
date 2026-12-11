@@ -141,7 +141,7 @@ fn load_tiers(provider: Option<&toml::value::Table>) -> Vec<TierForm> {
     }
     if let Some(p) = provider {
         for k in p.keys() {
-            if k.starts_with("tier") && k.chars().skip(4).all(|c| c.is_ascii_digit()) && !ids.contains(k) {
+            if k.strip_prefix("tier").is_some_and(|suffix| !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit())) && !ids.contains(k) {
                 ids.push(k.clone());
             }
         }
@@ -311,9 +311,13 @@ pub fn validate_value(value: &toml::Value) -> Vec<String> {
         problems.push("provider-taulu puuttuu".into());
         return problems;
     };
-    for key in ["id", "name", "base_url", "api_key_env", "tier"] {
+    for key in ["id", "name", "base_url", "api_key_env"] {
         let v = provider.get(key).and_then(|v| v.as_str()).unwrap_or("");
         if v.trim().is_empty() { problems.push(format!("provider.{key} puuttuu")); }
+    }
+    // A catalog template can declare several account tiers without selecting one.
+    if provider.get("tier").is_some_and(|tier| !tier.is_str()) {
+        problems.push("provider.tier must be text when specified".into());
     }
     match provider.get("timeout") {
         Some(toml::Value::Integer(i)) if *i > 0 => {}
@@ -542,6 +546,39 @@ mod tests {
         assert!(list_directory(&temp.path().join("missing")).unwrap().is_empty());
         assert!(list_directory(&catalog.join("demo.toml")).is_err());
         assert_eq!(catalog_directory(temp.path()), catalog);
+    }
+
+    #[test]
+    fn groq_template_validates_without_a_default_tier() {
+        let value: toml::Value = include_str!("../../../../../../routers/groq.toml").parse().unwrap();
+        let form = load_form_from_value(&value).unwrap();
+        assert_eq!(form.id, "groq");
+        assert!(form.tier.is_empty());
+        let updated = apply_form(value, &form).unwrap();
+        assert!(validate_value(&updated).is_empty());
+    }
+
+    #[test]
+    fn default_tier_is_not_loaded_as_an_account_tier_table() {
+        let value: toml::Value = include_str!("../../../../../../routers/groq.toml").parse().unwrap();
+        let mut form = load_form_from_value(&value).unwrap();
+        form.tier = "free".into();
+        let updated = apply_form(value, &form).unwrap();
+        let reloaded = load_form_from_value(&updated).unwrap();
+        assert_eq!(reloaded.tiers.len(), 2);
+        assert!(reloaded.tiers.iter().all(|tier| tier.id != "tier"));
+        assert!(apply_form(updated, &reloaded).is_ok());
+    }
+
+    #[test]
+    fn provider_name_does_not_replace_a_missing_identifier() {
+        let value: toml::Value = include_str!("../../../../../../routers/groq.toml").parse().unwrap();
+        let mut form = load_form_from_value(&value).unwrap();
+        form.id.clear();
+        let updated = apply_form(value, &form).unwrap();
+        let errors = validate_value(&updated);
+        assert_eq!(errors.len(), 1);
+        assert!(errors[0].contains("provider.id"));
     }
 
     #[test]

@@ -724,6 +724,14 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     let api_key_env_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-api-key-env")).build();
     let timeout_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-timeout")).build();
     let tier_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-tier")).build();
+    for (entry, key) in [
+        (&id_entry, "ui-router-id-hint"),
+        (&tier_entry, "ui-router-default-tier-hint"),
+    ] {
+        let hint = t.text(key);
+        entry.set_tooltip_text(Some(&hint));
+        entry.update_property(&[gtk4::accessible::Property::Description(&hint)]);
+    }
     let num_ctx_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-num-ctx")).build();
     let model_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-model")).build();
     let models_addr_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-models-addr")).build();

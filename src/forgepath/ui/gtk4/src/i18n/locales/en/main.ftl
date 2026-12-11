@@ -381,7 +381,7 @@ ui-router-field-name = Name
 ui-router-field-base-url = Service URL
 ui-router-field-api-key-env = API key environment variable
 ui-router-field-timeout = Timeout (seconds)
-ui-router-field-tier = Account tier ID
+ui-router-field-tier = Default tier (optional)
 ui-router-field-num-ctx = Context (tokens)
 ui-router-field-model = Default model
 ui-router-field-models-addr = Model list URL
@@ -471,3 +471,6 @@ ui-router-source-catalog = Router templates
 ui-router-source-own = My router templates
 ui-router-source-empty = No templates in this source or matching this search.
 ui-router-source-unavailable = The configuration directory could not be determined.
+
+ui-router-id-hint = Technical identifier, for example groq. The Name field is separate and does not replace the identifier.
+ui-router-default-tier-hint = Optional default tier, for example free or paid. Leave empty when the template only defines the available account tiers.

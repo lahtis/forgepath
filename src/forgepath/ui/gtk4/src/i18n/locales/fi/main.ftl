@@ -381,7 +381,7 @@ ui-router-field-name = Nimi
 ui-router-field-base-url = Palvelun URL
 ui-router-field-api-key-env = API-avaimen ympäristömuuttuja
 ui-router-field-timeout = Aikakatkaisu (sekuntia)
-ui-router-field-tier = Tilitason tunniste
+ui-router-field-tier = Oletustaso (valinnainen)
 ui-router-field-num-ctx = Konteksti (tokeneita)
 ui-router-field-model = Oletusmalli
 ui-router-field-models-addr = Mallilistan URL
@@ -471,3 +471,6 @@ ui-router-source-catalog = Router-pohjat
 ui-router-source-own = Omat reititinpohjat
 ui-router-source-empty = Ei pohjia tässä lähteessä tai tällä haulla.
 ui-router-source-unavailable = Asetuskansiota ei voitu selvittää.
+
+ui-router-id-hint = Tekninen tunniste, esimerkiksi groq. Nimi-kenttä on erillinen eikä korvaa tunnistetta.
+ui-router-default-tier-hint = Valinnainen oletustaso, esimerkiksi free tai paid. Jätä tyhjäksi, jos pohjassa määritellään vain valittavissa olevat tilitasot.

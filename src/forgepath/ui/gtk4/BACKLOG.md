@@ -52,3 +52,5 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] Tarkistuksen tila valitaan FI/EN-pudotusvalikosta. Nykyiset TOML-tilat sekä mahdolliset omat/tyhjät arvot säilyvät pohjaa avattaessa.
 
 - [x] Router-pohjille ja GTK4:n omille reititinpohjille erilliset lähdevalinnat: vain yhden kansion tiedostot kerrallaan, lähdepolku ja muokattavan pohjan polku näkyviin. Katalogikansion asetus huomioidaan; tallennus päivittää listan.
+
+- [x] Groq-pohjan validointi: oletustaso `provider.tier` on valinnainen, eikä sitä tulkita `tier0`/`tier1`-tilitasotaulukoksi uudelleenladattaessa. Tunnisteen pakollisuus säilyy; kenttävihjeet selittävät eron nimeen. Regressiotestit lisätty.
