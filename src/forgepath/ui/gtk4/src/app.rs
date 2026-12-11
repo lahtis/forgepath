@@ -723,10 +723,26 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     let base_url_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-base-url")).build();
     let api_key_env_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-api-key-env")).build();
     let timeout_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-timeout")).build();
-    let tier_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-tier")).build();
+    fn set_default_tier(combo: &gtk4::ComboBoxText, value: &str, lang: Lang) {
+        combo.remove_all();
+        for (id, key) in [
+            ("", "ui-router-default-tier-none"),
+            ("free", "ui-router-default-tier-free"),
+            ("paid", "ui-router-default-tier-paid"),
+            ("local", "ui-router-default-tier-local"),
+        ] {
+            combo.append(Some(id), &crate::i18n::t(lang, key));
+        }
+        if !combo.set_active_id(Some(value)) {
+            combo.append(Some(value), value);
+            combo.set_active_id(Some(value));
+        }
+    }
+    let tier_entry = gtk4::ComboBoxText::new();
+    set_default_tier(&tier_entry, "", lang);
     for (entry, key) in [
-        (&id_entry, "ui-router-id-hint"),
-        (&tier_entry, "ui-router-default-tier-hint"),
+        (id_entry.upcast_ref::<gtk4::Widget>(), "ui-router-id-hint"),
+        (tier_entry.upcast_ref::<gtk4::Widget>(), "ui-router-default-tier-hint"),
     ] {
         let hint = t.text(key);
         entry.set_tooltip_text(Some(&hint));
@@ -1108,7 +1124,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             base_url_entry.set_text("");
             api_key_env_entry.set_text("");
             timeout_entry.set_text("");
-            tier_entry.set_text("");
+            set_default_tier(&tier_entry, "", lang);
             num_ctx_entry.set_text("");
             model_entry.set_text("");
             models_addr_entry.set_text("");
@@ -1173,7 +1189,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     base_url_entry.set_text(&form.base_url);
                     api_key_env_entry.set_text(&form.api_key_env);
                     timeout_entry.set_text(&form.timeout);
-                    tier_entry.set_text(&form.tier);
+                    set_default_tier(&tier_entry, &form.tier, lang);
                     num_ctx_entry.set_text(&form.num_ctx);
                     model_entry.set_text(&form.model);
                     models_addr_entry.set_text(&form.models_addr);
@@ -1220,7 +1236,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                 base_url: base_url_entry.text().to_string(),
                 api_key_env: api_key_env_entry.text().to_string(),
                 timeout: timeout_entry.text().to_string(),
-                tier: tier_entry.text().to_string(),
+                tier: tier_entry.active_id().map(|id| id.to_string()).unwrap_or_default(),
                 model: model_entry.text().to_string(),
                 models,
                 models_addr: models_addr_entry.text().to_string(),
@@ -1297,7 +1313,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                             base_url_entry.set_text(&form.base_url);
                             api_key_env_entry.set_text(&form.api_key_env);
                             timeout_entry.set_text(&form.timeout);
-                            tier_entry.set_text(&form.tier);
+                            set_default_tier(&tier_entry, &form.tier, lang);
                             num_ctx_entry.set_text(&form.num_ctx);
                             model_entry.set_text(&form.model);
                             models_addr_entry.set_text(&form.models_addr);

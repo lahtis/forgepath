@@ -62,3 +62,5 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] API-avaimen ympäristömuuttujan Ehdota nimeä -painike: tunnisteesta esim. `nvidia` → `NVIDIA_API_KEY`, nimestä jos tunniste puuttuu. FI/EN-vihje ja ruudunlukijakuvaus; ehdotus jää muokattavaksi.
 
 - [x] Tarkistuspäivä täyttyy paikallisella päivämäärällä (`YYYY-MM-DD`), kun valitaan Tarkistettu tai Tarkistettu tilikohtaisilla rajoilla. Tiedoston/TOML:n avaus säilyttää tallennetun päivän; päivää voi muokata käsin.
+
+- [x] Oletustason valintalaatikko: ei oletusta, free, paid (tilaus tai käytön mukaan) ja local. Olemassa olevat omat arvot säilyvät; palvelukohtaiset tilitasot määritellään erikseen.

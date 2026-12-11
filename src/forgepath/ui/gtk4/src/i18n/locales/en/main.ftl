@@ -473,9 +473,14 @@ ui-router-source-empty = No providers in this source or matching this search.
 ui-router-source-unavailable = The configuration directory could not be determined.
 
 ui-router-id-hint = Technical identifier, for example groq. The Name field is separate and does not replace the identifier.
-ui-router-default-tier-hint = Optional default tier, for example free or paid. Leave empty when the provider configuration only defines the available account tiers.
+ui-router-default-tier-hint = Optional general classification. Paid includes subscriptions and pay-as-you-go billing. Define provider-specific account tiers and usage limits below.
 
 ui-router-suggest-api-key = Suggest name
 ui-router-suggest-api-key-hint = Fills the field with a name based on the identifier, for example nvidia → NVIDIA_API_KEY. Uses the provider name if the identifier is empty. Does not create an API key or set an environment variable.
 
 ui-router-checked-on-hint = Automatically filled with today’s local date when selecting Checked or Verified with account limits. Format: YYYY-MM-DD. You can also edit the date manually.
+
+ui-router-default-tier-none = No default tier
+ui-router-default-tier-free = Free (free)
+ui-router-default-tier-paid = Paid – subscription or pay as you go (paid)
+ui-router-default-tier-local = Local (local)
