@@ -59,6 +59,7 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [x] Pieni policytestipohja ja kuusi simulaatiosyötettä kattavat kaikki Rule templates -sääntöpohjat.
 - [x] Kuuden testitapauksen käyttöliittymätesti varmistaa pallon reitin sekä laatikoiden sijaintien säilymisen Simulate-painalluksissa.
 - [x] Test cases -välilehdeltä voi ajaa kuusi sääntöpohjan tapausta peräkkäin ja seurata niiden reittejä samalla graafilla.
+- [x] Test cases näyttää ajossa olevan tapauksen nimen ja säilyttää tulokset tapausten vieressä ajon jälkeen.
 - [ ] Vertaa editoreita samoilla virhepohjilla. Arvioi graafimuokkaus, pysyvä simulaatiohistoria ja live-reittien näyttö.
 - [x] Changelogin merkinnät on käännetty englanniksi, ja kielivaatimus on kirjattu [AGENTS.md-tiedostoon](AGENTS.md#recording-changes).
 - [x] Benchmarkin käyttöohjeessa on [kuvakaappaus terminaalimonitorista](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa).

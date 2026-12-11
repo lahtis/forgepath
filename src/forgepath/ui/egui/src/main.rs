@@ -211,7 +211,23 @@ const TEMPLATE_POLICY: &str = "template-test-policy.toml";
 struct TestRun {
     draft: String,
     started: usize,
-    passed: usize,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum TestResult {
+    Passed,
+    Failed,
+    Error,
+}
+
+impl TestResult {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Passed => "Passed",
+            Self::Failed => "Failed",
+            Self::Error => "Simulation error",
+        }
+    }
 }
 
 struct Editor {
@@ -240,6 +256,7 @@ struct Editor {
     add_template: Option<PaletteItem>,
     pending: Option<(String, Receiver<Run>)>,
     test_run: Option<TestRun>,
+    test_results: Vec<TestResult>,
     history: Vec<Run>,
     active: Option<usize>,
     message: String,
@@ -275,6 +292,7 @@ impl Editor {
             add_template: None,
             pending: None,
             test_run: None,
+            test_results: Vec::new(),
             history: Vec::new(),
             active: None,
             message: String::new(),
@@ -376,11 +394,18 @@ impl Editor {
                         .expect("started example");
                     match &run.outcome {
                         Ok(outcome) => {
-                            tests.passed +=
-                                usize::from(outcome.code.as_deref() == Some(&test.expected));
+                            let result = if outcome.code.as_deref() == Some(&test.expected) {
+                                TestResult::Passed
+                            } else {
+                                TestResult::Failed
+                            };
+                            self.test_results.push(result);
                             self.message = format!("{} · {}", test.name, self.message);
                         }
-                        Err(_) => self.test_run = None,
+                        Err(_) => {
+                            self.test_results.push(TestResult::Error);
+                            self.test_run = None;
+                        }
                     }
                 }
                 self.history.push(run);
@@ -388,7 +413,9 @@ impl Editor {
             }
             Err(mpsc::TryRecvError::Disconnected) => {
                 self.pending = None;
-                self.test_run = None;
+                if self.test_run.take().is_some() {
+                    self.test_results.push(TestResult::Error);
+                }
                 self.message = "Simulation worker stopped".into();
             }
             Err(mpsc::TryRecvError::Empty) => {}
@@ -478,6 +505,7 @@ impl Editor {
         if self.test_run.take().is_some() {
             self.pending = None;
         }
+        self.test_results.clear();
         self.draft = draft;
         self.active = None;
         self.graph = graph::build(&rules);
@@ -523,6 +551,7 @@ impl Editor {
         self.add_template = None;
         self.pending = None;
         self.test_run = None;
+        self.test_results.clear();
         self.active = None;
         self.confirm_new_policy = false;
         self.network.select_single_input();
@@ -658,15 +687,21 @@ impl Editor {
             tests.started += 1;
             let name = test.name.clone();
             if let Err(error) = self.simulate(ctx) {
+                self.test_results.push(TestResult::Error);
                 self.test_run = None;
                 self.message = error;
             } else {
                 self.message = format!("Simulating {name}…");
             }
         } else {
+            let passed = self
+                .test_results
+                .iter()
+                .filter(|&&result| result == TestResult::Passed)
+                .count();
             self.message = format!(
-                "Finished {} tests · {} matched the expected result",
-                tests.started, tests.passed
+                "Finished {} tests · {passed} matched the expected result",
+                tests.started
             );
             self.test_run = None;
         }
@@ -682,7 +717,8 @@ impl Editor {
                 if let Some(description) = &group.description {
                     ui.label(description);
                 }
-                if group.reference == TEMPLATE_POLICY {
+                let template_examples = group.reference == TEMPLATE_POLICY;
+                if template_examples {
                     let label = format!("Run all {} tests", group.cases.len());
                     let can_start = self.can_simulate();
                     if ui
@@ -695,23 +731,38 @@ impl Editor {
                         self.test_run = Some(TestRun {
                             draft: self.draft.clone(),
                             started: 0,
-                            passed: 0,
                         });
-                    }
-                    if let Some(tests) = &self.test_run {
-                        ui.label(format!(
-                            "Test {} of {}",
-                            tests.started.max(1),
-                            group.cases.len()
-                        ));
+                        self.test_results.clear();
                     }
                 }
-                for test in &group.cases {
+                let current = self
+                    .test_run
+                    .as_ref()
+                    .and_then(|run| run.started.checked_sub(1));
+                if template_examples && let Some(index) = current {
+                    ui.label(format!(
+                        "Test {} of {} · {}",
+                        index + 1,
+                        group.cases.len(),
+                        group.cases[index].name
+                    ));
+                }
+                for (index, test) in group.cases.iter().enumerate() {
                     ui.horizontal_wrapped(|ui| {
                         if ui.button("Use input").clicked() {
                             self.case = test.input.clone();
                         }
                         ui.strong(&test.name);
+                        if template_examples {
+                            let status =
+                                match (self.test_results.get(index), current == Some(index)) {
+                                    (Some(result), _) => result.label(),
+                                    (None, true) => "Running",
+                                    (None, false) if self.test_run.is_some() => "Waiting",
+                                    (None, false) => "Not run",
+                                };
+                            ui.label(status);
+                        }
                     });
                     ui.label(&test.expected);
                     if let Some(source) = &test.source {
@@ -1704,6 +1755,12 @@ hint = "Tarkista OpenCode-istunnon vaatimukset."
             assert_eq!(after, baseline);
         }
         assert_eq!(simulator.history.len(), 6);
+        let output = ctx.run_ui(egui::RawInput::default(), |ui| simulator.test_cases(ui));
+        let mut passed_labels = Vec::new();
+        for shape in &output.shapes {
+            labels(&shape.shape, "Passed", &mut passed_labels);
+        }
+        assert_eq!(passed_labels.len(), 6);
         assert_eq!(
             simulator.message,
             "Finished 6 tests · 6 matched the expected result"

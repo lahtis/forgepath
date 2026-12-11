@@ -69,6 +69,8 @@ Valitse Network-laatikosta **On → Simulation → Single input** ja paina
 reitin ennen seuraavaa tapausta, ja laatikot pysyvät paikoillaan. Voit säätää
 animaation nopeutta Network-laatikon **Speed**-säätimellä. Lopuksi näet,
 montako tulosta vastasi odotettua, ja kaikki ajot löytyvät simulaatiohistoriasta.
+**Test cases** näyttää ajossa olevan testin nimen. Tapausten vieressä näkyy
+**Passed**, **Failed** tai **Simulation error**, ja tulokset jäävät näkyviin ajon jälkeen.
 Yksittäisen tapauksen voit ajaa painamalla **Use input** ja sitten **Simulate**.
 Jos haluat säilyttää alkuperäisen testipohjan vertailua varten, tee ensin
 **Export copy** ja avaa kopio. Testipohjan policy-tauluissa on simulaation
