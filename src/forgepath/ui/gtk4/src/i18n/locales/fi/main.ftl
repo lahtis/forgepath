@@ -455,3 +455,8 @@ ui-router-section-advanced = TOML ja kaavio
 ui-router-section-export = Vienti ja testikonfiguraatio
 ui-router-section-errors = Virheenkäsittely
 ui-router-advanced-hint = Siirrä lomakkeen muutokset TOML:ään ennen tekstimuokkausta. Siirrä TOML-muutokset takaisin lomakkeeseen ennen tarkistusta ja tallennusta.
+
+ui-router-rpm-hint = RPM = pyyntöjä minuutissa. Esimerkiksi 30 tarkoittaa enintään 30 pyyntöä minuutissa. Syötä pelkkä numero.
+ui-router-rpd-hint = RPD = pyyntöjä päivässä. Esimerkiksi 1000 tarkoittaa enintään 1 000 pyyntöä päivässä. Syötä pelkkä numero.
+ui-router-tpm-hint = TPM = tokeneita minuutissa. Token on mallin käsittelemä tekstiyksikkö, esimerkiksi sanan osa. Syötä pelkkä numero.
+ui-router-tpd-hint = TPD = tokeneita päivässä. Token on mallin käsittelemä tekstiyksikkö, esimerkiksi sanan osa. Syötä pelkkä numero.

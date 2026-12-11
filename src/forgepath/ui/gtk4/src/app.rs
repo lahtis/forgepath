@@ -797,6 +797,19 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                 let rpd = gtk4::Entry::builder().placeholder_text("rpd").text(&t.rpd).hexpand(true).build();
                 let tpm = gtk4::Entry::builder().placeholder_text("tpm").text(&t.tpm).hexpand(true).build();
                 let tpd = gtk4::Entry::builder().placeholder_text("tpd").text(&t.tpd).hexpand(true).build();
+                for (entry, name, key) in [
+                    (&rpm, "RPM", "ui-router-rpm-hint"),
+                    (&rpd, "RPD", "ui-router-rpd-hint"),
+                    (&tpm, "TPM", "ui-router-tpm-hint"),
+                    (&tpd, "TPD", "ui-router-tpd-hint"),
+                ] {
+                    let hint = crate::i18n::t(lang, key);
+                    entry.set_tooltip_text(Some(&hint));
+                    entry.update_property(&[
+                        gtk4::accessible::Property::Label(name),
+                        gtk4::accessible::Property::Description(&hint),
+                    ]);
+                }
                 limits.append(&rpm); limits.append(&rpd); limits.append(&tpm); limits.append(&tpd);
                 row.append(&head);
                 row.append(&limits);

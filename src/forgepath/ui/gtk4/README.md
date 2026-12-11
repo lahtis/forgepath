@@ -118,3 +118,5 @@ saman virhesääntöpohjan molemmissa editoreissa ja verrata simulaation reittej
 Avaa Router drafts ohjelman valikosta. Valitse pohja vasemman reunan hausta tai luo uusi. **Yhteys ja palveluntarjoaja** sekä **Mallit** ovat aluksi auki. Tilitasot ja käyttörajat, tarkistustiedot, TOML/kaavio, vienti sekä virheenkäsittely avautuvat omista otsikoistaan. Osioita voi avata ja sulkea myös näppäimistöllä.
 
 Tarkistus- ja tallennuspainikkeet sekä tulosviesti pysyvät lomakkeen vierittämisen ulkopuolella. Tallennus luo käyttäjän oman pohjan nykyiseen GTK4:n `routers/`-hakemistoon. TOML-tekstimuokkauksessa siirrä ensin lomake TOML:ään ja tekstimuokkauksen jälkeen TOML takaisin lomakkeeseen ennen tarkistusta ja tallennusta.
+
+Tilitasojen käyttörajakenttien työkaluvihjeet selittävät lyhenteet: RPM = pyyntöjä minuutissa, RPD = pyyntöjä päivässä, TPM = tokeneita minuutissa ja TPD = tokeneita päivässä. Vie osoitin kentän päälle nähdäksesi vihjeen; sama kuvaus on saatavilla ruudunlukijalle. Kenttiin syötetään pelkkä numero.

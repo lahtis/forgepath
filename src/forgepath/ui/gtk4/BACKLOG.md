@@ -46,3 +46,5 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 - [x] Ryhmittele Router draft -lomake: yhteys ja mallit auki, tilitasot, tarkistustiedot, TOML/kaavio, vienti ja virheenkäsittely avattavissa erikseen. Tarkistus, tallennus ja tilaviestit pysyvät näkyvissä. Selkeät FI/EN-kenttäotsikot ja saavutettavat nimet.
 - [ ] Jatkokehitys: lomakkeen ja TOML-editorin muutostilan selkeä seuranta sekä kenttäkohtaiset validointivirheet.
+
+- [x] Tilitasojen RPM/RPD/TPM/TPD-kenttien FI/EN-työkaluvihjeet ja ruudunlukijakuvaukset selittävät yksiköt ja numeroiden syöttötavan.

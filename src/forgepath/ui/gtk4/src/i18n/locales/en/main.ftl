@@ -455,3 +455,8 @@ ui-router-section-advanced = TOML and graph
 ui-router-section-export = Export and test configuration
 ui-router-section-errors = Error handling
 ui-router-advanced-hint = Copy form changes to TOML before editing the text. Copy TOML changes back to the form before validating and saving.
+
+ui-router-rpm-hint = RPM = requests per minute. For example, 30 means at most 30 requests per minute. Enter a number only.
+ui-router-rpd-hint = RPD = requests per day. For example, 1000 means at most 1,000 requests per day. Enter a number only.
+ui-router-tpm-hint = TPM = tokens per minute. A token is a unit of text processed by the model, such as part of a word. Enter a number only.
+ui-router-tpd-hint = TPD = tokens per day. A token is a unit of text processed by the model, such as part of a word. Enter a number only.
