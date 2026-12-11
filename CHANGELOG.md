@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- egui: verify that a failed template case displays Failed and the remaining cases still complete.
+
 - egui: show the current template test and retain the pass or fail result next to each case after a batch run.
 
 - egui: run all six template examples in sequence from Test cases and display each route before starting the next case.

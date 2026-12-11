@@ -1690,81 +1690,103 @@ hint = "Tarkista OpenCode-istunnon vaatimukset."
             )
         }
 
-        let ctx = egui::Context::default();
-        simulation_frame(&mut simulator, &ctx, vec![]);
-        let (button, baseline, _) = simulation_frame(&mut simulator, &ctx, vec![]);
-        assert_eq!(baseline.len(), 6);
-        let pos = button.expect("batch button");
-        for pressed in [true, false] {
-            simulation_frame(
-                &mut simulator,
-                &ctx,
-                vec![
-                    egui::Event::PointerMoved(pos),
-                    egui::Event::PointerButton {
-                        pos,
-                        button: egui::PointerButton::Primary,
-                        pressed,
-                        modifiers: egui::Modifiers::NONE,
-                    },
-                ],
-            );
-        }
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-        for (index, rule) in rules.iter().enumerate() {
-            let drawn = loop {
-                assert!(std::time::Instant::now() < deadline, "batch timed out");
+        let original_expected = simulator.catalog.group[0].cases[1].expected.clone();
+        for fail_one in [false, true] {
+            simulator.history.clear();
+            simulator.active = None;
+            simulator.catalog.group[0].cases[1].expected = if fail_one {
+                "INTENTIONAL_TEST_MISMATCH".into()
+            } else {
+                original_expected.clone()
+            };
+            let ctx = egui::Context::default();
+            simulation_frame(&mut simulator, &ctx, vec![]);
+            let (button, baseline, _) = simulation_frame(&mut simulator, &ctx, vec![]);
+            assert_eq!(baseline.len(), 6);
+            let pos = button.expect("batch button");
+            for pressed in [true, false] {
+                simulation_frame(
+                    &mut simulator,
+                    &ctx,
+                    vec![
+                        egui::Event::PointerMoved(pos),
+                        egui::Event::PointerButton {
+                            pos,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
+                );
+            }
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            for (index, rule) in rules.iter().enumerate() {
+                let drawn = loop {
+                    assert!(std::time::Instant::now() < deadline, "batch timed out");
+                    std::thread::sleep(std::time::Duration::from_millis(15));
+                    let (_, after, drawn) = simulation_frame(&mut simulator, &ctx, vec![]);
+                    assert_eq!(after, baseline, "rule forms shifted during the batch");
+                    if simulator.history.len() > index {
+                        break drawn;
+                    }
+                };
+                assert!(drawn, "route ball was not painted for {}", rule["id"]);
+                assert_eq!(simulator.history.len(), index + 1);
+                let outcome = simulator.history[index].outcome.as_ref().unwrap();
+                assert_eq!(outcome.rule_id.as_deref(), rule["id"].as_str());
+                assert_eq!(outcome.code.as_deref(), rule["code"].as_str());
+                let route = animation::Route::from_outcome(&simulator.graph, outcome).unwrap();
+                let [
+                    animation::Port::Out(_),
+                    animation::Port::In(input),
+                    animation::Port::Out(output),
+                    animation::Port::In(_),
+                ] = route.ports()
+                else {
+                    panic!("expected Network → rule → classification")
+                };
+                assert_eq!(input.node, output.node);
+                assert!(
+                    matches!(&simulator.graph[input.node], PolicyNode::Rule { id, .. } if Some(id.as_str()) == rule["id"].as_str())
+                );
+            }
+            while simulator.test_run.is_some() {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "final route timed out"
+                );
                 std::thread::sleep(std::time::Duration::from_millis(15));
                 let (_, after, drawn) = simulation_frame(&mut simulator, &ctx, vec![]);
-                assert_eq!(after, baseline, "rule forms shifted during the batch");
-                if simulator.history.len() > index {
-                    break drawn;
-                }
-            };
-            assert!(drawn, "route ball was not painted for {}", rule["id"]);
-            assert_eq!(simulator.history.len(), index + 1);
-            let outcome = simulator.history[index].outcome.as_ref().unwrap();
-            assert_eq!(outcome.rule_id.as_deref(), rule["id"].as_str());
+                assert!(drawn);
+                assert_eq!(after, baseline);
+            }
+            assert_eq!(simulator.history.len(), 6);
+            let output = ctx.run_ui(egui::RawInput::default(), |ui| simulator.test_cases(ui));
+            let mut passed_labels = Vec::new();
+            let mut failed_labels = Vec::new();
+            for shape in &output.shapes {
+                labels(&shape.shape, "Passed", &mut passed_labels);
+                labels(&shape.shape, "Failed", &mut failed_labels);
+            }
+            assert_eq!(passed_labels.len(), if fail_one { 5 } else { 6 });
+            assert_eq!(failed_labels.len(), usize::from(fail_one));
+            if fail_one {
+                assert!(simulator.test_results[1] == TestResult::Failed);
+                assert!(
+                    simulator.test_results[2..]
+                        .iter()
+                        .all(|result| *result == TestResult::Passed)
+                );
+            }
             assert_eq!(
-                outcome.code.as_deref(),
-                Some(simulator.catalog.group[0].cases[index].expected.as_str())
-            );
-            let route = animation::Route::from_outcome(&simulator.graph, outcome).unwrap();
-            let [
-                animation::Port::Out(_),
-                animation::Port::In(input),
-                animation::Port::Out(output),
-                animation::Port::In(_),
-            ] = route.ports()
-            else {
-                panic!("expected Network → rule → classification")
-            };
-            assert_eq!(input.node, output.node);
-            assert!(
-                matches!(&simulator.graph[input.node], PolicyNode::Rule { id, .. } if Some(id.as_str()) == rule["id"].as_str())
+                simulator.message,
+                if fail_one {
+                    "Finished 6 tests · 5 matched the expected result"
+                } else {
+                    "Finished 6 tests · 6 matched the expected result"
+                }
             );
         }
-        while simulator.test_run.is_some() {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "final route timed out"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(15));
-            let (_, after, drawn) = simulation_frame(&mut simulator, &ctx, vec![]);
-            assert!(drawn);
-            assert_eq!(after, baseline);
-        }
-        assert_eq!(simulator.history.len(), 6);
-        let output = ctx.run_ui(egui::RawInput::default(), |ui| simulator.test_cases(ui));
-        let mut passed_labels = Vec::new();
-        for shape in &output.shapes {
-            labels(&shape.shape, "Passed", &mut passed_labels);
-        }
-        assert_eq!(passed_labels.len(), 6);
-        assert_eq!(
-            simulator.message,
-            "Finished 6 tests · 6 matched the expected result"
-        );
     }
 
     #[test]
