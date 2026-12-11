@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 - Added planning note for optional notes-recall cues and scaffold profiles (`docs/fi/suunnitelmat/notes-recall-ja-profiilit.md`).
+- Added `notes_recall`/`scaffold` settings schema and a planning-chat notes-recall panel MVP (local read-only hints).
 
 - Replace the default-tier text field with a localized selector for no default, free, paid (subscription or pay as you go), and local. Preserve custom tier values when loading existing provider configurations.
 

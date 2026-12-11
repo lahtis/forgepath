@@ -2677,6 +2677,22 @@ fn start_model_chat(
         }
     };
 
+    // Notes recall panel (local, read-only hints).
+    if settings.notes_recall.enabled && settings.notes_recall.show_panel {
+        if let Some(repo) = project.as_deref() {
+            let hints = crate::services::notes_recall::recall_hints(
+                &user_text,
+                std::path::Path::new(repo),
+                &settings.notes_recall,
+            );
+            chat.set_recall_title(&crate::i18n::t(lang, "notes-recall-panel-title"));
+            let items: Vec<(String, String)> = hints.into_iter().map(|h| (h.title, h.detail)).collect();
+            chat.set_recall_hints(&items);
+        }
+    } else {
+        chat.set_recall_hints(&[]);
+    }
+
     // Build message context from stored conversation history.
     let mut messages: Vec<crate::services::chat_client::ChatMsg> = Vec::new();
     messages.push(crate::services::chat_client::ChatMsg {

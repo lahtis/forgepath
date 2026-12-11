@@ -34,6 +34,61 @@ pub struct McpSettings {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NotesRecallSettings {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "default_true")]
+    pub show_panel: bool,
+    #[serde(default = "default_true")]
+    pub inject_into_planner: bool,
+    #[serde(default = "default_recall_max")]
+    pub max_files: u32,
+    #[serde(default = "default_recall_max")]
+    pub max_snippets: u32,
+    #[serde(default = "default_recall_sources")]
+    pub sources: Vec<String>,
+    #[serde(default)]
+    pub extra_paths: Vec<String>,
+    #[serde(default = "default_recall_exclude")]
+    pub exclude: Vec<String>,
+}
+
+impl Default for NotesRecallSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            show_panel: true,
+            inject_into_planner: true,
+            max_files: default_recall_max(),
+            max_snippets: default_recall_max(),
+            sources: default_recall_sources(),
+            extra_paths: Vec::new(),
+            exclude: default_recall_exclude(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScaffoldSettings {
+    #[serde(default = "default_scaffold_profile")]
+    pub profile: String,
+    #[serde(default = "default_true")]
+    pub preview: bool,
+    #[serde(default = "default_true")]
+    pub create_missing_only: bool,
+}
+
+impl Default for ScaffoldSettings {
+    fn default() -> Self {
+        Self {
+            profile: default_scaffold_profile(),
+            preview: true,
+            create_missing_only: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UiSettings {
     #[serde(default = "default_language")]
     pub language: String,
@@ -59,11 +114,23 @@ pub struct UiSettings {
     pub cloud_profiles: Vec<CloudProfile>,
     #[serde(default)]
     pub mcp: McpSettings,
+    #[serde(default)]
+    pub notes_recall: NotesRecallSettings,
+    #[serde(default)]
+    pub scaffold: ScaffoldSettings,
 }
 
 fn default_language() -> String { "fi".to_string() }
 fn default_true() -> bool { true }
 fn default_probe_timeout() -> u32 { 5 }
+fn default_recall_max() -> u32 { 3 }
+fn default_scaffold_profile() -> String { "python_modular".to_string() }
+fn default_recall_sources() -> Vec<String> {
+    vec!["AGENTS.md".into(), "BACKLOG.md".into(), "CHANGELOG.md".into(), "docs".into(), "README.md".into()]
+}
+fn default_recall_exclude() -> Vec<String> {
+    vec![".git".into(), "node_modules".into(), "__pycache__".into(), "target".into(), ".venv".into()]
+}
 
 impl Default for UiSettings {
     fn default() -> Self {
@@ -80,6 +147,8 @@ impl Default for UiSettings {
             provider_catalog_dir: None,
             cloud_profiles: Vec::new(),
             mcp: McpSettings::default(),
+            notes_recall: NotesRecallSettings::default(),
+            scaffold: ScaffoldSettings::default(),
         }
     }
 }

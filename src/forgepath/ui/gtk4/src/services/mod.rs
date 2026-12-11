@@ -15,3 +15,4 @@ pub mod templates;
 pub mod ollama_catalog;
 pub mod model_download;
 pub mod model_hardware;
+pub mod notes_recall;

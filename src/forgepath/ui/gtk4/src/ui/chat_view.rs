@@ -5,6 +5,9 @@ pub struct ChatView {
     pub root: gtk4::Widget,
     list: gtk4::Box,
     scroller: gtk4::ScrolledWindow,
+    recall_panel: gtk4::Box,
+    recall_list: gtk4::Box,
+    recall_title: gtk4::Label,
 }
 
 impl ChatView {
@@ -42,9 +45,62 @@ impl ChatView {
             self.list.remove(&child);
         }
     }
+
+    pub fn set_recall_title(&self, title: &str) {
+        self.recall_title.set_text(title);
+    }
+
+    pub fn set_recall_hints(&self, hints: &[(String, String)]) {
+        while let Some(child) = self.recall_list.first_child() {
+            self.recall_list.remove(&child);
+        }
+        if hints.is_empty() {
+            self.recall_panel.set_visible(false);
+            return;
+        }
+        for (title, detail) in hints.iter().take(6) {
+            let row = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+            let t = gtk4::Label::builder()
+                .label(title)
+                .halign(gtk4::Align::Start)
+                .wrap(true)
+                .xalign(0.0)
+                .css_classes(["caption"])
+                .build();
+            let d = gtk4::Label::builder()
+                .label(detail)
+                .halign(gtk4::Align::Start)
+                .wrap(true)
+                .xalign(0.0)
+                .selectable(true)
+                .css_classes(["dim-label"])
+                .build();
+            row.append(&t);
+            row.append(&d);
+            self.recall_list.append(&row);
+        }
+        self.recall_panel.set_visible(true);
+    }
 }
 
 pub fn build() -> ChatView {
+    let root_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+
+    let recall_panel = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+    recall_panel.set_margin_top(8);
+    recall_panel.set_margin_start(12);
+    recall_panel.set_margin_end(12);
+    recall_panel.set_visible(false);
+    let recall_title = gtk4::Label::builder()
+        .label("Related notes")
+        .halign(gtk4::Align::Start)
+        .css_classes(["heading"])
+        .build();
+    let recall_list = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+    recall_panel.append(&recall_title);
+    recall_panel.append(&recall_list);
+    root_box.append(&recall_panel);
+
     let scroller = gtk4::ScrolledWindow::builder()
         .vexpand(true)
         .hexpand(true)
@@ -57,6 +113,7 @@ pub fn build() -> ChatView {
     list.set_margin_end(12);
 
     scroller.set_child(Some(&list));
-    let root = scroller.clone().upcast();
-    ChatView { root, list, scroller }
+    root_box.append(&scroller);
+    let root = root_box.upcast();
+    ChatView { root, list, scroller, recall_panel, recall_list, recall_title }
 }

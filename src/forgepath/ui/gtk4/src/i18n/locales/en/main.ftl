@@ -484,3 +484,4 @@ ui-router-default-tier-none = No default tier
 ui-router-default-tier-free = Free (free)
 ui-router-default-tier-paid = Paid – subscription or pay as you go (paid)
 ui-router-default-tier-local = Local (local)
+notes-recall-panel-title = Related notes

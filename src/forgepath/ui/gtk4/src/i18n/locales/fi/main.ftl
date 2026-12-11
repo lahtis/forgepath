@@ -484,3 +484,4 @@ ui-router-default-tier-none = Ei oletustasoa
 ui-router-default-tier-free = Ilmainen (free)
 ui-router-default-tier-paid = Maksullinen – tilaus tai käytön mukaan (paid)
 ui-router-default-tier-local = Paikallinen (local)
+notes-recall-panel-title = Liittyviä muistiinpanoja
