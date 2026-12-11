@@ -206,6 +206,14 @@ impl PaletteItem {
     }
 }
 
+const TEMPLATE_POLICY: &str = "template-test-policy.toml";
+
+struct TestRun {
+    draft: String,
+    started: usize,
+    passed: usize,
+}
+
 struct Editor {
     program: OsString,
     draft: String,
@@ -231,6 +239,7 @@ struct Editor {
     reference_codes: Vec<String>,
     add_template: Option<PaletteItem>,
     pending: Option<(String, Receiver<Run>)>,
+    test_run: Option<TestRun>,
     history: Vec<Run>,
     active: Option<usize>,
     message: String,
@@ -265,6 +274,7 @@ impl Editor {
             reference_codes: rules::reference_codes(),
             add_template: None,
             pending: None,
+            test_run: None,
             history: Vec::new(),
             active: None,
             message: String::new(),
@@ -354,11 +364,31 @@ impl Editor {
                     .as_ref()
                     .map(Outcome::summary)
                     .unwrap_or_else(|error| error.clone());
+                if let Some(tests) = &mut self.test_run {
+                    let test = self
+                        .catalog
+                        .group
+                        .iter()
+                        .find(|group| group.reference == TEMPLATE_POLICY)
+                        .expect("bundled template examples")
+                        .cases
+                        .get(tests.started - 1)
+                        .expect("started example");
+                    match &run.outcome {
+                        Ok(outcome) => {
+                            tests.passed +=
+                                usize::from(outcome.code.as_deref() == Some(&test.expected));
+                            self.message = format!("{} · {}", test.name, self.message);
+                        }
+                        Err(_) => self.test_run = None,
+                    }
+                }
                 self.history.push(run);
                 self.pending = None;
             }
             Err(mpsc::TryRecvError::Disconnected) => {
                 self.pending = None;
+                self.test_run = None;
                 self.message = "Simulation worker stopped".into();
             }
             Err(mpsc::TryRecvError::Empty) => {}
@@ -445,6 +475,9 @@ impl Editor {
         let rules = draft
             .parse::<toml::Value>()
             .map_err(|error| error.to_string())?;
+        if self.test_run.take().is_some() {
+            self.pending = None;
+        }
         self.draft = draft;
         self.active = None;
         self.graph = graph::build(&rules);
@@ -489,6 +522,7 @@ impl Editor {
         self.saved_forms.clear();
         self.add_template = None;
         self.pending = None;
+        self.test_run = None;
         self.active = None;
         self.confirm_new_policy = false;
         self.network.select_single_input();
@@ -582,6 +616,63 @@ impl Editor {
         response
     }
 
+    fn can_simulate(&self) -> bool {
+        self.pending.is_none()
+            && self.test_run.is_none()
+            && self.network.simulates()
+            && !self.network.is_benchmark()
+            && graph::network_node(&self.graph).is_some()
+    }
+
+    fn advance_tests(&mut self, ctx: &egui::Context) {
+        let Some(tests) = &mut self.test_run else {
+            return;
+        };
+        if tests.draft != self.draft
+            || !self.network.simulates()
+            || self.network.is_benchmark()
+            || graph::network_node(&self.graph).is_none()
+        {
+            self.test_run = None;
+            self.pending = None;
+            self.active = None;
+            self.message = "Test run stopped because the policy or Network mode changed".into();
+            ctx.request_repaint();
+            return;
+        }
+        if self.pending.is_some() {
+            return;
+        }
+        if tests.started > 0 && !self.network.ready_for_next_path(ctx) {
+            return;
+        }
+        let cases = &self
+            .catalog
+            .group
+            .iter()
+            .find(|group| group.reference == TEMPLATE_POLICY)
+            .expect("bundled template examples")
+            .cases;
+        if let Some(test) = cases.get(tests.started) {
+            self.case = test.input.clone();
+            tests.started += 1;
+            let name = test.name.clone();
+            if let Err(error) = self.simulate(ctx) {
+                self.test_run = None;
+                self.message = error;
+            } else {
+                self.message = format!("Simulating {name}…");
+            }
+        } else {
+            self.message = format!(
+                "Finished {} tests · {} matched the expected result",
+                tests.started, tests.passed
+            );
+            self.test_run = None;
+        }
+        ctx.request_repaint();
+    }
+
     fn test_cases(&mut self, ui: &mut egui::Ui) {
         ui.label("Use input fills the simulator above. Simulate evaluates the current TOML draft.");
         egui::ScrollArea::vertical().show(ui, |ui| {
@@ -590,6 +681,30 @@ impl Editor {
                 ui.label(format!("Expected results for {}", group.reference));
                 if let Some(description) = &group.description {
                     ui.label(description);
+                }
+                if group.reference == TEMPLATE_POLICY {
+                    let label = format!("Run all {} tests", group.cases.len());
+                    let can_start = self.can_simulate();
+                    if ui
+                        .add_enabled(can_start, egui::Button::new(label))
+                        .on_disabled_hover_text(
+                            "Use Network → Simulation → Single input and wait for any active run",
+                        )
+                        .clicked()
+                    {
+                        self.test_run = Some(TestRun {
+                            draft: self.draft.clone(),
+                            started: 0,
+                            passed: 0,
+                        });
+                    }
+                    if let Some(tests) = &self.test_run {
+                        ui.label(format!(
+                            "Test {} of {}",
+                            tests.started.max(1),
+                            group.cases.len()
+                        ));
+                    }
                 }
                 for test in &group.cases {
                     ui.horizontal_wrapped(|ui| {
@@ -997,13 +1112,7 @@ impl Editor {
                 );
             }
             if ui
-                .add_enabled(
-                    self.pending.is_none()
-                        && self.network.simulates()
-                        && !self.network.is_benchmark()
-                        && graph::network_node(&self.graph).is_some(),
-                    egui::Button::new("Simulate"),
-                )
+                .add_enabled(self.can_simulate(), egui::Button::new("Simulate"))
                 .on_disabled_hover_text(
                     "Add Network from Rule templates and turn on Simulation mode",
                 )
@@ -1136,6 +1245,7 @@ impl eframe::App for Editor {
                 });
             });
         egui::CentralPanel::default().show(ui, |ui| self.policy_graph(ui));
+        self.advance_tests(ui.ctx());
     }
 }
 
@@ -1496,7 +1606,7 @@ hint = "Tarkista OpenCode-istunnon vaatimukset."
             editor: &mut Editor,
             ctx: &egui::Context,
             events: Vec<egui::Event>,
-        ) -> (egui::Pos2, Vec<egui::Pos2>, bool) {
+        ) -> (Option<egui::Pos2>, Vec<egui::Pos2>, bool) {
             let input = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -1508,18 +1618,22 @@ hint = "Tarkista OpenCode-istunnon vaatimukset."
             let mut output = ctx.run_ui(input, |ui| {
                 editor.receive_result();
                 egui::Panel::top("test-simulation").show(ui, |ui| editor.simulator(ui));
+                egui::Panel::left("test-cases")
+                    .default_size(385.0)
+                    .show(ui, |ui| editor.test_cases(ui));
                 egui::CentralPanel::default().show(ui, |ui| editor.policy_graph(ui));
+                editor.advance_tests(ui.ctx());
             });
             output.textures_delta.clear();
             let mut buttons = Vec::new();
             let mut forms = Vec::new();
             for shape in &output.shapes {
-                labels(&shape.shape, "Simulate", &mut buttons);
+                labels(&shape.shape, "Run all 6 tests", &mut buttons);
                 labels(&shape.shape, "Apply", &mut forms);
             }
             forms.sort_by(|left, right| left.y.total_cmp(&right.y));
             (
-                buttons[0],
+                buttons.first().copied(),
                 forms,
                 output.shapes.iter().any(|entry| has_ball(&entry.shape)),
             )
@@ -1527,42 +1641,43 @@ hint = "Tarkista OpenCode-istunnon vaatimukset."
 
         let ctx = egui::Context::default();
         simulation_frame(&mut simulator, &ctx, vec![]);
-        let (_, baseline, _) = simulation_frame(&mut simulator, &ctx, vec![]);
+        let (button, baseline, _) = simulation_frame(&mut simulator, &ctx, vec![]);
         assert_eq!(baseline.len(), 6);
-        for (test, rule) in simulator.catalog.group[0]
-            .cases
-            .iter()
-            .map(|case| (case.input.clone(), case.expected.clone()))
-            .collect::<Vec<_>>()
-            .into_iter()
-            .zip(rules)
-        {
-            simulator.case = test.0;
-            let (pos, _, _) = simulation_frame(&mut simulator, &ctx, vec![]);
-            for pressed in [true, false] {
-                simulation_frame(
-                    &mut simulator,
-                    &ctx,
-                    vec![
-                        egui::Event::PointerMoved(pos),
-                        egui::Event::PointerButton {
-                            pos,
-                            button: egui::PointerButton::Primary,
-                            pressed,
-                            modifiers: egui::Modifiers::NONE,
-                        },
-                    ],
-                );
-            }
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-            while simulator.pending.is_some() && std::time::Instant::now() < deadline {
-                std::thread::sleep(std::time::Duration::from_millis(10));
-                simulation_frame(&mut simulator, &ctx, vec![]);
-            }
-            assert!(simulator.pending.is_none());
-            let outcome = simulator.history.last().unwrap().outcome.as_ref().unwrap();
+        let pos = button.expect("batch button");
+        for pressed in [true, false] {
+            simulation_frame(
+                &mut simulator,
+                &ctx,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+            );
+        }
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        for (index, rule) in rules.iter().enumerate() {
+            let drawn = loop {
+                assert!(std::time::Instant::now() < deadline, "batch timed out");
+                std::thread::sleep(std::time::Duration::from_millis(15));
+                let (_, after, drawn) = simulation_frame(&mut simulator, &ctx, vec![]);
+                assert_eq!(after, baseline, "rule forms shifted during the batch");
+                if simulator.history.len() > index {
+                    break drawn;
+                }
+            };
+            assert!(drawn, "route ball was not painted for {}", rule["id"]);
+            assert_eq!(simulator.history.len(), index + 1);
+            let outcome = simulator.history[index].outcome.as_ref().unwrap();
             assert_eq!(outcome.rule_id.as_deref(), rule["id"].as_str());
-            assert_eq!(outcome.code.as_deref(), Some(test.1.as_str()));
+            assert_eq!(
+                outcome.code.as_deref(),
+                Some(simulator.catalog.group[0].cases[index].expected.as_str())
+            );
             let route = animation::Route::from_outcome(&simulator.graph, outcome).unwrap();
             let [
                 animation::Port::Out(_),
@@ -1577,10 +1692,22 @@ hint = "Tarkista OpenCode-istunnon vaatimukset."
             assert!(
                 matches!(&simulator.graph[input.node], PolicyNode::Rule { id, .. } if Some(id.as_str()) == rule["id"].as_str())
             );
-            let (_, after, drawn) = simulation_frame(&mut simulator, &ctx, vec![]);
-            assert!(drawn, "route ball was not painted for {}", rule["id"]);
-            assert_eq!(after, baseline, "rule forms shifted after simulation");
         }
+        while simulator.test_run.is_some() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "final route timed out"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(15));
+            let (_, after, drawn) = simulation_frame(&mut simulator, &ctx, vec![]);
+            assert!(drawn);
+            assert_eq!(after, baseline);
+        }
+        assert_eq!(simulator.history.len(), 6);
+        assert_eq!(
+            simulator.message,
+            "Finished 6 tests · 6 matched the expected result"
+        );
     }
 
     #[test]

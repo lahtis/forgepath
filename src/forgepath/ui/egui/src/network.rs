@@ -244,6 +244,19 @@ impl Network {
         Some((elapsed / PATH_DURATION_SECONDS).min(1.0))
     }
 
+    pub fn ready_for_next_path(&self, ctx: &egui::Context) -> bool {
+        let Some((_, elapsed)) = self.playback else {
+            return true;
+        };
+        // Keep the arrival visible briefly before clearing it for the next case.
+        let remaining = PATH_DURATION_SECONDS + 0.25 * self.simulation_speed - elapsed;
+        if remaining <= 0.0 {
+            return true;
+        }
+        ctx.request_repaint_after(Duration::from_secs_f32(remaining / self.simulation_speed));
+        false
+    }
+
     pub fn has_live_data(&self) -> bool {
         self.enabled && self.mode == Mode::Live && matches!(self.live, Some(Ok(Some(_))))
     }

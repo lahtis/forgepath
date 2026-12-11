@@ -64,8 +64,12 @@ voi kokeilla lisäämällä oman Provider error code -laatikon.
 
 Avaa [template-test-policy.toml](template-test-policy.toml) **Policy file…**
 -painikkeella. Siinä on yksi muokattava sääntölaatikko kutakin sääntöpohjaa varten.
-Valitse **Test cases → Template examples → Use input** ja paina **Simulate**.
-Pallo näyttää osuneen reitin. Laatikot ja suorat johdot pysyvät paikoillaan.
+Valitse Network-laatikosta **On → Simulation → Single input** ja paina
+**Test cases → Template examples → Run all 6 tests**. Pallo näyttää kunkin
+reitin ennen seuraavaa tapausta, ja laatikot pysyvät paikoillaan. Voit säätää
+animaation nopeutta Network-laatikon **Speed**-säätimellä. Lopuksi näet,
+montako tulosta vastasi odotettua, ja kaikki ajot löytyvät simulaatiohistoriasta.
+Yksittäisen tapauksen voit ajaa painamalla **Use input** ja sitten **Simulate**.
 Jos haluat säilyttää alkuperäisen testipohjan vertailua varten, tee ensin
 **Export copy** ja avaa kopio. Testipohjan policy-tauluissa on simulaation
 jäähymerkinnät.
