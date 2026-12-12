@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Place the selected-only filter on its own row below project provider search.
+
 - Add a selected-only filter to project provider search.
 
 - Remove legacy project role model override fields in favor of provider role selection.

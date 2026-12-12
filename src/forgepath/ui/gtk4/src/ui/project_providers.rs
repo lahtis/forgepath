@@ -47,11 +47,10 @@ pub fn append_choices(
 
     let search = gtk4::SearchEntry::new();
     let selected_only = gtk4::CheckButton::with_label(&t.text("ui-project-provider-selected-only"));
-    let search_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     search.set_hexpand(true);
-    search_row.append(&search);
-    search_row.append(&selected_only);
-    page.append(&search_row);
+    selected_only.set_halign(gtk4::Align::End);
+    page.append(&search);
+    page.append(&selected_only);
     let list = gtk4::ListBox::new();
     list.set_selection_mode(gtk4::SelectionMode::None);
     list.set_placeholder(Some(&gtk4::Label::new(Some(

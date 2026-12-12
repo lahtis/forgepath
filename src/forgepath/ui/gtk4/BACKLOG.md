@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Vain valitut -suodatin on haun alla oikeassa reunassa.
+
 - [x] Projektin palveluhaussa on Vain valitut -suodatin.
 
 - [x] Vanhat roolikohtaiset malliohitukset poistettu projektiasetuksista.
