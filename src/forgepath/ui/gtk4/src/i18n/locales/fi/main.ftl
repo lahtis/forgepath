@@ -546,3 +546,6 @@ ui-project-resource-hint = Kopioi resurssin nimi palvelun hallintapaneelista tai
 ui-project-account-hint = Kopioi tilin tunnus palvelun tiliasetuksista.
 ui-project-workspace-hint = Kopioi työtilan tunnus palvelun työtila-asetuksista.
 ui-project-region-hint = Käytä API-osoitteeseen kuuluvaa aluetunnusta, esimerkiksi eu-west.
+ui-create-gitignore = Luo .gitignore
+chat-gitignore-created = .gitignore luotu/päivitetty.
+chat-gitignore-already-ok = .gitignore on jo ajan tasalla.

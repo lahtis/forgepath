@@ -2867,8 +2867,11 @@ fn open_new_project_window(
     init_git.set_active(true);
     let create_config = gtk4::CheckButton::with_label(&crate::i18n::t(lang, "ui-create-config"));
     create_config.set_active(false);
+    let create_gitignore = gtk4::CheckButton::with_label(&crate::i18n::t(lang, "ui-create-gitignore"));
+    create_gitignore.set_active(true);
     content.append(&init_git);
     content.append(&create_config);
+    content.append(&create_gitignore);
 
     let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     actions.set_halign(gtk4::Align::End);
@@ -2955,6 +2958,17 @@ fn open_new_project_window(
                 if !cfg.exists() {
                     let _ = std::fs::write(&cfg, crate::i18n::t(lang, "chat-config-template-comment") + "\n");
                     chat.append_message("system", &crate::i18n::t(s_create, "chat-config-created"));
+                }
+            }
+
+            if create_gitignore.is_active() {
+                let settings_path = crate::services::settings::default_settings_file();
+                let ui_settings = settings_path.as_ref().map(crate::services::settings::load_settings).unwrap_or_default();
+                let plan = crate::services::scaffold::plan(&path, &ui_settings.scaffold);
+                if crate::services::scaffold::apply_gitignore(&plan) {
+                    chat.append_message("system", &crate::i18n::t(s_create, "chat-gitignore-created"));
+                } else {
+                    chat.append_message("system", &crate::i18n::t(s_create, "chat-gitignore-already-ok"));
                 }
             }
 

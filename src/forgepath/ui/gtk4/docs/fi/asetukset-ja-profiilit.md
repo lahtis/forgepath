@@ -41,6 +41,8 @@ Myös englanninkielinen alias toimii: `/scaffold`, `/scaffold create`.
 Scaffold-profiili voi ehdottaa `.gitignore`-rivejä profiilin mukaan (Python/Rust/monorepo).
 Jos `.gitignore` puuttuu, se luodaan. Jos se on olemassa, lisätään vain puuttuvat rivit.
 
+Uuden projektin luonti-ikkunassa on valinta **Luo .gitignore** (oletuksena päällä). Se käyttää valittua scaffold-profiilia.
+
 ## Notes recall (MVP)
 
 Muistiinpanojen recall-vihjeet asetetaan toistaiseksi `settings.toml`-tiedostossa:

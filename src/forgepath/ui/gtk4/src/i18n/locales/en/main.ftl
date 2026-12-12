@@ -546,3 +546,6 @@ ui-project-resource-hint = Copy the resource name from the provider console or t
 ui-project-account-hint = Copy the account ID from the provider’s account settings.
 ui-project-workspace-hint = Copy the workspace ID from the provider’s workspace settings.
 ui-project-region-hint = Enter the region code used in the API URL, for example eu-west.
+ui-create-gitignore = Create .gitignore
+chat-gitignore-created = .gitignore created/updated.
+chat-gitignore-already-ok = .gitignore already up to date.
