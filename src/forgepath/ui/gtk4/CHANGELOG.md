@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Give the project ignore editor a framed layout and compact, unified rule tags.
+
 - Save new project ignore rules immediately when adding lines or profile defaults.
 
 - Apply ignore defaults when creating project folders and include .github in the modular Python layout.

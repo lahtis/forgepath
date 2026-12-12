@@ -791,8 +791,11 @@ fn rebuild_project_settings_page(
     page.append(&address_editor);
 
     let gi_editor = gtk4::Expander::new(Some(&t.text("ui-gitignore-title")));
-    let gi_content = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-    gi_editor.set_child(Some(&gi_content));
+    let gi_content = gtk4::Box::builder().orientation(gtk4::Orientation::Vertical)
+        .spacing(12).margin_top(12).margin_bottom(12).margin_start(12).margin_end(12)
+        .build();
+    let gi_card = gtk4::Frame::builder().child(&gi_content).css_classes(["card"]).build();
+    gi_editor.set_child(Some(&gi_card));
     page.append(&gi_editor);
     let gi_hint = gtk4::Label::builder()
         .label(&crate::i18n::t(lang, "ui-gitignore-hint"))
@@ -819,13 +822,14 @@ fn rebuild_project_settings_page(
             let patterns = gi_patterns.borrow().clone();
             for (idx, pat) in patterns.iter().enumerate() {
                 let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
-                row.add_css_class("linked");
+                row.add_css_class("card");
+                row.set_halign(gtk4::Align::Start);
                 let blank = crate::i18n::t(lang, "ui-gitignore-blank");
                 let display = if pat.is_empty() { blank.as_str() } else { pat.as_str() };
                 let label = gtk4::Label::builder().label(display).margin_start(8)
                     .max_width_chars(40).ellipsize(gtk4::pango::EllipsizeMode::End)
                     .selectable(true).build();
-                label.add_css_class("card");
+                label.add_css_class("monospace");
                 label.set_tooltip_text(Some(display));
                 let remove = gtk4::Button::from_icon_name("window-close-symbolic");
                 remove.add_css_class("flat");
@@ -873,8 +877,14 @@ fn rebuild_project_settings_page(
     let input_label = crate::i18n::t(lang, "ui-gitignore-add-placeholder");
     gi_entry.update_property(&[gtk4::accessible::Property::Label(&input_label)]);
     gi_content.append(&gtk4::Label::builder().label(&input_label).xalign(0.0).wrap(true).build());
-    let input = gtk4::ScrolledWindow::builder().min_content_height(72).hexpand(true).child(&gi_entry).build();
+    gi_entry.set_left_margin(8);
+    gi_entry.set_right_margin(8);
+    gi_entry.set_top_margin(6);
+    gi_entry.set_bottom_margin(6);
+    let input = gtk4::ScrolledWindow::builder().min_content_height(72)
+        .has_frame(true).hexpand(true).child(&gi_entry).build();
     let gi_add = gtk4::Button::with_label(&crate::i18n::t(lang, "ui-gitignore-add"));
+    gi_add.set_valign(gtk4::Align::End);
     gi_add_row.append(&input);
     gi_add_row.append(&gi_add);
     gi_content.append(&gi_add_row);
