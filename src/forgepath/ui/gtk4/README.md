@@ -161,7 +161,7 @@ Avaa **Projektiasetukset → Pilvipalveluiden osoiteparametrit**, valitse palvel
 
 Avaa aktiiviselle projektille valikosta **Projektin pilvipalvelut**. Haettavassa listassa ovat Katalogin ja Omien palveluiden pilvipalvelut. Valitse palvelulle **Ei käytössä**, **Normaalisti** tai **Solmuna** ja tallenna. Valinnat tallentuvat projektin GTK4-asetuksiin. Suora käyttö ja solmujen kytkentä reitityskaavioon tehdään myöhemmin.
 
-Avaa projektiasetusten **.gitignore**-osio napsauttamalla sen otsikkoa. Samasta otsikosta osion voi taittaa takaisin kiinni. Osiossa voi liittää useita rivejä kerralla. **Lisää** tallentaa uudet rivit heti ja näyttää ne rivittyvinä tunnisteina, ja tunnisteen X poistaa kyseisen rivin. **Tallenna .gitignore** kirjoittaa muutokset projektin tiedostoon. Jos tiedosto on muuttunut avaamisen jälkeen, avaa projektiasetukset uudelleen ennen tallennusta.
+Avaa projektiasetusten **Rakenne**-osio napsauttamalla sen otsikkoa. Kansiorakenteen asetusten alla olevassa **.gitignore**-editorissa voi liittää useita rivejä kerralla. **Lisää** tallentaa uudet rivit heti ja näyttää ne rivittyvinä tunnisteina, ja tunnisteen X poistaa kyseisen rivin. **Tallenna .gitignore** kirjoittaa muutokset projektin tiedostoon. Jos tiedosto on muuttunut avaamisen jälkeen, avaa projektiasetukset uudelleen ennen tallennusta.
 
 Valitse **Projektin asetukset → Rakenne → Profiili** ja tallenna projektin asetukset. `/rakenne` ja `/rakenne luo` käyttävät tallennettua profiilia. **Lisää oletukset** tallentaa valitun profiilin puuttuvat säännöt heti. Tunnisteista tehtävät poistot tallennetaan erikseen. Uusien projektien oletusprofiili on `python_modular`.
 

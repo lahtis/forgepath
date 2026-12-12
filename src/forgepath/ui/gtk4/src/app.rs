@@ -790,13 +790,12 @@ fn rebuild_project_settings_page(
     address_editor.set_child(Some(&address_content));
     page.append(&address_editor);
 
-    let gi_editor = gtk4::Expander::new(Some(&t.text("ui-gitignore-title")));
     let gi_content = gtk4::Box::builder().orientation(gtk4::Orientation::Vertical)
         .spacing(12).margin_top(12).margin_bottom(12).margin_start(12).margin_end(12)
         .build();
     let gi_card = gtk4::Frame::builder().child(&gi_content).css_classes(["card"]).build();
-    gi_editor.set_child(Some(&gi_card));
-    page.append(&gi_editor);
+    gi_content.append(&gtk4::Label::builder().label(t.text("ui-gitignore-title"))
+        .xalign(0.0).css_classes(["heading"]).build());
     let gi_hint = gtk4::Label::builder()
         .label(&crate::i18n::t(lang, "ui-gitignore-hint"))
         .halign(gtk4::Align::Start).wrap(true).css_classes(["dim-label"]).build();
@@ -972,8 +971,9 @@ fn rebuild_project_settings_page(
     }
     structure_content.append(&create_structure);
     structure_content.append(&structure_status);
+    structure_content.append(&gi_card);
     structure.set_child(Some(&structure_content));
-    page.insert_child_after(&structure, gi_editor.prev_sibling().as_ref());
+    page.append(&structure);
 
     gi_actions.append(&gi_save);
     gi_actions.append(&gi_status);

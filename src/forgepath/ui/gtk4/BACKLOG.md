@@ -12,6 +12,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - Kun tehtävä valmistuu, päivitä tila tähän backlogiin samassa commitissa.
 
 ## Nyt
+
+- [x] Kansiorakenne ja .gitignore-editori ovat samassa taitettavassa Rakenne-osiossa.
 - [x] Rust- ja monorepoprofiilit ohittavat myös alikansioiden Cargo-käännöstuotokset.
 
 - [x] Siistitty .gitignore-osion tunnisteet ja monirivinen lisäyskenttä.
