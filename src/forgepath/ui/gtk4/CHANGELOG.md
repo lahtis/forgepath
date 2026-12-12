@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Apply ignore defaults when creating project folders and include .github in the modular Python layout.
+
 - Create missing profile folders directly from project settings.
 
 - Configure the structure profile per project and apply it to structure commands and ignore defaults.

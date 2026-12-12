@@ -862,7 +862,7 @@ fn rebuild_project_settings_page(
     if let Err(error) = &initial {
         gi_status.set_label(&crate::i18n::tf(lang, "ui-gitignore-read-failed", &[("error", &error.to_string())]));
     }
-    let snapshot = RefCell::new(initial.ok().flatten());
+    let snapshot = Rc::new(RefCell::new(initial.ok().flatten()));
     if let Some(content) = snapshot.borrow().as_ref() {
         *gi_patterns.borrow_mut() = content.lines().map(str::to_owned).collect();
     }
@@ -912,6 +912,11 @@ fn rebuild_project_settings_page(
         let profile_picker = gi_profile.clone();
         let project_path = project_path.clone();
         let status = structure_status.clone();
+        let snapshot = snapshot.clone();
+        let patterns = gi_patterns.clone();
+        let rebuild = rebuild_gitignore_rows.clone();
+        let read = read_gitignore.clone();
+        let gitignore_status = gi_status.clone();
         create_structure.connect_clicked(move |_| {
             let Some(profile) = profiles.get(profile_picker.selected() as usize) else { return; };
             let settings = crate::services::settings::ScaffoldSettings {
@@ -920,6 +925,29 @@ fn rebuild_project_settings_page(
             };
             let plan = crate::services::scaffold::plan(&project_path, &settings);
             let created = crate::services::scaffold::create_missing_in(&project_path, &plan);
+            if !plan.gitignore_missing.is_empty() {
+                let unchanged = can_save && read().ok().as_ref() == Some(&*snapshot.borrow())
+                    && patterns.borrow().iter().map(String::as_str).eq(
+                        snapshot.borrow().as_deref().unwrap_or_default().lines()
+                    );
+                let key = if !unchanged {
+                    "ui-gitignore-structure-pending"
+                } else if crate::services::scaffold::apply_gitignore(&plan) {
+                    if let Ok(Some(content)) = read() {
+                        *patterns.borrow_mut() = content.lines().map(str::to_owned).collect();
+                        *snapshot.borrow_mut() = Some(content);
+                        if let Some(rebuild) = rebuild.borrow().as_ref() { rebuild(); }
+                    }
+                    "ui-gitignore-saved"
+                } else {
+                    "ui-gitignore-save-failed"
+                };
+                gitignore_status.set_label(&crate::i18n::t(lang, key));
+                if key != "ui-gitignore-saved" {
+                    status.set_label(&crate::i18n::t(lang, key));
+                    return;
+                }
+            }
             let failed: Vec<_> = plan.missing.iter().filter(|path| !created.contains(path))
                 .map(String::as_str).collect();
             let message = if !failed.is_empty() {

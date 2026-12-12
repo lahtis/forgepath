@@ -20,7 +20,7 @@ pub const PROFILES: [&str; 5] = [
 pub fn profile_directories(profile: &str) -> Vec<String> {
     match profile {
         "python_minimal" => vec!["src/app".into(), "tests".into()],
-        "python_modular" => vec!["src/app/core".into(), "src/app/cli".into(), "src/app/ui".into(), "src/app/services".into(), "src/app/i18n".into(), "tests".into()],
+        "python_modular" => vec![".github".into(), "src/app/core".into(), "src/app/cli".into(), "src/app/ui".into(), "src/app/services".into(), "src/app/i18n".into(), "tests".into()],
         "gtk4_rust" => vec!["src/ui".into(), "src/domain".into(), "src/services".into(), "src/i18n".into(), "resources".into(), "tests".into()],
         "forgepath_monorepo" => vec!["src/app/core".into(), "src/app/cli".into(), "src/app/ui".into(), "docs".into(), "tests".into()],
         _ => Vec::new(),
@@ -81,7 +81,7 @@ pub fn apply_gitignore(plan: &ScaffoldPlan) -> bool {
         let content = format!("# Generated/managed by Forgepath scaffold\n{}\n", plan.gitignore_missing.join("\n"));
         return fs::write(path, content).is_ok();
     }
-    let existing = fs::read_to_string(path).unwrap_or_default();
+    let Ok(existing) = fs::read_to_string(path) else { return false; };
     let prefix = if existing.is_empty() || existing.ends_with('\n') { "" } else { "\n" };
     let block = format!("{}\n# Forgepath scaffold\n{}\n", prefix, plan.gitignore_missing.join("\n"));
     fs::write(path, format!("{}{}", existing, block)).is_ok()

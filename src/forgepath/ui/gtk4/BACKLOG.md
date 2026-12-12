@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Rakenteen luonti täydentää .gitignore-oletukset ja luo Python modular -profiilin .github-hakemiston.
+
 - [x] Projektin Rakenne-osio luo profiilin puuttuvat kansiot ilman mallikutsua.
 
 - [x] Rakenneprofiili valitaan projektin asetuksista ja sitä käytetään /rakenne-komennoissa ja .gitignore-oletuksissa.
