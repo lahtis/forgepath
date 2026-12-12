@@ -884,16 +884,11 @@ fn rebuild_project_settings_page(
     gi_save.set_sensitive(can_save);
     gi_status.set_accessible_role(gtk4::AccessibleRole::Status);
     gi_save.add_css_class("suggested-action");
-    let scaffold = crate::services::settings::default_settings_file()
-        .as_ref()
-        .map(crate::services::settings::load_settings)
-        .unwrap_or_default()
-        .scaffold;
     let profiles = crate::services::scaffold::PROFILES;
     let gi_profile = gtk4::DropDown::from_strings(&profiles);
     let profile_label = t.text("ui-gitignore-profile");
     gi_profile.update_property(&[gtk4::accessible::Property::Label(&profile_label)]);
-    gi_profile.set_selected(profiles.iter().position(|name| *name == scaffold.profile).unwrap_or(4) as u32);
+    gi_profile.set_selected(profiles.iter().position(|name| *name == cfg_init.structure.profile).unwrap_or(4) as u32);
     let gi_defaults = gtk4::Button::with_label(&t.text("ui-gitignore-add-defaults"));
     gi_defaults.set_sensitive(gi_profile.selected() < 4);
     let weak_defaults = gi_defaults.downgrade();
@@ -906,7 +901,10 @@ fn rebuild_project_settings_page(
     profile_row.append(&gtk4::Label::new(Some(&profile_label)));
     profile_row.append(&gi_profile);
     profile_row.append(&gi_defaults);
-    gi_content.append(&profile_row);
+    let structure = gtk4::Expander::new(Some(&t.text("ui-project-structure")));
+    structure.set_child(Some(&profile_row));
+    page.insert_child_after(&structure, gi_editor.prev_sibling().as_ref());
+
     gi_actions.append(&gi_save);
     gi_actions.append(&gi_status);
     gi_content.append(&gi_actions);
@@ -964,6 +962,7 @@ fn rebuild_project_settings_page(
     {
         let gi_patterns_c = gi_patterns.clone();
         let rebuild_holder = rebuild_gitignore_rows.clone();
+        let gi_profile = gi_profile.clone();
         gi_defaults.connect_clicked(move |_| {
             let Some(profile) = profiles.get(gi_profile.selected() as usize) else { return; };
             let mut patterns = gi_patterns_c.borrow_mut();
@@ -1002,6 +1001,9 @@ fn rebuild_project_settings_page(
         next.coder_model = coder.text().trim().to_string();
         next.reviewer_model = reviewer.text().trim().to_string();
         next.tester_model = tester.text().trim().to_string();
+        if let Some(profile) = profiles.get(gi_profile.selected() as usize) {
+            next.structure.profile = (*profile).to_owned();
+        }
         next.provider_addresses.clear();
         for (id, entries) in rows.borrow().iter() {
             let [resource_name, account_id, workspace_id, region] =
@@ -2640,30 +2642,6 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
     catalog_directory.update_property(&[gtk4::accessible::Property::Label(&t.text("providers-catalog-directory"))]);
     page.append(&catalog_directory);
 
-    let scaffold_title = gtk4::Label::builder()
-        .label("Scaffold-profiili")
-        .halign(gtk4::Align::Start)
-        .margin_top(8)
-        .css_classes(["heading"])
-        .build();
-    page.append(&scaffold_title);
-    let scaffold_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    scaffold_row.append(&gtk4::Label::builder().label("Profiili").halign(gtk4::Align::Start).hexpand(true).build());
-    let scaffold_profiles = crate::services::scaffold::PROFILES;
-    let scaffold_combo = gtk4::DropDown::from_strings(&scaffold_profiles);
-    if let Some(idx) = scaffold_profiles.iter().position(|p| *p == ui_settings.scaffold.profile.as_str()) {
-        scaffold_combo.set_selected(idx as u32);
-    }
-    scaffold_row.append(&scaffold_combo);
-    page.append(&scaffold_row);
-    let scaffold_note = gtk4::Label::builder()
-        .label("Käytä chat-komentoa /rakenne (esikatselu) tai /rakenne luo (luo puuttuvat kansiot).")
-        .halign(gtk4::Align::Start)
-        .wrap(true)
-        .css_classes(["dim-label"])
-        .build();
-    page.append(&scaffold_note);
-
     let save = gtk4::Button::with_label(&t.text("common-save"));
     save.add_css_class("suggested-action");
     save.set_halign(gtk4::Align::Start);
@@ -2674,8 +2652,6 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
 
     let settings_path_c = settings_path.clone();
     let invalid_catalog = t.text("providers-catalog-directory-unavailable");
-    let scaffold_combo_c = scaffold_combo.clone();
-    let scaffold_profiles_c = scaffold_profiles;
     save.connect_clicked(move |_| {
         let selected_lang = crate::i18n::SUPPORTED_LANGS.get(lang_combo.selected() as usize).copied().unwrap_or(crate::i18n::Lang::Fi);
         let lang_code = selected_lang.code().to_string();
@@ -2692,8 +2668,6 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
             settings.provider_catalog_dir = directory;
             settings.language = lang_code;
             settings.dry_run_default = dry_run.is_active();
-            let selected_profile = scaffold_profiles_c.get(scaffold_combo_c.selected() as usize).copied().unwrap_or("python_modular");
-            settings.scaffold.profile = selected_profile.to_string();
             match crate::services::settings::save_settings(path, &settings) {
                 Ok(()) => status.set_label(&crate::i18n::tf(selected_lang, "ui-settings-saved-path", &[("path", &path.display().to_string())])),
                 Err(e) => status.set_label(&crate::i18n::tf(selected_lang, "ui-settings-save-failed", &[("error", &e.to_string())])),
@@ -3162,9 +3136,8 @@ fn open_new_project_window(
             }
 
             if create_gitignore.is_active() {
-                let settings_path = crate::services::settings::default_settings_file();
-                let ui_settings = settings_path.as_ref().map(crate::services::settings::load_settings).unwrap_or_default();
-                let plan = crate::services::scaffold::plan(&path, &ui_settings.scaffold);
+                let project_settings = crate::services::project_settings::load_project_settings(&path);
+                let plan = crate::services::scaffold::plan(&path, &project_settings.structure);
                 if crate::services::scaffold::apply_gitignore(&plan) {
                     chat.append_message("system", &crate::i18n::t(s_create, "chat-gitignore-created"));
                 } else {
@@ -3308,10 +3281,9 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                     chat.append_message("system", &crate::i18n::t(lang, "chat-select-project-first"));
                     return;
                 };
-                let settings_path = crate::services::settings::default_settings_file();
-                let settings = settings_path.as_ref().map(crate::services::settings::load_settings).unwrap_or_default();
-                let plan = crate::services::scaffold::plan(&repo, &settings.scaffold);
-                let mut lines = vec![format!("Scaffold profile: {}", plan.profile)];
+                let project_settings = crate::services::project_settings::load_project_settings(&repo);
+                let plan = crate::services::scaffold::plan(&repo, &project_settings.structure);
+                let mut lines = vec![crate::i18n::tf(lang, "ui-project-structure-selected", &[("profile", &plan.profile)])];
                 if plan.missing.is_empty() {
                     lines.push("No missing folders.".to_string());
                 } else {
@@ -3337,9 +3309,8 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                     chat.append_message("system", &crate::i18n::t(lang, "chat-select-project-first"));
                     return;
                 };
-                let settings_path = crate::services::settings::default_settings_file();
-                let settings = settings_path.as_ref().map(crate::services::settings::load_settings).unwrap_or_default();
-                let plan = crate::services::scaffold::plan(&repo, &settings.scaffold);
+                let project_settings = crate::services::project_settings::load_project_settings(&repo);
+                let plan = crate::services::scaffold::plan(&repo, &project_settings.structure);
                 let created = crate::services::scaffold::create_missing_in(&repo, &plan);
                 let gitignore_changed = crate::services::scaffold::apply_gitignore(&plan);
                 if created.is_empty() && !gitignore_changed {

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Configure the structure profile per project and apply it to structure commands and ignore defaults.
+
 - Let project ignore editors add missing defaults from a selected scaffold profile.
 
 - Make the project ignore editor collapsible.

@@ -568,5 +568,8 @@ ui-project-cloud-node = As a node
 ui-gitignore-conflict = The file changed. Reopen project settings before saving.
 ui-gitignore-read-failed = Could not read .gitignore: { $error }
 
-ui-gitignore-profile = Scaffold profile
+ui-gitignore-profile = Profile
 ui-gitignore-add-defaults = Add defaults
+
+ui-project-structure = Structure
+ui-project-structure-selected = Structure profile: { $profile }

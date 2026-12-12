@@ -568,5 +568,8 @@ ui-project-cloud-node = Solmuna
 ui-gitignore-conflict = Tiedosto muuttui. Avaa projektiasetukset uudelleen ennen tallennusta.
 ui-gitignore-read-failed = .gitignore-tiedoston luku epäonnistui: { $error }
 
-ui-gitignore-profile = Scaffold-profiili
+ui-gitignore-profile = Profiili
 ui-gitignore-add-defaults = Lisää oletukset
+
+ui-project-structure = Rakenne
+ui-project-structure-selected = Rakenneprofiili: { $profile }

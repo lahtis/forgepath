@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Rakenneprofiili valitaan projektin asetuksista ja sitä käytetään /rakenne-komennoissa ja .gitignore-oletuksissa.
+
 - [x] .gitignore-editorissa voi valita Scaffold-profiilin ja lisätä sen puuttuvat oletusrivit.
 
 - [x] Projektiasetusten .gitignore-osion voi taittaa kiinni.

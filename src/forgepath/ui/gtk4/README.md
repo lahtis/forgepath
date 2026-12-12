@@ -163,4 +163,4 @@ Avaa aktiiviselle projektille valikosta **Projektin pilvipalvelut**. Haettavassa
 
 Avaa projektiasetusten **.gitignore**-osio napsauttamalla sen otsikkoa. Samasta otsikosta osion voi taittaa takaisin kiinni. Osiossa voi liittää useita rivejä kerralla. **Lisää** siirtää rivit rivittyviksi tunnisteiksi, ja tunnisteen X poistaa kyseisen rivin. **Tallenna .gitignore** kirjoittaa muutokset projektin tiedostoon. Jos tiedosto on muuttunut avaamisen jälkeen, avaa projektiasetukset uudelleen ennen tallennusta.
 
-Valitse .gitignore-osiossa **Scaffold-profiili** ja paina **Lisää oletukset**. Toiminto lisää vain puuttuvat säännöt, joita voi muokata tunnisteina ennen tiedoston tallentamista.
+Valitse **Projektin asetukset → Rakenne → Profiili** ja tallenna projektin asetukset. `/rakenne` ja `/rakenne luo` käyttävät tallennettua profiilia. **Lisää oletukset** lisää valitun profiilin puuttuvat säännöt .gitignore-osioon, jossa niitä voi muokata ja tallentaa. Uusien projektien oletusprofiili on `python_modular`.
