@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Remove an unused filesystem import from non-test GTK4 builds.
+
 - Load local engine definitions from the catalog’s local subdirectory.
 
 - Show only checked provider definitions in project model and provider settings.

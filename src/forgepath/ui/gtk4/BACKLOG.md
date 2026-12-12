@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Palvelukatalogin käyttämättömän tuonnin käännösvaroitus korjattu.
+
 - [x] Paikalliset moottoripohjat ovat routers/local-kansiossa.
 
 - [x] Projektin palvelulista näyttää vain tarkistetut palvelumääritykset.

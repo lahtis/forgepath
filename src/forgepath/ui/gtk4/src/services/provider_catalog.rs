@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -267,6 +266,7 @@ async fn fetch_models(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[cfg(feature = "gui")]
     #[test]
