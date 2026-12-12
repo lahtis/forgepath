@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Ignore nested Cargo target directories in Rust and monorepo structure defaults.
 
 - Give the project ignore editor a framed layout and compact, unified rule tags.
 

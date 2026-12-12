@@ -166,3 +166,5 @@ Avaa projektiasetusten **.gitignore**-osio napsauttamalla sen otsikkoa. Samasta 
 Valitse **Projektin asetukset → Rakenne → Profiili** ja tallenna projektin asetukset. `/rakenne` ja `/rakenne luo` käyttävät tallennettua profiilia. **Lisää oletukset** tallentaa valitun profiilin puuttuvat säännöt heti. Tunnisteista tehtävät poistot tallennetaan erikseen. Uusien projektien oletusprofiili on `python_modular`.
 
 **Projektin asetukset → Rakenne → Luo kansiorakenne** luo valitun profiilin puuttuvat kansiot heti. Toiminto ei tarvitse tekoälyä tai chat-komentoa. Toiminto täydentää myös puuttuvat .gitignore-oletukset, kun editorissa ei ole keskeneräisiä muutoksia. `python_modular` luo myös `.github/`-hakemiston.
+
+Rust- ja monorepoprofiilien `target/` ohittaa Cargo-käännöstuotokset myös alikansioissa. Lisää päivitetty sääntö olemassa olevaan projektiin painamalla **Lisää oletukset**.

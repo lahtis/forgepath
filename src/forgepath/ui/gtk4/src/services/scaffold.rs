@@ -33,10 +33,10 @@ pub fn gitignore_lines(profile: &str) -> Vec<String> {
             "__pycache__/".into(), "*.py[cod]".into(), ".venv/".into(), "venv/".into(),
             ".pytest_cache/".into(), ".ruff_cache/".into(), "*.egg-info/".into(), "dist/".into(), "build/".into(),
         ],
-        "gtk4_rust" => vec!["/target/".into(), "**/*.rs.bk".into()],
+        "gtk4_rust" => vec!["target/".into(), "**/*.rs.bk".into()],
         "forgepath_monorepo" => vec![
             "__pycache__/".into(), "*.py[cod]".into(), ".venv/".into(), "venv/".into(),
-            ".pytest_cache/".into(), ".ruff_cache/".into(), "/target/".into(), "**/*.rs.bk".into(),
+            ".pytest_cache/".into(), ".ruff_cache/".into(), "target/".into(), "**/*.rs.bk".into(),
         ],
         _ => Vec::new(),
     }
