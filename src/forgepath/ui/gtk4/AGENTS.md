@@ -43,8 +43,8 @@ After verification, review and stage only the changes for the current task, incl
 ## Configuration
 
 - GTK4 UI settings are saved to `~/.config/forgepath/ui/gtk4/settings.toml`.
-- All GTK4 UI-related persistent data is saved under `~/.config/forgepath/ui/gtk4/` (settings, project UI settings, router drafts, etc.).
-- Project UI settings: `~/.config/forgepath/ui/gtk4/projects/<slug>.toml`.
+- GTK4 UI settings other than the project index and per-project settings are saved under `~/.config/forgepath/ui/gtk4/` (settings, router drafts, etc.).
+- Project UI settings: `~/.config/forgepath/projects/<project-name>.toml`.
 - Router UI drafts: `~/.config/forgepath/ui/gtk4/routers/`.
 - Core config (read-only context for the UI): `~/.config/forgepath/config.toml`.
 - All GTK4 UI-related cache data is saved under `~/.cache/forgepath/ui/gtk4/` (catalog caches, downloaded model files, etc.). New code must use this path; when touching older code that still uses `~/.cache/forgepath/`, migrate/align it carefully.

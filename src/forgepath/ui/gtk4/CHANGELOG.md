@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Store project settings under the shared projects directory using the project name.
+
 - Let users select and create a structure profile from the new project window.
 
 - Store the GTK4 recent project index in the Forgepath user projects directory.

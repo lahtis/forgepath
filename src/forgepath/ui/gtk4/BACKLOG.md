@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Projektiasetukset tallentuvat projects-kansioon projektin nimellä.
+
 - [x] Uuden projektin ikkunassa voi valita projektin rakenteen ja luoda profiilin kansiot.
 
 - [x] GTK4:n projektilista tallentuu Forgepathin käyttäjäasetusten projects-kansioon.

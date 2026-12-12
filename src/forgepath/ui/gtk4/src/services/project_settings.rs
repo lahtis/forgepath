@@ -119,7 +119,7 @@ pub fn resolve_provider_url(url: &str, values: Option<&ProviderAddress>) -> Resu
 fn default_true() -> bool { true }
 
 pub fn projects_dir() -> Option<PathBuf> {
-    dirs::config_dir().map(|p| p.join("forgepath").join("ui").join("gtk4").join("projects"))
+    dirs::config_dir().map(|p| p.join("forgepath").join("projects"))
 }
 
 fn slug(path: &str) -> String {
@@ -136,26 +136,62 @@ fn slug(path: &str) -> String {
     if trimmed.is_empty() { "project".into() } else { trimmed.chars().take(80).collect() }
 }
 
-pub fn settings_file_for_project(project_path: &str) -> Option<PathBuf> {
-    projects_dir().map(|d| d.join(format!("{}.toml", slug(project_path))))
+fn find_project_settings(dir: &Path, project_path: &str) -> Option<(PathBuf, ProjectUiSettings)> {
+    let mut files: Vec<_> = fs::read_dir(dir).ok()?.flatten().map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "toml")).collect();
+    files.sort_unstable();
+    files.into_iter().find_map(|path| {
+        if !fs::symlink_metadata(&path).ok()?.is_file() {
+            return None;
+        }
+        let settings: ProjectUiSettings = toml::from_str(&fs::read_to_string(&path).ok()?).ok()?;
+        (settings.path == project_path).then_some((path, settings))
+    })
 }
 
 pub fn load_project_settings(project_path: &str) -> ProjectUiSettings {
-    let Some(path) = settings_file_for_project(project_path) else { return default_for(project_path); };
-    let Ok(data) = fs::read_to_string(path) else { return default_for(project_path); };
-    let mut cfg: ProjectUiSettings = toml::from_str(&data).unwrap_or_else(|_| default_for(project_path));
-    if cfg.path.is_empty() { cfg.path = project_path.to_string(); }
-    if cfg.name.is_empty() { cfg.name = default_name(project_path); }
-    cfg
+    let Some((_, mut settings)) = projects_dir().and_then(|dir| find_project_settings(&dir, project_path)) else {
+        return default_for(project_path);
+    };
+    if settings.name.is_empty() {
+        settings.name = default_name(project_path);
+    }
+    settings
 }
 
 pub fn save_project_settings(settings: &ProjectUiSettings) -> std::io::Result<()> {
-    let Some(path) = settings_file_for_project(&settings.path) else {
-        return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "no config dir"));
-    };
-    if let Some(parent) = path.parent() { fs::create_dir_all(parent)?; }
-    let body = toml::to_string_pretty(settings).unwrap_or_default();
-    fs::write(path, body)
+    let dir = projects_dir().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::NotFound, "no config dir")
+    })?;
+    save_in_directory(&dir, settings)
+}
+
+fn save_in_directory(dir: &Path, settings: &ProjectUiSettings) -> std::io::Result<()> {
+    use std::io::Write;
+
+    let body = toml::to_string_pretty(settings).map_err(std::io::Error::other)?;
+    fs::create_dir_all(dir)?;
+    if let Some((path, _)) = find_project_settings(dir, &settings.path) {
+        let mut temporary = tempfile::NamedTempFile::new_in(dir)?;
+        temporary.write_all(body.as_bytes())?;
+        temporary.persist(path).map_err(|error| error.error)?;
+        return Ok(());
+    }
+
+    let name = slug(&settings.name);
+    let mut temporary = tempfile::NamedTempFile::new_in(dir)?;
+    temporary.write_all(body.as_bytes())?;
+    for index in 1.. {
+        let filename = if index == 1 { format!("{name}.toml") } else { format!("{name}-{index}.toml") };
+        match temporary.persist_noclobber(dir.join(filename)) {
+            Ok(_) => return Ok(()),
+            Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                temporary = error.file;
+            }
+            Err(error) => return Err(error.error),
+        }
+    }
+    unreachable!()
 }
 
 pub fn default_for(project_path: &str) -> ProjectUiSettings {
@@ -201,9 +237,21 @@ mod tests {
     }
 
     #[test]
-    fn slug_and_file_path() {
-        let f = settings_file_for_project("/home/user/My Repo").unwrap();
-        assert!(f.to_string_lossy().ends_with("home-user-my-repo.toml"));
+    fn named_project_settings_keep_paths_separate() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut first = default_for("/tmp/one");
+        first.name = "My Repo".into();
+        let mut second = default_for("/tmp/two");
+        second.name.clone_from(&first.name);
+        save_in_directory(dir.path(), &first).unwrap();
+        save_in_directory(dir.path(), &second).unwrap();
+        first.notes = "Updated".into();
+        save_in_directory(dir.path(), &first).unwrap();
+        let (file, loaded) = find_project_settings(dir.path(), &first.path).unwrap();
+        assert_eq!(file, dir.path().join("my-repo.toml"));
+        assert_eq!(loaded.notes, "Updated");
+        let (file, _) = find_project_settings(dir.path(), &second.path).unwrap();
+        assert_eq!(file, dir.path().join("my-repo-2.toml"));
     }
 
     #[test]
