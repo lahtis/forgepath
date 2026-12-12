@@ -969,41 +969,26 @@ fn rebuild_project_settings_page(
     gi_actions.append(&gi_status);
     gi_content.append(&gi_actions);
 
-    {
-        let gi_patterns_c = gi_patterns.clone();
-        let gi_entry_c = gi_entry.clone();
-        let rebuild_holder = rebuild_gitignore_rows.clone();
-        let add_pattern = move || {
-            let buffer = gi_entry_c.buffer();
-            let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
-            if text.is_empty() { return; }
-            gi_patterns_c.borrow_mut().extend(text.lines().map(str::to_owned));
-            buffer.set_text("");
-            if let Some(f) = rebuild_holder.borrow().as_ref() { (f)(); }
-        };
-        gi_add.connect_clicked(move |_| add_pattern());
-    }
-
-    {
+    let persist_gitignore = {
         let project_path_c2 = project_path.clone();
-        let gi_patterns_c = gi_patterns.clone();
+        let snapshot = snapshot.clone();
         let gi_status_c = gi_status.clone();
-        gi_save.connect_clicked(move |_| {
+        move |patterns: &[String]| -> bool {
+            if !can_save { return false; }
             let gi_path = std::path::Path::new(&project_path_c2).join(".gitignore");
             match read_gitignore() {
                 Ok(current) if current == *snapshot.borrow() => {}
                 Ok(_) => {
                     gi_status_c.set_label(&crate::i18n::t(lang, "ui-gitignore-conflict"));
-                    return;
+                    return false;
                 }
                 Err(error) => {
                     gi_status_c.set_label(&crate::i18n::tf(lang, "ui-gitignore-read-failed", &[("error", &error.to_string())]));
-                    return;
+                    return false;
                 }
             }
             let original = snapshot.borrow();
             let separator = if original.as_deref().is_some_and(|text| text.contains("\r\n")) { "\r\n" } else { "\n" };
-            let patterns = gi_patterns_c.borrow();
             let mut content = patterns.join(separator);
             if !patterns.is_empty() && original.as_deref().is_none_or(|text| text.is_empty() || text.ends_with('\n')) {
                 content.push_str(separator);
@@ -1013,26 +998,59 @@ fn rebuild_project_settings_page(
                 Ok(()) => {
                     *snapshot.borrow_mut() = Some(content);
                     gi_status_c.set_label(&crate::i18n::t(lang, "ui-gitignore-saved"));
+                    true
                 }
-                Err(e) => gi_status_c.set_label(&format!("{}: {e}", crate::i18n::t(lang, "ui-gitignore-save-failed"))),
+                Err(e) => {
+                    gi_status_c.set_label(&format!("{}: {e}", crate::i18n::t(lang, "ui-gitignore-save-failed")));
+                    false
+                }
+            }
+        }
+    };
+
+
+    let append_gitignore = {
+        let snapshot = snapshot.clone();
+        let patterns = gi_patterns.clone();
+        let rebuild = rebuild_gitignore_rows.clone();
+        let persist = persist_gitignore.clone();
+        move |additions: Vec<String>| {
+            if additions.is_empty() {
+                return true;
+            }
+            let mut stored: Vec<_> = snapshot.borrow().as_deref().unwrap_or_default()
+                .lines().map(str::to_owned).collect();
+            stored.extend(additions.iter().cloned());
+            if !persist(&stored) {
+                return false;
+            }
+            patterns.borrow_mut().extend(additions);
+            if let Some(rebuild) = rebuild.borrow().as_ref() { rebuild(); }
+            true
+        }
+    };
+    {
+        let patterns = gi_patterns.clone();
+        gi_save.connect_clicked(move |_| { persist_gitignore(&patterns.borrow()); });
+    }
+    {
+        let append = append_gitignore.clone();
+        gi_add.connect_clicked(move |_| {
+            let buffer = gi_entry.buffer();
+            let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
+            if append(text.lines().map(str::to_owned).collect()) {
+                buffer.set_text("");
             }
         });
     }
-
     {
-        let gi_patterns_c = gi_patterns.clone();
-        let rebuild_holder = rebuild_gitignore_rows.clone();
+        let patterns = gi_patterns.clone();
         let gi_profile = gi_profile.clone();
         gi_defaults.connect_clicked(move |_| {
             let Some(profile) = profiles.get(gi_profile.selected() as usize) else { return; };
-            let mut patterns = gi_patterns_c.borrow_mut();
-            for pattern in crate::services::scaffold::gitignore_lines(profile) {
-                if !patterns.contains(&pattern) {
-                    patterns.push(pattern);
-                }
-            }
-            drop(patterns);
-            if let Some(f) = rebuild_holder.borrow().as_ref() { (f)(); }
+            let defaults = crate::services::scaffold::gitignore_lines(profile).into_iter()
+                .filter(|pattern| !patterns.borrow().contains(pattern)).collect();
+            append_gitignore(defaults);
         });
     }
 
