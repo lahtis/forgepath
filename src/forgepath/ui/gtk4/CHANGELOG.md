@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Fetch authenticated model lists with the catalog’s Bearer, X-API-Key, or api_key setting and restrict credentials to matching HTTPS origins.
+
 - Support authenticated model discovery at the official Anthropic endpoint and explain non-model JSON responses.
 
 - Use standard catalog window controls and restore the saved size and maximized state.

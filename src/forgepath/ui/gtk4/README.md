@@ -145,7 +145,7 @@ Maa- ja aluevalikoissa on haku. Avatun määrityksen arvo näkyy valikon ensimm�
 
 **Tunnistautumistapa** tallentaa katalogiin Bearer-tokenin, API-avaimen otsakkeen tai valinnan ilman tunnistautumista. Aiempi mukautettu määritys näkyy omana vaihtoehtonaan. **Tunnistautumisohje** on erillinen tekstikenttä. Katalogivalinta kuvaa palvelun vaatimuksen, ja ajon tuki riippuu valitusta sovittimesta.
 
-Mallilistan URL:n vieressä **Nouda** lukee julkisen HTTPS-mallilistan OpenAI-yhteensopivassa muodossa ja yhdistää mallit lomakkeeseen riveittäin. Tallenna määritys erikseen. Avainvaatimuksen sisältävästä mallilistasta ei lähetetä tunnuksia katalogilomakkeesta.
+Mallilistan URL:n vieressä **Nouda** lukee HTTPS-mallilistan OpenAI-yhteensopivassa muodossa ja yhdistää mallit lomakkeeseen riveittäin. Tallenna määritys erikseen.
 
 **Mallit → Salli mallinvaihto** lukee ja tallentaa määrityksen `provider.model_switching`-arvon Katalogissa ja Omissa palveluissa. Python-ajon varamallit määritellään reititysasetuksissa.
 
@@ -153,4 +153,4 @@ Virheenkäsittelypohjan valinta tallentuu palvelun TOML-tiedoston viimeiseen `[t
 
 Pilvipalveluntarjoajat-ikkunassa on tavalliset pienennys-, suurennus- ja sulkemispainikkeet. Ikkuna muistaa suljettaessa koon ja suurennustilan seuraavaa avaamista varten.
 
-Anthropicin `https://api.anthropic.com/v1/models` voidaan noutaa, kun API-avaimen ympäristömuuttuja on asetettu sovellusta käynnistettäessä. Haku lähettää avaimen ja `anthropic-version`-otsakkeen tähän osoitteeseen. Muut katalogin mallilistan osoitteet haetaan julkisina.
+Anthropicin `https://api.anthropic.com/v1/models` voidaan noutaa, kun API-avaimen ympäristömuuttuja on asetettu sovellusta käynnistettäessä. Haku lähettää avaimen ja `anthropic-version`-otsakkeen tähän osoitteeseen. Muille OpenAI-yhteensopiville mallilistoille **Nouda** tukee Bearer-, X-API-Key- ja api_key-tunnistautumista. Aseta katalogissa tunnistautumistapa ja avaimen ympäristömuuttujan nimi. Avain lähetetään vain, jos mallilistan HTTPS-palvelin ja portti vastaavat jotakin määritettyä API-osoitetta. Ilman tunnistautumistapaa haku on julkinen.

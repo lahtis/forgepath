@@ -154,21 +154,50 @@ pub async fn fetch_public_models(url: &str, timeout: &str, max_bytes: i64) -> Re
 }
 
 #[cfg(feature = "gui")]
-pub async fn fetch_anthropic_models(env: &str, bearer: bool) -> Result<Vec<String>, String> {
+pub async fn fetch_configured_models(
+    url: &str,
+    base_urls: &[&str],
+    env: &str,
+    method: &str,
+) -> Result<Vec<String>, String> {
+    let anthropic = url == "https://api.anthropic.com/v1/models";
+    let method = if anthropic && method.is_empty() { "x-api-key" } else { method };
+    if matches!(method, "" | "none") {
+        return fetch_public_models(url, "20", 8 * 1024 * 1024).await;
+    }
+    if !base_urls.iter().any(|base| same_https_origin(url, base.trim())) {
+        return Err("The model-list URL must use the same HTTPS host and port as a configured API URL.".into());
+    }
     let key = std::env::var(env).ok().filter(|key| {
         !key.is_empty() && key.bytes().all(|byte| matches!(byte, 33..=126))
     }).ok_or("Set the configured API key environment variable before launching Forgepath.")?;
-    let credential = if bearer {
-        format!("Authorization: Bearer {key}")
-    } else {
-        format!("x-api-key: {key}")
+    let mut headers = match method {
+        "bearer" => format!("Authorization: Bearer {key}\n"),
+        "x-api-key" => format!("x-api-key: {key}\n"),
+        "api_key" => format!("api_key: {key}\n"),
+        _ => return Err("Select a supported authentication method for model discovery.".into()),
     };
-    let headers = format!("{credential}\nanthropic-version: 2023-06-01\n");
-    fetch_models(ANTHROPIC_MODELS_URL, "20", 8 * 1024 * 1024, Some(&headers)).await
+    if anthropic {
+        headers.push_str("anthropic-version: 2023-06-01\n");
+    }
+    fetch_models(url, "20", 8 * 1024 * 1024, Some(&headers)).await
 }
 
 #[cfg(feature = "gui")]
-pub const ANTHROPIC_MODELS_URL: &str = "https://api.anthropic.com/v1/models";
+fn same_https_origin(url: &str, base: &str) -> bool {
+    use gtk4::glib::{Uri, UriFlags};
+
+    let origin = |address: &str| {
+        let uri = Uri::parse(address, UriFlags::NONE).ok()?;
+        if uri.scheme() != "https" || uri.userinfo().is_some() {
+            return None;
+        }
+        let host = uri.host()?.to_ascii_lowercase();
+        let port = if uri.port() == -1 { 443 } else { uri.port() };
+        Some((host, port))
+    };
+    origin(url).is_some_and(|origin_url| origin(base).as_ref() == Some(&origin_url))
+}
 
 #[cfg(feature = "gui")]
 async fn fetch_models(
@@ -230,6 +259,17 @@ async fn fetch_models(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "gui")]
+    #[test]
+    fn authenticated_model_url_must_match_https_origin() {
+        let api = "https://api.example.test/v1";
+        assert!(same_https_origin("https://API.example.test:443/v1/models", api));
+        assert!(!same_https_origin("https://api.example.test:8443/models", api));
+        assert!(!same_https_origin("https://api.example.test.other.test/models", api));
+        assert!(!same_https_origin("http://api.example.test/models", api));
+        assert!(!same_https_origin("https://user@api.example.test/models", api));
+    }
 
     #[test]
     fn loads_openrouter_defaults_and_model_ids_from_router_toml() {
