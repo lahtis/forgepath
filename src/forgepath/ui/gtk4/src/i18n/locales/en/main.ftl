@@ -284,7 +284,7 @@ ui-project-settings-role-overrides = Role model overrides (empty = use config/de
 ui-project-settings-saved = Saved
 ui-project-settings-saved-status = Project: { $path } (settings saved)
 ui-project-settings-save-error = Error: { $error }
-ui-router-drafts-title = Service providers
+ui-router-drafts-title = Cloud providers
 ui-router-drafts-hint = Select a provider on the left or create one. Edit the connection and models, validate, then save your own configuration. Advanced settings include account tiers and error routing.
 ui-router-new = New provider
 ui-router-use-as-template = Use as template
@@ -467,8 +467,8 @@ ui-router-status-documentation = Documentation only
 ui-router-status-account-limits = Verified with account limits
 ui-router-status-unspecified = Not specified
 
-ui-router-source-catalog = Provider catalog
-ui-router-source-own = My providers
+ui-router-source-catalog = Catalog
+ui-router-source-own = My services
 ui-router-source-empty = No providers in this source or matching this search.
 ui-router-source-unavailable = The configuration directory could not be determined.
 
@@ -482,6 +482,7 @@ ui-router-checked-on-hint = Automatically filled with today’s local date when 
 
 ui-router-default-tier-none = No default tier
 ui-router-default-tier-free = Free (free)
+ui-router-default-tier-trial = Trial
 ui-router-default-tier-paid = Paid – subscription or pay as you go (paid)
 ui-router-default-tier-local = Local (local)
 notes-recall-panel-title = Related notes

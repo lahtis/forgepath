@@ -23,6 +23,8 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Tila
 
+- [x] Palveluntarjoajan `trial`-oletustaso säilyy testikonfiguraation valmistelussa.
+
 Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogready.md#tila)
 
 - [x] Notes-recall MVP (read-only): `notes_recall`/`scaffold`-konfiguraatio, paikallinen `core/notes_recall.py`-haku ja planner-evidence-kytkentä (`inject_into_planner`). Scaffold-profiilien esikatselu/puuttuvien kansioiden luonti + `.gitignore`-mallien lisäys (ei ylikirjoitusta). GTK4 MVP/UI erillään GTK4-backlogissa.

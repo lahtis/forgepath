@@ -12,6 +12,9 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - Kun tehtävä valmistuu, päivitä tila tähän backlogiin samassa commitissa.
 
 ## Nyt
+
+- [x] Pilvipalveluntarjoajat: Katalogi ja Omat palvelut, oletustasona myös Kokeilu (`trial`).
+- [ ] Siirrä katalogi myöhemmin verkkoon.
 - [x] Notes-recall + scaffold MVP: asetusskeema (`notes_recall`/`scaffold`), read-only recall-paneeli planning-chatissa, `/rakenne`-esikatselu/luonti (kansiot + `.gitignore`-mallit), scaffold-profiilin GUI-valinta. Suunnitelma: [docs/fi/suunnitelmat/notes-recall-ja-profiilit.md](docs/fi/suunnitelmat/notes-recall-ja-profiilit.md). Jatkossa: tarkempi Rust/Python-yhteinen recall, GUI-asetukset notes-recallille, custom-profiilin muokkaus.
 - [x] Yhtenäistetty config-polku `~/.config/forgepath/ui/gtk4/settings.toml` (GTK4 settings käyttää tätä polkua; hakemistot luodaan tallennuksessa).
 - [x] Yhtenäistetty cache-polut `~/.cache/forgepath/ui/gtk4/`-rakenteeseen (mallikatalogit + ladatut mallit). Ei vanhojen polkujen fallbackia/migraatiota (ei muita käyttäjiä vielä).

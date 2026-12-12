@@ -728,6 +728,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         for (id, key) in [
             ("", "ui-router-default-tier-none"),
             ("free", "ui-router-default-tier-free"),
+            ("trial", "ui-router-default-tier-trial"),
             ("paid", "ui-router-default-tier-paid"),
             ("local", "ui-router-default-tier-local"),
         ] {

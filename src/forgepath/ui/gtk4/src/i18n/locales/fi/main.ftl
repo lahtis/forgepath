@@ -284,7 +284,7 @@ ui-project-settings-role-overrides = Roolien malliohittaukset (tyhjä = käytä 
 ui-project-settings-saved = Tallennettu
 ui-project-settings-saved-status = Projekti: { $path } (asetukset tallennettu)
 ui-project-settings-save-error = Virhe: { $error }
-ui-router-drafts-title = Palveluntarjoajat
+ui-router-drafts-title = Pilvipalveluntarjoajat
 ui-router-drafts-hint = Valitse palveluntarjoaja vasemmalta tai luo uusi. Muokkaa yhteyttä ja malleja, tarkista tiedot ja tallenna oma määritys. Lisäasetuksista löytyvät esimerkiksi tilitasot ja virhereititys.
 ui-router-new = Uusi palveluntarjoaja
 ui-router-use-as-template = Käytä pohjana
@@ -467,8 +467,8 @@ ui-router-status-documentation = Vain dokumentaatio
 ui-router-status-account-limits = Tarkistettu tilikohtaisilla rajoilla
 ui-router-status-unspecified = Ei määritetty
 
-ui-router-source-catalog = Palveluntarjoajakatalogi
-ui-router-source-own = Omat palveluntarjoajat
+ui-router-source-catalog = Katalogi
+ui-router-source-own = Omat palvelut
 ui-router-source-empty = Ei palveluntarjoajia tässä lähteessä tai tällä haulla.
 ui-router-source-unavailable = Asetuskansiota ei voitu selvittää.
 
@@ -482,6 +482,7 @@ ui-router-checked-on-hint = Täytetään automaattisesti tämän päivän paikal
 
 ui-router-default-tier-none = Ei oletustasoa
 ui-router-default-tier-free = Ilmainen (free)
+ui-router-default-tier-trial = Kokeilu (trial)
 ui-router-default-tier-paid = Maksullinen – tilaus tai käytön mukaan (paid)
 ui-router-default-tier-local = Paikallinen (local)
 notes-recall-panel-title = Liittyviä muistiinpanoja

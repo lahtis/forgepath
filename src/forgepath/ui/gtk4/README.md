@@ -52,7 +52,7 @@ Ollaman **Lisää malli** lataa mallin tunnuksen perusteella käytössä olevall
 
 ### Pohjien tuonti ja käyttöönotto
 
-Palveluntarjoajat-ikkunan **Tuo palveluntarjoaja (TOML)** lisää jaetun palveluntarjoajan määrityksen käyttäjän kirjastoon. **Vie palveluntarjoaja (TOML)** vie TOML-näkymän sisällön jaettavaksi. Jos muokkaat lomaketta, siirrä muutokset ensin TOML-näkymään.
+Pilvipalveluntarjoajat-ikkunan **Tuo palveluntarjoaja (TOML)** lisää jaetun palveluntarjoajan määrityksen käyttäjän kirjastoon. **Vie palveluntarjoaja (TOML)** vie TOML-näkymän sisällön jaettavaksi. Jos muokkaat lomaketta, siirrä muutokset ensin TOML-näkymään.
 
 **Prepare test configuration** hyväksyy version 1 palvelupohjan, jonka `[research]`-tilana on `checked` tai `verified_with_account_limits`. Anna tarvittaessa konkreettinen API-osoite ja avaimen ympäristömuuttujan nimi, valitse mallit ja anna olemassa olevat roolit. **Use all listed models** kopioi pohjan mallilistan järjestyksessä. Voit valita myös virhesääntöpohjan.
 
@@ -115,7 +115,7 @@ saman virhesääntöpohjan molemmissa editoreissa ja verrata simulaation reittej
 
 ### Palveluntarjoajien määritysten muokkaus
 
-Avaa **Palveluntarjoajat** ohjelman valikosta. Valitse palveluntarjoaja vasemman reunan hausta tai luo uusi. **Yhteys ja palveluntarjoaja** sekä **Mallit** ovat aluksi auki. Tilitasot ja käyttörajat, tarkistustiedot, TOML/kaavio, vienti sekä virheenkäsittely avautuvat omista otsikoistaan. Osioita voi avata ja sulkea myös näppäimistöllä.
+Valitse valikosta **Palveluntarjoajat**, niin **Pilvipalveluntarjoajat** avautuu. Valitse palveluntarjoaja vasemman reunan hausta tai luo uusi. **Yhteys ja palveluntarjoaja** sekä **Mallit** ovat aluksi auki. Tilitasot ja käyttörajat, tarkistustiedot, TOML/kaavio, vienti sekä virheenkäsittely avautuvat omista otsikoistaan. Osioita voi avata ja sulkea myös näppäimistöllä.
 
 Tarkistus- ja tallennuspainikkeet sekä tulosviesti pysyvät lomakkeen vierittämisen ulkopuolella. Tallennus luo käyttäjän oman palveluntarjoajamäärityksen nykyiseen GTK4:n `routers/`-hakemistoon. TOML-tekstimuokkauksessa siirrä ensin lomake TOML:ään ja tekstimuokkauksen jälkeen TOML takaisin lomakkeeseen ennen tarkistusta ja tallennusta.
 
@@ -123,7 +123,7 @@ Tilitasojen käyttörajakenttien työkaluvihjeet selittävät lyhenteet: RPM = p
 
 **Tarkistuksen tila** on pudotusvalikko: Luonnos (`draft`), Tarkistettu (`checked`), Vain dokumentaatio (`documentation_only`) ja Tarkistettu tilikohtaisilla rajoilla (`verified_with_account_limits`). Valinta kirjaa käyttäjän ilmoittaman tarkistustilan; se ei suorita yhteystestiä. Olemassa olevan määrityksen muu tai määrittämätön tila säilyy, kunnes valitset uuden tilan.
 
-Listan yläpuolella **Palveluntarjoajakatalogi** avaa yhden katalogikansion: asetuksissa valitun kansion tai oletuksena projektin `routers/`-kansion (jos projektissa ei ole sitä, haetaan sovelluksen katalogikansio). **Omat palveluntarjoajat** näyttää vain `~/.config/forgepath/ui/gtk4/routers/`-kansion. XDG-asetushakemisto huomioidaan. Kansioita ei yhdistetä samaan listaan, ja valittu polku näkyy valintojen alla. Lähteen vaihtaminen säilyttää lomakkeen keskeneräiset muutokset; muokattavan määrityksen polku näkyy lomakkeen alussa. Tallennus kohdistuu omiin palveluntarjoajiin ja päivittää näkyvän lähdelistan.
+Listan yläpuolella **Katalogi** avaa yhden katalogikansion: asetuksissa valitun kansion tai oletuksena projektin `routers/`-kansion (jos projektissa ei ole sitä, haetaan sovelluksen katalogikansio). **Omat palvelut** näyttää vain `~/.config/forgepath/ui/gtk4/routers/`-kansion. XDG-asetushakemisto huomioidaan. Kansioita ei yhdistetä samaan listaan, ja valittu polku näkyy valintojen alla. Lähteen vaihtaminen säilyttää lomakkeen keskeneräiset muutokset; muokattavan määrityksen polku näkyy lomakkeen alussa. Tallennus kohdistuu omiin palveluntarjoajiin ja päivittää näkyvän lähdelistan.
 
 Palveluntarjoajan **Tunniste** (`provider.id`) on pakollinen tekninen tunniste, esimerkiksi `groq`; pelkkä **Nimi** ei korvaa sitä. **Oletustaso (valinnainen)** (`provider.tier`) voi jäädä tyhjäksi myös silloin, kun määrityksessä on useita tilitasoja (`tier0`, `tier1`). Tämä kenttä ei ole tilitasorivin tunniste.
 
@@ -133,4 +133,4 @@ Virheenkäsittelyn valitsimen oletus on **OpenAI-compatible (built-in)**. **Mist
 
 Kun valitset tarkistuksen tilaksi **Tarkistettu** tai **Tarkistettu tilikohtaisilla rajoilla**, **Tarkistuspäivä** päivittyy koneen paikalliseksi päivämääräksi muodossa `YYYY-MM-DD`. Päivää voi korjata käsin. Tallennetun määrityksen avaaminen tai TOML:n siirtäminen lomakkeeseen säilyttää tallennetun päivän. Muiden tilojen valinta ei tyhjennä aiempaa tarkistuspäivää.
 
-**Oletustaso (valinnainen)** valitaan valikosta: **Ei oletustasoa**, **Ilmainen (free)**, **Maksullinen – tilaus tai käytön mukaan (paid)** tai **Paikallinen (local)**. Tämä on yleinen luokitus; maksullisuuden laskutustapoja ei eroteta omiksi teknisiksi arvoikseen. Palvelukohtaiset tilitasot ja rajat määritellään alla olevilla riveillä. Jos avatussa määrityksessä on oma oletustason arvo, se säilyy valittuna ja näkyy valikossa.
+**Oletustaso (valinnainen)** valitaan valikosta: **Ei oletustasoa**, **Ilmainen (free)**, **Kokeilu (trial)**, **Maksullinen – tilaus tai käytön mukaan (paid)** tai **Paikallinen (local)**. Tämä on yleinen luokitus; maksullisuuden laskutustapoja ei eroteta omiksi teknisiksi arvoikseen. Palvelukohtaiset tilitasot ja rajat määritellään alla olevilla riveillä. Jos avatussa määrityksessä on oma oletustason arvo, se säilyy valittuna ja näkyy valikossa.
