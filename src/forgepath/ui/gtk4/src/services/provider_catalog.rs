@@ -64,6 +64,10 @@ fn load_from(
             [form.model].into_iter(),
         );
         let fields = raw.get("provider").and_then(toml::Value::as_table);
+        let local = form.tier == "local" || form.region == "local";
+        if local != include_local {
+            continue;
+        }
         let protocol = fields
             .and_then(|provider| provider.get("protocol"))
             .and_then(toml::Value::as_str)

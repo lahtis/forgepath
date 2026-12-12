@@ -182,3 +182,5 @@ Kaikkien rakenneprofiilien .gitignore-oletukset sisältävät `.env`-säännön.
 Projektiasetusten **Mallit ja palvelut** -välilehdellä voi antaa mallin suunnittelijalle, koodaajalle, arvioijalle ja testaajalle. Tyhjä kenttä käyttää oletusta. Molemmat välilehdet tallennetaan samalla **Tallenna**-painikkeella.
 
 Katalogi lukee myös paikalliset pohjat `routers/local/`-alikansiosta.
+
+Paikallisen moottorin valitsin täydentää sisäänrakennettuja vaihtoehtoja paikallisilla katalogipohjilla.

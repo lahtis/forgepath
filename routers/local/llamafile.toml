@@ -1,24 +1,28 @@
-# Research profile. Import format draft.
 schema_version = 1
 
 [provider]
-models_path = "/models"
-id = "llamafile"
 name = "llamafile"
-region = "local"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "LLAMAFILE_API_KEY"
 base_url = "http://127.0.0.1:8080/v1"
+chat_path = "/chat/completions"
+id = "llamafile"
+models_path = "/models"
+protocol = "openai_chat_completions"
+region = "local"
+timeout = 120
 
 [provider.auth]
-mode = "unknown"
 description = "Authentication requirements not verified."
+mode = "unknown"
 
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Käynnistä llamafile palvelintilassa. HTTP-rajapinta tulee llama.cpp:n palvelimesta."
 sources = ["https://docs.mozilla.ai/llamafile/using-llamafile/api"]
+status = "checked"
 
 [research.api_access]
 kind = "local"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

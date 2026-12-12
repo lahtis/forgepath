@@ -1,26 +1,30 @@
-# Research profile. Import format draft.
 schema_version = 1
 
 [provider]
-models_path = "/models"
-id = "localai"
+timeout = 120
 name = "LocalAI"
-region = "local"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "LOCALAI_API_KEY"
 base_url = "http://127.0.0.1:8080/v1"
+chat_path = "/chat/completions"
+id = "localai"
+models_path = "/models"
+protocol = "openai_chat_completions"
+region = "local"
 
 [provider.auth]
-mode = "optional"
 description = "Bearer token if API authentication is enabled."
 header = "Authorization"
+mode = "optional"
 scheme = "Bearer"
 
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Valitse LocalAI:ssa asennettu chat-malli."
 sources = ["https://localai.io/docs/models/capabilities/text/text-generation/"]
+status = "checked"
 
 [research.api_access]
 kind = "local"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

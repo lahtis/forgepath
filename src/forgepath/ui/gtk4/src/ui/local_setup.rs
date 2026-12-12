@@ -12,51 +12,54 @@ use crate::services::{
 use crate::ui::provider_form;
 use crate::i18n::Lang;
 
+#[derive(Clone)]
 struct Engine {
-    id: &'static str,
-    name: &'static str,
+    id: String,
+    name: String,
     guide: &'static str,
     protocol: EngineProtocol,
     command: Option<&'static str>,
 }
 
-const ENGINES: [Engine; 5] = [
+fn builtin_engines() -> [Engine; 5] {
+    [
     Engine {
-        id: "ollama",
-        name: "Ollama",
+        id: "ollama".into(),
+        name: "Ollama".into(),
         guide: "https://docs.ollama.com/linux",
         protocol: EngineProtocol::Ollama,
         command: Some("ollama"),
     },
     Engine {
-        id: "vllm",
-        name: "vLLM",
+        id: "vllm".into(),
+        name: "vLLM".into(),
         guide: "https://docs.vllm.ai/en/latest/getting_started/installation/",
         protocol: EngineProtocol::OpenAiCompatible,
         command: Some("vllm"),
     },
     Engine {
-        id: "sglang",
-        name: "SGLang",
+        id: "sglang".into(),
+        name: "SGLang".into(),
         guide: "https://docs.sglang.io/docs/get-started/install",
         protocol: EngineProtocol::OpenAiCompatible,
         command: None,
     },
     Engine {
-        id: "localai",
-        name: "LocalAI",
+        id: "localai".into(),
+        name: "LocalAI".into(),
         guide: "https://localai.io/docs/installation/",
         protocol: EngineProtocol::OpenAiCompatible,
         command: Some("local-ai"),
     },
     Engine {
-        id: "llamacpp",
-        name: "llama.cpp",
+        id: "llamacpp".into(),
+        name: "llama.cpp".into(),
         guide: "https://github.com/ggml-org/llama.cpp#quick-start",
         protocol: EngineProtocol::OpenAiCompatible,
         command: Some("llama-server"),
     },
-];
+    ]
+}
 
 struct Verified {
     base_url: String,
@@ -80,6 +83,20 @@ pub fn present(
         .zip(current.provider_catalog_dir.as_ref())
         .map(|(path, dir)| settings::resolve_catalog_dir(path, dir));
     let defaults = provider_catalog::local_defaults(directory.as_deref());
+    let mut engines = builtin_engines().to_vec();
+    for (id, entry) in &defaults {
+        let name = if entry.name.trim().is_empty() { id } else { &entry.name };
+        if !engines.iter().any(|engine| engine.id == *id || engine.name.eq_ignore_ascii_case(name)) {
+            engines.push(Engine {
+                id: id.clone(),
+                name: name.clone(),
+                guide: "",
+                protocol: EngineProtocol::OpenAiCompatible,
+                command: None,
+            });
+        }
+    }
+    let engines = Rc::new(engines);
     let ollama_name = current.ollama_display_name.clone();
     let ollama_host = current
         .ollama_host
@@ -102,7 +119,7 @@ pub fn present(
         680,
     );
     let connection = provider_form::group(&page, &t.text("providers-connection-group"));
-    let names = ENGINES.each_ref().map(|engine| engine.name);
+    let names = engines.iter().map(|engine| engine.name.as_str()).collect::<Vec<_>>();
     let picker = provider_form::combo(&connection, &t.text("providers-local-engine-field"), &names);
     let name = adw::EntryRow::builder().title(&t.text("providers-provider-name")).build();
     let address = adw::EntryRow::builder()
@@ -117,7 +134,7 @@ pub fn present(
         .build();
     installation.add(&status);
     let help = adw::ActionRow::builder().title(&t.text("providers-install-guide")).build();
-    let guide = gtk4::LinkButton::with_label(ENGINES[0].guide, &t.text("providers-open-install-guide"));
+    let guide = gtk4::LinkButton::with_label(engines[0].guide, &t.text("providers-open-install-guide"));
     guide.set_valign(gtk4::Align::Center);
     help.add_suffix(&guide);
     help.set_activatable_widget(Some(&guide));
@@ -140,6 +157,7 @@ pub fn present(
     page.append(&cancel);
 
     let probe = Rc::new(ProbeControls {
+        engines: engines.clone(),
         picker: picker.clone(),
         address: address.clone(),
         status: status.clone(),
@@ -165,13 +183,15 @@ pub fn present(
         let name = name.clone();
         let address = address.clone();
         let guide = guide.clone();
+        let engines = engines.clone();
         move |index: u32| {
-            let engine = &ENGINES[index as usize];
+            let Some(engine) = engines.get(index as usize) else { return; };
             guide.set_uri(engine.guide);
+            guide.set_visible(!engine.guide.is_empty());
             name.set_text(if engine.protocol == EngineProtocol::Ollama {
-                ollama_name.as_deref().unwrap_or(engine.name)
+                ollama_name.as_deref().unwrap_or(&engine.name)
             } else {
-                engine.name
+                &engine.name
             });
             let default = if engine.protocol == EngineProtocol::Ollama {
                 ollama_host.as_deref()
@@ -180,13 +200,13 @@ pub fn present(
             };
             address.set_text(
                 default
-                    .or_else(|| defaults.get(engine.id).map(|entry| entry.base_url.as_str()))
+                    .or_else(|| defaults.get(&engine.id).map(|entry| entry.base_url.as_str()))
                     .unwrap_or_default(),
             );
         }
     };
     if let Some(profile) = &editing {
-        let index = ENGINES
+        let index = engines
             .iter()
             .position(|engine| engine.id == profile.preset)
             .unwrap_or(0);
@@ -224,7 +244,7 @@ pub fn present(
         let Some(verified) = verified.as_ref() else {
             return;
         };
-        let engine = &ENGINES[probe.picker.selected() as usize];
+        let Some(engine) = probe.engines.get(probe.picker.selected() as usize) else { return; };
         let name = name.text();
         let name = name.trim();
         if name.is_empty() {
@@ -259,6 +279,7 @@ pub fn present(
 }
 
 struct ProbeControls {
+    engines: Rc<Vec<Engine>>,
     picker: adw::ComboRow,
     address: adw::EntryRow,
     status: adw::ActionRow,
@@ -279,7 +300,9 @@ impl ProbeControls {
 
     fn start(self: &Rc<Self>) {
         self.invalidate();
-        let engine = &ENGINES[self.picker.selected() as usize];
+        let Some(engine) = self.engines.get(self.picker.selected() as usize) else { return; };
+        let protocol = engine.protocol;
+        let command = engine.command;
         let Ok((base_url, endpoint)) =
             local_engines::endpoint(&self.address.text(), engine.protocol)
         else {
@@ -293,7 +316,7 @@ impl ProbeControls {
         let timeout = self.timeout;
         let probe = Rc::downgrade(self);
         gtk4::glib::MainContext::default().spawn_local(async move {
-            let result = local_engines::probe(&endpoint, engine.protocol, timeout).await;
+            let result = local_engines::probe(&endpoint, protocol, timeout).await;
             let Some(probe) = probe.upgrade() else {
                 return;
             };
@@ -302,7 +325,7 @@ impl ProbeControls {
             }
             match result {
                 Ok(models) => {
-                    let message = if engine.protocol == EngineProtocol::Ollama {
+                    let message = if protocol == EngineProtocol::Ollama {
                         probe.i18n.text("providers-ollama-server-found")
                     } else {
                         probe.i18n.text("providers-compatible-server-found")
@@ -317,8 +340,7 @@ impl ProbeControls {
                     probe.connect.set_sensitive(true);
                 }
                 Err(error) => {
-                    let installed = engine
-                        .command
+                    let installed = command
                         .is_some_and(|command| gtk4::glib::find_program_in_path(command).is_some());
                     let msg = match error {
                         ProbeError::InvalidAddress => probe.i18n.text("providers-local-address-required"),
@@ -364,7 +386,7 @@ fn save_local(
         }
         let previous = editing.or(matching.as_ref());
         let mut profile = previous.cloned().unwrap_or_else(|| CloudProfile {
-            preset: engine.id.into(),
+            preset: engine.id.clone(),
             local_engine: true,
             name: name.into(),
             base_url: verified.base_url.clone(),

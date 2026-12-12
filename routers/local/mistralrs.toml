@@ -1,0 +1,27 @@
+# Research profile. Import format draft.
+schema_version = 1
+
+[provider]
+timeout = 120
+name = "mistral.rs"
+id = "mistralrs"
+region = "local"
+protocol = "openai_chat_completions"
+chat_path = "/chat/completions"
+base_url = "http://127.0.0.1:1234/v1"
+
+[provider.auth]
+mode = "none"
+description = "No API key for the documented local connection."
+
+[research]
+status = "checked"
+checked_on = "2026-12-06"
+notes = "Käynnistä mistralrs serve. Portti on sama kuin LM Studion oletusportti."
+sources = ["https://docs.mistralrs.dev/guides/serve/openai-compatible-apis/"]
+
+[research.api_access]
+kind = "local"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

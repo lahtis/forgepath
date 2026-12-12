@@ -1,24 +1,28 @@
-# Research profile. Import format draft.
 schema_version = 1
 
 [provider]
-models_path = "/models"
-id = "docker-model-runner"
 name = "Docker Model Runner"
-region = "local"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "DOCKER_MODEL_RUNNER_API_KEY"
 base_url = "http://127.0.0.1:12434/engines/v1"
+chat_path = "/chat/completions"
+id = "docker-model-runner"
+models_path = "/models"
+protocol = "openai_chat_completions"
+region = "local"
+timeout = 120
 
 [provider.auth]
-mode = "none"
 description = "No API key for the documented local connection."
+mode = "none"
 
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Osoite on isännältä käytettävä TCP-reitti. TCP-käyttö pitää ensin ottaa käyttöön."
 sources = ["https://docs.docker.com/ai/model-runner/api-reference"]
+status = "checked"
 
 [research.api_access]
 kind = "local"
+
+[template_selection]
+error_template = "builtin:openai-compatible"
