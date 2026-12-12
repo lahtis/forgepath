@@ -150,6 +150,33 @@ pub async fn refresh_openrouter(
 
 #[cfg(feature = "gui")]
 pub async fn fetch_public_models(url: &str, timeout: &str, max_bytes: i64) -> Result<Vec<String>, String> {
+    fetch_models(url, timeout, max_bytes, None).await
+}
+
+#[cfg(feature = "gui")]
+pub async fn fetch_anthropic_models(env: &str, bearer: bool) -> Result<Vec<String>, String> {
+    let key = std::env::var(env).ok().filter(|key| {
+        !key.is_empty() && key.bytes().all(|byte| matches!(byte, 33..=126))
+    }).ok_or("Set the configured API key environment variable before launching Forgepath.")?;
+    let credential = if bearer {
+        format!("Authorization: Bearer {key}")
+    } else {
+        format!("x-api-key: {key}")
+    };
+    let headers = format!("{credential}\nanthropic-version: 2023-06-01\n");
+    fetch_models(ANTHROPIC_MODELS_URL, "20", 8 * 1024 * 1024, Some(&headers)).await
+}
+
+#[cfg(feature = "gui")]
+pub const ANTHROPIC_MODELS_URL: &str = "https://api.anthropic.com/v1/models";
+
+#[cfg(feature = "gui")]
+async fn fetch_models(
+    url: &str,
+    timeout: &str,
+    max_bytes: i64,
+    headers: Option<&str>,
+) -> Result<Vec<String>, String> {
     use gtk4::{gio, glib};
     use std::ffi::OsStr;
 
@@ -163,9 +190,9 @@ pub async fn fetch_public_models(url: &str, timeout: &str, max_bytes: i64) -> Re
     if !valid_url {
         return Err("Enter a complete HTTPS model-list URL without credentials, query, or fragment.".into());
     }
-    // Public catalog only. Keep the subprocess bounded and ignore user curl configuration.
+    // Keep requests bounded and disable curl configuration and redirects.
     let max_catalog_bytes = max_bytes.to_string();
-    let args = [
+    let mut args = vec![
         "curl",
         "--disable",
         "--proto",
@@ -177,20 +204,27 @@ pub async fn fetch_public_models(url: &str, timeout: &str, max_bytes: i64) -> Re
         "--max-filesize",
         &max_catalog_bytes,
         "--globoff",
-        "--",
-        url,
+        "--header",
+        "Accept: application/json",
     ];
+    let mut flags = gio::SubprocessFlags::STDOUT_PIPE;
+    if headers.is_some() {
+        args.extend(["--header", "@-"]);
+        flags |= gio::SubprocessFlags::STDIN_PIPE;
+    }
+    args.extend(["--", url]);
     let argv: Vec<_> = args.iter().map(OsStr::new).collect();
-    let process = gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_PIPE)
+    let process = gio::Subprocess::newv(&argv, flags)
         .map_err(|err| err.to_string())?;
     let (response, _) = process
-        .communicate_utf8_future(None)
+        .communicate_utf8_future(headers.map(str::to_owned))
         .await
         .map_err(|err| err.to_string())?;
     if !process.is_successful() {
         return Err("Model list request failed".into());
     }
     parse_openrouter_models(response.as_deref().unwrap_or_default())
+        .map_err(|_| "The URL did not return a JSON model list. Check that it points to the API models endpoint, not a documentation page.".into())
 }
 
 #[cfg(test)]

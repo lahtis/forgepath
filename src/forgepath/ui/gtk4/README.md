@@ -152,3 +152,5 @@ Mallilistan URL:n vieressä **Nouda** lukee julkisen HTTPS-mallilistan OpenAI-yh
 Virheenkäsittelypohjan valinta tallentuu palvelun TOML-tiedoston viimeiseen `[template_selection]`-osioon `error_template`-viitteeksi. Testikonfiguraation valmistelu esivalitsee tallennetun pohjan. Olemassa olevat `errors`-määritykset säilyvät.
 
 Pilvipalveluntarjoajat-ikkunassa on tavalliset pienennys-, suurennus- ja sulkemispainikkeet. Ikkuna muistaa suljettaessa koon ja suurennustilan seuraavaa avaamista varten.
+
+Anthropicin `https://api.anthropic.com/v1/models` voidaan noutaa, kun API-avaimen ympäristömuuttuja on asetettu sovellusta käynnistettäessä. Haku lähettää avaimen ja `anthropic-version`-otsakkeen tähän osoitteeseen. Muut katalogin mallilistan osoitteet haetaan julkisina.

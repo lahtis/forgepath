@@ -1145,12 +1145,16 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         });
     }
     {
+        let api_key_env = api_key_env_entry.clone();
+        let method = auth_method.clone();
         let address = models_addr_entry.clone();
         let models_buffer = models_view.buffer();
         let status = status_label.clone();
         let models_revision = models_revision.clone();
         fetch_models.connect_clicked(move |button| {
             let url = address.text().trim().to_owned();
+            let key_env = api_key_env.text().trim().to_owned();
+            let bearer = method.active_id().as_deref() == Some("bearer");
             let revision = models_revision.clone();
             let requested_revision = revision.get();
             let fetching = fetching_models.clone();
@@ -1162,8 +1166,12 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             button.set_sensitive(false);
             status.set_label(&crate::i18n::t(lang, "ui-router-fetch-models-running"));
             gtk4::glib::MainContext::default().spawn_local(async move {
-                use crate::services::provider_catalog::{fetch_public_models, merge_models};
-                let result = fetch_public_models(&url, "20", 8 * 1024 * 1024).await;
+                use crate::services::provider_catalog::{self, merge_models};
+                let result = if url == provider_catalog::ANTHROPIC_MODELS_URL {
+                    provider_catalog::fetch_anthropic_models(&key_env, bearer).await
+                } else {
+                    provider_catalog::fetch_public_models(&url, "20", 8 * 1024 * 1024).await
+                };
                 fetching.set(false);
                 button.set_sensitive(!address.text().trim().is_empty());
                 if revision.get() != requested_revision {

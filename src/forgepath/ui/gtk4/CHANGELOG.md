@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Support authenticated model discovery at the official Anthropic endpoint and explain non-model JSON responses.
+
 - Use standard catalog window controls and restore the saved size and maximized state.
 
 - Add a maximize and restore button to the cloud provider editor window.
