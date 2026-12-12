@@ -122,18 +122,11 @@ pub fn projects_dir() -> Option<PathBuf> {
     dirs::config_dir().map(|p| p.join("forgepath").join("projects"))
 }
 
-fn slug(path: &str) -> String {
-    let mut out = String::new();
-    for c in path.chars() {
-        let ch = if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' };
-        if ch == '-' {
-            if !out.ends_with('-') { out.push('-'); }
-        } else {
-            out.push(ch);
-        }
-    }
-    let trimmed = out.trim_matches('-').to_string();
-    if trimmed.is_empty() { "project".into() } else { trimmed.chars().take(80).collect() }
+fn project_file_stem(name: &str) -> String {
+    let stem: String = name.chars().map(|ch| {
+        if matches!(ch, '/' | '\\') || ch.is_control() { '_' } else { ch }
+    }).collect();
+    if stem.trim().is_empty() { "project".into() } else { stem }
 }
 
 fn find_project_settings(dir: &Path, project_path: &str) -> Option<(PathBuf, ProjectUiSettings)> {
@@ -178,7 +171,7 @@ fn save_in_directory(dir: &Path, settings: &ProjectUiSettings) -> std::io::Resul
         return Ok(());
     }
 
-    let name = slug(&settings.name);
+    let name = project_file_stem(&settings.name);
     let mut temporary = tempfile::NamedTempFile::new_in(dir)?;
     temporary.write_all(body.as_bytes())?;
     for index in 1.. {
@@ -248,10 +241,10 @@ mod tests {
         first.notes = "Updated".into();
         save_in_directory(dir.path(), &first).unwrap();
         let (file, loaded) = find_project_settings(dir.path(), &first.path).unwrap();
-        assert_eq!(file, dir.path().join("my-repo.toml"));
+        assert_eq!(file, dir.path().join("My Repo.toml"));
         assert_eq!(loaded.notes, "Updated");
         let (file, _) = find_project_settings(dir.path(), &second.path).unwrap();
-        assert_eq!(file, dir.path().join("my-repo-2.toml"));
+        assert_eq!(file, dir.path().join("My Repo-2.toml"));
     }
 
     #[test]

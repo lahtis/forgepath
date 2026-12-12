@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Uuden projektiasetustiedoston nimi säilyttää projektin nimen kirjoitusasun.
+
 - [x] Projektiasetukset tallentuvat projects-kansioon projektin nimellä.
 
 - [x] Uuden projektin ikkunassa voi valita projektin rakenteen ja luoda profiilin kansiot.

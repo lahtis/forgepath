@@ -44,7 +44,7 @@ Ollaman **Lisää malli** lataa mallin tunnuksen perusteella käytössä olevall
 ## Asetukset
 
 - UI-asetukset (GTK4): `~/.config/forgepath/ui/gtk4/settings.toml`
-- Projektin UI-asetukset (GTK4): `~/.config/forgepath/projects/<project-name>.toml`
+- Projektin UI-asetukset (GTK4): `~/.config/forgepath/projects/<project-name>.toml` (esim. `My Repo.toml`)
 - Router UI-draftit (GTK4): `~/.config/forgepath/ui/gtk4/routers/`
 - Core-asetukset (read-only UI:lle): `~/.config/forgepath/config.toml`
 
