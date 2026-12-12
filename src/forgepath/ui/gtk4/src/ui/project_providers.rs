@@ -21,7 +21,7 @@ pub fn append_choices(
     let t = i18n::I18n::new(lang);
     page.append(
         &gtk4::Label::builder()
-            .label(t.text("ui-project-cloud-services"))
+            .label(t.text("ui-project-settings-roles-tab"))
             .xalign(0.0)
             .css_classes(["heading"])
             .build(),
@@ -44,25 +44,41 @@ pub fn append_choices(
     let mut providers: BTreeMap<_, _> = saved
         .provider_modes
         .keys()
-        .map(|id| (id.clone(), id.clone()))
+        .map(|id| (id.clone(), (id.clone(), false)))
         .collect();
     for dir in [Some(catalog_dir), router_drafts::ui_drafts_dir()]
         .into_iter()
         .flatten()
     {
         for entry in router_drafts::list_directory(&dir).unwrap_or_default() {
-            if let Ok((form, _)) = router_drafts::load_form(&entry.path) {
-                if !form.id.is_empty() && form.tier != "local" {
+            if let Ok((form, value)) = router_drafts::load_form(&entry.path) {
+                if !form.id.is_empty() {
                     let label = if form.name.is_empty() {
                         form.id.clone()
                     } else {
                         format!("{} ({})", form.name, form.id)
                     };
-                    providers.insert(form.id, label);
+                    let local = form.tier.eq_ignore_ascii_case("local")
+                        || value
+                            .get("provider")
+                            .and_then(|provider| provider.get("region"))
+                            .and_then(toml::Value::as_str)
+                            .is_some_and(|region| region.eq_ignore_ascii_case("local"));
+                    providers.insert(form.id, (label, local));
                 }
             }
         }
     }
+
+    let categories = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    categories.add_css_class("linked");
+    let local_button = gtk4::ToggleButton::with_label(&t.text("ui-project-provider-local"));
+    let cloud_button = gtk4::ToggleButton::with_label(&t.text("ui-project-provider-cloud"));
+    cloud_button.set_group(Some(&local_button));
+    cloud_button.set_active(true);
+    categories.append(&local_button);
+    categories.append(&cloud_button);
+    page.append(&categories);
 
     let search = gtk4::SearchEntry::new();
     page.append(&search);
@@ -85,7 +101,7 @@ pub fn append_choices(
     ]
     .map(|key| t.text(key));
     let mut selectors = Vec::new();
-    for (id, label) in providers {
+    for (id, (label, local)) in providers {
         let row = adw::ActionRow::builder()
             .title(gtk4::glib::markup_escape_text(&label))
             .build();
@@ -97,20 +113,39 @@ pub fn append_choices(
             Some(ProviderMode::Node) => 2,
             None => 0,
         });
+        row.set_widget_name(if local { "local" } else { "cloud" });
         row.add_suffix(&mode);
         list.append(&row);
         selectors.push((id, mode));
     }
-    let list = list.downgrade();
-    search.connect_search_changed(move |entry| {
-        if let Some(list) = list.upgrade() {
-            let query = entry.text().trim().to_lowercase();
+    let refresh = {
+        let list = list.downgrade();
+        let search = search.downgrade();
+        let local_button = local_button.downgrade();
+        move || {
+            let (Some(list), Some(search), Some(local_button)) =
+                (list.upgrade(), search.upgrade(), local_button.upgrade())
+            else {
+                return;
+            };
+            let query = search.text().trim().to_lowercase();
+            let category = if local_button.is_active() {
+                "local"
+            } else {
+                "cloud"
+            };
             list.set_filter_func(move |row| {
-                row.downcast_ref::<adw::ActionRow>()
-                    .is_some_and(|row| row.title().to_lowercase().contains(&query))
+                row.widget_name() == category
+                    && row
+                        .downcast_ref::<adw::ActionRow>()
+                        .is_some_and(|row| row.title().to_lowercase().contains(&query))
             });
         }
-    });
+    };
+    refresh();
+    let refresh_search = refresh.clone();
+    search.connect_search_changed(move |_| refresh_search());
+    local_button.connect_toggled(move |_| refresh());
     move || {
         selectors
             .iter()

@@ -596,3 +596,6 @@ ui-structure-custom = Mukautettu
 
 ui-project-settings-general-tab = Yleiset
 ui-project-settings-roles-tab = Mallit ja palvelut
+
+ui-project-provider-local = Paikalliset
+ui-project-provider-cloud = Pilvipalvelut

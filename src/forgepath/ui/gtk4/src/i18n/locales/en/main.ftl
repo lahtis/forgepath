@@ -596,3 +596,6 @@ ui-structure-custom = Custom
 
 ui-project-settings-general-tab = General
 ui-project-settings-roles-tab = Models and providers
+
+ui-project-provider-local = Local
+ui-project-provider-cloud = Cloud providers

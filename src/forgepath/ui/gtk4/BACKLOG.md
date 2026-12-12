@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Projektin palveluhaussa on erilliset Paikalliset- ja Pilvipalvelut-valinnat.
+
 - [x] Projektin roolimallit ja pilvipalvelut samalla Mallit ja palvelut -välilehdellä.
 
 - [x] Projektikohtaiset roolien malliohjaukset omalla välilehdellään.

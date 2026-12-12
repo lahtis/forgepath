@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Separate local and cloud providers with a category switch above project provider search.
+
 - Combine project cloud provider modes and role model overrides in one settings tab.
 
 - Give project role model overrides their own settings tab with a shared Save action.
