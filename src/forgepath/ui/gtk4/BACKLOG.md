@@ -12,6 +12,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - Kun tehtävä valmistuu, päivitä tila tähän backlogiin samassa commitissa.
 
 ## Nyt
+
+- [x] Projektin palvelulista näyttää vain tarkistetut palvelumääritykset.
 - [x] Palvelun käyttötapavalinnat ovat Normaali ja Solmu.
 
 - [x] Projektin palveluhaussa on erilliset Paikalliset- ja Pilvipalvelut-valinnat.

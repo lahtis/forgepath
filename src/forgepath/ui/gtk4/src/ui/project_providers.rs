@@ -41,17 +41,20 @@ pub fn append_choices(
                 .map(|dir| settings::resolve_catalog_dir(&path, &dir))
         })
         .unwrap_or_else(|| router_drafts::catalog_directory(Path::new(project)));
-    let mut providers: BTreeMap<_, _> = saved
-        .provider_modes
-        .keys()
-        .map(|id| (id.clone(), (id.clone(), false)))
-        .collect();
+    let mut providers = BTreeMap::new();
     for dir in [Some(catalog_dir), router_drafts::ui_drafts_dir()]
         .into_iter()
         .flatten()
     {
         for entry in router_drafts::list_directory(&dir).unwrap_or_default() {
             if let Ok((form, value)) = router_drafts::load_form(&entry.path) {
+                if !matches!(
+                    form.research_status.as_str(),
+                    "checked" | "verified_with_account_limits"
+                ) {
+                    providers.remove(&form.id);
+                    continue;
+                }
                 if !form.id.is_empty() {
                     let label = if form.name.is_empty() {
                         form.id.clone()
@@ -146,17 +149,20 @@ pub fn append_choices(
     let refresh_search = refresh.clone();
     search.connect_search_changed(move |_| refresh_search());
     local_button.connect_toggled(move |_| refresh());
+    let mut hidden_modes = saved.provider_modes.clone();
+    for (id, _) in &selectors {
+        hidden_modes.remove(id);
+    }
     move || {
-        selectors
-            .iter()
-            .filter_map(|(id, mode)| {
-                let selected = match mode.selected() {
-                    1 => ProviderMode::Normal,
-                    2 => ProviderMode::Node,
-                    _ => return None,
-                };
-                Some((id.clone(), selected))
-            })
-            .collect()
+        let mut modes = hidden_modes.clone();
+        modes.extend(selectors.iter().filter_map(|(id, mode)| {
+            let selected = match mode.selected() {
+                1 => ProviderMode::Normal,
+                2 => ProviderMode::Node,
+                _ => return None,
+            };
+            Some((id.clone(), selected))
+        }));
+        modes
     }
 }
