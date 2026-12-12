@@ -29,6 +29,8 @@ pub struct ProjectUiSettings {
     pub provider_roles: std::collections::BTreeMap<String, ProviderRole>,
     #[serde(default)]
     pub direct_provider: String,
+    #[serde(default)]
+    pub fallback_provider: String,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub local_instances: std::collections::BTreeMap<String, LocalInstance>,
 }

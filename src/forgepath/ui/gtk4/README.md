@@ -194,3 +194,5 @@ Lisää toinen Ollama-yhteys paikallisen moottorin asetuksista omalla nimellä j
 Numeroitu paikallisyhteys tallentuu vain, kun käyttötapa on **Normaali** tai **Solmu**. **Ei käytössä** poistaa yhteyden projektin tallennetuista asetuksista.
 
 Projektin palveluhaun **Vain valitut** näyttää nykyisestä ryhmästä Normaali- ja Solmu-tilaan merkityt palvelut.
+
+Valitse ensin **Suunnitteluchatin palvelu** ja sitten halutessasi toinen Normaali Planner -palvelu kohtaan **Plannerin varapalvelu**. Chat kokeilee varapalvelua, jos ensisijainen kutsu epäonnistuu. Sama keskustelu lähetetään silloin valitulle varapalvelulle.

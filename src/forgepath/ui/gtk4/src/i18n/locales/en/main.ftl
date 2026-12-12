@@ -610,3 +610,6 @@ ui-project-local-instance-address = Server address
 ui-project-local-instance-engine = Local engine
 
 ui-project-provider-selected-only = Selected only
+
+ui-project-planner-backup = Planner fallback provider
+ui-project-planner-no-backup = No fallback provider

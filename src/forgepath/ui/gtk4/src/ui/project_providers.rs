@@ -208,14 +208,55 @@ pub fn append_choices(
     );
     page.append(&direct);
 
+    let backup = gtk4::ComboBoxText::new();
+    let backup_label = t.text("ui-project-planner-backup");
+    backup.update_property(&[gtk4::accessible::Property::Label(&backup_label)]);
+    page.append(
+        &gtk4::Label::builder()
+            .label(&backup_label)
+            .xalign(0.0)
+            .build(),
+    );
+    page.append(&backup);
+    let refresh_backup = {
+        let selectors = std::rc::Rc::downgrade(&selectors);
+        let backup = backup.downgrade();
+        let none = t.text("ui-project-planner-no-backup");
+        move |primary: &str, previous: &str| {
+            let (Some(selectors), Some(backup)) = (selectors.upgrade(), backup.upgrade()) else {
+                return;
+            };
+            backup.remove_all();
+            backup.append(Some(""), &none);
+            for (id, label, mode, role, _) in selectors.borrow().iter() {
+                if !primary.is_empty()
+                    && id != primary
+                    && mode.selected() == 1
+                    && role.selected() == 0
+                {
+                    backup.append(Some(id), label);
+                }
+            }
+            if !backup.set_active_id(Some(previous)) {
+                backup.set_active(Some(0));
+            }
+            backup.set_sensitive(!primary.is_empty());
+        }
+    };
     let refresh_direct = {
         let selectors = std::rc::Rc::downgrade(&selectors);
         let direct = direct.downgrade();
         let fallback = t.text("ui-project-direct-default");
+        let backup = backup.downgrade();
+        let refresh_backup = refresh_backup.clone();
         move |previous: &str| {
             let (Some(selectors), Some(direct)) = (selectors.upgrade(), direct.upgrade()) else {
                 return;
             };
+            let previous_backup = backup
+                .upgrade()
+                .and_then(|picker| picker.active_id())
+                .unwrap_or_default();
             direct.remove_all();
             direct.append(Some(""), &fallback);
             for (id, label, mode, role, _) in selectors.borrow().iter() {
@@ -226,9 +267,25 @@ pub fn append_choices(
             if !direct.set_active_id(Some(previous)) {
                 direct.set_active(Some(0));
             }
+            refresh_backup(&direct.active_id().unwrap_or_default(), &previous_backup);
         }
     };
     refresh_direct(&saved.direct_provider);
+    refresh_backup(
+        &direct.active_id().unwrap_or_default(),
+        &saved.fallback_provider,
+    );
+    {
+        let backup = backup.downgrade();
+        direct.connect_changed(move |direct| {
+            if let Some(backup) = backup.upgrade() {
+                refresh_backup(
+                    &direct.active_id().unwrap_or_default(),
+                    &backup.active_id().unwrap_or_default(),
+                );
+            }
+        });
+    }
     let bind = {
         let direct = direct.downgrade();
         let refresh = refresh_direct.clone();
@@ -330,6 +387,7 @@ pub fn append_choices(
             );
         }
         settings.direct_provider = direct.active_id().unwrap_or_default().into();
+        settings.fallback_provider = backup.active_id().unwrap_or_default().into();
     }
 }
 
@@ -424,11 +482,16 @@ fn local_ollama_id(profile: &crate::services::cloud_profiles::CloudProfile) -> S
 pub fn planning_target(
     project: &str,
     settings: &settings::UiSettings,
+    fallback: bool,
 ) -> Result<Option<crate::services::chat_client::ChatTarget>, String> {
     use crate::services::chat_client::{ChatTarget, TargetKind};
 
     let saved = project_settings::load_project_settings(project);
-    let id = &saved.direct_provider;
+    let id = if fallback {
+        &saved.fallback_provider
+    } else {
+        &saved.direct_provider
+    };
     if id.is_empty() {
         return Ok(None);
     }

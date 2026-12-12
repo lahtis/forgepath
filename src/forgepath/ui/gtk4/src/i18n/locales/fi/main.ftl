@@ -610,3 +610,6 @@ ui-project-local-instance-address = Palvelimen osoite
 ui-project-local-instance-engine = Paikallinen moottori
 
 ui-project-provider-selected-only = Vain valitut
+
+ui-project-planner-backup = Plannerin varapalvelu
+ui-project-planner-no-backup = Ei varapalvelua

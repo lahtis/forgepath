@@ -3574,7 +3574,7 @@ fn start_model_chat(
     };
     let settings = crate::services::settings::load_settings(&settings_path);
     let target = match project.as_deref().map(|project| {
-        ui::project_providers::planning_target(project, &settings)
+        ui::project_providers::planning_target(project, &settings, false)
     }).transpose().and_then(|target| match target.flatten() {
         Some(target) => Ok(target),
         None => crate::services::chat_client::resolve_target(&settings),
@@ -3586,6 +3586,10 @@ fn start_model_chat(
             return;
         }
     };
+
+    let backup = project.as_deref().map(|project| {
+        ui::project_providers::planning_target(project, &settings, true)
+    }).transpose().map(Option::flatten);
 
     // Notes recall panel (local, read-only hints).
     if settings.notes_recall.enabled && settings.notes_recall.show_panel {
@@ -3661,7 +3665,23 @@ fn start_model_chat(
 
         // Chat can take longer than a probe, especially on first model load.
         let timeout = settings.local_probe_timeout_seconds.max(120);
-        let result = crate::services::chat_client::send_chat(&target, &messages, timeout).await;
+        let mut target = target;
+        let mut result = crate::services::chat_client::send_chat(&target, &messages, timeout).await;
+        if result.is_err() {
+            match backup {
+                Ok(Some(next)) if next.provider_name != target.provider_name => {
+                    status_done.set_label(&format!("{}: {} / {}", crate::i18n::t(lang, "chat-thinking"), next.provider_name, next.model));
+                    target = next;
+                    result = crate::services::chat_client::send_chat(&target, &messages, timeout).await;
+                }
+                Err(error) => {
+                    if let Err(primary) = result {
+                        result = Err(format!("{primary}\n{error}"));
+                    }
+                }
+                _ => {}
+            }
+        }
         match result {
             Ok(reply) => {
                 let reply = if reply.trim().is_empty() { "(empty response)".to_string() } else { reply };
