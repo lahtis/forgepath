@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Yhteysosion kenttäjärjestys alkaa nimellä, maalla, alueella ja tunnisteella.
+
 - [x] Palveluntarjoajan maa ja alue valitaan haettavista valikoista. Tallennettu arvo näkyy ensimmäisenä.
 
 - [x] Palvelun tallennuspainikkeen nimi on Tallenna kummassakin näkymässä.

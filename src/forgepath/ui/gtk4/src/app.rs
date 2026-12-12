@@ -837,13 +837,13 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
 
     let connection = section(&form_box, &t.text("ui-router-section-connection"), true);
     add_row(&connection, &t.text("ui-router-field-name"), &name_entry);
+    add_row(&connection, &t.text("ui-router-provider-country"), &country_entry.widget);
+    add_row(&connection, &t.text("ui-router-provider-region"), &region_entry.widget);
     add_row(&connection, &t.text("ui-router-field-id"), &id_entry);
     add_row(&connection, &t.text("ui-router-field-base-url"), &base_url_entry);
     add_row(&connection, &t.text("ui-router-openai-base-url"), &openai_base_url_entry);
     add_row(&connection, &t.text("ui-router-native-base-url"), &native_base_url_entry);
     add_row(&connection, &t.text("ui-router-auth-notes"), &auth_notes_entry);
-    add_row(&connection, &t.text("ui-router-provider-country"), &country_entry.widget);
-    add_row(&connection, &t.text("ui-router-provider-region"), &region_entry.widget);
     let api_key_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
     api_key_env_entry.set_hexpand(true);
     api_key_env_entry.update_property(&[

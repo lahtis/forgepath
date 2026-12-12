@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Place the provider country and region selectors directly below the name.
+
 - Use searchable provider country and region selectors and keep the loaded value first.
 
 - Use the short Save label in both provider views.
