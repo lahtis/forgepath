@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Load local engine definitions from the catalog’s local subdirectory.
+
 - Show only checked provider definitions in project model and provider settings.
 - Shorten the Finnish project provider mode labels.
 

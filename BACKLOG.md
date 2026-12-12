@@ -22,6 +22,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 [Suunnitelmahakemiston sisällysluettelo](docs/suunnitelmat/README.md).
 
 ## Tila
+- [x] Router-pohjien täydennysskripti lukee myös local-alikansion.
 
 - [x] Palauta voimassa olevat minuutti- ja päivärajat reitittimen lähtötilaan palvelu-, malli- ja avainkohtaisesti.
 

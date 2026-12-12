@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Paikalliset moottoripohjat ovat routers/local-kansiossa.
+
 - [x] Projektin palvelulista näyttää vain tarkistetut palvelumääritykset.
 - [x] Palvelun käyttötapavalinnat ovat Normaali ja Solmu.
 

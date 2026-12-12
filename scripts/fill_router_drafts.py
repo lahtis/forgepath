@@ -212,7 +212,7 @@ def main() -> int:
     args = ap.parse_args()
 
     root = Path(args.path)
-    files = sorted(root.glob("*.toml")) if root.is_dir() else ([root] if root.is_file() else [])
+    files = sorted([*root.glob("*.toml"), *root.glob("local/*.toml")]) if root.is_dir() else ([root] if root.is_file() else [])
     if not files:
         print(f"No TOML files found: {root}")
         return 2

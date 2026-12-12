@@ -98,14 +98,12 @@ pub fn list_drafts(repo_root: &Path) -> Vec<RouterDraftSummary> {
     let mut out = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let mut add_dir = |dir: PathBuf, source: &str| {
-        let Ok(entries) = fs::read_dir(&dir) else { return; };
-        for e in entries.flatten() {
-            let path = e.path();
-            if path.extension().and_then(|s| s.to_str()) != Some("toml") { continue; }
-            let key = path.canonicalize().unwrap_or_else(|_| path.clone());
-            if !seen.insert(key) { continue; }
-            let name = path.file_name().and_then(|s| s.to_str()).unwrap_or_default().to_string();
-            out.push(RouterDraftSummary { name, path, source: source.to_string() });
+        for mut entry in list_directory(&dir).unwrap_or_default() {
+            let key = entry.path.canonicalize().unwrap_or_else(|_| entry.path.clone());
+            if seen.insert(key) {
+                entry.source = source.to_owned();
+                out.push(entry);
+            }
         }
     };
 
@@ -145,6 +143,16 @@ pub fn catalog_directory(repo_root: &Path) -> PathBuf {
 
 /// List only files from the explicitly selected source directory.
 pub fn list_directory(dir: &Path) -> std::io::Result<Vec<RouterDraftSummary>> {
+    let mut entries = list_direct_files(dir)?;
+    let local = dir.join("local");
+    if local.is_dir() {
+        entries.extend(list_direct_files(&local)?);
+    }
+    entries.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(entries)
+}
+
+fn list_direct_files(dir: &Path) -> std::io::Result<Vec<RouterDraftSummary>> {
     let mut out = Vec::new();
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -565,9 +573,11 @@ pub fn save_provider_to_directory(
     let name = if name.is_empty() { "draft" } else { &name };
     if snapshot.is_some_and(|(path, _)| {
         !path.parent().is_some_and(|parent| {
+            [dir.to_owned(), dir.join("local")].iter().any(|dir| {
             parent == dir || parent.canonicalize().ok()
                 .zip(dir.canonicalize().ok())
                 .is_some_and(|(parent, dir)| parent == dir)
+            })
         })
     }) {
         return Err("The open provider belongs to another directory. Open a provider from the selected list before saving.".into());

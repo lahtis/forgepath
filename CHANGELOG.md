@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Discover local provider definitions when filling router drafts.
 
 - Restore unexpired minute and daily request quotas from SQLite for the same provider, endpoint, model, and API credential.
 

@@ -180,3 +180,5 @@ GTK4 tallentaa luodut ja avatut projektit tiedostoon `~/.config/forgepath/projec
 Kaikkien rakenneprofiilien .gitignore-oletukset sisältävät `.env`-säännön. `.env.example`-tiedoston voi lisätä versionhallintaan. Lisää sääntö aiempaan projektiin valitsemalla **Rakenne → Lisää oletukset**.
 
 Projektiasetusten **Mallit ja palvelut** -välilehdellä voi antaa mallin suunnittelijalle, koodaajalle, arvioijalle ja testaajalle. Tyhjä kenttä käyttää oletusta. Molemmat välilehdet tallennetaan samalla **Tallenna**-painikkeella.
+
+Katalogi lukee myös paikalliset pohjat `routers/local/`-alikansiosta.

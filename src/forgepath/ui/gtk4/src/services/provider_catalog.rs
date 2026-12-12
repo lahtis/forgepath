@@ -27,15 +27,10 @@ pub fn local_defaults(directory: Option<&Path>) -> BTreeMap<String, ProviderEntr
 }
 
 fn toml_paths(directory: &Path) -> std::io::Result<Vec<PathBuf>> {
-    let mut paths = Vec::new();
-    for entry in fs::read_dir(directory)? {
-        let path = entry?.path();
-        if path.extension().is_some_and(|ext| ext == "toml") && path.is_file() {
-            paths.push(path);
-        }
+    if !directory.is_dir() {
+        return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "Catalog directory not found"));
     }
-    paths.sort_unstable();
-    Ok(paths)
+    Ok(router_drafts::list_directory(directory)?.into_iter().map(|entry| entry.path).collect())
 }
 
 fn load_from(
