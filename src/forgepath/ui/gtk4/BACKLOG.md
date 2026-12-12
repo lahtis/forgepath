@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Rust–GTK4-rakenneprofiilin oletuskansiot sisältävät `docs/` ja `src/core/`.
+
 - [x] Forgepathin omat .gitignore-otsikkokommentit eivät näy tunnisteina.
 
 - [x] Uuden projektiasetustiedoston nimi säilyttää projektin nimen kirjoitusasun.
