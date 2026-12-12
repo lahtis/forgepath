@@ -1077,7 +1077,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     let graph_btn = gtk4::Button::with_label(&t.text("ui-router-graph"));
     let err_graph_btn = gtk4::Button::with_label(&t.text("ui-router-open-error-blueprint"));
     let error_catalog = gtk4::ComboBoxText::new();
-    ui::templates::refresh_error_templates(&error_catalog, false);
+    ui::templates::refresh_error_templates(&error_catalog, true);
     let import_error = gtk4::Button::with_label(&t.text("ui-router-import-error-toml"));
     let export_provider = gtk4::Button::with_label(&t.text("ui-router-export-provider-toml"));
     let prepare_provider = gtk4::Button::with_label(&t.text("ui-router-prepare-test-config"));
@@ -1266,6 +1266,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
         let model_switching = model_switching.clone();
+        let error_catalog = error_catalog.clone();
         let models_view = models_view.clone();
         let rebuild_tiers = rebuild_tiers.clone();
         let raw_view = raw_view.clone();
@@ -1292,6 +1293,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             model_entry.set_text("");
             models_addr_entry.set_text("");
             model_switching.set_active(false);
+            ui::templates::select_error_template(&error_catalog, crate::services::templates::BUILTIN_ERROR_ID);
             models_view.buffer().set_text("");
             rebuild_tiers((0..=5).map(|i| crate::services::router_drafts::TierForm {
                 id: format!("tier{i}"), label: String::new(), rpm: String::new(), rpd: String::new(), tpm: String::new(), tpd: String::new(), ..Default::default()
@@ -1345,6 +1347,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
         let model_switching = model_switching.clone();
+        let error_catalog = error_catalog.clone();
         let models_view = models_view.clone();
         let rebuild_tiers = rebuild_tiers.clone();
         let raw_view = raw_view.clone();
@@ -1378,6 +1381,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     model_entry.set_text(&form.model);
                     models_addr_entry.set_text(&form.models_addr);
                     model_switching.set_active(form.model_switching);
+                    ui::templates::select_error_template(&error_catalog, &form.error_template);
                     models_view.buffer().set_text(&form.models);
                     rebuild_tiers(form.tiers.clone());
                     set_research_status(&status_entry, &form.research_status, lang);
@@ -1412,6 +1416,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
         let model_switching = model_switching.clone();
+        let error_catalog = error_catalog.clone();
         let models_view = models_view.clone();
         let collect_tiers = collect_tiers.clone();
         let status_entry = status_entry.clone();
@@ -1442,6 +1447,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                 models,
                 models_addr: models_addr_entry.text().to_string(),
                 model_switching: model_switching.is_active(),
+                error_template: error_catalog.active_id().map(|id| id.to_string()).unwrap_or_default(),
                 num_ctx: num_ctx_entry.text().to_string(),
                 tiers: collect_tiers(),
                 research_status: status_entry.active_id().map(|id| id.to_string()).unwrap_or_default(),
@@ -1505,6 +1511,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
         let model_switching = model_switching.clone();
+        let error_catalog = error_catalog.clone();
         let models_view = models_view.clone();
         let rebuild_tiers = rebuild_tiers.clone();
         let status_entry = status_entry.clone();
@@ -1538,6 +1545,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                             model_entry.set_text(&form.model);
                             models_addr_entry.set_text(&form.models_addr);
                             model_switching.set_active(form.model_switching);
+                            ui::templates::select_error_template(&error_catalog, &form.error_template);
                             models_view.buffer().set_text(&form.models);
                             rebuild_tiers(form.tiers.clone());
                             set_research_status(&status_entry, &form.research_status, lang);
@@ -1676,7 +1684,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     glib::MainContext::default().spawn_local(async move {
                         match ui::templates::import_error(&path).await {
                             Ok(target) => {
-                                ui::templates::refresh_error_templates(&catalog, false);
+                                ui::templates::refresh_error_templates(&catalog, true);
                                 catalog.set_active_id(target.to_str());
                                 status.set_label(&crate::i18n::tf(lang, "ui-router-imported", &[("path", &target.display().to_string())]));
                             }
@@ -1690,7 +1698,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     {
         let status = status_label.clone();
         err_graph_btn.connect_clicked(move |button| {
-            if let Some(reference) = error_catalog.active_id() {
+            if let Some(reference) = error_catalog.active_id().filter(|id| !id.is_empty()) {
                 match crate::services::templates::load_error_template(&reference) {
                     Ok(value) => {
                         let parent = button.root().and_downcast::<gtk4::Window>();

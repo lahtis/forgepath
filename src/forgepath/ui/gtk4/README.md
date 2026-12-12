@@ -148,3 +148,5 @@ Maa- ja aluevalikoissa on haku. Avatun määrityksen arvo näkyy valikon ensimm�
 Mallilistan URL:n vieressä **Nouda** lukee julkisen HTTPS-mallilistan OpenAI-yhteensopivassa muodossa ja yhdistää mallit lomakkeeseen riveittäin. Tallenna määritys erikseen. Avainvaatimuksen sisältävästä mallilistasta ei lähetetä tunnuksia katalogilomakkeesta.
 
 **Mallit → Salli mallinvaihto** lukee ja tallentaa määrityksen `provider.model_switching`-arvon Katalogissa ja Omissa palveluissa. Python-ajon varamallit määritellään reititysasetuksissa.
+
+Virheenkäsittelypohjan valinta tallentuu palvelun TOML-tiedoston `error_template`-viitteeksi. Testikonfiguraation valmistelu esivalitsee tallennetun pohjan. Olemassa olevat `errors`-määritykset säilyvät.

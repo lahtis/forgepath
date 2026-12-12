@@ -44,6 +44,7 @@ pub struct RouterForm {
     pub models: String, // one per line
     pub models_addr: String,
     pub model_switching: bool,
+    pub error_template: String,
     pub num_ctx: String,
     pub tiers: Vec<TierForm>,
     pub research_status: String,
@@ -241,6 +242,7 @@ pub fn load_form_from_value(value: &toml::Value) -> Result<RouterForm, String> {
             .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect::<Vec<_>>().join("\n"))
             .unwrap_or_default(),
         models_addr: get_str(provider, "models_addr"),
+        error_template: get_str(value.as_table(), "error_template"),
         model_switching: provider.and_then(|table| table.get("model_switching"))
             .and_then(toml::Value::as_bool).unwrap_or_default(),
         num_ctx: provider.and_then(|t| t.get("num_ctx")).map(value_to_string).unwrap_or_default(),
@@ -275,6 +277,7 @@ pub fn apply_form(mut value: toml::Value, form: &RouterForm) -> Result<toml::Val
     if !value.is_table() { value = toml::Value::Table(Default::default()); }
     let root = value.as_table_mut().ok_or("root not table")?;
     root.insert("schema_version".into(), toml::Value::Integer(1));
+    set_optional_str(root, "error_template", &form.error_template);
 
     let provider = root.entry("provider").or_insert_with(|| toml::Value::Table(Default::default()));
     let provider = provider.as_table_mut().ok_or("provider not table")?;
@@ -731,6 +734,7 @@ mod tests {
     #[test]
     fn catalog_limits_and_endpoints_round_trip() {
         let original: toml::Value = r#"
+            error_template = "builtin:openai-compatible"
             [provider]
             openai_base_url = "https://example.com/accounts/{account_id}/v1"
             native_base_url = "https://example.com/native"
@@ -752,6 +756,7 @@ mod tests {
         assert_eq!(form.tiers[0].model_concurrency, "example/model = 500");
         form.tiers[0].model_concurrency = "example/model = 2500".into();
         let saved = apply_form(original.clone(), &form).unwrap();
+        assert_eq!(saved["error_template"], original["error_template"]);
         let before = original["provider"].as_table().unwrap();
         let after = saved["provider"].as_table().unwrap();
         for field in ["openai_base_url", "native_base_url", "country", "region"] {

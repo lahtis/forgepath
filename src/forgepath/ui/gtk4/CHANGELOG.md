@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Persist the selected error template in provider TOML and preselect it when preparing a test configuration.
+
 - Expose the provider model switching setting in the catalog and personal service editor.
 
 - Fetch public OpenAI-compatible model lists from the catalog editor and merge the model IDs into the existing list.

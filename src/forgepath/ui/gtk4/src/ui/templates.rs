@@ -51,6 +51,13 @@ pub fn choose_toml(
     chooser.show();
 }
 
+pub fn select_error_template(combo: &gtk4::ComboBoxText, reference: &str) {
+    if !combo.set_active_id(Some(reference)) {
+        combo.append(Some(reference), reference);
+        combo.set_active_id(Some(reference));
+    }
+}
+
 pub fn refresh_error_templates(combo: &gtk4::ComboBoxText, include_none: bool) {
     let selected = combo.active_id();
     combo.remove_all();
@@ -248,6 +255,9 @@ pub fn show_router_setup(parent: Option<&gtk4::Window>, profile: toml::Value, re
     }
     let error_template = gtk4::ComboBoxText::new();
     refresh_error_templates(&error_template, true);
+    if let Some(reference) = profile.get("error_template").and_then(toml::Value::as_str) {
+        select_error_template(&error_template, reference);
+    }
     form.append(
         &gtk4::Label::builder()
             .label("Error template")

@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Virheenkäsittelypohjan valinta tallentuu palvelun määritykseen ja avautuu testikonfiguraation oletukseksi.
+
 - [x] Katalogin ja Omien palveluiden mallinvaihtovalinta tallentuu provider.model_switching-kenttään.
 
 - [x] Mallilistan Nouda-painike täydentää katalogin mallirivejä julkisesta HTTPS-päätepisteestä.
