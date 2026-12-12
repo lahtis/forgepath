@@ -1033,14 +1033,11 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
 
     let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let validate_btn = gtk4::Button::with_label(&t.text("ui-router-validate"));
-    let save_btn = gtk4::Button::with_label(&t.text("ui-router-save-catalog"));
+    let save_btn = gtk4::Button::with_label(&t.text("common-save"));
     let copy_to_own = gtk4::Button::with_label(&t.text("ui-router-copy-to-own"));
     {
-        let save_btn = save_btn.clone();
         let copy_to_own = copy_to_own.clone();
         own_source.connect_toggled(move |source| {
-            let key = if source.is_active() { "ui-router-save-ui-draft" } else { "ui-router-save-catalog" };
-            save_btn.set_label(&crate::i18n::t(lang, key));
             copy_to_own.set_visible(!source.is_active());
         });
     }

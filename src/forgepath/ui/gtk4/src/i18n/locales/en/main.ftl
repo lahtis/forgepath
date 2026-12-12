@@ -293,7 +293,6 @@ ui-router-import-provider-toml = Import provider (TOML)
 ui-router-add-tier = Add tier
 ui-router-remove = Remove
 ui-router-validate = Validate
-ui-router-save-ui-draft = Save to my providers
 ui-router-form-to-toml = Form -> TOML
 ui-router-toml-to-form = TOML -> Form
 ui-router-graph = Graph
@@ -504,6 +503,5 @@ ui-router-model-concurrency = Per-model concurrency (model = count)
 ui-router-provider-country = Provider country
 ui-router-provider-region = Provider region
 
-ui-router-save-catalog = Save to catalog
 ui-router-copy-to-own = Export to my services
 ui-router-saved-provider = Saved: { $path }

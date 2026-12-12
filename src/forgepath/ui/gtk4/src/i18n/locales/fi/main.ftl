@@ -293,7 +293,6 @@ ui-router-import-provider-toml = Tuo palveluntarjoaja (TOML)
 ui-router-add-tier = Lisää tier
 ui-router-remove = Poista
 ui-router-validate = Validoi
-ui-router-save-ui-draft = Tallenna omiin palveluntarjoajiin
 ui-router-form-to-toml = Lomake -> TOML
 ui-router-toml-to-form = TOML -> Lomake
 ui-router-graph = Graafi
@@ -504,6 +503,5 @@ ui-router-model-concurrency = Mallikohtainen samanaikaisuus (malli = määrä)
 ui-router-provider-country = Palveluntarjoajan maa
 ui-router-provider-region = Palveluntarjoajan alue
 
-ui-router-save-catalog = Tallenna katalogiin
 ui-router-copy-to-own = Vie omiin palveluihin
 ui-router-saved-provider = Tallennettu: { $path }
