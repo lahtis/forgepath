@@ -14,7 +14,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 ## Nyt
 
 - [x] Projektin pilvipalvelut -ikkuna tallentaa palvelukohtaisen Normaali- tai Solmuna-valinnan.
-- [ ] Kytke projektin käyttötapavalinnat suoraan käyttöön ja reitityskaavioon.
+- [ ] Kytke projektin käyttötapavalinnat suoraan käyttöön ja reitityskaavioon. [Kehityssuunnitelma](docs/fi/suunnitelmat/projektin-pilvipalveluiden-kaytto.md).
 
 - [x] Projektin palveluvalikossa on erilliset Kokeilu-, Käytön mukaan- ja Ilmainen + käytön mukaan -suodattimet.
 

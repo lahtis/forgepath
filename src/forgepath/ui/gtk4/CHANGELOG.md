@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Document the planned integration of project cloud provider modes with direct use and routing graphs.
+
 - Add a dedicated project window for selecting a provider usage mode from the catalog and personal services.
 
 - Add trial, pay-as-you-go, and combined free and pay-as-you-go filters to project provider selection.
