@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Make the project ignore editor collapsible.
+
 - Show editable project ignore lines as wrapping tags.
 
 - Support pasting multiple .gitignore lines in project settings and protect against overwriting external edits.

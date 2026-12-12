@@ -790,19 +790,21 @@ fn rebuild_project_settings_page(
     address_editor.set_child(Some(&address_content));
     page.append(&address_editor);
 
-    let gi_title = gtk4::Label::builder().label(&crate::i18n::t(lang, "ui-gitignore-title")).halign(gtk4::Align::Start).css_classes(["heading"]).margin_top(8).build();
-    page.append(&gi_title);
+    let gi_editor = gtk4::Expander::new(Some(&t.text("ui-gitignore-title")));
+    let gi_content = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+    gi_editor.set_child(Some(&gi_content));
+    page.append(&gi_editor);
     let gi_hint = gtk4::Label::builder()
         .label(&crate::i18n::t(lang, "ui-gitignore-hint"))
         .halign(gtk4::Align::Start).wrap(true).css_classes(["dim-label"]).build();
-    page.append(&gi_hint);
+    gi_content.append(&gi_hint);
     let gi_list = gtk4::FlowBox::builder()
         .selection_mode(gtk4::SelectionMode::None)
         .column_spacing(6)
         .row_spacing(6)
         .max_children_per_line(24)
         .build();
-    page.append(&gi_list);
+    gi_content.append(&gi_list);
     let gi_patterns: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let gi_status = gtk4::Label::builder().label("").halign(gtk4::Align::Start).css_classes(["dim-label"]).build();
 
@@ -870,12 +872,12 @@ fn rebuild_project_settings_page(
     let gi_entry = gtk4::TextView::builder().monospace(true).wrap_mode(gtk4::WrapMode::WordChar).build();
     let input_label = crate::i18n::t(lang, "ui-gitignore-add-placeholder");
     gi_entry.update_property(&[gtk4::accessible::Property::Label(&input_label)]);
-    page.append(&gtk4::Label::builder().label(&input_label).xalign(0.0).wrap(true).build());
+    gi_content.append(&gtk4::Label::builder().label(&input_label).xalign(0.0).wrap(true).build());
     let input = gtk4::ScrolledWindow::builder().min_content_height(72).hexpand(true).child(&gi_entry).build();
     let gi_add = gtk4::Button::with_label(&crate::i18n::t(lang, "ui-gitignore-add"));
     gi_add_row.append(&input);
     gi_add_row.append(&gi_add);
-    page.append(&gi_add_row);
+    gi_content.append(&gi_add_row);
 
     let gi_actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let gi_save = gtk4::Button::with_label(&crate::i18n::t(lang, "ui-gitignore-save"));
@@ -887,7 +889,7 @@ fn rebuild_project_settings_page(
     gi_actions.append(&gi_save);
     gi_actions.append(&gi_reset);
     gi_actions.append(&gi_status);
-    page.append(&gi_actions);
+    gi_content.append(&gi_actions);
 
     {
         let gi_patterns_c = gi_patterns.clone();

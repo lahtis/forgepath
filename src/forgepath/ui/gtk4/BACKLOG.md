@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Projektiasetusten .gitignore-osion voi taittaa kiinni.
+
 - [x] Projektiasetusten .gitignore-rivit näkyvät rivittyvinä tunnisteina.
 
 - [x] Projektiasetusten .gitignore-editori tukee monirivistä liittämistä ja rivikohtaista poistamista.
