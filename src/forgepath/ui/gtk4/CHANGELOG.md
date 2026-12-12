@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add a maximize and restore button to the cloud provider editor window.
+
 - Write the selected error template in a final TOML section and migrate existing top-level references on save.
 
 - Persist the selected error template in provider TOML and preselect it when preparing a test configuration.

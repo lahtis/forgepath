@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Pilvipalvelukatalogin ikkunan voi suurentaa ja palauttaa otsikkopalkista.
+
 - [x] Virheenkäsittelypohjan viite tallentuu TOML-tiedoston loppuun.
 
 - [x] Virheenkäsittelypohjan valinta tallentuu palvelun määritykseen ja avautuu testikonfiguraation oletukseksi.

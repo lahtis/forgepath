@@ -150,3 +150,5 @@ Mallilistan URL:n vieressä **Nouda** lukee julkisen HTTPS-mallilistan OpenAI-yh
 **Mallit → Salli mallinvaihto** lukee ja tallentaa määrityksen `provider.model_switching`-arvon Katalogissa ja Omissa palveluissa. Python-ajon varamallit määritellään reititysasetuksissa.
 
 Virheenkäsittelypohjan valinta tallentuu palvelun TOML-tiedoston viimeiseen `[template_selection]`-osioon `error_template`-viitteeksi. Testikonfiguraation valmistelu esivalitsee tallennetun pohjan. Olemassa olevat `errors`-määritykset säilyvät.
+
+Pilvipalveluntarjoajat-ikkunan otsikkopalkin **Suurenna** täyttää näytön työalueen. **Palauta koko** palauttaa ikkunan edelliseen kokoonsa.

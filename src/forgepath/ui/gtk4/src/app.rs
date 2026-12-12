@@ -246,6 +246,26 @@ fn build_ui(app: &adw::Application) {
             refresh();
             let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
             let header = adw::HeaderBar::new();
+            let lang = state_c.borrow().lang;
+            let resize = gtk4::Button::with_label(&crate::i18n::t(lang, "ui-router-maximize"));
+            let weak_window = win.downgrade();
+            resize.connect_clicked(move |_| {
+                if let Some(window) = weak_window.upgrade() {
+                    if window.is_maximized() {
+                        window.unmaximize();
+                    } else {
+                        window.maximize();
+                    }
+                }
+            });
+            let weak_button = resize.downgrade();
+            win.connect_maximized_notify(move |window| {
+                if let Some(button) = weak_button.upgrade() {
+                    let key = if window.is_maximized() { "ui-router-restore-size" } else { "ui-router-maximize" };
+                    button.set_label(&crate::i18n::t(lang, key));
+                }
+            });
+            header.pack_end(&resize);
             content.append(&header);
             content.append(&page);
             win.set_content(Some(&content));

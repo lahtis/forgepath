@@ -527,3 +527,6 @@ ui-router-fetch-models-error = Mallilistan nouto epäonnistui: { $error }
 
 ui-router-model-switching = Salli mallinvaihto
 ui-router-model-switching-hint = Tallentaa palvelun mallinvaihtovalinnan katalogiin. Ajon varamallit määritellään reititysasetuksissa.
+
+ui-router-maximize = Suurenna
+ui-router-restore-size = Palauta koko
