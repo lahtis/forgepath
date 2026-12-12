@@ -48,6 +48,35 @@ pub enum AddressError {
     Unknown(String),
 }
 
+pub const ADDRESS_FIELDS: [&str; 4] = [
+    "ui-project-address-resource",
+    "ui-project-address-account",
+    "ui-project-address-workspace",
+    "ui-project-address-region",
+];
+
+fn address_field(placeholder: &str) -> Option<usize> {
+    match placeholder {
+        "resource_name" | "resource-name" => Some(0),
+        "account_id" | "accountid" | "account-id" => Some(1),
+        "workspace_id" | "workspaceid" | "workspace-id" => Some(2),
+        "region" => Some(3),
+        _ => None,
+    }
+}
+
+pub fn required_address_fields(url: &str) -> [bool; 4] {
+    let mut fields = [false; 4];
+    for part in url.split('{').skip(1) {
+        if let Some((placeholder, _)) = part.split_once('}') {
+            if let Some(index) = address_field(placeholder) {
+                fields[index] = true;
+            }
+        }
+    }
+    fields
+}
+
 pub fn resolve_provider_url(url: &str, values: Option<&ProviderAddress>) -> Result<String, AddressError> {
     let mut resolved = String::new();
     let mut rest = url;
@@ -55,13 +84,12 @@ pub fn resolve_provider_url(url: &str, values: Option<&ProviderAddress>) -> Resu
         resolved.push_str(before);
         let (placeholder, next) = after.split_once('}')
             .ok_or_else(|| AddressError::Unknown(after.to_owned()))?;
-        let (field, value) = match placeholder {
-            "resource_name" | "resource-name" => ("ui-project-address-resource", values.map(|v| v.resource_name.as_str())),
-            "account_id" | "accountid" | "account-id" => ("ui-project-address-account", values.map(|v| v.account_id.as_str())),
-            "workspace_id" | "workspaceid" | "workspace-id" => ("ui-project-address-workspace", values.map(|v| v.workspace_id.as_str())),
-            "region" => ("ui-project-address-region", values.map(|v| v.region.as_str())),
-            _ => return Err(AddressError::Unknown(placeholder.to_owned())),
-        };
+        let index = address_field(placeholder)
+            .ok_or_else(|| AddressError::Unknown(placeholder.to_owned()))?;
+        let field = ADDRESS_FIELDS[index];
+        let value = values.map(|v| [
+            v.resource_name.as_str(), v.account_id.as_str(), v.workspace_id.as_str(), v.region.as_str(),
+        ][index]);
         let value = value.map(str::trim).filter(|v| !v.is_empty()).ok_or(AddressError::Missing(field))?;
         if matches!(value, "." | "..")
             || !value.bytes().all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'-' | b'_' | b'.' | b'~'))
@@ -137,6 +165,10 @@ mod tests {
 
     #[test]
     fn resolves_endpoint_aliases_and_reports_missing_or_invalid_values() {
+        assert_eq!(
+            required_address_fields("https://{region}.example.test/{account-id}/{workspaceid}"),
+            [false, true, true, true],
+        );
         let address = ProviderAddress {
             resource_name: "my-resource".into(),
             account_id: "abc123".into(),

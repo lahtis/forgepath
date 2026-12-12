@@ -539,3 +539,10 @@ ui-project-address-region = Service region
 ui-project-address-missing = Set { $field } for { $provider } in project settings.
 ui-project-address-invalid = { $field } for { $provider } contains characters that cannot be used in the URL.
 ui-project-address-unknown = The URL for { $provider } contains an unknown placeholder { $field }.
+
+ui-project-provider-all = All tiers
+ui-project-provider-filter = Filter by account tier
+ui-project-resource-hint = Copy the resource name from the provider console or the beginning of the API URL.
+ui-project-account-hint = Copy the account ID from the provider’s account settings.
+ui-project-workspace-hint = Copy the workspace ID from the provider’s workspace settings.
+ui-project-region-hint = Enter the region code used in the API URL, for example eu-west.

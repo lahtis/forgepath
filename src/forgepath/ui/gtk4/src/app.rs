@@ -629,56 +629,137 @@ fn rebuild_project_settings_page(
         page.append(&row);
     }
 
+    use crate::services::{project_settings, router_drafts, settings};
     let address_editor = gtk4::Expander::new(Some(&t.text("ui-project-provider-addresses")));
     let address_content = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     let address_rows = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
-    let rows = Rc::new(RefCell::new(Vec::<[gtk4::Entry; 5]>::new()));
+    let rows = Rc::new(RefCell::new(std::collections::BTreeMap::<String, [gtk4::Entry; 4]>::new()));
+    let catalog_dir = settings::default_settings_file()
+        .and_then(|path| settings::load_settings(&path).provider_catalog_dir
+            .map(|dir| settings::resolve_catalog_dir(&path, &dir)))
+        .unwrap_or_else(|| router_drafts::catalog_directory(std::path::Path::new(&project_path)));
+    let mut providers = std::collections::BTreeMap::new();
+    for dir in [Some(catalog_dir), router_drafts::ui_drafts_dir()].into_iter().flatten() {
+        for entry in router_drafts::list_directory(&dir).unwrap_or_default() {
+            let Ok((form, value)) = router_drafts::load_form(&entry.path) else { continue; };
+            if form.id.is_empty() || form.tier == "local" { continue; }
+            let mut fields = [false; 4];
+            for key in ["base_url", "base_url_template", "models_addr", "openai_base_url", "native_base_url"] {
+                if let Some(url) = value.get("provider").and_then(|p| p.get(key)).and_then(toml::Value::as_str) {
+                    for (needed, found) in fields.iter_mut().zip(project_settings::required_address_fields(url)) {
+                        *needed |= found;
+                    }
+                }
+            }
+            if let Some((_, _, _, previous)) = providers.get(&form.id) {
+                for (needed, existing) in fields.iter_mut().zip(*previous) {
+                    *needed |= existing;
+                }
+            }
+            let free = matches!(form.tier.as_str(), "free" | "free_and_pay_as_you_go")
+                || form.tiers.iter().any(|tier| tier.label.eq_ignore_ascii_case("free"));
+            let paid = matches!(form.tier.as_str(), "paid" | "pay_as_you_go" | "free_and_pay_as_you_go")
+                || form.tiers.iter().any(|tier| matches!(tier.label.to_ascii_lowercase().as_str(),
+                    "paid" | "pay_as_you_go" | "developer" | "subscription"));
+            let label = if form.name.is_empty() { form.id.clone() } else { format!("{} ({})", form.name, form.id) };
+            providers.insert(form.id, (label, free, paid, fields));
+        }
+    }
+    let providers = Rc::new(providers);
     let append_address = {
         let address_rows = address_rows.clone();
         let rows = rows.clone();
-        move |id: &str, address: &crate::services::project_settings::ProviderAddress| {
+        let providers = providers.clone();
+        move |id: &str, address: &project_settings::ProviderAddress| {
+            if rows.borrow().contains_key(id) { return; }
             let group = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
-            let fields = [
-                ("ui-project-provider-id", id),
-                ("ui-project-address-resource", &address.resource_name),
-                ("ui-project-address-account", &address.account_id),
-                ("ui-project-address-workspace", &address.workspace_id),
-                ("ui-project-address-region", &address.region),
-            ];
-            let entries = fields.map(|(key, value)| {
+            let name = providers.get(id).map(|p| p.0.as_str()).unwrap_or(id);
+            group.append(&gtk4::Label::builder().label(name).xalign(0.0).css_classes(["heading"]).build());
+            let fields = providers.get(id).map(|p| p.3).unwrap_or([true; 4]);
+            let values = [&address.resource_name, &address.account_id, &address.workspace_id, &address.region];
+            let entries = std::array::from_fn(|index| {
+                let key = project_settings::ADDRESS_FIELDS[index];
                 let display = crate::i18n::t(lang, key);
                 let label = gtk4::Label::builder().label(&display).xalign(0.0).build();
-                let entry = gtk4::Entry::builder().text(value).build();
-                entry.update_property(&[gtk4::accessible::Property::Label(&display)]);
-                group.append(&label);
-                group.append(&entry);
+                let entry = gtk4::Entry::builder().text(values[index]).build();
+                let hint = crate::i18n::t(lang, ["ui-project-resource-hint", "ui-project-account-hint",
+                    "ui-project-workspace-hint", "ui-project-region-hint"][index]);
+                entry.set_tooltip_text(Some(&hint));
+                entry.update_property(&[gtk4::accessible::Property::Label(&display),
+                    gtk4::accessible::Property::Description(&hint)]);
+                if fields[index] {
+                    group.append(&label);
+                    group.append(&entry);
+                }
                 entry
             });
             let remove = gtk4::Button::with_label(&crate::i18n::t(lang, "ui-router-remove"));
             let weak_group = group.downgrade();
             let weak_rows = Rc::downgrade(&rows);
+            let id = id.to_owned();
+            let removed_id = id.clone();
             remove.connect_clicked(move |_| {
+                if let Some(rows) = weak_rows.upgrade() {
+                    rows.borrow_mut().remove(&removed_id);
+                }
                 if let Some(group) = weak_group.upgrade() {
                     if let Some(parent) = group.parent().and_downcast::<gtk4::Box>() {
-                        if let Some(rows) = weak_rows.upgrade() {
-                            rows.borrow_mut().retain(|entries| entries[0].parent().as_ref() != Some(group.upcast_ref()));
-                        }
                         parent.remove(&group);
                     }
                 }
             });
             group.append(&remove);
             address_rows.append(&group);
-            rows.borrow_mut().push(entries);
+            rows.borrow_mut().insert(id, entries);
         }
     };
     for (id, address) in &cfg_init.provider_addresses {
         append_address(id, address);
     }
+    let tier_filter = gtk4::DropDown::from_strings(&[
+        &t.text("ui-project-provider-all"), &t.text("ui-router-default-tier-free"),
+        &t.text("ui-router-default-tier-paid"),
+    ]);
+    tier_filter.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-project-provider-filter"))]);
+    let picker = gtk4::DropDown::from_strings(&[]);
+    picker.set_expression(Some(gtk4::PropertyExpression::new(
+        gtk4::StringObject::static_type(), None::<gtk4::Expression>, "string",
+    )));
+    picker.set_enable_search(true);
+    picker.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-project-provider-id"))]);
     let add_address = gtk4::Button::with_label(&t.text("ui-project-provider-add"));
-    add_address.connect_clicked(move |_| append_address("", &Default::default()));
-    address_content.append(&address_rows);
+    let ids = Rc::new(RefCell::new(Vec::new()));
+    let refresh_picker = {
+        let ids = ids.clone();
+        let providers = providers.clone();
+        let picker = picker.clone();
+        let add_address = add_address.clone();
+        move |filter: u32| {
+            let options: Vec<_> = providers.iter().filter(|(_, (_, free, paid, fields))| {
+                fields.iter().any(|needed| *needed) && match filter {
+                    1 => *free, 2 => *paid, _ => true,
+                }
+            }).collect();
+            let labels: Vec<_> = options.iter().map(|(_, (label, _, _, _))| label.as_str()).collect();
+            *ids.borrow_mut() = options.iter().map(|(id, _)| (*id).clone()).collect();
+            picker.set_model(Some(&gtk4::StringList::new(&labels)));
+            add_address.set_sensitive(!labels.is_empty());
+        }
+    };
+    refresh_picker(0);
+    tier_filter.connect_selected_notify(move |filter| refresh_picker(filter.selected()));
+    {
+        let picker = picker.clone();
+        add_address.connect_clicked(move |_| {
+            if let Some(id) = ids.borrow().get(picker.selected() as usize) {
+                append_address(id, &Default::default());
+            }
+        });
+    }
+    address_content.append(&tier_filter);
+    address_content.append(&picker);
     address_content.append(&add_address);
+    address_content.append(&address_rows);
     address_editor.set_child(Some(&address_content));
     page.append(&address_editor);
 
@@ -708,14 +789,10 @@ fn rebuild_project_settings_page(
         next.reviewer_model = reviewer.text().trim().to_string();
         next.tester_model = tester.text().trim().to_string();
         next.provider_addresses.clear();
-        for entries in rows.borrow().iter() {
-            let [id, resource_name, account_id, workspace_id, region] =
+        for (id, entries) in rows.borrow().iter() {
+            let [resource_name, account_id, workspace_id, region] =
                 entries.each_ref().map(|entry| entry.text().trim().to_owned());
-            if id.is_empty() || next.provider_addresses.contains_key(&id) {
-                status_msg.set_label(&crate::i18n::t(lang, "ui-project-provider-id-error"));
-                return;
-            }
-            next.provider_addresses.insert(id, crate::services::project_settings::ProviderAddress {
+            next.provider_addresses.insert(id.clone(), project_settings::ProviderAddress {
                 resource_name, account_id, workspace_id, region,
             });
         }

@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Projektin osoiteparametrien haettava palveluvalikko, tilitasosuodatin ja kenttäkohtaiset vihjeet.
+
 - [x] Palvelukohtaiset osoiteparametrit projektiasetuksissa ja niiden käyttö mallilistaa noudettaessa.
 
 - [x] Nouda kokeilee julkista mallilistaa myös tunnistautuville palveluille.

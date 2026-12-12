@@ -539,3 +539,10 @@ ui-project-address-region = Palvelualue
 ui-project-address-missing = Projektiasetuksista puuttuu palvelun { $provider } kenttä { $field }.
 ui-project-address-invalid = Palvelun { $provider } kentässä { $field } on osoitteeseen sopimattomia merkkejä.
 ui-project-address-unknown = Palvelun { $provider } osoitteessa on tuntematon paikkamerkki { $field }.
+
+ui-project-provider-all = Kaikki tilitasot
+ui-project-provider-filter = Suodata tilitason mukaan
+ui-project-resource-hint = Kopioi resurssin nimi palvelun hallintapaneelista tai API-osoitteen alkuosasta.
+ui-project-account-hint = Kopioi tilin tunnus palvelun tiliasetuksista.
+ui-project-workspace-hint = Kopioi työtilan tunnus palvelun työtila-asetuksista.
+ui-project-region-hint = Käytä API-osoitteeseen kuuluvaa aluetunnusta, esimerkiksi eu-west.

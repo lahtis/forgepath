@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add a searchable catalog provider selector with free and paid filters and show only applicable project URL fields.
+
 - Resolve provider model-list URL placeholders from per-project provider settings.
 
 - Try public model discovery before requiring the provider API key.
