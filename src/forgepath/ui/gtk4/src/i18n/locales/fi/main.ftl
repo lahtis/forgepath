@@ -586,3 +586,10 @@ ui-project-folder-present = { $path } · olemassa
 ui-project-folder-missing = { $path } · puuttuu
 
 ui-project-add-folders-hint = Lisää kansiopolut yksi per rivi, esimerkiksi src/helpers tai docs/examples.
+
+ui-new-project-structure = Valitse projektin rakenne
+ui-structure-python-minimal = Python – kevyt
+ui-structure-python-modular = Python – modulaarinen
+ui-structure-rust = Rust – modulaarinen (GTK4)
+ui-structure-monorepo = Forgepath – monorepo
+ui-structure-custom = Mukautettu

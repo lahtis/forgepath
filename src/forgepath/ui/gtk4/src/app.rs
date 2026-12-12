@@ -3210,6 +3210,20 @@ fn open_new_project_window(
     init_git.set_active(true);
     let create_config = gtk4::CheckButton::with_label(&crate::i18n::t(lang, "ui-create-config"));
     create_config.set_active(false);
+    let structure_label = crate::i18n::t(lang, "ui-new-project-structure");
+    let profiles = crate::services::scaffold::PROFILES;
+    let profile_names = [
+        "ui-structure-python-minimal", "ui-structure-python-modular", "ui-structure-rust",
+        "ui-structure-monorepo", "ui-structure-custom",
+    ].map(|key| crate::i18n::t(lang, key));
+    let structure_picker = gtk4::DropDown::from_strings(&profile_names.each_ref().map(String::as_str));
+    let default_structure = crate::services::settings::ScaffoldSettings::default();
+    if let Some(position) = profiles.iter().position(|profile| *profile == default_structure.profile) {
+        structure_picker.set_selected(position as u32);
+    }
+    structure_picker.update_property(&[gtk4::accessible::Property::Label(&structure_label)]);
+    content.append(&gtk4::Label::builder().label(&structure_label).xalign(0.0).build());
+    content.append(&structure_picker);
     let create_gitignore = gtk4::CheckButton::with_label(&crate::i18n::t(lang, "ui-create-gitignore"));
     create_gitignore.set_active(true);
     content.append(&init_git);
@@ -3304,20 +3318,37 @@ fn open_new_project_window(
                 }
             }
 
-            if create_gitignore.is_active() {
-                let project_settings = crate::services::project_settings::load_project_settings(&path);
-                let plan = crate::services::scaffold::plan(&path, &project_settings.structure);
-                if crate::services::scaffold::apply_gitignore(&plan) {
-                    chat.append_message("system", &crate::i18n::t(s_create, "chat-gitignore-created"));
-                } else {
-                    chat.append_message("system", &crate::i18n::t(s_create, "chat-gitignore-already-ok"));
-                }
+            let display_name = {
+                let name = name_entry.text().trim().to_owned();
+                if name.is_empty() { projects::project_name_from_path(&path) } else { name }
+            };
+            let mut project_settings = crate::services::project_settings::load_project_settings(&path);
+            project_settings.name = display_name.clone();
+            if let Some(profile) = profiles.get(structure_picker.selected() as usize) {
+                project_settings.structure.profile = (*profile).to_owned();
+            }
+            if let Err(error) = crate::services::project_settings::save_project_settings(&project_settings) {
+                chat.append_message("error", &crate::i18n::tf(s_create, "ui-project-settings-save-error", &[("error", &error.to_string())]));
+                return;
             }
 
-            let display_name = {
-                let n = name_entry.text().trim().to_string();
-                if n.is_empty() { projects::project_name_from_path(&path) } else { n }
-            };
+            let plan = crate::services::scaffold::plan(&path, &project_settings.structure);
+            let created = crate::services::scaffold::create_missing_in(&path, &plan);
+            let failed: Vec<_> = plan.missing.iter().filter(|folder| !created.contains(folder))
+                .map(String::as_str).collect();
+            if !failed.is_empty() {
+                chat.append_message("error", &crate::i18n::tf(s_create, "ui-project-create-structure-failed", &[("paths", &failed.join(", "))]));
+            }
+            if create_gitignore.is_active() {
+                let message = if plan.gitignore_missing.is_empty() {
+                    "chat-gitignore-already-ok"
+                } else if crate::services::scaffold::apply_gitignore(&plan) {
+                    "chat-gitignore-created"
+                } else {
+                    "ui-gitignore-save-failed"
+                };
+                chat.append_message("system", &crate::i18n::t(s_create, message));
+            }
 
             {
                 let mut st = state.borrow_mut();

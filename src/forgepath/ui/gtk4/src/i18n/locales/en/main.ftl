@@ -586,3 +586,10 @@ ui-project-folder-present = { $path } · exists
 ui-project-folder-missing = { $path } · missing
 
 ui-project-add-folders-hint = Enter one folder path per line, for example src/helpers or docs/examples.
+
+ui-new-project-structure = Select project structure
+ui-structure-python-minimal = Python – minimal
+ui-structure-python-modular = Python – modular
+ui-structure-rust = Rust – modular (GTK4)
+ui-structure-monorepo = Forgepath – monorepo
+ui-structure-custom = Custom
