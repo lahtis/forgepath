@@ -234,38 +234,44 @@ fn build_ui(app: &adw::Application) {
         let state_c = state.clone();
         let action = gtk4::gio::SimpleAction::new("router-drafts", None);
         action.connect_activate(move |_, _| {
+            use crate::services::settings;
+            let settings_path = settings::default_settings_file();
+            let geometry = settings_path.as_ref().and_then(|path| settings::load_settings(path).catalog_window)
+                .unwrap_or_default();
             let win = adw::Window::builder()
-                .transient_for(&window_c)
                 .title(&crate::i18n::t(state_c.borrow().lang, "ui-router-drafts-title"))
-                .default_width(1100)
-                .default_height(760)
-                .modal(false)
+                .default_width(geometry.width.max(1))
+                .default_height(geometry.height.max(1))
                 .build();
-            let win_for_back = win.clone();
-            let (page, refresh) = build_router_drafts_page(move || win_for_back.close(), state_c.clone());
+            win.set_application(window_c.application().as_ref());
+            let weak_window = win.downgrade();
+            let (page, refresh) = build_router_drafts_page(move || {
+                if let Some(window) = weak_window.upgrade() {
+                    window.close();
+                }
+            }, state_c.clone());
             refresh();
             let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
             let header = adw::HeaderBar::new();
-            let lang = state_c.borrow().lang;
-            let resize = gtk4::Button::with_label(&crate::i18n::t(lang, "ui-router-maximize"));
-            let weak_window = win.downgrade();
-            resize.connect_clicked(move |_| {
-                if let Some(window) = weak_window.upgrade() {
-                    if window.is_maximized() {
-                        window.unmaximize();
-                    } else {
-                        window.maximize();
+            header.set_decoration_layout(Some(":minimize,maximize,close"));
+            win.connect_close_request(move |window| {
+                if let Some(path) = &settings_path {
+                    let mut current = settings::load_settings(path);
+                    let (width, height) = window.default_size();
+                    current.catalog_window = Some(settings::CatalogWindowState {
+                        width,
+                        height,
+                        maximized: window.is_maximized(),
+                    });
+                    if let Err(error) = settings::save_settings(path, &current) {
+                        eprintln!("Could not save catalog window state: {error}");
                     }
                 }
+                glib::Propagation::Proceed
             });
-            let weak_button = resize.downgrade();
-            win.connect_maximized_notify(move |window| {
-                if let Some(button) = weak_button.upgrade() {
-                    let key = if window.is_maximized() { "ui-router-restore-size" } else { "ui-router-maximize" };
-                    button.set_label(&crate::i18n::t(lang, key));
-                }
-            });
-            header.pack_end(&resize);
+            if geometry.maximized {
+                win.maximize();
+            }
             content.append(&header);
             content.append(&page);
             win.set_content(Some(&content));

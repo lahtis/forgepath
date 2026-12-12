@@ -89,6 +89,19 @@ impl Default for ScaffoldSettings {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CatalogWindowState {
+    pub width: i32,
+    pub height: i32,
+    pub maximized: bool,
+}
+
+impl Default for CatalogWindowState {
+    fn default() -> Self {
+        Self { width: 1100, height: 760, maximized: false }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UiSettings {
     #[serde(default = "default_language")]
     pub language: String,
@@ -110,6 +123,8 @@ pub struct UiSettings {
     pub active_provider_profile: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider_catalog_dir: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog_window: Option<CatalogWindowState>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cloud_profiles: Vec<CloudProfile>,
     #[serde(default)]
@@ -145,6 +160,7 @@ impl Default for UiSettings {
             local_probe_timeout_seconds: default_probe_timeout(),
             active_provider_profile: None,
             provider_catalog_dir: None,
+            catalog_window: None,
             cloud_profiles: Vec::new(),
             mcp: McpSettings::default(),
             notes_recall: NotesRecallSettings::default(),

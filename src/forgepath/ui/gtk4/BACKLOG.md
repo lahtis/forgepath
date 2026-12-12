@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Pilvipalvelukatalogin ikkuna muistaa koon ja suurennustilan ja käyttää tavallisia ikkunapainikkeita.
+
 - [x] Pilvipalvelukatalogin ikkunan voi suurentaa ja palauttaa otsikkopalkista.
 
 - [x] Virheenkäsittelypohjan viite tallentuu TOML-tiedoston loppuun.

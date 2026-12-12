@@ -151,4 +151,4 @@ Mallilistan URL:n vieressä **Nouda** lukee julkisen HTTPS-mallilistan OpenAI-yh
 
 Virheenkäsittelypohjan valinta tallentuu palvelun TOML-tiedoston viimeiseen `[template_selection]`-osioon `error_template`-viitteeksi. Testikonfiguraation valmistelu esivalitsee tallennetun pohjan. Olemassa olevat `errors`-määritykset säilyvät.
 
-Pilvipalveluntarjoajat-ikkunan otsikkopalkin **Suurenna** täyttää näytön työalueen. **Palauta koko** palauttaa ikkunan edelliseen kokoonsa.
+Pilvipalveluntarjoajat-ikkunassa on tavalliset pienennys-, suurennus- ja sulkemispainikkeet. Ikkuna muistaa suljettaessa koon ja suurennustilan seuraavaa avaamista varten.
