@@ -723,6 +723,24 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     let name_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-name")).build();
     let openai_base_url_entry = gtk4::Entry::new();
     let native_base_url_entry = gtk4::Entry::new();
+    fn set_auth_method(combo: &gtk4::ComboBoxText, value: &str, lang: Lang) {
+        combo.remove_all();
+        for (id, key) in [
+            ("", "ui-router-status-unspecified"),
+            ("bearer", "ui-router-auth-bearer"),
+            ("x-api-key", "ui-router-auth-x-api-key"),
+            ("api_key", "ui-router-auth-api-key"),
+            ("none", "ui-router-auth-none"),
+        ] {
+            combo.append(Some(id), &crate::i18n::t(lang, key));
+        }
+        if value == "custom" {
+            combo.append(Some(value), &crate::i18n::t(lang, "ui-router-auth-custom"));
+        }
+        combo.set_active_id(Some(value));
+    }
+    let auth_method = gtk4::ComboBoxText::new();
+    set_auth_method(&auth_method, "", lang);
     let auth_notes_entry = gtk4::Entry::new();
     let country_entry = ui::geography::GeographyPicker::new(lang, true);
     let region_entry = ui::geography::GeographyPicker::new(lang, false);
@@ -843,6 +861,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     add_row(&connection, &t.text("ui-router-field-base-url"), &base_url_entry);
     add_row(&connection, &t.text("ui-router-openai-base-url"), &openai_base_url_entry);
     add_row(&connection, &t.text("ui-router-native-base-url"), &native_base_url_entry);
+    add_row(&connection, &t.text("ui-router-auth-method"), &auth_method);
     add_row(&connection, &t.text("ui-router-auth-notes"), &auth_notes_entry);
     let api_key_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
     api_key_env_entry.set_hexpand(true);
@@ -1165,6 +1184,10 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let openai_base_url_entry = openai_base_url_entry.clone();
         let native_base_url_entry = native_base_url_entry.clone();
         let auth_notes_entry = auth_notes_entry.clone();
+        let auth_method = auth_method.clone();
+        let auth_method = auth_method.clone();
+        let auth_method = auth_method.clone();
+        let auth_method = auth_method.clone();
         let country_entry = country_entry.clone();
         let region_entry = region_entry.clone();
         let api_key_env_entry = api_key_env_entry.clone();
@@ -1191,6 +1214,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             openai_base_url_entry.set_text("");
             native_base_url_entry.set_text("");
             auth_notes_entry.set_text("");
+            set_auth_method(&auth_method, "", lang);
             country_entry.set_text("");
             region_entry.set_text("");
             api_key_env_entry.set_text("");
@@ -1235,6 +1259,10 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let openai_base_url_entry = openai_base_url_entry.clone();
         let native_base_url_entry = native_base_url_entry.clone();
         let auth_notes_entry = auth_notes_entry.clone();
+        let auth_method = auth_method.clone();
+        let auth_method = auth_method.clone();
+        let auth_method = auth_method.clone();
+        let auth_method = auth_method.clone();
         let country_entry = country_entry.clone();
         let region_entry = region_entry.clone();
         let api_key_env_entry = api_key_env_entry.clone();
@@ -1268,6 +1296,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     openai_base_url_entry.set_text(&form.openai_base_url);
                     native_base_url_entry.set_text(&form.native_base_url);
                     auth_notes_entry.set_text(&form.auth_notes);
+                    set_auth_method(&auth_method, &form.auth_method, lang);
                     country_entry.set_text(&form.country);
                     region_entry.set_text(&form.region);
                     api_key_env_entry.set_text(&form.api_key_env);
@@ -1297,6 +1326,10 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let openai_base_url_entry = openai_base_url_entry.clone();
         let native_base_url_entry = native_base_url_entry.clone();
         let auth_notes_entry = auth_notes_entry.clone();
+        let auth_method = auth_method.clone();
+        let auth_method = auth_method.clone();
+        let auth_method = auth_method.clone();
+        let auth_method = auth_method.clone();
         let country_entry = country_entry.clone();
         let region_entry = region_entry.clone();
         let api_key_env_entry = api_key_env_entry.clone();
@@ -1325,6 +1358,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                 openai_base_url: openai_base_url_entry.text().to_string(),
                 native_base_url: native_base_url_entry.text().to_string(),
                 auth_notes: auth_notes_entry.text().to_string(),
+                auth_method: auth_method.active_id().map(|id| id.to_string()).unwrap_or_default(),
                 country: country_entry.text(),
                 region: region_entry.text(),
                 api_key_env: api_key_env_entry.text().to_string(),
@@ -1383,6 +1417,10 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let openai_base_url_entry = openai_base_url_entry.clone();
         let native_base_url_entry = native_base_url_entry.clone();
         let auth_notes_entry = auth_notes_entry.clone();
+        let auth_method = auth_method.clone();
+        let auth_method = auth_method.clone();
+        let auth_method = auth_method.clone();
+        let auth_method = auth_method.clone();
         let country_entry = country_entry.clone();
         let region_entry = region_entry.clone();
         let api_key_env_entry = api_key_env_entry.clone();
@@ -1412,6 +1450,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                             openai_base_url_entry.set_text(&form.openai_base_url);
                             native_base_url_entry.set_text(&form.native_base_url);
                             auth_notes_entry.set_text(&form.auth_notes);
+                            set_auth_method(&auth_method, &form.auth_method, lang);
                             country_entry.set_text(&form.country);
                             region_entry.set_text(&form.region);
                             api_key_env_entry.set_text(&form.api_key_env);

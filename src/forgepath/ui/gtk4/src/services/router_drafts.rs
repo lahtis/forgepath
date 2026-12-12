@@ -34,6 +34,7 @@ pub struct RouterForm {
     pub openai_base_url: String,
     pub native_base_url: String,
     pub auth_notes: String,
+    pub auth_method: String,
     pub country: String,
     pub region: String,
     pub api_key_env: String,
@@ -214,6 +215,19 @@ pub fn load_form_from_value(value: &toml::Value) -> Result<RouterForm, String> {
         openai_base_url: get_str(provider, "openai_base_url"),
         native_base_url: get_str(provider, "native_base_url"),
         auth_notes: get_str(provider, "auth_notes"),
+        auth_method: provider.and_then(|table| table.get("auth"))
+            .and_then(toml::Value::as_table)
+            .map(|auth| {
+                let header = get_str(Some(auth), "header");
+                let scheme = get_str(Some(auth), "scheme");
+                match (header.to_ascii_lowercase().as_str(), scheme.to_ascii_lowercase().as_str()) {
+                    ("authorization" | "", "bearer") => "bearer",
+                    ("x-api-key", "") => "x-api-key",
+                    ("api_key", "") => "api_key",
+                    ("authorization" | "", "none") => "none",
+                    _ => "custom",
+                }.to_owned()
+            }).unwrap_or_default(),
         country: get_str(provider, "country"),
         region: get_str(provider, "region"),
         api_key_env: get_str(provider, "api_key_env"),
@@ -267,6 +281,21 @@ pub fn apply_form(mut value: toml::Value, form: &RouterForm) -> Result<toml::Val
     set_optional_str(provider, "openai_base_url", &form.openai_base_url);
     set_optional_str(provider, "native_base_url", &form.native_base_url);
     set_optional_str(provider, "auth_notes", &form.auth_notes);
+    let method = match form.auth_method.as_str() {
+        "bearer" => Some(("Authorization", "Bearer")),
+        "x-api-key" => Some(("X-API-Key", "")),
+        "api_key" => Some(("api_key", "")),
+        "none" => Some(("Authorization", "none")),
+        _ => None,
+    };
+    if let Some((header, scheme)) = method {
+        let auth = provider.entry("auth").or_insert_with(|| toml::Value::Table(Default::default()))
+            .as_table_mut().ok_or("provider.auth must be a table")?;
+        set_str(auth, "header", header);
+        set_optional_str(auth, "scheme", scheme);
+    } else if form.auth_method.is_empty() {
+        provider.remove("auth");
+    }
     set_optional_str(provider, "country", &form.country);
     set_optional_str(provider, "region", &form.region);
     set_str(provider, "api_key_env", &form.api_key_env);

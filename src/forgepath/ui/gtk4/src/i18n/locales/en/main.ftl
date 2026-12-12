@@ -512,3 +512,10 @@ ui-router-region-asia = Asia
 ui-router-region-europe = Europe
 ui-router-region-oceania = Oceania
 ui-router-region-local = Local
+
+ui-router-auth-method = Authentication method
+ui-router-auth-bearer = Bearer token
+ui-router-auth-x-api-key = API key (X-API-Key)
+ui-router-auth-api-key = API key (api_key)
+ui-router-auth-none = No authentication
+ui-router-auth-custom = Other (existing configuration)
