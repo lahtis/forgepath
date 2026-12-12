@@ -172,3 +172,5 @@ Rust- ja monorepoprofiilien `target/` ohittaa Cargo-käännöstuotokset myös al
 Rakenne näyttää valitun profiilin kansiot tunnisteina. Tila päivittyy, kun vaihdat profiilia tai luot kansiot.
 
 Rakenne-osiossa voi lisätä omia kansioita syöttämällä yhden suhteellisen polun per rivi ja painamalla **Lisää**. Kansiot luodaan projektiin ja niiden tunnisteet tallentuvat projektiasetuksiin.
+
+GTK4 tallentaa luodut ja avatut projektit tiedostoon `~/.config/forgepath/projects/gtk4-projects.json`. XDG-asetushakemisto huomioidaan ja kansio luodaan tarvittaessa.

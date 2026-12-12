@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] GTK4:n projektilista tallentuu Forgepathin käyttäjäasetusten projects-kansioon.
+
 - [x] Rakenne-osioon voi lisätä omia kansioita monirivisestä kentästä.
 
 - [x] Rakenneprofiilin kansiot ja niiden tila näkyvät tunnisteina ennen luontia.

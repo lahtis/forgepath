@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Store the GTK4 recent project index in the Forgepath user projects directory.
+
 - Create additional project folders from pasted relative paths and retain their tags in project settings.
 
 - Preview existing and missing structure profile folders as wrapping tags.

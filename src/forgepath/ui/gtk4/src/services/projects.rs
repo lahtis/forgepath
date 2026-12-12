@@ -19,7 +19,7 @@ struct ProjectsFile {
 }
 
 pub fn default_state_file() -> Option<PathBuf> {
-    dirs::config_dir().map(|p| p.join("forgepath").join("gtk4-projects.json"))
+    dirs::config_dir().map(|p| p.join("forgepath").join("projects").join("gtk4-projects.json"))
 }
 
 pub fn load_recent_projects(path: &Path) -> Vec<ProjectEntry> {
@@ -57,7 +57,7 @@ mod tests {
     #[test]
     fn add_and_load_recent() {
         let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("projects.json");
+        let file = dir.path().join("projects").join("gtk4-projects.json");
         add_recent_project(&file, ProjectEntry { path: "/tmp/a".into(), name: "a".into(), last_opened: None }, 10).unwrap();
         add_recent_project(&file, ProjectEntry { path: "/tmp/b".into(), name: "b".into(), last_opened: None }, 10).unwrap();
         add_recent_project(&file, ProjectEntry { path: "/tmp/a".into(), name: "a".into(), last_opened: Some("now".into()) }, 10).unwrap();
