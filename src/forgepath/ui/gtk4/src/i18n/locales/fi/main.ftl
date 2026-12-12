@@ -562,8 +562,8 @@ ui-gitignore-blank = Tyhjä rivi
 ui-project-cloud-services = Projektin pilvipalvelut
 ui-project-cloud-mode-hint = Valitse kullekin palvelulle käyttötapa. Suora käyttö ja solmun lisääminen kaavioon kytketään myöhemmin.
 ui-project-cloud-off = Ei käytössä
-ui-project-cloud-normal = Normaalisti
-ui-project-cloud-node = Solmuna
+ui-project-cloud-normal = Normaali
+ui-project-cloud-node = Solmu
 
 ui-gitignore-conflict = Tiedosto muuttui. Avaa projektiasetukset uudelleen ennen tallennusta.
 ui-gitignore-read-failed = .gitignore-tiedoston luku epäonnistui: { $error }
