@@ -553,6 +553,9 @@ fn rebuild_project_settings_page(
         back.connect_clicked(move |_| stack.set_visible_child_name("chat"));
     }
     top.append(&back);
+    top.set_margin_start(20);
+    top.set_margin_end(20);
+    top.set_margin_top(12);
     holder.append(&top);
 
     let Some(project_path) = project else {
@@ -1196,6 +1199,9 @@ fn rebuild_project_settings_page(
     let switcher = gtk4::StackSwitcher::builder().stack(&tabs).halign(gtk4::Align::Center).build();
     holder.append(&switcher);
     holder.append(&tabs);
+    actions.set_margin_start(20);
+    actions.set_margin_end(20);
+    actions.set_margin_bottom(12);
     holder.append(&actions);
 }
 
