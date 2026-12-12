@@ -188,3 +188,5 @@ Paikallisen moottorin valitsin täydentää sisäänrakennettuja vaihtoehtoja pa
 Mukautetun palvelun valikko näyttää tarkistetut pilvipalvelut katalogista ja omista määrityksistä. Oma määritys ratkaisee tarkistustilan samalla tunnisteella. **Mukautettu** avaa käsin täytettävän määrityksen.
 
 Lisää toinen Ollama-yhteys paikallisen moottorin asetuksista omalla nimellä ja osoitteella. Lisäyhteydet näkyvät projektin Paikalliset-listassa erikseen ja niille voi valita oman roolin ja käyttötavan.
+
+**Mallit ja palvelut → Paikalliset**: valitse moottori ja paina **Lisää**. Jokainen lisäys saa oman numeron, muokattavan palvelinosoitteen, käyttötavan ja roolin. Tallenna projektiasetukset. Normaali Planner -yhteys voidaan valita suunnitteluchatiin ja Solmu-yhteys kaavioon.

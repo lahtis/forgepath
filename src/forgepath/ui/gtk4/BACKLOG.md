@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Paikallisia moottoreita voi lisätä projektiin useita numeroituja yhteyksiä.
+
 - [x] Eri Ollama-osoitteet voidaan valita projektille erikseen.
 
 - [x] Normaali Planner -palvelu on valittavissa suunnitteluchatiin ja Solmu-palvelut kaavion valikkoon.

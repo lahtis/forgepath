@@ -65,43 +65,80 @@ pub fn append_choices(
         "ui-project-cloud-node",
     ]
     .map(|key| t.text(key));
-    let mut selectors = Vec::new();
-    for (id, (label, local, _)) in providers {
-        let row = adw::ActionRow::builder()
-            .title(gtk4::glib::markup_escape_text(&label))
-            .build();
-        let mode = gtk4::DropDown::from_strings(&options.each_ref().map(String::as_str));
-        mode.set_valign(gtk4::Align::Center);
-        mode.update_property(&[gtk4::accessible::Property::Label(&label)]);
-        mode.set_selected(match saved.provider_modes.get(&id) {
-            Some(ProviderMode::Normal) => 1,
-            Some(ProviderMode::Node) => 2,
-            None => 0,
-        });
-        row.set_widget_name(if local { "local" } else { "cloud" });
-        let role = gtk4::DropDown::from_strings(&ProviderRole::ALL.map(ProviderRole::label));
-        role.set_valign(gtk4::Align::Center);
-        role.update_property(&[gtk4::accessible::Property::Label(
-            &t.text("ui-project-provider-role"),
-        )]);
-        let current_role = saved.provider_roles.get(&id).copied().unwrap_or_default();
-        role.set_selected(
-            ProviderRole::ALL
-                .iter()
-                .position(|value| *value == current_role)
-                .unwrap_or(0) as u32,
+    let selectors = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let append_row = {
+        let list = list.clone();
+        let saved = saved.clone();
+        let selectors = selectors.clone();
+        move |id: String,
+              label: String,
+              local: bool,
+              instance: Option<project_settings::LocalInstance>| {
+            let t = i18n::I18n::new(lang);
+            let row = adw::ActionRow::builder()
+                .title(gtk4::glib::markup_escape_text(&label))
+                .build();
+            let mode = gtk4::DropDown::from_strings(&options.each_ref().map(String::as_str));
+            mode.set_valign(gtk4::Align::Center);
+            mode.update_property(&[gtk4::accessible::Property::Label(&label)]);
+            mode.set_selected(match saved.provider_modes.get(&id) {
+                Some(ProviderMode::Normal) => 1,
+                Some(ProviderMode::Node) => 2,
+                None => 0,
+            });
+            row.set_widget_name(if local { "local" } else { "cloud" });
+            let role = gtk4::DropDown::from_strings(&ProviderRole::ALL.map(ProviderRole::label));
+            role.set_valign(gtk4::Align::Center);
+            role.update_property(&[gtk4::accessible::Property::Label(
+                &t.text("ui-project-provider-role"),
+            )]);
+            let current_role = saved.provider_roles.get(&id).copied().unwrap_or_default();
+            role.set_selected(
+                ProviderRole::ALL
+                    .iter()
+                    .position(|value| *value == current_role)
+                    .unwrap_or(0) as u32,
+            );
+            role.set_sensitive(mode.selected() != 0);
+            let weak_role = role.downgrade();
+            mode.connect_selected_notify(move |mode| {
+                if let Some(role) = weak_role.upgrade() {
+                    role.set_sensitive(mode.selected() != 0);
+                }
+            });
+            let address = instance.as_ref().map(|instance| {
+                let entry = gtk4::Entry::builder()
+                    .text(&instance.address)
+                    .placeholder_text(t.text("ui-project-local-instance-address"))
+                    .width_chars(24)
+                    .build();
+                entry.update_property(&[gtk4::accessible::Property::Label(
+                    &t.text("ui-project-local-instance-address"),
+                )]);
+                row.add_suffix(&entry);
+                entry
+            });
+            row.add_suffix(&mode);
+            row.add_suffix(&role);
+            list.append(&row);
+            selectors
+                .borrow_mut()
+                .push((id, label, mode, role, instance.zip(address)));
+        }
+    };
+    for (id, (label, local, _)) in &providers {
+        if saved.local_instances.contains_key(id) {
+            continue;
+        }
+        append_row(id.clone(), label.clone(), *local, None);
+    }
+    for (id, instance) in &saved.local_instances {
+        append_row(
+            id.clone(),
+            instance_label(instance),
+            true,
+            Some(instance.clone()),
         );
-        role.set_sensitive(mode.selected() != 0);
-        let weak_role = role.downgrade();
-        mode.connect_selected_notify(move |mode| {
-            if let Some(role) = weak_role.upgrade() {
-                role.set_sensitive(mode.selected() != 0);
-            }
-        });
-        row.add_suffix(&mode);
-        row.add_suffix(&role);
-        list.append(&row);
-        selectors.push((id, label, mode, role));
     }
     let refresh = {
         let list = list.downgrade();
@@ -142,7 +179,7 @@ pub fn append_choices(
             .build(),
     );
     page.append(&direct);
-    let selectors = std::rc::Rc::new(selectors);
+
     let refresh_direct = {
         let selectors = std::rc::Rc::downgrade(&selectors);
         let direct = direct.downgrade();
@@ -153,7 +190,7 @@ pub fn append_choices(
             };
             direct.remove_all();
             direct.append(Some(""), &fallback);
-            for (id, label, mode, role) in selectors.iter() {
+            for (id, label, mode, role, _) in selectors.borrow().iter() {
                 if mode.selected() == 1 && role.selected() == 0 {
                     direct.append(Some(id), label);
                 }
@@ -164,20 +201,85 @@ pub fn append_choices(
         }
     };
     refresh_direct(&saved.direct_provider);
-    for (_, _, mode, role) in selectors.iter() {
-        for picker in [mode, role] {
-            let refresh = refresh_direct.clone();
-            let direct = direct.downgrade();
-            picker.connect_selected_notify(move |_| {
-                if let Some(direct) = direct.upgrade() {
-                    let current = direct.active_id().unwrap_or_default();
-                    refresh(&current);
-                }
-            });
+    let bind = {
+        let direct = direct.downgrade();
+        let refresh = refresh_direct.clone();
+        move |mode: &gtk4::DropDown, role: &gtk4::DropDown| {
+            for picker in [mode, role] {
+                let refresh = refresh.clone();
+                let direct = direct.clone();
+                picker.connect_selected_notify(move |_| {
+                    if let Some(direct) = direct.upgrade() {
+                        refresh(&direct.active_id().unwrap_or_default());
+                    }
+                });
+            }
         }
+    };
+    for (_, _, mode, role, _) in selectors.borrow().iter() {
+        bind(mode, role);
     }
+    let engine_picker = gtk4::ComboBoxText::new();
+    engine_picker.update_property(&[gtk4::accessible::Property::Label(&i18n::t(
+        lang,
+        "ui-project-local-instance-engine",
+    ))]);
+    let engines: BTreeMap<_, _> = providers
+        .into_iter()
+        .filter(|(id, (_, local, _))| *local && !id.starts_with("local:"))
+        .collect();
+    for (id, (label, _, _)) in &engines {
+        engine_picker.append(Some(id), label);
+    }
+    engine_picker.set_active(Some(0));
+    let add = gtk4::Button::with_label(&i18n::t(lang, "ui-project-local-instance-add"));
+    add.set_sensitive(!engines.is_empty());
+    let controls = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    controls.set_visible(false);
+    controls.append(&engine_picker);
+    controls.append(&add);
+    page.insert_child_after(&controls, Some(&categories));
+    let weak_controls = controls.downgrade();
+    local_button.connect_toggled(move |button| {
+        if let Some(controls) = weak_controls.upgrade() {
+            controls.set_visible(button.is_active());
+        }
+    });
+    let local_selectors = selectors.clone();
+    add.connect_clicked(move |_| {
+        let Some(engine) = engine_picker.active_id() else {
+            return;
+        };
+        let Some((_, _, form)) = engines.get(engine.as_str()) else {
+            return;
+        };
+        let number = local_selectors
+            .borrow()
+            .iter()
+            .filter_map(|(_, _, _, _, instance)| instance.as_ref().map(|(instance, _)| instance))
+            .filter(|instance| instance.engine == engine)
+            .map(|instance| instance.number)
+            .max()
+            .unwrap_or(0)
+            + 1;
+        let instance = project_settings::LocalInstance {
+            engine: engine.to_string(),
+            number,
+            address: form.base_url.clone(),
+        };
+        let id = format!("local:instance:{engine}:{number}");
+        append_row(id, instance_label(&instance), true, Some(instance));
+        if let Some((_, _, mode, role, _)) = local_selectors.borrow().last() {
+            bind(mode, role);
+        }
+    });
     move |settings| {
-        for (id, _, mode, role) in selectors.iter() {
+        for (id, _, mode, role, instance) in selectors.borrow().iter() {
+            if let Some((instance, entry)) = instance {
+                let mut instance = instance.clone();
+                instance.address = entry.text().trim().to_owned();
+                settings.local_instances.insert(id.clone(), instance);
+            }
             settings.provider_modes.remove(id);
             settings.provider_roles.remove(id);
             let mode = match mode.selected() {
@@ -263,7 +365,23 @@ pub fn catalog_providers(
         }
     }
 
+    for (id, instance) in project_settings::load_project_settings(project).local_instances {
+        if let Some((_, true, template)) = providers.get(&instance.engine) {
+            let mut form = template.clone();
+            form.base_url.clone_from(&instance.address);
+            providers.insert(id, (instance_label(&instance), true, form));
+        }
+    }
     providers
+}
+
+fn instance_label(instance: &project_settings::LocalInstance) -> String {
+    let name = if instance.engine == "ollama" {
+        "Ollama"
+    } else {
+        &instance.engine
+    };
+    format!("{name} {}", instance.number)
 }
 
 fn local_ollama_id(profile: &crate::services::cloud_profiles::CloudProfile) -> String {
@@ -313,7 +431,9 @@ pub fn planning_target(
             .or_else(|| (!form.model.is_empty()).then(|| form.model.clone()))
     }
     .ok_or_else(|| format!("{id}: no model selected"))?;
-    let url = if id == "ollama" {
+    let url = if saved.local_instances.contains_key(id) {
+        &form.base_url
+    } else if id == "ollama" {
         settings.ollama_host.as_deref().unwrap_or(&form.base_url)
     } else if let Some(profile) = profile {
         profile.base_url.as_str()
@@ -336,7 +456,14 @@ pub fn planning_target(
     if !valid_url {
         return Err(format!("{id}: invalid API URL"));
     }
-    let kind = if *local && (id == "ollama" || id.starts_with("local:ollama:")) {
+    let kind = if *local
+        && (id == "ollama"
+            || id.starts_with("local:ollama:")
+            || saved
+                .local_instances
+                .get(id)
+                .is_some_and(|instance| instance.engine == "ollama"))
+    {
         let base_url = base_url
             .strip_suffix("/v1")
             .or_else(|| base_url.strip_suffix("/api"))

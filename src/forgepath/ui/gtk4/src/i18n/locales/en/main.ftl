@@ -604,3 +604,7 @@ ui-project-provider-role = Role
 ui-project-direct-provider = Planning chat provider
 ui-project-direct-default = Use the application provider selection
 ui-project-add-provider-node = Add provider node
+
+ui-project-local-instance-add = Add
+ui-project-local-instance-address = Server address
+ui-project-local-instance-engine = Local engine

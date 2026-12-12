@@ -604,3 +604,7 @@ ui-project-provider-role = Rooli
 ui-project-direct-provider = Suunnitteluchatin palvelu
 ui-project-direct-default = Käytä sovelluksen palveluvalintaa
 ui-project-add-provider-node = Lisää palvelusolmu
+
+ui-project-local-instance-add = Lisää
+ui-project-local-instance-address = Palvelimen osoite
+ui-project-local-instance-engine = Paikallinen moottori

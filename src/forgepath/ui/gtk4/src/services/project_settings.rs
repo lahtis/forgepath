@@ -37,6 +37,15 @@ pub struct ProjectUiSettings {
     pub provider_roles: std::collections::BTreeMap<String, ProviderRole>,
     #[serde(default)]
     pub direct_provider: String,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub local_instances: std::collections::BTreeMap<String, LocalInstance>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LocalInstance {
+    pub engine: String,
+    pub number: u32,
+    pub address: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
