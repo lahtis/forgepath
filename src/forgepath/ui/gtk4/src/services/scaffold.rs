@@ -19,10 +19,11 @@ pub const PROFILES: [&str; 5] = [
 
 pub fn profile_directories(profile: &str) -> Vec<String> {
     match profile {
-        "python_minimal" => vec!["src/app".into(), "tests".into()],
-        "python_modular" => vec![".github".into(), "src/app/core".into(), "src/app/cli".into(), "src/app/ui".into(), "src/app/services".into(), "src/app/i18n".into(), "tests".into()],
+        "python_minimal" => vec!["docs".into(), "src/app".into(), "tests".into()],
+        "python_modular" => vec!["docs".into(), ".github".into(), "src/app/core".into(), "src/app/cli".into(), "src/app/ui".into(), "src/app/services".into(), "src/app/i18n".into(), "tests".into()],
         "gtk4_rust" => vec!["docs".into(), "src/core".into(), "src/ui".into(), "src/domain".into(), "src/services".into(), "src/i18n".into(), "resources".into(), "tests".into()],
         "forgepath_monorepo" => vec!["src/app/core".into(), "src/app/cli".into(), "src/app/ui".into(), "docs".into(), "tests".into()],
+        "custom" => vec!["docs".into()],
         _ => Vec::new(),
     }
 }
