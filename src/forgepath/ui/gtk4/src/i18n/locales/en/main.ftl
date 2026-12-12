@@ -473,7 +473,7 @@ ui-router-source-empty = No providers in this source or matching this search.
 ui-router-source-unavailable = The configuration directory could not be determined.
 
 ui-router-id-hint = Technical identifier, for example groq. The Name field is separate and does not replace the identifier.
-ui-router-default-tier-hint = Optional general classification. Paid includes subscriptions and pay-as-you-go billing. Define provider-specific account tiers and usage limits below.
+ui-router-default-tier-hint = Optional general classification. Define provider-specific account tiers and usage limits below.
 
 ui-router-suggest-api-key = Suggest name
 ui-router-suggest-api-key-hint = Fills the field with a name based on the identifier, for example nvidia → NVIDIA_API_KEY. Uses the provider name if the identifier is empty. Does not create an API key or set an environment variable.
@@ -483,6 +483,8 @@ ui-router-checked-on-hint = Automatically filled with today’s local date when 
 ui-router-default-tier-none = No default tier
 ui-router-default-tier-free = Free (free)
 ui-router-default-tier-trial = Trial
-ui-router-default-tier-paid = Paid – subscription or pay as you go (paid)
+ui-router-default-tier-paid = Paid (paid)
+ui-router-default-tier-payg = Pay as you go
+ui-router-default-tier-free-payg = Free + pay as you go
 ui-router-default-tier-local = Local (local)
 notes-recall-panel-title = Related notes

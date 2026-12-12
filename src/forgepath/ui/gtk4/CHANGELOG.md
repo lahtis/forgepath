@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Support pay-as-you-go and combined free and pay-as-you-go provider classifications.
+
 - Shorten the cloud provider editor source labels, retain the menu name and add Trial (`trial`) to the default tier selector.
 
 - Added planning note for optional notes-recall cues and scaffold profiles (`docs/fi/suunnitelmat/notes-recall-ja-profiilit.md`).

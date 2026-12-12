@@ -23,6 +23,8 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Tila
 
+- [x] Käytön mukaan maksettavat oletustasot säilyvät palveluntarjoajan määrityksessä ja testikonfiguraatiossa.
+
 - [x] Palveluntarjoajan `trial`-oletustaso säilyy testikonfiguraation valmistelussa.
 
 Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogready.md#tila)

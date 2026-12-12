@@ -104,7 +104,9 @@ def _prepare_endpoints(
         metadata = {"quota_tier": request["tier"], "quota": quota}
     elif status == "verified_with_account_limits":
         raise ValueError("Select an account tier to import its verified limits")
-    elif provider.get("tier") in ("local", "free", "trial", "paid"):
+    elif provider.get("tier") in (
+        "local", "free", "trial", "paid", "pay_as_you_go", "free_and_pay_as_you_go"
+    ):
         shared["tier"] = provider["tier"]
 
     endpoints = {}

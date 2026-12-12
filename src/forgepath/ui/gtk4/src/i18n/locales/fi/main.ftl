@@ -473,7 +473,7 @@ ui-router-source-empty = Ei palveluntarjoajia tässä lähteessä tai tällä ha
 ui-router-source-unavailable = Asetuskansiota ei voitu selvittää.
 
 ui-router-id-hint = Tekninen tunniste, esimerkiksi groq. Nimi-kenttä on erillinen eikä korvaa tunnistetta.
-ui-router-default-tier-hint = Valinnainen yleinen luokitus. Maksullinen kattaa sekä tilaukset että käytön mukaan maksamisen. Palvelukohtaiset tilitasot ja käyttörajat määritellään alla.
+ui-router-default-tier-hint = Valinnainen yleinen luokitus. Palvelukohtaiset tilitasot ja käyttörajat määritellään alla.
 
 ui-router-suggest-api-key = Ehdota nimeä
 ui-router-suggest-api-key-hint = Täyttää kenttään tunnisteesta muodostetun nimen, esimerkiksi nvidia → NVIDIA_API_KEY. Jos tunniste puuttuu, käytetään palveluntarjoajan nimeä. Ei luo API-avainta eikä aseta ympäristömuuttujaa.
@@ -483,6 +483,8 @@ ui-router-checked-on-hint = Täytetään automaattisesti tämän päivän paikal
 ui-router-default-tier-none = Ei oletustasoa
 ui-router-default-tier-free = Ilmainen (free)
 ui-router-default-tier-trial = Kokeilu (trial)
-ui-router-default-tier-paid = Maksullinen – tilaus tai käytön mukaan (paid)
+ui-router-default-tier-paid = Maksullinen (paid)
+ui-router-default-tier-payg = Käytön mukaan
+ui-router-default-tier-free-payg = Ilmainen + käytön mukaan
 ui-router-default-tier-local = Paikallinen (local)
 notes-recall-panel-title = Liittyviä muistiinpanoja

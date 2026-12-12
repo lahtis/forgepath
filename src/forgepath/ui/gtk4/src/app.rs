@@ -730,6 +730,8 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             ("free", "ui-router-default-tier-free"),
             ("trial", "ui-router-default-tier-trial"),
             ("paid", "ui-router-default-tier-paid"),
+            ("pay_as_you_go", "ui-router-default-tier-payg"),
+            ("free_and_pay_as_you_go", "ui-router-default-tier-free-payg"),
             ("local", "ui-router-default-tier-local"),
         ] {
             combo.append(Some(id), &crate::i18n::t(lang, key));

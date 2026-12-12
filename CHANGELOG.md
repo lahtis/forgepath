@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Support pay-as-you-go and combined free and pay-as-you-go provider classifications.
+
 - Preserve the `trial` provider default tier when preparing a test configuration without an explicit account tier.
 - egui: display expected and actual classifications below failed template tests.
 - egui: verify that a failed template case displays Failed and the remaining cases still complete.
