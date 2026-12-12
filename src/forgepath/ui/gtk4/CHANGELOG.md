@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Hide generated Forgepath comments from project ignore tags while preserving them in the file.
+
 - Preserve project names, including spaces and capitalization, in new project settings filenames.
 
 - Store project settings under the shared projects directory using the project name.

@@ -820,6 +820,9 @@ fn rebuild_project_settings_page(
             while let Some(child) = gi_list.first_child() { gi_list.remove(&child); }
             let patterns = gi_patterns.borrow().clone();
             for (idx, pat) in patterns.iter().enumerate() {
+                if matches!(pat.as_str(), "# Generated/managed by Forgepath scaffold" | "# Forgepath scaffold") {
+                    continue;
+                }
                 let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
                 row.add_css_class("card");
                 row.set_halign(gtk4::Align::Start);
