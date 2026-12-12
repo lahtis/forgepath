@@ -160,6 +160,31 @@ pub fn list_directory(dir: &Path) -> std::io::Result<Vec<RouterDraftSummary>> {
     Ok(out)
 }
 
+pub fn list_catalog(dir: &Path, own_dir: Option<&Path>) -> std::io::Result<Vec<RouterDraftSummary>> {
+    let mut catalog = list_directory(dir)?;
+    let provider_id = |entry: &RouterDraftSummary| {
+        load_form(&entry.path).ok().map(|(form, _)| form.id)
+            .filter(|id| !id.trim().is_empty())
+    };
+    let mut overrides = std::collections::BTreeMap::new();
+    if let Some(own_dir) = own_dir {
+        for entry in list_directory(own_dir)? {
+            if let Some(id) = provider_id(&entry) {
+                let canonical = entry.name == format!("{}.toml", id.replace('/', "-"));
+                if canonical || !overrides.contains_key(&id) {
+                    overrides.insert(id, entry.path);
+                }
+            }
+        }
+    }
+    for entry in &mut catalog {
+        if let Some(path) = provider_id(entry).and_then(|id| overrides.get(&id)) {
+            entry.path = path.clone();
+        }
+    }
+    Ok(catalog)
+}
+
 pub fn load_form(path: &Path) -> Result<(RouterForm, toml::Value), String> {
     let raw = fs::read_to_string(path).map_err(|e| e.to_string())?;
     let value: toml::Value = toml::from_str(&raw).map_err(|e| e.to_string())?;
@@ -623,6 +648,22 @@ pub fn save_runtime_config_export(value: &toml::Value) -> Result<PathBuf, String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn catalog_opens_own_version_by_id_without_adding_own_only_entries() {
+        let temp = tempfile::tempdir().unwrap();
+        let catalog = temp.path().join("catalog");
+        let own = temp.path().join("own");
+        fs::create_dir(&catalog).unwrap();
+        fs::create_dir(&own).unwrap();
+        fs::write(catalog.join("original.toml"), "[provider]\nid = 'demo'").unwrap();
+        fs::write(own.join("demo.toml"), "[provider]\nid = 'demo'\nname = 'Updated'").unwrap();
+        fs::write(own.join("original.toml"), "[provider]\nid = 'other'").unwrap();
+        let list = list_catalog(&catalog, Some(&own)).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].name, "original.toml");
+        assert_eq!(load_form(&list[0].path).unwrap().0.name, "Updated");
+    }
 
     #[test]
     fn catalog_limits_and_endpoints_round_trip() {

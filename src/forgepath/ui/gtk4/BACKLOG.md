@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Katalogi avaa samalla palveluntarjoajan tunnisteella tallennetun oman version.
+
 - [x] Käytön mukaan maksettavat oletustasot säilyvät palveluntarjoajan määrityksessä ja testikonfiguraatiossa.
 
 - [x] Pilvipalveluntarjoajat: Katalogi ja Omat palvelut, oletustasona myös Kokeilu (`trial`).

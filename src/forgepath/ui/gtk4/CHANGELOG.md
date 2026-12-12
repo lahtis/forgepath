@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Open the saved personal version of a catalog entry when its provider ID matches.
+
 - Expose existing provider country and region metadata in the catalog editor with localized field labels.
 
 - Add catalog fields for alternate API URLs, authentication notes, tier regions, concurrent requests, and daily Neuron quotas.

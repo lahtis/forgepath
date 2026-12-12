@@ -1116,7 +1116,13 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             };
             source_path.set_label(&directory.as_ref().map(|dir| dir.display().to_string())
                 .unwrap_or_else(|| crate::i18n::t(lang, "ui-router-source-unavailable")));
-            let result = directory.as_ref().map(|dir| router_drafts::list_directory(dir));
+            let result = directory.as_ref().map(|dir| {
+                if own_source.is_active() {
+                    router_drafts::list_directory(dir)
+                } else {
+                    router_drafts::list_catalog(dir, router_drafts::ui_drafts_dir().as_deref())
+                }
+            });
             let (drafts, error) = match result {
                 Some(Ok(drafts)) => (drafts, None),
                 Some(Err(error)) => (Vec::new(), Some(error.to_string())),
