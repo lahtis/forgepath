@@ -43,6 +43,7 @@ pub struct RouterForm {
     pub model: String,
     pub models: String, // one per line
     pub models_addr: String,
+    pub model_switching: bool,
     pub num_ctx: String,
     pub tiers: Vec<TierForm>,
     pub research_status: String,
@@ -240,6 +241,8 @@ pub fn load_form_from_value(value: &toml::Value) -> Result<RouterForm, String> {
             .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect::<Vec<_>>().join("\n"))
             .unwrap_or_default(),
         models_addr: get_str(provider, "models_addr"),
+        model_switching: provider.and_then(|table| table.get("model_switching"))
+            .and_then(toml::Value::as_bool).unwrap_or_default(),
         num_ctx: provider.and_then(|t| t.get("num_ctx")).map(value_to_string).unwrap_or_default(),
         tiers: load_tiers(provider),
         research_status: get_str(research, "status"),
@@ -307,6 +310,9 @@ pub fn apply_form(mut value: toml::Value, form: &RouterForm) -> Result<toml::Val
     set_optional_str(provider, "tier", &form.tier);
     set_optional_str(provider, "model", &form.model);
     set_optional_str(provider, "models_addr", &form.models_addr);
+    if form.model_switching || provider.contains_key("model_switching") {
+        provider.insert("model_switching".into(), toml::Value::Boolean(form.model_switching));
+    }
     let models: Vec<toml::Value> = form.models.lines().map(str::trim).filter(|s| !s.is_empty()).map(|s| toml::Value::String(s.to_string())).collect();
     if models.is_empty() {
         provider.remove("models");

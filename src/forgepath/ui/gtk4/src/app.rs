@@ -909,6 +909,11 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     address_row.append(&models_addr_entry);
     address_row.append(&fetch_models);
     add_row(&models, &t.text("ui-router-field-models-addr"), &address_row);
+    let model_switching = gtk4::Switch::builder().halign(gtk4::Align::Start).build();
+    let switching_hint = t.text("ui-router-model-switching-hint");
+    model_switching.set_tooltip_text(Some(&switching_hint));
+    model_switching.update_property(&[gtk4::accessible::Property::Description(&switching_hint)]);
+    add_row(&models, &t.text("ui-router-model-switching"), &model_switching);
     models.append(&models_frame);
     add_row(&models, &t.text("ui-router-field-num-ctx"), &num_ctx_entry);
     let limits = section(&form_box, &t.text("ui-router-tiers-title"), false);
@@ -1260,6 +1265,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let num_ctx_entry = num_ctx_entry.clone();
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
+        let model_switching = model_switching.clone();
         let models_view = models_view.clone();
         let rebuild_tiers = rebuild_tiers.clone();
         let raw_view = raw_view.clone();
@@ -1285,6 +1291,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             num_ctx_entry.set_text("");
             model_entry.set_text("");
             models_addr_entry.set_text("");
+            model_switching.set_active(false);
             models_view.buffer().set_text("");
             rebuild_tiers((0..=5).map(|i| crate::services::router_drafts::TierForm {
                 id: format!("tier{i}"), label: String::new(), rpm: String::new(), rpd: String::new(), tpm: String::new(), tpd: String::new(), ..Default::default()
@@ -1337,6 +1344,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let num_ctx_entry = num_ctx_entry.clone();
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
+        let model_switching = model_switching.clone();
         let models_view = models_view.clone();
         let rebuild_tiers = rebuild_tiers.clone();
         let raw_view = raw_view.clone();
@@ -1369,6 +1377,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     num_ctx_entry.set_text(&form.num_ctx);
                     model_entry.set_text(&form.model);
                     models_addr_entry.set_text(&form.models_addr);
+                    model_switching.set_active(form.model_switching);
                     models_view.buffer().set_text(&form.models);
                     rebuild_tiers(form.tiers.clone());
                     set_research_status(&status_entry, &form.research_status, lang);
@@ -1402,6 +1411,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let num_ctx_entry = num_ctx_entry.clone();
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
+        let model_switching = model_switching.clone();
         let models_view = models_view.clone();
         let collect_tiers = collect_tiers.clone();
         let status_entry = status_entry.clone();
@@ -1431,6 +1441,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                 model: model_entry.text().to_string(),
                 models,
                 models_addr: models_addr_entry.text().to_string(),
+                model_switching: model_switching.is_active(),
                 num_ctx: num_ctx_entry.text().to_string(),
                 tiers: collect_tiers(),
                 research_status: status_entry.active_id().map(|id| id.to_string()).unwrap_or_default(),
@@ -1493,6 +1504,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let num_ctx_entry = num_ctx_entry.clone();
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
+        let model_switching = model_switching.clone();
         let models_view = models_view.clone();
         let rebuild_tiers = rebuild_tiers.clone();
         let status_entry = status_entry.clone();
@@ -1525,6 +1537,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                             num_ctx_entry.set_text(&form.num_ctx);
                             model_entry.set_text(&form.model);
                             models_addr_entry.set_text(&form.models_addr);
+                            model_switching.set_active(form.model_switching);
                             models_view.buffer().set_text(&form.models);
                             rebuild_tiers(form.tiers.clone());
                             set_research_status(&status_entry, &form.research_status, lang);

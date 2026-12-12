@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Katalogin ja Omien palveluiden mallinvaihtovalinta tallentuu provider.model_switching-kenttään.
+
 - [x] Mallilistan Nouda-painike täydentää katalogin mallirivejä julkisesta HTTPS-päätepisteestä.
 
 - [x] Palvelukatalogin tunnistautumistavan valikko ja erillinen tunnistautumisohje.

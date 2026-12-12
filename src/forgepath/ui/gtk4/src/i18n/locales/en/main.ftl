@@ -524,3 +524,6 @@ ui-router-fetch-models = Fetch
 ui-router-fetch-models-running = Fetching models…
 ui-router-fetch-models-done = Model list updated.
 ui-router-fetch-models-error = Could not fetch models: { $error }
+
+ui-router-model-switching = Allow model switching
+ui-router-model-switching-hint = Save the provider’s model switching preference in the catalog. Configure fallback models in the routing settings.

@@ -524,3 +524,6 @@ ui-router-fetch-models = Nouda
 ui-router-fetch-models-running = Noudetaan mallilistaa…
 ui-router-fetch-models-done = Mallilista päivitetty.
 ui-router-fetch-models-error = Mallilistan nouto epäonnistui: { $error }
+
+ui-router-model-switching = Salli mallinvaihto
+ui-router-model-switching-hint = Tallentaa palvelun mallinvaihtovalinnan katalogiin. Ajon varamallit määritellään reititysasetuksissa.
