@@ -777,6 +777,125 @@ fn rebuild_project_settings_page(
     address_editor.set_child(Some(&address_content));
     page.append(&address_editor);
 
+    // .gitignore editor (siftcode-style simple list editor)
+    let gi_title = gtk4::Label::builder().label(&crate::i18n::t(lang, "ui-gitignore-title")).halign(gtk4::Align::Start).css_classes(["heading"]).margin_top(8).build();
+    page.append(&gi_title);
+    let gi_hint = gtk4::Label::builder()
+        .label(&crate::i18n::t(lang, "ui-gitignore-hint"))
+        .halign(gtk4::Align::Start).wrap(true).css_classes(["dim-label"]).build();
+    page.append(&gi_hint);
+    let gi_list = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+    page.append(&gi_list);
+    let gi_patterns: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let gi_status = gtk4::Label::builder().label("").halign(gtk4::Align::Start).css_classes(["dim-label"]).build();
+
+    type RebuildFn = std::rc::Rc<dyn Fn()>;
+    let rebuild_gitignore_rows: std::rc::Rc<std::cell::RefCell<Option<RebuildFn>>> = std::rc::Rc::new(std::cell::RefCell::new(None));
+    {
+        let gi_list = gi_list.clone();
+        let gi_patterns = gi_patterns.clone();
+        let rebuild_holder = rebuild_gitignore_rows.clone();
+        let rebuild: RebuildFn = std::rc::Rc::new(move || {
+            while let Some(child) = gi_list.first_child() { gi_list.remove(&child); }
+            let patterns = gi_patterns.borrow().clone();
+            for (idx, pat) in patterns.iter().enumerate() {
+                let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+                let label = gtk4::Label::builder().label(pat).halign(gtk4::Align::Start).hexpand(true).xalign(0.0).selectable(true).build();
+                let remove = gtk4::Button::from_icon_name("window-close-symbolic");
+                remove.add_css_class("flat");
+                remove.add_css_class("circular");
+                let remove_label = format!("{} {}", crate::i18n::t(lang, "ui-gitignore-remove"), pat);
+                remove.set_tooltip_text(Some(&remove_label));
+                remove.update_property(&[gtk4::accessible::Property::Label(&remove_label)]);
+                let gi_patterns_c = gi_patterns.clone();
+                let rebuild_holder_c = rebuild_holder.clone();
+                remove.connect_clicked(move |_| {
+                    let mut p = gi_patterns_c.borrow_mut();
+                    if idx < p.len() { p.remove(idx); }
+                    drop(p);
+                    if let Some(f) = rebuild_holder_c.borrow().as_ref() { (f)(); }
+                });
+                row.append(&label);
+                row.append(&remove);
+                gi_list.append(&row);
+            }
+        });
+        *rebuild_gitignore_rows.borrow_mut() = Some(rebuild);
+    }
+
+    // initial load
+    {
+        let gi_path = std::path::Path::new(&project_path).join(".gitignore");
+        let lines = std::fs::read_to_string(&gi_path)
+            .unwrap_or_default()
+            .lines()
+            .map(|l| l.trim_end().to_string())
+            .filter(|l| !l.is_empty())
+            .collect::<Vec<_>>();
+        *gi_patterns.borrow_mut() = lines;
+        if let Some(f) = rebuild_gitignore_rows.borrow().as_ref() { (f)(); }
+    }
+
+    let gi_add_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    let gi_entry = gtk4::Entry::builder().placeholder_text(&crate::i18n::t(lang, "ui-gitignore-add-placeholder")).hexpand(true).build();
+    let gi_add = gtk4::Button::with_label(&crate::i18n::t(lang, "ui-gitignore-add"));
+    gi_add_row.append(&gi_entry);
+    gi_add_row.append(&gi_add);
+    page.append(&gi_add_row);
+
+    let gi_actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let gi_save = gtk4::Button::with_label(&crate::i18n::t(lang, "ui-gitignore-save"));
+    gi_save.add_css_class("suggested-action");
+    let gi_reset = gtk4::Button::with_label(&crate::i18n::t(lang, "ui-gitignore-reset-defaults"));
+    gi_reset.add_css_class("flat");
+    gi_actions.append(&gi_save);
+    gi_actions.append(&gi_reset);
+    gi_actions.append(&gi_status);
+    page.append(&gi_actions);
+
+    {
+        let gi_patterns_c = gi_patterns.clone();
+        let gi_entry_c = gi_entry.clone();
+        let rebuild_holder = rebuild_gitignore_rows.clone();
+        let add_pattern = move || {
+            let text = gi_entry_c.text().trim().to_string();
+            if text.is_empty() { return; }
+            let mut p = gi_patterns_c.borrow_mut();
+            if !p.iter().any(|x| x == &text) { p.push(text); }
+            drop(p);
+            gi_entry_c.set_text("");
+            if let Some(f) = rebuild_holder.borrow().as_ref() { (f)(); }
+        };
+        let add_pattern_c = add_pattern.clone();
+        gi_add.connect_clicked(move |_| add_pattern_c());
+        gi_entry.connect_activate(move |_| add_pattern());
+    }
+
+    {
+        let project_path_c2 = project_path.clone();
+        let gi_patterns_c = gi_patterns.clone();
+        let gi_status_c = gi_status.clone();
+        gi_save.connect_clicked(move |_| {
+            let gi_path = std::path::Path::new(&project_path_c2).join(".gitignore");
+            let content = gi_patterns_c.borrow().join("\n") + "\n";
+            match std::fs::write(&gi_path, content) {
+                Ok(()) => gi_status_c.set_label(&crate::i18n::t(lang, "ui-gitignore-saved")),
+                Err(e) => gi_status_c.set_label(&format!("{}: {e}", crate::i18n::t(lang, "ui-gitignore-save-failed"))),
+            }
+        });
+    }
+
+    {
+        let gi_patterns_c = gi_patterns.clone();
+        let rebuild_holder = rebuild_gitignore_rows.clone();
+        gi_reset.connect_clicked(move |_| {
+            let settings_path = crate::services::settings::default_settings_file();
+            let ui_settings = settings_path.as_ref().map(crate::services::settings::load_settings).unwrap_or_default();
+            *gi_patterns_c.borrow_mut() = crate::services::scaffold::gitignore_lines(&ui_settings.scaffold.profile);
+            if let Some(f) = rebuild_holder.borrow().as_ref() { (f)(); }
+        });
+    }
+
     let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let save = gtk4::Button::with_label(&t.text("common-save"));
     save.add_css_class("suggested-action");

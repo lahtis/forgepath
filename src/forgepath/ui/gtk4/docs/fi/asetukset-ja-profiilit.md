@@ -43,6 +43,8 @@ Jos `.gitignore` puuttuu, se luodaan. Jos se on olemassa, lisätään vain puutt
 
 Uuden projektin luonti-ikkunassa on valinta **Luo .gitignore** (oletuksena päällä). Se käyttää valittua scaffold-profiilia.
 
+Projektin asetuksissa on `.gitignore`-editori (Siftcode-tyylinen lista): voit lisätä/poistaa rivejä ja tallentaa `.gitignore`-tiedoston suoraan. "Palauta profiilin oletukset" täyttää listan valitun scaffold-profiilin oletusriveillä.
+
 ## Notes recall (MVP)
 
 Muistiinpanojen recall-vihjeet asetetaan toistaiseksi `settings.toml`-tiedostossa:

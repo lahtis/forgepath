@@ -61,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added scaffold profile selector to Program Settings GUI and added Finnish docs page for settings/profiles (`docs/fi/asetukset-ja-profiilit.md`).
 - Extended `/rakenne` scaffold preview/create to include `.gitignore` creation or missing-line append for Python/Rust profiles.
 - Added a default-on "Create .gitignore" option to the New Project window (uses selected scaffold profile).
+- Added a project-settings `.gitignore` editor (add/remove lines, save, reset to scaffold profile defaults).
 - Added `docs/fi/README.md` as the Finnish docs table of contents and clarified GTK4 AGENTS docs guidance.
 - Clarified in GTK4 AGENTS that Python-codebase-related documentation must also follow the repository root `AGENTS.md`.
 
