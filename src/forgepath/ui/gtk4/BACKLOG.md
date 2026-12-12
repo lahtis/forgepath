@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Palveluntarjoajan maa ja alue valitaan haettavista valikoista. Tallennettu arvo näkyy ensimmäisenä.
+
 - [x] Palvelun tallennuspainikkeen nimi on Tallenna kummassakin näkymässä.
 
 - [x] Katalogi ja Omat palvelut tallentavat omaan kansioonsa. Katalogista voi viedä erillisen kopion Omiin palveluihin.

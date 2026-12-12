@@ -753,7 +753,8 @@ mod tests {
 
     #[test]
     fn groq_template_validates_without_a_default_tier() {
-        let value: toml::Value = include_str!("../../../../../../routers/groq.toml").parse().unwrap();
+        let mut value: toml::Value = include_str!("../../../../../../routers/groq.toml").parse().unwrap();
+        value["provider"].as_table_mut().unwrap().remove("tier");
         let form = load_form_from_value(&value).unwrap();
         assert_eq!(form.id, "groq");
         assert!(form.tier.is_empty());

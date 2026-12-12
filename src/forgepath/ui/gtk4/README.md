@@ -140,3 +140,5 @@ Palvelukatalogin yhteysosiossa voi tallentaa erilliset OpenAI-yhteensopivan ja n
 Palvelukatalogin **Yhteys ja palveluntarjoaja** -osiossa voi muokata palveluntarjoajan maata ja aluetta. Kentät lukevat ja tallentavat olemassa olevat TOML-avaimet `provider.country` ja `provider.region`. Kenttäotsikot seuraavat käyttöliittymän kieltä, ja arvot säilyvät kirjoitetussa muodossa.
 
 Jos oma palvelumääritys on muuttunut lomakkeen avaamisen jälkeen tai sitä ei ole avattu, tallennus estetään. Avaa oma määritys uudelleen ennen tallennusta.
+
+Maa- ja aluevalikoissa on haku. Avatun määrityksen arvo näkyy valikon ensimmäisenä. Maiden vaihtoehdot ovat suomeksi tai englanniksi käyttöliittymän kielen mukaan. Alueiden valinnat tallentuvat samoilla tunnisteilla molemmilla kielillä. Valikoissa on katalogissa käytettyjä maita ja alueita sekä määrityksen nykyinen arvo.

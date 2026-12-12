@@ -505,3 +505,10 @@ ui-router-provider-region = Provider region
 
 ui-router-copy-to-own = Export to my services
 ui-router-saved-provider = Saved: { $path }
+
+ui-router-region-africa = Africa
+ui-router-region-americas = Americas
+ui-router-region-asia = Asia
+ui-router-region-europe = Europe
+ui-router-region-oceania = Oceania
+ui-router-region-local = Local

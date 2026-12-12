@@ -505,3 +505,10 @@ ui-router-provider-region = Palveluntarjoajan alue
 
 ui-router-copy-to-own = Vie omiin palveluihin
 ui-router-saved-provider = Tallennettu: { $path }
+
+ui-router-region-africa = Afrikka
+ui-router-region-americas = Amerikat
+ui-router-region-asia = Aasia
+ui-router-region-europe = Eurooppa
+ui-router-region-oceania = Oseania
+ui-router-region-local = Paikallinen

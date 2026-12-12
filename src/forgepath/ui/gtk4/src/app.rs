@@ -724,8 +724,8 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     let openai_base_url_entry = gtk4::Entry::new();
     let native_base_url_entry = gtk4::Entry::new();
     let auth_notes_entry = gtk4::Entry::new();
-    let country_entry = gtk4::Entry::new();
-    let region_entry = gtk4::Entry::new();
+    let country_entry = ui::geography::GeographyPicker::new(lang, true);
+    let region_entry = ui::geography::GeographyPicker::new(lang, false);
     let base_url_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-base-url")).build();
     let api_key_env_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-api-key-env")).build();
     let timeout_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-timeout")).build();
@@ -842,8 +842,8 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     add_row(&connection, &t.text("ui-router-openai-base-url"), &openai_base_url_entry);
     add_row(&connection, &t.text("ui-router-native-base-url"), &native_base_url_entry);
     add_row(&connection, &t.text("ui-router-auth-notes"), &auth_notes_entry);
-    add_row(&connection, &t.text("ui-router-provider-country"), &country_entry);
-    add_row(&connection, &t.text("ui-router-provider-region"), &region_entry);
+    add_row(&connection, &t.text("ui-router-provider-country"), &country_entry.widget);
+    add_row(&connection, &t.text("ui-router-provider-region"), &region_entry.widget);
     let api_key_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
     api_key_env_entry.set_hexpand(true);
     api_key_env_entry.update_property(&[
@@ -1325,8 +1325,8 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                 openai_base_url: openai_base_url_entry.text().to_string(),
                 native_base_url: native_base_url_entry.text().to_string(),
                 auth_notes: auth_notes_entry.text().to_string(),
-                country: country_entry.text().to_string(),
-                region: region_entry.text().to_string(),
+                country: country_entry.text(),
+                region: region_entry.text(),
                 api_key_env: api_key_env_entry.text().to_string(),
                 timeout: timeout_entry.text().to_string(),
                 tier: tier_entry.active_id().map(|id| id.to_string()).unwrap_or_default(),

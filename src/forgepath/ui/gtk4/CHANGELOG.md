@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Use searchable provider country and region selectors and keep the loaded value first.
+
 - Use the short Save label in both provider views.
 
 - Save provider edits to the selected catalog or personal directory and offer a separate export to personal services without replacing an existing copy.
