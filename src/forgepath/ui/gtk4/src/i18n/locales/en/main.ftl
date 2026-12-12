@@ -488,3 +488,15 @@ ui-router-default-tier-payg = Pay as you go
 ui-router-default-tier-free-payg = Free + pay as you go
 ui-router-default-tier-local = Local (local)
 notes-recall-panel-title = Related notes
+
+ui-router-openai-base-url = Additional OpenAI-compatible URL
+ui-router-native-base-url = Native API URL
+ui-router-auth-notes = Authentication notes
+ui-router-extra-limits = Regions and additional limits
+ui-router-account-regions = Account availability (countries)
+ui-router-service-regions = Service regions
+ui-router-data-regions = Data processing regions
+ui-router-concurrency = Concurrent requests
+ui-router-neurons-per-day = Neurons per day
+ui-router-neurons-reset-utc = Neuron quota reset (UTC)
+ui-router-model-concurrency = Per-model concurrency (model = count)

@@ -70,3 +70,6 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] Tarkistuspäivä täyttyy paikallisella päivämäärällä (`YYYY-MM-DD`), kun valitaan Tarkistettu tai Tarkistettu tilikohtaisilla rajoilla. Tiedoston/TOML:n avaus säilyttää tallennetun päivän; päivää voi muokata käsin.
 
 - [x] Oletustason valintalaatikko: ei oletusta, free, paid (tilaus tai käytön mukaan) ja local. Olemassa olevat omat arvot säilyvät; palvelukohtaiset tilitasot määritellään erikseen.
+
+- [x] Palvelukatalogin alueet, erilliset API-osoitteet, mallikohtainen samanaikaisuus ja Neuron-kiintiö.
+- [ ] Valitse yhteysprofiili ja käyttötila erillisessä käyttöikkunassa.

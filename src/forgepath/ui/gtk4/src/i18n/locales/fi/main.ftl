@@ -488,3 +488,15 @@ ui-router-default-tier-payg = Käytön mukaan
 ui-router-default-tier-free-payg = Ilmainen + käytön mukaan
 ui-router-default-tier-local = Paikallinen (local)
 notes-recall-panel-title = Liittyviä muistiinpanoja
+
+ui-router-openai-base-url = OpenAI-yhteensopiva lisäosoite
+ui-router-native-base-url = Natiivi API-osoite
+ui-router-auth-notes = Tunnistautumisohje
+ui-router-extra-limits = Alueet ja lisärajat
+ui-router-account-regions = Tilin saatavuus (maat)
+ui-router-service-regions = Palvelualueet
+ui-router-data-regions = Datan käsittelyalueet
+ui-router-concurrency = Samanaikaiset pyynnöt
+ui-router-neurons-per-day = Neuronit päivässä
+ui-router-neurons-reset-utc = Neuron-kiintiön nollaus (UTC)
+ui-router-model-concurrency = Mallikohtainen samanaikaisuus (malli = määrä)

@@ -17,6 +17,13 @@ pub struct TierForm {
     pub rpd: String,
     pub tpm: String,
     pub tpd: String,
+    pub account_regions: String,
+    pub service_regions: String,
+    pub data_regions: String,
+    pub concurrency: String,
+    pub neurons_per_day: String,
+    pub neurons_reset_utc: String,
+    pub model_concurrency: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -24,6 +31,9 @@ pub struct RouterForm {
     pub id: String,
     pub name: String,
     pub base_url: String,
+    pub openai_base_url: String,
+    pub native_base_url: String,
+    pub auth_notes: String,
     pub api_key_env: String,
     pub timeout: String,
     pub tier: String,
@@ -171,9 +181,24 @@ fn load_tiers(provider: Option<&toml::value::Table>) -> Vec<TierForm> {
     ids.dedup();
     ids.into_iter().map(|id| {
         let label = provider.and_then(|p| p.get("tiers")).and_then(|v| v.as_table()).and_then(|t| t.get(&id)).and_then(|v| v.as_str()).unwrap_or_default().to_string();
-        let limits = provider.and_then(|p| p.get(&id)).and_then(|v| v.as_table()).and_then(|t| t.get("limits")).and_then(|v| v.as_table());
+        let tier = provider.and_then(|p| p.get(&id)).and_then(toml::Value::as_table);
+        let limits = tier.and_then(|t| t.get("limits")).and_then(toml::Value::as_table);
+        let model_concurrency = tier.and_then(|t| t.get("model_limits"))
+            .and_then(toml::Value::as_table).into_iter().flatten()
+            .filter_map(|(model, limits)| {
+                let cap = limits.get("concurrency")?.as_integer()?;
+                Some(format!("{model} = {cap}"))
+            }).collect::<Vec<_>>().join("\n");
         let get = |k: &str| limits.and_then(|t| t.get(k)).map(value_to_string).unwrap_or_default();
-        TierForm { id, label, rpm: get("rpm"), rpd: get("rpd"), tpm: get("tpm"), tpd: get("tpd") }
+        TierForm { id, label, rpm: get("rpm"), rpd: get("rpd"), tpm: get("tpm"), tpd: get("tpd"),
+            account_regions: get_str(tier, "account_regions"),
+            service_regions: get_str(tier, "service_regions"),
+            data_regions: get_str(tier, "data_regions"),
+            neurons_reset_utc: get_str(tier, "neurons_reset_utc"),
+            concurrency: get("concurrency"),
+            neurons_per_day: get("neurons_per_day"),
+            model_concurrency,
+        }
     }).collect()
 }
 
@@ -184,6 +209,9 @@ pub fn load_form_from_value(value: &toml::Value) -> Result<RouterForm, String> {
         id: get_str(provider, "id"),
         name: get_str(provider, "name"),
         base_url: get_str(provider, "base_url"),
+        openai_base_url: get_str(provider, "openai_base_url"),
+        native_base_url: get_str(provider, "native_base_url"),
+        auth_notes: get_str(provider, "auth_notes"),
         api_key_env: get_str(provider, "api_key_env"),
         timeout: provider.and_then(|t| t.get("timeout")).map(value_to_string).unwrap_or_default(),
         tier: get_str(provider, "tier"),
@@ -232,6 +260,9 @@ pub fn apply_form(mut value: toml::Value, form: &RouterForm) -> Result<toml::Val
     set_str(provider, "id", &form.id);
     set_str(provider, "name", &form.name);
     set_str(provider, "base_url", &form.base_url);
+    set_optional_str(provider, "openai_base_url", &form.openai_base_url);
+    set_optional_str(provider, "native_base_url", &form.native_base_url);
+    set_optional_str(provider, "auth_notes", &form.auth_notes);
     set_str(provider, "api_key_env", &form.api_key_env);
     if let Some(timeout) = parse_optional_int(&form.timeout)? {
         provider.insert("timeout".into(), toml::Value::Integer(timeout));
@@ -281,6 +312,7 @@ fn set_optional_str(table: &mut toml::value::Table, key: &str, val: &str) {
 
 fn tier_has_content(t: &TierForm) -> bool {
     !t.label.trim().is_empty() || !t.rpm.trim().is_empty() || !t.rpd.trim().is_empty() || !t.tpm.trim().is_empty() || !t.tpd.trim().is_empty()
+        || [&t.account_regions, &t.service_regions, &t.data_regions, &t.concurrency, &t.neurons_per_day, &t.neurons_reset_utc, &t.model_concurrency].iter().any(|value| !value.trim().is_empty())
 }
 
 fn apply_limits(provider: &mut toml::value::Table, form: &RouterForm) -> Result<(), String> {
@@ -311,6 +343,47 @@ fn apply_limits(provider: &mut toml::value::Table, form: &RouterForm) -> Result<
             if let Some(n) = parse_optional_int(v)? { limits.insert(k.into(), toml::Value::Integer(n)); }
             else { limits.remove(k); }
         }
+        for (key, value) in [("concurrency", &t.concurrency), ("neurons_per_day", &t.neurons_per_day)] {
+            match parse_optional_int(value)? {
+                Some(limit) if limit > 0 => { limits.insert(key.into(), toml::Value::Integer(limit)); }
+                Some(_) => return Err(format!("{id}.limits.{key}: expected a positive integer")),
+                None => { limits.remove(key); }
+            }
+        }
+        for (key, value) in [
+            ("account_regions", &t.account_regions),
+            ("service_regions", &t.service_regions),
+            ("data_regions", &t.data_regions),
+            ("neurons_reset_utc", &t.neurons_reset_utc),
+        ] {
+            set_optional_str(tier, key, value);
+        }
+        apply_model_concurrency(tier, &t.model_concurrency)?;
+    }
+    Ok(())
+}
+
+fn apply_model_concurrency(tier: &mut toml::Table, input: &str) -> Result<(), String> {
+    if input.trim().is_empty() && !tier.contains_key("model_limits") {
+        return Ok(());
+    }
+    let models = tier.entry("model_limits").or_insert_with(|| toml::Value::Table(Default::default()))
+        .as_table_mut().ok_or("model_limits must be a table")?;
+    for limits in models.iter_mut().filter_map(|(_, limits)| limits.as_table_mut()) {
+        limits.remove("concurrency");
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for line in input.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        let (model, limit) = line.rsplit_once('=').ok_or("Expected model = concurrency")?;
+        let model = model.trim();
+        let limit = parse_optional_int(limit)?.filter(|limit| *limit > 0)
+            .ok_or("Model concurrency must be a positive integer")?;
+        if model.is_empty() || !seen.insert(model) {
+            return Err("Model concurrency requires unique, non-empty model IDs".into());
+        }
+        let limits = models.entry(model).or_insert_with(|| toml::Value::Table(Default::default()))
+            .as_table_mut().ok_or("Model limits must be a table")?;
+        limits.insert("concurrency".into(), toml::Value::Integer(limit));
     }
     Ok(())
 }
@@ -546,6 +619,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn catalog_limits_and_endpoints_round_trip() {
+        let original: toml::Value = r#"
+            [provider]
+            openai_base_url = "https://example.com/accounts/{account_id}/v1"
+            native_base_url = "https://example.com/native"
+            [provider.tier0]
+            account_regions = "Finland"
+            service_regions = "Singapore"
+            data_regions = "EU"
+            neurons_reset_utc = "00:00"
+            [provider.tier0.limits]
+            concurrency = 10
+            neurons_per_day = 10000
+            [provider.tier0.model_limits."example/model"]
+            concurrency = 500
+            rpm = 30
+        "#.parse().unwrap();
+        let mut form = load_form_from_value(&original).unwrap();
+        assert_eq!(form.tiers[0].model_concurrency, "example/model = 500");
+        form.tiers[0].model_concurrency = "example/model = 2500".into();
+        let saved = apply_form(original.clone(), &form).unwrap();
+        let before = original["provider"].as_table().unwrap();
+        let after = saved["provider"].as_table().unwrap();
+        for field in ["openai_base_url", "native_base_url"] {
+            assert_eq!(after[field], before[field]);
+        }
+        let mut expected = before["tier0"].clone();
+        expected["model_limits"]["example/model"]["concurrency"] = toml::Value::Integer(2500);
+        assert_eq!(after["tier0"], expected);
+    }
+
+    #[test]
     fn selected_directory_does_not_mix_same_named_templates() {
         let temp = tempfile::tempdir().unwrap();
         let catalog = temp.path().join("routers");
@@ -629,11 +734,12 @@ mod tests {
             models: "model-a\nmodel-b".into(),
             models_addr: "https://example.com/v1/models".into(),
             num_ctx: "8192".into(),
-            tiers: vec![TierForm { id: "tier0".into(), label: "free".into(), rpm: "60".into(), rpd: "1000".into(), tpm: "".into(), tpd: "".into() }],
+            tiers: vec![TierForm { id: "tier0".into(), label: "free".into(), rpm: "60".into(), rpd: "1000".into(), tpm: "".into(), tpd: "".into(), ..TierForm::default() }],
             research_status: "draft".into(),
             checked_on: "".into(),
             notes: "".into(),
             sources: "https://example.com/docs".into(),
+            ..RouterForm::default()
         };
         let value = apply_form(toml::Value::Table(Default::default()), &form).unwrap();
         let problems = validate_value(&value);

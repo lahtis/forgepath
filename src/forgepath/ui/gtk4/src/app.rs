@@ -720,6 +720,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
 
     let id_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-id")).build();
     let name_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-name")).build();
+    let openai_base_url_entry = gtk4::Entry::new();
+    let native_base_url_entry = gtk4::Entry::new();
+    let auth_notes_entry = gtk4::Entry::new();
     let base_url_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-base-url")).build();
     let api_key_env_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-api-key-env")).build();
     let timeout_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-timeout")).build();
@@ -833,6 +836,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     add_row(&connection, &t.text("ui-router-field-name"), &name_entry);
     add_row(&connection, &t.text("ui-router-field-id"), &id_entry);
     add_row(&connection, &t.text("ui-router-field-base-url"), &base_url_entry);
+    add_row(&connection, &t.text("ui-router-openai-base-url"), &openai_base_url_entry);
+    add_row(&connection, &t.text("ui-router-native-base-url"), &native_base_url_entry);
+    add_row(&connection, &t.text("ui-router-auth-notes"), &auth_notes_entry);
     let api_key_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
     api_key_env_entry.set_hexpand(true);
     api_key_env_entry.update_property(&[
@@ -878,7 +884,15 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     add_row(&limits, &t.text("ui-router-field-tier"), &tier_entry);
 
     #[derive(Clone)]
-    struct TierWidgets { row: gtk4::Box, id: gtk4::Entry, label: gtk4::Entry, rpm: gtk4::Entry, rpd: gtk4::Entry, tpm: gtk4::Entry, tpd: gtk4::Entry }
+    struct TierWidgets { row: gtk4::Box, id: gtk4::Entry, label: gtk4::Entry, rpm: gtk4::Entry, rpd: gtk4::Entry, tpm: gtk4::Entry, tpd: gtk4::Entry,
+        account_regions: gtk4::Entry,
+        service_regions: gtk4::Entry,
+        data_regions: gtk4::Entry,
+        concurrency: gtk4::Entry,
+        neurons_per_day: gtk4::Entry,
+        neurons_reset_utc: gtk4::Entry,
+        model_concurrency: gtk4::TextView,
+    }
 
     let tiers_frame = gtk4::Frame::new(Some(t.text("ui-router-tiers-title").as_str())); 
     let tiers_outer = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
@@ -927,8 +941,26 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                 limits.append(&rpm); limits.append(&rpd); limits.append(&tpm); limits.append(&tpd);
                 row.append(&head);
                 row.append(&limits);
+                let extra = section(&row, &crate::i18n::t(lang, "ui-router-extra-limits"), false);
+                let account_regions = gtk4::Entry::builder().text(&t.account_regions).build();
+                add_row(&extra, &crate::i18n::t(lang, "ui-router-account-regions"), &account_regions);
+                let service_regions = gtk4::Entry::builder().text(&t.service_regions).build();
+                add_row(&extra, &crate::i18n::t(lang, "ui-router-service-regions"), &service_regions);
+                let data_regions = gtk4::Entry::builder().text(&t.data_regions).build();
+                add_row(&extra, &crate::i18n::t(lang, "ui-router-data-regions"), &data_regions);
+                let concurrency = gtk4::Entry::builder().text(&t.concurrency).build();
+                add_row(&extra, &crate::i18n::t(lang, "ui-router-concurrency"), &concurrency);
+                let neurons_per_day = gtk4::Entry::builder().text(&t.neurons_per_day).build();
+                add_row(&extra, &crate::i18n::t(lang, "ui-router-neurons-per-day"), &neurons_per_day);
+                let neurons_reset_utc = gtk4::Entry::builder().text(&t.neurons_reset_utc).build();
+                add_row(&extra, &crate::i18n::t(lang, "ui-router-neurons-reset-utc"), &neurons_reset_utc);
+                let model_concurrency = gtk4::TextView::new();
+                model_concurrency.buffer().set_text(&t.model_concurrency);
+                let model_label = crate::i18n::t(lang, "ui-router-model-concurrency");
+                model_concurrency.update_property(&[gtk4::accessible::Property::Label(&model_label)]);
+                add_row(&extra, &model_label, &model_concurrency);
                 tiers_box.append(&row);
-                let tw = TierWidgets { row: row.clone(), id, label, rpm, rpd, tpm, tpd };
+                let tw = TierWidgets { row: row.clone(), id, label, rpm, rpd, tpm, tpd, account_regions, service_regions, data_regions, concurrency, neurons_per_day, neurons_reset_utc, model_concurrency };
                 {
                     let tiers_box_c = tiers_box.clone();
                     let tier_rows_c = tier_rows.clone();
@@ -953,6 +985,16 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                 rpd: tw.rpd.text().to_string(),
                 tpm: tw.tpm.text().to_string(),
                 tpd: tw.tpd.text().to_string(),
+                account_regions: tw.account_regions.text().to_string(),
+                service_regions: tw.service_regions.text().to_string(),
+                data_regions: tw.data_regions.text().to_string(),
+                concurrency: tw.concurrency.text().to_string(),
+                neurons_per_day: tw.neurons_per_day.text().to_string(),
+                neurons_reset_utc: tw.neurons_reset_utc.text().to_string(),
+                model_concurrency: {
+                    let buffer = tw.model_concurrency.buffer();
+                    buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).to_string()
+                },
             }).collect::<Vec<_>>()).unwrap_or_default()
         })
     };
@@ -962,12 +1004,12 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         add_tier_btn.connect_clicked(move |_| {
             let mut tiers = collect_tiers();
             let n = tiers.len();
-            tiers.push(crate::services::router_drafts::TierForm { id: format!("tier{n}"), label: String::new(), rpm: String::new(), rpd: String::new(), tpm: String::new(), tpd: String::new() });
+            tiers.push(crate::services::router_drafts::TierForm { id: format!("tier{n}"), label: String::new(), rpm: String::new(), rpd: String::new(), tpm: String::new(), tpd: String::new(), ..Default::default() });
             rebuild_tiers(tiers);
         });
     }
     rebuild_tiers((0..=5).map(|i| crate::services::router_drafts::TierForm {
-        id: format!("tier{i}"), label: String::new(), rpm: String::new(), rpd: String::new(), tpm: String::new(), tpd: String::new()
+        id: format!("tier{i}"), label: String::new(), rpm: String::new(), rpd: String::new(), tpm: String::new(), tpd: String::new(), ..Default::default()
     }).collect());
     let research = section(&form_box, &t.text("ui-router-section-research"), false);
     add_row(&research, &t.text("ui-router-field-status"), &status_entry);
@@ -1104,6 +1146,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let id_entry = id_entry.clone();
         let name_entry = name_entry.clone();
         let base_url_entry = base_url_entry.clone();
+        let openai_base_url_entry = openai_base_url_entry.clone();
+        let native_base_url_entry = native_base_url_entry.clone();
+        let auth_notes_entry = auth_notes_entry.clone();
         let api_key_env_entry = api_key_env_entry.clone();
         let timeout_entry = timeout_entry.clone();
         let tier_entry = tier_entry.clone();
@@ -1125,6 +1170,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             id_entry.set_text("");
             name_entry.set_text("");
             base_url_entry.set_text("");
+            openai_base_url_entry.set_text("");
+            native_base_url_entry.set_text("");
+            auth_notes_entry.set_text("");
             api_key_env_entry.set_text("");
             timeout_entry.set_text("");
             set_default_tier(&tier_entry, "", lang);
@@ -1133,7 +1181,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             models_addr_entry.set_text("");
             models_view.buffer().set_text("");
             rebuild_tiers((0..=5).map(|i| crate::services::router_drafts::TierForm {
-                id: format!("tier{i}"), label: String::new(), rpm: String::new(), rpd: String::new(), tpm: String::new(), tpd: String::new()
+                id: format!("tier{i}"), label: String::new(), rpm: String::new(), rpd: String::new(), tpm: String::new(), tpd: String::new(), ..Default::default()
             }).collect());
             set_research_status(&status_entry, "draft", lang);
             checked_entry.set_text("");
@@ -1164,6 +1212,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let id_entry = id_entry.clone();
         let name_entry = name_entry.clone();
         let base_url_entry = base_url_entry.clone();
+        let openai_base_url_entry = openai_base_url_entry.clone();
+        let native_base_url_entry = native_base_url_entry.clone();
+        let auth_notes_entry = auth_notes_entry.clone();
         let api_key_env_entry = api_key_env_entry.clone();
         let timeout_entry = timeout_entry.clone();
         let tier_entry = tier_entry.clone();
@@ -1190,6 +1241,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     id_entry.set_text(&form.id);
                     name_entry.set_text(&form.name);
                     base_url_entry.set_text(&form.base_url);
+                    openai_base_url_entry.set_text(&form.openai_base_url);
+                    native_base_url_entry.set_text(&form.native_base_url);
+                    auth_notes_entry.set_text(&form.auth_notes);
                     api_key_env_entry.set_text(&form.api_key_env);
                     timeout_entry.set_text(&form.timeout);
                     set_default_tier(&tier_entry, &form.tier, lang);
@@ -1214,6 +1268,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let id_entry = id_entry.clone();
         let name_entry = name_entry.clone();
         let base_url_entry = base_url_entry.clone();
+        let openai_base_url_entry = openai_base_url_entry.clone();
+        let native_base_url_entry = native_base_url_entry.clone();
+        let auth_notes_entry = auth_notes_entry.clone();
         let api_key_env_entry = api_key_env_entry.clone();
         let timeout_entry = timeout_entry.clone();
         let tier_entry = tier_entry.clone();
@@ -1237,6 +1294,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                 id: id_entry.text().to_string(),
                 name: name_entry.text().to_string(),
                 base_url: base_url_entry.text().to_string(),
+                openai_base_url: openai_base_url_entry.text().to_string(),
+                native_base_url: native_base_url_entry.text().to_string(),
+                auth_notes: auth_notes_entry.text().to_string(),
                 api_key_env: api_key_env_entry.text().to_string(),
                 timeout: timeout_entry.text().to_string(),
                 tier: tier_entry.active_id().map(|id| id.to_string()).unwrap_or_default(),
@@ -1290,6 +1350,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let id_entry = id_entry.clone();
         let name_entry = name_entry.clone();
         let base_url_entry = base_url_entry.clone();
+        let openai_base_url_entry = openai_base_url_entry.clone();
+        let native_base_url_entry = native_base_url_entry.clone();
+        let auth_notes_entry = auth_notes_entry.clone();
         let api_key_env_entry = api_key_env_entry.clone();
         let timeout_entry = timeout_entry.clone();
         let tier_entry = tier_entry.clone();
@@ -1314,6 +1377,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                             id_entry.set_text(&form.id);
                             name_entry.set_text(&form.name);
                             base_url_entry.set_text(&form.base_url);
+                            openai_base_url_entry.set_text(&form.openai_base_url);
+                            native_base_url_entry.set_text(&form.native_base_url);
+                            auth_notes_entry.set_text(&form.auth_notes);
                             api_key_env_entry.set_text(&form.api_key_env);
                             timeout_entry.set_text(&form.timeout);
                             set_default_tier(&tier_entry, &form.tier, lang);
