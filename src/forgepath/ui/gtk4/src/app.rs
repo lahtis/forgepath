@@ -913,6 +913,37 @@ fn rebuild_project_settings_page(
     let structure = gtk4::Expander::new(Some(&t.text("ui-project-structure")));
     let structure_content = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     structure_content.append(&profile_row);
+    let folders = gtk4::FlowBox::builder().selection_mode(gtk4::SelectionMode::None)
+        .column_spacing(6).row_spacing(6).max_children_per_line(24).build();
+    structure_content.append(&folders);
+    let refresh_folders = {
+        let project_path = project_path.clone();
+        let folders = folders.clone();
+        move |selection: u32| {
+            while let Some(child) = folders.first_child() {
+                folders.remove(&child);
+            }
+            let Some(profile) = profiles.get(selection as usize) else { return; };
+            let paths = crate::services::scaffold::profile_directories(profile);
+            if paths.is_empty() {
+                folders.insert(&gtk4::Label::new(Some(&crate::i18n::t(lang, "ui-project-folders-empty"))), -1);
+            }
+            for path in paths {
+                let exists = std::path::Path::new(&project_path).join(&path).is_dir();
+                let key = if exists { "ui-project-folder-present" } else { "ui-project-folder-missing" };
+                let text = crate::i18n::tf(lang, key, &[("path", &path)]);
+                let tag = gtk4::Label::builder().label(&text).wrap(true)
+                    .margin_top(4).margin_bottom(4).margin_start(8).margin_end(8)
+                    .css_classes(["card"]).build();
+                folders.insert(&tag, -1);
+            }
+        }
+    };
+    refresh_folders(gi_profile.selected());
+    {
+        let refresh_folders = refresh_folders.clone();
+        gi_profile.connect_selected_notify(move |picker| refresh_folders(picker.selected()));
+    }
     let create_structure = gtk4::Button::with_label(&t.text("ui-project-create-structure"));
     create_structure.set_halign(gtk4::Align::Start);
     let structure_status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
@@ -934,6 +965,7 @@ fn rebuild_project_settings_page(
             };
             let plan = crate::services::scaffold::plan(&project_path, &settings);
             let created = crate::services::scaffold::create_missing_in(&project_path, &plan);
+            refresh_folders(profile_picker.selected());
             if !plan.gitignore_missing.is_empty() {
                 let unchanged = can_save && read().ok().as_ref() == Some(&*snapshot.borrow())
                     && patterns.borrow().iter().map(String::as_str).eq(

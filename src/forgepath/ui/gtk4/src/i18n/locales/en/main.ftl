@@ -580,3 +580,7 @@ ui-project-create-structure-done = Created folders: { $paths }
 ui-project-create-structure-failed = Could not create these folders: { $paths }
 
 ui-gitignore-structure-pending = Review and save .gitignore changes before applying structure defaults.
+
+ui-project-folders-empty = This profile has no default folders.
+ui-project-folder-present = { $path } · exists
+ui-project-folder-missing = { $path } · missing

@@ -168,3 +168,5 @@ Valitse **Projektin asetukset → Rakenne → Profiili** ja tallenna projektin a
 **Projektin asetukset → Rakenne → Luo kansiorakenne** luo valitun profiilin puuttuvat kansiot heti. Toiminto ei tarvitse tekoälyä tai chat-komentoa. Toiminto täydentää myös puuttuvat .gitignore-oletukset, kun editorissa ei ole keskeneräisiä muutoksia. `python_modular` luo myös `.github/`-hakemiston.
 
 Rust- ja monorepoprofiilien `target/` ohittaa Cargo-käännöstuotokset myös alikansioissa. Lisää päivitetty sääntö olemassa olevaan projektiin painamalla **Lisää oletukset**.
+
+Rakenne näyttää valitun profiilin kansiot tunnisteina. Tila päivittyy, kun vaihdat profiilia tai luot kansiot.

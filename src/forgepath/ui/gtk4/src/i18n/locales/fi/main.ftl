@@ -580,3 +580,7 @@ ui-project-create-structure-done = Luodut kansiot: { $paths }
 ui-project-create-structure-failed = Näitä kansioita ei voitu luoda: { $paths }
 
 ui-gitignore-structure-pending = Tarkista ja tallenna .gitignore-muutokset ennen rakenteen oletusten lisäämistä.
+
+ui-project-folders-empty = Profiililla ei ole oletuskansioita.
+ui-project-folder-present = { $path } · olemassa
+ui-project-folder-missing = { $path } · puuttuu

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Preview existing and missing structure profile folders as wrapping tags.
+
 - Group project structure and ignore rule editing under one collapsible section.
 - Ignore nested Cargo target directories in Rust and monorepo structure defaults.
 
