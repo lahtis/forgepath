@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Protect saved personal provider profiles against overwrites from unopened or stale forms.
+
 - Open the saved personal version of a catalog entry when its provider ID matches.
 
 - Expose existing provider country and region metadata in the catalog editor with localized field labels.

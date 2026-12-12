@@ -138,3 +138,5 @@ Kun valitset tarkistuksen tilaksi **Tarkistettu** tai **Tarkistettu tilikohtaisi
 Palvelukatalogin yhteysosiossa voi tallentaa erilliset OpenAI-yhteensopivan ja natiivin API:n osoitteet sekä tunnistautumisohjeen. Tilitason **Alueet ja lisärajat** -osiossa voi kirjata tilin saatavuuden, palvelualueet, datan käsittelyalueet, samanaikaiset pyynnöt sekä päivittäisen Neuron-kiintiön ja UTC-nollausajan. Mallikohtaiset samanaikaisuusrajat syötetään riveittäin muodossa `malli = määrä`. Tiedot tallentuvat katalogin TOML-määritykseen.
 
 Palvelukatalogin **Yhteys ja palveluntarjoaja** -osiossa voi muokata palveluntarjoajan maata ja aluetta. Kentät lukevat ja tallentavat olemassa olevat TOML-avaimet `provider.country` ja `provider.region`. Kenttäotsikot seuraavat käyttöliittymän kieltä, ja arvot säilyvät kirjoitetussa muodossa.
+
+Jos oma palvelumääritys on muuttunut lomakkeen avaamisen jälkeen tai sitä ei ole avattu, tallennus estetään. Avaa oma määritys uudelleen ennen tallennusta.

@@ -716,6 +716,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     root.append(&paned);
 
     let selected_path = std::rc::Rc::new(std::cell::RefCell::new(None::<std::path::PathBuf>));
+    let saved_snapshot = std::rc::Rc::new(std::cell::RefCell::new(None));
     let original_value = std::rc::Rc::new(std::cell::RefCell::new(toml::Value::Table(Default::default())));
 
     let id_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-id")).build();
@@ -1245,6 +1246,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let rebuild_tiers = rebuild_tiers.clone();
         let raw_view = raw_view.clone();
         let editing_path = editing_path.clone();
+        let saved_snapshot = saved_snapshot.clone();
         list.connect_row_selected(move |_, row| {
             let Some(row) = row else { return; };
             let path = std::path::PathBuf::from(row.widget_name().to_string());
@@ -1253,6 +1255,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     editing_path.set_label(&crate::i18n::tf(lang, "ui-router-loaded", &[("path", &path.display().to_string())]));
                     if let Ok(mut sp) = selected_path.try_borrow_mut() { *sp = Some(path.clone()); }
                     let raw = toml::to_string_pretty(&value).unwrap_or_default();
+                    *saved_snapshot.borrow_mut() = Some(value.clone());
                     if let Ok(mut ov) = original_value.try_borrow_mut() { *ov = value; }
                     id_entry.set_text(&form.id);
                     name_entry.set_text(&form.name);
@@ -1636,14 +1639,25 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let status_label = status_label.clone();
         let load_list = load_list.clone();
         let editing_path = editing_path.clone();
+        let selected_path = selected_path.clone();
+        let saved_snapshot = saved_snapshot.clone();
+        let original_value = original_value.clone();
         save_btn.connect_clicked(move |_| {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let form = collect_form();
                 match router_drafts::apply_form(current_base_value(), &form) {
                     Ok(value) => {
                         if let Ok(raw) = toml::to_string_pretty(&value) { raw_view.buffer().set_text(&raw); }
-                        match router_drafts::save_ui_draft_value(&value) {
+                        let result = {
+                            let path = selected_path.borrow();
+                            let snapshot = saved_snapshot.borrow();
+                            router_drafts::save_ui_draft_value(&value, path.as_deref().zip(snapshot.as_ref()))
+                        };
+                        match result {
                             Ok(path) => {
+                                *selected_path.borrow_mut() = Some(path.clone());
+                                *saved_snapshot.borrow_mut() = Some(value.clone());
+                                *original_value.borrow_mut() = value;
                                 status_label.set_label(&crate::i18n::tf(lang, "ui-router-saved-ui-draft", &[("path", &path.display().to_string())]));
                                 editing_path.set_label(&crate::i18n::tf(lang, "ui-router-loaded", &[("path", &path.display().to_string())]));
                                 // Refresh after the save callback to avoid selection re-entry.

@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Estä oman palvelun ylikirjoitus vanhasta tai avaamattomasta lomakkeesta.
+
 - [x] Katalogi avaa samalla palveluntarjoajan tunnisteella tallennetun oman version.
 
 - [x] Käytön mukaan maksettavat oletustasot säilyvät palveluntarjoajan määrityksessä ja testikonfiguraatiossa.

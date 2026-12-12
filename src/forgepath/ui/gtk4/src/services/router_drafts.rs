@@ -515,10 +515,13 @@ fn is_numeric_key(key: &str) -> bool {
 
 pub fn save_ui_draft(form: &RouterForm, original: &toml::Value) -> Result<PathBuf, String> {
     let value = apply_form(original.clone(), form)?;
-    save_ui_draft_value(&value)
+    save_ui_draft_value(&value, None)
 }
 
-pub fn save_ui_draft_value(value: &toml::Value) -> Result<PathBuf, String> {
+pub fn save_ui_draft_value(
+    value: &toml::Value,
+    snapshot: Option<(&Path, &toml::Value)>,
+) -> Result<PathBuf, String> {
     // Draft save: allow incomplete drafts; use Validate button for checks.
     if !value.is_table() {
         return Err("root ei ole taulu".into());
@@ -534,8 +537,37 @@ pub fn save_ui_draft_value(value: &toml::Value) -> Result<PathBuf, String> {
         .unwrap_or("draft");
     let file = dir.join(format!("{}.toml", name.replace('/', "-")));
     let body = toml::to_string_pretty(value).map_err(|e| e.to_string())?;
-    fs::write(&file, body).map_err(|e| e.to_string())?;
+    write_ui_draft(&file, &body, snapshot)?;
     Ok(file)
+}
+
+fn write_ui_draft(
+    file: &Path,
+    body: &str,
+    snapshot: Option<(&Path, &toml::Value)>,
+) -> Result<(), String> {
+    use std::io::Write;
+
+    let conflict = || "A newer or unopened copy exists. Reopen your saved provider before saving.".to_string();
+    if let Some((opened, original)) = snapshot {
+        if opened == file {
+            let (_, current) = load_form(file).map_err(|_| conflict())?;
+            if &current != original {
+                return Err(conflict());
+            }
+            return fs::write(file, body).map_err(|error| error.to_string());
+        }
+    }
+
+    let mut target = fs::OpenOptions::new().write(true).create_new(true).open(file)
+        .map_err(|error| {
+            if error.kind() == std::io::ErrorKind::AlreadyExists {
+                conflict()
+            } else {
+                error.to_string()
+            }
+        })?;
+    target.write_all(body.as_bytes()).map_err(|error| error.to_string())
 }
 
 fn sanitize_name(s: &str) -> String {
@@ -648,6 +680,21 @@ pub fn save_runtime_config_export(value: &toml::Value) -> Result<PathBuf, String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saving_refuses_unopened_and_changed_personal_copies() {
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("demo.toml");
+        let original = "[provider]\nid = 'demo'\nname = 'Original'";
+        let newer = "[provider]\nid = 'demo'\nname = 'Newer'";
+        write_ui_draft(&file, original, None).unwrap();
+        let (_, snapshot) = load_form(&file).unwrap();
+        assert!(write_ui_draft(&file, newer, None).is_err());
+        write_ui_draft(&file, newer, Some((&file, &snapshot))).unwrap();
+        assert!(write_ui_draft(&file, original, Some((&file, &snapshot))).is_err());
+        assert_eq!(fs::read_to_string(file).unwrap(), newer);
+    }
+
 
     #[test]
     fn catalog_opens_own_version_by_id_without_adding_own_only_entries() {
