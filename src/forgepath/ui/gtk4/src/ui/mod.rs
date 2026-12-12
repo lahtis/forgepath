@@ -43,3 +43,5 @@ pub fn shared_state() -> SharedState {
 pub mod local_setup;
 
 pub mod geography;
+
+pub mod project_providers;

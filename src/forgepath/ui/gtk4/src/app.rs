@@ -129,6 +129,7 @@ fn build_ui(app: &adw::Application) {
     program_section.append(Some(&t_menu.text("menu-chat")), Some("win.show-chat"));
     program_section.append(Some(&t_menu.text("menu-program-settings")), Some("win.program-settings"));
     program_section.append(Some(&t_menu.text("menu-project-settings")), Some("win.project-settings"));
+    program_section.append(Some(&t_menu.text("ui-project-cloud-services")), Some("win.project-cloud-services"));
     program_section.append(Some(&t_menu.text("menu-router-drafts")), Some("win.router-drafts"));
     program_section.append(Some(&t_menu.text("menu-graph")), Some("win.graph-view"));
     menu.append_section(None, &program_section);
@@ -227,6 +228,18 @@ fn build_ui(app: &adw::Application) {
         let root_c = root_stack.clone();
         let action = gtk4::gio::SimpleAction::new("program-settings", None);
         action.connect_activate(move |_, _| { root_c.set_visible_child_name("main"); stack_c.set_visible_child_name("settings"); });
+        window.add_action(&action);
+    }
+    {
+        let parent = window.downgrade();
+        let state = state.clone();
+        let action = gtk4::gio::SimpleAction::new("project-cloud-services", None);
+        action.connect_activate(move |_, _| {
+            if let Some(parent) = parent.upgrade() {
+                let state = state.borrow();
+                ui::project_providers::present(parent.upcast_ref(), state.active_project.as_deref(), state.lang);
+            }
+        });
         window.add_action(&action);
     }
     {
@@ -909,7 +922,7 @@ fn rebuild_project_settings_page(
     save.connect_clicked(move |_| {
         let (start, end) = notes.buffer().bounds();
         let notes_text = notes.buffer().text(&start, &end, false).to_string();
-        let mut next = cfg_c.borrow().clone();
+        let mut next = crate::services::project_settings::load_project_settings(&project_path_c);
         next.name = name_entry.text().trim().to_string();
         if next.name.is_empty() { next.name = crate::services::project_settings::default_for(&project_path_c).name; }
         next.path = project_path_c.clone();

@@ -558,3 +558,9 @@ ui-gitignore-reset-defaults = Reset to profile defaults
 ui-gitignore-saved = .gitignore saved.
 ui-gitignore-save-failed = Saving .gitignore failed
 ui-gitignore-remove = Remove
+
+ui-project-cloud-services = Project cloud providers
+ui-project-cloud-mode-hint = Choose how the project uses each provider. Direct use and adding nodes to the graph will be connected later.
+ui-project-cloud-off = Disabled
+ui-project-cloud-normal = Normal
+ui-project-cloud-node = As a node

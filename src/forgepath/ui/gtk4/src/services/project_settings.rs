@@ -27,6 +27,15 @@ pub struct ProjectUiSettings {
     pub tester_model: String,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub provider_addresses: std::collections::BTreeMap<String, ProviderAddress>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub provider_modes: std::collections::BTreeMap<String, ProviderMode>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderMode {
+    Normal,
+    Node,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
