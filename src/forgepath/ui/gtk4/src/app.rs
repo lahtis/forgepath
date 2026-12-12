@@ -796,7 +796,12 @@ fn rebuild_project_settings_page(
         .label(&crate::i18n::t(lang, "ui-gitignore-hint"))
         .halign(gtk4::Align::Start).wrap(true).css_classes(["dim-label"]).build();
     page.append(&gi_hint);
-    let gi_list = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+    let gi_list = gtk4::FlowBox::builder()
+        .selection_mode(gtk4::SelectionMode::None)
+        .column_spacing(6)
+        .row_spacing(6)
+        .max_children_per_line(24)
+        .build();
     page.append(&gi_list);
     let gi_patterns: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let gi_status = gtk4::Label::builder().label("").halign(gtk4::Align::Start).css_classes(["dim-label"]).build();
@@ -811,12 +816,19 @@ fn rebuild_project_settings_page(
             while let Some(child) = gi_list.first_child() { gi_list.remove(&child); }
             let patterns = gi_patterns.borrow().clone();
             for (idx, pat) in patterns.iter().enumerate() {
-                let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-                let label = gtk4::Label::builder().label(pat).halign(gtk4::Align::Start).hexpand(true).xalign(0.0).selectable(true).build();
+                let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+                row.add_css_class("linked");
+                let blank = crate::i18n::t(lang, "ui-gitignore-blank");
+                let display = if pat.is_empty() { blank.as_str() } else { pat.as_str() };
+                let label = gtk4::Label::builder().label(display).margin_start(8)
+                    .max_width_chars(40).ellipsize(gtk4::pango::EllipsizeMode::End)
+                    .selectable(true).build();
+                label.add_css_class("card");
+                label.set_tooltip_text(Some(display));
                 let remove = gtk4::Button::from_icon_name("window-close-symbolic");
                 remove.add_css_class("flat");
                 remove.add_css_class("circular");
-                let remove_label = format!("{} {}", crate::i18n::t(lang, "ui-gitignore-remove"), pat);
+                let remove_label = format!("{} {}", crate::i18n::t(lang, "ui-gitignore-remove"), display);
                 remove.set_tooltip_text(Some(&remove_label));
                 remove.update_property(&[gtk4::accessible::Property::Label(&remove_label)]);
                 let gi_patterns_c = gi_patterns.clone();
@@ -831,7 +843,7 @@ fn rebuild_project_settings_page(
                 });
                 row.append(&label);
                 row.append(&remove);
-                gi_list.append(&row);
+                gi_list.insert(&row, -1);
             }
         });
         *rebuild_gitignore_rows.borrow_mut() = Some(rebuild);

@@ -558,6 +558,7 @@ ui-gitignore-reset-defaults = Palauta profiilin oletukset
 ui-gitignore-saved = .gitignore tallennettu.
 ui-gitignore-save-failed =  .gitignoren tallennus epäonnistui
 ui-gitignore-remove = Poista
+ui-gitignore-blank = Tyhjä rivi
 
 ui-project-cloud-services = Projektin pilvipalvelut
 ui-project-cloud-mode-hint = Valitse kullekin palvelulle käyttötapa. Suora käyttö ja solmun lisääminen kaavioon kytketään myöhemmin.
