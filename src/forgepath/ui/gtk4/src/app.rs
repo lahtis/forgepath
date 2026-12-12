@@ -790,7 +790,6 @@ fn rebuild_project_settings_page(
     address_editor.set_child(Some(&address_content));
     page.append(&address_editor);
 
-    // .gitignore editor (siftcode-style simple list editor)
     let gi_title = gtk4::Label::builder().label(&crate::i18n::t(lang, "ui-gitignore-title")).halign(gtk4::Align::Start).css_classes(["heading"]).margin_top(8).build();
     page.append(&gi_title);
     let gi_hint = gtk4::Label::builder()
@@ -807,7 +806,7 @@ fn rebuild_project_settings_page(
     {
         let gi_list = gi_list.clone();
         let gi_patterns = gi_patterns.clone();
-        let rebuild_holder = rebuild_gitignore_rows.clone();
+        let rebuild_holder = Rc::downgrade(&rebuild_gitignore_rows);
         let rebuild: RebuildFn = std::rc::Rc::new(move || {
             while let Some(child) = gi_list.first_child() { gi_list.remove(&child); }
             let patterns = gi_patterns.borrow().clone();
@@ -826,7 +825,9 @@ fn rebuild_project_settings_page(
                     let mut p = gi_patterns_c.borrow_mut();
                     if idx < p.len() { p.remove(idx); }
                     drop(p);
-                    if let Some(f) = rebuild_holder_c.borrow().as_ref() { (f)(); }
+                    if let Some(holder) = rebuild_holder_c.upgrade() {
+                        if let Some(rebuild) = holder.borrow().as_ref() { rebuild(); }
+                    }
                 });
                 row.append(&label);
                 row.append(&remove);
@@ -836,28 +837,38 @@ fn rebuild_project_settings_page(
         *rebuild_gitignore_rows.borrow_mut() = Some(rebuild);
     }
 
-    // initial load
-    {
-        let gi_path = std::path::Path::new(&project_path).join(".gitignore");
-        let lines = std::fs::read_to_string(&gi_path)
-            .unwrap_or_default()
-            .lines()
-            .map(|l| l.trim_end().to_string())
-            .filter(|l| !l.is_empty())
-            .collect::<Vec<_>>();
-        *gi_patterns.borrow_mut() = lines;
-        if let Some(f) = rebuild_gitignore_rows.borrow().as_ref() { (f)(); }
+    let gi_path = std::path::Path::new(&project_path).join(".gitignore");
+    let read_gitignore = move || match std::fs::read_to_string(&gi_path) {
+        Ok(content) => Ok(Some(content)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    };
+    let initial = read_gitignore();
+    let can_save = initial.is_ok();
+    if let Err(error) = &initial {
+        gi_status.set_label(&crate::i18n::tf(lang, "ui-gitignore-read-failed", &[("error", &error.to_string())]));
     }
+    let snapshot = RefCell::new(initial.ok().flatten());
+    if let Some(content) = snapshot.borrow().as_ref() {
+        *gi_patterns.borrow_mut() = content.lines().map(str::to_owned).collect();
+    }
+    if let Some(rebuild) = rebuild_gitignore_rows.borrow().as_ref() { rebuild(); }
 
     let gi_add_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-    let gi_entry = gtk4::Entry::builder().placeholder_text(&crate::i18n::t(lang, "ui-gitignore-add-placeholder")).hexpand(true).build();
+    let gi_entry = gtk4::TextView::builder().monospace(true).wrap_mode(gtk4::WrapMode::WordChar).build();
+    let input_label = crate::i18n::t(lang, "ui-gitignore-add-placeholder");
+    gi_entry.update_property(&[gtk4::accessible::Property::Label(&input_label)]);
+    page.append(&gtk4::Label::builder().label(&input_label).xalign(0.0).wrap(true).build());
+    let input = gtk4::ScrolledWindow::builder().min_content_height(72).hexpand(true).child(&gi_entry).build();
     let gi_add = gtk4::Button::with_label(&crate::i18n::t(lang, "ui-gitignore-add"));
-    gi_add_row.append(&gi_entry);
+    gi_add_row.append(&input);
     gi_add_row.append(&gi_add);
     page.append(&gi_add_row);
 
     let gi_actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let gi_save = gtk4::Button::with_label(&crate::i18n::t(lang, "ui-gitignore-save"));
+    gi_save.set_sensitive(can_save);
+    gi_status.set_accessible_role(gtk4::AccessibleRole::Status);
     gi_save.add_css_class("suggested-action");
     let gi_reset = gtk4::Button::with_label(&crate::i18n::t(lang, "ui-gitignore-reset-defaults"));
     gi_reset.add_css_class("flat");
@@ -871,17 +882,14 @@ fn rebuild_project_settings_page(
         let gi_entry_c = gi_entry.clone();
         let rebuild_holder = rebuild_gitignore_rows.clone();
         let add_pattern = move || {
-            let text = gi_entry_c.text().trim().to_string();
+            let buffer = gi_entry_c.buffer();
+            let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
             if text.is_empty() { return; }
-            let mut p = gi_patterns_c.borrow_mut();
-            if !p.iter().any(|x| x == &text) { p.push(text); }
-            drop(p);
-            gi_entry_c.set_text("");
+            gi_patterns_c.borrow_mut().extend(text.lines().map(str::to_owned));
+            buffer.set_text("");
             if let Some(f) = rebuild_holder.borrow().as_ref() { (f)(); }
         };
-        let add_pattern_c = add_pattern.clone();
-        gi_add.connect_clicked(move |_| add_pattern_c());
-        gi_entry.connect_activate(move |_| add_pattern());
+        gi_add.connect_clicked(move |_| add_pattern());
     }
 
     {
@@ -890,9 +898,30 @@ fn rebuild_project_settings_page(
         let gi_status_c = gi_status.clone();
         gi_save.connect_clicked(move |_| {
             let gi_path = std::path::Path::new(&project_path_c2).join(".gitignore");
-            let content = gi_patterns_c.borrow().join("\n") + "\n";
-            match std::fs::write(&gi_path, content) {
-                Ok(()) => gi_status_c.set_label(&crate::i18n::t(lang, "ui-gitignore-saved")),
+            match read_gitignore() {
+                Ok(current) if current == *snapshot.borrow() => {}
+                Ok(_) => {
+                    gi_status_c.set_label(&crate::i18n::t(lang, "ui-gitignore-conflict"));
+                    return;
+                }
+                Err(error) => {
+                    gi_status_c.set_label(&crate::i18n::tf(lang, "ui-gitignore-read-failed", &[("error", &error.to_string())]));
+                    return;
+                }
+            }
+            let original = snapshot.borrow();
+            let separator = if original.as_deref().is_some_and(|text| text.contains("\r\n")) { "\r\n" } else { "\n" };
+            let patterns = gi_patterns_c.borrow();
+            let mut content = patterns.join(separator);
+            if !patterns.is_empty() && original.as_deref().is_none_or(|text| text.is_empty() || text.ends_with('\n')) {
+                content.push_str(separator);
+            }
+            drop(original);
+            match std::fs::write(&gi_path, &content) {
+                Ok(()) => {
+                    *snapshot.borrow_mut() = Some(content);
+                    gi_status_c.set_label(&crate::i18n::t(lang, "ui-gitignore-saved"));
+                }
                 Err(e) => gi_status_c.set_label(&format!("{}: {e}", crate::i18n::t(lang, "ui-gitignore-save-failed"))),
             }
         });

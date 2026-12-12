@@ -551,7 +551,7 @@ chat-gitignore-created = .gitignore luotu/päivitetty.
 chat-gitignore-already-ok = .gitignore on jo ajan tasalla.
 ui-gitignore-title = .gitignore
 ui-gitignore-hint = Muokkaa projektin .gitignore-rivejä. Lisää rivi, poista X-painikkeella ja tallenna erikseen.
-ui-gitignore-add-placeholder = Lisää kuvio (esim. target/, .env)
+ui-gitignore-add-placeholder = Liitä yksi tai useampi .gitignore-rivi
 ui-gitignore-add = Lisää
 ui-gitignore-save = Tallenna .gitignore
 ui-gitignore-reset-defaults = Palauta profiilin oletukset
@@ -564,3 +564,6 @@ ui-project-cloud-mode-hint = Valitse kullekin palvelulle käyttötapa. Suora kä
 ui-project-cloud-off = Ei käytössä
 ui-project-cloud-normal = Normaalisti
 ui-project-cloud-node = Solmuna
+
+ui-gitignore-conflict = Tiedosto muuttui. Avaa projektiasetukset uudelleen ennen tallennusta.
+ui-gitignore-read-failed = .gitignore-tiedoston luku epäonnistui: { $error }

@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Projektiasetusten .gitignore-editori tukee monirivistä liittämistä ja rivikohtaista poistamista.
+
 - [x] Projektin pilvipalvelut -ikkuna tallentaa palvelukohtaisen Normaali- tai Solmuna-valinnan.
 - [ ] Kytke projektin käyttötapavalinnat suoraan käyttöön ja reitityskaavioon. [Kehityssuunnitelma](docs/fi/suunnitelmat/projektin-pilvipalveluiden-kaytto.md).
 

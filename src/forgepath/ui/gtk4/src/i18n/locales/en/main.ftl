@@ -551,7 +551,7 @@ chat-gitignore-created = .gitignore created/updated.
 chat-gitignore-already-ok = .gitignore already up to date.
 ui-gitignore-title = .gitignore
 ui-gitignore-hint = Edit project .gitignore lines. Add a line, remove with X, then save separately.
-ui-gitignore-add-placeholder = Add pattern (e.g. target/, .env)
+ui-gitignore-add-placeholder = Paste one or more .gitignore lines
 ui-gitignore-add = Add
 ui-gitignore-save = Save .gitignore
 ui-gitignore-reset-defaults = Reset to profile defaults
@@ -564,3 +564,6 @@ ui-project-cloud-mode-hint = Choose how the project uses each provider. Direct u
 ui-project-cloud-off = Disabled
 ui-project-cloud-normal = Normal
 ui-project-cloud-node = As a node
+
+ui-gitignore-conflict = The file changed. Reopen project settings before saving.
+ui-gitignore-read-failed = Could not read .gitignore: { $error }
