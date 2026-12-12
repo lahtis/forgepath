@@ -902,11 +902,11 @@ fn rebuild_project_settings_page(
     gi_profile.update_property(&[gtk4::accessible::Property::Label(&profile_label)]);
     gi_profile.set_selected(profiles.iter().position(|name| *name == cfg_init.structure.profile).unwrap_or(4) as u32);
     let gi_defaults = gtk4::Button::with_label(&t.text("ui-gitignore-add-defaults"));
-    gi_defaults.set_sensitive(gi_profile.selected() < 4);
+    gi_defaults.set_sensitive(profiles.get(gi_profile.selected() as usize).is_some());
     let weak_defaults = gi_defaults.downgrade();
     gi_profile.connect_selected_notify(move |picker| {
         if let Some(button) = weak_defaults.upgrade() {
-            button.set_sensitive(profiles.get(picker.selected() as usize).is_some_and(|profile| *profile != "custom"));
+            button.set_sensitive(profiles.get(picker.selected() as usize).is_some());
         }
     });
     let profile_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);

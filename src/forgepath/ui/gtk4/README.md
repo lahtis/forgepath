@@ -176,3 +176,5 @@ Rakenne-osiossa voi lisätä omia kansioita syöttämällä yhden suhteellisen p
 GTK4 tallentaa luodut ja avatut projektit tiedostoon `~/.config/forgepath/projects/gtk4-projects.json`. XDG-asetushakemisto huomioidaan ja kansio luodaan tarvittaessa.
 
 **Luo uusi projekti → Valitse projektin rakenne** tallentaa profiilin projektiasetuksiin ja luo profiilin puuttuvat kansiot. Jos **Luo .gitignore** on valittu, tiedostoon lisätään saman profiilin puuttuvat oletussäännöt.
+
+Kaikkien rakenneprofiilien .gitignore-oletukset sisältävät `.env`-säännön. `.env.example`-tiedoston voi lisätä versionhallintaan. Lisää sääntö aiempaan projektiin valitsemalla **Rakenne → Lisää oletukset**.

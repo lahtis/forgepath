@@ -53,7 +53,7 @@ pub fn create_project_folder(root: &Path, relative: &str) -> std::io::Result<()>
 }
 
 pub fn gitignore_lines(profile: &str) -> Vec<String> {
-    match profile {
+    let mut lines = match profile {
         "python_minimal" | "python_modular" => vec![
             "__pycache__/".into(), "*.py[cod]".into(), ".venv/".into(), "venv/".into(),
             ".pytest_cache/".into(), ".ruff_cache/".into(), "*.egg-info/".into(), "dist/".into(), "build/".into(),
@@ -63,8 +63,11 @@ pub fn gitignore_lines(profile: &str) -> Vec<String> {
             "__pycache__/".into(), "*.py[cod]".into(), ".venv/".into(), "venv/".into(),
             ".pytest_cache/".into(), ".ruff_cache/".into(), "target/".into(), "**/*.rs.bk".into(),
         ],
-        _ => Vec::new(),
-    }
+        "custom" => Vec::new(),
+        _ => return Vec::new(),
+    };
+    lines.push(".env".into());
+    lines
 }
 
 pub fn plan(root: &str, settings: &ScaffoldSettings) -> ScaffoldPlan {
