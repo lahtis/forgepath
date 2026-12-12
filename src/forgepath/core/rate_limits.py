@@ -333,6 +333,23 @@ class RateLimitTracker:
             now = time.monotonic()
             previous = self._snapshots.get(key)
             if previous is None or started_at >= previous.started_at:
+                if previous is not None:
+                    reported = {
+                        (dimension, window.period_seconds)
+                        for dimension, window in snapshot.observed_windows()
+                    }
+                    active = tuple(
+                        (dimension, window)
+                        for dimension, window in previous.snapshot.observed_windows()
+                        if dimension == "requests" and window.period_seconds in (60, 86400)
+                        and window.reset is not None and window.reset > snapshot.observed_at
+                        and (dimension, window.period_seconds) not in reported
+                    )
+                    if active:
+                        snapshot = QuotaSnapshot(
+                            snapshot.observed_at, snapshot.windows, snapshot.retry_after,
+                            (*snapshot.named_windows, *active),
+                        )
                 self._snapshots[key] = _Observation(snapshot, started_at, now, cooldown)
             blocked_until = self._blocked_until.get(key, 0.0)
             if cooldown > 0:

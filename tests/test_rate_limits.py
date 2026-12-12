@@ -61,6 +61,42 @@ def test_daily_request_headers_keep_their_own_routing_reset(monkeypatch):
     assert tracker.hint(key, RateLimitConfig()).wait_seconds == 0
 
 
+def test_router_restores_only_current_credential_and_model(monkeypatch, clock, tmp_path):
+    database = StateDB(tmp_path / "state.db")
+    primary = ProviderEndpoint("studio", "https://example.test/v1", "first", "STUDIO_KEY")
+    alternate = replace(primary, model="second")
+    monkeypatch.setenv("STUDIO_KEY", "old-key")
+    calls = []
+
+    def respond(ep, **kwargs):
+        calls.append(ep.model)
+        remaining = "0" if ep == primary and len(calls) == 1 else "99"
+        return CompletionResult("ok", http_status=200, rate_limit_headers={
+            "x-ratelimit-limit-requests-day": "100",
+            "x-ratelimit-remaining-requests-day": remaining,
+            "x-ratelimit-reset-requests-day": "1800003600",
+        })
+
+    monkeypatch.setattr(router_module, "post_chat_completion_result", respond)
+
+    def start(*endpoints):
+        return ModelRouter(
+            {"coder": list(endpoints)}, state_db=database,
+            rate_limits=RateLimitConfig(enabled=True),
+        )
+
+    start(primary).complete("coder", "System", "Task")
+    start(primary, alternate).complete("coder", "System", "Task")
+    assert calls == ["first", "second"]
+    monkeypatch.setenv("STUDIO_KEY", "new-key")
+    start(primary).complete("coder", "System", "Task")
+    assert calls == ["first", "second", "first"]
+    rows = database.load_quota_limits(provider="studio")
+    assert sorted((row.model, row.remaining) for row in rows) == [
+        ("first", 0), ("first", 99), ("second", 99),
+    ]
+
+
 @pytest.fixture
 def clock(monkeypatch):
     fake = Clock()

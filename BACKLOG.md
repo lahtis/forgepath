@@ -23,6 +23,8 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Tila
 
+- [x] Palauta voimassa olevat minuutti- ja päivärajat reitittimen lähtötilaan palvelu-, malli- ja avainkohtaisesti.
+
 - [x] Kiintiöparseri huomioi erillisen `-requests-day`-päivärajan ja sen nollausajan.
 
 - [x] Käytön mukaan maksettavat oletustasot säilyvät palveluntarjoajan määrityksessä ja testikonfiguraatiossa.

@@ -50,7 +50,9 @@ from .prompts import edit_json_repair_prompt
 from .provider_error_policy import ErrorPolicyMatch
 from .providers.openai_compat import ProviderEndpoint, ProviderResponseError, post_chat_completion
 from .rate_limits import (
+    DIMENSIONS,
     QuotaSnapshot,
+    QuotaWindow,
     RateLimitConfig,
     RateLimitTracker,
     extract_rate_limit_headers,
@@ -160,6 +162,7 @@ class ModelRouter:
         self.load_dotenv = bool(load_dotenv)
         self.dotenv_path = str(dotenv_path or "")
         self._quota = RateLimitTracker()
+        self._restored_quota_keys: set[tuple[str, str, str]] = set()
         self.model_quality = model_quality if model_quality is not None else ModelQualityConfig()
         self._limit_files = limit_files
         self._limit_catalog = self._make_limit_catalog(self.rate_limits, template_limits)
@@ -806,16 +809,48 @@ class ModelRouter:
         return out, None, None, None, {}
 
     @staticmethod
-    def _quota_key(ep: ProviderEndpoint) -> tuple[str, str, str]:
-        return ep.base_url.rstrip("/"), ep.model, ep.api_key_env
+    def _quota_key(ep: ProviderEndpoint, api_key: str) -> tuple[str, str, str]:
+        scope_id = sha256(
+            f"{ep.name}\0{ep.base_url.rstrip('/')}\0{api_key}".encode()
+        ).hexdigest()
+        return ep.name, ep.model, scope_id
 
-    def _persist_quota(self, ep: ProviderEndpoint, snapshot: QuotaSnapshot) -> None:
+    def _restore_quota(self, key: tuple[str, str, str]) -> None:
+        read = getattr(self.state_db, "load_quota_limits", None)
+        if read is None:
+            return
+        with self._state_lock:
+            if key in self._restored_quota_keys:
+                return
+            provider, model, scope_id = key
+            try:
+                rows = read(provider=provider, model=model)
+            except (OSError, sqlite3.Error):
+                logger.debug("Could not load persisted rate limits", exc_info=True)
+                return
+            now = time.time()
+            windows = tuple(
+                ("requests", QuotaWindow(row.limit, row.remaining, row.reset_at, row.period_seconds))
+                for row in rows
+                if row.scope_id == scope_id and row.source == "response_header"
+                and row.dimension == "requests" and row.period_seconds in (60, 86400)
+                and row.observed_at is not None and row.observed_at <= now
+                and row.reset_at is not None and row.reset_at > now
+            )
+            if windows:
+                empty = (QuotaWindow(None, None, None),) * len(DIMENSIONS)
+                self._quota.observe(key, QuotaSnapshot(now, empty, None, windows), float("-inf"))
+            self._restored_quota_keys.add(key)
+
+    def _persist_quota(
+        self, ep: ProviderEndpoint, snapshot: QuotaSnapshot, quota_key: tuple[str, str, str],
+    ) -> None:
         if self.state_db is None:
             return
         windows = snapshot.observed_windows()
         if not windows:
             return
-        scope_id = sha256(f"{ep.base_url.rstrip('/')}\0{ep.api_key_env}".encode()).hexdigest()
+        scope_id = quota_key[2]
         rows = [
             QuotaLimitRow(
                 ep.name, ep.model, "unknown", scope_id, dimension, window.period_seconds,
@@ -864,7 +899,10 @@ class ModelRouter:
     def _quota_rank(
         self, ep: ProviderEndpoint, policy: RateLimitConfig, priority: float,
     ) -> tuple[bool, bool, float]:
-        hint = self._quota.hint(self._quota_key(ep), policy)
+        api_key = os.environ.get(ep.api_key_env, "") if ep.api_key_env else "ollama"
+        key = self._quota_key(ep, api_key)
+        self._restore_quota(key)
+        hint = self._quota.hint(key, policy)
         with self._state_lock:
             health = self._health.get(self._key(ep))
             latency = health.latency_ema_ms if health else 0.0
@@ -1111,7 +1149,9 @@ class ModelRouter:
             endpoint_key = (ep.base_url.rstrip("/"), ep.model, api_key)
             if endpoint_key in failed_endpoints:
                 return None
-            quota_key = self._quota_key(ep)
+            quota_key = self._quota_key(ep, api_key)
+            if policy.enabled:
+                self._restore_quota(quota_key)
             is_mistral = provider_error_config(ep.name, ep.base_url) is MISTRAL
             with self._state_lock:
                 cooling_down = self._is_on_cooldown(ep)
@@ -1230,7 +1270,7 @@ class ModelRouter:
                         span.set_rate_limits(snapshot, headers, api_key)
                         if status is not None or headers:
                             self._quota.observe(quota_key, snapshot, start_perf)
-                            self._persist_quota(ep, snapshot)
+                            self._persist_quota(ep, snapshot, quota_key)
                         record_llm_io(
                             phase="response",
                             api_key=api_key,
@@ -1424,7 +1464,7 @@ class ModelRouter:
                             self._quota.observe(
                                 quota_key, snapshot, start_perf, quota_delay if limited else 0.0,
                             )
-                            self._persist_quota(ep, snapshot)
+                            self._persist_quota(ep, snapshot, quota_key)
                         if pool_slot is not None and not capacity_error:
                             node_delay = cooldown if norm.code == LOCAL_CONNECTION_FAILED else provider_delay
                             pool.record_failure(pool_slot, error=norm, provider_delay=node_delay)
@@ -1518,7 +1558,9 @@ class ModelRouter:
             blocked_before_request = True
             if not policy.enabled:
                 return
-            hint = self._quota.hint(self._quota_key(ep), policy)
+            key = self._quota_key(ep, api_key)
+            self._restore_quota(key)
+            hint = self._quota.hint(key, policy)
             if not hint.long_exhausted and hint.wait_seconds > 0:
                 key = (ep.base_url.rstrip("/"), ep.model, api_key)
                 retry_at[key] = max(

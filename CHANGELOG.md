@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Restore unexpired minute and daily request quotas from SQLite for the same provider, endpoint, model, and API credential.
+
 - Parse daily request quota headers separately from the shorter request window and honor both reset times in quota-aware routing.
 
 - Support pay-as-you-go and combined free and pay-as-you-go provider classifications.

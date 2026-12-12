@@ -186,6 +186,10 @@ forgepath "Korjaa asetusten jäsennysvirhe" --repo . --config config.hybrid.toml
 Kun palvelu ilmoittaa erillisen päiväikkunan `x-ratelimit-*-requests-day`-otsakkeilla,
 kiintiöreititys huomioi sen jäljellä olevan pyyntömäärän ja nollausajan rinnakkain
 lyhyemmän pyyntöikkunan kanssa.
+Uusi reititin lukee tilatietokannasta saman palvelun, osoitteen, mallin ja
+API-avaimen minuutti- ja päivärajat ennen kohteen ensimmäistä valintaa,
+jos nollausaika on vielä tulevaisuudessa. Tietokanta käyttää avaimen
+tiivistettä tunnisteen osana. Eri mallin havainnot tallentuvat omille riveilleen.
 `shadow` laskee havaitusta laatudatasta mallipisteitä ja kirjaa ne jäljitykseen.
 `suggest` voi ehdottaa mallinvaihtoa. OpenRouterin suurempi mallilistan lukuraja
 koskee `providers check` -komentoa. Pilveen reititetyn kutsun konteksti voi
