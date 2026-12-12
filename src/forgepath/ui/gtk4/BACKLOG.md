@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Vanhat roolikohtaiset malliohitukset poistettu projektiasetuksista.
+
 - [x] Projektiasetusten otsikko ja tallennusrivi on sisennetty lomakkeen tasalle.
 
 - [x] Numeroiduista paikallisyhteyksistä tallennetaan vain Normaali- ja Solmu-valinnat.

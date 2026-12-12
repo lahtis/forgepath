@@ -18,14 +18,6 @@ pub struct ProjectUiSettings {
     #[serde(default)]
     pub no_branch_default: bool,
     #[serde(default)]
-    pub planner_model: String,
-    #[serde(default)]
-    pub coder_model: String,
-    #[serde(default)]
-    pub reviewer_model: String,
-    #[serde(default)]
-    pub tester_model: String,
-    #[serde(default)]
     pub structure: super::settings::ScaffoldSettings,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub structure_folders: Vec<String>,

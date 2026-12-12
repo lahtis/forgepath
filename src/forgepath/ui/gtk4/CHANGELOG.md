@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Remove legacy project role model override fields in favor of provider role selection.
+
 - Align the project settings header and save row with the form margins.
 
 - Persist numbered local provider connections only when enabled for the project.

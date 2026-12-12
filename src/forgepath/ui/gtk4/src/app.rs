@@ -614,26 +614,6 @@ fn rebuild_project_settings_page(
 
     let role_page = gtk4::Box::builder().orientation(gtk4::Orientation::Vertical)
         .spacing(12).margin_top(20).margin_bottom(20).margin_start(20).margin_end(20).build();
-    // Role overrides
-    let model_title = gtk4::Label::builder().label(&t.text("ui-project-settings-role-overrides")).halign(gtk4::Align::Start).css_classes(["heading"]).margin_top(8).build();
-    role_page.append(&model_title);
-    let planner = gtk4::Entry::builder().text(&cfg_init.planner_model).placeholder_text(&t.text("ui-project-settings-planner-placeholder")).build();
-    let coder = gtk4::Entry::builder().text(&cfg_init.coder_model).placeholder_text(&t.text("ui-project-settings-coder-placeholder")).build();
-    let reviewer = gtk4::Entry::builder().text(&cfg_init.reviewer_model).placeholder_text(&t.text("ui-project-settings-reviewer-placeholder")).build();
-    let tester = gtk4::Entry::builder().text(&cfg_init.tester_model).placeholder_text(&t.text("ui-project-settings-tester-placeholder")).build();
-    let role_planner = t.text("ui-project-settings-role-planner");
-    let role_coder = t.text("ui-project-settings-role-coder");
-    let role_reviewer = t.text("ui-project-settings-role-reviewer");
-    let role_tester = t.text("ui-project-settings-role-tester");
-    for (label, entry) in [(role_planner.as_str(), &planner), (role_coder.as_str(), &coder), (role_reviewer.as_str(), &reviewer), (role_tester.as_str(), &tester)] {
-        let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        row.append(&gtk4::Label::builder().label(label).width_chars(10).xalign(0.0).build());
-        entry.set_hexpand(true);
-        entry.update_property(&[gtk4::accessible::Property::Label(label)]);
-        row.append(entry);
-        role_page.append(&row);
-    }
-
     let collect_provider_modes = ui::project_providers::append_choices(&role_page, &project_path, &cfg_init, lang);
 
     use crate::services::{project_settings, router_drafts, settings};
@@ -1165,10 +1145,6 @@ fn rebuild_project_settings_page(
         next.no_branch_default = no_branch.is_active();
         next.core_config_path = core_cfg.text().trim().to_string();
         collect_provider_modes(&mut next);
-        next.planner_model = planner.text().trim().to_string();
-        next.coder_model = coder.text().trim().to_string();
-        next.reviewer_model = reviewer.text().trim().to_string();
-        next.tester_model = tester.text().trim().to_string();
         if let Some(profile) = profiles.get(gi_profile.selected() as usize) {
             next.structure.profile = (*profile).to_owned();
         }

@@ -420,22 +420,18 @@ pub fn planning_target(
             id != "ollama" && profile.preset == *id
         }
     });
-    let model = if !saved.planner_model.is_empty() {
-        Some(saved.planner_model.clone())
-    } else {
-        profile
-            .and_then(|profile| profile.primary_model.clone())
-            .or_else(|| {
-                if id == "ollama" {
-                    settings.chat_model.clone()
-                } else {
-                    None
-                }
-            })
-            .or_else(|| profile.and_then(|profile| profile.discovered_models.first().cloned()))
-            .or_else(|| (!form.model.is_empty()).then(|| form.model.clone()))
-    }
-    .ok_or_else(|| format!("{id}: no model selected"))?;
+    let model = profile
+        .and_then(|profile| profile.primary_model.clone())
+        .or_else(|| {
+            if id == "ollama" {
+                settings.chat_model.clone()
+            } else {
+                None
+            }
+        })
+        .or_else(|| profile.and_then(|profile| profile.discovered_models.first().cloned()))
+        .or_else(|| (!form.model.is_empty()).then(|| form.model.clone()))
+        .ok_or_else(|| format!("{id}: no model selected"))?;
     let url = if saved.local_instances.contains_key(id) {
         &form.base_url
     } else if id == "ollama" {
