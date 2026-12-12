@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Save provider edits to the selected catalog or personal directory and offer a separate export to personal services without replacing an existing copy.
+
 - Protect saved personal provider profiles against overwrites from unopened or stale forms.
 
 - Open the saved personal version of a catalog entry when its provider ID matches.

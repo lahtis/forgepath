@@ -160,31 +160,6 @@ pub fn list_directory(dir: &Path) -> std::io::Result<Vec<RouterDraftSummary>> {
     Ok(out)
 }
 
-pub fn list_catalog(dir: &Path, own_dir: Option<&Path>) -> std::io::Result<Vec<RouterDraftSummary>> {
-    let mut catalog = list_directory(dir)?;
-    let provider_id = |entry: &RouterDraftSummary| {
-        load_form(&entry.path).ok().map(|(form, _)| form.id)
-            .filter(|id| !id.trim().is_empty())
-    };
-    let mut overrides = std::collections::BTreeMap::new();
-    if let Some(own_dir) = own_dir {
-        for entry in list_directory(own_dir)? {
-            if let Some(id) = provider_id(&entry) {
-                let canonical = entry.name == format!("{}.toml", id.replace('/', "-"));
-                if canonical || !overrides.contains_key(&id) {
-                    overrides.insert(id, entry.path);
-                }
-            }
-        }
-    }
-    for entry in &mut catalog {
-        if let Some(path) = provider_id(entry).and_then(|id| overrides.get(&id)) {
-            entry.path = path.clone();
-        }
-    }
-    Ok(catalog)
-}
-
 pub fn load_form(path: &Path) -> Result<(RouterForm, toml::Value), String> {
     let raw = fs::read_to_string(path).map_err(|e| e.to_string())?;
     let value: toml::Value = toml::from_str(&raw).map_err(|e| e.to_string())?;
@@ -513,29 +488,27 @@ fn is_numeric_key(key: &str) -> bool {
     matches!(key, "timeout" | "num_ctx" | "rpm" | "rpd" | "tpm" | "tpd" | "cooldown_seconds" | "max_retries_per_model" | "cap_hours" | "default_hours" | "quarantine_hours" | "base_max_seconds")
 }
 
-pub fn save_ui_draft(form: &RouterForm, original: &toml::Value) -> Result<PathBuf, String> {
-    let value = apply_form(original.clone(), form)?;
-    save_ui_draft_value(&value, None)
-}
-
-pub fn save_ui_draft_value(
+pub fn save_provider_to_directory(
+    dir: &Path,
     value: &toml::Value,
     snapshot: Option<(&Path, &toml::Value)>,
 ) -> Result<PathBuf, String> {
-    // Draft save: allow incomplete drafts; use Validate button for checks.
-    if !value.is_table() {
-        return Err("root ei ole taulu".into());
+    let provider = value.get("provider").and_then(toml::Value::as_table);
+    let id = get_str(provider, "id");
+    let name = id.trim().replace('/', "-");
+    let name = if name.is_empty() { "draft" } else { &name };
+    if snapshot.is_some_and(|(path, _)| {
+        !path.parent().is_some_and(|parent| {
+            parent == dir || parent.canonicalize().ok()
+                .zip(dir.canonicalize().ok())
+                .is_some_and(|(parent, dir)| parent == dir)
+        })
+    }) {
+        return Err("The open provider belongs to another directory. Open a provider from the selected list before saving.".into());
     }
-    let dir = ui_drafts_dir().ok_or("no config dir")?;
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let name = value
-        .get("provider")
-        .and_then(|p| p.get("id"))
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or("draft");
-    let file = dir.join(format!("{}.toml", name.replace('/', "-")));
+    let file = snapshot.map(|(path, _)| path.to_owned())
+        .unwrap_or_else(|| dir.join(format!("{name}.toml")));
+    fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     let body = toml::to_string_pretty(value).map_err(|e| e.to_string())?;
     write_ui_draft(&file, &body, snapshot)?;
     Ok(file)
@@ -551,6 +524,9 @@ fn write_ui_draft(
     let conflict = || "A newer or unopened copy exists. Reopen your saved provider before saving.".to_string();
     if let Some((opened, original)) = snapshot {
         if opened == file {
+            if fs::symlink_metadata(file).map_err(|error| error.to_string())?.file_type().is_symlink() {
+                return Err("Cannot overwrite a symbolic link. Open the original provider file instead.".into());
+            }
             let (_, current) = load_form(file).map_err(|_| conflict())?;
             if &current != original {
                 return Err(conflict());
@@ -697,19 +673,24 @@ mod tests {
 
 
     #[test]
-    fn catalog_opens_own_version_by_id_without_adding_own_only_entries() {
+    fn catalog_save_and_personal_export_use_separate_files() {
         let temp = tempfile::tempdir().unwrap();
         let catalog = temp.path().join("catalog");
         let own = temp.path().join("own");
-        fs::create_dir(&catalog).unwrap();
-        fs::create_dir(&own).unwrap();
-        fs::write(catalog.join("original.toml"), "[provider]\nid = 'demo'").unwrap();
-        fs::write(own.join("demo.toml"), "[provider]\nid = 'demo'\nname = 'Updated'").unwrap();
-        fs::write(own.join("original.toml"), "[provider]\nid = 'other'").unwrap();
-        let list = list_catalog(&catalog, Some(&own)).unwrap();
-        assert_eq!(list.len(), 1);
-        assert_eq!(list[0].name, "original.toml");
-        assert_eq!(load_form(&list[0].path).unwrap().0.name, "Updated");
+        let original: toml::Value = "[provider]\nid = 'demo'\nname = 'Original'".parse().unwrap();
+        let mut updated = original.clone();
+        updated["provider"]["name"] = toml::Value::String("Updated".into());
+        let catalog_file = save_provider_to_directory(&catalog, &original, None).unwrap();
+        let personal_file = save_provider_to_directory(&own, &original, None).unwrap();
+
+        save_provider_to_directory(&catalog, &updated, Some((&catalog_file, &original))).unwrap();
+        assert_eq!(load_form(&catalog_file).unwrap().1, updated);
+        assert_eq!(load_form(&personal_file).unwrap().1, original);
+        assert!(save_provider_to_directory(&own, &updated, None).is_err());
+        assert!(save_provider_to_directory(&own, &updated, Some((&catalog_file, &updated))).is_err());
+        assert_eq!(load_form(&personal_file).unwrap().1, original);
+        save_provider_to_directory(&own, &updated, Some((&personal_file, &original))).unwrap();
+        assert_eq!(load_form(&personal_file).unwrap().1, updated);
     }
 
     #[test]

@@ -503,3 +503,7 @@ ui-router-model-concurrency = Per-model concurrency (model = count)
 
 ui-router-provider-country = Provider country
 ui-router-provider-region = Provider region
+
+ui-router-save-catalog = Save to catalog
+ui-router-copy-to-own = Export to my services
+ui-router-saved-provider = Saved: { $path }

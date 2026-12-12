@@ -1033,7 +1033,17 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
 
     let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let validate_btn = gtk4::Button::with_label(&t.text("ui-router-validate"));
-    let save_btn = gtk4::Button::with_label(&t.text("ui-router-save-ui-draft"));
+    let save_btn = gtk4::Button::with_label(&t.text("ui-router-save-catalog"));
+    let copy_to_own = gtk4::Button::with_label(&t.text("ui-router-copy-to-own"));
+    {
+        let save_btn = save_btn.clone();
+        let copy_to_own = copy_to_own.clone();
+        own_source.connect_toggled(move |source| {
+            let key = if source.is_active() { "ui-router-save-ui-draft" } else { "ui-router-save-catalog" };
+            save_btn.set_label(&crate::i18n::t(lang, key));
+            copy_to_own.set_visible(!source.is_active());
+        });
+    }
     let form_to_raw_btn = gtk4::Button::with_label(&t.text("ui-router-form-to-toml"));
     let raw_to_form_btn = gtk4::Button::with_label(&t.text("ui-router-toml-to-form"));
     let graph_btn = gtk4::Button::with_label(&t.text("ui-router-graph"));
@@ -1047,6 +1057,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     save_btn.add_css_class("suggested-action");
     actions.append(&validate_btn);
     actions.append(&save_btn);
+    actions.append(&copy_to_own);
     let raw_actions = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     raw_actions.append(&form_to_raw_btn);
     raw_actions.append(&raw_to_form_btn);
@@ -1096,7 +1107,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             list_message.set_label(&message);
         })
     };
+    let active_directory = std::rc::Rc::new(std::cell::RefCell::new(None));
     let load_list = {
+        let active_directory = active_directory.clone();
         let state = state.clone();
         let all_drafts = all_drafts.clone();
         let render_list = render_list.clone();
@@ -1117,13 +1130,8 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             };
             source_path.set_label(&directory.as_ref().map(|dir| dir.display().to_string())
                 .unwrap_or_else(|| crate::i18n::t(lang, "ui-router-source-unavailable")));
-            let result = directory.as_ref().map(|dir| {
-                if own_source.is_active() {
-                    router_drafts::list_directory(dir)
-                } else {
-                    router_drafts::list_catalog(dir, router_drafts::ui_drafts_dir().as_deref())
-                }
-            });
+            let result = directory.as_deref().map(router_drafts::list_directory);
+            *active_directory.borrow_mut() = directory;
             let (drafts, error) = match result {
                 Some(Ok(drafts)) => (drafts, None),
                 Some(Err(error)) => (Vec::new(), Some(error.to_string())),
@@ -1632,7 +1640,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         });
     }
 
-    {
+    for (button, export) in [(save_btn, false), (copy_to_own, true)] {
         let collect_form = collect_form.clone();
         let current_base_value = current_base_value.clone();
         let raw_view = raw_view.clone();
@@ -1642,39 +1650,42 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let selected_path = selected_path.clone();
         let saved_snapshot = saved_snapshot.clone();
         let original_value = original_value.clone();
-        save_btn.connect_clicked(move |_| {
-            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let form = collect_form();
-                match router_drafts::apply_form(current_base_value(), &form) {
-                    Ok(value) => {
-                        if let Ok(raw) = toml::to_string_pretty(&value) { raw_view.buffer().set_text(&raw); }
-                        let result = {
-                            let path = selected_path.borrow();
-                            let snapshot = saved_snapshot.borrow();
-                            router_drafts::save_ui_draft_value(&value, path.as_deref().zip(snapshot.as_ref()))
-                        };
-                        match result {
-                            Ok(path) => {
-                                *selected_path.borrow_mut() = Some(path.clone());
-                                *saved_snapshot.borrow_mut() = Some(value.clone());
-                                *original_value.borrow_mut() = value;
-                                status_label.set_label(&crate::i18n::tf(lang, "ui-router-saved-ui-draft", &[("path", &path.display().to_string())]));
-                                editing_path.set_label(&crate::i18n::tf(lang, "ui-router-loaded", &[("path", &path.display().to_string())]));
-                                // Refresh after the save callback to avoid selection re-entry.
-                                let load_list = load_list.clone();
-                                gtk4::glib::idle_add_local_once(move || load_list());
-                            }
-                            Err(e) => status_label.set_label(&crate::i18n::tf(lang, "ui-router-save-failed", &[("error", &e.to_string())])),
+        let active_directory = active_directory.clone();
+        button.connect_clicked(move |_| {
+            let destination = if export {
+                router_drafts::ui_drafts_dir()
+            } else {
+                active_directory.borrow().clone()
+            };
+            let Some(directory) = destination else {
+                status_label.set_label(&crate::i18n::t(lang, "ui-router-source-unavailable"));
+                return;
+            };
+            let result = router_drafts::apply_form(current_base_value(), &collect_form()).and_then(|value| {
+                let opened = selected_path.borrow();
+                let snapshot = saved_snapshot.borrow();
+                let original = if export { None } else { opened.as_deref().zip(snapshot.as_ref()) };
+                router_drafts::save_provider_to_directory(&directory, &value, original)
+                    .map(|path| (path, value))
+            });
+            match result {
+                Ok((path, value)) => {
+                    let display = path.display().to_string();
+                    let key = if export { "ui-router-exported" } else { "ui-router-saved-provider" };
+                    status_label.set_label(&crate::i18n::tf(lang, key, &[("path", &display)]));
+                    if !export {
+                        if let Ok(raw) = toml::to_string_pretty(&value) {
+                            raw_view.buffer().set_text(&raw);
                         }
+                        *selected_path.borrow_mut() = Some(path);
+                        *saved_snapshot.borrow_mut() = Some(value.clone());
+                        *original_value.borrow_mut() = value;
+                        editing_path.set_label(&crate::i18n::tf(lang, "ui-router-loaded", &[("path", &display)]));
+                        let load_list = load_list.clone();
+                        gtk4::glib::idle_add_local_once(move || load_list());
                     }
-                    Err(e) => status_label.set_label(&crate::i18n::tf(lang, "ui-router-error", &[("error", &e.to_string())])),
                 }
-            }));
-            if let Err(e) = result {
-                let msg = if let Some(s) = e.downcast_ref::<&str>() { s.to_string() }
-                    else if let Some(s) = e.downcast_ref::<String>() { s.clone() }
-                    else { crate::i18n::t(lang, "ui-router-unknown-panic") };
-                status_label.set_label(&crate::i18n::tf(lang, "ui-router-save-internal-error", &[("error", &msg)]));
+                Err(error) => status_label.set_label(&crate::i18n::tf(lang, "ui-router-save-failed", &[("error", &error)])),
             }
         });
     }

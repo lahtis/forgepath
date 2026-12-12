@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Katalogi ja Omat palvelut tallentavat omaan kansioonsa. Katalogista voi viedä erillisen kopion Omiin palveluihin.
+
 - [x] Estä oman palvelun ylikirjoitus vanhasta tai avaamattomasta lomakkeesta.
 
 - [x] Katalogi avaa samalla palveluntarjoajan tunnisteella tallennetun oman version.
