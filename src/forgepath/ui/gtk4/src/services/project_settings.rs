@@ -27,6 +27,8 @@ pub struct ProjectUiSettings {
     pub tester_model: String,
     #[serde(default)]
     pub structure: super::settings::ScaffoldSettings,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub structure_folders: Vec<String>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub provider_addresses: std::collections::BTreeMap<String, ProviderAddress>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]

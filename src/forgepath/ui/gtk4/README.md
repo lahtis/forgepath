@@ -170,3 +170,5 @@ Valitse **Projektin asetukset → Rakenne → Profiili** ja tallenna projektin a
 Rust- ja monorepoprofiilien `target/` ohittaa Cargo-käännöstuotokset myös alikansioissa. Lisää päivitetty sääntö olemassa olevaan projektiin painamalla **Lisää oletukset**.
 
 Rakenne näyttää valitun profiilin kansiot tunnisteina. Tila päivittyy, kun vaihdat profiilia tai luot kansiot.
+
+Rakenne-osiossa voi lisätä omia kansioita syöttämällä yhden suhteellisen polun per rivi ja painamalla **Lisää**. Kansiot luodaan projektiin ja niiden tunnisteet tallentuvat projektiasetuksiin.

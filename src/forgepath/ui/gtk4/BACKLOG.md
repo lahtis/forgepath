@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Rakenne-osioon voi lisätä omia kansioita monirivisestä kentästä.
+
 - [x] Rakenneprofiilin kansiot ja niiden tila näkyvät tunnisteina ennen luontia.
 
 - [x] Kansiorakenne ja .gitignore-editori ovat samassa taitettavassa Rakenne-osiossa.

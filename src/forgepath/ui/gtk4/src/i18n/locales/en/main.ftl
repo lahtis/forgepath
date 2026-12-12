@@ -584,3 +584,5 @@ ui-gitignore-structure-pending = Review and save .gitignore changes before apply
 ui-project-folders-empty = This profile has no default folders.
 ui-project-folder-present = { $path } · exists
 ui-project-folder-missing = { $path } · missing
+
+ui-project-add-folders-hint = Enter one folder path per line, for example src/helpers or docs/examples.

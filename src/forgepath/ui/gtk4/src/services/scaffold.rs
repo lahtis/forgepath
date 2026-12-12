@@ -27,6 +27,30 @@ pub fn profile_directories(profile: &str) -> Vec<String> {
     }
 }
 
+pub fn create_project_folder(root: &Path, relative: &str) -> std::io::Result<()> {
+    use std::{io, path::Component};
+
+    let mut folder = root.canonicalize()?;
+    let mut components = Path::new(relative).components().peekable();
+    if components.peek().is_none() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "Empty folder path"));
+    }
+    let parts: Vec<_> = components.collect();
+    if parts.iter().any(|part| !matches!(part, Component::Normal(_))) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "Expected a relative folder path inside the project"));
+    }
+    for part in parts {
+        folder.push(part.as_os_str());
+        match fs::symlink_metadata(&folder) {
+            Ok(metadata) if metadata.is_dir() => {}
+            Ok(_) => return Err(io::Error::new(io::ErrorKind::AlreadyExists, "Path is a file or symbolic link")),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => fs::create_dir(&folder)?,
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
 pub fn gitignore_lines(profile: &str) -> Vec<String> {
     match profile {
         "python_minimal" | "python_modular" => vec![

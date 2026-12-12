@@ -924,7 +924,12 @@ fn rebuild_project_settings_page(
                 folders.remove(&child);
             }
             let Some(profile) = profiles.get(selection as usize) else { return; };
-            let paths = crate::services::scaffold::profile_directories(profile);
+            let mut paths = crate::services::scaffold::profile_directories(profile);
+            for path in crate::services::project_settings::load_project_settings(&project_path).structure_folders {
+                if !paths.contains(&path) {
+                    paths.push(path);
+                }
+            }
             if paths.is_empty() {
                 folders.insert(&gtk4::Label::new(Some(&crate::i18n::t(lang, "ui-project-folders-empty"))), -1);
             }
@@ -957,6 +962,7 @@ fn rebuild_project_settings_page(
         let rebuild = rebuild_gitignore_rows.clone();
         let read = read_gitignore.clone();
         let gitignore_status = gi_status.clone();
+        let refresh_folders = refresh_folders.clone();
         create_structure.connect_clicked(move |_| {
             let Some(profile) = profiles.get(profile_picker.selected() as usize) else { return; };
             let settings = crate::services::settings::ScaffoldSettings {
@@ -1003,6 +1009,49 @@ fn rebuild_project_settings_page(
     }
     structure_content.append(&create_structure);
     structure_content.append(&structure_status);
+    let folder_label = t.text("ui-project-add-folders-hint");
+    structure_content.append(&gtk4::Label::builder().label(&folder_label).xalign(0.0).wrap(true).build());
+    let folder_input = gtk4::TextView::builder().monospace(true).build();
+    folder_input.update_property(&[gtk4::accessible::Property::Label(&folder_label)]);
+    let folder_input_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    folder_input_row.append(&gtk4::ScrolledWindow::builder().min_content_height(72)
+        .has_frame(true).hexpand(true).child(&folder_input).build());
+    let add_folders = gtk4::Button::with_label(&t.text("ui-gitignore-add"));
+    add_folders.set_valign(gtk4::Align::End);
+    folder_input_row.append(&add_folders);
+    structure_content.append(&folder_input_row);
+    {
+        let project_path = project_path.clone();
+        let profile = gi_profile.clone();
+        let status = structure_status.clone();
+        add_folders.connect_clicked(move |_| {
+            let buffer = folder_input.buffer();
+            let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
+            let mut current = crate::services::project_settings::load_project_settings(&project_path);
+            let mut failures = Vec::new();
+            for path in text.lines().map(str::trim).filter(|path| !path.is_empty()) {
+                match crate::services::scaffold::create_project_folder(std::path::Path::new(&project_path), path) {
+                    Ok(()) => {
+                        if !current.structure_folders.iter().any(|saved| saved == path) {
+                            current.structure_folders.push(path.to_owned());
+                        }
+                    }
+                    Err(error) => failures.push(format!("{path}: {error}")),
+                }
+            }
+            if let Err(error) = crate::services::project_settings::save_project_settings(&current) {
+                status.set_label(&crate::i18n::tf(lang, "ui-project-settings-save-error", &[("error", &error.to_string())]));
+                return;
+            }
+            refresh_folders(profile.selected());
+            if failures.is_empty() {
+                buffer.set_text("");
+                status.set_label(&crate::i18n::t(lang, "ui-project-settings-saved"));
+            } else {
+                status.set_label(&crate::i18n::tf(lang, "ui-project-create-structure-failed", &[("paths", &failures.join(", "))]));
+            }
+        });
+    }
     structure_content.append(&gi_card);
     structure.set_child(Some(&structure_content));
     page.append(&structure);

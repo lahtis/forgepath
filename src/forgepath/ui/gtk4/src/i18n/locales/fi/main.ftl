@@ -584,3 +584,5 @@ ui-gitignore-structure-pending = Tarkista ja tallenna .gitignore-muutokset ennen
 ui-project-folders-empty = Profiililla ei ole oletuskansioita.
 ui-project-folder-present = { $path } · olemassa
 ui-project-folder-missing = { $path } · puuttuu
+
+ui-project-add-folders-hint = Lisää kansiopolut yksi per rivi, esimerkiksi src/helpers tai docs/examples.
