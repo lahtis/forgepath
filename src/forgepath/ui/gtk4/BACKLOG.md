@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Projektikohtaiset roolien malliohjaukset omalla välilehdellään.
+
 - [x] Kaikki rakenneprofiilit lisäävät oletuksiin tarkan `.env`-säännön.
 
 - [x] Kaikki rakenneprofiilit sisältävät `docs/`-kansion.

@@ -162,16 +162,10 @@ fn build_ui(app: &adw::Application) {
         .build();
 
     let project_settings_holder = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-    let project_settings_scroller = gtk4::ScrolledWindow::builder()
-        .vexpand(true)
-        .hexpand(true)
-        .child(&project_settings_holder)
-        .build();
-
     let stack = gtk4::Stack::new();
     stack.add_named(&chat_page, Some("chat"));
     stack.add_named(&settings_scroller, Some("settings"));
-    stack.add_named(&project_settings_scroller, Some("project-settings"));
+    stack.add_named(&project_settings_holder, Some("project-settings"));
     stack.set_visible_child_name("chat");
 
     let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
@@ -567,7 +561,7 @@ fn rebuild_project_settings_page(
         back.connect_clicked(move |_| stack.set_visible_child_name("chat"));
     }
     top.append(&back);
-    page.append(&top);
+    holder.append(&top);
 
     let Some(project_path) = project else {
         let msg = gtk4::Label::builder()
@@ -623,9 +617,11 @@ fn rebuild_project_settings_page(
     let core_cfg = gtk4::Entry::builder().text(&cfg_init.core_config_path).placeholder_text(&t.text("ui-project-settings-core-config-placeholder")).build();
     page.append(&core_cfg);
 
+    let role_page = gtk4::Box::builder().orientation(gtk4::Orientation::Vertical)
+        .spacing(12).margin_top(20).margin_bottom(20).margin_start(20).margin_end(20).build();
     // Role overrides
     let model_title = gtk4::Label::builder().label(&t.text("ui-project-settings-role-overrides")).halign(gtk4::Align::Start).css_classes(["heading"]).margin_top(8).build();
-    page.append(&model_title);
+    role_page.append(&model_title);
     let planner = gtk4::Entry::builder().text(&cfg_init.planner_model).placeholder_text(&t.text("ui-project-settings-planner-placeholder")).build();
     let coder = gtk4::Entry::builder().text(&cfg_init.coder_model).placeholder_text(&t.text("ui-project-settings-coder-placeholder")).build();
     let reviewer = gtk4::Entry::builder().text(&cfg_init.reviewer_model).placeholder_text(&t.text("ui-project-settings-reviewer-placeholder")).build();
@@ -638,8 +634,9 @@ fn rebuild_project_settings_page(
         let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         row.append(&gtk4::Label::builder().label(label).width_chars(10).xalign(0.0).build());
         entry.set_hexpand(true);
+        entry.update_property(&[gtk4::accessible::Property::Label(label)]);
         row.append(entry);
-        page.append(&row);
+        role_page.append(&row);
     }
 
     use crate::services::{project_settings, router_drafts, settings};
@@ -1154,10 +1151,11 @@ fn rebuild_project_settings_page(
     let status_msg = gtk4::Label::builder().label("").halign(gtk4::Align::Start).hexpand(true).css_classes(["dim-label"]).build();
     actions.append(&save);
     actions.append(&status_msg);
-    page.append(&actions);
+
 
     let project_path_c = project_path.clone();
     let cfg_c = cfg.clone();
+    let save_status = status_msg.clone();
     save.connect_clicked(move |_| {
         let (start, end) = notes.buffer().bounds();
         let notes_text = notes.buffer().text(&start, &end, false).to_string();
@@ -1187,15 +1185,23 @@ fn rebuild_project_settings_page(
         match crate::services::project_settings::save_project_settings(&next) {
             Ok(()) => {
                 *cfg_c.borrow_mut() = next.clone();
-                status_msg.set_label(&crate::i18n::t(lang, "ui-project-settings-saved"));
+                save_status.set_label(&crate::i18n::t(lang, "ui-project-settings-saved"));
                 status.set_label(&crate::i18n::tf(lang, "ui-project-settings-saved-status", &[("path", &next.path)]));
             }
-            Err(e) => status_msg.set_label(&crate::i18n::tf(lang, "ui-project-settings-save-error", &[("error", &e.to_string())])),
+            Err(e) => save_status.set_label(&crate::i18n::tf(lang, "ui-project-settings-save-error", &[("error", &e.to_string())])),
         }
     });
 
-    let scroll = gtk4::ScrolledWindow::builder().vexpand(true).child(&page).build();
-    holder.append(&scroll);
+    status_msg.set_accessible_role(gtk4::AccessibleRole::Status);
+    let tabs = gtk4::Stack::builder().vexpand(true).build();
+    let general_scroll = gtk4::ScrolledWindow::builder().child(&page).build();
+    let roles_scroll = gtk4::ScrolledWindow::builder().child(&role_page).build();
+    tabs.add_titled(&general_scroll, Some("general"), &t.text("ui-project-settings-general-tab"));
+    tabs.add_titled(&roles_scroll, Some("roles"), &t.text("ui-project-settings-roles-tab"));
+    let switcher = gtk4::StackSwitcher::builder().stack(&tabs).halign(gtk4::Align::Center).build();
+    holder.append(&switcher);
+    holder.append(&tabs);
+    holder.append(&actions);
 }
 
 fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) -> (gtk4::Box, std::rc::Rc<dyn Fn()>) {

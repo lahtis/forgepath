@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Give project role model overrides their own settings tab with a shared Save action.
+
 - Ignore .env files in all project structure profiles while leaving .env.example eligible for version control.
 
 - Include `docs/` in every project structure profile.

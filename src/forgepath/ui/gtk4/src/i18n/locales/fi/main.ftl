@@ -593,3 +593,6 @@ ui-structure-python-modular = Python – modulaarinen
 ui-structure-rust = Rust – modulaarinen (GTK4)
 ui-structure-monorepo = Forgepath – monorepo
 ui-structure-custom = Mukautettu
+
+ui-project-settings-general-tab = Yleiset
+ui-project-settings-roles-tab = Roolien malliohjaus

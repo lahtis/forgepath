@@ -593,3 +593,6 @@ ui-structure-python-modular = Python – modular
 ui-structure-rust = Rust – modular (GTK4)
 ui-structure-monorepo = Forgepath – monorepo
 ui-structure-custom = Custom
+
+ui-project-settings-general-tab = General
+ui-project-settings-roles-tab = Role model overrides
