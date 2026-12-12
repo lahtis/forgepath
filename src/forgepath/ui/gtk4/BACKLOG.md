@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Nouda kokeilee julkista mallilistaa myös tunnistautuville palveluille.
+
 - [x] Mallilistan nouto osaa lukea avaimen Forgepathin käyttäjäkohtaisesta .env-tiedostosta.
 
 - [x] Nouda tukee katalogin tunnistautumistapaa ja ympäristöavainta samalla HTTPS-palvelimella.

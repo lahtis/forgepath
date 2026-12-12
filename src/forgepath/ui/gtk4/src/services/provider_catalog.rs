@@ -165,6 +165,11 @@ pub async fn fetch_configured_models(
     if matches!(method, "" | "none") {
         return fetch_public_models(url, "20", 8 * 1024 * 1024).await;
     }
+    if !anthropic {
+        if let Ok(models) = fetch_public_models(url, "20", 8 * 1024 * 1024).await {
+            return Ok(models);
+        }
+    }
     if !base_urls.iter().any(|base| same_https_origin(url, base.trim())) {
         return Err("The model-list URL must use the same HTTPS host and port as a configured API URL.".into());
     }

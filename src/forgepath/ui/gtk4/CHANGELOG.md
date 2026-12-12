@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Try public model discovery before requiring the provider API key.
+
 - Read model discovery credentials from the Forgepath user .env file when absent from the process environment.
 
 - Fetch authenticated model lists with the catalog’s Bearer, X-API-Key, or api_key setting and restrict credentials to matching HTTPS origins.
