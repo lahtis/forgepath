@@ -902,7 +902,39 @@ fn rebuild_project_settings_page(
     profile_row.append(&gi_profile);
     profile_row.append(&gi_defaults);
     let structure = gtk4::Expander::new(Some(&t.text("ui-project-structure")));
-    structure.set_child(Some(&profile_row));
+    let structure_content = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+    structure_content.append(&profile_row);
+    let create_structure = gtk4::Button::with_label(&t.text("ui-project-create-structure"));
+    create_structure.set_halign(gtk4::Align::Start);
+    let structure_status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
+    structure_status.set_accessible_role(gtk4::AccessibleRole::Status);
+    {
+        let profile_picker = gi_profile.clone();
+        let project_path = project_path.clone();
+        let status = structure_status.clone();
+        create_structure.connect_clicked(move |_| {
+            let Some(profile) = profiles.get(profile_picker.selected() as usize) else { return; };
+            let settings = crate::services::settings::ScaffoldSettings {
+                profile: (*profile).to_owned(),
+                ..Default::default()
+            };
+            let plan = crate::services::scaffold::plan(&project_path, &settings);
+            let created = crate::services::scaffold::create_missing_in(&project_path, &plan);
+            let failed: Vec<_> = plan.missing.iter().filter(|path| !created.contains(path))
+                .map(String::as_str).collect();
+            let message = if !failed.is_empty() {
+                crate::i18n::tf(lang, "ui-project-create-structure-failed", &[("paths", &failed.join(", "))])
+            } else if created.is_empty() {
+                crate::i18n::t(lang, "ui-project-create-structure-ready")
+            } else {
+                crate::i18n::tf(lang, "ui-project-create-structure-done", &[("paths", &created.join(", "))])
+            };
+            status.set_label(&message);
+        });
+    }
+    structure_content.append(&create_structure);
+    structure_content.append(&structure_status);
+    structure.set_child(Some(&structure_content));
     page.insert_child_after(&structure, gi_editor.prev_sibling().as_ref());
 
     gi_actions.append(&gi_save);

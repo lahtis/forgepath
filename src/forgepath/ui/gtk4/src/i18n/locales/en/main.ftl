@@ -573,3 +573,8 @@ ui-gitignore-add-defaults = Add defaults
 
 ui-project-structure = Structure
 ui-project-structure-selected = Structure profile: { $profile }
+
+ui-project-create-structure = Create folders
+ui-project-create-structure-ready = The selected profile’s folders already exist.
+ui-project-create-structure-done = Created folders: { $paths }
+ui-project-create-structure-failed = Could not create these folders: { $paths }

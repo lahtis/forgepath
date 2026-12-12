@@ -573,3 +573,8 @@ ui-gitignore-add-defaults = Lisää oletukset
 
 ui-project-structure = Rakenne
 ui-project-structure-selected = Rakenneprofiili: { $profile }
+
+ui-project-create-structure = Luo kansiorakenne
+ui-project-create-structure-ready = Valitun profiilin kansiot ovat jo olemassa.
+ui-project-create-structure-done = Luodut kansiot: { $paths }
+ui-project-create-structure-failed = Näitä kansioita ei voitu luoda: { $paths }
