@@ -186,3 +186,5 @@ Katalogi lukee myös paikalliset pohjat `routers/local/`-alikansiosta.
 Paikallisen moottorin valitsin täydentää sisäänrakennettuja vaihtoehtoja paikallisilla katalogipohjilla.
 
 Mukautetun palvelun valikko näyttää tarkistetut pilvipalvelut katalogista ja omista määrityksistä. Oma määritys ratkaisee tarkistustilan samalla tunnisteella. **Mukautettu** avaa käsin täytettävän määrityksen.
+
+Lisää toinen Ollama-yhteys paikallisen moottorin asetuksista omalla nimellä ja osoitteella. Lisäyhteydet näkyvät projektin Paikalliset-listassa erikseen ja niille voi valita oman roolin ja käyttötavan.

@@ -101,7 +101,7 @@ pub fn append_choices(
         row.add_suffix(&mode);
         row.add_suffix(&role);
         list.append(&row);
-        selectors.push((id, mode, role));
+        selectors.push((id, label, mode, role));
     }
     let refresh = {
         let list = list.downgrade();
@@ -153,9 +153,9 @@ pub fn append_choices(
             };
             direct.remove_all();
             direct.append(Some(""), &fallback);
-            for (id, mode, role) in selectors.iter() {
+            for (id, label, mode, role) in selectors.iter() {
                 if mode.selected() == 1 && role.selected() == 0 {
-                    direct.append(Some(id), id);
+                    direct.append(Some(id), label);
                 }
             }
             if !direct.set_active_id(Some(previous)) {
@@ -164,7 +164,7 @@ pub fn append_choices(
         }
     };
     refresh_direct(&saved.direct_provider);
-    for (_, mode, role) in selectors.iter() {
+    for (_, _, mode, role) in selectors.iter() {
         for picker in [mode, role] {
             let refresh = refresh_direct.clone();
             let direct = direct.downgrade();
@@ -177,7 +177,7 @@ pub fn append_choices(
         }
     }
     move |settings| {
-        for (id, mode, role) in selectors.iter() {
+        for (id, _, mode, role) in selectors.iter() {
             settings.provider_modes.remove(id);
             settings.provider_roles.remove(id);
             let mode = match mode.selected() {
@@ -240,7 +240,34 @@ pub fn catalog_providers(
         }
     }
 
+    if let Some(path) = settings::default_settings_file() {
+        let config = settings::load_settings(&path);
+        for profile in config
+            .cloud_profiles
+            .iter()
+            .filter(|profile| profile.local_engine && profile.preset == "ollama")
+        {
+            let id = local_ollama_id(profile);
+            let form = providers
+                .get("ollama")
+                .map(|(_, _, form)| form.clone())
+                .unwrap_or_default();
+            providers.insert(
+                id,
+                (
+                    format!("{} · {}", profile.name, profile.base_url),
+                    true,
+                    form,
+                ),
+            );
+        }
+    }
+
     providers
+}
+
+fn local_ollama_id(profile: &crate::services::cloud_profiles::CloudProfile) -> String {
+    format!("local:ollama:{}", profile.base_url.trim_end_matches('/'))
 }
 
 pub fn planning_target(
@@ -263,10 +290,13 @@ pub fn planning_target(
     let (label, local, form) = providers
         .get(id)
         .ok_or_else(|| format!("{id}: provider is missing or unchecked"))?;
-    let profile = settings
-        .cloud_profiles
-        .iter()
-        .find(|profile| profile.preset == *id);
+    let profile = settings.cloud_profiles.iter().find(|profile| {
+        if id.starts_with("local:ollama:") {
+            profile.local_engine && profile.preset == "ollama" && local_ollama_id(profile) == *id
+        } else {
+            id != "ollama" && profile.preset == *id
+        }
+    });
     let model = if !saved.planner_model.is_empty() {
         Some(saved.planner_model.clone())
     } else {
@@ -279,6 +309,7 @@ pub fn planning_target(
                     None
                 }
             })
+            .or_else(|| profile.and_then(|profile| profile.discovered_models.first().cloned()))
             .or_else(|| (!form.model.is_empty()).then(|| form.model.clone()))
     }
     .ok_or_else(|| format!("{id}: no model selected"))?;
@@ -305,7 +336,7 @@ pub fn planning_target(
     if !valid_url {
         return Err(format!("{id}: invalid API URL"));
     }
-    let kind = if id == "ollama" && *local {
+    let kind = if *local && (id == "ollama" || id.starts_with("local:ollama:")) {
         let base_url = base_url
             .strip_suffix("/v1")
             .or_else(|| base_url.strip_suffix("/api"))

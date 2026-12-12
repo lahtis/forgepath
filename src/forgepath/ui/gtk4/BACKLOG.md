@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Eri Ollama-osoitteet voidaan valita projektille erikseen.
+
 - [x] Normaali Planner -palvelu on valittavissa suunnitteluchatiin ja Solmu-palvelut kaavion valikkoon.
 - [ ] Kytke muut normaalit roolit Python-ajoon sekä tallenna ja suorita projektin reitityskaavio.
 

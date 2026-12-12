@@ -364,7 +364,11 @@ fn save_local(
     editing: Option<&CloudProfile>,
 ) -> std::io::Result<()> {
     let mut current = settings::load_settings(path);
-    if engine.protocol == EngineProtocol::Ollama {
+    let ollama = engine.protocol == EngineProtocol::Ollama;
+    let managed_host = current.ollama_host.as_deref().unwrap_or("http://127.0.0.1:11434");
+    let managed_address = local_engines::endpoint(managed_host, EngineProtocol::Ollama)
+        .ok().map(|(base_url, _)| base_url);
+    if ollama && editing.is_none() && managed_address.as_deref() == Some(&verified.base_url) {
         current.ollama_hidden = false;
         current.ollama_display_name = Some(name.into());
         current.ollama_host = Some(verified.base_url.clone());
@@ -373,7 +377,7 @@ fn save_local(
         let matching = current
             .cloud_profiles
             .iter()
-            .find(|profile| profile.local_engine && profile.base_url == verified.base_url)
+            .find(|profile| profile.local_engine && profile.preset == engine.id && profile.base_url == verified.base_url)
             .cloned();
         if editing.is_some_and(|profile| {
             matching
@@ -390,7 +394,7 @@ fn save_local(
             local_engine: true,
             name: name.into(),
             base_url: verified.base_url.clone(),
-            api_format: "openai_compatible".into(),
+            api_format: if ollama { "ollama" } else { "openai_compatible" }.into(),
             authentication: "none".into(),
             key_source: None,
             env_file: None,
