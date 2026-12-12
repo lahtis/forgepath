@@ -255,7 +255,7 @@ pub fn show_router_setup(parent: Option<&gtk4::Window>, profile: toml::Value, re
     }
     let error_template = gtk4::ComboBoxText::new();
     refresh_error_templates(&error_template, true);
-    if let Some(reference) = profile.get("error_template").and_then(toml::Value::as_str) {
+    if let Some(reference) = router_drafts::error_template_reference(&profile) {
         select_error_template(&error_template, reference);
     }
     form.append(

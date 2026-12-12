@@ -1362,7 +1362,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                 Ok((form, value)) => {
                     editing_path.set_label(&crate::i18n::tf(lang, "ui-router-loaded", &[("path", &path.display().to_string())]));
                     if let Ok(mut sp) = selected_path.try_borrow_mut() { *sp = Some(path.clone()); }
-                    let raw = toml::to_string_pretty(&value).unwrap_or_default();
+                    let raw = router_drafts::format_provider_toml(&value).unwrap_or_default();
                     *saved_snapshot.borrow_mut() = Some(value.clone());
                     if let Ok(mut ov) = original_value.try_borrow_mut() { *ov = value; }
                     id_entry.set_text(&form.id);
@@ -1478,7 +1478,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         form_to_raw_btn.connect_clicked(move |_| {
             let form = collect_form();
             match router_drafts::apply_form(current_base_value(), &form) {
-                Ok(value) => match toml::to_string_pretty(&value) {
+                Ok(value) => match router_drafts::format_provider_toml(&value) {
                     Ok(raw) => { raw_view.buffer().set_text(&raw); status_label.set_label(&crate::i18n::t(lang, "ui-router-form-to-toml-ok")); }
                     Err(e) => status_label.set_label(&crate::i18n::tf(lang, "ui-router-toml-serialize-error", &[("error", &e.to_string())])),
                 },
@@ -1571,7 +1571,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             let form = collect_form();
             match router_drafts::apply_form(current_base_value(), &form) {
                 Ok(value) => {
-                    if let Ok(raw) = toml::to_string_pretty(&value) { raw_view.buffer().set_text(&raw); }
+                    if let Ok(raw) = router_drafts::format_provider_toml(&value) { raw_view.buffer().set_text(&raw); }
                     let problems = router_drafts::validate_value(&value);
                     if problems.is_empty() {
                         status_label.set_label(&crate::i18n::t(lang, "ui-router-valid"));
@@ -1797,7 +1797,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     let key = if export { "ui-router-exported" } else { "ui-router-saved-provider" };
                     status_label.set_label(&crate::i18n::tf(lang, key, &[("path", &display)]));
                     if !export {
-                        if let Ok(raw) = toml::to_string_pretty(&value) {
+                        if let Ok(raw) = router_drafts::format_provider_toml(&value) {
                             raw_view.buffer().set_text(&raw);
                         }
                         *selected_path.borrow_mut() = Some(path);

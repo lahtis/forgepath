@@ -207,6 +207,25 @@ fn load_tiers(provider: Option<&toml::value::Table>) -> Vec<TierForm> {
     }).collect()
 }
 
+pub fn error_template_reference(value: &toml::Value) -> Option<&str> {
+    value.get("template_selection").and_then(|table| table.get("error_template"))
+        .or_else(|| value.get("error_template")).and_then(toml::Value::as_str)
+}
+
+pub fn format_provider_toml(value: &toml::Value) -> Result<String, toml::ser::Error> {
+    let mut body = value.clone();
+    let selection = body.as_table_mut().and_then(|table| table.remove("template_selection"));
+    let mut text = toml::to_string_pretty(&body)?;
+    if let Some(selection) = selection {
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        let section = toml::Table::from_iter([("template_selection".to_owned(), selection)]);
+        text.push_str(&toml::to_string_pretty(&section)?);
+    }
+    Ok(text)
+}
+
 pub fn load_form_from_value(value: &toml::Value) -> Result<RouterForm, String> {
     let provider = value.get("provider").and_then(|v| v.as_table());
     let research = value.get("research").and_then(|v| v.as_table());
@@ -242,7 +261,7 @@ pub fn load_form_from_value(value: &toml::Value) -> Result<RouterForm, String> {
             .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect::<Vec<_>>().join("\n"))
             .unwrap_or_default(),
         models_addr: get_str(provider, "models_addr"),
-        error_template: get_str(value.as_table(), "error_template"),
+        error_template: error_template_reference(value).unwrap_or_default().to_owned(),
         model_switching: provider.and_then(|table| table.get("model_switching"))
             .and_then(toml::Value::as_bool).unwrap_or_default(),
         num_ctx: provider.and_then(|t| t.get("num_ctx")).map(value_to_string).unwrap_or_default(),
@@ -277,7 +296,16 @@ pub fn apply_form(mut value: toml::Value, form: &RouterForm) -> Result<toml::Val
     if !value.is_table() { value = toml::Value::Table(Default::default()); }
     let root = value.as_table_mut().ok_or("root not table")?;
     root.insert("schema_version".into(), toml::Value::Integer(1));
-    set_optional_str(root, "error_template", &form.error_template);
+    root.remove("error_template");
+    if !form.error_template.trim().is_empty() || root.contains_key("template_selection") {
+        let selection = root.entry("template_selection")
+            .or_insert_with(|| toml::Value::Table(Default::default()));
+        let selection = selection.as_table_mut().ok_or("template_selection must be a table")?;
+        set_optional_str(selection, "error_template", &form.error_template);
+        if selection.is_empty() {
+            root.remove("template_selection");
+        }
+    }
 
     let provider = root.entry("provider").or_insert_with(|| toml::Value::Table(Default::default()));
     let provider = provider.as_table_mut().ok_or("provider not table")?;
@@ -547,7 +575,7 @@ pub fn save_provider_to_directory(
     let file = snapshot.map(|(path, _)| path.to_owned())
         .unwrap_or_else(|| dir.join(format!("{name}.toml")));
     fs::create_dir_all(dir).map_err(|error| error.to_string())?;
-    let body = toml::to_string_pretty(value).map_err(|e| e.to_string())?;
+    let body = format_provider_toml(value).map_err(|e| e.to_string())?;
     write_ui_draft(&file, &body, snapshot)?;
     Ok(file)
 }
@@ -756,7 +784,11 @@ mod tests {
         assert_eq!(form.tiers[0].model_concurrency, "example/model = 500");
         form.tiers[0].model_concurrency = "example/model = 2500".into();
         let saved = apply_form(original.clone(), &form).unwrap();
-        assert_eq!(saved["error_template"], original["error_template"]);
+        assert!(saved.get("error_template").is_none());
+        assert_eq!(error_template_reference(&saved), Some("builtin:openai-compatible"));
+        let text = format_provider_toml(&saved).unwrap();
+        assert!(text.trim_end().ends_with("[template_selection]\nerror_template = \"builtin:openai-compatible\""));
+        assert_eq!(text.parse::<toml::Value>().unwrap(), saved);
         let before = original["provider"].as_table().unwrap();
         let after = saved["provider"].as_table().unwrap();
         for field in ["openai_base_url", "native_base_url", "country", "region"] {
