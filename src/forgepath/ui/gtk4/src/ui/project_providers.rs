@@ -46,7 +46,12 @@ pub fn append_choices(
     page.append(&categories);
 
     let search = gtk4::SearchEntry::new();
-    page.append(&search);
+    let selected_only = gtk4::CheckButton::with_label(&t.text("ui-project-provider-selected-only"));
+    let search_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    search.set_hexpand(true);
+    search_row.append(&search);
+    search_row.append(&selected_only);
+    page.append(&search_row);
     let list = gtk4::ListBox::new();
     list.set_selection_mode(gtk4::SelectionMode::None);
     list.set_placeholder(Some(&gtk4::Label::new(Some(
@@ -100,6 +105,23 @@ pub fn append_choices(
                     .unwrap_or(0) as u32,
             );
             role.set_sensitive(mode.selected() != 0);
+            let weak_row = row.downgrade();
+            let weak_list = list.downgrade();
+            if mode.selected() != 0 {
+                row.add_css_class("project-provider-selected");
+            }
+            mode.connect_selected_notify(move |mode| {
+                if let Some(row) = weak_row.upgrade() {
+                    if mode.selected() == 0 {
+                        row.remove_css_class("project-provider-selected");
+                    } else {
+                        row.add_css_class("project-provider-selected");
+                    }
+                    if let Some(list) = weak_list.upgrade() {
+                        list.invalidate_filter();
+                    }
+                }
+            });
             let weak_role = role.downgrade();
             mode.connect_selected_notify(move |mode| {
                 if let Some(role) = weak_role.upgrade() {
@@ -144,12 +166,16 @@ pub fn append_choices(
         let list = list.downgrade();
         let search = search.downgrade();
         let local_button = local_button.downgrade();
+        let selected_only = selected_only.downgrade();
         move || {
             let (Some(list), Some(search), Some(local_button)) =
                 (list.upgrade(), search.upgrade(), local_button.upgrade())
             else {
                 return;
             };
+            let selected_only = selected_only
+                .upgrade()
+                .is_some_and(|button| button.is_active());
             let query = search.text().trim().to_lowercase();
             let category = if local_button.is_active() {
                 "local"
@@ -158,6 +184,7 @@ pub fn append_choices(
             };
             list.set_filter_func(move |row| {
                 row.widget_name() == category
+                    && (!selected_only || row.has_css_class("project-provider-selected"))
                     && row
                         .downcast_ref::<adw::ActionRow>()
                         .is_some_and(|row| row.title().to_lowercase().contains(&query))
@@ -167,7 +194,9 @@ pub fn append_choices(
     refresh();
     let refresh_search = refresh.clone();
     search.connect_search_changed(move |_| refresh_search());
-    local_button.connect_toggled(move |_| refresh());
+    let refresh_category = refresh.clone();
+    local_button.connect_toggled(move |_| refresh_category());
+    selected_only.connect_toggled(move |_| refresh());
     let direct = gtk4::ComboBoxText::new();
     direct.update_property(&[gtk4::accessible::Property::Label(
         &t.text("ui-project-direct-provider"),

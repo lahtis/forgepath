@@ -192,3 +192,5 @@ Lisää toinen Ollama-yhteys paikallisen moottorin asetuksista omalla nimellä j
 **Mallit ja palvelut → Paikalliset**: valitse moottori ja paina **Lisää**. Jokainen lisäys saa oman numeron, muokattavan palvelinosoitteen, käyttötavan ja roolin. Tallenna projektiasetukset. Normaali Planner -yhteys voidaan valita suunnitteluchatiin ja Solmu-yhteys kaavioon.
 
 Numeroitu paikallisyhteys tallentuu vain, kun käyttötapa on **Normaali** tai **Solmu**. **Ei käytössä** poistaa yhteyden projektin tallennetuista asetuksista.
+
+Projektin palveluhaun **Vain valitut** näyttää nykyisestä ryhmästä Normaali- ja Solmu-tilaan merkityt palvelut.

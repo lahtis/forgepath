@@ -608,3 +608,5 @@ ui-project-add-provider-node = Lisää palvelusolmu
 ui-project-local-instance-add = Lisää
 ui-project-local-instance-address = Palvelimen osoite
 ui-project-local-instance-engine = Paikallinen moottori
+
+ui-project-provider-selected-only = Vain valitut
