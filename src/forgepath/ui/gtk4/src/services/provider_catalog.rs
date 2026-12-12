@@ -168,9 +168,9 @@ pub async fn fetch_configured_models(
     if !base_urls.iter().any(|base| same_https_origin(url, base.trim())) {
         return Err("The model-list URL must use the same HTTPS host and port as a configured API URL.".into());
     }
-    let key = std::env::var(env).ok().filter(|key| {
-        !key.is_empty() && key.bytes().all(|byte| matches!(byte, 33..=126))
-    }).ok_or("Set the configured API key environment variable before launching Forgepath.")?;
+    let path = dirs::config_dir().map(|dir| dir.join("forgepath").join(".env"));
+    let key = model_api_key(env, path.as_deref())
+        .ok_or("Set the configured API key in the environment or in Forgepath’s .env file.")?;
     let mut headers = match method {
         "bearer" => format!("Authorization: Bearer {key}\n"),
         "x-api-key" => format!("x-api-key: {key}\n"),
@@ -181,6 +181,14 @@ pub async fn fetch_configured_models(
         headers.push_str("anthropic-version: 2023-06-01\n");
     }
     fetch_models(url, "20", 8 * 1024 * 1024, Some(&headers)).await
+}
+
+#[cfg(feature = "gui")]
+fn model_api_key(env: &str, env_file: Option<&Path>) -> Option<String> {
+    let valid = |key: &String| !key.is_empty() && key.bytes().all(|byte| matches!(byte, 33..=126));
+    std::env::var(env).ok().filter(valid).or_else(|| {
+        super::mcp_client::read_env_file_value(env_file?, env).filter(valid)
+    })
 }
 
 #[cfg(feature = "gui")]
@@ -259,6 +267,16 @@ async fn fetch_models(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "gui")]
+    #[test]
+    fn model_api_key_falls_back_to_forgepath_env_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join(".env");
+        fs::write(&file, "export FORGEPATH_TEST_MODEL_KEY=\"test-key\"\n").unwrap();
+        assert_eq!(model_api_key("FORGEPATH_TEST_MODEL_KEY", Some(&file)).as_deref(), Some("test-key"));
+        assert!(model_api_key("FORGEPATH_TEST_MISSING_KEY", Some(&file)).is_none());
+    }
 
     #[cfg(feature = "gui")]
     #[test]

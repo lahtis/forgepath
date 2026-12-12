@@ -153,4 +153,6 @@ Virheenkäsittelypohjan valinta tallentuu palvelun TOML-tiedoston viimeiseen `[t
 
 Pilvipalveluntarjoajat-ikkunassa on tavalliset pienennys-, suurennus- ja sulkemispainikkeet. Ikkuna muistaa suljettaessa koon ja suurennustilan seuraavaa avaamista varten.
 
-Anthropicin `https://api.anthropic.com/v1/models` voidaan noutaa, kun API-avaimen ympäristömuuttuja on asetettu sovellusta käynnistettäessä. Haku lähettää avaimen ja `anthropic-version`-otsakkeen tähän osoitteeseen. Muille OpenAI-yhteensopiville mallilistoille **Nouda** tukee Bearer-, X-API-Key- ja api_key-tunnistautumista. Aseta katalogissa tunnistautumistapa ja avaimen ympäristömuuttujan nimi. Avain lähetetään vain, jos mallilistan HTTPS-palvelin ja portti vastaavat jotakin määritettyä API-osoitetta. Ilman tunnistautumistapaa haku on julkinen.
+Anthropicin `https://api.anthropic.com/v1/models` voidaan noutaa, kun API-avain löytyy prosessin ympäristöstä tai Forgepathin käyttäjäkohtaisesta `.env`-tiedostosta. Haku lähettää avaimen ja `anthropic-version`-otsakkeen tähän osoitteeseen. Muille OpenAI-yhteensopiville mallilistoille **Nouda** tukee Bearer-, X-API-Key- ja api_key-tunnistautumista. Aseta katalogissa tunnistautumistapa ja avaimen ympäristömuuttujan nimi. Avain lähetetään vain, jos mallilistan HTTPS-palvelin ja portti vastaavat jotakin määritettyä API-osoitetta. Ilman tunnistautumistapaa haku on julkinen.
+
+**Nouda** tarkistaa avaimen ensin prosessin ympäristöstä ja sitten tiedostosta `~/.config/forgepath/.env` (XDG-asetushakemisto huomioiden). Tiedosto luetaan noudon yhteydessä.

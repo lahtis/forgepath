@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Mallilistan nouto osaa lukea avaimen Forgepathin käyttäjäkohtaisesta .env-tiedostosta.
+
 - [x] Nouda tukee katalogin tunnistautumistapaa ja ympäristöavainta samalla HTTPS-palvelimella.
 
 - [x] Anthropic-mallilistan nouto käyttää asetettua ympäristöavainta ja versiopäätettä.

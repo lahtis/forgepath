@@ -45,11 +45,12 @@ fn expand_tilde(path: &str) -> std::path::PathBuf {
     std::path::PathBuf::from(path)
 }
 
-fn read_env_file_value(path: &std::path::Path, key: &str) -> Option<String> {
+pub(super) fn read_env_file_value(path: &std::path::Path, key: &str) -> Option<String> {
     let text = std::fs::read_to_string(path).ok()?;
     for line in text.lines() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') { continue; }
+        let line = line.strip_prefix("export ").unwrap_or(line);
         let Some((k, v)) = line.split_once('=') else { continue; };
         if k.trim() != key { continue; }
         let mut v = v.trim().to_string();
