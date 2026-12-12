@@ -162,3 +162,5 @@ Avaa **Projektiasetukset → Pilvipalveluiden osoiteparametrit**, valitse palvel
 Avaa aktiiviselle projektille valikosta **Projektin pilvipalvelut**. Haettavassa listassa ovat Katalogin ja Omien palveluiden pilvipalvelut. Valitse palvelulle **Ei käytössä**, **Normaalisti** tai **Solmuna** ja tallenna. Valinnat tallentuvat projektin GTK4-asetuksiin. Suora käyttö ja solmujen kytkentä reitityskaavioon tehdään myöhemmin.
 
 Avaa projektiasetusten **.gitignore**-osio napsauttamalla sen otsikkoa. Samasta otsikosta osion voi taittaa takaisin kiinni. Osiossa voi liittää useita rivejä kerralla. **Lisää** siirtää rivit rivittyviksi tunnisteiksi, ja tunnisteen X poistaa kyseisen rivin. **Tallenna .gitignore** kirjoittaa muutokset projektin tiedostoon. Jos tiedosto on muuttunut avaamisen jälkeen, avaa projektiasetukset uudelleen ennen tallennusta.
+
+Valitse .gitignore-osiossa **Scaffold-profiili** ja paina **Lisää oletukset**. Toiminto lisää vain puuttuvat säännöt, joita voi muokata tunnisteina ennen tiedoston tallentamista.

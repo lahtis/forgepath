@@ -554,7 +554,6 @@ ui-gitignore-hint = Edit project .gitignore lines. Add a line, remove with X, th
 ui-gitignore-add-placeholder = Paste one or more .gitignore lines
 ui-gitignore-add = Add
 ui-gitignore-save = Save .gitignore
-ui-gitignore-reset-defaults = Reset to profile defaults
 ui-gitignore-saved = .gitignore saved.
 ui-gitignore-save-failed = Saving .gitignore failed
 ui-gitignore-remove = Remove
@@ -568,3 +567,6 @@ ui-project-cloud-node = As a node
 
 ui-gitignore-conflict = The file changed. Reopen project settings before saving.
 ui-gitignore-read-failed = Could not read .gitignore: { $error }
+
+ui-gitignore-profile = Scaffold profile
+ui-gitignore-add-defaults = Add defaults

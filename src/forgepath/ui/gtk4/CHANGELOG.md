@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Let project ignore editors add missing defaults from a selected scaffold profile.
+
 - Make the project ignore editor collapsible.
 
 - Show editable project ignore lines as wrapping tags.

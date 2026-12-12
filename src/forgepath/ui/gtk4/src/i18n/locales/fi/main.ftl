@@ -554,7 +554,6 @@ ui-gitignore-hint = Muokkaa projektin .gitignore-rivejä. Lisää rivi, poista X
 ui-gitignore-add-placeholder = Liitä yksi tai useampi .gitignore-rivi
 ui-gitignore-add = Lisää
 ui-gitignore-save = Tallenna .gitignore
-ui-gitignore-reset-defaults = Palauta profiilin oletukset
 ui-gitignore-saved = .gitignore tallennettu.
 ui-gitignore-save-failed =  .gitignoren tallennus epäonnistui
 ui-gitignore-remove = Poista
@@ -568,3 +567,6 @@ ui-project-cloud-node = Solmuna
 
 ui-gitignore-conflict = Tiedosto muuttui. Avaa projektiasetukset uudelleen ennen tallennusta.
 ui-gitignore-read-failed = .gitignore-tiedoston luku epäonnistui: { $error }
+
+ui-gitignore-profile = Scaffold-profiili
+ui-gitignore-add-defaults = Lisää oletukset

@@ -884,10 +884,30 @@ fn rebuild_project_settings_page(
     gi_save.set_sensitive(can_save);
     gi_status.set_accessible_role(gtk4::AccessibleRole::Status);
     gi_save.add_css_class("suggested-action");
-    let gi_reset = gtk4::Button::with_label(&crate::i18n::t(lang, "ui-gitignore-reset-defaults"));
-    gi_reset.add_css_class("flat");
+    let scaffold = crate::services::settings::default_settings_file()
+        .as_ref()
+        .map(crate::services::settings::load_settings)
+        .unwrap_or_default()
+        .scaffold;
+    let profiles = crate::services::scaffold::PROFILES;
+    let gi_profile = gtk4::DropDown::from_strings(&profiles);
+    let profile_label = t.text("ui-gitignore-profile");
+    gi_profile.update_property(&[gtk4::accessible::Property::Label(&profile_label)]);
+    gi_profile.set_selected(profiles.iter().position(|name| *name == scaffold.profile).unwrap_or(4) as u32);
+    let gi_defaults = gtk4::Button::with_label(&t.text("ui-gitignore-add-defaults"));
+    gi_defaults.set_sensitive(gi_profile.selected() < 4);
+    let weak_defaults = gi_defaults.downgrade();
+    gi_profile.connect_selected_notify(move |picker| {
+        if let Some(button) = weak_defaults.upgrade() {
+            button.set_sensitive(profiles.get(picker.selected() as usize).is_some_and(|profile| *profile != "custom"));
+        }
+    });
+    let profile_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    profile_row.append(&gtk4::Label::new(Some(&profile_label)));
+    profile_row.append(&gi_profile);
+    profile_row.append(&gi_defaults);
+    gi_content.append(&profile_row);
     gi_actions.append(&gi_save);
-    gi_actions.append(&gi_reset);
     gi_actions.append(&gi_status);
     gi_content.append(&gi_actions);
 
@@ -944,10 +964,15 @@ fn rebuild_project_settings_page(
     {
         let gi_patterns_c = gi_patterns.clone();
         let rebuild_holder = rebuild_gitignore_rows.clone();
-        gi_reset.connect_clicked(move |_| {
-            let settings_path = crate::services::settings::default_settings_file();
-            let ui_settings = settings_path.as_ref().map(crate::services::settings::load_settings).unwrap_or_default();
-            *gi_patterns_c.borrow_mut() = crate::services::scaffold::gitignore_lines(&ui_settings.scaffold.profile);
+        gi_defaults.connect_clicked(move |_| {
+            let Some(profile) = profiles.get(gi_profile.selected() as usize) else { return; };
+            let mut patterns = gi_patterns_c.borrow_mut();
+            for pattern in crate::services::scaffold::gitignore_lines(profile) {
+                if !patterns.contains(&pattern) {
+                    patterns.push(pattern);
+                }
+            }
+            drop(patterns);
             if let Some(f) = rebuild_holder.borrow().as_ref() { (f)(); }
         });
     }
@@ -2624,7 +2649,7 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
     page.append(&scaffold_title);
     let scaffold_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     scaffold_row.append(&gtk4::Label::builder().label("Profiili").halign(gtk4::Align::Start).hexpand(true).build());
-    let scaffold_profiles = ["python_minimal", "python_modular", "gtk4_rust", "forgepath_monorepo", "custom"];
+    let scaffold_profiles = crate::services::scaffold::PROFILES;
     let scaffold_combo = gtk4::DropDown::from_strings(&scaffold_profiles);
     if let Some(idx) = scaffold_profiles.iter().position(|p| *p == ui_settings.scaffold.profile.as_str()) {
         scaffold_combo.set_selected(idx as u32);

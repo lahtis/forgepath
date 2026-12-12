@@ -13,6 +13,10 @@ pub struct ScaffoldPlan {
     pub gitignore_exists: bool,
 }
 
+pub const PROFILES: [&str; 5] = [
+    "python_minimal", "python_modular", "gtk4_rust", "forgepath_monorepo", "custom",
+];
+
 pub fn profile_directories(profile: &str) -> Vec<String> {
     match profile {
         "python_minimal" => vec!["src/app".into(), "tests".into()],
