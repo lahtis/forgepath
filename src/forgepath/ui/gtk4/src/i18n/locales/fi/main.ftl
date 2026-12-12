@@ -527,3 +527,15 @@ ui-router-fetch-models-error = Mallilistan nouto epäonnistui: { $error }
 
 ui-router-model-switching = Salli mallinvaihto
 ui-router-model-switching-hint = Tallentaa palvelun mallinvaihtovalinnan katalogiin. Ajon varamallit määritellään reititysasetuksissa.
+
+ui-project-provider-addresses = Pilvipalveluiden osoiteparametrit
+ui-project-provider-id = Palvelun tunniste katalogissa
+ui-project-provider-add = Lisää palvelu
+ui-project-provider-id-error = Anna jokaiselle palvelulle eri tunniste.
+ui-project-address-resource = Resurssin nimi
+ui-project-address-account = Tilin tunnus
+ui-project-address-workspace = Työtilan tunnus
+ui-project-address-region = Palvelualue
+ui-project-address-missing = Projektiasetuksista puuttuu palvelun { $provider } kenttä { $field }.
+ui-project-address-invalid = Palvelun { $provider } kentässä { $field } on osoitteeseen sopimattomia merkkejä.
+ui-project-address-unknown = Palvelun { $provider } osoitteessa on tuntematon paikkamerkki { $field }.

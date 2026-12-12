@@ -629,6 +629,59 @@ fn rebuild_project_settings_page(
         page.append(&row);
     }
 
+    let address_editor = gtk4::Expander::new(Some(&t.text("ui-project-provider-addresses")));
+    let address_content = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    let address_rows = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    let rows = Rc::new(RefCell::new(Vec::<[gtk4::Entry; 5]>::new()));
+    let append_address = {
+        let address_rows = address_rows.clone();
+        let rows = rows.clone();
+        move |id: &str, address: &crate::services::project_settings::ProviderAddress| {
+            let group = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+            let fields = [
+                ("ui-project-provider-id", id),
+                ("ui-project-address-resource", &address.resource_name),
+                ("ui-project-address-account", &address.account_id),
+                ("ui-project-address-workspace", &address.workspace_id),
+                ("ui-project-address-region", &address.region),
+            ];
+            let entries = fields.map(|(key, value)| {
+                let display = crate::i18n::t(lang, key);
+                let label = gtk4::Label::builder().label(&display).xalign(0.0).build();
+                let entry = gtk4::Entry::builder().text(value).build();
+                entry.update_property(&[gtk4::accessible::Property::Label(&display)]);
+                group.append(&label);
+                group.append(&entry);
+                entry
+            });
+            let remove = gtk4::Button::with_label(&crate::i18n::t(lang, "ui-router-remove"));
+            let weak_group = group.downgrade();
+            let weak_rows = Rc::downgrade(&rows);
+            remove.connect_clicked(move |_| {
+                if let Some(group) = weak_group.upgrade() {
+                    if let Some(parent) = group.parent().and_downcast::<gtk4::Box>() {
+                        if let Some(rows) = weak_rows.upgrade() {
+                            rows.borrow_mut().retain(|entries| entries[0].parent().as_ref() != Some(group.upcast_ref()));
+                        }
+                        parent.remove(&group);
+                    }
+                }
+            });
+            group.append(&remove);
+            address_rows.append(&group);
+            rows.borrow_mut().push(entries);
+        }
+    };
+    for (id, address) in &cfg_init.provider_addresses {
+        append_address(id, address);
+    }
+    let add_address = gtk4::Button::with_label(&t.text("ui-project-provider-add"));
+    add_address.connect_clicked(move |_| append_address("", &Default::default()));
+    address_content.append(&address_rows);
+    address_content.append(&add_address);
+    address_editor.set_child(Some(&address_content));
+    page.append(&address_editor);
+
     let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let save = gtk4::Button::with_label(&t.text("common-save"));
     save.add_css_class("suggested-action");
@@ -654,6 +707,18 @@ fn rebuild_project_settings_page(
         next.coder_model = coder.text().trim().to_string();
         next.reviewer_model = reviewer.text().trim().to_string();
         next.tester_model = tester.text().trim().to_string();
+        next.provider_addresses.clear();
+        for entries in rows.borrow().iter() {
+            let [id, resource_name, account_id, workspace_id, region] =
+                entries.each_ref().map(|entry| entry.text().trim().to_owned());
+            if id.is_empty() || next.provider_addresses.contains_key(&id) {
+                status_msg.set_label(&crate::i18n::t(lang, "ui-project-provider-id-error"));
+                return;
+            }
+            next.provider_addresses.insert(id, crate::services::project_settings::ProviderAddress {
+                resource_name, account_id, workspace_id, region,
+            });
+        }
         match crate::services::project_settings::save_project_settings(&next) {
             Ok(()) => {
                 *cfg_c.borrow_mut() = next.clone();
@@ -664,7 +729,8 @@ fn rebuild_project_settings_page(
         }
     });
 
-    holder.append(&page);
+    let scroll = gtk4::ScrolledWindow::builder().vexpand(true).child(&page).build();
+    holder.append(&scroll);
 }
 
 fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) -> (gtk4::Box, std::rc::Rc<dyn Fn()>) {
@@ -1148,15 +1214,34 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let api_key_env = api_key_env_entry.clone();
         let method = auth_method.clone();
         let api_urls = [base_url_entry.clone(), openai_base_url_entry.clone(), native_base_url_entry.clone()];
+        let provider_id = id_entry.clone();
+        let project_state = state.clone();
         let address = models_addr_entry.clone();
         let models_buffer = models_view.buffer();
         let status = status_label.clone();
         let models_revision = models_revision.clone();
         fetch_models.connect_clicked(move |button| {
-            let url = address.text().trim().to_owned();
+            use crate::services::project_settings::{self, AddressError};
+            let project = project_state.borrow().active_project.as_deref().map(project_settings::load_project_settings);
+            let id = provider_id.text();
+            let values = project.as_ref().and_then(|cfg| cfg.provider_addresses.get(id.trim()));
+            let url = match project_settings::resolve_provider_url(address.text().trim(), values) {
+                Ok(url) => url,
+                Err(error) => {
+                    let (key, field) = match error {
+                        AddressError::Missing(field) => ("ui-project-address-missing", crate::i18n::t(lang, field)),
+                        AddressError::Invalid(field) => ("ui-project-address-invalid", crate::i18n::t(lang, field)),
+                        AddressError::Unknown(field) => ("ui-project-address-unknown", field),
+                    };
+                    status.set_label(&crate::i18n::tf(lang, key, &[("field", &field), ("provider", id.as_str())]));
+                    return;
+                }
+            };
             let key_env = api_key_env.text().trim().to_owned();
             let method = method.active_id().unwrap_or_default();
-            let api_urls = api_urls.each_ref().map(|entry| entry.text());
+            let api_urls: Vec<_> = api_urls.iter()
+                .filter_map(|entry| project_settings::resolve_provider_url(entry.text().trim(), values).ok())
+                .collect();
             let revision = models_revision.clone();
             let requested_revision = revision.get();
             let fetching = fetching_models.clone();
@@ -1170,7 +1255,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             gtk4::glib::MainContext::default().spawn_local(async move {
                 use crate::services::provider_catalog::{self, merge_models};
                 let result = provider_catalog::fetch_configured_models(
-                    &url, &api_urls.each_ref().map(|value| value.as_str()), &key_env, &method,
+                    &url, &api_urls.iter().map(String::as_str).collect::<Vec<_>>(), &key_env, &method,
                 ).await;
                 fetching.set(false);
                 button.set_sensitive(!address.text().trim().is_empty());

@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Palvelukohtaiset osoiteparametrit projektiasetuksissa ja niiden käyttö mallilistaa noudettaessa.
+
 - [x] Nouda kokeilee julkista mallilistaa myös tunnistautuville palveluille.
 
 - [x] Mallilistan nouto osaa lukea avaimen Forgepathin käyttäjäkohtaisesta .env-tiedostosta.

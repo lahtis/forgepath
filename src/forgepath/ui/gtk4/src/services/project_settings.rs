@@ -25,6 +25,54 @@ pub struct ProjectUiSettings {
     pub reviewer_model: String,
     #[serde(default)]
     pub tester_model: String,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub provider_addresses: std::collections::BTreeMap<String, ProviderAddress>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ProviderAddress {
+    #[serde(default)]
+    pub resource_name: String,
+    #[serde(default)]
+    pub account_id: String,
+    #[serde(default)]
+    pub workspace_id: String,
+    #[serde(default)]
+    pub region: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum AddressError {
+    Missing(&'static str),
+    Invalid(&'static str),
+    Unknown(String),
+}
+
+pub fn resolve_provider_url(url: &str, values: Option<&ProviderAddress>) -> Result<String, AddressError> {
+    let mut resolved = String::new();
+    let mut rest = url;
+    while let Some((before, after)) = rest.split_once('{') {
+        resolved.push_str(before);
+        let (placeholder, next) = after.split_once('}')
+            .ok_or_else(|| AddressError::Unknown(after.to_owned()))?;
+        let (field, value) = match placeholder {
+            "resource_name" | "resource-name" => ("ui-project-address-resource", values.map(|v| v.resource_name.as_str())),
+            "account_id" | "accountid" | "account-id" => ("ui-project-address-account", values.map(|v| v.account_id.as_str())),
+            "workspace_id" | "workspaceid" | "workspace-id" => ("ui-project-address-workspace", values.map(|v| v.workspace_id.as_str())),
+            "region" => ("ui-project-address-region", values.map(|v| v.region.as_str())),
+            _ => return Err(AddressError::Unknown(placeholder.to_owned())),
+        };
+        let value = value.map(str::trim).filter(|v| !v.is_empty()).ok_or(AddressError::Missing(field))?;
+        if matches!(value, "." | "..")
+            || !value.bytes().all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'-' | b'_' | b'.' | b'~'))
+        {
+            return Err(AddressError::Invalid(field));
+        }
+        resolved.push_str(value);
+        rest = next;
+    }
+    resolved.push_str(rest);
+    Ok(resolved)
 }
 
 fn default_true() -> bool { true }
@@ -86,6 +134,26 @@ fn default_name(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resolves_endpoint_aliases_and_reports_missing_or_invalid_values() {
+        let address = ProviderAddress {
+            resource_name: "my-resource".into(),
+            account_id: "abc123".into(),
+            workspace_id: "demo".into(),
+            region: "eu-west".into(),
+        };
+        for placeholder in ["account_id", "accountid", "account-id"] {
+            let url = format!("https://{{resource-name}}.example.test/{{{placeholder}}}/{{workspaceid}}/{{region}}");
+            assert_eq!(resolve_provider_url(&url, Some(&address)).unwrap(),
+                "https://my-resource.example.test/abc123/demo/eu-west");
+        }
+        assert_eq!(resolve_provider_url("/{workspace_id}", None),
+            Err(AddressError::Missing("ui-project-address-workspace")));
+        let invalid = ProviderAddress { region: "other.example/path".into(), ..address };
+        assert_eq!(resolve_provider_url("/{region}", Some(&invalid)),
+            Err(AddressError::Invalid("ui-project-address-region")));
+    }
 
     #[test]
     fn slug_and_file_path() {

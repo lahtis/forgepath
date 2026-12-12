@@ -527,3 +527,15 @@ ui-router-fetch-models-error = Could not fetch models: { $error }
 
 ui-router-model-switching = Allow model switching
 ui-router-model-switching-hint = Save the provider’s model switching preference in the catalog. Configure fallback models in the routing settings.
+
+ui-project-provider-addresses = Cloud provider address parameters
+ui-project-provider-id = Provider ID in the catalog
+ui-project-provider-add = Add provider
+ui-project-provider-id-error = Enter a unique ID for each provider.
+ui-project-address-resource = Resource name
+ui-project-address-account = Account ID
+ui-project-address-workspace = Workspace ID
+ui-project-address-region = Service region
+ui-project-address-missing = Set { $field } for { $provider } in project settings.
+ui-project-address-invalid = { $field } for { $provider } contains characters that cannot be used in the URL.
+ui-project-address-unknown = The URL for { $provider } contains an unknown placeholder { $field }.

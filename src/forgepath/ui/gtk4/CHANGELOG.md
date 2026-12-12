@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Resolve provider model-list URL placeholders from per-project provider settings.
+
 - Try public model discovery before requiring the provider API key.
 
 - Read model discovery credentials from the Forgepath user .env file when absent from the process environment.
