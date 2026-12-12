@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Numeroiduista paikallisyhteyksistä tallennetaan vain Normaali- ja Solmu-valinnat.
+
 - [x] Paikallisia moottoreita voi lisätä projektiin useita numeroituja yhteyksiä.
 
 - [x] Eri Ollama-osoitteet voidaan valita projektille erikseen.

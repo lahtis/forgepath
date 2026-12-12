@@ -275,18 +275,23 @@ pub fn append_choices(
     });
     move |settings| {
         for (id, _, mode, role, instance) in selectors.borrow().iter() {
-            if let Some((instance, entry)) = instance {
-                let mut instance = instance.clone();
-                instance.address = entry.text().trim().to_owned();
-                settings.local_instances.insert(id.clone(), instance);
-            }
             settings.provider_modes.remove(id);
             settings.provider_roles.remove(id);
             let mode = match mode.selected() {
                 1 => ProviderMode::Normal,
                 2 => ProviderMode::Node,
-                _ => continue,
+                _ => {
+                    if instance.is_some() {
+                        settings.local_instances.remove(id);
+                    }
+                    continue;
+                }
             };
+            if let Some((instance, entry)) = instance {
+                let mut instance = instance.clone();
+                instance.address = entry.text().trim().to_owned();
+                settings.local_instances.insert(id.clone(), instance);
+            }
             settings.provider_modes.insert(id.clone(), mode);
             settings.provider_roles.insert(
                 id.clone(),
