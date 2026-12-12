@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Mallilistan Nouda-painike täydentää katalogin mallirivejä julkisesta HTTPS-päätepisteestä.
+
 - [x] Palvelukatalogin tunnistautumistavan valikko ja erillinen tunnistautumisohje.
 
 - [x] Yhteysosion kenttäjärjestys alkaa nimellä, maalla, alueella ja tunnisteella.

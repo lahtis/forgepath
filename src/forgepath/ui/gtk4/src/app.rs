@@ -901,7 +901,14 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     add_row(&connection, &t.text("ui-router-field-timeout"), &timeout_entry);
     let models = section(&form_box, &t.text("ui-router-section-models"), true);
     add_row(&models, &t.text("ui-router-field-model"), &model_entry);
-    add_row(&models, &t.text("ui-router-field-models-addr"), &models_addr_entry);
+    let fetch_models = gtk4::Button::with_label(&t.text("ui-router-fetch-models"));
+    fetch_models.set_sensitive(false);
+    let address_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    models_addr_entry.set_hexpand(true);
+    models_addr_entry.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-router-field-models-addr"))]);
+    address_row.append(&models_addr_entry);
+    address_row.append(&fetch_models);
+    add_row(&models, &t.text("ui-router-field-models-addr"), &address_row);
     models.append(&models_frame);
     add_row(&models, &t.text("ui-router-field-num-ctx"), &num_ctx_entry);
     let limits = section(&form_box, &t.text("ui-router-tiers-title"), false);
@@ -1093,6 +1100,59 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     let status_label = gtk4::Label::builder().label("").halign(gtk4::Align::Start).wrap(true).selectable(true).build();
     status_label.set_accessible_role(gtk4::AccessibleRole::Status);
     root.append(&status_label);
+    let models_revision = std::rc::Rc::new(std::cell::Cell::new(0_u64));
+    let fetching_models = std::rc::Rc::new(std::cell::Cell::new(false));
+    {
+        let revision = models_revision.clone();
+        let fetching = fetching_models.clone();
+        let button = fetch_models.downgrade();
+        models_addr_entry.connect_changed(move |entry| {
+            revision.set(revision.get().wrapping_add(1));
+            if let Some(button) = button.upgrade() {
+                button.set_sensitive(!fetching.get() && !entry.text().trim().is_empty());
+            }
+        });
+    }
+    {
+        let address = models_addr_entry.clone();
+        let models_buffer = models_view.buffer();
+        let status = status_label.clone();
+        let models_revision = models_revision.clone();
+        fetch_models.connect_clicked(move |button| {
+            let url = address.text().trim().to_owned();
+            let revision = models_revision.clone();
+            let requested_revision = revision.get();
+            let fetching = fetching_models.clone();
+            let address = address.clone();
+            let button = button.clone();
+            let buffer = models_buffer.clone();
+            let status = status.clone();
+            fetching.set(true);
+            button.set_sensitive(false);
+            status.set_label(&crate::i18n::t(lang, "ui-router-fetch-models-running"));
+            gtk4::glib::MainContext::default().spawn_local(async move {
+                use crate::services::provider_catalog::{fetch_public_models, merge_models};
+                let result = fetch_public_models(&url, "20", 8 * 1024 * 1024).await;
+                fetching.set(false);
+                button.set_sensitive(!address.text().trim().is_empty());
+                if revision.get() != requested_revision {
+                    let running = crate::i18n::t(lang, "ui-router-fetch-models-running");
+                    if status.label().as_str() == running { status.set_label(""); }
+                    return;
+                }
+                match result {
+                    Ok(ids) => {
+                        let current = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
+                        let combined = merge_models(current.lines().map(str::trim).map(str::to_owned), ids);
+                        buffer.set_text(&combined.join("\n"));
+                        status.set_label(&crate::i18n::t(lang, "ui-router-fetch-models-done"));
+                    }
+                    Err(error) => status.set_label(&crate::i18n::tf(lang, "ui-router-fetch-models-error", &[("error", &error)])),
+                }
+            });
+        });
+    }
+
 
     let all_drafts = std::rc::Rc::new(std::cell::RefCell::new(Vec::<crate::services::router_drafts::RouterDraftSummary>::new()));
     let render_list = {
@@ -1204,7 +1264,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let rebuild_tiers = rebuild_tiers.clone();
         let raw_view = raw_view.clone();
         let editing_path = editing_path.clone();
+        let revision = models_revision.clone();
         new_btn.connect_clicked(move |_| {
+            revision.set(revision.get().wrapping_add(1));
             editing_path.set_label(&crate::i18n::t(lang, "ui-router-new-draft"));
             *selected_path.borrow_mut() = None;
             *original_value.borrow_mut() = toml::Value::Table(Default::default());
@@ -1280,8 +1342,10 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let raw_view = raw_view.clone();
         let editing_path = editing_path.clone();
         let saved_snapshot = saved_snapshot.clone();
+        let revision = models_revision.clone();
         list.connect_row_selected(move |_, row| {
             let Some(row) = row else { return; };
+            revision.set(revision.get().wrapping_add(1));
             let path = std::path::PathBuf::from(row.widget_name().to_string());
             match router_drafts::load_form(&path) {
                 Ok((form, value)) => {
@@ -1435,7 +1499,9 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let checked_entry = checked_entry.clone();
         let notes_view = notes_view.clone();
         let sources_view = sources_view.clone();
+        let revision = models_revision.clone();
         raw_to_form_btn.connect_clicked(move |_| {
+            revision.set(revision.get().wrapping_add(1));
             let (s, e) = raw_view.buffer().bounds();
             let raw = raw_view.buffer().text(&s, &e, false).to_string();
             match raw.parse::<toml::Value>() {

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Fetch public OpenAI-compatible model lists from the catalog editor and merge the model IDs into the existing list.
+
 - Add a provider authentication method selector while preserving existing custom authentication settings.
 
 - Place the provider country and region selectors directly below the name.

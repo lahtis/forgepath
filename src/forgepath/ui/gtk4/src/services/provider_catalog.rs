@@ -129,18 +129,12 @@ pub async fn refresh_openrouter(
     entry: &ProviderEntry,
     base_url: &str,
 ) -> Result<Vec<String>, String> {
-    use gtk4::{gio, glib};
-    use std::ffi::OsStr;
+
 
     let allowed_endpoint = format!("{}/models", entry.base_url.trim_end_matches('/'));
     let valid_endpoint = entry.models_url == allowed_endpoint
-        && glib::Uri::parse(&entry.models_url, glib::UriFlags::NONE).is_ok_and(|uri| {
-            uri.scheme() == "https"
-                && uri.userinfo().is_none()
-                && uri.query().is_none()
-                && uri.fragment().is_none()
-        });
-    if base_url.trim_end_matches('/') != entry.base_url.trim_end_matches('/') || !valid_endpoint {
+        && base_url.trim_end_matches('/') == entry.base_url.trim_end_matches('/');
+    if !valid_endpoint {
         return Err("The connection URL does not match the catalog endpoint".into());
     }
     if !entry
@@ -151,8 +145,26 @@ pub async fn refresh_openrouter(
         return Err("The router profile has no valid timeout".into());
     }
 
+    fetch_public_models(&entry.models_url, &entry.timeout, entry.max_catalog_bytes).await
+}
+
+#[cfg(feature = "gui")]
+pub async fn fetch_public_models(url: &str, timeout: &str, max_bytes: i64) -> Result<Vec<String>, String> {
+    use gtk4::{gio, glib};
+    use std::ffi::OsStr;
+
+    let valid_url = glib::Uri::parse(url, glib::UriFlags::NONE).is_ok_and(|uri| {
+        uri.scheme() == "https"
+            && uri.host().is_some_and(|host| !host.is_empty())
+            && uri.userinfo().is_none()
+            && uri.query().is_none()
+            && uri.fragment().is_none()
+    });
+    if !valid_url {
+        return Err("Enter a complete HTTPS model-list URL without credentials, query, or fragment.".into());
+    }
     // Public catalog only. Keep the subprocess bounded and ignore user curl configuration.
-    let max_catalog_bytes = entry.max_catalog_bytes.to_string();
+    let max_catalog_bytes = max_bytes.to_string();
     let args = [
         "curl",
         "--disable",
@@ -161,12 +173,12 @@ pub async fn refresh_openrouter(
         "--fail",
         "--silent",
         "--max-time",
-        &entry.timeout,
+        timeout,
         "--max-filesize",
         &max_catalog_bytes,
         "--globoff",
         "--",
-        &entry.models_url,
+        url,
     ];
     let argv: Vec<_> = args.iter().map(OsStr::new).collect();
     let process = gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_PIPE)
@@ -176,7 +188,7 @@ pub async fn refresh_openrouter(
         .await
         .map_err(|err| err.to_string())?;
     if !process.is_successful() {
-        return Err("OpenRouter catalog request failed".into());
+        return Err("Model list request failed".into());
     }
     parse_openrouter_models(response.as_deref().unwrap_or_default())
 }

@@ -144,3 +144,5 @@ Jos oma palvelumääritys on muuttunut lomakkeen avaamisen jälkeen tai sitä ei
 Maa- ja aluevalikoissa on haku. Avatun määrityksen arvo näkyy valikon ensimmäisenä. Maiden vaihtoehdot ovat suomeksi tai englanniksi käyttöliittymän kielen mukaan. Alueiden valinnat tallentuvat samoilla tunnisteilla molemmilla kielillä. Valikoissa on katalogissa käytettyjä maita ja alueita sekä määrityksen nykyinen arvo.
 
 **Tunnistautumistapa** tallentaa katalogiin Bearer-tokenin, API-avaimen otsakkeen tai valinnan ilman tunnistautumista. Aiempi mukautettu määritys näkyy omana vaihtoehtonaan. **Tunnistautumisohje** on erillinen tekstikenttä. Katalogivalinta kuvaa palvelun vaatimuksen, ja ajon tuki riippuu valitusta sovittimesta.
+
+Mallilistan URL:n vieressä **Nouda** lukee julkisen HTTPS-mallilistan OpenAI-yhteensopivassa muodossa ja yhdistää mallit lomakkeeseen riveittäin. Tallenna määritys erikseen. Avainvaatimuksen sisältävästä mallilistasta ei lähetetä tunnuksia katalogilomakkeesta.

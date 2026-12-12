@@ -519,3 +519,8 @@ ui-router-auth-x-api-key = API-avain (X-API-Key)
 ui-router-auth-api-key = API-avain (api_key)
 ui-router-auth-none = Ei tunnistautumista
 ui-router-auth-custom = Muu (nykyinen määritys)
+
+ui-router-fetch-models = Nouda
+ui-router-fetch-models-running = Noudetaan mallilistaa…
+ui-router-fetch-models-done = Mallilista päivitetty.
+ui-router-fetch-models-error = Mallilistan nouto epäonnistui: { $error }

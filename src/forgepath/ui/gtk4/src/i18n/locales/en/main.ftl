@@ -519,3 +519,8 @@ ui-router-auth-x-api-key = API key (X-API-Key)
 ui-router-auth-api-key = API key (api_key)
 ui-router-auth-none = No authentication
 ui-router-auth-custom = Other (existing configuration)
+
+ui-router-fetch-models = Fetch
+ui-router-fetch-models-running = Fetching models…
+ui-router-fetch-models-done = Model list updated.
+ui-router-fetch-models-error = Could not fetch models: { $error }
