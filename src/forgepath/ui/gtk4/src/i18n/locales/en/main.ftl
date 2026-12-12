@@ -595,4 +595,4 @@ ui-structure-monorepo = Forgepath – monorepo
 ui-structure-custom = Custom
 
 ui-project-settings-general-tab = General
-ui-project-settings-roles-tab = Role model overrides
+ui-project-settings-roles-tab = Models and providers

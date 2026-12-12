@@ -12,40 +12,18 @@ use crate::{
     },
 };
 
-pub fn present(parent: &gtk4::Window, project: Option<&str>, lang: Lang) {
+pub fn append_choices(
+    page: &gtk4::Box,
+    project: &str,
+    saved: &project_settings::ProjectUiSettings,
+    lang: Lang,
+) -> impl Fn() -> BTreeMap<String, ProviderMode> {
     let t = i18n::I18n::new(lang);
-    let window = adw::Window::builder()
-        .title(t.text("ui-project-cloud-services"))
-        .transient_for(parent)
-        .modal(true)
-        .default_width(680)
-        .default_height(600)
-        .build();
-    let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-    content.append(&adw::HeaderBar::new());
-    let page = gtk4::Box::builder()
-        .orientation(gtk4::Orientation::Vertical)
-        .spacing(10)
-        .margin_top(12)
-        .margin_bottom(12)
-        .margin_start(12)
-        .margin_end(12)
-        .build();
-    content.append(&page);
-    window.set_content(Some(&content));
-    let Some(project) = project else {
-        page.append(&gtk4::Label::new(Some(
-            &t.text("ui-project-settings-select-first"),
-        )));
-        window.present();
-        return;
-    };
-    let saved = project_settings::load_project_settings(project);
     page.append(
         &gtk4::Label::builder()
-            .label(&saved.name)
+            .label(t.text("ui-project-cloud-services"))
             .xalign(0.0)
-            .css_classes(["title-2"])
+            .css_classes(["heading"])
             .build(),
     );
     page.append(
@@ -133,16 +111,8 @@ pub fn present(parent: &gtk4::Window, project: Option<&str>, lang: Lang) {
             });
         }
     });
-    let save = gtk4::Button::with_label(&t.text("common-save"));
-    save.add_css_class("suggested-action");
-    let status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
-    status.set_accessible_role(gtk4::AccessibleRole::Status);
-    page.append(&save);
-    page.append(&status);
-    let project = project.to_owned();
-    save.connect_clicked(move |_| {
-        let mut current = project_settings::load_project_settings(&project);
-        current.provider_modes = selectors
+    move || {
+        selectors
             .iter()
             .filter_map(|(id, mode)| {
                 let selected = match mode.selected() {
@@ -152,15 +122,6 @@ pub fn present(parent: &gtk4::Window, project: Option<&str>, lang: Lang) {
                 };
                 Some((id.clone(), selected))
             })
-            .collect();
-        match project_settings::save_project_settings(&current) {
-            Ok(()) => status.set_label(&i18n::t(lang, "ui-project-settings-saved")),
-            Err(error) => status.set_label(&i18n::tf(
-                lang,
-                "ui-project-settings-save-error",
-                &[("error", &error.to_string())],
-            )),
-        }
-    });
-    window.present();
+            .collect()
+    }
 }

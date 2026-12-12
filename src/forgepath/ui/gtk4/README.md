@@ -159,7 +159,7 @@ Anthropicin `https://api.anthropic.com/v1/models` voidaan noutaa, kun API-avain 
 
 Avaa **Projektiasetukset → Pilvipalveluiden osoiteparametrit**, valitse palvelu haettavasta valikosta ja paina **Lisää palvelu**. Suodattimia ovat Ilmainen, Maksullinen, Kokeilu, Käytön mukaan ja Ilmainen + käytön mukaan. Valikko lukee katalogin ja omat palvelut. Samalla tunnisteella oma määritys määrää nimen ja tilitasot. Osoitekentät yhdistetään molemmista määrityksistä. Näkyviin tulevat vain osoitemallien käyttämät kentät. Arvot ovat valinnaisia projektia tallennettaessa ja kenttien vihjeet kertovat, mistä arvot löytyvät. **Nouda** täyttää aktiivisen projektin arvoilla paikkamerkit `{resource_name}`, `{resource-name}`, `{account_id}`, `{accountid}`, `{account-id}`, `{workspace_id}`, `{workspaceid}`, `{workspace-id}` ja `{region}`. Katalogiin tallentuu osoitemalli.
 
-Avaa aktiiviselle projektille valikosta **Projektin pilvipalvelut**. Haettavassa listassa ovat Katalogin ja Omien palveluiden pilvipalvelut. Valitse palvelulle **Ei käytössä**, **Normaalisti** tai **Solmuna** ja tallenna. Valinnat tallentuvat projektin GTK4-asetuksiin. Suora käyttö ja solmujen kytkentä reitityskaavioon tehdään myöhemmin.
+Avaa **Projektin asetukset → Mallit ja palvelut**. Haettavassa listassa ovat Katalogin ja Omien palveluiden pilvipalvelut. Valitse palvelulle **Ei käytössä**, **Normaalisti** tai **Solmuna** ja tallenna. Valinnat tallentuvat projektin GTK4-asetuksiin. Suora käyttö ja solmujen kytkentä reitityskaavioon tehdään myöhemmin.
 
 Avaa projektiasetusten **Rakenne**-osio napsauttamalla sen otsikkoa. Kansiorakenteen asetusten alla olevassa **.gitignore**-editorissa voi liittää useita rivejä kerralla. **Lisää** tallentaa uudet rivit heti ja näyttää ne rivittyvinä tunnisteina, ja tunnisteen X poistaa kyseisen rivin. **Tallenna .gitignore** kirjoittaa muutokset projektin tiedostoon. Jos tiedosto on muuttunut avaamisen jälkeen, avaa projektiasetukset uudelleen ennen tallennusta.
 
@@ -179,4 +179,4 @@ GTK4 tallentaa luodut ja avatut projektit tiedostoon `~/.config/forgepath/projec
 
 Kaikkien rakenneprofiilien .gitignore-oletukset sisältävät `.env`-säännön. `.env.example`-tiedoston voi lisätä versionhallintaan. Lisää sääntö aiempaan projektiin valitsemalla **Rakenne → Lisää oletukset**.
 
-Projektiasetusten **Roolien malliohjaus** -välilehdellä voi antaa mallin suunnittelijalle, koodaajalle, arvioijalle ja testaajalle. Tyhjä kenttä käyttää oletusta. Molemmat välilehdet tallennetaan samalla **Tallenna**-painikkeella.
+Projektiasetusten **Mallit ja palvelut** -välilehdellä voi antaa mallin suunnittelijalle, koodaajalle, arvioijalle ja testaajalle. Tyhjä kenttä käyttää oletusta. Molemmat välilehdet tallennetaan samalla **Tallenna**-painikkeella.
