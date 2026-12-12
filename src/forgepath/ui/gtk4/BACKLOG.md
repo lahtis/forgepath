@@ -13,6 +13,9 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Normaali Planner -palvelu on valittavissa suunnitteluchatiin ja Solmu-palvelut kaavion valikkoon.
+- [ ] Kytke muut normaalit roolit Python-ajoon sekä tallenna ja suorita projektin reitityskaavio.
+
 - [x] Mukautetun palvelun lista näyttää vain tarkistetut pilvipalvelupohjat.
 - [x] Paikallisen moottorin valitsin lukee katalogin moottorit ilman tuplia.
 

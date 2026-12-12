@@ -560,7 +560,7 @@ ui-gitignore-remove = Remove
 ui-gitignore-blank = Blank line
 
 ui-project-cloud-services = Project cloud providers
-ui-project-cloud-mode-hint = Choose how the project uses each provider. Direct use and adding nodes to the graph will be connected later.
+ui-project-cloud-mode-hint = Normal Planner providers can be selected for planning chat. Node providers appear in the routing graph menu.
 ui-project-cloud-off = Disabled
 ui-project-cloud-normal = Normal
 ui-project-cloud-node = As a node
@@ -599,3 +599,8 @@ ui-project-settings-roles-tab = Models and providers
 
 ui-project-provider-local = Local
 ui-project-provider-cloud = Cloud providers
+
+ui-project-provider-role = Role
+ui-project-direct-provider = Planning chat provider
+ui-project-direct-default = Use the application provider selection
+ui-project-add-provider-node = Add provider node

@@ -33,6 +33,10 @@ pub struct ProjectUiSettings {
     pub provider_addresses: std::collections::BTreeMap<String, ProviderAddress>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub provider_modes: std::collections::BTreeMap<String, ProviderMode>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub provider_roles: std::collections::BTreeMap<String, ProviderRole>,
+    #[serde(default)]
+    pub direct_provider: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +44,31 @@ pub struct ProjectUiSettings {
 pub enum ProviderMode {
     Normal,
     Node,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderRole {
+    #[default]
+    Planner,
+    Coder,
+    Reviewer,
+    Tester,
+    Security,
+}
+
+impl ProviderRole {
+    pub const ALL: [Self; 5] = [Self::Planner, Self::Coder, Self::Reviewer, Self::Tester, Self::Security];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Planner => "Planner",
+            Self::Coder => "Coder",
+            Self::Reviewer => "Reviewer",
+            Self::Tester => "Tester",
+            Self::Security => "Security",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

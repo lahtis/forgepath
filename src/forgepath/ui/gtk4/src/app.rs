@@ -26,37 +26,6 @@ struct RunState {
 type SharedRunState = Rc<RefCell<RunState>>;
 
 
-fn demo_graph() -> crate::domain::graph::Graph {
-    use crate::domain::graph::{Graph, Link, Node, Port, PortSide};
-    Graph {
-        nodes: vec![
-            Node { id: "role:planner".into(), title: "planner".into(), x: 40.0, y: 60.0, ports: vec![
-                Port { id: "role:planner.out".into(), side: PortSide::Out, label: "provider".into(), kind: "provider".into() },
-            ]},
-            Node { id: "role:coder".into(), title: "coder".into(), x: 40.0, y: 170.0, ports: vec![
-                Port { id: "role:coder.out".into(), side: PortSide::Out, label: "provider".into(), kind: "provider".into() },
-            ]},
-            Node { id: "role:reviewer".into(), title: "reviewer".into(), x: 40.0, y: 280.0, ports: vec![
-                Port { id: "role:reviewer.out".into(), side: PortSide::Out, label: "provider".into(), kind: "provider".into() },
-            ]},
-            Node { id: "prov:ollama".into(), title: "Ollama (local)".into(), x: 360.0, y: 60.0, ports: vec![
-                Port { id: "prov:ollama.in".into(), side: PortSide::In, label: "role".into(), kind: "provider".into() },
-            ]},
-            Node { id: "prov:groq".into(), title: "Groq".into(), x: 360.0, y: 180.0, ports: vec![
-                Port { id: "prov:groq.in".into(), side: PortSide::In, label: "role".into(), kind: "provider".into() },
-            ]},
-            Node { id: "prov:openrouter".into(), title: "OpenRouter".into(), x: 360.0, y: 300.0, ports: vec![
-                Port { id: "prov:openrouter.in".into(), side: PortSide::In, label: "role".into(), kind: "provider".into() },
-            ]},
-        ],
-        links: vec![
-            Link { id: "l1".into(), from_port: "role:planner.out".into(), to_port: "prov:ollama.in".into(), order: Some(1) },
-            Link { id: "l2".into(), from_port: "role:coder.out".into(), to_port: "prov:ollama.in".into(), order: Some(1) },
-            Link { id: "l3".into(), from_port: "role:coder.out".into(), to_port: "prov:groq.in".into(), order: Some(2) },
-            Link { id: "l4".into(), from_port: "role:reviewer.out".into(), to_port: "prov:openrouter.in".into(), order: Some(1) },
-        ],
-    }
-}
 pub fn run() {
     let app = adw::Application::builder()
         .application_id("io.forgepath.Gtk4")
@@ -486,21 +455,57 @@ fn build_ui(app: &adw::Application) {
 
     {
         let window_c = window.clone();
+        let project_state = state.clone();
         let action = gtk4::gio::SimpleAction::new("graph-view", None);
         action.connect_activate(move |_, _| {
-            let graph = demo_graph();
-            let view = ui::graph_view::GraphView::new();
-            view.set_graph(graph);
+            let context = project_state.borrow();
+            let editor = ui::graph_view::GraphEditor::new(context.lang);
+            let view = editor.view.clone();
+            let node_menu = gtk4::ComboBoxText::new();
+            if let Some(project) = context.active_project.as_deref() {
+                use crate::services::project_settings::{self, ProviderMode};
+                let saved = project_settings::load_project_settings(project);
+                for (id, (label, _, _)) in ui::project_providers::catalog_providers(project) {
+                    if saved.provider_modes.get(&id) == Some(&ProviderMode::Node) {
+                        let role = saved.provider_roles.get(&id).copied().unwrap_or_default();
+                        node_menu.append(Some(&id), &format!("{} · {label}", role.label()));
+                    }
+                }
+            }
+            let t = crate::i18n::I18n::new(context.lang);
+            let add = gtk4::Button::with_label(&t.text("ui-project-add-provider-node"));
+            node_menu.set_active(Some(0));
+            add.set_sensitive(node_menu.active_id().is_some());
+            let picker = node_menu.clone();
+            let graph_view = view.clone();
+            add.connect_clicked(move |_| {
+                use crate::domain::graph::{Node, Port, PortSide};
+                let Some(id) = picker.active_id() else { return; };
+                let mut graph = graph_view.graph();
+                if graph.nodes.iter().any(|node| node.id == id) { return; }
+                let title = picker.active_text().unwrap_or_default().to_string();
+                let ports = [PortSide::In, PortSide::Out].into_iter().map(|side| Port {
+                    id: format!("{id}:{side:?}"), side, label: format!("{side:?}"), kind: "provider".into(),
+                }).collect();
+                let y = 40.0 + graph.nodes.len() as f64 * 112.0;
+                graph.nodes.push(Node { id: id.to_string(), title, ports, x: 40.0, y });
+                graph_view.widget.set_content_height((y as i32 + 140).max(700));
+                graph_view.set_graph(graph);
+            });
             view.widget.set_content_width(1000);
             view.widget.set_content_height(700);
-            let scroller = gtk4::ScrolledWindow::builder().hexpand(true).vexpand(true).child(&view.widget).build();
+
             let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
             let header = adw::HeaderBar::new();
             content.append(&header);
-            content.append(&scroller);
+            let toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+            toolbar.append(&node_menu);
+            toolbar.append(&add);
+            content.append(&toolbar);
+            content.append(&editor.root);
             let win = adw::Window::builder()
                 .transient_for(&window_c)
-                .title("Forgepath Graph (read-only)")
+                .title(t.text("menu-graph"))
                 .default_width(1000)
                 .default_height(700)
                 .content(&content)
@@ -1156,7 +1161,7 @@ fn rebuild_project_settings_page(
         next.dry_run_default = dry_run.is_active();
         next.no_branch_default = no_branch.is_active();
         next.core_config_path = core_cfg.text().trim().to_string();
-        next.provider_modes = collect_provider_modes();
+        collect_provider_modes(&mut next);
         next.planner_model = planner.text().trim().to_string();
         next.coder_model = coder.text().trim().to_string();
         next.reviewer_model = reviewer.text().trim().to_string();
@@ -3586,7 +3591,12 @@ fn start_model_chat(
         return;
     };
     let settings = crate::services::settings::load_settings(&settings_path);
-    let target = match crate::services::chat_client::resolve_target(&settings) {
+    let target = match project.as_deref().map(|project| {
+        ui::project_providers::planning_target(project, &settings)
+    }).transpose().and_then(|target| match target.flatten() {
+        Some(target) => Ok(target),
+        None => crate::services::chat_client::resolve_target(&settings),
+    }) {
         Ok(t) => t,
         Err(err) => {
             chat.append_message("error", &format!("{}: {err}", &crate::i18n::t(lang, "chat-no-provider-selected")));

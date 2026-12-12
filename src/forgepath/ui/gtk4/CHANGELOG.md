@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Connect project provider modes to planning chat selection and the routing graph palette, with per-provider roles.
+
 - Limit the cloud provider picker to checked catalog entries and the manual custom option.
 - Populate the local engine picker from the local catalog without duplicate engines.
 
