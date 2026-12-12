@@ -73,3 +73,5 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 - [x] Palvelukatalogin alueet, erilliset API-osoitteet, mallikohtainen samanaikaisuus ja Neuron-kiintiö.
 - [ ] Valitse yhteysprofiili ja käyttötila erillisessä käyttöikkunassa.
+
+- [x] Palveluntarjoajan maa ja alue näkyvät yhteysosiossa ja käyttävät katalogin olemassa olevia arvoja.

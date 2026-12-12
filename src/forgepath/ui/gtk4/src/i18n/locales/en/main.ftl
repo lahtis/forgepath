@@ -500,3 +500,6 @@ ui-router-concurrency = Concurrent requests
 ui-router-neurons-per-day = Neurons per day
 ui-router-neurons-reset-utc = Neuron quota reset (UTC)
 ui-router-model-concurrency = Per-model concurrency (model = count)
+
+ui-router-provider-country = Provider country
+ui-router-provider-region = Provider region

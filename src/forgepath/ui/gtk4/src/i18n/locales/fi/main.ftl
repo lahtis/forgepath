@@ -500,3 +500,6 @@ ui-router-concurrency = Samanaikaiset pyynnöt
 ui-router-neurons-per-day = Neuronit päivässä
 ui-router-neurons-reset-utc = Neuron-kiintiön nollaus (UTC)
 ui-router-model-concurrency = Mallikohtainen samanaikaisuus (malli = määrä)
+
+ui-router-provider-country = Palveluntarjoajan maa
+ui-router-provider-region = Palveluntarjoajan alue

@@ -723,6 +723,8 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     let openai_base_url_entry = gtk4::Entry::new();
     let native_base_url_entry = gtk4::Entry::new();
     let auth_notes_entry = gtk4::Entry::new();
+    let country_entry = gtk4::Entry::new();
+    let region_entry = gtk4::Entry::new();
     let base_url_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-base-url")).build();
     let api_key_env_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-api-key-env")).build();
     let timeout_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-timeout")).build();
@@ -839,6 +841,8 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     add_row(&connection, &t.text("ui-router-openai-base-url"), &openai_base_url_entry);
     add_row(&connection, &t.text("ui-router-native-base-url"), &native_base_url_entry);
     add_row(&connection, &t.text("ui-router-auth-notes"), &auth_notes_entry);
+    add_row(&connection, &t.text("ui-router-provider-country"), &country_entry);
+    add_row(&connection, &t.text("ui-router-provider-region"), &region_entry);
     let api_key_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
     api_key_env_entry.set_hexpand(true);
     api_key_env_entry.update_property(&[
@@ -1149,6 +1153,8 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let openai_base_url_entry = openai_base_url_entry.clone();
         let native_base_url_entry = native_base_url_entry.clone();
         let auth_notes_entry = auth_notes_entry.clone();
+        let country_entry = country_entry.clone();
+        let region_entry = region_entry.clone();
         let api_key_env_entry = api_key_env_entry.clone();
         let timeout_entry = timeout_entry.clone();
         let tier_entry = tier_entry.clone();
@@ -1173,6 +1179,8 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             openai_base_url_entry.set_text("");
             native_base_url_entry.set_text("");
             auth_notes_entry.set_text("");
+            country_entry.set_text("");
+            region_entry.set_text("");
             api_key_env_entry.set_text("");
             timeout_entry.set_text("");
             set_default_tier(&tier_entry, "", lang);
@@ -1215,6 +1223,8 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let openai_base_url_entry = openai_base_url_entry.clone();
         let native_base_url_entry = native_base_url_entry.clone();
         let auth_notes_entry = auth_notes_entry.clone();
+        let country_entry = country_entry.clone();
+        let region_entry = region_entry.clone();
         let api_key_env_entry = api_key_env_entry.clone();
         let timeout_entry = timeout_entry.clone();
         let tier_entry = tier_entry.clone();
@@ -1244,6 +1254,8 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     openai_base_url_entry.set_text(&form.openai_base_url);
                     native_base_url_entry.set_text(&form.native_base_url);
                     auth_notes_entry.set_text(&form.auth_notes);
+                    country_entry.set_text(&form.country);
+                    region_entry.set_text(&form.region);
                     api_key_env_entry.set_text(&form.api_key_env);
                     timeout_entry.set_text(&form.timeout);
                     set_default_tier(&tier_entry, &form.tier, lang);
@@ -1271,6 +1283,8 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let openai_base_url_entry = openai_base_url_entry.clone();
         let native_base_url_entry = native_base_url_entry.clone();
         let auth_notes_entry = auth_notes_entry.clone();
+        let country_entry = country_entry.clone();
+        let region_entry = region_entry.clone();
         let api_key_env_entry = api_key_env_entry.clone();
         let timeout_entry = timeout_entry.clone();
         let tier_entry = tier_entry.clone();
@@ -1297,6 +1311,8 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                 openai_base_url: openai_base_url_entry.text().to_string(),
                 native_base_url: native_base_url_entry.text().to_string(),
                 auth_notes: auth_notes_entry.text().to_string(),
+                country: country_entry.text().to_string(),
+                region: region_entry.text().to_string(),
                 api_key_env: api_key_env_entry.text().to_string(),
                 timeout: timeout_entry.text().to_string(),
                 tier: tier_entry.active_id().map(|id| id.to_string()).unwrap_or_default(),
@@ -1353,6 +1369,8 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let openai_base_url_entry = openai_base_url_entry.clone();
         let native_base_url_entry = native_base_url_entry.clone();
         let auth_notes_entry = auth_notes_entry.clone();
+        let country_entry = country_entry.clone();
+        let region_entry = region_entry.clone();
         let api_key_env_entry = api_key_env_entry.clone();
         let timeout_entry = timeout_entry.clone();
         let tier_entry = tier_entry.clone();
@@ -1380,6 +1398,8 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                             openai_base_url_entry.set_text(&form.openai_base_url);
                             native_base_url_entry.set_text(&form.native_base_url);
                             auth_notes_entry.set_text(&form.auth_notes);
+                            country_entry.set_text(&form.country);
+                            region_entry.set_text(&form.region);
                             api_key_env_entry.set_text(&form.api_key_env);
                             timeout_entry.set_text(&form.timeout);
                             set_default_tier(&tier_entry, &form.tier, lang);

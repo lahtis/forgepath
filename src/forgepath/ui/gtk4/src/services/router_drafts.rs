@@ -34,6 +34,8 @@ pub struct RouterForm {
     pub openai_base_url: String,
     pub native_base_url: String,
     pub auth_notes: String,
+    pub country: String,
+    pub region: String,
     pub api_key_env: String,
     pub timeout: String,
     pub tier: String,
@@ -212,6 +214,8 @@ pub fn load_form_from_value(value: &toml::Value) -> Result<RouterForm, String> {
         openai_base_url: get_str(provider, "openai_base_url"),
         native_base_url: get_str(provider, "native_base_url"),
         auth_notes: get_str(provider, "auth_notes"),
+        country: get_str(provider, "country"),
+        region: get_str(provider, "region"),
         api_key_env: get_str(provider, "api_key_env"),
         timeout: provider.and_then(|t| t.get("timeout")).map(value_to_string).unwrap_or_default(),
         tier: get_str(provider, "tier"),
@@ -263,6 +267,8 @@ pub fn apply_form(mut value: toml::Value, form: &RouterForm) -> Result<toml::Val
     set_optional_str(provider, "openai_base_url", &form.openai_base_url);
     set_optional_str(provider, "native_base_url", &form.native_base_url);
     set_optional_str(provider, "auth_notes", &form.auth_notes);
+    set_optional_str(provider, "country", &form.country);
+    set_optional_str(provider, "region", &form.region);
     set_str(provider, "api_key_env", &form.api_key_env);
     if let Some(timeout) = parse_optional_int(&form.timeout)? {
         provider.insert("timeout".into(), toml::Value::Integer(timeout));
@@ -624,6 +630,8 @@ mod tests {
             [provider]
             openai_base_url = "https://example.com/accounts/{account_id}/v1"
             native_base_url = "https://example.com/native"
+            country = "Yhdysvallat"
+            region = "americas"
             [provider.tier0]
             account_regions = "Finland"
             service_regions = "Singapore"
@@ -642,7 +650,7 @@ mod tests {
         let saved = apply_form(original.clone(), &form).unwrap();
         let before = original["provider"].as_table().unwrap();
         let after = saved["provider"].as_table().unwrap();
-        for field in ["openai_base_url", "native_base_url"] {
+        for field in ["openai_base_url", "native_base_url", "country", "region"] {
             assert_eq!(after[field], before[field]);
         }
         let mut expected = before["tier0"].clone();
