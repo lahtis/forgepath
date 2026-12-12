@@ -651,18 +651,28 @@ fn rebuild_project_settings_page(
                     }
                 }
             }
-            if let Some((_, _, _, previous)) = providers.get(&form.id) {
+            if let Some((_, _, previous)) = providers.get(&form.id) {
                 for (needed, existing) in fields.iter_mut().zip(*previous) {
                     *needed |= existing;
                 }
             }
-            let free = matches!(form.tier.as_str(), "free" | "free_and_pay_as_you_go")
-                || form.tiers.iter().any(|tier| tier.label.eq_ignore_ascii_case("free"));
-            let paid = matches!(form.tier.as_str(), "paid" | "pay_as_you_go" | "free_and_pay_as_you_go")
-                || form.tiers.iter().any(|tier| matches!(tier.label.to_ascii_lowercase().as_str(),
-                    "paid" | "pay_as_you_go" | "developer" | "subscription"));
+            let tiers: Vec<_> = std::iter::once(form.tier.as_str())
+                .chain(form.tiers.iter().map(|tier| tier.label.as_str()))
+                .map(|tier| tier.trim().to_ascii_lowercase())
+                .collect();
+            let has = |labels: &[&str]| tiers.iter().any(|tier| labels.contains(&tier.as_str()));
+            let combined = has(&["free_and_pay_as_you_go"]);
+            let free = combined || has(&["free"]);
+            let payg = combined || has(&["pay_as_you_go"]);
+            let filters = [
+                free,
+                payg || has(&["paid", "developer", "subscription"]),
+                has(&["trial"]),
+                payg,
+                free && payg,
+            ];
             let label = if form.name.is_empty() { form.id.clone() } else { format!("{} ({})", form.name, form.id) };
-            providers.insert(form.id, (label, free, paid, fields));
+            providers.insert(form.id, (label, filters, fields));
         }
     }
     let providers = Rc::new(providers);
@@ -675,7 +685,7 @@ fn rebuild_project_settings_page(
             let group = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
             let name = providers.get(id).map(|p| p.0.as_str()).unwrap_or(id);
             group.append(&gtk4::Label::builder().label(name).xalign(0.0).css_classes(["heading"]).build());
-            let fields = providers.get(id).map(|p| p.3).unwrap_or([true; 4]);
+            let fields = providers.get(id).map(|p| p.2).unwrap_or([true; 4]);
             let values = [&address.resource_name, &address.account_id, &address.workspace_id, &address.region];
             let entries = std::array::from_fn(|index| {
                 let key = project_settings::ADDRESS_FIELDS[index];
@@ -719,6 +729,9 @@ fn rebuild_project_settings_page(
     let tier_filter = gtk4::DropDown::from_strings(&[
         &t.text("ui-project-provider-all"), &t.text("ui-router-default-tier-free"),
         &t.text("ui-router-default-tier-paid"),
+        &t.text("ui-router-default-tier-trial"),
+        &t.text("ui-router-default-tier-payg"),
+        &t.text("ui-router-default-tier-free-payg"),
     ]);
     tier_filter.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-project-provider-filter"))]);
     let picker = gtk4::DropDown::from_strings(&[]);
@@ -735,12 +748,13 @@ fn rebuild_project_settings_page(
         let picker = picker.clone();
         let add_address = add_address.clone();
         move |filter: u32| {
-            let options: Vec<_> = providers.iter().filter(|(_, (_, free, paid, fields))| {
+            let options: Vec<_> = providers.iter().filter(|(_, (_, tiers, fields))| {
                 fields.iter().any(|needed| *needed) && match filter {
-                    1 => *free, 2 => *paid, _ => true,
+                    0 => true,
+                    index => tiers.get(index as usize - 1).copied().unwrap_or(false),
                 }
             }).collect();
-            let labels: Vec<_> = options.iter().map(|(_, (label, _, _, _))| label.as_str()).collect();
+            let labels: Vec<_> = options.iter().map(|(_, (label, _, _))| label.as_str()).collect();
             *ids.borrow_mut() = options.iter().map(|(id, _)| (*id).clone()).collect();
             picker.set_model(Some(&gtk4::StringList::new(&labels)));
             add_address.set_sensitive(!labels.is_empty());

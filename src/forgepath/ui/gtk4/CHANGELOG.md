@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add trial, pay-as-you-go, and combined free and pay-as-you-go filters to project provider selection.
+
 - Add a searchable catalog provider selector with free and paid filters and show only applicable project URL fields.
 
 - Resolve provider model-list URL placeholders from per-project provider settings.
