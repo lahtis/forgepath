@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 DIMENSIONS = ("requests", "tokens", "input_tokens", "output_tokens", "project_tokens")
 MISTRAL_API_HOSTS = frozenset({"api.mistral.ai", "api.eu.mistral.ai", "api.us.mistral.ai"})
 _FIELDS = ("limit", "remaining", "reset")
+_REQUEST_DAY_HEADERS = {field: f"x-ratelimit-{field}-requests-day" for field in _FIELDS}
 _MISTRAL_WINDOWS = (
     ("req-second", "requests", 1),
     ("req-minute", "requests", 60),
@@ -51,7 +52,7 @@ QUOTA_TRACE_KEYS = frozenset(
 ) | {f"{dimension}_{field}" for dimension in DIMENSIONS for field in _FIELDS} | {
     f"x-ratelimit-{field}-{suffix}"
     for suffix, _, _ in _MISTRAL_WINDOWS for field in ("limit", "remaining")
-}
+} | set(_REQUEST_DAY_HEADERS.values())
 
 
 def extract_rate_limit_headers(headers: Mapping[str, str] | Message | None) -> dict[str, str]:
@@ -178,6 +179,15 @@ class QuotaSnapshot:
         cls, headers: dict[str, str], now: float, *, endpoint: str = "", mistral: bool = False,
     ) -> QuotaSnapshot:
         retry_after = parse_retry_after(headers.get("retry-after"), now)
+        day = QuotaWindow(
+            parse_token_count(headers.get(_REQUEST_DAY_HEADERS["limit"])),
+            parse_token_count(headers.get(_REQUEST_DAY_HEADERS["remaining"])),
+            _reset_at(headers.get(_REQUEST_DAY_HEADERS["reset"], ""), now),
+            86400,
+        )
+        day_windows = (("requests", day),) if any(
+            value is not None for value in (day.limit, day.remaining, day.reset)
+        ) else ()
         try:
             host = urlsplit(endpoint).hostname
         except ValueError:
@@ -193,7 +203,7 @@ class QuotaSnapshot:
                 ))
                 for suffix, dimension, period in _MISTRAL_WINDOWS
             )
-            return cls(now, (QuotaWindow(None, None, None),) * len(DIMENSIONS), retry_after, named_windows)
+            return cls(now, (QuotaWindow(None, None, None),) * len(DIMENSIONS), retry_after, (*named_windows, *day_windows))
 
         def read(dimension, field, parse, period):
             names = _HEADER_NAMES[dimension, field]
@@ -205,7 +215,9 @@ class QuotaSnapshot:
         windows = []
         for dimension in DIMENSIONS:
             period = None
-            if host == "api.groq.com" and dimension in {"requests", "tokens"} and any(
+            if dimension == "requests" and day_windows and host != "api.groq.com":
+                period = 60
+            elif host == "api.groq.com" and dimension in {"requests", "tokens"} and any(
                 _HEADER_NAMES[dimension, field][0] in headers for field in _FIELDS
             ):
                 period = 86400 if dimension == "requests" else 60
@@ -217,7 +229,7 @@ class QuotaSnapshot:
                     period,
                 )
             )
-        return cls(now, tuple(windows), retry_after)
+        return cls(now, tuple(windows), retry_after, day_windows)
 
     def observed_windows(self) -> list[tuple[str, QuotaWindow]]:
         return [
@@ -349,7 +361,9 @@ class RateLimitTracker:
             expires = (
                 window.reset if window.reset is not None
                 else snapshot.observed_at + (
-                    observed.cooldown or (window.period_seconds if snapshot.named_windows else None) or 60
+                    observed.cooldown
+                    or (window.period_seconds if snapshot.named_windows and window.period_seconds != 86400 else None)
+                    or 60
                 )
             )
             remaining = window.remaining

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Parse daily request quota headers separately from the shorter request window and honor both reset times in quota-aware routing.
+
 - Support pay-as-you-go and combined free and pay-as-you-go provider classifications.
 
 - Preserve the `trial` provider default tier when preparing a test configuration without an explicit account tier.

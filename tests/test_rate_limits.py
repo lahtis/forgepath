@@ -37,6 +37,30 @@ class Clock:
         self.elapsed += delay
 
 
+def test_daily_request_headers_keep_their_own_routing_reset(monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(rate_limits, "time", clock)
+    snapshot = QuotaSnapshot.from_headers({
+        "x-ratelimit-limit-requests": "30",
+        "x-ratelimit-remaining-requests": "0",
+        "x-ratelimit-reset-requests": "1800000030",
+        "x-ratelimit-limit-requests-day": "1000",
+        "x-ratelimit-remaining-requests-day": "0",
+        "x-ratelimit-reset-requests-day": "1800003600",
+    }, clock.time())
+    assert [(window.period_seconds, window.limit) for _, window in snapshot.observed_windows()] == [
+        (60, 30), (86400, 1000),
+    ]
+    assert snapshot.rate_limit_delay() == 3600
+    tracker = RateLimitTracker()
+    key = ("https://example.test", "model", "KEY")
+    tracker.observe(key, snapshot, 0)
+    clock.elapsed = 31
+    assert tracker.hint(key, RateLimitConfig()).wait_seconds == 3569
+    clock.elapsed = 3600
+    assert tracker.hint(key, RateLimitConfig()).wait_seconds == 0
+
+
 @pytest.fixture
 def clock(monkeypatch):
     fake = Clock()

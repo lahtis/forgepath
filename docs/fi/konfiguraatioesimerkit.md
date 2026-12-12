@@ -183,6 +183,9 @@ forgepath "Korjaa asetusten jäsennysvirhe" --repo . --config config.hybrid.toml
 ```
 
 `state_db` tallentaa muun muassa palvelujen tilan ja kiintiöhavaintoja.
+Kun palvelu ilmoittaa erillisen päiväikkunan `x-ratelimit-*-requests-day`-otsakkeilla,
+kiintiöreititys huomioi sen jäljellä olevan pyyntömäärän ja nollausajan rinnakkain
+lyhyemmän pyyntöikkunan kanssa.
 `shadow` laskee havaitusta laatudatasta mallipisteitä ja kirjaa ne jäljitykseen.
 `suggest` voi ehdottaa mallinvaihtoa. OpenRouterin suurempi mallilistan lukuraja
 koskee `providers check` -komentoa. Pilveen reititetyn kutsun konteksti voi
