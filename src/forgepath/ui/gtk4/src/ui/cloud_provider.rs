@@ -8,20 +8,6 @@ use crate::services::{cloud_profiles, provider_catalog, settings};
 use crate::i18n::Lang;
 use crate::ui::provider_form::{self, combo, group};
 
-const PRESETS: [(&str, &str); 11] = [
-    ("custom", "Custom Provider"),
-    ("ollama_cloud", "Ollama Cloud"),
-    ("openrouter", "OpenRouter"),
-    ("groq", "Groq"),
-    ("openai", "OpenAI"),
-    ("anthropic", "Claude"),
-    ("gemini", "Gemini"),
-    ("mistral", "Mistral AI"),
-    ("deepseek", "DeepSeek"),
-    ("nvidia", "NVIDIA NIM"),
-    ("cloudflare", "Cloudflare Workers AI"),
-];
-
 const FORMATS: [&str; 4] = ["openai_compatible", "anthropic", "gemini", "ollama"];
 const AUTH: [&str; 3] = ["bearer_token", "api_key", "none"];
 const SOURCES: [&str; 2] = ["env_file", "keyring"];
@@ -52,6 +38,7 @@ pub fn present(
     if profile_name.is_some() && saved.is_none() {
         return;
     }
+    let original_preset = saved.as_ref().map(|profile| profile.preset.clone());
     let editing = Rc::new(RefCell::new(profile_name));
     let t = crate::i18n::I18n::new(lang);
     let (window, page) = provider_form::window(
@@ -70,20 +57,10 @@ pub fn present(
         )));
     }
     let providers = Rc::new(catalog.unwrap_or_default());
-    let mut choices: Vec<(String, String)> = PRESETS
-        .iter()
-        .map(|(id, label)| ((*id).into(), (*label).into()))
-        .collect();
-    choices[0].1 = t.text("providers-custom-provider-option");
-    for (id, provider) in providers.iter() {
-        if !PRESETS.iter().any(|(preset_id, _)| *preset_id == id) {
-            let label = if provider.name.is_empty() {
-                id
-            } else {
-                &provider.name
-            };
-            choices.push((id.clone(), label.clone()));
-        }
+    let mut choices = vec![("custom".to_owned(), t.text("providers-custom-provider-option"))];
+    for (id, provider) in providers.iter().filter(|(id, _)| id.as_str() != "custom") {
+        let label = if provider.name.is_empty() { id } else { &provider.name };
+        choices.push((id.clone(), label.clone()));
     }
     let presets = Rc::new(choices);
     let preset_names: Vec<_> = presets.iter().map(|(_, label)| label.as_str()).collect();
@@ -371,7 +348,9 @@ pub fn present(
             return;
         }
         let mut profile = cloud_profiles::CloudProfile {
-            preset: presets[id].0.clone(),
+            preset: original_preset.as_ref()
+                .filter(|original| id == 0 && !presets.iter().any(|(preset, _)| preset == *original))
+                .cloned().unwrap_or_else(|| presets[id].0.clone()),
             local_engine: false,
             name: name.into(),
             base_url: base_url.into(),

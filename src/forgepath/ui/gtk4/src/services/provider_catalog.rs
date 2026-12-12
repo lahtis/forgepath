@@ -68,6 +68,10 @@ fn load_from(
         if local != include_local {
             continue;
         }
+        if !include_local && !matches!(form.research_status.as_str(), "checked" | "verified_with_account_limits") {
+            result.remove(&form.id);
+            continue;
+        }
         let protocol = fields
             .and_then(|provider| provider.get("protocol"))
             .and_then(toml::Value::as_str)
@@ -77,7 +81,7 @@ fn load_from(
             .and_then(toml::Value::as_integer)
             .filter(|value| *value > 0)
             .unwrap_or(8 * 1024 * 1024);
-        result.entry(form.id).or_insert(ProviderEntry {
+        let entry = ProviderEntry {
             name: form.name,
             base_url: form.base_url,
             api_key_env: form.api_key_env,
@@ -86,7 +90,12 @@ fn load_from(
             protocol: protocol.into(),
             max_catalog_bytes,
             models,
-        });
+        };
+        if include_local {
+            result.entry(form.id).or_insert(entry);
+        } else {
+            result.insert(form.id, entry);
+        }
     }
     Ok(result)
 }
@@ -305,31 +314,30 @@ mod tests {
     }
 
     #[test]
-    fn uses_configured_and_user_directories_with_primary_precedence() {
+    fn uses_checked_user_definitions_and_hides_unchecked_overrides() {
         let temp = tempfile::tempdir().unwrap();
         let directory = temp.path().join("moved");
         assert!(load_from(Some(&directory), None, false).is_err());
         fs::create_dir(&directory).unwrap();
         fs::write(
             directory.join("demo.toml"),
-            "[provider]\nid = 'demo'\nbase_url = 'https://example.test/v1'\n",
+            "[provider]\nid = 'demo'\nbase_url = 'https://example.test/v1'\n[research]\nstatus = 'checked'\n",
         )
         .unwrap();
         let user = temp.path().join("user");
         fs::create_dir(&user).unwrap();
         fs::write(
             user.join("demo.toml"),
-            "[provider]\nid = 'demo'\nbase_url = 'https://duplicate.test/v1'\n",
+            "[provider]\nid = 'demo'\nbase_url = 'https://duplicate.test/v1'\n[research]\nstatus = 'documentation_only'\n",
         )
         .unwrap();
         fs::write(
             user.join("extra.toml"),
-            "[provider]\nid = 'extra'\nbase_url = 'https://extra.test/v1'\n",
+            "[provider]\nid = 'extra'\nbase_url = 'https://extra.test/v1'\n[research]\nstatus = 'verified_with_account_limits'\n",
         )
         .unwrap();
         let catalog = load_from(Some(&directory), Some(&user), false).unwrap();
-        assert_eq!(catalog["demo"].base_url, "https://example.test/v1");
-        assert_eq!(catalog.into_keys().collect::<Vec<_>>(), ["demo", "extra"]);
+        assert_eq!(catalog.into_keys().collect::<Vec<_>>(), ["extra"]);
     }
 
     #[test]

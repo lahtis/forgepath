@@ -12,6 +12,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - Kun tehtävä valmistuu, päivitä tila tähän backlogiin samassa commitissa.
 
 ## Nyt
+
+- [x] Mukautetun palvelun lista näyttää vain tarkistetut pilvipalvelupohjat.
 - [x] Paikallisen moottorin valitsin lukee katalogin moottorit ilman tuplia.
 
 - [x] Palvelukatalogin käyttämättömän tuonnin käännösvaroitus korjattu.
