@@ -84,7 +84,24 @@ pub struct ForgepathRunner {
 
 impl Default for ForgepathRunner {
     fn default() -> Self {
-        Self { program: PathBuf::from("forgepath") }
+        use super::settings;
+
+        let configured = settings::default_settings_file()
+            .and_then(|path| settings::load_settings(&path).forgepath_bin)
+            .filter(|value| !value.trim().is_empty())
+            .map(PathBuf::from);
+        let installed = std::env::var_os("PATH").and_then(|path| {
+            std::env::split_paths(&path).map(|dir| dir.join("forgepath"))
+                .find(|candidate| candidate.is_file())
+        });
+        let checkout = std::env::current_exe().ok().and_then(|exe| {
+            exe.ancestors().skip(1)
+                .filter(|dir| dir.join("src/forgepath/ui/gtk4/Cargo.toml").is_file())
+                .map(|dir| dir.join(".venv/bin/forgepath"))
+                .find(|candidate| candidate.is_file())
+        });
+        Self { program: configured.or(installed).or(checkout)
+            .unwrap_or_else(|| PathBuf::from("forgepath")) }
     }
 }
 
@@ -138,7 +155,10 @@ impl ForgepathRunner {
         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(e) => {
-                let _ = tx.send(RunnerEvent::Failed(format!("failed to start forgepath: {e}")));
+                let _ = tx.send(RunnerEvent::Failed(format!(
+                    "Could not start {}: {e}. Install the Forgepath CLI or set forgepath_bin in GTK4 settings.toml.",
+                    self.program.display()
+                )));
                 return;
             }
         };
@@ -232,7 +252,7 @@ mod tests {
 
     #[test]
     fn builds_dry_run_json_command() {
-        let runner = ForgepathRunner::default();
+        let runner = ForgepathRunner::new("forgepath");
         let req = RunRequest::new("fix bug", "/tmp/repo");
         let cmd = runner.build_command(&req);
         let program = cmd.as_std().get_program().to_string_lossy().to_string();

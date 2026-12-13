@@ -198,3 +198,5 @@ Projektin palveluhaun **Vain valitut** näyttää nykyisestä ryhmästä Normaal
 Projektiasetuksissa voi tallentaa **Plannerin ensisijaisen palvelun** ja **Plannerin varapalvelun** toteutusajoa varten. GTK4:n `/run` käyttää niitä tässä järjestyksessä tilapäisen ajokonfiguraation kautta. Suunnitteluchat käyttää pääikkunan palvelu- ja mallivalintaa. Valitse pääikkunassa Ollama ja sille paikallinen malli.
 
 Avaa ohjelman valikosta **Suunnitteluchatin prompti**. Muokattu ja tallennettu prompti tulee käyttöön seuraavassa viestissä kaikissa projekteissa. **Palauta oletus** palauttaa oletustekstin editoriin, ja **Tallenna** ottaa sen käyttöön.
+
+GTK4 etsii Forgepathin komentorivityökalun järjestyksessä `forgepath_bin` (GTK4:n settings.toml), PATH ja kehityskansion `.venv/bin/forgepath`.

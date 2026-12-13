@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] GTK4-runner löytää myös kehityskansion virtuaaliympäristöön asennetun CLI:n.
+
 - [x] Suunnitteluchatin käyttäjäkohtainen prompti muokattavissa omassa ikkunassa.
 
 - [x] Suunnitteluchatin prompti ohjaa ohjelmistoarkkitehtuuriin aktiivisen projektin pohjalta.
