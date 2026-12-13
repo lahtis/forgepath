@@ -233,74 +233,68 @@ pub fn append_choices(
     controls.append(&engine_picker);
     controls.append(&add);
     page.insert_child_after(&controls, Some(&categories));
-    let open_local = gtk4::ToggleButton::with_label(&t.text("ui-project-open-local-setup"));
-    open_local.set_visible(false);
-    open_local.set_halign(gtk4::Align::Start);
-    page.insert_child_after(&open_local, Some(&categories));
-    for toggle in [&local_button, &active_button, &open_local] {
-        let local = local_button.downgrade();
-        let active = active_button.downgrade();
-        let setup = open_local.downgrade();
-        let controls = controls.downgrade();
-        toggle.connect_toggled(move |_| {
-            if let (Some(local), Some(active), Some(setup), Some(controls)) = (
-                local.upgrade(),
-                active.upgrade(),
-                setup.upgrade(),
-                controls.upgrade(),
-            ) {
-                controls
-                    .set_visible(local.is_active() || (active.is_active() && setup.is_active()));
-            }
-        });
-    }
-    let address_label = t.text("ui-project-local-instance-address");
-    let address_input = gtk4::Entry::builder()
-        .placeholder_text(&address_label)
-        .hexpand(true)
-        .build();
-    address_input.update_property(&[gtk4::accessible::Property::Label(&address_label)]);
-    controls.insert_child_after(&address_input, Some(&engine_picker));
-    let active_rows = active_list.downgrade();
+    let weak_controls = controls.downgrade();
+    local_button.connect_toggled(move |button| {
+        if let Some(controls) = weak_controls.upgrade() {
+            controls.set_visible(button.is_active());
+        }
+    });
+    let engine_choices: Vec<_> = engines
+        .iter()
+        .map(|(id, (label, _, _))| (id.clone(), label.clone()))
+        .collect();
     let local_selectors = selectors.clone();
+    let create_connection =
+        std::rc::Rc::new(move |engine: &str, address: &str, role: Option<u32>| {
+            let Some((label, _, form)) = engines.get(engine) else {
+                return None;
+            };
+            let number = local_selectors
+                .borrow()
+                .iter()
+                .filter_map(|row| row.4.as_ref().map(|(instance, _)| instance))
+                .filter(|instance| instance.engine == engine)
+                .map(|instance| instance.number)
+                .max()
+                .unwrap_or(0)
+                + 1;
+            let instance = project_settings::LocalInstance {
+                engine: engine.to_owned(),
+                number,
+                address: if address.trim().is_empty() {
+                    form.base_url.clone()
+                } else {
+                    address.trim().to_owned()
+                },
+            };
+            let id = format!("local:instance:{engine}:{number}");
+            append_row(
+                id.clone(),
+                instance_label(label, number),
+                true,
+                Some(instance),
+            );
+            if let Some(index) = role {
+                if let Some((_, _, mode, assigned, _)) = local_selectors.borrow().last() {
+                    assigned.set_selected(index);
+                    mode.set_selected(1);
+                }
+            }
+            Some(id)
+        });
     let local_search = search.downgrade();
     let local_filter = selected_only.downgrade();
+    let create = create_connection.clone();
+
     add.connect_clicked(move |_| {
-        let Some(engine) = engine_picker.active_id() else {
-            return;
-        };
-        let Some((label, _, form)) = engines.get(engine.as_str()) else {
-            return;
-        };
-        let number = local_selectors
-            .borrow()
-            .iter()
-            .filter_map(|(_, _, _, _, instance)| instance.as_ref().map(|(instance, _)| instance))
-            .filter(|instance| instance.engine == engine)
-            .map(|instance| instance.number)
-            .max()
-            .unwrap_or(0)
-            + 1;
-        let instance = project_settings::LocalInstance {
-            engine: engine.to_string(),
-            number,
-            address: if address_input.text().trim().is_empty() {
-                form.base_url.clone()
-            } else {
-                address_input.text().trim().to_owned()
-            },
-        };
-        let id = format!("local:instance:{engine}:{number}");
-        if let Some(search) = local_search.upgrade() {
-            search.set_text("");
-        }
-        if let Some(filter) = local_filter.upgrade() {
-            filter.set_active(false);
-        }
-        append_row(id, instance_label(label, number), true, Some(instance));
-        address_input.set_text("");
-        if let Some(list) = active_rows.upgrade() {
-            list.notify("visible");
+        if let Some(engine) = engine_picker.active_id() {
+            if let Some(search) = local_search.upgrade() {
+                search.set_text("");
+            }
+            if let Some(filter) = local_filter.upgrade() {
+                filter.set_active(false);
+            }
+            create(&engine, "", None);
         }
     });
     let show_active = {
@@ -401,7 +395,7 @@ pub fn append_choices(
                 let add = gtk4::Button::with_label(&t.text("ui-project-active-add"));
                 add.set_sensitive(!available_ids.is_empty());
                 let selectors = selectors.clone();
-                let backups = backups.clone();
+                let selected_backups = backups.clone();
                 let selected = picker.clone();
                 let list = active_list.downgrade();
                 add.connect_clicked(move |_| {
@@ -418,7 +412,7 @@ pub fn append_choices(
                         }
                         assigned.set_selected(index as u32);
                         mode.set_selected(1);
-                        let mut backups = backups.borrow_mut();
+                        let mut backups = selected_backups.borrow_mut();
                         backups.retain(|existing| existing != id.as_str());
                         backups.push(id.clone());
                         if let Some(list) = list.upgrade() {
@@ -429,6 +423,43 @@ pub fn append_choices(
                 controls.append(&picker);
                 controls.append(&add);
                 active_list.append(&controls);
+                let setup = gtk4::Expander::new(Some(&t.text("ui-project-open-local-setup")));
+                let form = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+                let engines = gtk4::ComboBoxText::new();
+                for (id, name) in &engine_choices {
+                    engines.append(Some(id), name);
+                }
+                engines.set_active(Some(0));
+                engines.update_property(&[gtk4::accessible::Property::Label(
+                    &t.text("ui-project-local-instance-engine"),
+                )]);
+                let address_label = t.text("ui-project-local-instance-address");
+                let address = gtk4::Entry::builder()
+                    .placeholder_text(&address_label)
+                    .hexpand(true)
+                    .build();
+                address.update_property(&[gtk4::accessible::Property::Label(&address_label)]);
+                let add_local = gtk4::Button::with_label(&t.text("ui-project-local-instance-add"));
+                add_local.set_sensitive(!engine_choices.is_empty());
+                form.append(&engines);
+                form.append(&address);
+                form.append(&add_local);
+                setup.set_child(Some(&form));
+                active_list.append(&setup);
+                let create = create_connection.clone();
+                let backups = backups.clone();
+                let list = active_list.downgrade();
+                add_local.connect_clicked(move |_| {
+                    let Some(engine) = engines.active_id() else {
+                        return;
+                    };
+                    if let Some(id) = create(&engine, &address.text(), Some(index as u32)) {
+                        backups.borrow_mut().push(id);
+                        if let Some(list) = list.upgrade() {
+                            gtk4::glib::idle_add_local_once(move || list.notify("visible"));
+                        }
+                    }
+                });
             }
         }
     };
@@ -445,7 +476,6 @@ pub fn append_choices(
             let active = button.is_active();
             browse.set_visible(!active);
             active_scroll.set_visible(active);
-            open_local.set_visible(active);
             if active {
                 refresh();
             }
