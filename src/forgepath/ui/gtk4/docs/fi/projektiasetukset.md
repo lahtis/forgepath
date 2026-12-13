@@ -19,6 +19,8 @@ Projektin palveluhaun **Vain käytössä** näyttää nykyisestä ryhmästä Nor
 
 Projektiasetuksissa voi tallentaa **Plannerin ensisijaisen palvelun** ja **Plannerin varapalvelun** toteutusajoa varten. GTK4:n `/run` käyttää niitä tässä järjestyksessä tilapäisen ajokonfiguraation kautta. Suunnitteluchat käyttää pääikkunan palvelu- ja mallivalintaa. Valitse pääikkunassa Ollama ja sille paikallinen malli.
 
+Plannerin palveluvalikot täyttyvät automaattisesti paikallisista ja pilvipalveluista, joiden käyttötapa on **Normaali** ja rooli **Planner**. Valitse näistä ensisijainen ja halutessasi varapalvelu. **Solmu**-palvelut valitaan reitityskaaviossa.
+
 ## Reitityksen tilatietokanta
 
 Projektiasetusten **Reitityksen tilatietokanta** vaikuttaa GTK4:stä käynnistettyihin toteutusajoihin. **Python-asetuksen mukaan** käyttää Pythonin asetusta. **Käytä oletustietokantaa (auto)**, **Oma SQLite-tiedosto** ja **Pois käytöstä** ohittavat sen projektikohtaisesti ajon väliaikaisessa asetustiedostossa. Alkuperäistä Pythonin asetustiedostoa ei muokata.

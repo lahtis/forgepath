@@ -615,6 +615,7 @@ ui-project-local-instance-engine = Paikallinen moottori
 ui-project-provider-selected-only = Vain käytössä
 
 ui-project-planner-backup = Plannerin varapalvelu
+ui-project-planner-service-help = Toteutusajon Planner. Valikkoihin tulevat automaattisesti paikalliset ja pilvipalvelut, joiden käyttötapa on Normaali ja rooli Planner. Ensisijaista kokeillaan ensin ja varapalvelua tarvittaessa. Solmu-palvelut valitaan reitityskaaviossa.
 ui-project-planner-no-backup = Ei varapalvelua
 
 ui-planning-prompt-title = Suunnitteluchatin prompti

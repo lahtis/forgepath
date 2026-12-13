@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Explain how GTK4 populates Planner service menus and how Node services are selected.
 - Label the enabled-services filter consistently in GTK4.
 - Explain when to fill in cloud provider account parameters in GTK4.
 - Label cloud provider account parameters consistently in GTK4 and its documentation.

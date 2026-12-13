@@ -196,6 +196,11 @@ pub fn append_choices(
     let refresh_category = refresh.clone();
     local_button.connect_toggled(move |_| refresh_category());
     selected_only.connect_toggled(move |_| refresh());
+    page.append(&gtk4::Label::builder()
+        .label(t.text("ui-project-planner-service-help"))
+        .wrap(true)
+        .xalign(0.0)
+        .build());
     let direct = gtk4::ComboBoxText::new();
     direct.update_property(&[gtk4::accessible::Property::Label(
         &t.text("ui-project-direct-provider"),
