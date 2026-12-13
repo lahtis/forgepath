@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Add an offline GTK4 end-to-end test for successful and failed plan retries.
 - Resume an open plan from GTK4 run history after the shared cooldown expires.
 - Show when a shared cooldown has ended and the model can be retried.
 - Refresh shared cooldown deadlines directly from SQLite in GTK4 run history.

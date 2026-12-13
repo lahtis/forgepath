@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Cover plan retries with an offline GTK4 window test.
 - Add a retry button for plans stopped by a shared quota cooldown.
 - Show model retry availability after shared cooldown expiry.
 - Read live shared cooldown extensions from the state database.
