@@ -606,7 +606,7 @@ ui-project-provider-cloud = Cloud providers
 ui-project-provider-role = Role
 ui-project-add-provider-node = Add provider node
 
-ui-project-local-instance-add = Add
+ui-project-local-instance-add = Add local connection
 ui-project-local-instance-address = Server address
 ui-project-local-instance-engine = Local engine
 
@@ -681,3 +681,4 @@ ui-project-active-security = Security
 ui-project-active-backup = Fallback service
 ui-project-active-add = Add fallback service
 ui-project-active-search = Search fallback services
+ui-project-open-local-setup = Configure a local connection

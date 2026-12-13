@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Make local connection setup discoverable from the GTK4 enabled services view.
 - Make the GTK4 fallback service picker searchable.
 - Group enabled GTK4 services by role and allow ordered fallback services.
 - Use saved GTK4 routing graph links to build per-role provider chains.

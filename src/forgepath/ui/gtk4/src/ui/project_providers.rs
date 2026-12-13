@@ -237,6 +237,8 @@ pub fn append_choices(
         }
     });
     let local_selectors = selectors.clone();
+    let local_search = search.downgrade();
+    let local_filter = selected_only.downgrade();
     add.connect_clicked(move |_| {
         let Some(engine) = engine_picker.active_id() else {
             return;
@@ -259,7 +261,23 @@ pub fn append_choices(
             address: form.base_url.clone(),
         };
         let id = format!("local:instance:{engine}:{number}");
+        if let Some(search) = local_search.upgrade() {
+            search.set_text("");
+        }
+        if let Some(filter) = local_filter.upgrade() {
+            filter.set_active(false);
+        }
         append_row(id, instance_label(&instance), true, Some(instance));
+    });
+    let open_local = gtk4::Button::with_label(&t.text("ui-project-open-local-setup"));
+    open_local.set_visible(false);
+    open_local.set_halign(gtk4::Align::Start);
+    page.insert_child_after(&open_local, Some(&categories));
+    let local_tab = local_button.downgrade();
+    open_local.connect_clicked(move |_| {
+        if let Some(tab) = local_tab.upgrade() {
+            tab.set_active(true);
+        }
     });
     let show_active = {
         let selectors = selectors.clone();
@@ -385,6 +403,7 @@ pub fn append_choices(
             let active = button.is_active();
             browse.set_visible(!active);
             active_scroll.set_visible(active);
+            open_local.set_visible(active);
             if active {
                 refresh();
             }

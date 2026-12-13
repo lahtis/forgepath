@@ -606,7 +606,7 @@ ui-project-provider-cloud = Pilvipalvelut
 ui-project-provider-role = Rooli
 ui-project-add-provider-node = Lisää palvelusolmu
 
-ui-project-local-instance-add = Lisää
+ui-project-local-instance-add = Lisää paikallinen yhteys
 ui-project-local-instance-address = Palvelimen osoite
 ui-project-local-instance-engine = Paikallinen moottori
 
@@ -681,3 +681,4 @@ ui-project-active-security = Turvallisuustarkastus (Security)
 ui-project-active-backup = Varapalvelu
 ui-project-active-add = Lisää varapalvelu
 ui-project-active-search = Etsi varapalvelua
+ui-project-open-local-setup = Määritä paikallinen yhteys

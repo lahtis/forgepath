@@ -61,3 +61,5 @@ Valitse palvelulle **Solmu** ja sille sopiva rooli, avaa päävalikosta reititys
 ## Käytössä olevat palvelut ja varapalvelut
 
 **Mallit ja palvelut → Käytössä** näyttää paikalliset ja pilvipalvelut rooleittain. Palveluriviltä voi vaihtaa käyttötapaa. Hae ja valitse roolin alta vapaa palvelu ja paina **Lisää varapalvelu**. Voit lisätä useita varapalveluita. Tallenna projektiasetukset, jolloin normaalit varapalvelut tulevat roolin ketjun loppuun lisäysjärjestyksessä. Solmu kytketään ajoon reitityskaaviossa.
+
+**Käytössä → Määritä paikallinen yhteys** avaa paikallisten yhteyksien asetukset. Valitse esimerkiksi **Ollama** ja paina **Lisää paikallinen yhteys**. Uusi numeroitu yhteys näkyy heti paikallisten listassa. Voit muokata palvelimen osoitetta ja valita roolin sekä käyttötavan. Jos haluat yhteyden varalle, jätä sen tilaksi **Ei käytössä**, palaa **Käytössä**-näkymään ja lisää se halutun roolin varapalveluksi ennen tallennusta.
