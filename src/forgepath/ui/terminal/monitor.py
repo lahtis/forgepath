@@ -1,18 +1,23 @@
 from __future__ import annotations
 
+import asyncio
+import math
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from time import time
 from typing import Any
 
 from rich.text import Text
-from textual import on
+from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import VerticalScroll
-from textual.widgets import DataTable, Footer, Header, Static, TabbedContent, TabPane
+from textual.widgets import Button, DataTable, Footer, Header, Static, TabbedContent, TabPane
 
 from forgepath.core.trace_report import COOLDOWN_EVENTS, is_call_record
 
+from .plan_retry import run_plan
 from .presentation import (
     ERROR_COLUMNS,
     PROVIDER_COLUMNS,
@@ -64,6 +69,7 @@ COOLDOWN_FIELDS = (
     ("Started UTC", "timestamp"),
     ("Ends UTC", "cooldown_end"),
     ("Status", "cooldown_remaining"),
+    ("Wait at skip (s)", "wait_seconds"),
     ("Reason", "reason"),
 )
 
@@ -95,9 +101,13 @@ class TraceMonitor(App[None]):
         Binding("q", "quit", "Quit"),
     ]
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, repo: Path | None = None, plan: str | None = None) -> None:
         super().__init__()
-        self.path = path
+        self.path = path.resolve()
+        self.repo = repo.resolve() if repo else None
+        self.plan = plan
+        self._retry_running = False
+        self._shared_rows: dict[str, dict[str, Any]] = {}
         self.snapshot: TraceSnapshot | None = None
         self.paused = False
         self._problem: str | None = None
@@ -128,6 +138,9 @@ class TraceMonitor(App[None]):
             with TabPane("6 Cooldowns", id="cooldowns"):
                 yield Static("No cooldowns in this trace window.", id="cooldown-empty")
                 yield DataTable(id="cooldown-table", cursor_type="row", zebra_stripes=True)
+                if self.repo and self.plan:
+                    yield Button(f"Retry {self.plan}", id="retry-plan", disabled=True)
+                    yield Static(id="retry-result")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -210,7 +223,64 @@ class TraceMonitor(App[None]):
         else:
             self._update_timers(time())
 
+    @staticmethod
+    def _shared_deadline(record: dict[str, Any]) -> float | None:
+        deadline = record.get("cooldown_until")
+        path, scope = record.get("cooldown_db"), record.get("cooldown_scope")
+        if isinstance(path, str) and isinstance(scope, str):
+            try:
+                uri = Path(path).resolve().as_uri() + "?mode=ro"
+                with closing(sqlite3.connect(uri, uri=True, timeout=0)) as conn:
+                    row = conn.execute("SELECT expires FROM quota_cooldowns WHERE scope = ?", (scope,)).fetchone()
+                if row:
+                    deadline = row[0]
+                    record["cooldown_until"] = deadline
+            except (OSError, sqlite3.Error):
+                pass
+        return float(deadline) if isinstance(deadline, (int, float)) and math.isfinite(deadline) else None
+
+    @on(Button.Pressed, "#retry-plan")
+    def _retry_plan(self) -> None:
+        self._update_timers(time())
+        if self.query_one("#retry-plan", Button).disabled:
+            return
+        self._retry_running = True
+        self.query_one("#retry-plan", Button).disabled = True
+        self.query_one("#retry-result", Static).update("Running open plan tasks…")
+        self._run_plan()
+
+    @work
+    async def _run_plan(self) -> None:
+        assert self.repo is not None and self.plan is not None
+        try:
+            result = await asyncio.to_thread(run_plan, self.repo, self.plan, self.path)
+        except (OSError, ValueError) as exc:
+            result = str(exc)
+        self._retry_finished(result)
+
+    def _retry_finished(self, result: str) -> None:
+        self._retry_running = False
+        self.query_one("#retry-result", Static).update(Text(result))
+        self._refresh_trace(force=True)
+
     def _update_timers(self, now: float) -> None:
+        cooldowns = self.query_one("#cooldown-table", DataTable)
+        events = self.query_one("#event-table", DataTable)
+        deadlines = []
+        for key, record in self._shared_rows.items():
+            deadline = self._shared_deadline(record)
+            if deadline is None:
+                continue
+            deadlines.append(deadline)
+            for table in (events, cooldowns):
+                table.update_cell(key, "cooldown_end", Text(trace_time(deadline, include_date=True)))
+                table.update_cell(key, "cooldown_remaining", Text(
+                    "Ready to retry" if deadline <= now else cooldown_remaining(deadline, now)
+                ))
+        if self.repo and self.plan:
+            self.query_one("#retry-plan", Button).disabled = (
+                self._retry_running or not deadlines or any(deadline > now for deadline in deadlines)
+            )
         activity = self.query_one("#activity-state", Static)
         activity.display = self._active_event is not None
         if self._active_event is not None:
@@ -236,6 +306,7 @@ class TraceMonitor(App[None]):
         self._active_event = active_trace_event(snapshot.records) if snapshot else None
         self._latest_cooldown = None
         self._cooldown_rows.clear()
+        self._shared_rows.clear()
         now = time()
         self._update_feed_state()
         benchmark = self.query_one("#benchmark-state", Static)
@@ -277,13 +348,16 @@ class TraceMonitor(App[None]):
             elif record.get("event"):
                 key = str(index)
                 values = {**record, "timestamp": trace_time(record.get("timestamp"))}
-                if record["event"] in COOLDOWN_EVENTS:
+                shared = record.get("reason") == "shared_quota_cooldown"
+                if shared or record["event"] in COOLDOWN_EVENTS:
+                    if shared:
+                        self._shared_rows[key] = dict(record)
                     if self._latest_cooldown is None:
-                        self._latest_cooldown = record
-                    deadline = cooldown_deadline(record)
+                        self._latest_cooldown = self._shared_rows[key] if shared else record
+                    deadline = self._shared_deadline(self._shared_rows[key]) if shared else cooldown_deadline(record)
                     values["cooldown_end"] = trace_time(deadline, include_date=True)
                     values["cooldown_remaining"] = cooldown_remaining(deadline, now)
-                    if deadline is not None and deadline > now:
+                    if not shared and deadline is not None and deadline > now:
                         self._cooldown_rows[key] = deadline
                     remaining = values["cooldown_remaining"]
                     cooldown_values = {

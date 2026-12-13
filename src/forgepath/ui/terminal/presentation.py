@@ -296,6 +296,9 @@ def monitor_overview(snapshot: TraceSnapshot) -> Group:
 
 
 def cooldown_deadline(record: dict[str, Any]) -> float | None:
+    recorded = record.get("cooldown_until")
+    if type(recorded) in (float, int) and isfinite(recorded):
+        return float(recorded)
     started, duration = record.get("timestamp"), record.get("cooldown_seconds")
     if type(started) not in (int, float) or type(duration) not in (int, float) or duration < 0:
         return None

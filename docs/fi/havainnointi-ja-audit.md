@@ -195,3 +195,11 @@ Tuo tunnetut rajat JSON-taulukkona. `scope_id` on paikallinen tunniste, jolla vo
 ```
 
 Tuonti hyväksyy myös `rps`-, `itpm`-, `otpm`- ja `tokens_month`-rajat. Trace näyttää kiinteän aikajakson kentässä `rate_limits.windows[].period_seconds`. Tokenien kalenterikuukausi tunnistetaan arvosta `dimension = "tokens_month"`, ja sen kesto sekunteina jää tyhjäksi. Groqin dokumentoidut pyyntöotsakkeet ovat päiväkohtaisia ja tokenotsakkeet minuuttikohtaisia. Reitityksen ajantasaiset havainnot kertyvät API-vastauksista saman ajon aikana. [Groqin kiintiöotsakkeet](https://console.groq.com/docs/rate-limits)
+
+**Cooldowns**-näkymä (näppäin `6`) näyttää jaetun jäähyn ohitushetken odotusajan sekä SQLite-tietokannasta päivittyvän päättymisajan ja jäljellä olevan ajan. Käytä suunnitelman jatkamiseen kyseisen projektin jäljityslokia ja valitse projekti sekä suunnitelma:
+
+```bash
+forgepath monitor /tmp/forgepath-trace.jsonl --repo /polku/projektiin --plan plan-2.md
+```
+
+**Retry plan-2.md** aktivoituu, kun lokissa näkyvät jaetut jäähyt päättyvät. Painike ajaa `docs/plans/plan-2.md`-tiedoston avoimet tehtävät projektin Forgepath-asetuksilla. Onnistuneet tehtävät kuitataan tiedostoon. Testitehtävän kuittaus vaatii myös onnistuneen pytest-ajon. Virhe jättää tehtävän auki ja pysäyttää ajon.

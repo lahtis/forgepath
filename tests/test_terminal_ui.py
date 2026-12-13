@@ -373,3 +373,79 @@ def test_monitor_follows_file_and_handles_keys(tmp_path, monkeypatch):
             await pilot.press("q")
 
     asyncio.run(exercise_monitor())
+
+
+@pytest.mark.parametrize("pytest_exit", [0, 5])
+def test_monitor_sqlite_retry_runs_open_plan_task(tmp_path, monkeypatch, pytest_exit):
+    from subprocess import CompletedProcess
+
+    pytest.importorskip("textual")
+    from textual.widgets import Button, DataTable
+
+    from forgepath.core.state_db import StateDB
+    from forgepath.ui.terminal.monitor import TraceMonitor
+
+    path = tmp_path / "trace.jsonl"
+    plans = tmp_path / "docs" / "plans"
+    plans.mkdir(parents=True)
+    plan = plans / "plan-2.md"
+    plan.write_text("## Tasks\n- [x] Done\n- [ ] Add tests\n")
+    database = StateDB(tmp_path / "state.sqlite")
+    key = ("pool", "", "fixture")
+    import time
+
+    now = time.time()
+    monkeypatch.setattr("forgepath.ui.terminal.monitor.time", lambda: now)
+    database.block_quota_budget(key, 28)
+    path.write_text(json.dumps({
+        "event": "provider_rate_limit_skip", "reason": "shared_quota_cooldown",
+        "cooldown_db": str(database.path), "cooldown_scope": json.dumps(key),
+        "cooldown_until": 1028, "wait_seconds": 28,
+    }) + "\n")
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(argv)
+        return CompletedProcess(argv, pytest_exit if "pytest" in argv else 0, "", "")
+
+    from types import SimpleNamespace
+
+    monkeypatch.setattr("forgepath.ui.terminal.plan_retry.subprocess", SimpleNamespace(run=fake_run, DEVNULL=-3))
+    app = TraceMonitor(path, repo=tmp_path, plan=plan.name)
+
+    fixture = path.read_text()
+    path.unlink()
+
+    async def exercise():
+        nonlocal now
+        async with app.run_test(size=(120, 35)):
+            path.write_text(fixture)
+            app._poll()
+            app.action_show_tab("cooldowns")
+            button = app.query_one("#retry-plan", Button)
+            table = app.query_one("#cooldown-table", DataTable)
+            assert button.disabled
+            now += 29
+            app._poll()
+            assert not button.disabled
+            database.block_quota_budget(key, 69)
+            app._poll()
+            assert button.disabled
+            assert table.get_cell("0", "wait_seconds").plain == "28"
+            assert table.get_cell("0", "cooldown_remaining").plain in {"39 s left", "40 s left", "41 s left"}
+            now += 41
+            app._poll()
+            assert not button.disabled
+            async def run_locally(function, *args):
+                return function(*args)
+
+            monkeypatch.setattr("forgepath.ui.terminal.monitor.asyncio", SimpleNamespace(to_thread=run_locally))
+            app._retry_plan()
+            await app.workers.wait_for_complete()
+            marker = " " if pytest_exit else "x"
+            assert plan.read_text() == f"## Tasks\n- [x] Done\n- [{marker}] Add tests\n"
+            assert len(calls) == 2
+            assert "Implement this project task: Add tests" in calls[0]
+            assert calls[1][-3:] == ["-m", "pytest", "-q"]
+
+    asyncio.run(exercise())

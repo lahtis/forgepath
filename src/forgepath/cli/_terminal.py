@@ -17,6 +17,9 @@ def add_terminal_parsers(subparsers: argparse._SubParsersAction) -> None:
         parser.add_argument(
             "path", nargs="?", help="Trace JSONL file (default: FORGEPATH_TRACE_FILE)"
         )
+        if name == "monitor":
+            parser.add_argument("--repo", type=Path, help="Project directory for plan retries")
+            parser.add_argument("--plan", help="Plan filename inside the project's docs/plans")
         parser.set_defaults(func=cmd_terminal, terminal_command=name)
 
 
@@ -40,7 +43,10 @@ def cmd_terminal(args: argparse.Namespace) -> int:
         else:
             from forgepath.ui.terminal.monitor import TraceMonitor
 
-            TraceMonitor(path).run()
+            if (args.repo is None) != (args.plan is None):
+                eprint("error: --repo and --plan must be provided together")
+                return EXIT_CONFIG
+            TraceMonitor(path, repo=args.repo, plan=args.plan).run()
     except ModuleNotFoundError as exc:
         if not exc.name or exc.name.partition(".")[0] not in {"rich", "textual"}:
             raise
