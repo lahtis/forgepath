@@ -12,6 +12,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - Kun tehtävä valmistuu, päivitä tila tähän backlogiin samassa commitissa.
 
 ## Nyt
+- [x] Varmenna mallinvaihtoketjun järjestys ja näkyvät virhesyyt ilman pilvipyyntöjä.
 
 - [x] Ajohistoria näyttää malliyritykset, varalle vaihdot ja ohitetut tarjoajat syineen.
 

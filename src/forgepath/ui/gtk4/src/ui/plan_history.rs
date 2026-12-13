@@ -38,6 +38,52 @@ fn label(text: &str) -> gtk4::Label {
         .build()
 }
 
+fn add_attempt(models: &mut Vec<Value>, data: &Value) {
+    let same_attempt = models.last().is_some_and(|previous| {
+        field(previous, "status") == "started"
+            && matches!(field(data, "status"), "success" | "error" | "failover")
+            && ["role", "provider", "model"]
+                .iter()
+                .all(|key| previous[*key] == data[*key])
+    });
+    if same_attempt {
+        models.pop();
+    }
+    models.push(data.clone());
+}
+
+fn attempt_label(index: usize, model: &Value, lang: Lang) -> String {
+    let status = match field(model, "status") {
+        "started" => "history-model-started",
+        "success" => "history-model-success",
+        "failover" => "history-model-failover",
+        "error" => "history-model-error",
+        "cooldown" | "cooldown_skip" => "history-model-cooldown",
+        "rate_limit" => "history-model-rate-limit",
+        "missing_key" => "history-model-missing-key",
+        "excluded" => "history-model-excluded",
+        _ => "history-pending",
+    };
+    let mut line = format!(
+        "{}. {} · {} / {} · {}",
+        index + 1,
+        field(model, "role"),
+        field(model, "provider"),
+        field(model, "model"),
+        i18n::t(lang, status)
+    );
+    for key in ["error", "provider_code"] {
+        let reason = field(model, key);
+        if !reason.is_empty() {
+            line.push_str(&format!(" · {reason}"));
+        }
+    }
+    if let Some(code) = model["http_status"].as_u64().filter(|code| *code >= 400) {
+        line.push_str(&format!(" · HTTP {code}"));
+    }
+    line
+}
+
 fn refresh(list: &gtk4::Box, parent: &gtk4::Window, project: &str, lang: Lang) {
     let mut expanded = BTreeSet::new();
     while let Some(child) = list.first_child() {
@@ -108,17 +154,7 @@ fn refresh(list: &gtk4::Box, parent: &gtk4::Window, project: &str, lang: Lang) {
                 match field(&row, "event") {
                     "task_started" => task = field(data, "text").to_owned(),
                     "model" => {
-                        let same_attempt = models.last().is_some_and(|previous| {
-                            field(previous, "status") == "started"
-                                && matches!(field(data, "status"), "success" | "error" | "failover")
-                                && ["role", "provider", "model"]
-                                    .iter()
-                                    .all(|key| previous[*key] == data[*key])
-                        });
-                        if same_attempt {
-                            models.pop();
-                        }
-                        models.push(data.clone());
+                        add_attempt(&mut models, data);
                     }
                     "diff" => diff = data["text"].as_str().map(str::to_owned),
                     "test_result" => {
@@ -165,34 +201,7 @@ fn refresh(list: &gtk4::Box, parent: &gtk4::Window, project: &str, lang: Lang) {
                     .build();
                 let attempts = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
                 for (index, model) in models.iter().enumerate() {
-                    let status = match field(model, "status") {
-                        "started" => "history-model-started",
-                        "success" => "history-model-success",
-                        "failover" => "history-model-failover",
-                        "error" => "history-model-error",
-                        "cooldown" | "cooldown_skip" => "history-model-cooldown",
-                        "rate_limit" => "history-model-rate-limit",
-                        "missing_key" => "history-model-missing-key",
-                        "excluded" => "history-model-excluded",
-                        _ => "history-pending",
-                    };
-                    let mut line = format!(
-                        "{}. {} · {} / {} · {}",
-                        index + 1,
-                        field(model, "role"),
-                        field(model, "provider"),
-                        field(model, "model"),
-                        i18n::t(lang, status)
-                    );
-                    for key in ["error", "provider_code"] {
-                        let reason = field(model, key);
-                        if !reason.is_empty() {
-                            line.push_str(&format!(" · {reason}"));
-                        }
-                    }
-                    if let Some(code) = model["http_status"].as_u64().filter(|code| *code >= 400) {
-                        line.push_str(&format!(" · HTTP {code}"));
-                    }
+                    let line = attempt_label(index, model, lang);
                     attempts.append(&label(&line));
                 }
                 chain.set_child(Some(&attempts));
@@ -257,4 +266,38 @@ pub fn present(parent: &gtk4::Window, project: Option<String>, lang: Lang) {
     }
     content.append(&scroller);
     window.present();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn shows_same_provider_switch_then_provider_fallback_with_reasons() {
+        let mut models = Vec::new();
+        for row in [
+            json!({"role":"coder","provider":"p1","model":"a","status":"started"}),
+            json!({"role":"coder","provider":"p1","model":"a","status":"failover","error":"RATE_LIMIT","http_status":429}),
+            json!({"role":"coder","provider":"p1","model":"b","status":"started"}),
+            json!({"role":"coder","provider":"p1","model":"b","status":"failover","error":"SERVICE_UNAVAILABLE","http_status":503}),
+            json!({"role":"coder","provider":"p2","model":"c","status":"started"}),
+            json!({"role":"coder","provider":"p2","model":"c","status":"success"}),
+        ] {
+            add_attempt(&mut models, &row);
+        }
+        let labels: Vec<_> = models
+            .iter()
+            .enumerate()
+            .map(|(index, model)| attempt_label(index, model, Lang::Fi))
+            .collect();
+        assert_eq!(
+            labels,
+            [
+                "1. coder · p1 / a · Vaihtoi varalle · RATE_LIMIT · HTTP 429",
+                "2. coder · p1 / b · Vaihtoi varalle · SERVICE_UNAVAILABLE · HTTP 503",
+                "3. coder · p2 / c · Onnistui",
+            ]
+        );
+    }
 }
