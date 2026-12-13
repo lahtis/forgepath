@@ -285,7 +285,7 @@ Reviewer saa skannauksen tilan ja samat enintään 20 löydöstä sekä mahdolli
 | `lan_allowlist` | `[]` | Sallitut yksityiset IP-osoitteet mallipalvelimille |
 | `hot_reload` | `false` | Lataa config uudelleen muuttuessa (opt-in) |
 | `auto_sync_models` | `"off"` | Mallikorvausehdotusten tila: `off`, `suggest`, `apply`. `suggest` näyttää dataan perustuvia ehdotuksia ilman config-kirjoitusta. `apply` sallii datavetoisen 1:1-korvauksen vain `providers suggest/check --apply` -komennolla guardrailien läpäistyä (`.bak`, kommenttisäilyttävä patch, audit, ei `--json`/CI ilman `--force-apply`). |
-| `state_db` | `""` | SQLite-tila (health/cooldown/käyttölaskurit). `true/auto` = oletuspolku |
+| `state_db` | `"auto"` (oletuspolku) | SQLite-tila (health/cooldown/kiintiö/mallilaatu). Oletuksena päällä (`auto` = globaali XDG-datapolku). Poista käytöstä arvolla `false` tai tyhjällä merkkijonolla. |
 | `audit_log` | `""` | Opt-in audit-lokin polku |
 
 `[agent.rate_limits]` määrittää kiintiöihin perustuvan mallivalinnan, 429-odotuksen ja uusinnat. [Asetukset ja käyttöesimerkki](./virhekoodit-ja-reititys.md#ennakoiva-reititys)

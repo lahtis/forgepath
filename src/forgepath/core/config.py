@@ -96,6 +96,7 @@ def default_config_dict() -> dict[str, Any]:
             "max_llm_calls_per_run": 40,
             "max_planner_retries": DEFAULT_MAX_PLANNER_RETRIES,
             "tool_loop": False,
+            "state_db": "auto",
         },
         "tools": {
             "exec": {"enabled": False},
@@ -1319,8 +1320,12 @@ class AgentConfig:
         max_diff_attempts_per_provider = max(1, int(agent_raw.get("max_diff_attempts_per_provider", 3)))
         tool_loop_default = bool(agent_raw.get("tool_loop", False))
         audit_log_path = str(agent_raw.get("audit_log", "") or agent_raw.get("audit_log_path", "") or "")
-        raw_state_db = agent_raw.get("state_db", agent_raw.get("state_db_path", ""))
-        if isinstance(raw_state_db, bool):
+        state_key_present = "state_db" in agent_raw or "state_db_path" in agent_raw
+        raw_state_db = agent_raw.get("state_db", agent_raw.get("state_db_path"))
+        if not state_key_present:
+            # Default on: routing/quality/quota state needs persistent SQLite.
+            state_db_path = str(get_default_state_db_path())
+        elif isinstance(raw_state_db, bool):
             state_db_path = str(get_default_state_db_path()) if raw_state_db else ""
         else:
             state_db_path = str(raw_state_db or "").strip()

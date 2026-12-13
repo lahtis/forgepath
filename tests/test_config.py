@@ -832,3 +832,28 @@ def test_resolve_exec_runner_sandbox_profile_ci(monkeypatch):
 
     cfg.run_shell_runner = "oci"  # explicit runner wins
     assert resolve_exec_runner(cfg, env={"CI": "true"}) == "oci"
+
+
+def test_state_db_defaults_to_enabled_but_can_be_disabled():
+    from forgepath.core.config import get_default_state_db_path
+
+    data = default_config_dict()
+    data["agent"].pop("state_db", None)
+    cfg = AgentConfig.from_dict(data)
+    assert cfg.state_db_path == str(get_default_state_db_path())
+
+    # Explicit false/empty disables.
+    data["agent"]["state_db"] = False
+    cfg3 = AgentConfig.from_dict(data)
+    assert cfg3.state_db_path == ""
+
+    data["agent"]["state_db"] = ""
+    cfg4 = AgentConfig.from_dict(data)
+    assert cfg4.state_db_path == ""
+
+    data["agent"]["state_db"] = "auto"
+    cfg5 = AgentConfig.from_dict(data)
+    assert cfg5.state_db_path == str(get_default_state_db_path())
+
+    # Starter template enables it by default.
+    assert default_config_dict()["agent"]["state_db"] == "auto"

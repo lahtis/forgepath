@@ -29,6 +29,7 @@ def _config(reference=BUILTIN_ERROR_TEMPLATE):
         "agent": {
             "load_dotenv": False, "cooldown_seconds": 60, "max_cooldown_seconds": 180,
             "rate_limits": {"enabled": True},
+            "state_db": False,
         },
         "router_templates": {
             "groq-pilot": {"provider": "groq", "endpoints": ["groq", "unbound"], "error_template": reference},
