@@ -1532,16 +1532,16 @@ class ModelRouter:
                         delay_snapshot = snapshot
                         if error_policy is not None and not error_policy.use_retry_after:
                             delay_snapshot = replace(snapshot, retry_after=None)
-                        provider_delay = (
-                            delay_snapshot.rate_limit_delay() if policy.enabled and limited else None
-                        )
-                        if policy.enabled and limited and provider_delay is None:
+                        shared_cooldown = limited and bool(budgets) and quota_config.get("retry_scope") == "pool"
+                        honor_delay = limited and (policy.enabled or shared_cooldown)
+                        provider_delay = delay_snapshot.rate_limit_delay() if honor_delay else None
+                        if honor_delay and provider_delay is None:
                             provider_delay = norm.retry_after
                         cooldown = self._mark_failure(
                             ep, norm, e, latency_ms=latency_ms, on_event=on_event,
                             attempt=attempt_no, provider_delay=provider_delay, error_policy=error_policy,
                         )
-                        if limited and budgets and quota_config.get("retry_scope") == "pool":
+                        if shared_cooldown:
                             self._quota.block_budget(budget_key, provider_delay if provider_delay is not None else cooldown)
                         if not capacity_error and (status is not None or headers):
                             # Ollama still honors actual upstream Retry-After with quota routing enabled.

@@ -93,6 +93,11 @@ CREATE TABLE IF NOT EXISTS model_quality (
 );
 CREATE INDEX IF NOT EXISTS model_quality_recent ON model_quality(task_class, mode, evaluated_at);
 
+CREATE TABLE IF NOT EXISTS quota_cooldowns (
+    scope TEXT PRIMARY KEY,
+    expires REAL NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS quota_reservations (
     id TEXT NOT NULL,
     scope TEXT NOT NULL,
@@ -247,6 +252,14 @@ class StateDB:
             }).fetchall()
         return [ModelQuality(*row) for row in rows]
 
+    def block_quota_budget(self, key: tuple[str, str, str], delay: float) -> None:
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                """INSERT INTO quota_cooldowns (scope, expires) VALUES (?, ?)
+                   ON CONFLICT(scope) DO UPDATE SET expires = max(expires, excluded.expires)""",
+                (json.dumps(key), time.time() + delay),
+            )
+
     def reserve_quota(self, windows, budgets, amount):
         """Check and reserve every window in one cross-process transaction."""
         from uuid import uuid4
@@ -265,7 +278,12 @@ class StateDB:
                 (json.dumps(key), "token", period): (limit, amount, expires)
                 for key, period, limit, expires in budgets
             })
+            conn.execute("DELETE FROM quota_cooldowns WHERE expires <= ?", (now,))
             wait, reason = 0.0, ""
+            for scope in {json.dumps(key) for key, *_ in budgets}:
+                row = conn.execute("SELECT expires FROM quota_cooldowns WHERE scope = ?", (scope,)).fetchone()
+                if row and row[0] - now > wait:
+                    wait, reason = row[0] - now, "shared_quota_cooldown"
             for (scope, kind, period), (limit, needed, _) in specs.items():
                 rows = conn.execute(
                     "SELECT amount, expires FROM quota_reservations "

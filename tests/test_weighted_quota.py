@@ -158,3 +158,63 @@ with patch("forgepath.core.state_db.time.time", return_value=20.0):
         env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
         check=True,
     )
+
+
+def test_shared_429_cooldown_survives_router_restart(tmp_path, monkeypatch):
+    import json
+    from contextlib import closing
+    from email.message import Message
+    from io import BytesIO
+    from urllib.error import HTTPError
+
+    from forgepath.core.config import AgentConfig
+    from forgepath.core.router import ModelRouter, ProvidersUnavailableError
+    from forgepath.core.state_db import StateDB
+
+    now = [1000.0]
+    monkeypatch.setattr("forgepath.core.state_db.time.time", lambda: now[0])
+    path = tmp_path / "shared.sqlite"
+    config = AgentConfig.from_dict({
+        "agent": {"state_db": str(path), "rate_limits": {"enabled": True, "max_wait_seconds": 0}},
+        "providers": {"test": {
+            "base_url": "https://example.invalid/v1", "model": "primary",
+            "quota": {"tpd": 100000, "budget_pool": "test", "retry_scope": "pool"},
+        }},
+        "roles": {"planner": ["test"], "coder": ["test"]},
+    })
+    calls = []
+
+    def respond(**kwargs):
+        endpoint = kwargs["ep"]
+        calls.append(endpoint.model)
+        if endpoint.model == "primary":
+            headers = Message()
+            headers["Retry-After"] = "40"
+            raise HTTPError(endpoint.base_url, 429, "Too Many Requests", headers, BytesIO(b""))
+        return "ok", {"total_tokens": 10}, None
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", respond)
+    messages = [{"role": "user", "content": "hello"}]
+    with pytest.raises(RuntimeError, match="429|RATE_LIMIT"):
+        ModelRouter.from_config(config).complete_messages("coder", messages)
+
+    config.providers["test"].model = "backup"
+    with pytest.raises(ProvidersUnavailableError, match="shared_quota_cooldown"):
+        ModelRouter.from_config(config).complete_messages("coder", messages)
+    assert calls == ["primary"]
+
+    db = StateDB(path)
+    with closing(db._connect()) as conn:
+        scope, expires = conn.execute("SELECT scope, expires FROM quota_cooldowns").fetchone()
+    assert expires == 1040.0
+    key = tuple(json.loads(scope))
+    now[0] = 1005.0
+    db.block_quota_budget(key, 1)
+    assert StateDB(path).reserve_quota([], [(key, 86400, 100000, 2000)], 1)[:2] == (
+        35.0, "shared_quota_cooldown",
+    )
+    other_key = (key[0], key[1], "different-credential")
+    assert StateDB(path).reserve_quota([], [(other_key, 86400, 100000, 2000)], 1)[0] == 0
+    now[0] = 1040.0
+    assert ModelRouter.from_config(config).complete_messages("coder", messages).model_used == "backup"
+    assert calls == ["primary", "backup"]

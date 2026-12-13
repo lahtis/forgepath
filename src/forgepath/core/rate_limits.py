@@ -335,10 +335,6 @@ class RateLimitTracker:
         """Reserve request and token windows together under the same lock."""
         if self._state_db is not None:
             now, wall = time.monotonic(), time.time()
-            with self._lock:
-                blocked = max((self._blocked_until.get(key, 0) - now for key, *_ in budgets), default=0)
-            if blocked > 0:
-                return blocked, "shared_quota_cooldown", [], []
             wait, reason, reservation = self._state_db.reserve_quota(
                 windows, [(key, period, limit, wall + reset - now) for key, period, limit, reset in budgets], amount,
             )
@@ -405,6 +401,11 @@ class RateLimitTracker:
                     entry.uncertain = False
 
     def block_budget(self, key: QuotaKey, delay: float) -> None:
+        if delay <= 0:
+            return
+        if self._state_db is not None:
+            self._state_db.block_quota_budget(key, delay)
+            return
         with self._lock:
             self._blocked_until[key] = max(self._blocked_until.get(key, 0), time.monotonic() + delay)
 
