@@ -13,8 +13,9 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Projektin Plannerin ensisijainen palvelu ja varapalvelu kytketty toteutusajoon.
+
 - [x] Suunnitteluchatin palvelu ja malli valitaan pääikkunasta.
-- [ ] Kytke projektin Plannerin ensisijainen palvelu ja varapalvelu toteutusajoon.
 
 - [x] Suunnitteluchatissa valinnainen Planner-varapalvelu.
 

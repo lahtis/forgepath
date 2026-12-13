@@ -478,3 +478,170 @@ fn instance_label(instance: &project_settings::LocalInstance) -> String {
 fn local_ollama_id(profile: &crate::services::cloud_profiles::CloudProfile) -> String {
     format!("local:ollama:{}", profile.base_url.trim_end_matches('/'))
 }
+
+pub fn planner_run_config(
+    project: &str,
+) -> Result<(Option<String>, Option<tempfile::NamedTempFile>), String> {
+    use std::io::Write;
+    use toml::Value;
+
+    let saved = project_settings::load_project_settings(project);
+    let explicit =
+        (!saved.core_config_path.trim().is_empty()).then(|| saved.core_config_path.clone());
+    if saved.direct_provider.is_empty() {
+        return Ok((explicit, None));
+    }
+    let cwd = std::env::current_dir().map_err(|error| error.to_string())?;
+    let source = if let Some(path) = &explicit {
+        cwd.join(path)
+    } else {
+        let global = dirs::config_dir().map(|dir| dir.join("forgepath/config.toml"));
+        [cwd, Path::new(project).to_owned()]
+            .into_iter()
+            .flat_map(|dir| [dir.join("config.toml"), dir.join("pyproject.toml")])
+            .chain(global)
+            .find(|path| {
+                path.is_file()
+                    && (path
+                        .file_name()
+                        .is_some_and(|name| name != "pyproject.toml")
+                        || std::fs::read_to_string(path)
+                            .ok()
+                            .and_then(|text| text.parse::<Value>().ok())
+                            .is_some_and(|value| {
+                                value
+                                    .get("tool")
+                                    .and_then(|tool| tool.get("forgepath"))
+                                    .is_some()
+                            }))
+            })
+            .ok_or("No Forgepath configuration found for the Planner run")?
+    };
+    let text = std::fs::read_to_string(&source).map_err(|error| error.to_string())?;
+    let mut config: Value = text
+        .parse::<Value>()
+        .map_err(|error: toml::de::Error| error.to_string())?;
+    if source
+        .file_name()
+        .is_some_and(|name| name == "pyproject.toml")
+    {
+        config = config
+            .get("tool")
+            .and_then(|tool| tool.get("forgepath"))
+            .cloned()
+            .ok_or("Missing [tool.forgepath]")?;
+    }
+    let root = config
+        .as_table_mut()
+        .ok_or("Invalid Forgepath configuration")?;
+    let providers = root
+        .entry("providers")
+        .or_insert_with(|| Value::Table(Default::default()))
+        .as_table_mut()
+        .ok_or("Invalid providers table")?;
+    let catalog = catalog_providers(project);
+    let mut chain = Vec::new();
+    for id in [&saved.direct_provider, &saved.fallback_provider] {
+        if id.is_empty() || id == &saved.direct_provider && !chain.is_empty() {
+            continue;
+        }
+        if saved.provider_modes.get(id) != Some(&ProviderMode::Normal)
+            || saved.provider_roles.get(id).copied().unwrap_or_default() != ProviderRole::Planner
+        {
+            return Err(format!("{id}: select a normal Planner provider"));
+        }
+        let (_, local, form) = catalog
+            .get(id)
+            .ok_or_else(|| format!("{id}: provider is missing or unchecked"))?;
+        if providers.contains_key(id) {
+            chain.push(Value::String(id.clone()));
+            continue;
+        }
+        if !matches!(form.auth_method.as_str(), "" | "bearer" | "none") {
+            return Err(format!(
+                "{id}: configure a compatible Python provider first"
+            ));
+        }
+        let address = if saved.local_instances.contains_key(id) || form.openai_base_url.is_empty() {
+            &form.base_url
+        } else {
+            &form.openai_base_url
+        };
+        let address =
+            project_settings::resolve_provider_url(address, saved.provider_addresses.get(id))
+                .map_err(|error| format!("{id}: {error:?}"))?;
+        if form.model.trim().is_empty() {
+            return Err(format!("{id}: no model configured"));
+        }
+        let parsed = gtk4::glib::Uri::parse(&address, gtk4::glib::UriFlags::NONE)
+            .map_err(|_| format!("{id}: invalid API URL"))?;
+        if parsed.host().is_none()
+            || parsed.userinfo().is_some()
+            || parsed.query().is_some()
+            || parsed.fragment().is_some()
+            || !(parsed.scheme() == "https" || (*local && parsed.scheme() == "http"))
+        {
+            return Err(format!("{id}: invalid API URL"));
+        }
+        let mut endpoint = toml::Table::new();
+        endpoint.insert("base_url".into(), Value::String(address));
+        endpoint.insert("model".into(), Value::String(form.model.clone()));
+        endpoint.insert(
+            "api_key_env".into(),
+            Value::String(if *local || form.auth_method == "none" {
+                String::new()
+            } else if form.api_key_env.is_empty() {
+                return Err(format!("{id}: no API key environment variable configured"));
+            } else {
+                form.api_key_env.clone()
+            }),
+        );
+        endpoint.insert(
+            "tier".into(),
+            Value::String(if *local { "local" } else { "paid" }.into()),
+        );
+        if let Ok(timeout) = form.timeout.parse::<i64>() {
+            if timeout > 0 {
+                endpoint.insert("timeout".into(), Value::Integer(timeout));
+            }
+        }
+        let engine = saved
+            .local_instances
+            .get(id)
+            .map(|instance| instance.engine.as_str())
+            .unwrap_or(if id.starts_with("local:ollama:") {
+                "ollama"
+            } else {
+                id
+            });
+        let mut key = format!("gtk4-planner-{engine}-{}", chain.len() + 1);
+        while providers.contains_key(&key) {
+            key.push('-');
+        }
+        providers.insert(key.clone(), Value::Table(endpoint));
+        chain.push(Value::String(key));
+    }
+    let roles = root
+        .entry("roles")
+        .or_insert_with(|| Value::Table(Default::default()))
+        .as_table_mut()
+        .ok_or("Invalid roles table")?;
+    let planner = roles
+        .entry("planner")
+        .or_insert_with(|| Value::Table(Default::default()))
+        .as_table_mut()
+        .ok_or("Invalid Planner role configuration")?;
+    planner.insert("chain".into(), Value::Array(chain));
+    let mut file = tempfile::Builder::new()
+        .prefix("forgepath-gtk4-")
+        .suffix(".toml")
+        .tempfile()
+        .map_err(|error| error.to_string())?;
+    file.write_all(
+        toml::to_string_pretty(&config)
+            .map_err(|error| error.to_string())?
+            .as_bytes(),
+    )
+    .map_err(|error| error.to_string())?;
+    Ok((Some(file.path().to_string_lossy().into_owned()), Some(file)))
+}
