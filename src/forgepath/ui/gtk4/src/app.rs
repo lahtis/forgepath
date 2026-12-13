@@ -4220,6 +4220,7 @@ fn start_runner(repo: &str, requests: Vec<RunRequest>, mut plan: Option<state_st
         rs.cancel = Some(cancel.clone());
     }
 
+    let mut progress = plan.as_ref().map(|plan| (plan.completed, requests.len()));
     let repo = repo.to_owned();
     std::thread::spawn(move || {
         let _temporary_config = temporary_config;
@@ -4243,7 +4244,30 @@ fn start_runner(repo: &str, requests: Vec<RunRequest>, mut plan: Option<state_st
         while let Ok(ev) = rx.try_recv() {
             match ev {
                 RunnerEvent::Started { repo, prompt } => {
-                    chat.append_message("system", &format!("{}: {prompt} ({repo})", &crate::i18n::t(lang, "chat-run-started")));
+                    if let Some((completed, remaining)) = progress {
+                        let task = prompt.strip_prefix("Implement this project task: ").unwrap_or(&prompt);
+                        chat.append_message("system", &crate::i18n::tf(
+                            lang, "chat-plan-task-running", &[
+                                ("task", task),
+                                ("completed", &completed.to_string()),
+                                ("remaining", &remaining.to_string()),
+                            ],
+                        ));
+                    } else {
+                        chat.append_message("system", &format!("{}: {prompt} ({repo})", &crate::i18n::t(lang, "chat-run-started")));
+                    }
+                }
+                RunnerEvent::TaskCompleted => {
+                    if let Some((completed, remaining)) = progress.as_mut() {
+                        *completed += 1;
+                        *remaining -= 1;
+                        chat.append_message("system", &crate::i18n::tf(
+                            lang, "chat-plan-task-completed", &[
+                                ("completed", &completed.to_string()),
+                                ("remaining", &remaining.to_string()),
+                            ],
+                        ));
+                    }
                 }
                 RunnerEvent::Event(e) => {
                     let msg = if e.message.is_empty() { format!("[{}]", e.kind) } else { e.message.clone() };

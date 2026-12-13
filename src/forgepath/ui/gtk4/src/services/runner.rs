@@ -44,6 +44,7 @@ impl RunRequest {
 
 #[derive(Debug, Clone)]
 pub enum RunnerEvent {
+    TaskCompleted,
     Started { prompt: String, repo: String },
     Line(String),
     Event(ForgepathEvent),
@@ -234,6 +235,7 @@ impl ForgepathRunner {
                                 )));
                                 return false;
                             }
+                            let _ = tx.send(RunnerEvent::TaskCompleted);
                             if index + 1 < total {
                                 return true;
                             }
@@ -274,7 +276,7 @@ impl ForgepathRunner {
                 RunnerEvent::ParseError(e) => parse_errors.push(e),
                 RunnerEvent::Finished { status_code: code } => status_code = code,
                 RunnerEvent::Failed(msg) => return Err(std::io::Error::other(msg)),
-                RunnerEvent::Started { .. } | RunnerEvent::Line(_) | RunnerEvent::Stderr(_) | RunnerEvent::Cancelled => {}
+                RunnerEvent::TaskCompleted | RunnerEvent::Started { .. } | RunnerEvent::Line(_) | RunnerEvent::Stderr(_) | RunnerEvent::Cancelled => {}
             }
         }
         Ok(RunOutcome { status_code, events, parse_errors })
@@ -320,15 +322,18 @@ mod tests {
 
         let mut started = Vec::new();
         let mut exits = Vec::new();
+        let mut completion_events = 0;
         while let Some(event) = rx.recv().await {
             match event {
                 RunnerEvent::Started { prompt, .. } => started.push(prompt),
+                RunnerEvent::TaskCompleted => completion_events += 1,
                 RunnerEvent::Finished { status_code } => exits.push(status_code),
                 other => panic!("Unexpected runner event: {other:?}"),
             }
         }
         assert_eq!(started, ["first", "fail"]);
         assert_eq!(exits, [Some(1)]);
+        assert_eq!(completion_events, 1);
     }
 
 

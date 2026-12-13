@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Show plan task progress in chat, including tasks completed before resuming.
+
 - Mark each successful plan task complete before starting the next task.
 
 - Accept a saved plan filename in /run and pass its open tasks to the runner in order.

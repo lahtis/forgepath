@@ -287,6 +287,7 @@ pub struct PlanRun {
     document: String,
     markers: Vec<usize>,
     pub tasks: Vec<String>,
+    pub completed: usize,
 }
 
 impl PlanRun {
@@ -294,6 +295,7 @@ impl PlanRun {
         let root = root.canonicalize()?;
         let document = read_project_plan(&root, name)?;
         let mut offset = 0;
+        let mut completed = 0;
         let (markers, tasks): (Vec<_>, Vec<_>) = document.split_inclusive('\n')
             .map(|line| {
                 let start = offset;
@@ -303,6 +305,13 @@ impl PlanRun {
             .skip_while(|(_, line)| *line != "## Tasks")
             .skip(1)
             .take_while(|(_, line)| !line.starts_with("# ") && !line.starts_with("## "))
+            .inspect(|(_, line)| {
+                if line.strip_prefix("- [x] ").or_else(|| line.strip_prefix("- [X] "))
+                    .is_some_and(|task| !task.trim().is_empty())
+                {
+                    completed += 1;
+                }
+            })
             .filter_map(|(start, line)| {
                 let task = line.strip_prefix("- [ ] ")?.trim();
                 (!task.is_empty()).then(|| (start + "- [".len(), task.to_owned()))
@@ -311,7 +320,7 @@ impl PlanRun {
         if tasks.is_empty() {
             return Err(std::io::Error::other("No open tasks in the plan's Tasks section"));
         }
-        Ok(Self { root, name: name.to_owned(), document, markers, tasks })
+        Ok(Self { root, name: name.to_owned(), document, markers, tasks, completed })
     }
 
     pub fn mark_done(&mut self, index: usize) -> std::io::Result<()> {
@@ -381,6 +390,7 @@ fn plan_exports_tasks_without_replacing_earlier_plans() {
     run.mark_done(0).unwrap();
     let mut resumed = PlanRun::load(project.path(), "plan-2.md").unwrap();
     assert_eq!(resumed.tasks, ["Second"]);
+    assert_eq!(resumed.completed, 2);
     let edited = fs::read_to_string(&second).unwrap() + "\nManual edit";
     fs::write(&second, &edited).unwrap();
     assert!(resumed.mark_done(0).is_err());

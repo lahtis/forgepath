@@ -8,6 +8,8 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Kehityssuunnitelmat
 
+- Suunnittelu-chat näyttää käynnissä olevan tehtävän ja suunnitelma-ajon edistymisen.
+
 - GTK4 tallentaa suunnitelma-ajon onnistuneet tehtävät, jotta keskeytynyttä ajoa voi jatkaa.
 - GTK4:n suunnitteluchatin `/run plan-2.md` suorittaa tallennetun suunnitelman avoimet tehtävät järjestyksessä ja pysähtyy virheeseen.
 

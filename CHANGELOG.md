@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- GTK4: Show the current plan task and completed and remaining counts in chat.
+
 - GTK4: Save each successful plan task immediately so rerunning a plan resumes its open tasks.
 - GTK4: Run open tasks from a saved project plan in document order with `/run plan-2.md`.
 - Normalize local provider catalog timeouts and error template references.
