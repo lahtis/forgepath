@@ -73,7 +73,7 @@ fn build_ui(app: &adw::Application) {
         settings_path.clone(),
     );
     let sidebar = ui::sidebar::build(s, &provider_picker);
-    let chat = ui::chat_view::build();
+    let chat = ui::chat_view::build(s);
     let composer = ui::composer::build(s);
 
     refresh_sidebar(&sidebar, &state, s);

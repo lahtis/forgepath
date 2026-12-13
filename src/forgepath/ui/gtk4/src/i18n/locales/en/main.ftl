@@ -617,3 +617,5 @@ ui-project-planner-no-backup = No fallback provider
 ui-planning-prompt-title = Planning chat prompt
 ui-planning-prompt-reset = Restore default
 ui-planning-prompt-saved = Prompt saved.
+
+chat-copy-all = Copy conversation

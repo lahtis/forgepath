@@ -617,3 +617,5 @@ ui-project-planner-no-backup = Ei varapalvelua
 ui-planning-prompt-title = Suunnitteluchatin prompti
 ui-planning-prompt-reset = Palauta oletus
 ui-planning-prompt-saved = Prompti tallennettu.
+
+chat-copy-all = Kopioi keskustelu

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Copy the entire visible chat transcript, including runner errors, with one button.
+
 - Resolve the Forgepath CLI from GTK4 settings, PATH, or the development checkout's virtual environment.
 
 - Add a dedicated window to edit or restore the planning chat prompt.

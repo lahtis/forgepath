@@ -83,7 +83,7 @@ impl ChatView {
     }
 }
 
-pub fn build() -> ChatView {
+pub fn build(lang: crate::i18n::Lang) -> ChatView {
     let root_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
 
     let recall_panel = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
@@ -113,6 +113,29 @@ pub fn build() -> ChatView {
     list.set_margin_end(12);
 
     scroller.set_child(Some(&list));
+    let copy_label = crate::i18n::t(lang, "chat-copy-all");
+    let copy = gtk4::Button::with_label(&copy_label);
+    copy.set_halign(gtk4::Align::End);
+    copy.set_margin_end(12);
+    copy.set_margin_top(6);
+    let weak_list = list.downgrade();
+    copy.connect_clicked(move |button| {
+        let Some(list) = weak_list.upgrade() else { return; };
+        let mut messages = Vec::new();
+        let mut child = list.first_child();
+        while let Some(widget) = child {
+            child = widget.next_sibling();
+            if let Some((role, body)) = widget.first_child().and_downcast::<gtk4::Label>()
+                .zip(widget.last_child().and_downcast::<gtk4::Label>())
+            {
+                messages.push(format!("{}:\n{}", role.text(), body.text()));
+            }
+        }
+        if !messages.is_empty() {
+            button.clipboard().set_text(&messages.join("\n\n"));
+        }
+    });
+    root_box.append(&copy);
     root_box.append(&scroller);
     let root = root_box.upcast();
     ChatView { root, list, scroller, recall_panel, recall_list, recall_title }
