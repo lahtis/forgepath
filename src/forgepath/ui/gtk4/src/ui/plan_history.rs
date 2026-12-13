@@ -119,28 +119,54 @@ fn cooldown_text(until: f64, now: f64, ending: &str, lang: Lang) -> String {
     )
 }
 
+fn read_cooldown(path: &std::path::Path, scope: &str) -> Option<f64> {
+    let conn =
+        rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .ok()?;
+    conn.busy_timeout(std::time::Duration::ZERO).ok()?;
+    conn.query_row(
+        "SELECT expires FROM quota_cooldowns WHERE scope = ?1",
+        [scope],
+        |row| row.get::<_, f64>(0),
+    )
+    .ok()
+    .filter(|value| value.is_finite())
+}
+
 fn cooldown_label(model: &Value, lang: Lang) -> Option<gtk4::Label> {
-    let until = model["cooldown_until"]
+    let mut until = model["cooldown_until"]
         .as_f64()
         .filter(|value| value.is_finite())?;
-    let ending = gtk4::glib::DateTime::from_unix_local(until.ceil() as i64)
-        .ok()?
-        .format("%Y-%m-%d %H:%M:%S %Z")
-        .ok()?;
-    let now = || gtk4::glib::real_time() as f64 / 1_000_000.0;
-    let row = label(&cooldown_text(until, now(), &ending, lang));
-    if until > now() {
+    let source = model["cooldown_db"]
+        .as_str()
+        .zip(model["cooldown_scope"].as_str())
+        .map(|(path, scope)| (std::path::PathBuf::from(path), scope.to_owned()));
+    let update = move |row: &gtk4::Label, until: &mut f64| {
+        if let Some((path, scope)) = &source {
+            if let Some(latest) = read_cooldown(path, scope) {
+                *until = latest;
+            }
+        }
+        let now = gtk4::glib::real_time() as f64 / 1_000_000.0;
+        if let Some(ending) = gtk4::glib::DateTime::from_unix_local(until.ceil() as i64)
+            .ok()
+            .and_then(|time| time.format("%Y-%m-%d %H:%M:%S %Z").ok())
+        {
+            row.set_text(&cooldown_text(*until, now, &ending, lang));
+        }
+        source.is_some() || *until > now
+    };
+    let row = label("");
+    if update(&row, &mut until) {
         let weak = row.downgrade();
         gtk4::glib::timeout_add_seconds_local(1, move || {
             let Some(row) = weak.upgrade() else {
                 return gtk4::glib::ControlFlow::Break;
             };
-            let current = now();
-            row.set_text(&cooldown_text(until, current, &ending, lang));
-            if current >= until {
-                gtk4::glib::ControlFlow::Break
-            } else {
+            if update(&row, &mut until) {
                 gtk4::glib::ControlFlow::Continue
+            } else {
+                gtk4::glib::ControlFlow::Break
             }
         });
     }

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import json
 import math
 import sqlite3
 import os
@@ -1284,10 +1285,15 @@ class ModelRouter:
                     blocked_before_request = True
                     detail = "configured request quota exhausted" if reason == "request_quota" else reason
                     errors.append(f"{ep.name}/{ep.model}: {detail}")
+                    shared_db = (
+                        getattr(self.state_db, "path", None) if reason == "shared_quota_cooldown" else None
+                    )
                     record_event(
                         "provider_rate_limit_skip", role=role, provider=ep.name, model=ep.model,
                         reason=reason, wait_seconds=wait if math.isfinite(wait) else None,
                         cooldown_until=time.time() + wait if reason == "shared_quota_cooldown" else None,
+                        cooldown_db=str(shared_db.resolve()) if shared_db else None,
+                        cooldown_scope=json.dumps(budget_key) if shared_db else None,
                     )
                     if math.isfinite(wait):
                         retry_at[endpoint_key] = time.monotonic() + wait
