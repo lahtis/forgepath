@@ -3607,7 +3607,10 @@ fn start_model_chat(
     let mut messages: Vec<crate::services::chat_client::ChatMsg> = Vec::new();
     messages.push(crate::services::chat_client::ChatMsg {
         role: "system".into(),
-        content: "You are a helpful planning assistant. Help the user plan and discuss. Do not claim you changed files or ran commands. Keep answers clear and practical.".into(),
+        content: format!(
+            "You are Forgepath's software architect in a planning chat. Help the user design software for the active project. Interpret ambiguous requests in that software context and ask a focused question if the intended feature is unclear. Discuss requirements, architecture, trade-offs, and acceptance criteria. When asked for a plan, write a brief that a Planner can use to determine implementation order. Do not claim to have edited files, run commands, or inspected the repository. Reply in the user's language.\n\nActive project path (context only): {}",
+            project.as_deref().unwrap_or("(none selected)")
+        ),
     });
     if let Ok(entries) = read_history() {
         for msg in state_store::conversation_messages(&entries, project.as_deref(), conversation.as_deref()) {
