@@ -93,6 +93,21 @@ CREATE TABLE IF NOT EXISTS model_quality (
 );
 CREATE INDEX IF NOT EXISTS model_quality_recent ON model_quality(task_class, mode, evaluated_at);
 
+CREATE TABLE IF NOT EXISTS quota_reservations (
+    id TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    period INTEGER NOT NULL,
+    amount INTEGER NOT NULL,
+    expires REAL NOT NULL,
+    uncertain INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (id, scope, kind, period)
+);
+CREATE INDEX IF NOT EXISTS quota_reservations_scope
+    ON quota_reservations (scope, kind, period, expires);
+CREATE INDEX IF NOT EXISTS quota_reservations_expiry
+    ON quota_reservations (expires);
+
 CREATE TABLE IF NOT EXISTS quota_limits (
   provider TEXT NOT NULL,
   model TEXT NOT NULL,
@@ -231,6 +246,68 @@ class StateDB:
                 "since": now - RECENT_DAYS * 86400,
             }).fetchall()
         return [ModelQuality(*row) for row in rows]
+
+    def reserve_quota(self, windows, budgets, amount):
+        """Check and reserve every window in one cross-process transaction."""
+        from uuid import uuid4
+
+        if not windows and not budgets:
+            return 0.0, "", None
+        with closing(self._connect()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            now = time.time()
+            conn.execute("DELETE FROM quota_reservations WHERE expires <= ?", (now,))
+            specs = {
+                (json.dumps(key), "request", period): (limit, 1, now + period)
+                for key, period, limit in sorted(windows, key=lambda window: -window[2])
+            }
+            specs.update({
+                (json.dumps(key), "token", period): (limit, amount, expires)
+                for key, period, limit, expires in budgets
+            })
+            wait, reason = 0.0, ""
+            for (scope, kind, period), (limit, needed, _) in specs.items():
+                rows = conn.execute(
+                    "SELECT amount, expires FROM quota_reservations "
+                    "WHERE scope = ? AND kind = ? AND period = ? ORDER BY expires",
+                    (scope, kind, period),
+                ).fetchall()
+                deficit = sum(value for value, _ in rows) + needed - limit
+                if deficit <= 0:
+                    continue
+                ready = float("inf")
+                if needed <= limit:
+                    for value, expires in rows:
+                        deficit -= value
+                        if deficit <= 0:
+                            ready = expires - now
+                            break
+                if ready > wait:
+                    wait = ready
+                    reason = "request_quota" if kind == "request" else "weighted_token_budget"
+            if wait:
+                return wait, reason, None
+            reservation = uuid4().hex
+            conn.executemany(
+                "INSERT INTO quota_reservations VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [(reservation, scope, kind, period, needed, expires, int(kind == "token"))
+                 for (scope, kind, period), (_, needed, expires) in specs.items()],
+            )
+            return 0.0, "", reservation
+
+    def settle_quota(self, reservation: str, *, actual: int | None, unsent: bool, rejected: bool) -> None:
+        if not (unsent or rejected or actual is not None):
+            return
+        with closing(self._connect()) as conn, conn:
+            if unsent:
+                conn.execute("DELETE FROM quota_reservations WHERE id = ?", (reservation,))
+            elif rejected:
+                conn.execute("DELETE FROM quota_reservations WHERE id = ? AND kind = 'token'", (reservation,))
+            else:
+                conn.execute(
+                    "UPDATE quota_reservations SET amount = ?, uncertain = 0 WHERE id = ? AND kind = 'token'",
+                    (actual, reservation),
+                )
 
     def save_quota_limits(self, rows: Iterable[QuotaLimitRow]) -> int:
         """Upsert the latest value per scope, window and source in one transaction."""

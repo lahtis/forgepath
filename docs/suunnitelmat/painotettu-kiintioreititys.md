@@ -24,6 +24,6 @@ retry_scope = "model"
 "model-b" = 5.0
 ```
 
-Aseta `agent.rate_limits.enabled` ja `max_wait_seconds` käyttääksesi nykyistä odotuslogiikkaa. `retry_scope = "pool"` kohdistaa 429-jäähyn jaettuun budjettiin, kun tarjoajan kiintiö toimii tilitasolla. TPM ja pyyntöikkunat ovat liukuvia, TPD vaihtuu UTC-vuorokauden rajalla. Varaukset ovat yhteisiä saman reititininstanssin rinnakkaisille kutsuille.
+Aseta `agent.rate_limits.enabled` ja `max_wait_seconds` käyttääksesi nykyistä odotuslogiikkaa. `retry_scope = "pool"` kohdistaa 429-jäähyn jaettuun budjettiin, kun tarjoajan kiintiö toimii tilitasolla. TPM ja pyyntöikkunat ovat liukuvia, TPD vaihtuu UTC-vuorokauden rajalla. Aseta rinnakkaisille ajoille sama `[agent]`-kohdan `state_db = "auto"` tai sama absoluuttinen SQLite-polku. SQLite varaa pyyntöpaikat ja tokenit yhdessä kirjoitustransaktiossa. Epäselvä kulutus säilyy tietokannassa alkuperäiseen vanhenemisaikaansa asti. Ilman tilatietokantaa varaukset ovat reititininstanssikohtaisia.
 
-Palvelukohtainen mekanismi, joka todistaa yksittäisen epäselvän pyynnön sisältyvän saldoon, on jatkotyötä. Ilman tällaista näyttöä reititin pitää arvion kiintiöikkunan loppuun. Varausten jakaminen eri prosessien välillä ja säilytys uudelleenkäynnistyksen yli jäävät jatkotyöksi.
+Palvelukohtainen mekanismi, joka todistaa yksittäisen epäselvän pyynnön sisältyvän saldoon, on jatkotyötä. Ilman tällaista näyttöä reititin pitää arvion kiintiöikkunan loppuun. Jaetun kiintiön erillinen 429-jäähyaika on edelleen prosessikohtainen.

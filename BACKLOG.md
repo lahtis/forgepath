@@ -7,7 +7,7 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Kehityssuunnitelmat
-- [Painotettu kiintiöreititys](docs/suunnitelmat/painotettu-kiintioreititys.md) — prosessikohtainen toteutus ja offline-testit; palvelinsaldon kattavuustodisteet ja prosessien välinen varaus avoinna.
+- [Painotettu kiintiöreititys](docs/suunnitelmat/painotettu-kiintioreititys.md) — SQLite-varaus ja offline-testit toteutettu; palvelinsaldon kattavuustodisteet avoinna.
 - Mallinvaihto saman tarjoajan sisällä ja varatarjoajalle sekä ajohistorian syytekstit on varmennettu ilman pilvipyyntöjä.
 
 - GTK4:n ajohistoria näyttää kirjatut malliyritykset järjestyksessä ja niiden tulokset.

@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import sqlite3
 import os
 import random
 import sqlite3
@@ -162,7 +163,7 @@ class ModelRouter:
         self.auto_sync_models = str(auto_sync_models or "off").strip().lower()
         self.load_dotenv = bool(load_dotenv)
         self.dotenv_path = str(dotenv_path or "")
-        self._quota = RateLimitTracker()
+        self._quota = RateLimitTracker(state_db if callable(getattr(state_db, "reserve_quota", None)) else None)
         self._restored_quota_keys: set[tuple[str, str, str]] = set()
         self.model_quality = model_quality if model_quality is not None else ModelQualityConfig()
         self.provider_configs = {}
@@ -218,6 +219,8 @@ class ModelRouter:
 
                 state_db = StateDB(state_db_path)
             except Exception:
+                if any(provider.quota for provider in config.providers.values()):
+                    raise
                 state_db = None
 
         node_pool = None
@@ -1462,6 +1465,8 @@ class ModelRouter:
                         last_validation_provider = ep.name
                         return None
                     except Exception as e:
+                        if isinstance(e, sqlite3.Error):
+                            raise
                         unsent = getattr(e, "request_unsent", False)
                         latency_ms = (time.perf_counter() - start_perf) * 1000.0
                         record_llm_io(

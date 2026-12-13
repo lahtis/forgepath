@@ -67,3 +67,94 @@ def test_router_uses_lighter_model_when_shared_budget_is_insufficient(monkeypatc
     )
     assert result.model_used == "light"
     assert calls == ["light"]
+
+
+def test_sqlite_reservations_survive_router_recreation(tmp_path, monkeypatch):
+    from forgepath.core.config import AgentConfig
+    from forgepath.core.router import ModelRouter, ProvidersUnavailableError
+    from forgepath.core.utils.safe_http_common import SafeHTTPError
+
+    config = AgentConfig.from_dict({
+        "agent": {"state_db": str(tmp_path / "shared.sqlite")},
+        "providers": {"test": {
+            "base_url": "https://example.invalid/v1", "model": "m",
+            "quota": {"tpd": 30000, "output_token_estimate": 10000,
+                      "budget_pool": "test", "multipliers": {"m": 2}},
+        }},
+        "roles": {"planner": ["test"], "coder": ["test"]},
+    })
+    messages = [{"role": "user", "content": "hello"}]
+    calls = []
+
+    def respond(**kwargs):
+        calls.append(kwargs["ep"].model)
+        raise SafeHTTPError("simulated read timeout", kind="timeout")
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", respond)
+    with pytest.raises(RuntimeError):
+        ModelRouter.from_config(config).complete_messages("coder", messages)
+    config.providers["test"].model = "backup"
+    config.providers["test"].quota["multipliers"]["backup"] = 2
+    with pytest.raises(ProvidersUnavailableError, match="weighted_token_budget"):
+        ModelRouter.from_config(config).complete_messages("coder", messages)
+    assert calls == ["m"]
+
+
+def test_sqlite_reserves_atomically_across_connections(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from time import time
+
+    from forgepath.core.state_db import StateDB
+
+    path = tmp_path / "shared.sqlite"
+    databases = [StateDB(path), StateDB(path)]
+    barrier = Barrier(2)
+    key = ("pool", "", "account")
+    windows = [(key, 60, 2)]
+    budgets = [(key, 86400, 100000, time() + 3600)]
+
+    def reserve(db):
+        barrier.wait()
+        return db.reserve_quota(windows, budgets, 60000)
+
+    with ThreadPoolExecutor(2) as executor:
+        results = list(executor.map(reserve, databases))
+    reservation, = [reservation for _, _, reservation in results if reservation]
+    assert [reason for _, reason, _ in results if reason] == ["weighted_token_budget"]
+    reopened = StateDB(path)
+    reopened.settle_quota(reservation, actual=None, unsent=False, rejected=False)
+    assert reopened.reserve_quota([], budgets, 40001)[1] == "weighted_token_budget"
+    reopened.settle_quota(reservation, actual=20000, unsent=False, rejected=False)
+    assert reopened.reserve_quota([], budgets, 80000)[0] == 0
+
+
+def test_sqlite_uncertain_reservation_expires_in_new_process(tmp_path, monkeypatch):
+    import os
+    import subprocess
+    import sys
+
+    from forgepath.core.state_db import StateDB
+
+    path = tmp_path / "shared.sqlite"
+    key = ("pool", "", "account")
+    monkeypatch.setattr("forgepath.core.state_db.time.time", lambda: 10.0)
+    assert StateDB(path).reserve_quota([], [(key, 86400, 100000, 20.0)], 60000)[0] == 0
+    script = """
+import sys
+from unittest.mock import patch
+
+from forgepath.core.state_db import StateDB
+
+db = StateDB(sys.argv[1])
+budget = [(("pool", "", "account"), 86400, 100000, 40.0)]
+with patch("forgepath.core.state_db.time.time", return_value=19.0):
+    assert db.reserve_quota([], budget, 40001)[1] == "weighted_token_budget"
+with patch("forgepath.core.state_db.time.time", return_value=20.0):
+    assert db.reserve_quota([], budget, 100000)[0] == 0
+"""
+    subprocess.run(
+        [sys.executable, "-c", script, str(path)],
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+        check=True,
+    )

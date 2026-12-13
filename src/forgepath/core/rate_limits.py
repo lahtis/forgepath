@@ -316,7 +316,8 @@ RequestHold = tuple[deque[RequestReservation], RequestReservation]
 
 
 class RateLimitTracker:
-    def __init__(self) -> None:
+    def __init__(self, state_db=None) -> None:
+        self._state_db = state_db
         self._lock = Lock()
         self._snapshots: dict[tuple[str, str, str], _Observation] = {}
         self._blocked_until: dict[tuple[str, str, str], float] = {}
@@ -330,8 +331,18 @@ class RateLimitTracker:
 
     def reserve(
         self, windows: list[RequestWindow], budgets: list[TokenWindow], amount: int,
-    ) -> tuple[float, str, list[RequestHold], list[TokenReservation]]:
+    ) -> tuple[float, str, list[RequestHold] | str, list[TokenReservation]]:
         """Reserve request and token windows together under the same lock."""
+        if self._state_db is not None:
+            now, wall = time.monotonic(), time.time()
+            with self._lock:
+                blocked = max((self._blocked_until.get(key, 0) - now for key, *_ in budgets), default=0)
+            if blocked > 0:
+                return blocked, "shared_quota_cooldown", [], []
+            wait, reason, reservation = self._state_db.reserve_quota(
+                windows, [(key, period, limit, wall + reset - now) for key, period, limit, reset in budgets], amount,
+            )
+            return wait, reason, reservation or [], [TokenReservation(amount, reset) for _, _, _, reset in budgets] if reservation else []
         with self._lock:
             now = time.monotonic()
             wait, reason = 0.0, ""
@@ -374,9 +385,15 @@ class RateLimitTracker:
             return 0.0, "", [(times, stamp) for times in active], [entry for _, entry in token_entries]
 
     def settle(
-        self, requests: list[RequestHold], tokens: list[TokenReservation], *,
+        self, requests: list[RequestHold] | str, tokens: list[TokenReservation], *,
         actual: int | None = None, unsent: bool = False, rejected: bool = False,
     ) -> None:
+        if isinstance(requests, str):
+            self._state_db.settle_quota(requests, actual=actual, unsent=unsent, rejected=rejected)
+            if unsent or rejected or actual is not None:
+                for entry in tokens:
+                    entry.uncertain = False
+            return
         with self._lock:
             if unsent:
                 for times, stamp in requests:
