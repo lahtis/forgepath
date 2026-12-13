@@ -205,6 +205,8 @@ Chatin **Kopioi keskustelu** kopioi näkymän viestit ja runnerin virheet leikep
 
 `/run <tehtävä>` käyttää antamaasi tehtävää. Voit kopioida suunnitelmasta tehtävään ne kohdat, jotka haluat antaa toteutusajolle.
 
+Suunnitteluchatin oletusprompti pyytää toteutussuunnitelman lyhyenä Markdown-listana, jossa jokainen tehtävä alkaa merkinnällä `- [ ]`. Jos käytössä on oma prompti, uuden oletuksen voi ottaa käyttöön palauttamalla oletustekstin prompti-ikkunassa ja tallentamalla sen.
+
 Chatin **Tallenna suunnitelma** kirjoittaa viimeisimmän suunnitteluvastauksen uuteen `docs/plans/plan-N.md`-tiedostoon. Tarkistuslistaan poimitaan Markdown-tehtävärivit tai erikseen otsikoidun Markdown Task Checklist -osion numeroidut tehtävät. Tarkista tehtävät ennen toteutusajoa.
 
 `/show plan-2.md` näyttää aktiivisen projektin `docs/plans/plan-2.md`-tiedoston chatissa.

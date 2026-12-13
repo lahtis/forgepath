@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Default implementation plans to a short checklist with one actionable task per line.
+
 - Verify plan test tasks with pytest and stop if tests fail or none are collected.
 
 - Save numbered steps from the Markdown Task Checklist section as checkboxes.

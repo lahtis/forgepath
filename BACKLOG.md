@@ -8,6 +8,8 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Kehityssuunnitelmat
 
+- GTK4:n suunnitteluchatin oletusprompti pyytää lyhyen, suoraan tallennettavan tehtävälistan.
+
 - Suunnitelma-ajo tarkistaa testitehtävän pytestillä ennen tehtävän kuittaamista.
 
 - GTK4 poimii myös erikseen otsikoidun numeroidun tehtävälistan tallennettavaan suunnitelmaan.

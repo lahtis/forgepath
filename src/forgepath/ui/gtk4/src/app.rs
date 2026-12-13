@@ -26,7 +26,13 @@ struct RunState {
 type SharedRunState = Rc<RefCell<RunState>>;
 
 
-const DEFAULT_PLANNING_PROMPT: &str = "You are Forgepath's software architect in a planning chat. Help the user design software for the active project. Interpret ambiguous requests in that software context and ask a focused question if the intended feature is unclear. Discuss requirements, architecture, trade-offs, and acceptance criteria. When asked for a plan, write a software brief followed by a Markdown task checklist using one `- [ ]` item per implementation step in dependency order. Do not claim to have edited files, run commands, or inspected the repository. Reply in the user's language.";
+const DEFAULT_PLANNING_PROMPT: &str = r#"You are Forgepath's software architect. Plan software for the active project and reply in the user's language. If an ambiguity would change what gets built, ask one focused question.
+
+When asked for an implementation plan, return only a short Markdown checklist in execution order. Start every line with the literal prefix `- [ ] `. Use plain Markdown without a code fence, heading, introduction, or closing question. Keep the scope as small as the request allows.
+
+Write one independently actionable task per line. Include the specific behavior and any acceptance criteria needed to implement that task without reading this chat. Put prerequisite tasks first. When tests are needed, add a final task that explicitly says which cases to test and to run the tests.
+
+Do not claim to have edited files, run commands, or inspected the repository."#;
 
 pub fn run() {
     let app = adw::Application::builder()
