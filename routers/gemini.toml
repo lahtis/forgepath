@@ -1,4 +1,3 @@
-error_template = "builtin:openai-compatible"
 schema_version = 1
 
 [errors]
@@ -35,21 +34,90 @@ PerMinute = "RATE_LIMIT_EXCEEDED"
 
 [provider]
 api_key_env = "GEMINI_API_KEY"
-base_url = "https://googleapis.com"
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
 id = "gemini"
 model = "gemini-3.8-flash"
 model_switching = true
 models = [
-    "gemini-3.8-flash",
-    "gemini-4-hydrogen",
-    "gemini-3.6-flash",
-    "gemini-3.5-flash-lite",
-    "gemma-4-31b-it",
+    "models/antigravity-preview-05-2026",
+    "models/antigravity-preview-09-2026",
+    "models/antigravity-preview-latest",
+    "models/aqa",
+    "models/deep-research-max-preview-04-2026",
+    "models/deep-research-preview-04-2026",
+    "models/gemini-2.5-computer-use-preview-10-2025",
+    "models/gemini-2.5-flash",
+    "models/gemini-2.5-flash-image",
+    "models/gemini-2.5-flash-lite",
+    "models/gemini-2.5-flash-native-audio-latest",
+    "models/gemini-2.5-flash-native-audio-preview-09-2025",
+    "models/gemini-2.5-flash-native-audio-preview-12-2025",
+    "models/gemini-2.5-flash-preview-tts",
+    "models/gemini-2.5-pro",
+    "models/gemini-2.5-pro-preview-tts",
+    "models/gemini-3-flash-preview",
+    "models/gemini-3-pro-image",
+    "models/gemini-3-pro-image-preview",
+    "models/gemini-3.1-flash-image",
+    "models/gemini-3.1-flash-image-preview",
+    "models/gemini-3.1-flash-lite",
+    "models/gemini-3.1-flash-lite-image",
+    "models/gemini-3.1-flash-lite-preview",
+    "models/gemini-3.1-flash-live-preview",
+    "models/gemini-3.1-flash-tts-preview",
+    "models/gemini-3.1-pro-preview",
+    "models/gemini-3.1-pro-preview-customtools",
+    "models/gemini-3.5-flash",
+    "models/gemini-3.5-flash-lite",
+    "models/gemini-3.5-live-translate-preview",
+    "models/gemini-3.5-transcribe",
+    "models/gemini-3.5-transcribe-live",
+    "models/gemini-3.6-flash",
+    "models/gemini-3.7-flash",
+    "models/gemini-3.8-flash",
+    "models/gemini-3.8-flash-lite-tts",
+    "models/gemini-3.8-flash-tts",
+    "models/gemini-3.8-live",
+    "models/gemini-3.8-live-extended-thinking",
+    "models/gemini-4-argon",
+    "models/gemini-4-carbon",
+    "models/gemini-4-hydrogen",
+    "models/gemini-4-live",
+    "models/gemini-4-live-translate",
+    "models/gemini-4-neon",
+    "models/gemini-decision-1",
+    "models/gemini-embedding-001",
+    "models/gemini-embedding-2",
+    "models/gemini-embedding-2-preview",
+    "models/gemini-flash-latest",
+    "models/gemini-flash-lite-latest",
+    "models/gemini-nano-banana-2.1",
+    "models/gemini-nano-banana-3",
+    "models/gemini-omni-1.1-flash",
+    "models/gemini-omni-1.2-flash",
+    "models/gemini-omni-flash-preview",
+    "models/gemini-pro-latest",
+    "models/gemini-robotics-er-2-preview",
+    "models/gemini-robotics-er-2-streaming-preview",
+    "models/gemini-transcribe-1",
+    "models/gemini-transcribe-live-1",
+    "models/gemma-4-26b-a4b-it",
+    "models/gemma-4-31b-it",
+    "models/genie-4",
+    "models/lyria-3-clip-preview",
+    "models/lyria-3-pro-preview",
+    "models/lyria-3.5",
+    "models/lyria-realtime-exp",
+    "models/nano-banana-pro-preview",
 ]
-models_addr = "https://googleapis.com"
+models_addr = "https://generativelanguage.googleapis.com/v1beta/openai/models"
 name = "google-aistudio"
 tier = "free"
 timeout = 120
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
 
 [provider.tier0.limits]
 rpd = 20
@@ -87,3 +155,6 @@ preferred_roles = [
     "reviewer",
 ]
 strategy = "on_429"
+
+[template_selection]
+error_template = "builtin:openai-compatible"
