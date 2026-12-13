@@ -530,7 +530,7 @@ ui-router-fetch-models-error = Mallilistan nouto epäonnistui: { $error }
 ui-router-model-switching = Salli mallinvaihto
 ui-router-model-switching-hint = Tallentaa palvelun mallinvaihtovalinnan katalogiin. Ajon varamallit määritellään reititysasetuksissa.
 
-ui-project-provider-addresses = Pilvipalveluiden osoiteparametrit
+ui-project-provider-addresses = Pilvipalveluiden tiliparametrit
 ui-project-provider-id = Palvelun tunniste katalogissa
 ui-project-provider-add = Lisää palvelu
 ui-project-provider-id-error = Anna jokaiselle palvelulle eri tunniste.
