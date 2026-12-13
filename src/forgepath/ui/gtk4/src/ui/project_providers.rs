@@ -422,7 +422,9 @@ pub fn append_choices(
                 });
                 controls.append(&picker);
                 controls.append(&add);
-                active_list.append(&controls);
+                let cloud_setup = gtk4::Expander::new(Some(&t.text("ui-project-open-cloud-backup")));
+                cloud_setup.set_child(Some(&controls));
+                active_list.append(&cloud_setup);
                 let setup = gtk4::Expander::new(Some(&t.text("ui-project-open-local-setup")));
                 let form = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
                 let engines = gtk4::ComboBoxText::new();

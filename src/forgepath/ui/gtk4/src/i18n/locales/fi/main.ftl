@@ -681,4 +681,5 @@ ui-project-active-security = Turvallisuustarkastus (Security)
 ui-project-active-backup = Varapalvelu
 ui-project-active-add = Lisää varapalvelu
 ui-project-active-search = Etsi varapalvelua
-ui-project-open-local-setup = Määritä paikallinen yhteys
+ui-project-open-local-setup = Määritä paikallinen varapalveluyhteys
+ui-project-open-cloud-backup = Määritä pilvipalvelun varayhteys

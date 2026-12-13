@@ -681,4 +681,5 @@ ui-project-active-security = Security
 ui-project-active-backup = Fallback service
 ui-project-active-add = Add fallback service
 ui-project-active-search = Search fallback services
-ui-project-open-local-setup = Configure a local connection
+ui-project-open-local-setup = Configure a local fallback connection
+ui-project-open-cloud-backup = Configure a cloud fallback connection
