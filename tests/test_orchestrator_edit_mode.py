@@ -788,3 +788,27 @@ def test_diff_fallback_after_required_checks(tmp_path, monkeypatch, check_status
         feedback = [call for call in router.calls if call["role"] == "coder"][-1]["messages"][-1]["content"]
         assert "Lint failure" in feedback
         assert "Return only the complete edit JSON object." in feedback
+
+
+def test_tester_model_reviews_local_result(tmp_path, monkeypatch):
+    from forgepath.core.roles import TestResults
+
+    edits = _edits_json([{"path": "a.py", "old_string": "def f():\n    return 1", "new_string": "def f():\n    return 2"}])
+    router = SeqRouter([
+        '{"files_to_read":["a.py"],"plan":"change"}',
+        "FILES:\n- a.py: f",
+        edits,
+        "Add a regression test.",
+    ])
+    engine = _make_engine(tmp_path, router, roles_extra={"tester": {"chain": ["p"]}})
+    monkeypatch.setattr(
+        "forgepath.core.orchestrator._run_tester",
+        lambda *args, **kwargs: TestResults(ran=True, exit_code=0, summary="1 passed"),
+    )
+    result = orchestrate_diff_task(
+        "change", engine, dry_run=True, edit_mode=True,
+        enable_reviewer=False, enable_tester=True, tester_model=True,
+    )
+    assert result.outcome == "dry_run"
+    tester, = [call for call in router.calls if call["role"] == "tester"]
+    assert tester["messages"][-1]["content"] == "1 passed"

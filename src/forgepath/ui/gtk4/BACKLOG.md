@@ -12,6 +12,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - Kun tehtävä valmistuu, päivitä tila tähän backlogiin samassa commitissa.
 
 ## Nyt
+- [x] Kytke normaalit Coder-, Reviewer- ja Tester-palvelut toteutusajoon.
 - [x] Yhtenäistä lähdekoodin kiinteät virhe- ja ohjetekstit englanniksi.
 - [x] Tue omaa SQLite-tiedostoa reitityksen tilatietokantana.
 - [x] Lisää reitityksen tilatietokantavalinta projektiasetuksiin.

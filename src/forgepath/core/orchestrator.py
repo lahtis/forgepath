@@ -1035,6 +1035,7 @@ def orchestrate_diff_task(
     enable_reviewer: bool | None = None,
     reviewer_retry: bool = True,
     enable_tester: bool = False,
+    tester_model: bool = False,
     confirm: bool = False,
     edit_mode: bool = False,
     on_event: EventCallback | None = None,
@@ -2147,6 +2148,22 @@ def orchestrate_diff_task(
                     emit("status", f"Tester reported failures (exit={tr.exit_code}).")
                 else:
                     emit("status", f"Tester observation: {tr.summary.splitlines()[0] if tr.summary else 'ok'}")
+
+            if tester_model and shared.test_results is not None and not _is_cancelled():
+                try:
+                    tester_response = router.complete_messages(
+                        "tester",
+                        [
+                            {"role": "system", "content": "Summarize the observed test result and suggest missing tests. Do not claim to have run tests."},
+                            {"role": "user", "content": scrub_secret_text(shared.test_results.summary)},
+                        ],
+                        temperature=0.0,
+                        role_hint=_build_role_hint(engine, Role.TESTER),
+                        on_event=_router_on_event,
+                    )
+                    emit("status", f"Tester model: {scrub_secret_text(tester_response.content)}")
+                except Exception as error:
+                    emit("status", f"Tester model unavailable: {scrub_secret_text(str(error))}")
 
             checks_result = shared.test_results
             if isinstance(checks_result, TestResults):

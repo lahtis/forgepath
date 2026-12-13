@@ -7,7 +7,7 @@ Avaa **Projektiasetukset → Pilvipalveluiden tiliparametrit**, valitse palvelu 
 
 ## Mallit ja palvelut
 
-Avaa **Projektin asetukset → Mallit ja palvelut**. Haun yläpuolelta voit valita **Paikalliset** tai **Pilvipalvelut**. Lista lukee Katalogin ja Omat palvelut ja näyttää vain tarkistetut tai tilikohtaisilla rajoilla tarkistetut määritykset. Oma määritys ratkaisee tarkistustilan, jos tunniste on sama. Paikallinen taso tai alue merkitsee palvelun paikalliseksi. Valitse palvelulle **Ei käytössä**, **Normaali** tai **Solmu** ja tallenna. Valinnat tallentuvat projektin GTK4-asetuksiin. Valitse palvelulle myös rooli. Planner-palvelut valitaan projektin toteutusasetuksiin. Solmu-palvelut voi lisätä reitityskaavioon sen palveluvalikosta. Kaavion ajo ja muiden suorien roolien Python-ajokytkentä ovat jatkotöitä.
+Avaa **Projektin asetukset → Mallit ja palvelut**. Haun yläpuolelta voit valita **Paikalliset** tai **Pilvipalvelut**. Lista lukee Katalogin ja Omat palvelut ja näyttää vain tarkistetut tai tilikohtaisilla rajoilla tarkistetut määritykset. Oma määritys ratkaisee tarkistustilan, jos tunniste on sama. Paikallinen taso tai alue merkitsee palvelun paikalliseksi. Valitse palvelulle **Ei käytössä**, **Normaali** tai **Solmu** ja tallenna. Valinnat tallentuvat projektin GTK4-asetuksiin. Valitse palvelulle myös rooli. Planner-palvelut valitaan projektin toteutusasetuksiin. Solmu-palvelut voi lisätä reitityskaavioon sen palveluvalikosta. Kaavion suoritus on jatkotyötä.
 
 Projektiasetusten **Mallit ja palvelut** -välilehdellä rooli valitaan palveluriviltä. Suunnitteluchat käyttää pääikkunassa valitun palvelun mallia.
 
@@ -49,3 +49,7 @@ Kaikkien rakenneprofiilien .gitignore-oletukset sisältävät `.env`-säännön.
 - Projektin UI-asetukset (GTK4): `~/.config/forgepath/projects/<project-name>.toml` (esim. `My Repo.toml`)
 - Router UI-draftit (GTK4): `~/.config/forgepath/ui/gtk4/routers/`
 - Core-asetukset (read-only UI:lle): `~/.config/forgepath/config.toml`
+
+**Normaali**-palvelut muodostavat Plannerin, Coderin, Reviewerin ja Testerin roolikohtaiset ketjut toteutusajoon. Jos roolille ei ole valittu normaalia palvelua, ajo käyttää Pythonin asetusta. Valittu Tester-palvelu ottaa käyttöön roolipohjaisen ajon. Tester-malli tulkitsee paikallisen testiajon tulosta, ja testikomento suoritetaan projektissa paikallisesti.
+
+Pilvipalvelun osoite tulee Python-asetuksen samannimisestä tarjoajasta tai GTK4:n palvelumäärityksestä. Katalogista tuotuun osoitteeseen täytetään projektin tiliparametrit tarvittaessa. **Solmu**-palvelut näkyvät reitityskaavion valikossa.

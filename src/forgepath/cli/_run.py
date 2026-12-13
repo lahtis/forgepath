@@ -153,6 +153,11 @@ def add_run_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParse
         help="Use role-based orchestrator (J5 skeleton: planner/coder/reviewer) for diff workflow",
     )
     parser.add_argument(
+        "--tester-model",
+        action="store_true",
+        help="Use the configured Tester model to summarize local test results during orchestration",
+    )
+    parser.add_argument(
         "--mcp-context", type=Path, metavar="FILE",
         help="Fetch explicit read-only MCP calls from a JSON file before --orchestrate",
     )
@@ -309,7 +314,10 @@ def run_with_args(args: argparse.Namespace) -> int:
         return EXIT_CONFIG
 
     tool_loop = bool(getattr(args, "tool_loop", False) or getattr(config, "tool_loop_default", False))
-    orchestrate = bool(getattr(args, "orchestrate", False))
+    tester_model = bool(getattr(args, "tester_model", False))
+    orchestrate = bool(getattr(args, "orchestrate", False)) or tester_model
+    if tester_model:
+        tool_loop = False
     context_file = getattr(args, "mcp_context", None)
     mcp_context = []
     if context_file is not None:
@@ -410,6 +418,7 @@ def run_with_args(args: argparse.Namespace) -> int:
                     no_branch=args.no_branch,
                     confirm=bool(getattr(args, "confirm", False)),
                     edit_mode=bool(getattr(args, "edit_mode", False)),
+                    **({"tester_model": True, "enable_tester": True} if tester_model else {}),
                     on_event=on_event,
                     **({"mcp_context": mcp_context} if mcp_context else {}),
                 )

@@ -17,6 +17,8 @@ pub struct RunRequest {
     #[serde(default = "default_true")]
     pub dry_run: bool,
     #[serde(default)]
+    pub tester_model: bool,
+    #[serde(default)]
     pub verify_pytest: bool,
     #[serde(default)]
     pub no_branch: bool,
@@ -36,6 +38,7 @@ impl RunRequest {
             prompt: prompt.into(),
             repo: repo.into(),
             dry_run: true,
+            tester_model: false,
             verify_pytest: false,
             no_branch: false,
             confirm: false,
@@ -151,6 +154,9 @@ impl ForgepathRunner {
             .arg("--repo")
             .arg(&req.repo)
             .arg("--json");
+        if req.tester_model {
+            cmd.arg("--tester-model");
+        }
         if req.dry_run {
             cmd.arg("--dry-run");
         }

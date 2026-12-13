@@ -3591,7 +3591,7 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                     None
                 };
                 let tasks = plan.as_mut().map_or_else(|| vec![prompt], |plan| std::mem::take(&mut plan.tasks));
-                let (config, temporary_config) = match ui::project_providers::planner_run_config(&repo) {
+                let (config, temporary_config, tester_model) = match ui::project_providers::project_run_config(&repo) {
                     Ok(config) => config,
                     Err(error) => { chat.append_message("error", &error); return; }
                 };
@@ -3600,6 +3600,7 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                     let task = if is_plan { format!("Implement this project task: {task}") } else { task };
                     let mut request = RunRequest::new(task, repo.clone());
                     request.config = config.clone();
+                    request.tester_model = tester_model;
                     request.dry_run = !is_plan;
                     request.verify_pytest = verify_pytest;
                     request.no_branch = index > 0;
