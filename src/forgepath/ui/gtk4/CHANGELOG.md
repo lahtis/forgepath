@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Cover cooldown expiry and reactivation in the offline retry window test.
 - Run the offline history retry test automatically in CI.
 - Cover plan retries with an offline GTK4 window test.
 - Add a retry button for plans stopped by a shared quota cooldown.

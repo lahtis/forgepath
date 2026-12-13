@@ -53,10 +53,29 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
         .unwrap()
         .join("forgepath/ui/gtk4/plan-runs");
     fs::create_dir_all(&history_dir).unwrap();
+    let database = dir.join("state.sqlite");
+    let writer = rusqlite::Connection::open(&database).unwrap();
+    writer
+        .execute_batch(
+            "CREATE TABLE quota_cooldowns (scope TEXT PRIMARY KEY, expires REAL NOT NULL);",
+        )
+        .unwrap();
+    let now = || glib::real_time() as f64 / 1_000_000.0;
+    let active_until = now() + 120.0;
+    let set_cooldown = |expires| {
+        writer
+            .execute(
+                "INSERT INTO quota_cooldowns (scope, expires) VALUES ('fixture-pool', ?1)
+             ON CONFLICT(scope) DO UPDATE SET expires = excluded.expires",
+                [expires],
+            )
+            .unwrap();
+    };
+    set_cooldown(active_until);
     let prior = [
         json!({"event":"run_started","data":{"project":project,"plan":"plan-2.md","run_id":"old-fixture"}}),
         json!({"task":1,"event":"task_started","data":{"text":"Resume here"}}),
-        json!({"task":1,"event":"model","data":{"model":"backup","status":"rate_limit","quota_reason":"shared_quota_cooldown","cooldown_until":1,"wait_seconds":28}}),
+        json!({"task":1,"event":"model","data":{"model":"backup","status":"rate_limit","quota_reason":"shared_quota_cooldown","cooldown_until":active_until,"cooldown_db":database,"cooldown_scope":"fixture-pool","wait_seconds":28}}),
         json!({"task":1,"event":"routing_stopped","data":null}),
     ];
     fs::write(
@@ -106,8 +125,7 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
             .find(|window| window.is_mapped() && window.title().as_deref() == Some("Ajohistoria"))
             .unwrap()
     };
-    let retry = || {
-        let window = history();
+    let retry_button = |window: &gtk4::Window| {
         let old = find::<gtk4::Expander>(window.upcast_ref(), &|expander| {
             expander.label().is_some_and(|s| s.contains("old-fixture"))
         })
@@ -117,11 +135,43 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
             b.label().as_deref() == Some("Kokeile uudelleen")
         })
         .unwrap();
-        assert!(retry.is_sensitive());
-        retry.emit_clicked();
+        retry
     };
 
     let context = glib::MainContext::default();
+    let wait_for_button = |button: &gtk4::Button, sensitive| {
+        let start = std::time::Instant::now();
+        while button.is_sensitive() != sensitive {
+            while context.pending() {
+                context.iteration(false);
+            }
+            assert!(
+                start.elapsed().as_secs() < 5,
+                "retry sensitivity did not become {sensitive}"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    let window = history();
+    let button = retry_button(&window);
+    assert!(!button.is_sensitive());
+    set_cooldown(now() - 1.0);
+    wait_for_button(&button, true);
+    writer
+        .execute(
+            "DELETE FROM quota_cooldowns WHERE scope = 'fixture-pool'",
+            [],
+        )
+        .unwrap();
+    set_cooldown(now() + 120.0);
+    wait_for_button(&button, false);
+    assert!(window.is_mapped());
+    assert!(find::<gtk4::Label>(window.upcast_ref(), &|label| {
+        label.is_mapped() && label.text().contains("Ohitushetkellä 28 s")
+    })
+    .is_some());
+    set_cooldown(now() - 1.0);
+    wait_for_button(&button, true);
     let wait = |expected: &str| {
         let start = std::time::Instant::now();
         loop {
@@ -141,7 +191,7 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
             std::thread::sleep(Duration::from_millis(20));
         }
     };
-    retry();
+    button.emit_clicked();
     wait("cli_finished");
     assert_eq!(
         fs::read_to_string(&plan).unwrap(),
@@ -162,7 +212,7 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     failed.close();
 
     fs::write(dir.join("can-succeed"), "").unwrap();
-    retry();
+    retry_button(&history()).emit_clicked();
     wait("task_completed");
     assert_eq!(
         fs::read_to_string(dir.join("calls")).unwrap(),
