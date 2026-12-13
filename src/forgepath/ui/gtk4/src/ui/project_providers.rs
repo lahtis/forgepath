@@ -367,6 +367,11 @@ pub fn append_choices(
                     .map(|(id, name, _, _, _)| (id.clone(), name.as_str()))
                     .unzip();
                 let picker = gtk4::DropDown::from_strings(&names);
+                picker.set_expression(Some(gtk4::PropertyExpression::new(
+                    gtk4::StringObject::static_type(),
+                    None::<gtk4::Expression>,
+                    "string",
+                )));
                 picker.set_enable_search(true);
                 picker.set_hexpand(true);
                 let search_label = t.text("ui-project-active-search");
