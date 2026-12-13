@@ -680,3 +680,4 @@ ui-project-active-reviewer = Tarkastaja (Reviewer)
 ui-project-active-security = Turvallisuustarkastus (Security)
 ui-project-active-backup = Varapalvelu
 ui-project-active-add = Lisää varapalvelu
+ui-project-active-search = Etsi varapalvelua

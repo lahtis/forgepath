@@ -680,3 +680,4 @@ ui-project-active-reviewer = Reviewer
 ui-project-active-security = Security
 ui-project-active-backup = Fallback service
 ui-project-active-add = Add fallback service
+ui-project-active-search = Search fallback services

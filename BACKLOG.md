@@ -7,6 +7,7 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Kehityssuunnitelmat
+- GTK4:n varapalveluvalitsimessa on haku.
 - GTK4:n Käytössä-näkymä ryhmittelee palvelut rooleittain ja tallentaa varapalvelut.
 - GTK4:n tallennettu reitityskaavio kytkee yhdistetyt solmut toteutusajoon.
 - GTK4:n normaalit Coder-, Reviewer- ja Tester-palvelut kytketty toteutusajoon; solmut valitaan kaavioon.

@@ -286,8 +286,6 @@ pub fn append_choices(
                         .css_classes(["heading"])
                         .build(),
                 );
-                let picker = gtk4::ComboBoxText::new();
-                picker.update_property(&[gtk4::accessible::Property::Label(&heading)]);
                 let rows = selectors.borrow();
                 let order = backups.borrow();
                 let mut enabled: Vec<_> = rows
@@ -331,21 +329,25 @@ pub fn append_choices(
                     row.add_suffix(&choice);
                     active_list.append(&row);
                 }
-                for (id, name, mode, _, _) in rows.iter() {
-                    if mode.selected() == 0 {
-                        picker.append(Some(id), name);
-                    }
-                }
-                picker.set_active(Some(0));
+                let (available_ids, names): (Vec<_>, Vec<_>) = rows
+                    .iter()
+                    .filter(|(_, _, mode, _, _)| mode.selected() == 0)
+                    .map(|(id, name, _, _, _)| (id.clone(), name.as_str()))
+                    .unzip();
+                let picker = gtk4::DropDown::from_strings(&names);
+                picker.set_enable_search(true);
+                picker.set_hexpand(true);
+                let search_label = t.text("ui-project-active-search");
+                picker.update_property(&[gtk4::accessible::Property::Label(&search_label)]);
                 let controls = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
                 let add = gtk4::Button::with_label(&t.text("ui-project-active-add"));
-                add.set_sensitive(picker.active_id().is_some());
+                add.set_sensitive(!available_ids.is_empty());
                 let selectors = selectors.clone();
                 let backups = backups.clone();
                 let selected = picker.clone();
                 let list = active_list.downgrade();
                 add.connect_clicked(move |_| {
-                    let Some(id) = selected.active_id() else {
+                    let Some(id) = available_ids.get(selected.selected() as usize) else {
                         return;
                     };
                     if let Some((_, _, mode, assigned, _)) =
@@ -358,7 +360,7 @@ pub fn append_choices(
                         mode.set_selected(1);
                         let mut backups = backups.borrow_mut();
                         backups.retain(|existing| existing != id.as_str());
-                        backups.push(id.to_string());
+                        backups.push(id.clone());
                         if let Some(list) = list.upgrade() {
                             gtk4::glib::idle_add_local_once(move || list.notify("visible"));
                         }
