@@ -613,3 +613,7 @@ ui-project-provider-selected-only = Vain valitut
 
 ui-project-planner-backup = Plannerin varapalvelu
 ui-project-planner-no-backup = Ei varapalvelua
+
+ui-planning-prompt-title = Suunnitteluchatin prompti
+ui-planning-prompt-reset = Palauta oletus
+ui-planning-prompt-saved = Prompti tallennettu.

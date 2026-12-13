@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add a dedicated window to edit or restore the planning chat prompt.
+
 - Give the planning chat a software architecture prompt grounded in the active project.
 
 - Apply project Planner primary and fallback choices to GTK4 execution through a temporary CLI configuration.

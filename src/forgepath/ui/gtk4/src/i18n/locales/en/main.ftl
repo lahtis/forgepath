@@ -613,3 +613,7 @@ ui-project-provider-selected-only = Selected only
 
 ui-project-planner-backup = Planner fallback provider
 ui-project-planner-no-backup = No fallback provider
+
+ui-planning-prompt-title = Planning chat prompt
+ui-planning-prompt-reset = Restore default
+ui-planning-prompt-saved = Prompt saved.

@@ -26,6 +26,8 @@ struct RunState {
 type SharedRunState = Rc<RefCell<RunState>>;
 
 
+const DEFAULT_PLANNING_PROMPT: &str = "You are Forgepath's software architect in a planning chat. Help the user design software for the active project. Interpret ambiguous requests in that software context and ask a focused question if the intended feature is unclear. Discuss requirements, architecture, trade-offs, and acceptance criteria. When asked for a plan, write a brief that a Planner can use to determine implementation order. Do not claim to have edited files, run commands, or inspected the repository. Reply in the user's language.";
+
 pub fn run() {
     let app = adw::Application::builder()
         .application_id("io.forgepath.Gtk4")
@@ -96,6 +98,7 @@ fn build_ui(app: &adw::Application) {
     let program_section = gtk4::gio::Menu::new();
     program_section.append(Some(&crate::i18n::t(s, "models-models")), Some("win.models"));
     program_section.append(Some(&t_menu.text("menu-chat")), Some("win.show-chat"));
+    program_section.append(Some(&t_menu.text("ui-planning-prompt-title")), Some("win.planning-prompt"));
     program_section.append(Some(&t_menu.text("menu-program-settings")), Some("win.program-settings"));
     program_section.append(Some(&t_menu.text("menu-project-settings")), Some("win.project-settings"));
     program_section.append(Some(&t_menu.text("menu-router-drafts")), Some("win.router-drafts"));
@@ -190,6 +193,17 @@ fn build_ui(app: &adw::Application) {
         let root_c = root_stack.clone();
         let action = gtk4::gio::SimpleAction::new("program-settings", None);
         action.connect_activate(move |_, _| { root_c.set_visible_child_name("main"); stack_c.set_visible_child_name("settings"); });
+        window.add_action(&action);
+    }
+    {
+        let parent = window.downgrade();
+        let state = state.clone();
+        let action = gtk4::gio::SimpleAction::new("planning-prompt", None);
+        action.connect_activate(move |_, _| {
+            if let Some(parent) = parent.upgrade() {
+                present_planning_prompt(parent.upcast_ref(), state.borrow().lang);
+            }
+        });
         window.add_action(&action);
     }
     {
@@ -3564,6 +3578,53 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
     start_model_chat(text, project, conversation, state, chat, status, lang);
 }
 
+fn present_planning_prompt(parent: &gtk4::Window, lang: Lang) {
+    use crate::services::settings;
+    let Some(path) = settings::default_settings_file() else { return; };
+    let t = crate::i18n::I18n::new(lang);
+    let title = t.text("ui-planning-prompt-title");
+    let window = adw::Window::builder().title(&title).transient_for(parent)
+        .modal(true).default_width(680).default_height(440).build();
+    let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    content.append(&adw::HeaderBar::new());
+    let page = gtk4::Box::builder().orientation(gtk4::Orientation::Vertical)
+        .spacing(8).margin_top(12).margin_bottom(12).margin_start(12).margin_end(12).build();
+    let editor = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar)
+        .left_margin(8).right_margin(8).top_margin(8).bottom_margin(8).build();
+    editor.update_property(&[gtk4::accessible::Property::Label(&title)]);
+    let buffer = editor.buffer();
+    let saved = settings::load_settings(&path);
+    buffer.set_text(saved.planning_prompt.as_deref().unwrap_or(DEFAULT_PLANNING_PROMPT));
+    let scroll = gtk4::ScrolledWindow::builder().vexpand(true).has_frame(true).child(&editor).build();
+    page.append(&scroll);
+    let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let reset = gtk4::Button::with_label(&t.text("ui-planning-prompt-reset"));
+    let save = gtk4::Button::with_label(&t.text("common-save"));
+    save.add_css_class("suggested-action");
+    actions.append(&reset);
+    actions.append(&save);
+    page.append(&actions);
+    let status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
+    status.set_accessible_role(gtk4::AccessibleRole::Status);
+    page.append(&status);
+    let reset_buffer = buffer.clone();
+    reset.connect_clicked(move |_| reset_buffer.set_text(DEFAULT_PLANNING_PROMPT));
+    save.connect_clicked(move |_| {
+        let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
+        let mut current = settings::load_settings(&path);
+        let text = text.trim();
+        current.planning_prompt = (!text.is_empty() && text != DEFAULT_PLANNING_PROMPT)
+            .then(|| text.to_owned());
+        match settings::save_settings(&path, &current) {
+            Ok(()) => status.set_label(&crate::i18n::t(lang, "ui-planning-prompt-saved")),
+            Err(error) => status.set_label(&crate::i18n::tf(lang, "ui-project-settings-save-error", &[("error", &error.to_string())])),
+        }
+    });
+    content.append(&page);
+    window.set_content(Some(&content));
+    window.present();
+}
+
 fn start_model_chat(
     user_text: String,
     project: Option<String>,
@@ -3608,7 +3669,8 @@ fn start_model_chat(
     messages.push(crate::services::chat_client::ChatMsg {
         role: "system".into(),
         content: format!(
-            "You are Forgepath's software architect in a planning chat. Help the user design software for the active project. Interpret ambiguous requests in that software context and ask a focused question if the intended feature is unclear. Discuss requirements, architecture, trade-offs, and acceptance criteria. When asked for a plan, write a brief that a Planner can use to determine implementation order. Do not claim to have edited files, run commands, or inspected the repository. Reply in the user's language.\n\nActive project path (context only): {}",
+            "{}\n\nActive project path (context only): {}",
+            settings.planning_prompt.as_deref().unwrap_or(DEFAULT_PLANNING_PROMPT),
             project.as_deref().unwrap_or("(none selected)")
         ),
     });

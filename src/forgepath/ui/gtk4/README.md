@@ -196,3 +196,5 @@ Numeroitu paikallisyhteys tallentuu vain, kun käyttötapa on **Normaali** tai *
 Projektin palveluhaun **Vain valitut** näyttää nykyisestä ryhmästä Normaali- ja Solmu-tilaan merkityt palvelut.
 
 Projektiasetuksissa voi tallentaa **Plannerin ensisijaisen palvelun** ja **Plannerin varapalvelun** toteutusajoa varten. GTK4:n `/run` käyttää niitä tässä järjestyksessä tilapäisen ajokonfiguraation kautta. Suunnitteluchat käyttää pääikkunan palvelu- ja mallivalintaa. Valitse pääikkunassa Ollama ja sille paikallinen malli.
+
+Avaa ohjelman valikosta **Suunnitteluchatin prompti**. Muokattu ja tallennettu prompti tulee käyttöön seuraavassa viestissä kaikissa projekteissa. **Palauta oletus** palauttaa oletustekstin editoriin, ja **Tallenna** ottaa sen käyttöön.

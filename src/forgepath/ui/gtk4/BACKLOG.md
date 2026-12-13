@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Suunnitteluchatin käyttäjäkohtainen prompti muokattavissa omassa ikkunassa.
+
 - [x] Suunnitteluchatin prompti ohjaa ohjelmistoarkkitehtuuriin aktiivisen projektin pohjalta.
 
 - [x] Projektin Plannerin ensisijainen palvelu ja varapalvelu kytketty toteutusajoon.

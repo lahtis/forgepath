@@ -105,6 +105,8 @@ impl Default for CatalogWindowState {
 pub struct UiSettings {
     #[serde(default = "default_language")]
     pub language: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planning_prompt: Option<String>,
     #[serde(default = "default_true")]
     pub dry_run_default: bool,
     #[serde(default)]
@@ -151,6 +153,7 @@ impl Default for UiSettings {
     fn default() -> Self {
         Self {
             language: default_language(),
+            planning_prompt: None,
             dry_run_default: true,
             forgepath_bin: None,
             chat_model: None,
