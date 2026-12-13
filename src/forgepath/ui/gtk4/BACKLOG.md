@@ -12,6 +12,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - Kun tehtävä valmistuu, päivitä tila tähän backlogiin samassa commitissa.
 
 ## Nyt
+
+- [x] Suunnitelma-ajon testitehtävän kuittaus vaatii onnistuneen pytest-ajon.
 - [ ] Kytke katalogin mallinvaihtovalinta ja erikseen valitut varamallit Python-ajon reititykseen. Testaa saman tarjoajan mallinvaihto erikseen tarjoajien välisestä varareitityksestä.
 
 - [x] Erikseen otsikoitu Markdown Task Checklist tallentuu ajettavaksi tehtävälistaksi myös numeroituina riveinä.

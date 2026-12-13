@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- GTK4: Require a successful pytest run before marking a plan test task complete.
+
 - GTK4: Save numbered steps under an explicit Markdown Task Checklist as runnable plan tasks.
 
 - GTK4: Show the current plan task and completed and remaining counts in chat.

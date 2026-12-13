@@ -17,6 +17,8 @@ pub struct RunRequest {
     #[serde(default = "default_true")]
     pub dry_run: bool,
     #[serde(default)]
+    pub verify_pytest: bool,
+    #[serde(default)]
     pub no_branch: bool,
     #[serde(default)]
     pub confirm: bool,
@@ -34,6 +36,7 @@ impl RunRequest {
             prompt: prompt.into(),
             repo: repo.into(),
             dry_run: true,
+            verify_pytest: false,
             no_branch: false,
             confirm: false,
             config: None,
@@ -214,6 +217,58 @@ impl ForgepathRunner {
         let _ = tx.send(outcome);
     }
 
+    pub fn is_test_task(task: &str) -> bool {
+        task.split(|c: char| !c.is_alphanumeric()).any(|word| {
+            let word = word.to_lowercase();
+            matches!(word.as_str(), "pytest" | "test" | "tests" | "testing" | "tested")
+                || word.starts_with("testa")
+                || word.starts_with("testi")
+        })
+    }
+
+    async fn verify_pytest(
+        request: &RunRequest,
+        tx: &mpsc::UnboundedSender<RunnerEvent>,
+        cancel: &CancelToken,
+    ) -> Result<(), RunnerEvent> {
+        if cancel.is_cancelled() {
+            return Err(RunnerEvent::Cancelled);
+        }
+        let repo = std::path::Path::new(&request.repo);
+        let venv_python = repo.join(".venv/bin/python");
+        let python = if venv_python.is_file() {
+            venv_python
+        } else {
+            PathBuf::from("python3")
+        };
+        let _ = tx.send(RunnerEvent::Line("Running python -m pytest -q".into()));
+        let mut command = Command::new(python);
+        command.args(["-m", "pytest", "-q"])
+            .current_dir(repo)
+            .stdin(Stdio::null())
+            .kill_on_drop(true);
+        let output = tokio::select! {
+            _ = cancel.cancelled() => return Err(RunnerEvent::Cancelled),
+            result = command.output() => result.map_err(|error| {
+                RunnerEvent::Failed(format!("Could not run pytest: {error}"))
+            })?,
+        };
+        for stream in [&output.stdout, &output.stderr] {
+            for line in String::from_utf8_lossy(stream).lines() {
+                let _ = tx.send(RunnerEvent::Line(line.to_owned()));
+            }
+        }
+        if output.status.success() {
+            return Ok(());
+        }
+        let error = if output.status.code() == Some(5) {
+            "Pytest collected no tests. The task is still open.".to_owned()
+        } else {
+            format!("Pytest failed ({}). The task is still open.", output.status)
+        };
+        Err(RunnerEvent::Failed(error))
+    }
+
     pub async fn run_sequence(
         &self,
         requests: Vec<RunRequest>,
@@ -228,6 +283,12 @@ impl ForgepathRunner {
                 while let Some(event) = step_rx.recv().await {
                     match event {
                         RunnerEvent::Finished { status_code: Some(0) } => {
+                            if request.verify_pytest {
+                                if let Err(event) = Self::verify_pytest(&request, &tx, &cancel).await {
+                                    let _ = tx.send(event);
+                                    return false;
+                                }
+                            }
                             if let Err(error) = mark_done(index) {
                                 let _ = tx.send(RunnerEvent::Failed(format!(
                                     "Task {} succeeded, but its completion could not be saved: {error}",
@@ -301,6 +362,44 @@ mod tests {
     use super::*;
 
     #[cfg(unix)]
+    async fn pytest_must_succeed_before_a_task_is_marked_done() {
+        use std::{fs, os::unix::fs::PermissionsExt};
+
+        let dir = tempfile::tempdir().unwrap();
+        let executable = dir.path().join("fake-forgepath");
+        let python = dir.path().join(".venv/bin/python");
+        fs::create_dir_all(python.parent().unwrap()).unwrap();
+        fs::write(&executable, "#!/bin/sh\nexit 0\n").unwrap();
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
+        let runner = ForgepathRunner::new(executable);
+
+        for code in [0, 1, 5] {
+            fs::write(&python, format!("#!/bin/sh\nexit {code}\n")).unwrap();
+            fs::set_permissions(&python, fs::Permissions::from_mode(0o700)).unwrap();
+            let mut request = RunRequest::new("Add and run tests", dir.path().to_str().unwrap());
+            request.verify_pytest = true;
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            let mut marked = false;
+            runner.run_sequence(vec![request], |_| {
+                marked = true;
+                Ok(())
+            }, tx, CancelToken::new()).await;
+            assert_eq!(marked, code == 0);
+
+            let mut failure = None;
+            while let Some(event) = rx.recv().await {
+                if let RunnerEvent::Failed(message) = event {
+                    failure = Some(message);
+                }
+            }
+            assert_eq!(failure.is_some(), code != 0);
+            if code == 5 {
+                assert!(failure.unwrap().contains("collected no tests"));
+            }
+        }
+    }
+
+    #[cfg(unix)]
     #[tokio::test]
     async fn runs_tasks_in_order_and_stops_after_failure() {
         use std::{fs, os::unix::fs::PermissionsExt};
@@ -334,6 +433,7 @@ mod tests {
         assert_eq!(started, ["first", "fail"]);
         assert_eq!(exits, [Some(1)]);
         assert_eq!(completion_events, 1);
+        pytest_must_succeed_before_a_task_is_marked_done().await;
     }
 
 

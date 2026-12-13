@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Verify plan test tasks with pytest and stop if tests fail or none are collected.
+
 - Save numbered steps from the Markdown Task Checklist section as checkboxes.
 
 - Show plan task progress in chat, including tasks completed before resuming.

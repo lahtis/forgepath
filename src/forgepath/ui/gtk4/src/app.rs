@@ -3503,10 +3503,12 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                     Err(error) => { chat.append_message("error", &error); return; }
                 };
                 let requests = tasks.into_iter().enumerate().map(|(index, task)| {
+                    let verify_pytest = is_plan && ForgepathRunner::is_test_task(&task);
                     let task = if is_plan { format!("Implement this project task: {task}") } else { task };
                     let mut request = RunRequest::new(task, repo.clone());
                     request.config = config.clone();
                     request.dry_run = !is_plan;
+                    request.verify_pytest = verify_pytest;
                     request.no_branch = index > 0;
                     request
                 }).collect();
@@ -4378,7 +4380,7 @@ fn start_runner(repo: &str, requests: Vec<RunRequest>, mut plan: Option<state_st
                     sidebar.set_sensitive(true);
                     return glib::ControlFlow::Break;
                 }
-                RunnerEvent::Line(_) => {}
+                RunnerEvent::Line(line) => chat.append_message("pytest", &line),
             }
         }
         glib::ControlFlow::Continue
