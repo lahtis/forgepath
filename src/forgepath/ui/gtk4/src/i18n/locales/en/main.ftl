@@ -670,3 +670,5 @@ ui-project-routing-db-auto = Use default database (auto)
 ui-project-routing-db-off = Disabled
 ui-project-routing-db-custom = Custom SQLite file
 ui-project-routing-db-path = SQLite file path
+ui-graph-save-routing = Save routing
+ui-graph-routing-saved = Routing graph saved.

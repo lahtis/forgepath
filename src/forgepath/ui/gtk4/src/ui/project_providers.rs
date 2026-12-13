@@ -367,6 +367,87 @@ fn local_ollama_id(profile: &crate::services::cloud_profiles::CloudProfile) -> S
     format!("local:ollama:{}", profile.base_url.trim_end_matches('/'))
 }
 
+const ROUTING_ROLES: [(ProviderRole, &str); 4] = [
+    (ProviderRole::Planner, "planner"),
+    (ProviderRole::Coder, "coder"),
+    (ProviderRole::Reviewer, "reviewer"),
+    (ProviderRole::Tester, "tester"),
+];
+
+pub fn graph_chains(
+    settings: &project_settings::ProjectUiSettings,
+) -> Result<BTreeMap<&'static str, Vec<String>>, String> {
+    use crate::domain::graph::PortSide;
+
+    let graph = &settings.routing_graph;
+    let mut next = BTreeMap::new();
+    for link in &graph.links {
+        let (from, output) = graph
+            .find_port(&link.from_port)
+            .ok_or("Missing graph output")?;
+        let (to, input) = graph
+            .find_port(&link.to_port)
+            .ok_or("Missing graph input")?;
+        if output.side != PortSide::Out
+            || input.side != PortSide::In
+            || next.insert(from.id.as_str(), to.id.as_str()).is_some()
+        {
+            return Err("Each routing graph node must have at most one outgoing connection".into());
+        }
+    }
+
+    let mut chains = BTreeMap::new();
+    let mut used = std::collections::BTreeSet::new();
+    for (role, name) in ROUTING_ROLES {
+        let start = format!("role:{name}");
+        let mut current = start.as_str();
+        while let Some(&id) = next.get(current) {
+            if !used.insert(id) {
+                return Err(format!("Repeated node in routing graph: {id}"));
+            }
+            if settings.provider_modes.get(id) != Some(&ProviderMode::Node)
+                || settings.provider_roles.get(id).copied().unwrap_or_default() != role
+            {
+                return Err(format!(
+                    "{id}: select Node mode and the {} role",
+                    role.label()
+                ));
+            }
+            chains
+                .entry(name)
+                .or_insert_with(Vec::new)
+                .push(id.to_owned());
+            current = id;
+        }
+    }
+    if used.len() != graph.links.len() {
+        return Err("Connect every routing link to a role entry and remove any cycles".into());
+    }
+    Ok(chains)
+}
+
+pub fn with_role_entries(mut graph: crate::domain::graph::Graph) -> crate::domain::graph::Graph {
+    use crate::domain::graph::{Node, Port, PortSide};
+    for (index, (role, name)) in ROUTING_ROLES.into_iter().enumerate() {
+        let id = format!("role:{name}");
+        if !graph.nodes.iter().any(|node| node.id == id) {
+            graph.nodes.push(Node {
+                title: role.label().into(),
+                ports: vec![Port {
+                    id: format!("{id}:out"),
+                    side: PortSide::Out,
+                    label: "Route".into(),
+                    kind: "provider".into(),
+                }],
+                id,
+                x: 40.0,
+                y: 40.0 + index as f64 * 112.0,
+            });
+        }
+    }
+    graph
+}
+
 pub fn project_run_config(
     project: &str,
 ) -> Result<(Option<String>, Option<tempfile::NamedTempFile>, bool), String> {
@@ -400,6 +481,10 @@ pub fn project_run_config(
                 2
             }
         });
+    }
+    let graph_routes = graph_chains(&saved)?;
+    for (role, nodes) in &graph_routes {
+        chains.entry(role).or_default().extend(nodes.iter());
     }
     let tester_model = chains.contains_key("tester");
     if chains.is_empty() && saved.routing_state_db.is_empty() {
@@ -601,4 +686,51 @@ pub fn project_run_config(
         Some(file),
         tester_model,
     ))
+}
+
+#[cfg(test)]
+mod routing_graph_tests {
+    use super::*;
+    use crate::domain::graph::{Node, Port, PortSide};
+
+    #[test]
+    fn saved_graph_follows_links_in_role_order() {
+        let mut settings = project_settings::ProjectUiSettings::default();
+        settings.routing_graph = with_role_entries(Default::default());
+        for id in ["a", "z"] {
+            settings
+                .provider_modes
+                .insert(id.into(), ProviderMode::Node);
+            settings
+                .provider_roles
+                .insert(id.into(), ProviderRole::Coder);
+            settings.routing_graph.nodes.push(Node {
+                id: id.into(),
+                title: id.into(),
+                x: 0.0,
+                y: 0.0,
+                ports: [(PortSide::In, "in"), (PortSide::Out, "out")]
+                    .into_iter()
+                    .map(|(side, name)| Port {
+                        id: format!("{id}:{name}"),
+                        side,
+                        label: name.into(),
+                        kind: "provider".into(),
+                    })
+                    .collect(),
+            });
+        }
+        settings.routing_graph.connect("z:out", "a:in").unwrap();
+        settings
+            .routing_graph
+            .connect("role:coder:out", "z:in")
+            .unwrap();
+        let saved = toml::to_string(&settings).unwrap();
+        let mut restored: project_settings::ProjectUiSettings = toml::from_str(&saved).unwrap();
+        assert_eq!(graph_chains(&restored).unwrap()["coder"], ["z", "a"]);
+        restored
+            .provider_roles
+            .insert("a".into(), ProviderRole::Tester);
+        assert!(graph_chains(&restored).is_err());
+    }
 }

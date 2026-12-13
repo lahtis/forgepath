@@ -522,9 +522,11 @@ fn build_ui(app: &adw::Application) {
             let editor = ui::graph_view::GraphEditor::new(context.lang);
             let view = editor.view.clone();
             let node_menu = gtk4::ComboBoxText::new();
-            if let Some(project) = context.active_project.as_deref() {
+            let project = context.active_project.clone();
+            if let Some(project) = project.as_deref() {
                 use crate::services::project_settings::{self, ProviderMode};
                 let saved = project_settings::load_project_settings(project);
+                view.set_graph(ui::project_providers::with_role_entries(saved.routing_graph));
                 for (id, (label, _, _)) in ui::project_providers::catalog_providers(project) {
                     if saved.provider_modes.get(&id) == Some(&ProviderMode::Node) {
                         let role = saved.provider_roles.get(&id).copied().unwrap_or_default();
@@ -547,8 +549,8 @@ fn build_ui(app: &adw::Application) {
                 let ports = [PortSide::In, PortSide::Out].into_iter().map(|side| Port {
                     id: format!("{id}:{side:?}"), side, label: format!("{side:?}"), kind: "provider".into(),
                 }).collect();
-                let y = 40.0 + graph.nodes.len() as f64 * 112.0;
-                graph.nodes.push(Node { id: id.to_string(), title, ports, x: 40.0, y });
+                let y = 40.0 + graph.nodes.iter().filter(|node| !node.id.starts_with("role:")).count() as f64 * 112.0;
+                graph.nodes.push(Node { id: id.to_string(), title, ports, x: 300.0, y });
                 graph_view.widget.set_content_height((y as i32 + 140).max(700));
                 graph_view.set_graph(graph);
             });
@@ -561,7 +563,27 @@ fn build_ui(app: &adw::Application) {
             let toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
             toolbar.append(&node_menu);
             toolbar.append(&add);
+            let save = gtk4::Button::with_label(&t.text("ui-graph-save-routing"));
+            let feedback = gtk4::Label::builder().wrap(true).xalign(0.0).build();
+            save.set_sensitive(project.is_some());
+            let save_view = view.clone();
+            let save_feedback = feedback.clone();
+            let lang = context.lang;
+            save.connect_clicked(move |_| {
+                let Some(project) = project.as_deref() else { return };
+                let mut settings = crate::services::project_settings::load_project_settings(project);
+                settings.routing_graph = save_view.graph();
+                let result = ui::project_providers::graph_chains(&settings).map(|_| ())
+                    .and_then(|_| crate::services::project_settings::save_project_settings(&settings)
+                        .map_err(|error| error.to_string()));
+                match result {
+                    Ok(()) => save_feedback.set_label(&crate::i18n::t(lang, "ui-graph-routing-saved")),
+                    Err(error) => save_feedback.set_label(&error),
+                }
+            });
+            toolbar.append(&save);
             content.append(&toolbar);
+            content.append(&feedback);
             content.append(&editor.root);
             let win = adw::Window::builder()
                 .transient_for(&window_c)

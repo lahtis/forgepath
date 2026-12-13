@@ -670,3 +670,5 @@ ui-project-routing-db-auto = Käytä oletustietokantaa (auto)
 ui-project-routing-db-off = Pois käytöstä
 ui-project-routing-db-custom = Oma SQLite-tiedosto
 ui-project-routing-db-path = SQLite-tiedoston polku
+ui-graph-save-routing = Tallenna reititys
+ui-graph-routing-saved = Reitityskaavio tallennettu.

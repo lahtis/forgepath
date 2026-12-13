@@ -15,6 +15,9 @@ pub struct ProjectUiSettings {
     pub core_config_path: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub routing_state_db: String,
+    #[serde(default)]
+    pub routing_graph: crate::domain::graph::Graph,
+
     #[serde(default = "default_true")]
     pub dry_run_default: bool,
     #[serde(default)]
@@ -227,6 +230,7 @@ pub fn default_for(project_path: &str) -> ProjectUiSettings {
         path: project_path.to_string(),
         core_config_path: String::new(),
         routing_state_db: String::new(),
+        routing_graph: Default::default(),
         dry_run_default: true,
         ..ProjectUiSettings::default()
     }

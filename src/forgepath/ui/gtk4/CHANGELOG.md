@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Save project routing graphs and use their linked providers during implementation runs.
 - Apply normal project services to Coder, Reviewer, and Tester implementation roles.
 - Use English for hard-coded validation, graph, and memory help messages.
 - Allow a custom SQLite path for project runs.

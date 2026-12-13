@@ -7,7 +7,7 @@ Avaa **Projektiasetukset → Pilvipalveluiden tiliparametrit**, valitse palvelu 
 
 ## Mallit ja palvelut
 
-Avaa **Projektin asetukset → Mallit ja palvelut**. Haun yläpuolelta voit valita **Paikalliset** tai **Pilvipalvelut**. Lista lukee Katalogin ja Omat palvelut ja näyttää vain tarkistetut tai tilikohtaisilla rajoilla tarkistetut määritykset. Oma määritys ratkaisee tarkistustilan, jos tunniste on sama. Paikallinen taso tai alue merkitsee palvelun paikalliseksi. Valitse palvelulle **Ei käytössä**, **Normaali** tai **Solmu** ja tallenna. Valinnat tallentuvat projektin GTK4-asetuksiin. Valitse palvelulle myös rooli. Planner-palvelut valitaan projektin toteutusasetuksiin. Solmu-palvelut voi lisätä reitityskaavioon sen palveluvalikosta. Kaavion suoritus on jatkotyötä.
+Avaa **Projektin asetukset → Mallit ja palvelut**. Haun yläpuolelta voit valita **Paikalliset** tai **Pilvipalvelut**. Lista lukee Katalogin ja Omat palvelut ja näyttää vain tarkistetut tai tilikohtaisilla rajoilla tarkistetut määritykset. Oma määritys ratkaisee tarkistustilan, jos tunniste on sama. Paikallinen taso tai alue merkitsee palvelun paikalliseksi. Valitse palvelulle **Ei käytössä**, **Normaali** tai **Solmu** ja tallenna. Valinnat tallentuvat projektin GTK4-asetuksiin. Valitse palvelulle myös rooli. Planner-palvelut valitaan projektin toteutusasetuksiin. Solmu-palvelut voi lisätä reitityskaavioon sen palveluvalikosta. Tallennettu kaavio kytkee yhdistetyt solmut toteutusajoon.
 
 Projektiasetusten **Mallit ja palvelut** -välilehdellä rooli valitaan palveluriviltä. Suunnitteluchat käyttää pääikkunassa valitun palvelun mallia.
 
@@ -53,3 +53,7 @@ Kaikkien rakenneprofiilien .gitignore-oletukset sisältävät `.env`-säännön.
 **Normaali**-palvelut muodostavat Plannerin, Coderin, Reviewerin ja Testerin roolikohtaiset ketjut toteutusajoon. Jos roolille ei ole valittu normaalia palvelua, ajo käyttää Pythonin asetusta. Valittu Tester-palvelu ottaa käyttöön roolipohjaisen ajon. Tester-malli tulkitsee paikallisen testiajon tulosta, ja testikomento suoritetaan projektissa paikallisesti.
 
 Pilvipalvelun osoite tulee Python-asetuksen samannimisestä tarjoajasta tai GTK4:n palvelumäärityksestä. Katalogista tuotuun osoitteeseen täytetään projektin tiliparametrit tarvittaessa. **Solmu**-palvelut näkyvät reitityskaavion valikossa.
+
+## Reitityskaavion käyttö ajossa
+
+Valitse palvelulle **Solmu** ja sille sopiva rooli, avaa päävalikosta reitityskaavio ja lisää palvelu. Vedä yhteys roolin lähtöportista ensimmäisen palvelun tuloporttiin ja jatka tarvittaessa seuraavaan saman roolin palveluun. Valitse **Tallenna reititys**. Planner, Coder, Reviewer ja Tester käyttävät tallennettuja ketjuja. Saman roolin normaalit palvelut lisätään ketjuun ennen kaaviosolmuja. Python-reititin soveltaa ajossa omia kiintiö- ja mallinvalintasääntöjään. Vapaaksi jätettyä solmua voi käyttää kaavion luonnostelussa.
