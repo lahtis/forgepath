@@ -628,8 +628,10 @@ chat-save-plan = Tallenna suunnitelma
 chat-plan-missing = Tässä keskustelussa ei ole vielä tallennettavaa suunnitteluvastausta.
 chat-plan-saved = Suunnitelma tallennettu: { $path }
 
-chat-show-plan-usage = Käyttö: /show plan-2.md
+chat-show-plan-usage = Käyttö: /show plan (listaa) tai /show plan-2.md
 chat-show-plan-error = Suunnitelmaa ei voitu avata: { $error }
 ui-create-templates = Luo AGENTS.md- ja docs/CONTEXT.md-pohjat
 chat-templates-created = Pohjatiedostot luotu.
 chat-templates-already-ok = Pohjatiedostot ovat jo olemassa.
+chat-show-plan-none = Suunnitelmia ei löytynyt kansiosta docs/plans.
+chat-show-plan-list = Tallennetut suunnitelmat:

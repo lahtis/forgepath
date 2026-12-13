@@ -3534,10 +3534,40 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                     chat.append_message("system", &crate::i18n::t(lang, "chat-select-project-first"));
                     return;
                 };
-                let Some(name) = name else {
-                    chat.append_message("system", &crate::i18n::t(lang, "chat-show-plan-usage"));
-                    return;
+                let requested = name.unwrap_or_else(|| "plan".to_string());
+                let requested_trimmed = requested.trim();
+                let is_list = requested_trimmed.is_empty()
+                    || matches!(requested_trimmed.to_lowercase().as_str(), "plan" | "plans" | "suunnitelma" | "suunnitelmat");
+                let filename = if is_list {
+                    None
+                } else if let Some(rest) = requested_trimmed.strip_prefix("plan ") {
+                    Some(rest.trim().to_string())
+                } else if let Some(rest) = requested_trimmed.strip_prefix("plans ") {
+                    Some(rest.trim().to_string())
+                } else {
+                    Some(requested_trimmed.to_string())
                 };
+
+                if filename.is_none() {
+                    match state_store::list_project_plans(std::path::Path::new(repo)) {
+                        Ok(plans) if plans.is_empty() => {
+                            chat.append_message("system", &crate::i18n::t(lang, "chat-show-plan-none"));
+                        }
+                        Ok(plans) => {
+                            let mut lines = vec![crate::i18n::t(lang, "chat-show-plan-list")];
+                            for p in plans { lines.push(format!("- {p}")); }
+                            lines.push(String::new());
+                            lines.push(crate::i18n::t(lang, "chat-show-plan-usage"));
+                            chat.append_message("system", &lines.join("\n"));
+                        }
+                        Err(error) => chat.append_message("error", &crate::i18n::tf(
+                            lang, "chat-show-plan-error", &[("error", &error.to_string())],
+                        )),
+                    }
+                    return;
+                }
+
+                let name = filename.unwrap();
                 match state_store::read_project_plan(std::path::Path::new(repo), &name) {
                     Ok(text) => chat.append_message(&name, &text),
                     Err(error) => chat.append_message("error", &crate::i18n::tf(

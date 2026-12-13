@@ -628,8 +628,10 @@ chat-save-plan = Save plan
 chat-plan-missing = This conversation has no planning response to save yet.
 chat-plan-saved = Plan saved: { $path }
 
-chat-show-plan-usage = Usage: /show plan-2.md
+chat-show-plan-usage = Usage: /show plan (list) or /show plan-2.md
 chat-show-plan-error = Could not open the plan: { $error }
 ui-create-templates = Create AGENTS.md and docs/CONTEXT.md templates
 chat-templates-created = Template files created.
 chat-templates-already-ok = Template files already exist.
+chat-show-plan-none = No saved plans found in docs/plans.
+chat-show-plan-list = Saved plans:

@@ -78,6 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add a GTK4 project-settings `.gitignore` editor (add/remove lines, save, reset to scaffold profile defaults).
 - Add deterministic scaffold template generation for missing `AGENTS.md` and `docs/CONTEXT.md` files (Python core + GTK4 scaffold/new project flow).
 - Wire provider `model_switching` (and optional `models` alternates) into Python router/config so same-provider model fallback works when enabled.
+- Make GTK4 `/show plan` list saved plans from `docs/plans/` and accept the `plan <name>` form.
 - Ignore Rust build output directories for GTK4 and egui UIs (`src/forgepath/ui/gtk4/target/`, `src/forgepath/ui/egui/target/`).
 - Remove previously tracked `src/forgepath/ui/egui/target/` build artifacts from Git tracking (kept locally).
 - GTK4: refresh the Ollama downloadable-model catalog from `https://ollama.com/api/tags`, cache it at `~/.cache/forgepath/ollama-models.toml` (seeded from the bundled default when missing), and reload it on refresh.

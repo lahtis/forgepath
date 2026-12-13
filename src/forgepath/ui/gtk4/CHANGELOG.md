@@ -168,6 +168,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added a default-on "Create .gitignore" option to the New Project window (uses selected scaffold profile).
 - Added a project-settings `.gitignore` editor (add/remove lines, save, reset to scaffold profile defaults).
 - Added deterministic scaffold template generation for missing `AGENTS.md` and `docs/CONTEXT.md` in `/rakenne` and New Project flow (no overwrite).
+- Made `/show plan` list saved plans from `docs/plans/` and accept `plan <name>` form.
 - Added `docs/fi/README.md` as the Finnish docs table of contents and clarified GTK4 AGENTS docs guidance.
 - Clarified in GTK4 AGENTS that Python-codebase-related documentation must also follow the repository root `AGENTS.md`.
 

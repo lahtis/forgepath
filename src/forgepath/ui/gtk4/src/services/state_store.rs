@@ -281,6 +281,27 @@ pub fn read_project_plan(root: &Path, name: &str) -> std::io::Result<String> {
     read_text_attachment(&path)
 }
 
+pub fn list_project_plans(root: &Path) -> std::io::Result<Vec<String>> {
+    let dir = root.join("docs/plans");
+    let mut names: Vec<String> = Vec::new();
+    let entries = match fs::read_dir(&dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(names),
+        Err(err) => return Err(err),
+    };
+    for entry in entries {
+        let entry = entry?;
+        let path = entry.path();
+        if !path.is_file() { continue; }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else { continue; };
+        if name.starts_with("plan-") && name.ends_with(".md") {
+            names.push(name.to_string());
+        }
+    }
+    names.sort();
+    Ok(names)
+}
+
 pub struct PlanRun {
     root: std::path::PathBuf,
     name: String,
