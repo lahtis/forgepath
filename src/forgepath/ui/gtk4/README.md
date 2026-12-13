@@ -209,4 +209,4 @@ Chatin **Tallenna suunnitelma** kirjoittaa viimeisimmän suunnitteluvastauksen u
 
 `/show plan-2.md` näyttää aktiivisen projektin `docs/plans/plan-2.md`-tiedoston chatissa.
 
-`/run plan-2.md` lukee projektin `docs/plans/plan-2.md`-tiedoston Tasks-osion avoimet tehtävät ja suorittaa ne Forgepathilla yksi kerrallaan tiedoston järjestyksessä. Komento tekee muutoksia projektiin ja pysähtyy ensimmäiseen epäonnistuneeseen tehtävään. Suunnitelman valintaruudut pysyvät ennallaan.
+`/run plan-2.md` lukee projektin `docs/plans/plan-2.md`-tiedoston Tasks-osion avoimet tehtävät ja suorittaa ne Forgepathilla yksi kerrallaan tiedoston järjestyksessä. Komento tekee muutoksia projektiin ja pysähtyy ensimmäiseen epäonnistuneeseen tehtävään. Jokainen onnistunut tehtävä merkitään tiedostoon `[x]` ennen seuraavan aloittamista. Aja sama komento uudelleen jatkaaksesi ensimmäisestä avoimesta tehtävästä. Jos suunnitelmaa muokataan ajon aikana, ajo pysähtyy, kun se yrittää tallentaa seuraavan merkinnän.

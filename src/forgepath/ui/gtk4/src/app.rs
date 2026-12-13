@@ -3472,9 +3472,9 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                     return;
                 };
                 let is_plan = prompt.ends_with(".md");
-                let tasks = if is_plan {
-                    match state_store::plan_run_tasks(std::path::Path::new(&repo), &prompt) {
-                        Ok(tasks) => tasks,
+                let mut plan = if is_plan {
+                    match state_store::PlanRun::load(std::path::Path::new(&repo), &prompt) {
+                        Ok(plan) => Some(plan),
                         Err(error) => {
                             chat.append_message("error", &crate::i18n::tf(
                                 lang, "chat-show-plan-error", &[("error", &error.to_string())],
@@ -3483,8 +3483,9 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                         }
                     }
                 } else {
-                    vec![prompt]
+                    None
                 };
+                let tasks = plan.as_mut().map_or_else(|| vec![prompt], |plan| std::mem::take(&mut plan.tasks));
                 let (config, temporary_config) = match ui::project_providers::planner_run_config(&repo) {
                     Ok(config) => config,
                     Err(error) => { chat.append_message("error", &error); return; }
@@ -3501,7 +3502,7 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                     chat.append_message("system", &crate::i18n::t(lang, "chat-dry-run"));
                 }
                 status.set_label(&format!("{}: {repo}", &crate::i18n::t(lang, "chat-run-started")));
-                start_runner(&repo, requests, temporary_config, run_state, chat, status, lang, conversation, sidebar.clone());
+                start_runner(&repo, requests, plan, temporary_config, run_state, chat, status, lang, conversation, sidebar.clone());
             }
             Command::Cancel => {
                 let token = run_state.borrow().cancel.clone();
@@ -4209,7 +4210,7 @@ fn format_search_results(results: &[serde_json::Value], ignored: Vec<String>) ->
     out.trim_end().to_string()
 }
 
-fn start_runner(repo: &str, requests: Vec<RunRequest>, temporary_config: Option<tempfile::NamedTempFile>, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, lang: Lang, conversation: Option<String>, sidebar: gtk4::Widget) {
+fn start_runner(repo: &str, requests: Vec<RunRequest>, mut plan: Option<state_store::PlanRun>, temporary_config: Option<tempfile::NamedTempFile>, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, lang: Lang, conversation: Option<String>, sidebar: gtk4::Widget) {
     sidebar.set_sensitive(false);
     let (tx, mut rx) = mpsc::unbounded_channel::<RunnerEvent>();
     let cancel = CancelToken::new();
@@ -4231,7 +4232,9 @@ fn start_runner(repo: &str, requests: Vec<RunRequest>, temporary_config: Option<
         };
         rt.block_on(async {
             let runner = ForgepathRunner::default();
-            runner.run_sequence(requests, tx, cancel).await;
+            runner.run_sequence(requests, |index| {
+                plan.as_mut().map_or(Ok(()), |plan| plan.mark_done(index))
+            }, tx, cancel).await;
         });
     });
     let project = Some(repo.clone());

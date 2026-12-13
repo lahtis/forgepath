@@ -281,22 +281,57 @@ pub fn read_project_plan(root: &Path, name: &str) -> std::io::Result<String> {
     read_text_attachment(&path)
 }
 
-pub fn plan_run_tasks(root: &Path, name: &str) -> std::io::Result<Vec<String>> {
-    let plan = read_project_plan(root, name)?;
-    let tasks: Vec<_> = plan.lines().map(str::trim)
-        .skip_while(|line| *line != "## Tasks")
-        .skip(1)
-        .take_while(|line| !line.starts_with("# "))
-        .take_while(|line| !line.starts_with("## "))
-        .filter_map(|line| line.strip_prefix("- [ ] "))
-        .map(str::trim)
-        .filter(|task| !task.is_empty())
-        .map(str::to_owned)
-        .collect();
-    if tasks.is_empty() {
-        return Err(std::io::Error::other("No open tasks in the plan's Tasks section"));
+pub struct PlanRun {
+    root: std::path::PathBuf,
+    name: String,
+    document: String,
+    markers: Vec<usize>,
+    pub tasks: Vec<String>,
+}
+
+impl PlanRun {
+    pub fn load(root: &Path, name: &str) -> std::io::Result<Self> {
+        let root = root.canonicalize()?;
+        let document = read_project_plan(&root, name)?;
+        let mut offset = 0;
+        let (markers, tasks): (Vec<_>, Vec<_>) = document.split_inclusive('\n')
+            .map(|line| {
+                let start = offset;
+                offset += line.len();
+                (start + line.len() - line.trim_start().len(), line.trim())
+            })
+            .skip_while(|(_, line)| *line != "## Tasks")
+            .skip(1)
+            .take_while(|(_, line)| !line.starts_with("# ") && !line.starts_with("## "))
+            .filter_map(|(start, line)| {
+                let task = line.strip_prefix("- [ ] ")?.trim();
+                (!task.is_empty()).then(|| (start + "- [".len(), task.to_owned()))
+            })
+            .unzip();
+        if tasks.is_empty() {
+            return Err(std::io::Error::other("No open tasks in the plan's Tasks section"));
+        }
+        Ok(Self { root, name: name.to_owned(), document, markers, tasks })
     }
-    Ok(tasks)
+
+    pub fn mark_done(&mut self, index: usize) -> std::io::Result<()> {
+        use std::io::Write;
+
+        let path = self.root.join("docs/plans").join(&self.name);
+        let mut updated = self.document.clone();
+        let marker = self.markers[index];
+        updated.replace_range(marker..marker + 1, "x");
+        let mut temporary = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
+        temporary.write_all(updated.as_bytes())?;
+        temporary.as_file().set_permissions(fs::metadata(&path)?.permissions())?;
+        temporary.as_file().sync_all()?;
+        if read_project_plan(&self.root, &self.name)? != self.document {
+            return Err(std::io::Error::other("The plan changed during the run"));
+        }
+        temporary.persist(&path).map_err(|error| error.error)?;
+        self.document = updated;
+        Ok(())
+    }
 }
 
 pub fn save_project_plan(root: &Path, reply: &str) -> std::io::Result<std::path::PathBuf> {
@@ -341,6 +376,13 @@ fn plan_exports_tasks_without_replacing_earlier_plans() {
     assert!(read_project_plan(project.path(), "plan-2.md").unwrap().contains("1. Add input validation"));
     assert!(read_project_plan(project.path(), "../plan-2.md").is_err());
     fs::write(&second, "## Tasks\n- [ ] First\n- [x] Done\n- [ ] Second\n## Planning response\n- [ ] Ignore this").unwrap();
-    let tasks = plan_run_tasks(project.path(), "plan-2.md").unwrap();
-    assert_eq!(tasks, ["First", "Second"]);
+    let mut run = PlanRun::load(project.path(), "plan-2.md").unwrap();
+    assert_eq!(run.tasks, ["First", "Second"]);
+    run.mark_done(0).unwrap();
+    let mut resumed = PlanRun::load(project.path(), "plan-2.md").unwrap();
+    assert_eq!(resumed.tasks, ["Second"]);
+    let edited = fs::read_to_string(&second).unwrap() + "\nManual edit";
+    fs::write(&second, &edited).unwrap();
+    assert!(resumed.mark_done(0).is_err());
+    assert_eq!(fs::read_to_string(&second).unwrap(), edited);
 }

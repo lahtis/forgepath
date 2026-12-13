@@ -216,6 +216,7 @@ impl ForgepathRunner {
     pub async fn run_sequence(
         &self,
         requests: Vec<RunRequest>,
+        mut mark_done: impl FnMut(usize) -> std::io::Result<()>,
         tx: mpsc::UnboundedSender<RunnerEvent>,
         cancel: CancelToken,
     ) {
@@ -225,8 +226,19 @@ impl ForgepathRunner {
             let forward = async {
                 while let Some(event) = step_rx.recv().await {
                     match event {
-                        RunnerEvent::Finished { status_code: Some(0) } if index + 1 < total => {
-                            return true;
+                        RunnerEvent::Finished { status_code: Some(0) } => {
+                            if let Err(error) = mark_done(index) {
+                                let _ = tx.send(RunnerEvent::Failed(format!(
+                                    "Task {} succeeded, but its completion could not be saved: {error}",
+                                    index + 1
+                                )));
+                                return false;
+                            }
+                            if index + 1 < total {
+                                return true;
+                            }
+                            let _ = tx.send(event);
+                            return false;
                         }
                         RunnerEvent::Finished { .. } | RunnerEvent::Failed(_) | RunnerEvent::Cancelled => {
                             let _ = tx.send(event);
@@ -299,7 +311,12 @@ mod tests {
         let requests = ["first", "fail", "skip"]
             .map(|task| RunRequest::new(task, dir.path().to_str().unwrap()));
         let (tx, mut rx) = mpsc::unbounded_channel();
-        runner.run_sequence(requests.into(), tx, CancelToken::new()).await;
+        let mut completed = Vec::new();
+        runner.run_sequence(requests.into(), |index| {
+            completed.push(index);
+            Ok(())
+        }, tx, CancelToken::new()).await;
+        assert_eq!(completed, [0]);
 
         let mut started = Vec::new();
         let mut exits = Vec::new();
