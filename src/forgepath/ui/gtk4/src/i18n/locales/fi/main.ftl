@@ -671,3 +671,5 @@ ui-project-routing-db = Reitityksen tilatietokanta
 ui-project-routing-db-inherit = Python-asetuksen mukaan
 ui-project-routing-db-auto = Käytä oletustietokantaa (auto)
 ui-project-routing-db-off = Pois käytöstä
+ui-project-routing-db-custom = Oma SQLite-tiedosto
+ui-project-routing-db-path = SQLite-tiedoston polku

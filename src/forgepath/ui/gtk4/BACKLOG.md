@@ -12,6 +12,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - Kun tehtävä valmistuu, päivitä tila tähän backlogiin samassa commitissa.
 
 ## Nyt
+- [x] Tue omaa SQLite-tiedostoa reitityksen tilatietokantana.
 - [x] Lisää reitityksen tilatietokantavalinta projektiasetuksiin.
 - [x] Tallenna suunnitelma myös chatin /save plan -komennolla.
 - [x] Nouda mallien tunnisteet myös OVHcloudin erillisen katalogin JSON-listasta.

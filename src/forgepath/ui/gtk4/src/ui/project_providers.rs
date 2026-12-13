@@ -537,7 +537,8 @@ pub fn planner_run_config(
     if let Some(value) = match saved.routing_state_db.as_str() {
         "auto" => Some(Value::String("auto".into())),
         "off" => Some(Value::Boolean(false)),
-        _ => None,
+        "" => None,
+        path => Some(Value::String(path.into())),
     } {
         root.entry("agent")
             .or_insert_with(|| Value::Table(Default::default()))

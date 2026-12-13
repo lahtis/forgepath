@@ -676,14 +676,32 @@ fn rebuild_project_settings_page(
     routing_db.append(Some("inherit"), &t.text("ui-project-routing-db-inherit"));
     routing_db.append(Some("auto"), &t.text("ui-project-routing-db-auto"));
     routing_db.append(Some("off"), &t.text("ui-project-routing-db-off"));
+    routing_db.append(Some("custom"), &t.text("ui-project-routing-db-custom"));
     routing_db.set_active_id(Some(match cfg_init.routing_state_db.as_str() {
         "auto" => "auto",
         "off" => "off",
-        _ => "inherit",
+        "" => "inherit",
+        _ => "custom",
     }));
     routing_db.update_property(&[gtk4::accessible::Property::Label(&db_label)]);
     page.append(&gtk4::Label::builder().label(&db_label).xalign(0.0).build());
     page.append(&routing_db);
+    let routing_db_path = gtk4::Entry::new();
+    let path_label = t.text("ui-project-routing-db-path");
+    routing_db_path.set_placeholder_text(Some(&path_label));
+    routing_db_path.update_property(&[gtk4::accessible::Property::Label(&path_label)]);
+    if routing_db.active_id().as_deref() == Some("custom") {
+        routing_db_path.set_text(&cfg_init.routing_state_db);
+    }
+    routing_db_path.set_visible(routing_db.active_id().as_deref() == Some("custom"));
+    let path_input = routing_db_path.downgrade();
+    routing_db.connect_changed(move |combo| {
+        if let Some(input) = path_input.upgrade() {
+            input.set_visible(combo.active_id().as_deref() == Some("custom"));
+        }
+    });
+    page.append(&routing_db_path);
+
 
     let role_page = gtk4::Box::builder().orientation(gtk4::Orientation::Vertical)
         .spacing(12).margin_top(20).margin_bottom(20).margin_start(20).margin_end(20).build();
@@ -1220,6 +1238,7 @@ fn rebuild_project_settings_page(
         next.routing_state_db = match routing_db.active_id().as_deref() {
             Some("auto") => "auto".into(),
             Some("off") => "off".into(),
+            Some("custom") => routing_db_path.text().trim().to_string(),
             _ => String::new(),
         };
         collect_provider_modes(&mut next);

@@ -671,3 +671,5 @@ ui-project-routing-db = Routing state database
 ui-project-routing-db-inherit = Use Python configuration
 ui-project-routing-db-auto = Use default database (auto)
 ui-project-routing-db-off = Disabled
+ui-project-routing-db-custom = Custom SQLite file
+ui-project-routing-db-path = SQLite file path
