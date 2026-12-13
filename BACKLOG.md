@@ -7,6 +7,7 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Kehityssuunnitelmat
+- GTK4 näyttää, kun jaettu jäähy päättyy ja mallia voi kokeilla uudelleen.
 - GTK4:n ajohistoria seuraa jaetun jäähyn pidennyksiä suoraan SQLitestä.
 - GTK4 näyttää jaetun jäähyn ohitushetken ajan ja tallennetusta päättymisajasta päivittyvän laskurin.
 - Jaetun kiintiön 429-jäähy jaetaan SQLitea käyttävien ajojen kesken ja palautuu uudelleenkäynnistyksessä.

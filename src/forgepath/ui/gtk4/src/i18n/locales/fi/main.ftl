@@ -665,4 +665,4 @@ history-quota-uncertain = Lähetys epäselvä · kulutus arvioitu
 history-quota-stopped = Ei kelvollista varamallia · ajo pysähtyi
 history-cooldown-at-skip = Ohitushetkellä { $seconds } s
 history-cooldown-live = Jäljellä nyt { $seconds } s · Kirjattu päättymisaika { $time }
-history-cooldown-ended = Kirjattu jäähy päättyi { $time }
+history-cooldown-ended = Jaettu jäähy päättyi { $time } · Mallia voi kokeilla uudelleen

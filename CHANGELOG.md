@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Show when a shared cooldown has ended and the model can be retried.
 - Refresh shared cooldown deadlines directly from SQLite in GTK4 run history.
 - Show the recorded shared cooldown deadline and a live countdown in GTK4 run history.
 - Persist shared quota cooldowns in SQLite across runs and restarts.

@@ -220,3 +220,5 @@ Suunnitelma-ajossa testitehtävä tunnistetaan tehtävän tekstistä (esimerkiks
 **Ajohistoria** avaa valitun projektin ajot päävalikosta. Laajenna ajo nähdäksesi tehtävän, malliyritykset järjestyksessä (rooli, tarjoaja, malli ja tulos) sekä tehtävän lopputilan. **Avaa diffi** ja **Avaa testitulos** avaavat tallennetut tiedot omiin ikkunoihinsa. Ajon aikana **Päivitä** lukee uudet tapahtumat. Vanhemmista ajoista mallitieto voi puuttua.
 
 Jaetun kiintiön ohitusrivi säilyttää ohitushetken odotusajan. Uusissa ajoissa sen alla näkyy tallennettu päättymisaika paikallisessa aikavyöhykkeessä ja päivittyvä laskuri. Uusien SQLite-tapahtumien laskuri lukee poolin uusimman päättymisajan myös ikkunan ollessa auki. Jos tietokantatieto puuttuu, laskuri käyttää viimeksi saatua päättymisaikaa.
+
+Kun jaettu jäähy päättyy, Ajohistoria näyttää, että mallia voi kokeilla uudelleen. SQLiteen kytketty laskuri seuraa samaa poolia myös jäähyn päätyttyä, joten uusi jäähy näkyy samassa ikkunassa.

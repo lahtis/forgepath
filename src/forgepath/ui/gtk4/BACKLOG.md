@@ -12,6 +12,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - Kun tehtävä valmistuu, päivitä tila tähän backlogiin samassa commitissa.
 
 ## Nyt
+- [x] Näytä jaetun jäähyn päättyminen samassa näkymässä.
 - [x] Päivitä jaetun jäähyn päättymisaika SQLite-tietokannasta.
 - [x] Näytä ajohistorian jaetun jäähyn päättymisaika ja päivittyvä laskuri.
 - [x] Näytä painotetun kiintiön ohitussyy ja epäselvä kulutus ajohistoriassa.

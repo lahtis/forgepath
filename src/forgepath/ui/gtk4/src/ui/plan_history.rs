@@ -394,7 +394,7 @@ mod tests {
     fn countdown_is_relative_to_current_time_and_preserves_end() {
         assert!(cooldown_text(1040.0, 1012.0, "12:00:40", Lang::Fi).contains("28"));
         assert!(cooldown_text(1040.0, 1013.0, "12:00:40", Lang::Fi).contains("27"));
-        assert!(cooldown_text(1040.0, 1040.0, "12:00:40", Lang::Fi).contains("päättyi"));
+        assert!(cooldown_text(1040.0, 1040.0, "12:00:40", Lang::Fi).contains("Mallia voi kokeilla uudelleen"));
     }
 
     #[test]
