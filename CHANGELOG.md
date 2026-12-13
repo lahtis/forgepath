@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
-## [Unreleased]
+## [0.5.0] 2026-12-13
 - Run the offline GTK4 history retry test on Xvfb in CI.
 - Add an offline GTK4 end-to-end test for successful and failed plan retries.
 - Resume an open plan from GTK4 run history after the shared cooldown expires.
