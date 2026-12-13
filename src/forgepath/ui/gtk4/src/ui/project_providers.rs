@@ -349,7 +349,18 @@ pub fn append_choices(
                 }
                 let (available_ids, names): (Vec<_>, Vec<_>) = rows
                     .iter()
-                    .filter(|(_, _, mode, _, _)| mode.selected() == 0)
+                    .filter(|(id, _, mode, assigned, instance)| {
+                        let eligible = mode.selected() == 0
+                            || (mode.selected() == 1 && assigned.selected() == index as u32);
+                        eligible
+                            && !order.contains(id)
+                            && (instance.is_some()
+                                || !rows.iter().any(|row| {
+                                    row.4
+                                        .as_ref()
+                                        .is_some_and(|(connection, _)| connection.engine == *id)
+                                }))
+                    })
                     .map(|(id, name, _, _, _)| (id.clone(), name.as_str()))
                     .unzip();
                 let picker = gtk4::DropDown::from_strings(&names);
@@ -371,7 +382,9 @@ pub fn append_choices(
                     if let Some((_, _, mode, assigned, _)) =
                         selectors.borrow().iter().find(|row| row.0 == id.as_str())
                     {
-                        if mode.selected() != 0 {
+                        if mode.selected() != 0
+                            && (mode.selected() != 1 || assigned.selected() != index as u32)
+                        {
                             return;
                         }
                         assigned.set_selected(index as u32);
