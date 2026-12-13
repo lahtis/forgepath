@@ -36,6 +36,8 @@ pub struct ProjectUiSettings {
     pub direct_provider: String,
     #[serde(default)]
     pub fallback_provider: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub backup_services: Vec<String>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub local_instances: std::collections::BTreeMap<String, LocalInstance>,
 }

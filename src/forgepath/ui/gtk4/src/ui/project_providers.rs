@@ -43,20 +43,34 @@ pub fn append_choices(
     cloud_button.set_active(true);
     categories.append(&local_button);
     categories.append(&cloud_button);
+    let active_button = gtk4::ToggleButton::with_label(&t.text("ui-project-provider-active"));
+    active_button.set_group(Some(&local_button));
+    categories.append(&active_button);
     page.append(&categories);
 
+    let browse = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    page.append(&browse);
+    let active_list = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+    let active_scroll = gtk4::ScrolledWindow::builder()
+        .vexpand(true)
+        .min_content_height(180)
+        .child(&active_list)
+        .visible(false)
+        .build();
+    page.append(&active_scroll);
+    let backups = std::rc::Rc::new(std::cell::RefCell::new(saved.backup_services.clone()));
     let search = gtk4::SearchEntry::new();
     let selected_only = gtk4::CheckButton::with_label(&t.text("ui-project-provider-selected-only"));
     search.set_hexpand(true);
     selected_only.set_halign(gtk4::Align::End);
-    page.append(&search);
-    page.append(&selected_only);
+    browse.append(&search);
+    browse.append(&selected_only);
     let list = gtk4::ListBox::new();
     list.set_selection_mode(gtk4::SelectionMode::None);
     list.set_placeholder(Some(&gtk4::Label::new(Some(
         &t.text("ui-router-source-empty"),
     ))));
-    page.append(
+    browse.append(
         &gtk4::ScrolledWindow::builder()
             .vexpand(true)
             .min_content_height(180)
@@ -247,6 +261,133 @@ pub fn append_choices(
         let id = format!("local:instance:{engine}:{number}");
         append_row(id, instance_label(&instance), true, Some(instance));
     });
+    let show_active = {
+        let selectors = selectors.clone();
+        let backups = backups.clone();
+        let active_list = active_list.clone();
+        move || {
+            while let Some(child) = active_list.first_child() {
+                active_list.remove(&child);
+            }
+            for index in [0, 1, 3, 2, 4] {
+                let role = ProviderRole::ALL[index];
+                let t = i18n::I18n::new(lang);
+                let heading = t.text(match role {
+                    ProviderRole::Planner => "ui-project-active-planner",
+                    ProviderRole::Coder => "ui-project-active-coder",
+                    ProviderRole::Reviewer => "ui-project-active-reviewer",
+                    ProviderRole::Tester => "ui-project-active-tester",
+                    ProviderRole::Security => "ui-project-active-security",
+                });
+                active_list.append(
+                    &gtk4::Label::builder()
+                        .label(&heading)
+                        .xalign(0.0)
+                        .css_classes(["heading"])
+                        .build(),
+                );
+                let picker = gtk4::ComboBoxText::new();
+                picker.update_property(&[gtk4::accessible::Property::Label(&heading)]);
+                let rows = selectors.borrow();
+                let order = backups.borrow();
+                let mut enabled: Vec<_> = rows
+                    .iter()
+                    .filter(|(_, _, mode, assigned, _)| {
+                        mode.selected() != 0 && assigned.selected() == index as u32
+                    })
+                    .collect();
+                enabled.sort_by_key(|(id, _, _, _, _)| {
+                    order
+                        .iter()
+                        .position(|name| name == id)
+                        .map_or(0, |position| position + 1)
+                });
+                for (id, name, mode, _, _) in enabled {
+                    let is_backup = order.contains(id);
+                    let row = adw::ActionRow::builder()
+                        .title(gtk4::glib::markup_escape_text(name))
+                        .build();
+                    if is_backup {
+                        row.set_subtitle(&t.text("ui-project-active-backup"));
+                    }
+                    let options = [
+                        "ui-project-cloud-off",
+                        "ui-project-cloud-normal",
+                        "ui-project-cloud-node",
+                    ]
+                    .map(|key| t.text(key));
+                    let choice =
+                        gtk4::DropDown::from_strings(&options.each_ref().map(String::as_str));
+                    mode.bind_property("selected", &choice, "selected")
+                        .bidirectional()
+                        .sync_create()
+                        .build();
+                    let list = active_list.downgrade();
+                    choice.connect_selected_notify(move |_| {
+                        if let Some(list) = list.upgrade() {
+                            gtk4::glib::idle_add_local_once(move || list.notify("visible"));
+                        }
+                    });
+                    row.add_suffix(&choice);
+                    active_list.append(&row);
+                }
+                for (id, name, mode, _, _) in rows.iter() {
+                    if mode.selected() == 0 {
+                        picker.append(Some(id), name);
+                    }
+                }
+                picker.set_active(Some(0));
+                let controls = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+                let add = gtk4::Button::with_label(&t.text("ui-project-active-add"));
+                add.set_sensitive(picker.active_id().is_some());
+                let selectors = selectors.clone();
+                let backups = backups.clone();
+                let selected = picker.clone();
+                let list = active_list.downgrade();
+                add.connect_clicked(move |_| {
+                    let Some(id) = selected.active_id() else {
+                        return;
+                    };
+                    if let Some((_, _, mode, assigned, _)) =
+                        selectors.borrow().iter().find(|row| row.0 == id.as_str())
+                    {
+                        if mode.selected() != 0 {
+                            return;
+                        }
+                        assigned.set_selected(index as u32);
+                        mode.set_selected(1);
+                        let mut backups = backups.borrow_mut();
+                        backups.retain(|existing| existing != id.as_str());
+                        backups.push(id.to_string());
+                        if let Some(list) = list.upgrade() {
+                            gtk4::glib::idle_add_local_once(move || list.notify("visible"));
+                        }
+                    }
+                });
+                controls.append(&picker);
+                controls.append(&add);
+                active_list.append(&controls);
+            }
+        }
+    };
+    let refresh_active = std::rc::Rc::new(show_active);
+    let weak_refresh = std::rc::Rc::downgrade(&refresh_active);
+    active_list.connect_visible_notify(move |_| {
+        if let Some(refresh) = weak_refresh.upgrade() {
+            refresh();
+        }
+    });
+    {
+        let refresh = refresh_active.clone();
+        active_button.connect_toggled(move |button| {
+            let active = button.is_active();
+            browse.set_visible(!active);
+            active_scroll.set_visible(active);
+            if active {
+                refresh();
+            }
+        });
+    }
     move |settings| {
         for (id, _, mode, role, instance) in selectors.borrow().iter() {
             settings.provider_modes.remove(id);
@@ -275,6 +416,12 @@ pub fn append_choices(
                     .unwrap_or_default(),
             );
         }
+        settings.backup_services = backups
+            .borrow()
+            .iter()
+            .filter(|id| settings.provider_modes.get(*id) == Some(&ProviderMode::Normal))
+            .cloned()
+            .collect();
     }
 }
 
@@ -367,11 +514,12 @@ fn local_ollama_id(profile: &crate::services::cloud_profiles::CloudProfile) -> S
     format!("local:ollama:{}", profile.base_url.trim_end_matches('/'))
 }
 
-const ROUTING_ROLES: [(ProviderRole, &str); 4] = [
+const ROUTING_ROLES: [(ProviderRole, &str); 5] = [
     (ProviderRole::Planner, "planner"),
     (ProviderRole::Coder, "coder"),
     (ProviderRole::Reviewer, "reviewer"),
     (ProviderRole::Tester, "tester"),
+    (ProviderRole::Security, "security"),
 ];
 
 pub fn graph_chains(
@@ -450,7 +598,7 @@ pub fn with_role_entries(mut graph: crate::domain::graph::Graph) -> crate::domai
 
 pub fn project_run_config(
     project: &str,
-) -> Result<(Option<String>, Option<tempfile::NamedTempFile>, bool), String> {
+) -> Result<(Option<String>, Option<tempfile::NamedTempFile>, bool, bool), String> {
     use std::io::Write;
     use toml::Value;
 
@@ -467,7 +615,7 @@ pub fn project_run_config(
             ProviderRole::Coder => "coder",
             ProviderRole::Reviewer => "reviewer",
             ProviderRole::Tester => "tester",
-            ProviderRole::Security => continue,
+            ProviderRole::Security => "security",
         };
         chains.entry(role).or_default().push(id);
     }
@@ -486,9 +634,19 @@ pub fn project_run_config(
     for (role, nodes) in &graph_routes {
         chains.entry(role).or_default().extend(nodes.iter());
     }
+    for ids in chains.values_mut() {
+        ids.sort_by_key(|id| {
+            saved
+                .backup_services
+                .iter()
+                .position(|backup| backup == *id)
+                .map_or(0, |position| position + 1)
+        });
+    }
     let tester_model = chains.contains_key("tester");
+    let orchestrate = tester_model || chains.contains_key("security");
     if chains.is_empty() && saved.routing_state_db.is_empty() {
-        return Ok((explicit, None, false));
+        return Ok((explicit, None, false, false));
     }
     let cwd = std::env::current_dir().map_err(|error| error.to_string())?;
     let source = if let Some(path) = &explicit {
@@ -665,7 +823,7 @@ pub fn project_run_config(
                 .as_table_mut()
                 .ok_or_else(|| format!("Invalid {role} role configuration"))?;
             config.insert("chain".into(), Value::Array(chain));
-            if role == "tester" || role == "reviewer" {
+            if ["tester", "reviewer", "security"].contains(&role) {
                 config.insert("enabled".into(), Value::Boolean(true));
             }
         }
@@ -685,6 +843,7 @@ pub fn project_run_config(
         Some(file.path().to_string_lossy().into_owned()),
         Some(file),
         tester_model,
+        orchestrate,
     ))
 }
 

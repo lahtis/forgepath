@@ -3613,7 +3613,7 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                     None
                 };
                 let tasks = plan.as_mut().map_or_else(|| vec![prompt], |plan| std::mem::take(&mut plan.tasks));
-                let (config, temporary_config, tester_model) = match ui::project_providers::project_run_config(&repo) {
+                let (config, temporary_config, tester_model, orchestrate) = match ui::project_providers::project_run_config(&repo) {
                     Ok(config) => config,
                     Err(error) => { chat.append_message("error", &error); return; }
                 };
@@ -3623,6 +3623,7 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                     let mut request = RunRequest::new(task, repo.clone());
                     request.config = config.clone();
                     request.tester_model = tester_model;
+                    request.orchestrate = orchestrate;
                     request.dry_run = !is_plan;
                     request.verify_pytest = verify_pytest;
                     request.no_branch = index > 0;
