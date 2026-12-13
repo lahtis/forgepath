@@ -462,6 +462,8 @@ class ProviderConfig:
     extra_body: dict[str, Any] = field(default_factory=dict)
     num_ctx: int | None = None
     error_policy: str = ""
+    model_switching: bool = False
+    models: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
@@ -473,6 +475,10 @@ class ProviderConfig:
             out.pop("num_ctx")
         if not self.error_policy:
             out.pop("error_policy")
+        if not self.model_switching:
+            out.pop("model_switching")
+        if not self.models:
+            out.pop("models")
         return out
 
 
@@ -1184,6 +1190,11 @@ class AgentConfig:
                 error_policies[name] = ProviderErrorPolicy.load(
                     error_policy, router_templates.get(error_policy), name, config_dir or Path.cwd(),
                 )
+            models_raw = cfg.get("models", []) or []
+            if isinstance(models_raw, str):
+                models_raw = [models_raw]
+            if not isinstance(models_raw, list) or not all(isinstance(m, str) for m in models_raw):
+                raise ValueError(f"Provider '{name}' models must be a list of strings")
             providers[name] = ProviderConfig(
                 name=name,
                 base_url=str(base_url),
@@ -1200,6 +1211,8 @@ class AgentConfig:
                 extra_body=dict(extra_body_raw),
                 num_ctx=num_ctx,
                 error_policy=error_policy,
+                model_switching=bool(cfg.get("model_switching", False)),
+                models=[str(m) for m in models_raw],
             )
 
         roles_raw = data.get("roles", {}) or {}

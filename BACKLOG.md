@@ -45,6 +45,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogready.md#tila)
 
 - [x] Notes-recall MVP (read-only): `notes_recall`/`scaffold`-konfiguraatio, paikallinen `core/notes_recall.py`-haku ja planner-evidence-kytkentä (`inject_into_planner`). Scaffold-profiilien esikatselu/puuttuvien kansioiden luonti + `.gitignore`-mallien lisäys + deterministiset `AGENTS.md`/`docs/CONTEXT.md`-pohjat (ei ylikirjoitusta). GTK4 MVP/UI erillään GTK4-backlogissa.
+- [x] Python-reititin lukee providerin `model_switching`- ja `models`-asetukset; kun `model_switching=true`, sama provider kokeilee vaihtoehtomallit ennen seuraavaa provideria.
 
 - [x] [egui-policyeditorin rinnakkaisprototyyppi](src/forgepath/ui/egui/README.md) käyttää samaa virhesääntö-TOMLia ja simulaattoria kuin GTK4.
 - [x] egui-editorista voi kopioida yksittäisen simulaation tai koko istunnon historian leikepöydälle.

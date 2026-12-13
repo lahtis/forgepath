@@ -164,6 +164,7 @@ class ModelRouter:
         self._quota = RateLimitTracker()
         self._restored_quota_keys: set[tuple[str, str, str]] = set()
         self.model_quality = model_quality if model_quality is not None else ModelQualityConfig()
+        self.provider_configs = {}
         self._limit_files = limit_files
         self._limit_catalog = self._make_limit_catalog(self.rate_limits, template_limits)
         self._state_lock = RLock()
@@ -232,7 +233,7 @@ class ModelRouter:
         except Exception:
             node_pool = None
 
-        return cls(
+        router = cls(
             role_chains=role_chains,
             cooldown_seconds=config.cooldown_seconds,
             max_cooldown_seconds=getattr(config, "max_cooldown_seconds", None),
@@ -251,6 +252,8 @@ class ModelRouter:
             load_dotenv=bool(getattr(config, "load_dotenv", True)),
             dotenv_path=str(getattr(config, "dotenv_path", "") or ""),
         )
+        router.provider_configs = dict(config.providers)
+        return router
 
     def _make_limit_catalog(
         self, policy: RateLimitConfig, template_limits: dict[str, ProviderLimitConfig] | None = None,
@@ -332,6 +335,7 @@ class ModelRouter:
 
         self.role_chains = role_chains
         self.provider_endpoints = providers
+        self.provider_configs = dict(new_config.providers)
         self.node_pool = node_pool
         self.lan_allowlist = new_config.lan_allowlist
         self.rate_limits = new_config.rate_limits
@@ -1053,10 +1057,35 @@ class ModelRouter:
             pool = self.node_pool if use_node_pool else None
             preferred = self._resolve_role_specific_endpoint(role, role_hint) if role_hint else None
             lan_allowlist = self.lan_allowlist
+            provider_configs = dict(getattr(self, "provider_configs", {}) or {})
         if not candidates:
             raise ValueError(f"Tuntematon rooli: {role}")
 
         excluded = {str(x) for x in (exclude_providers or []) if str(x)}
+
+        # Optional same-provider model switching: try alternate configured models
+        # before moving to the next provider in the chain.
+        expanded: list[ProviderEndpoint] = []
+        seen: set[tuple[str, str, str]] = set()
+        for ep in candidates:
+            key = (ep.name, ep.base_url, ep.model)
+            if key not in seen:
+                expanded.append(ep)
+                seen.add(key)
+            pcfg = provider_configs.get(ep.name)
+            if not pcfg or not bool(getattr(pcfg, "model_switching", False)):
+                continue
+            alternates = [str(m) for m in (getattr(pcfg, "models", []) or []) if str(m).strip()]
+            for model_name in alternates:
+                if model_name == ep.model:
+                    continue
+                alt_key = (ep.name, ep.base_url, model_name)
+                if alt_key in seen:
+                    continue
+                alt = replace(ep, model=model_name)
+                expanded.append(alt)
+                seen.add(alt_key)
+        candidates = expanded
 
         if needs is not None:
             candidates = [ep for ep in candidates if self._meets_needs(ep, needs)]
