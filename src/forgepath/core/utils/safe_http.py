@@ -88,8 +88,25 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 _SSL_CONTEXT = ssl.create_default_context()
 
+class _BeforeRequestWrite(OSError):
+    pass
+
+
+class _TrackedHTTPSConnection(http.client.HTTPSConnection):
+    def connect(self) -> None:
+        try:
+            super().connect()
+        except OSError as exc:
+            raise _BeforeRequestWrite(str(exc)) from exc
+
+
+class _TrackedHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_TrackedHTTPSConnection, req, context=_SSL_CONTEXT)
+
+
 _opener = urllib.request.build_opener(
-    urllib.request.HTTPSHandler(context=_SSL_CONTEXT),
+    _TrackedHTTPSHandler(),
     _SafeRedirectHandler(),
 )
 
@@ -100,7 +117,7 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 _no_redirect_opener = urllib.request.build_opener(
-    urllib.request.HTTPSHandler(context=_SSL_CONTEXT), _NoRedirectHandler(),
+    _TrackedHTTPSHandler(), _NoRedirectHandler(),
 )
 
 
@@ -115,6 +132,12 @@ def _network_error(error: BaseException) -> SafeHTTPError:
     """Convert a network exception into an SHL HTTP error."""
     # CHANGED: socket.timeout removed — it is an alias for TimeoutError
     # in Python 3.10+, which is our minimum supported version.
+    reason = error.reason if isinstance(error, urllib.error.URLError) else error
+    if isinstance(reason, _BeforeRequestWrite):
+        result = _network_error(reason.__cause__ or OSError(str(reason)))
+        result.request_unsent = True
+        return result
+
     if isinstance(error, TimeoutError):
         return SafeHTTPError(
             f"HTTP request timed out: {error}",

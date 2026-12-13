@@ -168,8 +168,6 @@ class _TrackLocalConnection:
     def connect(self) -> None:
         try:
             super().connect()
-        except ssl.SSLError:
-            raise
         except OSError as exc:
             raise _LocalConnectionError(str(exc)) from exc
 
@@ -218,7 +216,9 @@ def _network_error(error: BaseException) -> SafeHTTPError:
     """Convert a network exception into an SHL HTTP error."""
     reason = error.reason if isinstance(error, urllib.error.URLError) else error
     if isinstance(reason, _LocalConnectionError):
-        return SafeHTTPError(f"Local HTTP connection failed: {reason}", kind="local_connection")
+        result = SafeHTTPError(f"Local HTTP connection failed: {reason}", kind="local_connection")
+        result.request_unsent = True
+        return result
     if isinstance(reason, TimeoutError):
         return SafeHTTPError(f"Local HTTP request timed out: {reason}", kind="timeout")
 

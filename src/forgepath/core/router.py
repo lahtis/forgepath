@@ -58,6 +58,7 @@ from .rate_limits import (
     extract_rate_limit_headers,
     parse_token_count,
 )
+from .token_estimation import estimate_messages_tokens
 from .redaction import scrub_secret_text
 from .state_db import QuotaLimitRow
 
@@ -1233,6 +1234,22 @@ class ModelRouter:
                 return None
 
             configured_windows = catalog.request_windows(ep.name, ep.tier, ep.model, quota_key) if catalog else []
+            profile = provider_configs.get(ep.name)
+            quota_config = getattr(profile, "quota", {})
+            budgets = []
+            budget_key = quota_key
+            multiplier = 1.0
+            if quota_config:
+                configured_windows = list(configured_windows)
+                for field, period in (("rpm", 60), ("rpd", 86400)):
+                    if field in quota_config:
+                        configured_windows.append((quota_key, period, quota_config[field]))
+                multiplier = quota_config.get("multipliers", {}).get(ep.model, 1.0)
+                pool_name = quota_config.get("budget_pool")
+                budget_key = (pool_name, "", sha256(api_key.encode()).hexdigest()) if pool_name else quota_key
+                for field, period in (("tpm", 60), ("tpd", 86400)):
+                    if field in quota_config:
+                        budgets.append((budget_key, period, quota_config[field]))
             request_endpoint = ep
             if output_kind == "edit_json" and (ep.is_ollama or ep.supports_json_mode is True):
                 extra_body = {"response_format": {"type": "json_object"}, **ep.extra_body}
@@ -1250,17 +1267,34 @@ class ModelRouter:
                     if wait_seconds > 0:
                         retry_at[endpoint_key] = time.monotonic() + wait_seconds
                         return None
-                if configured_windows:
-                    wait = self._quota.reserve_requests(configured_windows)
-                    if wait:
-                        blocked_before_request = True
-                        errors.append(f"{ep.name}/{ep.model}: configured request quota exhausted")
-                        if math.isfinite(wait):
-                            retry_at[endpoint_key] = time.monotonic() + wait
-                        else:
-                            failed_endpoints.add(endpoint_key)
-                        return None
-                self._check_and_inc_run_budget(attempt_no if policy.enabled else None)
+                amount = math.ceil(multiplier * (
+                    estimate_messages_tokens(attempt_messages, model=ep.model, provider=ep.name)
+                    + quota_config.get("output_token_estimate", 0)
+                )) if budgets else 0
+                now_wall, now_mono = time.time(), time.monotonic()
+                token_windows = [
+                    (key, period, limit, now_mono + (period if period == 60 else period - now_wall % period))
+                    for key, period, limit in budgets
+                ]
+                wait, reason, requests, tokens = self._quota.reserve(configured_windows, token_windows, amount)
+                if wait:
+                    blocked_before_request = True
+                    detail = "configured request quota exhausted" if reason == "request_quota" else reason
+                    errors.append(f"{ep.name}/{ep.model}: {detail}")
+                    record_event(
+                        "provider_rate_limit_skip", role=role, provider=ep.name, model=ep.model,
+                        reason=reason, wait_seconds=wait if math.isfinite(wait) else None,
+                    )
+                    if math.isfinite(wait):
+                        retry_at[endpoint_key] = time.monotonic() + wait
+                    else:
+                        failed_endpoints.add(endpoint_key)
+                    return None
+                try:
+                    self._check_and_inc_run_budget(attempt_no if policy.enabled else None)
+                except Exception:
+                    self._quota.settle(requests, tokens, unsent=True)
+                    raise
                 attempt_no += 1
                 start_perf = time.perf_counter()
                 trace_ctx = get_current_trace()
@@ -1288,6 +1322,11 @@ class ModelRouter:
                     try:
                         content, usage, finish_reason, status, headers = self._call_provider(
                             request_endpoint, api_key, attempt_messages, effective_temperature,
+                        )
+                        total_tokens = parse_token_count((usage or {}).get("total_tokens"))
+                        self._quota.settle(
+                            requests, tokens,
+                            actual=math.ceil(total_tokens * multiplier) if total_tokens is not None else None,
                         )
                         latency_ms = (time.perf_counter() - start_perf) * 1000.0
                         last_latency_ms = latency_ms
@@ -1423,6 +1462,7 @@ class ModelRouter:
                         last_validation_provider = ep.name
                         return None
                     except Exception as e:
+                        unsent = getattr(e, "request_unsent", False)
                         latency_ms = (time.perf_counter() - start_perf) * 1000.0
                         record_llm_io(
                             phase="error",
@@ -1467,6 +1507,15 @@ class ModelRouter:
                         payload = norm.details or {}
                         if isinstance(payload.get("response"), dict):
                             payload = payload["response"]
+                        error_usage = payload.get("usage")
+                        total_tokens = parse_token_count(error_usage.get("total_tokens")) if isinstance(error_usage, dict) else None
+                        rejected = total_tokens is None and status in (400, 401, 403, 404, 422)
+                        self._quota.settle(
+                            requests, tokens, unsent=unsent, rejected=rejected,
+                            actual=math.ceil(total_tokens * multiplier) if total_tokens is not None else None,
+                        )
+                        if tokens and status is None and not unsent and any(entry.uncertain for entry in tokens):
+                            span.record.meta["quota_accounting"] = "estimated"
                         _set_call_usage(span, payload.get("usage"))
                         span.set_rate_limits(snapshot, headers, api_key)
                         failed_endpoints.add(endpoint_key)
@@ -1487,6 +1536,8 @@ class ModelRouter:
                             ep, norm, e, latency_ms=latency_ms, on_event=on_event,
                             attempt=attempt_no, provider_delay=provider_delay, error_policy=error_policy,
                         )
+                        if limited and budgets and quota_config.get("retry_scope") == "pool":
+                            self._quota.block_budget(budget_key, provider_delay if provider_delay is not None else cooldown)
                         if not capacity_error and (status is not None or headers):
                             # Ollama still honors actual upstream Retry-After with quota routing enabled.
                             quota_delay = (provider_delay or 0.0) if ep.is_ollama and error_policy is None else cooldown
@@ -1707,6 +1758,9 @@ class ModelRouter:
             for key in ready_keys:
                 del retry_at[key]
             deferred.clear()
+
+        if blocked_before_request or errors:
+            record_event("routing_stopped", role=role, reason="no_eligible_fallback")
 
         if attempt_no == 0 and blocked_before_request and not missing_credentials:
             raise ProvidersUnavailableError(

@@ -350,6 +350,9 @@ impl ForgepathRunner {
                         RunnerEvent::Event(event) if event.kind == "error" => Some(("cli_error", serde_json::json!(super::state_store::redact_basic(&event.message)))),
                         RunnerEvent::Stderr(line) => serde_json::from_str::<serde_json::Value>(line).ok()
                             .and_then(|value| {
+                                if value["event"] == "routing_stopped" {
+                                    return Some(("routing_stopped", serde_json::Value::Null));
+                                }
                                 if value["event"] == "trace_summary" {
                                     return value["request_id"].as_str().map(|id| ("trace", serde_json::json!({"request_id": id})));
                                 }
@@ -366,6 +369,8 @@ impl ForgepathRunner {
                                         "role": value["role"], "provider": value["provider"], "model": value["model"],
                                         "status": status, "error": value["error_code"],
                                         "provider_code": value["meta"]["provider_code"], "http_status": value["http_status"],
+                                        "quota_reason": value["reason"], "wait_seconds": value["wait_seconds"],
+                                        "quota_accounting": value["meta"]["quota_accounting"],
                                     })));
                                 }
                                 None

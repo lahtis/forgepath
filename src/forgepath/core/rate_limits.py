@@ -296,34 +296,113 @@ class _Observation:
     cooldown: float
 
 
+@dataclass(eq=False)
+class RequestReservation:
+    started: float
+
+
+@dataclass(eq=False)
+class TokenReservation:
+    amount: int
+    expires: float
+    uncertain: bool = True
+    balance: bool = False
+
+
+QuotaKey = tuple[str, str, str]
+RequestWindow = tuple[QuotaKey, int, int]
+TokenWindow = tuple[QuotaKey, int, int, float]
+RequestHold = tuple[deque[RequestReservation], RequestReservation]
+
+
 class RateLimitTracker:
     def __init__(self) -> None:
         self._lock = Lock()
         self._snapshots: dict[tuple[str, str, str], _Observation] = {}
         self._blocked_until: dict[tuple[str, str, str], float] = {}
-        self._request_times: dict[tuple[tuple[str, str, str], int], deque[float]] = {}
+        self._token_entries: dict[tuple[tuple[str, str, str], int], list[TokenReservation]] = {}
+        self._request_times: dict[tuple[tuple[str, str, str], int], deque[RequestReservation]] = {}
 
     def reserve_requests(
         self, windows: list[tuple[tuple[str, str, str], int, int]],
     ) -> float:
-        """Reserve one request across all configured windows, or return the wait."""
+        return self.reserve(windows, [], 0)[0]
+
+    def reserve(
+        self, windows: list[RequestWindow], budgets: list[TokenWindow], amount: int,
+    ) -> tuple[float, str, list[RequestHold], list[TokenReservation]]:
+        """Reserve request and token windows together under the same lock."""
         with self._lock:
             now = time.monotonic()
-            wait = 0.0
+            wait, reason = 0.0, ""
             active = []
-            for key, period, limit in windows:
+            for key, period, limit in dict.fromkeys(windows):
                 if limit == 0:
-                    return math.inf
+                    return math.inf, "request_quota", [], []
                 times = self._request_times.setdefault((key, period), deque())
-                while times and times[0] <= now - period:
+                while times and times[0].started <= now - period:
                     times.popleft()
-                if len(times) >= limit:
-                    wait = max(wait, times[-limit] + period - now)
+                if len(times) >= limit and times[-limit].started + period - now > wait:
+                    wait, reason = times[-limit].started + period - now, "request_quota"
                 active.append(times)
-            if not wait:
-                for times in active:
-                    times.append(now)
-            return wait
+            token_entries = []
+            for key, period, limit, reset in budgets:
+                blocked = self._blocked_until.get(key, 0.0) - now
+                if blocked > wait:
+                    wait, reason = blocked, "shared_quota_cooldown"
+                entries = self._token_entries.setdefault((key, period), [])
+                entries[:] = [entry for entry in entries if entry.expires > now]
+                used = sum(entry.amount for entry in entries)
+                if used + amount > limit:
+                    ready = math.inf
+                    if amount <= limit:
+                        for entry in sorted(entries, key=lambda entry: entry.expires):
+                            used -= entry.amount
+                            if used + amount <= limit:
+                                ready = entry.expires - now
+                                break
+                    if ready > wait:
+                        wait, reason = ready, "weighted_token_budget"
+                token_entries.append((entries, TokenReservation(amount, reset)))
+            if wait:
+                return wait, reason, [], []
+            stamp = RequestReservation(now)
+            for times in active:
+                times.append(stamp)
+            for entries, entry in token_entries:
+                entries.append(entry)
+            return 0.0, "", [(times, stamp) for times in active], [entry for _, entry in token_entries]
+
+    def settle(
+        self, requests: list[RequestHold], tokens: list[TokenReservation], *,
+        actual: int | None = None, unsent: bool = False, rejected: bool = False,
+    ) -> None:
+        with self._lock:
+            if unsent:
+                for times, stamp in requests:
+                    if stamp in times:
+                        times.remove(stamp)
+            for entry in tokens:
+                if unsent or rejected or actual is not None:
+                    entry.amount = 0 if unsent or rejected else actual
+                    entry.uncertain = False
+
+    def block_budget(self, key: QuotaKey, delay: float) -> None:
+        with self._lock:
+            self._blocked_until[key] = max(self._blocked_until.get(key, 0), time.monotonic() + delay)
+
+    def reconcile_tokens(
+        self, key: QuotaKey, period: int, remaining: int, limit: int,
+        covered: list[TokenReservation], reset: float,
+    ) -> None:
+        """Use an authoritative balance and only discard entries it explicitly covers."""
+        with self._lock:
+            entries = self._token_entries.setdefault((key, period), [])
+            entries[:] = [
+                entry for entry in entries
+                if entry.expires > time.monotonic() and not entry.balance and entry not in covered
+            ]
+            entries.append(TokenReservation(max(0, limit - remaining), reset, uncertain=False, balance=True))
 
     def observe(
         self, key: tuple[str, str, str], snapshot: QuotaSnapshot, started_at: float,

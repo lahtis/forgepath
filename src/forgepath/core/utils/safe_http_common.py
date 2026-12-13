@@ -53,6 +53,7 @@ class SafeHTTPError(Exception):
         safe_message = scrub_secret_text(str(message)) if message else str(message)
         super().__init__(safe_message)
         self.kind = kind
+        self.request_unsent = False
         self.status_code = status_code
         self.response_body = response_body
         self.retry_after_header = retry_after_header

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Add opt-in weighted token budgets and atomic request reservations to routing.
 - Test same-provider model switching and cross-provider fallback offline, including GTK4 history labels.
 
 - Show ordered model attempts, fallback errors, and skipped providers in GTK4 run history.

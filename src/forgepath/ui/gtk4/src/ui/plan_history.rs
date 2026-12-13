@@ -56,7 +56,7 @@ fn attempt_label(index: usize, model: &Value, lang: Lang) -> String {
     let status = match field(model, "status") {
         "started" => "history-model-started",
         "success" => "history-model-success",
-        "failover" => "history-model-failover",
+        "failover" => "history-model-error",
         "error" => "history-model-error",
         "cooldown" | "cooldown_skip" => "history-model-cooldown",
         "rate_limit" => "history-model-rate-limit",
@@ -72,6 +72,21 @@ fn attempt_label(index: usize, model: &Value, lang: Lang) -> String {
         field(model, "model"),
         i18n::t(lang, status)
     );
+    let reason = match field(model, "quota_reason") {
+        "request_quota" => Some("history-quota-requests"),
+        "weighted_token_budget" => Some("history-quota-weighted"),
+        "shared_quota_cooldown" => Some("history-quota-pool"),
+        _ => None,
+    };
+    if let Some(reason) = reason {
+        line.push_str(&format!(" · {}", i18n::t(lang, reason)));
+    }
+    if let Some(wait) = model["wait_seconds"].as_f64() {
+        line.push_str(&format!(" · {:.0} s", wait.ceil()));
+    }
+    if field(model, "quota_accounting") == "estimated" {
+        line.push_str(&format!(" · {}", i18n::t(lang, "history-quota-uncertain")));
+    }
     for key in ["error", "provider_code"] {
         let reason = field(model, key);
         if !reason.is_empty() {
@@ -147,6 +162,7 @@ fn refresh(list: &gtk4::Box, parent: &gtk4::Window, project: &str, lang: Lang) {
             let mut task = String::new();
             let mut outcome = i18n::t(lang, "history-pending");
             let mut models: Vec<Value> = Vec::new();
+            let mut routing_stopped = false;
             let mut diff = None;
             let mut tests = None;
             for row in rows {
@@ -156,6 +172,7 @@ fn refresh(list: &gtk4::Box, parent: &gtk4::Window, project: &str, lang: Lang) {
                     "model" => {
                         add_attempt(&mut models, data);
                     }
+                    "routing_stopped" => routing_stopped = true,
                     "diff" => diff = data["text"].as_str().map(str::to_owned),
                     "test_result" => {
                         let status = field(data, "status");
@@ -192,6 +209,12 @@ fn refresh(list: &gtk4::Box, parent: &gtk4::Window, project: &str, lang: Lang) {
                 }
             }
             tasks_box.append(&label(&format!("{number}. {task}\n{outcome}")));
+            if routing_stopped
+                && outcome != i18n::t(lang, "history-cancelled")
+                && outcome != i18n::t(lang, "history-completed")
+            {
+                tasks_box.append(&label(&i18n::t(lang, "history-quota-stopped")));
+            }
             if models.is_empty() {
                 tasks_box.append(&label(&i18n::t(lang, "history-model-unknown")));
             } else {
@@ -201,7 +224,24 @@ fn refresh(list: &gtk4::Box, parent: &gtk4::Window, project: &str, lang: Lang) {
                     .build();
                 let attempts = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
                 for (index, model) in models.iter().enumerate() {
-                    let line = attempt_label(index, model, lang);
+                    let mut line = attempt_label(index, model, lang);
+                    if index > 0 {
+                        let previous = &models[index - 1];
+                        if field(previous, "status") == "failover"
+                            && field(previous, "role") == field(model, "role")
+                            && (previous["provider"] != model["provider"]
+                                || previous["model"] != model["model"])
+                            && matches!(
+                                field(model, "status"),
+                                "started" | "success" | "error" | "failover"
+                            )
+                        {
+                            line.push_str(&format!(
+                                " · {}",
+                                i18n::t(lang, "history-model-failover")
+                            ));
+                        }
+                    }
                     attempts.append(&label(&line));
                 }
                 chain.set_child(Some(&attempts));
@@ -294,8 +334,8 @@ mod tests {
         assert_eq!(
             labels,
             [
-                "1. coder · p1 / a · Vaihtoi varalle · RATE_LIMIT · HTTP 429",
-                "2. coder · p1 / b · Vaihtoi varalle · SERVICE_UNAVAILABLE · HTTP 503",
+                "1. coder · p1 / a · Epäonnistui · RATE_LIMIT · HTTP 429",
+                "2. coder · p1 / b · Epäonnistui · SERVICE_UNAVAILABLE · HTTP 503",
                 "3. coder · p2 / c · Onnistui",
             ]
         );

@@ -445,6 +445,29 @@ def load_dotenv_for_config(cfg: AgentConfig) -> Path | None:
     )
 
 
+def _parse_provider_quota(raw: Any) -> dict[str, Any]:
+    import math
+
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("provider quota must be a table")
+    for key in ("rpm", "rpd", "tpm", "tpd", "output_token_estimate"):
+        if key in raw and (type(raw[key]) is not int or raw[key] < 0):
+            raise ValueError(f"provider quota {key} must be a nonnegative integer")
+    if "budget_pool" in raw and not isinstance(raw["budget_pool"], str):
+        raise ValueError("provider quota budget_pool must be a string")
+    multipliers = raw.get("multipliers", {})
+    if not isinstance(multipliers, dict) or any(
+        type(value) not in (int, float) or not math.isfinite(value) or value <= 0
+        for value in multipliers.values()
+    ):
+        raise ValueError("provider quota multipliers must be positive finite numbers")
+    if raw.get("retry_scope", "model") not in ("model", "pool"):
+        raise ValueError("provider quota retry_scope must be model or pool")
+    return dict(raw)
+
+
 @dataclass
 class ProviderConfig:
     name: str
@@ -463,6 +486,7 @@ class ProviderConfig:
     num_ctx: int | None = None
     error_policy: str = ""
     model_switching: bool = False
+    quota: dict[str, Any] = field(default_factory=dict)
     models: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -477,6 +501,8 @@ class ProviderConfig:
             out.pop("error_policy")
         if not self.model_switching:
             out.pop("model_switching")
+        if not self.quota:
+            out.pop("quota")
         if not self.models:
             out.pop("models")
         return out
@@ -1213,6 +1239,7 @@ class AgentConfig:
                 error_policy=error_policy,
                 model_switching=bool(cfg.get("model_switching", False)),
                 models=[str(m) for m in models_raw],
+                quota=_parse_provider_quota(cfg.get("quota")),
             )
 
         roles_raw = data.get("roles", {}) or {}
