@@ -20,3 +20,22 @@ jobs:
         run: ruff check .
       - name: Tests
         run: pytest -q
+
+  gtk4-run-history:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GTK4 and Xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev libadwaita-1-dev xvfb xauth
+      - name: Fetch locked Rust dependencies
+        run: cargo fetch --locked --manifest-path src/forgepath/ui/gtk4/Cargo.toml
+      - name: Test run history on Xvfb
+        env:
+          GDK_BACKEND: x11
+          GTK_A11Y: none
+        run: |
+          xvfb-run -a cargo test --locked --offline \
+            --manifest-path src/forgepath/ui/gtk4/Cargo.toml --features gui \
+            app::retry_history_test::retry_history_runs_open_task_end_to_end -- --ignored --exact

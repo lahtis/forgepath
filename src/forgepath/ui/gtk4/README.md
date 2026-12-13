@@ -225,7 +225,7 @@ Kun jaettu jäähy päättyy, Ajohistoria näyttää, että mallia voi kokeilla 
 
 Jaettuun jäähyyn pysähtyneen suunnitelma-ajon kohdalla **Kokeile uudelleen** aktivoituu jäähyn päätyttyä. Painike avaa chatin ja jatkaa suunnitelmaa ensimmäisestä avoimesta tehtävästä samalla tavalla kuin `/run plan-2.md`. Uusi jäähy poistaa painikkeen käytöstä.
 
-Ajohistorian offline-ikkunatesti ajetaan repon juuresta virtuaalinäytöllä. Testi käyttää tilapäistä projektia ja paikallista CLI-testiohjelmaa.
+CI ajaa Ajohistorian offline-ikkunatestin Xvfb-virtuaalinäytöllä jokaisella pushilla ja pull requestissa. Testin voi ajaa myös paikallisesti repon juuresta. Testi käyttää tilapäistä projektia ja paikallista CLI-testiohjelmaa.
 
 ```bash
 GDK_BACKEND=x11 GTK_A11Y=none xvfb-run -a cargo test --offline --manifest-path src/forgepath/ui/gtk4/Cargo.toml --features gui retry_history_runs_open_task_end_to_end -- --ignored

@@ -12,6 +12,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - Kun tehtävä valmistuu, päivitä tila tähän backlogiin samassa commitissa.
 
 ## Nyt
+- [x] Aja Ajohistorian offline-ikkunatesti automaattisesti CI:ssä.
 - [x] Testaa Ajohistorian uusinta onnistumis- ja virhetilanteessa paikallisella testiohjelmalla.
 - [x] Jatka suunnitelmaa Ajohistorian Kokeile uudelleen -painikkeella.
 - [x] Näytä jaetun jäähyn päättyminen samassa näkymässä.
