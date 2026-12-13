@@ -619,3 +619,5 @@ ui-planning-prompt-reset = Palauta oletus
 ui-planning-prompt-saved = Prompti tallennettu.
 
 chat-copy-all = Kopioi keskustelu
+
+chat-run-no-plan = Anna tehtävä komennolla /run <tehtävä>. Voit kopioida suunnitelmasta haluamasi kohdat tehtävään.

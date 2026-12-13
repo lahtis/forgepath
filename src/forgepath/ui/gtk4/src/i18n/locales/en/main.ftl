@@ -619,3 +619,5 @@ ui-planning-prompt-reset = Restore default
 ui-planning-prompt-saved = Prompt saved.
 
 chat-copy-all = Copy conversation
+
+chat-run-no-plan = Provide a task with /run <task>. You can copy the relevant parts of the plan into the task.

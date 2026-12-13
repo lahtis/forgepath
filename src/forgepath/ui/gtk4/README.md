@@ -202,3 +202,5 @@ Avaa ohjelman valikosta **Suunnitteluchatin prompti**. Muokattu ja tallennettu p
 GTK4 etsii Forgepathin komentorivityökalun järjestyksessä `forgepath_bin` (GTK4:n settings.toml), PATH ja kehityskansion `.venv/bin/forgepath`.
 
 Chatin **Kopioi keskustelu** kopioi näkymän viestit ja runnerin virheet leikepöydälle.
+
+`/run <tehtävä>` käyttää antamaasi tehtävää. Voit kopioida suunnitelmasta tehtävään ne kohdat, jotka haluat antaa toteutusajolle.

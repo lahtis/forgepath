@@ -3448,16 +3448,23 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                     chat.append_message("system", &crate::i18n::t(lang, "chat-run-already-running"));
                     return;
                 }
-                let prompt = name.clone().unwrap_or_else(|| "Toteuta viimeisin suunnitelma".to_string());
+                let Some(prompt) = name.filter(|name| {
+                    let task = name.trim().to_ascii_lowercase();
+                    !matches!(task.as_str(), "" | "suunnitelma" | "plan")
+                }) else {
+                    chat.append_message("error", &crate::i18n::t(lang, "chat-run-no-plan"));
+                    return;
+                };
+                let run_label = prompt.clone();
                 let (config, temporary_config) = match ui::project_providers::planner_run_config(&repo) {
                     Ok(config) => config,
                     Err(error) => { chat.append_message("error", &error); return; }
                 };
                 let mut req = RunRequest::new(prompt.clone(), repo.clone());
                 req.config = config;
-                chat.append_message("system", &format!("{}: {prompt} ({})", &crate::i18n::t(lang, "chat-run-started"), &crate::i18n::t(lang, "chat-dry-run")));
+                chat.append_message("system", &format!("{}: {run_label} ({})", &crate::i18n::t(lang, "chat-run-started"), &crate::i18n::t(lang, "chat-dry-run")));
                 status.set_label(&format!("{}: {repo}", &crate::i18n::t(lang, "chat-run-started")));
-                start_runner(req, temporary_config, run_state, chat, status, lang, conversation, sidebar.clone());
+                start_runner(req, run_label, temporary_config, run_state, chat, status, lang, conversation, sidebar.clone());
             }
             Command::Cancel => {
                 let token = run_state.borrow().cancel.clone();
@@ -4149,7 +4156,7 @@ fn format_search_results(results: &[serde_json::Value], ignored: Vec<String>) ->
     out.trim_end().to_string()
 }
 
-fn start_runner(req: RunRequest, temporary_config: Option<tempfile::NamedTempFile>, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, lang: Lang, conversation: Option<String>, sidebar: gtk4::Widget) {
+fn start_runner(req: RunRequest, run_label: String, temporary_config: Option<tempfile::NamedTempFile>, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, lang: Lang, conversation: Option<String>, sidebar: gtk4::Widget) {
     sidebar.set_sensitive(false);
     let (tx, mut rx) = mpsc::unbounded_channel::<RunnerEvent>();
     let cancel = CancelToken::new();
@@ -4179,8 +4186,8 @@ fn start_runner(req: RunRequest, temporary_config: Option<tempfile::NamedTempFil
     glib::timeout_add_local(Duration::from_millis(100), move || {
         while let Ok(ev) = rx.try_recv() {
             match ev {
-                RunnerEvent::Started { prompt, repo } => {
-                    chat.append_message("system", &format!("{}: {prompt} ({repo})", &crate::i18n::t(lang, "chat-run-started")));
+                RunnerEvent::Started { repo, .. } => {
+                    chat.append_message("system", &format!("{}: {run_label} ({repo})", &crate::i18n::t(lang, "chat-run-started")));
                 }
                 RunnerEvent::Event(e) => {
                     let msg = if e.message.is_empty() { format!("[{}]", e.kind) } else { e.message.clone() };
