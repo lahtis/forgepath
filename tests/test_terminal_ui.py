@@ -388,7 +388,7 @@ def test_monitor_sqlite_retry_runs_open_plan_task(tmp_path, monkeypatch, pytest_
     path = tmp_path / "trace.jsonl"
     plans = tmp_path / "docs" / "plans"
     plans.mkdir(parents=True)
-    plan = plans / "plan-2.md"
+    plan = plans / "plan-1.md"
     plan.write_text("## Tasks\n- [x] Done\n- [ ] Add tests\n")
     database = StateDB(tmp_path / "state.sqlite")
     key = ("pool", "", "fixture")
@@ -436,16 +436,72 @@ def test_monitor_sqlite_retry_runs_open_plan_task(tmp_path, monkeypatch, pytest_
             now += 41
             app._poll()
             assert not button.disabled
-            async def run_locally(function, *args):
-                return function(*args)
+            assert not button.disabled
+            from forgepath.ui.terminal.plan_retry import run_plan
 
-            monkeypatch.setattr("forgepath.ui.terminal.monitor.asyncio", SimpleNamespace(to_thread=run_locally))
-            app._retry_plan()
-            await app.workers.wait_for_complete()
+            run_plan(tmp_path, plan.name, path)
             marker = " " if pytest_exit else "x"
             assert plan.read_text() == f"## Tasks\n- [x] Done\n- [{marker}] Add tests\n"
             assert len(calls) == 2
             assert "Implement this project task: Add tests" in calls[0]
             assert calls[1][-3:] == ["-m", "pytest", "-q"]
+
+    asyncio.run(exercise())
+
+
+def test_monitor_retry_click_starts_local_cli(tmp_path, monkeypatch):
+    import os
+    from subprocess import run
+
+    pytest.importorskip("textual")
+    if os.environ.get("FORGEPATH_MONITOR_TEST_CHILD") != "1":
+        run([sys.executable, "-m", "pytest", "-q", f"{__file__}::test_monitor_retry_click_starts_local_cli"],
+            env={**os.environ, "FORGEPATH_MONITOR_TEST_CHILD": "1"}, check=True, timeout=15)
+        return
+    pytest.importorskip("textual")
+    from textual.widgets import Button
+
+    from forgepath.ui.terminal.monitor import TraceMonitor
+
+    fixture = tmp_path / "fixture"
+    cli = fixture / "forgepath" / "cli"
+    cli.mkdir(parents=True)
+    (cli.parent / "__init__.py").touch()
+    (cli / "__init__.py").touch()
+    (cli / "main.py").write_text(
+        "import json, sys\n"
+        "from pathlib import Path\n"
+        "Path('calls.json').write_text(json.dumps(sys.argv[1:]))\n"
+    )
+    monkeypatch.setenv("PYTHONPATH", str(fixture))
+    plans = tmp_path / "docs" / "plans"
+    plans.mkdir(parents=True)
+    plan = plans / "plan-1.md"
+    plan.write_text("## Tasks\n- [x] Already done\n- [ ] Resume here\n")
+    trace = tmp_path / "trace.jsonl"
+    trace.write_text(json.dumps({
+        "event": "provider_rate_limit_skip",
+        "reason": "shared_quota_cooldown",
+        "cooldown_until": 1,
+        "wait_seconds": 28,
+    }) + "\n")
+    app = TraceMonitor(trace, repo=tmp_path, plan=plan.name)
+
+    async def exercise():
+        async with app.run_test(size=(120, 35)) as pilot:
+            await pilot.press("6")
+            button = app.query_one("#retry-plan", Button)
+            assert str(button.label) == "Retry"
+            assert not button.disabled
+            button.press()
+            for _ in range(100):
+                if "[x] Resume here" in plan.read_text():
+                    break
+                await asyncio.sleep(0.03)
+            assert plan.read_text() == "## Tasks\n- [x] Already done\n- [x] Resume here\n"
+            assert json.loads((tmp_path / "calls.json").read_text()) == [
+                "Implement this project task: Resume here", "--repo", str(tmp_path),
+            ]
+            os._exit(0)
 
     asyncio.run(exercise())

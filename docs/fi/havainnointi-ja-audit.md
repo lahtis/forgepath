@@ -199,7 +199,7 @@ Tuonti hyväksyy myös `rps`-, `itpm`-, `otpm`- ja `tokens_month`-rajat. Trace n
 **Cooldowns**-näkymä (näppäin `6`) näyttää jaetun jäähyn ohitushetken odotusajan sekä SQLite-tietokannasta päivittyvän päättymisajan ja jäljellä olevan ajan. Käytä suunnitelman jatkamiseen kyseisen projektin jäljityslokia ja valitse projekti sekä suunnitelma:
 
 ```bash
-forgepath monitor /tmp/forgepath-trace.jsonl --repo /polku/projektiin --plan plan-2.md
+forgepath monitor /tmp/forgepath-trace.jsonl --repo /polku/projektiin --plan plan-1.md
 ```
 
-**Retry plan-2.md** aktivoituu, kun lokissa näkyvät jaetut jäähyt päättyvät. Painike ajaa `docs/plans/plan-2.md`-tiedoston avoimet tehtävät projektin Forgepath-asetuksilla. Onnistuneet tehtävät kuitataan tiedostoon. Testitehtävän kuittaus vaatii myös onnistuneen pytest-ajon. Virhe jättää tehtävän auki ja pysäyttää ajon.
+**Retry** aktivoituu, kun lokissa näkyvät jaetut jäähyt päättyvät. Painike ajaa `docs/plans/plan-1.md`-tiedoston avoimet tehtävät projektin Forgepath-asetuksilla. Onnistuneet tehtävät kuitataan tiedostoon. Testitehtävän kuittaus vaatii myös onnistuneen pytest-ajon. Virhe jättää tehtävän auki ja pysäyttää ajon.

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Label the terminal monitor retry button without a plan filename and verify the full local retry path.
 - Follow shared SQLite cooldowns and retry open plan tasks from the terminal monitor.
 - Verify that the GTK4 retry button follows shared SQLite cooldown changes in CI.
 - Fix built-in provider error template loading on Python 3.11.

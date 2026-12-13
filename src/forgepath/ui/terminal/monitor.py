@@ -13,6 +13,7 @@ from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import VerticalScroll
+from textual.message import Message
 from textual.widgets import Button, DataTable, Footer, Header, Static, TabbedContent, TabPane
 
 from forgepath.core.trace_report import COOLDOWN_EVENTS, is_call_record
@@ -72,6 +73,12 @@ COOLDOWN_FIELDS = (
     ("Wait at skip (s)", "wait_seconds"),
     ("Reason", "reason"),
 )
+
+
+class PlanRetryFinished(Message):
+    def __init__(self, result: str) -> None:
+        super().__init__()
+        self.result = result
 
 
 class TraceMonitor(App[None]):
@@ -139,7 +146,7 @@ class TraceMonitor(App[None]):
                 yield Static("No cooldowns in this trace window.", id="cooldown-empty")
                 yield DataTable(id="cooldown-table", cursor_type="row", zebra_stripes=True)
                 if self.repo and self.plan:
-                    yield Button(f"Retry {self.plan}", id="retry-plan", disabled=True)
+                    yield Button("Retry", id="retry-plan", disabled=True)
                     yield Static(id="retry-result")
         yield Footer()
 
@@ -256,12 +263,13 @@ class TraceMonitor(App[None]):
             result = await asyncio.to_thread(run_plan, self.repo, self.plan, self.path)
         except (OSError, ValueError) as exc:
             result = str(exc)
-        self._retry_finished(result)
+        self.post_message(PlanRetryFinished(result))
 
-    def _retry_finished(self, result: str) -> None:
+    @on(PlanRetryFinished)
+    def _retry_finished(self, event: PlanRetryFinished) -> None:
         self._retry_running = False
-        self.query_one("#retry-result", Static).update(Text(result))
-        self._refresh_trace(force=True)
+        self.query_one("#retry-result", Static).update(Text(event.result))
+        self._update_timers(time())
 
     def _update_timers(self, now: float) -> None:
         cooldowns = self.query_one("#cooldown-table", DataTable)
