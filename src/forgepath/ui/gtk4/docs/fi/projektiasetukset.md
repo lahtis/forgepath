@@ -1,6 +1,7 @@
 # Projektiasetukset
 
 ## Pilvipalveluiden tiliparametrit
+Täytä palvelun tilitunnus, resurssin nimi, työtila tai alue, jos osoitemalli tarvitsee sitä. Jos palvelun osoite on jo kokonainen, voit jättää tämän osion tyhjäksi.
 
 Avaa **Projektiasetukset → Pilvipalveluiden tiliparametrit**, valitse palvelu haettavasta valikosta ja paina **Lisää palvelu**. Suodattimia ovat Ilmainen, Maksullinen, Kokeilu, Käytön mukaan ja Ilmainen + käytön mukaan. Valikko lukee katalogin ja omat palvelut. Samalla tunnisteella oma määritys määrää nimen ja tilitasot. Osoitekentät yhdistetään molemmista määrityksistä. Näkyviin tulevat vain osoitemallien käyttämät kentät. Arvot ovat valinnaisia projektia tallennettaessa ja kenttien vihjeet kertovat, mistä arvot löytyvät. **Nouda** täyttää aktiivisen projektin arvoilla paikkamerkit `{resource_name}`, `{resource-name}`, `{account_id}`, `{accountid}`, `{account-id}`, `{workspace_id}`, `{workspaceid}`, `{workspace-id}` ja `{region}`. Katalogiin tallentuu osoitemalli.
 

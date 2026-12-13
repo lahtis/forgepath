@@ -531,6 +531,7 @@ ui-router-model-switching = Salli mallinvaihto
 ui-router-model-switching-hint = Tallentaa palvelun mallinvaihtovalinnan katalogiin. Ajon varamallit määritellään reititysasetuksissa.
 
 ui-project-provider-addresses = Pilvipalveluiden tiliparametrit
+ui-project-provider-addresses-help = Täytä palvelun tilitunnus, resurssin nimi, työtila tai alue, jos osoitemalli tarvitsee sitä. Jos palvelun osoite on jo kokonainen, voit jättää tämän osion tyhjäksi.
 ui-project-provider-id = Palvelun tunniste katalogissa
 ui-project-provider-add = Lisää palvelu
 ui-project-provider-id-error = Anna jokaiselle palvelulle eri tunniste.

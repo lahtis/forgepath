@@ -710,6 +710,12 @@ fn rebuild_project_settings_page(
     use crate::services::{project_settings, router_drafts, settings};
     let address_editor = gtk4::Expander::new(Some(&t.text("ui-project-provider-addresses")));
     let address_content = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    let address_help = gtk4::Label::builder()
+        .label(t.text("ui-project-provider-addresses-help"))
+        .wrap(true)
+        .xalign(0.0)
+        .build();
+    address_content.append(&address_help);
     let address_rows = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     let rows = Rc::new(RefCell::new(std::collections::BTreeMap::<String, [gtk4::Entry; 4]>::new()));
     let catalog_dir = settings::default_settings_file()

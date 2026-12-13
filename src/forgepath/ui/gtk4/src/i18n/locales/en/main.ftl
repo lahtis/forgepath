@@ -531,6 +531,7 @@ ui-router-model-switching = Allow model switching
 ui-router-model-switching-hint = Save the provider’s model switching preference in the catalog. Configure fallback models in the routing settings.
 
 ui-project-provider-addresses = Cloud provider account parameters
+ui-project-provider-addresses-help = Enter the account ID, resource name, workspace, or region if the service URL template needs it. If the service URL is already complete, leave this section empty.
 ui-project-provider-id = Provider ID in the catalog
 ui-project-provider-add = Add provider
 ui-project-provider-id-error = Enter a unique ID for each provider.
