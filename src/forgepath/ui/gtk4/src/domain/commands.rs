@@ -23,6 +23,11 @@ pub fn parse_command(input: &str) -> Option<Command> {
     if !trimmed.starts_with('/') {
         return None;
     }
+    if let Some(command) = trimmed.strip_prefix('/').map(str::trim_start) {
+        if command.len() != trimmed.len() - 1 {
+            return parse_command(&format!("/{command}"));
+        }
+    }
     let mut parts = trimmed.splitn(2, char::is_whitespace);
     let raw = parts.next().unwrap_or_default();
     let arg = parts.next().map(str::trim).filter(|s| !s.is_empty());

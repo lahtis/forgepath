@@ -292,15 +292,6 @@ pub fn save_project_plan(root: &Path, reply: &str) -> std::io::Result<std::path:
             tasks.push(task);
         }
     }
-    if tasks.is_empty() {
-        for line in reply.lines().map(str::trim) {
-            if let Some((number, task)) = line.split_once(". ") {
-                if !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()) {
-                    tasks.push(task);
-                }
-            }
-        }
-    }
     let checklist = if tasks.is_empty() {
         "_No explicit tasks found. Add implementation steps before running this plan._".to_string()
     } else {
@@ -328,7 +319,7 @@ fn plan_exports_tasks_without_replacing_earlier_plans() {
     assert_eq!(first, project.path().join("docs/plans/plan-1.md"));
     assert_eq!(second, project.path().join("docs/plans/plan-2.md"));
     assert!(fs::read_to_string(first).unwrap().contains("## Tasks\n\n- [ ] Add tests"));
-    assert!(fs::read_to_string(second).unwrap().contains("## Tasks\n\n- [ ] Add input validation"));
-    assert!(read_project_plan(project.path(), "plan-2.md").unwrap().contains("- [ ] Add input validation"));
+    assert!(fs::read_to_string(second).unwrap().contains("No explicit tasks found"));
+    assert!(read_project_plan(project.path(), "plan-2.md").unwrap().contains("1. Add input validation"));
     assert!(read_project_plan(project.path(), "../plan-2.md").is_err());
 }

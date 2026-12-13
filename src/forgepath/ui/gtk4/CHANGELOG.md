@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+
+- Accept a space after the chat command slash and keep numbered discussion points out of saved plan checklists.
 - Show a saved project plan in chat with /show.
 
 - Save a planning response and task checklist as a new Markdown file in the project.
