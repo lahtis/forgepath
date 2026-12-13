@@ -663,3 +663,6 @@ history-quota-weighted = Painotettu tokenibudjetti ei riitä
 history-quota-pool = Jaettu kiintiö jäähyllä
 history-quota-uncertain = Lähetys epäselvä · kulutus arvioitu
 history-quota-stopped = Ei kelvollista varamallia · ajo pysähtyi
+history-cooldown-at-skip = Ohitushetkellä { $seconds } s
+history-cooldown-live = Jäljellä nyt { $seconds } s · Kirjattu päättymisaika { $time }
+history-cooldown-ended = Kirjattu jäähy päättyi { $time }

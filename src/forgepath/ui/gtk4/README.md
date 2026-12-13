@@ -218,3 +218,5 @@ Chat näyttää käynnissä olevan tehtävän sekä valmiiden ja jäljellä olev
 Suunnitelma-ajossa testitehtävä tunnistetaan tehtävän tekstistä (esimerkiksi `pytest`, `tests` tai `testaa`). Forgepath ajaa projektikansiossa `python -m pytest -q` käyttäen projektin `.venv/bin/python`-tulkkia tai `python3`:a. Jos testejä ei löydy, ne epäonnistuvat tai pytestiä ei voi ajaa, tehtävä jää auki ja ajo pysähtyy.
 
 **Ajohistoria** avaa valitun projektin ajot päävalikosta. Laajenna ajo nähdäksesi tehtävän, malliyritykset järjestyksessä (rooli, tarjoaja, malli ja tulos) sekä tehtävän lopputilan. **Avaa diffi** ja **Avaa testitulos** avaavat tallennetut tiedot omiin ikkunoihinsa. Ajon aikana **Päivitä** lukee uudet tapahtumat. Vanhemmista ajoista mallitieto voi puuttua.
+
+Jaetun kiintiön ohitusrivi säilyttää ohitushetken odotusajan. Uusissa ajoissa sen alla näkyy tallennettu päättymisaika paikallisessa aikavyöhykkeessä ja päivittyvä laskuri. Laskuri koskee kyseiseen tapahtumaan kirjattua jäähyä. Myöhemmin pidennetty jäähy näkyy uuden ohituksen tiedoissa.

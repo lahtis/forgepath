@@ -82,7 +82,15 @@ fn attempt_label(index: usize, model: &Value, lang: Lang) -> String {
         line.push_str(&format!(" · {}", i18n::t(lang, reason)));
     }
     if let Some(wait) = model["wait_seconds"].as_f64() {
-        line.push_str(&format!(" · {:.0} s", wait.ceil()));
+        let seconds = format!("{:.0}", wait.ceil());
+        if reason == Some("history-quota-pool") {
+            line.push_str(&format!(
+                " · {}",
+                i18n::tf(lang, "history-cooldown-at-skip", &[("seconds", &seconds)])
+            ));
+        } else {
+            line.push_str(&format!(" · {seconds} s"));
+        }
     }
     if field(model, "quota_accounting") == "estimated" {
         line.push_str(&format!(" · {}", i18n::t(lang, "history-quota-uncertain")));
@@ -97,6 +105,46 @@ fn attempt_label(index: usize, model: &Value, lang: Lang) -> String {
         line.push_str(&format!(" · HTTP {code}"));
     }
     line
+}
+
+fn cooldown_text(until: f64, now: f64, ending: &str, lang: Lang) -> String {
+    if until <= now {
+        return i18n::tf(lang, "history-cooldown-ended", &[("time", ending)]);
+    }
+    let seconds = format!("{:.0}", (until - now).ceil());
+    i18n::tf(
+        lang,
+        "history-cooldown-live",
+        &[("seconds", &seconds), ("time", ending)],
+    )
+}
+
+fn cooldown_label(model: &Value, lang: Lang) -> Option<gtk4::Label> {
+    let until = model["cooldown_until"]
+        .as_f64()
+        .filter(|value| value.is_finite())?;
+    let ending = gtk4::glib::DateTime::from_unix_local(until.ceil() as i64)
+        .ok()?
+        .format("%Y-%m-%d %H:%M:%S %Z")
+        .ok()?;
+    let now = || gtk4::glib::real_time() as f64 / 1_000_000.0;
+    let row = label(&cooldown_text(until, now(), &ending, lang));
+    if until > now() {
+        let weak = row.downgrade();
+        gtk4::glib::timeout_add_seconds_local(1, move || {
+            let Some(row) = weak.upgrade() else {
+                return gtk4::glib::ControlFlow::Break;
+            };
+            let current = now();
+            row.set_text(&cooldown_text(until, current, &ending, lang));
+            if current >= until {
+                gtk4::glib::ControlFlow::Break
+            } else {
+                gtk4::glib::ControlFlow::Continue
+            }
+        });
+    }
+    Some(row)
 }
 
 fn refresh(list: &gtk4::Box, parent: &gtk4::Window, project: &str, lang: Lang) {
@@ -243,6 +291,9 @@ fn refresh(list: &gtk4::Box, parent: &gtk4::Window, project: &str, lang: Lang) {
                         }
                     }
                     attempts.append(&label(&line));
+                    if let Some(countdown) = cooldown_label(model, lang) {
+                        attempts.append(&countdown);
+                    }
                 }
                 chain.set_child(Some(&attempts));
                 tasks_box.append(&chain);
@@ -312,6 +363,13 @@ pub fn present(parent: &gtk4::Window, project: Option<String>, lang: Lang) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn countdown_is_relative_to_current_time_and_preserves_end() {
+        assert!(cooldown_text(1040.0, 1012.0, "12:00:40", Lang::Fi).contains("28"));
+        assert!(cooldown_text(1040.0, 1013.0, "12:00:40", Lang::Fi).contains("27"));
+        assert!(cooldown_text(1040.0, 1040.0, "12:00:40", Lang::Fi).contains("päättyi"));
+    }
 
     #[test]
     fn shows_same_provider_switch_then_provider_fallback_with_reasons() {

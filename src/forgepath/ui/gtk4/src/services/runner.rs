@@ -370,6 +370,7 @@ impl ForgepathRunner {
                                         "status": status, "error": value["error_code"],
                                         "provider_code": value["meta"]["provider_code"], "http_status": value["http_status"],
                                         "quota_reason": value["reason"], "wait_seconds": value["wait_seconds"],
+                                        "cooldown_until": value["cooldown_until"],
                                         "quota_accounting": value["meta"]["quota_accounting"],
                                     })));
                                 }

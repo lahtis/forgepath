@@ -663,3 +663,6 @@ history-quota-weighted = Insufficient weighted token budget
 history-quota-pool = Shared quota on cooldown
 history-quota-uncertain = Delivery uncertain · usage estimated
 history-quota-stopped = No eligible fallback model · run stopped
+history-cooldown-at-skip = { $seconds } s at skip
+history-cooldown-live = { $seconds } s remaining · Recorded end { $time }
+history-cooldown-ended = Recorded cooldown ended { $time }

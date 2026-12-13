@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Show the recorded shared cooldown deadline and a live countdown in GTK4 run history.
 - Persist shared quota cooldowns in SQLite across runs and restarts.
 - Persist request and weighted token reservations in SQLite when a state database is configured.
 - Add opt-in weighted token budgets and atomic request reservations to routing.

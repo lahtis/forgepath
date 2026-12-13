@@ -1287,6 +1287,7 @@ class ModelRouter:
                     record_event(
                         "provider_rate_limit_skip", role=role, provider=ep.name, model=ep.model,
                         reason=reason, wait_seconds=wait if math.isfinite(wait) else None,
+                        cooldown_until=time.time() + wait if reason == "shared_quota_cooldown" else None,
                     )
                     if math.isfinite(wait):
                         retry_at[endpoint_key] = time.monotonic() + wait

@@ -160,7 +160,7 @@ with patch("forgepath.core.state_db.time.time", return_value=20.0):
     )
 
 
-def test_shared_429_cooldown_survives_router_restart(tmp_path, monkeypatch):
+def test_shared_429_cooldown_survives_router_restart(tmp_path, monkeypatch, capsys):
     import json
     from contextlib import closing
     from email.message import Message
@@ -201,6 +201,10 @@ def test_shared_429_cooldown_survives_router_restart(tmp_path, monkeypatch):
     config.providers["test"].model = "backup"
     with pytest.raises(ProvidersUnavailableError, match="shared_quota_cooldown"):
         ModelRouter.from_config(config).complete_messages("coder", messages)
+    events = [json.loads(line) for line in capsys.readouterr().err.splitlines() if line.startswith("{")]
+    skip = next(event for event in events if event.get("reason") == "shared_quota_cooldown")
+    assert skip["wait_seconds"] == 40
+    assert skip["cooldown_until"] == 1040
     assert calls == ["primary"]
 
     db = StateDB(path)
