@@ -186,6 +186,7 @@ impl ForgepathRunner {
             return;
         }
         let mut cmd = self.build_command(req);
+        cmd.env("FORGEPATH_TRACE_MODEL_START", "1");
         cmd.kill_on_drop(true);
         let mut child = match cmd.spawn() {
             Ok(c) => c,
@@ -348,8 +349,18 @@ impl ForgepathRunner {
                         }))),
                         RunnerEvent::Event(event) if event.kind == "error" => Some(("cli_error", serde_json::json!(super::state_store::redact_basic(&event.message)))),
                         RunnerEvent::Stderr(line) => serde_json::from_str::<serde_json::Value>(line).ok()
-                            .filter(|value| value["event"] == "trace_summary")
-                            .and_then(|value| value["request_id"].as_str().map(|id| ("trace", serde_json::json!({"request_id": id})))),
+                            .and_then(|value| {
+                                if value["event"] == "trace_summary" {
+                                    return value["request_id"].as_str().map(|id| ("trace", serde_json::json!({"request_id": id})));
+                                }
+                                if value["event"] == "model_call_started" || value["outcome"].is_string() {
+                                    return Some(("model", serde_json::json!({
+                                        "role": value["role"], "provider": value["provider"], "model": value["model"],
+                                        "status": value["outcome"].as_str().unwrap_or("started"), "error": value["error_code"],
+                                    })));
+                                }
+                                None
+                            }),
                         RunnerEvent::Finished { status_code } => Some(("cli_finished", serde_json::json!(status_code))),
                         RunnerEvent::Failed(message) => Some(("task_failed", serde_json::json!(super::state_store::redact_basic(message)))),
                         RunnerEvent::Cancelled => Some(("task_cancelled", serde_json::Value::Null)),

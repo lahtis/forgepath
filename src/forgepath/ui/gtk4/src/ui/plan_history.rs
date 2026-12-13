@@ -1,0 +1,217 @@
+use gtk4::prelude::*;
+use serde_json::Value;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+};
+
+use crate::i18n::{self, Lang};
+
+fn artifact(parent: &gtk4::Window, title: &str, text: &str) {
+    let view = gtk4::TextView::builder()
+        .editable(false)
+        .monospace(true)
+        .build();
+    view.buffer().set_text(text);
+    let scroller = gtk4::ScrolledWindow::builder().child(&view).build();
+    gtk4::Window::builder()
+        .title(title)
+        .transient_for(parent)
+        .default_width(850)
+        .default_height(550)
+        .child(&scroller)
+        .build()
+        .present();
+}
+
+fn field<'a>(value: &'a Value, key: &str) -> &'a str {
+    value[key].as_str().unwrap_or("")
+}
+
+fn label(text: &str) -> gtk4::Label {
+    gtk4::Label::builder()
+        .label(text)
+        .xalign(0.0)
+        .wrap(true)
+        .selectable(true)
+        .build()
+}
+
+fn refresh(list: &gtk4::Box, parent: &gtk4::Window, project: &str, lang: Lang) {
+    let mut expanded = BTreeSet::new();
+    while let Some(child) = list.first_child() {
+        if let Some(run) = child.downcast_ref::<gtk4::Expander>() {
+            if run.is_expanded() {
+                expanded.extend(run.label().map(|title| title.to_string()));
+            }
+        }
+        list.remove(&child);
+    }
+    let Some(directory) = dirs::cache_dir().map(|path| path.join("forgepath/ui/gtk4/plan-runs"))
+    else {
+        return;
+    };
+    let entries = match fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            list.append(&label(&i18n::t(lang, "history-empty")));
+            return;
+        }
+        Err(error) => {
+            list.append(&label(&error.to_string()));
+            return;
+        }
+    };
+    let mut files: Vec<_> = entries
+        .flatten()
+        .filter(|entry| {
+            entry.path().extension().is_some_and(|ext| ext == "jsonl")
+                && entry.file_type().is_ok_and(|kind| kind.is_file())
+        })
+        .collect();
+    files.sort_by_cached_key(|entry| {
+        std::cmp::Reverse(entry.metadata().and_then(|meta| meta.modified()).ok())
+    });
+    for file in files {
+        let Ok(text) = fs::read_to_string(file.path()) else {
+            continue;
+        };
+        let mut rows = text
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok());
+        let Some(header) = rows.next() else { continue };
+        let data = &header["data"];
+        if Path::new(field(data, "project")) != Path::new(project) {
+            continue;
+        }
+        let title = format!("{} · {}", field(data, "plan"), field(data, "run_id"));
+        let run = gtk4::Expander::builder()
+            .label(&title)
+            .expanded(expanded.contains(&title))
+            .build();
+        let tasks_box = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        let mut tasks = BTreeMap::<u64, Vec<Value>>::new();
+        for row in rows {
+            if let Some(task) = row["task"].as_u64() {
+                tasks.entry(task).or_default().push(row);
+            }
+        }
+        for (number, rows) in tasks {
+            let mut task = String::new();
+            let mut outcome = i18n::t(lang, "history-pending");
+            let mut model = i18n::t(lang, "history-model-unknown");
+            let mut diff = None;
+            let mut tests = None;
+            for row in rows {
+                let data = &row["data"];
+                match field(&row, "event") {
+                    "task_started" => task = field(data, "text").to_owned(),
+                    "model" => {
+                        model = format!(
+                            "{} · {} / {}",
+                            field(data, "role"),
+                            field(data, "provider"),
+                            field(data, "model")
+                        );
+                        let error = field(data, "error");
+                        if !error.is_empty() {
+                            model.push_str(&format!(" · {error}"));
+                        }
+                    }
+                    "diff" => diff = data["text"].as_str().map(str::to_owned),
+                    "test_result" => {
+                        let status = field(data, "status");
+                        let key = match status {
+                            "passed" => "history-tests-passed",
+                            "no_tests" => "history-tests-none",
+                            "not_required" => continue,
+                            _ => "history-tests-failed",
+                        };
+                        let summary = i18n::t(lang, key);
+                        if status != "passed" {
+                            outcome = summary.clone();
+                        }
+                        tests = Some(format!(
+                            "{}\n{}\n{}\n{}",
+                            summary,
+                            field(data, "stdout"),
+                            field(data, "stderr"),
+                            field(data, "error")
+                        ));
+                    }
+                    "task_completed" => outcome = i18n::t(lang, "history-completed"),
+                    "task_cancelled" => outcome = i18n::t(lang, "history-cancelled"),
+                    "task_failed" | "cli_error" | "completion_save_failed" => {
+                        outcome = data.as_str().unwrap_or_default().to_owned();
+                    }
+                    "cli_finished"
+                        if data.as_i64().is_some_and(|code| code != 0)
+                            && outcome == i18n::t(lang, "history-pending") =>
+                    {
+                        outcome = format!("{} ({data})", i18n::t(lang, "history-failed"));
+                    }
+                    _ => {}
+                }
+            }
+            tasks_box.append(&label(&format!("{number}. {task}\n{model}\n{outcome}")));
+            let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+            for (key, text) in [("history-open-diff", diff), ("history-open-tests", tests)] {
+                if let Some(text) = text {
+                    let title = i18n::t(lang, key);
+                    let button = gtk4::Button::with_label(&title);
+                    let parent = parent.downgrade();
+                    button.connect_clicked(move |_| {
+                        if let Some(parent) = parent.upgrade() {
+                            artifact(&parent, &title, &text);
+                        }
+                    });
+                    actions.append(&button);
+                }
+            }
+            tasks_box.append(&actions);
+        }
+        run.set_child(Some(&tasks_box));
+        list.append(&run);
+    }
+    if list.first_child().is_none() {
+        list.append(&label(&i18n::t(lang, "history-empty")));
+    }
+}
+
+pub fn present(parent: &gtk4::Window, project: Option<String>, lang: Lang) {
+    let content = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+    content.set_margin_top(12);
+    content.set_margin_bottom(12);
+    content.set_margin_start(12);
+    content.set_margin_end(12);
+    let list = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    let scroller = gtk4::ScrolledWindow::builder()
+        .vexpand(true)
+        .child(&list)
+        .build();
+    let window = gtk4::Window::builder()
+        .title(i18n::t(lang, "history-title"))
+        .transient_for(parent)
+        .default_width(750)
+        .default_height(550)
+        .child(&content)
+        .build();
+    if let Some(project) = project {
+        let refresh_button = gtk4::Button::with_label(&i18n::t(lang, "history-refresh"));
+        refresh_button.set_halign(gtk4::Align::Start);
+        content.append(&refresh_button);
+        refresh(&list, &window, &project, lang);
+        let window_ref = window.downgrade();
+        let list_ref = list.downgrade();
+        refresh_button.connect_clicked(move |_| {
+            if let (Some(window), Some(list)) = (window_ref.upgrade(), list_ref.upgrade()) {
+                refresh(&list, &window, &project, lang);
+            }
+        });
+    } else {
+        list.append(&label(&i18n::t(lang, "chat-select-project-first")));
+    }
+    content.append(&scroller);
+    window.present();
+}

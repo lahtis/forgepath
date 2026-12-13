@@ -216,3 +216,5 @@ Chatin **Tallenna suunnitelma** kirjoittaa viimeisimmän suunnitteluvastauksen u
 Chat näyttää käynnissä olevan tehtävän sekä valmiiden ja jäljellä olevien tehtävien määrät. Jäljellä oleviin lasketaan myös käynnissä oleva tehtävä, kunnes se valmistuu. Seuraava tehtävä käynnistyy automaattisesti, kun edellisen valmistuminen on tallennettu.
 
 Suunnitelma-ajossa testitehtävä tunnistetaan tehtävän tekstistä (esimerkiksi `pytest`, `tests` tai `testaa`). Forgepath ajaa projektikansiossa `python -m pytest -q` käyttäen projektin `.venv/bin/python`-tulkkia tai `python3`:a. Jos testejä ei löydy, ne epäonnistuvat tai pytestiä ei voi ajaa, tehtävä jää auki ja ajo pysähtyy.
+
+**Ajohistoria** avaa valitun projektin ajot päävalikosta. Laajenna ajo nähdäksesi tehtävän, viimeisimmän kirjatun roolin, tarjoajan ja mallin sekä lopputilan. **Avaa diffi** ja **Avaa testitulos** avaavat tallennetut tiedot omiin ikkunoihinsa. Ajon aikana **Päivitä** lukee uudet tapahtumat. Vanhemmista ajoista mallitieto voi puuttua.

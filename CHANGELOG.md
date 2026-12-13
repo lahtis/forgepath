@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add a GTK4 run history window with model activity, stop reasons, and task artifacts.
+
 - Record GTK4 plan tasks, applied patches, and pytest outcomes in a shared run history.
 - Document the proposed GTK4 plan-run tracing and progress display.
 

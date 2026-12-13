@@ -335,7 +335,7 @@ class trace_span:
             ctx = get_current_trace()
         if ctx:
             self.record.request_id = ctx.request_id
-        if _trace_sink_path():
+        if _trace_sink_path() or get_env("FORGEPATH_TRACE_MODEL_START", "") == "1":
             record_event(
                 "model_call_started", role=self.record.role, provider=self.record.provider,
                 model=self.record.model, attempt=self.record.attempt, timestamp=self.record.timestamp,

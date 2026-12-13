@@ -8,6 +8,8 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Kehityssuunnitelmat
 
+- GTK4:n ajohistoriasta voi avata tehtävän diffin ja testituloksen sekä tarkistaa mallin ja pysähtymisen syyn.
+
 - Suunnitelma-ajon tehtävä, diffi ja pytest-tulos tallentuvat yhteiseen ajohistoriaan. GTK4:n näyttö on avoinna.
 - [Suunnitelma-ajon jäljitettävyys GTK4:ssä](docs/suunnitelmat/gtk4-suunnitelma-ajon-jaljitettavyys.md) — toteutus avoinna.
 

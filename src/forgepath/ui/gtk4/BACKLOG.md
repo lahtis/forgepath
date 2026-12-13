@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Ajohistoria näyttää tehtävän viimeisimmän mallin ja lopputilan sekä avaa diffin ja testituloksen.
+
 - [x] Suunnitelma-ajon tehtävä, diffi ja pytest-tulos tallentuvat samaan ajohistoriaan.
 - [ ] Yhdistä tehtävä, diffi ja tarkistus samaan ajoon. Näytä toteutunut mallivalinta ja pysähtymisen syy chatissa. Katso [kehityssuunnitelma](../../../../docs/suunnitelmat/gtk4-suunnitelma-ajon-jaljitettavyys.md).
 

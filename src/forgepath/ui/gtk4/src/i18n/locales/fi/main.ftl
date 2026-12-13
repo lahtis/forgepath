@@ -635,3 +635,17 @@ chat-templates-created = Pohjatiedostot luotu.
 chat-templates-already-ok = Pohjatiedostot ovat jo olemassa.
 chat-show-plan-none = Suunnitelmia ei löytynyt kansiosta docs/plans.
 chat-show-plan-list = Tallennetut suunnitelmat:
+
+history-title = Ajohistoria
+history-refresh = Päivitä
+history-empty = Projektilla ei ole tallennettuja ajoja.
+history-model-unknown = Mallitietoa ei ole tallennettu.
+history-pending = Tehtävä kesken tai lopputila puuttuu
+history-completed = Valmis
+history-cancelled = Keskeytetty
+history-failed = Ajo epäonnistui
+history-tests-passed = Testit läpäisty
+history-tests-none = Pytest ei löytänyt testejä
+history-tests-failed = Pytest epäonnistui
+history-open-diff = Avaa diffi
+history-open-tests = Avaa testitulos

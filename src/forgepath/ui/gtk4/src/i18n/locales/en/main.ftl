@@ -635,3 +635,17 @@ chat-templates-created = Template files created.
 chat-templates-already-ok = Template files already exist.
 chat-show-plan-none = No saved plans found in docs/plans.
 chat-show-plan-list = Saved plans:
+
+history-title = Run history
+history-refresh = Refresh
+history-empty = No runs saved for this project.
+history-model-unknown = No model recorded.
+history-pending = Task in progress or outcome missing
+history-completed = Completed
+history-cancelled = Cancelled
+history-failed = Run failed
+history-tests-passed = Tests passed
+history-tests-none = Pytest collected no tests
+history-tests-failed = Pytest failed
+history-open-diff = Open diff
+history-open-tests = Open test result

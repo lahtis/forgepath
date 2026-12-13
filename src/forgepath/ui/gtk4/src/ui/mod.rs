@@ -45,3 +45,5 @@ pub mod local_setup;
 pub mod geography;
 
 pub mod project_providers;
+
+pub mod plan_history;

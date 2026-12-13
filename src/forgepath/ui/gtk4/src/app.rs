@@ -120,6 +120,7 @@ fn build_ui(app: &adw::Application) {
     let program_section = gtk4::gio::Menu::new();
     program_section.append(Some(&crate::i18n::t(s, "models-models")), Some("win.models"));
     program_section.append(Some(&t_menu.text("menu-chat")), Some("win.show-chat"));
+    program_section.append(Some(&t_menu.text("history-title")), Some("win.plan-history"));
     program_section.append(Some(&t_menu.text("ui-planning-prompt-title")), Some("win.planning-prompt"));
     program_section.append(Some(&t_menu.text("menu-program-settings")), Some("win.program-settings"));
     program_section.append(Some(&t_menu.text("menu-project-settings")), Some("win.project-settings"));
@@ -215,6 +216,18 @@ fn build_ui(app: &adw::Application) {
         let root_c = root_stack.clone();
         let action = gtk4::gio::SimpleAction::new("program-settings", None);
         action.connect_activate(move |_, _| { root_c.set_visible_child_name("main"); stack_c.set_visible_child_name("settings"); });
+        window.add_action(&action);
+    }
+    {
+        let parent = window.downgrade();
+        let state = state.clone();
+        let action = gtk4::gio::SimpleAction::new("plan-history", None);
+        action.connect_activate(move |_, _| {
+            if let Some(parent) = parent.upgrade() {
+                let state = state.borrow();
+                ui::plan_history::present(parent.upcast_ref(), state.active_project.clone(), state.lang);
+            }
+        });
         window.add_action(&action);
     }
     {
