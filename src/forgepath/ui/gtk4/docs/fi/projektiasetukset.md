@@ -15,7 +15,7 @@ Projektiasetusten **Mallit ja palvelut** -välilehdellä rooli valitaan palvelur
 
 Numeroitu paikallisyhteys tallentuu vain, kun käyttötapa on **Normaali** tai **Solmu**. **Ei käytössä** poistaa yhteyden projektin tallennetuista asetuksista.
 
-Projektin palveluhaun **Vain valitut** näyttää nykyisestä ryhmästä Normaali- ja Solmu-tilaan merkityt palvelut.
+Projektin palveluhaun **Vain käytössä** näyttää nykyisestä ryhmästä Normaali- ja Solmu-tilaan merkityt palvelut.
 
 Projektiasetuksissa voi tallentaa **Plannerin ensisijaisen palvelun** ja **Plannerin varapalvelun** toteutusajoa varten. GTK4:n `/run` käyttää niitä tässä järjestyksessä tilapäisen ajokonfiguraation kautta. Suunnitteluchat käyttää pääikkunan palvelu- ja mallivalintaa. Valitse pääikkunassa Ollama ja sille paikallinen malli.
 

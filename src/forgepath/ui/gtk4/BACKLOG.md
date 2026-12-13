@@ -68,9 +68,9 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 - [x] Suunnitteluchatissa valinnainen Planner-varapalvelu.
 
-- [x] Vain valitut -suodatin on haun alla oikeassa reunassa.
+- [x] Vain käytössä -suodatin on haun alla oikeassa reunassa.
 
-- [x] Projektin palveluhaussa on Vain valitut -suodatin.
+- [x] Projektin palveluhaussa on Vain käytössä -suodatin.
 
 - [x] Vanhat roolikohtaiset malliohitukset poistettu projektiasetuksista.
 
