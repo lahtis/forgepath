@@ -83,17 +83,7 @@ fn build_ui(app: &adw::Application) {
         let state = state.clone();
         let lang = s;
         move || {
-            let state = state.borrow();
-            let project = state.active_project.as_deref()
-                .ok_or_else(|| crate::i18n::t(lang, "chat-select-project-first"))?;
-            let history = read_history().map_err(|error| error.to_string())?;
-            let reply = state_store::conversation_messages(
-                &history, Some(project), state.conversation_id.as_deref(),
-            ).filter(|message| message.role == "assistant" && message.kind == "chat")
-                .last().ok_or_else(|| crate::i18n::t(lang, "chat-plan-missing"))?;
-            let path = state_store::save_project_plan(std::path::Path::new(project), &reply.text)
-                .map_err(|error| error.to_string())?;
-            Ok(crate::i18n::tf(lang, "chat-plan-saved", &[("path", &path.display().to_string())]))
+            save_chat_plan(&state, lang)
         }
     });
     let composer = ui::composer::build(s);
@@ -3492,6 +3482,20 @@ fn choose_project_folder(
     dialog.show();
 }
 
+fn save_chat_plan(state: &SharedState, lang: Lang) -> Result<String, String> {
+    let state = state.borrow();
+    let project = state.active_project.as_deref()
+        .ok_or_else(|| crate::i18n::t(lang, "chat-select-project-first"))?;
+    let history = read_history().map_err(|error| error.to_string())?;
+    let reply = state_store::conversation_messages(
+        &history, Some(project), state.conversation_id.as_deref(),
+    ).filter(|message| message.role == "assistant" && message.kind == "chat")
+        .last().ok_or_else(|| crate::i18n::t(lang, "chat-plan-missing"))?;
+    let path = state_store::save_project_plan(std::path::Path::new(project), &reply.text)
+        .map_err(|error| error.to_string())?;
+    Ok(crate::i18n::tf(lang, "chat-plan-saved", &[("path", &path.display().to_string())]))
+}
+
 fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, lang: Lang, sidebar: &gtk4::Widget) {
     let (project, conversation) = {
         let state = state.borrow();
@@ -3506,6 +3510,12 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                 let msg = &crate::i18n::t(lang, "chat-plan-draft");
                 chat.append_message("agent", msg);
                 log_chat(&project, conversation.as_deref(), "assistant", "plan", msg);
+            }
+            Command::SavePlan => {
+                match save_chat_plan(&state, lang) {
+                    Ok(message) => chat.append_message("system", &message),
+                    Err(error) => chat.append_message("error", &error),
+                }
             }
             Command::Run { name } => {
                 let Some(repo) = project.clone() else {

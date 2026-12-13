@@ -1,6 +1,7 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     Plan,
+    SavePlan,
     Run { name: Option<String> },
     Cancel,
     ShowDiff,
@@ -33,6 +34,9 @@ pub fn parse_command(input: &str) -> Option<Command> {
     let arg = parts.next().map(str::trim).filter(|s| !s.is_empty());
     let normalized = normalize_command_name(raw);
     match normalized.as_str() {
+        "/save" | "/tallenna" if arg.is_some_and(|arg| {
+            arg.eq_ignore_ascii_case("plan") || arg.eq_ignore_ascii_case("suunnitelma")
+        }) => Some(Command::SavePlan),
         "/plan" | "/suunnittele" => Some(Command::Plan),
         "/run" | "/toteuta" => Some(Command::Run {
             name: arg.map(str::to_owned),
@@ -164,6 +168,8 @@ mod tests {
     #[test]
     fn parses_bilingual_commands() {
         assert_eq!(parse_command("/plan"), Some(Command::Plan));
+        assert_eq!(parse_command("/save plan"), Some(Command::SavePlan));
+        assert_eq!(parse_command("/tallenna suunnitelma"), Some(Command::SavePlan));
         assert_eq!(parse_command("/suunnittele"), Some(Command::Plan));
         assert_eq!(parse_command("/run"), Some(Command::Run { name: None }));
         assert_eq!(parse_command("/toteuta oma nimi"), Some(Command::Run { name: Some("oma nimi".into()) }));

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Save the latest GTK4 planning reply with the local /save plan chat command.
 - Support top-level JSON model arrays in GTK4 provider catalog discovery.
 - Label the terminal monitor retry button without a plan filename and verify the full local retry path.
 - Follow shared SQLite cooldowns and retry open plan tasks from the terminal monitor.

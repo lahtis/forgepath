@@ -12,6 +12,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - Kun tehtävä valmistuu, päivitä tila tähän backlogiin samassa commitissa.
 
 ## Nyt
+- [x] Tallenna suunnitelma myös chatin /save plan -komennolla.
 - [x] Nouda mallien tunnisteet myös OVHcloudin erillisen katalogin JSON-listasta.
 - [x] Varmenna jatkopainikkeen tila jäähyn päättyessä ja uuden jäähyn alkaessa.
 - [x] Aja Ajohistorian offline-ikkunatesti automaattisesti CI:ssä.
