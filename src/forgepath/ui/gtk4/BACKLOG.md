@@ -12,6 +12,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - Kun tehtävä valmistuu, päivitä tila tähän backlogiin samassa commitissa.
 
 ## Nyt
+- [ ] Lisää suunnitelma-ajoon `/pause`. Anna nykyisen tehtävän valmistua, tallenna onnistumisesta `[x]` ja pysähdy ennen seuraavaa tehtävää. `/run plan-2.md` jatkaa ensimmäisestä avoimesta tehtävästä.
 
 - [x] Suunnitelma-ajo näyttää tehtävän nimen ja valmiiden sekä jäljellä olevien tehtävien määrät.
 
