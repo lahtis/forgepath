@@ -488,7 +488,7 @@ pub fn planner_run_config(
     let saved = project_settings::load_project_settings(project);
     let explicit =
         (!saved.core_config_path.trim().is_empty()).then(|| saved.core_config_path.clone());
-    if saved.direct_provider.is_empty() {
+    if saved.direct_provider.is_empty() && saved.routing_state_db.is_empty() {
         return Ok((explicit, None));
     }
     let cwd = std::env::current_dir().map_err(|error| error.to_string())?;
@@ -534,104 +534,117 @@ pub fn planner_run_config(
     let root = config
         .as_table_mut()
         .ok_or("Invalid Forgepath configuration")?;
-    let providers = root
-        .entry("providers")
-        .or_insert_with(|| Value::Table(Default::default()))
-        .as_table_mut()
-        .ok_or("Invalid providers table")?;
-    let catalog = catalog_providers(project);
-    let mut chain = Vec::new();
-    for id in [&saved.direct_provider, &saved.fallback_provider] {
-        if id.is_empty() || id == &saved.direct_provider && !chain.is_empty() {
-            continue;
-        }
-        if saved.provider_modes.get(id) != Some(&ProviderMode::Normal)
-            || saved.provider_roles.get(id).copied().unwrap_or_default() != ProviderRole::Planner
-        {
-            return Err(format!("{id}: select a normal Planner provider"));
-        }
-        let (_, local, form) = catalog
-            .get(id)
-            .ok_or_else(|| format!("{id}: provider is missing or unchecked"))?;
-        if providers.contains_key(id) {
-            chain.push(Value::String(id.clone()));
-            continue;
-        }
-        if !matches!(form.auth_method.as_str(), "" | "bearer" | "none") {
-            return Err(format!(
-                "{id}: configure a compatible Python provider first"
-            ));
-        }
-        let address = if saved.local_instances.contains_key(id) || form.openai_base_url.is_empty() {
-            &form.base_url
-        } else {
-            &form.openai_base_url
-        };
-        let address =
-            project_settings::resolve_provider_url(address, saved.provider_addresses.get(id))
-                .map_err(|error| format!("{id}: {error:?}"))?;
-        if form.model.trim().is_empty() {
-            return Err(format!("{id}: no model configured"));
-        }
-        let parsed = gtk4::glib::Uri::parse(&address, gtk4::glib::UriFlags::NONE)
-            .map_err(|_| format!("{id}: invalid API URL"))?;
-        if parsed.host().is_none()
-            || parsed.userinfo().is_some()
-            || parsed.query().is_some()
-            || parsed.fragment().is_some()
-            || !(parsed.scheme() == "https" || (*local && parsed.scheme() == "http"))
-        {
-            return Err(format!("{id}: invalid API URL"));
-        }
-        let mut endpoint = toml::Table::new();
-        endpoint.insert("base_url".into(), Value::String(address));
-        endpoint.insert("model".into(), Value::String(form.model.clone()));
-        endpoint.insert(
-            "api_key_env".into(),
-            Value::String(if *local || form.auth_method == "none" {
-                String::new()
-            } else if form.api_key_env.is_empty() {
-                return Err(format!("{id}: no API key environment variable configured"));
-            } else {
-                form.api_key_env.clone()
-            }),
-        );
-        endpoint.insert(
-            "tier".into(),
-            Value::String(if *local { "local" } else { "paid" }.into()),
-        );
-        if let Ok(timeout) = form.timeout.parse::<i64>() {
-            if timeout > 0 {
-                endpoint.insert("timeout".into(), Value::Integer(timeout));
-            }
-        }
-        let engine = saved
-            .local_instances
-            .get(id)
-            .map(|instance| instance.engine.as_str())
-            .unwrap_or(if id.starts_with("local:ollama:") {
-                "ollama"
-            } else {
-                id
-            });
-        let mut key = format!("gtk4-planner-{engine}-{}", chain.len() + 1);
-        while providers.contains_key(&key) {
-            key.push('-');
-        }
-        providers.insert(key.clone(), Value::Table(endpoint));
-        chain.push(Value::String(key));
+    if let Some(value) = match saved.routing_state_db.as_str() {
+        "auto" => Some(Value::String("auto".into())),
+        "off" => Some(Value::Boolean(false)),
+        _ => None,
+    } {
+        root.entry("agent")
+            .or_insert_with(|| Value::Table(Default::default()))
+            .as_table_mut()
+            .ok_or("Invalid agent configuration")?
+            .insert("state_db".into(), value);
     }
-    let roles = root
-        .entry("roles")
-        .or_insert_with(|| Value::Table(Default::default()))
-        .as_table_mut()
-        .ok_or("Invalid roles table")?;
-    let planner = roles
-        .entry("planner")
-        .or_insert_with(|| Value::Table(Default::default()))
-        .as_table_mut()
-        .ok_or("Invalid Planner role configuration")?;
-    planner.insert("chain".into(), Value::Array(chain));
+    if !saved.direct_provider.is_empty() {
+        let providers = root
+            .entry("providers")
+            .or_insert_with(|| Value::Table(Default::default()))
+            .as_table_mut()
+            .ok_or("Invalid providers table")?;
+        let catalog = catalog_providers(project);
+        let mut chain = Vec::new();
+        for id in [&saved.direct_provider, &saved.fallback_provider] {
+            if id.is_empty() || id == &saved.direct_provider && !chain.is_empty() {
+                continue;
+            }
+            if saved.provider_modes.get(id) != Some(&ProviderMode::Normal)
+                || saved.provider_roles.get(id).copied().unwrap_or_default() != ProviderRole::Planner
+            {
+                return Err(format!("{id}: select a normal Planner provider"));
+            }
+            let (_, local, form) = catalog
+                .get(id)
+                .ok_or_else(|| format!("{id}: provider is missing or unchecked"))?;
+            if providers.contains_key(id) {
+                chain.push(Value::String(id.clone()));
+                continue;
+            }
+            if !matches!(form.auth_method.as_str(), "" | "bearer" | "none") {
+                return Err(format!(
+                    "{id}: configure a compatible Python provider first"
+                ));
+            }
+            let address = if saved.local_instances.contains_key(id) || form.openai_base_url.is_empty() {
+                &form.base_url
+            } else {
+                &form.openai_base_url
+            };
+            let address =
+                project_settings::resolve_provider_url(address, saved.provider_addresses.get(id))
+                    .map_err(|error| format!("{id}: {error:?}"))?;
+            if form.model.trim().is_empty() {
+                return Err(format!("{id}: no model configured"));
+            }
+            let parsed = gtk4::glib::Uri::parse(&address, gtk4::glib::UriFlags::NONE)
+                .map_err(|_| format!("{id}: invalid API URL"))?;
+            if parsed.host().is_none()
+                || parsed.userinfo().is_some()
+                || parsed.query().is_some()
+                || parsed.fragment().is_some()
+                || !(parsed.scheme() == "https" || (*local && parsed.scheme() == "http"))
+            {
+                return Err(format!("{id}: invalid API URL"));
+            }
+            let mut endpoint = toml::Table::new();
+            endpoint.insert("base_url".into(), Value::String(address));
+            endpoint.insert("model".into(), Value::String(form.model.clone()));
+            endpoint.insert(
+                "api_key_env".into(),
+                Value::String(if *local || form.auth_method == "none" {
+                    String::new()
+                } else if form.api_key_env.is_empty() {
+                    return Err(format!("{id}: no API key environment variable configured"));
+                } else {
+                    form.api_key_env.clone()
+                }),
+            );
+            endpoint.insert(
+                "tier".into(),
+                Value::String(if *local { "local" } else { "paid" }.into()),
+            );
+            if let Ok(timeout) = form.timeout.parse::<i64>() {
+                if timeout > 0 {
+                    endpoint.insert("timeout".into(), Value::Integer(timeout));
+                }
+            }
+            let engine = saved
+                .local_instances
+                .get(id)
+                .map(|instance| instance.engine.as_str())
+                .unwrap_or(if id.starts_with("local:ollama:") {
+                    "ollama"
+                } else {
+                    id
+                });
+            let mut key = format!("gtk4-planner-{engine}-{}", chain.len() + 1);
+            while providers.contains_key(&key) {
+                key.push('-');
+            }
+            providers.insert(key.clone(), Value::Table(endpoint));
+            chain.push(Value::String(key));
+        }
+        let roles = root
+            .entry("roles")
+            .or_insert_with(|| Value::Table(Default::default()))
+            .as_table_mut()
+            .ok_or("Invalid roles table")?;
+        let planner = roles
+            .entry("planner")
+            .or_insert_with(|| Value::Table(Default::default()))
+            .as_table_mut()
+            .ok_or("Invalid Planner role configuration")?;
+        planner.insert("chain".into(), Value::Array(chain));
+    }
     let mut file = tempfile::Builder::new()
         .prefix("forgepath-gtk4-")
         .suffix(".toml")

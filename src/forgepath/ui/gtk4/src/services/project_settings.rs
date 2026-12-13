@@ -13,6 +13,8 @@ pub struct ProjectUiSettings {
     /// Reference only; core config.toml is never written by UI.
     #[serde(default)]
     pub core_config_path: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub routing_state_db: String,
     #[serde(default = "default_true")]
     pub dry_run_default: bool,
     #[serde(default)]
@@ -224,6 +226,7 @@ pub fn default_for(project_path: &str) -> ProjectUiSettings {
         name: default_name(project_path),
         path: project_path.to_string(),
         core_config_path: String::new(),
+        routing_state_db: String::new(),
         dry_run_default: true,
         ..ProjectUiSettings::default()
     }

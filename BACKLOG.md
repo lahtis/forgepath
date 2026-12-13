@@ -7,6 +7,7 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Kehityssuunnitelmat
+- GTK4:n projektiasetuksista voi valita reitityksen tilatietokannan käyttötilan.
 - SQLite-tilatietokanta (`agent.state_db`) on nyt oletuksena päällä (`auto`) niin että reititys voi vertailla kiintiö-/jäähy-/laatutilaa ajojen välillä; pois käytöstä `agent.state_db=false` tai tyhjällä arvolla.
 - GTK4:n suunnitteluchatin /save plan tallentaa viimeisimmän vastauksen.
 - GTK4:n mallihaku tukee OVHcloudin erillisen katalogin JSON-listaa.

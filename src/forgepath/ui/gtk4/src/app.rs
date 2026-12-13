@@ -671,6 +671,19 @@ fn rebuild_project_settings_page(
     page.append(&core_cfg_label);
     let core_cfg = gtk4::Entry::builder().text(&cfg_init.core_config_path).placeholder_text(&t.text("ui-project-settings-core-config-placeholder")).build();
     page.append(&core_cfg);
+    let db_label = t.text("ui-project-routing-db");
+    let routing_db = gtk4::ComboBoxText::new();
+    routing_db.append(Some("inherit"), &t.text("ui-project-routing-db-inherit"));
+    routing_db.append(Some("auto"), &t.text("ui-project-routing-db-auto"));
+    routing_db.append(Some("off"), &t.text("ui-project-routing-db-off"));
+    routing_db.set_active_id(Some(match cfg_init.routing_state_db.as_str() {
+        "auto" => "auto",
+        "off" => "off",
+        _ => "inherit",
+    }));
+    routing_db.update_property(&[gtk4::accessible::Property::Label(&db_label)]);
+    page.append(&gtk4::Label::builder().label(&db_label).xalign(0.0).build());
+    page.append(&routing_db);
 
     let role_page = gtk4::Box::builder().orientation(gtk4::Orientation::Vertical)
         .spacing(12).margin_top(20).margin_bottom(20).margin_start(20).margin_end(20).build();
@@ -1204,6 +1217,11 @@ fn rebuild_project_settings_page(
         next.dry_run_default = dry_run.is_active();
         next.no_branch_default = no_branch.is_active();
         next.core_config_path = core_cfg.text().trim().to_string();
+        next.routing_state_db = match routing_db.active_id().as_deref() {
+            Some("auto") => "auto".into(),
+            Some("off") => "off".into(),
+            _ => String::new(),
+        };
         collect_provider_modes(&mut next);
         if let Some(profile) = profiles.get(gi_profile.selected() as usize) {
             next.structure.profile = (*profile).to_owned();

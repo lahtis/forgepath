@@ -667,3 +667,7 @@ history-cooldown-at-skip = { $seconds } s at skip
 history-cooldown-live = { $seconds } s remaining · Recorded end { $time }
 history-cooldown-ended = Shared cooldown ended { $time } · You can retry the model
 history-cooldown-retry = Retry
+ui-project-routing-db = Routing state database
+ui-project-routing-db-inherit = Use Python configuration
+ui-project-routing-db-auto = Use default database (auto)
+ui-project-routing-db-off = Disabled

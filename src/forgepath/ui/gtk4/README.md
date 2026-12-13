@@ -232,3 +232,5 @@ GDK_BACKEND=x11 GTK_A11Y=none xvfb-run -a cargo test --offline --manifest-path s
 ```
 
 **Mallilistan URL** (`provider.models_addr`) on itsenäinen osoite. OVHcloudissa tähän voi käyttää `https://catalog.endpoints.ai.ovh.net/rest/v1/models_v2` ja inferenssin perusosoitteeksi `https://oai.endpoints.kepler.ai.cloud.ovh.net/v1`. **Nouda** lukee katalogin mallitunnisteet joko JSON-listasta tai OpenAI-tyylisestä `data`-listasta. Julkinen mallihaku ei tarvitse API-avainta.
+
+Projektiasetusten **Reitityksen tilatietokanta** vaikuttaa GTK4:stä käynnistettyihin toteutusajoihin. **Python-asetuksen mukaan** käyttää Pythonin asetusta. **Käytä oletustietokantaa (auto)** ja **Pois käytöstä** ohittavat sen projektikohtaisesti ajon väliaikaisessa asetustiedostossa. Alkuperäistä Pythonin asetustiedostoa ei muokata.

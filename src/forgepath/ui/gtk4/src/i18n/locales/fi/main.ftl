@@ -667,3 +667,7 @@ history-cooldown-at-skip = Ohitushetkellä { $seconds } s
 history-cooldown-live = Jäljellä nyt { $seconds } s · Kirjattu päättymisaika { $time }
 history-cooldown-ended = Jaettu jäähy päättyi { $time } · Mallia voi kokeilla uudelleen
 history-cooldown-retry = Kokeile uudelleen
+ui-project-routing-db = Reitityksen tilatietokanta
+ui-project-routing-db-inherit = Python-asetuksen mukaan
+ui-project-routing-db-auto = Käytä oletustietokantaa (auto)
+ui-project-routing-db-off = Pois käytöstä
