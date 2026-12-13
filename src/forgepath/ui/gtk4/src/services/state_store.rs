@@ -354,6 +354,27 @@ pub fn save_project_plan(root: &Path, reply: &str) -> std::io::Result<std::path:
             tasks.push(task);
         }
     }
+    if tasks.is_empty() {
+        // Accept numbered steps only under an explicit checklist heading.
+        let mut in_checklist = false;
+        for line in reply.lines().map(str::trim) {
+            let heading = line.trim_matches(|c: char| matches!(c, '#' | '*' | ':' | ' '));
+            if heading.eq_ignore_ascii_case("Markdown Task Checklist (Minimum Requirements)")
+                || heading.eq_ignore_ascii_case("Markdown Task Checklist")
+            {
+                in_checklist = true;
+                continue;
+            }
+            if !in_checklist || line.is_empty() || line == "```markdown" {
+                continue;
+            }
+            let Some((number, task)) = line.split_once(". ") else { break };
+            if number.parse::<usize>().is_err() || task.trim().is_empty() {
+                break;
+            }
+            tasks.push(task.trim());
+        }
+    }
     let checklist = if tasks.is_empty() {
         "_No explicit tasks found. Add implementation steps before running this plan._".to_string()
     } else {
@@ -376,6 +397,14 @@ pub fn save_project_plan(root: &Path, reply: &str) -> std::io::Result<std::path:
 #[test]
 fn plan_exports_tasks_without_replacing_earlier_plans() {
     let project = tempfile::tempdir().unwrap();
+    let numbered = tempfile::tempdir().unwrap();
+    let plan = save_project_plan(numbered.path(),
+        "1. Background\n\n**Markdown Task Checklist (Minimum Requirements):**\n\n```markdown\n1.  Create calculator\n2. Test operations\n```\n\n3. Unrelated"
+    ).unwrap();
+    assert!(plan.is_file());
+    assert_eq!(PlanRun::load(numbered.path(), "plan-1.md").unwrap().tasks,
+        ["Create calculator", "Test operations"]);
+
     let first = save_project_plan(project.path(), "Software brief\n\n- [ ] Add tests").unwrap();
     let second = save_project_plan(project.path(), "1. Add input validation").unwrap();
     assert_eq!(first, project.path().join("docs/plans/plan-1.md"));
