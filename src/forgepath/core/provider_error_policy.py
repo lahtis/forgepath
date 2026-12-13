@@ -22,14 +22,18 @@ BUILTIN_ERROR_TEMPLATES = {
 }
 
 
+def _read_builtin_error_template(name: str) -> bytes:
+    return resources.files("forgepath.data").joinpath("error-rules").joinpath(name).read_bytes()
+
+
 def load_builtin_error_template() -> bytes:
-    return resources.files("forgepath.data").joinpath("error-rules", "openai-compatible.toml").read_bytes()
+    return _read_builtin_error_template(BUILTIN_ERROR_TEMPLATES[BUILTIN_ERROR_TEMPLATE])
 
 
 def read_error_template(reference: str, base_dir: Path) -> tuple[bytes, str]:
     name = BUILTIN_ERROR_TEMPLATES.get(reference)
     if name is not None:
-        return resources.files("forgepath.data").joinpath("error-rules", name).read_bytes(), reference
+        return _read_builtin_error_template(name), reference
     if reference.startswith("builtin:"):
         raise ValueError(f"Unknown built-in error template: {reference}")
     path = (base_dir / Path(reference).expanduser()).resolve()
