@@ -3,7 +3,15 @@ from __future__ import annotations
 from pathlib import Path
 
 from forgepath.core.config import ScaffoldConfig
-from forgepath.core.scaffold import apply_scaffold, plan_scaffold, profile_directories
+from forgepath.core.scaffold import (
+    apply_gitignore,
+    apply_scaffold,
+    apply_templates,
+    plan_gitignore,
+    plan_scaffold,
+    plan_templates,
+    profile_directories,
+)
 
 
 def test_profile_directories_python_modular() -> None:
@@ -29,14 +37,6 @@ def test_apply_scaffold_creates_missing_only(tmp_path: Path) -> None:
     assert (tmp_path / "src" / "myapp").is_dir()
     assert (tmp_path / "tests").is_dir()
     assert created == ["src/myapp"]
-
-from forgepath.core.scaffold import (
-    apply_gitignore,
-    apply_templates,
-    gitignore_lines_for_profile,
-    plan_gitignore,
-    plan_templates,
-)
 
 
 def test_gitignore_plan_creates_when_missing(tmp_path: Path) -> None:

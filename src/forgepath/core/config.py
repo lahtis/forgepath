@@ -1020,7 +1020,7 @@ class NotesRecallConfig:
     exclude: list[str] = field(default_factory=lambda: [".git", "node_modules", "__pycache__", "target", ".venv"])
 
     @classmethod
-    def from_dict(cls, data: Any) -> "NotesRecallConfig":
+    def from_dict(cls, data: Any) -> NotesRecallConfig:
         if data is None:
             return cls()
         if not isinstance(data, dict):
@@ -1075,7 +1075,7 @@ class ScaffoldConfig:
     create_missing_only: bool = True
 
     @classmethod
-    def from_dict(cls, data: Any) -> "ScaffoldConfig":
+    def from_dict(cls, data: Any) -> ScaffoldConfig:
         if data is None:
             return cls()
         if not isinstance(data, dict):
