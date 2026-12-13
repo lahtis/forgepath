@@ -1,24 +1,26 @@
-# Research profile. Import format draft.
+error_template = "builtin:openai-compatible"
 schema_version = 1
 
 [provider]
-id = "infomaniak"
-name = "Infomaniak – AI Tools"
-country = "Sveitsi"
-region = "europe"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "INFOMANIAK_API_KEY"
+base_url = ""
 base_url_template = "https://api.infomaniak.com/2/ai/{product_id}/openai/v1"
-models_path = "/models"
+chat_path = "/chat/completions"
+country = "Sveitsi"
 example_model = "Qwen/Qwen3-VL-235B-A22B-Instruct"
+id = "infomaniak"
+models_path = "/models"
+name = "Infomaniak – AI Tools"
+protocol = "openai_chat_completions"
+region = "europe"
 
 [provider.auth]
+description = "Bearer"
 header = "Authorization"
 scheme = "Bearer"
-description = "Bearer"
 
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Vaatii AI Tools -tuotteen tunnisteen."
 sources = ["https://developer.infomaniak.com/docs/api/post/2/ai/%7Bproduct_id%7D/openai/v1/chat/completions"]
+status = "documentation_only"

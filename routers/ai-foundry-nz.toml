@@ -1,25 +1,67 @@
-# Research profile. Import format draft.
 schema_version = 1
 
 [provider]
-id = "ai-foundry-nz"
-name = "AI Foundry – Model as a Service"
-country = "Uusi-Seelanti"
-region = "oceania"
-protocol = "openai_chat_completions"
+api_key_env = "AZURE_INFERENCE_CREDENTIAL"
+base_url = "https://{resource_name}.openai.azure.com/openai/v1/"
+base_url_template = "https://{resource_name}.api.aifoundry.co.nz/v1"
 chat_path = "/chat/completions"
-base_url_template = "https://{deployment}.api.aifoundry.co.nz/v1"
+country = "Uusi-Seelanti"
+id = "ai-foundry-nz"
+model = "gpt-5-mini"
+models_addr = "https://api.aifoundry.co.nz/v1/models"
+name = "AI Foundry – Model as a Service"
+protocol = "openai_chat_completions"
+region = "oceania"
+tier = "free"
+timeout = 120
 
 [provider.auth]
 header = "Authorization"
 scheme = "Bearer"
-description = "API key"
+
+[provider.tier0.limits]
+rpm = 60
+tpm = 100000
+
+[provider.tier1.limits]
+rpm = 1000
+tpm = 1000000
+
+[provider.tier2.limits]
+rpm = 2000
+tpm = 2000000
+
+[provider.tier3.limits]
+rpm = 5000
+tpm = 5000000
+
+[provider.tier4.limits]
+rpm = 10000
+tpm = 10000000
+
+[provider.tier5.limits]
+rpm = 15000
+tpm = 15000000
+
+[provider.tiers]
+tier0 = "free"
+tier1 = "paid"
+tier2 = "paid"
+tier3 = "paid"
+tier4 = "paid"
+tier5 = "paid"
 
 [research]
-status = "documentation_only"
-checked_on = "2026-12-06"
+checked_on = "2026-12-07"
 notes = "Tarjouksella hankittava dedikoitu GPU ja yksityinen päätepiste Aucklandissa. Osoite ja avain ovat käyttöönottokohtaisia."
-sources = ["https://www.aifoundry.co.nz/services/maas", "https://www.aifoundry.co.nz/"]
+sources = [
+    "https://www.aifoundry.co.nz/services/maas",
+    "https://www.aifoundry.co.nz/",
+]
+status = "checked"
 
 [research.api_access]
 kind = "restricted"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

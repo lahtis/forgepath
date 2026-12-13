@@ -1,23 +1,25 @@
-# Research profile. Import format draft.
+error_template = "builtin:openai-compatible"
 schema_version = 1
 
 [provider]
-id = "gcore"
-name = "Gcore – Everywhere Inference"
-country = "Luxemburg"
-region = "europe"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = ""
+base_url = ""
 base_url_template = "{endpoint_url}/v1"
-models_path = "/models"
+chat_path = "/chat/completions"
+country = "Luxemburg"
 example_model = "meta-llama/Llama-3.2-1B-Instruct"
+id = "gcore"
+models_path = "/models"
+name = "Gcore – Everywhere Inference"
+protocol = "openai_chat_completions"
+region = "europe"
 
 [provider.auth]
-header = "X-API-Key"
 description = "X-API-Key, jos tunnistus on kytketty"
+header = "X-API-Key"
 
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Luo ensin hallittu päätepiste. Mallitunnus haetaan juuri tästä päätepisteestä."
 sources = ["https://docs.gcore.com/edge-ai/everywhere-inference/ai-models/query-deployed-model"]
+status = "documentation_only"

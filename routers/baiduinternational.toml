@@ -1,0 +1,28 @@
+schema_version = 1
+
+[provider]
+api_key_env = "BAIDUINTERNATIONAL_API_KEY"
+base_url = "https://api.baiduqianfan.ai/v1"
+country = "Kiina"
+id = "baiduinternational"
+model = "ernie-4.0-turbo-8k"
+model_switching = true
+models_addr = "https://qianfan.baidubce.com/v2/models"
+name = "Baidu - International"
+region = "asia"
+timeout = 120
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+
+[provider.tiers]
+
+[research]
+checked_on = "2026-12-12"
+notes = ""
+sources = []
+status = "checked"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

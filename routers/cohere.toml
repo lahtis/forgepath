@@ -1,25 +1,32 @@
-# Research profile. Import format draft.
 schema_version = 1
 
 [provider]
-models_path = "/models"
-id = "cohere"
-name = "Cohere"
-country = "Kanada"
-region = "americas"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
-base_url = "https://api.cohere.ai/compatibility/v1"
-example_model = "command-a-plus-05-2026"
 api_key_env = "COHERE_API_KEY"
+base_url = "https://api.cohere.ai/compatibility/v1"
+chat_path = "/chat/completions"
+country = "Kanada"
+example_model = "command-a-plus-05-2026"
+id = "cohere"
+model = "command-a-plus-05-2026"
+model_switching = true
+models_addr = "https://api.cohere.com/v2/models"
+models_path = "/models"
+name = "Cohere"
+protocol = "openai_chat_completions"
+region = "americas"
+tier = "trial"
+timeout = 120
 
 [provider.auth]
+description = "Bearer"
 header = "Authorization"
 scheme = "Bearer"
-description = "Bearer"
 
 [research]
-status = "documentation_only"
-checked_on = "2026-12-06"
-notes = "OpenAI-yhteensopivuusreitillä on eri osoite kuin natiivissa API:ssa. Forgepathissa Cohere on dokumentoitu ennestään."
+checked_on = "2026-12-12"
+notes = "OpenAI-yhteensopivuusreitillä on eri osoite kuin natiivissa API:ssa. Forgepathissa Cohere on dokumentoitu ennestään. Trial avain 1000 pyyntöä/kk. Vain arviointi ei tuotanto/kaupallinen käyttö kielletty"
 sources = ["https://docs.cohere.com/docs/compatibility-api"]
+status = "checked"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

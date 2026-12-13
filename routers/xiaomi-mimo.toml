@@ -1,24 +1,27 @@
-# Research profile. Import format draft.
 schema_version = 1
 
 [provider]
-models_path = "/models"
-id = "xiaomi-mimo"
-name = "Xiaomi – MiMo"
-country = "Kiina"
-region = "asia"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
-base_url = "https://api.xiaomimimo.com/v1"
 api_key_env = "MIMO_API_KEY"
+base_url = "https://api.xiaomimimo.com/v1"
+chat_path = "/chat/completions"
+country = "Kiina"
+id = "xiaomi-mimo"
+models_path = "/models"
+name = "Xiaomi – MiMo"
+protocol = "openai_chat_completions"
+region = "asia"
+timeout = 120
 
 [provider.auth]
+description = "Bearer"
 header = "Authorization"
 scheme = "Bearer"
-description = "Bearer"
 
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "OpenAI-yhteensopiva chat-reitti."
 sources = ["https://mimo.mi.com/docs/en-US/api/chat/openai-api-post"]
+status = "documentation_only"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

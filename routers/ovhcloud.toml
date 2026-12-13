@@ -1,61 +1,65 @@
-# Research profile. Import format draft.
+error_template = "builtin:openai-compatible"
 schema_version = 1
 
 [provider]
-models_path = "/models"
-id = "ovhcloud"
-name = "OVHcloud – AI Endpoints"
-country = "Ranska"
-region = "europe"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "OVHCLOUD_API_KEY"
 base_url = "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1"
-models_url = "https://catalog.endpoints.ai.ovh.net/rest/v1/models_v2"
+chat_path = "/chat/completions"
+country = "Ranska"
 example_model = "mistral@latest"
+id = "ovhcloud"
+models_path = "/models"
+models_url = "https://catalog.endpoints.ai.ovh.net/rest/v1/models_v2"
+name = "OVHcloud – AI Endpoints"
+protocol = "openai_chat_completions"
+region = "europe"
+timeout = 120
 
 [provider.auth]
-header = "Authorization"
-scheme = "Bearer"
 description = "Bearer"
-
+header = "Authorization"
 models = [
-  "DeepSeek-V4.1-Flash-1017",
-  "Olala-v1.0-translate",
-  "nemotron3-omni-30b",
-  "gpt-oss-20b",
-  "Qwen3Guard-Gen-8B",
-  "Qwen3Guard-Gen-0.6B",
-  "Qwen3.5-9B",
-  "Olala-v1.0-summarise",
-  "qwen3.6-35b-a3b",
-  "Qwen3.8-27B",
-  "gpt-oss-120b",
-  "Meta-Llama-3_3-70B-Instruct",
-  "Qwen2.5-VL-72B-Instruct",
-  "nemotron3-nano-30b",
-  "qwen3-vl-30b-a3b",
-  "Mistral-Small-3.2-24B-Instruct-2506",
-  "Olala-v1.0-mini-7A1B",
-  "gemma-4-26b-a4b",
-  "laguna-xs-2.1",
-  "Qwen3.5-397B-A17B",
-  "Qwen3.6-27B",
-  "whisper-large-v3",
-  "whisper-large-v3-turbo",
-  "solaria-3",
-  "stable-diffusion-xl-base-v10",
-  "clef-flash",
-  "nvr-tts-es-es",
-  "nvr-tts-it-it",
-  "nvr-tts-de-de",
-  "nvr-tts-en-us",
-  "Qwen3-Embedding-8B",
-  "bge-m3",
-  "bge-multilingual-gemma2",
+    "DeepSeek-V4.1-Flash-1017",
+    "Olala-v1.0-translate",
+    "nemotron3-omni-30b",
+    "gpt-oss-20b",
+    "Qwen3Guard-Gen-8B",
+    "Qwen3Guard-Gen-0.6B",
+    "Qwen3.5-9B",
+    "Olala-v1.0-summarise",
+    "qwen3.6-35b-a3b",
+    "Qwen3.8-27B",
+    "gpt-oss-120b",
+    "Meta-Llama-3_3-70B-Instruct",
+    "Qwen2.5-VL-72B-Instruct",
+    "nemotron3-nano-30b",
+    "qwen3-vl-30b-a3b",
+    "Mistral-Small-3.2-24B-Instruct-2506",
+    "Olala-v1.0-mini-7A1B",
+    "gemma-4-26b-a4b",
+    "laguna-xs-2.1",
+    "Qwen3.5-397B-A17B",
+    "Qwen3.6-27B",
+    "whisper-large-v3",
+    "whisper-large-v3-turbo",
+    "solaria-3",
+    "stable-diffusion-xl-base-v10",
+    "clef-flash",
+    "nvr-tts-es-es",
+    "nvr-tts-it-it",
+    "nvr-tts-de-de",
+    "nvr-tts-en-us",
+    "Qwen3-Embedding-8B",
+    "bge-m3",
+    "bge-multilingual-gemma2",
 ]
+scheme = "Bearer"
+
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Erillinen katalogi kertoo virtuaalimallit ja mallikohtaisia käyttörajoja."
 sources = [
-  "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/models","https://docs.ovhcloud.com/en/guides/public-cloud/ai-machine-learning/ai-endpoints-virtual-models"]
+    "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/models",
+    "https://docs.ovhcloud.com/en/guides/public-cloud/ai-machine-learning/ai-endpoints-virtual-models",
+]
+status = "documentation_only"

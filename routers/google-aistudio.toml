@@ -1,85 +1,88 @@
+error_template = "builtin:openai-compatible"
 schema_version = 1
 
-[provider]
-id = "google-aistudio"
-name = "google-aistudio"
-base_url = "https://googleapis.com"
-api_key_env = "GEMINI_API_KEY"
-timeout = 120
-models_addr = "https://googleapis.com"
-model_switching = true
-
-model = "gemini-3.8-flash"  # oletusmalli
-
-# Mallilista lennonaikaista vaihtoa varten (eri kiintiöperheet Free-tasolla).
-models = [
-  "gemini-3.8-flash",
-  "gemini-4-hydrogen",
-  "gemini-3.6-flash",
-  "gemini-3.5-flash-lite",
-  "gemma-4-31b-it",
+[errors]
+code_paths = [
+    [
+    "error",
+    "code",
+],
+    ["code"],
+    [
+    "detail",
+    "code",
+],
 ]
+extends = "openai_compatible"
+message_paths = [
+    [
+    "error",
+    "message",
+],
+    ["message"],
+    ["detail"],
+]
+prefer_numeric_subcodes = false
+
+[errors.codes]
+429 = "RATE_LIMIT_EXCEEDED"
+RESOURCE_EXHAUSTED = "RATE_LIMIT_EXCEEDED"
+
+[errors.status_messages.429]
+GenerateRequestsPerDay = "DAILY_LIMIT_EXCEEDED"
+PerDay = "DAILY_LIMIT_EXCEEDED"
+PerMinute = "RATE_LIMIT_EXCEEDED"
+
+[provider]
+api_key_env = "GOOGLE_AISTUDIO_API_KEY"
+base_url = "https://googleapis.com"
+id = "google-aistudio"
+model = "gemini-3.8-flash"
+model_switching = true
+models = [
+    "gemini-3.8-flash",
+    "gemini-4-hydrogen",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
+    "gemma-4-31b-it",
+]
+models_addr = "https://googleapis.com"
+name = "google-aistudio"
+timeout = 120
+
+[provider.tier0.limits]
+rpd = 20
+rpm = 5
+tpm = 250000
+
+[provider.tier0.switching]
+cooldown_seconds = 60
+enabled = true
+max_retries_per_model = 0
+strategy = "on_429"
+unknown_limit_policy = "skip"
+
+[provider.tier1.limits]
+rpm = 1000
+tpm = 1000000
 
 [provider.tiers]
 tier0 = "free"
 tier1 = "pay_as_you_go"
 
-# Google AI Studio Free -taso: rajat vaihtelevat malliperheittäin.
-# Päämallilla (gemini-3.8-flash) raja on n. 5 RPM / 20 RPD;
-# varamalleilla (Flash-Lite / Gemma 4) rajat ovat korkeammat (500–14 400 RPD).
-[provider.tier0.limits]
-rpm = 5     # pyyntöä minuutissa (tiukin malli: gemini-3.8-flash)
-rpd = 20    # pyyntöä päivässä (tiukin malli: gemini-3.8-flash)
-tpm = 250000
-
-[provider.tier0.switching]
-enabled = true
-strategy = "on_429"            # "on_429" | "proactive" | "round_robin"
-max_retries_per_model = 0      # RPD:n täyttyessä vaihda suoraan varamalliin
-cooldown_seconds = 60
-unknown_limit_policy = "skip"  # "skip" | "retry" | "fail"
-
-# Maksullinen Tier 1 (arvio, tarkista Google AI Studio -konsolista)
-[provider.tier1.limits]
-rpm = 1000
-tpm = 1000000
-
-[routing]
-preferred_roles = ["coder", "reviewer"]
-strategy = "on_429"
-cooldown_seconds = 60
-
-[errors]
-extends = "openai_compatible"
-prefer_numeric_subcodes = false
-
-code_paths = [
-  ["error", "code"],
-  ["code"],
-  ["detail", "code"],
-]
-
-message_paths = [
-  ["error", "message"],
-  ["message"],
-  ["detail"],
-]
-
-[errors.codes]
-"429" = "RATE_LIMIT_EXCEEDED"
-"RESOURCE_EXHAUSTED" = "RATE_LIMIT_EXCEEDED"
-
-[errors.status_messages."429"]
-"PerDay" = "DAILY_LIMIT_EXCEEDED"
-"GenerateRequestsPerDay" = "DAILY_LIMIT_EXCEEDED"
-"PerMinute" = "RATE_LIMIT_EXCEEDED"
-
 [research]
-status = "checked"
 checked_on = "2026-12-07"
 notes = "Google AI Studio OpenAI-yhteensopiva päätepiste. Eri malliperheillä on omat Free-kiintiönsä."
 sources = [
-  "https://google.com",
-  "https://google.com",
+    "https://google.com",
+    "https://google.com",
 ]
+status = "checked"
 
+[routing]
+cooldown_seconds = 60
+preferred_roles = [
+    "coder",
+    "reviewer",
+]
+strategy = "on_429"

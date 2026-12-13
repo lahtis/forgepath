@@ -1,23 +1,32 @@
-# Research profile. Import format draft.
 schema_version = 1
 
 [provider]
-models_path = "/models"
-id = "exoscale"
-name = "Exoscale – On-Demand Inference"
-country = "Sveitsi"
-region = "europe"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "EXOSCALE_API_KEY"
 base_url = "https://inference.at-vie-2.exoscale-cloud.com/v1"
+chat_path = "/chat/completions"
+country = "Sveitsi"
+id = "exoscale"
+model = "Qwen3.8-27B"
+models = [
+    "Qwen3.8-27B",
+    "Qwen3-Embedding-8B",
+]
+models_path = "/models"
+name = "Exoscale – On-Demand Inference"
+protocol = "openai_chat_completions"
+region = "europe"
+timeout = 120
 
 [provider.auth]
+description = "Bearer"
 header = "Authorization"
 scheme = "Bearer"
-description = "Bearer"
 
 [research]
-status = "documentation_only"
-checked_on = "2026-12-06"
-notes = "Kutsupohjainen esikatselu Wienissä."
+checked_on = "2026-12-12"
+notes = "Kutsupohjainen esikatselu Wienissä. tällä hetkellä vain Wienin alue at-vie-2"
 sources = ["https://community.exoscale.com/product/concrete-ai/on-demand-inference/quick-start/"]
+status = "checked"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

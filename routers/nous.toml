@@ -1,0 +1,62 @@
+error_template = "builtin:openai-compatible"
+schema_version = 1
+
+[provider]
+api_key_env = "NOUS_API_KEY"
+base_url = "https://inference-api.nousresearch.com/v1"
+id = "nous"
+model = "tencent/hy3:free"
+models = [
+    "tencent/hy3:free",
+    "poolside/laguna-s-2.1:free",
+    "stepfun/step-3.7-flash:free",
+    "poolside/laguna-xs-2.1:free",
+]
+models_addr = "https://inference-api.nousresearch.com/v1/models"
+name = "Nous Research"
+tier = "free"
+timeout = 120
+
+[provider.tier0.limits]
+rpd = 50
+rpm = 50
+tpm = 500000
+
+[provider.tier1.limits]
+rpm = 400
+tpm = 2000000
+
+[provider.tier2.limits]
+rpm = 400
+tpm = 4000000
+
+[provider.tier3.limits]
+rpm = 600
+tpm = 6000000
+
+[provider.tier4.limits]
+rpm = 800
+tpm = 8000000
+
+[provider.tier5.limits]
+rpm = 1600
+tpm = 16000000
+
+[provider.tier6.limits]
+rpm = 180
+tpm = 720000
+
+[provider.tiers]
+tier0 = "free"
+tier1 = "basic"
+tier2 = "plus"
+tier3 = "Scale"
+tier4 = "Super"
+tier5 = "Ultra"
+tier6 = "default"
+
+[research]
+checked_on = "2026-12-11"
+notes = ""
+sources = ["https://nousresearch.com/"]
+status = "checked"

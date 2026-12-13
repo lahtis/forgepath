@@ -1,25 +1,35 @@
-# Research profile. Import format draft.
 schema_version = 1
 
 [provider]
-models_path = "/models"
-id = "fireworks"
-name = "Fireworks AI"
-country = "Yhdysvallat"
-region = "americas"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
-base_url = "https://api.fireworks.ai/inference/v1"
-example_model = "accounts/fireworks/models/glm-5p3-flash"
 api_key_env = "FIREWORKS_API_KEY"
+base_url = "https://api.fireworks.ai/inference/v1"
+chat_path = "/chat/completions"
+country = "Yhdysvallat"
+example_model = "accounts/fireworks/models/glm-5p3-flash"
+id = "fireworks"
+model = "accounts/fireworks/models/glm-5p3"
+model_switching = true
+models_addr = "https://api.fireworks.ai/v1/accounts/{account_id}/models"
+models_path = "/models"
+name = "Fireworks AI"
+protocol = "openai_chat_completions"
+region = "americas"
+timeout = 120
 
 [provider.auth]
+description = "Bearer"
 header = "Authorization"
 scheme = "Bearer"
-description = "Bearer"
 
 [research]
-status = "documentation_only"
-checked_on = "2026-12-06"
-notes = "Mallien tunnisteissa voi olla tilin ja mallin nimi."
+checked_on = "2026-12-12"
+notes = """
+Mallien tunnisteissa voi olla tilin ja mallin nimi.
+https://api.fireworks.ai/v1/accounts/{account_id}/models (vaatii account_id-parametrin; palvelimettomien mallien suodattamiseen voi lisätä ?filter=supports_serverless%3Dtrue) 
+
+Kyllä. Määritä pyyntörungon model-parametrilla, arvo on mallin täydellinen ID (kuten accounts/fireworks/models/deepseek-v4p1-flash-1017)"""
 sources = ["https://docs.fireworks.ai/tools-sdks/openai-compatibility"]
+status = "checked"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

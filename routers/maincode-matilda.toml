@@ -1,21 +1,26 @@
-# Research profile. Import format draft.
+error_template = "builtin:openai-compatible"
 schema_version = 1
 
 [provider]
+api_key_env = "MAINCODE_MATILDA_API_KEY"
+base_url = ""
+country = "Australia"
+example_model = "matilda-chat"
 id = "maincode-matilda"
 name = "Maincode Matilda"
-country = "Australia"
 region = "oceania"
-example_model = "matilda-chat"
 
 [provider.auth]
 description = "API key"
 
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "API-avain luodaan tilin asetuksista. API laskutetaan tokeneista. Starter-tason chat- ja koodikäyttö on erillinen. Tarkka API-osoite jäi varmistamatta."
-sources = ["https://maincode.com/matilda/api", "https://maincode.com/pricing"]
+sources = [
+    "https://maincode.com/matilda/api",
+    "https://maincode.com/pricing",
+]
+status = "documentation_only"
 
 [research.api_access]
 kind = "paid"

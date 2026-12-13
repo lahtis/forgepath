@@ -1,24 +1,26 @@
-# Research profile. Import format draft.
+error_template = "builtin:openai-compatible"
 schema_version = 1
 
 [provider]
-id = "ibm-watsonx"
-name = "IBM – watsonx.ai"
-country = "Yhdysvallat"
-region = "americas"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "IBM_WATSONX_API_KEY"
+base_url = ""
 base_url_template = "https://{region}.{cloud-provider-domain}/ml/gateway/v1"
-models_path = "/models"
+chat_path = "/chat/completions"
+country = "Yhdysvallat"
 example_model = "azure/gpt-4o"
+id = "ibm-watsonx"
+models_path = "/models"
+name = "IBM – watsonx.ai"
+protocol = "openai_chat_completions"
+region = "americas"
 
 [provider.auth]
+description = "Bearer, IBM IAM -tunnus"
 header = "Authorization"
 scheme = "Bearer"
-description = "Bearer, IBM IAM -tunnus"
 
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Inferencing Gateway käyttää IBM IAM -tunnusta ja käyttöympäristön osoitetta."
 sources = ["https://www.ibm.com/docs/en/watsonx/saas?topic=generation-inferencing-gateway-models"]
+status = "documentation_only"

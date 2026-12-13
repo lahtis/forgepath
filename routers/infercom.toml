@@ -1,0 +1,51 @@
+error_template = "builtin:openai-compatible"
+schema_version = 1
+
+[provider]
+api_key_env = "INFERCOM_API_KEY"
+base_url = "https://api.infercom.ai/v1"
+country = "Luxemburg"
+id = "infercom"
+model = "E5-Mistral-7B-Instruct"
+models = [
+    "E5-Mistral-7B-Instruct",
+    "MiniMax-M3.1-Flash",
+    "Whisper-Large-v3",
+    "gemma-4-31B-it",
+    "gpt-oss-120b",
+]
+models_addr = "https://api.infercom.ai/v1/models"
+name = "Infercom SCS"
+region = "europe"
+tier = "trial"
+timeout = 120
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+
+[provider.tier0.limits]
+rpd = 20
+rpm = 20
+
+[provider.tier1.limits]
+rpd = 50000
+rpm = 150
+
+[provider.tier2.limits]
+rpd = 100000
+rpm = 500
+
+[provider.tiers]
+tier0 = "free"
+tier1 = "developer"
+tier2 = "enterprise"
+
+[research]
+checked_on = "2026-12-12"
+notes = "5 € krediittiä uudelle tilille, voimassa 30 päivää. Erottuu datakäytännöllään: EU-isännöidyt mallit käsitellään EU:ssa eikä promptteja käytetä koulutukseen, mikä on koodin kannalta plussa. Global Catalog -mallit taas ajetaan EU:n ulkopuolella."
+sources = [
+    "https://infercom.ai/inference-api/",
+    "https://docs.infercom.ai/en/models/rate-limits",
+]
+status = "checked"

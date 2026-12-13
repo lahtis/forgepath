@@ -1,20 +1,30 @@
-# Research profile. Import format draft.
 schema_version = 1
 
 [provider]
-id = "azure-openai"
-name = "Microsoft – Azure OpenAI"
-country = "Yhdysvallat"
-region = "americas"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "AZURE_OPENAI_API_KEY"
+base_url = "https://{resource-name}.openai.azure.com/openai/v1/"
 base_url_template = "https://{resource}.openai.azure.com/openai/v1"
+chat_path = "/chat/completions"
+country = "Yhdysvallat"
+id = "azure-openai"
+model = "gpt-4o"
+model_switching = true
+models_addr = "https://{resource-name}.openai.azure.com/openai/v1/models"
+name = "Microsoft – Azure OpenAI"
+protocol = "openai_chat_completions"
+region = "americas"
+timeout = 120
 
 [provider.auth]
 description = "api-key tai Entra Bearer"
+header = "Authorization"
+scheme = "Bearer"
 
 [research]
-status = "documentation_only"
-checked_on = "2026-12-06"
+checked_on = "2026-12-12"
 notes = "Azure-käyttöönoton nimi toimii mallitunnuksena."
 sources = ["https://learn.microsoft.com/en-us/azure/ai-services/openai/api-version-lifecycle"]
+status = "checked"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

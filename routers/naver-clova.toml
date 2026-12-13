@@ -1,24 +1,25 @@
-# Research profile. Import format draft.
+error_template = "builtin:openai-compatible"
 schema_version = 1
 
 [provider]
-id = "naver-clova"
-name = "NAVER Cloud – CLOVA Studio"
-country = "Etelä-Korea"
-region = "asia"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "NAVER_CLOVA_API_KEY"
 base_url = "https://clovastudio.stream.ntruss.com/v1/openai"
-models_path = "/models"
+chat_path = "/chat/completions"
+country = "Etelä-Korea"
 example_model = "HCX-005"
+id = "naver-clova"
+models_path = "/models"
+name = "NAVER Cloud – CLOVA Studio"
+protocol = "openai_chat_completions"
+region = "asia"
 
 [provider.auth]
+description = "Bearer"
 header = "Authorization"
 scheme = "Bearer"
-description = "Bearer"
 
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Valitse CLOVA Studio -mallitunnus ja käyttöalue dokumentaatiosta."
 sources = ["https://api.ncloud-docs.com/docs/en/clovastudio-openaicompatibility"]
+status = "documentation_only"

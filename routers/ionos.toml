@@ -1,24 +1,25 @@
-# Research profile. Import format draft.
+error_template = "builtin:openai-compatible"
 schema_version = 1
 
 [provider]
-id = "ionos"
-name = "IONOS Cloud – AI Model Hub"
-country = "Saksa"
-region = "europe"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "IONOS_API_KEY"
 base_url = "https://openai.inference.de-txl.ionos.com/v1"
-models_path = "/models"
+chat_path = "/chat/completions"
+country = "Saksa"
 example_model = "openai/gpt-oss-120b"
+id = "ionos"
+models_path = "/models"
+name = "IONOS Cloud – AI Model Hub"
+protocol = "openai_chat_completions"
+region = "europe"
 
 [provider.auth]
+description = "Bearer"
 header = "Authorization"
 scheme = "Bearer"
-description = "Bearer"
 
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Tarkista organisaatiolle ja alueelle kuuluva osoite."
 sources = ["https://docs.ionos.com/api-reference/ai/ai-model-hub/chat-completions/create-chat-completion"]
+status = "documentation_only"

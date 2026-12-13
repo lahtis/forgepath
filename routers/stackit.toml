@@ -1,30 +1,32 @@
-# Research profile. Import format draft.
+error_template = "builtin:openai-compatible"
 schema_version = 1
-
-[provider]
-id = "stackit"
-name = "STACKIT – AI Model Serving"
-country = "Saksa"
-region = "europe"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
-base_url = "https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1"
-models_path = "/models"
-example_model = "Qwen/Qwen3-VL-235B-A22B-Instruct-FP8"
-
-[provider.auth]
-header = "Authorization"
-scheme = "Bearer"
-description = "Bearer"
-
-[research]
-status = "documentation_only"
-checked_on = "2026-12-06"
-notes = "Jaetut mallit. Luo ensin palvelutunnus ja käyttöoikeus."
-sources = ["https://docs.stackit.cloud/products/data-and-ai/ai-model-serving/how-tos/use-the-models/"]
 
 [[limits]]
 model = "Qwen/Qwen3-VL-235B-A22B-Instruct-FP8"
 rpm = 30
-tpm = 350000
 source = "https://docs.stackit.cloud/products/data-and-ai/ai-model-serving/basics/available-shared-models/"
+tpm = 350000
+
+[provider]
+api_key_env = "STACKIT_API_KEY"
+base_url = "https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1"
+chat_path = "/chat/completions"
+country = "Saksa"
+example_model = "Qwen/Qwen3-VL-235B-A22B-Instruct-FP8"
+id = "stackit"
+models_path = "/models"
+name = "STACKIT – AI Model Serving"
+protocol = "openai_chat_completions"
+region = "europe"
+timeout = 120
+
+[provider.auth]
+description = "Bearer"
+header = "Authorization"
+scheme = "Bearer"
+
+[research]
+checked_on = "2026-12-06"
+notes = "Jaetut mallit. Luo ensin palvelutunnus ja käyttöoikeus."
+sources = ["https://docs.stackit.cloud/products/data-and-ai/ai-model-serving/how-tos/use-the-models/"]
+status = "documentation_only"

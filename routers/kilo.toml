@@ -1,0 +1,32 @@
+error_template = "builtin:openai-compatible"
+schema_version = 1
+
+[provider]
+api_key_env = "KILO_API_KEY"
+base_url = "https://ai-gateway.kilo.ai/api/v1"
+id = "kilo"
+model = "openrouter/free"
+models = [
+    "stepfun/step-3.7-flash:free",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "poolside/laguna-m.1:free",
+    "openrouter/free",
+]
+models_addr = "https://ai-gateway.kilo.ai/api/v1/models"
+name = "Kilo gateway"
+tier = "free"
+timeout = 120
+
+[provider.tier0.limits]
+rpm = 3
+
+[provider.tiers]
+tier0 = "free"
+
+[research]
+checked_on = "2026-12-11"
+notes = """
+Raja: 200 pyyntöä/tunti
+Vastaa keskiarvoa: ~3,3 pyyntöä/min"""
+sources = []
+status = "checked"

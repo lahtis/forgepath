@@ -1,24 +1,25 @@
-# Research profile. Import format draft.
+error_template = "builtin:openai-compatible"
 schema_version = 1
 
 [provider]
-models_path = "/models"
-id = "iflytek"
-name = "iFlytek – Spark"
-country = "Kiina"
-region = "asia"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "IFLYTEK_API_KEY"
 base_url = "https://spark-api-open.xf-yun.com/v1"
+chat_path = "/chat/completions"
+country = "Kiina"
 example_model = "generalv3.5"
+id = "iflytek"
+models_path = "/models"
+name = "iFlytek – Spark"
+protocol = "openai_chat_completions"
+region = "asia"
 
 [provider.auth]
+description = "Bearer, API Password"
 header = "Authorization"
 scheme = "Bearer"
-description = "Bearer, API Password"
 
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Spark-dokumentaation HTTP OpenAI -reitti. iFlytekin MaaS-palvelulla on erillinen osoite."
 sources = ["https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html"]
+status = "documentation_only"

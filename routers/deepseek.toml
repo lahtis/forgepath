@@ -1,25 +1,35 @@
-# Research profile. Import format draft.
 schema_version = 1
 
 [provider]
-models_path = "/models"
-id = "deepseek"
-name = "DeepSeek"
-country = "Kiina"
-region = "asia"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
-base_url = "https://api.deepseek.com"
-example_model = "deepseek-flash"
 api_key_env = "DEEPSEEK_API_KEY"
+base_url = "https://api.deepseek.com"
+chat_path = "/chat/completions"
+country = "Kiina"
+example_model = "deepseek-flash"
+id = "deepseek"
+model = "deepseek-flash"
+model_switching = true
+models_addr = "https://api.deepseek.com/models"
+models_path = "/models"
+name = "DeepSeek"
+protocol = "openai_chat_completions"
+region = "asia"
+tier = "paid"
+timeout = 120
 
 [provider.auth]
+description = "Bearer"
 header = "Authorization"
 scheme = "Bearer"
-description = "Bearer"
 
 [research]
-status = "documentation_only"
-checked_on = "2026-12-06"
-notes = "OpenAI Chat Completions. Dokumentaatio käyttää erillistä Anthropic-osoitetta kyseiseen protokollaan."
+checked_on = "2026-12-12"
+notes = """
+OpenAI Chat Completions. Dokumentaatio käyttää erillistä Anthropic-osoitetta kyseiseen protokollaan.
+DeepSeek ei rajoita pyyntöjen nopeutta tai tokenvirtaa minuutti- tai päivätasolla, vaan ainoastaan samanaikaisten pyyntöjen määrää (concurrency). (deepseek-flash\t2500, deepseek-v4-pro 500) 
+DeepSeek tukee myös Anthropic-yhteensopivaa päätepistettä https://api.deepseek.com/anthropic"""
 sources = ["https://api-docs.deepseek.com/"]
+status = "checked"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

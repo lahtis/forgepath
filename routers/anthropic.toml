@@ -1,25 +1,30 @@
-# Research profile. Import format draft.
 schema_version = 1
 
 [provider]
-models_path = "/models"
-models_addr = "https://api.anthropic.com/v1/models"
-id = "anthropic"
-name = "Anthropic – Claude"
-country = "Yhdysvallat"
-region = "americas"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
-base_url = "https://api.anthropic.com/v1"
 api_key_env = "ANTHROPIC_API_KEY"
+base_url = "https://api.anthropic.com/v1"
+chat_path = "/chat/completions"
+country = "Yhdysvallat"
+id = "anthropic"
+model = "claude-opus-5-5"
+model_switching = true
+models_addr = "https://api.anthropic.com/v1/models"
+models_path = "/models"
+name = "Anthropic – Claude"
+protocol = "openai_chat_completions"
+region = "americas"
+timeout = 120
 
 [provider.auth]
+description = "Bearer"
 header = "Authorization"
 scheme = "Bearer"
-description = "Bearer"
 
 [research]
-status = "documentation_only"
-checked_on = "2026-12-06"
+checked_on = "2026-12-12"
 notes = "OpenAI SDK -yhteensopivuuskerros. Natiivi Messages API käyttää eri polkua ja tunnistusta."
 sources = ["https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk"]
+status = "checked"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

@@ -1,23 +1,34 @@
-# Research profile. Import format draft.
 schema_version = 1
 
 [provider]
-id = "cloudflare"
-name = "Cloudflare – Workers AI"
-country = "Yhdysvallat"
-region = "americas"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "CLOUDFLARE_API_KEY"
+base_url = "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
 base_url_template = "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
+chat_path = "/chat/completions"
+country = "Yhdysvallat"
 example_model = "@cf/meta/llama-3.1-8b-instruct"
+id = "cloudflare"
+model = "@cf/moonshotai/kimi-k2.7-code"
+model_switching = true
+models_addr = "https://developers.cloudflare.com/workers-ai/models/"
+name = "Cloudflare – Workers AI"
+protocol = "openai_chat_completions"
+region = "americas"
+tier = "free"
+timeout = 120
 
 [provider.auth]
+description = "Bearer"
 header = "Authorization"
 scheme = "Bearer"
-description = "Bearer"
 
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
-notes = "Cloudflare-tilitunnus kuuluu osoitteeseen. Käytä Workers AI -oikeudet sisältävää tokenia."
+notes = """
+Cloudflare-tilitunnus kuuluu osoitteeseen. Käytä Workers AI -oikeudet sisältävää tokenia.
+10 000 Neurons/day"""
 sources = ["https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/"]
+status = "checked"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

@@ -1,74 +1,132 @@
-# Research profile. Import format draft.
 schema_version = 1
 
 [provider]
-models_path = "/models"
-id = "fikra"
-name = "Fikra API"
-country = "Kenia"
-region = "africa"
-example_model = "qwen3.8-27b-free"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "FIKRA_API_KEY"
 base_url = "https://api.fikraapi.co.ke/v1"
+chat_path = "/chat/completions"
+country = "Kenia"
+example_model = "qwen3.8-27b-free"
+id = "fikra"
+model = "deepseek-v4-flash-0731"
+model_switching = true
+models = [
+    "9jalingo-stt-1",
+    "9jalingo-tts-1",
+    "deepseek-v4-flash-0731",
+    "deepseek-v4-pro-pinned",
+    "deepseek-v4.1-flash",
+    "deepseek-v4.1-flash-1017",
+    "deepseek-v4.1-flash-pinned",
+    "dola-seed-2.1-turbo",
+    "fikra-auto",
+    "fikra-auto-pro",
+    "fikra-code-35b",
+    "fikra-pro-120b",
+    "fikra-qwen-27b-abliterated",
+    "fikra-stt",
+    "fikra-tts",
+    "gemini-4-hydrogen",
+    "gemini-decision-1",
+    "glm-5.2",
+    "glm-5.3",
+    "glm-5.3-flash",
+    "gpt-6.3-astra",
+    "inkling-2-small",
+    "inkling-small",
+    "kimi-k3",
+    "mimo-v2.6-pro",
+    "minimax-h3",
+    "nvidia-nemotron-3.5-super-vl",
+    "nyota-embeddings-1",
+    "nyota-multilingual-1",
+    "qwen-embedding",
+    "qwen-plus",
+    "qwen3.6-35b",
+    "qwen3.8-27b",
+    "qwen3.8-max",
+    "qwen4-max",
+    "seed-2.0-code",
+    "seed-2.0-lite",
+    "seed-2.0-mini",
+    "seed-2.0-pro",
+    "seedream-4.0",
+    "seedream-4.5",
+    "seedream-5-5",
+    "seedream-5.0-flash",
+    "seedream-5.0-lite",
+    "seedream-5.0-pro",
+]
+models_addr = "https://api.fikraapi.co.ke/v1/models"
+models_path = "/models"
+name = "Fikra API"
+protocol = "openai_chat_completions"
+region = "africa"
+timeout = 120
 
 [provider.auth]
-header = "Authorization"
-scheme = "Bearer"
 description = "API key"
-
+header = "Authorization"
 models = [
-  "fikra-qwen-27b-abliterated",
-  "9jalingo-stt-1",
-  "9jalingo-tts-1",
-  "inkling-2-small",
-  "inkling-small",
-  "seedream-5.0-pro",
-  "seedream-5.0-flash",
-  "seedream-5.0-lite",
-  "seedream-4.5",
-  "seedream-4.0",
-  "qwen-plus",
-  "qwen3.6-35b",
-  "dola-seed-2.1-turbo",
-  "seed-2.0-code",
-  "seed-2.0-lite",
-  "seed-2.0-mini",
-  "seed-2.0-pro",
-  "qwen4-max",
-  "gemini-4-hydrogen",
-  "seedream-5-5",
-  "gemini-decision-1",
-  "qwen3.8-max",
-  "deepseek-v4-pro-pinned",
-  "deepseek-v4.1-flash-pinned",
-  "deepseek-v4-flash-pinned",
-  "fikra-tts",
-  "fikra-stt",
-  "qwen-embedding",
-  "glm-5.3",
-  "deepseek-v4.1-flash-1017",
-  "glm-5.2",
-  "mimo-v2.6-pro",
-  "deepseek-v4-flash-0731",
-  "qwen3.8-27b",
-  "kimi-k3",
-  "glm-5.3-flash",
-  "deepseek-v4.1-flash",
-  "nvidia-nemotron-3.5-super-vl",
-  "minimax-h3",
-  "fikra-pro-120b",
-  "fikra-auto",
-  "fikra-auto-pro",
-  "fikra-code-35b",
+    "fikra-qwen-27b-abliterated",
+    "9jalingo-stt-1",
+    "9jalingo-tts-1",
+    "inkling-2-small",
+    "inkling-small",
+    "seedream-5.0-pro",
+    "seedream-5.0-flash",
+    "seedream-5.0-lite",
+    "seedream-4.5",
+    "seedream-4.0",
+    "qwen-plus",
+    "qwen3.6-35b",
+    "dola-seed-2.1-turbo",
+    "seed-2.0-code",
+    "seed-2.0-lite",
+    "seed-2.0-mini",
+    "seed-2.0-pro",
+    "qwen4-max",
+    "gemini-4-hydrogen",
+    "seedream-5-5",
+    "gemini-decision-1",
+    "qwen3.8-max",
+    "deepseek-v4-pro-pinned",
+    "deepseek-v4.1-flash-pinned",
+    "deepseek-v4-flash-pinned",
+    "fikra-tts",
+    "fikra-stt",
+    "qwen-embedding",
+    "glm-5.3",
+    "deepseek-v4.1-flash-1017",
+    "glm-5.2",
+    "mimo-v2.6-pro",
+    "deepseek-v4-flash-0731",
+    "qwen3.8-27b",
+    "kimi-k3",
+    "glm-5.3-flash",
+    "deepseek-v4.1-flash",
+    "nvidia-nemotron-3.5-super-vl",
+    "minimax-h3",
+    "fikra-pro-120b",
+    "fikra-auto",
+    "fikra-auto-pro",
+    "fikra-code-35b",
 ]
+scheme = "Bearer"
+
 [research]
-status = "documentation_only"
-checked_on = "2026-12-06"
+checked_on = "2026-12-12"
 notes = "Maksuton mallireitti ilman korttia. Ilmaismallin syötteitä ja vastauksia voidaan käyttää koulutukseen."
 sources = [
-  "https://api.fikraapi.co.ke/v1/models","https://docs.fikraapi.co.ke/", "https://docs.fikraapi.co.ke/fikra-code"]
+    "https://api.fikraapi.co.ke/v1/models",
+    "https://docs.fikraapi.co.ke/",
+    "https://docs.fikraapi.co.ke/fikra-code",
+    "fikraapi.co.ke/pricing",
+]
+status = "checked"
 
 [research.api_access]
-kind = "free"
 credit_card_required = false
+kind = "free"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

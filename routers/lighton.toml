@@ -1,23 +1,24 @@
-# Research profile. Import format draft.
+error_template = "builtin:openai-compatible"
 schema_version = 1
 
 [provider]
-models_path = "/models"
-id = "lighton"
-name = "LightOn – Paradigm"
-country = "Ranska"
-region = "europe"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "LIGHTON_API_KEY"
 base_url = "https://paradigm.lighton.ai/api/v2"
+chat_path = "/chat/completions"
+country = "Ranska"
+id = "lighton"
+models_path = "/models"
+name = "LightOn – Paradigm"
+protocol = "openai_chat_completions"
+region = "europe"
 
 [provider.auth]
+description = "Bearer"
 header = "Authorization"
 scheme = "Bearer"
-description = "Bearer"
 
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Mallin käyttöoikeus riippuu Paradigm-tilistä."
 sources = ["https://docs.lighton.ai/en/developer-resources/api-fundamentals/openai-compatibility"]
+status = "documentation_only"

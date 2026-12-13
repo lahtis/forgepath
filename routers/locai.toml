@@ -1,26 +1,30 @@
-# Research profile. Import format draft.
+error_template = "builtin:openai-compatible"
 schema_version = 1
 
 [provider]
-models_path = "/models"
-id = "locai"
-name = "LocAI"
-country = "Australia"
-region = "oceania"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "LOCAI_API_KEY"
 base_url = "https://api.locai.com.au/v1"
+chat_path = "/chat/completions"
+country = "Australia"
+id = "locai"
+models_path = "/models"
+name = "LocAI"
+protocol = "openai_chat_completions"
+region = "oceania"
 
 [provider.auth]
+description = "API key"
 header = "Authorization"
 scheme = "Bearer"
-description = "API key"
 
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Käyttö veloitetaan etukäteen ladatusta AUD-saldosta. Kortitonta kokeilua ei vahvistettu."
-sources = ["https://locai.com.au/docs", "https://www.locai.com.au/pricing"]
+sources = [
+    "https://locai.com.au/docs",
+    "https://www.locai.com.au/pricing",
+]
+status = "documentation_only"
 
 [research.api_access]
 kind = "paid"

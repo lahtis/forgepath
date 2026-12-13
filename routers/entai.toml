@@ -1,27 +1,37 @@
-# Research profile. Import format draft.
 schema_version = 1
 
 [provider]
-models_path = "/models"
-id = "entai"
-name = "Entai Labs Inference"
-region = "africa"
-example_model = "entai-moe"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "ENTAI_API_KEY"
 base_url = "https://entailabs.ai/openai/v1"
+chat_path = "/chat/completions"
+example_model = "entai-moe"
+id = "entai"
+model = "GPT-OSS 20B"
+models = [
+    "GPT-OSS 20B",
+    "GPT-OSS 120B",
+]
+models_addr = "https://entailabs.ai/openai/v1/models"
+models_path = "/models"
+name = "Entai Labs Inference"
+protocol = "openai_chat_completions"
+region = "africa"
+timeout = 120
 
 [provider.auth]
+description = "API key"
 header = "Authorization"
 scheme = "Bearer"
-description = "API key"
 
 [research]
-status = "documentation_only"
-checked_on = "2026-12-06"
+checked_on = "2026-12-12"
 notes = "Palvelu toimii useassa Afrikan maassa. Avainta pyydetään sähköpostitse. Ennakkomaksu onnistuu esimerkiksi tilisiirrolla, M-Pesalla tai EcoCashilla."
 sources = ["https://entailabs.ai/inference"]
+status = "checked"
 
 [research.api_access]
-kind = "paid"
 credit_card_required = false
+kind = "paid"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

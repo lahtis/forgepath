@@ -1,17 +1,89 @@
+error_template = "builtin:openai-compatible"
 schema_version = 1
 
+[errors]
+code_paths = [
+    [
+    "error",
+    "code",
+],
+    ["code"],
+    [
+    "detail",
+    "code",
+],
+]
+extends = "openai_compatible"
+message_paths = [
+    [
+    "error",
+    "message",
+],
+    ["message"],
+    ["detail"],
+]
+prefer_numeric_subcodes = false
+
+[errors.codes]
+429 = "RATE_LIMIT_EXCEEDED"
+RESOURCE_EXHAUSTED = "RATE_LIMIT_EXCEEDED"
+
+[errors.status_messages.429]
+GenerateRequestsPerDay = "DAILY_LIMIT_EXCEEDED"
+PerDay = "DAILY_LIMIT_EXCEEDED"
+PerMinute = "RATE_LIMIT_EXCEEDED"
+
 [provider]
-models_addr = "https://generativelanguage.googleapis.com/v1beta/openai/models"
-id = "gemini"
-name = "Gemini"
-base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
-model = "gemini-3.8-flash"          # tarkista ajantasainen malli-ID
 api_key_env = "GEMINI_API_KEY"
-timeout = 120
+base_url = "https://googleapis.com"
+id = "gemini"
+model = "gemini-3.8-flash"
+model_switching = true
+models = [
+    "gemini-3.8-flash",
+    "gemini-4-hydrogen",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
+    "gemma-4-31b-it",
+]
+models_addr = "https://googleapis.com"
+name = "google-aistudio"
 tier = "free"
+timeout = 120
+
+[provider.tier0.limits]
+rpd = 20
+rpm = 5
+tpm = 250000
+
+[provider.tier0.switching]
+cooldown_seconds = 60
+enabled = true
+max_retries_per_model = 0
+strategy = "on_429"
+unknown_limit_policy = "skip"
+
+[provider.tier1.limits]
+rpm = 1000
+tpm = 1000000
+
+[provider.tiers]
+tier0 = "free"
+tier1 = "pay_as_you_go"
 
 [research]
-status = "draft"
-checked_on = ""
-notes = "Normalisoitu vanhasta provider-muodosta; tarkista malli-ID ja rajat."
-sources = []
+checked_on = "2026-12-07"
+notes = "Google AI Studio OpenAI-yhteensopiva päätepiste. Eri malliperheillä on omat Free-kiintiönsä."
+sources = [
+    "https://google.com",
+    "https://google.com",
+]
+status = "checked"
+
+[routing]
+cooldown_seconds = 60
+preferred_roles = [
+    "coder",
+    "reviewer",
+]
+strategy = "on_429"

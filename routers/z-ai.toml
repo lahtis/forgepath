@@ -1,25 +1,57 @@
-# Research profile. Import format draft.
 schema_version = 1
 
 [provider]
-models_path = "/models"
-id = "z-ai"
-name = "Z.ai – Zhipu"
-country = "Kiina"
-region = "asia"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "Z_AI_API_KEY"
 base_url = "https://api.z.ai/api/paas/v4"
+chat_path = "/chat/completions"
+country = "Kiina"
 example_model = "glm-5.4"
-api_key_env = "ZAI_API_KEY"
+id = "z-ai"
+model = "GLM-4.7-Flash"
+models = [
+    "GLM-4.7-Flash",
+    "GLM-4.5-Flash",
+    "GLM-4.6V-Flash",
+]
+models_path = "/models"
+name = "Z.ai – Zhipu"
+protocol = "openai_chat_completions"
+region = "asia"
+tier = "free"
+timeout = 120
 
 [provider.auth]
+description = "Bearer"
 header = "Authorization"
 scheme = "Bearer"
-description = "Bearer"
+
+[provider.tier0.limits]
+
+[provider.tier1.limits]
+rpm = 10
+tpm = 50000
+
+[provider.tier2.limits]
+rpm = 30
+tpm = 150000
+
+[provider.tier3.limits]
+rpm = 60
+tpm = 300000
+
+[provider.tiers]
+tier0 = "free"
+tier1 = "lite"
+tier2 = "Pro"
+tier3 = "Max"
 
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
-notes = "Yleis-API. Coding Planin reitti ja tiliehdot tarkistetaan erikseen."
+notes = """
+Yleis-API. Coding Planin reitti ja tiliehdot tarkistetaan erikseen.
+Ilmais tilin 1 samanaikainen pyyntö (virallinen mekanismi) tai ~1 QPS (noin 1 pyyntö sekunnissa)" (käytännön havainto)."""
 sources = ["https://docs.z.ai/api-reference/introduction"]
+status = "documentation_only"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

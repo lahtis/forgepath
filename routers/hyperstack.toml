@@ -1,23 +1,24 @@
-# Research profile. Import format draft.
+error_template = "builtin:openai-compatible"
 schema_version = 1
 
 [provider]
-models_path = "/models"
-id = "hyperstack"
-name = "Hyperstack – AI Studio"
-country = "Yhdistynyt kuningaskunta"
-region = "europe"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "HYPERSTACK_API_KEY"
 base_url = "https://console.hyperstack.cloud/ai/api/v1"
+chat_path = "/chat/completions"
+country = "Yhdistynyt kuningaskunta"
 example_model = "zai-org/GLM-5.2"
+id = "hyperstack"
+models_path = "/models"
+name = "Hyperstack – AI Studio"
+protocol = "openai_chat_completions"
+region = "europe"
 
 [provider.auth]
-header = "api_key"
 description = "api_key"
+header = "api_key"
 
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "AI Studion API-avain. Mallit tai omat käyttöönotot tunnistetaan mallin nimellä."
 sources = ["https://docs.hyperstack.cloud/docs/ai-studio-api-reference/chat-completions/"]
+status = "documentation_only"

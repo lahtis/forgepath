@@ -1,25 +1,28 @@
-# Research profile. Import format draft.
 schema_version = 1
 
 [provider]
-id = "xai"
-name = "xAI – Grok"
-country = "Yhdysvallat"
-region = "americas"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
-base_url = "https://api.x.ai/v1"
-models_path = "/models"
-example_model = "grok-4.7"
 api_key_env = "XAI_API_KEY"
+base_url = "https://api.x.ai/v1"
+chat_path = "/chat/completions"
+country = "Yhdysvallat"
+example_model = "grok-4.7"
+id = "xai"
+models_path = "/models"
+name = "xAI – Grok"
+protocol = "openai_chat_completions"
+region = "americas"
+timeout = 120
 
 [provider.auth]
+description = "Bearer"
 header = "Authorization"
 scheme = "Bearer"
-description = "Bearer"
 
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Chat Completions on merkitty vanhentuvaksi. xAI ohjaa uusiin integraatioihin Responses API:n."
 sources = ["https://docs.x.ai/developers/model-capabilities/legacy/chat-completions"]
+status = "documentation_only"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

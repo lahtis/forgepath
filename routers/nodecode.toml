@@ -1,29 +1,32 @@
-# Research profile. Import format draft.
+error_template = "builtin:openai-compatible"
 schema_version = 1
 
 [provider]
-models_path = "/models"
-id = "nodecode"
-name = "Nodecode – Foresight Labs"
-country = "Alankomaat"
-region = "europe"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "NODECODE_API_KEY"
 base_url = "https://api.nodecode.ai/v1"
+chat_path = "/chat/completions"
+country = "Alankomaat"
+id = "nodecode"
+models_path = "/models"
+name = "Nodecode – Foresight Labs"
+protocol = "openai_chat_completions"
+region = "europe"
 
 [provider.auth]
-header = "Authorization"
-scheme = "Bearer"
 description = "Bearer"
-
+header = "Authorization"
 models = [
-  "nodecode-cyber-v1",
-  "nodecode-decide-v1",
-  "nodecode-image-v1",
+    "nodecode-cyber-v1",
+    "nodecode-decide-v1",
+    "nodecode-image-v1",
 ]
+scheme = "Bearer"
+
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Oma tarjoaja ja laskutus. Operaattori on Foresight Labs."
 sources = [
-  "https://api.nodecode.ai/v1/models","https://nodecode.ai/eu-llm-api"]
+    "https://api.nodecode.ai/v1/models",
+    "https://nodecode.ai/eu-llm-api",
+]
+status = "documentation_only"

@@ -1,32 +1,39 @@
-# Research profile. Import format draft.
 schema_version = 1
 
+[[limits]]
+model = "kimi-k3-1-pro"
+rpm = 60
+scope = [
+    "project",
+    "model",
+]
+source = "https://docs.verda.com/inference/rate-limits/"
+tier = "Tier 1"
+tpm = 3000000
+
 [provider]
-models_path = "/models"
-id = "verda"
-name = "Verda – Serverless Inference"
-country = "Suomi"
-region = "europe"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "VERDA_API_KEY"
 base_url = "https://inference.verda.com/v1"
+chat_path = "/chat/completions"
+country = "Suomi"
 example_model = "kimi-k3-1-pro"
+id = "verda"
+models_path = "/models"
+name = "Verda – Serverless Inference"
+protocol = "openai_chat_completions"
+region = "europe"
+timeout = 120
 
 [provider.auth]
+description = "Bearer"
 header = "Authorization"
 scheme = "Bearer"
-description = "Bearer"
 
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Malli aktivoidaan ensin projektin konsolissa."
 sources = ["https://docs.verda.com/inference/quickstart/"]
+status = "documentation_only"
 
-[[limits]]
-tier = "Tier 1"
-model = "kimi-k3-1-pro"
-scope = ["project", "model"]
-rpm = 60
-tpm = 3000000
-source = "https://docs.verda.com/inference/rate-limits/"
+[template_selection]
+error_template = "builtin:openai-compatible"

@@ -1,78 +1,72 @@
-# Research profile. Import format draft.
+error_template = "builtin:mistral"
 schema_version = 1
 
 [provider]
-id = "mistral"
-name = "Mistral AI – La Plateforme"
-country = "Ranska"
-region = "europe"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
-base_url = "https://api.mistral.ai/v1"
 api_key_env = "MISTRAL_API_KEY"
-models_path = "/models"
-
-model = "codestral-2508"  # oletusmalli (matalin)
-
-# Mallilista lennonaikaista vaihtoa varten, mikäli palvelu sitä tukee.
-# Huom: codestral-2508 rajattu alemmaksi (0.03 RPS = ~2 RPM).
+base_url = "https://api.mistral.ai/v1"
+chat_path = "/chat/completions"
+country = "Ranska"
+error_policy = "mistral"
+id = "mistral"
+model = "codestral-2508"
 models = [
-  "codestral-2508",
-  "mistral-small-2603",
-  "mistral-medium-latest",
-  "mistral-large-2512",
+    "codestral-2508",
+    "mistral-small-2603",
+    "mistral-medium-latest",
+    "mistral-large-2512",
 ]
+models_path = "/models"
+name = "Mistral AI – La Plateforme"
+protocol = "openai_chat_completions"
+region = "europe"
+tier = "free"
+timeout = 120
 
 [provider.auth]
+description = "Bearer"
 header = "Authorization"
 scheme = "Bearer"
-description = "Bearer"
-
-[provider.tiers]
-tier0 = "free"       # Nykyinen perustasosi EU-alueella
-tier1 = "developer"  # Korkeamman laskutustason / pyydetyn noston taso
 
 [provider.tier0.limits]
-# Yleisraja 1.00 RPS malleille (large-2512, medium-latest, small-2603)
-rpm = 60             # 1.00 RPS * 60 s
-tpm = 20000          # Varovainen yleisraja (medium/small = 20k, large-2512 = 250k)
-# rpd ei ole Mistralin taulukossa erikseen rajoitettu (jätetty pois tai tyhjäksi)
-
-# Mallikohtaiset poikkeukset (jos skeemasi tukee alitaulukoita)
-[provider.tier0.model_limits."mistral-large-2512"]
-rpm = 60             # 1.00 RPS
-tpm = 250000
-
-[provider.tier0.model_limits."mistral-medium-latest"]
-rpm = 60             # 1.00 RPS
+rpm = 60
 tpm = 20000
 
-[provider.tier0.model_limits."mistral-small-2603"]
-rpm = 60             # 1.00 RPS
-tpm = 20000
-
-[provider.tier0.model_limits."codestral-2508"]
-rpm = 1              # 0.03 RPS (~1.8 RPM -> pyöristetty alaspäin 1 RPM turvalliseksi)
+[provider.tier0.model_limits.codestral-2508]
+rpm = 1
 tpm = 40000
 
+[provider.tier0.model_limits.mistral-large-2512]
+rpm = 60
+tpm = 250000
+
+[provider.tier0.model_limits.mistral-medium-latest]
+rpm = 60
+tpm = 20000
+
+[provider.tier0.model_limits.mistral-small-2603]
+rpm = 60
+tpm = 20000
+
 [provider.tier0.switching]
+cooldown_seconds = 60
 enabled = true
-strategy = "on_429"            # "on_429" | "proactive" | "round_robin"
 max_retries_per_model = 1
-cooldown_seconds = 60          # Riittää hyvin 1.00 RPS ja 0.03 RPS (33 s) palautumiseen
-# Varalla oleva tuntemattomien rajojen käsittely
-unknown_limit_policy = "skip"  # "skip" | "retry" | "fail"
+strategy = "on_429"
+unknown_limit_policy = "skip"
 
 [provider.tier1.limits]
 rpm = 1000
 tpm = 250000
 
+[provider.tiers]
+tier0 = "free"
+tier1 = "developer"
+
 [research]
-status = "verified_with_account_limits"
 checked_on = "2026-12-07"
 notes = "API-polut vahvistettu Mistral Chat API -dokumentaatiosta; tier0-rajat muunnettu EU-tilin Rate limits -taulukosta (RPS -> RPM)."
 sources = [
-  "https://docs.mistral.ai/api/endpoint/chat",
-  "https://mistral.ai"
+    "https://docs.mistral.ai/api/endpoint/chat",
+    "https://mistral.ai",
 ]
-
+status = "verified_with_account_limits"

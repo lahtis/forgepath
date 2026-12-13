@@ -1,24 +1,26 @@
-# Research profile. Import format draft.
+error_template = "builtin:openai-compatible"
 schema_version = 1
 
 [provider]
-id = "siliconflow"
-name = "SiliconFlow – SiliconCloud"
-country = "Kiina"
-region = "asia"
-protocol = "openai_chat_completions"
-chat_path = "/chat/completions"
+api_key_env = "SILICONFLOW_API_KEY"
 base_url = "https://api.siliconflow.com/v1"
-models_path = "/models"
+chat_path = "/chat/completions"
+country = "Kiina"
 example_model = "deepseek-ai/DeepSeek-V3"
+id = "siliconflow"
+models_path = "/models"
+name = "SiliconFlow – SiliconCloud"
+protocol = "openai_chat_completions"
+region = "asia"
+timeout = 120
 
 [provider.auth]
+description = "Bearer"
 header = "Authorization"
 scheme = "Bearer"
-description = "Bearer"
 
 [research]
-status = "documentation_only"
 checked_on = "2026-12-06"
 notes = "Kansainvälisen palvelun osoite. Tarkista sopimusosapuoli erikseen kyseiselle tilille."
 sources = ["https://docs.siliconflow.com/en/userguide/quickstart"]
+status = "documentation_only"

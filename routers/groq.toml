@@ -1,84 +1,87 @@
+error_template = "builtin:openai-compatible"
 schema_version = 1
 
-[provider]
-id = "groq"
-name = "groq"
-base_url = "https://api.groq.com/openai/v1"
-api_key_env = "GROQ_API_KEY"
-timeout = 120
-models_addr = "https://api.groq.com/openai/v1/models"
-model_switching = true
-
-model = "openai/gpt-oss-20b"  # oletusmalli
-
-# Mallilista lennonaikaista vaihtoa varten, mikäli palvelu sitä tukee.
-models = [
-  "openai/gpt-oss-20b",
-  "qwen/qwen3.8-27b",
-  "openai/gpt-oss-120b",
-  "meta-llama/llama-4-scout-17b-16e-instruct",
+[errors]
+code_paths = [
+    [
+    "error",
+    "code",
+],
+    ["code"],
+    [
+    "detail",
+    "code",
+],
 ]
+extends = "openai_compatible"
+message_paths = [
+    [
+    "error",
+    "message",
+],
+    ["message"],
+    ["detail"],
+]
+prefer_numeric_subcodes = false
+
+[errors.codes]
+429 = "RATE_LIMIT_EXCEEDED"
+out_of_free_credits = "QUOTA_EXCEEDED"
+worker_busy = "SERVICE_UNAVAILABLE"
+
+[errors.status_messages.429]
+"daily free quota reached" = "DAILY_LIMIT_EXCEEDED"
+"too many concurrent streams" = "CONCURRENCY_LIMIT_EXCEEDED"
+
+[provider]
+api_key_env = "GROQ_API_KEY"
+base_url = "https://api.groq.com/openai/v1"
+id = "groq"
+model = "openai/gpt-oss-20b"
+model_switching = true
+models = [
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b",
+    "openai/gpt-oss-120b",
+    "meta-llama/llama-prompt-guard-2-86m",
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+]
+models_addr = "https://api.groq.com/openai/v1/models"
+name = "groq"
+tier = "free"
+timeout = 120
+
+[provider.tier0.limits]
+rpd = 1000
+rpm = 30
+
+[provider.tier0.switching]
+cooldown_seconds = 60
+enabled = true
+max_retries_per_model = 1
+strategy = "on_429"
+unknown_limit_policy = "skip"
+
+[provider.tier1.limits]
+rpm = 1000
+tpm = 250000
 
 [provider.tiers]
 tier0 = "free"
 tier1 = "developer"
 
-# Groqin ilmaistaso: rajat vaihtelevat malleittain.
-# Alla olevat luvut ovat esimerkki mallille openai/gpt-oss-20b (tilanne 2026-09).
-# Groqin ilmaistaso 14.12.2026 alkaen: rajat ovat mallikohtaisia
-
-[provider.tier0.limits]
-rpm = 10    # pyyntöä minuutissa per malli
-rpd = 100   # pyyntöä päivässä per malli
-# TPM/TPD-arvoja ei ilmoitettu sähköpostissa, mutta ne voivat olla olemassa;
-# tarkista tarkat arvot Groq-konsolin Limits-sivulta
-
-[provider.tier0.switching]
-enabled = true
-strategy = "on_429"            # "on_429" | "proactive" | "round_robin"
-max_retries_per_model = 1
-cooldown_seconds = 60
-# Varalla oleva tuntemattomien rajojen käsittely
-unknown_limit_policy = "skip"  # "skip" | "retry" | "fail"
-
-# Developer-taso: korkeammat rajat, esim. gpt-oss-20b: 1000 RPM / 250K TPM
-[provider.tier1.limits]
-rpm = 1000
-tpm = 250000
+[research]
+checked_on = "2026-12-7"
+notes = """
+Rikas runtime-referenssi (tiers/routing/errors). Tarkista mallikohtaiset rajat.
+Joulukuu puoliväli 2026 -> RPM 10/min ja RPD 100/päivä"""
+sources = ["https://groq.com/"]
+status = "checked"
 
 [routing]
-preferred_roles = ["coder", "reviewer"]
-strategy = "on_429"
 cooldown_seconds = 60
-
-[errors]
-extends = "openai_compatible"
-prefer_numeric_subcodes = false
-
-code_paths = [
-  ["error", "code"],
-  ["code"],
-  ["detail", "code"],
+preferred_roles = [
+    "coder",
+    "reviewer",
 ]
-
-message_paths = [
-  ["error", "message"],
-  ["message"],
-  ["detail"],
-]
-
-[errors.codes]
-"429" = "RATE_LIMIT_EXCEEDED"
-"out_of_free_credits" = "QUOTA_EXCEEDED"
-"worker_busy" = "SERVICE_UNAVAILABLE"
-
-[errors.status_messages."429"]
-"daily free quota reached" = "DAILY_LIMIT_EXCEEDED"
-"too many concurrent streams" = "CONCURRENCY_LIMIT_EXCEEDED"
-
-
-[research]
-status = "draft"
-checked_on = ""
-notes = "Rikas runtime-referenssi (tiers/routing/errors). Tarkista mallikohtaiset rajat."
-sources = []
+strategy = "on_429"

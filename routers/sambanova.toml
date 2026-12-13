@@ -1,23 +1,32 @@
+error_template = "builtin:openai-compatible"
 schema_version = 1
 
 [provider]
-models_addr = "https://api.sambanova.ai/v1/models"
-id = "sambanova"
-name = "SambaNova"
-base_url = "https://api.sambanova.ai/v1"
-model = "MiniMax-M3.1-Flash"    # tarkista saatavilla oleva :free-malli
 api_key_env = "SAMBANOVA_API_KEY"
-timeout = 120
-tier = "free"
-
+base_url = "https://api.sambanova.ai/v1"
+id = "sambanova"
+model = "MiniMax-M3.1-Flash"
 models = [
-  "GLM-5.3",
-  "MiniMax-M3.1-Flash",
-  "gemma-4-31B-it",
-  "gpt-oss-120b",
+    "GLM-5.3",
+    "MiniMax-M3.1-Flash",
+    "gemma-4-31B-it",
+    "gpt-oss-120b",
 ]
+models_addr = "https://api.sambanova.ai/v1/models"
+name = "SambaNova"
+tier = "free"
+timeout = 120
+
+[provider.tier0.limits]
+rpd = 20
+rpm = 20
+tpd = 200000
+
+[provider.tiers]
+tier0 = "free"
+
 [research]
-status = "draft"
-checked_on = ""
-notes = "Normalisoitu vanhasta providers-muodosta."
+checked_on = "2026-12-11"
+notes = ""
 sources = []
+status = "checked"
