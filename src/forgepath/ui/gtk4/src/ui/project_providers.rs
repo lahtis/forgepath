@@ -170,7 +170,10 @@ pub fn append_choices(
     for (id, instance) in &saved.local_instances {
         append_row(
             id.clone(),
-            instance_label(instance),
+            providers
+                .get(id)
+                .map(|(label, _, _)| label.clone())
+                .unwrap_or_else(|| instance_label(&instance.engine, instance.number)),
             true,
             Some(instance.clone()),
         );
@@ -243,7 +246,7 @@ pub fn append_choices(
         let Some(engine) = engine_picker.active_id() else {
             return;
         };
-        let Some((_, _, form)) = engines.get(engine.as_str()) else {
+        let Some((label, _, form)) = engines.get(engine.as_str()) else {
             return;
         };
         let number = local_selectors
@@ -267,7 +270,7 @@ pub fn append_choices(
         if let Some(filter) = local_filter.upgrade() {
             filter.set_active(false);
         }
-        append_row(id, instance_label(&instance), true, Some(instance));
+        append_row(id, instance_label(label, number), true, Some(instance));
     });
     let open_local = gtk4::Button::with_label(&t.text("ui-project-open-local-setup"));
     open_local.set_visible(false);
@@ -526,22 +529,17 @@ pub fn catalog_providers(
     }
 
     for (id, instance) in project_settings::load_project_settings(project).local_instances {
-        if let Some((_, true, template)) = providers.get(&instance.engine) {
+        if let Some((label, true, template)) = providers.get(&instance.engine) {
             let mut form = template.clone();
             form.base_url.clone_from(&instance.address);
-            providers.insert(id, (instance_label(&instance), true, form));
+            providers.insert(id, (instance_label(label, instance.number), true, form));
         }
     }
     providers
 }
 
-fn instance_label(instance: &project_settings::LocalInstance) -> String {
-    let name = if instance.engine == "ollama" {
-        "Ollama"
-    } else {
-        &instance.engine
-    };
-    format!("{name} {}", instance.number)
+fn instance_label(engine_label: &str, number: u32) -> String {
+    format!("{engine_label} {number}")
 }
 
 fn local_ollama_id(profile: &crate::services::cloud_profiles::CloudProfile) -> String {
