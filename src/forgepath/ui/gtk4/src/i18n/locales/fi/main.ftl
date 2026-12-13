@@ -560,7 +560,7 @@ ui-gitignore-remove = Poista
 ui-gitignore-blank = Tyhjä rivi
 
 ui-project-cloud-services = Projektin pilvipalvelut
-ui-project-cloud-mode-hint = Normaali Planner-palvelu on valittavissa suunnitteluchatiin. Solmu-palvelut löytyvät reitityskaavion valikosta.
+ui-project-cloud-mode-hint = Plannerin ensisijainen palvelu ja varapalvelu tallentuvat projektiasetuksiin. Solmu-palvelut löytyvät reitityskaavion valikosta.
 ui-project-cloud-off = Ei käytössä
 ui-project-cloud-normal = Normaali
 ui-project-cloud-node = Solmu
@@ -601,8 +601,8 @@ ui-project-provider-local = Paikalliset
 ui-project-provider-cloud = Pilvipalvelut
 
 ui-project-provider-role = Rooli
-ui-project-direct-provider = Suunnitteluchatin palvelu
-ui-project-direct-default = Käytä sovelluksen palveluvalintaa
+ui-project-direct-provider = Plannerin ensisijainen palvelu
+ui-project-direct-default = Ei ensisijaista Planner-palvelua
 ui-project-add-provider-node = Lisää palvelusolmu
 
 ui-project-local-instance-add = Lisää

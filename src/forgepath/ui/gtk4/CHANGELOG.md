@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Use the main window provider and model picker for planning chat independently of project Planner preferences.
+
 - Let projects select a planning chat fallback provider.
 
 - Place the selected-only filter on its own row below project provider search.

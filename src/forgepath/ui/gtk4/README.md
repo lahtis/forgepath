@@ -159,7 +159,7 @@ Anthropicin `https://api.anthropic.com/v1/models` voidaan noutaa, kun API-avain 
 
 Avaa **Projektiasetukset → Pilvipalveluiden osoiteparametrit**, valitse palvelu haettavasta valikosta ja paina **Lisää palvelu**. Suodattimia ovat Ilmainen, Maksullinen, Kokeilu, Käytön mukaan ja Ilmainen + käytön mukaan. Valikko lukee katalogin ja omat palvelut. Samalla tunnisteella oma määritys määrää nimen ja tilitasot. Osoitekentät yhdistetään molemmista määrityksistä. Näkyviin tulevat vain osoitemallien käyttämät kentät. Arvot ovat valinnaisia projektia tallennettaessa ja kenttien vihjeet kertovat, mistä arvot löytyvät. **Nouda** täyttää aktiivisen projektin arvoilla paikkamerkit `{resource_name}`, `{resource-name}`, `{account_id}`, `{accountid}`, `{account-id}`, `{workspace_id}`, `{workspaceid}`, `{workspace-id}` ja `{region}`. Katalogiin tallentuu osoitemalli.
 
-Avaa **Projektin asetukset → Mallit ja palvelut**. Haun yläpuolelta voit valita **Paikalliset** tai **Pilvipalvelut**. Lista lukee Katalogin ja Omat palvelut ja näyttää vain tarkistetut tai tilikohtaisilla rajoilla tarkistetut määritykset. Oma määritys ratkaisee tarkistustilan, jos tunniste on sama. Paikallinen taso tai alue merkitsee palvelun paikalliseksi. Valitse palvelulle **Ei käytössä**, **Normaali** tai **Solmu** ja tallenna. Valinnat tallentuvat projektin GTK4-asetuksiin. Valitse palvelulle myös rooli. Normaali Planner -palvelun voi valita suunnitteluchatin palveluksi samalla välilehdellä. Solmu-palvelut voi lisätä reitityskaavioon sen palveluvalikosta. Kaavion ajo ja muiden suorien roolien Python-ajokytkentä ovat jatkotöitä.
+Avaa **Projektin asetukset → Mallit ja palvelut**. Haun yläpuolelta voit valita **Paikalliset** tai **Pilvipalvelut**. Lista lukee Katalogin ja Omat palvelut ja näyttää vain tarkistetut tai tilikohtaisilla rajoilla tarkistetut määritykset. Oma määritys ratkaisee tarkistustilan, jos tunniste on sama. Paikallinen taso tai alue merkitsee palvelun paikalliseksi. Valitse palvelulle **Ei käytössä**, **Normaali** tai **Solmu** ja tallenna. Valinnat tallentuvat projektin GTK4-asetuksiin. Valitse palvelulle myös rooli. Planner-palvelut valitaan projektin toteutusasetuksiin. Solmu-palvelut voi lisätä reitityskaavioon sen palveluvalikosta. Kaavion ajo ja muiden suorien roolien Python-ajokytkentä ovat jatkotöitä.
 
 Avaa projektiasetusten **Rakenne**-osio napsauttamalla sen otsikkoa. Kansiorakenteen asetusten alla olevassa **.gitignore**-editorissa voi liittää useita rivejä kerralla. **Lisää** tallentaa uudet rivit heti ja näyttää ne rivittyvinä tunnisteina, ja tunnisteen X poistaa kyseisen rivin. **Tallenna .gitignore** kirjoittaa muutokset projektin tiedostoon. Jos tiedosto on muuttunut avaamisen jälkeen, avaa projektiasetukset uudelleen ennen tallennusta.
 
@@ -179,7 +179,7 @@ GTK4 tallentaa luodut ja avatut projektit tiedostoon `~/.config/forgepath/projec
 
 Kaikkien rakenneprofiilien .gitignore-oletukset sisältävät `.env`-säännön. `.env.example`-tiedoston voi lisätä versionhallintaan. Lisää sääntö aiempaan projektiin valitsemalla **Rakenne → Lisää oletukset**.
 
-Projektiasetusten **Mallit ja palvelut** -välilehdellä rooli valitaan palveluriviltä. Suunnitteluchat käyttää valitun palvelun mallia.
+Projektiasetusten **Mallit ja palvelut** -välilehdellä rooli valitaan palveluriviltä. Suunnitteluchat käyttää pääikkunassa valitun palvelun mallia.
 
 Katalogi lukee myös paikalliset pohjat `routers/local/`-alikansiosta.
 
@@ -189,10 +189,10 @@ Mukautetun palvelun valikko näyttää tarkistetut pilvipalvelut katalogista ja 
 
 Lisää toinen Ollama-yhteys paikallisen moottorin asetuksista omalla nimellä ja osoitteella. Lisäyhteydet näkyvät projektin Paikalliset-listassa erikseen ja niille voi valita oman roolin ja käyttötavan.
 
-**Mallit ja palvelut → Paikalliset**: valitse moottori ja paina **Lisää**. Jokainen lisäys saa oman numeron, muokattavan palvelinosoitteen, käyttötavan ja roolin. Tallenna projektiasetukset. Normaali Planner -yhteys voidaan valita suunnitteluchatiin ja Solmu-yhteys kaavioon.
+**Mallit ja palvelut → Paikalliset**: valitse moottori ja paina **Lisää**. Jokainen lisäys saa oman numeron, muokattavan palvelinosoitteen, käyttötavan ja roolin. Tallenna projektiasetukset. Solmu-yhteys voidaan lisätä kaavioon.
 
 Numeroitu paikallisyhteys tallentuu vain, kun käyttötapa on **Normaali** tai **Solmu**. **Ei käytössä** poistaa yhteyden projektin tallennetuista asetuksista.
 
 Projektin palveluhaun **Vain valitut** näyttää nykyisestä ryhmästä Normaali- ja Solmu-tilaan merkityt palvelut.
 
-Valitse ensin **Suunnitteluchatin palvelu** ja sitten halutessasi toinen Normaali Planner -palvelu kohtaan **Plannerin varapalvelu**. Chat kokeilee varapalvelua, jos ensisijainen kutsu epäonnistuu. Sama keskustelu lähetetään silloin valitulle varapalvelulle.
+Projektiasetuksissa voi tallentaa **Plannerin ensisijaisen palvelun** ja **Plannerin varapalvelun** tulevaa toteutusajoa varten. Suunnitteluchat käyttää pääikkunan palvelu- ja mallivalintaa. Valitse pääikkunassa Ollama ja sille paikallinen malli.
