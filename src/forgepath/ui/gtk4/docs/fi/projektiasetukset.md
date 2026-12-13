@@ -60,6 +60,6 @@ Valitse palvelulle **Solmu** ja sille sopiva rooli, avaa päävalikosta reititys
 
 ## Käytössä olevat palvelut ja varapalvelut
 
-**Mallit ja palvelut → Käytössä** näyttää paikalliset ja pilvipalvelut rooleittain. Palveluriviltä voi vaihtaa käyttötapaa. Avaa **Määritä pilvipalvelun varayhteys** ja hae roolin alta vapaa palvelu tai saman roolin Normaali-palvelu ja paina **Lisää varapalvelu**. Voit lisätä useita varapalveluita. Tallenna projektiasetukset, jolloin normaalit varapalvelut tulevat roolin ketjun loppuun lisäysjärjestyksessä. Solmu kytketään ajoon reitityskaaviossa.
+**Mallit ja palvelut → Käytössä** näyttää paikalliset ja pilvipalvelut kunkin roolin omassa kehyksessä. Palveluriviltä voi vaihtaa käyttötapaa. Avaa **Määritä pilvipalvelun varayhteys** ja hae roolin alta vapaa palvelu tai saman roolin Normaali-palvelu ja paina **Lisää varapalvelu**. Voit lisätä useita varapalveluita. Tallenna projektiasetukset, jolloin normaalit varapalvelut tulevat roolin ketjun loppuun lisäysjärjestyksessä. Solmu kytketään ajoon reitityskaaviossa.
 
 Kunkin roolin alla **Määritä paikallinen varapalveluyhteys** avaa lomakkeen Käytössä-näkymässä. Valitse paikallinen moottori, anna tarvittaessa palvelinosoite ja paina **Lisää paikallinen yhteys**. Uusi numeroitu yhteys lisätään suoraan kyseisen roolin varapalveluksi. Tallenna lopuksi projektiasetukset.

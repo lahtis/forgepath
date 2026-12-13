@@ -315,13 +315,19 @@ pub fn append_choices(
                     ProviderRole::Tester => "ui-project-active-tester",
                     ProviderRole::Security => "ui-project-active-security",
                 });
-                active_list.append(
-                    &gtk4::Label::builder()
-                        .label(&heading)
-                        .xalign(0.0)
-                        .css_classes(["heading"])
-                        .build(),
-                );
+                let section = gtk4::Box::builder()
+                    .orientation(gtk4::Orientation::Vertical)
+                    .spacing(8)
+                    .margin_top(8)
+                    .margin_bottom(8)
+                    .margin_start(12)
+                    .margin_end(12)
+                    .build();
+                let frame = gtk4::Frame::builder()
+                    .label(&heading)
+                    .child(&section)
+                    .build();
+                active_list.append(&frame);
                 let rows = selectors.borrow();
                 let order = backups.borrow();
                 let mut enabled: Vec<_> = rows
@@ -363,7 +369,7 @@ pub fn append_choices(
                         }
                     });
                     row.add_suffix(&choice);
-                    active_list.append(&row);
+                    section.append(&row);
                 }
                 let (available_ids, names): (Vec<_>, Vec<_>) = rows
                     .iter()
@@ -422,9 +428,10 @@ pub fn append_choices(
                 });
                 controls.append(&picker);
                 controls.append(&add);
-                let cloud_setup = gtk4::Expander::new(Some(&t.text("ui-project-open-cloud-backup")));
+                let cloud_setup =
+                    gtk4::Expander::new(Some(&t.text("ui-project-open-cloud-backup")));
                 cloud_setup.set_child(Some(&controls));
-                active_list.append(&cloud_setup);
+                section.append(&cloud_setup);
                 let setup = gtk4::Expander::new(Some(&t.text("ui-project-open-local-setup")));
                 let form = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
                 let engines = gtk4::ComboBoxText::new();
@@ -447,7 +454,7 @@ pub fn append_choices(
                 form.append(&address);
                 form.append(&add_local);
                 setup.set_child(Some(&form));
-                active_list.append(&setup);
+                section.append(&setup);
                 let create = create_connection.clone();
                 let backups = backups.clone();
                 let list = active_list.downgrade();
