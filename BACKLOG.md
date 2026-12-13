@@ -7,6 +7,7 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Kehityssuunnitelmat
+- GTK4:n suunnitteluchatin `/run plan-2.md` suorittaa tallennetun suunnitelman avoimet tehtävät järjestyksessä ja pysähtyy virheeseen.
 
 - [Tarjoajakohtaiset pyyntöparametrit ja virheluokittelu](docs/suunnitelmat/provider-extra-body-ja-fallback.md)
 - [Palveluntarjoajakatalogin kartoitus](docs/suunnitelmat/palveluntarjoajakatalogin-kartoitus.md) — 60 tutkimusehdokasta dokumentoitu TOML-profiileina `routers/`-kansiossa. Profiilien tuonti ja yhteystestit ovat avoinna.

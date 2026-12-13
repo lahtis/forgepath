@@ -281,6 +281,24 @@ pub fn read_project_plan(root: &Path, name: &str) -> std::io::Result<String> {
     read_text_attachment(&path)
 }
 
+pub fn plan_run_tasks(root: &Path, name: &str) -> std::io::Result<Vec<String>> {
+    let plan = read_project_plan(root, name)?;
+    let tasks: Vec<_> = plan.lines().map(str::trim)
+        .skip_while(|line| *line != "## Tasks")
+        .skip(1)
+        .take_while(|line| !line.starts_with("# "))
+        .take_while(|line| !line.starts_with("## "))
+        .filter_map(|line| line.strip_prefix("- [ ] "))
+        .map(str::trim)
+        .filter(|task| !task.is_empty())
+        .map(str::to_owned)
+        .collect();
+    if tasks.is_empty() {
+        return Err(std::io::Error::other("No open tasks in the plan's Tasks section"));
+    }
+    Ok(tasks)
+}
+
 pub fn save_project_plan(root: &Path, reply: &str) -> std::io::Result<std::path::PathBuf> {
     use std::io::Write;
 
@@ -319,7 +337,10 @@ fn plan_exports_tasks_without_replacing_earlier_plans() {
     assert_eq!(first, project.path().join("docs/plans/plan-1.md"));
     assert_eq!(second, project.path().join("docs/plans/plan-2.md"));
     assert!(fs::read_to_string(first).unwrap().contains("## Tasks\n\n- [ ] Add tests"));
-    assert!(fs::read_to_string(second).unwrap().contains("No explicit tasks found"));
+    assert!(fs::read_to_string(&second).unwrap().contains("No explicit tasks found"));
     assert!(read_project_plan(project.path(), "plan-2.md").unwrap().contains("1. Add input validation"));
     assert!(read_project_plan(project.path(), "../plan-2.md").is_err());
+    fs::write(&second, "## Tasks\n- [ ] First\n- [x] Done\n- [ ] Second\n## Planning response\n- [ ] Ignore this").unwrap();
+    let tasks = plan_run_tasks(project.path(), "plan-2.md").unwrap();
+    assert_eq!(tasks, ["First", "Second"]);
 }

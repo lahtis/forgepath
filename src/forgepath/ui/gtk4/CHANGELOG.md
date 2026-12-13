@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Accept a saved plan filename in /run and pass its open tasks to the runner in order.
+
 - Accept a space after the chat command slash and keep numbered discussion points out of saved plan checklists.
 - Show a saved project plan in chat with /show.
 

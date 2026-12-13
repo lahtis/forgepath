@@ -3471,16 +3471,37 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                     chat.append_message("error", &crate::i18n::t(lang, "chat-run-no-plan"));
                     return;
                 };
-                let run_label = prompt.clone();
+                let is_plan = prompt.ends_with(".md");
+                let tasks = if is_plan {
+                    match state_store::plan_run_tasks(std::path::Path::new(&repo), &prompt) {
+                        Ok(tasks) => tasks,
+                        Err(error) => {
+                            chat.append_message("error", &crate::i18n::tf(
+                                lang, "chat-show-plan-error", &[("error", &error.to_string())],
+                            ));
+                            return;
+                        }
+                    }
+                } else {
+                    vec![prompt]
+                };
                 let (config, temporary_config) = match ui::project_providers::planner_run_config(&repo) {
                     Ok(config) => config,
                     Err(error) => { chat.append_message("error", &error); return; }
                 };
-                let mut req = RunRequest::new(prompt.clone(), repo.clone());
-                req.config = config;
-                chat.append_message("system", &format!("{}: {run_label} ({})", &crate::i18n::t(lang, "chat-run-started"), &crate::i18n::t(lang, "chat-dry-run")));
+                let requests = tasks.into_iter().enumerate().map(|(index, task)| {
+                    let task = if is_plan { format!("Implement this project task: {task}") } else { task };
+                    let mut request = RunRequest::new(task, repo.clone());
+                    request.config = config.clone();
+                    request.dry_run = !is_plan;
+                    request.no_branch = index > 0;
+                    request
+                }).collect();
+                if !is_plan {
+                    chat.append_message("system", &crate::i18n::t(lang, "chat-dry-run"));
+                }
                 status.set_label(&format!("{}: {repo}", &crate::i18n::t(lang, "chat-run-started")));
-                start_runner(req, run_label, temporary_config, run_state, chat, status, lang, conversation, sidebar.clone());
+                start_runner(&repo, requests, temporary_config, run_state, chat, status, lang, conversation, sidebar.clone());
             }
             Command::Cancel => {
                 let token = run_state.borrow().cancel.clone();
@@ -4188,7 +4209,7 @@ fn format_search_results(results: &[serde_json::Value], ignored: Vec<String>) ->
     out.trim_end().to_string()
 }
 
-fn start_runner(req: RunRequest, run_label: String, temporary_config: Option<tempfile::NamedTempFile>, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, lang: Lang, conversation: Option<String>, sidebar: gtk4::Widget) {
+fn start_runner(repo: &str, requests: Vec<RunRequest>, temporary_config: Option<tempfile::NamedTempFile>, run_state: SharedRunState, chat: ChatView, status: gtk4::Label, lang: Lang, conversation: Option<String>, sidebar: gtk4::Widget) {
     sidebar.set_sensitive(false);
     let (tx, mut rx) = mpsc::unbounded_channel::<RunnerEvent>();
     let cancel = CancelToken::new();
@@ -4198,7 +4219,7 @@ fn start_runner(req: RunRequest, run_label: String, temporary_config: Option<tem
         rs.cancel = Some(cancel.clone());
     }
 
-    let repo = req.repo.clone();
+    let repo = repo.to_owned();
     std::thread::spawn(move || {
         let _temporary_config = temporary_config;
         let rt = tokio::runtime::Builder::new_multi_thread()
@@ -4210,7 +4231,7 @@ fn start_runner(req: RunRequest, run_label: String, temporary_config: Option<tem
         };
         rt.block_on(async {
             let runner = ForgepathRunner::default();
-            runner.run_stream_cancellable(&req, tx, cancel).await;
+            runner.run_sequence(requests, tx, cancel).await;
         });
     });
     let project = Some(repo.clone());
@@ -4218,8 +4239,8 @@ fn start_runner(req: RunRequest, run_label: String, temporary_config: Option<tem
     glib::timeout_add_local(Duration::from_millis(100), move || {
         while let Ok(ev) = rx.try_recv() {
             match ev {
-                RunnerEvent::Started { repo, .. } => {
-                    chat.append_message("system", &format!("{}: {run_label} ({repo})", &crate::i18n::t(lang, "chat-run-started")));
+                RunnerEvent::Started { repo, prompt } => {
+                    chat.append_message("system", &format!("{}: {prompt} ({repo})", &crate::i18n::t(lang, "chat-run-started")));
                 }
                 RunnerEvent::Event(e) => {
                     let msg = if e.message.is_empty() { format!("[{}]", e.kind) } else { e.message.clone() };

@@ -213,6 +213,42 @@ impl ForgepathRunner {
         let _ = tx.send(outcome);
     }
 
+    pub async fn run_sequence(
+        &self,
+        requests: Vec<RunRequest>,
+        tx: mpsc::UnboundedSender<RunnerEvent>,
+        cancel: CancelToken,
+    ) {
+        let total = requests.len();
+        for (index, request) in requests.into_iter().enumerate() {
+            let (step_tx, mut step_rx) = mpsc::unbounded_channel();
+            let forward = async {
+                while let Some(event) = step_rx.recv().await {
+                    match event {
+                        RunnerEvent::Finished { status_code: Some(0) } if index + 1 < total => {
+                            return true;
+                        }
+                        RunnerEvent::Finished { .. } | RunnerEvent::Failed(_) | RunnerEvent::Cancelled => {
+                            let _ = tx.send(event);
+                            return false;
+                        }
+                        _ => {
+                            let _ = tx.send(event);
+                        }
+                    }
+                }
+                false
+            };
+            let (_, advance) = tokio::join!(
+                self.run_stream_cancellable(&request, step_tx, cancel.clone()),
+                forward,
+            );
+            if !advance {
+                break;
+            }
+        }
+    }
+
     /// Convenience for tests/non-streaming callers.
     pub async fn run_collect(&self, req: &RunRequest) -> std::io::Result<RunOutcome> {
         let (tx, mut rx) = mpsc::unbounded_channel();
@@ -249,6 +285,35 @@ impl RunOutcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn runs_tasks_in_order_and_stops_after_failure() {
+        use std::{fs, os::unix::fs::PermissionsExt};
+
+        let dir = tempfile::tempdir().unwrap();
+        let executable = dir.path().join("fake-forgepath");
+        fs::write(&executable, "#!/bin/sh\ntest \"$1\" != fail\n").unwrap();
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
+        let runner = ForgepathRunner::new(executable);
+        let requests = ["first", "fail", "skip"]
+            .map(|task| RunRequest::new(task, dir.path().to_str().unwrap()));
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        runner.run_sequence(requests.into(), tx, CancelToken::new()).await;
+
+        let mut started = Vec::new();
+        let mut exits = Vec::new();
+        while let Some(event) = rx.recv().await {
+            match event {
+                RunnerEvent::Started { prompt, .. } => started.push(prompt),
+                RunnerEvent::Finished { status_code } => exits.push(status_code),
+                other => panic!("Unexpected runner event: {other:?}"),
+            }
+        }
+        assert_eq!(started, ["first", "fail"]);
+        assert_eq!(exits, [Some(1)]);
+    }
+
 
     #[test]
     fn builds_dry_run_json_command() {

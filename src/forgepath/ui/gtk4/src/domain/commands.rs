@@ -35,7 +35,7 @@ pub fn parse_command(input: &str) -> Option<Command> {
     match normalized.as_str() {
         "/plan" | "/suunnittele" => Some(Command::Plan),
         "/run" | "/toteuta" => Some(Command::Run {
-            name: arg.map(slugify),
+            name: arg.map(str::to_owned),
         }),
         "/cancel" | "/peru" => Some(Command::Cancel),
         "/show-diff" | "/diff" | "/nayta-diff" => Some(Command::ShowDiff),
@@ -166,7 +166,8 @@ mod tests {
         assert_eq!(parse_command("/plan"), Some(Command::Plan));
         assert_eq!(parse_command("/suunnittele"), Some(Command::Plan));
         assert_eq!(parse_command("/run"), Some(Command::Run { name: None }));
-        assert_eq!(parse_command("/toteuta oma nimi"), Some(Command::Run { name: Some("oma-nimi".into()) }));
+        assert_eq!(parse_command("/toteuta oma nimi"), Some(Command::Run { name: Some("oma nimi".into()) }));
+        assert_eq!(parse_command("/run plan-2.md"), Some(Command::Run { name: Some("plan-2.md".into()) }));
         assert_eq!(parse_command("/cancel"), Some(Command::Cancel));
         assert_eq!(parse_command("/peru"), Some(Command::Cancel));
         assert_eq!(parse_command("/show-diff"), Some(Command::ShowDiff));

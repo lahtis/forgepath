@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- GTK4: Run open tasks from a saved project plan in document order with `/run plan-2.md`.
 - Normalize local provider catalog timeouts and error template references.
 
 - Set the local router catalog verification status and date to the supplied values.

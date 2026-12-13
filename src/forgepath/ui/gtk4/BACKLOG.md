@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] /run hyväksyy suunnitelmatiedoston ja suorittaa avoimet tehtävät järjestyksessä ja pysähtyy virheeseen.
+
 - [x] Suunnitelman tehtävälista poimii vain tehtävärivit ja / show tunnistetaan komentona.
 - [x] /show näyttää tallennetun suunnitelman chatissa.
 

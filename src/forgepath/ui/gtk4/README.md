@@ -208,3 +208,5 @@ Chatin **Kopioi keskustelu** kopioi näkymän viestit ja runnerin virheet leikep
 Chatin **Tallenna suunnitelma** kirjoittaa viimeisimmän suunnitteluvastauksen uuteen `docs/plans/plan-N.md`-tiedostoon. Tarkistuslistaan poimitaan vain vastaustekstin Markdown-tehtävärivit. Tarkista tehtävät ennen toteutusajoa.
 
 `/show plan-2.md` näyttää aktiivisen projektin `docs/plans/plan-2.md`-tiedoston chatissa.
+
+`/run plan-2.md` lukee projektin `docs/plans/plan-2.md`-tiedoston Tasks-osion avoimet tehtävät ja suorittaa ne Forgepathilla yksi kerrallaan tiedoston järjestyksessä. Komento tekee muutoksia projektiin ja pysähtyy ensimmäiseen epäonnistuneeseen tehtävään. Suunnitelman valintaruudut pysyvät ennallaan.
