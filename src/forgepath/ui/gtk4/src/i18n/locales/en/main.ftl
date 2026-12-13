@@ -625,3 +625,6 @@ chat-run-no-plan = Provide a task with /run <task>. You can copy the relevant pa
 chat-save-plan = Save plan
 chat-plan-missing = This conversation has no planning response to save yet.
 chat-plan-saved = Plan saved: { $path }
+
+chat-show-plan-usage = Usage: /show plan-2.md
+chat-show-plan-error = Could not open the plan: { $error }

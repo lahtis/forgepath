@@ -3495,6 +3495,22 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
             Command::ShowDiff => {
                 chat.append_message("system", &crate::i18n::t(lang, "chat-diff-later"));
             }
+            Command::ShowPlan { name } => {
+                let Some(repo) = project.as_deref() else {
+                    chat.append_message("system", &crate::i18n::t(lang, "chat-select-project-first"));
+                    return;
+                };
+                let Some(name) = name else {
+                    chat.append_message("system", &crate::i18n::t(lang, "chat-show-plan-usage"));
+                    return;
+                };
+                match state_store::read_project_plan(std::path::Path::new(repo), &name) {
+                    Ok(text) => chat.append_message(&name, &text),
+                    Err(error) => chat.append_message("error", &crate::i18n::tf(
+                        lang, "chat-show-plan-error", &[("error", &error.to_string())],
+                    )),
+                }
+            }
             Command::Merge => {
                 chat.append_message("system", &crate::i18n::t(lang, "chat-merge-requires-confirmation"));
                 log_chat(&project, conversation.as_deref(), "system", "merge_request", "merge requested by user; requires explicit confirmation");

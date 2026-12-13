@@ -625,3 +625,6 @@ chat-run-no-plan = Anna tehtävä komennolla /run <tehtävä>. Voit kopioida suu
 chat-save-plan = Tallenna suunnitelma
 chat-plan-missing = Tässä keskustelussa ei ole vielä tallennettavaa suunnitteluvastausta.
 chat-plan-saved = Suunnitelma tallennettu: { $path }
+
+chat-show-plan-usage = Käyttö: /show plan-2.md
+chat-show-plan-error = Suunnitelmaa ei voitu avata: { $error }

@@ -265,6 +265,22 @@ mod tests {
     }
 }
 
+pub fn read_project_plan(root: &Path, name: &str) -> std::io::Result<String> {
+    let relative = Path::new(name);
+    if relative.file_name().and_then(|part| part.to_str()) != Some(name)
+        || relative.extension().and_then(|ext| ext.to_str()) != Some("md")
+    {
+        return Err(std::io::Error::other("Expected a Markdown filename, such as plan-2.md"));
+    }
+    let root = root.canonicalize()?;
+    let directory = root.join("docs/plans");
+    let path = directory.join(name);
+    if path.canonicalize()? != path {
+        return Err(std::io::Error::other("Expected a file directly inside docs/plans"));
+    }
+    read_text_attachment(&path)
+}
+
 pub fn save_project_plan(root: &Path, reply: &str) -> std::io::Result<std::path::PathBuf> {
     use std::io::Write;
 
@@ -313,4 +329,6 @@ fn plan_exports_tasks_without_replacing_earlier_plans() {
     assert_eq!(second, project.path().join("docs/plans/plan-2.md"));
     assert!(fs::read_to_string(first).unwrap().contains("## Tasks\n\n- [ ] Add tests"));
     assert!(fs::read_to_string(second).unwrap().contains("## Tasks\n\n- [ ] Add input validation"));
+    assert!(read_project_plan(project.path(), "plan-2.md").unwrap().contains("- [ ] Add input validation"));
+    assert!(read_project_plan(project.path(), "../plan-2.md").is_err());
 }
