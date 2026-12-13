@@ -12,6 +12,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - Kun tehtävä valmistuu, päivitä tila tähän backlogiin samassa commitissa.
 
 ## Nyt
+- [ ] Yhdistä tehtävä, diffi ja tarkistus samaan ajoon. Näytä toteutunut mallivalinta ja pysähtymisen syy chatissa. Katso [kehityssuunnitelma](../../../../docs/suunnitelmat/gtk4-suunnitelma-ajon-jaljitettavyys.md).
 
 - [x] Suunnitteluchatin oletusprompti ohjaa mallia tuottamaan suoraan ajettavan Markdown-tehtävälistan.
 
