@@ -7,6 +7,7 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Kehityssuunnitelmat
+- Paikallisen yhteyden voi luoda vaihtamatta GTK4:n Käytössä-näkymästä pois.
 - GTK4:n varapalveluhaku suodattaa palvelun näyttönimen perusteella.
 - Kaikkien paikallisten inferenssimoottorien numeroidut yhteydet näkyvät katalogin nimellä varapalveluvalitsimessa.
 - GTK4:n varapalveluvalitsin tarjoaa numeroidut paikallisyhteydet.

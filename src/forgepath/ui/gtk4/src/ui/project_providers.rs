@@ -233,12 +233,35 @@ pub fn append_choices(
     controls.append(&engine_picker);
     controls.append(&add);
     page.insert_child_after(&controls, Some(&categories));
-    let weak_controls = controls.downgrade();
-    local_button.connect_toggled(move |button| {
-        if let Some(controls) = weak_controls.upgrade() {
-            controls.set_visible(button.is_active());
-        }
-    });
+    let open_local = gtk4::ToggleButton::with_label(&t.text("ui-project-open-local-setup"));
+    open_local.set_visible(false);
+    open_local.set_halign(gtk4::Align::Start);
+    page.insert_child_after(&open_local, Some(&categories));
+    for toggle in [&local_button, &active_button, &open_local] {
+        let local = local_button.downgrade();
+        let active = active_button.downgrade();
+        let setup = open_local.downgrade();
+        let controls = controls.downgrade();
+        toggle.connect_toggled(move |_| {
+            if let (Some(local), Some(active), Some(setup), Some(controls)) = (
+                local.upgrade(),
+                active.upgrade(),
+                setup.upgrade(),
+                controls.upgrade(),
+            ) {
+                controls
+                    .set_visible(local.is_active() || (active.is_active() && setup.is_active()));
+            }
+        });
+    }
+    let address_label = t.text("ui-project-local-instance-address");
+    let address_input = gtk4::Entry::builder()
+        .placeholder_text(&address_label)
+        .hexpand(true)
+        .build();
+    address_input.update_property(&[gtk4::accessible::Property::Label(&address_label)]);
+    controls.insert_child_after(&address_input, Some(&engine_picker));
+    let active_rows = active_list.downgrade();
     let local_selectors = selectors.clone();
     let local_search = search.downgrade();
     let local_filter = selected_only.downgrade();
@@ -261,7 +284,11 @@ pub fn append_choices(
         let instance = project_settings::LocalInstance {
             engine: engine.to_string(),
             number,
-            address: form.base_url.clone(),
+            address: if address_input.text().trim().is_empty() {
+                form.base_url.clone()
+            } else {
+                address_input.text().trim().to_owned()
+            },
         };
         let id = format!("local:instance:{engine}:{number}");
         if let Some(search) = local_search.upgrade() {
@@ -271,15 +298,9 @@ pub fn append_choices(
             filter.set_active(false);
         }
         append_row(id, instance_label(label, number), true, Some(instance));
-    });
-    let open_local = gtk4::Button::with_label(&t.text("ui-project-open-local-setup"));
-    open_local.set_visible(false);
-    open_local.set_halign(gtk4::Align::Start);
-    page.insert_child_after(&open_local, Some(&categories));
-    let local_tab = local_button.downgrade();
-    open_local.connect_clicked(move |_| {
-        if let Some(tab) = local_tab.upgrade() {
-            tab.set_active(true);
+        address_input.set_text("");
+        if let Some(list) = active_rows.upgrade() {
+            list.notify("visible");
         }
     });
     let show_active = {

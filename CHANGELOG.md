@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Keep the Enabled view open while configuring local connections in GTK4.
 - Fix filtering by service name in GTK4 fallback pickers.
 - Use catalog display names for numbered connections across all local inference engines.
 - Show numbered local connections in the fallback picker and allow marking an active service in the same role as a fallback.
