@@ -353,10 +353,19 @@ impl ForgepathRunner {
                                 if value["event"] == "trace_summary" {
                                     return value["request_id"].as_str().map(|id| ("trace", serde_json::json!({"request_id": id})));
                                 }
-                                if value["event"] == "model_call_started" || value["outcome"].is_string() {
+                                let status = match value["event"].as_str() {
+                                    Some("provider_cooldown_skip") => "cooldown",
+                                    Some("provider_rate_limit_skip") => "rate_limit",
+                                    Some("provider_missing_api_key_skip") => "missing_key",
+                                    Some("provider_excluded_skip") => "excluded",
+                                    Some("model_call_started") => "started",
+                                    _ => value["outcome"].as_str()?,
+                                };
+                                if value["model"].is_string() && value["provider"].is_string() {
                                     return Some(("model", serde_json::json!({
                                         "role": value["role"], "provider": value["provider"], "model": value["model"],
-                                        "status": value["outcome"].as_str().unwrap_or("started"), "error": value["error_code"],
+                                        "status": status, "error": value["error_code"],
+                                        "provider_code": value["meta"]["provider_code"], "http_status": value["http_status"],
                                     })));
                                 }
                                 None

@@ -1,6 +1,6 @@
 # Suunnitelma-ajon jäljitettävyys GTK4:ssä
 
-**Tila:** Ajohistorian perustoteutus ja GTK4:n ajohistoriaikkuna käytössä. Mallinvaihtojen koko ketjun näyttö on jatkotyötä.
+**Tila:** Ajohistorian perustoteutus ja GTK4:n ajohistoriaikkuna käytössä. Ajohistoria näyttää tallennetut malliyritykset järjestyksessä sekä varalle vaihdon ja ohituksen syyt, kun ne on kirjattu.
 
 Kun käyttäjä ajaa `/run plan-2.md`, saman tehtävän alle pitää voida avata toteutunut mallivalinta, hyväksytty diffi ja siihen liittyvä tarkistus. Jos ajo pysähtyy, chat näyttää tehtävän ja konkreettisen syyn.
 

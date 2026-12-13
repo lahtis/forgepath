@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Show ordered model attempts, fallback errors, and skipped providers in GTK4 run history.
+
 - Add a GTK4 run history window with model activity, stop reasons, and task artifacts.
 
 - Record GTK4 plan tasks, applied patches, and pytest outcomes in a shared run history.

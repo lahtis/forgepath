@@ -13,6 +13,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Nyt
 
+- [x] Ajohistoria näyttää malliyritykset, varalle vaihdot ja ohitetut tarjoajat syineen.
+
 - [x] Ajohistoria näyttää tehtävän viimeisimmän mallin ja lopputilan sekä avaa diffin ja testituloksen.
 
 - [x] Suunnitelma-ajon tehtävä, diffi ja pytest-tulos tallentuvat samaan ajohistoriaan.

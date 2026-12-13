@@ -100,7 +100,7 @@ fn refresh(list: &gtk4::Box, parent: &gtk4::Window, project: &str, lang: Lang) {
         for (number, rows) in tasks {
             let mut task = String::new();
             let mut outcome = i18n::t(lang, "history-pending");
-            let mut model = i18n::t(lang, "history-model-unknown");
+            let mut models: Vec<Value> = Vec::new();
             let mut diff = None;
             let mut tests = None;
             for row in rows {
@@ -108,16 +108,17 @@ fn refresh(list: &gtk4::Box, parent: &gtk4::Window, project: &str, lang: Lang) {
                 match field(&row, "event") {
                     "task_started" => task = field(data, "text").to_owned(),
                     "model" => {
-                        model = format!(
-                            "{} · {} / {}",
-                            field(data, "role"),
-                            field(data, "provider"),
-                            field(data, "model")
-                        );
-                        let error = field(data, "error");
-                        if !error.is_empty() {
-                            model.push_str(&format!(" · {error}"));
+                        let same_attempt = models.last().is_some_and(|previous| {
+                            field(previous, "status") == "started"
+                                && matches!(field(data, "status"), "success" | "error" | "failover")
+                                && ["role", "provider", "model"]
+                                    .iter()
+                                    .all(|key| previous[*key] == data[*key])
+                        });
+                        if same_attempt {
+                            models.pop();
                         }
+                        models.push(data.clone());
                     }
                     "diff" => diff = data["text"].as_str().map(str::to_owned),
                     "test_result" => {
@@ -154,7 +155,49 @@ fn refresh(list: &gtk4::Box, parent: &gtk4::Window, project: &str, lang: Lang) {
                     _ => {}
                 }
             }
-            tasks_box.append(&label(&format!("{number}. {task}\n{model}\n{outcome}")));
+            tasks_box.append(&label(&format!("{number}. {task}\n{outcome}")));
+            if models.is_empty() {
+                tasks_box.append(&label(&i18n::t(lang, "history-model-unknown")));
+            } else {
+                let chain = gtk4::Expander::builder()
+                    .label(i18n::t(lang, "history-model-chain"))
+                    .expanded(true)
+                    .build();
+                let attempts = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+                for (index, model) in models.iter().enumerate() {
+                    let status = match field(model, "status") {
+                        "started" => "history-model-started",
+                        "success" => "history-model-success",
+                        "failover" => "history-model-failover",
+                        "error" => "history-model-error",
+                        "cooldown" | "cooldown_skip" => "history-model-cooldown",
+                        "rate_limit" => "history-model-rate-limit",
+                        "missing_key" => "history-model-missing-key",
+                        "excluded" => "history-model-excluded",
+                        _ => "history-pending",
+                    };
+                    let mut line = format!(
+                        "{}. {} · {} / {} · {}",
+                        index + 1,
+                        field(model, "role"),
+                        field(model, "provider"),
+                        field(model, "model"),
+                        i18n::t(lang, status)
+                    );
+                    for key in ["error", "provider_code"] {
+                        let reason = field(model, key);
+                        if !reason.is_empty() {
+                            line.push_str(&format!(" · {reason}"));
+                        }
+                    }
+                    if let Some(code) = model["http_status"].as_u64().filter(|code| *code >= 400) {
+                        line.push_str(&format!(" · HTTP {code}"));
+                    }
+                    attempts.append(&label(&line));
+                }
+                chain.set_child(Some(&attempts));
+                tasks_box.append(&chain);
+            }
             let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
             for (key, text) in [("history-open-diff", diff), ("history-open-tests", tests)] {
                 if let Some(text) = text {
