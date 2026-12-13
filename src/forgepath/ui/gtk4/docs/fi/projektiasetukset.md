@@ -17,9 +17,7 @@ Numeroitu paikallisyhteys tallentuu vain, kun käyttötapa on **Normaali** tai *
 
 Projektin palveluhaun **Vain käytössä** näyttää nykyisestä ryhmästä Normaali- ja Solmu-tilaan merkityt palvelut.
 
-Projektiasetuksissa voi tallentaa **Plannerin ensisijaisen palvelun** ja **Plannerin varapalvelun** toteutusajoa varten. GTK4:n `/run` käyttää niitä tässä järjestyksessä tilapäisen ajokonfiguraation kautta. Suunnitteluchat käyttää pääikkunan palvelu- ja mallivalintaa. Valitse pääikkunassa Ollama ja sille paikallinen malli.
-
-Plannerin palveluvalikot täyttyvät automaattisesti paikallisista ja pilvipalveluista, joiden käyttötapa on **Normaali** ja rooli **Planner**. Valitse näistä ensisijainen ja halutessasi varapalvelu. **Solmu**-palvelut valitaan reitityskaaviossa.
+Toteutusajon Planner-ketju muodostuu projektissa **Normaali**-tilaan ja **Planner**-rooliin merkityistä palveluista. Aiemmin tallennettu ensisijainen ja varapalvelu säilyttävät etusijansa, jos ne ovat yhä käytössä Plannerina. Muut palvelut lisätään tunnistejärjestyksessä. Suunnitteluchat käyttää pääikkunan palvelu- ja mallivalintaa.
 
 ## Reitityksen tilatietokanta
 

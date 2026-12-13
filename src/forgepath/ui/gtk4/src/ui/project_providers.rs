@@ -196,119 +196,6 @@ pub fn append_choices(
     let refresh_category = refresh.clone();
     local_button.connect_toggled(move |_| refresh_category());
     selected_only.connect_toggled(move |_| refresh());
-    page.append(&gtk4::Label::builder()
-        .label(t.text("ui-project-planner-service-help"))
-        .wrap(true)
-        .xalign(0.0)
-        .build());
-    let direct = gtk4::ComboBoxText::new();
-    direct.update_property(&[gtk4::accessible::Property::Label(
-        &t.text("ui-project-direct-provider"),
-    )]);
-    page.append(
-        &gtk4::Label::builder()
-            .label(t.text("ui-project-direct-provider"))
-            .xalign(0.0)
-            .build(),
-    );
-    page.append(&direct);
-
-    let backup = gtk4::ComboBoxText::new();
-    let backup_label = t.text("ui-project-planner-backup");
-    backup.update_property(&[gtk4::accessible::Property::Label(&backup_label)]);
-    page.append(
-        &gtk4::Label::builder()
-            .label(&backup_label)
-            .xalign(0.0)
-            .build(),
-    );
-    page.append(&backup);
-    let refresh_backup = {
-        let selectors = std::rc::Rc::downgrade(&selectors);
-        let backup = backup.downgrade();
-        let none = t.text("ui-project-planner-no-backup");
-        move |primary: &str, previous: &str| {
-            let (Some(selectors), Some(backup)) = (selectors.upgrade(), backup.upgrade()) else {
-                return;
-            };
-            backup.remove_all();
-            backup.append(Some(""), &none);
-            for (id, label, mode, role, _) in selectors.borrow().iter() {
-                if !primary.is_empty()
-                    && id != primary
-                    && mode.selected() == 1
-                    && role.selected() == 0
-                {
-                    backup.append(Some(id), label);
-                }
-            }
-            if !backup.set_active_id(Some(previous)) {
-                backup.set_active(Some(0));
-            }
-            backup.set_sensitive(!primary.is_empty());
-        }
-    };
-    let refresh_direct = {
-        let selectors = std::rc::Rc::downgrade(&selectors);
-        let direct = direct.downgrade();
-        let fallback = t.text("ui-project-direct-default");
-        let backup = backup.downgrade();
-        let refresh_backup = refresh_backup.clone();
-        move |previous: &str| {
-            let (Some(selectors), Some(direct)) = (selectors.upgrade(), direct.upgrade()) else {
-                return;
-            };
-            let previous_backup = backup
-                .upgrade()
-                .and_then(|picker| picker.active_id())
-                .unwrap_or_default();
-            direct.remove_all();
-            direct.append(Some(""), &fallback);
-            for (id, label, mode, role, _) in selectors.borrow().iter() {
-                if mode.selected() == 1 && role.selected() == 0 {
-                    direct.append(Some(id), label);
-                }
-            }
-            if !direct.set_active_id(Some(previous)) {
-                direct.set_active(Some(0));
-            }
-            refresh_backup(&direct.active_id().unwrap_or_default(), &previous_backup);
-        }
-    };
-    refresh_direct(&saved.direct_provider);
-    refresh_backup(
-        &direct.active_id().unwrap_or_default(),
-        &saved.fallback_provider,
-    );
-    {
-        let backup = backup.downgrade();
-        direct.connect_changed(move |direct| {
-            if let Some(backup) = backup.upgrade() {
-                refresh_backup(
-                    &direct.active_id().unwrap_or_default(),
-                    &backup.active_id().unwrap_or_default(),
-                );
-            }
-        });
-    }
-    let bind = {
-        let direct = direct.downgrade();
-        let refresh = refresh_direct.clone();
-        move |mode: &gtk4::DropDown, role: &gtk4::DropDown| {
-            for picker in [mode, role] {
-                let refresh = refresh.clone();
-                let direct = direct.clone();
-                picker.connect_selected_notify(move |_| {
-                    if let Some(direct) = direct.upgrade() {
-                        refresh(&direct.active_id().unwrap_or_default());
-                    }
-                });
-            }
-        }
-    };
-    for (_, _, mode, role, _) in selectors.borrow().iter() {
-        bind(mode, role);
-    }
     let engine_picker = gtk4::ComboBoxText::new();
     engine_picker.update_property(&[gtk4::accessible::Property::Label(&i18n::t(
         lang,
@@ -359,9 +246,6 @@ pub fn append_choices(
         };
         let id = format!("local:instance:{engine}:{number}");
         append_row(id, instance_label(&instance), true, Some(instance));
-        if let Some((_, _, mode, role, _)) = local_selectors.borrow().last() {
-            bind(mode, role);
-        }
     });
     move |settings| {
         for (id, _, mode, role, instance) in selectors.borrow().iter() {
@@ -391,8 +275,6 @@ pub fn append_choices(
                     .unwrap_or_default(),
             );
         }
-        settings.direct_provider = direct.active_id().unwrap_or_default().into();
-        settings.fallback_provider = backup.active_id().unwrap_or_default().into();
     }
 }
 
@@ -493,7 +375,17 @@ pub fn planner_run_config(
     let saved = project_settings::load_project_settings(project);
     let explicit =
         (!saved.core_config_path.trim().is_empty()).then(|| saved.core_config_path.clone());
-    if saved.direct_provider.is_empty() && saved.routing_state_db.is_empty() {
+    let mut planner_ids: Vec<_> = saved.provider_modes.iter()
+        .filter(|(id, mode)| **mode == ProviderMode::Normal
+            && saved.provider_roles.get(*id).copied().unwrap_or_default() == ProviderRole::Planner)
+        .map(|(id, _)| id)
+        .collect();
+    planner_ids.sort_by_key(|id| {
+        if *id == &saved.direct_provider { 0 }
+        else if *id == &saved.fallback_provider { 1 }
+        else { 2 }
+    });
+    if planner_ids.is_empty() && saved.routing_state_db.is_empty() {
         return Ok((explicit, None));
     }
     let cwd = std::env::current_dir().map_err(|error| error.to_string())?;
@@ -551,7 +443,7 @@ pub fn planner_run_config(
             .ok_or("Invalid agent configuration")?
             .insert("state_db".into(), value);
     }
-    if !saved.direct_provider.is_empty() {
+    if !planner_ids.is_empty() {
         let providers = root
             .entry("providers")
             .or_insert_with(|| Value::Table(Default::default()))
@@ -559,15 +451,7 @@ pub fn planner_run_config(
             .ok_or("Invalid providers table")?;
         let catalog = catalog_providers(project);
         let mut chain = Vec::new();
-        for id in [&saved.direct_provider, &saved.fallback_provider] {
-            if id.is_empty() || id == &saved.direct_provider && !chain.is_empty() {
-                continue;
-            }
-            if saved.provider_modes.get(id) != Some(&ProviderMode::Normal)
-                || saved.provider_roles.get(id).copied().unwrap_or_default() != ProviderRole::Planner
-            {
-                return Err(format!("{id}: select a normal Planner provider"));
-            }
+        for id in planner_ids {
             let (_, local, form) = catalog
                 .get(id)
                 .ok_or_else(|| format!("{id}: provider is missing or unchecked"))?;

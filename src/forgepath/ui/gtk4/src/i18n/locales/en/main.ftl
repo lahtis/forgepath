@@ -604,8 +604,6 @@ ui-project-provider-local = Local
 ui-project-provider-cloud = Cloud providers
 
 ui-project-provider-role = Role
-ui-project-direct-provider = Primary Planner provider
-ui-project-direct-default = No primary Planner provider
 ui-project-add-provider-node = Add provider node
 
 ui-project-local-instance-add = Add
@@ -614,9 +612,6 @@ ui-project-local-instance-engine = Local engine
 
 ui-project-provider-selected-only = Selected only
 
-ui-project-planner-backup = Planner fallback provider
-ui-project-planner-service-help = Planner for implementation runs. The menus list local and cloud services set to Normal with the Planner role. Forgepath tries the primary service first and uses the fallback when needed. Select Node services in the routing graph.
-ui-project-planner-no-backup = No fallback provider
 
 ui-planning-prompt-title = Planning chat prompt
 ui-planning-prompt-reset = Restore default

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Derive the GTK4 Planner chain from enabled services and remove the separate Planner menus.
 - Explain how GTK4 populates Planner service menus and how Node services are selected.
 - Label the enabled-services filter consistently in GTK4.
 - Explain when to fill in cloud provider account parameters in GTK4.
