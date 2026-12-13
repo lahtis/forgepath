@@ -264,3 +264,53 @@ mod tests {
         assert!(!r.contains("sk-123456"));
     }
 }
+
+pub fn save_project_plan(root: &Path, reply: &str) -> std::io::Result<std::path::PathBuf> {
+    use std::io::Write;
+
+    super::scaffold::create_project_folder(root, "docs/plans")?;
+    let directory = root.join("docs/plans");
+    let mut tasks = Vec::new();
+    for line in reply.lines().map(str::trim) {
+        if let Some(task) = line.strip_prefix("- [ ] ") {
+            tasks.push(task);
+        }
+    }
+    if tasks.is_empty() {
+        for line in reply.lines().map(str::trim) {
+            if let Some((number, task)) = line.split_once(". ") {
+                if !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()) {
+                    tasks.push(task);
+                }
+            }
+        }
+    }
+    let checklist = if tasks.is_empty() {
+        "_No explicit tasks found. Add implementation steps before running this plan._".to_string()
+    } else {
+        tasks.into_iter().map(|task| format!("- [ ] {task}")).collect::<Vec<_>>().join("\n")
+    };
+    let mut temporary = tempfile::NamedTempFile::new_in(&directory)?;
+    write!(temporary, "# Implementation plan\n\n## Tasks\n\n{checklist}\n\n## Planning response\n\n{}\n", reply.trim())?;
+    for number in 1.. {
+        let path = directory.join(format!("plan-{number}.md"));
+        match temporary.persist_noclobber(&path) {
+            Ok(_) => return Ok(path),
+            Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => temporary = error.file,
+            Err(error) => return Err(error.error),
+        }
+    }
+    unreachable!()
+}
+
+#[cfg(test)]
+#[test]
+fn plan_exports_tasks_without_replacing_earlier_plans() {
+    let project = tempfile::tempdir().unwrap();
+    let first = save_project_plan(project.path(), "Software brief\n\n- [ ] Add tests").unwrap();
+    let second = save_project_plan(project.path(), "1. Add input validation").unwrap();
+    assert_eq!(first, project.path().join("docs/plans/plan-1.md"));
+    assert_eq!(second, project.path().join("docs/plans/plan-2.md"));
+    assert!(fs::read_to_string(first).unwrap().contains("## Tasks\n\n- [ ] Add tests"));
+    assert!(fs::read_to_string(second).unwrap().contains("## Tasks\n\n- [ ] Add input validation"));
+}

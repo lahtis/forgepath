@@ -621,3 +621,7 @@ ui-planning-prompt-saved = Prompt saved.
 chat-copy-all = Copy conversation
 
 chat-run-no-plan = Provide a task with /run <task>. You can copy the relevant parts of the plan into the task.
+
+chat-save-plan = Save plan
+chat-plan-missing = This conversation has no planning response to save yet.
+chat-plan-saved = Plan saved: { $path }

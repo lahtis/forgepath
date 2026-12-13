@@ -12,6 +12,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - Kun tehtävä valmistuu, päivitä tila tähän backlogiin samassa commitissa.
 
 ## Nyt
+
+- [x] Suunnitteluvastaus ja tehtävät voi tallentaa projektin docs/plans-kansioon.
 - [x] /run pyytää täsmällisen tehtävän, jos käyttäjä ei antanut sellaista.
 
 - [x] Keskustelun ja runnerin virheilmoitukset voi kopioida kerralla.

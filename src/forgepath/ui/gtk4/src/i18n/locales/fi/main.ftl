@@ -621,3 +621,7 @@ ui-planning-prompt-saved = Prompti tallennettu.
 chat-copy-all = Kopioi keskustelu
 
 chat-run-no-plan = Anna tehtävä komennolla /run <tehtävä>. Voit kopioida suunnitelmasta haluamasi kohdat tehtävään.
+
+chat-save-plan = Tallenna suunnitelma
+chat-plan-missing = Tässä keskustelussa ei ole vielä tallennettavaa suunnitteluvastausta.
+chat-plan-saved = Suunnitelma tallennettu: { $path }

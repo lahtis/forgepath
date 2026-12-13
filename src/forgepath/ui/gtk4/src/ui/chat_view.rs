@@ -83,7 +83,7 @@ impl ChatView {
     }
 }
 
-pub fn build(lang: crate::i18n::Lang) -> ChatView {
+pub fn build(lang: crate::i18n::Lang, save_plan: impl Fn() -> Result<String, String> + 'static) -> ChatView {
     let root_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
 
     let recall_panel = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
@@ -135,7 +135,21 @@ pub fn build(lang: crate::i18n::Lang) -> ChatView {
             button.clipboard().set_text(&messages.join("\n\n"));
         }
     });
-    root_box.append(&copy);
+    let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    actions.set_halign(gtk4::Align::End);
+    let save = gtk4::Button::with_label(&crate::i18n::t(lang, "chat-save-plan"));
+    actions.append(&save);
+    actions.append(&copy);
+    root_box.append(&actions);
+    let status = gtk4::Label::builder().xalign(0.0).wrap(true).selectable(true).build();
+    status.set_accessible_role(gtk4::AccessibleRole::Status);
+    status.set_visible(false);
+    root_box.append(&status);
+    save.connect_clicked(move |_| {
+        let message = save_plan().unwrap_or_else(|error| error);
+        status.set_label(&message);
+        status.set_visible(true);
+    });
     root_box.append(&scroller);
     let root = root_box.upcast();
     ChatView { root, list, scroller, recall_panel, recall_list, recall_title }

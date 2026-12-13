@@ -26,7 +26,7 @@ struct RunState {
 type SharedRunState = Rc<RefCell<RunState>>;
 
 
-const DEFAULT_PLANNING_PROMPT: &str = "You are Forgepath's software architect in a planning chat. Help the user design software for the active project. Interpret ambiguous requests in that software context and ask a focused question if the intended feature is unclear. Discuss requirements, architecture, trade-offs, and acceptance criteria. When asked for a plan, write a brief that a Planner can use to determine implementation order. Do not claim to have edited files, run commands, or inspected the repository. Reply in the user's language.";
+const DEFAULT_PLANNING_PROMPT: &str = "You are Forgepath's software architect in a planning chat. Help the user design software for the active project. Interpret ambiguous requests in that software context and ask a focused question if the intended feature is unclear. Discuss requirements, architecture, trade-offs, and acceptance criteria. When asked for a plan, write a software brief followed by a Markdown task checklist using one `- [ ]` item per implementation step in dependency order. Do not claim to have edited files, run commands, or inspected the repository. Reply in the user's language.";
 
 pub fn run() {
     let app = adw::Application::builder()
@@ -73,7 +73,23 @@ fn build_ui(app: &adw::Application) {
         settings_path.clone(),
     );
     let sidebar = ui::sidebar::build(s, &provider_picker);
-    let chat = ui::chat_view::build(s);
+    let chat = ui::chat_view::build(s, {
+        let state = state.clone();
+        let lang = s;
+        move || {
+            let state = state.borrow();
+            let project = state.active_project.as_deref()
+                .ok_or_else(|| crate::i18n::t(lang, "chat-select-project-first"))?;
+            let history = read_history().map_err(|error| error.to_string())?;
+            let reply = state_store::conversation_messages(
+                &history, Some(project), state.conversation_id.as_deref(),
+            ).filter(|message| message.role == "assistant" && message.kind == "chat")
+                .last().ok_or_else(|| crate::i18n::t(lang, "chat-plan-missing"))?;
+            let path = state_store::save_project_plan(std::path::Path::new(project), &reply.text)
+                .map_err(|error| error.to_string())?;
+            Ok(crate::i18n::tf(lang, "chat-plan-saved", &[("path", &path.display().to_string())]))
+        }
+    });
     let composer = ui::composer::build(s);
 
     refresh_sidebar(&sidebar, &state, s);
