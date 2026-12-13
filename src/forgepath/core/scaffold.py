@@ -150,6 +150,24 @@ class GitignorePlan:
     def to_dict(self) -> dict[str, object]:
         return {"path": self.path, "exists": self.exists, "missing_lines": list(self.missing_lines)}
 
+@dataclass(frozen=True)
+class TemplateFile:
+    relative_path: str
+    content: str
+
+
+@dataclass(frozen=True)
+class TemplatePlan:
+    root: str
+    missing: list[TemplateFile]
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "root": self.root,
+            "missing": [{"path": t.relative_path} for t in self.missing],
+        }
+
+
 
 def gitignore_lines_for_profile(profile: str) -> list[str]:
     return list(GITIGNORE_TEMPLATES.get(profile, []))
@@ -186,3 +204,74 @@ def apply_gitignore(plan: GitignorePlan) -> bool:
     block = prefix + "\n# Forgepath scaffold\n" + "\n".join(plan.missing_lines) + "\n"
     path.write_text(existing + block, encoding="utf-8")
     return True
+
+def template_files(profile: str) -> list[TemplateFile]:
+    if profile in {"python_minimal", "python_modular", "forgepath_monorepo"}:
+        build_cmd = "python -m pip install -e ."
+        test_cmd = "PYTHONPATH=src python3 -m pytest -q"
+    elif profile == "gtk4_rust":
+        build_cmd = "cargo build"
+        test_cmd = "cargo test"
+    else:
+        build_cmd = "(add build command)"
+        test_cmd = "(add test command)"
+    return [
+        TemplateFile(
+            relative_path="AGENTS.md",
+            content=(
+                "# AGENTS.md\n\n"
+                "Project instructions for coding agents.\n\n"
+                "## Overview\n"
+                f"- Profile: {profile}\n"
+                "- Keep changes small and verifiable.\n\n"
+                "## Build / test\n"
+                "```bash\n"
+                f"{build_cmd}\n"
+                f"{test_cmd}\n"
+                "```\n\n"
+                "## Working rules\n"
+                "- Read relevant files before editing.\n"
+                "- Do not overwrite existing files unless requested.\n"
+                "- Prefer deterministic scripts/templates over AI for repeatable scaffolding.\n"
+            ),
+        ),
+        TemplateFile(
+            relative_path="docs/CONTEXT.md",
+            content=(
+                "# CONTEXT.md\n\n"
+                "## Purpose\n"
+                "Describe what this project does and the current task context.\n\n"
+                "## Inputs\n"
+                "- Relevant source files\n"
+                "- Tests / logs / error messages\n\n"
+                "## Outputs\n"
+                "- Code changes\n"
+                "- Updated docs/tests when needed\n\n"
+                "## Check\n"
+                "- Build/test commands pass for the changed area.\n"
+            ),
+        ),
+    ]
+
+
+def plan_templates(root: str | Path, cfg: ScaffoldConfig) -> TemplatePlan:
+    root_path = Path(root)
+    missing: list[TemplateFile] = []
+    for t in template_files(cfg.profile):
+        if not (root_path / t.relative_path).exists():
+            missing.append(t)
+    return TemplatePlan(root=str(root_path), missing=missing)
+
+
+def apply_templates(plan: TemplatePlan) -> list[str]:
+    created: list[str] = []
+    root = Path(plan.root)
+    for t in plan.missing:
+        path = root / t.relative_path
+        if path.exists():
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(t.content, encoding="utf-8")
+        created.append(t.relative_path)
+    return created
+

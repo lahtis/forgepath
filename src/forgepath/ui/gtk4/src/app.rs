@@ -3242,9 +3242,12 @@ fn open_new_project_window(
     content.append(&structure_picker);
     let create_gitignore = gtk4::CheckButton::with_label(&crate::i18n::t(lang, "ui-create-gitignore"));
     create_gitignore.set_active(true);
+    let create_templates = gtk4::CheckButton::with_label(&crate::i18n::t(lang, "ui-create-templates"));
+    create_templates.set_active(true);
     content.append(&init_git);
     content.append(&create_config);
     content.append(&create_gitignore);
+    content.append(&create_templates);
 
     let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     actions.set_halign(gtk4::Align::End);
@@ -3362,6 +3365,15 @@ fn open_new_project_window(
                     "chat-gitignore-created"
                 } else {
                     "ui-gitignore-save-failed"
+                };
+                chat.append_message("system", &crate::i18n::t(s_create, message));
+            }
+            if create_templates.is_active() {
+                let created_templates = crate::services::scaffold::apply_templates(&path, &plan);
+                let message = if created_templates.is_empty() {
+                    "chat-templates-already-ok"
+                } else {
+                    "chat-templates-created"
                 };
                 chat.append_message("system", &crate::i18n::t(s_create, message));
             }
@@ -3563,6 +3575,12 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                     lines.push(label.to_string());
                     for p in &plan.gitignore_missing { lines.push(format!("- {p}")); }
                 }
+                if plan.missing_templates.is_empty() {
+                    lines.push("Templates: ok".to_string());
+                } else {
+                    lines.push("Missing template files:".to_string());
+                    for t in &plan.missing_templates { lines.push(format!("- {}", t.relative_path)); }
+                }
                 if !plan.existing.is_empty() {
                     lines.push("Existing:".to_string());
                     for p in &plan.existing { lines.push(format!("- {p}")); }
@@ -3579,8 +3597,9 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                 let plan = crate::services::scaffold::plan(&repo, &project_settings.structure);
                 let created = crate::services::scaffold::create_missing_in(&repo, &plan);
                 let gitignore_changed = crate::services::scaffold::apply_gitignore(&plan);
-                if created.is_empty() && !gitignore_changed {
-                    chat.append_message("system", "No missing folders or .gitignore lines to create.");
+                let templates_created = crate::services::scaffold::apply_templates(&repo, &plan);
+                if created.is_empty() && !gitignore_changed && templates_created.is_empty() {
+                    chat.append_message("system", "No missing folders, .gitignore lines, or template files to create.");
                 } else {
                     let mut lines = vec!["Scaffold applied:".to_string()];
                     if !created.is_empty() {
@@ -3589,6 +3608,10 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                     }
                     if gitignore_changed {
                         lines.push(".gitignore updated/created.".to_string());
+                    }
+                    if !templates_created.is_empty() {
+                        lines.push("Created template files:".to_string());
+                        for p in &templates_created { lines.push(format!("- {p}")); }
                     }
                     chat.append_message("system", &lines.join("\n"));
                 }

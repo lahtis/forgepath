@@ -30,7 +30,13 @@ def test_apply_scaffold_creates_missing_only(tmp_path: Path) -> None:
     assert (tmp_path / "tests").is_dir()
     assert created == ["src/myapp"]
 
-from forgepath.core.scaffold import apply_gitignore, gitignore_lines_for_profile, plan_gitignore
+from forgepath.core.scaffold import (
+    apply_gitignore,
+    apply_templates,
+    gitignore_lines_for_profile,
+    plan_gitignore,
+    plan_templates,
+)
 
 
 def test_gitignore_plan_creates_when_missing(tmp_path: Path) -> None:
@@ -56,3 +62,25 @@ def test_gitignore_plan_appends_missing_only(tmp_path: Path) -> None:
     text = (tmp_path / ".gitignore").read_text(encoding="utf-8")
     assert text.count("__pycache__/") == 1
     assert ".venv/" in text
+
+
+def test_plan_templates_creates_missing_only(tmp_path: Path) -> None:
+    cfg = ScaffoldConfig(profile="python_modular")
+    plan = plan_templates(tmp_path, cfg)
+    names = [t.relative_path for t in plan.missing]
+    assert "AGENTS.md" in names
+    assert "docs/CONTEXT.md" in names
+    created = apply_templates(plan)
+    assert (tmp_path / "AGENTS.md").exists()
+    assert (tmp_path / "docs" / "CONTEXT.md").exists()
+    assert "AGENTS.md" in created
+    # second run: do not overwrite or recreate
+    plan2 = plan_templates(tmp_path, cfg)
+    assert plan2.missing == []
+
+
+def test_template_content_is_profile_aware(tmp_path: Path) -> None:
+    cfg = ScaffoldConfig(profile="gtk4_rust")
+    plan = plan_templates(tmp_path, cfg)
+    agents = next(t for t in plan.missing if t.relative_path == "AGENTS.md")
+    assert "cargo test" in agents.content

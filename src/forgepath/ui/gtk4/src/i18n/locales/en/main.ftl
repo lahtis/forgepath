@@ -630,3 +630,6 @@ chat-plan-saved = Plan saved: { $path }
 
 chat-show-plan-usage = Usage: /show plan-2.md
 chat-show-plan-error = Could not open the plan: { $error }
+ui-create-templates = Create AGENTS.md and docs/CONTEXT.md templates
+chat-templates-created = Template files created.
+chat-templates-already-ok = Template files already exist.

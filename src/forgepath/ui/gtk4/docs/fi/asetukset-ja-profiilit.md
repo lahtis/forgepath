@@ -31,8 +31,8 @@ Profiili on suositus (ei automaattinen refaktorointi).
 
 ### Chat-komennot
 
-- `/rakenne` — näyttää profiilin esikatselun (puuttuvat/olemassa olevat kansiot ja `.gitignore`-rivien puutteet)
-- `/rakenne luo` — luo vain puuttuvat kansiot ja lisää puuttuvat `.gitignore`-rivit (ei ylikirjoita olemassa olevaa tiedostoa)
+- `/rakenne` — näyttää profiilin esikatselun (puuttuvat/olemassa olevat kansiot, `.gitignore`-rivien puutteet ja puuttuvat pohjatiedostot)
+- `/rakenne luo` — luo vain puuttuvat kansiot, lisää puuttuvat `.gitignore`-rivit ja luo puuttuvat pohjatiedostot (ei ylikirjoita olemassa olevia)
 
 Myös englanninkielinen alias toimii: `/scaffold`, `/scaffold create`.
 
@@ -41,7 +41,15 @@ Myös englanninkielinen alias toimii: `/scaffold`, `/scaffold create`.
 Scaffold-profiili voi ehdottaa `.gitignore`-rivejä profiilin mukaan (Python/Rust/monorepo).
 Jos `.gitignore` puuttuu, se luodaan. Jos se on olemassa, lisätään vain puuttuvat rivit.
 
-Uuden projektin luonti-ikkunassa on valinta **Luo .gitignore** (oletuksena päällä). Se käyttää valittua scaffold-profiilia.
+### AGENTS.md ja docs/CONTEXT.md
+
+Scaffold voi luoda puuttuvat pohjatiedostot:
+- `AGENTS.md` (projektin agentti-/työohjeet, profiilikohtainen build/test-komento)
+- `docs/CONTEXT.md` (tehtävän konteksti/syötteet/tulokset/tarkistus)
+
+Tiedostoja ei ylikirjoiteta, jos ne ovat jo olemassa. Generointi on deterministinen (ei AI:ta).
+
+Uuden projektin luonti-ikkunassa on valinnat **Luo .gitignore** ja **Luo AGENTS.md- ja docs/CONTEXT.md-pohjat** (oletuksena päällä). Ne käyttävät valittua scaffold-profiilia.
 
 Projektin asetuksissa on `.gitignore`-editori (Siftcode-tyylinen lista): voit lisätä/poistaa rivejä ja tallentaa `.gitignore`-tiedoston suoraan. "Palauta profiilin oletukset" täyttää listan valitun scaffold-profiilin oletusriveillä.
 

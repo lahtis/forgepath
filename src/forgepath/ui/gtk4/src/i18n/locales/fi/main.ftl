@@ -630,3 +630,6 @@ chat-plan-saved = Suunnitelma tallennettu: { $path }
 
 chat-show-plan-usage = Käyttö: /show plan-2.md
 chat-show-plan-error = Suunnitelmaa ei voitu avata: { $error }
+ui-create-templates = Luo AGENTS.md- ja docs/CONTEXT.md-pohjat
+chat-templates-created = Pohjatiedostot luotu.
+chat-templates-already-ok = Pohjatiedostot ovat jo olemassa.

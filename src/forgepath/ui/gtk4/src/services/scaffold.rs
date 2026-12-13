@@ -4,6 +4,12 @@ use std::path::Path;
 use super::settings::ScaffoldSettings;
 
 #[derive(Clone, Debug)]
+pub struct TemplateFile {
+    pub relative_path: String,
+    pub content: String,
+}
+
+#[derive(Clone, Debug)]
 pub struct ScaffoldPlan {
     pub profile: String,
     pub missing: Vec<String>,
@@ -11,6 +17,7 @@ pub struct ScaffoldPlan {
     pub gitignore_path: String,
     pub gitignore_missing: Vec<String>,
     pub gitignore_exists: bool,
+    pub missing_templates: Vec<TemplateFile>,
 }
 
 pub const PROFILES: [&str; 5] = [
@@ -70,6 +77,32 @@ pub fn gitignore_lines(profile: &str) -> Vec<String> {
     lines
 }
 
+pub fn template_files(profile: &str) -> Vec<TemplateFile> {
+    let (build_cmd, test_cmd) = match profile {
+        "python_minimal" | "python_modular" | "forgepath_monorepo" => (
+            "python -m pip install -e .",
+            "PYTHONPATH=src python3 -m pytest -q",
+        ),
+        "gtk4_rust" => (
+            "cargo build",
+            "cargo test",
+        ),
+        _ => ("(add build command)", "(add test command)"),
+    };
+    vec![
+        TemplateFile {
+            relative_path: "AGENTS.md".into(),
+            content: format!(
+                "# AGENTS.md\n\nProject instructions for coding agents.\n\n## Overview\n- Profile: {profile}\n- Keep changes small and verifiable.\n\n## Build / test\n```bash\n{build_cmd}\n{test_cmd}\n```\n\n## Working rules\n- Read relevant files before editing.\n- Do not overwrite existing files unless requested.\n- Prefer deterministic scripts/templates over AI for repeatable scaffolding.\n"
+            ),
+        },
+        TemplateFile {
+            relative_path: "docs/CONTEXT.md".into(),
+            content: "# CONTEXT.md\n\n## Purpose\nDescribe what this project does and the current task context.\n\n## Inputs\n- Relevant source files\n- Tests / logs / error messages\n\n## Outputs\n- Code changes\n- Updated docs/tests when needed\n\n## Check\n- Build/test commands pass for the changed area.\n".into(),
+        },
+    ]
+}
+
 pub fn plan(root: &str, settings: &ScaffoldSettings) -> ScaffoldPlan {
     let dirs = profile_directories(&settings.profile);
     let mut missing = Vec::new();
@@ -88,7 +121,11 @@ pub fn plan(root: &str, settings: &ScaffoldSettings) -> ScaffoldPlan {
     } else {
         (false, wanted)
     };
-    ScaffoldPlan { profile: settings.profile.clone(), missing, existing, gitignore_path: gi_path.display().to_string(), gitignore_missing, gitignore_exists }
+    let missing_templates = template_files(&settings.profile)
+        .into_iter()
+        .filter(|t| !Path::new(root).join(&t.relative_path).exists())
+        .collect();
+    ScaffoldPlan { profile: settings.profile.clone(), missing, existing, gitignore_path: gi_path.display().to_string(), gitignore_missing, gitignore_exists, missing_templates }
 }
 
 pub fn create_missing_in(root: &str, plan: &ScaffoldPlan) -> Vec<String> {
@@ -113,4 +150,19 @@ pub fn apply_gitignore(plan: &ScaffoldPlan) -> bool {
     let prefix = if existing.is_empty() || existing.ends_with('\n') { "" } else { "\n" };
     let block = format!("{}\n# Forgepath scaffold\n{}\n", prefix, plan.gitignore_missing.join("\n"));
     fs::write(path, format!("{}{}", existing, block)).is_ok()
+}
+
+pub fn apply_templates(root: &str, plan: &ScaffoldPlan) -> Vec<String> {
+    let mut created = Vec::new();
+    for t in &plan.missing_templates {
+        let path = Path::new(root).join(&t.relative_path);
+        if path.exists() { continue; }
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        if fs::write(&path, &t.content).is_ok() {
+            created.push(t.relative_path.clone());
+        }
+    }
+    created
 }
