@@ -1119,8 +1119,7 @@ class ForgepathEngine:
 
                 if res.success:
                     self._audit("apply", "success", tool="git_apply", args_summary=f"{{diff_bytes={len(diff_text.encode('utf-8', errors='ignore'))}}}", details={"attempt": attempt + 1}, duration_ms=_dur)
-                    diff_output = self.git.get_diff()
-                    yield AgentEvent("patch", "Changes applied successfully.", diff_output)
+                    yield AgentEvent("patch", "Changes applied successfully.", diff_text)
                     yield AgentEvent("success", "Task complete.")
                     return
 

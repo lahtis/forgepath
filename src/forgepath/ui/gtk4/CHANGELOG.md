@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Save per-task patch and pytest evidence in local plan run history.
+
 - Default implementation plans to a short checklist with one actionable task per line.
 
 - Verify plan test tasks with pytest and stop if tests fail or none are collected.

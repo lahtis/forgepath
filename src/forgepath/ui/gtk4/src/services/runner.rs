@@ -82,6 +82,37 @@ impl CancelToken {
     }
 }
 
+pub struct PlanHistory {
+    file: std::fs::File,
+}
+
+impl PlanHistory {
+    pub fn create(repo: &str, plan: &str) -> std::io::Result<Self> {
+        let directory = dirs::cache_dir()
+            .ok_or_else(|| std::io::Error::other("No cache directory"))?
+            .join("forgepath/ui/gtk4/plan-runs");
+        std::fs::create_dir_all(&directory)?;
+        let temporary = tempfile::Builder::new().prefix("run-").suffix(".jsonl").tempfile_in(directory)?;
+        let run_id = temporary.path().file_stem().unwrap().to_string_lossy().into_owned();
+        let (file, _) = temporary.keep().map_err(|error| error.error)?;
+        let mut history = Self { file };
+        history.record(None, "run_started", serde_json::json!({
+            "version": 1, "run_id": run_id, "project": repo, "plan": plan,
+        }))?;
+        Ok(history)
+    }
+
+    fn record(&mut self, task: Option<usize>, event: &str, data: serde_json::Value) -> std::io::Result<()> {
+        use std::io::Write;
+        let mut line = serde_json::to_vec(&serde_json::json!({
+            "task": task, "event": event, "data": data,
+        }))?;
+        line.push(b'\n');
+        self.file.write_all(&line)?;
+        self.file.sync_data()
+    }
+}
+
 pub struct ForgepathRunner {
     pub program: PathBuf,
 }
@@ -230,6 +261,7 @@ impl ForgepathRunner {
         request: &RunRequest,
         tx: &mpsc::UnboundedSender<RunnerEvent>,
         cancel: &CancelToken,
+        mut record: impl FnMut(&str, serde_json::Value) -> std::io::Result<()>,
     ) -> Result<(), RunnerEvent> {
         if cancel.is_cancelled() {
             return Err(RunnerEvent::Cancelled);
@@ -242,6 +274,9 @@ impl ForgepathRunner {
             PathBuf::from("python3")
         };
         let _ = tx.send(RunnerEvent::Line("Running python -m pytest -q".into()));
+        let record_error = |error| RunnerEvent::Failed(format!("Could not save plan run history: {error}"));
+        record("test_started", serde_json::json!({"argv": [python.to_string_lossy(), "-m", "pytest", "-q"]}))
+            .map_err(record_error)?;
         let mut command = Command::new(python);
         command.args(["-m", "pytest", "-q"])
             .current_dir(repo)
@@ -249,15 +284,30 @@ impl ForgepathRunner {
             .kill_on_drop(true);
         let output = tokio::select! {
             _ = cancel.cancelled() => return Err(RunnerEvent::Cancelled),
-            result = command.output() => result.map_err(|error| {
-                RunnerEvent::Failed(format!("Could not run pytest: {error}"))
-            })?,
+            result = command.output() => match result {
+                Ok(output) => output,
+                Err(error) => {
+                    record("test_result", serde_json::json!({"status": "launch_failed", "error": error.to_string()}))
+                        .map_err(record_error)?;
+                    return Err(RunnerEvent::Failed(format!("Could not run pytest: {error}")));
+                }
+            },
         };
         for stream in [&output.stdout, &output.stderr] {
             for line in String::from_utf8_lossy(stream).lines() {
                 let _ = tx.send(RunnerEvent::Line(line.to_owned()));
             }
         }
+        let status = match output.status.code() {
+            Some(0) => "passed",
+            Some(5) => "no_tests",
+            _ => "failed",
+        };
+        record("test_result", serde_json::json!({
+            "status": status, "exit_code": output.status.code(),
+            "stdout": super::state_store::redact_basic(&String::from_utf8_lossy(&output.stdout)),
+            "stderr": super::state_store::redact_basic(&String::from_utf8_lossy(&output.stderr)),
+        })).map_err(record_error)?;
         if output.status.success() {
             return Ok(());
         }
@@ -272,28 +322,70 @@ impl ForgepathRunner {
     pub async fn run_sequence(
         &self,
         requests: Vec<RunRequest>,
+        mut history: Option<PlanHistory>,
         mut mark_done: impl FnMut(usize) -> std::io::Result<()>,
         tx: mpsc::UnboundedSender<RunnerEvent>,
         cancel: CancelToken,
     ) {
         let total = requests.len();
         for (index, request) in requests.into_iter().enumerate() {
+            let mut record = |kind: &str, data| {
+                history.as_mut().map_or(Ok(()), |history| history.record(Some(index + 1), kind, data))
+            };
+            if let Err(error) = record("task_started", serde_json::json!({
+                "text": super::state_store::redact_basic(request.prompt.strip_prefix("Implement this project task: ").unwrap_or(&request.prompt)),
+            })) {
+                let _ = tx.send(RunnerEvent::Failed(format!("Could not save plan run history: {error}")));
+                break;
+            }
             let (step_tx, mut step_rx) = mpsc::unbounded_channel();
             let forward = async {
                 while let Some(event) = step_rx.recv().await {
+                    let entry = match &event {
+                        RunnerEvent::Event(event) if event.kind == "patch" => Some(("diff", serde_json::json!({
+                            "status": if request.dry_run { "proposed" } else { "applied" },
+                            "text": event.data.as_str().map(super::state_store::redact_basic),
+                        }))),
+                        RunnerEvent::Event(event) if event.kind == "error" => Some(("cli_error", serde_json::json!(super::state_store::redact_basic(&event.message)))),
+                        RunnerEvent::Stderr(line) => serde_json::from_str::<serde_json::Value>(line).ok()
+                            .filter(|value| value["event"] == "trace_summary")
+                            .and_then(|value| value["request_id"].as_str().map(|id| ("trace", serde_json::json!({"request_id": id})))),
+                        RunnerEvent::Finished { status_code } => Some(("cli_finished", serde_json::json!(status_code))),
+                        RunnerEvent::Failed(message) => Some(("task_failed", serde_json::json!(super::state_store::redact_basic(message)))),
+                        RunnerEvent::Cancelled => Some(("task_cancelled", serde_json::Value::Null)),
+                        _ => None,
+                    };
+                    if let Some((kind, data)) = entry {
+                        if let Err(error) = record(kind, data) {
+                            let _ = tx.send(RunnerEvent::Failed(format!("Could not save plan run history: {error}")));
+                            cancel.cancel();
+                            return false;
+                        }
+                    }
                     match event {
                         RunnerEvent::Finished { status_code: Some(0) } => {
                             if request.verify_pytest {
-                                if let Err(event) = Self::verify_pytest(&request, &tx, &cancel).await {
+                                if let Err(event) = Self::verify_pytest(&request, &tx, &cancel, &mut record).await {
+                                    if matches!(event, RunnerEvent::Cancelled) {
+                                        let _ = record("task_cancelled", serde_json::Value::Null);
+                                    }
                                     let _ = tx.send(event);
                                     return false;
                                 }
+                            } else if let Err(error) = record("test_result", serde_json::json!({"status": "not_required"})) {
+                                let _ = tx.send(RunnerEvent::Failed(format!("Could not save plan run history: {error}")));
+                                return false;
                             }
                             if let Err(error) = mark_done(index) {
+                                let _ = record("completion_save_failed", serde_json::json!(error.to_string()));
                                 let _ = tx.send(RunnerEvent::Failed(format!(
                                     "Task {} succeeded, but its completion could not be saved: {error}",
                                     index + 1
                                 )));
+                                return false;
+                            }
+                            if let Err(error) = record("task_completed", serde_json::Value::Null) {
+                                let _ = tx.send(RunnerEvent::Failed(format!("Could not save plan run history: {error}")));
                                 return false;
                             }
                             let _ = tx.send(RunnerEvent::TaskCompleted);
@@ -369,7 +461,7 @@ mod tests {
         let executable = dir.path().join("fake-forgepath");
         let python = dir.path().join(".venv/bin/python");
         fs::create_dir_all(python.parent().unwrap()).unwrap();
-        fs::write(&executable, "#!/bin/sh\nexit 0\n").unwrap();
+        fs::write(&executable, "#!/bin/sh\nprintf '%s\\n' '{\"type\":\"patch\",\"data\":\"sample diff\"}'\n").unwrap();
         fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
         let runner = ForgepathRunner::new(executable);
 
@@ -380,11 +472,20 @@ mod tests {
             request.verify_pytest = true;
             let (tx, mut rx) = mpsc::unbounded_channel();
             let mut marked = false;
-            runner.run_sequence(vec![request], |_| {
+            let history_path = dir.path().join(format!("history-{code}.jsonl"));
+            let history = PlanHistory { file: std::fs::File::create(&history_path).unwrap() };
+            runner.run_sequence(vec![request], Some(history), |_| {
                 marked = true;
                 Ok(())
             }, tx, CancelToken::new()).await;
             assert_eq!(marked, code == 0);
+            let records: Vec<serde_json::Value> = fs::read_to_string(history_path).unwrap()
+                .lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+            let diff = records.iter().find(|row| row["event"] == "diff").unwrap();
+            let test = records.iter().find(|row| row["event"] == "test_result").unwrap();
+            assert_eq!(diff["task"], test["task"]);
+            assert_eq!(diff["data"]["text"], "sample diff");
+            assert_eq!(test["data"]["exit_code"], code);
 
             let mut failure = None;
             while let Some(event) = rx.recv().await {
@@ -413,7 +514,7 @@ mod tests {
             .map(|task| RunRequest::new(task, dir.path().to_str().unwrap()));
         let (tx, mut rx) = mpsc::unbounded_channel();
         let mut completed = Vec::new();
-        runner.run_sequence(requests.into(), |index| {
+        runner.run_sequence(requests.into(), None, |index| {
             completed.push(index);
             Ok(())
         }, tx, CancelToken::new()).await;

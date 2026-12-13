@@ -312,6 +312,8 @@ pub struct PlanRun {
 }
 
 impl PlanRun {
+    pub fn name(&self) -> &str { &self.name }
+
     pub fn load(root: &Path, name: &str) -> std::io::Result<Self> {
         let root = root.canonicalize()?;
         let document = read_project_plan(&root, name)?;

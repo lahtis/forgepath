@@ -4283,6 +4283,7 @@ fn start_runner(repo: &str, requests: Vec<RunRequest>, mut plan: Option<state_st
 
     let mut progress = plan.as_ref().map(|plan| (plan.completed, requests.len()));
     let repo = repo.to_owned();
+    let run_project = repo.clone();
     std::thread::spawn(move || {
         let _temporary_config = temporary_config;
         let rt = tokio::runtime::Builder::new_multi_thread()
@@ -4294,7 +4295,14 @@ fn start_runner(repo: &str, requests: Vec<RunRequest>, mut plan: Option<state_st
         };
         rt.block_on(async {
             let runner = ForgepathRunner::default();
-            runner.run_sequence(requests, |index| {
+            let history = match plan.as_ref().map(|plan| crate::services::runner::PlanHistory::create(&run_project, plan.name())).transpose() {
+                Ok(history) => history,
+                Err(error) => {
+                    let _ = tx.send(RunnerEvent::Failed(format!("Could not start plan run history: {error}")));
+                    return;
+                }
+            };
+            runner.run_sequence(requests, history, |index| {
                 plan.as_mut().map_or(Ok(()), |plan| plan.mark_done(index))
             }, tx, cancel).await;
         });

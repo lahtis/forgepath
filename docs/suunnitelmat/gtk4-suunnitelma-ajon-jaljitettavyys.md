@@ -1,6 +1,6 @@
 # Suunnitelma-ajon jäljitettävyys GTK4:ssä
 
-**Tila:** Suunniteltu
+**Tila:** Ajohistorian perustoteutus valmis. GTK4:n näyttö avoinna.
 
 Kun käyttäjä ajaa `/run plan-2.md`, saman tehtävän alle pitää voida avata toteutunut mallivalinta, hyväksytty diffi ja siihen liittyvä tarkistus. Jos ajo pysähtyy, chat näyttää tehtävän ja konkreettisen syyn.
 
@@ -13,6 +13,8 @@ GTK4 näyttää jo tehtävän nimen ja edistymisen. Pythonin tapahtumavirta kert
 - Kirjaa tarkistuksesta komento, paluukoodi ja tuloste tai viite siihen. Erottele onnistuminen, testivirhe, kerättyjen testien puuttuminen, käynnistysvirhe sekä tarkistus, jota tehtävä ei edellytä. Ensimmäinen toteutus käyttää nykyistä pytest-tarkistusta.
 - Kirjaa tapahtumat sitä mukaa kuin ne valmistuvat paikalliseen GTK4:n ajohistoriaan. Ensimmäisessä versiossa riittää rakenteinen tapahtumaloki ja viitteet diffiin sekä tarkistustulokseen. Kun vaadittu tarkistus onnistuu, tallenna tulos ennen `[x]`-kuittausta. Jos kuittaus epäonnistuu, näytä että muutos saatettiin jo ottaa käyttöön ja tehtävä jäi auki.
 - Tallenna käyttäjälle tarpeellinen näyttö ja käsittele diffiä sekä testitulostetta projektidatana. Käytä olemassa olevaa redaktiota avainten ja tunnistetietojen suojaamiseen. Näytä aiempien ajojen puuttuvat kentät tuntemattomina.
+
+Ajohistoria tallentuu paikallisesti hakemistoon `~/.cache/forgepath/ui/gtk4/plan-runs/` (XDG-välimuisti). Yksi JSONL-tiedosto vastaa yhtä ajoa ja tehtävänumero yhdistää tapahtumat sen sisällä. Ensimmäinen toteutus tallentaa CLI:n lähettämän diff-tapahtuman ja pytestin tuloksen tehtävälle. Hylättyjen diffiehdotusten tallennus jää jatkotyöksi.
 
 ## 2. Näytä mallivalinta ja pysähtymisen syy chatissa
 
