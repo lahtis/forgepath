@@ -7,6 +7,7 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Kehityssuunnitelmat
+- GTK4:n mallihaku tukee OVHcloudin erillisen katalogin JSON-listaa.
 - Terminaalimonitorin Retry-painike varmennettu paikallisella aliprosessilla ja plan-1.md-suunnitelmalla.
 - Terminaalimonitori seuraa jaettua SQLite-jäähyä ja jatkaa erikseen valitun suunnitelman avoimia tehtäviä.
 - GTK4:n CI-ikkunatesti kattaa jatkopainikkeen aktivoitumisen ja uuden SQLite-jäähyn.

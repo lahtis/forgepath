@@ -114,8 +114,10 @@ pub fn merge_models(
 }
 
 #[derive(Deserialize)]
-struct OpenRouterResponse {
-    data: Vec<ModelEntry>,
+#[serde(untagged)]
+enum ModelList {
+    Wrapped { data: Vec<ModelEntry> },
+    Array(Vec<ModelEntry>),
 }
 
 #[derive(Deserialize)]
@@ -123,12 +125,12 @@ struct ModelEntry {
     id: String,
 }
 
-fn parse_openrouter_models(response: &str) -> Result<Vec<String>, String> {
-    let response: OpenRouterResponse = serde_json::from_str(response).map_err(|e| e.to_string())?;
-    Ok(merge_models(
-        response.data.into_iter().map(|model| model.id),
-        [],
-    ))
+fn parse_model_list(response: &str) -> Result<Vec<String>, String> {
+    let response: ModelList = serde_json::from_str(response).map_err(|e| e.to_string())?;
+    let models = match response {
+        ModelList::Wrapped { data } | ModelList::Array(data) => data,
+    };
+    Ok(merge_models(models.into_iter().map(|model| model.id), []))
 }
 
 #[cfg(feature = "gui")]
@@ -172,13 +174,16 @@ pub async fn fetch_configured_models(
     if matches!(method, "" | "none") {
         return fetch_public_models(url, "20", 8 * 1024 * 1024).await;
     }
+    let same_origin = base_urls.iter().any(|base| same_https_origin(url, base.trim()));
     if !anthropic {
-        if let Ok(models) = fetch_public_models(url, "20", 8 * 1024 * 1024).await {
-            return Ok(models);
+        match fetch_public_models(url, "20", 8 * 1024 * 1024).await {
+            Ok(models) => return Ok(models),
+            Err(error) if !same_origin => return Err(error),
+            Err(_) => {}
         }
     }
-    if !base_urls.iter().any(|base| same_https_origin(url, base.trim())) {
-        return Err("The model-list URL must use the same HTTPS host and port as a configured API URL.".into());
+    if !same_origin {
+        return Err("The model-list URL must use the same HTTPS host and port as a configured API URL for authenticated discovery.".into());
     }
     let path = dirs::config_dir().map(|dir| dir.join("forgepath").join(".env"));
     let key = model_api_key(env, path.as_deref())
@@ -272,7 +277,7 @@ async fn fetch_models(
     if !process.is_successful() {
         return Err("Model list request failed".into());
     }
-    parse_openrouter_models(response.as_deref().unwrap_or_default())
+    parse_model_list(response.as_deref().unwrap_or_default())
         .map_err(|_| "The URL did not return a JSON model list. Check that it points to the API models endpoint, not a documentation page.".into())
 }
 
@@ -341,9 +346,17 @@ mod tests {
     }
 
     #[test]
+    fn parses_public_catalog_array_using_model_ids() {
+        let models = parse_model_list(
+            r#"[{"id":"gpt-oss-20b","name":"Display name"},{"id":"gpt-oss-20b"},{"id":"qwen"}]"#,
+        ).unwrap();
+        assert_eq!(models, ["gpt-oss-20b", "qwen"]);
+    }
+
+    #[test]
     fn combines_catalog_and_manual_ids_without_duplicates() {
         let remote =
-            parse_openrouter_models(r#"{"data":[{"id":"a"},{"id":"a"},{"id":"b"}]}"#).unwrap();
+            parse_model_list(r#"{"data":[{"id":"a"},{"id":"a"},{"id":"b"}]}"#).unwrap();
         assert_eq!(
             merge_models(["manual".into(), "a".into()], remote),
             ["a", "b", "manual"]

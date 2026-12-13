@@ -230,3 +230,5 @@ CI ajaa Ajohistorian offline-ikkunatestin Xvfb-virtuaalinäytöllä jokaisella p
 ```bash
 GDK_BACKEND=x11 GTK_A11Y=none xvfb-run -a cargo test --offline --manifest-path src/forgepath/ui/gtk4/Cargo.toml --features gui retry_history_runs_open_task_end_to_end -- --ignored
 ```
+
+**Mallilistan URL** (`provider.models_addr`) on itsenäinen osoite. OVHcloudissa tähän voi käyttää `https://catalog.endpoints.ai.ovh.net/rest/v1/models_v2` ja inferenssin perusosoitteeksi `https://oai.endpoints.kepler.ai.cloud.ovh.net/v1`. **Nouda** lukee katalogin mallitunnisteet joko JSON-listasta tai OpenAI-tyylisestä `data`-listasta. Julkinen mallihaku ei tarvitse API-avainta.
