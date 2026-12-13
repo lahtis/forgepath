@@ -479,15 +479,15 @@ pub fn validate_value(value: &toml::Value) -> Vec<String> {
     let Some(root) = value.as_table() else { problems.push("root ei ole taulu".into()); return problems; };
     match root.get("schema_version") {
         Some(toml::Value::Integer(1)) => {}
-        _ => problems.push("schema_version puuttuu tai ei ole 1".into()),
+        _ => problems.push("schema_version must be 1".into()),
     }
     let Some(provider) = root.get("provider").and_then(|v| v.as_table()) else {
-        problems.push("provider-taulu puuttuu".into());
+        problems.push("Missing provider table".into());
         return problems;
     };
     for key in ["id", "name", "base_url", "api_key_env"] {
         let v = provider.get(key).and_then(|v| v.as_str()).unwrap_or("");
-        if v.trim().is_empty() { problems.push(format!("provider.{key} puuttuu")); }
+        if v.trim().is_empty() { problems.push(format!("Missing provider.{key}")); }
     }
     // A catalog template can declare several account tiers without selecting one.
     if provider.get("tier").is_some_and(|tier| !tier.is_str()) {
@@ -495,27 +495,27 @@ pub fn validate_value(value: &toml::Value) -> Vec<String> {
     }
     match provider.get("timeout") {
         Some(toml::Value::Integer(i)) if *i > 0 => {}
-        Some(toml::Value::Integer(_)) => problems.push("provider.timeout pitää olla > 0".into()),
-        Some(_) => problems.push("provider.timeout pitää olla numero".into()),
+        Some(toml::Value::Integer(_)) => problems.push("provider.timeout must be positive".into()),
+        Some(_) => problems.push("provider.timeout must be a number".into()),
         None => {} // optional
     }
     match provider.get("num_ctx") {
         Some(toml::Value::Integer(i)) if *i > 0 => {}
-        Some(toml::Value::Integer(_)) => problems.push("provider.num_ctx pitää olla > 0".into()),
-        Some(_) => problems.push("provider.num_ctx pitää olla numero".into()),
+        Some(toml::Value::Integer(_)) => problems.push("provider.num_ctx must be positive".into()),
+        Some(_) => problems.push("provider.num_ctx must be a number".into()),
         None => {} // optional
     }
 
     let Some(research) = root.get("research").and_then(|v| v.as_table()) else {
-        problems.push("research-taulu puuttuu".into());
+        problems.push("Missing research table".into());
         return problems;
     };
     for key in ["status", "checked_on", "notes"] {
-        if research.get(key).is_none() { problems.push(format!("research.{key} puuttuu")); }
+        if research.get(key).is_none() { problems.push(format!("Missing research.{key}")); }
     }
     match research.get("sources") {
         Some(toml::Value::Array(_)) => {}
-        _ => problems.push("research.sources puuttuu tai ei ole lista".into()),
+        _ => problems.push("research.sources must be a list".into()),
     }
 
     // No empty numbers in known numeric fields (scan recursively)
@@ -549,7 +549,7 @@ fn scan_empty_numbers(v: &toml::Value, path: String, problems: &mut Vec<String>)
             let p = if path.is_empty() { k.clone() } else { format!("{path}.{k}") };
             if is_numeric_key(k) {
                 match val {
-                    toml::Value::String(s) if s.trim().is_empty() => problems.push(format!("{p}: tyhjä numeroarvo")),
+                    toml::Value::String(s) if s.trim().is_empty() => problems.push(format!("{p}: empty numeric value")),
                     toml::Value::String(s) if s.trim().parse::<f64>().is_err() => problems.push(format!("{p}: numero ei kelpaa")),
                     _ => {}
                 }
@@ -641,9 +641,9 @@ fn table_get_i64(t: &toml::value::Table, key: &str) -> Option<i64> {
 
 pub fn export_runtime_config_toml(value: &toml::Value) -> Result<String, String> {
     let root = value.as_table().ok_or("root ei ole taulu")?;
-    let provider = root.get("provider").and_then(|v| v.as_table()).ok_or("provider-taulu puuttuu")?;
+    let provider = root.get("provider").and_then(|v| v.as_table()).ok_or("Missing provider table")?;
     let id = get_str(Some(provider), "id");
-    if id.trim().is_empty() { return Err("provider.id puuttuu".into()); }
+    if id.trim().is_empty() { return Err("Missing provider.id".into()); }
     let base_url = get_str(Some(provider), "base_url");
     let api_key_env = get_str(Some(provider), "api_key_env");
     let tier = get_str(Some(provider), "tier");
@@ -653,7 +653,7 @@ pub fn export_runtime_config_toml(value: &toml::Value) -> Result<String, String>
         .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.trim().to_string())).filter(|s| !s.is_empty()).collect())
         .unwrap_or_default();
     let models = if models.is_empty() && !default_model.trim().is_empty() { vec![default_model.clone()] } else { models };
-    if models.is_empty() { return Err("provider.models/model puuttuu".into()); }
+    if models.is_empty() { return Err("Missing provider.models or provider.model".into()); }
 
     let mut out = String::new();
     out.push_str(&format!("# Runtime config snippet exported from router draft: {}\n", id));

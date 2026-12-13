@@ -7,6 +7,7 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Kehityssuunnitelmat
+- Painotetun kiintiön testi käyttää erillistä SQLite-tietokantaa ja lähdekoodin viestit on yhtenäistetty englanniksi.
 - GTK4:n reitityksen tilatietokannalle voi antaa oman SQLite-polun.
 - GTK4:n projektiasetuksista voi valita reitityksen tilatietokannan käyttötilan.
 - SQLite-tilatietokanta (`agent.state_db`) on nyt oletuksena päällä (`auto`) niin että reititys voi vertailla kiintiö-/jäähy-/laatutilaa ajojen välillä; pois käytöstä `agent.state_db=false` tai tyhjällä arvolla.

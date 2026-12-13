@@ -96,7 +96,7 @@ def test_read_files_for_context_safety_and_limits(tmp_path: Path):
 def test_read_files_for_context_truncation(tmp_path: Path):
     (tmp_path / "b.txt").write_text("x" * 500, encoding="utf-8")
     out = read_files_for_context(tmp_path, ["b.txt"], max_chars_per_file=50, max_total_chars=200)
-    assert "lyhennetty" in out or "rajattu" in out
+    assert "file truncated" in out
 
 
 def test_context_limit_counts_binary_blocks_and_separators(tmp_path):

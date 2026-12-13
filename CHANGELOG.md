@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Isolate the weighted quota test from user SQLite state and translate hard-coded source messages and comments to English.
 - Allow custom routing SQLite paths in GTK4 project settings.
 - Expose the routing state database setting in GTK4 project settings.
 - Enable the SQLite state database by default (`agent.state_db="auto"`) so routing, quota, cooldown, and model-quality state can be compared across runs; set `agent.state_db=false` or an empty string to disable it.

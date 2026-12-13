@@ -335,13 +335,13 @@ def test_all_fail_raises(monkeypatch):
         raise RuntimeError("boom")
 
     monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
-    with pytest.raises(RuntimeError, match="Kaikki roolin 'coder' mallit epäonnistuivat"):
+    with pytest.raises(RuntimeError, match="All models for role 'coder' failed"):
         router.complete("coder", "s", "u")
 
 
 def test_unknown_role():
     router = ModelRouter({}, cooldown_seconds=60)
-    with pytest.raises(ValueError, match="Tuntematon rooli"):
+    with pytest.raises(ValueError, match="Unknown role"):
         router.complete("nope", "s", "u")
 
 
@@ -369,7 +369,7 @@ def test_needs_raises_when_no_capable_model():
 
     ep1 = ProviderEndpoint("p1", "http://a/v1", "m1", supports_tools=False)
     router = ModelRouter({"coder": [ep1]}, cooldown_seconds=60)
-    with pytest.raises(RuntimeError, match="täyttää vaatimukset"):
+    with pytest.raises(RuntimeError, match="meets the requirements"):
         router.complete("coder", "s", "u", needs=Needs(tools=True))
 
 
@@ -391,7 +391,7 @@ def test_needs_json_output_explicit_false_is_rejected():
 
     ep = ProviderEndpoint("p1", "http://a/v1", "m1", supports_json_mode=False)
     router = ModelRouter({"coder": [ep]}, cooldown_seconds=60)
-    with pytest.raises(RuntimeError, match="täyttää vaatimukset"):
+    with pytest.raises(RuntimeError, match="meets the requirements"):
         router.complete("coder", "s", "u", needs=Needs(json_output=True))
 
 
@@ -416,7 +416,7 @@ def test_validator_repairs_then_succeeds(monkeypatch):
     assert len(seen_messages) == 2
     # repair attempt should include previous assistant output and repair instruction
     assert seen_messages[1][-2]["role"] == "assistant"
-    assert "validointia" in seen_messages[1][-1]["content"].lower()
+    assert "failed validation" in seen_messages[1][-1]["content"].lower()
 
 
 def test_validator_exhaustion_falls_back(monkeypatch):

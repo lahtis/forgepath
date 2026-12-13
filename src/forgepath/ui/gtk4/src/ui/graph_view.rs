@@ -173,7 +173,7 @@ impl GraphView {
                                 let mut graph_mut = g.borrow_mut();
                                 match graph_mut.connect(&from_port, &to_port) {
                                     Ok(_) => *status_c.borrow_mut() = format!("Yhdistetty: {from_port} -> {to_port}"),
-                                    Err(e) => *status_c.borrow_mut() = format!("Yhteys hylätty: {:?}", e),
+                                    Err(e) => *status_c.borrow_mut() = format!("Connection rejected: {:?}", e),
                                 }
                             }
                         }

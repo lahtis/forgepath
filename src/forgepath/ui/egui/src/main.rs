@@ -1372,8 +1372,8 @@ mod tests {
 rule = [{ id = "http-400", when = { status = 400 }, code = "UNKNOWN_ERROR" }, { id = "http-500", when = { status = 500 }, code = "UNKNOWN_ERROR" }, { id = "http-401", when = { status = 401 }, code = "MISSING_SESSION_ID" }]
 
 [policy]
-# TODO tarkista koodista: UNKNOWN_ERROR-politiikka (jäähy). Dokumentin mukaan
-# tuntematon virhe ei laukaise solmun katkaisijaa.
+# Verify the UNKNOWN_ERROR cooldown policy against the implementation.
+# An unknown error does not open the node circuit breaker.
 [policy.UNKNOWN_ERROR]
 temporary = false
 node_breaker = false
@@ -1613,7 +1613,7 @@ hint = "Tarkista OpenCode-istunnon vaatimukset."
         assert_eq!(three.message, "Policy saved");
         let text = fs::read_to_string(&three_path).unwrap();
         assert!(text.contains("rule = ["));
-        assert!(text.contains("# tuntematon virhe ei laukaise solmun katkaisijaa."));
+        assert!(text.contains("# An unknown error does not open the node circuit breaker."));
         let mut three_reopened = Editor::new();
         three_reopened.load_policy(&three_path).unwrap();
         assert_eq!(three_reopened.saved_forms.len(), 3);

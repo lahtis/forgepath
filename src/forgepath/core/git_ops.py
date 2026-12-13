@@ -35,7 +35,7 @@ class GitRepo:
         )
 
     def is_clean(self) -> bool:
-        """Tarkistaa, onko työhakemisto puhdas ennen agentin ajoa."""
+        """Check whether the working tree is clean before running the agent."""
         res = self._run("status", "--porcelain")
         return res.success and res.output == ""
 
@@ -126,7 +126,7 @@ class GitRepo:
         return f"{prefix}/{ts}"
 
     def create_agent_branch(self, branch_name: str) -> GitResult:
-        """Luo ja vaihtaa uuteen haaraan agentin muutoksia varten."""
+        """Create and switch to a branch for agent changes."""
         return self._run("checkout", "-b", branch_name)
 
     def _validate_branch_ref(self, ref: str, *, label: str = "branch") -> str | None:
@@ -225,16 +225,16 @@ class GitRepo:
         return res
 
     def ensure_agent_branch(self, prompt: str = "", branch_name: str | None = None) -> tuple[bool, str, str]:
-        """Luo/switchaa agenttihaaraan. Palauttaa (ok, haara, virhe)."""
+        """Create or switch to an agent branch. Return success, branch, and error."""
         name = branch_name or self.generate_agent_branch_name(prompt)
         res = self.create_agent_branch(name)
         if res.success:
             return True, name, ""
-        # Jos haara on jo olemassa, yritä vaihtaa siihen
+        # If the branch already exists, try to switch to it.
         res2 = self._run("checkout", name)
         if res2.success:
             return True, name, ""
-        err = res.error or res.output or res2.error or res2.output or "tuntematon virhe"
+        err = res.error or res.output or res2.error or res2.output or "unknown error"
         return False, name, err
 
     def apply_patch(self, diff_text: str, check_only: bool = False) -> GitResult:
@@ -287,12 +287,12 @@ class GitRepo:
             return
 
     def get_diff(self) -> str:
-        """Palauttaa nykyiset muutokset näyttöä tai katselmointia varten."""
+        """Return current changes for display or review."""
         res = self._run("diff")
         return res.output
 
     def rollback_uncommitted(self) -> GitResult:
-        """Peruu kaikki tallentamattomat muutokset jos testi tai kääntäjä hylkää ne.
+        """Restore tracked files after validation fails.
 
         WARNING: restores ALL tracked uncommitted changes in the worktree.
         Prefer rollback_paths() for agent-scoped recovery.
@@ -374,7 +374,7 @@ class GitRepo:
         return GitResult(success=True, output="ok")
 
     def grep_symbol(self, symbol: str) -> str:
-        """Etsii kaikki viittaukset funktioon tai muuttujaan koko projektista."""
+        """Find references to a function or variable throughout the project."""
         res = self._run("grep", "-n", symbol)
         return res.output if res.success else ""
 

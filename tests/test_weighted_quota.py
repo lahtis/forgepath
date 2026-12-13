@@ -42,11 +42,12 @@ def test_unsent_releases_both_reservations():
     assert tracker.reserve(windows, budget, 10)[0] == 0
 
 
-def test_router_uses_lighter_model_when_shared_budget_is_insufficient(monkeypatch):
+def test_router_uses_lighter_model_when_shared_budget_is_insufficient(monkeypatch, tmp_path):
     from forgepath.core.config import AgentConfig
     from forgepath.core.router import ModelRouter
 
     config = AgentConfig.from_dict({
+        "agent": {"state_db": str(tmp_path / "state.sqlite")},
         "providers": {"test": {
             "base_url": "https://example.invalid/v1",
             "model": "heavy", "models": ["heavy", "light"], "model_switching": True,

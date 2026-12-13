@@ -3755,20 +3755,18 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
             }
             Command::MemoryHelp => {
                 let help = [
-                    "Muisti / Memory (MCP)",
+                    "Memory (MCP)",
                     "",
-                    "  /muisti hae <kysely>                 Hae muisteista (search_memories)",
-                    "  /muisti haku <kysely>                 Sama kuin hae",
-                    "  /muisti lue <uuid>                    Näytä yksi muisti (get_memory_by_id)",
-                    "  /muisti kysy <kysymys>                Kysy vastaus muisteista (ask_memories)",
-                    "  /muisti tallenna <teksti|url>         Tallenna muisti (save_memory)",
-                    "  /muisti tallenna --title Otsikko --tag tagi <teksti>",
-                    "                                        Tallenna otsikolla ja tageilla",
-                    "  /muisti tilat                         Listaa spacet (list_spaces)",
-                    "  /muisti työkalut                      Listaa MCP-työkalut (tools/list)",
-                    "  /muisti apua                          Näytä tämä ohje",
+                    "  /memory search <query>                Search memories",
+                    "  /memory read <uuid>                   Read a memory",
+                    "  /memory ask <question>                Ask about memories",
+                    "  /memory save <text|url>               Save a memory",
+                    "  /memory save --title Title --tag tag <text>",
+                    "  /memory spaces                        List spaces",
+                    "  /memory tools                         List MCP tools",
+                    "  /memory help                          Show this help",
                     "",
-                    "Asetukset: ~/.config/forgepath/ui/gtk4/settings.toml [mcp]",
+                    "Settings: ~/.config/forgepath/ui/gtk4/settings.toml [mcp]",
                     "  enabled, url, api_key_env, env_file, space_id, space_name, auto_context",
                 ].join("\n");
                 chat.append_message("system", &help);

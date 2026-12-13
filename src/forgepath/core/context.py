@@ -35,7 +35,7 @@ def _is_binary_path(path: Path) -> bool:
             chunk = f.read(2048)
         if b"\x00" in chunk:
             return True
-        # Heuristiikka: paljon ei-tekstibytejä
+        # Heuristic: a high proportion of non-text bytes
         if not chunk:
             return False
         text_chars = bytearray({7, 8, 9, 10, 12, 13, 27} | set(range(0x20, 0x100)))
@@ -51,7 +51,7 @@ def _should_ignore(rel: Path, ignore_dirs: set[str], ignore_globs: set[str]) -> 
         return True
     name = rel.name
     if name.startswith("."):
-        # salli joitain yleisiä konfigitiedostoja? pidetään yksinkertaisena: ei piilotettuja tiedostoja
+        # Skip hidden files.
         return True
     return any(fnmatch(name, g) or fnmatch(str(rel), g) for g in ignore_globs)
 
@@ -123,8 +123,8 @@ def build_repo_map(
     ast_cache: PythonAstCache | None = None,
 ) -> RepoMap:
     """
-    Rakentaa tiiviin projektikartan: Python-tiedostoille AST-yhteenveto,
-    muille kevyt listaus (polku, koko, vihje). Ohittaa binääri-/suuret tiedostot.
+    Build a compact project map with Python AST summaries and file metadata.
+    Skip binary and oversized files.
     """
     if ignore_dirs is None:
         ignore_dirs = set(DEFAULT_IGNORE_DIRS)
@@ -204,7 +204,7 @@ def read_files_for_context(
     max_chars_per_file: int = 20_000,
     max_total_chars: int = 80_000,
 ) -> str:
-    """Lukee pyydetyt tiedostot rivinumeroineen, rajaten määrää ja kokoa."""
+    """Read requested files with line numbers, subject to count and size limits."""
     chunks: list[str] = []
     total = 0
     root = repo_path.resolve()
@@ -231,18 +231,18 @@ def read_files_for_context(
                 with target.open(encoding="utf-8", errors="replace") as source:
                     content = source.read(max_chars_per_file + 1)
                 if len(content) > max_chars_per_file:
-                    content = content[:max_chars_per_file] + "\n... (tiedosto lyhennetty)"
+                    content = content[:max_chars_per_file] + "\n... (file truncated)"
                 body = "\n".join(f"{i+1:4d} | {line}" for i, line in enumerate(content.splitlines()))
         except OSError as e:
             body = f"[Read error: {e}]"
         block = f"=== {rel} ===\n{body}"
         if len(block) > remaining:
-            marker = "\n... (kokonaiskonteksti rajattu)"
+            marker = "\n... (total context truncated)"
             chunks.append(block[:remaining - len(marker)] + marker if remaining > len(marker) else block[:remaining])
             break
         total += len(block) + (2 if chunks else 0)
         chunks.append(block)
-    return "\n\n".join(chunks) if chunks else "Ei luettavia tiedostoja."[:max(0, max_total_chars)]
+    return "\n\n".join(chunks) if chunks else "No readable files."[:max(0, max_total_chars)]
 
 
 def extract_task_keywords(prompt: str, min_len: int = 4, max_keywords: int = 8) -> list[str]:
@@ -346,7 +346,7 @@ def select_files_for_task(
             if len(selected) >= max_files:
                 break
 
-    # Jos edelleen tyhjää, valitse muutama pieni/yleinen lähdetiedosto
+    # If still empty, select a few small source files.
     if not selected:
         try:
             candidates = []

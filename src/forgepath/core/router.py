@@ -1063,7 +1063,7 @@ class ModelRouter:
             lan_allowlist = self.lan_allowlist
             provider_configs = dict(getattr(self, "provider_configs", {}) or {})
         if not candidates:
-            raise ValueError(f"Tuntematon rooli: {role}")
+            raise ValueError(f"Unknown role: {role}")
 
         excluded = {str(x) for x in (exclude_providers or []) if str(x)}
 
@@ -1173,7 +1173,7 @@ class ModelRouter:
                 api_key = os.environ.get(ep.api_key_env, "")
                 if not api_key:
                     missing_credentials = True
-                    errors.append(f"{ep.name}: ympäristömuuttuja {ep.api_key_env} puuttuu")
+                    errors.append(f"{ep.name}: environment variable {ep.api_key_env} is missing")
                     record_event("provider_missing_api_key_skip", role=role, provider=ep.name, model=ep.model,
                                  selection_path=selection_path, node=node_name)
                     self._emit_event(on_event, "missing_api_key", ep, attempt_no, ep.api_key_env)
@@ -1224,7 +1224,7 @@ class ModelRouter:
             if cooling_down:
                 blocked_before_request = True
                 failed_endpoints.add(endpoint_key)
-                errors.append(f"{ep.name}/{ep.model}: jäähyllä (cooldown)")
+                errors.append(f"{ep.name}/{ep.model}: on cooldown")
                 record_event(
                     "provider_cooldown_skip",
                     role=role,
@@ -1420,7 +1420,7 @@ class ModelRouter:
                         failure_kind = "output_guard" if not guard.ok else "validation"
                         failure_code = guard.error_type.upper() if not guard.ok and guard.error_type else "VALIDATION_FAILED"
                         errors.append(
-                            f"{ep.name}/{ep.model}: {failure_kind} hylkäsi vastauksen "
+                            f"{ep.name}/{ep.model}: {failure_kind} rejected the response "
                             f"({failure_code}, attempt {local_attempt}/{max_attempts_per_model})"
                         )
                         span.set_error(
@@ -1432,9 +1432,9 @@ class ModelRouter:
                         self._emit_event(on_event, "invalid", ep, attempt_no, failure_code.lower())
                         if local_attempt < max_attempts_per_model:
                             repair_msg = (
-                                "Edellinen vastaus ei läpäissyt validointia. "
-                                "Palauta korjattu, itsenäinen vastaus samassa muodossa. "
-                                "Vastaa vain korjattu sisältö, ei selityksiä."
+                                "The previous response failed validation. "
+                                "Return a corrected, self-contained response in the same format. "
+                                "Return only the corrected content, with no explanation."
                             )
                             if not guard.ok and effective_kind == "edit_json":
                                 repair_msg = scrub_secret_text(edit_json_repair_prompt(
@@ -1443,9 +1443,9 @@ class ModelRouter:
                                 ))
                             elif not guard.ok:
                                 repair_msg = (
-                                    f"Edellinen vastaus hylättiin output guard -tarkistuksessa: {guard.error_type}. "
-                                    "Palauta korjattu, itsenäinen vastaus samassa odotetussa muodossa. "
-                                    "Vastaa vain korjattu sisältö, ei selityksiä."
+                                    f"The output guard rejected the previous response: {guard.error_type}. "
+                                    "Return a corrected, self-contained response in the expected format. "
+                                    "Return only the corrected content, with no explanation."
                                 )
                             attempt_messages = list(attempt_messages) + [
                                 {"role": "assistant", "content": scrub_secret_text(text) if isinstance(text, str) else text},
@@ -1604,7 +1604,7 @@ class ModelRouter:
             )
             preferred = None
         if preferred is not None and not self._meets_needs(preferred, needs):
-            errors.append(f"{preferred.name}/{preferred.model}: ei täytä vaatimuksia ({needs})")
+            errors.append(f"{preferred.name}/{preferred.model}: does not meet requirements ({needs})")
             record_event(
                 "role_selection_fallback",
                 role=role,
@@ -1781,16 +1781,16 @@ class ModelRouter:
 
         if not candidates and not errors:
             if not chain_meets_needs:
-                raise RuntimeError(f"Ei roolin '{role}' mallia joka täyttää vaatimukset: {needs}")
+                raise RuntimeError(f"No model for role '{role}' meets the requirements: {needs}")
             raise RuntimeError(
-                f"Ei roolin '{role}' mallia käytettävissä (excluded_providers={sorted(excluded)!r})"
+                f"No model available for role '{role}' (excluded_providers={sorted(excluded)!r})"
             )
 
         err = RuntimeError(
-            f"Kaikki roolin '{role}' mallit epäonnistuivat:\n  - " + "\n  - ".join(errors)
+            f"All models for role '{role}' failed:\n  - " + "\n  - ".join(errors)
         )
         err.validation_exhausted = any(
-            ("validointi hylkäsi" in str(e) or "hylkäsi vastauksen" in str(e))
+            "rejected the response" in str(e)
             for e in errors
         )  # type: ignore[attr-defined]
         err.router_errors = list(errors)  # type: ignore[attr-defined]

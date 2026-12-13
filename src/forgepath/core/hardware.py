@@ -151,21 +151,21 @@ def recommend_profile(hw: dict[str, Any]) -> dict[str, Any]:
 
     if max_vram >= 16 or total_mb >= 32768:
         profile = "local_or_hybrid"
-        reason = "Riittävästi VRAMia/RAMia paikallisille malleille; hybridi fallback silti hyödyllinen."
+        reason = "Enough VRAM or RAM for local models, with cloud fallback available."
     elif max_vram >= 8 or total_mb >= 16384:
         profile = "small_local_or_hybrid"
-        reason = "Pienet/kvantisoidut paikalliset mallit mahdollisia; pilvi fallback vaikeisiin tehtäviin."
+        reason = "Small or quantized local models are feasible, with cloud fallback for demanding tasks."
     else:
         profile = "cloud_first"
-        reason = "Rajallinen muisti/GPU paikallisille koodimalleille; pilvi tai hyvin pieni paikallinen malli."
+        reason = "Limited memory or GPU capacity. Use a cloud model or a very small local model."
 
     return {
         "profile": profile,
         "reason": reason,
         "notes": [
-            "Paikallinen GPU ei kerro kaikkea jos Ollama/endpoint on toisella koneella.",
-            "Koodausagentin pullonkaula on usein LLM-latenssi/I/O, ei pelkät CPU-ytimet.",
-            "Tarkista mallin todellinen nopeus ja laatu --dry-run-ajolla.",
+            "A local GPU does not determine capacity when the model endpoint runs on another machine.",
+            "Model latency and I/O often limit coding-agent performance.",
+            "Check model speed and quality with a dry run.",
         ],
         "max_effective_vram_gb": round(max_vram, 2),
         "ram_total_mb": total_mb,

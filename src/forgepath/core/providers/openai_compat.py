@@ -113,7 +113,7 @@ def _post_json_via_safe_utils(
 
     raise ValueError(
         f"Endpoint-URL ei ole sallittu turvallisille HTTP-kutsuille: {url} "
-        "(odotettiin sallittu paikallinen endpoint tai julkinen HTTPS-endpoint)"
+        "(expected an allowed local endpoint or a public HTTPS endpoint)"
     )
 
 
@@ -243,13 +243,13 @@ def post_chat_completion_result(
                 rate_limit_headers=response.rate_limit_headers,
             )
         except urllib.error.HTTPError:
-            # HTTP-virheet (ml. 4xx/5xx) käsitellään routerin tasolla (cooldown/fallback)
+            # The router handles HTTP errors, cooldowns, and fallbacks.
             raise
         except SafeHTTPError as e:
             http_err = _as_http_error(e)
             if http_err is not None:
                 raise http_err from e
-            # Muut SafeHTTPErrorit (timeout/transport/invalid_response/security...) -> retry kuten aiemmin
+            # Retry other SafeHTTPError failures when attempts remain.
             last_exc = e
             if attempt < attempts - 1:
                 time.sleep(backoff_seconds * (2 ** attempt))
@@ -263,7 +263,7 @@ def post_chat_completion_result(
             raise
     if last_exc:
         raise last_exc
-    raise RuntimeError("Tuntematon virhe chat completion -kutsussa")
+    raise RuntimeError("Unknown chat completion error")
 
 
 def post_chat_completion(
