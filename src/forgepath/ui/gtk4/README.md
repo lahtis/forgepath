@@ -222,3 +222,5 @@ Suunnitelma-ajossa testitehtävä tunnistetaan tehtävän tekstistä (esimerkiks
 Jaetun kiintiön ohitusrivi säilyttää ohitushetken odotusajan. Uusissa ajoissa sen alla näkyy tallennettu päättymisaika paikallisessa aikavyöhykkeessä ja päivittyvä laskuri. Uusien SQLite-tapahtumien laskuri lukee poolin uusimman päättymisajan myös ikkunan ollessa auki. Jos tietokantatieto puuttuu, laskuri käyttää viimeksi saatua päättymisaikaa.
 
 Kun jaettu jäähy päättyy, Ajohistoria näyttää, että mallia voi kokeilla uudelleen. SQLiteen kytketty laskuri seuraa samaa poolia myös jäähyn päätyttyä, joten uusi jäähy näkyy samassa ikkunassa.
+
+Jaettuun jäähyyn pysähtyneen suunnitelma-ajon kohdalla **Kokeile uudelleen** aktivoituu jäähyn päätyttyä. Painike avaa chatin ja jatkaa suunnitelmaa ensimmäisestä avoimesta tehtävästä samalla tavalla kuin `/run plan-2.md`. Uusi jäähy poistaa painikkeen käytöstä.

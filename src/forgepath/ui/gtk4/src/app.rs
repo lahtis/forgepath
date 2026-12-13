@@ -221,11 +221,32 @@ fn build_ui(app: &adw::Application) {
     {
         let parent = window.downgrade();
         let state = state.clone();
+        let run_state = run_state.clone();
+        let chat = chat.clone();
+        let status = status_label.clone();
+        let sidebar = sidebar.root.clone();
+        let root = root_stack.clone();
+        let pages = stack.clone();
         let action = gtk4::gio::SimpleAction::new("plan-history", None);
         action.connect_activate(move |_, _| {
             if let Some(parent) = parent.upgrade() {
-                let state = state.borrow();
-                ui::plan_history::present(parent.upcast_ref(), state.active_project.clone(), state.lang);
+                let (project, lang) = {
+                    let state = state.borrow();
+                    (state.active_project.clone(), state.lang)
+                };
+                let (state, run_state, chat, status, sidebar, root, pages) =
+                    (state.clone(), run_state.clone(), chat.clone(), status.clone(),
+                     sidebar.clone(), root.clone(), pages.clone());
+                ui::plan_history::present(parent.upcast_ref(), project, lang, Rc::new(move |project, plan| {
+                    if state.borrow().active_project.as_deref() != Some(project) {
+                        return false;
+                    }
+                    root.set_visible_child_name("main");
+                    pages.set_visible_child_name("chat");
+                    handle_user_input(format!("/run {plan}"), state.clone(), run_state.clone(),
+                        chat.clone(), status.clone(), lang, &sidebar);
+                    true
+                }));
             }
         });
         window.add_action(&action);

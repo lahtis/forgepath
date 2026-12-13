@@ -133,7 +133,9 @@ fn read_cooldown(path: &std::path::Path, scope: &str) -> Option<f64> {
     .filter(|value| value.is_finite())
 }
 
-fn cooldown_label(model: &Value, lang: Lang) -> Option<gtk4::Label> {
+type RetryPlan = std::rc::Rc<dyn Fn(&str, &str) -> bool>;
+
+fn cooldown_row(model: &Value, lang: Lang, retry: Option<Box<dyn Fn()>>) -> Option<gtk4::Box> {
     let mut until = model["cooldown_until"]
         .as_f64()
         .filter(|value| value.is_finite())?;
@@ -141,7 +143,7 @@ fn cooldown_label(model: &Value, lang: Lang) -> Option<gtk4::Label> {
         .as_str()
         .zip(model["cooldown_scope"].as_str())
         .map(|(path, scope)| (std::path::PathBuf::from(path), scope.to_owned()));
-    let update = move |row: &gtk4::Label, until: &mut f64| {
+    let update = move |row: &gtk4::Label, button: Option<&gtk4::Button>, until: &mut f64| {
         if let Some((path, scope)) = &source {
             if let Some(latest) = read_cooldown(path, scope) {
                 *until = latest;
@@ -154,26 +156,50 @@ fn cooldown_label(model: &Value, lang: Lang) -> Option<gtk4::Label> {
         {
             row.set_text(&cooldown_text(*until, now, &ending, lang));
         }
+        if let Some(button) = button {
+            button.set_sensitive(*until <= now);
+        }
         source.is_some() || *until > now
     };
     let row = label("");
-    if update(&row, &mut until) {
+    let content = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+    content.append(&row);
+    let button = retry.map(|retry| {
+        let button = gtk4::Button::with_label(&i18n::t(lang, "history-cooldown-retry"));
+        button.set_halign(gtk4::Align::Start);
+        button.connect_clicked(move |button| {
+            if button.is_sensitive() {
+                retry();
+            }
+        });
+        content.append(&button);
+        button
+    });
+    if update(&row, button.as_ref(), &mut until) {
+        let button = button.as_ref().map(|button| button.downgrade());
         let weak = row.downgrade();
         gtk4::glib::timeout_add_seconds_local(1, move || {
             let Some(row) = weak.upgrade() else {
                 return gtk4::glib::ControlFlow::Break;
             };
-            if update(&row, &mut until) {
+            let button = button.as_ref().and_then(|button| button.upgrade());
+            if update(&row, button.as_ref(), &mut until) {
                 gtk4::glib::ControlFlow::Continue
             } else {
                 gtk4::glib::ControlFlow::Break
             }
         });
     }
-    Some(row)
+    Some(content)
 }
 
-fn refresh(list: &gtk4::Box, parent: &gtk4::Window, project: &str, lang: Lang) {
+fn refresh(
+    list: &gtk4::Box,
+    parent: &gtk4::Window,
+    project: &str,
+    lang: Lang,
+    retry_plan: &RetryPlan,
+) {
     let mut expanded = BTreeSet::new();
     while let Some(child) = list.first_child() {
         if let Some(run) = child.downcast_ref::<gtk4::Expander>() {
@@ -220,7 +246,8 @@ fn refresh(list: &gtk4::Box, parent: &gtk4::Window, project: &str, lang: Lang) {
         if Path::new(field(data, "project")) != Path::new(project) {
             continue;
         }
-        let title = format!("{} · {}", field(data, "plan"), field(data, "run_id"));
+        let plan = field(data, "plan");
+        let title = format!("{plan} · {}", field(data, "run_id"));
         let run = gtk4::Expander::builder()
             .label(&title)
             .expanded(expanded.contains(&title))
@@ -317,7 +344,27 @@ fn refresh(list: &gtk4::Box, parent: &gtk4::Window, project: &str, lang: Lang) {
                         }
                     }
                     attempts.append(&label(&line));
-                    if let Some(countdown) = cooldown_label(model, lang) {
+                    let retry = (routing_stopped
+                        && outcome != i18n::t(lang, "history-completed")
+                        && outcome != i18n::t(lang, "history-cancelled")
+                        && field(model, "quota_reason") == "shared_quota_cooldown"
+                        && plan.ends_with(".md")
+                        && Path::new(plan).file_name().and_then(|name| name.to_str())
+                            == Some(plan))
+                    .then(|| {
+                        let retry_plan = retry_plan.clone();
+                        let project = project.to_owned();
+                        let plan = plan.to_owned();
+                        let window = parent.downgrade();
+                        Box::new(move || {
+                            if retry_plan(&project, &plan) {
+                                if let Some(window) = window.upgrade() {
+                                    window.close();
+                                }
+                            }
+                        }) as Box<dyn Fn()>
+                    });
+                    if let Some(countdown) = cooldown_row(model, lang, retry) {
                         attempts.append(&countdown);
                     }
                 }
@@ -348,7 +395,7 @@ fn refresh(list: &gtk4::Box, parent: &gtk4::Window, project: &str, lang: Lang) {
     }
 }
 
-pub fn present(parent: &gtk4::Window, project: Option<String>, lang: Lang) {
+pub fn present(parent: &gtk4::Window, project: Option<String>, lang: Lang, retry_plan: RetryPlan) {
     let content = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
     content.set_margin_top(12);
     content.set_margin_bottom(12);
@@ -370,12 +417,12 @@ pub fn present(parent: &gtk4::Window, project: Option<String>, lang: Lang) {
         let refresh_button = gtk4::Button::with_label(&i18n::t(lang, "history-refresh"));
         refresh_button.set_halign(gtk4::Align::Start);
         content.append(&refresh_button);
-        refresh(&list, &window, &project, lang);
+        refresh(&list, &window, &project, lang, &retry_plan);
         let window_ref = window.downgrade();
         let list_ref = list.downgrade();
         refresh_button.connect_clicked(move |_| {
             if let (Some(window), Some(list)) = (window_ref.upgrade(), list_ref.upgrade()) {
-                refresh(&list, &window, &project, lang);
+                refresh(&list, &window, &project, lang, &retry_plan);
             }
         });
     } else {
@@ -394,7 +441,8 @@ mod tests {
     fn countdown_is_relative_to_current_time_and_preserves_end() {
         assert!(cooldown_text(1040.0, 1012.0, "12:00:40", Lang::Fi).contains("28"));
         assert!(cooldown_text(1040.0, 1013.0, "12:00:40", Lang::Fi).contains("27"));
-        assert!(cooldown_text(1040.0, 1040.0, "12:00:40", Lang::Fi).contains("Mallia voi kokeilla uudelleen"));
+        assert!(cooldown_text(1040.0, 1040.0, "12:00:40", Lang::Fi)
+            .contains("Mallia voi kokeilla uudelleen"));
     }
 
     #[test]

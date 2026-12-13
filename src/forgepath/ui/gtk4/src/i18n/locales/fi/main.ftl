@@ -666,3 +666,4 @@ history-quota-stopped = Ei kelvollista varamallia · ajo pysähtyi
 history-cooldown-at-skip = Ohitushetkellä { $seconds } s
 history-cooldown-live = Jäljellä nyt { $seconds } s · Kirjattu päättymisaika { $time }
 history-cooldown-ended = Jaettu jäähy päättyi { $time } · Mallia voi kokeilla uudelleen
+history-cooldown-retry = Kokeile uudelleen

@@ -666,3 +666,4 @@ history-quota-stopped = No eligible fallback model · run stopped
 history-cooldown-at-skip = { $seconds } s at skip
 history-cooldown-live = { $seconds } s remaining · Recorded end { $time }
 history-cooldown-ended = Shared cooldown ended { $time } · You can retry the model
+history-cooldown-retry = Retry
