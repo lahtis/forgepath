@@ -1,0 +1,50 @@
+# Projektiasetukset
+
+## Pilvipalveluiden osoiteparametrit
+
+Avaa **Projektiasetukset → Pilvipalveluiden osoiteparametrit**, valitse palvelu haettavasta valikosta ja paina **Lisää palvelu**. Suodattimia ovat Ilmainen, Maksullinen, Kokeilu, Käytön mukaan ja Ilmainen + käytön mukaan. Valikko lukee katalogin ja omat palvelut. Samalla tunnisteella oma määritys määrää nimen ja tilitasot. Osoitekentät yhdistetään molemmista määrityksistä. Näkyviin tulevat vain osoitemallien käyttämät kentät. Arvot ovat valinnaisia projektia tallennettaessa ja kenttien vihjeet kertovat, mistä arvot löytyvät. **Nouda** täyttää aktiivisen projektin arvoilla paikkamerkit `{resource_name}`, `{resource-name}`, `{account_id}`, `{accountid}`, `{account-id}`, `{workspace_id}`, `{workspaceid}`, `{workspace-id}` ja `{region}`. Katalogiin tallentuu osoitemalli.
+
+## Mallit ja palvelut
+
+Avaa **Projektin asetukset → Mallit ja palvelut**. Haun yläpuolelta voit valita **Paikalliset** tai **Pilvipalvelut**. Lista lukee Katalogin ja Omat palvelut ja näyttää vain tarkistetut tai tilikohtaisilla rajoilla tarkistetut määritykset. Oma määritys ratkaisee tarkistustilan, jos tunniste on sama. Paikallinen taso tai alue merkitsee palvelun paikalliseksi. Valitse palvelulle **Ei käytössä**, **Normaali** tai **Solmu** ja tallenna. Valinnat tallentuvat projektin GTK4-asetuksiin. Valitse palvelulle myös rooli. Planner-palvelut valitaan projektin toteutusasetuksiin. Solmu-palvelut voi lisätä reitityskaavioon sen palveluvalikosta. Kaavion ajo ja muiden suorien roolien Python-ajokytkentä ovat jatkotöitä.
+
+Projektiasetusten **Mallit ja palvelut** -välilehdellä rooli valitaan palveluriviltä. Suunnitteluchat käyttää pääikkunassa valitun palvelun mallia.
+
+**Mallit ja palvelut → Paikalliset**: valitse moottori ja paina **Lisää**. Jokainen lisäys saa oman numeron, muokattavan palvelinosoitteen, käyttötavan ja roolin. Tallenna projektiasetukset. Solmu-yhteys voidaan lisätä kaavioon.
+
+Numeroitu paikallisyhteys tallentuu vain, kun käyttötapa on **Normaali** tai **Solmu**. **Ei käytössä** poistaa yhteyden projektin tallennetuista asetuksista.
+
+Projektin palveluhaun **Vain valitut** näyttää nykyisestä ryhmästä Normaali- ja Solmu-tilaan merkityt palvelut.
+
+Projektiasetuksissa voi tallentaa **Plannerin ensisijaisen palvelun** ja **Plannerin varapalvelun** toteutusajoa varten. GTK4:n `/run` käyttää niitä tässä järjestyksessä tilapäisen ajokonfiguraation kautta. Suunnitteluchat käyttää pääikkunan palvelu- ja mallivalintaa. Valitse pääikkunassa Ollama ja sille paikallinen malli.
+
+## Reitityksen tilatietokanta
+
+Projektiasetusten **Reitityksen tilatietokanta** vaikuttaa GTK4:stä käynnistettyihin toteutusajoihin. **Python-asetuksen mukaan** käyttää Pythonin asetusta. **Käytä oletustietokantaa (auto)**, **Oma SQLite-tiedosto** ja **Pois käytöstä** ohittavat sen projektikohtaisesti ajon väliaikaisessa asetustiedostossa. Alkuperäistä Pythonin asetustiedostoa ei muokata.
+
+## Projektirakenne ja .gitignore
+
+Avaa projektiasetusten **Rakenne**-osio napsauttamalla sen otsikkoa. Kansiorakenteen asetusten alla olevassa **.gitignore**-editorissa voi liittää useita rivejä kerralla. **Lisää** tallentaa uudet rivit heti ja näyttää ne rivittyvinä tunnisteina, ja tunnisteen X poistaa kyseisen rivin. **Tallenna .gitignore** kirjoittaa muutokset projektin tiedostoon. Jos tiedosto on muuttunut avaamisen jälkeen, avaa projektiasetukset uudelleen ennen tallennusta.
+
+Valitse **Projektin asetukset → Rakenne → Profiili** ja tallenna projektin asetukset. `/rakenne` ja `/rakenne luo` käyttävät tallennettua profiilia. **Lisää oletukset** tallentaa valitun profiilin puuttuvat säännöt heti. Tunnisteista tehtävät poistot tallennetaan erikseen. Uusien projektien oletusprofiili on `python_modular`.
+
+**Projektin asetukset → Rakenne → Luo kansiorakenne** luo valitun profiilin puuttuvat kansiot heti. Toiminto ei tarvitse tekoälyä tai chat-komentoa. Toiminto täydentää myös puuttuvat .gitignore-oletukset, kun editorissa ei ole keskeneräisiä muutoksia. `python_modular` luo myös `.github/`-hakemiston.
+
+Rust- ja monorepoprofiilien `target/` ohittaa Cargo-käännöstuotokset myös alikansioissa. Lisää päivitetty sääntö olemassa olevaan projektiin painamalla **Lisää oletukset**.
+
+Rakenne näyttää valitun profiilin kansiot tunnisteina. Tila päivittyy, kun vaihdat profiilia tai luot kansiot.
+
+Rakenne-osiossa voi lisätä omia kansioita syöttämällä yhden suhteellisen polun per rivi ja painamalla **Lisää**. Kansiot luodaan projektiin ja niiden tunnisteet tallentuvat projektiasetuksiin.
+
+GTK4 tallentaa luodut ja avatut projektit tiedostoon `~/.config/forgepath/projects/gtk4-projects.json`. XDG-asetushakemisto huomioidaan ja kansio luodaan tarvittaessa.
+
+**Luo uusi projekti → Valitse projektin rakenne** tallentaa profiilin projektiasetuksiin ja luo profiilin puuttuvat kansiot. Jos **Luo .gitignore** on valittu, tiedostoon lisätään saman profiilin puuttuvat oletussäännöt.
+
+Kaikkien rakenneprofiilien .gitignore-oletukset sisältävät `.env`-säännön. `.env.example`-tiedoston voi lisätä versionhallintaan. Lisää sääntö aiempaan projektiin valitsemalla **Rakenne → Lisää oletukset**.
+
+## Asetustiedostot
+
+- UI-asetukset (GTK4): `~/.config/forgepath/ui/gtk4/settings.toml`
+- Projektin UI-asetukset (GTK4): `~/.config/forgepath/projects/<project-name>.toml` (esim. `My Repo.toml`)
+- Router UI-draftit (GTK4): `~/.config/forgepath/ui/gtk4/routers/`
+- Core-asetukset (read-only UI:lle): `~/.config/forgepath/config.toml`

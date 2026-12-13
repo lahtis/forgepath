@@ -1,0 +1,31 @@
+# Suunnitteluchat
+
+Luo tai avaa projekti yläpalkin valikosta tai avaa viimeaikainen projekti sivupalkista. Ohjelman ja projektin asetukset löytyvät yläpalkin valikosta. Valitse sitten **Uusi keskustelu** tai avaa jokin projektin aiemmista keskusteluista. Ennen keskustelutunnisteita tallentuneet viestit löytyvät projektin **Aiempi keskustelu** -kohdasta. Vedä jakajaa muuttaaksesi sivupalkin leveyttä. Yläpalkin sivupalkkipainike näyttää tai piilottaa sen.
+
+Suunnittelukentän vasemmassa alakulmassa oleva klemmaripainike (**Liitä tekstitiedosto**) tallentaa kopion valitsemasi UTF-8-tiedoston sisällöstä aktiiviseen keskusteluun. Liitteen enimmäiskoko on 256 KiB. Viestit ja liitteet tallentuvat paikalliseen `gtk4-chat.jsonl`-historiaan.
+
+Suunnittelukentän alla **Valitse malli** avaa Ollaman asennettujen keskustelumallien listan. Hakukenttä suodattaa listaa nimen perusteella. Valittu malli näkyy valikon painikkeessa ja on merkitty listassa. Valinta tallennetaan UI-asetuksiin. Mallien listaus käyttää PATHista löytyvää `ollama`-komentoa ja sen normaalia palvelinasetusta.
+
+## Suunnitelman tallennus ja ajo
+
+Avaa ohjelman valikosta **Suunnitteluchatin prompti**. Muokattu ja tallennettu prompti tulee käyttöön seuraavassa viestissä kaikissa projekteissa. **Palauta oletus** palauttaa oletustekstin editoriin, ja **Tallenna** ottaa sen käyttöön.
+
+GTK4 etsii Forgepathin komentorivityökalun järjestyksessä `forgepath_bin` (GTK4:n settings.toml), PATH ja kehityskansion `.venv/bin/forgepath`.
+
+Chatin **Kopioi keskustelu** kopioi näkymän viestit ja runnerin virheet leikepöydälle.
+
+`/run <tehtävä>` käyttää antamaasi tehtävää. Voit kopioida suunnitelmasta tehtävään ne kohdat, jotka haluat antaa toteutusajolle.
+
+Suunnitteluchatin oletusprompti pyytää toteutussuunnitelman lyhyenä Markdown-listana, jossa jokainen tehtävä alkaa merkinnällä `- [ ]`. Jos käytössä on oma prompti, uuden oletuksen voi ottaa käyttöön palauttamalla oletustekstin prompti-ikkunassa ja tallentamalla sen.
+
+Chatin **Tallenna suunnitelma** -painike ja komento `/save plan` tallentavat viimeisimmän suunnitteluvastauksen uuteen `docs/plans/plan-N.md`-tiedostoon. Tarkistuslistaan poimitaan Markdown-tehtävärivit tai erikseen otsikoidun Markdown Task Checklist -osion numeroidut tehtävät. Tarkista tehtävät ennen toteutusajoa.
+
+`/show plan-2.md` näyttää aktiivisen projektin `docs/plans/plan-2.md`-tiedoston chatissa.
+
+`/run plan-2.md` lukee projektin `docs/plans/plan-2.md`-tiedoston Tasks-osion avoimet tehtävät ja suorittaa ne Forgepathilla yksi kerrallaan tiedoston järjestyksessä. Komento tekee muutoksia projektiin ja pysähtyy ensimmäiseen epäonnistuneeseen tehtävään. Jokainen onnistunut tehtävä merkitään tiedostoon `[x]` ennen seuraavan aloittamista. Aja sama komento uudelleen jatkaaksesi ensimmäisestä avoimesta tehtävästä. Jos suunnitelmaa muokataan ajon aikana, ajo pysähtyy, kun se yrittää tallentaa seuraavan merkinnän.
+
+Chat näyttää käynnissä olevan tehtävän sekä valmiiden ja jäljellä olevien tehtävien määrät. Jäljellä oleviin lasketaan myös käynnissä oleva tehtävä, kunnes se valmistuu. Seuraava tehtävä käynnistyy automaattisesti, kun edellisen valmistuminen on tallennettu.
+
+Suunnitelma-ajossa testitehtävä tunnistetaan tehtävän tekstistä (esimerkiksi `pytest`, `tests` tai `testaa`). Forgepath ajaa projektikansiossa `python -m pytest -q` käyttäen projektin `.venv/bin/python`-tulkkia tai `python3`:a. Jos testejä ei löydy, ne epäonnistuvat tai pytestiä ei voi ajaa, tehtävä jää auki ja ajo pysähtyy.
+
+Komento `/cancel` pysäyttää käynnissä olevan Forgepath-prosessin myös sen jälkeen, kun prosessi on sulkenut stdoutin. Chat näyttää ajon päättymisen, peruutuksen tai prosessi- ja tulostevirheet.
