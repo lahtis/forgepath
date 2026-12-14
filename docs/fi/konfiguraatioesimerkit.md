@@ -472,3 +472,5 @@ Roolikohtaisen vastausvarauksen voi asettaa `[agent]`-taulun avaimilla `planner_
 Poolisolmun valinnainen `role`-kenttä rajaa sen käyttöä yhteen rooliin. Sallitut arvot ovat `planner`, `coder`, `reviewer`, `tester` ja `security`. Ilman kenttää solmu on poolin käytettävissä kaikille rooleille.
 
 Poolisolmun `fallback = true` siirtää sen roolin normaalin palveluketjun jälkeen. Oletusarvo `false` pitää poolisolmun ensisijaisena.
+
+Poolisolmun `rpm_limit` rajoittaa saman solmun mallien yhteenlaskettua pyyntömäärää liukuvassa 60 sekunnin ikkunassa. Kun ajon tilatietokanta on käytössä, ikkuna jaetaan sitä käyttävien ajojen kesken.

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Start AI basics provider selection blank and show node RPM availability in run history.
 - Record pool node tags and configured RPM limits on model attempts and show them in GTK4 run history.
 - Show node locality and RPM tags and verify Planner fallback through the Python router in the GTK4 history test.
 - Select automatic or manual token settings and choose primary or fallback for project pool nodes.

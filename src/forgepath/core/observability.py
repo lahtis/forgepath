@@ -318,6 +318,8 @@ class trace_span:
         trimmed_context: dict[str, int] | None = None,
         node_tags: list[str] | None = None,
         node_rpm_limit: int | None = None,
+        node_rpm_remaining: int | None = None,
+        node_rpm_next_at: float | None = None,
     ):
         ctx = get_current_trace()
         rid = request_id or (ctx.request_id if ctx else "no-request")
@@ -335,7 +337,10 @@ class trace_span:
         if estimated_input_tokens is not None:
             self.record.meta.update(estimated_input_tokens=estimated_input_tokens, trimmed_context=trimmed_context or {})
         if node_tags is not None:
-            self.record.meta.update(node_tags=node_tags, node_rpm_limit=node_rpm_limit)
+            self.record.meta.update(
+                node_tags=node_tags, node_rpm_limit=node_rpm_limit,
+                node_rpm_remaining=node_rpm_remaining, node_rpm_next_at=node_rpm_next_at,
+            )
         self._start = 0.0
         self._auto_created = False
 

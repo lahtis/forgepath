@@ -3,6 +3,7 @@
 Tämä backlog koskee vain Forgepathin GTK4/Libadwaita-käyttöliittymää (`src/forgepath/ui/gtk4/`).
 Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
+- [x] AI-perusasetusten palveluvalinta alkaa tyhjänä. Ajohistoria näyttää RPM-ikkunan jäljellä olevat pyynnöt ja vapautumisajan.
 - [x] Ajohistoria näyttää poolisolmujen tagit ja RPM-rajan malliyrityksen rivillä.
 - [x] Poolisolmut näyttävät paikallisuus- ja RPM-tagit. CI:n ikkunatesti varmistaa Plannerin varasolmuun siirtymisen ja syyn Ajohistoriassa.
 - [x] Liitetylle poolisolmulle voi valita ensisijaisen tai varakäytön. AI-perusasetusten automaattinen ja manuaalinen tila valitaan pudotusvalikosta.

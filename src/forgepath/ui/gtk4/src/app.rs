@@ -3169,11 +3169,21 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
             }
         }
     });
+    let remove_override = gtk4::Button::with_label(&t.text("ui-settings-remove-window-override"));
+    remove_override.connect_clicked({
+        let window_mode = window_mode.clone();
+        move |_| { window_mode.set_active_id(Some("auto")); }
+    });
+    remove_override.set_sensitive(false);
+    ai_fields.append(&remove_override);
     let mut choices = ui::project_providers::context_window_choices(project);
     for (id, models) in &ui_settings.model_context_windows {
         let (_, choices) = choices.entry(id.clone()).or_insert_with(|| (id.clone(), Default::default()));
         choices.extend(models.keys().cloned());
     }
+    provider.append(Some(""), "");
+    model.append(Some(""), "");
+    model.set_active(Some(0));
     for (id, (label, models)) in &choices {
         if !models.is_empty() {
             provider.append(Some(id), label);
@@ -3185,16 +3195,19 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
         let provider = provider.downgrade();
         let window = window.clone();
         let window_mode = window_mode.clone();
+        let remove_override = remove_override.clone();
         let windows = windows.clone();
         let selected = selected.clone();
         move |model| {
-            let key = provider.upgrade().and_then(|provider| provider.active_id()).zip(model.active_id())
+            let key = provider.upgrade().and_then(|provider| provider.active_id()).filter(|id| !id.is_empty())
+                .zip(model.active_id().filter(|id| !id.is_empty()))
                 .map(|(provider, model)| (provider.to_string(), model.to_string()));
             let value = key.as_ref().and_then(|(provider, model)| {
                 windows.borrow().get(provider).and_then(|models| models.get(model)).copied()
             });
             *selected.borrow_mut() = None;
             window_mode.set_sensitive(key.is_some());
+            remove_override.set_sensitive(key.is_some());
             window_mode.set_active_id(Some(if value.is_some() { "manual" } else { "auto" }));
             window.set_sensitive(key.is_some() && value.is_some());
             window.set_text(&value.map(|value| value.to_string()).unwrap_or_default());
@@ -3223,6 +3236,7 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
     });
     provider.connect_changed(move |provider| {
         model.remove_all();
+        model.append(Some(""), "");
         if let Some((_, models)) = provider.active_id().and_then(|id| choices.get(id.as_str())) {
             for id in models {
                 model.append(Some(id), id);

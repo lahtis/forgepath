@@ -324,6 +324,22 @@ class RateLimitTracker:
         self._token_entries: dict[tuple[tuple[str, str, str], int], list[TokenReservation]] = {}
         self._request_times: dict[tuple[tuple[str, str, str], int], deque[RequestReservation]] = {}
 
+    def request_window_status(self, window: RequestWindow) -> tuple[int, float | None]:
+        key, period, limit = window
+        wall = time.time()
+        if self._state_db is not None:
+            expires = self._state_db.request_window_expirations(key, period, wall)
+        else:
+            with self._lock:
+                now = time.monotonic()
+                expires = [
+                    wall + (stamp.started + period - now)
+                    for stamp in self._request_times.get((key, period), ())
+                    if stamp.started > now - period
+                ]
+        remaining = max(0, limit - len(expires))
+        return remaining, expires[-limit] if not remaining and 0 < limit <= len(expires) else None
+
     def reserve_requests(
         self, windows: list[tuple[tuple[str, str, str], int, int]],
     ) -> float:

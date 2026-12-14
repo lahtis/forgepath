@@ -1300,6 +1300,21 @@ class ModelRouter:
                 return None
 
             configured_windows = catalog.request_windows(ep.name, ep.tier, ep.model, quota_key) if catalog else []
+            rpm_window = None
+            if node is not None and node.rpm_limit is not None and node.rpm_limit >= 0:
+                # The node's RPM window is shared by all models served by that node.
+                rpm_window = (("node-rpm", node.name, quota_key[2]), 60, node.rpm_limit)
+                configured_windows = [*configured_windows, rpm_window]
+
+            def node_rpm_status() -> dict:
+                if rpm_window is None:
+                    return {}
+                remaining, next_at = self._quota.request_window_status(rpm_window)
+                return {
+                    "node_rpm_remaining": remaining,
+                    "node_rpm_next_at": next_at,
+                }
+
             profile = provider_configs.get(ep.name)
             quota_config = getattr(profile, "quota", {})
             budgets = []
@@ -1393,6 +1408,11 @@ class ModelRouter:
                         cooldown_until=time.time() + wait if reason == "shared_quota_cooldown" else None,
                         cooldown_db=str(shared_db.resolve()) if shared_db else None,
                         cooldown_scope=json.dumps(budget_key) if shared_db else None,
+                        meta={
+                            "node_tags": node.display_tags(),
+                            "node_rpm_limit": node.rpm_limit,
+                            **node_rpm_status(),
+                        } if node is not None else {},
                     )
                     if math.isfinite(wait):
                         retry_at[endpoint_key] = time.monotonic() + wait
@@ -1433,6 +1453,7 @@ class ModelRouter:
                     trimmed_context=trimmed_context,
                     node_tags=node.display_tags() if node is not None else None,
                     node_rpm_limit=node.rpm_limit if node is not None else None,
+                    **node_rpm_status(),
                 ) as span:
                     try:
                         content, usage, finish_reason, status, headers = self._call_provider(
@@ -1443,6 +1464,7 @@ class ModelRouter:
                             requests, tokens,
                             actual=math.ceil(total_tokens * multiplier) if total_tokens is not None else None,
                         )
+                        span.record.meta.update(node_rpm_status())
                         latency_ms = (time.perf_counter() - start_perf) * 1000.0
                         last_latency_ms = latency_ms
                         headers = extract_rate_limit_headers(headers)
@@ -1681,6 +1703,7 @@ class ModelRouter:
                             http_status=norm.http_status if norm.http_status is not None else status,
                             outcome="failover",
                         )
+                        span.record.meta.update(node_rpm_status())
                         span.record.meta["failure_class"] = failure_class
                         span.record.meta["retryable"] = norm.retryable
                         if error_policy is not None and ep.error_policy is not None:

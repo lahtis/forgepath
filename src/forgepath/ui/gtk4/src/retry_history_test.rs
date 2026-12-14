@@ -405,7 +405,7 @@ coder = ["fixture"]
     field("endpoint").set_text("http://127.0.0.1:11436/v1");
     field("models").set_text("small, large");
     field("max_concurrent").set_text("2");
-    field("rpm_limit").set_text("4");
+    field("rpm_limit").set_text("1");
     assert!(
         find::<gtk4::Label>(pool_window.upcast_ref(), &|label| label.text()
             == "local · slow")
@@ -510,8 +510,9 @@ coder = ["fixture"]
         entry.widget_name() == "ui-settings-model-windows"
     })
     .unwrap();
+    assert_eq!(provider.active_text().as_deref(), Some(""));
     assert!(provider.set_active_id(Some("local-fixture")));
-    assert_eq!(model.active_id().as_deref(), Some("local-model"));
+    assert!(model.set_active_id(Some("local-model")));
     set_mode("ui-settings-model-windows", "manual");
     window.set_text("8192");
     set_mode("ui-settings-model-windows", "auto");
@@ -660,7 +661,9 @@ coder = ["fixture"]
             && text.contains(&crate::i18n::t(Lang::Fi, "history-model-failover"))
     })
     .expect("The local fallback should appear in run history");
-    assert!(fallback.text().contains("local · slow · RPM-raja 4"));
+    assert!(fallback.text().contains("local · slow · RPM-raja 1"));
+    assert!(fallback.text().contains("RPM-jäljellä 0"));
+    assert!(fallback.text().contains("Seuraava pyyntö RPM-rajan mukaan"));
     assert!(groq
         .next_sibling()
         .is_some_and(|next| next == fallback.upcast::<gtk4::Widget>()));

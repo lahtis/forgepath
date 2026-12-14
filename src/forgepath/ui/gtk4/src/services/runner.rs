@@ -434,6 +434,8 @@ impl ForgepathRunner {
                                         "trimmed_context": value["meta"]["trimmed_context"],
                                         "node_tags": value["meta"]["node_tags"],
                                         "node_rpm_limit": value["meta"]["node_rpm_limit"],
+                                        "node_rpm_remaining": value["meta"]["node_rpm_remaining"],
+                                        "node_rpm_next_at": value["meta"]["node_rpm_next_at"],
                                     })));
                                 }
                                 None

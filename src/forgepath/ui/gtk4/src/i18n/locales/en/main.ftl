@@ -785,3 +785,8 @@ ui-project-pool-primary = Primary
 ui-project-pool-fallback = Fallback
 
 history-model-node-rpm = RPM limit { $rpm }
+
+history-model-node-rpm-remaining = RPM remaining { $count }
+history-model-node-rpm-next = Next request under RPM limit at { $time }
+
+ui-settings-remove-window-override = Remove model override

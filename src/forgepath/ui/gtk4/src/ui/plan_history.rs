@@ -130,6 +130,30 @@ fn attempt_label(index: usize, model: &Value, lang: Lang) -> String {
             i18n::tf(lang, "history-model-node-rpm", &[("rpm", &rpm.to_string())])
         ));
     }
+    if let Some(remaining) = model["node_rpm_remaining"].as_u64() {
+        line.push_str(&format!(
+            " · {}",
+            i18n::tf(
+                lang,
+                "history-model-node-rpm-remaining",
+                &[("count", &remaining.to_string())],
+            )
+        ));
+    }
+    if let Some(next) = model["node_rpm_next_at"].as_f64() {
+        if let Ok(time) = gtk4::glib::DateTime::from_unix_local(next.ceil() as i64)
+            .and_then(|date| date.format("%Y-%m-%d %H:%M:%S"))
+        {
+            line.push_str(&format!(
+                " · {}",
+                i18n::tf(
+                    lang,
+                    "history-model-node-rpm-next",
+                    &[("time", time.as_str())],
+                )
+            ));
+        }
+    }
     let reason = match field(model, "quota_reason") {
         "request_quota" => Some("history-quota-requests"),
         "weighted_token_budget" => Some("history-quota-weighted"),

@@ -385,3 +385,37 @@ def test_pool_priority_orders_planner_attempts(monkeypatch, fallback, groq_fails
     )
     assert response.provider_used == expected[-1]
     assert calls == expected
+
+
+@pytest.mark.parametrize("sqlite", [False, True])
+def test_node_rpm_window_blocks_next_request_and_reports_reset(monkeypatch, tmp_path, sqlite):
+    from forgepath.core.pool import Node, NodePool
+
+    now = [1000.0]
+    monkeypatch.setattr("time.time", lambda: now[0])
+    monkeypatch.setattr("time.monotonic", lambda: now[0])
+    monkeypatch.setenv("FORGEPATH_TRACE_MODEL_START", "1")
+    events = []
+    calls = []
+
+    def offline_chat(ep, **kwargs):
+        calls.append(ep.name)
+        return "ok"
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", offline_chat)
+    monkeypatch.setattr("forgepath.core.router.record_event", lambda event, **data: events.append((event, data)))
+    worker = Node("worker", "http://127.0.0.1:11434/v1", models=["local"], rpm_limit=1)
+    router = ModelRouter(
+        {"planner": []}, node_pool=NodePool([worker]),
+        state_db=StateDB(tmp_path / "state.db") if sqlite else None,
+    )
+    assert router.complete("planner", "System", "Task").provider_used == "worker"
+    with pytest.raises(RuntimeError, match="quota|rate limits"):
+        router.complete("planner", "System", "Task")
+    blocked = next(data for event, data in events if event == "provider_rate_limit_skip")
+    assert blocked["meta"]["node_rpm_remaining"] == 0
+    assert blocked["meta"]["node_rpm_next_at"] == 1060.0
+    assert calls == ["worker"]
+    now[0] += 60
+    assert router.complete("planner", "System", "Task").provider_used == "worker"
+    assert calls == ["worker", "worker"]

@@ -85,3 +85,5 @@ Ikkuna näyttää aktiivisen ajokonfiguraation tiedostopolun. Tallenna valitun s
 Jos konfiguraatiossa ei ole solmuja, kirjoita uuden solmun tunniste ja valitse **Lisää solmu**. Täytä osoite ja mallit ja paina **Tallenna**. Tarvittaessa voit antaa API-avaimen ympäristömuuttujan nimen. Valitse tallennettu solmu ja paina **Liitä projektiin**. Ensimmäinen liitos ottaa projektissa käyttöön erikseen valitut poolisolmut. Voit liittää lisää solmuja samalla tavalla. Solmun määritys tallennetaan ajokonfiguraatioon ja liitos projektin asetuksiin.
 
 Solmun tagi `local` kuvaa paikallista osoitetta. Projektin poolilistassa myös konfiguraation `tier = "local"` merkitään paikalliseksi. `slow` tarkoittaa 1–4 pyyntöä minuutissa ja `fast` vähintään viittä. Ilman RPM-arvoa nopeustagia ei näytetä. Tagit kuvaavat määritettyä pyyntökattoa, ja reititysjärjestys valitaan erikseen.
+
+AI-perusasetusten palvelu- ja mallivalinnat alkavat tyhjinä. Valitse palvelu ja malli tallennetun rajan katsomista tai muokkaamista varten. **Poista mallin ohitus** palauttaa valitulle mallille Python-konfiguraation arvon, kun tallennat asetukset.

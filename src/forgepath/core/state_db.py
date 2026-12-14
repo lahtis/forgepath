@@ -260,6 +260,14 @@ class StateDB:
                 (json.dumps(key), time.time() + delay),
             )
 
+    def request_window_expirations(self, key: tuple[str, str, str], period: int, now: float) -> list[float]:
+        with closing(self._connect()) as conn:
+            return [row[0] for row in conn.execute(
+                "SELECT expires FROM quota_reservations "
+                "WHERE scope = ? AND kind = 'request' AND period = ? AND expires > ? ORDER BY expires",
+                (json.dumps(key), period, now),
+            )]
+
     def reserve_quota(self, windows, budgets, amount):
         """Check and reserve every window in one cross-process transaction."""
         from uuid import uuid4

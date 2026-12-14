@@ -785,3 +785,8 @@ ui-project-pool-primary = Ensisijainen
 ui-project-pool-fallback = Varapalvelu
 
 history-model-node-rpm = RPM-raja { $rpm }
+
+history-model-node-rpm-remaining = RPM-jäljellä { $count }
+history-model-node-rpm-next = Seuraava pyyntö RPM-rajan mukaan { $time }
+
+ui-settings-remove-window-override = Poista mallin ohitus

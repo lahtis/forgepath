@@ -13,3 +13,5 @@ Plannerin ja Coderin malliketjussa näkyvät ajon käyttämä konteksti-ikkuna j
 Malliyrityksessä näkyy lähetetyn syötteen arvioitu tokenimäärä. Jos promptia lyhennettiin mallin ikkunaan, rivi kertoo karsittujen rivien määrän erikseen repokartasta, repoaineistosta ja tiedostokontekstista. Arvio koskee malliyrityksen lopullista promptia.
 
 Poolisolmun malliyrityksessä näkyvät solmun tagit ja ajon aikana määritetty RPM-raja. Nopeustagi on `slow` välillä 1–4 RPM ja `fast` vähintään 5 RPM. Jos RPM-rajaa ei ole asetettu, raja ja nopeustagi jäävät pois.
+
+RPM-jäljellä kertoo malliyrityksen kirjaushetkellä vapaina olleet pyynnöt solmun liukuvassa 60 sekunnin ikkunassa. Kun ikkuna on täynnä, näkyy myös seuraavan paikan vapautumisaika paikallisessa ajassa. Ikkuna koskee saman solmun malleja yhteisesti.
