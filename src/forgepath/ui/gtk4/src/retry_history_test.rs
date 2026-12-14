@@ -62,7 +62,7 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     fs::write(
         settings,
         format!(
-            "language = \"fi\"\nforgepath_bin = {:?}\n",
+            "language = \"fi\"\nforgepath_bin = {:?}\nmax_context_files = 12\n",
             dir.join("fixture-cli").to_str().unwrap()
         ),
     )
@@ -360,7 +360,7 @@ coder = ["fixture"]
     fs::write(
         settings,
         format!(
-            "language = \"fi\"\nforgepath_bin = {:?}\n",
+            "language = \"fi\"\nforgepath_bin = {:?}\nmax_context_files = 12\n",
             dir.join("fixture-cli").to_str().unwrap()
         ),
     )
@@ -588,6 +588,7 @@ coder = ["fixture"]
     assert_eq!(nodes["second"]["models"][0].as_str(), Some("small"));
     assert_eq!(nodes["second"]["models"][1].as_str(), Some("large"));
     assert_eq!(nodes["second"]["max_concurrent"].as_integer(), Some(2));
+    assert_eq!(nodes["second"]["rpm_limit"].as_integer(), Some(1));
     assert_eq!(nodes["second"]["role"].as_str(), Some("planner"));
     assert_eq!(nodes["second"]["fallback"].as_bool(), Some(true));
 
