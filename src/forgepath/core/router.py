@@ -1346,10 +1346,18 @@ class ModelRouter:
             context_window_source = None
             if context_budget:
                 model_setting = getattr(profile, "model_context_windows", {}).get(ep.model)
+                gtk4_override = getattr(profile, "gtk4_model_context_windows", {}).get(ep.model)
                 service_default = ep.max_ctx
                 local_engine = ep.num_ctx
-                window = model_setting if model_setting is not None else service_default
-                source = "model_setting" if model_setting is not None else "service_default"
+                if gtk4_override is not None:
+                    window = gtk4_override
+                    source = "gtk4_override"
+                elif model_setting is not None:
+                    window = model_setting
+                    source = "model_setting"
+                else:
+                    window = service_default
+                    source = "service_default"
                 if local_engine is not None and local_engine < window:
                     window = local_engine
                     source = "local_engine"
@@ -1359,7 +1367,7 @@ class ModelRouter:
                     "model_setting": model_setting,
                     "service_default": service_default,
                     "local_engine": local_engine,
-                    "gtk4_override": None,
+                    "gtk4_override": gtk4_override,
                 }
                 extra = dict(request_endpoint.extra_body)
                 output_key = "max_completion_tokens" if "max_completion_tokens" in extra else "max_tokens"

@@ -1277,10 +1277,10 @@ pub fn project_run_config(
     let apply_windows = |id: &str, endpoint: &mut toml::Table| -> Result<(), String> {
         if let Some(overrides) = ui_settings.model_context_windows.get(id) {
             let windows = endpoint
-                .entry("model_context_windows")
+                .entry("gtk4_model_context_windows")
                 .or_insert_with(|| Value::Table(Default::default()))
                 .as_table_mut()
-                .ok_or_else(|| format!("{id}: invalid model_context_windows"))?;
+                .ok_or_else(|| format!("{id}: invalid gtk4_model_context_windows"))?;
             for (model, value) in overrides {
                 windows.insert(model.clone(), Value::Integer(i64::from(*value)));
             }

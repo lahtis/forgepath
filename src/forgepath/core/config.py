@@ -494,6 +494,7 @@ class ProviderConfig:
     quota: dict[str, Any] = field(default_factory=dict)
     models: list[str] = field(default_factory=list)
     model_context_windows: dict[str, int] = field(default_factory=dict)
+    gtk4_model_context_windows: dict[str, int] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
@@ -511,6 +512,8 @@ class ProviderConfig:
             out.pop("quota")
         if not self.model_context_windows:
             out.pop("model_context_windows", None)
+        if not self.gtk4_model_context_windows:
+            out.pop("gtk4_model_context_windows", None)
         if not self.models:
             out.pop("models")
         return out
@@ -1239,12 +1242,17 @@ class AgentConfig:
                 models_raw = [models_raw]
             if not isinstance(models_raw, list) or not all(isinstance(m, str) for m in models_raw):
                 raise ValueError(f"Provider '{name}' models must be a list of strings")
-            context_windows = cfg.get("model_context_windows", {})
-            if not isinstance(context_windows, dict) or any(
-                not isinstance(model_id, str) or not model_id.strip() or type(size) is not int or size < 1
-                for model_id, size in context_windows.items()
-            ):
-                raise ValueError(f"Provider '{name}' model_context_windows must map model IDs to positive integers")
+            def _parse_context_windows(field: str) -> dict[str, int]:
+                raw = cfg.get(field, {})
+                if not isinstance(raw, dict) or any(
+                    not isinstance(model_id, str) or not model_id.strip() or type(size) is not int or size < 1
+                    for model_id, size in raw.items()
+                ):
+                    raise ValueError(f"Provider '{name}' {field} must map model IDs to positive integers")
+                return dict(raw)
+
+            context_windows = _parse_context_windows("model_context_windows")
+            gtk4_context_windows = _parse_context_windows("gtk4_model_context_windows")
             providers[name] = ProviderConfig(
                 name=name,
                 base_url=str(base_url),
@@ -1263,7 +1271,8 @@ class AgentConfig:
                 error_policy=error_policy,
                 model_switching=bool(cfg.get("model_switching", False)),
                 models=[str(m) for m in models_raw],
-                model_context_windows=dict(context_windows),
+                model_context_windows=context_windows,
+                gtk4_model_context_windows=gtk4_context_windows,
                 quota=_parse_provider_quota(cfg.get("quota")),
             )
 

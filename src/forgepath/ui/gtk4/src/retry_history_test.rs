@@ -591,11 +591,10 @@ coder = ["fixture"]
     assert_eq!(nodes["second"]["role"].as_str(), Some("planner"));
     assert_eq!(nodes["second"]["fallback"].as_bool(), Some(true));
 
-    let windows = &config["providers"]["fixture"]["model_context_windows"];
-    assert_eq!(windows["large"].as_integer(), Some(16384));
+    let windows = &config["providers"]["fixture"]["gtk4_model_context_windows"];
     assert_eq!(windows["small"].as_integer(), Some(4096));
     assert!(config["providers"]["local-fixture"]
-        .get("model_context_windows")
+        .get("gtk4_model_context_windows")
         .is_none());
     assert_eq!(fs::read_to_string(&core_config).unwrap(), base_config);
     assert_eq!(
