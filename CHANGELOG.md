@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- GTK4: Add a project setting for `agent.lan_allowlist` (allowed local model IPs) so private LAN Ollama endpoints can be allowed without manual config editing.
 - Show a separate fallback checkbox next to each enabled service mode in GTK4.
 - Automatically connect Node-mode fallback services to their role routing graph.
 - Give each role its own frame in the GTK4 enabled services view.

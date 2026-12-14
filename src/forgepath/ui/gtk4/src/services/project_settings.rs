@@ -15,6 +15,9 @@ pub struct ProjectUiSettings {
     pub core_config_path: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub routing_state_db: String,
+    /// Comma/space separated private LAN IPs allowed for local model endpoints.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub lan_allowlist: String,
     #[serde(default)]
     pub routing_graph: crate::domain::graph::Graph,
 

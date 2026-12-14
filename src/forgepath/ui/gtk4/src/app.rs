@@ -724,6 +724,14 @@ fn rebuild_project_settings_page(
     });
     page.append(&routing_db_path);
 
+    let lan_label = t.text("ui-project-lan-allowlist");
+    let lan_allowlist_entry = gtk4::Entry::builder()
+        .text(&cfg_init.lan_allowlist)
+        .placeholder_text(&t.text("ui-project-lan-allowlist-placeholder"))
+        .build();
+    lan_allowlist_entry.update_property(&[gtk4::accessible::Property::Label(&lan_label)]);
+    page.append(&gtk4::Label::builder().label(&lan_label).xalign(0.0).build());
+    page.append(&lan_allowlist_entry);
 
     let role_page = gtk4::Box::builder().orientation(gtk4::Orientation::Vertical)
         .spacing(12).margin_top(20).margin_bottom(20).margin_start(20).margin_end(20).build();
@@ -1269,6 +1277,7 @@ fn rebuild_project_settings_page(
             Some("custom") => routing_db_path.text().trim().to_string(),
             _ => String::new(),
         };
+        next.lan_allowlist = lan_allowlist_entry.text().trim().to_string();
         collect_provider_modes(&mut next);
         if let Err(error) = ui::project_providers::sync_backup_graph(&mut next) {
             save_status.set_label(&crate::i18n::tf(lang, "ui-project-settings-save-error", &[("error", &error)]));

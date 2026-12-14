@@ -897,6 +897,20 @@ pub fn project_run_config(
             .ok_or("Invalid agent configuration")?
             .insert("state_db".into(), value);
     }
+    let lan_allowlist: Vec<Value> = saved
+        .lan_allowlist
+        .split([',', ' ', '\n', '\t'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| Value::String(s.to_string()))
+        .collect();
+    if !lan_allowlist.is_empty() {
+        root.entry("agent")
+            .or_insert_with(|| Value::Table(Default::default()))
+            .as_table_mut()
+            .ok_or("Invalid agent configuration")?
+            .insert("lan_allowlist".into(), Value::Array(lan_allowlist));
+    }
     if !chains.is_empty() {
         let providers = root
             .entry("providers")
