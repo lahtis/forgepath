@@ -184,6 +184,8 @@ def test_staged_account_tier_applies_model_limits_and_uses_next_model(account_pr
 
     cfg = AgentConfig.load(result["path"], read_dotenv=False)
     cfg.load_dotenv = False
+    # Keep quota reservations out of the shared global state DB so reruns stay deterministic.
+    cfg.state_db_path = str(Path(result["path"]).parent / "state.sqlite3")
     aliases = {cfg.providers[name].model: name for name in preview["providers"]}
     large, limited = aliases["team/model"], aliases["team-model"]
     cfg.role_chains["coder"] = [limited, large, "local"]

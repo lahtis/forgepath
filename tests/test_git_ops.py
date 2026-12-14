@@ -176,3 +176,26 @@ def test_rollback_paths_preserves_symlinks_and_file_permissions(temp_git_repo):
     assert original.stat().st_mode & 0o777 == 0o755
     assert existing_link.readlink() == Path("missing")
     assert not new_link.is_symlink()
+
+
+def test_get_diff_includes_untracked_new_files(temp_git_repo: Path):
+    repo = GitRepo(temp_git_repo)
+    new_file = temp_git_repo / "src" / "new_module.py"
+    new_file.parent.mkdir()
+    new_file.write_text("value = 1\n", encoding="utf-8")
+
+    diff = repo.get_diff()
+
+    assert "diff --git a/src/new_module.py b/src/new_module.py" in diff
+    assert "new file mode 100644" in diff
+    assert "+value = 1" in diff
+    # Displaying the diff must not touch the index.
+    assert repo.is_clean() is False
+
+
+def test_get_diff_can_skip_untracked_files(temp_git_repo: Path):
+    repo = GitRepo(temp_git_repo)
+    (temp_git_repo / "notes.txt").write_text("draft\n", encoding="utf-8")
+
+    assert repo.get_diff() != ""
+    assert repo.get_diff(include_untracked=False) == ""

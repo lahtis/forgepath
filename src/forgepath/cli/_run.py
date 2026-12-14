@@ -12,6 +12,7 @@ from pathlib import Path
 from forgepath.core.audit import audit_log_from_config
 from forgepath.core.config import AgentConfig, resolve_config_path
 from forgepath.core.engine import AgentEvent, ForgepathEngine
+from forgepath.core.model_sync import suggest_available_model
 from forgepath.core.observability import record_event
 from forgepath.core.router import ModelRouter
 from forgepath.core.utils import (
@@ -81,9 +82,13 @@ def _validate_provider_models(config: AgentConfig) -> None:
                             if item.get(k):
                                 ids.add(str(item[k]))
             if ids and model not in ids:
+                hint = ""
+                suggestion = suggest_available_model(model, sorted(ids))
+                if suggestion:
+                    hint = f" Suggested replacement: '{suggestion}'."
                 _warn(
                     f"Config check: provider '{name}' model '{model}' not found in {url}. "
-                    f"Available (sample): {', '.join(sorted(ids)[:8])}"
+                    f"Available (sample): {', '.join(sorted(ids)[:8])}.{hint}"
                 )
         except Exception as e:
             detail = str(e)

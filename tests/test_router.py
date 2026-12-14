@@ -679,3 +679,83 @@ def test_edit_json_retry_includes_valid_schema_example_and_diagnostic(monkeypatc
     assert detail in retry and "{{" not in retry
     example, _ = json.JSONDecoder().raw_decode(retry[retry.index('{"edits"'):])
     assert set(example["edits"][0]) == {"path", "old_string", "new_string"}
+
+
+def test_ollama_missing_model_is_quarantined_instead_of_retried(monkeypatch):
+    calls: list[int] = []
+
+    def boom(*args, **kwargs):
+        calls.append(1)
+        raise _http_error(404, '{"error":{"message":"model not found","code":"model_not_found"}}')
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", boom)
+    ep = ProviderEndpoint("gtk4-coder-ollama-2", "http://192.0.2.10:11434/v1", "qwen2.5-coder:14b")
+    router = ModelRouter({"coder": [ep]}, cooldown_seconds=60, max_cooldown_seconds=120)
+
+    with pytest.raises(RuntimeError):
+        router.complete("coder", "s", "u")
+    assert len(calls) == 1
+    health = router._get_health(ep)
+    assert 0 < health.open_until - time.monotonic() <= 120
+    # The Ollama carve-out must not clear a permanent-model quarantine.
+    assert router._is_on_cooldown(ep) is True
+
+    with pytest.raises(RuntimeError):
+        router.complete("coder", "s", "u")
+    assert len(calls) == 1
+
+
+def test_ollama_local_connection_failure_still_recovers(monkeypatch):
+    state = {"fail": True}
+
+    def flaky(*args, **kwargs):
+        if state["fail"]:
+            raise urllib.error.URLError("connection refused")
+        return JSONPostResponse({"choices": [{"message": {"content": "ok"}}]})
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", flaky)
+    ep = ProviderEndpoint("ollama", "http://127.0.0.1:11434/v1", "m")
+    router = ModelRouter({"coder": [ep]}, cooldown_seconds=60, max_cooldown_seconds=120)
+    with pytest.raises(RuntimeError):
+        router.complete("coder", "s", "u")
+    # Local transports stay retryable: the cooldown is cleared for non-model errors.
+    assert router._is_on_cooldown(ep) is False
+    state["fail"] = False
+    assert router.complete("coder", "s", "u") is not None
+
+
+def test_model_sync_suggestion_uses_provider_model_listing(monkeypatch):
+    from forgepath.core import router as router_mod
+    from forgepath.core.errors.parser import ErrorParser
+
+    ep = ProviderEndpoint("gtk4-coder-ollama-2", "http://192.0.2.10:11434/v1", "qwen2.5-coder:14b")
+    router = ModelRouter({"coder": [ep]}, cooldown_seconds=60, auto_sync_models="suggest")
+    events: list[tuple[str, dict]] = []
+    monkeypatch.setattr(router_mod, "record_event", lambda name, **kwargs: events.append((name, kwargs)))
+    fetched: list[tuple] = []
+
+    def fake_fetch(base_url, api_key, timeout, **kwargs):
+        fetched.append((base_url, api_key, timeout))
+        return ["gemma4:e4b", "qwen2.5-coder:7b"], None
+
+    monkeypatch.setattr(router_mod, "fetch_model_ids", fake_fetch)
+
+    parser = ErrorParser(
+        provider=ep.name,
+        config={
+            "error_codes": {"model_not_found": "NOT_FOUND"},
+            "message_patterns": {"model_not_found": ["not found"]},
+        },
+    )
+    norm = parser._build_error(
+        "NOT_FOUND", message="model not found", http_status=404,
+        provider_code="model_not_found", details={},
+    )
+    router._mark_failure(ep, norm, RuntimeError("not found"))
+
+    suggestions = [payload for name, payload in events if name == "model_sync_suggestion"]
+    assert suggestions
+    assert suggestions[0]["suggested_model"] == "qwen2.5-coder:7b"
+    assert suggestions[0]["suggestion_confidence"] == "medium"
+    assert suggestions[0]["evidence"] == {"source": "provider_models", "available_count": 2}
+    assert fetched and fetched[0][0] == "http://192.0.2.10:11434/v1"

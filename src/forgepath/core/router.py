@@ -30,6 +30,8 @@ from .errors.classify import (
 from .errors.codes import (
     CONCURRENCY_LIMIT_EXCEEDED,
     LOCAL_CONNECTION_FAILED,
+    MODEL_REQUIRES_PAID_PLAN,
+    NOT_FOUND,
     QUOTA_EXCEEDED,
     RATE_LIMIT_EXCEEDED,
     SERVICE_UNAVAILABLE,
@@ -44,6 +46,7 @@ from .model_quality import (
     quality_context,
     selection_score,
 )
+from .model_sync import fetch_model_ids, suggest_available_model
 from .observability import get_current_trace, record_event, record_llm_io, trace_span
 from .output_guard import guard_output
 from .pool import Node, NodePool, NodeSlot, nodes_from_config, pool_config_from_dict
@@ -116,6 +119,13 @@ EXPONENTIAL_COOLDOWN_CLASSES = frozenset({
 })
 LOCAL_RECONNECT_BASE_SECONDS = 5.0
 LOCAL_RECONNECT_MAX_SECONDS = 30.0
+# Error codes that mean the configured model will never work without a config
+# change (or a model pull on a local runtime). These are quarantined for Ollama
+# endpoints too, unlike ordinary transient failures.
+PERMANENT_MODEL_CODES = frozenset({NOT_FOUND, MODEL_REQUIRES_PAID_PLAN})
+# Router model-sync discovery: how long a provider /models listing is reused.
+MODEL_LIST_CACHE_TTL_SECONDS = 600.0
+MODEL_SYNC_TIMEOUT_SECONDS = 5.0
 
 
 @dataclass
@@ -184,6 +194,7 @@ class ModelRouter:
         self._cooldowns: dict[tuple[str, str], float] = {}
         self._run_call_counts: dict[str, int] = {}
         self._model_sync_suggested_at: dict[tuple[str, str, str], float] = {}
+        self._model_list_cache: dict[tuple[str, str], tuple[float, list[str]]] = {}
         self._load_persisted_health()
 
     @classmethod
@@ -450,7 +461,7 @@ class ModelRouter:
 
     def _is_on_cooldown(self, ep: ProviderEndpoint) -> bool:
         h = self._get_health(ep)
-        if ep.is_ollama and h.last_error_code != LOCAL_CONNECTION_FAILED:
+        if ep.is_ollama and h.last_error_code not in PERMANENT_MODEL_CODES and h.last_error_code != LOCAL_CONNECTION_FAILED:
             if h.open_until or h.half_open or h.cooldown_level:
                 h.open_until = 0.0
                 h.half_open = False
@@ -474,12 +485,15 @@ class ModelRouter:
     def _local_reconnect_limit(self) -> float:
         return max(1.0, min(LOCAL_RECONNECT_MAX_SECONDS, self.max_cooldown_seconds))
 
-    def _compute_cooldown(self, h: ProviderHealth, norm, failure_class: str) -> float:
+    def _compute_cooldown(self, h: ProviderHealth, norm, failure_class: str, *, local: bool = False) -> float:
         if norm.code == LOCAL_CONNECTION_FAILED:
             level = max(0, min(h.cooldown_level, 3))
             return min(LOCAL_RECONNECT_BASE_SECONDS * 2**level, self._local_reconnect_limit())
         if failure_class == PROVIDER_PERMANENT_MODEL:
-            return 86400.0
+            # A missing cloud model is permanent until config changes, so keep the
+            # long quarantine. A local runtime can be fixed by pulling the model,
+            # so cap the cooldown at the configured maximum.
+            return float(self.max_cooldown_seconds) if local else 86400.0
         if failure_class == PROVIDER_DAILY_LIMIT:
             delay = getattr(norm, "retry_after", None)
             return 86400.0 if delay is None else max(1.0, min(delay, 86400.0))
@@ -583,17 +597,55 @@ class ModelRouter:
                     best = {"model": c[2], "calls": c[3], "successes": c[4], "success_rate": round(c[0], 4), "avg_latency_ms": round(c[5], 2) if c[5] is not None else None}
         except Exception:
             best = None
+        suggested = (best or {}).get("model")
+        confidence = "low" if best else "none"
+        evidence = best
+        if not suggested:
+            # No local stats evidence: ask the provider which models it lists and
+            # suggest the closest related one (e.g. qwen2.5-coder:7b when the
+            # configured qwen2.5-coder:14b is missing from a local runtime).
+            try:
+                available = self._available_models(ep)
+                candidate = suggest_available_model(ep.model, available)
+            except Exception:
+                candidate = None
+                available = []
+            if candidate:
+                suggested = candidate
+                confidence = "medium"
+                evidence = {"source": "provider_models", "available_count": len(available)}
         record_event(
             "model_sync_suggestion",
             provider=ep.name,
             model=ep.model,
             failure_class=failure_class,
             error_code=getattr(norm, "code", None),
-            suggested_model=(best or {}).get("model"),
-            suggestion_confidence=("low" if best else "none"),
-            evidence=best,
+            suggested_model=suggested,
+            suggestion_confidence=confidence,
+            evidence=evidence,
             hint="Run: forgepath providers suggest --suggest --task-class <class> (no config write)",
         )
+
+    def _available_models(self, ep: ProviderEndpoint) -> list[str]:
+        """Cached, read-only listing of the provider's ``/models`` ids."""
+        key = (ep.base_url, ep.model)
+        now = time.monotonic()
+        cached = self._model_list_cache.get(key)
+        if cached is not None and now - cached[0] < MODEL_LIST_CACHE_TTL_SECONDS:
+            return list(cached[1])
+        api_key = ""
+        env_name = str(getattr(ep, "api_key_env", "") or "").strip()
+        if env_name:
+            api_key = str(os.environ.get(env_name, "") or "").strip()
+        models, _error = fetch_model_ids(
+            ep.base_url,
+            api_key,
+            min(MODEL_SYNC_TIMEOUT_SECONDS, float(getattr(ep, "timeout", 0) or MODEL_SYNC_TIMEOUT_SECONDS)),
+            lan_allowlist=tuple(self.lan_allowlist or ()),
+        )
+        found = list(models or [])
+        self._model_list_cache[key] = (now, found)
+        return list(found)
 
     def _mark_failure(
         self, ep: ProviderEndpoint, norm, exc: Exception, latency_ms: float | None = None,
@@ -617,10 +669,10 @@ class ModelRouter:
             cooldown_mode = error_policy.options.get("cooldown") if error_policy else None
             if error_policy is not None and cooldown_mode is not None:
                 cooldown = self._policy_cooldown(health, error_policy, cooldown_mode, norm.retry_after)
-            elif not ep.is_ollama or norm.code == LOCAL_CONNECTION_FAILED:
+            elif not ep.is_ollama or norm.code == LOCAL_CONNECTION_FAILED or failure_class == PROVIDER_PERMANENT_MODEL:
                 cooldown = (
                     max(0.05, provider_delay) if provider_delay is not None
-                    else self._compute_cooldown(health, norm, failure_class)
+                    else self._compute_cooldown(health, norm, failure_class, local=ep.is_ollama)
                 )
             uses_backoff = cooldown_mode == "transient" if cooldown_mode else failure_class in EXPONENTIAL_COOLDOWN_CLASSES
             if cooldown > 0 and uses_backoff and (error_policy is None or error_policy.options.get("backoff_growth", True)):

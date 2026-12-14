@@ -286,10 +286,39 @@ class GitRepo:
         except Exception:
             return
 
-    def get_diff(self) -> str:
-        """Return current changes for display or review."""
+    def get_diff(self, *, include_untracked: bool = True) -> str:
+        """Return current changes for display or review.
+
+        Untracked files are included by default (as new-file diffs) because a
+        plain ``git diff`` hides files the agent just created, which made an
+        applied patch look empty.
+        """
         res = self._run("diff")
-        return res.output
+        parts = [res.output] if res.output else []
+        if include_untracked:
+            parts.extend(self._untracked_diffs())
+        return "\n".join(part for part in parts if part.strip())
+
+    def _untracked_diffs(self) -> list[str]:
+        """Render untracked, non-ignored files as new-file unified diffs."""
+        listing = self._run("ls-files", "-z", "--others", "--exclude-standard", strip_output=False)
+        if not listing.success or not listing.output:
+            return []
+        diffs: list[str] = []
+        for relative in dict.fromkeys(listing.output.rstrip("\0").split("\0")):
+            if not relative:
+                continue
+            target = self.repo_path / relative
+            if not target.is_file() or target.is_symlink():
+                continue
+            res = self._run(
+                "diff", "--no-index", "--src-prefix=a/", "--dst-prefix=b/",
+                "--", "/dev/null", relative, strip_output=False,
+            )
+            text = res.output.rstrip("\n")
+            if text:
+                diffs.append(text)
+        return diffs
 
     def rollback_uncommitted(self) -> GitResult:
         """Restore tracked files after validation fails.

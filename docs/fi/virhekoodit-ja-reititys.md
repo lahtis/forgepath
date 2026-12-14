@@ -81,9 +81,13 @@ Pythonissa `await router.complete_async(role, system_prompt, user_prompt)` ja `a
 Kun `agent.auto_sync_models` on `suggest` tai `apply`, router voi lähettää `model_sync_suggestion`-trace-eventin pysyvän mallivirheen (`PROVIDER_PERMANENT_MODEL`, esim. `NOT_FOUND`/malli poistunut) yhteydessä. Eventti on pelkkä signaali: se ei muuta configia eikä reititysketjua.
 
 - **Kentät:** `provider`, `model`, `failure_class`, `error_code`, `suggested_model`, `suggestion_confidence`, `evidence`, `hint`.
-- **Evidenssi:** paikallinen `state_db.model_stats` (sama provider, eri malli, vähimmäisotos). Ei `/models`-kutsua routerissa.
+- **Evidenssi:** ensisijaisesti paikallinen `state_db.model_stats` (sama provider, eri malli, vähimmäisotos). Jos sitä ei ole, router kysyy providerin `/models`-listan (5 s timeout, 10 min välimuisti) ja ehdottaa lähintä saman malliperheen vaihtoehtoa (esim. `qwen2.5-coder:7b` puuttuvalle `qwen2.5-coder:14b`:lle). Ehdotus ei kirjoita configia eikä muuta ketjua.
 - **Jäähy:** Ensimmäinen ehdotus lähtee heti. Sama tarjoajan, mallin ja virheluokan yhdistelmä voi tuottaa uuden ehdotuksen aikaisintaan 300 sekunnin kuluttua.
 - **Seuraava askel:** aja `forgepath providers suggest --task-class <luokka>` tai `check --suggest`; `--apply` vain kun `agent.auto_sync_models=apply` ja guardrailit täyttyvät.
+
+## Puuttuva malli paikallisessa mallipalvelussa
+
+Pysyvä mallivirhe (`NOT_FOUND`, `MODEL_REQUIRES_PAID_PLAN`) karanteenataan myös Ollama-päätepisteille. Cloud-päätepisteellä karanteeni on 24 tuntia; paikallisella mallipalvelimella se rajataan `agent.max_cooldown_seconds`-asetukseen, koska mallin voi korjata pullaamalla. Ollama-poikkeus ei enää nollaa tätä karanteenia, joten puuttuvaa mallia yritetään kerran eikä joka uusintakierroksella. Yhteysvirheet (`LOCAL_CONNECTION_FAILED`) säilyvät nopeasti palautuvina.
 
 `trace report` aggregoi signaalit kenttään `model_sync_suggestions` (`total`, `by_provider`, `by_reason`).
 

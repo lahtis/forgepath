@@ -8,22 +8,14 @@ import re
 import sqlite3
 import time
 import tomllib
-import urllib.request
 from dataclasses import asdict
 from pathlib import Path
 
 from forgepath.core.audit import AuditEvent, audit_log_from_config, get_request_id, now_iso
 from forgepath.core.config import AgentConfig, resolve_config_path, write_config_text
+from forgepath.core.model_sync import fetch_model_ids, suggest_available_model
 from forgepath.core.state_db import ProviderHealthRow, QuotaLimitRow, StateDB
-from forgepath.core.utils import (
-    SafeHTTPError,
-    is_allowed_local_url,
-    is_safe_url,
-    safe_local_urlopen,
-    safe_urlopen,
-)
-from forgepath.core.utils.safe_http_common import MAX_RESPONSE_BYTES, read_limited_response
-from forgepath.core.utils.safe_local_http import model_local_http_options
+from forgepath.core.utils.safe_http_common import MAX_RESPONSE_BYTES
 
 from ._helpers import EXIT_CONFIG, eprint, print_json, scrub_cli_text
 
@@ -118,46 +110,13 @@ def _fetch_models(
     lan_allowlist: tuple[str, ...] = (),
     max_bytes: int = MAX_RESPONSE_BYTES,
 ) -> tuple[list[str] | None, str | None]:
-    url = base_url.rstrip("/") + "/models"
-    headers = {
-        "Accept": "application/json",
-        "User-Agent": "forgepath/providers-check",
-    }
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
-    req = urllib.request.Request(url, headers=headers, method="GET")
-    try:
-        local_options = model_local_http_options(url, lan_allowlist)
-        if is_allowed_local_url(url, **local_options):
-            response = safe_local_urlopen(req, timeout=timeout, **local_options)
-        elif is_safe_url(url):
-            response = safe_urlopen(req, timeout=timeout)
-        else:
-            return None, f"URL not allowed: {url}"
-        with response as resp:
-            raw = read_limited_response(resp, max_bytes).decode("utf-8", errors="replace")
-    except SafeHTTPError as e:
-        if e.status_code is not None:
-            return None, f"HTTP {e.status_code}"
-        return None, str(e)
-    except Exception as e:
-        return None, str(e)
-    try:
-        obj = json.loads(raw)
-    except Exception as e:
-        return None, f"invalid JSON: {e}"
-    data = obj.get("data") if isinstance(obj, dict) else obj
-    if not isinstance(data, list):
-        return None, "unexpected /models response shape"
-    ids: list[str] = []
-    for item in data:
-        if isinstance(item, dict):
-            mid = item.get("id") or item.get("name")
-            if isinstance(mid, str) and mid.strip():
-                ids.append(mid.strip())
-        elif isinstance(item, str):
-            ids.append(item.strip())
-    return ids, None
+    return fetch_model_ids(
+        base_url,
+        api_key,
+        timeout,
+        lan_allowlist=lan_allowlist,
+        max_bytes=max_bytes,
+    )
 
 
 
@@ -181,6 +140,14 @@ def _model_in_list(configured: str, models: list[str]) -> bool:
 
 
 def _suggest_model(configured: str, models: list[str]) -> str | None:
+    """Closest related listed model, falling back to the first listed id."""
+    if not models:
+        return None
+    suggestion = suggest_available_model(configured, models)
+    return suggestion or _first_listed_model(configured, models)
+
+
+def _first_listed_model(configured: str, models: list[str]) -> str | None:
     if not models:
         return None
     # preserve models/ prefix style if configured used it

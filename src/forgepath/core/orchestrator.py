@@ -2436,6 +2436,8 @@ def orchestrate_diff_task(
                 pass
             diff_output = git.get_diff()
             emit("patch", "Changes applied successfully.", diff_output)
+            if not diff_output.strip():
+                emit("status", "Warning: the patch was applied but the working tree diff is empty.")
             emit("success", "Task complete.")
             # keep proposed diff in result; data event contains working tree diff
             return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="applied", events=events, shared=shared))

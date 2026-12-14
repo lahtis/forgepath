@@ -56,8 +56,8 @@ coder = ["openrouter"]
         encoding="utf-8",
     )
     response = json.dumps({"data": [{"id": "m", "description": "x" * 70000}]}).encode()
-    monkeypatch.setattr(_providers, "is_safe_url", lambda url: True)
-    monkeypatch.setattr(_providers, "safe_urlopen", lambda *args, **kwargs: io.BytesIO(response))
+    monkeypatch.setattr("forgepath.core.model_sync.is_safe_url", lambda url: True)
+    monkeypatch.setattr("forgepath.core.model_sync.safe_urlopen", lambda *args, **kwargs: io.BytesIO(response))
 
     assert main(["providers", command, "--config", str(path), "--no-mark", "--json"]) == 0
     results = {item["provider"]: item for item in json.loads(capsys.readouterr().out)["results"]}

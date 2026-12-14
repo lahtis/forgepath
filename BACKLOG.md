@@ -7,6 +7,10 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Kehityssuunnitelmat
+- Paikallisen mallipalvelimen puuttuva malli karanteenataan pysyvän mallivirheen (`NOT_FOUND`/`MODEL_REQUIRES_PAID_PLAN`) jälkeen `agent.max_cooldown_seconds` ajaksi eikä Ollama-poikkeus nollaa karanteenia, joten kuollutta mallia yritetään kerran eikä joka uusintakierroksella.
+- Routerin `model_sync_suggestion` hakee providerin `/models`-listan ja ehdottaa lähintä saman perheen mallia, kun paikallista `model_stats`-evidenssiä ei ole; config-tarkistus ja `providers suggest/check/sync` käyttävät samaa perhepohjaista valintaa (`core/model_sync.py`).
+- `get_diff` sisältää uudet seuraamattomat tiedostot new-file-diffeinä, joten vain tiedostoja luova patch ei näytä tyhjää diffiä; orchestraattori varoittaa, jos applays tuottaa tyhjän working tree -diffin.
+- Reititysmallipohjan tason testi käyttää omaa SQLite-tilatietokantaa, jotta toistuvat ajot eivät kierrätä globaaleja kiintiövarauksia.
 - GTK4:n projektiasetuksista voi asettaa `agent.lan_allowlist`-IP:t paikallisille Ollama/LAN-mallipäätepisteille (korjaa safe-HTTP-eston LAN-IP:lle).
 - GTK4:n projektiasetuksissa voi kytkeä agentin opt-in-asetuksia (tool_loop, hot_reload, rate_limits.enabled, auto_sync_models) suoraan generoitavaan configiin.
 - GTK4:n projektiasetuksissa on oma Turvallisuus-välilehti herkille asetuksille (run_shell/exec, git_write, OCI/bwrap).
