@@ -32,7 +32,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] Lisää kiinteä "golden tasks" -regressiosarja (mock-provider/paikallinen) CI:hin: apply-%, test-pass-%, tokenit, aika; vertailu prompt-/reititysmuutoksille. Lisätty `tests/test_golden_tasks.py` (kiinteät mock-tehtävät, apply-rate/tokens/time-raportti ja kynnysassertit).
 - [x] Tee Tree-sitteristä oletus Pythonin rinnalle monikielisessä analyysissa (repo sisältää myös Rustia/UI-koodia). `build_repo_map` ja `analyze_file_symbols` käyttävät Tree-sitteriä oletuksena tuetuille ei-Python-kielille (Rust/TS/JS/Go/C/...) kun kielioppi on asennettuna; fallback kevyeen yhteenvetoon/"not-python" kun ei ole.
 - [x] Tiukenna diff-/prompt-turvarajoja: estä riskipolut (esim. `.git/hooks`, CI-konfigit) ilman vahvistusta; rajaa repo-/doc/web-sisältö selvästi dataksi diff-polun promptissa. Oletusdiff-polku estää arkaluontoisten polkujen applyn ilman `--confirm`-vahvistusta (dry-run varoittaa). Diff-polun promptit käyttävät olemassa olevia data-not-instructions -rajoja (repo map/evidence/file context/diff) ilman lisättyä budjettikuormaa.
-- [ ] Siivoa juuren unohtuneet konfiguraatio-/backlog-artifaktit (`config.router-test-*.toml`, `config_old.toml`, `totetutusbacklogready.md`) tai dokumentoi niiden status.
+- [x] Siivoa juuren unohtuneet konfiguraatio-/backlog-artifaktit (`config.router-test-*.toml`, `config_old.toml`, `totetutusbacklogready.md`) tai dokumentoi niiden status. Poistettu seuratuista juurihakemiston scratch-artifakteista.
 
 ## Kehityssuunnitelmat
 - Poolisolmun RPM-tapahtuma sisältää SQLite-ikkunan viitteen Ajohistorian livepäivitystä varten.

@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add configurable run wall-clock deadline (`agent.run_deadline_seconds`) and diff retry limit (`agent.max_retries`); the default diff path stops cleanly when the deadline is exceeded.
 - Add MVP OpenAI-compatible SSE streaming support (`agent.stream_responses`) with TTFT capture in provider responses; router forwards the stream flag.
 - Add a fixed local/mock golden-tasks regression test suite in CI (`tests/test_golden_tasks.py`) reporting apply rate, token totals, and duration for prompt/routing comparisons.
+- Remove forgotten tracked root scratch artifacts (`config.router-test-*.toml`, `config_old.toml`, `totetutusbacklogready.md`).
 - Ignore local `.claude/`, `.opencode/`, `doc/`, and `uv.lock` artifacts in Git.
 - Document the doctracker `call_graph_view` entity-ID format and wiki lookup workflow in `AGENTS.md`.
 - Keep the router-template tier test on its own state database so repeated runs do not reuse global quota reservations.
