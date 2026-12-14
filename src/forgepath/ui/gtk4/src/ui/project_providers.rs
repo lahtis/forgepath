@@ -1131,13 +1131,27 @@ pub fn project_run_config(
     {
         return Ok((explicit, None, false, false));
     }
-    let source = core_config_source(project, explicit.as_deref())?;
-    let text = std::fs::read_to_string(&source).map_err(|error| error.to_string())?;
-    let mut config: Value = text
-        .parse::<Value>()
-        .map_err(|error: toml::de::Error| error.to_string())?;
+    let (source, text) = match core_config_source(project, explicit.as_deref()) {
+        Ok(source) => {
+            let text = std::fs::read_to_string(&source).map_err(|error| error.to_string())?;
+            (Some(source), text)
+        }
+        Err(err) => {
+            if explicit.is_some() {
+                return Err(err);
+            }
+            (None, String::new())
+        }
+    };
+    let mut config: Value = if text.trim().is_empty() {
+        Value::Table(Default::default())
+    } else {
+        text.parse::<Value>()
+            .map_err(|error: toml::de::Error| error.to_string())?
+    };
     if source
-        .file_name()
+        .as_ref()
+        .and_then(|path| path.file_name())
         .is_some_and(|name| name == "pyproject.toml")
     {
         config = config

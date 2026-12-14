@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add routing regression tests for missing limit-catalog provider handling, unknown provider references in role chains, pool node identity changes, and roles with no usable candidate.
 - Add a local repeatable routing test covering separate Planner, Coder, and Tester role chains with dedicated fallback providers.
 - Extend shared GTK4 local test material (`retry_history_test.rs`) with context-budget setting (`max_context_files`) and node RPM-limit assertion alongside existing plan-continuation flow.
+- Fix GTK4 run-config generation to allow UI-only settings (e.g. `max_context_files`) when no existing project config file is present.
 - Extend shared terminal monitor local trace fixture with model-chain/failover, context-window source, and node RPM next-attempt fields in the plan-retry test material.
 - Clarify documentation that "terminaalimonitori" refers to Forgepath terminal trace monitor (`forgepath monitor`/`status`), also used for benchmark run monitoring.
 - Update the model-context-budget plan/backlog status to record the remaining open work: `build_repo_map` still builds the full map before budget trimming.
