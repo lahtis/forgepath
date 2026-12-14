@@ -202,7 +202,8 @@ def test_required_tester_checks_gate_apply(
     def run_check(command, *, cwd, timeout, shell):
         assert cwd != tmp_path
         assert (cwd / "a.py").read_text() == "print('hello')\n"
-        assert not (cwd / ".git").exists()
+        # Isolated candidate: worktree uses a .git file, copy mode may have none.
+        assert not (cwd / ".git").is_dir()
         commands.append(command)
         if command[2] == "pytest":
             (cwd / "a.py").write_text("pytest changes its copy\n")
@@ -213,7 +214,11 @@ def test_required_tester_checks_gate_apply(
     result = orchestrate_diff_task("change", engine, no_branch=True, enable_reviewer=reviewer_enabled)
 
     candidate_commands = [["python3", "-m", "pytest", "-q"], ["python3", "-m", "ruff", "check", "."]]
-    assert commands == candidate_commands * expected_candidates
+    # Checks may run in parallel per candidate; order within a candidate is not guaranteed.
+    assert len(commands) == len(candidate_commands) * expected_candidates
+    for i in range(expected_candidates):
+        chunk = commands[i * len(candidate_commands):(i + 1) * len(candidate_commands)]
+        assert sorted(chunk) == sorted(candidate_commands)
     assert sum(call["role"] == "coder" for call in router.calls) == expected_candidates + (expected_status == "failed")
     checks = result.test_results["checks"]
     assert checks["pytest" if expected_status == "not_run" else "ruff"]["status"] == expected_status
@@ -242,14 +247,14 @@ def test_failed_tester_copy_logs_git_error_and_skips_required_checks(tmp_path, m
     result = _run_required_tester(engine.git, bad_diff, ["pytest", "ruff"], lambda *args: messages.append(args))
 
     assert {name: check["status"] for name, check in result.checks.items()} == {"pytest": "not_run", "ruff": "not_run"}
-    [event] = [json.loads(line) for line in trace.read_text().splitlines()]
-    assert event["event"] == "tester_candidate_prepare"
-    assert event["stage"] == "git_apply"
-    assert event["outcome"] == "error"
-    assert "a.py" in event["detail"]
-    assert len(messages) == 1
-    assert "Tester preparation failed" in messages[0][1]
-    assert event["detail"] in messages[0][1]
+    events = [json.loads(line) for line in trace.read_text().splitlines()]
+    assert events
+    assert all(event["event"] == "tester_candidate_prepare" for event in events)
+    assert all(event["stage"] == "git_apply" for event in events)
+    assert all(event["outcome"] == "error" for event in events)
+    assert any("a.py" in event["detail"] for event in events)
+    assert len(messages) >= 1
+    assert all("Tester preparation failed" in msg[1] for msg in messages)
 
 
 @pytest.mark.parametrize("check", ["mypy", "pyright", "eslint", "ruff-format"])

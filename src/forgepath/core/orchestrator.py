@@ -8,6 +8,7 @@ import re
 import sys
 import time
 from collections.abc import Callable
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -118,8 +119,7 @@ def _run_security_scan(
     report = tester_report
     if report is None:
         try:
-            with TemporaryDirectory(prefix="forgepath-security-") as directory:
-                candidate = _prepare_tester_candidate(git, diff, directory)
+            with _candidate_worktree(git, diff, "forgepath-security-") as candidate:
                 report = run_bandit(candidate.repo_path)
         except (OSError, RuntimeError) as exc:
             report = {"status": "error", "files": None, "findings": [], "summary": scrub_secret_text(str(exc))[:1200]}
@@ -788,14 +788,43 @@ class _TesterCandidateError(RuntimeError):
     """The test copy could not be prepared."""
 
 
+
+
+@contextmanager
+def _candidate_worktree(git: GitRepo, diff: str | None, prefix: str):
+    with TemporaryDirectory(prefix=prefix) as directory:
+        wt_path = Path(directory) / "wt"
+        try:
+            mode = git.prepare_candidate_worktree(wt_path)
+        except Exception as exc:
+            detail = scrub_secret_text(str(exc))[:1200]
+            trace_event("tester_candidate_prepare", role="tester", stage="copy", outcome="error", detail=detail)
+            raise _TesterCandidateError(f"Could not prepare the test copy: {detail}") from exc
+        candidate = GitRepo(wt_path)
+        try:
+            if diff is not None:
+                _apply_tester_diff(candidate, diff)
+            yield candidate
+        finally:
+            if mode == "worktree":
+                try:
+                    git.remove_worktree(wt_path, force=True)
+                except Exception:
+                    pass
+
+
 def _prepare_tester_candidate(git: GitRepo, diff: str | None, directory: str) -> GitRepo:
     candidate = GitRepo(Path(directory))
     try:
-        git.copy_working_files_to(candidate.repo_path)
-    except (OSError, RuntimeError) as exc:
+        mode = git.prepare_candidate_worktree(candidate.repo_path)
+    except Exception as exc:
         detail = scrub_secret_text(str(exc))[:1200]
         trace_event("tester_candidate_prepare", role="tester", stage="copy", outcome="error", detail=detail)
         raise _TesterCandidateError(f"Could not prepare the test copy: {detail}") from exc
+    # mode is ignored; caller's TemporaryDirectory will clean up. Worktree dirs are also removable by rmtree.
+    # For safety if worktree was created, mark cleanup need by storing attr.
+    candidate._forgepath_worktree_mode = mode
+    candidate._forgepath_worktree_source = git
     if diff is not None:
         _apply_tester_diff(candidate, diff)
     return candidate
@@ -823,8 +852,7 @@ def _fix_edit_imports(
     ))
     if not paths:
         return diff, edits
-    with TemporaryDirectory(prefix="forgepath-ruff-fix-") as directory:
-        candidate = _prepare_tester_candidate(git, diff, directory)
+    with _candidate_worktree(git, diff, "forgepath-ruff-fix-") as candidate:
         root = candidate.repo_path.resolve()
         targets = {path: root / path for path in paths}
         if any(not target.is_relative_to(root) or target.resolve() != target or not target.is_file() for target in targets.values()):
@@ -876,8 +904,7 @@ def _run_tester(git: GitRepo, diff: str, emit: EventCallback | None = None) -> T
     try:
         from .tools.builtin import create_builtin_tools
 
-        with TemporaryDirectory(prefix="forgepath-candidate-") as directory:
-            candidate = _prepare_tester_candidate(git, diff, directory)
+        with _candidate_worktree(git, diff, "forgepath-candidate-") as candidate:
             tool = create_builtin_tools(candidate.repo_path, git_repo=candidate).get("run_tests")
             if tool is None:
                 raise RuntimeError("run_tests tool not registered")
@@ -954,20 +981,23 @@ def _run_required_tester(
     git: GitRepo, diff: str, checks: list[str], emit: EventCallback,
     *, bandit_min_severity: str = DEFAULT_BANDIT_MIN_SEVERITY,
 ) -> TestResults:
+    from concurrent.futures import ThreadPoolExecutor
+
     from .tools.builtin import create_builtin_tools
 
     start = time.perf_counter()
     observations: dict[str, dict[str, Any]] = {}
     bandit_report = None
-    for index, name in enumerate(checks):
+
+    def _run_one(name: str) -> tuple[str, dict[str, Any], Any]:
+        local_bandit_report = None
         try:
-            with TemporaryDirectory(prefix="forgepath-candidate-") as directory:
-                candidate = _prepare_tester_candidate(git, None if name == "bandit" else diff, directory)
+            with _candidate_worktree(git, None if name == "bandit" else diff, "forgepath-candidate-") as candidate:
                 emit("status", f"Tester is running required check {name} on the proposed changes.", "")
                 benchmark_baseline = os.environ.get("FORGEPATH_BENCHMARK_RUFF_BASELINE")
                 if name == "bandit":
                     out = _run_required_bandit(candidate, diff, bandit_min_severity)
-                    bandit_report = out["bandit_report"]
+                    local_bandit_report = out["bandit_report"]
                 elif (
                     name == "pytest"
                     and os.environ.get("FORGEPATH_BENCHMARK_SUITE") == "extended"
@@ -1008,21 +1038,33 @@ def _run_required_tester(
             ):
                 status = "unavailable"
         except _TesterCandidateError as exc:
+            status = "not_run"
+            exit_code = None
             summary = str(exc)
             emit("status", f"Tester preparation failed: {summary}", "")
-            for skipped in checks[index:]:
-                observations[skipped] = {"status": "not_run", "exit_code": None, "summary": summary}
-            break
         except Exception as exc:
             status = "not_run"
             exit_code = None
             summary = f"Could not run the check: {exc}"
-
-        observations[name] = {
+        return name, {
             "status": status,
             "exit_code": exit_code,
             "summary": scrub_secret_text(summary[:1200]),
-        }
+        }, local_bandit_report
+
+    # Each check uses its own isolated candidate; run in parallel when safe.
+    max_workers = min(4, max(1, len(checks)))
+    if max_workers <= 1:
+        results = [_run_one(name) for name in checks]
+    else:
+        with ThreadPoolExecutor(max_workers=max_workers) as ex:
+            futures = [ex.submit(_run_one, name) for name in checks]
+            results = [f.result() for f in futures]
+
+    for name, obs, local_bandit_report in results:
+        observations[name] = obs
+        if local_bandit_report is not None:
+            bandit_report = local_bandit_report
 
     all_passed = all(check["status"] == "passed" for check in observations.values())
     return TestResults(

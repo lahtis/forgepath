@@ -126,6 +126,41 @@ class GitRepo:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, target)
 
+    def add_worktree(self, path: Path, *, detach: bool = True) -> GitResult:
+        args = ["worktree", "add"]
+        if detach:
+            args.append("--detach")
+        args.extend([str(path), "HEAD"])
+        return self._run(*args)
+
+    def remove_worktree(self, path: Path, *, force: bool = True) -> GitResult:
+        args = ["worktree", "remove"]
+        if force:
+            args.append("--force")
+        args.append(str(path))
+        return self._run(*args)
+
+    def prepare_candidate_worktree(self, destination: Path) -> str:
+        """Prepare isolated candidate directory. Uses git worktree when clean, else copies files.
+        Returns mode: 'worktree' or 'copy'."""
+        destination = destination.resolve()
+        if self.is_clean():
+            # git worktree add requires the target path to not already exist.
+            if destination.exists():
+                try:
+                    destination.rmdir()
+                except OSError:
+                    self.copy_working_files_to(destination)
+                    return "copy"
+            res = self.add_worktree(destination, detach=True)
+            if res.success:
+                return "worktree"
+            # Fallback to copy on failure.
+            if not destination.exists():
+                destination.mkdir(parents=True, exist_ok=True)
+        self.copy_working_files_to(destination)
+        return "copy"
+
     def current_branch(self) -> str:
         res = self._run("rev-parse", "--abbrev-ref", "HEAD")
         return res.output if res.success else "HEAD"
