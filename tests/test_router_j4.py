@@ -419,3 +419,75 @@ def test_node_rpm_window_blocks_next_request_and_reports_reset(monkeypatch, tmp_
     now[0] += 60
     assert router.complete("planner", "System", "Task").provider_used == "worker"
     assert calls == ["worker", "worker"]
+
+
+@pytest.mark.parametrize("sqlite", [False, True])
+def test_node_rpm_key_is_shared_across_models_on_same_node(monkeypatch, tmp_path, sqlite):
+    from forgepath.core.pool import Node, NodePool
+
+    now = [1000.0]
+    monkeypatch.setattr("time.time", lambda: now[0])
+    monkeypatch.setattr("time.monotonic", lambda: now[0])
+    calls = []
+
+    def offline_chat(ep, **kwargs):
+        calls.append((ep.name, ep.model))
+        return "ok"
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", offline_chat)
+    worker = Node("worker", "http://127.0.0.1:11434/v1", models=["m1", "m2"], rpm_limit=1)
+    router = ModelRouter(
+        {"planner": []}, node_pool=NodePool([worker]),
+        state_db=StateDB(tmp_path / "state.db") if sqlite else None,
+    )
+    assert router.complete("planner", "System", "Task").model_used == "m1"
+    with pytest.raises(RuntimeError, match="quota|rate limits"):
+        router.complete("planner", "System", "Task")
+    # Same node RPM window was consumed by m1; m2 must not get a separate budget.
+    assert calls == [("worker", "m1")]
+
+
+def test_same_endpoint_different_node_ids_have_separate_rpm_windows(monkeypatch, tmp_path):
+    from forgepath.core.pool import Node, NodePool
+
+    now = [1000.0]
+    monkeypatch.setattr("time.time", lambda: now[0])
+    monkeypatch.setattr("time.monotonic", lambda: now[0])
+    calls = []
+
+    def offline_chat(ep, **kwargs):
+        calls.append(ep.name)
+        return "ok"
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", offline_chat)
+    node_a = Node("node-a", "http://127.0.0.1:11434/v1", models=["m1"], rpm_limit=1)
+    node_b = Node("node-b", "http://127.0.0.1:11434/v1", models=["m2"], rpm_limit=1)
+    router = ModelRouter({"planner": []}, node_pool=NodePool([node_a, node_b]))
+    assert router.complete("planner", "System", "Task").provider_used == "node-a"
+    # node-a is exhausted, but node-b is a different node identity => separate RPM window.
+    assert router.complete("planner", "System", "Task").provider_used == "node-b"
+    assert calls == ["node-a", "node-b"]
+
+
+def test_same_sqlite_state_shares_node_rpm_across_router_instances(monkeypatch, tmp_path):
+    from forgepath.core.pool import Node, NodePool
+
+    now = [1000.0]
+    monkeypatch.setattr("time.time", lambda: now[0])
+    monkeypatch.setattr("time.monotonic", lambda: now[0])
+    calls = []
+
+    def offline_chat(ep, **kwargs):
+        calls.append(ep.name)
+        return "ok"
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", offline_chat)
+    db = tmp_path / "state.db"
+    worker = Node("worker", "http://127.0.0.1:11434/v1", models=["local"], rpm_limit=1)
+    router1 = ModelRouter({"planner": []}, node_pool=NodePool([worker]), state_db=StateDB(db))
+    router2 = ModelRouter({"planner": []}, node_pool=NodePool([worker]), state_db=StateDB(db))
+
+    assert router1.complete("planner", "System", "Task").provider_used == "worker"
+    with pytest.raises(RuntimeError, match="quota|rate limits"):
+        router2.complete("planner", "System", "Task")
+    assert calls == ["worker"]
