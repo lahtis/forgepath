@@ -130,6 +130,18 @@ def test_context_budget_is_rebuilt_for_each_fallback(monkeypatch, capsys, role):
     ):
         assert [(event["model"], event["meta"]["context_window"], event["meta"]["response_reserve"])
                 for event in relevant] == [("large", 16_000, reserve), ("small", 4096, reserve), ("tiny", 2048, reserve)]
+        for event, (ep, sent) in zip(relevant, calls, strict=True):
+            meta = event["meta"]
+            assert meta["estimated_input_tokens"] == estimate_messages_tokens(
+                sent, model=ep.model, provider=ep.name,
+            )
+            if ep.model == "large":
+                assert meta["trimmed_context"] == {}
+            else:
+                assert meta["trimmed_context"]["repo_map"] > 0
+                if role == "coder":
+                    assert meta["trimmed_context"]["file_context"] > 0
+
 
 
 

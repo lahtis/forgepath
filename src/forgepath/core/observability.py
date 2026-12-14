@@ -314,6 +314,8 @@ class trace_span:
         node: str | None = None,
         context_window: int | None = None,
         response_reserve: int | None = None,
+        estimated_input_tokens: int | None = None,
+        trimmed_context: dict[str, int] | None = None,
     ):
         ctx = get_current_trace()
         rid = request_id or (ctx.request_id if ctx else "no-request")
@@ -328,6 +330,8 @@ class trace_span:
         )
         if context_window is not None and response_reserve is not None:
             self.record.meta.update(context_window=context_window, response_reserve=response_reserve)
+        if estimated_input_tokens is not None:
+            self.record.meta.update(estimated_input_tokens=estimated_input_tokens, trimmed_context=trimmed_context or {})
         self._start = 0.0
         self._auto_created = False
 

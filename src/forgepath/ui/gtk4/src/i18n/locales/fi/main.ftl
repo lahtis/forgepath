@@ -741,3 +741,9 @@ ui-settings-context-model = Malli
 ui-settings-model-windows-help = Valitse palvelu ja malli. Automaattinen käyttää Pythonin konfiguraatiota.
 
 history-model-context-budget = Konteksti-ikkuna { $window } tokenia · Vastausvaraus { $reserve } tokenia
+
+history-model-estimated-input = Arvioitu syöte { $tokens } tokenia
+history-trimmed-map = Repokartasta karsittu { $lines } riviä
+history-trimmed-evidence = Repoaineistosta karsittu { $lines } riviä
+history-trimmed-files = Tiedostokontekstista karsittu { $lines } riviä
+history-trimmed-none = Konteksti mahtui budjettiin

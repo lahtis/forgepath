@@ -9,3 +9,5 @@ Kun jaettu jäähy päättyy, Ajohistoria näyttää, että mallia voi kokeilla 
 Jaettuun jäähyyn pysähtyneen suunnitelma-ajon kohdalla **Kokeile uudelleen** aktivoituu jäähyn päätyttyä. Painike avaa chatin ja jatkaa suunnitelmaa ensimmäisestä avoimesta tehtävästä samalla tavalla kuin `/run plan-2.md`. Uusi jäähy poistaa painikkeen käytöstä.
 
 Plannerin ja Coderin malliketjussa näkyvät ajon käyttämä konteksti-ikkuna ja vastaukselle varatut tokenit. Varamallin rivillä näkyy sen oma budjetti. Arvot tallentuvat malliyrityksen yhteydessä, joten ne säilyvät myös asetuksia muutettaessa. Vanhoissa ajoissa tiedot näkyvät vain, jos ne on tallennettu.
+
+Malliyrityksessä näkyy lähetetyn syötteen arvioitu tokenimäärä. Jos promptia lyhennettiin mallin ikkunaan, rivi kertoo karsittujen rivien määrän erikseen repokartasta, repoaineistosta ja tiedostokontekstista. Arvio koskee malliyrityksen lopullista promptia.

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Record estimated input tokens and trimmed context sections for each model attempt.
 - Record each Planner and Coder attempt’s effective context window and response reserve for run history.
 - Configure Planner and Coder response reserves and model context windows from GTK4 AI basics.
 - Fit Planner and Coder prompts to each attempted model’s context window and reserve tokens for the response.

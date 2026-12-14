@@ -52,6 +52,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 - [x] CI testaa virtuaalinäytöllä suunnitelman käynnistämisen tiedostonimellä ja jatkamisen komennolla /run.
 - [x] AI-perusasetuksista voi tallentaa roolikohtaiset vastausvaraukset ja mallikohtaiset konteksti-ikkunat.
+- [x] Ajohistoria näyttää malliyrityksen syötteen tokeniarvion ja kontekstista karsitut rivit.
 - [x] Ajohistoria näyttää Plannerin ja Coderin malliyritysten konteksti-ikkunan ja vastausvarauksen.
 - [x] AI-perusasetuksissa valitaan palvelu ja malli valikoista ja tokeniasetuksen voi palauttaa automaattiseksi.
 - [x] AI-perusasetuksissa voi säätää Plannerin ja Coderin repokarttarajat.

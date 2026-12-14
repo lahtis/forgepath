@@ -277,14 +277,14 @@ if [ ! -f "$FORGEPATH_FIXTURE_DIR/can-succeed" ]; then
     exit 4
 fi
 printf '%s\n' \
-    '{"event":"model_call_started","role":"planner","provider":"fixture","model":"large","meta":{"context_window":16384,"response_reserve":512}}' \
-    '{"role":"planner","provider":"fixture","model":"large","outcome":"failover","meta":{"context_window":16384,"response_reserve":512}}' \
-    '{"event":"model_call_started","role":"planner","provider":"fixture","model":"small","meta":{"context_window":4096,"response_reserve":512}}' \
-    '{"role":"planner","provider":"fixture","model":"small","outcome":"success","meta":{"context_window":4096,"response_reserve":512}}' \
-    '{"event":"model_call_started","role":"coder","provider":"fixture","model":"large","meta":{"context_window":16384,"response_reserve":1536}}' \
-    '{"role":"coder","provider":"fixture","model":"large","outcome":"failover","meta":{"context_window":16384,"response_reserve":1536}}' \
-    '{"event":"model_call_started","role":"coder","provider":"fixture","model":"small","meta":{"context_window":4096,"response_reserve":1536}}' \
-    '{"role":"coder","provider":"fixture","model":"small","outcome":"success","meta":{"context_window":4096,"response_reserve":1536}}'  >&2
+    '{"event":"model_call_started","role":"planner","provider":"fixture","model":"large","meta":{"context_window":16384,"response_reserve":512,"estimated_input_tokens":5800,"trimmed_context":{}}}' \
+    '{"role":"planner","provider":"fixture","model":"large","outcome":"failover","meta":{"context_window":16384,"response_reserve":512,"estimated_input_tokens":5800,"trimmed_context":{}}}' \
+    '{"event":"model_call_started","role":"planner","provider":"fixture","model":"small","meta":{"context_window":4096,"response_reserve":512,"estimated_input_tokens":3400,"trimmed_context":{"repo_map":84}}}' \
+    '{"role":"planner","provider":"fixture","model":"small","outcome":"success","meta":{"context_window":4096,"response_reserve":512,"estimated_input_tokens":3400,"trimmed_context":{"repo_map":84}}}' \
+    '{"event":"model_call_started","role":"coder","provider":"fixture","model":"large","meta":{"context_window":16384,"response_reserve":1536,"estimated_input_tokens":9400,"trimmed_context":{}}}' \
+    '{"role":"coder","provider":"fixture","model":"large","outcome":"failover","meta":{"context_window":16384,"response_reserve":1536,"estimated_input_tokens":9400,"trimmed_context":{}}}' \
+    '{"event":"model_call_started","role":"coder","provider":"fixture","model":"small","meta":{"context_window":4096,"response_reserve":1536,"estimated_input_tokens":2500,"trimmed_context":{"repo_map":84,"repo_evidence":12,"file_context":33}}}' \
+    '{"role":"coder","provider":"fixture","model":"small","outcome":"success","meta":{"context_window":4096,"response_reserve":1536,"estimated_input_tokens":2500,"trimmed_context":{"repo_map":84,"repo_evidence":12,"file_context":33}}}'  >&2
 printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}' '{"type":"success","message":"Task complete"}'
 "#).unwrap();
     fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
@@ -514,6 +514,34 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
                 "{name}: {budget}"
             );
         }
+    }
+    for (role, expected) in [
+        (
+            "planner",
+            vec![
+                "Arvioitu syöte 3400 tokenia",
+                "Repokartasta karsittu 84 riviä",
+            ],
+        ),
+        (
+            "coder",
+            vec![
+                "Arvioitu syöte 2500 tokenia",
+                "Repokartasta karsittu 84 riviä",
+                "Repoaineistosta karsittu 12 riviä",
+                "Tiedostokontekstista karsittu 33 riviä",
+            ],
+        ),
+    ] {
+        let name = format!("{role} · fixture / small");
+        assert!(
+            find::<gtk4::Label>(completed.upcast_ref(), &|label| {
+                let text = label.text();
+                text.contains(&name) && expected.iter().all(|detail| text.contains(detail))
+            })
+            .is_some(),
+            "{name}: {expected:?}"
+        );
     }
     history.close();
 

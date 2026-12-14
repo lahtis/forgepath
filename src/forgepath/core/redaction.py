@@ -50,6 +50,7 @@ NON_SENSITIVE_KEYS = {
     "total_tokens",
     "max_tokens",
     "max_context_tokens",
+    "estimated_input_tokens",
     "max_tool_schema_tokens",
     "ttft_ms",
     "token_count",

@@ -13,13 +13,14 @@ _FILES = re.compile(r'<retrieved_data source="file_context">\n(.*?)\n</retrieved
 
 def fit_context(
     messages: list[dict[str, Any]], *, input_limit: int, model: str, provider: str,
-) -> list[dict[str, Any]] | None:
+) -> tuple[list[dict[str, Any]], int, dict[str, int]] | None:
     """Shrink optional sections, preserving instructions, task, and plan."""
-    def fits(items: list[dict[str, Any]]) -> bool:
-        return estimate_messages_tokens(items, model=model, provider=provider) <= input_limit
+    def estimate(items: list[dict[str, Any]]) -> int:
+        return estimate_messages_tokens(items, model=model, provider=provider)
 
-    if fits(messages):
-        return messages
+    original_tokens = estimate(messages)
+    if original_tokens <= input_limit:
+        return messages, original_tokens, {}
 
     fitted = [dict(message) for message in messages]
     sections = []
@@ -28,19 +29,22 @@ def fit_context(
         initial_map = _MAP.search(user["content"])
         if initial_map:
             has_evidence = user["content"][initial_map.end():].startswith("\n\nRepository evidence")
-            patterns = (_MAP, _EVIDENCE, _FILES) if has_evidence else (_MAP,)
-            for pattern in patterns:
+            patterns = [("repo_map", _MAP)]
+            if has_evidence:
+                patterns.extend([("repo_evidence", _EVIDENCE), ("file_context", _FILES)])
+            for name, pattern in patterns:
                 content = user["content"]
                 match = pattern.search(content)
                 if match:
-                    sections.append((pattern, match[1]))
+                    sections.append((name, pattern, match[1]))
                     start, end = match.span(1)
                     user["content"] = content[:start] + content[end:]
-    if not fits(fitted):
+    if estimate(fitted) > input_limit:
         return None
 
     # Fill in reverse order so selected source takes priority over evidence and the map.
-    for pattern, text in reversed(sections):
+    trimmed = {}
+    for name, pattern, text in reversed(sections):
         current = user["content"]
         start, end = pattern.search(current).span(1)
         lines = text.splitlines(keepends=True)
@@ -48,9 +52,11 @@ def fit_context(
         while low < high:
             middle = (low + high + 1) // 2
             user["content"] = current[:start] + "".join(lines[:middle]).rstrip() + current[end:]
-            if fits(fitted):
+            if estimate(fitted) <= input_limit:
                 low = middle
             else:
                 high = middle - 1
         user["content"] = current[:start] + "".join(lines[:low]).rstrip() + current[end:]
-    return fitted
+        if low < len(lines):
+            trimmed[name] = len(lines) - low
+    return fitted, estimate(fitted), trimmed

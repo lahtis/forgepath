@@ -430,6 +430,8 @@ impl ForgepathRunner {
                                         "quota_accounting": value["meta"]["quota_accounting"],
                                         "context_window": value["meta"]["context_window"],
                                         "response_reserve": value["meta"]["response_reserve"],
+                                        "estimated_input_tokens": value["meta"]["estimated_input_tokens"],
+                                        "trimmed_context": value["meta"]["trimmed_context"],
                                     })));
                                 }
                                 None

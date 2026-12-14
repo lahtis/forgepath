@@ -741,3 +741,9 @@ ui-settings-context-model = Model
 ui-settings-model-windows-help = Select a provider and model. Automatic uses the Python configuration.
 
 history-model-context-budget = Context window { $window } tokens · Response reserve { $reserve } tokens
+
+history-model-estimated-input = Estimated input { $tokens } tokens
+history-trimmed-map = Repository map trimmed by { $lines } lines
+history-trimmed-evidence = Repository evidence trimmed by { $lines } lines
+history-trimmed-files = File context trimmed by { $lines } lines
+history-trimmed-none = Context fit within budget

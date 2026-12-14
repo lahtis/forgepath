@@ -88,6 +88,37 @@ fn attempt_label(index: usize, model: &Value, lang: Lang) -> String {
             )
         ));
     }
+    if let Some(tokens) = model["estimated_input_tokens"].as_u64() {
+        line.push_str(&format!(
+            " · {}",
+            i18n::tf(
+                lang,
+                "history-model-estimated-input",
+                &[("tokens", &tokens.to_string())],
+            )
+        ));
+    }
+    if let Some(trimmed) = model["trimmed_context"].as_object() {
+        for (section, key) in [
+            ("repo_map", "history-trimmed-map"),
+            ("repo_evidence", "history-trimmed-evidence"),
+            ("file_context", "history-trimmed-files"),
+        ] {
+            if let Some(lines) = trimmed
+                .get(section)
+                .and_then(Value::as_u64)
+                .filter(|lines| *lines > 0)
+            {
+                line.push_str(&format!(
+                    " · {}",
+                    i18n::tf(lang, key, &[("lines", &lines.to_string())])
+                ));
+            }
+        }
+        if trimmed.is_empty() {
+            line.push_str(&format!(" · {}", i18n::t(lang, "history-trimmed-none")));
+        }
+    }
     let reason = match field(model, "quota_reason") {
         "request_quota" => Some("history-quota-requests"),
         "weighted_token_budget" => Some("history-quota-weighted"),

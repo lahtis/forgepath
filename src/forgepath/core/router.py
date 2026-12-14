@@ -1349,6 +1349,8 @@ class ModelRouter:
                         retry_at[endpoint_key] = time.monotonic() + wait_seconds
                         return None
                 attempt_messages = [*messages, *repair_messages]
+                estimated_input_tokens = None
+                trimmed_context = None
                 if context_budget:
                     fitted = fit_context(
                         attempt_messages, input_limit=input_limit, model=ep.model, provider=ep.name,
@@ -1363,9 +1365,10 @@ class ModelRouter:
                         )
                         self._emit_event(on_event, "context_skip", ep, attempt_no, detail)
                         return None
-                    attempt_messages = fitted
+                    attempt_messages, estimated_input_tokens, trimmed_context = fitted
                 amount = math.ceil(multiplier * (
-                    estimate_messages_tokens(attempt_messages, model=ep.model, provider=ep.name)
+                    (estimated_input_tokens if estimated_input_tokens is not None else
+                     estimate_messages_tokens(attempt_messages, model=ep.model, provider=ep.name))
                     + quota_config.get("output_token_estimate", output_reserve)
                 )) if budgets else 0
                 now_wall, now_mono = time.time(), time.monotonic()
@@ -1423,6 +1426,8 @@ class ModelRouter:
                     node=node_name,
                     context_window=input_limit + output_reserve if context_budget else None,
                     response_reserve=output_reserve if context_budget else None,
+                    estimated_input_tokens=estimated_input_tokens,
+                    trimmed_context=trimmed_context,
                 ) as span:
                     try:
                         content, usage, finish_reason, status, headers = self._call_provider(
