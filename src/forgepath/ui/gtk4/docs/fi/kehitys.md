@@ -54,3 +54,5 @@ CI ajaa Ajohistorian offline-ikkunatestin Xvfb-virtuaalinäytöllä jokaisella p
 ```bash
 GDK_BACKEND=x11 GTK_A11Y=none xvfb-run -a cargo test --offline --manifest-path src/forgepath/ui/gtk4/Cargo.toml --features gui retry_history_runs_open_task_end_to_end -- --ignored
 ```
+
+GTK4:n CI testaa Xvfb-virtuaalinäytöllä, että `/run plan-1.md` käynnistää ajon ja pelkkä `/run` jatkaa ensimmäisestä avoimesta tehtävästä. Testi käyttää paikallista testirunneria ilman pilvipyyntöjä.

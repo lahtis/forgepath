@@ -1,5 +1,24 @@
 use super::*;
 
+fn find<T: IsA<gtk4::Widget> + glib::types::StaticType + Clone + 'static>(
+    widget: &gtk4::Widget,
+    predicate: &impl Fn(&T) -> bool,
+) -> Option<T> {
+    if let Some(item) = widget.downcast_ref::<T>() {
+        if predicate(item) {
+            return Some(item.clone());
+        }
+    }
+    let mut child = widget.first_child();
+    while let Some(item) = child {
+        if let Some(found) = find(&item, predicate) {
+            return Some(found);
+        }
+        child = item.next_sibling();
+    }
+    None
+}
+
 #[test]
 #[ignore = "requires a GTK display and isolated process environment"]
 fn retry_history_runs_open_task_end_to_end() {
@@ -83,25 +102,6 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
         prior.map(|row| row.to_string()).join("\n"),
     )
     .unwrap();
-
-    fn find<T: IsA<gtk4::Widget> + glib::types::StaticType + Clone + 'static>(
-        widget: &gtk4::Widget,
-        predicate: &impl Fn(&T) -> bool,
-    ) -> Option<T> {
-        if let Some(item) = widget.downcast_ref::<T>() {
-            if predicate(item) {
-                return Some(item.clone());
-            }
-        }
-        let mut child = widget.first_child();
-        while let Some(item) = child {
-            if let Some(found) = find(&item, predicate) {
-                return Some(found);
-            }
-            child = item.next_sibling();
-        }
-        None
-    }
 
     let app = adw::Application::builder()
         .application_id("io.forgepath.OfflineRetryTest")
@@ -247,5 +247,126 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     );
     println!("Retry invoked only Resume here; plan checked, new history row is Valmis");
     after.close();
+    main.close();
+}
+
+#[test]
+#[ignore = "requires a GTK display and isolated process environment"]
+fn chat_run_commands_offline() {
+    use std::fs;
+    adw::init().unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    let temporary = tempfile::tempdir().unwrap();
+    let dir = temporary.path();
+    std::env::set_var("XDG_CONFIG_HOME", dir.join("config"));
+    std::env::set_var("XDG_CACHE_HOME", dir.join("cache"));
+    std::env::set_var("FORGEPATH_FIXTURE_DIR", dir);
+    let executable = dir.join("fixture-cli");
+    fs::write(&executable, r#"#!/bin/sh
+set -eu
+printf '%s\n' "$1" >> "$FORGEPATH_FIXTURE_DIR/calls"
+if [ ! -f "$FORGEPATH_FIXTURE_DIR/can-succeed" ]; then
+    printf '%s\n' '{"type":"error","message":"Offline fixture rejected the patch"}'
+    exit 4
+fi
+printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}' '{"type":"success","message":"Task complete"}'
+"#).unwrap();
+    fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
+    let project = dir.join("project");
+    let plans = project.join("docs/plans");
+    fs::create_dir_all(&plans).unwrap();
+    let plan = plans.join("plan-1.md");
+    fs::write(&plan, "## Tasks\n- [x] Already done\n- [ ] Resume here\n").unwrap();
+    projects::add_recent_project(
+        &projects::default_state_file().unwrap(),
+        ProjectEntry {
+            path: project.to_str().unwrap().into(),
+            name: "project".into(),
+            last_opened: None,
+        },
+        5,
+    )
+    .unwrap();
+    let settings = crate::services::settings::default_settings_file().unwrap();
+    fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    fs::write(
+        settings,
+        format!(
+            "language = \"fi\"\nforgepath_bin = {:?}\n",
+            dir.join("fixture-cli").to_str().unwrap()
+        ),
+    )
+    .unwrap();
+
+    let history_dir = dirs::cache_dir()
+        .unwrap()
+        .join("forgepath/ui/gtk4/plan-runs");
+    fs::create_dir_all(&history_dir).unwrap();
+    let app = adw::Application::builder()
+        .application_id("io.forgepath.OfflineChatRunTest")
+        .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    app.register(None::<&gtk4::gio::Cancellable>).unwrap();
+    build_ui(&app);
+    let main = app.active_window().unwrap();
+    let row = find::<gtk4::ListBoxRow>(main.upcast_ref(), &|row| {
+        row.widget_name() == project.to_str().unwrap()
+    })
+    .unwrap();
+    let list = row.parent().unwrap().downcast::<gtk4::ListBox>().unwrap();
+    list.emit_by_name::<()>("row-activated", &[&row]);
+
+    main.activate_action("win.show-chat", None).unwrap();
+    let context = glib::MainContext::default();
+    while context.pending() {
+        context.iteration(false);
+    }
+    let input = find::<gtk4::TextView>(main.upcast_ref(), &|view| {
+        view.is_mapped() && view.is_editable()
+    })
+    .unwrap();
+    let send = find::<gtk4::Button>(main.upcast_ref(), &|button| {
+        button.is_mapped() && button.label().as_deref() == Some("Lähetä")
+    })
+    .unwrap();
+
+    let submit = |command: &str, status: i32| {
+        input.buffer().set_text(command);
+        send.emit_clicked();
+        let finished = format!("Ajo päättyi: exit=Some({status})");
+        let start = std::time::Instant::now();
+        while start.elapsed().as_secs() < 8 {
+            while context.pending() {
+                context.iteration(false);
+            }
+            if find::<gtk4::Label>(main.upcast_ref(), &|label| label.text() == finished).is_some() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        panic!("{command} did not finish with exit status {status}");
+    };
+    submit("/run plan-1.md", 4);
+    assert_eq!(
+        fs::read_to_string(&plan).unwrap(),
+        "## Tasks\n- [x] Already done\n- [ ] Resume here\n"
+    );
+    fs::write(dir.join("can-succeed"), "").unwrap();
+    submit("/run", 0);
+    assert_eq!(
+        fs::read_to_string(&plan).unwrap(),
+        "## Tasks\n- [x] Already done\n- [x] Resume here\n"
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("calls")).unwrap(),
+        "Implement this project task: Resume here\nImplement this project task: Resume here\n"
+    );
+    let runs: Vec<_> = fs::read_dir(history_dir)
+        .unwrap()
+        .map(|entry| fs::read_to_string(entry.unwrap().path()).unwrap())
+        .collect();
+    assert_eq!(runs.len(), 2);
+    assert!(runs.iter().all(|run| run.contains("plan-1.md")));
+    assert!(runs.iter().any(|run| run.contains("task_completed")));
     main.close();
 }
