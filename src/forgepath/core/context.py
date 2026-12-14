@@ -198,6 +198,39 @@ def build_repo_map(
     )
 
 
+def _truncate_with_focus(content: str, max_chars: int, keywords: list[str]) -> str:
+    if len(content) <= max_chars:
+        return content
+    marker = "\n... (file truncated) ...\n"
+    if not keywords:
+        keep = max(0, max_chars - len(marker))
+        return content[:keep] + marker
+    lines = content.splitlines()
+    hit_indexes = [i for i, line in enumerate(lines) if any(k in line.casefold() for k in keywords)]
+    if not hit_indexes:
+        keep = max(0, max_chars - len(marker))
+        return content[:keep] + marker
+    head_budget = max(200, max_chars // 2)
+    head_parts: list[str] = []
+    head_len = 0
+    for line in lines:
+        piece = line + "\n"
+        if head_len + len(piece) > head_budget:
+            break
+        head_parts.append(piece)
+        head_len += len(piece)
+    head_line_count = len(head_parts)
+    last = hit_indexes[-1]
+    window = 60
+    start = max(head_line_count, last - window)
+    end = min(len(lines), last + window)
+    tail = "\n".join(lines[start:end])
+    combined = "".join(head_parts).rstrip() + marker + tail
+    if len(combined) > max_chars:
+        combined = "".join(head_parts).rstrip() + marker + tail[: max(0, max_chars - len("".join(head_parts).rstrip()) - len(marker))]
+    return combined
+
+
 def read_files_for_context(
     repo_path: Path,
     rel_paths: list[str],
@@ -206,12 +239,14 @@ def read_files_for_context(
     max_total_chars: int = 80_000,
     *,
     fully_read: set[str] | None = None,
+    focus_keywords: list[str] | None = None,
 ) -> str:
     """Read requested files with line numbers, subject to count and size limits."""
     chunks: list[str] = []
     total = 0
     root = repo_path.resolve()
     seen: set[str] = set()
+    keywords = [k.casefold() for k in (focus_keywords or []) if k]
     for rel in rel_paths:
         if len(chunks) >= max_files or total >= max_total_chars:
             break
@@ -232,11 +267,10 @@ def read_files_for_context(
             if _is_binary_path(target):
                 body = "[Skipped: binary file]"
             else:
-                with target.open(encoding="utf-8", errors="replace") as source:
-                    content = source.read(max_chars_per_file + 1)
+                content = target.read_text(encoding="utf-8", errors="replace")
                 complete = len(content) <= max_chars_per_file
                 if not complete:
-                    content = content[:max_chars_per_file] + "\n... (file truncated)"
+                    content = _truncate_with_focus(content, max_chars_per_file, keywords)
                 body = "\n".join(f"{i+1:4d} | {line}" for i, line in enumerate(content.splitlines()))
         except OSError as e:
             body = f"[Read error: {e}]"

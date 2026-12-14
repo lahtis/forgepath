@@ -1,6 +1,6 @@
 # Plannerin ja Coderin mallikohtainen kontekstibudjetti
 
-Tila: suunnitelma.
+Tila: ydin toteutettu (per-malliyrityksen budjetti + offline-hyväksymistesti); kartan muodostusajan rajaus ja symbolitason kohdistus ovat seurantaa.
 
 ## Nykytila
 

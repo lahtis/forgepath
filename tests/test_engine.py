@@ -62,9 +62,9 @@ def test_diff_repo_maps_respect_configured_limits_in_large_repo(temp_git_repo: P
     assert "FILE: zz_settings.toml" in planner_prompt
     assert "FILE: zz_runtime.py\n  class Scheduler:\n    async def reconcile_pending_jobs(self)" in planner_prompt
     assert planner_prompt.index("FILE: zz_runtime.py") < planner_prompt.index("FILE: module_")
-    coder_role, _, coder_messages = router.calls[1]
+    coder_role, kind, coder_messages = router.calls[1]
     assert coder_role == "coder"
-    coder_prompt = coder_messages["user"]
+    coder_prompt = coder_messages[1]["content"] if kind == "messages" else coder_messages
     coder_map = coder_prompt.split("\n\nRepository evidence", 1)[0].removeprefix("Repository map:\n")
     assert len(coder_map) <= 1_200
     assert "[Repository map truncated]" in coder_map

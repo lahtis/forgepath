@@ -1105,7 +1105,9 @@ class ModelRouter:
             )
         except Exception:
             pass
-        messages = self._scrub_messages_for_model(messages)
+        messages_builder = messages if callable(messages) else None
+        if messages_builder is None:
+            messages = self._scrub_messages_for_model(messages)
         # Config: opt-in via agent.hot_reload to avoid surprising mid-run behavior changes.
         with self._state_lock:
             if self.hot_reload:
@@ -1369,7 +1371,11 @@ class ModelRouter:
                     if wait_seconds > 0:
                         retry_at[endpoint_key] = time.monotonic() + wait_seconds
                         return None
-                attempt_messages = [*messages, *repair_messages]
+                if messages_builder is not None:
+                    built = messages_builder(input_limit, ep.model, ep.name)
+                    attempt_messages = [*self._scrub_messages_for_model(built), *repair_messages]
+                else:
+                    attempt_messages = [*messages, *repair_messages]
                 estimated_input_tokens = None
                 trimmed_context = None
                 if context_budget:

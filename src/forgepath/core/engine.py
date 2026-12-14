@@ -31,6 +31,26 @@ class AgentEvent:
     data: str = ""
 
 
+class _BudgetedMessages:
+    """Callable message builder that also behaves like the default message list."""
+
+    def __init__(self, builder, default_input_limit: int = 0):
+        self._builder = builder
+        self._default = builder(default_input_limit, "", "")
+
+    def __call__(self, input_limit: int, model: str = "", provider: str = ""):
+        return self._builder(input_limit, model, provider)
+
+    def __getitem__(self, index):
+        return self._default[index]
+
+    def __iter__(self):
+        return iter(self._default)
+
+    def __len__(self):
+        return len(self._default)
+
+
 class ForgepathEngine:
     def __init__(
         self, repo_path: Path, router: ModelRouter, config: Any | None = None,
@@ -967,29 +987,38 @@ class ForgepathEngine:
 
         # 2. Planner
         planner_system = prompts.SYSTEM_PLANNER
+        planner_map_limit = getattr(self.config, "planner_repo_map_chars", DEFAULT_PLANNER_REPO_MAP_CHARS)
+
+        def _planner_messages_for(input_limit: int, _model: str = "", _provider: str = "") -> list[dict[str, str]]:
+            map_limit = planner_map_limit
+            if input_limit > 0:
+                char_budget = max(1200, input_limit * 3)
+                overhead = min(char_budget // 2, 3000)
+                map_limit = min(planner_map_limit, max(400, char_budget - overhead))
+            user = prompts.USER_PLANNER.format(
+                repo_map=compact_repo_summary(repo_map, prompt, max_chars=map_limit),
+                prompt=prompt,
+            )
+            return [{"role": "system", "content": planner_system}, {"role": "user", "content": user}]
+
         planner_user = prompts.USER_PLANNER.format(
-            repo_map=compact_repo_summary(
-                repo_map, prompt,
-                max_chars=getattr(self.config, "planner_repo_map_chars", DEFAULT_PLANNER_REPO_MAP_CHARS),
-            ),
+            repo_map=compact_repo_summary(repo_map, prompt, max_chars=planner_map_limit),
             prompt=prompt,
         )
 
         yield AgentEvent("status", "Planner is analyzing the task...")
         from .config import DEFAULT_MAX_PLANNER_RETRIES
         max_planner_retries = int(getattr(self.config, "max_planner_retries", DEFAULT_MAX_PLANNER_RETRIES))
-        planner_messages = [
-            {"role": "system", "content": planner_system},
-            {"role": "user", "content": planner_user},
-        ]
+        planner_messages = _planner_messages_for(0)
         files_to_read: list[str] = []
         plan_desc = "No separate plan."
         for attempt in range(max_planner_retries + 1):
             resp = None
+            request_messages = _BudgetedMessages(_planner_messages_for) if attempt == 0 else planner_messages
             try:
                 resp = self.router.complete_messages(
                     "planner",
-                    planner_messages,
+                    request_messages,
                     temperature=0.1,
                     role_hint=self._role_hint("planner"),
                     output_kind="json",
@@ -1054,6 +1083,7 @@ class ForgepathEngine:
             f"Reading files into context ({len(selected_files)}): {selected_files if selected_files else 'no selected files'}",
         )
         fully_read: set[str] = set()
+        task_keywords = extract_task_keywords(prompt)
         file_context = (
             read_files_for_context(
                 self.repo_path,
@@ -1062,6 +1092,7 @@ class ForgepathEngine:
                 max_chars_per_file=20_000,
                 max_total_chars=80_000,
                 fully_read=fully_read,
+                focus_keywords=task_keywords,
             )
             if selected_files
             else "No separate files were read."
@@ -1078,10 +1109,55 @@ class ForgepathEngine:
 
         # 4. Coder produces a patch
         coder_system = prompts.SYSTEM_CODER
+        coder_map_limit = getattr(self.config, "coder_repo_map_chars", DEFAULT_CODER_REPO_MAP_CHARS)
+
+        def _coder_messages_for(input_limit: int, _model: str = "", _provider: str = "") -> list[dict[str, str]]:
+            map_limit = coder_map_limit
+            evidence_limit = 4000
+            file_total = 80_000
+            file_per_file = 20_000
+            if input_limit > 0:
+                char_budget = max(2000, input_limit * 3)
+                overhead = min(char_budget // 3, 5000)
+                available = max(900, char_budget - overhead)
+                map_limit = min(coder_map_limit, max(250, available // 5))
+                evidence_limit = max(250, available // 6)
+                file_total = max(500, available - map_limit - evidence_limit)
+                file_per_file = max(400, file_total // max(1, len(selected_files) or 1))
+            fully_read_local: set[str] = set()
+            file_context_local = (
+                read_files_for_context(
+                    self.repo_path,
+                    selected_files,
+                    max_files=12,
+                    max_chars_per_file=min(20_000, file_per_file),
+                    max_total_chars=min(80_000, file_total),
+                    fully_read=fully_read_local,
+                    focus_keywords=task_keywords,
+                )
+                if selected_files
+                else "No separate files were read."
+            )
+            repo_evidence_local = repo_evidence[:evidence_limit] if evidence_limit < len(repo_evidence) else repo_evidence
+            if evidence_limit < len(repo_evidence):
+                repo_evidence_local = repo_evidence_local.rstrip() + "\n[Repo evidence truncated]"
+            user = prompts.USER_CODER.format(
+                repo_map=compact_repo_summary(
+                    repo_map, prompt,
+                    max_chars=map_limit,
+                    exclude_paths=fully_read_local,
+                ),
+                repo_evidence=repo_evidence_local,
+                file_context=file_context_local,
+                plan_desc=plan_desc,
+                prompt=prompt,
+            )
+            return [{"role": "system", "content": coder_system}, {"role": "user", "content": user}]
+
         coder_user = prompts.USER_CODER.format(
             repo_map=compact_repo_summary(
                 repo_map, prompt,
-                max_chars=getattr(self.config, "coder_repo_map_chars", DEFAULT_CODER_REPO_MAP_CHARS),
+                max_chars=coder_map_limit,
                 exclude_paths=fully_read,
             ),
             repo_evidence=repo_evidence,
@@ -1096,7 +1172,18 @@ class ForgepathEngine:
         reviewed_once = False
         for attempt in range(max_retries):
             try:
-                coder_resp = self.router.complete("coder", coder_system, coder_user, role_hint=self._role_hint("coder"), quality_mode="diff", context_budget=True)
+                coder_request_messages = _BudgetedMessages(_coder_messages_for) if attempt == 0 else [
+                    {"role": "system", "content": coder_system},
+                    {"role": "user", "content": coder_user},
+                ]
+                coder_resp = self.router.complete_messages(
+                    "coder",
+                    coder_request_messages,
+                    temperature=0.1,
+                    role_hint=self._role_hint("coder"),
+                    quality_mode="diff",
+                    context_budget=True,
+                )
                 diff_text = self._extract_diff(coder_resp.content)
 
                 if not self._looks_like_unified_diff(diff_text):
