@@ -121,13 +121,19 @@ code = "TIMEOUT"
 
 [[rule]]
 id = "request-too-long-413"
-# TODO tarkista koodista: dokumentti sanoo "REQUEST_TOO_LONG tai TEXT_TOO_LONG"
-# mutta ei kerro, kumpi status antaa kumman koodin.
+# Päätös: 413 = payload/context liian suuri -> REQUEST_TOO_LONG.
+# Vastaa LLM-rajapintojen context_length_exceeded-tapausta. Ei jäähyä.
+# Huom: parserin vanha DEFAULT_HTTP_CODES käyttää 413:lle TEXT_TOO_LONG;
+# opt-in policy-pohja on tässä kanoninen luokittelu.
 when = { status = 413 }
 code = "REQUEST_TOO_LONG"
 
 [[rule]]
 id = "text-too-long-414"
+# Päätös: 414 = URI liian pitkä -> TEXT_TOO_LONG (erillinen pyyntönmuodon signaali).
+# Harvinainen LLM-kutsussa; molemmat 413/414 ovat pyyntövirheitä ilman jäähyä.
+# Huom: parserin vanha DEFAULT_HTTP_CODES käyttää 414:lle REQUEST_TOO_LONG;
+# ero on tietoinen ja lukittu simulaatiofixtureissä.
 when = { status = 414 }
 code = "TEXT_TOO_LONG"
 

@@ -31,6 +31,10 @@ Sääntö arvioidaan rooliketjun tarjoajan HTTP-virheelle tai adapterin tunnista
 
 Omalle virherakenteelle voi tehdä jaettavan sääntöpohjan. Sen `[parse]`-taulussa voi kuvata palvelun oman virhekoodikentän sekä rungon statuskentät, kun palvelu ilmoittaa virheestä 2xx-vastauksessa. Lisää jokaiselle poikkeamalle testitapaus, joka osoittaa odotetun luokituksen.
 
+## Päätökset
+
+- **413 / 414 -luokittelu (lukittu):** `413` -> `REQUEST_TOO_LONG` (payload/konteksti liian suuri; vastaa `context_length_exceeded`-tapausta). `414` -> `TEXT_TOO_LONG` (URI liian pitkä, harvinainen). Molemmat ovat pyyntövirheitä ilman jäähyä. Parserin vanha `DEFAULT_HTTP_CODES`-oletus kuvaa 413/414 toisin historiallisista syistä; opt-in-datapohja on kanoninen luokittelu sitä käyttäville tarjoajille. Muutos on päätös, ei bugi, ja se on lukittu `errors.cases.toml`-fixtureissä sekä testissä `tests/test_error_rule_spec.py::test_openai_compatible_classification_lock`.
+
 ## Seuraava askel
 
 - Lisää CLI: `forgepath errors check ...`.

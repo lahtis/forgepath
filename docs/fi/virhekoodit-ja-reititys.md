@@ -20,7 +20,8 @@ Taulukko kuvaa oletuskäsittelyä. Tarjoajakohtaiset poikkeukset voi määrittä
 | 404 | `model_not_found` tai pelkkä status | `NOT_FOUND` | Ohita tarjoaja–mallipari 24 tunniksi. Tarkista mallin tunniste ja API-osoite. |
 | 405, 409 | Pelkkä status | `METHOD_NOT_ALLOWED`, `ALREADY_EXISTS` | Pyyntöön liittyvä virhe. Kokeile seuraavaa mallia ilman jäähyä. |
 | 408 | Pelkkä status | `TIMEOUT` | Kokeile seuraavaa mallia ja käytä tilapäisen virheen jäähyä. |
-| 413, 414 | `context_length_exceeded` tai pelkkä status | `REQUEST_TOO_LONG` tai `TEXT_TOO_LONG` | Kokeile seuraavaa mallia ilman jäähyä. Tarkista pyynnön pituus, jos ongelma toistuu. |
+| 413 | `context_length_exceeded` tai pelkkä status | `REQUEST_TOO_LONG` | Pyyntö/konteksti liian suuri. Kokeile seuraavaa mallia ilman jäähyä. Tarkista pyynnön pituus, jos ongelma toistuu. |
+| 414 | Pelkkä status | `TEXT_TOO_LONG` | URI liian pitkä (harvinainen). Kokeile seuraavaa mallia ilman jäähyä. |
 | 422 | Viesti `Endpoint is unavailable` tai koodi `endpoint_unavailable` | `ENDPOINT_UNAVAILABLE` | Kokeile seuraavaa mallia ja käytä tilapäisen virheen jäähyä. |
 | 422 | Muu viesti tai pelkkä status | `INVALID_REQUEST` | Kokeile seuraavaa mallia ilman jäähyä. |
 | 429 | `FreeUsageLimitError`, `free_daily_limit_reached` | `DAILY_LIMIT_EXCEEDED` | Käytä palvelun ilmoittamaa odotusaikaa, enintään 24 tuntia, ja kokeile seuraavaa mallia. Oletus on 24 tuntia. |

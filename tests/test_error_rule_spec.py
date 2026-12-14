@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from forgepath.cli._parser import main
+from forgepath.core.error_rules import evaluate_error_rules
 from forgepath.core.provider_error_policy import load_builtin_error_template
 
 
@@ -54,6 +55,78 @@ def test_blueprint_simulation_command_matches_default_cases(monkeypatch, capsys)
             assert response["cooldown"] == case["expect_cooldown"], case["name"]
         if case["expect_code"] == rules["fallback"]["code"]:
             assert response["rule_id"] is None
+
+
+def test_openai_compatible_classification_lock() -> None:
+    """Simulation fixtures collected from the current openai-compatible base.
+
+    Locks rule+policy classification so edits are reviewed as intentional
+    decisions. The 413/414 split is intentional:
+    - 413 payload/context too large (LLM context_length_exceeded case)
+      -> REQUEST_TOO_LONG, no cooldown.
+    - 414 URI too long (rare) -> TEXT_TOO_LONG, no cooldown.
+    Both are request-shape errors with no cooldown. The legacy parser
+    DEFAULT_HTTP_CODES maps them differently for historical reasons
+    (413->TEXT_TOO_LONG, 414->REQUEST_TOO_LONG); the opt-in data-driven
+    policy template is the canonical classification for opted-in providers.
+    """
+    root = Path(__file__).resolve().parents[1]
+    rules = tomllib.loads(load_builtin_error_template().decode())
+    cases = tomllib.loads((root / "error-rules/openai-compatible/errors.cases.toml").read_text())["case"]
+
+    seen = []
+    for case in cases:
+        result = evaluate_error_rules(rules, case)
+        seen.append((case["name"], result["code"], result["rule_id"], result["cooldown"]))
+
+    assert seen == [
+        ('400 pelkkä status', 'INVALID_REQUEST', 'invalid-request-400', 'none'),
+        ('400 invalid_request_error', 'INVALID_REQUEST', 'invalid-request-400', 'none'),
+        ('400 MissingSessionID', 'MISSING_SESSION_ID', 'missing-session-id', 'none'),
+        ('401 pelkkä status', 'AUTH_FAILED', 'auth-failed-401', None),
+        ('401 invalid_api_key', 'AUTH_FAILED', 'auth-failed-401', None),
+        ('401 authentication_error', 'AUTH_FAILED', 'auth-failed-401', None),
+        ('402 pelkkä status', 'QUOTA_EXCEEDED', 'quota-402', 'max'),
+        ('402 InsufficientBalanceError', 'QUOTA_EXCEEDED', 'quota-402', 'max'),
+        ('402 insufficient_quota', 'QUOTA_EXCEEDED', 'quota-402', 'max'),
+        ('402 ristiriitainen JSON-koodi', 'QUOTA_EXCEEDED', 'quota-402', 'max'),
+        ('403 model_requires_paid_plan', 'MODEL_REQUIRES_PAID_PLAN', 'paid-plan-403', 'quarantine'),
+        ('403 mistral provider code 1910 requires paid plan', 'MODEL_REQUIRES_PAID_PLAN', 'mistral-plan-required-1910', 'quarantine'),
+        ('403 FreeTierError', 'AUTH_BLOCKED', 'free-tier-403', None),
+        ('403 permission_error', 'ACCESS_DENIED', 'access-denied-403', None),
+        ('403 pelkkä status', 'ACCESS_DENIED', 'access-denied-403', None),
+        ('404 model_not_found', 'NOT_FOUND', 'not-found-404', 'quarantine'),
+        ('404 pelkkä status', 'NOT_FOUND', 'not-found-404', 'quarantine'),
+        ('405 pelkkä status', 'METHOD_NOT_ALLOWED', 'method-not-allowed-405', 'none'),
+        ('409 pelkkä status', 'ALREADY_EXISTS', 'already-exists-409', 'none'),
+        ('408 pelkkä status', 'TIMEOUT', 'timeout-408', 'transient'),
+        ('413 pelkkä status', 'REQUEST_TOO_LONG', 'request-too-long-413', 'none'),
+        ('413 context_length_exceeded', 'REQUEST_TOO_LONG', 'request-too-long-413', 'none'),
+        ('414 pelkkä status', 'TEXT_TOO_LONG', 'text-too-long-414', 'none'),
+        ('422 viesti Endpoint is unavailable', 'ENDPOINT_UNAVAILABLE', 'endpoint-unavailable-text', 'transient'),
+        ('422 koodi endpoint_unavailable', 'ENDPOINT_UNAVAILABLE', 'endpoint-unavailable-code', 'transient'),
+        ('422 pidempi viesti', 'ENDPOINT_UNAVAILABLE', 'endpoint-unavailable-text', 'transient'),
+        ('422 muu viesti', 'INVALID_REQUEST', 'invalid-request-422', 'none'),
+        ('422 pelkkä status', 'INVALID_REQUEST', 'invalid-request-422', 'none'),
+        ('429 FreeUsageLimitError', 'DAILY_LIMIT_EXCEEDED', 'daily-limit-429', 'service_wait'),
+        ('429 free_daily_limit_reached', 'DAILY_LIMIT_EXCEEDED', 'daily-limit-429', 'service_wait'),
+        ('429 payment_required', 'QUOTA_EXCEEDED', 'quota-429', 'max'),
+        ('429 credit_balance_exhausted', 'QUOTA_EXCEEDED', 'quota-429', 'max'),
+        ('429 insufficient_quota', 'QUOTA_EXCEEDED', 'quota-429', 'max'),
+        ('429 concurrency_limit_reached', 'CONCURRENCY_LIMIT_EXCEEDED', 'concurrency-429', 'transient'),
+        ('429 rate_limit_exceeded', 'RATE_LIMIT_EXCEEDED', 'rate-limit-429', 'transient'),
+        ('429 rate_limit', 'RATE_LIMIT_EXCEEDED', 'rate-limit-429', 'transient'),
+        ('429 pelkkä status', 'RATE_LIMIT_EXCEEDED', 'rate-limit-429', 'transient'),
+        ('456 pelkkä status', 'QUOTA_EXCEEDED', 'quota-456', 'max'),
+        ('499 request_cancelled', 'REQUEST_CANCELLED', 'request-cancelled-499', None),
+        ('499 viesti request cancelled', 'REQUEST_CANCELLED', 'request-cancelled-499', None),
+        ('500 server_error', 'SERVICE_UNAVAILABLE', 'service-unavailable-5xx', 'transient'),
+        ('529 overloaded_error', 'SERVICE_UNAVAILABLE', 'service-unavailable-5xx', 'transient'),
+        ('502 pelkkä status', 'SERVICE_UNAVAILABLE', 'service-unavailable-5xx', 'transient'),
+        ('503 pelkkä status', 'SERVICE_UNAVAILABLE', 'service-unavailable-5xx', 'transient'),
+        ('504 pelkkä status', 'SERVICE_UNAVAILABLE', 'service-unavailable-5xx', 'transient'),
+        ('tuntematon status', 'UNKNOWN_ERROR', None, None),
+    ]
 
 
 @pytest.mark.parametrize(

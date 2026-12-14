@@ -13,6 +13,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - Routerin `model_sync_suggestion` hakee providerin `/models`-listan ja ehdottaa lähintä saman perheen mallia, kun paikallista `model_stats`-evidenssiä ei ole; config-tarkistus ja `providers suggest/check/sync` käyttävät samaa perhepohjaista valintaa (`core/model_sync.py`).
 - `get_diff` sisältää uudet seuraamattomat tiedostot new-file-diffeinä, joten vain tiedostoja luova patch ei näytä tyhjää diffiä; orchestraattori varoittaa, jos applays tuottaa tyhjän working tree -diffin.
 - Reititysmallipohjan tason testi käyttää omaa SQLite-tilatietokantaa, jotta toistuvat ajot eivät kierrätä globaaleja kiintiövarauksia.
+- OpenAI-yhteensopivan virhepohjan 413/414-luokittelu lukittu simulaatiofixture-snapshot-testillä; `413 -> REQUEST_TOO_LONG`, `414 -> TEXT_TOO_LONG` dokumentoitu tietoiseksi policy-päätökseksi (parserin vanha oletus poikkeaa historiallisesti).
 - GTK4:n projektiasetuksista voi asettaa `agent.lan_allowlist`-IP:t paikallisille Ollama/LAN-mallipäätepisteille (korjaa safe-HTTP-eston LAN-IP:lle).
 - GTK4:n projektiasetuksissa voi kytkeä agentin opt-in-asetuksia (tool_loop, hot_reload, rate_limits.enabled, auto_sync_models) suoraan generoitavaan configiin.
 - GTK4:n projektiasetuksissa on oma Turvallisuus-välilehti herkille asetuksille (run_shell/exec, git_write, OCI/bwrap).
