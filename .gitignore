@@ -25,6 +25,12 @@ docs/compare-runs/*/edit/
 docs/compare-runs/*/gpu/
 docs/compare-runs/*/logs/
 
+# Local tool/editor artifacts
+/.claude/
+/.opencode/
+/doc/
+/uv.lock
+
 # Generated local artifacts
 /graph-export.json
 
