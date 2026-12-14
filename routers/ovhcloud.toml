@@ -1,4 +1,3 @@
-error_template = "builtin:openai-compatible"
 schema_version = 1
 
 [provider]
@@ -8,11 +7,50 @@ chat_path = "/chat/completions"
 country = "Ranska"
 example_model = "mistral@latest"
 id = "ovhcloud"
+model = "gemma-4-26b-a4b"
+model_switching = true
+models = [
+    "bge-m3",
+    "bge-multilingual-gemma2",
+    "clef-flash",
+    "deepseek-v4-1-flash-1017",
+    "gemma-4-26b-a4b",
+    "gpt-oss-120b",
+    "gpt-oss-20b",
+    "laguna-xs-2-1",
+    "llama-3-3-70b-instruct",
+    "mistral-small-3-2-24b-instruct-2506",
+    "nemotron3-nano-30b",
+    "nemotron3-omni-30b",
+    "nvr-tts-de-de",
+    "nvr-tts-en-us",
+    "nvr-tts-es-es",
+    "nvr-tts-it-it",
+    "olala-v1-0-mini-7a1b",
+    "olala-v1-0-summarise",
+    "olala-v1-0-translate",
+    "qwen-2-5-vl-72b-instruct",
+    "qwen-3-5-397b",
+    "qwen-3-5-9b",
+    "qwen-3-6-27b",
+    "qwen-3-8-27b",
+    "qwen-guard-gen-06b",
+    "qwen-guard-gen-8b",
+    "qwen3-6-35b-a3b",
+    "qwen3-embedding-8b",
+    "qwen3-vl-30b-a3b",
+    "solaria-3",
+    "stable-diffusion-xl",
+    "whisper-large-v3",
+    "whisper-large-v3-turbo",
+]
+models_addr = "https://catalog.endpoints.ai.ovh.net/rest/v1/models_v2"
 models_path = "/models"
 models_url = "https://catalog.endpoints.ai.ovh.net/rest/v1/models_v2"
 name = "OVHcloud – AI Endpoints"
 protocol = "openai_chat_completions"
 region = "europe"
+tier = "free"
 timeout = 120
 
 [provider.auth]
@@ -55,11 +93,25 @@ models = [
 ]
 scheme = "Bearer"
 
+[provider.tier0.limits]
+rpm = 2
+
+[provider.tier1.limits]
+rpm = 400
+
+[provider.tiers]
+tier0 = "free"
+tier1 = "paid"
+
 [research]
-checked_on = "2026-12-06"
+checked_on = "2026-12-13"
 notes = "Erillinen katalogi kertoo virtuaalimallit ja mallikohtaisia käyttörajoja."
 sources = [
     "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/models",
+    "https://www.ovhcloud.com/en-gb/public-cloud/ai-endpoints/catalog/",
     "https://docs.ovhcloud.com/en/guides/public-cloud/ai-machine-learning/ai-endpoints-virtual-models",
 ]
-status = "documentation_only"
+status = "checked"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

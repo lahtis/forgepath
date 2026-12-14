@@ -1,0 +1,76 @@
+schema_version = 1
+
+[provider]
+api_key_env = "REGOLO_API_KEY"
+base_url = "https://api.regolo.ai/v1"
+id = "regolo"
+model = "brick-complexity-pro"
+model_switching = true
+models = [
+    "Qwen-Image",
+    "Qwen3-Embedding-8B",
+    "Qwen3-Reranker-4B",
+    "apertus-70b",
+    "brick-v1-beta",
+    "clef-flash",
+    "deepseek-ocr-2",
+    "deepseek-v4.1-flash",
+    "faster-whisper-large-v3",
+    "gemma4-31b",
+    "glm5.2",
+    "glm5.3",
+    "gpt-oss-120b",
+    "gpt-oss-20b",
+    "mistral-small-4-119b",
+    "qwen3.5-122b",
+    "qwen3.5-9b",
+    "qwen3.8-27b",
+]
+models_addr = "https://api.regolo.ai/models"
+name = "Regolo.ai Brick"
+region = "Europe"
+country = "Italy"
+tier = "trial"
+timeout = 120
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+
+[provider.tier0.limits]
+tpd = 1000000
+
+[provider.tier1.limits]
+rpd = 20000000
+
+[provider.tier2.limits]
+rpd = 50000000
+
+[provider.tier3.limits]
+rpd = 100000000
+
+[provider.tier4.limits]
+rpd = 200000000
+
+[provider.tier5.limits]
+rpd = 200000000
+
+[provider.tiers]
+tier0 = "trail"
+tier1 = "core"
+tier2 = "boost"
+tier3 = "pro"
+tier4 = "scale"
+tier5 = "enterprise"
+
+[research]
+checked_on = "2026-12-13"
+notes = "Regolo.ai:n hinnoittelujärjestelmä jakautuu pääasiassa kuukausittaiseen kiinteähintaiseen tilauspakettiin ja käytön mukaiseen maksuun (Pay-as-you-go), ja lisäksi on uusille käyttäjille suunnattu ilmainen kokeilujakso. Eri tasot eroavat toisistaan lähinnä kuukausittaisen token-kiintiön ja päivittäisen ylärajan osalta."
+sources = [
+    "https://regolo.ai/",
+    "https://regolo.ai/pricing/",
+]
+status = "checked"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

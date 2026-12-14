@@ -1,11 +1,10 @@
-error_template = "builtin:openai-compatible"
 schema_version = 1
 
 [provider]
 api_key_env = "REQUESTY_API_KEY"
 base_url = "https://router.requesty.ai/v1"
 chat_path = "/chat/completions"
-country = "Yhdistynyt kuningaskunta"
+country = "Englanti"
 example_model = "openai/gpt-4o-mini"
 id = "requesty"
 model = "nvidia/nemotron-3-ultra-550b-a55b"
@@ -821,7 +820,7 @@ models_addr = "https://router.requesty.ai/v1/models"
 models_path = "/models"
 name = "Requesty"
 protocol = "openai_chat_completions"
-region = "europe"
+region = "Europe"
 tier = "free"
 timeout = 120
 
@@ -1652,3 +1651,6 @@ sources = [
     "https://docs.requesty.ai/api-reference/endpoint/chat-completions-create",
 ]
 status = "checked"
+
+[template_selection]
+error_template = "builtin:openai-compatible"
