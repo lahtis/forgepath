@@ -8,7 +8,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Jatkokehitys · mallikonteksti ja reititys
 
-- [ ] Täsmennä mallikohtaisia tokeniarvioita paikallisilla testiaineistoilla. Vertaa arvioita mitattuun käyttöön, kun tunnistin on saatavilla, ja varaa marginaali muille malleille.
+- [x] Täsmennä mallikohtaisia tokeniarvioita paikallisilla testiaineistoilla. Vertaa arvioita mitattuun käyttöön, kun tunnistin on saatavilla, ja varaa marginaali muille malleille. Lisätty `tests/fixtures/token_estimation_samples.json` ja `tests/test_token_estimation.py`; heuristiikka käyttää konservatiivista oletusta tuntemattomille malleille, non-ASCII/Finnish-korjausta ja 15 % turvamarginaalia, ja testi vertaa tiktoken-mittaukseen kun tunnistin on asennettu.
 - [ ] [Plannerin ja Coderin mallikohtainen kontekstibudjetti ja repokartan rajaus](docs/suunnitelmat/mallikohtainen-kontekstibudjetti.md), mukaan lukien verkoton hyväksymistesti isolle mallille ja pienemmälle varamallille.
 - [ ] Kohdista Coderin tiedostokonteksti tehtävään osuviin symboleihin ja lähdekoodialueisiin. Varmista pienellä varamallilla, että tiedoston lopussa oleva olennainen kohta säilyy.
 - [ ] Sovita myös korjauskierrosten virhe-, diffi- ja testipalaute mallin budjettiin. Säilytä tehtävä ja olennaiset virhekohdat.

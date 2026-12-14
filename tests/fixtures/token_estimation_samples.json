@@ -1,0 +1,35 @@
+{
+  "description": "Local test materials for token-estimation calibration. Compare heuristic estimates to measured tokenizer counts when a tokenizer is available; keep a safety margin for unknown models.",
+  "samples": [
+    {
+      "name": "finnish_planning",
+      "kind": "finnish",
+      "text": "Tämä on suomenkielinen suunnitelma. Lisää käyttäjälle näkyvä virheilmoitus, kun paikallinen malli puuttuu. Älä muuta rajapinnan nimeä. Päivitä myös testit ja dokumentaatio."
+    },
+    {
+      "name": "english_instruction",
+      "kind": "english",
+      "text": "Read the failing test, find the root cause, and apply the smallest safe fix. Keep the public API unchanged and update the changelog."
+    },
+    {
+      "name": "python_code",
+      "kind": "code",
+      "text": "def estimate_total(items: list[str]) -> int:\n    \"\"\"Return a conservative total.\"\"\"\n    total = 0\n    for item in items:\n        if not item:\n            continue\n        total += max(1, len(item) // 4)\n    return total\n"
+    },
+    {
+      "name": "mixed_prompt",
+      "kind": "mixed",
+      "text": "Tehtävä: korjaa funktio `laske_summa` tiedostossa src/app.py.\n\n```python\ndef laske_summa(arvot: list[int]) -> int:\n    return sum(arvot)\n```\n\nVarmista, että tyhjä lista palauttaa 0 ja että virheviesti on selkeä."
+    },
+    {
+      "name": "diff_like",
+      "kind": "code",
+      "text": "diff --git a/src/app.py b/src/app.py\n--- a/src/app.py\n+++ b/src/app.py\n@@ -1,5 +1,8 @@\n-def greet(name):\n-    return 'hello ' + name\n+def greet(name: str) -> str:\n+    \"\"\"Return a greeting.\"\"\"\n+    if not name:\n+        return 'hello'\n+    return f'hello {name}'\n"
+    },
+    {
+      "name": "json_tool_result",
+      "kind": "mixed",
+      "text": "{\"tool\":\"read_file\",\"ok\":true,\"path\":\"src/forgepath/core/router.py\",\"lines\":120,\"content\":\"class Router:\\n    def select(self, role):\\n        return self.roles[role]\\n\"}"
+    }
+  ]
+}
