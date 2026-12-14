@@ -55,7 +55,7 @@ flowchart TD
     retry -->|Ei| error["Ilmoita virheestä"]
 ```
 
-Diff näyttää lisättävät ja poistettavat rivit. `--dry-run` päättää ajon esikatseluun ennen haaran luontia. `--confirm` pysäyttää saman ajon hyväksyntää varten, ja hyväksynnän jälkeen `git apply` soveltaa juuri näytetyn diffin. [CLI-liput ja käyttöesimerkit](#cli-liput)
+Diff näyttää lisättävät ja poistettavat rivit. `--dry-run` päättää ajon esikatseluun ennen haaran luontia. `--confirm` pysäyttää saman ajon hyväksyntää varten, ja hyväksynnän jälkeen `git apply` soveltaa juuri näytetyn diffin. [CLI-liput ja käyttöesimerkit](#cli-liput) Jos diff koskee arkaluontoisia polkuja (esim. `.git/hooks/*` tai CI-konfiguraatiot kuten `.github/workflows/*`), soveltaminen vaatii `--confirm`-vahvistuksen; `--dry-run` näyttää varoituksen.
 
 ## Testaa ja katselmoi ehdotettu muutos
 
@@ -122,6 +122,7 @@ Liput ovat komentorivivalintoja. Esimerkiksi `--dry-run` toimii sellaisenaan, ja
 | `--config FILE` | Käyttää antamaasi asetustiedostoa. | Valitse tietty malli- tai tarjoajakokoonpano ajoa varten. |
 | `--dry-run` | Tuottaa normaalissa diff-ajossa suunnitelman ja diff-esikatselun. Ehdotusta ei sovelleta eikä agentti luo Git-haaraa. | Katso, mitä rivejä agentti ehdottaa lisättäväksi tai poistettavaksi. |
 | `--confirm` | Näyttää muutoksen ja pyytää hyväksynnän ennen sen soveltamista diff- ja edit-ajossa. Vaatii interaktiivisen päätteen. `--json` on yhteensopimaton, ja `--dry-run` ohittaa kysymyksen. | Tarkista ja hyväksy saman ajon ehdotus ennen tiedostojen muuttamista. |
+| `--no-verify` | Ohittaa oletusdiff-polun kevyen sovelluksen jälkeisen varmennusportin (syntaksi/AST, ruff, valitut testit). | Kun haluat jättää varmistuksen tekemättä tarkoituksella. |
 | `--no-branch` | Ohittaa automaattisen agenttihaaran luonnin. Sovellettavat muutokset tulevat nykyisen haaran työpuuhun. | Käytä haaraa, jonka olet jo valinnut tehtävää varten. |
 | `--save-diff FILE` | Kirjoittaa viimeisimmän saatavilla olevan diffin tiedostoon. Toimii myös esikatselussa. | Säilytä ehdotus myöhempää tarkastelua varten. |
 | `--verbose` | Tulostaa yksityiskohtaisempia lokiviestejä virhevirtaan (stderr). | Selvitä esimerkiksi, missä vaiheessa ajo pysähtyi. |

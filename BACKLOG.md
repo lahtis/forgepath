@@ -31,7 +31,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [ ] Korvaa testieristyksen kopiointi `git worktree add` -pohjaisella eristyksellä (jakaa objektit) kokeilu-/tarkistuskierroksissa; salli rinnakkaiset tarkistukset kun turvallista.
 - [ ] Lisää kiinteä "golden tasks" -regressiosarja (mock-provider/paikallinen) CI:hin: apply-%, test-pass-%, tokenit, aika; vertailu prompt-/reititysmuutoksille.
 - [ ] Tee Tree-sitteristä oletus Pythonin rinnalle monikielisessä analyysissa (repo sisältää myös Rustia/UI-koodia).
-- [ ] Tiukenna diff-/prompt-turvarajoja: estä riskipolut (esim. `.git/hooks`, CI-konfigit) ilman vahvistusta; rajaa repo-/doc/web-sisältö selvästi dataksi diff-polun promptissa.
+- [x] Tiukenna diff-/prompt-turvarajoja: estä riskipolut (esim. `.git/hooks`, CI-konfigit) ilman vahvistusta; rajaa repo-/doc/web-sisältö selvästi dataksi diff-polun promptissa. Oletusdiff-polku estää arkaluontoisten polkujen applyn ilman `--confirm`-vahvistusta (dry-run varoittaa). Diff-polun promptit käyttävät olemassa olevia data-not-instructions -rajoja (repo map/evidence/file context/diff) ilman lisättyä budjettikuormaa.
 - [ ] Siivoa juuren unohtuneet konfiguraatio-/backlog-artifaktit (`config.router-test-*.toml`, `config_old.toml`, `totetutusbacklogready.md`) tai dokumentoi niiden status.
 
 ## Kehityssuunnitelmat

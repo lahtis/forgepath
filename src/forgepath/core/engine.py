@@ -213,6 +213,48 @@ class ForgepathEngine:
                     failures.append('pytest failed:\n' + out.strip()[:2000])
         return failures
 
+    def _risky_diff_paths(self, diff_text: str) -> list[str]:
+        """Return repo paths in diff that require explicit confirmation."""
+        risky: list[str] = []
+        seen: set[str] = set()
+        for line in (diff_text or "").splitlines():
+            path = None
+            if line.startswith("diff --git "):
+                parts = line.split()
+                if len(parts) >= 4:
+                    path = parts[3]
+            elif line.startswith("+++ ") or line.startswith("--- "):
+                path = line[4:].strip()
+            if not path or path == "/dev/null":
+                continue
+            path = path.split("\t", 1)[0].strip()
+            if path.startswith("a/") or path.startswith("b/"):
+                path = path[2:]
+            if path.startswith("./"):
+                path = path[2:]
+            if not path or path in seen:
+                continue
+            seen.add(path)
+            p = path.lower()
+            base = p.rsplit("/", 1)[-1]
+            is_risky = (
+                p == ".gitmodules"
+                or p.startswith(".git/")
+                or p.startswith(".github/workflows/")
+                or p.startswith(".gitea/workflows/")
+                or p.startswith(".gitlab/")
+                or base == ".gitlab-ci.yml"
+                or p.startswith(".circleci/")
+                or base == "jenkinsfile"
+                or base.startswith("jenkinsfile.")
+                or base.startswith("azure-pipelines")
+                or base == "bitbucket-pipelines.yml"
+                or base.startswith(".drone")
+            )
+            if is_risky:
+                risky.append(path)
+        return risky
+
     def _record_context_trim(self, report: list[dict[str, object]], *, role: str) -> None:
         """Persist omitted context paths/ranges locally for run investigation (no source code)."""
         if not report:
@@ -1335,9 +1377,20 @@ class ForgepathEngine:
                         ).strip()
                         continue
 
+                risky_paths = self._risky_diff_paths(diff_text)
+                if risky_paths:
+                    yield AgentEvent("status", "Warning: diff touches sensitive paths: " + ", ".join(risky_paths[:10]))
+
                 if dry_run:
+                    if risky_paths:
+                        yield AgentEvent("status", "Sensitive paths detected; applying would require --confirm.")
                     yield AgentEvent("patch", "Dry-run: proposed diff (not applied).", diff_text)
                     yield AgentEvent("success", "Dry run complete. No changes were applied.")
+                    return
+
+                if risky_paths and not getattr(self, "confirm", False):
+                    self._audit("apply", "blocked", tool="git_apply", details={"reason": "risky_paths_require_confirmation", "paths": risky_paths[:20], "attempt": attempt + 1}, error_type="confirmation_required")
+                    yield AgentEvent("error", "Diff touches sensitive paths and requires --confirm: " + ", ".join(risky_paths[:10]))
                     return
 
                 if not no_branch and attempt == 0:
