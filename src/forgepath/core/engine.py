@@ -147,6 +147,17 @@ class ForgepathEngine:
             return False
         return answer in ("y", "yes")
 
+    def _record_context_trim(self, report: list[dict[str, object]], *, role: str) -> None:
+        """Persist omitted context paths/ranges locally for run investigation (no source code)."""
+        if not report:
+            return
+        try:
+            from .observability import record_context_trim
+
+            record_context_trim(str(self.repo_path), role, list(report))
+        except Exception:
+            return
+
     @staticmethod
     def _context_snippet(file_context: str, max_chars: int = 3000) -> str:
         if len(file_context) <= max_chars:
@@ -995,10 +1006,13 @@ class ForgepathEngine:
                 char_budget = max(1200, input_limit * 3)
                 overhead = min(char_budget // 2, 3000)
                 map_limit = min(planner_map_limit, max(400, char_budget - overhead))
+            trim_report_local: list[dict[str, object]] = []
             user = prompts.USER_PLANNER.format(
-                repo_map=compact_repo_summary(repo_map, prompt, max_chars=map_limit),
+                repo_map=compact_repo_summary(repo_map, prompt, max_chars=map_limit, trim_report=trim_report_local),
                 prompt=prompt,
             )
+            if trim_report_local:
+                self._record_context_trim(trim_report_local, role="planner")
             return [{"role": "system", "content": planner_system}, {"role": "user", "content": user}]
 
         planner_user = prompts.USER_PLANNER.format(
@@ -1084,6 +1098,7 @@ class ForgepathEngine:
         )
         fully_read: set[str] = set()
         task_keywords = extract_task_keywords(prompt)
+        context_trim_report: list[dict[str, object]] = []
         file_context = (
             read_files_for_context(
                 self.repo_path,
@@ -1093,10 +1108,12 @@ class ForgepathEngine:
                 max_total_chars=80_000,
                 fully_read=fully_read,
                 focus_keywords=task_keywords,
+                trim_report=context_trim_report,
             )
             if selected_files
             else "No separate files were read."
         )
+        self._record_context_trim(context_trim_report, role="coder")
         context_snippet = self._context_snippet(file_context)
         try:
             repo_evidence = self._build_repo_evidence(
@@ -1133,6 +1150,7 @@ class ForgepathEngine:
             else:
                 feedback_limit = min(4000, len(feedback)) if feedback else 0
             fully_read_local: set[str] = set()
+            trim_report_local: list[dict[str, object]] = []
             file_context_local = (
                 read_files_for_context(
                     self.repo_path,
@@ -1142,10 +1160,13 @@ class ForgepathEngine:
                     max_total_chars=min(80_000, file_total),
                     fully_read=fully_read_local,
                     focus_keywords=task_keywords,
+                    trim_report=trim_report_local,
                 )
                 if selected_files
                 else "No separate files were read."
             )
+            if trim_report_local:
+                self._record_context_trim(trim_report_local, role="coder")
             repo_evidence_local = repo_evidence[:evidence_limit] if evidence_limit < len(repo_evidence) else repo_evidence
             if evidence_limit < len(repo_evidence):
                 repo_evidence_local = repo_evidence_local.rstrip() + "\n[Repo evidence truncated]"
@@ -1154,6 +1175,7 @@ class ForgepathEngine:
                     repo_map, prompt,
                     max_chars=map_limit,
                     exclude_paths=fully_read_local,
+                    trim_report=trim_report_local,
                 ),
                 repo_evidence=repo_evidence_local,
                 file_context=file_context_local,

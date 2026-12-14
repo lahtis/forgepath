@@ -407,3 +407,31 @@ def record_event(event: str, **fields: Any) -> None:
     ctx = get_current_trace()
     payload = {"event": event, "request_id": ctx.request_id if ctx else None, **fields}
     _emit(payload)
+
+
+def record_context_trim(repo_path: str, role: str, omitted: list[dict[str, Any]]) -> None:
+    """Persist omitted context paths/ranges locally for run investigation (no source code)."""
+    if not omitted:
+        return
+    try:
+        import hashlib
+        import time as _time
+        from pathlib import Path as _Path
+
+        from .redaction import scrub_secret_text
+
+        root = _Path.home() / ".cache" / "forgepath" / "context_trim"
+        root.mkdir(parents=True, exist_ok=True)
+        name = hashlib.sha256(str(repo_path).encode("utf-8", errors="ignore")).hexdigest()[:16]
+        path = root / f"{name}.jsonl"
+        record = {
+            "ts": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime()),
+            "repo": str(repo_path),
+            "role": role,
+            "omitted": omitted,
+        }
+        line = scrub_secret_text(json.dumps(record, ensure_ascii=False))
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+    except Exception:
+        return

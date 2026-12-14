@@ -198,53 +198,75 @@ def build_repo_map(
     )
 
 
-def _truncate_with_focus(content: str, max_chars: int, keywords: list[str]) -> str:
+def _truncate_with_focus(content: str, max_chars: int, keywords: list[str]) -> tuple[str, list[list[int]], list[list[int]]]:
+    lines = content.splitlines()
+    total = len(lines)
+    full_ranges = [[1, total]] if total else []
+
+    def _omitted(included: list[list[int]]) -> list[list[int]]:
+        if not total:
+            return []
+        out: list[list[int]] = []
+        cursor = 1
+        for a, b in included:
+            if a > cursor:
+                out.append([cursor, a - 1])
+            cursor = max(cursor, b + 1)
+        if cursor <= total:
+            out.append([cursor, total])
+        return out
+
     if len(content) <= max_chars:
-        return content
+        return content, full_ranges, []
+
     marker = "\n... (file truncated) ...\n"
     if not keywords:
         keep = max(0, max_chars - len(marker))
-        return content[:keep] + marker
+        head = content[:keep]
+        kept_lines = head.count("\n") + (1 if head and not head.endswith("\n") else 0)
+        kept_lines = min(total, max(1, kept_lines))
+        included = [[1, kept_lines]]
+        return head + marker, included, _omitted(included)
 
-    lines = content.splitlines()
     if not lines:
-        return content[:max_chars]
+        return content[:max_chars], [], []
 
     lowered = [line.casefold() for line in lines]
     hit_indexes = [i for i, line in enumerate(lowered) if any(k in line for k in keywords)]
     if not hit_indexes:
         keep = max(0, max_chars - len(marker))
-        return content[:keep] + marker
+        head = content[:keep]
+        kept_lines = min(total, max(1, head.count("\n") + 1))
+        included = [[1, kept_lines]]
+        return head + marker, included, _omitted(included)
 
     def _enclosing_block(index: int) -> tuple[int, int]:
         # Expand to a nearby Python def/class block when possible; else a line window.
-        start = max(0, index - 5)
-        end = min(len(lines), index + 20)
+        start_i = max(0, index - 5)
+        end_i = min(len(lines), index + 20)
         indent = len(lines[index]) - len(lines[index].lstrip(" "))
         for j in range(index, -1, -1):
             stripped = lines[j].lstrip(" ")
             if stripped.startswith(("def ", "class ", "async def ")):
                 def_indent = len(lines[j]) - len(stripped)
                 if def_indent <= indent:
-                    start = j
-                    # include decorators/comments directly above
+                    start_i = j
                     k = j - 1
                     while k >= 0 and lines[k].lstrip(" ").startswith(("@", "#")):
-                        start = k
+                        start_i = k
                         k -= 1
-                    # end at next def/class at same or outer indent
-                    end = len(lines)
+                    end_i = len(lines)
                     for m in range(j + 1, len(lines)):
-                        s = lines[m]
-                        st = s.lstrip(" ")
+                        sline = lines[m]
+                        st = sline.lstrip(" ")
                         if not st or st.startswith("#"):
                             continue
-                        m_indent = len(s) - len(st)
+                        m_indent = len(sline) - len(st)
                         if m_indent <= def_indent and st.startswith(("def ", "class ", "async def ")):
-                            end = m
+                            end_i = m
                             break
-                    return start, min(len(lines), end)
-        return start, end
+                    return start_i, min(len(lines), end_i)
+        return start_i, end_i
 
     # Small header (imports/module doc) is useful context.
     header_end = 0
@@ -262,22 +284,19 @@ def _truncate_with_focus(content: str, max_chars: int, keywords: list[str]) -> s
     if header_end > 0:
         windows.append((0, header_end, 0))
     for hit in hit_indexes:
-        start, end = _enclosing_block(hit)
-        # Score by number of hits in window, prefer windows containing later hits slightly.
-        score = sum(1 for h in hit_indexes if start <= h < end) * 10 + (1 if hit == hit_indexes[-1] else 0)
-        windows.append((start, end, score))
+        start_i, end_i = _enclosing_block(hit)
+        score = sum(1 for h in hit_indexes if start_i <= h < end_i) * 10 + (1 if hit == hit_indexes[-1] else 0)
+        windows.append((start_i, end_i, score))
 
-    # Merge overlapping windows, keeping max score.
     windows.sort(key=lambda x: (x[0], x[1]))
     merged: list[tuple[int, int, int]] = []
-    for start, end, score in windows:
-        if not merged or start > merged[-1][1] + 2:
-            merged.append((start, end, score))
+    for start_i, end_i, score in windows:
+        if not merged or start_i > merged[-1][1] + 2:
+            merged.append((start_i, end_i, score))
         else:
             pstart, pend, pscore = merged[-1]
-            merged[-1] = (pstart, max(pend, end), max(pscore, score))
+            merged[-1] = (pstart, max(pend, end_i), max(pscore, score))
 
-    # Always keep the window containing the last hit.
     last = hit_indexes[-1]
     must_keep = None
     for w in merged:
@@ -289,24 +308,21 @@ def _truncate_with_focus(content: str, max_chars: int, keywords: list[str]) -> s
         selected = sorted(selected, key=lambda x: x[0])
         parts: list[str] = []
         prev = 0
-        for i, (start, end, _score) in enumerate(selected):
-            if i > 0 and start > prev:
+        for i, (start_i, end_i, _score) in enumerate(selected):
+            if i > 0 and start_i > prev:
                 parts.append(marker.rstrip("\n"))
-            parts.extend(lines[start:end])
-            prev = end
+            parts.extend(lines[start_i:end_i])
+            prev = end_i
         text = "\n".join(parts)
         if len(text) > max_chars:
-            # Keep must-keep block and trim from the front blocks.
             if must_keep is not None and len(selected) > 1:
                 tail_block = "\n".join(lines[must_keep[0]:must_keep[1]])
                 budget = max(0, max_chars - len(tail_block) - len(marker))
-                head = "\n".join(parts[:- (must_keep[1] - must_keep[0])]) if False else ""
-                # Rebuild: header + must_keep
                 head_block = ""
-                for start, end, _score in selected:
-                    if (start, end, _score) == must_keep:
+                for start_i, end_i, _score in selected:
+                    if (start_i, end_i, _score) == must_keep:
                         continue
-                    block = "\n".join(lines[start:end])
+                    block = "\n".join(lines[start_i:end_i])
                     candidate = (head_block + "\n" + block) if head_block else block
                     if len(candidate) <= budget:
                         head_block = candidate
@@ -315,17 +331,13 @@ def _truncate_with_focus(content: str, max_chars: int, keywords: list[str]) -> s
                 text = text[:max_chars]
         return text
 
-    # Select windows by score until budget is used.
     selected: list[tuple[int, int, int]] = []
-    # include must_keep first
     if must_keep is not None:
         selected.append(must_keep)
-    # then header
     for w in merged:
         if w[0] == 0 and w not in selected:
             selected.insert(0, w)
             break
-    # then others by score desc, then by position
     for w in sorted(merged, key=lambda x: (-x[2], x[0])):
         if w in selected:
             continue
@@ -334,7 +346,10 @@ def _truncate_with_focus(content: str, max_chars: int, keywords: list[str]) -> s
             selected = trial
     if not selected:
         selected = [must_keep] if must_keep is not None else [merged[0]]
-    return _render(selected)
+    text = _render(selected)
+    selected = sorted(selected, key=lambda x: x[0])
+    included = [[s + 1, e] for s, e, _ in selected]
+    return text, included, _omitted(included)
 
 
 def read_files_for_context(
@@ -346,6 +361,7 @@ def read_files_for_context(
     *,
     fully_read: set[str] | None = None,
     focus_keywords: list[str] | None = None,
+    trim_report: list[dict[str, object]] | None = None,
 ) -> str:
     """Read requested files with line numbers, subject to count and size limits."""
     chunks: list[str] = []
@@ -355,7 +371,9 @@ def read_files_for_context(
     keywords = [k.casefold() for k in (focus_keywords or []) if k]
     for rel in rel_paths:
         if len(chunks) >= max_files or total >= max_total_chars:
-            break
+            if trim_report is not None:
+                trim_report.append({"path": rel, "reason": "context_limit", "omitted_line_ranges": "all"})
+            continue
         if rel in seen:
             continue
         seen.add(rel)
@@ -373,10 +391,21 @@ def read_files_for_context(
             if _is_binary_path(target):
                 body = "[Skipped: binary file]"
             else:
-                content = target.read_text(encoding="utf-8", errors="replace")
-                complete = len(content) <= max_chars_per_file
+                raw = target.read_text(encoding="utf-8", errors="replace")
+                raw_lines = raw.splitlines()
+                complete = len(raw) <= max_chars_per_file
                 if not complete:
-                    content = _truncate_with_focus(content, max_chars_per_file, keywords)
+                    content, included_ranges, omitted_ranges = _truncate_with_focus(raw, max_chars_per_file, keywords)
+                    if trim_report is not None:
+                        trim_report.append({
+                            "path": rel,
+                            "reason": "max_chars_per_file",
+                            "total_lines": len(raw_lines),
+                            "included_line_ranges": included_ranges,
+                            "omitted_line_ranges": omitted_ranges,
+                        })
+                else:
+                    content = raw
                 body = "\n".join(f"{i+1:4d} | {line}" for i, line in enumerate(content.splitlines()))
         except OSError as e:
             body = f"[Read error: {e}]"
@@ -384,11 +413,22 @@ def read_files_for_context(
         if len(block) > remaining:
             marker = "\n... (total context truncated)"
             chunks.append(block[:remaining - len(marker)] + marker if remaining > len(marker) else block[:remaining])
+            if trim_report is not None:
+                trim_report.append({
+                    "path": rel,
+                    "reason": "max_total_chars",
+                    "omitted_line_ranges": "tail",
+                })
             break
         total += len(block) + (2 if chunks else 0)
         chunks.append(block)
         if fully_read is not None and complete:
             fully_read.add(rel)
+    if trim_report is not None:
+        reported = {str(item.get("path")) for item in trim_report}
+        for rel in rel_paths:
+            if rel not in seen and rel not in reported:
+                trim_report.append({"path": rel, "reason": "not_read", "omitted_line_ranges": "all"})
     return "\n\n".join(chunks) if chunks else "No readable files."[:max(0, max_total_chars)]
 
 
@@ -411,7 +451,12 @@ def extract_task_keywords(prompt: str, min_len: int = 4, max_keywords: int = 8) 
 
 
 def compact_repo_summary(
-    repo_map: RepoMap, prompt: str, *, max_chars: int, exclude_paths: set[str] | None = None,
+    repo_map: RepoMap,
+    prompt: str,
+    *,
+    max_chars: int,
+    exclude_paths: set[str] | None = None,
+    trim_report: list[dict[str, object]] | None = None,
 ) -> str:
     """Prioritize relevant entries and omit files already included in full."""
     if max_chars == 0:
@@ -487,7 +532,26 @@ def compact_repo_summary(
             result.append(block)
             remaining -= len(block) + 1
 
-    return "\n".join([*result, notice])
+    rendered = "\n".join([*result, notice])
+    if trim_report is not None:
+        included_paths = {
+            line.removeprefix("FILE: ").split(" (", 1)[0]
+            for line in result
+            if line.startswith("FILE: ")
+        }
+        for header, *_ in blocks:
+            if not header.startswith("FILE: "):
+                continue
+            path = header.removeprefix("FILE: ").split(" (", 1)[0]
+            if exclude_paths and path in exclude_paths:
+                continue
+            if path not in included_paths:
+                trim_report.append({
+                    "path": path,
+                    "reason": "repo_map_budget",
+                    "omitted_line_ranges": "all",
+                })
+    return rendered
 
 
 def select_files_for_task(

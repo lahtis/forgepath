@@ -241,3 +241,48 @@ def test_retry_feedback_is_budgeted_and_keeps_task_and_error(tmp_path, monkeypat
     assert "unified diff" in retry_user.lower()
     est = estimate_messages_tokens(coder_calls[1]["messages"], model="coder", provider="coder")
     assert est + 1024 <= 4096
+
+
+def test_context_trim_report_records_omitted_line_ranges_locally(tmp_path, monkeypatch):
+    from forgepath.core.context import read_files_for_context
+
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (tmp_path / "home").mkdir()
+    src = tmp_path / "mod.py"
+    lines = ["# header", ""]
+    for i in range(120):
+        lines += [f"def filler_{i}():", f"    return {i}", ""]
+    lines += ["def target_fix():", "    return 'fixed'", ""]
+    src.write_text("\n".join(lines), encoding="utf-8")
+
+    report = []
+    out = read_files_for_context(
+        tmp_path,
+        ["mod.py"],
+        max_files=1,
+        max_chars_per_file=500,
+        max_total_chars=500,
+        focus_keywords=["target_fix"],
+        trim_report=report,
+    )
+    assert "def target_fix" in out
+    assert report
+    entry = report[0]
+    assert entry["path"] == "mod.py"
+    assert entry["omitted_line_ranges"]
+    # No source code content is stored in the report.
+    blob = json.dumps(report, ensure_ascii=False)
+    assert "return 'fixed'" not in blob
+    assert "filler_50" not in blob
+
+    engine = object.__new__(ForgepathEngine)
+    engine.repo_path = tmp_path
+    engine._record_context_trim(report, role="coder")
+    files = list((tmp_path / "home" / ".cache" / "forgepath" / "context_trim").glob("*.jsonl"))
+    assert files
+    saved = files[0].read_text(encoding="utf-8")
+    record = json.loads(saved.strip().splitlines()[-1])
+    assert record["role"] == "coder"
+    assert record["repo"] == str(tmp_path)
+    assert record["omitted"][0]["path"] == "mod.py"
+    assert "return 'fixed'" not in saved
