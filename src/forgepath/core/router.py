@@ -1343,10 +1343,24 @@ class ModelRouter:
             repair_messages: list[dict] = []
             output_reserve = 0
             input_limit = 0
+            context_window_source = None
             if context_budget:
-                window = getattr(profile, "model_context_windows", {}).get(ep.model, ep.max_ctx)
-                if ep.num_ctx is not None:
-                    window = min(window, ep.num_ctx)
+                model_setting = getattr(profile, "model_context_windows", {}).get(ep.model)
+                service_default = ep.max_ctx
+                local_engine = ep.num_ctx
+                window = model_setting if model_setting is not None else service_default
+                source = "model_setting" if model_setting is not None else "service_default"
+                if local_engine is not None and local_engine < window:
+                    window = local_engine
+                    source = "local_engine"
+                context_window_source = {
+                    "effective": window,
+                    "source": source,
+                    "model_setting": model_setting,
+                    "service_default": service_default,
+                    "local_engine": local_engine,
+                    "gtk4_override": None,
+                }
                 extra = dict(request_endpoint.extra_body)
                 output_key = "max_completion_tokens" if "max_completion_tokens" in extra else "max_tokens"
                 configured = response_tokens if response_tokens is not None else extra.get(output_key)
@@ -1462,6 +1476,7 @@ class ModelRouter:
                     trimmed_context=trimmed_context,
                     node_tags=node.display_tags() if node is not None else None,
                     node_rpm_limit=node.rpm_limit if node is not None else None,
+                    context_window_source=context_window_source,
                     **node_rpm_status(),
                 ) as span:
                     try:

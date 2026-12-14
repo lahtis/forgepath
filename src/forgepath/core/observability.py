@@ -322,6 +322,7 @@ class trace_span:
         node_rpm_next_at: float | None = None,
         node_rpm_scope: str | None = None,
         node_rpm_db: str | None = None,
+        context_window_source: dict[str, Any] | None = None,
     ):
         ctx = get_current_trace()
         rid = request_id or (ctx.request_id if ctx else "no-request")
@@ -336,6 +337,8 @@ class trace_span:
         )
         if context_window is not None and response_reserve is not None:
             self.record.meta.update(context_window=context_window, response_reserve=response_reserve)
+        if context_window_source is not None:
+            self.record.meta["context_window_source"] = context_window_source
         if estimated_input_tokens is not None:
             self.record.meta.update(estimated_input_tokens=estimated_input_tokens, trimmed_context=trimmed_context or {})
         if node_tags is not None:
