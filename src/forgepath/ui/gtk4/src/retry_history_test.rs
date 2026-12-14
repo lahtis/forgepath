@@ -304,7 +304,7 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     )
     .unwrap();
     let core_config = dir.join("base.toml");
-    let base_config = "[agent]\nplanner_repo_map_chars = 12000\n\n[providers.fixture]\nmodel = \"large\"\nmodels = [\"small\"]\nbase_url = \"https://fixture.invalid/v1\"\n\n[providers.fixture.model_context_windows]\nlarge = 16384\n\n[providers.local-fixture]\nmodel = \"local-model\"\nbase_url = \"http://127.0.0.1:11434/v1\"\n".to_owned() + "\n[nodes.first]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodels = [\"original\"]\nmax_concurrent = 4\n\n[nodes.second]\nendpoint = \"http://127.0.0.1:11435/v1\"\nmodels = [\"second\"]\n";
+    let base_config = "[agent]\nplanner_repo_map_chars = 12000\n\n[providers.fixture]\nmodel = \"large\"\nmodels = [\"small\"]\nbase_url = \"https://fixture.invalid/v1\"\n\n[providers.fixture.model_context_windows]\nlarge = 16384\n\n[providers.local-fixture]\nmodel = \"local-model\"\nbase_url = \"http://127.0.0.1:11434/v1\"\n";
     fs::write(&core_config, &base_config).unwrap();
     let mut project_settings =
         crate::services::project_settings::load_project_settings(project.to_str().unwrap());
@@ -354,9 +354,13 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     let field = |key| {
         find::<gtk4::Entry>(pool_window.upcast_ref(), &|item| item.widget_name() == key).unwrap()
     };
-    assert_eq!(field("models").text(), "original");
-    assert!(picker.set_active_id(Some("second")));
-    assert_eq!(field("models").text(), "second");
+    assert!(picker.active_id().is_none());
+    field("new-id").set_text("second");
+    find::<gtk4::Button>(pool_window.upcast_ref(), &|button| {
+        button.label().as_deref() == Some("Lisää solmu")
+    })
+    .unwrap()
+    .emit_clicked();
     field("endpoint").set_text("http://127.0.0.1:11436/v1");
     field("models").set_text("small, large");
     field("max_concurrent").set_text("2");
@@ -373,6 +377,17 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     .emit_clicked();
     let base_config = fs::read_to_string(&core_config).unwrap();
     assert!(base_config.contains("[pool]\nfailure_threshold = 3"));
+    assert_eq!(picker.active_id().as_deref(), Some("second"));
+    find::<gtk4::Button>(pool_window.upcast_ref(), &|button| {
+        button.label().as_deref() == Some("Liitä projektiin")
+    })
+    .unwrap()
+    .emit_clicked();
+    assert_eq!(
+        crate::services::project_settings::load_project_settings(project.to_str().unwrap())
+            .node_pool_selection,
+        Some(vec!["second".into()]),
+    );
     pool_window.close();
 
     let context = glib::MainContext::default();
@@ -479,8 +494,6 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     );
     assert_eq!(config["pool"]["failure_threshold"].as_integer(), Some(3));
     let nodes = &config["nodes"];
-    assert_eq!(nodes["first"]["models"][0].as_str(), Some("original"));
-    assert_eq!(nodes["first"]["max_concurrent"].as_integer(), Some(4));
     assert_eq!(
         nodes["second"]["endpoint"].as_str(),
         Some("http://127.0.0.1:11436/v1")

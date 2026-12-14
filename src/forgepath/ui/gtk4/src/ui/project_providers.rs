@@ -1038,6 +1038,7 @@ pub fn project_run_config(
         ("coder_response_tokens", ui_settings.coder_response_tokens),
     ];
     if chains.is_empty() && saved.routing_state_db.is_empty()
+        && saved.node_pool_selection.is_none()
         && ai_limits.iter().all(|(_, value)| value.is_none())
         && ui_settings.model_context_windows.is_empty()
     {
@@ -1061,6 +1062,11 @@ pub fn project_run_config(
     let root = config
         .as_table_mut()
         .ok_or("Invalid Forgepath configuration")?;
+    if let Some(selected) = &saved.node_pool_selection {
+        if let Some(nodes) = root.get_mut("nodes").and_then(Value::as_table_mut) {
+            nodes.retain(|id, _| selected.iter().any(|selected| selected == id));
+        }
+    }
     let agent = root
         .entry("agent")
         .or_insert_with(|| Value::Table(Default::default()))

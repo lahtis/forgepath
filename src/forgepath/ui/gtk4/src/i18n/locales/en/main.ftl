@@ -767,3 +767,11 @@ ui-node-form-max_cooldown_seconds = Maximum cooldown (s)
 ui-node-form-empty = There are no nodes in the configuration.
 
 ui-node-form-help = Save node changes before selecting another node. Leave a limit blank to use the runtime default.
+
+ui-node-form-new-id = New node ID
+ui-node-form-add = Add node
+ui-node-form-link = Attach to project
+ui-node-form-linked = Node attached to project.
+ui-node-form-id-missing = Enter an ID for the new node.
+ui-node-form-id-invalid = Enter an unused node ID.
+ui-node-form-api-key-env = API key environment variable

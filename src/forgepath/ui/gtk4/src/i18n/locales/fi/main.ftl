@@ -767,3 +767,11 @@ ui-node-form-max_cooldown_seconds = Jäähyn enimmäisaika (s)
 ui-node-form-empty = Konfiguraatiossa ei ole solmuja.
 
 ui-node-form-help = Tallenna solmun muutokset ennen toisen solmun valintaa. Tyhjä rajakenttä käyttää ajon oletusta.
+
+ui-node-form-new-id = Uuden solmun tunniste
+ui-node-form-add = Lisää solmu
+ui-node-form-link = Liitä projektiin
+ui-node-form-linked = Solmu liitetty projektiin.
+ui-node-form-id-missing = Anna uudelle solmulle tunniste.
+ui-node-form-id-invalid = Anna solmulle vapaa tunniste.
+ui-node-form-api-key-env = API-avaimen ympäristömuuttuja

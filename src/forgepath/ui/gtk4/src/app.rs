@@ -616,7 +616,7 @@ fn build_ui(app: &adw::Application) {
         action.connect_activate(move |_, _| {
             if let Some(parent) = parent.upgrade() {
                 let state = state.borrow();
-                ui::node_pool::open(&parent, state.active_project.as_deref().unwrap_or("."), state.lang);
+                ui::node_pool::open(&parent, state.active_project.as_deref(), state.lang);
             }
         });
         window.add_action(&action);
