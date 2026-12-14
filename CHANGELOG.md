@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Record trimmed context paths and line ranges locally for run investigation without logging source code. File/repo-map trimming reports omitted paths and line ranges, and the engine persists them as scrubbed local JSONL records under `~/.cache/forgepath/context_trim/`.
 - Show context window value source in trace diagnostics: router records effective window plus separate `model_setting`, `service_default` (provider max_ctx), `local_engine` (num_ctx), and `gtk4_override` fields so the origin of the context limit is visible.
 - Ignore local `.claude/`, `.opencode/`, `doc/`, and `uv.lock` artifacts in Git.
+- Document the doctracker `call_graph_view` entity-ID format and wiki lookup workflow in `AGENTS.md`.
 - Keep the router-template tier test on its own state database so repeated runs do not reuse global quota reservations.
 - GTK4: Add a project setting for `agent.lan_allowlist` (allowed local model IPs) so private LAN Ollama endpoints can be allowed without manual config editing.
 - GTK4: Expose core agent opt-in toggles in project settings (`tool_loop`, `hot_reload`, `rate_limits.enabled`, `auto_sync_models`) and write them to generated Forgepath config.
