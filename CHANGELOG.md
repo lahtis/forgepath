@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add regression tests for node RPM key alignment: the same node shares its RPM window across models, the same endpoint with different node IDs keeps separate RPM windows, and shared SQLite state enforces the node RPM budget across router instances.
 - Separate node RPM window release time from the next actual retry attempt in rate-limit diagnostics by reporting `node_next_attempt_at` alongside raw `node_rpm_next_at` when another quota/cooldown makes the real retry later.
 - Make context file count configurable (`agent.max_context_files`, default 12) instead of hardcoded in engine; exposed in config defaults/validation and GTK4 AI basics settings.
+- Add routing regression tests for missing limit-catalog provider handling, unknown provider references in role chains, pool node identity changes, and roles with no usable candidate.
+- Add a local repeatable routing test covering separate Planner, Coder, and Tester role chains with dedicated fallback providers.
 - Ignore local `.claude/`, `.opencode/`, `doc/`, and `uv.lock` artifacts in Git.
 - Document the doctracker `call_graph_view` entity-ID format and wiki lookup workflow in `AGENTS.md`.
 - Keep the router-template tier test on its own state database so repeated runs do not reuse global quota reservations.
