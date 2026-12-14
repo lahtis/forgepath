@@ -206,3 +206,38 @@ def test_read_files_for_context_focuses_relevant_regions_and_keeps_end_symbol(tm
     assert "def important_middle" in out
     # Irrelevant early filler should be trimmed away.
     assert "def filler_10():" not in out
+
+
+def test_retry_feedback_is_budgeted_and_keeps_task_and_error(tmp_path, monkeypatch):
+    task, target_path = _make_repo(tmp_path)
+    cfg = AgentConfig.from_dict({
+        "providers": {
+            "planner": {"base_url": "https://planner.test/v1", "model": "planner", "max_ctx": 8192},
+            "coder": {"base_url": "https://coder.test/v1", "model": "coder", "max_ctx": 4096},
+        },
+        "roles": {"planner": {"chain": ["planner"]}, "coder": {"chain": ["coder"]}},
+        "agent": {"load_dotenv": False, "rate_limits": {"enabled": False}, "state_db": False},
+    })
+    calls = []
+    responses = [_planner_response(), "Here is a plain explanation without any patch.", _coder_diff()]
+
+    def offline_chat(ep, messages, **kwargs):
+        calls.append({"provider": ep.name, "model": ep.model, "messages": messages})
+        if responses:
+            return responses.pop(0), None, None
+        return _coder_diff(), None, None
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", offline_chat)
+    from forgepath.core.router import ModelRouter
+    engine = ForgepathEngine(tmp_path, ModelRouter.from_config(cfg), cfg)
+    events = list(engine.run_task(task, dry_run=True, no_branch=True))
+    assert not any(e.type == "error" for e in events), [e.message for e in events if e.type == "error"]
+
+    coder_calls = [c for c in calls if c["provider"] == "coder"]
+    assert len(coder_calls) >= 2
+    retry_user = coder_calls[1]["messages"][-1]["content"]
+    assert task[:20] in retry_user
+    assert "target_fix" in retry_user
+    assert "unified diff" in retry_user.lower()
+    est = estimate_messages_tokens(coder_calls[1]["messages"], model="coder", provider="coder")
+    assert est + 1024 <= 4096

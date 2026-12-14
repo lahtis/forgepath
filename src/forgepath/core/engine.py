@@ -1111,19 +1111,27 @@ class ForgepathEngine:
         coder_system = prompts.SYSTEM_CODER
         coder_map_limit = getattr(self.config, "coder_repo_map_chars", DEFAULT_CODER_REPO_MAP_CHARS)
 
+        repair_state = {"feedback": ""}
+
         def _coder_messages_for(input_limit: int, _model: str = "", _provider: str = "") -> list[dict[str, str]]:
             map_limit = coder_map_limit
             evidence_limit = 4000
             file_total = 80_000
             file_per_file = 20_000
+            feedback = str(repair_state.get("feedback") or "")
+            feedback_limit = 4000
             if input_limit > 0:
                 char_budget = max(2000, input_limit * 3)
                 overhead = min(char_budget // 3, 5000)
                 available = max(900, char_budget - overhead)
-                map_limit = min(coder_map_limit, max(250, available // 5))
-                evidence_limit = max(250, available // 6)
-                file_total = max(500, available - map_limit - evidence_limit)
+                feedback_limit = max(300, available // 6) if feedback else 0
+                available_for_context = max(600, available - feedback_limit)
+                map_limit = min(coder_map_limit, max(250, available_for_context // 5))
+                evidence_limit = max(250, available_for_context // 6)
+                file_total = max(500, available_for_context - map_limit - evidence_limit)
                 file_per_file = max(400, file_total // max(1, len(selected_files) or 1))
+            else:
+                feedback_limit = min(4000, len(feedback)) if feedback else 0
             fully_read_local: set[str] = set()
             file_context_local = (
                 read_files_for_context(
@@ -1152,6 +1160,11 @@ class ForgepathEngine:
                 plan_desc=plan_desc,
                 prompt=prompt,
             )
+            if feedback:
+                trimmed = feedback[:feedback_limit]
+                if len(feedback) > len(trimmed):
+                    trimmed = trimmed.rstrip() + "\n[Feedback truncated to fit model budget]"
+                user += "\n\n" + trimmed
             return [{"role": "system", "content": coder_system}, {"role": "user", "content": user}]
 
         coder_user = prompts.USER_CODER.format(
@@ -1172,10 +1185,7 @@ class ForgepathEngine:
         reviewed_once = False
         for attempt in range(max_retries):
             try:
-                coder_request_messages = _BudgetedMessages(_coder_messages_for) if attempt == 0 else [
-                    {"role": "system", "content": coder_system},
-                    {"role": "user", "content": coder_user},
-                ]
+                coder_request_messages = _BudgetedMessages(_coder_messages_for)
                 coder_resp = self.router.complete_messages(
                     "coder",
                     coder_request_messages,
@@ -1190,7 +1200,7 @@ class ForgepathEngine:
                     msg = "The model response did not look like a valid unified diff."
                     if attempt < max_retries - 1:
                         yield AgentEvent("status", f"{msg} Retrying {attempt + 2}/{max_retries}...")
-                        coder_user += prompts.RETRY_INVALID_DIFF
+                        repair_state["feedback"] = prompts.RETRY_INVALID_DIFF.strip()
                         continue
                     yield AgentEvent("error", msg)
                     return
@@ -1207,12 +1217,12 @@ class ForgepathEngine:
                     if not approved and attempt < max_retries - 1 and not reviewed_once:
                         reviewed_once = True
                         yield AgentEvent("status", "Reviewer requested changes; requesting a revised diff...")
-                        coder_user += prompts.RETRY_REVIEW_FEEDBACK.format(
-                            feedback=feedback,
+                        repair_state["feedback"] = prompts.RETRY_REVIEW_FEEDBACK.format(
+                            feedback=str(feedback)[:2000],
                             task=prompt,
-                            diff_text=diff_text,
-                            context_snippet=file_context[:12000],
-                        )
+                            diff_text=diff_text[:6000],
+                            context_snippet=file_context[:4000],
+                        ).strip()
                         continue
 
                 if dry_run:
@@ -1257,10 +1267,10 @@ class ForgepathEngine:
                         "status",
                         f"Patch failed ({res.error}); fixing, attempt {attempt + 2}/{max_retries}...",
                     )
-                    coder_user += prompts.RETRY_APPLY_FAILED.format(
-                        error=res.error,
-                        context_snippet=context_snippet,
-                    )
+                    repair_state["feedback"] = prompts.RETRY_APPLY_FAILED.format(
+                        error=str(res.error)[:2000],
+                        context_snippet=str(context_snippet)[:4000],
+                    ).strip()
                 else:
                     yield AgentEvent("error", f"Patch failed permanently: {scrub_secret_text(str(res.error))}")
                     return

@@ -1969,8 +1969,8 @@ def orchestrate_diff_task(
                             coder_messages.append({
                                 "role": "user",
                                 "content": scrub_secret_text(prompts.RETRY_APPLY_FAILED.format(
-                                    error=err_text,
-                                    context_snippet=context_snippet,
+                                    error=str(err_text)[:2000],
+                                    context_snippet=str(context_snippet)[:4000],
                                 )),
                             })
                         else:
@@ -2294,10 +2294,10 @@ def orchestrate_diff_task(
                     })
                 else:
                     coder_messages.append({"role": "user", "content": scrub_secret_text(prompts.RETRY_REVIEW_FEEDBACK.format(
-                        feedback=feedback,
+                        feedback=str(feedback)[:2000],
                         task=task,
-                        diff_text=shared.diff or "",
-                        context_snippet=(shared.file_context or "")[:12000],
+                        diff_text=str(shared.diff or "")[:6000],
+                        context_snippet=(shared.file_context or "")[:4000],
                     ))})
                 emit("status", "Reviewer requested changes; requesting a revised diff..." if not edit_mode else "Reviewer requested changes; requesting revised edits...")
             if tester_feedback:
