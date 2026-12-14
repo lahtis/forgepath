@@ -10,6 +10,7 @@ from .code_intel import PythonAstCache, analyze_file_symbols, format_symbol_summ
 from .context import (
     build_repo_map,
     extract_task_keywords,
+    planner_repo_summary,
     read_files_for_context,
     select_files_for_task,
 )
@@ -962,7 +963,9 @@ class ForgepathEngine:
 
         # 2. Planner
         planner_system = prompts.SYSTEM_PLANNER
-        planner_user = prompts.USER_PLANNER.format(repo_map=repo_map.summary, prompt=prompt)
+        planner_user = prompts.USER_PLANNER.format(
+            repo_map=planner_repo_summary(repo_map, prompt), prompt=prompt,
+        )
 
         yield AgentEvent("status", "Planner is analyzing the task...")
         from .config import DEFAULT_MAX_PLANNER_RETRIES

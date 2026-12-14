@@ -28,6 +28,37 @@ def collect_events(engine: ForgepathEngine, prompt: str, **kwargs):
     return list(engine.run_task(prompt, **kwargs))
 
 
+def test_planner_repo_map_keeps_relevant_symbols_in_large_repo(temp_git_repo: Path):
+    boilerplate = "".join(
+        f"def module_helper_{index}(value):\n    return value\n" for index in range(20)
+    )
+    for index in range(600):
+        (temp_git_repo / f"module_{index:04}.py").write_text(boilerplate)
+    (temp_git_repo / "zz_runtime.py").write_text(
+        "class Scheduler:\n    async def reconcile_pending_jobs(self):\n        pass\n"
+    )
+    (temp_git_repo / "zz_settings.toml").write_text("enabled = true\n")
+    router = FakeRouter([])
+    engine = ForgepathEngine(temp_git_repo, router)
+
+    collect_events(
+        engine,
+        "Update reconcile_pending_jobs and zz_settings.toml",
+        dry_run=True,
+        no_branch=True,
+    )
+
+    role, _, messages = router.calls[0]
+    assert role == "planner"
+    planner_prompt = messages[1]["content"]
+    assert len(planner_prompt) < 13_000
+    assert "[Repository map truncated]" in planner_prompt
+    assert "FILE: zz_settings.toml" in planner_prompt
+    assert "FILE: zz_runtime.py\n  class Scheduler:\n    async def reconcile_pending_jobs(self)" in planner_prompt
+    assert planner_prompt.index("FILE: zz_runtime.py") < planner_prompt.index("FILE: module_")
+    assert all(call[0] == "planner" for call in router.calls)
+
+
 def test_engine_dry_run_success(temp_git_repo: Path):
     (temp_git_repo / "hello.py").write_text("print('hi')\n", encoding="utf-8")
     (temp_git_repo / "caller.py").write_text("import hello\n", encoding="utf-8")

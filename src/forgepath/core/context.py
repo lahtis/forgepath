@@ -264,6 +264,74 @@ def extract_task_keywords(prompt: str, min_len: int = 4, max_keywords: int = 8) 
     return out
 
 
+def planner_repo_summary(repo_map: RepoMap, prompt: str, *, max_chars: int = 12_000) -> str:
+    """Fit the planner's repository map into a character budget."""
+    if len(repo_map.summary) <= max_chars:
+        return repo_map.summary
+
+    keywords = {word.casefold() for word in extract_task_keywords(prompt, max_keywords=32)}
+    blocks: list[list[str]] = []
+    for line in repo_map.summary.splitlines():
+        if line.startswith("FILE: ") or not blocks:
+            blocks.append([])
+        blocks[-1].append(line)
+
+    def matches(text: str) -> int:
+        folded = text.casefold()
+        parts = set(re.findall(r"[^\W_]+", folded))
+        return sum(word in parts or (len(word) >= 4 and word in folded) for word in keywords)
+
+    ranked = []
+    for header, *details in blocks:
+        path = header.removeprefix("FILE: ").split(" (", 1)[0]
+        exact_path = path.casefold() in keywords
+        path_score = matches(path)
+        relevant = []
+        owner = None
+        for line in details:
+            symbol = re.match(r"^\s+(?:(?:async )?def|class) (\w+)", line)
+            if line.startswith("  class "):
+                owner = line
+            elif not line.startswith("    "):
+                owner = None
+            if symbol and matches(symbol[1]):
+                if owner is not None and owner != line:
+                    relevant.append(owner)
+                relevant.append(line)
+        ranked.append((exact_path, bool(relevant), path_score, header, details, list(dict.fromkeys(relevant))))
+
+    ranked.sort(key=lambda entry: entry[:3], reverse=True)
+    notice = "[Repository map truncated]"
+    if max_chars < len(notice):
+        return ""
+    remaining = max_chars - len(notice)
+    result = []
+    included = set()
+    for exact_path, has_symbols, score, header, _, relevant in ranked:
+        if not (exact_path or has_symbols or score):
+            break
+        if len(header) + 1 <= remaining:
+            result.append(header)
+            included.add(header)
+            remaining -= len(header) + 1
+            for line in relevant:
+                if len(line) + 1 <= remaining:
+                    result.append(line)
+                    remaining -= len(line) + 1
+
+    for _, _, _, header, details, _ in ranked:
+        if header in included:
+            continue
+        block = "\n".join([header, *details])
+        if len(block) + 1 > remaining:
+            block = header
+        if len(block) + 1 <= remaining:
+            result.append(block)
+            remaining -= len(block) + 1
+
+    return "\n".join([*result, notice])
+
+
 def select_files_for_task(
     repo_path: Path,
     prompt: str,
