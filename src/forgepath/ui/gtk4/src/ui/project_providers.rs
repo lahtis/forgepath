@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, path::Path};
+use std::{collections::{BTreeMap, BTreeSet}, path::Path};
 
 use gtk4::prelude::*;
 use libadwaita as adw;
@@ -708,6 +708,52 @@ pub fn catalog_providers(
         }
     }
     providers
+}
+
+pub fn context_window_choices(project: &str) -> BTreeMap<String, (String, BTreeSet<String>)> {
+    let mut choices: BTreeMap<String, (String, BTreeSet<String>)> = catalog_providers(project)
+        .into_iter()
+        .map(|(id, (label, _, form))| {
+            let models = form.models.lines().chain([form.model.as_str()])
+                .map(str::trim).filter(|model| !model.is_empty()).map(str::to_owned).collect();
+            (id, (label, models))
+        })
+        .collect();
+    let saved = project_settings::load_project_settings(project);
+    let paths = if saved.core_config_path.trim().is_empty() {
+        let cwd = std::env::current_dir().unwrap_or_default();
+        [cwd, Path::new(project).to_owned()].into_iter()
+            .flat_map(|dir| [dir.join("config.toml"), dir.join("pyproject.toml")])
+            .chain(dirs::config_dir().map(|dir| dir.join("forgepath/config.toml")))
+            .collect::<Vec<_>>()
+    } else {
+        vec![Path::new(&saved.core_config_path).to_owned()]
+    };
+    for path in paths {
+        let Some(mut config) = std::fs::read_to_string(&path).ok().and_then(|text| text.parse::<toml::Value>().ok()) else {
+            continue;
+        };
+        if path.file_name().is_some_and(|name| name == "pyproject.toml") {
+            let Some(section) = config.get("tool").and_then(|tool| tool.get("forgepath")) else {
+                continue;
+            };
+            config = section.clone();
+        }
+        if let Some(providers) = config.get("providers").and_then(toml::Value::as_table) {
+            for (id, endpoint) in providers {
+                let (_, models) = choices.entry(id.clone()).or_insert_with(|| (id.clone(), BTreeSet::new()));
+                models.extend(endpoint.get("model").and_then(toml::Value::as_str).map(str::to_owned));
+                if let Some(list) = endpoint.get("models").and_then(toml::Value::as_array) {
+                    models.extend(list.iter().filter_map(toml::Value::as_str).map(str::to_owned));
+                }
+                if let Some(windows) = endpoint.get("model_context_windows").and_then(toml::Value::as_table) {
+                    models.extend(windows.keys().cloned());
+                }
+            }
+        }
+        break;
+    }
+    choices
 }
 
 /// Build a provider form for a project local connection.

@@ -138,7 +138,7 @@ fn build_ui(app: &adw::Application) {
     chat_page.append(&model_picker);
 
     // Settings page (right pane).
-    let settings_page = build_settings_page(s, settings_path.clone(), &ui_settings, None);
+    let settings_page = build_settings_page(s, settings_path.clone(), &ui_settings, None, ".");
     let settings_scroller = gtk4::ScrolledWindow::builder()
         .vexpand(true)
         .hexpand(true)
@@ -205,7 +205,18 @@ fn build_ui(app: &adw::Application) {
         let stack_c = stack.clone();
         let root_c = root_stack.clone();
         let action = gtk4::gio::SimpleAction::new("program-settings", None);
-        action.connect_activate(move |_, _| { root_c.set_visible_child_name("main"); stack_c.set_visible_child_name("settings"); });
+        let settings_scroller = settings_scroller.clone();
+        let settings_path = settings_path.clone();
+        let state = state.clone();
+        action.connect_activate(move |_, _| {
+            let state = state.borrow();
+            let current = settings_path.as_ref().map(crate::services::settings::load_settings).unwrap_or_default();
+            let page = build_settings_page(state.lang, settings_path.clone(), &current, None,
+                state.active_project.as_deref().unwrap_or("."));
+            settings_scroller.set_child(Some(&page));
+            root_c.set_visible_child_name("main");
+            stack_c.set_visible_child_name("settings");
+        });
         window.add_action(&action);
     }
     {
@@ -3007,7 +3018,7 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
     win.present();
 }
 
-fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui_settings: &crate::services::settings::UiSettings, stack: Option<gtk4::Stack>) -> gtk4::Box {
+fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui_settings: &crate::services::settings::UiSettings, stack: Option<gtk4::Stack>, project: &str) -> gtk4::Box {
     let t = crate::i18n::I18n::new(lang);
     let page = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
     page.set_margin_top(20);
@@ -3079,6 +3090,7 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
             .text(value.map(|value| value.to_string()).unwrap_or_default())
             .placeholder_text(default.to_string())
             .build();
+        entry.set_widget_name(key);
         entry.update_property(&[gtk4::accessible::Property::Label(&label)]);
         ai_fields.append(&gtk4::Label::builder().label(&label).xalign(0.0).build());
         ai_fields.append(&entry);
@@ -3088,20 +3100,105 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
     let coder_limit = add_map_limit("ui-settings-coder-map-limit", ui_settings.coder_repo_map_chars, 6_000);
     ai_fields.append(&gtk4::Label::builder()
         .label(t.text("ui-settings-map-limit-help")).wrap(true).xalign(0.0).build());
-    let planner_response = add_map_limit("ui-settings-planner-response", ui_settings.planner_response_tokens, 1024);
-    let coder_response = add_map_limit("ui-settings-coder-response", ui_settings.coder_response_tokens, 4096);
-    let windows_label = t.text("ui-settings-model-windows");
-    let model_windows = gtk4::TextView::builder().monospace(true).build();
-    model_windows.update_property(&[gtk4::accessible::Property::Label(&windows_label)]);
-    model_windows.buffer().set_text(&ui_settings.model_context_windows.iter()
-        .flat_map(|(provider, models)| models.iter()
-            .map(move |(model, tokens)| format!("{provider} {model} {tokens}")))
-        .collect::<Vec<_>>().join("\n"));
-    ai_fields.append(&gtk4::Label::builder().label(&windows_label).xalign(0.0).build());
+    let automatic = t.text("ui-settings-window-auto");
+    let add_response = |key: &str, value: Option<u32>| {
+        let entry = add_map_limit(key, value, 0);
+        entry.set_placeholder_text(Some(&automatic));
+        let button = gtk4::Button::with_label(&automatic);
+        button.update_property(&[gtk4::accessible::Property::Description(&t.text(key))]);
+        button.connect_clicked({
+            let entry = entry.clone();
+            move |_| entry.set_text("")
+        });
+        ai_fields.append(&button);
+        entry
+    };
+    let planner_response = add_response("ui-settings-planner-response", ui_settings.planner_response_tokens);
+    let coder_response = add_response("ui-settings-coder-response", ui_settings.coder_response_tokens);
+    let combo = |key: &str| {
+        let label = t.text(key);
+        let widget = gtk4::ComboBoxText::new();
+        widget.set_widget_name(key);
+        widget.update_property(&[gtk4::accessible::Property::Label(&label)]);
+        ai_fields.append(&gtk4::Label::builder().label(label).xalign(0.0).build());
+        ai_fields.append(&widget);
+        widget
+    };
+    let provider = combo("ui-settings-context-provider");
+    let model = combo("ui-settings-context-model");
+    let window = add_map_limit("ui-settings-model-windows", None, 0);
+    window.set_placeholder_text(Some(&automatic));
+    let automatic_button = gtk4::Button::with_label(&automatic);
+    automatic_button.set_widget_name("ui-settings-window-auto");
+    automatic_button.connect_clicked({
+        let window = window.clone();
+        move |_| window.set_text("")
+    });
+    let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    row.append(&automatic_button);
+    ai_fields.append(&row);
+    let mut choices = ui::project_providers::context_window_choices(project);
+    for (id, models) in &ui_settings.model_context_windows {
+        let (_, choices) = choices.entry(id.clone()).or_insert_with(|| (id.clone(), Default::default()));
+        choices.extend(models.keys().cloned());
+    }
+    for (id, (label, models)) in &choices {
+        if !models.is_empty() {
+            provider.append(Some(id), label);
+        }
+    }
+    let windows = std::rc::Rc::new(std::cell::RefCell::new(ui_settings.model_context_windows.clone()));
+    let selected = std::rc::Rc::new(std::cell::RefCell::new(None::<(String, String)>));
+    model.connect_changed({
+        let provider = provider.downgrade();
+        let window = window.clone();
+        let windows = windows.clone();
+        let selected = selected.clone();
+        move |model| {
+            let key = provider.upgrade().and_then(|provider| provider.active_id()).zip(model.active_id())
+                .map(|(provider, model)| (provider.to_string(), model.to_string()));
+            let value = key.as_ref().and_then(|(provider, model)| {
+                windows.borrow().get(provider).and_then(|models| models.get(model)).copied()
+            });
+            window.set_sensitive(key.is_some());
+            *selected.borrow_mut() = None;
+            window.set_text(&value.map(|value| value.to_string()).unwrap_or_default());
+            *selected.borrow_mut() = key;
+        }
+    });
+    window.connect_changed({
+        let windows = windows.clone();
+        let selected = selected.clone();
+        move |entry| {
+            let key = selected.borrow();
+            let Some((id, model)) = key.as_ref() else { return; };
+            let text = entry.text();
+            if text.trim().is_empty() {
+                let mut windows = windows.borrow_mut();
+                if let Some(models) = windows.get_mut(id) {
+                    models.remove(model);
+                    if models.is_empty() {
+                        windows.remove(id);
+                    }
+                }
+            } else if let Ok(value) = text.trim().parse::<std::num::NonZeroU32>() {
+                windows.borrow_mut().entry(id.clone()).or_default().insert(model.clone(), value.get());
+            }
+        }
+    });
+    provider.connect_changed(move |provider| {
+        model.remove_all();
+        if let Some((_, models)) = provider.active_id().and_then(|id| choices.get(id.as_str())) {
+            for id in models {
+                model.append(Some(id), id);
+            }
+        }
+        model.set_active(Some(0));
+    });
+    window.set_sensitive(false);
+    provider.set_active(Some(0));
     ai_fields.append(&gtk4::Label::builder().label(t.text("ui-settings-model-windows-help"))
         .wrap(true).xalign(0.0).build());
-    ai_fields.append(&gtk4::ScrolledWindow::builder().min_content_height(90)
-        .child(&model_windows).build());
     ai_settings.set_child(Some(&ai_fields));
     page.append(&ai_settings);
 
@@ -3160,29 +3257,14 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
                 status.set_label(&crate::i18n::t(selected_lang, "ui-settings-response-invalid"));
                 return;
             }
-            let buffer = model_windows.buffer();
-            let (start, end) = buffer.bounds();
-            let mut windows = std::collections::BTreeMap::<String, std::collections::BTreeMap<String, u32>>::new();
-            for (index, line) in buffer.text(&start, &end, false).lines().enumerate() {
-                if line.trim().is_empty() {
-                    continue;
-                }
-                let mut fields = line.split_whitespace();
-                let (provider, model, tokens) = (fields.next(), fields.next(), fields.next());
-                match (provider, model, tokens.and_then(|value| value.parse::<u32>().ok()), fields.next()) {
-                    (Some(provider), Some(model), Some(tokens), None) if tokens > 0 => {
-                        windows.entry(provider.into()).or_default().insert(model.into(), tokens);
-                    }
-                    _ => {
-                        status.set_label(&crate::i18n::tf(selected_lang, "ui-settings-model-window-invalid",
-                            &[("line", &(index + 1).to_string())]));
-                        return;
-                    }
-                }
+            let value = window.text();
+            if !value.trim().is_empty() && value.trim().parse::<std::num::NonZeroU32>().is_err() {
+                status.set_label(&crate::i18n::t(selected_lang, "ui-settings-response-invalid"));
+                return;
             }
             settings.planner_response_tokens = planner_tokens;
             settings.coder_response_tokens = coder_tokens;
-            settings.model_context_windows = windows;
+            settings.model_context_windows = windows.borrow().clone();
             settings.planner_repo_map_chars = planner;
             settings.coder_repo_map_chars = coder;
             settings.provider_catalog_dir = directory;

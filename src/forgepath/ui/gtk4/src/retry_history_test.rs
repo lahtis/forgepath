@@ -295,7 +295,7 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     )
     .unwrap();
     let core_config = dir.join("base.toml");
-    let base_config = "[agent]\nplanner_repo_map_chars = 12000\n\n[providers.fixture.model_context_windows]\nlarge = 16384\n";
+    let base_config = "[agent]\nplanner_repo_map_chars = 12000\n\n[providers.fixture]\nmodel = \"large\"\nmodels = [\"small\"]\nbase_url = \"https://fixture.invalid/v1\"\n\n[providers.fixture.model_context_windows]\nlarge = 16384\n\n[providers.local-fixture]\nmodel = \"local-model\"\nbase_url = \"http://127.0.0.1:11434/v1\"\n";
     fs::write(&core_config, base_config).unwrap();
     let mut project_settings =
         crate::services::project_settings::load_project_settings(project.to_str().unwrap());
@@ -342,22 +342,42 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     })
     .unwrap();
     ai_settings.set_expanded(true);
-    for (placeholder, value) in [
-        ("12000", "3000"),
-        ("6000", "1200"),
-        ("1024", "512"),
-        ("4096", "1536"),
+    for (key, value) in [
+        ("ui-settings-planner-map-limit", "3000"),
+        ("ui-settings-coder-map-limit", "1200"),
+        ("ui-settings-planner-response", "512"),
+        ("ui-settings-coder-response", "1536"),
     ] {
-        let field = find::<gtk4::Entry>(ai_settings.upcast_ref(), &|entry| {
-            entry.placeholder_text().as_deref() == Some(placeholder)
+        find::<gtk4::Entry>(ai_settings.upcast_ref(), &|entry| {
+            entry.widget_name() == key
         })
-        .unwrap();
-        field.set_text(value);
-    }
-    find::<gtk4::TextView>(ai_settings.upcast_ref(), &|view| view.is_editable())
         .unwrap()
-        .buffer()
-        .set_text("fixture small 4096");
+        .set_text(value);
+    }
+    let provider = find::<gtk4::ComboBoxText>(ai_settings.upcast_ref(), &|combo| {
+        combo.widget_name() == "ui-settings-context-provider"
+    })
+    .unwrap();
+    let model = find::<gtk4::ComboBoxText>(ai_settings.upcast_ref(), &|combo| {
+        combo.widget_name() == "ui-settings-context-model"
+    })
+    .unwrap();
+    let window = find::<gtk4::Entry>(ai_settings.upcast_ref(), &|entry| {
+        entry.widget_name() == "ui-settings-model-windows"
+    })
+    .unwrap();
+    assert!(provider.set_active_id(Some("local-fixture")));
+    assert_eq!(model.active_id().as_deref(), Some("local-model"));
+    window.set_text("8192");
+    find::<gtk4::Button>(ai_settings.upcast_ref(), &|button| {
+        button.widget_name() == "ui-settings-window-auto"
+    })
+    .unwrap()
+    .emit_clicked();
+    assert!(window.text().is_empty());
+    assert!(provider.set_active_id(Some("fixture")));
+    assert!(model.set_active_id(Some("small")));
+    window.set_text("4096");
     find::<gtk4::Button>(main.upcast_ref(), &|button| {
         button.is_mapped() && button.label().as_deref() == Some("Tallenna")
     })
@@ -417,6 +437,9 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     let windows = &config["providers"]["fixture"]["model_context_windows"];
     assert_eq!(windows["large"].as_integer(), Some(16384));
     assert_eq!(windows["small"].as_integer(), Some(4096));
+    assert!(config["providers"]["local-fixture"]
+        .get("model_context_windows")
+        .is_none());
     assert_eq!(fs::read_to_string(core_config).unwrap(), base_config);
     assert_eq!(
         fs::read_to_string(&plan).unwrap(),
