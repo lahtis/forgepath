@@ -205,30 +205,136 @@ def _truncate_with_focus(content: str, max_chars: int, keywords: list[str]) -> s
     if not keywords:
         keep = max(0, max_chars - len(marker))
         return content[:keep] + marker
+
     lines = content.splitlines()
-    hit_indexes = [i for i, line in enumerate(lines) if any(k in line.casefold() for k in keywords)]
+    if not lines:
+        return content[:max_chars]
+
+    lowered = [line.casefold() for line in lines]
+    hit_indexes = [i for i, line in enumerate(lowered) if any(k in line for k in keywords)]
     if not hit_indexes:
         keep = max(0, max_chars - len(marker))
         return content[:keep] + marker
-    head_budget = max(200, max_chars // 2)
-    head_parts: list[str] = []
-    head_len = 0
-    for line in lines:
-        piece = line + "\n"
-        if head_len + len(piece) > head_budget:
+
+    def _enclosing_block(index: int) -> tuple[int, int]:
+        # Expand to a nearby Python def/class block when possible; else a line window.
+        start = max(0, index - 5)
+        end = min(len(lines), index + 20)
+        indent = len(lines[index]) - len(lines[index].lstrip(" "))
+        for j in range(index, -1, -1):
+            stripped = lines[j].lstrip(" ")
+            if stripped.startswith(("def ", "class ", "async def ")):
+                def_indent = len(lines[j]) - len(stripped)
+                if def_indent <= indent:
+                    start = j
+                    # include decorators/comments directly above
+                    k = j - 1
+                    while k >= 0 and lines[k].lstrip(" ").startswith(("@", "#")):
+                        start = k
+                        k -= 1
+                    # end at next def/class at same or outer indent
+                    end = len(lines)
+                    for m in range(j + 1, len(lines)):
+                        s = lines[m]
+                        st = s.lstrip(" ")
+                        if not st or st.startswith("#"):
+                            continue
+                        m_indent = len(s) - len(st)
+                        if m_indent <= def_indent and st.startswith(("def ", "class ", "async def ")):
+                            end = m
+                            break
+                    return start, min(len(lines), end)
+        return start, end
+
+    # Small header (imports/module doc) is useful context.
+    header_end = 0
+    for i, line in enumerate(lines[:40]):
+        st = line.strip()
+        if i > 0 and st.startswith(("def ", "class ", "async def ")):
             break
-        head_parts.append(piece)
-        head_len += len(piece)
-    head_line_count = len(head_parts)
+        if st == "" and i > 12:
+            header_end = i + 1
+            break
+        header_end = i + 1
+    header_end = min(header_end, 20)
+
+    windows: list[tuple[int, int, int]] = []
+    if header_end > 0:
+        windows.append((0, header_end, 0))
+    for hit in hit_indexes:
+        start, end = _enclosing_block(hit)
+        # Score by number of hits in window, prefer windows containing later hits slightly.
+        score = sum(1 for h in hit_indexes if start <= h < end) * 10 + (1 if hit == hit_indexes[-1] else 0)
+        windows.append((start, end, score))
+
+    # Merge overlapping windows, keeping max score.
+    windows.sort(key=lambda x: (x[0], x[1]))
+    merged: list[tuple[int, int, int]] = []
+    for start, end, score in windows:
+        if not merged or start > merged[-1][1] + 2:
+            merged.append((start, end, score))
+        else:
+            pstart, pend, pscore = merged[-1]
+            merged[-1] = (pstart, max(pend, end), max(pscore, score))
+
+    # Always keep the window containing the last hit.
     last = hit_indexes[-1]
-    window = 60
-    start = max(head_line_count, last - window)
-    end = min(len(lines), last + window)
-    tail = "\n".join(lines[start:end])
-    combined = "".join(head_parts).rstrip() + marker + tail
-    if len(combined) > max_chars:
-        combined = "".join(head_parts).rstrip() + marker + tail[: max(0, max_chars - len("".join(head_parts).rstrip()) - len(marker))]
-    return combined
+    must_keep = None
+    for w in merged:
+        if w[0] <= last < w[1]:
+            must_keep = w
+            break
+
+    def _render(selected: list[tuple[int, int, int]]) -> str:
+        selected = sorted(selected, key=lambda x: x[0])
+        parts: list[str] = []
+        prev = 0
+        for i, (start, end, _score) in enumerate(selected):
+            if i > 0 and start > prev:
+                parts.append(marker.rstrip("\n"))
+            parts.extend(lines[start:end])
+            prev = end
+        text = "\n".join(parts)
+        if len(text) > max_chars:
+            # Keep must-keep block and trim from the front blocks.
+            if must_keep is not None and len(selected) > 1:
+                tail_block = "\n".join(lines[must_keep[0]:must_keep[1]])
+                budget = max(0, max_chars - len(tail_block) - len(marker))
+                head = "\n".join(parts[:- (must_keep[1] - must_keep[0])]) if False else ""
+                # Rebuild: header + must_keep
+                head_block = ""
+                for start, end, _score in selected:
+                    if (start, end, _score) == must_keep:
+                        continue
+                    block = "\n".join(lines[start:end])
+                    candidate = (head_block + "\n" + block) if head_block else block
+                    if len(candidate) <= budget:
+                        head_block = candidate
+                text = (head_block.rstrip() + marker + tail_block) if head_block else tail_block
+            if len(text) > max_chars:
+                text = text[:max_chars]
+        return text
+
+    # Select windows by score until budget is used.
+    selected: list[tuple[int, int, int]] = []
+    # include must_keep first
+    if must_keep is not None:
+        selected.append(must_keep)
+    # then header
+    for w in merged:
+        if w[0] == 0 and w not in selected:
+            selected.insert(0, w)
+            break
+    # then others by score desc, then by position
+    for w in sorted(merged, key=lambda x: (-x[2], x[0])):
+        if w in selected:
+            continue
+        trial = selected + [w]
+        if len(_render(trial)) <= max_chars:
+            selected = trial
+    if not selected:
+        selected = [must_keep] if must_keep is not None else [merged[0]]
+    return _render(selected)
 
 
 def read_files_for_context(

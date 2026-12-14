@@ -169,3 +169,40 @@ def test_context_budget_rebuilds_material_per_model_and_keeps_essential_context(
         model = call["model"]
         est = estimate_messages_tokens(call["messages"], model=model, provider=call["provider"])
         assert est + reserves[model] <= windows[model], (model, est, reserves[model], windows[model])
+
+
+def test_read_files_for_context_focuses_relevant_regions_and_keeps_end_symbol(tmp_path):
+    from forgepath.core.context import read_files_for_context
+
+    src = tmp_path / "mod.py"
+    lines = ["# module header", "import os", ""]
+    for i in range(80):
+        lines += [f"def filler_{i}():", f"    return {i}", ""]
+    lines += [
+        "def important_middle():",
+        "    \"\"\"Relevant helper.\"\"\"",
+        "    return 'middle'",
+        "",
+    ]
+    for i in range(80, 160):
+        lines += [f"def filler_{i}():", f"    return {i}", ""]
+    lines += [
+        "def target_fix():",
+        "    \"\"\"Essential symbol for the task.\"\"\"",
+        "    return 'fixed'",
+        "",
+    ]
+    src.write_text("\n".join(lines), encoding="utf-8")
+
+    out = read_files_for_context(
+        tmp_path,
+        ["mod.py"],
+        max_files=1,
+        max_chars_per_file=900,
+        max_total_chars=900,
+        focus_keywords=["target_fix", "important_middle"],
+    )
+    assert "def target_fix" in out
+    assert "def important_middle" in out
+    # Irrelevant early filler should be trimmed away.
+    assert "def filler_10():" not in out
