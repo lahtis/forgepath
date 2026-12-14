@@ -1,6 +1,6 @@
 # Plannerin ja Coderin mallikohtainen kontekstibudjetti
 
-Tila: ydin toteutettu (per-malliyrityksen budjetti + offline-hyväksymistesti). Auki: kartan muodostusajan rajaus.
+Tila: ydin toteutettu (per-malliyrityksen budjetti + offline-hyväksymistesti). Kartan yhteenvetokertymä rajataan myös muodostusvaiheessa (`max_summary_chars`).
 
 ## Toteutettu (nykytila)
 
@@ -13,9 +13,9 @@ Tila: ydin toteutettu (per-malliyrityksen budjetti + offline-hyväksymistesti). 
 - `context_budget.fit_context` kutistaa valmiin viestin osio kerrallaan (`file_context` → `evidence` → `repo_map`) ja palauttaa `None`, jos pakollinen sisältö ei mahdu — ehdokas ohitetaan ennen kutsua.
 - Pitkien tiedostojen katkaisu kohdistuu tehtävään osuviin symbolilohkoihin (`_truncate_with_focus`), ei vain tiedoston alkuun.
 
-## Auki
+## Toteutettu jatko
 
-- `build_repo_map` muodostaa yhä koko karttatekstin muistissa ennen kuin `compact_repo_summary` rajaa valmista `RepoMap.summary`-merkkijonoa. Promptin koko on hallinnassa, mutta kartan rakennuskustannus ei skaalaudu suurissa repoissa. Seuraava askel: rajaa kertymä jo muodostusvaiheessa (budjetti/katkaisu skannauksen aikana) ja pidä riippuvuusgraafi/valinta erillään tekstin kertymisestä.
+- `build_repo_map` rajaa yhteenvetokertymän skannauksen aikana (`max_summary_chars`, oletus 200 000). Tiedostolaskurit ja Python-faktat/graafi kerätään edelleen valintaa varten; täysi summary-merkkijono ei kasva rajatta.
 
 ## Verkoton hyväksymistesti (toteutettu)
 

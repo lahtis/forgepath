@@ -176,6 +176,7 @@ def build_repo_map(
     max_file_bytes: int = 200_000,
     *,
     ast_cache: PythonAstCache | None = None,
+    max_summary_chars: int | None = 200_000,
 ) -> RepoMap:
     """
     Build a compact project map with Python AST summaries and file metadata.
@@ -208,7 +209,7 @@ def build_repo_map(
         selected.append((path, rel, int(st.st_size), int(getattr(st, "st_mtime_ns", int(st.st_mtime * 1e9)))))
 
     key = fingerprint_for_files(
-        [("cfg", max_file_bytes, 0)]
+        [("cfg", max_file_bytes, int(max_summary_chars or 0))]
         + [(f"ignore:{','.join(sorted(ignore_dirs))}|{','.join(sorted(ignore_globs))}", 0, 0)]
         + [(rel.as_posix(), size, mtime_ns) for _, rel, size, mtime_ns in selected]
     )
@@ -229,14 +230,26 @@ def build_repo_map(
     file_count = 0
     python_file_count = 0
     python_facts = {}
+    summary_chars = 0
+    summary_truncated = False
+
+    def _add_line(line: str) -> None:
+        nonlocal summary_chars, summary_truncated
+        if max_summary_chars is not None and summary_chars >= max_summary_chars:
+            summary_truncated = True
+            return
+        lines.append(line)
+        summary_chars += len(line) + 1
+        if max_summary_chars is not None and summary_chars > max_summary_chars:
+            summary_truncated = True
 
     for path, rel, size, _mtime_ns in selected:
         if size > max_file_bytes:
-            lines.append(f"FILE: {rel} ({size}B, skipped: too large)")
+            _add_line(f"FILE: {rel} ({size}B, skipped: too large)")
             file_count += 1
             continue
         if _is_binary_path(path):
-            lines.append(f"FILE: {rel} ({size}B, skipped: binary)")
+            _add_line(f"FILE: {rel} ({size}B, skipped: binary)")
             file_count += 1
             continue
 
@@ -244,12 +257,12 @@ def build_repo_map(
         suffix = path.suffix.lower()
         if suffix == ".py":
             python_file_count += 1
-            lines.append(f"FILE: {rel}")
+            _add_line(f"FILE: {rel}")
             try:
                 source = path.read_text(encoding="utf-8")
                 tree = parse_python(source, str(path), ast_cache=ast_cache)
             except Exception as e:
-                lines.append(f"  [Parse error: {e}]")
+                _add_line(f"  [Parse error: {e}]")
                 continue
             try:
                 python_facts[rel.as_posix()] = collect_facts(tree)
@@ -262,12 +275,12 @@ def build_repo_map(
                     except Exception:
                         bases = []
                     base_str = f"({', '.join(bases)})" if bases else ""
-                    lines.append(f"  class {node.name}{base_str}:")
+                    _add_line(f"  class {node.name}{base_str}:")
                     for item in node.body:
                         if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                            lines.append(f"    {_format_func_sig(item)}")
+                            _add_line(f"    {_format_func_sig(item)}")
                 elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    lines.append(f"  {_format_func_sig(node)}")
+                    _add_line(f"  {_format_func_sig(node)}")
         else:
             # Multilingual default: try Tree-sitter symbols when available.
             ts_symbols = []
@@ -284,12 +297,14 @@ def build_repo_map(
                 except Exception:
                     ts_symbols = []
             if ts_symbols:
-                lines.append(f"FILE: {rel}")
+                _add_line(f"FILE: {rel}")
                 for kind, name, lineno in ts_symbols:
-                    lines.append(f"  {kind} {name}" + (f" (line {lineno})" if lineno else ""))
+                    _add_line(f"  {kind} {name}" + (f" (line {lineno})" if lineno else ""))
             else:
-                lines.append(_lightweight_summary(path, rel))
+                _add_line(_lightweight_summary(path, rel))
 
+    if summary_truncated:
+        lines.append("... (repo map truncated during scan)")
     summary = "\n".join(lines)
     cache_set("repo_map", key, {
         "summary": summary,

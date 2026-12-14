@@ -420,6 +420,24 @@ def test_native_graph_prioritizes_task_related_symbols_over_earlier_helper_calls
     assert result == ["context.py", "engine.py", "orchestrator.py", "test_context.py"]
 
 
+def test_build_repo_map_caps_summary_during_scan(tmp_path, monkeypatch):
+    from forgepath.core import context as ctx
+
+    monkeypatch.setenv('XDG_CACHE_HOME', str(tmp_path / 'cache'))
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    for i in range(30):
+        (repo / f'mod_{i:02d}.py').write_text(f'def f_{i}():\n    return {i}\n', encoding='utf-8')
+
+    m = ctx.build_repo_map(repo, max_summary_chars=200)
+    assert m.file_count == 30
+    assert m.python_file_count == 30
+    assert len(m.summary) < 500
+    assert 'truncated during scan' in m.summary
+    # graph facts still collected for python files
+    assert m.python_graph is not None
+
+
 def test_build_repo_map_uses_disk_cache(tmp_path, monkeypatch):
     from forgepath.core import context as ctx
 
