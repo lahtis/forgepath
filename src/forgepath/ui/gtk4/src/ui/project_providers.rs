@@ -51,6 +51,12 @@ pub fn append_choices(
             } else {
                 role.set_active_id(Some("all"));
             }
+            let priority = gtk4::ComboBoxText::new();
+            priority.set_widget_name(&format!("pool-priority-{id}"));
+            priority.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-project-pool-priority"))]);
+            priority.append(Some("primary"), &t.text("ui-project-pool-primary"));
+            priority.append(Some("fallback"), &t.text("ui-project-pool-fallback"));
+            priority.set_active_id(Some(if saved.node_pool_fallbacks.contains(id) { "fallback" } else { "primary" }));
             let detach = gtk4::Button::with_label(&t.text("ui-project-pool-detach"));
             detach.set_widget_name(&format!("pool-detach-{id}"));
             detach.set_valign(gtk4::Align::Center);
@@ -66,9 +72,10 @@ pub fn append_choices(
                 }
             });
             row.add_suffix(&role);
+            row.add_suffix(&priority);
             row.add_suffix(&detach);
             group.append(&row);
-            pool_rows.push((id.clone(), role, attached));
+            pool_rows.push((id.clone(), role, priority, attached));
         }
         if !pool_rows.is_empty() {
             let expander = gtk4::Expander::new(Some(&t.text("ui-node-pool")));
@@ -616,7 +623,11 @@ pub fn append_choices(
     }
     move |settings| {
         if let Some(selection) = settings.node_pool_selection.as_mut() {
-            for (id, role, attached) in &pool_rows {
+            for (id, role, priority, attached) in &pool_rows {
+                settings.node_pool_fallbacks.retain(|node| node != id);
+                if attached.get() && priority.active_id().as_deref() == Some("fallback") {
+                    settings.node_pool_fallbacks.push(id.clone());
+                }
                 settings.node_pool_roles.remove(id);
                 if !attached.get() {
                     selection.retain(|node| node != id);
@@ -1124,6 +1135,7 @@ pub fn project_run_config(
             nodes.retain(|id, _| selected.iter().any(|selected| selected == id));
             for (id, value) in nodes {
                 if let Some(node) = value.as_table_mut() {
+                    node.insert("fallback".into(), Value::Boolean(saved.node_pool_fallbacks.contains(id)));
                     if let Some(role) = saved.node_pool_roles.get(id) {
                         let name = role.label().to_ascii_lowercase();
                         node.insert("role".into(), Value::String(name.clone()));

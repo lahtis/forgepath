@@ -1770,10 +1770,16 @@ class ModelRouter:
                 pool.release(slot)
 
         def _route_once() -> ChatResponse | None:
-            pool_attempts = 0
-            if pool is not None:
-                excluded_nodes = set(excluded)
-                while pool_attempts < max_pool_attempts:
+            pool_attempts = {False: 0, True: 0}
+
+            def try_pool(fallback: bool) -> ChatResponse | None:
+                if pool is None:
+                    return None
+                excluded_nodes = excluded | {
+                    name for name, slot in pool.slots.items() if slot.node.fallback != fallback
+                }
+                initially_excluded = len(excluded_nodes)
+                while pool_attempts[fallback] < max_pool_attempts:
                     _check_cancelled()
                     slot = pool.acquire(
                         model=requested_model,
@@ -1793,9 +1799,16 @@ class ModelRouter:
                         return result
                     # The router tracks cooldowns for Ollama nodes, so a skipped
                     # Ollama node must leave room to try the next pool candidate.
-                    pool_attempts += int(attempt_no != previous_attempt or (not policy.enabled and not slot.node.is_ollama))
-                if excluded_nodes != excluded:
+                    pool_attempts[fallback] += int(
+                        attempt_no != previous_attempt or (not policy.enabled and not slot.node.is_ollama)
+                    )
+                if len(excluded_nodes) != initially_excluded and not fallback:
                     record_event("node_selection_fallback", role=role, reason="no_successful_node")
+                return None
+
+            primary = try_pool(fallback=False)
+            if primary is not None:
+                return primary
 
             if preferred is not None:
                 result = _attempt(preferred, "role_specific")
@@ -1828,10 +1841,17 @@ class ModelRouter:
                 if result is not None:
                     return result
 
+            fallback = try_pool(fallback=True)
+            if fallback is not None:
+                return fallback
+
             for ep, path, node_name in deferred:
                 if node_name is None:
                     result = _attempt(ep, path, allow_reserve=True)
-                elif pool_attempts < max_pool_attempts:
+                else:
+                    fallback_node = pool.slots[node_name].node.fallback
+                    if pool_attempts[fallback_node] >= max_pool_attempts:
+                        continue
                     slot = pool.acquire(
                         model=requested_model, role=role, needs=needs,
                         exclude=set(pool.slots) - {node_name},
@@ -1841,9 +1861,7 @@ class ModelRouter:
                         continue
                     previous_attempt = attempt_no
                     result = _try_node(slot, allow_reserve=True)
-                    pool_attempts += int(attempt_no != previous_attempt)
-                else:
-                    continue
+                    pool_attempts[fallback_node] += int(attempt_no != previous_attempt)
                 if result is not None:
                     return result
             return None

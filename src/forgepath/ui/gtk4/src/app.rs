@@ -3115,20 +3115,35 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
     ai_fields.append(&gtk4::Label::builder()
         .label(t.text("ui-settings-map-limit-help")).wrap(true).xalign(0.0).build());
     let automatic = t.text("ui-settings-window-auto");
+    let manual = t.text("ui-settings-window-manual");
+    let mode_picker = |key: &str| {
+        let picker = gtk4::ComboBoxText::new();
+        picker.set_widget_name(&format!("{key}-mode"));
+        picker.update_property(&[gtk4::accessible::Property::Label(&t.text(key))]);
+        picker.append(Some("auto"), &automatic);
+        picker.append(Some("manual"), &manual);
+        picker
+    };
     let add_response = |key: &str, value: Option<u32>| {
         let entry = add_map_limit(key, value, 0);
-        entry.set_placeholder_text(Some(&automatic));
-        let button = gtk4::Button::with_label(&automatic);
-        button.update_property(&[gtk4::accessible::Property::Description(&t.text(key))]);
-        button.connect_clicked({
+        entry.set_placeholder_text(None);
+        let mode = mode_picker(key);
+        ai_fields.insert_child_after(&mode, entry.prev_sibling().as_ref());
+        mode.connect_changed({
             let entry = entry.clone();
-            move |_| entry.set_text("")
+            move |mode| {
+                let manual = mode.active_id().as_deref() == Some("manual");
+                entry.set_sensitive(manual);
+                if !manual {
+                    entry.set_text("");
+                }
+            }
         });
-        ai_fields.append(&button);
-        entry
+        mode.set_active_id(Some(if value.is_some() { "manual" } else { "auto" }));
+        (entry, mode)
     };
-    let planner_response = add_response("ui-settings-planner-response", ui_settings.planner_response_tokens);
-    let coder_response = add_response("ui-settings-coder-response", ui_settings.coder_response_tokens);
+    let (planner_response, planner_mode) = add_response("ui-settings-planner-response", ui_settings.planner_response_tokens);
+    let (coder_response, coder_mode) = add_response("ui-settings-coder-response", ui_settings.coder_response_tokens);
     let combo = |key: &str| {
         let label = t.text(key);
         let widget = gtk4::ComboBoxText::new();
@@ -3141,16 +3156,19 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
     let provider = combo("ui-settings-context-provider");
     let model = combo("ui-settings-context-model");
     let window = add_map_limit("ui-settings-model-windows", None, 0);
-    window.set_placeholder_text(Some(&automatic));
-    let automatic_button = gtk4::Button::with_label(&automatic);
-    automatic_button.set_widget_name("ui-settings-window-auto");
-    automatic_button.connect_clicked({
+    window.set_placeholder_text(None);
+    let window_mode = mode_picker("ui-settings-model-windows");
+    ai_fields.insert_child_after(&window_mode, window.prev_sibling().as_ref());
+    window_mode.connect_changed({
         let window = window.clone();
-        move |_| window.set_text("")
+        move |mode| {
+            let manual = mode.active_id().as_deref() == Some("manual");
+            window.set_sensitive(manual);
+            if !manual {
+                window.set_text("");
+            }
+        }
     });
-    let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-    row.append(&automatic_button);
-    ai_fields.append(&row);
     let mut choices = ui::project_providers::context_window_choices(project);
     for (id, models) in &ui_settings.model_context_windows {
         let (_, choices) = choices.entry(id.clone()).or_insert_with(|| (id.clone(), Default::default()));
@@ -3166,6 +3184,7 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
     model.connect_changed({
         let provider = provider.downgrade();
         let window = window.clone();
+        let window_mode = window_mode.clone();
         let windows = windows.clone();
         let selected = selected.clone();
         move |model| {
@@ -3174,8 +3193,10 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
             let value = key.as_ref().and_then(|(provider, model)| {
                 windows.borrow().get(provider).and_then(|models| models.get(model)).copied()
             });
-            window.set_sensitive(key.is_some());
             *selected.borrow_mut() = None;
+            window_mode.set_sensitive(key.is_some());
+            window_mode.set_active_id(Some(if value.is_some() { "manual" } else { "auto" }));
+            window.set_sensitive(key.is_some() && value.is_some());
             window.set_text(&value.map(|value| value.to_string()).unwrap_or_default());
             *selected.borrow_mut() = key;
         }
@@ -3210,6 +3231,8 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
         model.set_active(Some(0));
     });
     window.set_sensitive(false);
+    window_mode.set_sensitive(false);
+    window_mode.set_active_id(Some("auto"));
     provider.set_active(Some(0));
     ai_fields.append(&gtk4::Label::builder().label(t.text("ui-settings-model-windows-help"))
         .wrap(true).xalign(0.0).build());
@@ -3267,12 +3290,14 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
                 status.set_label(&crate::i18n::t(selected_lang, "ui-settings-response-invalid"));
                 return;
             };
-            if planner_tokens == Some(0) || coder_tokens == Some(0) {
+            if (planner_mode.active_id().as_deref() == Some("manual") && planner_tokens.unwrap_or(0) == 0)
+                || (coder_mode.active_id().as_deref() == Some("manual") && coder_tokens.unwrap_or(0) == 0)
+            {
                 status.set_label(&crate::i18n::t(selected_lang, "ui-settings-response-invalid"));
                 return;
             }
             let value = window.text();
-            if !value.trim().is_empty() && value.trim().parse::<std::num::NonZeroU32>().is_err() {
+            if window_mode.active_id().as_deref() == Some("manual") && value.trim().parse::<std::num::NonZeroU32>().is_err() {
                 status.set_label(&crate::i18n::t(selected_lang, "ui-settings-response-invalid"));
                 return;
             }

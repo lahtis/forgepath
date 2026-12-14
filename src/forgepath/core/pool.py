@@ -40,6 +40,7 @@ class Node:
     priority: int = 0  # smaller = preferred
     tags: set[str] = field(default_factory=set)
     role: str = ""
+    fallback: bool = False
     timeout: int = 120
     max_ctx: int = 4096
     supports_tools: bool = False
@@ -370,6 +371,7 @@ def nodes_from_config(data: dict[str, Any] | None) -> list[Node]:
             Node(
                 name=str(name),
                 role=str(cfg.get("role") or ""),
+                fallback=bool(cfg.get("fallback", False)),
                 endpoint=endpoint,
                 provider_type=str(cfg.get("provider_type") or "openai_compat"),
                 models=[str(m) for m in models],

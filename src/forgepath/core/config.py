@@ -574,6 +574,7 @@ class NodeConfig:
     priority: int = 0
     tags: list[str] = field(default_factory=list)
     role: str = ""
+    fallback: bool = False
     timeout: int = 120
     max_ctx: int = 4096
     supports_tools: bool = False
@@ -591,6 +592,8 @@ class NodeConfig:
             "priority": int(self.priority),
             "timeout": int(self.timeout),
         }
+        if self.fallback:
+            out["fallback"] = True
         if self.role:
             out["role"] = self.role
         if self.api_key_env:
@@ -1384,6 +1387,7 @@ class AgentConfig:
             nodes[name] = NodeConfig(
                 name=str(name),
                 role=node_role,
+                fallback=bool(ncfg.get("fallback", False)),
                 endpoint=str(endpoint),
                 provider_type=str(ncfg.get("provider_type") or "openai_compat"),
                 models=[str(m) for m in models],

@@ -74,7 +74,7 @@ Kun `enabled=true` ja `show_panel=true`, planning-chat näyttää “Liittyviä 
 
 Avaa **Asetukset → AI-perusasetukset** ja anna Plannerin ja Coderin repokarttojen merkkirajat. Tyhjä kenttä käyttää Python-konfiguraation arvoa tai sen oletusta. Arvo `0` jättää repokartan pois. Tallenna asetukset ennen seuraavaa diff-ajoa. GTK4 välittää arvot ajon tilapäisessä konfiguraatiossa.
 
-Samassa kohdassa voi asettaa Plannerin ja Coderin vastausvaraukset tokeneina. Valitse konteksti-ikkunalle palvelu ja malli pudotusvalikoista. Valikot käyttävät paikallisesta konfiguraatiosta ja katalogeista löytyviä mallitietoja, mukaan lukien aktiivisen projektin paikalliset yhteydet. **Automaattinen** poistaa kyseisen kentän GTK4-ohituksen ja käyttää Python-konfiguraatiota tai sen oletusta. Tallenna muutokset ennen seuraavaa ajoa.
+Samassa kohdassa voi asettaa Plannerin ja Coderin vastausvaraukset tokeneina. Valitse konteksti-ikkunalle palvelu ja malli pudotusvalikoista. Valikot käyttävät paikallisesta konfiguraatiosta ja katalogeista löytyviä mallitietoja, mukaan lukien aktiivisen projektin paikalliset yhteydet. Valitse pudotusvalikosta **Automaattinen**, jos haluat käyttää Python-konfiguraatiota tai sen oletusta. **Manuaalinen** avaa tokenimäärän syöttökentän. Tallenna muutokset ennen seuraavaa ajoa.
 
 ## Solmupooli (Nodes)
 

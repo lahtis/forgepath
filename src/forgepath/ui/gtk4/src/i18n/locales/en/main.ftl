@@ -778,3 +778,8 @@ ui-node-form-api-key-env = API key environment variable
 
 ui-project-pool-all-roles = All roles
 ui-project-pool-detach = Detach from project
+
+ui-settings-window-manual = Manual
+ui-project-pool-priority = Role routing order
+ui-project-pool-primary = Primary
+ui-project-pool-fallback = Fallback

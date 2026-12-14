@@ -68,3 +68,5 @@ Kunkin roolin alla **Määritä paikallinen varapalveluyhteys** avaa lomakkeen K
 ### Projektiin liitetyt poolisolmut
 
 **Mallit ja palvelut → Solmupooli (Nodes)** näyttää projektiin liitetyt solmut. Valitse solmulle yksittäinen rooli tai **Kaikki roolit** ja tallenna projektin asetukset. **Irrota projektista** poistaa liitoksen, kun tallennat projektin asetukset. Solmun määritys säilyy ajokonfiguraatiossa.
+
+Valitse poolisolmulle **Ensisijainen** tai **Varapalvelu**. Ensisijaista solmua kokeillaan ennen roolin palveluketjua, varasolmua sen jälkeen. Jos esimerkiksi Groq on Plannerin normaali palvelu, valitse paikalliselle Planner-solmulle **Varapalvelu** ja tallenna projekti.

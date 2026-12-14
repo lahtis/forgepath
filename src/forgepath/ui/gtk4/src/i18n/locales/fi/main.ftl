@@ -778,3 +778,8 @@ ui-node-form-api-key-env = API-avaimen ympäristömuuttuja
 
 ui-project-pool-all-roles = Kaikki roolit
 ui-project-pool-detach = Irrota projektista
+
+ui-settings-window-manual = Manuaalinen
+ui-project-pool-priority = Roolin käyttöjärjestys
+ui-project-pool-primary = Ensisijainen
+ui-project-pool-fallback = Varapalvelu

@@ -353,3 +353,35 @@ def test_pool_node_only_routes_assigned_role(monkeypatch):
     router = ModelRouter.from_config(AgentConfig.from_dict(config.to_dict()))
     assert router.complete("planner", "System", "Task").provider_used == "regular"
     assert router.complete("coder", "System", "Task").provider_used == "worker"
+
+
+@pytest.mark.parametrize(("fallback", "groq_fails", "expected"), [
+    (True, False, ["groq"]),
+    (True, True, ["groq", "local-worker"]),
+    (False, False, ["local-worker"]),
+])
+def test_pool_priority_orders_planner_attempts(monkeypatch, fallback, groq_fails, expected):
+    from forgepath.core.config import AgentConfig
+
+    config = AgentConfig.from_dict({
+        "providers": {"groq": {"base_url": "https://groq.invalid/v1", "model": "groq-model"}},
+        "roles": {"planner": ["groq"], "coder": ["groq"]},
+        "nodes": {"local-worker": {
+            "endpoint": "http://127.0.0.1:11434/v1", "models": ["local-model"],
+            "role": "planner", "fallback": fallback,
+        }},
+    })
+    calls = []
+
+    def offline_chat(ep, **kwargs):
+        calls.append(ep.name)
+        if ep.name == "groq" and groq_fails:
+            raise RuntimeError("Simulated unavailable primary")
+        return "ok"
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", offline_chat)
+    response = ModelRouter.from_config(AgentConfig.from_dict(config.to_dict())).complete(
+        "planner", "System", "Task",
+    )
+    assert response.provider_used == expected[-1]
+    assert calls == expected

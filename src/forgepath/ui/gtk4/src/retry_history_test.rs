@@ -412,6 +412,12 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     })
     .unwrap();
     assert!(role.set_active_id(Some("coder")));
+    let priority = find::<gtk4::ComboBoxText>(tabs.upcast_ref(), &|item| {
+        item.widget_name() == "pool-priority-second"
+    })
+    .unwrap();
+    assert_eq!(priority.active_id().as_deref(), Some("primary"));
+    assert!(priority.set_active_id(Some("fallback")));
     save_project();
 
     let context = glib::MainContext::default();
@@ -424,6 +430,15 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     })
     .unwrap();
     ai_settings.set_expanded(true);
+    let set_mode = |key: &str, value| {
+        let picker = find::<gtk4::ComboBoxText>(ai_settings.upcast_ref(), &|combo| {
+            combo.widget_name() == format!("{key}-mode")
+        })
+        .unwrap();
+        assert!(picker.set_active_id(Some(value)));
+    };
+    set_mode("ui-settings-planner-response", "manual");
+    set_mode("ui-settings-coder-response", "manual");
     for (key, value) in [
         ("ui-settings-planner-map-limit", "3000"),
         ("ui-settings-coder-map-limit", "1200"),
@@ -450,15 +465,13 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     .unwrap();
     assert!(provider.set_active_id(Some("local-fixture")));
     assert_eq!(model.active_id().as_deref(), Some("local-model"));
+    set_mode("ui-settings-model-windows", "manual");
     window.set_text("8192");
-    find::<gtk4::Button>(ai_settings.upcast_ref(), &|button| {
-        button.widget_name() == "ui-settings-window-auto"
-    })
-    .unwrap()
-    .emit_clicked();
+    set_mode("ui-settings-model-windows", "auto");
     assert!(window.text().is_empty());
     assert!(provider.set_active_id(Some("fixture")));
     assert!(model.set_active_id(Some("small")));
+    set_mode("ui-settings-model-windows", "manual");
     window.set_text("4096");
     find::<gtk4::Button>(main.upcast_ref(), &|button| {
         button.is_mapped() && button.label().as_deref() == Some("Tallenna")
@@ -526,6 +539,7 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     assert_eq!(nodes["second"]["models"][1].as_str(), Some("large"));
     assert_eq!(nodes["second"]["max_concurrent"].as_integer(), Some(2));
     assert_eq!(nodes["second"]["role"].as_str(), Some("coder"));
+    assert_eq!(nodes["second"]["fallback"].as_bool(), Some(true));
 
     let windows = &config["providers"]["fixture"]["model_context_windows"];
     assert_eq!(windows["large"].as_integer(), Some(16384));

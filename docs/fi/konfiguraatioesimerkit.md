@@ -470,3 +470,5 @@ Tokenimäärä arvioidaan paikallisesti. Git- ja symbolievidenssi sekä repokart
 Roolikohtaisen vastausvarauksen voi asettaa `[agent]`-taulun avaimilla `planner_response_tokens` ja `coder_response_tokens`. Positiivinen arvo ohittaa tarjoajan vastausrajan kyseisessä diff-ajon roolissa. Reititin sovittaa arvon jokaisen ehdokasmallin ikkunaan.
 
 Poolisolmun valinnainen `role`-kenttä rajaa sen käyttöä yhteen rooliin. Sallitut arvot ovat `planner`, `coder`, `reviewer`, `tester` ja `security`. Ilman kenttää solmu on poolin käytettävissä kaikille rooleille.
+
+Poolisolmun `fallback = true` siirtää sen roolin normaalin palveluketjun jälkeen. Oletusarvo `false` pitää poolisolmun ensisijaisena.
