@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Clarify documentation that "terminaalimonitori" refers to Forgepath terminal trace monitor (`forgepath monitor`/`status`), also used for benchmark run monitoring.
 - Update the model-context-budget plan/backlog status to record the remaining open work: `build_repo_map` still builds the full map before budget trimming.
 - Add backlog items for default-path verification gate, parallel local prework/caching, run wall-clock budget + configurable retries, streaming, worktree-based isolation, golden-task CI regression, tree-sitter default, diff/prompt safety hardening, and root artifact cleanup.
+- Add a lightweight post-apply verification gate to the default diff path (changed Python AST/syntax check, optional ruff on changed files, pytest for changed test targets) before reporting task completion. Failed verification rolls back uncommitted changes and requests a repair diff; `--no-verify` / `agent.verify_default=false` disables it.
 - Ignore local `.claude/`, `.opencode/`, `doc/`, and `uv.lock` artifacts in Git.
 - Document the doctracker `call_graph_view` entity-ID format and wiki lookup workflow in `AGENTS.md`.
 - Keep the router-template tier test on its own state database so repeated runs do not reuse global quota reservations.

@@ -127,6 +127,11 @@ def add_run_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParse
         help="Generate a plan and proposed diff without creating a branch or applying changes",
     )
     parser.add_argument(
+        "--no-verify",
+        action="store_true",
+        help="Skip the lightweight post-apply verification gate in the default diff path",
+    )
+    parser.add_argument(
         "--no-branch",
         action="store_true",
         help="Do not automatically create/switch to an agent branch before applying changes",
@@ -439,6 +444,7 @@ def run_with_args(args: argparse.Namespace) -> int:
                 no_branch=args.no_branch,
                 tool_loop=tool_loop,
                 confirm=bool(getattr(args, "confirm", False)),
+                no_verify=bool(getattr(args, "no_verify", False)),
             )
 
         for event in event_iter:

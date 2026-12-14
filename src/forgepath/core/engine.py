@@ -149,6 +149,70 @@ class ForgepathEngine:
             return False
         return answer in ("y", "yes")
 
+    def _verify_changed_files(self) -> list[str]:
+        """Lightweight post-apply verification: syntax/AST for changed Python files, then ruff/pytest on selected targets."""
+        import shutil
+        import subprocess
+        import sys
+
+        failures: list[str] = []
+        names: list[str] = []
+        try:
+            r = self.git._run("diff", "--name-only")
+            if r.success and r.output:
+                names.extend([line.strip() for line in r.output.splitlines() if line.strip()])
+            r2 = self.git._run("ls-files", "--others", "--exclude-standard")
+            if r2.success and r2.output:
+                names.extend([line.strip() for line in r2.output.splitlines() if line.strip()])
+        except Exception:
+            names = []
+        # de-dupe, preserve order
+        seen = set()
+        names = [n for n in names if not (n in seen or seen.add(n))]
+        py_files = [p for p in names if p.endswith('.py')]
+        # 1) Syntax/AST check for changed Python files
+        for rel in py_files:
+            target = (self.repo_path / rel).resolve()
+            if not target.is_file():
+                continue
+            try:
+                source = target.read_text(encoding='utf-8')
+                compile(source, str(target), 'exec')
+            except SyntaxError as e:
+                failures.append(f"SyntaxError in {rel}:{e.lineno}: {e.msg}")
+            except OSError as e:
+                failures.append(f"Read error in {rel}: {e}")
+
+        # 2) Ruff on changed Python files (if available)
+        if py_files and shutil.which('ruff'):
+            changed = [p for p in py_files if (self.repo_path / p).is_file()]
+            if changed:
+                proc = subprocess.run(
+                    ['ruff', 'check', '--quiet', *changed],
+                    cwd=self.repo_path, capture_output=True, text=True, timeout=60,
+                )
+                if proc.returncode != 0:
+                    out = (proc.stdout or '') + (('\n' + proc.stderr) if proc.stderr else '')
+                    failures.append('ruff check failed:\n' + out.strip()[:2000])
+
+        # 3) Pytest for changed/selected test targets only
+        test_targets = []
+        for rel in py_files:
+            name = Path(rel).name
+            if name.startswith('test_') and name.endswith('.py') and (self.repo_path / rel).is_file():
+                test_targets.append(rel)
+        if test_targets and (shutil.which('pytest') or True):
+            cmd = [sys.executable, '-m', 'pytest', '-q', *test_targets]
+            try:
+                proc = subprocess.run(cmd, cwd=self.repo_path, capture_output=True, text=True, timeout=120)
+            except Exception as e:
+                failures.append(f"pytest failed to run: {e}")
+            else:
+                if proc.returncode not in (0, 5):
+                    out = (proc.stdout or '') + (('\n' + proc.stderr) if proc.stderr else '')
+                    failures.append('pytest failed:\n' + out.strip()[:2000])
+        return failures
+
     def _record_context_trim(self, report: list[dict[str, object]], *, role: str) -> None:
         """Persist omitted context paths/ranges locally for run investigation (no source code)."""
         if not report:
@@ -956,6 +1020,7 @@ class ForgepathEngine:
         no_branch: bool = False,
         tool_loop: bool = False,
         confirm: bool | None = None,
+        no_verify: bool = False,
     ) -> Generator[AgentEvent, None, None]:
         trace_started = False
         try:
@@ -969,7 +1034,11 @@ class ForgepathEngine:
             if tool_loop:
                 yield from self._run_tool_loop_impl(prompt, dry_run=dry_run, no_branch=no_branch)
                 return
-            yield from self._run_diff_task(prompt, dry_run=dry_run, no_branch=no_branch)
+            verify_default = bool(getattr(self.config, "verify_default", True)) if self.config is not None else True
+            yield from self._run_diff_task(
+                prompt, dry_run=dry_run, no_branch=no_branch,
+                no_verify=bool(no_verify) or not verify_default,
+            )
         finally:
             if trace_started:
                 try:
@@ -983,6 +1052,7 @@ class ForgepathEngine:
         *,
         dry_run: bool = False,
         no_branch: bool = False,
+        no_verify: bool = False,
     ) -> Generator[AgentEvent, None, None]:
 
         # 1. Check working tree state
@@ -1270,6 +1340,27 @@ class ForgepathEngine:
                 if res.success:
                     self._audit("apply", "success", tool="git_apply", args_summary=f"{{diff_bytes={len(diff_text.encode('utf-8', errors='ignore'))}}}", details={"attempt": attempt + 1}, duration_ms=_dur)
                     yield AgentEvent("patch", "Changes applied successfully.", diff_text)
+                    if not no_verify:
+                        yield AgentEvent("status", "Running lightweight verification...")
+                        verify_failures = self._verify_changed_files()
+                        if verify_failures:
+                            msg = "Post-apply verification failed:\n- " + "\n- ".join(verify_failures)
+                            self._audit("verify", "error", tool="verify_default", details={"failures": verify_failures[:5], "attempt": attempt + 1}, error_type="verification_failed")
+                            if attempt < max_retries - 1:
+                                yield AgentEvent("status", "Verification failed; requesting a repair diff...")
+                                try:
+                                    self.git.rollback_uncommitted()
+                                except Exception:
+                                    pass
+                                repair_state["feedback"] = (
+                                    "The previous patch applied but failed lightweight verification. "
+                                    "Fix the issues and return a corrected unified diff.\n\nVerification failures:\n- "
+                                    + "\n- ".join(verify_failures)
+                                )[:6000]
+                                continue
+                            yield AgentEvent("error", msg)
+                            return
+                        self._audit("verify", "success", tool="verify_default", details={"attempt": attempt + 1})
                     yield AgentEvent("success", "Task complete.")
                     return
 
