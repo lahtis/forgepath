@@ -926,6 +926,59 @@ pub fn project_run_config(
             .ok_or("Invalid agent.rate_limits configuration")?
             .insert("enabled".into(), Value::Boolean(true));
     }
+
+    // Security-sensitive tool settings (only written when configured).
+    let mut exec_tbl = toml::map::Map::new();
+    if saved.run_shell_enabled {
+        exec_tbl.insert("enabled".into(), Value::Boolean(true));
+    }
+    if !saved.run_shell_mode.trim().is_empty() {
+        exec_tbl.insert("mode".into(), Value::String(saved.run_shell_mode.trim().to_string()));
+    }
+    if !saved.run_shell_runner.trim().is_empty() {
+        exec_tbl.insert("runner".into(), Value::String(saved.run_shell_runner.trim().to_string()));
+    }
+    if !saved.run_shell_sandbox_profile.trim().is_empty() {
+        exec_tbl.insert("sandbox_profile".into(), Value::String(saved.run_shell_sandbox_profile.trim().to_string()));
+    }
+    if !saved.run_shell_sandbox_runner.trim().is_empty() {
+        exec_tbl.insert("sandbox_runner".into(), Value::String(saved.run_shell_sandbox_runner.trim().to_string()));
+    }
+    if saved.run_shell_timeout_max > 0 {
+        exec_tbl.insert("timeout_max".into(), Value::Integer(saved.run_shell_timeout_max as i64));
+    }
+    let parse_cmd_lines = |s: &str| -> Vec<Value> {
+        s.lines().map(str::trim).filter(|l| !l.is_empty()).map(|l| {
+            let argv: Vec<Value> = l.split_whitespace().map(|p| Value::String(p.to_string())).collect();
+            Value::Array(argv)
+        }).collect()
+    };
+    let allow = parse_cmd_lines(&saved.run_shell_allowlist);
+    if !allow.is_empty() { exec_tbl.insert("commands".into(), Value::Array(allow)); }
+    let deny = parse_cmd_lines(&saved.run_shell_denylist);
+    if !deny.is_empty() { exec_tbl.insert("denylist".into(), Value::Array(deny)); }
+    let env_allow: Vec<Value> = saved.run_shell_env_allowlist.split([',',' ','\n','\t']).map(str::trim).filter(|s| !s.is_empty()).map(|s| Value::String(s.to_string())).collect();
+    if !env_allow.is_empty() { exec_tbl.insert("env_allowlist".into(), Value::Array(env_allow)); }
+    if !saved.oci_executable.trim().is_empty() { exec_tbl.insert("oci_executable".into(), Value::String(saved.oci_executable.trim().into())); }
+    if !saved.oci_image.trim().is_empty() { exec_tbl.insert("oci_image".into(), Value::String(saved.oci_image.trim().into())); }
+    if !saved.oci_network.trim().is_empty() { exec_tbl.insert("oci_network".into(), Value::String(saved.oci_network.trim().into())); }
+    if saved.oci_read_only_root { exec_tbl.insert("oci_read_only_root".into(), Value::Boolean(true)); }
+    if !saved.bwrap_executable.trim().is_empty() { exec_tbl.insert("bwrap_executable".into(), Value::String(saved.bwrap_executable.trim().into())); }
+    if !saved.bwrap_network.trim().is_empty() { exec_tbl.insert("bwrap_network".into(), Value::String(saved.bwrap_network.trim().into())); }
+    if saved.bwrap_read_only_root { exec_tbl.insert("bwrap_read_only_root".into(), Value::Boolean(true)); }
+
+    let mut git_tbl = toml::map::Map::new();
+    if saved.git_write_enabled { git_tbl.insert("enabled".into(), Value::Boolean(true)); }
+    if saved.git_write_require_confirm { git_tbl.insert("require_confirm".into(), Value::Boolean(true)); }
+    if saved.git_write_require_clean_checkout { git_tbl.insert("require_clean_checkout".into(), Value::Boolean(true)); }
+    let protected: Vec<Value> = saved.git_write_protected_branches.split([',',' ','\n','\t']).map(str::trim).filter(|s| !s.is_empty()).map(|s| Value::String(s.to_string())).collect();
+    if !protected.is_empty() { git_tbl.insert("protected_branches".into(), Value::Array(protected)); }
+
+    if !exec_tbl.is_empty() || !git_tbl.is_empty() {
+        let tools = root.entry("tools").or_insert_with(|| Value::Table(Default::default())).as_table_mut().ok_or("Invalid tools configuration")?;
+        if !exec_tbl.is_empty() { tools.insert("exec".into(), Value::Table(exec_tbl)); }
+        if !git_tbl.is_empty() { tools.insert("git_write".into(), Value::Table(git_tbl)); }
+    }
     if !chains.is_empty() {
         let providers = root
             .entry("providers")

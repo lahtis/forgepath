@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 - GTK4: Add a project setting for `agent.lan_allowlist` (allowed local model IPs) so private LAN Ollama endpoints can be allowed without manual config editing.
 - GTK4: Expose core agent opt-in toggles in project settings (`tool_loop`, `hot_reload`, `rate_limits.enabled`, `auto_sync_models`) and write them to generated Forgepath config.
+- GTK4: Add a Security tab in project settings for security-sensitive options (`run_shell`/exec, git_write, OCI/bwrap sandbox settings) written to generated Forgepath config.
 - Show a separate fallback checkbox next to each enabled service mode in GTK4.
 - Automatically connect Node-mode fallback services to their role routing graph.
 - Give each role its own frame in the GTK4 enabled services view.

@@ -27,6 +27,49 @@ pub struct ProjectUiSettings {
     pub auto_sync_models: String, // off|suggest|apply
     #[serde(default)]
     pub rate_limits_enabled: bool,
+
+    // Security-sensitive core config (tools.exec / tools.git_write).
+    #[serde(default)]
+    pub run_shell_enabled: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub run_shell_mode: String, // allowlist
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub run_shell_runner: String, // local|oci|bwrap
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub run_shell_sandbox_profile: String, // off|ci|always
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub run_shell_sandbox_runner: String, // bwrap|oci
+    #[serde(default)]
+    pub run_shell_timeout_max: u32,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub run_shell_allowlist: String, // one command per line, argv space-separated
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub run_shell_denylist: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub run_shell_env_allowlist: String, // comma/space separated
+    #[serde(default)]
+    pub git_write_enabled: bool,
+    #[serde(default = "default_true")]
+    pub git_write_require_confirm: bool,
+    #[serde(default)]
+    pub git_write_require_clean_checkout: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub git_write_protected_branches: String, // comma/space separated
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub oci_executable: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub oci_image: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub oci_network: String,
+    #[serde(default)]
+    pub oci_read_only_root: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub bwrap_executable: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub bwrap_network: String,
+    #[serde(default)]
+    pub bwrap_read_only_root: bool,
+
     #[serde(default)]
     pub routing_graph: crate::domain::graph::Graph,
 

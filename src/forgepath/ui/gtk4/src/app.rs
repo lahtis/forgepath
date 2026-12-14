@@ -1269,6 +1269,105 @@ fn rebuild_project_settings_page(
         });
     }
 
+
+
+    // Security-sensitive settings tab
+    let security_page = gtk4::Box::builder().orientation(gtk4::Orientation::Vertical)
+        .spacing(8).margin_top(20).margin_bottom(20).margin_start(20).margin_end(20).build();
+    let sec_title = gtk4::Label::builder().label(&t.text("ui-project-security-title")).halign(gtk4::Align::Start).css_classes(["heading"]).build();
+    security_page.append(&sec_title);
+    let sec_hint = gtk4::Label::builder().label(&t.text("ui-project-security-hint")).halign(gtk4::Align::Start).wrap(true).css_classes(["dim-label"]).build();
+    security_page.append(&sec_hint);
+
+    let run_shell_enabled_cb = gtk4::CheckButton::with_label(&t.text("ui-project-run-shell-enabled"));
+    run_shell_enabled_cb.set_active(cfg_init.run_shell_enabled);
+    security_page.append(&run_shell_enabled_cb);
+
+    let run_shell_mode = gtk4::ComboBoxText::new();
+    run_shell_mode.append(Some("allowlist"), &t.text("ui-project-run-shell-mode-allowlist"));
+    run_shell_mode.set_active_id(Some("allowlist"));
+    run_shell_mode.set_sensitive(false); // only allowlist supported by core
+    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-run-shell-mode")).xalign(0.0).build());
+    security_page.append(&run_shell_mode);
+
+    let run_shell_runner = gtk4::ComboBoxText::new();
+    for id in ["local", "oci", "bwrap"] { run_shell_runner.append(Some(id), id); }
+    run_shell_runner.set_active_id(Some(match cfg_init.run_shell_runner.as_str() { "oci" => "oci", "bwrap" => "bwrap", _ => "local" }));
+    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-run-shell-runner")).xalign(0.0).build());
+    security_page.append(&run_shell_runner);
+
+    let sandbox_profile = gtk4::ComboBoxText::new();
+    for (id, label) in [("off","off"),("ci","ci"),("always","always")] { sandbox_profile.append(Some(id), label); }
+    sandbox_profile.set_active_id(Some(match cfg_init.run_shell_sandbox_profile.as_str() { "ci"=>"ci","always"=>"always",_=>"off" }));
+    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-run-shell-sandbox-profile")).xalign(0.0).build());
+    security_page.append(&sandbox_profile);
+
+    let sandbox_runner = gtk4::ComboBoxText::new();
+    for id in ["bwrap", "oci"] { sandbox_runner.append(Some(id), id); }
+    sandbox_runner.set_active_id(Some(match cfg_init.run_shell_sandbox_runner.as_str() { "oci"=>"oci", _=>"bwrap" }));
+    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-run-shell-sandbox-runner")).xalign(0.0).build());
+    security_page.append(&sandbox_runner);
+
+    let timeout_entry = gtk4::Entry::builder().text(if cfg_init.run_shell_timeout_max==0 { "".into() } else { cfg_init.run_shell_timeout_max.to_string() }).placeholder_text("300").build();
+    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-run-shell-timeout")).xalign(0.0).build());
+    security_page.append(&timeout_entry);
+
+    let allowlist_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(6).bottom_margin(6).left_margin(6).right_margin(6).build();
+    allowlist_view.buffer().set_text(&cfg_init.run_shell_allowlist);
+    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-run-shell-allowlist")).xalign(0.0).build());
+    security_page.append(&gtk4::Frame::builder().child(&gtk4::ScrolledWindow::builder().min_content_height(70).child(&allowlist_view).build()).build());
+
+    let denylist_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(6).bottom_margin(6).left_margin(6).right_margin(6).build();
+    denylist_view.buffer().set_text(&cfg_init.run_shell_denylist);
+    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-run-shell-denylist")).xalign(0.0).build());
+    security_page.append(&gtk4::Frame::builder().child(&gtk4::ScrolledWindow::builder().min_content_height(50).child(&denylist_view).build()).build());
+
+    let env_allow_entry = gtk4::Entry::builder().text(&cfg_init.run_shell_env_allowlist).placeholder_text("PATH,HOME,LANG").build();
+    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-run-shell-env-allowlist")).xalign(0.0).build());
+    security_page.append(&env_allow_entry);
+
+    // git_write
+    let git_title = gtk4::Label::builder().label(&t.text("ui-project-git-write-title")).halign(gtk4::Align::Start).css_classes(["heading"]).margin_top(8).build();
+    security_page.append(&git_title);
+    let git_write_enabled_cb = gtk4::CheckButton::with_label(&t.text("ui-project-git-write-enabled"));
+    git_write_enabled_cb.set_active(cfg_init.git_write_enabled);
+    let git_write_confirm_cb = gtk4::CheckButton::with_label(&t.text("ui-project-git-write-confirm"));
+    git_write_confirm_cb.set_active(cfg_init.git_write_require_confirm);
+    let git_write_clean_cb = gtk4::CheckButton::with_label(&t.text("ui-project-git-write-clean"));
+    git_write_clean_cb.set_active(cfg_init.git_write_require_clean_checkout);
+    security_page.append(&git_write_enabled_cb);
+    security_page.append(&git_write_confirm_cb);
+    security_page.append(&git_write_clean_cb);
+    let protected_entry = gtk4::Entry::builder().text(&cfg_init.git_write_protected_branches).placeholder_text("main,master").build();
+    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-git-write-protected")).xalign(0.0).build());
+    security_page.append(&protected_entry);
+
+    // OCI/bwrap
+    let oci_title = gtk4::Label::builder().label(&t.text("ui-project-oci-title")).halign(gtk4::Align::Start).css_classes(["heading"]).margin_top(8).build();
+    security_page.append(&oci_title);
+    let oci_exec = gtk4::Entry::builder().text(&cfg_init.oci_executable).placeholder_text("docker").build();
+    let oci_image = gtk4::Entry::builder().text(&cfg_init.oci_image).placeholder_text("python:3.12-slim").build();
+    let oci_network = gtk4::Entry::builder().text(&cfg_init.oci_network).placeholder_text("none").build();
+    let oci_ro = gtk4::CheckButton::with_label(&t.text("ui-project-oci-read-only-root"));
+    oci_ro.set_active(cfg_init.oci_read_only_root);
+    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-oci-executable")).xalign(0.0).build());
+    security_page.append(&oci_exec);
+    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-oci-image")).xalign(0.0).build());
+    security_page.append(&oci_image);
+    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-oci-network")).xalign(0.0).build());
+    security_page.append(&oci_network);
+    security_page.append(&oci_ro);
+
+    let bwrap_exec = gtk4::Entry::builder().text(&cfg_init.bwrap_executable).placeholder_text("bwrap").build();
+    let bwrap_network = gtk4::Entry::builder().text(&cfg_init.bwrap_network).placeholder_text("none").build();
+    let bwrap_ro = gtk4::CheckButton::with_label(&t.text("ui-project-bwrap-read-only-root"));
+    bwrap_ro.set_active(cfg_init.bwrap_read_only_root);
+    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-bwrap-executable")).xalign(0.0).build());
+    security_page.append(&bwrap_exec);
+    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-bwrap-network")).xalign(0.0).build());
+    security_page.append(&bwrap_network);
+    security_page.append(&bwrap_ro);
+
     let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let save = gtk4::Button::with_label(&t.text("common-save"));
     save.add_css_class("suggested-action");
@@ -1302,6 +1401,28 @@ fn rebuild_project_settings_page(
         next.hot_reload = hot_reload_cb.is_active();
         next.rate_limits_enabled = rate_limits_cb.is_active();
         next.auto_sync_models = auto_sync.active_id().unwrap_or_else(|| "off".into()).to_string();
+        next.run_shell_enabled = run_shell_enabled_cb.is_active();
+        next.run_shell_mode = run_shell_mode.active_id().unwrap_or_else(|| "allowlist".into()).to_string();
+        next.run_shell_runner = run_shell_runner.active_id().unwrap_or_else(|| "local".into()).to_string();
+        next.run_shell_sandbox_profile = sandbox_profile.active_id().unwrap_or_else(|| "off".into()).to_string();
+        next.run_shell_sandbox_runner = sandbox_runner.active_id().unwrap_or_else(|| "bwrap".into()).to_string();
+        next.run_shell_timeout_max = timeout_entry.text().trim().parse::<u32>().unwrap_or(0);
+        let (as_, ae) = allowlist_view.buffer().bounds();
+        next.run_shell_allowlist = allowlist_view.buffer().text(&as_, &ae, false).to_string();
+        let (ds_, de) = denylist_view.buffer().bounds();
+        next.run_shell_denylist = denylist_view.buffer().text(&ds_, &de, false).to_string();
+        next.run_shell_env_allowlist = env_allow_entry.text().trim().to_string();
+        next.git_write_enabled = git_write_enabled_cb.is_active();
+        next.git_write_require_confirm = git_write_confirm_cb.is_active();
+        next.git_write_require_clean_checkout = git_write_clean_cb.is_active();
+        next.git_write_protected_branches = protected_entry.text().trim().to_string();
+        next.oci_executable = oci_exec.text().trim().to_string();
+        next.oci_image = oci_image.text().trim().to_string();
+        next.oci_network = oci_network.text().trim().to_string();
+        next.oci_read_only_root = oci_ro.is_active();
+        next.bwrap_executable = bwrap_exec.text().trim().to_string();
+        next.bwrap_network = bwrap_network.text().trim().to_string();
+        next.bwrap_read_only_root = bwrap_ro.is_active();
         collect_provider_modes(&mut next);
         if let Err(error) = ui::project_providers::sync_backup_graph(&mut next) {
             save_status.set_label(&crate::i18n::tf(lang, "ui-project-settings-save-error", &[("error", &error)]));
@@ -1332,8 +1453,10 @@ fn rebuild_project_settings_page(
     let tabs = gtk4::Stack::builder().vexpand(true).build();
     let general_scroll = gtk4::ScrolledWindow::builder().child(&page).build();
     let roles_scroll = gtk4::ScrolledWindow::builder().child(&role_page).build();
+    let security_scroll = gtk4::ScrolledWindow::builder().child(&security_page).build();
     tabs.add_titled(&general_scroll, Some("general"), &t.text("ui-project-settings-general-tab"));
     tabs.add_titled(&roles_scroll, Some("roles"), &t.text("ui-project-settings-roles-tab"));
+    tabs.add_titled(&security_scroll, Some("security"), &t.text("ui-project-settings-security-tab"));
     let switcher = gtk4::StackSwitcher::builder().stack(&tabs).halign(gtk4::Align::Center).build();
     holder.append(&switcher);
     holder.append(&tabs);
