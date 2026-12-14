@@ -622,7 +622,7 @@ ui-planning-prompt-saved = Prompti tallennettu.
 
 chat-copy-all = Kopioi keskustelu
 
-chat-run-no-plan = Anna tehtävä komennolla /run <tehtävä>. Voit kopioida suunnitelmasta haluamasi kohdat tehtävään.
+chat-run-no-plan = Katso tallennetut suunnitelmat komennolla /show plans ja anna sitten /run ja tiedostonimi. Tallenna uusi suunnitelma komennolla /save plan.
 
 chat-save-plan = Tallenna suunnitelma
 chat-plan-missing = Tässä keskustelussa ei ole vielä tallennettavaa suunnitteluvastausta.
@@ -724,4 +724,3 @@ ui-project-bwrap-network = bwrap-verkko
 ui-project-bwrap-read-only-root = bwrap vain luku -juuri
 
 chat-continue-no-run = Tässä projektissa ei ole aiempaa suunnitelma-ajoa. Etsi suunnitelma komennolla /show plans ja käynnistä se komennolla /run ja tiedostonimellä.
-chat-continue-history-error = Suunnitelma-ajojen historian lukeminen epäonnistui ({ $error }).

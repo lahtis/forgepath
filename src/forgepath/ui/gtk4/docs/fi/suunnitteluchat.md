@@ -20,9 +20,9 @@ Suunnitteluchatin oletusprompti pyytää toteutussuunnitelman lyhyenä Markdown-
 
 Chatin **Tallenna suunnitelma** -painike ja komento `/save plan` tallentavat viimeisimmän suunnitteluvastauksen uuteen `docs/plans/plan-N.md`-tiedostoon. Tarkistuslistaan poimitaan Markdown-tehtävärivit tai erikseen otsikoidun Markdown Task Checklist -osion numeroidut tehtävät. Tarkista tehtävät ennen toteutusajoa.
 
-`/show plan-2.md` näyttää aktiivisen projektin `docs/plans/plan-2.md`-tiedoston chatissa.
+`/show plan-1.md` näyttää aktiivisen projektin `docs/plans/plan-1.md`-tiedoston chatissa.
 
-`/run plan-2.md` lukee projektin `docs/plans/plan-2.md`-tiedoston Tasks-osion avoimet tehtävät ja suorittaa ne Forgepathilla yksi kerrallaan tiedoston järjestyksessä. Komento tekee muutoksia projektiin ja pysähtyy ensimmäiseen epäonnistuneeseen tehtävään. Jokainen onnistunut tehtävä merkitään tiedostoon `[x]` ennen seuraavan aloittamista. Aja sama komento uudelleen jatkaaksesi ensimmäisestä avoimesta tehtävästä. Jos suunnitelmaa muokataan ajon aikana, ajo pysähtyy, kun se yrittää tallentaa seuraavan merkinnän.
+`/run plan-1.md` lukee projektin `docs/plans/plan-1.md`-tiedoston Tasks-osion avoimet tehtävät ja suorittaa ne Forgepathilla yksi kerrallaan tiedoston järjestyksessä. Komento tekee muutoksia projektiin ja pysähtyy ensimmäiseen epäonnistuneeseen tehtävään. Jokainen onnistunut tehtävä merkitään tiedostoon `[x]` ennen seuraavan aloittamista. Aja sama komento uudelleen jatkaaksesi ensimmäisestä avoimesta tehtävästä. Jos suunnitelmaa muokataan ajon aikana, ajo pysähtyy, kun se yrittää tallentaa seuraavan merkinnän.
 
 Chat näyttää käynnissä olevan tehtävän sekä valmiiden ja jäljellä olevien tehtävien määrät. Jäljellä oleviin lasketaan myös käynnissä oleva tehtävä, kunnes se valmistuu. Seuraava tehtävä käynnistyy automaattisesti, kun edellisen valmistuminen on tallennettu.
 
@@ -33,3 +33,5 @@ Komento `/cancel` pysäyttää käynnissä olevan Forgepath-prosessin myös sen 
 ### Suunnitelma-ajon jatkaminen
 
 `/continue` (tai `/jatka`) valitsee aktiivisen projektin viimeksi ajetun suunnitelman ajohistoriasta. Se lukee tiedoston uudelleen kansiosta `docs/plans/`, ohittaa `[x]`-merkityt tehtävät ja jatkaa ensimmäisestä avoimesta tehtävästä. Komento toimii myös sovelluksen uudelleenkäynnistyksen jälkeen. Jos haluat valita toisen suunnitelman, käytä esimerkiksi komentoa `/run plan-1.md`.
+
+Pelkkä `/run` jatkaa viimeksi ajettua suunnitelmaa. Jos projektissa ei vielä ole suunnitelma-ajoja ja tallennettuja suunnitelmia on yksi, komento käynnistää sen. Jos suunnitelmia on useita, katso nimet komennolla `/show plans` ja valitse tiedosto esimerkiksi komennolla `/run plan-1.md`.

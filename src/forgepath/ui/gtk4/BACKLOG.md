@@ -50,6 +50,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 - [x] Suunnitelma-ajo merkitsee onnistuneet tehtävät valmiiksi ja jatkaa seuraavalla ajolla avoimista tehtävistä.
 
+- [x] Pelkkä /run jatkaa viimeisintä suunnitelmaa tai käynnistää projektin ainoan tallennetun suunnitelman.
 - [x] /continue jatkaa projektin viimeisintä suunnitelma-ajoa ensimmäisestä avoimesta tehtävästä.
 - [x] /run hyväksyy suunnitelmatiedoston ja suorittaa avoimet tehtävät järjestyksessä ja pysähtyy virheeseen.
 
@@ -57,7 +58,6 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] /show näyttää tallennetun suunnitelman chatissa.
 
 - [x] Suunnitteluvastaus ja tehtävät voi tallentaa projektin docs/plans-kansioon.
-- [x] /run pyytää täsmällisen tehtävän, jos käyttäjä ei antanut sellaista.
 
 - [x] Keskustelun ja runnerin virheilmoitukset voi kopioida kerralla.
 

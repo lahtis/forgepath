@@ -3751,28 +3751,40 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                     chat.append_message("system", &crate::i18n::t(lang, "chat-run-already-running"));
                     return;
                 }
-                let name = match command {
-                    Command::Run { name } => name,
-                    _ => match crate::services::runner::PlanHistory::latest_plan(&repo) {
-                        Ok(Some(plan)) => Some(plan),
-                        Ok(None) => {
-                            chat.append_message("system", &crate::i18n::t(lang, "chat-continue-no-run"));
-                            return;
+                let prompt = match &command {
+                    Command::Run { name: Some(name) }
+                        if !matches!(name.to_ascii_lowercase().as_str(), "plan" | "suunnitelma") =>
+                    {
+                        name.clone()
+                    }
+                    _ => {
+                        let continuing = command == Command::Continue;
+                        let name = crate::services::runner::PlanHistory::latest_plan(&repo)
+                            .and_then(|last| {
+                                if continuing || last.is_some() {
+                                    return Ok(last);
+                                }
+                                let plans = state_store::list_project_plans(std::path::Path::new(&repo))?;
+                                Ok(match plans.as_slice() {
+                                    [only] => Some(only.clone()),
+                                    _ => None,
+                                })
+                            });
+                        match name {
+                            Ok(Some(plan)) => plan,
+                            Ok(None) => {
+                                let key = if continuing { "chat-continue-no-run" } else { "chat-run-no-plan" };
+                                chat.append_message("system", &crate::i18n::t(lang, key));
+                                return;
+                            }
+                            Err(error) => {
+                                chat.append_message("error", &crate::i18n::tf(
+                                    lang, "chat-show-plan-error", &[("error", &error.to_string())],
+                                ));
+                                return;
+                            }
                         }
-                        Err(error) => {
-                            chat.append_message("error", &crate::i18n::tf(
-                                lang, "chat-continue-history-error", &[("error", &error.to_string())],
-                            ));
-                            return;
-                        }
-                    },
-                };
-                let Some(prompt) = name.filter(|name| {
-                    let task = name.trim().to_ascii_lowercase();
-                    !matches!(task.as_str(), "" | "suunnitelma" | "plan")
-                }) else {
-                    chat.append_message("error", &crate::i18n::t(lang, "chat-run-no-plan"));
-                    return;
+                    }
                 };
                 let is_plan = prompt.ends_with(".md");
                 let mut plan = if is_plan {

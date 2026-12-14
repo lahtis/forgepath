@@ -622,7 +622,7 @@ ui-planning-prompt-saved = Prompt saved.
 
 chat-copy-all = Copy conversation
 
-chat-run-no-plan = Provide a task with /run <task>. You can copy the relevant parts of the plan into the task.
+chat-run-no-plan = Use /show plans to list saved plans, then enter /run followed by the filename. Use /save plan to save a new plan.
 
 chat-save-plan = Save plan
 chat-plan-missing = This conversation has no planning response to save yet.
@@ -724,4 +724,3 @@ ui-project-bwrap-network = bwrap network
 ui-project-bwrap-read-only-root = bwrap read-only root
 
 chat-continue-no-run = This project has no previous plan run. Use /show plans to find a plan, then start it with /run and its filename.
-chat-continue-history-error = Could not read plan run history ({ $error }).
