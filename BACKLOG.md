@@ -184,7 +184,10 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [x] Test cases näyttää ajossa olevan tapauksen nimen ja säilyttää tulokset tapausten vieressä ajon jälkeen.
 - [x] Failed-tapauksen alla näkyvät odotettu ja saatu tulos.
 - [x] Käyttöliittymätesti varmistaa yhden Failed-tuloksen ja muiden tapausten ajamisen loppuun samassa sarjassa.
-- [ ] Vertaa editoreita samoilla virhepohjilla. Arvioi graafimuokkaus, pysyvä simulaatiohistoria ja live-reittien näyttö.
+- [x] Vertaa editoreita samoilla virhepohjilla. Arvioi graafimuokkaus, pysyvä simulaatiohistoria ja live-reittien näyttö. Vertailu (egui `src/forgepath/ui/egui/`, GTK4 Error Blueprint `app.rs`): sama `template-test-policy.toml` + `test-cases.toml` -pohja molemmille.
+  - Graafimuokkaus: egui = inline-lomakkeet + Add/Apply/Delete, Save policy/Export copy, layout tallentuu sidecar-JSONiin (`*.layout.json`) ja palautuu uudelleenavauksessa. GTK4 = inspectorissa rule/policy-muokkaus + Apply, solmu/linkin poisto/lisäys, Export error TOML; layoutia ei persistoidä (graafi rakennetaan TOMLista avauksessa).
+  - Pysyvä simulaatiohistoria: egui = istuntokohtainen historia (Reuse/Copy/Copy history), ei säily editorin sulkemisen/uudelleenavauksen yli. GTK4 = vain viimeisin tuloslabel, ei historiapaneelia eikä persistenssiä.
+  - Live-reitin näyttö: egui = animoitu palloreitti graafissa (nopeussäätö, osuma näkyy). GTK4 = simulaation jälkeen reittipisteet piirretään (`set_sim_path`), mutta ei animaatiota/historiaa.
 - [x] Changelogin merkinnät on käännetty englanniksi, ja kielivaatimus on kirjattu [AGENTS.md-tiedostoon](AGENTS.md#recording-changes).
 - [x] Benchmarkin käyttöohjeessa on [kuvakaappaus terminaalimonitorista](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa).
 - [x] Benchmark keskeyttää vertailun, kun tehtävä päättyy tilaan `providers_unavailable`. Osittaiset lokit säilyvät. [Benchmarkin käyttöohje](benchmarks/demo-compare/README.md)
