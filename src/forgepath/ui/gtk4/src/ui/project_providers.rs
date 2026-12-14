@@ -953,7 +953,16 @@ pub fn project_run_config(
     }
     let tester_model = chains.contains_key("tester");
     let orchestrate = tester_model || chains.contains_key("security");
-    if chains.is_empty() && saved.routing_state_db.is_empty() {
+    let ui_settings = settings::default_settings_file()
+        .map(|path| settings::load_settings(&path))
+        .unwrap_or_default();
+    let map_limits = [
+        ("planner_repo_map_chars", ui_settings.planner_repo_map_chars),
+        ("coder_repo_map_chars", ui_settings.coder_repo_map_chars),
+    ];
+    if chains.is_empty() && saved.routing_state_db.is_empty()
+        && map_limits.iter().all(|(_, value)| value.is_none())
+    {
         return Ok((explicit, None, false, false));
     }
     let cwd = std::env::current_dir().map_err(|error| error.to_string())?;
@@ -1004,6 +1013,11 @@ pub fn project_run_config(
         .or_insert_with(|| Value::Table(Default::default()))
         .as_table_mut()
         .ok_or("Invalid agent configuration")?;
+    for (key, value) in map_limits {
+        if let Some(value) = value {
+            agent.insert(key.into(), Value::Integer(i64::from(value)));
+        }
+    }
     if let Some(value) = match saved.routing_state_db.as_str() {
         "auto" => Some(Value::String("auto".into())),
         "off" => Some(Value::Boolean(false)),

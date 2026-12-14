@@ -7,10 +7,11 @@ from typing import Any
 
 from . import prompts
 from .code_intel import PythonAstCache, analyze_file_symbols, format_symbol_summary
+from .config import DEFAULT_CODER_REPO_MAP_CHARS, DEFAULT_PLANNER_REPO_MAP_CHARS
 from .context import (
     build_repo_map,
+    compact_repo_summary,
     extract_task_keywords,
-    planner_repo_summary,
     read_files_for_context,
     select_files_for_task,
 )
@@ -234,6 +235,7 @@ class ForgepathEngine:
     def _build_repo_evidence(
         self, prompt: str, selected_files: list[str], max_chars: int = 6000, *,
         ast_cache: PythonAstCache | None = None,
+        fully_read: set[str] | None = None,
     ) -> str:
         """Collect lightweight repo evidence: git history and Python AST symbol summaries."""
         sections: list[str] = []
@@ -283,6 +285,8 @@ class ForgepathEngine:
         for rel in selected_files[:8]:
             if total >= max_chars:
                 break
+            if fully_read and rel in fully_read:
+                continue
             path = (self.repo_path / rel)
             if path.suffix.lower() != ".py":
                 continue
@@ -964,7 +968,11 @@ class ForgepathEngine:
         # 2. Planner
         planner_system = prompts.SYSTEM_PLANNER
         planner_user = prompts.USER_PLANNER.format(
-            repo_map=planner_repo_summary(repo_map, prompt), prompt=prompt,
+            repo_map=compact_repo_summary(
+                repo_map, prompt,
+                max_chars=getattr(self.config, "planner_repo_map_chars", DEFAULT_PLANNER_REPO_MAP_CHARS),
+            ),
+            prompt=prompt,
         )
 
         yield AgentEvent("status", "Planner is analyzing the task...")
@@ -1044,6 +1052,7 @@ class ForgepathEngine:
             "status",
             f"Reading files into context ({len(selected_files)}): {selected_files if selected_files else 'no selected files'}",
         )
+        fully_read: set[str] = set()
         file_context = (
             read_files_for_context(
                 self.repo_path,
@@ -1051,13 +1060,16 @@ class ForgepathEngine:
                 max_files=12,
                 max_chars_per_file=20_000,
                 max_total_chars=80_000,
+                fully_read=fully_read,
             )
             if selected_files
             else "No separate files were read."
         )
         context_snippet = self._context_snippet(file_context)
         try:
-            repo_evidence = self._build_repo_evidence(prompt, selected_files, ast_cache=ast_cache)
+            repo_evidence = self._build_repo_evidence(
+                prompt, selected_files, ast_cache=ast_cache, fully_read=fully_read,
+            )
         except Exception:
             repo_evidence = "No additional repository evidence available (evidence collection failed)."
         finally:
@@ -1066,7 +1078,11 @@ class ForgepathEngine:
         # 4. Coder produces a patch
         coder_system = prompts.SYSTEM_CODER
         coder_user = prompts.USER_CODER.format(
-            repo_map=repo_map.summary,
+            repo_map=compact_repo_summary(
+                repo_map, prompt,
+                max_chars=getattr(self.config, "coder_repo_map_chars", DEFAULT_CODER_REPO_MAP_CHARS),
+                exclude_paths=fully_read,
+            ),
             repo_evidence=repo_evidence,
             file_context=file_context,
             plan_desc=plan_desc,

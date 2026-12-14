@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+from forgepath.core.config import AgentConfig, default_config_dict
 from forgepath.core.engine import ForgepathEngine
 from forgepath.core.router import ChatResponse
 
@@ -28,7 +29,7 @@ def collect_events(engine: ForgepathEngine, prompt: str, **kwargs):
     return list(engine.run_task(prompt, **kwargs))
 
 
-def test_planner_repo_map_keeps_relevant_symbols_in_large_repo(temp_git_repo: Path):
+def test_diff_repo_maps_respect_configured_limits_in_large_repo(temp_git_repo: Path):
     boilerplate = "".join(
         f"def module_helper_{index}(value):\n    return value\n" for index in range(20)
     )
@@ -38,10 +39,15 @@ def test_planner_repo_map_keeps_relevant_symbols_in_large_repo(temp_git_repo: Pa
         "class Scheduler:\n    async def reconcile_pending_jobs(self):\n        pass\n"
     )
     (temp_git_repo / "zz_settings.toml").write_text("enabled = true\n")
-    router = FakeRouter([])
-    engine = ForgepathEngine(temp_git_repo, router)
+    planner = '{"files_to_read":["zz_runtime.py"],"plan":"Update the scheduler"}'
+    diff = "--- a/zz_runtime.py\n+++ b/zz_runtime.py\n@@ -1,3 +1,3 @@\n class Scheduler:\n     async def reconcile_pending_jobs(self):\n-        pass\n+        return None\n"
+    router = FakeRouter([planner, diff])
+    data = default_config_dict()
+    data["agent"].update(planner_repo_map_chars=3_000, coder_repo_map_chars=1_200)
+    config = AgentConfig.from_dict(data)
+    engine = ForgepathEngine(temp_git_repo, router, config=config)
 
-    collect_events(
+    events = collect_events(
         engine,
         "Update reconcile_pending_jobs and zz_settings.toml",
         dry_run=True,
@@ -51,12 +57,22 @@ def test_planner_repo_map_keeps_relevant_symbols_in_large_repo(temp_git_repo: Pa
     role, _, messages = router.calls[0]
     assert role == "planner"
     planner_prompt = messages[1]["content"]
-    assert len(planner_prompt) < 13_000
+    assert len(planner_prompt.split("\n\nTask:", 1)[0].removeprefix("Repository map:\n")) <= 3_000
     assert "[Repository map truncated]" in planner_prompt
     assert "FILE: zz_settings.toml" in planner_prompt
     assert "FILE: zz_runtime.py\n  class Scheduler:\n    async def reconcile_pending_jobs(self)" in planner_prompt
     assert planner_prompt.index("FILE: zz_runtime.py") < planner_prompt.index("FILE: module_")
-    assert all(call[0] == "planner" for call in router.calls)
+    coder_role, _, coder_messages = router.calls[1]
+    assert coder_role == "coder"
+    coder_prompt = coder_messages["user"]
+    coder_map = coder_prompt.split("\n\nRepository evidence", 1)[0].removeprefix("Repository map:\n")
+    assert len(coder_map) <= 1_200
+    assert "[Repository map truncated]" in coder_map
+    assert "FILE: zz_runtime.py" not in coder_map
+    assert "Symbols for zz_runtime.py" not in coder_prompt
+    assert "=== zz_runtime.py ===" in coder_prompt
+    assert "async def reconcile_pending_jobs(self)" in coder_prompt
+    assert events[-1].type == "success"
 
 
 def test_engine_dry_run_success(temp_git_repo: Path):

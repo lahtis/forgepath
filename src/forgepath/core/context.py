@@ -204,6 +204,8 @@ def read_files_for_context(
     max_files: int = 12,
     max_chars_per_file: int = 20_000,
     max_total_chars: int = 80_000,
+    *,
+    fully_read: set[str] | None = None,
 ) -> str:
     """Read requested files with line numbers, subject to count and size limits."""
     chunks: list[str] = []
@@ -225,13 +227,15 @@ def read_files_for_context(
                 continue
         except (OSError, RuntimeError, ValueError):
             continue
+        complete = False
         try:
             if _is_binary_path(target):
                 body = "[Skipped: binary file]"
             else:
                 with target.open(encoding="utf-8", errors="replace") as source:
                     content = source.read(max_chars_per_file + 1)
-                if len(content) > max_chars_per_file:
+                complete = len(content) <= max_chars_per_file
+                if not complete:
                     content = content[:max_chars_per_file] + "\n... (file truncated)"
                 body = "\n".join(f"{i+1:4d} | {line}" for i, line in enumerate(content.splitlines()))
         except OSError as e:
@@ -243,6 +247,8 @@ def read_files_for_context(
             break
         total += len(block) + (2 if chunks else 0)
         chunks.append(block)
+        if fully_read is not None and complete:
+            fully_read.add(rel)
     return "\n\n".join(chunks) if chunks else "No readable files."[:max(0, max_total_chars)]
 
 
@@ -264,9 +270,13 @@ def extract_task_keywords(prompt: str, min_len: int = 4, max_keywords: int = 8) 
     return out
 
 
-def planner_repo_summary(repo_map: RepoMap, prompt: str, *, max_chars: int = 12_000) -> str:
-    """Fit the planner's repository map into a character budget."""
-    if len(repo_map.summary) <= max_chars:
+def compact_repo_summary(
+    repo_map: RepoMap, prompt: str, *, max_chars: int, exclude_paths: set[str] | None = None,
+) -> str:
+    """Prioritize relevant entries and omit files already included in full."""
+    if max_chars == 0:
+        return ""
+    if not exclude_paths and len(repo_map.summary) <= max_chars:
         return repo_map.summary
 
     keywords = {word.casefold() for word in extract_task_keywords(prompt, max_keywords=32)}
@@ -282,8 +292,12 @@ def planner_repo_summary(repo_map: RepoMap, prompt: str, *, max_chars: int = 12_
         return sum(word in parts or (len(word) >= 4 and word in folded) for word in keywords)
 
     ranked = []
+    remaining_blocks = []
     for header, *details in blocks:
         path = header.removeprefix("FILE: ").split(" (", 1)[0]
+        if exclude_paths and path in exclude_paths:
+            continue
+        remaining_blocks.extend([header, *details])
         exact_path = path.casefold() in keywords
         path_score = matches(path)
         relevant = []
@@ -299,6 +313,10 @@ def planner_repo_summary(repo_map: RepoMap, prompt: str, *, max_chars: int = 12_
                     relevant.append(owner)
                 relevant.append(line)
         ranked.append((exact_path, bool(relevant), path_score, header, details, list(dict.fromkeys(relevant))))
+
+    filtered = "\n".join(remaining_blocks)
+    if len(filtered) <= max_chars:
+        return filtered
 
     ranked.sort(key=lambda entry: entry[:3], reverse=True)
     notice = "[Repository map truncated]"

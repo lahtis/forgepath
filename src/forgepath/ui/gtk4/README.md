@@ -11,5 +11,5 @@ Erillinen GTK4/Libadwaita-käyttöliittymä Forgepathille. UI on asiakas: ydin/C
 - [Ajohistoria](docs/fi/ajohistoria.md)
 - [Virhesäännöt ja simulointi](docs/fi/virhesaannot.md)
 - [Kehitys ja testaus](docs/fi/kehitys.md)
-- [Asetukset ja profiilit](docs/fi/asetukset-ja-profiilit.md)
+- [Asetukset, AI-perusasetukset ja profiilit](docs/fi/asetukset-ja-profiilit.md)
 - [Kehityssuunnitelmat](docs/fi/README.md#suunnitelmat)

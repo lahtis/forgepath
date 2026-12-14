@@ -111,6 +111,10 @@ pub struct UiSettings {
     pub dry_run_default: bool,
     #[serde(default)]
     pub forgepath_bin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coder_repo_map_chars: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planner_repo_map_chars: Option<u32>,
     #[serde(default)]
     pub chat_model: Option<String>,
     #[serde(default)]
@@ -156,6 +160,8 @@ impl Default for UiSettings {
             planning_prompt: None,
             dry_run_default: true,
             forgepath_bin: None,
+            coder_repo_map_chars: None,
+            planner_repo_map_chars: None,
             chat_model: None,
             ollama_hidden: false,
             ollama_display_name: None,

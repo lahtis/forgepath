@@ -724,3 +724,9 @@ ui-project-bwrap-network = bwrap network
 ui-project-bwrap-read-only-root = bwrap read-only root
 
 chat-continue-no-run = This project has no previous plan run. Use /show plans to find a plan, then start it with /run and its filename.
+
+ui-settings-ai-basics = AI basics
+ui-settings-planner-map-limit = Planner repository map character limit
+ui-settings-coder-map-limit = Coder repository map character limit
+ui-settings-map-limit-help = Leave blank to use the Python configuration. Enter 0 to omit the repository map.
+ui-settings-map-limit-invalid = Enter a whole number between 0 and 4294967295 for each map limit.

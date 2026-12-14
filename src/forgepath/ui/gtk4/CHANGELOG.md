@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Add configurable Planner and Coder repository map limits to the AI basics settings.
 - Verify named plan startup and bare /run resumption in GTK4 CI using Xvfb and a local runner fixture.
 - Let /run resume the latest plan run or start the only saved plan.
 - Add /continue to resume the active project’s latest plan run from its first open task.

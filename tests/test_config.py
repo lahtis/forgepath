@@ -16,6 +16,17 @@ def write_config(path: Path, body: str) -> Path:
     return path
 
 
+@pytest.mark.parametrize("role", ["planner", "coder"])
+def test_repo_map_limit_config_roundtrip(role):
+    key = f"{role}_repo_map_chars"
+    data = default_config_dict()
+    data["agent"][key] = 0
+    assert AgentConfig.from_dict(data).to_dict()["agent"][key] == 0
+    data["agent"][key] = -1
+    with pytest.raises(ValueError, match=key):
+        AgentConfig.from_dict(data)
+
+
 @pytest.mark.parametrize("value", [-1, 1.5, True, "2"])
 def test_invalid_planner_retry_limit(value):
     data = default_config_dict()

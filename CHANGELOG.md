@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Configure Planner and Coder repository map limits and omit fully included source files from the Coder map.
 - Bound the default diff planner’s repository map and prioritize task-related paths and Python symbols.
 - Load recent project scratch notes at the start of tool-loop runs.
 - Save significant tool-loop observations in project-local scratch notes excluded from Git.

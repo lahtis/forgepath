@@ -434,3 +434,14 @@ palvelimia tai kokoonpanoja.
 - **Paikallinen verkkohaku.** Aseta `FORGEPATH_SEARXNG_URL` työkalusilmukan `web_search`-hakutaustaksi. Jos MCP ja SearXNG ovat erillisiä paikallisia palveluja, anna niille omat portit. [SearXNG ja web-haku](./tiedonhaku-ja-tyokalut.md#webdocsregistry--työkalut)
 - **Rajattu komentojen ajo.** `[tools.exec]` voi sallia tarkkaan nimetyt komennot työkalusilmukassa. OCI-ajurilla ne voi suorittaa erillisessä kontissa. [Exec ja run_shell](./konfiguraatio.md#exec-ja-run_shell)
 - **Ajolokit.** `[agent].audit_log` kirjaa työkalukutsut ja Git-toiminnot. `FORGEPATH_TRACE_FILE` ohjaa mallikutsujen ja reitityksen jäljityksen tiedostoon. [Havainnointi ja auditointi](./havainnointi-ja-audit.md)
+
+
+## Diff-ajon repokartan rajat
+
+Lisää arvot konfiguraation olemassa olevaan `[agent]`-tauluun. Nämä ovat oletusarvot merkkeinä. Arvo `0` jättää kyseisen roolin repokartan pois.
+
+```toml
+[agent]
+planner_repo_map_chars = 12000
+coder_repo_map_chars = 6000
+```

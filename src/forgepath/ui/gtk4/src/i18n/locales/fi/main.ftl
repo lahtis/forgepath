@@ -724,3 +724,9 @@ ui-project-bwrap-network = bwrap-verkko
 ui-project-bwrap-read-only-root = bwrap vain luku -juuri
 
 chat-continue-no-run = Tässä projektissa ei ole aiempaa suunnitelma-ajoa. Etsi suunnitelma komennolla /show plans ja käynnistä se komennolla /run ja tiedostonimellä.
+
+ui-settings-ai-basics = AI-perusasetukset
+ui-settings-planner-map-limit = Plannerin repokartan merkkiraja
+ui-settings-coder-map-limit = Coderin repokartan merkkiraja
+ui-settings-map-limit-help = Tyhjä kenttä käyttää Pythonin konfiguraatiota. Arvo 0 jättää repokartan pois.
+ui-settings-map-limit-invalid = Anna repokartan rajaksi kokonaisluku väliltä 0–4294967295.

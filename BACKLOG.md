@@ -7,6 +7,7 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Kehityssuunnitelmat
+- Plannerin ja Coderin repokarttarajat ovat säädettävissä. Coderin kartasta karsitaan kokonaan luetut tiedostot.
 - Oletusarvoisen diff-ajon Plannerin repokartta on rajattu. Mallikohtainen tokenibudjetti on jatkotyö.
 - Työkalusilmukka lukee viimeisimmät projektin scratch-muistiinpanot ajon alussa.
 - Työkalusilmukka tallentaa tarvittaessa ajokohtaisia muistiinpanoja projektin scratch-kansioon.

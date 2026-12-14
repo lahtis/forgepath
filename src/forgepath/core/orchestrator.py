@@ -15,8 +15,19 @@ from uuid import uuid4
 
 from . import prompts
 from .code_intel import PythonAstCache, parse_python
-from .config import DEFAULT_BANDIT_MIN_SEVERITY, DEFAULT_MAX_PLANNER_RETRIES, TESTER_CHECK_TOOLS
-from .context import build_repo_map, read_files_for_context, select_files_for_task
+from .config import (
+    DEFAULT_BANDIT_MIN_SEVERITY,
+    DEFAULT_CODER_REPO_MAP_CHARS,
+    DEFAULT_MAX_PLANNER_RETRIES,
+    DEFAULT_PLANNER_REPO_MAP_CHARS,
+    TESTER_CHECK_TOOLS,
+)
+from .context import (
+    build_repo_map,
+    compact_repo_summary,
+    read_files_for_context,
+    select_files_for_task,
+)
 from .git_ops import GitRepo
 from .json_utils import diagnose_edits_json, extract_first_json_object
 from .observability import record_event as trace_event
@@ -1225,7 +1236,10 @@ def orchestrate_diff_task(
         emit("status", "Building repository map...")
         ast_cache = PythonAstCache()
         repo_map = build_repo_map(repo_path, ast_cache=ast_cache)
-        shared.repo_map = repo_map.summary
+        shared.repo_map = compact_repo_summary(
+            repo_map, task,
+            max_chars=getattr(cfg, "planner_repo_map_chars", DEFAULT_PLANNER_REPO_MAP_CHARS),
+        )
         emit("status", f"Repository map ready: {repo_map.file_count} files (Python: {repo_map.python_file_count}).")
 
         # 1) Planner
@@ -1284,13 +1298,21 @@ def orchestrate_diff_task(
         )
         shared.selected_files = selected_files
         emit("status", f"Reading files into context ({len(selected_files)}): {selected_files if selected_files else 'no selected files'}")
+        fully_read: set[str] = set()
         shared.file_context = (
-            read_files_for_context(repo_path, selected_files, max_files=12, max_chars_per_file=20_000, max_total_chars=80_000)
+            read_files_for_context(repo_path, selected_files, fully_read=fully_read)
             if selected_files
             else "No separate files were read."
         )
+        shared.repo_map = compact_repo_summary(
+            repo_map, task,
+            max_chars=getattr(cfg, "coder_repo_map_chars", DEFAULT_CODER_REPO_MAP_CHARS),
+            exclude_paths=fully_read,
+        )
         try:
-            shared.repo_evidence = engine._build_repo_evidence(task, selected_files, ast_cache=ast_cache)
+            shared.repo_evidence = engine._build_repo_evidence(
+                task, selected_files, ast_cache=ast_cache, fully_read=fully_read,
+            )
         except Exception:
             shared.repo_evidence = "No additional repository evidence available (evidence collection failed)."
         finally:

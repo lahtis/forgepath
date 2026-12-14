@@ -265,6 +265,13 @@ fn chat_run_commands_offline() {
     fs::write(&executable, r#"#!/bin/sh
 set -eu
 printf '%s\n' "$1" >> "$FORGEPATH_FIXTURE_DIR/calls"
+while [ "$#" -gt 0 ]; do
+    if [ "$1" = "--config" ]; then
+        cp "$2" "$FORGEPATH_FIXTURE_DIR/runner-config.toml"
+        break
+    fi
+    shift
+done
 if [ ! -f "$FORGEPATH_FIXTURE_DIR/can-succeed" ]; then
     printf '%s\n' '{"type":"error","message":"Offline fixture rejected the patch"}'
     exit 4
@@ -287,6 +294,14 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
         5,
     )
     .unwrap();
+    let core_config = dir.join("base.toml");
+    fs::write(&core_config, "[agent]\nplanner_repo_map_chars = 12000\n").unwrap();
+    let mut project_settings =
+        crate::services::project_settings::load_project_settings(project.to_str().unwrap());
+    project_settings.name = "project".into();
+    project_settings.path = project.to_str().unwrap().into();
+    project_settings.core_config_path = core_config.to_str().unwrap().into();
+    crate::services::project_settings::save_project_settings(&project_settings).unwrap();
     let settings = crate::services::settings::default_settings_file().unwrap();
     fs::create_dir_all(settings.parent().unwrap()).unwrap();
     fs::write(
@@ -316,8 +331,30 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     let list = row.parent().unwrap().downcast::<gtk4::ListBox>().unwrap();
     list.emit_by_name::<()>("row-activated", &[&row]);
 
-    main.activate_action("win.show-chat", None).unwrap();
     let context = glib::MainContext::default();
+    main.activate_action("win.program-settings", None).unwrap();
+    while context.pending() {
+        context.iteration(false);
+    }
+    let ai_settings = find::<gtk4::Expander>(main.upcast_ref(), &|expander| {
+        expander.label().as_deref() == Some("AI-perusasetukset")
+    })
+    .unwrap();
+    ai_settings.set_expanded(true);
+    for (placeholder, value) in [("12000", "3000"), ("6000", "1200")] {
+        let field = find::<gtk4::Entry>(ai_settings.upcast_ref(), &|entry| {
+            entry.placeholder_text().as_deref() == Some(placeholder)
+        })
+        .unwrap();
+        field.set_text(value);
+    }
+    find::<gtk4::Button>(main.upcast_ref(), &|button| {
+        button.is_mapped() && button.label().as_deref() == Some("Tallenna")
+    })
+    .unwrap()
+    .emit_clicked();
+
+    main.activate_action("win.show-chat", None).unwrap();
     while context.pending() {
         context.iteration(false);
     }
@@ -347,6 +384,22 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
         panic!("{command} did not finish with exit status {status}");
     };
     submit("/run plan-1.md", 4);
+    let config: toml::Value = fs::read_to_string(dir.join("runner-config.toml"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(
+        config["agent"]["planner_repo_map_chars"].as_integer(),
+        Some(3000)
+    );
+    assert_eq!(
+        config["agent"]["coder_repo_map_chars"].as_integer(),
+        Some(1200)
+    );
+    assert_eq!(
+        fs::read_to_string(core_config).unwrap(),
+        "[agent]\nplanner_repo_map_chars = 12000\n"
+    );
     assert_eq!(
         fs::read_to_string(&plan).unwrap(),
         "## Tasks\n- [x] Already done\n- [ ] Resume here\n"

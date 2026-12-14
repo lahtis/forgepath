@@ -15,6 +15,19 @@ from forgepath.core.context import (
 from forgepath.core.git_ops import GitRepo
 
 
+def test_read_files_reports_only_source_that_fits_in_full(tmp_path: Path):
+    (tmp_path / "short.py").write_text("value = 1\n")
+    (tmp_path / "long.py").write_text("value = 1\n" * 100)
+    fully_read: set[str] = set()
+
+    context = read_files_for_context(
+        tmp_path, ["short.py", "long.py"], max_chars_per_file=100, fully_read=fully_read,
+    )
+
+    assert "=== long.py ===" in context
+    assert fully_read == {"short.py"}
+
+
 def test_build_repo_map_python_ast_and_other_files(tmp_path: Path):
     (tmp_path / "app.py").write_text(
         "class A:\n    def m(self, x):\n        return x\n\ndef f(y):\n    return y\n",

@@ -27,7 +27,7 @@ Agentti suorittaa koodausmuutoksia Git-repositoriossa käyttäen OpenAI-yhteenso
 
 1. **Repo map / konteksti** – rakennetaan tiivis projektikartta ja valitaan relevantit tiedostot.
 2. **Planner** – tuottaa suunnitelman ja tiedostoehdotukset (JSON).
-   Oletusarvoisessa diff-ajossa Plannerin repokartta on enintään 12 000 merkkiä. Isossa kartassa tehtävään osuvat polut ja Python-symbolit saavat etusijan.
+   Diff-ajossa Plannerin repokartan oletusraja on 12 000 merkkiä ja Coderin 6 000. Tehtävään osuvat polut ja Python-symbolit saavat etusijan. Coderin kartasta jätetään pois tiedostot, joiden koko sisältö on jo mukana tiedostokontekstissa.
 3. **Coder** – tuottaa unified diff -muutoksen.
 4. **Reviewer** *(valinnainen)* – arvioi diffiä ennen soveltamista.
 5. **Muutoksen soveltaminen.** Agentti vie diffin rivimuutokset tiedostoihin komennolla `git apply`. Jos diff ei sovi tiedostojen nykyiseen sisältöön, agentti voi pyytää mallilta korjatun ehdotuksen. `--dry-run` näyttää ehdotuksen esikatseluna ja jättää työpuun ennalleen. [CLI-liput](./kaytto.md#cli-liput)

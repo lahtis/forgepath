@@ -68,3 +68,8 @@ max_snippets = 3
 ```
 
 Kun `enabled=true` ja `show_panel=true`, planning-chat näyttää “Liittyviä muistiinpanoja” -paneelin paikallisten osumien perusteella.
+
+
+## AI-perusasetukset
+
+Avaa **Asetukset → AI-perusasetukset** ja anna Plannerin ja Coderin repokarttojen merkkirajat. Tyhjä kenttä käyttää Python-konfiguraation arvoa tai sen oletusta. Arvo `0` jättää repokartan pois. Tallenna asetukset ennen seuraavaa diff-ajoa. GTK4 välittää arvot ajon tilapäisessä konfiguraatiossa.

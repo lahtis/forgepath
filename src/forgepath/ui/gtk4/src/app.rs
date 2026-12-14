@@ -3070,6 +3070,27 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
     dry_run.set_active(ui_settings.dry_run_default);
     page.append(&dry_run);
 
+    let ai_settings = gtk4::Expander::new(Some(&t.text("ui-settings-ai-basics")));
+    let ai_fields = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+    let add_map_limit = |key: &str, value: Option<u32>, default: u32| {
+        let label = t.text(key);
+        let entry = gtk4::Entry::builder()
+            .input_purpose(gtk4::InputPurpose::Digits)
+            .text(value.map(|value| value.to_string()).unwrap_or_default())
+            .placeholder_text(default.to_string())
+            .build();
+        entry.update_property(&[gtk4::accessible::Property::Label(&label)]);
+        ai_fields.append(&gtk4::Label::builder().label(&label).xalign(0.0).build());
+        ai_fields.append(&entry);
+        entry
+    };
+    let planner_limit = add_map_limit("ui-settings-planner-map-limit", ui_settings.planner_repo_map_chars, 12_000);
+    let coder_limit = add_map_limit("ui-settings-coder-map-limit", ui_settings.coder_repo_map_chars, 6_000);
+    ai_fields.append(&gtk4::Label::builder()
+        .label(t.text("ui-settings-map-limit-help")).wrap(true).xalign(0.0).build());
+    ai_settings.set_child(Some(&ai_fields));
+    page.append(&ai_settings);
+
     let catalog_label = gtk4::Label::builder()
         .label(&t.text("providers-catalog-directory"))
         .halign(gtk4::Align::Start)
@@ -3105,6 +3126,20 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
                     return;
                 }
             }
+            let parse_limit = |entry: &gtk4::Entry| {
+                let text = entry.text();
+                if text.trim().is_empty() {
+                    Ok(None)
+                } else {
+                    text.trim().parse::<u32>().map(Some)
+                }
+            };
+            let (Ok(planner), Ok(coder)) = (parse_limit(&planner_limit), parse_limit(&coder_limit)) else {
+                status.set_label(&crate::i18n::t(selected_lang, "ui-settings-map-limit-invalid"));
+                return;
+            };
+            settings.planner_repo_map_chars = planner;
+            settings.coder_repo_map_chars = coder;
             settings.provider_catalog_dir = directory;
             settings.language = lang_code;
             settings.dry_run_default = dry_run.is_active();
