@@ -885,17 +885,18 @@ pub fn project_run_config(
     let root = config
         .as_table_mut()
         .ok_or("Invalid Forgepath configuration")?;
+    let agent = root
+        .entry("agent")
+        .or_insert_with(|| Value::Table(Default::default()))
+        .as_table_mut()
+        .ok_or("Invalid agent configuration")?;
     if let Some(value) = match saved.routing_state_db.as_str() {
         "auto" => Some(Value::String("auto".into())),
         "off" => Some(Value::Boolean(false)),
         "" => None,
         path => Some(Value::String(path.into())),
     } {
-        root.entry("agent")
-            .or_insert_with(|| Value::Table(Default::default()))
-            .as_table_mut()
-            .ok_or("Invalid agent configuration")?
-            .insert("state_db".into(), value);
+        agent.insert("state_db".into(), value);
     }
     let lan_allowlist: Vec<Value> = saved
         .lan_allowlist
@@ -905,11 +906,25 @@ pub fn project_run_config(
         .map(|s| Value::String(s.to_string()))
         .collect();
     if !lan_allowlist.is_empty() {
-        root.entry("agent")
+        agent.insert("lan_allowlist".into(), Value::Array(lan_allowlist));
+    }
+    if saved.tool_loop_default {
+        agent.insert("tool_loop".into(), Value::Boolean(true));
+    }
+    if saved.hot_reload {
+        agent.insert("hot_reload".into(), Value::Boolean(true));
+    }
+    let auto_sync = saved.auto_sync_models.trim();
+    if matches!(auto_sync, "suggest" | "apply") {
+        agent.insert("auto_sync_models".into(), Value::String(auto_sync.to_string()));
+    }
+    if saved.rate_limits_enabled {
+        agent
+            .entry("rate_limits")
             .or_insert_with(|| Value::Table(Default::default()))
             .as_table_mut()
-            .ok_or("Invalid agent configuration")?
-            .insert("lan_allowlist".into(), Value::Array(lan_allowlist));
+            .ok_or("Invalid agent.rate_limits configuration")?
+            .insert("enabled".into(), Value::Boolean(true));
     }
     if !chains.is_empty() {
         let providers = root

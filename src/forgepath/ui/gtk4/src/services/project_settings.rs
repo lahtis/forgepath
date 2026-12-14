@@ -18,6 +18,15 @@ pub struct ProjectUiSettings {
     /// Comma/space separated private LAN IPs allowed for local model endpoints.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub lan_allowlist: String,
+    /// Core agent opt-ins written to generated Forgepath config.
+    #[serde(default)]
+    pub tool_loop_default: bool,
+    #[serde(default)]
+    pub hot_reload: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub auto_sync_models: String, // off|suggest|apply
+    #[serde(default)]
+    pub rate_limits_enabled: bool,
     #[serde(default)]
     pub routing_graph: crate::domain::graph::Graph,
 

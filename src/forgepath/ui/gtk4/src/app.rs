@@ -733,6 +733,26 @@ fn rebuild_project_settings_page(
     page.append(&gtk4::Label::builder().label(&lan_label).xalign(0.0).build());
     page.append(&lan_allowlist_entry);
 
+    let tool_loop_cb = gtk4::CheckButton::with_label(&t.text("ui-project-tool-loop"));
+    tool_loop_cb.set_active(cfg_init.tool_loop_default);
+    let hot_reload_cb = gtk4::CheckButton::with_label(&t.text("ui-project-hot-reload"));
+    hot_reload_cb.set_active(cfg_init.hot_reload);
+    let rate_limits_cb = gtk4::CheckButton::with_label(&t.text("ui-project-rate-limits"));
+    rate_limits_cb.set_active(cfg_init.rate_limits_enabled);
+    page.append(&tool_loop_cb);
+    page.append(&hot_reload_cb);
+    page.append(&rate_limits_cb);
+
+    let auto_sync_label = t.text("ui-project-auto-sync-models");
+    let auto_sync = gtk4::ComboBoxText::new();
+    auto_sync.append(Some("off"), &t.text("ui-project-auto-sync-off"));
+    auto_sync.append(Some("suggest"), &t.text("ui-project-auto-sync-suggest"));
+    auto_sync.append(Some("apply"), &t.text("ui-project-auto-sync-apply"));
+    auto_sync.set_active_id(Some(match cfg_init.auto_sync_models.as_str() { "suggest" => "suggest", "apply" => "apply", _ => "off" }));
+    auto_sync.update_property(&[gtk4::accessible::Property::Label(&auto_sync_label)]);
+    page.append(&gtk4::Label::builder().label(&auto_sync_label).xalign(0.0).build());
+    page.append(&auto_sync);
+
     let role_page = gtk4::Box::builder().orientation(gtk4::Orientation::Vertical)
         .spacing(12).margin_top(20).margin_bottom(20).margin_start(20).margin_end(20).build();
     let collect_provider_modes = ui::project_providers::append_choices(&role_page, &project_path, &cfg_init, lang);
@@ -1278,6 +1298,10 @@ fn rebuild_project_settings_page(
             _ => String::new(),
         };
         next.lan_allowlist = lan_allowlist_entry.text().trim().to_string();
+        next.tool_loop_default = tool_loop_cb.is_active();
+        next.hot_reload = hot_reload_cb.is_active();
+        next.rate_limits_enabled = rate_limits_cb.is_active();
+        next.auto_sync_models = auto_sync.active_id().unwrap_or_else(|| "off".into()).to_string();
         collect_provider_modes(&mut next);
         if let Err(error) = ui::project_providers::sync_backup_graph(&mut next) {
             save_status.set_label(&crate::i18n::tf(lang, "ui-project-settings-save-error", &[("error", &error)]));

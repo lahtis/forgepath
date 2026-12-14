@@ -8,6 +8,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Kehityssuunnitelmat
 - GTK4:n projektiasetuksista voi asettaa `agent.lan_allowlist`-IP:t paikallisille Ollama/LAN-mallipäätepisteille (korjaa safe-HTTP-eston LAN-IP:lle).
+- GTK4:n projektiasetuksissa voi kytkeä agentin opt-in-asetuksia (tool_loop, hot_reload, rate_limits.enabled, auto_sync_models) suoraan generoitavaan configiin.
 - GTK4 näyttää varapalvelumerkinnän käyttötavan rinnalla.
 - Solmu-tilaiset varapalvelut kytketään reitityskaavioon projektiasetuksia tallennettaessa.
 - GTK4:n Käytössä-näkymässä jokaisella roolilla on oma kehys.
