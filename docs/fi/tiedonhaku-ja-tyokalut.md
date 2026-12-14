@@ -102,3 +102,5 @@ Tool-loop on kokeellinen opt-in (`--tool-loop` / `agent.tool_loop`).
 Oletusmuutospolku on edelleen diff-workflow; `--orchestrate` tarjoaa roolipohjaisen diff-orkestroinnin opt-inina.
 
 Työkalusilmukka voi tallentaa merkittäviä havaintoja, kuten työkalun virheen, projektin `scratch/run-*.md`-tiedostoon. Kansio syntyy ensimmäisestä muistiinpanosta. Forgepath ohittaa kansion Gitin paikallisella `info/exclude`-säännöllä. Esikatseluajo ei kirjoita muistiinpanoja.
+
+Työkalusilmukka lukee ajon alussa enintään kolmen uusimman muistiinpanotiedoston lopusta enintään 1 000 tavua kustakin. Havainnot annetaan mallille taustatietona.

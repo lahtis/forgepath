@@ -59,6 +59,34 @@ class GitRepo:
         ) as note:
             return Path(note.name)
 
+    def read_scratch_notes(self) -> str:
+        """Read a bounded tail of recent private run notes."""
+        scratch = self.repo_path / "scratch"
+        if scratch.is_symlink() or not scratch.is_dir():
+            return ""
+        recent = []
+        for path in scratch.glob("run-*.md"):
+            try:
+                info = path.lstat()
+            except OSError:
+                continue
+            if stat.S_ISREG(info.st_mode):
+                recent.append((info.st_mtime_ns, path))
+        blocks = []
+        for _, path in sorted(recent, reverse=True)[:3]:
+            try:
+                with open(path, "rb", opener=lambda name, flags: os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as handle:
+                    info = os.fstat(handle.fileno())
+                    if not stat.S_ISREG(info.st_mode):
+                        continue
+                    handle.seek(max(0, info.st_size - 1000))
+                    text = handle.read(1000).decode("utf-8", errors="replace").strip()
+            except OSError:
+                continue
+            if text:
+                blocks.append(f"{path.name}:\n{text}")
+        return "\n\n".join(blocks)
+
     def is_clean(self) -> bool:
         """Check whether the working tree is clean before running the agent."""
         res = self._run("status", "--porcelain")

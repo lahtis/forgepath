@@ -209,4 +209,5 @@ def test_scratch_notes_are_project_local_and_ignored(temp_git_repo: Path):
     assert first != second
     assert first.parent == temp_git_repo / "scratch"
     first.write_text("- Tool failed\n", encoding="utf-8")
+    assert "- Tool failed" in repo.read_scratch_notes()
     assert repo.is_clean()
