@@ -7,3 +7,5 @@ Jaetun kiintiön ohitusrivi säilyttää ohitushetken odotusajan. Uusissa ajoiss
 Kun jaettu jäähy päättyy, Ajohistoria näyttää, että mallia voi kokeilla uudelleen. SQLiteen kytketty laskuri seuraa samaa poolia myös jäähyn päätyttyä, joten uusi jäähy näkyy samassa ikkunassa.
 
 Jaettuun jäähyyn pysähtyneen suunnitelma-ajon kohdalla **Kokeile uudelleen** aktivoituu jäähyn päätyttyä. Painike avaa chatin ja jatkaa suunnitelmaa ensimmäisestä avoimesta tehtävästä samalla tavalla kuin `/run plan-2.md`. Uusi jäähy poistaa painikkeen käytöstä.
+
+Plannerin ja Coderin malliketjussa näkyvät ajon käyttämä konteksti-ikkuna ja vastaukselle varatut tokenit. Varamallin rivillä näkyy sen oma budjetti. Arvot tallentuvat malliyrityksen yhteydessä, joten ne säilyvät myös asetuksia muutettaessa. Vanhoissa ajoissa tiedot näkyvät vain, jos ne on tallennettu.

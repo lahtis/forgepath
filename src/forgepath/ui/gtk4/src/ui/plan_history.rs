@@ -72,6 +72,22 @@ fn attempt_label(index: usize, model: &Value, lang: Lang) -> String {
         field(model, "model"),
         i18n::t(lang, status)
     );
+    if let (Some(window), Some(reserve)) = (
+        model["context_window"].as_u64(),
+        model["response_reserve"].as_u64(),
+    ) {
+        line.push_str(&format!(
+            " · {}",
+            i18n::tf(
+                lang,
+                "history-model-context-budget",
+                &[
+                    ("window", &window.to_string()),
+                    ("reserve", &reserve.to_string()),
+                ]
+            )
+        ));
+    }
     let reason = match field(model, "quota_reason") {
         "request_quota" => Some("history-quota-requests"),
         "weighted_token_budget" => Some("history-quota-weighted"),

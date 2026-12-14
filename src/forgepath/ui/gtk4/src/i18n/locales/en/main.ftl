@@ -739,3 +739,5 @@ ui-settings-window-auto = Automatic
 ui-settings-context-provider = Provider
 ui-settings-context-model = Model
 ui-settings-model-windows-help = Select a provider and model. Automatic uses the Python configuration.
+
+history-model-context-budget = Context window { $window } tokens · Response reserve { $reserve } tokens

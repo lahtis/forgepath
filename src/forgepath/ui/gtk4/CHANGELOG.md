@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Record each Planner and Coder attempt’s effective context window and response reserve for run history.
 - Select local and cloud models for context overrides and restore automatic token limits in AI basics.
 - Configure Planner and Coder response reserves and model context windows from GTK4 AI basics.
 - Add configurable Planner and Coder repository map limits to the AI basics settings.

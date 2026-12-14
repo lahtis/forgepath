@@ -428,6 +428,8 @@ impl ForgepathRunner {
                                         "cooldown_until": value["cooldown_until"],
                                         "cooldown_db": value["cooldown_db"], "cooldown_scope": value["cooldown_scope"],
                                         "quota_accounting": value["meta"]["quota_accounting"],
+                                        "context_window": value["meta"]["context_window"],
+                                        "response_reserve": value["meta"]["response_reserve"],
                                     })));
                                 }
                                 None

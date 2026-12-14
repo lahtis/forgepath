@@ -739,3 +739,5 @@ ui-settings-window-auto = Automaattinen
 ui-settings-context-provider = Palvelu
 ui-settings-context-model = Malli
 ui-settings-model-windows-help = Valitse palvelu ja malli. Automaattinen käyttää Pythonin konfiguraatiota.
+
+history-model-context-budget = Konteksti-ikkuna { $window } tokenia · Vastausvaraus { $reserve } tokenia

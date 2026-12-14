@@ -56,7 +56,9 @@ def test_model_switching_tries_alternate_model_before_next_provider(monkeypatch,
 
 
 @pytest.mark.parametrize("role", ["planner", "coder"])
-def test_context_budget_is_rebuilt_for_each_fallback(monkeypatch, role):
+def test_context_budget_is_rebuilt_for_each_fallback(monkeypatch, capsys, role):
+    monkeypatch.setenv("FORGEPATH_TRACE_MODEL_START", "1")
+    monkeypatch.delenv("FORGEPATH_TRACE_FILE", raising=False)
     from forgepath.core import prompts
     from forgepath.core.token_estimation import estimate_messages_tokens
 
@@ -120,6 +122,15 @@ def test_context_budget_is_rebuilt_for_each_fallback(monkeypatch, role):
         counts.append(len(sent[1]["content"]))
     assert counts[0] > counts[1] > counts[2]
     assert messages[1]["content"] == user
+    events = [json.loads(line) for line in capsys.readouterr().err.splitlines() if line.startswith("{")]
+    reserve = 500 if role == "planner" else 900
+    for relevant in (
+        [event for event in events if event.get("event") == "model_call_started"],
+        [event for event in events if "outcome" in event],
+    ):
+        assert [(event["model"], event["meta"]["context_window"], event["meta"]["response_reserve"])
+                for event in relevant] == [("large", 16_000, reserve), ("small", 4096, reserve), ("tiny", 2048, reserve)]
+
 
 
 def test_context_budget_skips_a_model_that_cannot_fit_required_instructions(monkeypatch):

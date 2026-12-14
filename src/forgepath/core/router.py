@@ -1421,6 +1421,8 @@ class ModelRouter:
                     attempt=attempt_no,
                     selection_path=selection_path,
                     node=node_name,
+                    context_window=input_limit + output_reserve if context_budget else None,
+                    response_reserve=output_reserve if context_budget else None,
                 ) as span:
                     try:
                         content, usage, finish_reason, status, headers = self._call_provider(

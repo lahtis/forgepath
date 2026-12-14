@@ -276,6 +276,15 @@ if [ ! -f "$FORGEPATH_FIXTURE_DIR/can-succeed" ]; then
     printf '%s\n' '{"type":"error","message":"Offline fixture rejected the patch"}'
     exit 4
 fi
+printf '%s\n' \
+    '{"event":"model_call_started","role":"planner","provider":"fixture","model":"large","meta":{"context_window":16384,"response_reserve":512}}' \
+    '{"role":"planner","provider":"fixture","model":"large","outcome":"failover","meta":{"context_window":16384,"response_reserve":512}}' \
+    '{"event":"model_call_started","role":"planner","provider":"fixture","model":"small","meta":{"context_window":4096,"response_reserve":512}}' \
+    '{"role":"planner","provider":"fixture","model":"small","outcome":"success","meta":{"context_window":4096,"response_reserve":512}}' \
+    '{"event":"model_call_started","role":"coder","provider":"fixture","model":"large","meta":{"context_window":16384,"response_reserve":1536}}' \
+    '{"role":"coder","provider":"fixture","model":"large","outcome":"failover","meta":{"context_window":16384,"response_reserve":1536}}' \
+    '{"event":"model_call_started","role":"coder","provider":"fixture","model":"small","meta":{"context_window":4096,"response_reserve":1536}}' \
+    '{"role":"coder","provider":"fixture","model":"small","outcome":"success","meta":{"context_window":4096,"response_reserve":1536}}'  >&2
 printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}' '{"type":"success","message":"Task complete"}'
 "#).unwrap();
     fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
@@ -455,12 +464,58 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
         fs::read_to_string(dir.join("calls")).unwrap(),
         "Implement this project task: Resume here\nImplement this project task: Resume here\n"
     );
-    let runs: Vec<_> = fs::read_dir(history_dir)
+    let runs: Vec<_> = fs::read_dir(&history_dir)
         .unwrap()
         .map(|entry| fs::read_to_string(entry.unwrap().path()).unwrap())
         .collect();
     assert_eq!(runs.len(), 2);
     assert!(runs.iter().all(|run| run.contains("plan-1.md")));
     assert!(runs.iter().any(|run| run.contains("task_completed")));
+    main.activate_action("win.plan-history", None).unwrap();
+    let history = gtk4::Window::list_toplevels()
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk4::Window>().ok())
+        .find(|window| window.is_mapped() && window.title().as_deref() == Some("Ajohistoria"))
+        .unwrap();
+    let completed_path = fs::read_dir(&history_dir)
+        .unwrap()
+        .flatten()
+        .find(|entry| {
+            fs::read_to_string(entry.path()).is_ok_and(|text| text.contains("task_completed"))
+        })
+        .unwrap()
+        .path();
+    let title = format!(
+        "plan-1.md · {}",
+        completed_path.file_stem().unwrap().to_string_lossy()
+    );
+    let completed = find::<gtk4::Expander>(history.upcast_ref(), &|expander| {
+        expander.label().as_deref() == Some(title.as_str())
+    })
+    .unwrap();
+    completed.set_expanded(true);
+    while context.pending() {
+        context.iteration(false);
+    }
+    assert!(
+        runs.iter().any(|run| run.contains("context_window")),
+        "{runs:?}"
+    );
+    for (role, reserve) in [("planner", 512), ("coder", 1536)] {
+        for (model, window) in [("large", 16384), ("small", 4096)] {
+            let name = format!("{role} · fixture / {model}");
+            let budget =
+                format!("Konteksti-ikkuna {window} tokenia · Vastausvaraus {reserve} tokenia");
+            assert!(
+                find::<gtk4::Label>(completed.upcast_ref(), &|label| {
+                    label.text().contains(&name) && label.text().contains(&budget)
+                })
+                .is_some(),
+                "{name}: {budget}"
+            );
+        }
+    }
+    history.close();
+
     main.close();
 }

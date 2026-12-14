@@ -312,6 +312,8 @@ class trace_span:
         request_id: str | None = None,
         selection_path: str | None = None,
         node: str | None = None,
+        context_window: int | None = None,
+        response_reserve: int | None = None,
     ):
         ctx = get_current_trace()
         rid = request_id or (ctx.request_id if ctx else "no-request")
@@ -324,6 +326,8 @@ class trace_span:
             selection_path=selection_path,
             node=node,
         )
+        if context_window is not None and response_reserve is not None:
+            self.record.meta.update(context_window=context_window, response_reserve=response_reserve)
         self._start = 0.0
         self._auto_created = False
 
@@ -339,6 +343,7 @@ class trace_span:
             record_event(
                 "model_call_started", role=self.record.role, provider=self.record.provider,
                 model=self.record.model, attempt=self.record.attempt, timestamp=self.record.timestamp,
+                meta=self.record.meta,
             )
         self._start = _now_ms()
         return self
