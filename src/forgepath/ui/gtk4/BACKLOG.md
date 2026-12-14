@@ -3,6 +3,7 @@
 Tämä backlog koskee vain Forgepathin GTK4/Libadwaita-käyttöliittymää (`src/forgepath/ui/gtk4/`).
 Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
+- [x] Solmupoolin asetukset voi avata ja tallentaa suoraan ajon käyttämään Python-konfiguraatioon.
 ## Käytännöt
 
 - Kirjaa GTK4 UI -muutokset myös `CHANGELOG.md`-tiedostoon (`Unreleased`).

@@ -8,6 +8,7 @@ Erillinen GTK4/Libadwaita-käyttöliittymä Forgepathille. UI on asiakas: ydin/C
 - [Mallit ja palveluyhteydet](docs/fi/mallit-ja-yhteydet.md)
 - [Pilvipalveluntarjoajien katalogi](docs/fi/palveluntarjoajakatalogi.md)
 - [Projektiasetukset](docs/fi/projektiasetukset.md)
+- [Solmupooli (Nodes)](docs/fi/asetukset-ja-profiilit.md#solmupooli-nodes)
 - [Ajohistoria](docs/fi/ajohistoria.md)
 - [Virhesäännöt ja simulointi](docs/fi/virhesaannot.md)
 - [Kehitys ja testaus](docs/fi/kehitys.md)

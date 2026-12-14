@@ -341,6 +341,26 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     let list = row.parent().unwrap().downcast::<gtk4::ListBox>().unwrap();
     list.emit_by_name::<()>("row-activated", &[&row]);
 
+    main.activate_action("win.node-pool", None).unwrap();
+    let pool_window = gtk4::Window::list_toplevels()
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk4::Window>().ok())
+        .find(|window| window.title().as_deref() == Some("Solmupooli (Nodes)"))
+        .unwrap();
+    let pool_editor =
+        find::<gtk4::TextView>(pool_window.upcast_ref(), &|view| view.is_editable()).unwrap();
+    pool_editor
+        .buffer()
+        .set_text("[pool]\nfailure_threshold = 3\n");
+    find::<gtk4::Button>(pool_window.upcast_ref(), &|button| {
+        button.label().as_deref() == Some("Tallenna")
+    })
+    .unwrap()
+    .emit_clicked();
+    let base_config = fs::read_to_string(&core_config).unwrap();
+    assert!(base_config.contains("[pool]\nfailure_threshold = 3"));
+    pool_window.close();
+
     let context = glib::MainContext::default();
     main.activate_action("win.program-settings", None).unwrap();
     while context.pending() {
@@ -443,6 +463,7 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
         config["agent"]["coder_response_tokens"].as_integer(),
         Some(1536)
     );
+    assert_eq!(config["pool"]["failure_threshold"].as_integer(), Some(3));
     let windows = &config["providers"]["fixture"]["model_context_windows"];
     assert_eq!(windows["large"].as_integer(), Some(16384));
     assert_eq!(windows["small"].as_integer(), Some(4096));

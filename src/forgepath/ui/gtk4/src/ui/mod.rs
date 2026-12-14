@@ -44,6 +44,8 @@ pub mod local_setup;
 
 pub mod geography;
 
+#[cfg(feature = "gui")]
+pub mod node_pool;
 pub mod project_providers;
 
 pub mod plan_history;

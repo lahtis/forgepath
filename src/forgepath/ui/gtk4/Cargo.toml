@@ -18,6 +18,7 @@ serde_json = "1"
 tokio = { version = "1", features = ["process", "rt-multi-thread", "macros", "io-util", "sync", "time"] }
 dirs = "5"
 toml = "0.8"
+toml_edit = "0.22"
 fluent-bundle = "0.15"
 unic-langid = "0.9"
 

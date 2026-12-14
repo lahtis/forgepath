@@ -747,3 +747,6 @@ history-trimmed-map = Repository map trimmed by { $lines } lines
 history-trimmed-evidence = Repository evidence trimmed by { $lines } lines
 history-trimmed-files = File context trimmed by { $lines } lines
 history-trimmed-none = Context fit within budget
+
+ui-node-pool = Node pool
+ui-node-pool-saved = Node pool saved.

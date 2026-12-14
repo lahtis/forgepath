@@ -116,6 +116,7 @@ fn build_ui(app: &adw::Application) {
     program_section.append(Some(&t_menu.text("menu-project-settings")), Some("win.project-settings"));
     program_section.append(Some(&t_menu.text("menu-router-drafts")), Some("win.router-drafts"));
     program_section.append(Some(&t_menu.text("menu-graph")), Some("win.graph-view"));
+    program_section.append(Some(&t_menu.text("ui-node-pool")), Some("win.node-pool"));
     menu.append_section(None, &program_section);
     let help_section = gtk4::gio::Menu::new();
     help_section.append(Some(&t_menu.text("menu-help")), Some("win.help"));
@@ -604,6 +605,19 @@ fn build_ui(app: &adw::Application) {
                 .content(&content)
                 .build();
             win.present();
+        });
+        window.add_action(&action);
+    }
+
+    {
+        let parent = window.downgrade();
+        let state = state.clone();
+        let action = gtk4::gio::SimpleAction::new("node-pool", None);
+        action.connect_activate(move |_, _| {
+            if let Some(parent) = parent.upgrade() {
+                let state = state.borrow();
+                ui::node_pool::open(&parent, state.active_project.as_deref().unwrap_or("."), state.lang);
+            }
         });
         window.add_action(&action);
     }

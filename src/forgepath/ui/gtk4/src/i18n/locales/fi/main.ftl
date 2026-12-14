@@ -747,3 +747,6 @@ history-trimmed-map = Repokartasta karsittu { $lines } riviä
 history-trimmed-evidence = Repoaineistosta karsittu { $lines } riviä
 history-trimmed-files = Tiedostokontekstista karsittu { $lines } riviä
 history-trimmed-none = Konteksti mahtui budjettiin
+
+ui-node-pool = Solmupooli (Nodes)
+ui-node-pool-saved = Solmupooli tallennettu.

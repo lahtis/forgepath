@@ -950,6 +950,35 @@ pub fn with_role_entries(mut graph: crate::domain::graph::Graph) -> crate::domai
     graph
 }
 
+pub fn core_config_source(project: &str, explicit: Option<&str>) -> Result<std::path::PathBuf, String> {
+    let cwd = std::env::current_dir().map_err(|error| error.to_string())?;
+    if let Some(path) = explicit {
+        Ok(cwd.join(path))
+    } else {
+        let global = dirs::config_dir().map(|dir| dir.join("forgepath/config.toml"));
+        [cwd, Path::new(project).to_owned()]
+            .into_iter()
+            .flat_map(|dir| [dir.join("config.toml"), dir.join("pyproject.toml")])
+            .chain(global)
+            .find(|path| {
+                path.is_file()
+                    && (path
+                        .file_name()
+                        .is_some_and(|name| name != "pyproject.toml")
+                        || std::fs::read_to_string(path)
+                            .ok()
+                            .and_then(|text| text.parse::<toml::Value>().ok())
+                            .is_some_and(|value| {
+                                value
+                                    .get("tool")
+                                    .and_then(|tool| tool.get("forgepath"))
+                                    .is_some()
+                            }))
+            })
+            .ok_or_else(|| "No Forgepath configuration found for the project run".into())
+    }
+}
+
 pub fn project_run_config(
     project: &str,
 ) -> Result<(Option<String>, Option<tempfile::NamedTempFile>, bool, bool), String> {
@@ -1014,32 +1043,7 @@ pub fn project_run_config(
     {
         return Ok((explicit, None, false, false));
     }
-    let cwd = std::env::current_dir().map_err(|error| error.to_string())?;
-    let source = if let Some(path) = &explicit {
-        cwd.join(path)
-    } else {
-        let global = dirs::config_dir().map(|dir| dir.join("forgepath/config.toml"));
-        [cwd, Path::new(project).to_owned()]
-            .into_iter()
-            .flat_map(|dir| [dir.join("config.toml"), dir.join("pyproject.toml")])
-            .chain(global)
-            .find(|path| {
-                path.is_file()
-                    && (path
-                        .file_name()
-                        .is_some_and(|name| name != "pyproject.toml")
-                        || std::fs::read_to_string(path)
-                            .ok()
-                            .and_then(|text| text.parse::<Value>().ok())
-                            .is_some_and(|value| {
-                                value
-                                    .get("tool")
-                                    .and_then(|tool| tool.get("forgepath"))
-                                    .is_some()
-                            }))
-            })
-            .ok_or("No Forgepath configuration found for the project run")?
-    };
+    let source = core_config_source(project, explicit.as_deref())?;
     let text = std::fs::read_to_string(&source).map_err(|error| error.to_string())?;
     let mut config: Value = text
         .parse::<Value>()
