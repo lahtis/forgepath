@@ -11,6 +11,7 @@ from .code_intel import PythonAstCache, parse_python
 from .python_graph import PythonGraph, build_python_graph, collect_facts
 
 DEFAULT_IGNORE_DIRS = {
+    "scratch",
     ".git", "__pycache__", "venv", ".venv", "env", "build", "dist",
     "node_modules", ".mypy_cache", ".pytest_cache", ".ruff_cache",
 }

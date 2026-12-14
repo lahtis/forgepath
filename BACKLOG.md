@@ -7,6 +7,7 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Kehityssuunnitelmat
+- Työkalusilmukka tallentaa tarvittaessa ajokohtaisia muistiinpanoja projektin scratch-kansioon.
 - Paikallisen mallipalvelimen puuttuva malli karanteenataan pysyvän mallivirheen (`NOT_FOUND`/`MODEL_REQUIRES_PAID_PLAN`) jälkeen `agent.max_cooldown_seconds` ajaksi eikä Ollama-poikkeus nollaa karanteenia, joten kuollutta mallia yritetään kerran eikä joka uusintakierroksella.
 - Routerin `model_sync_suggestion` hakee providerin `/models`-listan ja ehdottaa lähintä saman perheen mallia, kun paikallista `model_stats`-evidenssiä ei ole; config-tarkistus ja `providers suggest/check/sync` käyttävät samaa perhepohjaista valintaa (`core/model_sync.py`).
 - `get_diff` sisältää uudet seuraamattomat tiedostot new-file-diffeinä, joten vain tiedostoja luova patch ei näytä tyhjää diffiä; orchestraattori varoittaa, jos applays tuottaa tyhjän working tree -diffin.

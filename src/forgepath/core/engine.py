@@ -604,6 +604,7 @@ class ForgepathEngine:
             {"role": "system", "content": system},
             {"role": "user", "content": user},
         ]
+        scratch_notes: Path | None = None
         scratchpad_entries: list[dict[str, Any]] = []
         _tool_observations: list[dict[str, Any]] = []
         token_budget = 24000
@@ -806,6 +807,16 @@ class ForgepathEngine:
                     score += 2
 
                 scratchpad_entries.append({"step": step, "text": obs[:240], "score": score, "kind": "observation"})
+
+                if score >= 5 and not dry_run:
+                    try:
+                        if scratch_notes is None:
+                            scratch_notes = self.git.create_scratch_notes()
+                        with scratch_notes.open("a", encoding="utf-8") as notes:
+                            note = scrub_secret_text(obs[:240]).replace("\n", " ")
+                            notes.write(f"- Step {step}: {note}\n")
+                    except OSError as error:
+                        yield AgentEvent("status", f"Could not save scratch notes: {scrub_secret_text(str(error))}")
 
                 # cross-tool staleness/conflict handling
 

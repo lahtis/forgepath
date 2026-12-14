@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Save significant tool-loop observations in project-local scratch notes excluded from Git.
 - Quarantine a missing model on Ollama endpoints after a permanent model error (`NOT_FOUND`/`MODEL_REQUIRES_PAID_PLAN`) capped by `agent.max_cooldown_seconds`, and stop the Ollama cooldown carve-out from clearing that quarantine. A dead local model is now tried once per run instead of on every retry round.
 - Model auto-sync: when no local `model_stats` evidence exists, the router `model_sync_suggestion` event now queries the provider `/models` listing (5 s timeout, 10 min cache) and suggests the closest related available model (e.g. `qwen2.5-coder:7b` for a missing `qwen2.5-coder:14b`). The startup config check and `providers suggest/check/sync` reuse the same family-aware matcher (`core/model_sync.py`).
 - Include untracked new files in `GitRepo.get_diff` as new-file unified diffs, so a patch that only creates files no longer reports an empty diff after a successful apply; emit a status warning if an applied patch produces no working-tree diff.

@@ -100,3 +100,5 @@ Tool-loop on kokeellinen opt-in (`--tool-loop` / `agent.tool_loop`).
 - Tool-loop seuraa ristiriitoja/vanhentumisriskejä ja ylläpitää relevance-priorisoitua scratchpad-muistia pitkissä sessioissa.
 
 Oletusmuutospolku on edelleen diff-workflow; `--orchestrate` tarjoaa roolipohjaisen diff-orkestroinnin opt-inina.
+
+Työkalusilmukka voi tallentaa merkittäviä havaintoja, kuten työkalun virheen, projektin `scratch/run-*.md`-tiedostoon. Kansio syntyy ensimmäisestä muistiinpanosta. Forgepath ohittaa kansion Gitin paikallisella `info/exclude`-säännöllä. Esikatseluajo ei kirjoita muistiinpanoja.

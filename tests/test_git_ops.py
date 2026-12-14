@@ -199,3 +199,14 @@ def test_get_diff_can_skip_untracked_files(temp_git_repo: Path):
 
     assert repo.get_diff() != ""
     assert repo.get_diff(include_untracked=False) == ""
+
+
+def test_scratch_notes_are_project_local_and_ignored(temp_git_repo: Path):
+    repo = GitRepo(temp_git_repo)
+    assert not (temp_git_repo / "scratch").exists()
+    first = repo.create_scratch_notes()
+    second = repo.create_scratch_notes()
+    assert first != second
+    assert first.parent == temp_git_repo / "scratch"
+    first.write_text("- Tool failed\n", encoding="utf-8")
+    assert repo.is_clean()

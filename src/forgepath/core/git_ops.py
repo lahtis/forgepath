@@ -34,6 +34,31 @@ class GitRepo:
             error=res.stderr.strip(),
         )
 
+    def create_scratch_notes(self) -> Path:
+        """Create a private run notes file in the project's ignored scratch directory."""
+        scratch = self.repo_path / "scratch"
+        if scratch.is_symlink():
+            raise OSError("The scratch directory must be inside the project")
+        tracked = self._run("ls-files", "--", "scratch/")
+        if not tracked.success or tracked.output:
+            raise OSError("The scratch directory must not contain tracked files")
+        exclude = self._run("rev-parse", "--git-path", "info/exclude")
+        if not exclude.success:
+            raise OSError("Could not locate Git's local exclude file")
+        exclude_path = self.repo_path / exclude.output
+        exclude_path.parent.mkdir(parents=True, exist_ok=True)
+        with exclude_path.open("a+", encoding="utf-8") as rules:
+            rules.seek(0)
+            if "/scratch/" not in rules.read().splitlines():
+                rules.write("\n/scratch/\n")
+        if not self._run("check-ignore", "--no-index", "--", "scratch/").success:
+            raise OSError("Git does not ignore the scratch directory")
+        scratch.mkdir(exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            dir=scratch, prefix="run-", suffix=".md", delete=False,
+        ) as note:
+            return Path(note.name)
+
     def is_clean(self) -> bool:
         """Check whether the working tree is clean before running the agent."""
         res = self._run("status", "--porcelain")
