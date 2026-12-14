@@ -1140,6 +1140,8 @@ class AgentConfig:
     planner_response_tokens: int | None = None
     max_context_files: int = DEFAULT_MAX_CONTEXT_FILES
     verify_default: bool = True
+    max_retries: int = 3
+    run_deadline_seconds: int = 0
     max_diff_attempts_per_provider: int = 3
     tool_loop_default: bool = False
     audit_log_path: str = ""
@@ -1355,6 +1357,8 @@ class AgentConfig:
         max_cooldown_seconds = int(agent_raw.get("max_cooldown_seconds", max(cooldown_seconds * 8, 3600)))
         max_llm_calls_per_run = int(agent_raw.get("max_llm_calls_per_run", 40))
         max_planner_retries = agent_raw.get("max_planner_retries", DEFAULT_MAX_PLANNER_RETRIES)
+        max_retries = max(1, int(agent_raw.get("max_retries", 3)))
+        run_deadline_seconds = max(0, int(agent_raw.get("run_deadline_seconds", 0)))
         max_diff_attempts_per_provider = max(1, int(agent_raw.get("max_diff_attempts_per_provider", 3)))
         tool_loop_default = bool(agent_raw.get("tool_loop", False))
         audit_log_path = str(agent_raw.get("audit_log", "") or agent_raw.get("audit_log_path", "") or "")
@@ -1568,6 +1572,8 @@ class AgentConfig:
             planner_response_tokens=agent_raw.get("planner_response_tokens"),
             max_context_files=agent_raw.get("max_context_files", DEFAULT_MAX_CONTEXT_FILES),
             verify_default=bool(agent_raw.get("verify_default", True)),
+            max_retries=max_retries,
+            run_deadline_seconds=run_deadline_seconds,
             max_diff_attempts_per_provider=max_diff_attempts_per_provider,
             tool_loop_default=tool_loop_default,
             audit_log_path=audit_log_path,
@@ -1686,6 +1692,10 @@ class AgentConfig:
             raise ValueError("agent.max_context_files must be a positive integer")
         if not isinstance(self.verify_default, bool):
             raise ValueError("agent.verify_default must be a boolean")
+        if not isinstance(self.max_retries, int) or self.max_retries < 1:
+            raise ValueError("agent.max_retries must be >= 1")
+        if not isinstance(self.run_deadline_seconds, int) or self.run_deadline_seconds < 0:
+            raise ValueError("agent.run_deadline_seconds must be >= 0")
         if self.max_diff_attempts_per_provider < 1:
             raise ValueError("agent.max_diff_attempts_per_provider must be >= 1")
         if not isinstance(self.load_dotenv, bool):
@@ -1733,6 +1743,8 @@ class AgentConfig:
             "planner_repo_map_chars": self.planner_repo_map_chars,
             "max_context_files": self.max_context_files,
             "verify_default": bool(self.verify_default),
+            "max_retries": self.max_retries,
+            "run_deadline_seconds": self.run_deadline_seconds,
             "max_diff_attempts_per_provider": self.max_diff_attempts_per_provider,
             "tool_loop": self.tool_loop_default,
             "hot_reload": self.hot_reload,

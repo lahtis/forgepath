@@ -1101,6 +1101,9 @@ class ForgepathEngine:
         if confirm is not None:
             self.confirm = bool(confirm)
         try:
+            import time as _time
+            run_deadline_seconds = int(getattr(self.config, "run_deadline_seconds", 0) or 0) if self.config else 0
+            self._run_deadline_at = (_time.monotonic() + run_deadline_seconds) if run_deadline_seconds > 0 else None
             if tool_loop:
                 yield from self._run_tool_loop_impl(prompt, dry_run=dry_run, no_branch=no_branch)
                 return
@@ -1110,6 +1113,7 @@ class ForgepathEngine:
                 no_verify=bool(no_verify) or not verify_default,
             )
         finally:
+            self._run_deadline_at = None
             if trace_started:
                 try:
                     end_request()
@@ -1333,9 +1337,13 @@ class ForgepathEngine:
 
         yield AgentEvent("status", "Coder is writing changes...")
 
-        max_retries = 3
+        max_retries = max(1, int(getattr(self.config, "max_retries", 3) or 3)) if self.config is not None else 3
         reviewed_once = False
         for attempt in range(max_retries):
+            _deadline_at = getattr(self, "_run_deadline_at", None)
+            if _deadline_at is not None and __import__('time').monotonic() >= _deadline_at:
+                yield AgentEvent("error", "Run wall-clock deadline exceeded; stopping cleanly before next attempt.")
+                return
             try:
                 coder_request_messages = _BudgetedMessages(_coder_messages_for)
                 coder_resp = self.router.complete_messages(
