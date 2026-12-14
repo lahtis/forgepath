@@ -7,6 +7,7 @@
 | Suunnitelma | Sisältö ja tila |
 | --- | --- |
 | [Painotettu kiintiöreititys](painotettu-kiintioreititys.md) | Mallikohtaiset pyyntöikkunat ja jaettu painotettu tokenibudjetti. |
+| [Mallikohtainen kontekstibudjetti](mallikohtainen-kontekstibudjetti.md) | Plannerin ja Coderin kontekstin keruu, repokartan rajaus ja verkoton hyväksymistesti. |
 | [Suunnitelma-ajon jäljitettävyys GTK4:ssä](gtk4-suunnitelma-ajon-jaljitettavyys.md) | Suunnitelma yhdistää tehtävän, diffin ja tarkistustuloksen ja näyttää mallivalinnan sekä pysähtymisen syyn chatissa. |
 | [Tarjoajakohtaiset pyyntöparametrit ja virheluokittelu](provider-extra-body-ja-fallback.md) | Virheluokittelu/failover ja `extra_body` (reserved-key guard, redaktio) toteutettu; katso suunnitelma yksityiskohdista. |
 | [Mallien auto-sync ja reititysehdotukset](model-auto-sync-ja-reititysehdotus.md) | Suunnitelma opt-in `suggest/apply` -mallikorjauksille ja `model_stats`/benchmark-dataan perustuville reititysehdotuksille. |
