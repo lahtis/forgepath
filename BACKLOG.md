@@ -7,8 +7,9 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Kehityssuunnitelmat
+- Plannerin ja Coderin tokenibudjetti lasketaan jokaiselle malliyritykselle.
 - Plannerin ja Coderin repokarttarajat ovat säädettävissä. Coderin kartasta karsitaan kokonaan luetut tiedostot.
-- Oletusarvoisen diff-ajon Plannerin repokartta on rajattu. Mallikohtainen tokenibudjetti on jatkotyö.
+- Oletusarvoisen diff-ajon Plannerin repokartta on rajattu.
 - Työkalusilmukka lukee viimeisimmät projektin scratch-muistiinpanot ajon alussa.
 - Työkalusilmukka tallentaa tarvittaessa ajokohtaisia muistiinpanoja projektin scratch-kansioon.
 - Paikallisen mallipalvelimen puuttuva malli karanteenataan pysyvän mallivirheen (`NOT_FOUND`/`MODEL_REQUIRES_PAID_PLAN`) jälkeen `agent.max_cooldown_seconds` ajaksi eikä Ollama-poikkeus nollaa karanteenia, joten kuollutta mallia yritetään kerran eikä joka uusintakierroksella.

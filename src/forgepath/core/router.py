@@ -17,6 +17,7 @@ from typing import Any
 from uuid import uuid4
 
 from .config import AgentConfig, get_global_config_path, reload_global_dotenv_if_changed
+from .context_budget import fit_context
 from .errors import ErrorParser
 from .errors.classify import (
     PROVIDER_CONCURRENCY_LIMIT,
@@ -1008,6 +1009,7 @@ class ModelRouter:
         exclude_providers: set[str] | list[str] | None = None,
         *,
         quality_mode: str | None = None,
+        context_budget: bool = False,
     ) -> ChatResponse:
         return self.complete_messages(
             role=role,
@@ -1024,6 +1026,7 @@ class ModelRouter:
             guard_schema=guard_schema,
             exclude_providers=exclude_providers,
             quality_mode=quality_mode,
+            context_budget=context_budget,
         )
 
     async def complete_async(
@@ -1088,6 +1091,7 @@ class ModelRouter:
         *,
         quality_mode: str | None = None,
         quality_run_id: str | None = None,
+        context_budget: bool = False,
         _cancel: Event | None = None,
     ) -> ChatResponse:
         # Keys: reload .env when changed (cheap mtime check, override only dotenv-managed keys).
@@ -1309,7 +1313,25 @@ class ModelRouter:
             if output_kind == "edit_json" and (ep.is_ollama or ep.supports_json_mode is True):
                 extra_body = {"response_format": {"type": "json_object"}, **ep.extra_body}
                 request_endpoint = replace(ep, extra_body=extra_body)
-            attempt_messages = list(messages)
+            repair_messages: list[dict] = []
+            output_reserve = 0
+            input_limit = 0
+            if context_budget:
+                window = getattr(profile, "model_context_windows", {}).get(ep.model, ep.max_ctx)
+                if ep.num_ctx is not None:
+                    window = min(window, ep.num_ctx)
+                extra = dict(request_endpoint.extra_body)
+                output_key = "max_completion_tokens" if "max_completion_tokens" in extra else "max_tokens"
+                configured = extra.get(output_key)
+                default_reserve = 1024 if role == "planner" else 4096
+                output_reserve = min(default_reserve, max(1, window // 4))
+                if type(configured) is int and configured > 0:
+                    output_reserve = min(configured, max(1, window - 1))
+                input_limit = window - output_reserve
+                extra[output_key] = output_reserve
+                if output_key == "max_completion_tokens":
+                    extra.pop("max_tokens", None)
+                request_endpoint = replace(request_endpoint, extra_body=extra)
             last_latency_ms: float | None = None
             for local_attempt in range(1, max_attempts_per_model + 1):
                 _check_cancelled()
@@ -1322,9 +1344,25 @@ class ModelRouter:
                     if wait_seconds > 0:
                         retry_at[endpoint_key] = time.monotonic() + wait_seconds
                         return None
+                attempt_messages = [*messages, *repair_messages]
+                if context_budget:
+                    fitted = fit_context(
+                        attempt_messages, input_limit=input_limit, model=ep.model, provider=ep.name,
+                    )
+                    if fitted is None:
+                        detail = "required prompt exceeds model context budget"
+                        errors.append(f"{ep.name}/{ep.model}: {detail}")
+                        failed_endpoints.add(endpoint_key)
+                        record_event(
+                            "provider_context_skip", role=role, provider=ep.name, model=ep.model,
+                            input_limit=input_limit, output_reserve=output_reserve,
+                        )
+                        self._emit_event(on_event, "context_skip", ep, attempt_no, detail)
+                        return None
+                    attempt_messages = fitted
                 amount = math.ceil(multiplier * (
                     estimate_messages_tokens(attempt_messages, model=ep.model, provider=ep.name)
-                    + quota_config.get("output_token_estimate", 0)
+                    + quota_config.get("output_token_estimate", output_reserve)
                 )) if budgets else 0
                 now_wall, now_mono = time.time(), time.monotonic()
                 token_windows = [
@@ -1499,10 +1537,10 @@ class ModelRouter:
                                     "Return a corrected, self-contained response in the expected format. "
                                     "Return only the corrected content, with no explanation."
                                 )
-                            attempt_messages = list(attempt_messages) + [
+                            repair_messages.extend([
                                 {"role": "assistant", "content": scrub_secret_text(text) if isinstance(text, str) else text},
                                 {"role": "user", "content": repair_msg},
-                            ]
+                            ])
                             continue
 
                         with self._state_lock:

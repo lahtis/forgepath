@@ -1256,7 +1256,7 @@ def orchestrate_diff_task(
             try:
                 resp = router.complete_messages(
                     "planner", messages, temperature=0.1, role_hint=planner_hint,
-                    output_kind="json", on_event=_router_on_event,
+                    output_kind="json", on_event=_router_on_event, context_budget=True,
                 )
             except Exception as exc:
                 reason = str(exc)
@@ -1672,6 +1672,7 @@ def orchestrate_diff_task(
                             exclude_providers=excluded_content_providers or None,
                             quality_mode="edit" if edit_mode else "diff",
                             quality_run_id=quality_run_id,
+                            context_budget=True,
                         )
                     except Exception as e:
                         if bool(getattr(e, "validation_exhausted", False)):
@@ -1832,6 +1833,7 @@ def orchestrate_diff_task(
                             exclude_providers=excluded_content_providers or None,
                             quality_mode="edit" if edit_mode else "diff",
                             quality_run_id=quality_run_id,
+                            context_budget=True,
                         )
                     except ProvidersUnavailableError as exc:
                         if last_patch_failure is None or not excluded_content_providers:

@@ -993,6 +993,7 @@ class ForgepathEngine:
                     temperature=0.1,
                     role_hint=self._role_hint("planner"),
                     output_kind="json",
+                    context_budget=True,
                 )
             except Exception as exc:
                 reason = str(exc)
@@ -1095,7 +1096,7 @@ class ForgepathEngine:
         reviewed_once = False
         for attempt in range(max_retries):
             try:
-                coder_resp = self.router.complete("coder", coder_system, coder_user, role_hint=self._role_hint("coder"), quality_mode="diff")
+                coder_resp = self.router.complete("coder", coder_system, coder_user, role_hint=self._role_hint("coder"), quality_mode="diff", context_budget=True)
                 diff_text = self._extract_diff(coder_resp.content)
 
                 if not self._looks_like_unified_diff(diff_text):

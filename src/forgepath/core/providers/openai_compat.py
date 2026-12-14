@@ -134,7 +134,7 @@ def _ollama_chat_payload(payload: dict[str, Any], num_ctx: int) -> dict[str, Any
     for key in ("temperature", "top_p", "seed", "stop", "frequency_penalty", "presence_penalty"):
         if key in request:
             options[key] = request.pop(key)
-    max_tokens = request.pop("max_tokens", None)
+    max_tokens = request.pop("max_completion_tokens", request.pop("max_tokens", None))
     if max_tokens is not None:
         options["num_predict"] = max_tokens
     options["num_ctx"] = num_ctx

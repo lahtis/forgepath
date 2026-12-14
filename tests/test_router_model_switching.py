@@ -53,3 +53,90 @@ def test_model_switching_tries_alternate_model_before_next_provider(monkeypatch,
     assert [(event["provider"], event["model"]) for event in outcomes] == expected
     assert all(event.get("error_code") for event in outcomes[:-1])
     assert outcomes[-1]["outcome"] == "success"
+
+
+@pytest.mark.parametrize("role", ["planner", "coder"])
+def test_context_budget_is_rebuilt_for_each_fallback(monkeypatch, role):
+    from forgepath.core import prompts
+    from forgepath.core.token_estimation import estimate_messages_tokens
+
+    cfg = AgentConfig.from_dict({
+        "providers": {
+            "primary": {
+                "base_url": "https://primary.invalid/v1",
+                "model": "large",
+                "max_ctx": 16_000,
+                "models": ["small"],
+                "model_switching": True,
+                "model_context_windows": {"small": 4096},
+            },
+            "backup": {
+                "base_url": "https://backup.invalid/v1", "model": "tiny", "max_ctx": 2048,
+            },
+        },
+        "roles": {"planner": ["primary", "backup"], "coder": ["primary", "backup"]},
+        "agent": {"cooldown_seconds": 0, "max_cooldown_seconds": 0},
+    })
+    repo_map = "\n".join(f"FILE: component_{index}.py" for index in range(1000))
+    task = "Preserve the unique task instruction."
+    if role == "planner":
+        user = prompts.USER_PLANNER.format(repo_map=repo_map, prompt=task)
+    else:
+        user = prompts.USER_CODER.format(
+            repo_map=repo_map, prompt=task, repo_evidence="Optional git context",
+            plan_desc="Implement the selected change.",
+            file_context="=== selected.py ===\n" + "\n".join(
+                f"{index} | value_{index} = 'source text'" for index in range(500)
+            ),
+        )
+
+    calls = []
+
+    def offline_chat(ep, messages, **kwargs):
+        calls.append((ep, messages))
+        if ep.model != "tiny":
+            raise RuntimeError("Offline fixture fallback")
+        return "ok", None, None
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", offline_chat)
+    messages = [{"role": "system", "content": "Keep these instructions."}, {"role": "user", "content": user}]
+    response = ModelRouter.from_config(cfg).complete_messages(role, messages, context_budget=True)
+    assert response.model_used == "tiny"
+    assert [ep.model for ep, _ in calls] == ["large", "small", "tiny"]
+    counts = []
+    for (ep, sent), window in zip(calls, (16_000, 4096, 2048), strict=True):
+        reserve = ep.extra_body["max_tokens"]
+        estimated = estimate_messages_tokens(sent, model=ep.model, provider=ep.name)
+        assert 0 < reserve and estimated + reserve <= window
+        assert sent[0] == messages[0]
+        assert task in sent[1]["content"]
+        if role == "coder":
+            assert "Implement the selected change." in sent[1]["content"]
+            assert "=== selected.py ===\n0 | value_0" in sent[1]["content"]
+        counts.append(len(sent[1]["content"]))
+    assert counts[0] > counts[1] > counts[2]
+    assert messages[1]["content"] == user
+
+
+def test_context_budget_skips_a_model_that_cannot_fit_required_instructions(monkeypatch):
+    cfg = AgentConfig.from_dict({
+        "providers": {
+            "small": {"base_url": "https://small.invalid/v1", "model": "small", "max_ctx": 32},
+            "large": {"base_url": "https://large.invalid/v1", "model": "large", "max_ctx": 4096},
+        },
+        "roles": {"planner": ["small", "large"], "coder": ["large"]},
+    })
+    calls = []
+
+    def offline_chat(ep, messages, **kwargs):
+        calls.append(ep.model)
+        return "ok", None, None
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", offline_chat)
+    response = ModelRouter.from_config(cfg).complete_messages(
+        "planner",
+        [{"role": "user", "content": "Required instructions. " * 100}],
+        context_budget=True,
+    )
+    assert response.model_used == "large"
+    assert calls == ["large"]

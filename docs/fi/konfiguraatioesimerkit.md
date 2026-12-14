@@ -445,3 +445,24 @@ Lisää arvot konfiguraation olemassa olevaan `[agent]`-tauluun. Nämä ovat ole
 planner_repo_map_chars = 12000
 coder_repo_map_chars = 6000
 ```
+
+
+### Mallikohtainen tokenibudjetti
+
+Diff-ajon Planner ja Coder sovittavat lähetettävän promptin valitun mallin konteksti-ikkunaan. Budjetti lasketaan uudelleen myös saman tarjoajan sisäisessä mallinvaihdossa. Tarjoajan `max_ctx` on oletusikkuna kaikille sen malleille. Mallikohtaiset poikkeukset voi antaa taulussa `model_context_windows`.
+
+```toml
+[providers.example]
+base_url = "https://example.invalid/v1"
+model = "primary"
+max_ctx = 32768
+model_switching = true
+models = ["backup"]
+
+[providers.example.model_context_windows]
+backup = 8192
+```
+
+Oletuksena Planner varaa vastaukseen enintään 1 024 tokenia ja Coder 4 096 tokenia, kuitenkin enintään neljäsosan ikkunasta. Tarjoajan `extra_body.max_tokens` tai `extra_body.max_completion_tokens` voi määrittää oman vastausrajan. Jos Ollaman `num_ctx` on pienempi kuin määritetty ikkuna, käytetään pienempää arvoa.
+
+Tokenimäärä arvioidaan paikallisesti. Git- ja symbolievidenssi sekä repokartta väistyvät ennen lähdekoodia. Jos pakolliset ohjeet, tehtävä ja mahdollinen suunnitelma eivät mahdu, reititin ohittaa ehdokkaan ennen verkkokutsua. Repokartan merkkirajat vaikuttavat edelleen ennen tokenibudjetointia.
