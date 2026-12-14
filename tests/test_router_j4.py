@@ -491,3 +491,41 @@ def test_same_sqlite_state_shares_node_rpm_across_router_instances(monkeypatch, 
     with pytest.raises(RuntimeError, match="quota|rate limits"):
         router2.complete("planner", "System", "Task")
     assert calls == ["worker"]
+
+
+def test_node_rpm_next_at_is_separate_from_actual_retry_when_other_quota_blocks_longer(monkeypatch, tmp_path):
+    from forgepath.core.pool import Node, NodePool
+
+    now = [1000.0]
+    monkeypatch.setattr("time.time", lambda: now[0])
+    monkeypatch.setattr("time.monotonic", lambda: now[0])
+    events = []
+
+    def offline_chat(ep, **kwargs):
+        return "ok"
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", offline_chat)
+    monkeypatch.setattr("forgepath.core.router.record_event", lambda event, **data: events.append((event, data)))
+    worker = Node("worker", "http://127.0.0.1:11434/v1", models=["local"], rpm_limit=1)
+    router = ModelRouter({"planner": []}, node_pool=NodePool([worker]))
+
+    real_reserve = router._quota.reserve
+
+    def reserve_then_block_longer(configured_windows, token_windows, amount):
+        # First call: consume normally. Second call: node RPM would free at +60s,
+        # but another quota blocks much longer.
+        if not getattr(reserve_then_block_longer, "used", False):
+            reserve_then_block_longer.used = True
+            return real_reserve(configured_windows, token_windows, amount)
+        return (7200.0, "request_quota", [], [])
+
+    monkeypatch.setattr(router._quota, "reserve", reserve_then_block_longer)
+
+    assert router.complete("planner", "System", "Task").provider_used == "worker"
+    with pytest.raises(RuntimeError, match="quota|rate limits"):
+        router.complete("planner", "System", "Task")
+
+    blocked = next(data for event, data in events if event == "provider_rate_limit_skip")
+    assert blocked["meta"]["node_rpm_next_at"] == 1060.0  # raw RPM window release
+    assert blocked["meta"]["node_next_attempt_at"] == 8200.0  # actual retry (time.time + wait)
+    assert blocked["wait_seconds"] == 7200.0

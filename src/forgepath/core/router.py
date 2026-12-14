@@ -1280,6 +1280,7 @@ class ModelRouter:
                     record_event(
                         "provider_rate_limit_skip", role=role, provider=ep.name, model=ep.model,
                         selection_path=selection_path, wait_seconds=ready - now, node=node_name,
+                        meta={"node_next_attempt_at": time.time() + (ready - now)},
                     )
                     self._emit_event(on_event, "cooldown_skip", ep, attempt_no, "rate limit exhausted")
                     return None
@@ -1433,6 +1434,7 @@ class ModelRouter:
                     shared_db = (
                         getattr(self.state_db, "path", None) if reason == "shared_quota_cooldown" else None
                     )
+                    next_attempt_at = time.time() + wait if math.isfinite(wait) else None
                     record_event(
                         "provider_rate_limit_skip", role=role, provider=ep.name, model=ep.model,
                         reason=reason, wait_seconds=wait if math.isfinite(wait) else None,
@@ -1443,7 +1445,8 @@ class ModelRouter:
                             "node_tags": node.display_tags(),
                             "node_rpm_limit": node.rpm_limit,
                             **node_rpm_status(),
-                        } if node is not None else {},
+                            "node_next_attempt_at": next_attempt_at,
+                        } if node is not None else {"node_next_attempt_at": next_attempt_at},
                     )
                     if math.isfinite(wait):
                         retry_at[endpoint_key] = time.monotonic() + wait
