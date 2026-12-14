@@ -29,3 +29,7 @@ Chat näyttää käynnissä olevan tehtävän sekä valmiiden ja jäljellä olev
 Suunnitelma-ajossa testitehtävä tunnistetaan tehtävän tekstistä (esimerkiksi `pytest`, `tests` tai `testaa`). Forgepath ajaa projektikansiossa `python -m pytest -q` käyttäen projektin `.venv/bin/python`-tulkkia tai `python3`:a. Jos testejä ei löydy, ne epäonnistuvat tai pytestiä ei voi ajaa, tehtävä jää auki ja ajo pysähtyy.
 
 Komento `/cancel` pysäyttää käynnissä olevan Forgepath-prosessin myös sen jälkeen, kun prosessi on sulkenut stdoutin. Chat näyttää ajon päättymisen, peruutuksen tai prosessi- ja tulostevirheet.
+
+### Suunnitelma-ajon jatkaminen
+
+`/continue` (tai `/jatka`) valitsee aktiivisen projektin viimeksi ajetun suunnitelman ajohistoriasta. Se lukee tiedoston uudelleen kansiosta `docs/plans/`, ohittaa `[x]`-merkityt tehtävät ja jatkaa ensimmäisestä avoimesta tehtävästä. Komento toimii myös sovelluksen uudelleenkäynnistyksen jälkeen. Jos haluat valita toisen suunnitelman, käytä esimerkiksi komentoa `/run plan-1.md`.

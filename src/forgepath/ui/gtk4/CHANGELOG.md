@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Add /continue to resume the active project’s latest plan run from its first open task.
 - Add a per-connection model field for local connections in project settings, including profile-backed Ollama connections, so two local servers (for example two Ollama hosts) can use different models. The local fallback setup form accepts the optional model too; an empty value keeps the engine template or profile default.
 - Add an Enabled view with role groups and fallback service selection.
 - Save project routing graphs and use their linked providers during implementation runs.

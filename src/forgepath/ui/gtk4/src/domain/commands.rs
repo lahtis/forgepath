@@ -3,6 +3,7 @@ pub enum Command {
     Plan,
     SavePlan,
     Run { name: Option<String> },
+    Continue,
     Cancel,
     ShowDiff,
     ShowPlan { name: Option<String> },
@@ -41,6 +42,7 @@ pub fn parse_command(input: &str) -> Option<Command> {
         "/run" | "/toteuta" => Some(Command::Run {
             name: arg.map(str::to_owned),
         }),
+        "/continue" | "/jatka" => Some(Command::Continue),
         "/cancel" | "/peru" => Some(Command::Cancel),
         "/show-diff" | "/diff" | "/nayta-diff" => Some(Command::ShowDiff),
         "/show" => Some(Command::ShowPlan { name: arg.map(str::to_owned) }),
@@ -164,6 +166,12 @@ pub fn slugify(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_continue() {
+        assert_eq!(parse_command("/continue"), Some(Command::Continue));
+        assert_eq!(parse_command("/jatka"), Some(Command::Continue));
+    }
 
     #[test]
     fn parses_bilingual_commands() {

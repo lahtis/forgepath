@@ -4,7 +4,7 @@
 
 use crate::domain::events::ForgepathEvent;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
@@ -93,10 +93,54 @@ pub struct PlanHistory {
 }
 
 impl PlanHistory {
+    pub fn latest_plan(repo: &str) -> std::io::Result<Option<String>> {
+        Self::latest_plan_in(&Self::directory()?, Path::new(repo))
+    }
+
+    fn directory() -> std::io::Result<PathBuf> {
+        dirs::cache_dir()
+            .map(|path| path.join("forgepath/ui/gtk4/plan-runs"))
+            .ok_or_else(|| std::io::Error::other("No cache directory"))
+    }
+
+    fn latest_plan_in(directory: &Path, repo: &Path) -> std::io::Result<Option<String>> {
+        use std::io::{BufRead, BufReader, Read};
+
+        let entries = match std::fs::read_dir(directory) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let mut files = Vec::new();
+        for entry in entries {
+            let entry = entry?;
+            let path = entry.path();
+            if path.extension().is_some_and(|ext| ext == "jsonl") && entry.file_type()?.is_file() {
+                let metadata = entry.metadata()?;
+                files.push((metadata.created().or_else(|_| metadata.modified()).ok(), path));
+            }
+        }
+        files.sort_unstable_by(|a, b| b.cmp(a));
+
+        for (_, path) in files {
+            let Ok(file) = std::fs::File::open(path) else { continue };
+            let mut line = String::new();
+            if BufReader::new(file).take(64 * 1024).read_line(&mut line).is_err() {
+                continue;
+            }
+            let Ok(header) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
+            let data = &header["data"];
+            if header["event"] == "run_started" && data["project"].as_str().map(Path::new) == Some(repo) {
+                if let Some(plan) = data["plan"].as_str().filter(|plan| plan.ends_with(".md")) {
+                    return Ok(Some(plan.to_owned()));
+                }
+            }
+        }
+        Ok(None)
+    }
+
     pub fn create(repo: &str, plan: &str) -> std::io::Result<Self> {
-        let directory = dirs::cache_dir()
-            .ok_or_else(|| std::io::Error::other("No cache directory"))?
-            .join("forgepath/ui/gtk4/plan-runs");
+        let directory = Self::directory()?;
         std::fs::create_dir_all(&directory)?;
         let temporary = tempfile::Builder::new().prefix("run-").suffix(".jsonl").tempfile_in(directory)?;
         let run_id = temporary.path().file_stem().unwrap().to_string_lossy().into_owned();
@@ -490,6 +534,39 @@ impl RunOutcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn continue_resolves_project_history_and_loads_only_open_tasks() {
+        let temp = tempfile::tempdir().unwrap();
+        let repo = temp.path().join("project");
+        let plans = repo.join("docs/plans");
+        std::fs::create_dir_all(&plans).unwrap();
+        std::fs::write(
+            plans.join("plan-1.md"),
+            "## Tasks\n\n- [x] Finished\n- [ ] Resume here\n",
+        ).unwrap();
+
+        let history_dir = temp.path().join("history");
+        assert_eq!(PlanHistory::latest_plan_in(&history_dir, &repo).unwrap(), None);
+        std::fs::create_dir(&history_dir).unwrap();
+        for (file, project, plan) in [
+            ("run-a.jsonl", repo.clone(), "plan-1.md"),
+            ("run-z.jsonl", temp.path().join("other"), "other.md"),
+        ] {
+            let mut history = PlanHistory {
+                file: std::fs::File::create(history_dir.join(file)).unwrap(),
+            };
+            history.record(None, "run_started", serde_json::json!({
+                "project": project, "plan": plan,
+            })).unwrap();
+        }
+
+        let name = PlanHistory::latest_plan_in(&history_dir, &repo).unwrap().unwrap();
+        let plan = super::super::state_store::PlanRun::load(&repo, &name).unwrap();
+        assert_eq!(plan.completed, 1);
+        assert_eq!(plan.tasks, ["Resume here"]);
+    }
+
 
     #[cfg(unix)]
     async fn pytest_must_succeed_before_a_task_is_marked_done() {

@@ -722,3 +722,6 @@ ui-project-oci-read-only-root = OCI vain luku -juuri
 ui-project-bwrap-executable = bwrap-ohjelma
 ui-project-bwrap-network = bwrap-verkko
 ui-project-bwrap-read-only-root = bwrap vain luku -juuri
+
+chat-continue-no-run = Tässä projektissa ei ole aiempaa suunnitelma-ajoa. Etsi suunnitelma komennolla /show plans ja käynnistä se komennolla /run ja tiedostonimellä.
+chat-continue-history-error = Suunnitelma-ajojen historian lukeminen epäonnistui ({ $error }).

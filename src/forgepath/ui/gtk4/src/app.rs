@@ -3742,7 +3742,7 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                     Err(error) => chat.append_message("error", &error),
                 }
             }
-            Command::Run { name } => {
+            command @ (Command::Run { .. } | Command::Continue) => {
                 let Some(repo) = project.clone() else {
                     chat.append_message("system", &crate::i18n::t(lang, "chat-select-project-first"));
                     return;
@@ -3751,6 +3751,22 @@ fn handle_user_input(text: String, state: SharedState, run_state: SharedRunState
                     chat.append_message("system", &crate::i18n::t(lang, "chat-run-already-running"));
                     return;
                 }
+                let name = match command {
+                    Command::Run { name } => name,
+                    _ => match crate::services::runner::PlanHistory::latest_plan(&repo) {
+                        Ok(Some(plan)) => Some(plan),
+                        Ok(None) => {
+                            chat.append_message("system", &crate::i18n::t(lang, "chat-continue-no-run"));
+                            return;
+                        }
+                        Err(error) => {
+                            chat.append_message("error", &crate::i18n::tf(
+                                lang, "chat-continue-history-error", &[("error", &error.to_string())],
+                            ));
+                            return;
+                        }
+                    },
+                };
                 let Some(prompt) = name.filter(|name| {
                     let task = name.trim().to_ascii_lowercase();
                     !matches!(task.as_str(), "" | "suunnitelma" | "plan")
