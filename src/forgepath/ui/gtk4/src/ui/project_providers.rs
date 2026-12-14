@@ -347,9 +347,24 @@ pub fn append_choices(
                     let row = adw::ActionRow::builder()
                         .title(gtk4::glib::markup_escape_text(name))
                         .build();
-                    if is_backup {
-                        row.set_subtitle(&t.text("ui-project-active-backup"));
-                    }
+                    let backup_toggle =
+                        gtk4::CheckButton::with_label(&t.text("ui-project-active-backup"));
+                    backup_toggle.set_valign(gtk4::Align::Center);
+                    backup_toggle.set_active(is_backup);
+                    let backup_ids = backups.clone();
+                    let service_id = id.clone();
+                    let list = active_list.downgrade();
+                    backup_toggle.connect_toggled(move |toggle| {
+                        let mut ids = backup_ids.borrow_mut();
+                        ids.retain(|id| id != &service_id);
+                        if toggle.is_active() {
+                            ids.push(service_id.clone());
+                        }
+                        if let Some(list) = list.upgrade() {
+                            gtk4::glib::idle_add_local_once(move || list.notify("visible"));
+                        }
+                    });
+                    row.add_suffix(&backup_toggle);
                     let options = [
                         "ui-project-cloud-off",
                         "ui-project-cloud-normal",

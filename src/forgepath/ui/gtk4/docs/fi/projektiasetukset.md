@@ -59,6 +59,7 @@ Pilvipalvelun osoite tulee Python-asetuksen samannimisestä tarjoajasta tai GTK4
 Valitse palvelulle **Solmu** ja sille sopiva rooli, avaa päävalikosta reitityskaavio ja lisää palvelu. Vedä yhteys roolin lähtöportista ensimmäisen palvelun tuloporttiin ja jatka tarvittaessa seuraavaan saman roolin palveluun. Valitse **Tallenna reititys**. Planner, Coder, Reviewer ja Tester käyttävät tallennettuja ketjuja. Saman roolin normaalit palvelut lisätään ketjuun ennen kaaviosolmuja. Python-reititin soveltaa ajossa omia kiintiö- ja mallinvalintasääntöjään. Vapaaksi jätettyä solmua voi käyttää kaavion luonnostelussa.
 
 ## Käytössä olevat palvelut ja varapalvelut
+Palvelurivin **Varapalvelu**-valintaruutu näyttää ja muuttaa varapalvelumerkinnän erikseen. Palvelu voi olla samalla **Solmu** ja **Varapalvelu**.
 
 **Mallit ja palvelut → Käytössä** näyttää paikalliset ja pilvipalvelut kunkin roolin omassa kehyksessä. Palveluriviltä voi vaihtaa käyttötapaa. Avaa **Määritä pilvipalvelun varayhteys** ja hae roolin alta vapaa palvelu tai saman roolin Normaali-palvelu ja paina **Lisää varapalvelu**. Voit lisätä useita varapalveluita. Tallenna projektiasetukset, jolloin normaalit varapalvelut tulevat roolin ketjun loppuun lisäysjärjestyksessä. Solmu-tilaan valittu varapalvelu kytketään roolinsa kaavioon automaattisesti projektiasetuksia tallennettaessa. Kaavion solmut tulevat normaalien palveluiden jälkeen.
 
