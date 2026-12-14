@@ -418,3 +418,26 @@ def test_native_graph_prioritizes_task_related_symbols_over_earlier_helper_calls
     task = "Update context selection"
     result = select_files_for_task(tmp_path, task, ["context.py"], GitRepo(tmp_path), 4, python_graph=graph)
     assert result == ["context.py", "engine.py", "orchestrator.py", "test_context.py"]
+
+
+def test_build_repo_map_uses_disk_cache(tmp_path, monkeypatch):
+    from forgepath.core import context as ctx
+
+    monkeypatch.setenv('XDG_CACHE_HOME', str(tmp_path / 'cache'))
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    (repo / 'a.py').write_text('def hello():\n    return 1\n', encoding='utf-8')
+
+    m1 = ctx.build_repo_map(repo)
+    m2 = ctx.build_repo_map(repo)
+    assert m1.summary == m2.summary
+    assert m1.file_count == m2.file_count
+    cache_files = list((tmp_path / 'cache' / 'forgepath' / 'repo_cache' / 'repo_map').glob('*.json'))
+    assert len(cache_files) == 1
+
+    # Change content -> cache key changes (mtime/size may differ; new cache entry).
+    (repo / 'a.py').write_text('def hello2():\n    return 2\n', encoding='utf-8')
+    m3 = ctx.build_repo_map(repo)
+    assert 'hello2' in m3.summary
+    cache_files2 = list((tmp_path / 'cache' / 'forgepath' / 'repo_cache' / 'repo_map').glob('*.json'))
+    assert len(cache_files2) == 2

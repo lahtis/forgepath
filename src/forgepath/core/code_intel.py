@@ -300,16 +300,46 @@ def analyze_file_symbols(
         source = path.read_text(encoding="utf-8")
     except Exception as e:
         return [], f"read-error: {e}"
+    # Disk cache keyed by content hash (best-effort).
+    key = None
+    try:
+        from .repo_cache import _sha256_text, cache_get, cache_set
+        key = _sha256_text(str(path) + "\0" + source)
+        cached = cache_get("symbols", key)
+        if isinstance(cached, dict) and "symbols" in cached:
+            syms = [SymbolInfo(**item) for item in cached.get("symbols") or [] if isinstance(item, dict)]
+            err = cached.get("error")
+            return syms, (str(err) if err is not None else None)
+    except Exception:
+        key = None
     try:
         tree = parse_python(source, str(path), ast_cache=ast_cache)
     except (SyntaxError, ValueError) as exc:
-        return [], f"syntax-error: {_format_syntax_error(exc)}"
+        err = f"syntax-error: {_format_syntax_error(exc)}"
+        try:
+            if key:
+                cache_set("symbols", key, {"symbols": [], "error": err})
+        except Exception:
+            pass
+        return [], err
     except (RecursionError, MemoryError) as exc:
-        return [], _format_parse_error(exc)
+        err = _format_parse_error(exc)
+        try:
+            if key:
+                cache_set("symbols", key, {"symbols": [], "error": err})
+        except Exception:
+            pass
+        return [], err
     try:
-        return _symbols_from_tree(tree), None
+        symbols = _symbols_from_tree(tree)
     except Exception as e:
         return [], f"parse-error: {e}"
+    try:
+        if key:
+            cache_set("symbols", key, {"symbols": [s.to_dict() for s in symbols], "error": None})
+    except Exception:
+        pass
+    return symbols, None
 
 
 def format_symbol_summary(symbols: list[SymbolInfo], max_items: int = 30) -> str:

@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add backlog items for default-path verification gate, parallel local prework/caching, run wall-clock budget + configurable retries, streaming, worktree-based isolation, golden-task CI regression, tree-sitter default, diff/prompt safety hardening, and root artifact cleanup.
 - Add a lightweight post-apply verification gate to the default diff path (changed Python AST/syntax check, optional ruff on changed files, pytest for changed test targets) before reporting task completion. Failed verification rolls back uncommitted changes and requests a repair diff; `--no-verify` / `agent.verify_default=false` disables it.
 - Parallelize local evidence git-history lookups (per-file and keyword log searches) in the default diff path.
+- Add best-effort on-disk cache for repo-map summaries/facts and Python symbol analysis (hash-keyed under `~/.cache/forgepath/repo_cache/`) to avoid repeating expensive repo scans/parses across runs.
 - Ignore local `.claude/`, `.opencode/`, `doc/`, and `uv.lock` artifacts in Git.
 - Document the doctracker `call_graph_view` entity-ID format and wiki lookup workflow in `AGENTS.md`.
 - Keep the router-template tier test on its own state database so repeated runs do not reuse global quota reservations.

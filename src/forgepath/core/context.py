@@ -8,7 +8,8 @@ from pathlib import Path
 
 from .atlas import find_related_files
 from .code_intel import PythonAstCache, parse_python
-from .python_graph import PythonGraph, build_python_graph, collect_facts
+from .python_graph import Import, ModuleFacts, PythonGraph, build_python_graph, collect_facts
+from .repo_cache import cache_get, cache_set, fingerprint_for_files
 
 DEFAULT_IGNORE_DIRS = {
     "scratch",
@@ -115,6 +116,59 @@ def _lightweight_summary(path: Path, rel: Path) -> str:
     return f"FILE: {rel} ({size_str}){hint}"
 
 
+def _facts_to_dict(facts: dict[str, ModuleFacts]) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for rel, mf in facts.items():
+        out[rel] = {
+            "definitions": sorted(mf.definitions),
+            "imports": [
+                {"module": i.module, "line": i.line, "level": i.level, "member": i.member}
+                for i in mf.imports
+            ],
+            "calls": [{"parts": list(parts), "line": line} for parts, line in mf.calls],
+            "bindings": {
+                name: {
+                    "import": {"module": imp.module, "line": imp.line, "level": imp.level, "member": imp.member},
+                    "prefix": list(prefix),
+                }
+                for name, (imp, prefix) in mf.bindings.items()
+            },
+            "wildcard": bool(mf.wildcard),
+        }
+    return out
+
+
+def _facts_from_dict(data: dict[str, dict]) -> dict[str, ModuleFacts]:
+    out: dict[str, ModuleFacts] = {}
+    for rel, mf in (data or {}).items():
+        if not isinstance(mf, dict):
+            continue
+        imports = []
+        for i in mf.get("imports") or []:
+            if not isinstance(i, dict):
+                continue
+            imports.append(Import(i.get("module") or "", int(i.get("line") or 0), int(i.get("level") or 0), i.get("member")))
+        calls = []
+        for c in mf.get("calls") or []:
+            if not isinstance(c, dict):
+                continue
+            parts = tuple(str(p) for p in (c.get("parts") or []) if isinstance(p, str))
+            if parts:
+                calls.append((parts, int(c.get("line") or 0)))
+        bindings = {}
+        for name, b in (mf.get("bindings") or {}).items():
+            if not isinstance(name, str) or not isinstance(b, dict):
+                continue
+            imp = b.get("import") or {}
+            if not isinstance(imp, dict):
+                continue
+            prefix = tuple(str(p) for p in (b.get("prefix") or []) if isinstance(p, str))
+            bindings[name] = (Import(imp.get("module") or "", int(imp.get("line") or 0), int(imp.get("level") or 0), imp.get("member")), prefix)
+        defs = {str(x) for x in (mf.get("definitions") or []) if isinstance(x, str)}
+        out[rel] = ModuleFacts(definitions=defs, imports=imports, calls=calls, bindings=bindings, wildcard=bool(mf.get("wildcard")))
+    return out
+
+
 def build_repo_map(
     repo_path: Path,
     ignore_dirs: set[str] | None = None,
@@ -132,14 +186,12 @@ def build_repo_map(
     if ignore_globs is None:
         ignore_globs = set(DEFAULT_IGNORE_GLOBS)
 
-    lines: list[str] = []
-    file_count = 0
-    python_file_count = 0
     root = repo_path.resolve()
-    python_facts = {}
-
     candidates = _git_tracked_and_unignored(root)
     paths = sorted(candidates) if candidates is not None else sorted(root.rglob("*"))
+
+    # First pass: collect metadata for cache key (cheap stat only).
+    selected: list[tuple[Path, Path, int, int]] = []  # (path, rel, size, mtime_ns)
     for path in paths:
         try:
             rel = path.relative_to(root)
@@ -150,9 +202,35 @@ def build_repo_map(
         try:
             if not path.is_file() or (path.is_symlink() and not path.resolve().is_relative_to(root)):
                 continue
-            size = path.stat().st_size
+            st = path.stat()
         except (OSError, RuntimeError):
             continue
+        selected.append((path, rel, int(st.st_size), int(getattr(st, "st_mtime_ns", int(st.st_mtime * 1e9)))))
+
+    key = fingerprint_for_files(
+        [("cfg", max_file_bytes, 0)]
+        + [(f"ignore:{','.join(sorted(ignore_dirs))}|{','.join(sorted(ignore_globs))}", 0, 0)]
+        + [(rel.as_posix(), size, mtime_ns) for _, rel, size, mtime_ns in selected]
+    )
+    cached = cache_get("repo_map", key)
+    if isinstance(cached, dict):
+        try:
+            facts = _facts_from_dict(cached.get("python_facts") or {})
+            return RepoMap(
+                summary=str(cached.get("summary") or ""),
+                file_count=int(cached.get("file_count") or 0),
+                python_file_count=int(cached.get("python_file_count") or 0),
+                python_graph=build_python_graph(facts),
+            )
+        except Exception:
+            pass
+
+    lines: list[str] = []
+    file_count = 0
+    python_file_count = 0
+    python_facts = {}
+
+    for path, rel, size, _mtime_ns in selected:
         if size > max_file_bytes:
             lines.append(f"FILE: {rel} ({size}B, skipped: too large)")
             file_count += 1
@@ -192,8 +270,15 @@ def build_repo_map(
         else:
             lines.append(_lightweight_summary(path, rel))
 
+    summary = "\n".join(lines)
+    cache_set("repo_map", key, {
+        "summary": summary,
+        "file_count": file_count,
+        "python_file_count": python_file_count,
+        "python_facts": _facts_to_dict(python_facts),
+    })
     return RepoMap(
-        summary="\n".join(lines), file_count=file_count, python_file_count=python_file_count,
+        summary=summary, file_count=file_count, python_file_count=python_file_count,
         python_graph=build_python_graph(python_facts),
     )
 
