@@ -730,3 +730,10 @@ ui-settings-planner-map-limit = Planner repository map character limit
 ui-settings-coder-map-limit = Coder repository map character limit
 ui-settings-map-limit-help = Leave blank to use the Python configuration. Enter 0 to omit the repository map.
 ui-settings-map-limit-invalid = Enter a whole number between 0 and 4294967295 for each map limit.
+
+ui-settings-planner-response = Planner response token reserve
+ui-settings-coder-response = Coder response token reserve
+ui-settings-model-windows = Model context windows (tokens)
+ui-settings-model-windows-help = Enter one provider ID, model ID and token count per line, separated by spaces. Example: ollama qwen2.5-coder:14b 32768. Blank fields inherit Python settings.
+ui-settings-response-invalid = Enter a positive whole number for each response reserve, or leave it blank.
+ui-settings-model-window-invalid = Invalid model context window on line { $line }.

@@ -956,12 +956,15 @@ pub fn project_run_config(
     let ui_settings = settings::default_settings_file()
         .map(|path| settings::load_settings(&path))
         .unwrap_or_default();
-    let map_limits = [
+    let ai_limits = [
         ("planner_repo_map_chars", ui_settings.planner_repo_map_chars),
         ("coder_repo_map_chars", ui_settings.coder_repo_map_chars),
+        ("planner_response_tokens", ui_settings.planner_response_tokens),
+        ("coder_response_tokens", ui_settings.coder_response_tokens),
     ];
     if chains.is_empty() && saved.routing_state_db.is_empty()
-        && map_limits.iter().all(|(_, value)| value.is_none())
+        && ai_limits.iter().all(|(_, value)| value.is_none())
+        && ui_settings.model_context_windows.is_empty()
     {
         return Ok((explicit, None, false, false));
     }
@@ -1013,7 +1016,7 @@ pub fn project_run_config(
         .or_insert_with(|| Value::Table(Default::default()))
         .as_table_mut()
         .ok_or("Invalid agent configuration")?;
-    for (key, value) in map_limits {
+    for (key, value) in ai_limits {
         if let Some(value) = value {
             agent.insert(key.into(), Value::Integer(i64::from(value)));
         }
@@ -1106,6 +1109,26 @@ pub fn project_run_config(
         let tools = root.entry("tools").or_insert_with(|| Value::Table(Default::default())).as_table_mut().ok_or("Invalid tools configuration")?;
         if !exec_tbl.is_empty() { tools.insert("exec".into(), Value::Table(exec_tbl)); }
         if !git_tbl.is_empty() { tools.insert("git_write".into(), Value::Table(git_tbl)); }
+    }
+    let apply_windows = |id: &str, endpoint: &mut toml::Table| -> Result<(), String> {
+        if let Some(overrides) = ui_settings.model_context_windows.get(id) {
+            let windows = endpoint
+                .entry("model_context_windows")
+                .or_insert_with(|| Value::Table(Default::default()))
+                .as_table_mut()
+                .ok_or_else(|| format!("{id}: invalid model_context_windows"))?;
+            for (model, value) in overrides {
+                windows.insert(model.clone(), Value::Integer(i64::from(*value)));
+            }
+        }
+        Ok(())
+    };
+    if let Some(providers) = root.get_mut("providers").and_then(Value::as_table_mut) {
+        for (id, value) in providers {
+            if let Some(endpoint) = value.as_table_mut() {
+                apply_windows(id, endpoint)?;
+            }
+        }
     }
     if !chains.is_empty() {
         let providers = root
@@ -1206,6 +1229,7 @@ pub fn project_run_config(
                         ),
                     );
                 }
+                apply_windows(id, &mut endpoint)?;
                 providers.insert(key.clone(), Value::Table(endpoint));
                 chain.push(Value::String(key));
             }

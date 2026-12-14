@@ -3088,6 +3088,20 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
     let coder_limit = add_map_limit("ui-settings-coder-map-limit", ui_settings.coder_repo_map_chars, 6_000);
     ai_fields.append(&gtk4::Label::builder()
         .label(t.text("ui-settings-map-limit-help")).wrap(true).xalign(0.0).build());
+    let planner_response = add_map_limit("ui-settings-planner-response", ui_settings.planner_response_tokens, 1024);
+    let coder_response = add_map_limit("ui-settings-coder-response", ui_settings.coder_response_tokens, 4096);
+    let windows_label = t.text("ui-settings-model-windows");
+    let model_windows = gtk4::TextView::builder().monospace(true).build();
+    model_windows.update_property(&[gtk4::accessible::Property::Label(&windows_label)]);
+    model_windows.buffer().set_text(&ui_settings.model_context_windows.iter()
+        .flat_map(|(provider, models)| models.iter()
+            .map(move |(model, tokens)| format!("{provider} {model} {tokens}")))
+        .collect::<Vec<_>>().join("\n"));
+    ai_fields.append(&gtk4::Label::builder().label(&windows_label).xalign(0.0).build());
+    ai_fields.append(&gtk4::Label::builder().label(t.text("ui-settings-model-windows-help"))
+        .wrap(true).xalign(0.0).build());
+    ai_fields.append(&gtk4::ScrolledWindow::builder().min_content_height(90)
+        .child(&model_windows).build());
     ai_settings.set_child(Some(&ai_fields));
     page.append(&ai_settings);
 
@@ -3138,6 +3152,37 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
                 status.set_label(&crate::i18n::t(selected_lang, "ui-settings-map-limit-invalid"));
                 return;
             };
+            let (Ok(planner_tokens), Ok(coder_tokens)) = (parse_limit(&planner_response), parse_limit(&coder_response)) else {
+                status.set_label(&crate::i18n::t(selected_lang, "ui-settings-response-invalid"));
+                return;
+            };
+            if planner_tokens == Some(0) || coder_tokens == Some(0) {
+                status.set_label(&crate::i18n::t(selected_lang, "ui-settings-response-invalid"));
+                return;
+            }
+            let buffer = model_windows.buffer();
+            let (start, end) = buffer.bounds();
+            let mut windows = std::collections::BTreeMap::<String, std::collections::BTreeMap<String, u32>>::new();
+            for (index, line) in buffer.text(&start, &end, false).lines().enumerate() {
+                if line.trim().is_empty() {
+                    continue;
+                }
+                let mut fields = line.split_whitespace();
+                let (provider, model, tokens) = (fields.next(), fields.next(), fields.next());
+                match (provider, model, tokens.and_then(|value| value.parse::<u32>().ok()), fields.next()) {
+                    (Some(provider), Some(model), Some(tokens), None) if tokens > 0 => {
+                        windows.entry(provider.into()).or_default().insert(model.into(), tokens);
+                    }
+                    _ => {
+                        status.set_label(&crate::i18n::tf(selected_lang, "ui-settings-model-window-invalid",
+                            &[("line", &(index + 1).to_string())]));
+                        return;
+                    }
+                }
+            }
+            settings.planner_response_tokens = planner_tokens;
+            settings.coder_response_tokens = coder_tokens;
+            settings.model_context_windows = windows;
             settings.planner_repo_map_chars = planner;
             settings.coder_repo_map_chars = coder;
             settings.provider_catalog_dir = directory;

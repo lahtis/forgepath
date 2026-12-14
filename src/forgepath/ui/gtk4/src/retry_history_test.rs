@@ -295,7 +295,8 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     )
     .unwrap();
     let core_config = dir.join("base.toml");
-    fs::write(&core_config, "[agent]\nplanner_repo_map_chars = 12000\n").unwrap();
+    let base_config = "[agent]\nplanner_repo_map_chars = 12000\n\n[providers.fixture.model_context_windows]\nlarge = 16384\n";
+    fs::write(&core_config, base_config).unwrap();
     let mut project_settings =
         crate::services::project_settings::load_project_settings(project.to_str().unwrap());
     project_settings.name = "project".into();
@@ -341,13 +342,22 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     })
     .unwrap();
     ai_settings.set_expanded(true);
-    for (placeholder, value) in [("12000", "3000"), ("6000", "1200")] {
+    for (placeholder, value) in [
+        ("12000", "3000"),
+        ("6000", "1200"),
+        ("1024", "512"),
+        ("4096", "1536"),
+    ] {
         let field = find::<gtk4::Entry>(ai_settings.upcast_ref(), &|entry| {
             entry.placeholder_text().as_deref() == Some(placeholder)
         })
         .unwrap();
         field.set_text(value);
     }
+    find::<gtk4::TextView>(ai_settings.upcast_ref(), &|view| view.is_editable())
+        .unwrap()
+        .buffer()
+        .set_text("fixture small 4096");
     find::<gtk4::Button>(main.upcast_ref(), &|button| {
         button.is_mapped() && button.label().as_deref() == Some("Tallenna")
     })
@@ -397,9 +407,17 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
         Some(1200)
     );
     assert_eq!(
-        fs::read_to_string(core_config).unwrap(),
-        "[agent]\nplanner_repo_map_chars = 12000\n"
+        config["agent"]["planner_response_tokens"].as_integer(),
+        Some(512)
     );
+    assert_eq!(
+        config["agent"]["coder_response_tokens"].as_integer(),
+        Some(1536)
+    );
+    let windows = &config["providers"]["fixture"]["model_context_windows"];
+    assert_eq!(windows["large"].as_integer(), Some(16384));
+    assert_eq!(windows["small"].as_integer(), Some(4096));
+    assert_eq!(fs::read_to_string(core_config).unwrap(), base_config);
     assert_eq!(
         fs::read_to_string(&plan).unwrap(),
         "## Tasks\n- [x] Already done\n- [ ] Resume here\n"

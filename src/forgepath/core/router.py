@@ -178,6 +178,7 @@ class ModelRouter:
         self._restored_quota_keys: set[tuple[str, str, str]] = set()
         self.model_quality = model_quality if model_quality is not None else ModelQualityConfig()
         self.provider_configs = {}
+        self.response_tokens: dict[str, int | None] = {}
         self._limit_files = limit_files
         self._limit_catalog = self._make_limit_catalog(self.rate_limits, template_limits)
         self._state_lock = RLock()
@@ -269,6 +270,7 @@ class ModelRouter:
             dotenv_path=str(getattr(config, "dotenv_path", "") or ""),
         )
         router.provider_configs = dict(config.providers)
+        router.response_tokens = {"planner": config.planner_response_tokens, "coder": config.coder_response_tokens}
         return router
 
     def _make_limit_catalog(
@@ -352,6 +354,7 @@ class ModelRouter:
         self.role_chains = role_chains
         self.provider_endpoints = providers
         self.provider_configs = dict(new_config.providers)
+        self.response_tokens = {"planner": new_config.planner_response_tokens, "coder": new_config.coder_response_tokens}
         self.node_pool = node_pool
         self.lan_allowlist = new_config.lan_allowlist
         self.rate_limits = new_config.rate_limits
@@ -1118,6 +1121,7 @@ class ModelRouter:
             preferred = self._resolve_role_specific_endpoint(role, role_hint) if role_hint else None
             lan_allowlist = self.lan_allowlist
             provider_configs = dict(getattr(self, "provider_configs", {}) or {})
+            response_tokens = self.response_tokens.get(role)
         if not candidates:
             raise ValueError(f"Unknown role: {role}")
 
@@ -1322,7 +1326,7 @@ class ModelRouter:
                     window = min(window, ep.num_ctx)
                 extra = dict(request_endpoint.extra_body)
                 output_key = "max_completion_tokens" if "max_completion_tokens" in extra else "max_tokens"
-                configured = extra.get(output_key)
+                configured = response_tokens if response_tokens is not None else extra.get(output_key)
                 default_reserve = 1024 if role == "planner" else 4096
                 output_reserve = min(default_reserve, max(1, window // 4))
                 if type(configured) is int and configured > 0:

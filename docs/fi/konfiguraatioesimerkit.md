@@ -466,3 +466,5 @@ backup = 8192
 Oletuksena Planner varaa vastaukseen enintään 1 024 tokenia ja Coder 4 096 tokenia, kuitenkin enintään neljäsosan ikkunasta. Tarjoajan `extra_body.max_tokens` tai `extra_body.max_completion_tokens` voi määrittää oman vastausrajan. Jos Ollaman `num_ctx` on pienempi kuin määritetty ikkuna, käytetään pienempää arvoa.
 
 Tokenimäärä arvioidaan paikallisesti. Git- ja symbolievidenssi sekä repokartta väistyvät ennen lähdekoodia. Jos pakolliset ohjeet, tehtävä ja mahdollinen suunnitelma eivät mahdu, reititin ohittaa ehdokkaan ennen verkkokutsua. Repokartan merkkirajat vaikuttavat edelleen ennen tokenibudjetointia.
+
+Roolikohtaisen vastausvarauksen voi asettaa `[agent]`-taulun avaimilla `planner_response_tokens` ja `coder_response_tokens`. Positiivinen arvo ohittaa tarjoajan vastausrajan kyseisessä diff-ajon roolissa. Reititin sovittaa arvon jokaisen ehdokasmallin ikkunaan.

@@ -730,3 +730,10 @@ ui-settings-planner-map-limit = Plannerin repokartan merkkiraja
 ui-settings-coder-map-limit = Coderin repokartan merkkiraja
 ui-settings-map-limit-help = Tyhjä kenttä käyttää Pythonin konfiguraatiota. Arvo 0 jättää repokartan pois.
 ui-settings-map-limit-invalid = Anna repokartan rajaksi kokonaisluku väliltä 0–4294967295.
+
+ui-settings-planner-response = Plannerin vastaukselle varattavat tokenit
+ui-settings-coder-response = Coderin vastaukselle varattavat tokenit
+ui-settings-model-windows = Mallikohtaiset konteksti-ikkunat (tokenia)
+ui-settings-model-windows-help = Kirjoita yhdelle riville palvelun tunniste, mallin tunniste ja tokenimäärä välilyönnein erotettuina. Esimerkki: ollama qwen2.5-coder:14b 32768. Tyhjät kentät käyttävät Python-asetuksia.
+ui-settings-response-invalid = Anna vastausvaraukseksi positiivinen kokonaisluku tai jätä kenttä tyhjäksi.
+ui-settings-model-window-invalid = Virheellinen konteksti-ikkuna rivillä { $line }.

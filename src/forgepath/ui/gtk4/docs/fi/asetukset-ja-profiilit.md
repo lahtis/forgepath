@@ -73,3 +73,5 @@ Kun `enabled=true` ja `show_panel=true`, planning-chat näyttää “Liittyviä 
 ## AI-perusasetukset
 
 Avaa **Asetukset → AI-perusasetukset** ja anna Plannerin ja Coderin repokarttojen merkkirajat. Tyhjä kenttä käyttää Python-konfiguraation arvoa tai sen oletusta. Arvo `0` jättää repokartan pois. Tallenna asetukset ennen seuraavaa diff-ajoa. GTK4 välittää arvot ajon tilapäisessä konfiguraatiossa.
+
+Samassa kohdassa voi asettaa Plannerin ja Coderin vastausvaraukset tokeneina. Mallikohtaisiin ikkunoihin annetaan yksi rivi muodossa `palvelutunniste mallitunniste tokenimäärä`. Käytä Python-konfiguraation tarjoajan tunnistetta tai projektissa valitun palvelun tunnistetta. Esimerkiksi `ollama qwen2.5-coder:14b 32768`. Tyhjät kentät ja poistettu mallirivi palauttavat Python-konfiguraation arvon. Muutokset tulevat käyttöön seuraavassa GTK4:stä käynnistetyssä ajossa.

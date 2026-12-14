@@ -7,6 +7,7 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Kehityssuunnitelmat
+- AI-perusasetuksista voi tallentaa roolikohtaiset vastausvaraukset ja mallikohtaiset konteksti-ikkunat.
 - Plannerin ja Coderin tokenibudjetti lasketaan jokaiselle malliyritykselle.
 - Plannerin ja Coderin repokarttarajat ovat säädettävissä. Coderin kartasta karsitaan kokonaan luetut tiedostot.
 - Oletusarvoisen diff-ajon Plannerin repokartta on rajattu.

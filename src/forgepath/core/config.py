@@ -1123,7 +1123,9 @@ class AgentConfig:
     max_llm_calls_per_run: int = 40
     max_planner_retries: int = DEFAULT_MAX_PLANNER_RETRIES
     coder_repo_map_chars: int = DEFAULT_CODER_REPO_MAP_CHARS
+    coder_response_tokens: int | None = None
     planner_repo_map_chars: int = DEFAULT_PLANNER_REPO_MAP_CHARS
+    planner_response_tokens: int | None = None
     max_diff_attempts_per_provider: int = 3
     tool_loop_default: bool = False
     audit_log_path: str = ""
@@ -1536,7 +1538,9 @@ class AgentConfig:
             max_llm_calls_per_run=max_llm_calls_per_run,
             max_planner_retries=max_planner_retries,
             coder_repo_map_chars=agent_raw.get("coder_repo_map_chars", DEFAULT_CODER_REPO_MAP_CHARS),
+            coder_response_tokens=agent_raw.get("coder_response_tokens"),
             planner_repo_map_chars=agent_raw.get("planner_repo_map_chars", DEFAULT_PLANNER_REPO_MAP_CHARS),
+            planner_response_tokens=agent_raw.get("planner_response_tokens"),
             max_diff_attempts_per_provider=max_diff_attempts_per_provider,
             tool_loop_default=tool_loop_default,
             audit_log_path=audit_log_path,
@@ -1644,8 +1648,12 @@ class AgentConfig:
             raise ValueError("agent.max_planner_retries must be a non-negative integer")
         if type(self.coder_repo_map_chars) is not int or self.coder_repo_map_chars < 0:
             raise ValueError("agent.coder_repo_map_chars must be a non-negative integer")
+        if self.coder_response_tokens is not None and (type(self.coder_response_tokens) is not int or self.coder_response_tokens < 1):
+            raise ValueError("agent.coder_response_tokens must be a positive integer")
         if type(self.planner_repo_map_chars) is not int or self.planner_repo_map_chars < 0:
             raise ValueError("agent.planner_repo_map_chars must be a non-negative integer")
+        if self.planner_response_tokens is not None and (type(self.planner_response_tokens) is not int or self.planner_response_tokens < 1):
+            raise ValueError("agent.planner_response_tokens must be a positive integer")
         if self.max_diff_attempts_per_provider < 1:
             raise ValueError("agent.max_diff_attempts_per_provider must be >= 1")
         if not isinstance(self.load_dotenv, bool):
@@ -1697,6 +1705,9 @@ class AgentConfig:
             "auto_sync_models": self.auto_sync_models,
             "load_dotenv": bool(self.load_dotenv),
         }
+        for role, reserve in (("planner", self.planner_response_tokens), ("coder", self.coder_response_tokens)):
+            if reserve is not None:
+                agent[f"{role}_response_tokens"] = reserve
         if self.dotenv_path:
             agent["dotenv_path"] = self.dotenv_path
         if self.lan_allowlist:

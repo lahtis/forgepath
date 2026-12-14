@@ -75,7 +75,10 @@ def test_context_budget_is_rebuilt_for_each_fallback(monkeypatch, role):
             },
         },
         "roles": {"planner": ["primary", "backup"], "coder": ["primary", "backup"]},
-        "agent": {"cooldown_seconds": 0, "max_cooldown_seconds": 0},
+        "agent": {
+            "cooldown_seconds": 0, "max_cooldown_seconds": 0,
+            "planner_response_tokens": 500, "coder_response_tokens": 900,
+        },
     })
     repo_map = "\n".join(f"FILE: component_{index}.py" for index in range(1000))
     task = "Preserve the unique task instruction."
@@ -107,7 +110,8 @@ def test_context_budget_is_rebuilt_for_each_fallback(monkeypatch, role):
     for (ep, sent), window in zip(calls, (16_000, 4096, 2048), strict=True):
         reserve = ep.extra_body["max_tokens"]
         estimated = estimate_messages_tokens(sent, model=ep.model, provider=ep.name)
-        assert 0 < reserve and estimated + reserve <= window
+        assert reserve == (500 if role == "planner" else 900)
+        assert estimated + reserve <= window
         assert sent[0] == messages[0]
         assert task in sent[1]["content"]
         if role == "coder":
