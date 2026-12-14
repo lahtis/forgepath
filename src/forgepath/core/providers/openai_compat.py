@@ -59,6 +59,7 @@ class CompletionResult:
     finish_reason: str | None = None
     http_status: int | None = None
     rate_limit_headers: dict[str, str] = field(default_factory=dict)
+    ttft_ms: float | None = None
 
 
 class ProviderResponseError(Exception):
@@ -110,6 +111,91 @@ def _post_json_via_safe_utils(
     # Ulkoiset/public endpointit (HTTPS + julkinen IP)
     if is_safe_url(url):
         return safe_http_post_response(url, payload, timeout=timeout, headers=headers)
+
+    raise ValueError(
+        f"Endpoint-URL ei ole sallittu turvallisille HTTP-kutsuille: {url} "
+        "(expected an allowed local endpoint or a public HTTPS endpoint)"
+    )
+
+
+def _iter_sse_events(resp):
+    for raw in resp:
+        try:
+            line = raw.decode("utf-8", errors="replace").strip()
+        except Exception:
+            continue
+        if not line or line.startswith(":"):
+            continue
+        if line.startswith("data:"):
+            line = line[5:].strip()
+        if not line or line == "[DONE]":
+            if line == "[DONE]":
+                return
+            continue
+        try:
+            yield json.loads(line)
+        except Exception:
+            continue
+
+
+def _post_sse_via_safe_utils(
+    url: str,
+    payload: dict,
+    *,
+    api_key: str,
+    timeout: int,
+    allowed_local_ports: set[int] | None = None,
+    lan_allowlist: tuple[str, ...] = (),
+):
+    """Best-effort SSE POST. Falls back by raising ValueError for unsupported local configs."""
+    headers = {"Authorization": f"Bearer {api_key}", "Accept": "text/event-stream", "Content-Type": "application/json"}
+    data = json.dumps(payload).encode("utf-8")
+
+    local_options = model_local_http_options(url, lan_allowlist, allowed_local_ports)
+    if is_allowed_local_url(url, **local_options):
+        # Reuse local safe HTTP by doing a manual request through urllib with URL already validated.
+        req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+        ctx = None
+        try:
+            import ssl as _ssl
+            ctx = _ssl.create_default_context()
+            # local endpoints may be http or https; for https local we use default context.
+        except Exception:
+            ctx = None
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:  # noqa: S310 - URL prevalidated by is_allowed_local_url
+            rate_headers = {}
+            try:
+                from forgepath.core.utils.safe_http_common import (
+                    extract_rate_limit_headers as _erlh,
+                )
+                rate_headers = _erlh(resp.headers) if hasattr(resp, "headers") else {}
+            except Exception:
+                rate_headers = {}
+            yield {"__rate_limit_headers__": rate_headers, "__http_status__": getattr(resp, "status", 200)}
+            for event in _iter_sse_events(resp):
+                yield event
+        return
+
+    if is_safe_url(url):
+        # Use stdlib opener path with redirects blocked; URL already validated as safe HTTPS.
+        class _NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, hdrs, newurl):
+                raise SafeHTTPError("Redirect blocked for streaming request.", kind="security", status_code=code)
+        req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+        import ssl as _ssl
+        ctx = _ssl.create_default_context()
+        opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx), _NoRedirect())
+        with opener.open(req, timeout=timeout) as resp:
+            rate_headers = {}
+            try:
+                from forgepath.core.utils.safe_http_common import extract_rate_limit_headers as _erl
+                rate_headers = _erl(resp.headers)
+            except Exception:
+                rate_headers = {}
+            yield {"__rate_limit_headers__": rate_headers, "__http_status__": getattr(resp, "status", 200)}
+            for event in _iter_sse_events(resp):
+                yield event
+        return
 
     raise ValueError(
         f"Endpoint-URL ei ole sallittu turvallisille HTTP-kutsuille: {url} "
@@ -171,14 +257,16 @@ def post_chat_completion_result(
     retries: int = 0,
     backoff_seconds: float = 1.0,
     messages: list[dict] | None = None,
+    stream: bool = False,
 ) -> CompletionResult:
     url = f"{ep.base_url.rstrip('/')}/chat/completions"
     is_mistral = provider_error_config(ep.name, ep.base_url) is MISTRAL
+    use_stream = bool(stream and ep.num_ctx is None)
     payload = {
         "model": ep.model,
         "messages": _build_messages(system_prompt, user_prompt, messages),
         "temperature": temperature,
-        "stream": False,
+        "stream": use_stream,
     }
     extra_body = getattr(ep, "extra_body", None) or {}
     if extra_body:
@@ -193,6 +281,64 @@ def post_chat_completion_result(
         base_url = ep.base_url.rstrip("/").removesuffix("/v1")
         url = f"{base_url}/api/chat"
         payload = _ollama_chat_payload(payload, ep.num_ctx)
+
+    if use_stream:
+        started = time.monotonic()
+        ttft_ms = None
+        content_parts: list[str] = []
+        usage = None
+        finish_reason = None
+        http_status = None
+        rate_headers: dict[str, str] = {}
+        last_data = None
+        try:
+            for event in _post_sse_via_safe_utils(url, payload, api_key=api_key, timeout=ep.timeout, lan_allowlist=ep.lan_allowlist):
+                if "__rate_limit_headers__" in event:
+                    rate_headers = dict(event.get("__rate_limit_headers__") or {})
+                    http_status = event.get("__http_status__")
+                    continue
+                last_data = event
+                if event.get("error") is not None or event.get("type") == "error":
+                    error = ErrorParser(ep.name, MISTRAL if is_mistral else OPENAI_COMPATIBLE).parse(event, http_status=http_status)
+                    if error is not None:
+                        raise ProviderResponseError(error, None)
+                if isinstance(event.get("usage"), dict):
+                    usage = event.get("usage")
+                choices = event.get("choices")
+                choice0 = choices[0] if isinstance(choices, list) and choices else {}
+                if isinstance(choice0, dict):
+                    delta = choice0.get("delta") or {}
+                    if isinstance(delta, dict):
+                        piece = delta.get("content")
+                        if isinstance(piece, str) and piece:
+                            if ttft_ms is None:
+                                ttft_ms = (time.monotonic() - started) * 1000
+                            content_parts.append(piece)
+                        elif isinstance(piece, list):
+                            text = "".join(
+                                p.get("text", "") for p in piece
+                                if isinstance(p, dict) and p.get("type") == "text" and isinstance(p.get("text"), str)
+                            )
+                            if text:
+                                if ttft_ms is None:
+                                    ttft_ms = (time.monotonic() - started) * 1000
+                                content_parts.append(text)
+                    fr = choice0.get("finish_reason")
+                    if fr:
+                        finish_reason = fr
+            content = "".join(content_parts)
+            return CompletionResult(content=content, usage=usage, raw=last_data, finish_reason=finish_reason, http_status=http_status, rate_limit_headers=rate_headers, ttft_ms=ttft_ms)
+        except SafeHTTPError as exc:
+            http_error = _as_http_error(exc)
+            if http_error is not None:
+                raise http_error from exc
+            raise RuntimeError(str(exc)) from exc
+        except urllib.error.HTTPError:
+            raise
+        except urllib.error.URLError as exc:
+            raise RuntimeError(f"Network error: {exc.reason}") from exc
+        except (json.JSONDecodeError, UnicodeDecodeError, KeyError, IndexError, TypeError) as exc:
+            raise RuntimeError(f"Invalid streaming response: {exc}") from exc
 
     last_exc: Exception | None = None
     attempts = max(1, retries + 1)

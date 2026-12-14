@@ -1142,6 +1142,7 @@ class AgentConfig:
     verify_default: bool = True
     max_retries: int = 3
     run_deadline_seconds: int = 0
+    stream_responses: bool = False
     max_diff_attempts_per_provider: int = 3
     tool_loop_default: bool = False
     audit_log_path: str = ""
@@ -1359,6 +1360,7 @@ class AgentConfig:
         max_planner_retries = agent_raw.get("max_planner_retries", DEFAULT_MAX_PLANNER_RETRIES)
         max_retries = max(1, int(agent_raw.get("max_retries", 3)))
         run_deadline_seconds = max(0, int(agent_raw.get("run_deadline_seconds", 0)))
+        stream_responses = bool(agent_raw.get("stream_responses", False))
         max_diff_attempts_per_provider = max(1, int(agent_raw.get("max_diff_attempts_per_provider", 3)))
         tool_loop_default = bool(agent_raw.get("tool_loop", False))
         audit_log_path = str(agent_raw.get("audit_log", "") or agent_raw.get("audit_log_path", "") or "")
@@ -1574,6 +1576,7 @@ class AgentConfig:
             verify_default=bool(agent_raw.get("verify_default", True)),
             max_retries=max_retries,
             run_deadline_seconds=run_deadline_seconds,
+            stream_responses=stream_responses,
             max_diff_attempts_per_provider=max_diff_attempts_per_provider,
             tool_loop_default=tool_loop_default,
             audit_log_path=audit_log_path,
@@ -1696,6 +1699,8 @@ class AgentConfig:
             raise ValueError("agent.max_retries must be >= 1")
         if not isinstance(self.run_deadline_seconds, int) or self.run_deadline_seconds < 0:
             raise ValueError("agent.run_deadline_seconds must be >= 0")
+        if not isinstance(self.stream_responses, bool):
+            raise ValueError("agent.stream_responses must be a boolean")
         if self.max_diff_attempts_per_provider < 1:
             raise ValueError("agent.max_diff_attempts_per_provider must be >= 1")
         if not isinstance(self.load_dotenv, bool):
@@ -1745,6 +1750,7 @@ class AgentConfig:
             "verify_default": bool(self.verify_default),
             "max_retries": self.max_retries,
             "run_deadline_seconds": self.run_deadline_seconds,
+            "stream_responses": bool(self.stream_responses),
             "max_diff_attempts_per_provider": self.max_diff_attempts_per_provider,
             "tool_loop": self.tool_loop_default,
             "hot_reload": self.hot_reload,

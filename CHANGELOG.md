@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Make Tree-sitter the default multilingual analysis path alongside Python AST: repo map and symbol analysis use Tree-sitter for supported non-Python languages when grammars are available, with lightweight fallback.
 - Use git-worktree-based candidate isolation for orchestrator tester/check runs when the source worktree is clean (fallback to file copy when dirty), and run isolated required checks in parallel.
 - Add configurable run wall-clock deadline (`agent.run_deadline_seconds`) and diff retry limit (`agent.max_retries`); the default diff path stops cleanly when the deadline is exceeded.
+- Add MVP OpenAI-compatible SSE streaming support (`agent.stream_responses`) with TTFT capture in provider responses; router forwards the stream flag.
 - Ignore local `.claude/`, `.opencode/`, `doc/`, and `uv.lock` artifacts in Git.
 - Document the doctracker `call_graph_view` entity-ID format and wiki lookup workflow in `AGENTS.md`.
 - Keep the router-template tier test on its own state database so repeated runs do not reuse global quota reservations.

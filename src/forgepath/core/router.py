@@ -164,6 +164,7 @@ class ModelRouter:
         self.cooldown_seconds = max(1, int(cooldown_seconds))
         self.max_cooldown_seconds = max_cooldown_seconds or max(self.cooldown_seconds * 8, 3600)
         self.max_llm_calls_per_run = max(1, int(max_llm_calls_per_run))
+        self.stream_responses = False
         self.provider_endpoints = dict(provider_endpoints or {})
         self.node_pool = node_pool
         self.hot_reload = bool(hot_reload)
@@ -271,6 +272,7 @@ class ModelRouter:
         )
         router.provider_configs = dict(config.providers)
         router.response_tokens = {"planner": config.planner_response_tokens, "coder": config.coder_response_tokens}
+        router.stream_responses = bool(getattr(config, "stream_responses", False))
         return router
 
     def _make_limit_catalog(
@@ -368,6 +370,7 @@ class ModelRouter:
         self.auto_sync_models = str(getattr(new_config, "auto_sync_models", getattr(self, "auto_sync_models", "off")) or "off").strip().lower()
         self.load_dotenv = bool(getattr(new_config, "load_dotenv", getattr(self, "load_dotenv", True)))
         self.dotenv_path = str(getattr(new_config, "dotenv_path", getattr(self, "dotenv_path", "")) or "")
+        self.stream_responses = bool(getattr(new_config, "stream_responses", getattr(self, "stream_responses", False)))
         self._config_mtime_ns = mtime_ns
         try:
             reload_global_dotenv_if_changed(enabled=self.load_dotenv, path=self.dotenv_path or None)
@@ -835,26 +838,38 @@ class ModelRouter:
         """
         use_result_api = post_chat_completion_result is not None and post_chat_completion is _ORIG_POST_CHAT_COMPLETION
         call_fn = post_chat_completion_result if use_result_api else post_chat_completion
+        use_stream = use_result_api and bool(getattr(self, "stream_responses", False))
         try:
-            out = call_fn(ep=ep, api_key=api_key, messages=messages, temperature=temperature)
+            kwargs = dict(ep=ep, api_key=api_key, messages=messages, temperature=temperature)
+            if use_stream:
+                kwargs["stream"] = True
+            out = call_fn(**kwargs)
         except TypeError as te:
-            if "messages" not in str(te):
-                raise
-            system_prompt = ""
-            user_prompt = ""
-            for msg in messages:
-                mrole = msg.get("role")
-                if mrole == "system" and not system_prompt:
-                    system_prompt = str(msg.get("content", ""))
-                elif mrole == "user":
-                    user_prompt = str(msg.get("content", ""))
-            out = call_fn(
-                ep=ep,
-                api_key=api_key,
-                system_prompt=system_prompt,
-                user_prompt=user_prompt,
-                temperature=temperature,
-            )
+            if "stream" in str(te) and use_stream:
+                try:
+                    out = call_fn(ep=ep, api_key=api_key, messages=messages, temperature=temperature)
+                except TypeError as te2:
+                    te = te2
+                else:
+                    te = None
+            if te is not None and "messages" not in str(te):
+                raise te
+            if te is not None:
+                system_prompt = ""
+                user_prompt = ""
+                for msg in messages:
+                    mrole = msg.get("role")
+                    if mrole == "system" and not system_prompt:
+                        system_prompt = str(msg.get("content", ""))
+                    elif mrole == "user":
+                        user_prompt = str(msg.get("content", ""))
+                out = call_fn(
+                    ep=ep,
+                    api_key=api_key,
+                    system_prompt=system_prompt,
+                    user_prompt=user_prompt,
+                    temperature=temperature,
+                )
 
         if hasattr(out, "content"):
             usage = getattr(out, "usage", None)
