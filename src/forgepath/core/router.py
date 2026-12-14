@@ -1310,9 +1310,12 @@ class ModelRouter:
                 if rpm_window is None:
                     return {}
                 remaining, next_at = self._quota.request_window_status(rpm_window)
+                db_path = getattr(self.state_db, "path", None) if self._quota.shared_requests else None
                 return {
                     "node_rpm_remaining": remaining,
                     "node_rpm_next_at": next_at,
+                    "node_rpm_scope": json.dumps(rpm_window[0]) if db_path is not None else None,
+                    "node_rpm_db": str(Path(db_path).resolve()) if db_path is not None else None,
                 }
 
             profile = provider_configs.get(ep.name)

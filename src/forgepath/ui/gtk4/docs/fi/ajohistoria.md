@@ -15,3 +15,5 @@ Malliyrityksessä näkyy lähetetyn syötteen arvioitu tokenimäärä. Jos promp
 Poolisolmun malliyrityksessä näkyvät solmun tagit ja ajon aikana määritetty RPM-raja. Nopeustagi on `slow` välillä 1–4 RPM ja `fast` vähintään 5 RPM. Jos RPM-rajaa ei ole asetettu, raja ja nopeustagi jäävät pois.
 
 RPM-jäljellä kertoo malliyrityksen kirjaushetkellä vapaina olleet pyynnöt solmun liukuvassa 60 sekunnin ikkunassa. Kun ikkuna on täynnä, näkyy myös seuraavan paikan vapautumisaika paikallisessa ajassa. Ikkuna koskee saman solmun malleja yhteisesti.
+
+Jos ajon RPM-ikkuna on tallennettu yhteiseen SQLite-tilatietokantaan, malliyrityksen alla näkyy myös **RPM-jäljellä nyt**. Lukema päivittyy noin sekunnin välein ja reagoi muiden ajojen varauksiin ja varausten vanhenemiseen. Malliyrityksen oma rivi säilyttää alkuperäisen lukeman ja vapautumisajan.

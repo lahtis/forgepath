@@ -790,3 +790,6 @@ history-model-node-rpm-remaining = RPM remaining { $count }
 history-model-node-rpm-next = Next request under RPM limit at { $time }
 
 ui-settings-remove-window-override = Remove model override
+
+history-model-node-rpm-live = RPM remaining now { $count }
+history-model-node-rpm-unavailable = Live RPM unavailable

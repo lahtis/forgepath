@@ -790,3 +790,6 @@ history-model-node-rpm-remaining = RPM-jäljellä { $count }
 history-model-node-rpm-next = Seuraava pyyntö RPM-rajan mukaan { $time }
 
 ui-settings-remove-window-override = Poista mallin ohitus
+
+history-model-node-rpm-live = RPM-jäljellä nyt { $count }
+history-model-node-rpm-unavailable = RPM-nykytila ei saatavilla

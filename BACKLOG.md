@@ -20,6 +20,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [ ] Laajenna GTK4:n ja terminaalimonitorin yhteistä paikallista testiaineistoa kattamaan malliketjut, kontekstibudjetti, RPM-ohitus ja suunnitelman jatko.
 
 ## Kehityssuunnitelmat
+- Poolisolmun RPM-tapahtuma sisältää SQLite-ikkunan viitteen Ajohistorian livepäivitystä varten.
 - Poolisolmun RPM-raja, jäljellä olevat pyynnöt ja vapautumisaika käyttävät samaa liukuvaa ikkunaa.
 - Poolisolmun tagit ja RPM-raja tallentuvat malliyrityksen tapahtumiin.
 - Varalle valitut poolisolmut tulevat roolin palveluketjun jälkeen.

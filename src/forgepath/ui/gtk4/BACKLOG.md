@@ -23,7 +23,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [ ] Näytä solmun muokkaamattomat tiedot, kuten tyyppi ja API-avaimen ympäristömuuttujan nimi, projektin solmurivillä tarpeen mukaan.
 - [ ] Säilytä solmupoolilomakkeen tallentamattomat muutokset, kun solmun valintaa vaihdetaan, tai tarjoa niiden tallentaminen ennen vaihtoa.
 - [ ] Lisää projektiin liitetyille poolisolmuille järjestys roolin sisällä ja näytä esikatselussa, mihin normaali palveluketju ja varasolmut sijoittuvat.
-- [ ] Näytä Ajohistoriassa RPM:n tallennettu tilanne ja erillinen live-lukema, kun yhteinen SQLite-tila on käytössä. Päivitä näkymä myös toisen ajon kuluttaessa pyyntöpaikan tai paikan vapautuessa.
+- [x] Näytä Ajohistoriassa RPM:n tallennettu tilanne ja erillinen live-lukema, kun yhteinen SQLite-tila on käytössä. Päivitä näkymä myös toisen ajon kuluttaessa pyyntöpaikan tai paikan vapautuessa.
 - [ ] Näytä Ajohistorian malliyrityksessä erikseen RPM-rajoitus, muu kiintiö, samanaikaisuusraja ja jäähy. Kerro, mikä niistä estää seuraavan pyynnön.
 - [ ] Lisää Ajohistoriaan suodatus projektin, roolin, mallin, varavaihdon ja pysähtymissyyn mukaan. Säilytä tehtävän diffi ja testitulos saman ajon yhteydessä.
 - [ ] Näytä varamallin kohdalla budjetin muutos edelliseen yritykseen sekä polut ja rivivälit, jos moottori tallensi karsinnan tarkemmat tiedot.

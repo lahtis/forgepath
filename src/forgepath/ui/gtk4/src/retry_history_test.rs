@@ -271,9 +271,11 @@ import sys
 import urllib.error
 from forgepath.core.config import AgentConfig
 from forgepath.core import router
+from pathlib import Path
 
 config = AgentConfig.load(sys.argv[1], read_dotenv=False)
 config.load_dotenv = False
+config.state_db_path = str(Path(__file__).with_name("rpm.sqlite"))
 calls = []
 
 def transport(ep, **kwargs):
@@ -666,7 +668,49 @@ coder = ["fixture"]
     assert!(fallback.text().contains("Seuraava pyyntö RPM-rajan mukaan"));
     assert!(groq
         .next_sibling()
-        .is_some_and(|next| next == fallback.upcast::<gtk4::Widget>()));
+        .is_some_and(|next| &next == fallback.upcast_ref::<gtk4::Widget>()));
+    let db = rusqlite::Connection::open(dir.join("rpm.sqlite")).unwrap();
+    let scope: String = db
+        .query_row(
+            "SELECT scope FROM quota_reservations WHERE kind = 'request' AND period = 60",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let live = find::<gtk4::Label>(completed.upcast_ref(), &|label| {
+        label.text().contains("RPM-jäljellä nyt 0")
+    })
+    .expect("Live RPM should show the occupied window");
+    let wait_for_rpm = |expected: &str| {
+        let start = std::time::Instant::now();
+        while !live.text().contains(expected) {
+            assert!(
+                start.elapsed().as_secs() < 5,
+                "Expected {expected}, got {}",
+                live.text()
+            );
+            while context.pending() {
+                context.iteration(false);
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    db.execute(
+        "UPDATE quota_reservations SET expires = 0 WHERE scope = ?1",
+        [&scope],
+    )
+    .unwrap();
+    wait_for_rpm("RPM-jäljellä nyt 1");
+    db.execute(
+        "INSERT INTO quota_reservations (id, scope, kind, period, amount, expires)
+         VALUES ('parallel-run', ?1, 'request', 60, 1, ?2)",
+        rusqlite::params![scope, glib::real_time() as f64 / 1_000_000.0 + 1.8],
+    )
+    .unwrap();
+    wait_for_rpm("RPM-jäljellä nyt 0");
+    assert!(live.text().contains("Seuraava pyyntö RPM-rajan mukaan"));
+    wait_for_rpm("RPM-jäljellä nyt 1");
+    assert!(fallback.text().contains("RPM-jäljellä 0"));
     for (role, reserve) in [("planner", 512), ("coder", 1536)] {
         for (model, window) in [("large", 16384), ("small", 4096)] {
             let name = format!("{role} · fixture / {model}");

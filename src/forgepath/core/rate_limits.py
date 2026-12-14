@@ -324,6 +324,10 @@ class RateLimitTracker:
         self._token_entries: dict[tuple[tuple[str, str, str], int], list[TokenReservation]] = {}
         self._request_times: dict[tuple[tuple[str, str, str], int], deque[RequestReservation]] = {}
 
+    @property
+    def shared_requests(self) -> bool:
+        return self._state_db is not None
+
     def request_window_status(self, window: RequestWindow) -> tuple[int, float | None]:
         key, period, limit = window
         wall = time.time()

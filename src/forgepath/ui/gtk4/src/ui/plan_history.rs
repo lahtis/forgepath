@@ -215,6 +215,84 @@ fn read_cooldown(path: &std::path::Path, scope: &str) -> Option<f64> {
     .filter(|value| value.is_finite())
 }
 
+fn read_rpm_window(
+    path: &std::path::Path,
+    scope: &str,
+    limit: u64,
+    now: f64,
+) -> Option<(u64, Option<f64>)> {
+    let conn =
+        rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .ok()?;
+    conn.busy_timeout(std::time::Duration::ZERO).ok()?;
+    let mut statement = conn
+        .prepare(
+            "SELECT expires FROM quota_reservations
+         WHERE scope = ?1 AND kind = 'request' AND period = 60 AND expires > ?2
+         ORDER BY expires DESC",
+        )
+        .ok()?;
+    let mut count = 0;
+    let mut next = None;
+    for expiry in statement
+        .query_map(rusqlite::params![scope, now], |row| row.get::<_, f64>(0))
+        .ok()?
+    {
+        let expiry = expiry.ok()?;
+        count += 1;
+        if count == limit {
+            next = Some(expiry);
+        }
+    }
+    let remaining = limit.saturating_sub(count);
+    Some((remaining, next))
+}
+
+fn rpm_live_row(model: &Value, lang: Lang) -> Option<gtk4::Label> {
+    let path = std::path::PathBuf::from(model["node_rpm_db"].as_str()?);
+    let scope = model["node_rpm_scope"].as_str()?.to_owned();
+    let limit = model["node_rpm_limit"].as_u64()?;
+    let row = label("");
+    let update = move |row: &gtk4::Label| {
+        let now = gtk4::glib::real_time() as f64 / 1_000_000.0;
+        let mut text = i18n::t(lang, "history-model-node-rpm-unavailable");
+        if let Some((remaining, next)) = read_rpm_window(&path, &scope, limit, now) {
+            text = i18n::tf(
+                lang,
+                "history-model-node-rpm-live",
+                &[("count", &remaining.to_string())],
+            );
+            if let Some(time) = next.and_then(|next| {
+                gtk4::glib::DateTime::from_unix_local(next.ceil() as i64)
+                    .and_then(|date| date.format("%Y-%m-%d %H:%M:%S"))
+                    .ok()
+            }) {
+                text.push_str(&format!(
+                    " · {}",
+                    i18n::tf(
+                        lang,
+                        "history-model-node-rpm-next",
+                        &[("time", time.as_str())],
+                    )
+                ));
+            }
+        }
+        row.set_text(&text);
+    };
+    update(&row);
+    let weak = row.downgrade();
+    gtk4::glib::timeout_add_seconds_local(1, move || {
+        let Some(row) = weak.upgrade() else {
+            return gtk4::glib::ControlFlow::Break;
+        };
+        if row.is_mapped() {
+            update(&row);
+        }
+        gtk4::glib::ControlFlow::Continue
+    });
+    Some(row)
+}
+
 type RetryPlan = std::rc::Rc<dyn Fn(&str, &str) -> bool>;
 
 fn cooldown_row(model: &Value, lang: Lang, retry: Option<Box<dyn Fn()>>) -> Option<gtk4::Box> {
@@ -426,6 +504,9 @@ fn refresh(
                         }
                     }
                     attempts.append(&label(&line));
+                    if let Some(rpm) = rpm_live_row(model, lang) {
+                        attempts.append(&rpm);
+                    }
                     let retry = (routing_stopped
                         && outcome != i18n::t(lang, "history-completed")
                         && outcome != i18n::t(lang, "history-cancelled")
