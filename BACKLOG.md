@@ -6,6 +6,19 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 
 Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
+## Jatkokehitys · mallikonteksti ja reititys
+
+- [ ] Täsmennä mallikohtaisia tokeniarvioita paikallisilla testiaineistoilla. Vertaa arvioita mitattuun käyttöön, kun tunnistin on saatavilla, ja varaa marginaali muille malleille.
+- [ ] Kohdista Coderin tiedostokonteksti tehtävään osuviin symboleihin ja lähdekoodialueisiin. Varmista pienellä varamallilla, että tiedoston lopussa oleva olennainen kohta säilyy.
+- [ ] Sovita myös korjauskierrosten virhe-, diffi- ja testipalaute mallin budjettiin. Säilytä tehtävä ja olennaiset virhekohdat.
+- [ ] Kirjaa kontekstin karsinnasta pois jätettyjen tiedostojen polut ja rivivälit paikallisesti, jotta ajon voi tutkia lisäämättä lähdekoodia lokiin.
+- [ ] Tuo konteksti-ikkunan arvon lähde näkyviin diagnostiikassa. Erota mallikohtainen asetus, palvelun oletus, paikallisen moottorin arvo ja GTK4-ohitus.
+- [ ] Tarkista poolisolmujen RPM-avainten kohdistus. Testaa saman solmun eri mallit, sama päätepiste kahdella solmutunnisteella ja samaa SQLitea käyttävät rinnakkaiset ajot.
+- [ ] Erota liukuvan RPM-ikkunan vapautumisaika seuraavasta todellisesta yrityshetkestä, jos samaa solmua estää myös jäähy, muu kiintiö tai samanaikaisuusraja.
+- [ ] Testaa projektin reititys palvelun puuttuessa katalogista, poolisolmun vaihtaessa tunnistetta ja roolin jäädessä ilman käytettävää ehdokasta.
+- [ ] Lisää paikallinen toistettava testi, jossa Planner, Coder ja Tester käyttävät eri rooliketjuja ja jokaisella ketjulla on erillinen varapalvelu.
+- [ ] Laajenna GTK4:n ja terminaalimonitorin yhteistä paikallista testiaineistoa kattamaan malliketjut, kontekstibudjetti, RPM-ohitus ja suunnitelman jatko.
+
 ## Kehityssuunnitelmat
 - Poolisolmun RPM-raja, jäljellä olevat pyynnöt ja vapautumisaika käyttävät samaa liukuvaa ikkunaa.
 - Poolisolmun tagit ja RPM-raja tallentuvat malliyrityksen tapahtumiin.

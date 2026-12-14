@@ -11,6 +11,25 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] Solmupoolissa voi luoda ensimmäisen solmun ja liittää tallennetun solmun projektiin.
 - [x] Solmupoolissa voi valita solmun ja muokata osoitetta, malleja ja rajoja lomakkeella.
 - [x] Solmupoolin asetukset voi avata ja tallentaa suoraan ajon käyttämään Python-konfiguraatioon.
+
+## Jatkokehitys · AI-asetukset, solmupooli ja Ajohistoria
+
+- [ ] Näytä AI-perusasetuksissa taulukko tallennetuista malliohituksista. Lisää haku sekä toiminnot uuden ohituksen lisäämiseen ja valitun ohituksen poistamiseen.
+- [ ] Näytä Automaattinen-tilassa käytettävä tokeniarvo ja sen lähde aktiiviselle projektille. Testaa, että projektin vaihtaminen päivittää tiedot.
+- [ ] Ryhmittele palvelu- ja mallivalikot paikallisiin ja pilvipalveluihin. Näytä paikallisen yhteyden nimi ja mallin tunniste sekä erottele saman moottorin eri instanssit.
+- [ ] Lisää mallihakuihin tieto listan lähteestä ja viimeisestä päivityksestä. Päivitä lista käyttäjän pyynnöstä ja säilytä tallennettu valinta tilapäisen hakuvirheen yli.
+- [ ] Näytä konfiguraatioon tallennetut mutta projektiin liittämättömät solmut Mallit ja palvelut -näkymässä, jotta niitä voi liittää samasta paikasta.
+- [ ] Lisää solmupoolilomakkeeseen solmun kopiointi, uudelleennimeäminen ja poistaminen. Näytä ennen poistamista projektit, joiden liitoksiin muutos vaikuttaa.
+- [ ] Näytä solmun muokkaamattomat tiedot, kuten tyyppi ja API-avaimen ympäristömuuttujan nimi, projektin solmurivillä tarpeen mukaan.
+- [ ] Säilytä solmupoolilomakkeen tallentamattomat muutokset, kun solmun valintaa vaihdetaan, tai tarjoa niiden tallentaminen ennen vaihtoa.
+- [ ] Lisää projektiin liitetyille poolisolmuille järjestys roolin sisällä ja näytä esikatselussa, mihin normaali palveluketju ja varasolmut sijoittuvat.
+- [ ] Näytä Ajohistoriassa RPM:n tallennettu tilanne ja erillinen live-lukema, kun yhteinen SQLite-tila on käytössä. Päivitä näkymä myös toisen ajon kuluttaessa pyyntöpaikan tai paikan vapautuessa.
+- [ ] Näytä Ajohistorian malliyrityksessä erikseen RPM-rajoitus, muu kiintiö, samanaikaisuusraja ja jäähy. Kerro, mikä niistä estää seuraavan pyynnön.
+- [ ] Lisää Ajohistoriaan suodatus projektin, roolin, mallin, varavaihdon ja pysähtymissyyn mukaan. Säilytä tehtävän diffi ja testitulos saman ajon yhteydessä.
+- [ ] Näytä varamallin kohdalla budjetin muutos edelliseen yritykseen sekä polut ja rivivälit, jos moottori tallensi karsinnan tarkemmat tiedot.
+- [ ] Tarkista näppäimistökäyttö, ruudunlukijan kenttänimet ja virheviestien näkyvyys solmupooli- ja AI-asetuslomakkeissa.
+- [ ] Lisää CI:n GTK4-ikkunatesti myös tilanteelle, jossa varasolmun RPM-ikkuna on valmiiksi täynnä ja ajo jatkuu, kun seuraava paikka vapautuu.
+
 ## Käytännöt
 
 - Kirjaa GTK4 UI -muutokset myös `CHANGELOG.md`-tiedostoon (`Unreleased`).
@@ -52,7 +71,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [ ] Kytke katalogin mallinvaihtovalinta ja erikseen valitut varamallit Python-ajon reititykseen. Testaa saman tarjoajan mallinvaihto erikseen tarjoajien välisestä varareitityksestä.
 
 - [x] Erikseen otsikoitu Markdown Task Checklist tallentuu ajettavaksi tehtävälistaksi myös numeroituina riveinä.
-- [ ] Lisää suunnitelma-ajoon `/pause`. Anna nykyisen tehtävän valmistua, tallenna onnistumisesta `[x]` ja pysähdy ennen seuraavaa tehtävää. `/run plan-2.md` jatkaa ensimmäisestä avoimesta tehtävästä.
+- [ ] Lisää suunnitelma-ajoon `/pause`. Anna nykyisen tehtävän valmistua, tallenna onnistumisesta `[x]` ja pysähdy ennen seuraavaa tehtävää. `/run` jatkaa ensimmäisestä avoimesta tehtävästä.
 
 - [x] Suunnitelma-ajo näyttää tehtävän nimen ja valmiiden sekä jäljellä olevien tehtävien määrät.
 
