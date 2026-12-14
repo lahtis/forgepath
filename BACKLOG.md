@@ -21,6 +21,19 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] Lisää paikallinen toistettava testi, jossa Planner, Coder ja Tester käyttävät eri rooliketjuja ja jokaisella ketjulla on erillinen varapalvelu. Lisätty `tests/test_role_chain_fallbacks.py`: planner/coder/tester omilla ketjuilla ja erillisillä varapalveluilla; primary-virhe fallbackkaa oman roolin varaan eikä ketjut vuoda roolien välillä.
 - [x] Laajenna GTK4:n ja terminaalimonitorin yhteistä paikallista testiaineistoa kattamaan malliketjut, kontekstibudjetti, RPM-ohitus ja suunnitelman jatko. GTK4:n `retry_history_test.rs`-yhteistestiaineistoa laajennettu (`max_context_files`, `rpm_limit`-assert, plan-continue-polku) ja terminaalimonitorin `test_terminal_ui.py` retry/plan-fixturessa on nyt malliketju/failover-, kontekstibudjetti- (`context_window_source`) ja RPM-ohitus/next-attempt -kentät yhteisenä paikallisena trace-aineistona.
 
+## Jatkokehitys · oletuspolun laatu ja suorituskyky
+
+- [ ] Lisää kevyt verifiointiportti oletus-`_run_diff_task`-polkuun ennen "Task complete" -ilmoitusta (muuttuneiden tiedostojen syntaksi/AST + kevyt pytest/ruff valituin kohtein). Lisää `--no-verify`/config-ohitus. (Orchestratorin tester/gate kattaa vain `--orchestrate`-polun.)
+- [ ] Rinnasta paikallinen esityö: repo map / evidence-keruu ja plannerin valmistelu rinnakkain kun mahdollista; tee git-lokit/avainsanahaut erissä sarjakutsujen sijaan.
+- [ ] Lisää levypohjainen välimuisti repo mapille / symboliyhteenvedoille (hash-avain tiedostosisällöstä/puun tilasta) niin sama kallis työ ei toistu jokaisessa ajossa.
+- [ ] Lisää kokonaisaikabudjetti ajolle (per-run wall-clock deadline) ja tee `max_retries`/yritysrajat konfiguroitaviksi; fallback/siisti keskeytys budjetin täyttyessä.
+- [ ] Streaming/SSE OpenAI-yhteensopivaan provider-kutsuun (TTFT, osittainen ulostulo, aikainen peruutus) — jatkaa olemassa olevaa streaming-backlogia käytännön oletuspolun tarpeella.
+- [ ] Korvaa testieristyksen kopiointi `git worktree add` -pohjaisella eristyksellä (jakaa objektit) kokeilu-/tarkistuskierroksissa; salli rinnakkaiset tarkistukset kun turvallista.
+- [ ] Lisää kiinteä "golden tasks" -regressiosarja (mock-provider/paikallinen) CI:hin: apply-%, test-pass-%, tokenit, aika; vertailu prompt-/reititysmuutoksille.
+- [ ] Tee Tree-sitteristä oletus Pythonin rinnalle monikielisessä analyysissa (repo sisältää myös Rustia/UI-koodia).
+- [ ] Tiukenna diff-/prompt-turvarajoja: estä riskipolut (esim. `.git/hooks`, CI-konfigit) ilman vahvistusta; rajaa repo-/doc/web-sisältö selvästi dataksi diff-polun promptissa.
+- [ ] Siivoa juuren unohtuneet konfiguraatio-/backlog-artifaktit (`config.router-test-*.toml`, `config_old.toml`, `totetutusbacklogready.md`) tai dokumentoi niiden status.
+
 ## Kehityssuunnitelmat
 - Poolisolmun RPM-tapahtuma sisältää SQLite-ikkunan viitteen Ajohistorian livepäivitystä varten.
 - Poolisolmun RPM-raja, jäljellä olevat pyynnöt ja vapautumisaika käyttävät samaa liukuvaa ikkunaa.
