@@ -750,3 +750,20 @@ history-trimmed-none = Konteksti mahtui budjettiin
 
 ui-node-pool = Solmupooli (Nodes)
 ui-node-pool-saved = Solmupooli tallennettu.
+
+ui-node-form-selected = Solmu
+ui-node-form-endpoint = Osoite
+ui-node-form-models = Mallit pilkuilla eroteltuina
+ui-node-form-max_concurrent = Samanaikaiset pyynnöt
+ui-node-form-rpm_limit = Pyynnöt minuutissa
+ui-node-form-timeout = Aikakatkaisu (s)
+ui-node-form-max_ctx = Konteksti-ikkuna (tokenia)
+ui-node-form-priority = Prioriteetti
+ui-node-form-pool = Solmupoolin yhteiset rajat
+ui-node-form-max_attempts_per_request = Yritykset per pyyntö
+ui-node-form-failure_threshold = Virheraja
+ui-node-form-base_cooldown_seconds = Jäähyn perusaika (s)
+ui-node-form-max_cooldown_seconds = Jäähyn enimmäisaika (s)
+ui-node-form-empty = Konfiguraatiossa ei ole solmuja.
+
+ui-node-form-help = Tallenna solmun muutokset ennen toisen solmun valintaa. Tyhjä rajakenttä käyttää ajon oletusta.

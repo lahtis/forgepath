@@ -304,8 +304,8 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     )
     .unwrap();
     let core_config = dir.join("base.toml");
-    let base_config = "[agent]\nplanner_repo_map_chars = 12000\n\n[providers.fixture]\nmodel = \"large\"\nmodels = [\"small\"]\nbase_url = \"https://fixture.invalid/v1\"\n\n[providers.fixture.model_context_windows]\nlarge = 16384\n\n[providers.local-fixture]\nmodel = \"local-model\"\nbase_url = \"http://127.0.0.1:11434/v1\"\n";
-    fs::write(&core_config, base_config).unwrap();
+    let base_config = "[agent]\nplanner_repo_map_chars = 12000\n\n[providers.fixture]\nmodel = \"large\"\nmodels = [\"small\"]\nbase_url = \"https://fixture.invalid/v1\"\n\n[providers.fixture.model_context_windows]\nlarge = 16384\n\n[providers.local-fixture]\nmodel = \"local-model\"\nbase_url = \"http://127.0.0.1:11434/v1\"\n".to_owned() + "\n[nodes.first]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodels = [\"original\"]\nmax_concurrent = 4\n\n[nodes.second]\nendpoint = \"http://127.0.0.1:11435/v1\"\nmodels = [\"second\"]\n";
+    fs::write(&core_config, &base_config).unwrap();
     let mut project_settings =
         crate::services::project_settings::load_project_settings(project.to_str().unwrap());
     project_settings.name = "project".into();
@@ -347,11 +347,25 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
         .filter_map(|widget| widget.downcast::<gtk4::Window>().ok())
         .find(|window| window.title().as_deref() == Some("Solmupooli (Nodes)"))
         .unwrap();
-    let pool_editor =
-        find::<gtk4::TextView>(pool_window.upcast_ref(), &|view| view.is_editable()).unwrap();
-    pool_editor
-        .buffer()
-        .set_text("[pool]\nfailure_threshold = 3\n");
+    let picker = find::<gtk4::ComboBoxText>(pool_window.upcast_ref(), &|item| {
+        item.widget_name() == "node-picker"
+    })
+    .unwrap();
+    let field = |key| {
+        find::<gtk4::Entry>(pool_window.upcast_ref(), &|item| item.widget_name() == key).unwrap()
+    };
+    assert_eq!(field("models").text(), "original");
+    assert!(picker.set_active_id(Some("second")));
+    assert_eq!(field("models").text(), "second");
+    field("endpoint").set_text("http://127.0.0.1:11436/v1");
+    field("models").set_text("small, large");
+    field("max_concurrent").set_text("2");
+    find::<gtk4::Expander>(pool_window.upcast_ref(), &|item| {
+        item.label().as_deref() == Some("Solmupoolin yhteiset rajat")
+    })
+    .unwrap()
+    .set_expanded(true);
+    field("failure_threshold").set_text("3");
     find::<gtk4::Button>(pool_window.upcast_ref(), &|button| {
         button.label().as_deref() == Some("Tallenna")
     })
@@ -464,6 +478,17 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
         Some(1536)
     );
     assert_eq!(config["pool"]["failure_threshold"].as_integer(), Some(3));
+    let nodes = &config["nodes"];
+    assert_eq!(nodes["first"]["models"][0].as_str(), Some("original"));
+    assert_eq!(nodes["first"]["max_concurrent"].as_integer(), Some(4));
+    assert_eq!(
+        nodes["second"]["endpoint"].as_str(),
+        Some("http://127.0.0.1:11436/v1")
+    );
+    assert_eq!(nodes["second"]["models"][0].as_str(), Some("small"));
+    assert_eq!(nodes["second"]["models"][1].as_str(), Some("large"));
+    assert_eq!(nodes["second"]["max_concurrent"].as_integer(), Some(2));
+
     let windows = &config["providers"]["fixture"]["model_context_windows"];
     assert_eq!(windows["large"].as_integer(), Some(16384));
     assert_eq!(windows["small"].as_integer(), Some(4096));

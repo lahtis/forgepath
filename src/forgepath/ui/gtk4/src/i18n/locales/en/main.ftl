@@ -750,3 +750,20 @@ history-trimmed-none = Context fit within budget
 
 ui-node-pool = Node pool
 ui-node-pool-saved = Node pool saved.
+
+ui-node-form-selected = Node
+ui-node-form-endpoint = Endpoint
+ui-node-form-models = Models separated by commas
+ui-node-form-max_concurrent = Concurrent requests
+ui-node-form-rpm_limit = Requests per minute
+ui-node-form-timeout = Timeout (s)
+ui-node-form-max_ctx = Context window (tokens)
+ui-node-form-priority = Priority
+ui-node-form-pool = Shared node pool limits
+ui-node-form-max_attempts_per_request = Attempts per request
+ui-node-form-failure_threshold = Failure threshold
+ui-node-form-base_cooldown_seconds = Base cooldown (s)
+ui-node-form-max_cooldown_seconds = Maximum cooldown (s)
+ui-node-form-empty = There are no nodes in the configuration.
+
+ui-node-form-help = Save node changes before selecting another node. Leave a limit blank to use the runtime default.

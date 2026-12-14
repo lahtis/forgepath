@@ -78,6 +78,6 @@ Samassa kohdassa voi asettaa Plannerin ja Coderin vastausvaraukset tokeneina. Va
 
 ## Solmupooli (Nodes)
 
-Avaa päävalikosta **Solmupooli (Nodes)**. Ikkuna näyttää aktiivisen projektin ajokonfiguraation polun ja sen `[nodes]`- ja `[pool]`-osiot muokattavina TOML-muodossa. Jos projektin asetuksissa on valittu Python-konfiguraatio, ikkuna käyttää sitä. Muuten tiedosto haetaan samassa järjestyksessä kuin GTK4:n ajossa.
+Avaa päävalikosta **Solmupooli (Nodes)** ja valitse olemassa oleva solmu pudotusvalikosta. Lomakkeella voi muokata osoitetta, pilkuilla eroteltuja malleja, samanaikaisuusrajaa, RPM-rajaa, aikakatkaisua, konteksti-ikkunaa ja prioriteettia. **Solmupoolin yhteiset rajat** avaa koko poolia koskevat asetukset. Tyhjä rajakenttä käyttää ajon oletusta.
 
-**Tallenna** kirjoittaa nämä kaksi osiota näytettyyn tiedostoon. Jos lähde on `pyproject.toml`, osiot tallennetaan `[tool.forgepath]`-taulun alle. Jos tiedostoa on muutettu toisessa ikkunassa tai editorissa, avaa solmupooli uudelleen ennen tallentamista. Projektin reitityskaavion kytkennät tallennetaan edelleen kaavioikkunassa.
+Ikkuna näyttää aktiivisen ajokonfiguraation tiedostopolun. Tallenna valitun solmun muutokset ennen kuin vaihdat toiseen solmuun. Jos lähde on `pyproject.toml`, arvot tallennetaan `[tool.forgepath]`-taulun alle. Jos tiedostoa on muutettu toisessa ikkunassa tai editorissa, avaa solmupooli uudelleen ennen tallentamista.

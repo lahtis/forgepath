@@ -24,73 +24,9 @@ fn forgepath_table<'a>(
     }
 }
 
-fn save_sections(path: &Path, original: &str, input: &str) -> Result<String, String> {
-    let sections = input
-        .parse::<DocumentMut>()
-        .map_err(|error| error.to_string())?;
-    for (name, section) in sections.iter() {
-        let table = section
-            .as_table()
-            .ok_or_else(|| format!("{name}: expected a table"))?;
-        match name {
-            "pool" => {
-                for (key, value) in table.iter() {
-                    let valid = match key {
-                        "max_attempts_per_request" | "failure_threshold" => {
-                            value.as_integer().is_some_and(|n| n > 0)
-                        }
-                        "base_cooldown_seconds" | "max_cooldown_seconds" => value
-                            .as_float()
-                            .or_else(|| value.as_integer().map(|n| n as f64))
-                            .is_some_and(|n| n.is_finite() && n >= 0.0),
-                        _ => true,
-                    };
-                    if !valid {
-                        return Err(format!("Invalid pool.{key}"));
-                    }
-                }
-            }
-            "nodes" => {
-                for (id, node) in table.iter() {
-                    let endpoint = node.get("endpoint").or_else(|| node.get("base_url"));
-                    let has_endpoint = endpoint
-                        .and_then(toml_edit::Item::as_str)
-                        .is_some_and(|url| !url.trim().is_empty());
-                    let has_models = node.get("models").is_some_and(|models| {
-                        models
-                            .as_str()
-                            .is_some_and(|model| !model.trim().is_empty())
-                            || models.as_array().is_some_and(|list| {
-                                !list.is_empty()
-                                    && list.iter().all(|model| {
-                                        model.as_str().is_some_and(|id| !id.trim().is_empty())
-                                    })
-                            })
-                    });
-                    if !has_endpoint || !has_models {
-                        return Err(format!(
-                            "Node '{id}' requires an endpoint and at least one model"
-                        ));
-                    }
-                }
-            }
-            _ => return Err(format!("Unexpected table [{name}]; use [pool] and [nodes]")),
-        }
-    }
-
+fn save_document(path: &Path, original: &str, document: &DocumentMut) -> Result<String, String> {
     if std::fs::read_to_string(path).map_err(|error| error.to_string())? != original {
         return Err("Configuration changed on disk. Reopen Node pool before saving.".into());
-    }
-    let mut document = original
-        .parse::<DocumentMut>()
-        .map_err(|error| error.to_string())?;
-    let target = forgepath_table(&mut document, path)?;
-    for key in ["pool", "nodes"] {
-        if let Some(section) = sections.get(key) {
-            target.insert(key, section.clone());
-        } else {
-            target.remove(key);
-        }
     }
     let updated = document.to_string();
     let mut temporary =
@@ -110,6 +46,59 @@ fn save_sections(path: &Path, original: &str, input: &str) -> Result<String, Str
         .persist(path)
         .map_err(|error| error.error.to_string())?;
     Ok(updated)
+}
+
+fn number_text(value: Option<&toml_edit::Item>) -> String {
+    value
+        .and_then(|value| {
+            value
+                .as_integer()
+                .map(|n| n.to_string())
+                .or_else(|| value.as_float().map(|n| n.to_string()))
+        })
+        .unwrap_or_default()
+}
+
+fn limits<'a>(
+    entries: &[(&'a str, gtk4::Entry)],
+    pool: bool,
+) -> Result<Vec<(&'a str, Option<toml_edit::Value>)>, String> {
+    entries
+        .iter()
+        .map(|(key, entry)| {
+            let text = entry.text();
+            let text = text.trim();
+            let value = if text.is_empty() {
+                None
+            } else if pool && key.ends_with("_seconds") {
+                Some(toml_edit::Value::from(
+                    text.parse::<f64>()
+                        .ok()
+                        .filter(|n| n.is_finite() && *n >= 0.0)
+                        .ok_or_else(|| format!("Invalid {key}"))?,
+                ))
+            } else {
+                Some(toml_edit::Value::from(
+                    text.parse::<i64>()
+                        .ok()
+                        .filter(|n| *key == "priority" || *n > 0)
+                        .ok_or_else(|| format!("Invalid {key}"))?,
+                ))
+            };
+            Ok((*key, value))
+        })
+        .collect()
+}
+
+fn update(table: &mut dyn toml_edit::TableLike, key: &str, value: Option<toml_edit::Value>) {
+    if let Some(mut value) = value {
+        if let Some(old) = table.get(key).and_then(toml_edit::Item::as_value) {
+            *value.decor_mut() = old.decor().clone();
+        }
+        table.insert(key, toml_edit::Item::Value(value));
+    } else {
+        table.remove(key);
+    }
 }
 
 pub fn open(parent: &impl IsA<gtk4::Window>, project: &str, lang: crate::i18n::Lang) {
@@ -141,31 +130,142 @@ pub fn open(parent: &impl IsA<gtk4::Window>, project: &str, lang: crate::i18n::L
             .parse::<DocumentMut>()
             .map_err(|error| error.to_string())?;
         let source = forgepath_table(&mut document, &path)?;
-        let mut sections = DocumentMut::new();
-        for key in ["pool", "nodes"] {
-            if let Some(section) = source.get(key) {
-                sections[key] = section.clone();
-            }
-        }
-        let editor = gtk4::TextView::builder().monospace(true).build();
-        editor.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-node-pool"))]);
-        let text = sections.to_string();
-        editor.buffer().set_text(if text.is_empty() {
-            "[pool]\n\n[nodes]\n"
-        } else {
-            &text
-        });
+        let form = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        form.set_margin_start(16);
+        form.set_margin_end(16);
         let path_label = gtk4::Label::builder()
             .label(path.to_string_lossy())
             .selectable(true)
             .wrap(true)
             .xalign(0.0)
             .build();
-        content.append(&path_label);
+        form.append(&path_label);
+
+        let picker = gtk4::ComboBoxText::new();
+        picker.set_widget_name("node-picker");
+        picker.update_property(&[gtk4::accessible::Property::Label(
+            &t.text("ui-node-form-selected"),
+        )]);
+        form.append(
+            &gtk4::Label::builder()
+                .label(t.text("ui-node-form-selected"))
+                .xalign(0.0)
+                .build(),
+        );
+        form.append(&picker);
+        form.append(
+            &gtk4::Label::builder()
+                .label(t.text("ui-node-form-help"))
+                .wrap(true)
+                .xalign(0.0)
+                .build(),
+        );
+        if let Some(nodes) = source.get("nodes").and_then(toml_edit::Item::as_table_like) {
+            for (id, _) in nodes.iter() {
+                picker.append(Some(id), id);
+            }
+        }
+
+        let node_form = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        let field = |container: &gtk4::Box, key: &str| {
+            let label = t.text(&format!("ui-node-form-{key}"));
+            let entry = gtk4::Entry::new();
+            entry.set_widget_name(key);
+            entry.update_property(&[gtk4::accessible::Property::Label(&label)]);
+            container.append(&gtk4::Label::builder().label(&label).xalign(0.0).build());
+            container.append(&entry);
+            entry
+        };
+        let endpoint = field(&node_form, "endpoint");
+        let models = field(&node_form, "models");
+        let node_limits = [
+            "max_concurrent",
+            "rpm_limit",
+            "timeout",
+            "max_ctx",
+            "priority",
+        ]
+        .map(|key| (key, field(&node_form, key)));
+        form.append(&node_form);
+        let pool_form = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        let pool_limits = [
+            "max_attempts_per_request",
+            "failure_threshold",
+            "base_cooldown_seconds",
+            "max_cooldown_seconds",
+        ]
+        .map(|key| (key, field(&pool_form, key)));
+        let pool = gtk4::Expander::new(Some(&t.text("ui-node-form-pool")));
+        pool.set_child(Some(&pool_form));
+        form.append(&pool);
+        for (key, entry) in &pool_limits {
+            entry.set_text(&number_text(
+                source.get("pool").and_then(|pool| pool.get(key)),
+            ));
+        }
+
+        let document = std::rc::Rc::new(std::cell::RefCell::new(document));
+        let load_node = {
+            let document = document.clone();
+            let path = path.clone();
+            let endpoint = endpoint.clone();
+            let models = models.clone();
+            let node_limits = node_limits.clone();
+            let node_form = node_form.clone();
+            let empty = t.text("ui-node-form-empty");
+            let status = status.clone();
+            move |picker: &gtk4::ComboBoxText| {
+                let mut document = document.borrow_mut();
+                let id = picker.active_id();
+                let node = id.as_ref().and_then(|id| {
+                    forgepath_table(&mut document, &path)
+                        .ok()?
+                        .get("nodes")?
+                        .get(id.as_str())
+                });
+                node_form.set_sensitive(node.is_some());
+                if let Some(node) = node {
+                    let address = node.get("endpoint").or_else(|| node.get("base_url"));
+                    endpoint.set_text(
+                        address
+                            .and_then(toml_edit::Item::as_str)
+                            .unwrap_or_default(),
+                    );
+                    let value = node.get("models");
+                    let text = value
+                        .and_then(toml_edit::Item::as_array)
+                        .map(|list| {
+                            list.iter()
+                                .filter_map(toml_edit::Value::as_str)
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        })
+                        .or_else(|| value.and_then(toml_edit::Item::as_str).map(str::to_owned));
+                    models.set_text(text.as_deref().unwrap_or_default());
+                    for (key, entry) in &node_limits {
+                        entry.set_text(&number_text(node.get(key)));
+                    }
+                    status.set_label("");
+                } else {
+                    status.set_label(&empty);
+                }
+            }
+        };
+        picker.connect_changed(load_node);
+        if picker
+            .model()
+            .is_some_and(|model| model.iter_n_children(None) > 0)
+        {
+            picker.set_active(Some(0));
+        } else {
+            node_form.set_sensitive(false);
+            status.set_label(&t.text("ui-node-form-empty"));
+        }
+
         content.append(
             &gtk4::ScrolledWindow::builder()
                 .vexpand(true)
-                .child(&editor)
+                .child(&form)
                 .build(),
         );
         let save = gtk4::Button::with_label(&t.text("common-save"));
@@ -173,10 +273,60 @@ pub fn open(parent: &impl IsA<gtk4::Window>, project: &str, lang: crate::i18n::L
         let status = status.clone();
         let original = std::cell::RefCell::new(original);
         save.connect_clicked(move |_| {
-            let buffer = editor.buffer();
-            let (start, end) = buffer.bounds();
-            let result =
-                save_sections(&path, &original.borrow(), &buffer.text(&start, &end, false));
+            let result = (|| {
+                let mut next = document.borrow().clone();
+                let config = forgepath_table(&mut next, &path)?;
+                let pool_values = limits(&pool_limits, true)?;
+                if pool_values.iter().any(|(_, value)| value.is_some())
+                    || config.contains_key("pool")
+                {
+                    let pool = config
+                        .entry("pool")
+                        .or_insert(toml_edit::Item::Table(Table::new()))
+                        .as_table_like_mut()
+                        .ok_or("Invalid [pool]")?;
+                    for (key, value) in pool_values {
+                        update(pool, key, value);
+                    }
+                }
+                if let Some(id) = picker.active_id() {
+                    let node = config
+                        .get_mut("nodes")
+                        .and_then(|nodes| nodes.get_mut(id.as_str()))
+                        .and_then(toml_edit::Item::as_table_like_mut)
+                        .ok_or("Invalid node table")?;
+                    let address = endpoint.text();
+                    let address = address.trim();
+                    let url = gtk4::glib::Uri::parse(address, gtk4::glib::UriFlags::NONE)
+                        .map_err(|_| "Enter a valid HTTP or HTTPS endpoint")?;
+                    if !matches!(url.scheme().as_str(), "http" | "https") || url.host().is_none() {
+                        return Err("Enter a valid HTTP or HTTPS endpoint".into());
+                    }
+                    let model_text = models.text();
+                    let models: toml_edit::Array = model_text
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|model| !model.is_empty())
+                        .collect();
+                    if models.is_empty() {
+                        return Err("Enter at least one model".into());
+                    }
+                    let address_key =
+                        if node.contains_key("endpoint") || !node.contains_key("base_url") {
+                            "endpoint"
+                        } else {
+                            "base_url"
+                        };
+                    update(node, address_key, Some(toml_edit::Value::from(address)));
+                    update(node, "models", Some(toml_edit::Value::Array(models)));
+                    for (key, value) in limits(&node_limits, false)? {
+                        update(node, key, value);
+                    }
+                }
+                let updated = save_document(&path, &original.borrow(), &next)?;
+                *document.borrow_mut() = next;
+                Ok::<String, String>(updated)
+            })();
             match result {
                 Ok(updated) => {
                     *original.borrow_mut() = updated;
@@ -205,8 +355,14 @@ mod tests {
         let path = directory.path().join("pyproject.toml");
         let original = "# Project metadata\n[project]\nname = 'example'\n\n[tool.forgepath.agent]\nmax_planner_retries = 2\n\n[tool.forgepath.pool]\nfailure_threshold = 2\n";
         std::fs::write(&path, original).unwrap();
-        let update = "[pool]\nfailure_threshold = 3\n\n[nodes.local]\nendpoint = 'http://127.0.0.1:11434/v1'\nmodels = ['example']\n";
-        let result = save_sections(&path, original, update).unwrap();
+        let mut document = original.parse::<DocumentMut>().unwrap();
+        let target = forgepath_table(&mut document, &path).unwrap();
+        target["pool"]["failure_threshold"] = toml_edit::value(3);
+        target["nodes"] = "[local]\nendpoint = 'http://127.0.0.1:11434/v1'\nmodels = ['example']"
+            .parse::<DocumentMut>()
+            .unwrap()
+            .into_item();
+        let result = save_document(&path, original, &document).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), result);
         assert!(result.contains("# Project metadata\n[project]\nname = 'example'"));
         let parsed: toml::Value = result.parse().unwrap();
@@ -217,8 +373,7 @@ mod tests {
             Some("example")
         );
         assert_eq!(config["agent"]["max_planner_retries"].as_integer(), Some(2));
-        assert!(save_sections(&path, original, update).is_err());
-        assert!(save_sections(&path, &result, "[nodes.broken]\nmodels = []").is_err());
+        assert!(save_document(&path, original, &document).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), result);
     }
 }
