@@ -39,6 +39,7 @@ class Node:
     rpm_limit: int | None = None
     priority: int = 0  # smaller = preferred
     tags: set[str] = field(default_factory=set)
+    role: str = ""
     timeout: int = 120
     max_ctx: int = 4096
     supports_tools: bool = False
@@ -221,7 +222,7 @@ class NodePool:
                 with slot.lock:
                     self._refresh_state(slot, now)
                     h = slot.health
-                    if slot.node.name in excluded:
+                    if slot.node.name in excluded or (slot.node.role and slot.node.role != role):
                         continue
                     if not slot.node.supports_model(model):
                         continue
@@ -368,6 +369,7 @@ def nodes_from_config(data: dict[str, Any] | None) -> list[Node]:
         out.append(
             Node(
                 name=str(name),
+                role=str(cfg.get("role") or ""),
                 endpoint=endpoint,
                 provider_type=str(cfg.get("provider_type") or "openai_compat"),
                 models=[str(m) for m in models],

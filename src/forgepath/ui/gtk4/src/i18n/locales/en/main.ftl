@@ -775,3 +775,6 @@ ui-node-form-linked = Node attached to project.
 ui-node-form-id-missing = Enter an ID for the new node.
 ui-node-form-id-invalid = Enter an unused node ID.
 ui-node-form-api-key-env = API key environment variable
+
+ui-project-pool-all-roles = All roles
+ui-project-pool-detach = Detach from project

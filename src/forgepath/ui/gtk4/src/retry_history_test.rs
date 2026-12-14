@@ -390,6 +390,30 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     );
     pool_window.close();
 
+    let open_roles = || {
+        main.activate_action("win.project-settings", None).unwrap();
+        let tabs = find::<gtk4::Stack>(main.upcast_ref(), &|stack| {
+            stack.child_by_name("roles").is_some()
+        })
+        .unwrap();
+        tabs.set_visible_child_name("roles");
+        tabs
+    };
+    let save_project = || {
+        find::<gtk4::Button>(main.upcast_ref(), &|button| {
+            button.is_mapped() && button.label().as_deref() == Some("Tallenna")
+        })
+        .unwrap()
+        .emit_clicked();
+    };
+    let tabs = open_roles();
+    let role = find::<gtk4::ComboBoxText>(tabs.upcast_ref(), &|item| {
+        item.widget_name() == "pool-role-second"
+    })
+    .unwrap();
+    assert!(role.set_active_id(Some("coder")));
+    save_project();
+
     let context = glib::MainContext::default();
     main.activate_action("win.program-settings", None).unwrap();
     while context.pending() {
@@ -501,6 +525,7 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     assert_eq!(nodes["second"]["models"][0].as_str(), Some("small"));
     assert_eq!(nodes["second"]["models"][1].as_str(), Some("large"));
     assert_eq!(nodes["second"]["max_concurrent"].as_integer(), Some(2));
+    assert_eq!(nodes["second"]["role"].as_str(), Some("coder"));
 
     let windows = &config["providers"]["fixture"]["model_context_windows"];
     assert_eq!(windows["large"].as_integer(), Some(16384));
@@ -508,7 +533,7 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     assert!(config["providers"]["local-fixture"]
         .get("model_context_windows")
         .is_none());
-    assert_eq!(fs::read_to_string(core_config).unwrap(), base_config);
+    assert_eq!(fs::read_to_string(&core_config).unwrap(), base_config);
     assert_eq!(
         fs::read_to_string(&plan).unwrap(),
         "## Tasks\n- [x] Already done\n- [ ] Resume here\n"
@@ -604,5 +629,22 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     }
     history.close();
 
+    let tabs = open_roles();
+    find::<gtk4::Button>(tabs.upcast_ref(), &|item| {
+        item.widget_name() == "pool-detach-second"
+    })
+    .unwrap()
+    .emit_clicked();
+    save_project();
+    let (_, generated, _, _) =
+        ui::project_providers::project_run_config(project.to_str().unwrap()).unwrap();
+    let after: toml::Value = fs::read_to_string(generated.unwrap().path())
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(after["nodes"].as_table().unwrap().is_empty());
+    assert!(fs::read_to_string(&core_config)
+        .unwrap()
+        .contains("[nodes.second]"));
     main.close();
 }

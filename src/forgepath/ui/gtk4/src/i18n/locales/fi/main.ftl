@@ -775,3 +775,6 @@ ui-node-form-linked = Solmu liitetty projektiin.
 ui-node-form-id-missing = Anna uudelle solmulle tunniste.
 ui-node-form-id-invalid = Anna solmulle vapaa tunniste.
 ui-node-form-api-key-env = API-avaimen ympäristömuuttuja
+
+ui-project-pool-all-roles = Kaikki roolit
+ui-project-pool-detach = Irrota projektista

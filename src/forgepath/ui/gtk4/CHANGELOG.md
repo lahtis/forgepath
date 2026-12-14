@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Assign project pool nodes to roles and detach them through GTK4 Models and services.
 - Create nodes from the Node pool form and attach saved nodes to the active project.
 - Edit existing node endpoints, models, and limits with a GTK4 form.
 - Edit the Python runtime’s nodes and pool tables from GTK4 and save them back to the resolved configuration file.

@@ -573,6 +573,7 @@ class NodeConfig:
     rpm_limit: int | None = None
     priority: int = 0
     tags: list[str] = field(default_factory=list)
+    role: str = ""
     timeout: int = 120
     max_ctx: int = 4096
     supports_tools: bool = False
@@ -590,6 +591,8 @@ class NodeConfig:
             "priority": int(self.priority),
             "timeout": int(self.timeout),
         }
+        if self.role:
+            out["role"] = self.role
         if self.api_key_env:
             out["api_key_env"] = self.api_key_env
         if self.rpm_limit is not None:
@@ -1375,8 +1378,12 @@ class AgentConfig:
             tags = ncfg.get("tags") or []
             if isinstance(tags, str):
                 tags = [tags]
+            node_role = ncfg.get("role", "")
+            if node_role not in ("", "planner", "coder", "reviewer", "tester", "security"):
+                raise ValueError(f"Node '{name}' has an invalid role")
             nodes[name] = NodeConfig(
                 name=str(name),
+                role=node_role,
                 endpoint=str(endpoint),
                 provider_type=str(ncfg.get("provider_type") or "openai_compat"),
                 models=[str(m) for m in models],
@@ -1624,7 +1631,8 @@ class AgentConfig:
             rs = self.role_settings.get(role)
             local_tester = role == "tester" and rs is not None and bool(rs.required_checks)
             local_security = role == "security" and rs is not None and not rs.uses_security_model
-            if not (local_tester or local_security) and (not chain or (rs is not None and not rs.chain)):
+            has_pool_node = any(not node.role or node.role == role for node in self.nodes.values())
+            if not (local_tester or local_security or has_pool_node) and (not chain or (rs is not None and not rs.chain)):
                 raise ValueError(f"Role '{role}' must have a non-empty chain")
             for prov in chain:
                 if prov not in self.providers:

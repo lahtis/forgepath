@@ -64,3 +64,7 @@ Palvelurivin **Varapalvelu**-valintaruutu näyttää ja muuttaa varapalvelumerki
 **Mallit ja palvelut → Käytössä** näyttää paikalliset ja pilvipalvelut kunkin roolin omassa kehyksessä. Palveluriviltä voi vaihtaa käyttötapaa. Avaa **Määritä pilvipalvelun varayhteys** ja hae roolin alta vapaa palvelu tai saman roolin Normaali-palvelu ja paina **Lisää varapalvelu**. Voit lisätä useita varapalveluita. Tallenna projektiasetukset, jolloin normaalit varapalvelut tulevat roolin ketjun loppuun lisäysjärjestyksessä. Solmu-tilaan valittu varapalvelu kytketään roolinsa kaavioon automaattisesti projektiasetuksia tallennettaessa. Kaavion solmut tulevat normaalien palveluiden jälkeen.
 
 Kunkin roolin alla **Määritä paikallinen varapalveluyhteys** avaa lomakkeen Käytössä-näkymässä. Valitse paikallinen moottori, anna tarvittaessa palvelinosoite ja mallin nimi ja paina **Lisää paikallinen yhteys**. Malli on valinnainen; tyhjä arvo käyttää moottorin oletusmallia. Uusi numeroitu yhteys lisätään suoraan kyseisen roolin varapalveluksi. Tallenna lopuksi projektiasetukset.
+
+### Projektiin liitetyt poolisolmut
+
+**Mallit ja palvelut → Solmupooli (Nodes)** näyttää projektiin liitetyt solmut. Valitse solmulle yksittäinen rooli tai **Kaikki roolit** ja tallenna projektin asetukset. **Irrota projektista** poistaa liitoksen, kun tallennat projektin asetukset. Solmun määritys säilyy ajokonfiguraatiossa.

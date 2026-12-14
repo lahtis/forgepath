@@ -468,3 +468,5 @@ Oletuksena Planner varaa vastaukseen enintään 1 024 tokenia ja Coder 4 096 tok
 Tokenimäärä arvioidaan paikallisesti. Git- ja symbolievidenssi sekä repokartta väistyvät ennen lähdekoodia. Jos pakolliset ohjeet, tehtävä ja mahdollinen suunnitelma eivät mahdu, reititin ohittaa ehdokkaan ennen verkkokutsua. Repokartan merkkirajat vaikuttavat edelleen ennen tokenibudjetointia.
 
 Roolikohtaisen vastausvarauksen voi asettaa `[agent]`-taulun avaimilla `planner_response_tokens` ja `coder_response_tokens`. Positiivinen arvo ohittaa tarjoajan vastausrajan kyseisessä diff-ajon roolissa. Reititin sovittaa arvon jokaisen ehdokasmallin ikkunaan.
+
+Poolisolmun valinnainen `role`-kenttä rajaa sen käyttöä yhteen rooliin. Sallitut arvot ovat `planner`, `coder`, `reviewer`, `tester` ja `security`. Ilman kenttää solmu on poolin käytettävissä kaikille rooleille.

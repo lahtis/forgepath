@@ -15,6 +15,8 @@ pub struct ProjectUiSettings {
     pub core_config_path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node_pool_selection: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub node_pool_roles: std::collections::BTreeMap<String, ProviderRole>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub routing_state_db: String,
     /// Comma/space separated private LAN IPs allowed for local model endpoints.

@@ -333,3 +333,23 @@ def test_trace_usage_and_redaction(monkeypatch, tmp_path):
     sensitive = next(r for r in lines if r.get("event") == "test_sensitive")
     assert sensitive.get("authorization") == "[REDACTED]"
     assert sensitive.get("nested", {}).get("api_key") == "[REDACTED]"
+
+
+def test_pool_node_only_routes_assigned_role(monkeypatch):
+    from forgepath.core.config import AgentConfig
+
+    config = AgentConfig.from_dict({
+        "providers": {"regular": {"base_url": "https://regular.invalid/v1", "model": "regular"}},
+        "roles": {"planner": ["regular"], "coder": []},
+        "nodes": {"worker": {
+            "endpoint": "http://127.0.0.1:11434/v1", "models": ["worker"], "role": "coder",
+        }},
+    })
+
+    def offline_chat(ep, **kwargs):
+        return "ok"
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", offline_chat)
+    router = ModelRouter.from_config(AgentConfig.from_dict(config.to_dict()))
+    assert router.complete("planner", "System", "Task").provider_used == "regular"
+    assert router.complete("coder", "System", "Task").provider_used == "worker"

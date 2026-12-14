@@ -34,6 +34,50 @@ pub fn append_choices(
             .build(),
     );
 
+    let mut pool_rows = Vec::new();
+    if let Some(nodes) = &saved.node_pool_selection {
+        let group = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+        for id in nodes {
+            let row = adw::ActionRow::builder().title(gtk4::glib::markup_escape_text(id)).build();
+            let role = gtk4::ComboBoxText::new();
+            role.set_widget_name(&format!("pool-role-{id}"));
+            role.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-project-provider-role"))]);
+            role.append(Some("all"), &t.text("ui-project-pool-all-roles"));
+            for choice in ProviderRole::ALL {
+                role.append(Some(&choice.label().to_ascii_lowercase()), choice.label());
+            }
+            if let Some(selected) = saved.node_pool_roles.get(id) {
+                role.set_active_id(Some(&selected.label().to_ascii_lowercase()));
+            } else {
+                role.set_active_id(Some("all"));
+            }
+            let detach = gtk4::Button::with_label(&t.text("ui-project-pool-detach"));
+            detach.set_widget_name(&format!("pool-detach-{id}"));
+            detach.set_valign(gtk4::Align::Center);
+            let attached = std::rc::Rc::new(std::cell::Cell::new(true));
+            detach.connect_clicked({
+                let attached = attached.clone();
+                let row = row.downgrade();
+                move |_| {
+                    attached.set(false);
+                    if let Some(row) = row.upgrade() {
+                        row.set_visible(false);
+                    }
+                }
+            });
+            row.add_suffix(&role);
+            row.add_suffix(&detach);
+            group.append(&row);
+            pool_rows.push((id.clone(), role, attached));
+        }
+        if !pool_rows.is_empty() {
+            let expander = gtk4::Expander::new(Some(&t.text("ui-node-pool")));
+            expander.set_expanded(true);
+            expander.set_child(Some(&group));
+            page.append(&expander);
+        }
+    }
+
     let providers = catalog_providers(project);
     let categories = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
     categories.add_css_class("linked");
@@ -571,6 +615,18 @@ pub fn append_choices(
         });
     }
     move |settings| {
+        if let Some(selection) = settings.node_pool_selection.as_mut() {
+            for (id, role, attached) in &pool_rows {
+                settings.node_pool_roles.remove(id);
+                if !attached.get() {
+                    selection.retain(|node| node != id);
+                } else if let Some(choice) = ProviderRole::ALL.into_iter()
+                    .find(|choice| role.active_id().is_some_and(|active| active.eq_ignore_ascii_case(choice.label())))
+                {
+                    settings.node_pool_roles.insert(id.clone(), choice);
+                }
+            }
+        }
         for (id, _, mode, role, instance) in selectors.borrow().iter() {
             settings.provider_modes.remove(id);
             settings.provider_roles.remove(id);
@@ -1026,8 +1082,8 @@ pub fn project_run_config(
                 .map_or(0, |position| position + 1)
         });
     }
-    let tester_model = chains.contains_key("tester");
-    let orchestrate = tester_model || chains.contains_key("security");
+    let mut tester_model = chains.contains_key("tester");
+    let mut orchestrate = tester_model || chains.contains_key("security");
     let ui_settings = settings::default_settings_file()
         .map(|path| settings::load_settings(&path))
         .unwrap_or_default();
@@ -1063,8 +1119,29 @@ pub fn project_run_config(
         .as_table_mut()
         .ok_or("Invalid Forgepath configuration")?;
     if let Some(selected) = &saved.node_pool_selection {
+        let mut assigned = BTreeSet::new();
         if let Some(nodes) = root.get_mut("nodes").and_then(Value::as_table_mut) {
             nodes.retain(|id, _| selected.iter().any(|selected| selected == id));
+            for (id, value) in nodes {
+                if let Some(node) = value.as_table_mut() {
+                    if let Some(role) = saved.node_pool_roles.get(id) {
+                        let name = role.label().to_ascii_lowercase();
+                        node.insert("role".into(), Value::String(name.clone()));
+                        assigned.insert(name);
+                    } else {
+                        node.remove("role");
+                    }
+                }
+            }
+        }
+        if !assigned.is_empty() {
+            let roles = root.entry("roles").or_insert_with(|| Value::Table(Default::default()))
+                .as_table_mut().ok_or("Invalid roles table")?;
+            for role in assigned {
+                tester_model |= role == "tester";
+                orchestrate |= matches!(role.as_str(), "tester" | "security");
+                roles.entry(role).or_insert_with(|| Value::Array(Vec::new()));
+            }
         }
     }
     let agent = root

@@ -1122,7 +1122,9 @@ class ModelRouter:
             lan_allowlist = self.lan_allowlist
             provider_configs = dict(getattr(self, "provider_configs", {}) or {})
             response_tokens = self.response_tokens.get(role)
-        if not candidates:
+        if not candidates and not (pool and any(
+            not slot.node.role or slot.node.role == role for slot in pool.slots.values()
+        )):
             raise ValueError(f"Unknown role: {role}")
 
         excluded = {str(x) for x in (exclude_providers or []) if str(x)}
