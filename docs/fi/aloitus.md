@@ -59,7 +59,7 @@ Jos tarvitset vain tietyn ryhmän, käytä esimerkiksi komentoa `python -m pip i
 | `navigation` | Jedi Python-navigointiin |
 | `treesitter`, `semantic` | Tree-sitter-jäsenninkirjasto |
 | `hardware` | GPU-tunnistuksen `gpu-detector` |
-| `terminal` | Trace-tiedoston [Rich-tilannekuva ja Textual-monitori](./havainnointi-ja-audit.md#terminaalin-tilanäkymä) |
+| `terminal` | Trace-tiedoston [Rich-tilannekuva ja Textual-monitori (terminaalimonitori)](./havainnointi-ja-audit.md#terminaalin-tilanäkymä-monitori) |
 | `all` | Kaikki valinnaiset riippuvuudet, mukaan lukien `terminal` |
 
 Debian/Ubuntu-järjestelmässä voit asentaa LibCST:n myös paketista:

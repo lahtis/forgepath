@@ -8,7 +8,7 @@
 - [JSON-eventit](#json-eventit)
 - [Trace](#trace)
 - [Trace-raportti](#trace-raportti)
-- [Terminaalin tilanäkymä](#terminaalin-tilanäkymä)
+- [Terminaalin tilanäkymä (monitori)](#terminaalin-tilanäkymä-monitori)
 - [Audit-loki](#audit-loki)
 - [Providers check/sync/stats](#providers-checksyncstats)
 - [Kiintiöiden tallennus ja tarkastelu](#kiintiöiden-tallennus-ja-tarkastelu)
@@ -86,7 +86,9 @@ Raportti kokoaa:
 
 `http_429` laskee toteutuneet HTTP 429 -vastaukset. `rate_limit_429` laskee virheluokan perusteella kutsu- ja rinnakkaisuusrajan virheet, ja `quota_errors` sisältää lisäksi budjetti- ja käyttökiintiövirheet. Vanhemmassa jäljityksessä ilman virheluokkaa laskenta käyttää HTTP-statusta tai virheen tunnistetta. `capacity_errors` laskee erikseen Mistralin tunnistetut kapasiteettivirheet. `rate_limit_skips` laskee kiintiön vuoksi ohitetut vaihtoehdot ennen kutsua ja `cooldown_skips` jäähyn vuoksi ohitetut vaihtoehdot. Nolla on kelvollinen mittaustulos.
 
-## Terminaalin tilanäkymä
+## Terminaalin tilanäkymä (monitori)
+
+Tässä dokumentaatiossa **terminaalimonitori** tarkoittaa Forgepathin terminaalin tilanäkymää (`forgepath monitor` = Textual-monitori, `forgepath status` = Rich-tilannekuva). Samaa monitoria käytetään myös pitkien ajojen ja benchmarkkien seuraamiseen trace-tiedoston perusteella.
 
 Asenna valinnainen `terminal`-lisäryhmä projektin juuresta ja käytä samaa trace-tiedostoa ajossa ja näkymissä. Jos käytit jo `.[all]`-asennusta, aloita suoraan `export`-riviltä.
 
