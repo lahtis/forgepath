@@ -49,7 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add best-effort on-disk cache for repo-map summaries/facts and Python symbol analysis (hash-keyed under `~/.cache/forgepath/repo_cache/`) to avoid repeating expensive repo scans/parses across runs.
 - Tighten diff/prompt safety boundaries: block applying diffs that touch sensitive paths (`.git/hooks`, CI workflow/config files) without `--confirm`, warn in dry-run; diff-path prompts retain explicit data-not-instructions boundaries for repo/evidence/file/diff content.
 - Make Tree-sitter the default multilingual analysis path alongside Python AST: repo map and symbol analysis use Tree-sitter for supported non-Python languages when grammars are available, with lightweight fallback.
-- Use git-worktree-based candidate isolation for orchestrator tester/check runs when the source worktree is clean (fallback to file copy when dirty), and run isolated required checks in parallel.
+- Use git-worktree-based candidate isolation for orchestrator tester/check runs when the source worktree is clean (fallback to file copy when dirty). Required checks remain sequential for now.
 - Add configurable run wall-clock deadline (`agent.run_deadline_seconds`) and diff retry limit (`agent.max_retries`); the default diff path stops cleanly when the deadline is exceeded.
 - Add MVP OpenAI-compatible SSE streaming support (`agent.stream_responses`) with TTFT capture in provider responses; router forwards the stream flag.
 - Ignore local `.claude/`, `.opencode/`, `doc/`, and `uv.lock` artifacts in Git.

@@ -981,7 +981,6 @@ def _run_required_tester(
     git: GitRepo, diff: str, checks: list[str], emit: EventCallback,
     *, bandit_min_severity: str = DEFAULT_BANDIT_MIN_SEVERITY,
 ) -> TestResults:
-    from concurrent.futures import ThreadPoolExecutor
 
     from .tools.builtin import create_builtin_tools
 
@@ -1052,16 +1051,9 @@ def _run_required_tester(
             "summary": scrub_secret_text(summary[:1200]),
         }, local_bandit_report
 
-    # Each check uses its own isolated candidate; run in parallel when safe.
-    max_workers = min(4, max(1, len(checks)))
-    if max_workers <= 1:
-        results = [_run_one(name) for name in checks]
-    else:
-        with ThreadPoolExecutor(max_workers=max_workers) as ex:
-            futures = [ex.submit(_run_one, name) for name in checks]
-            results = [f.result() for f in futures]
-
-    for name, obs, local_bandit_report in results:
+    # Each check uses its own isolated candidate.
+    for name in checks:
+        _name, obs, local_bandit_report = _run_one(name)
         observations[name] = obs
         if local_bandit_report is not None:
             bandit_report = local_bandit_report
