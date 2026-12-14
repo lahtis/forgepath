@@ -397,11 +397,28 @@ def test_monitor_sqlite_retry_runs_open_plan_task(tmp_path, monkeypatch, pytest_
     now = time.time()
     monkeypatch.setattr("forgepath.ui.terminal.monitor.time", lambda: now)
     database.block_quota_budget(key, 28)
-    path.write_text(json.dumps({
-        "event": "provider_rate_limit_skip", "reason": "shared_quota_cooldown",
-        "cooldown_db": str(database.path), "cooldown_scope": json.dumps(key),
-        "cooldown_until": 1028, "wait_seconds": 28,
-    }) + "\n")
+    path.write_text(
+        "\n".join(json.dumps(row) for row in [
+            {"event": "model_call_started", "role": "planner", "provider": "planner-primary", "model": "p-main",
+             "meta": {"context_window": 8192, "response_reserve": 1024, "estimated_input_tokens": 1200,
+                      "context_window_source": {"effective": 8192, "source": "model_setting", "model_setting": 8192,
+                                                "service_default": 4096, "local_engine": None, "gtk4_override": None},
+                      "trimmed_context": {}}},
+            {"event": "llm_call", "role": "planner", "provider": "planner-primary", "model": "p-main", "outcome": "failover"},
+            {"event": "model_call_started", "role": "coder", "provider": "coder-fallback", "model": "c-fb",
+             "meta": {"context_window": 4096, "response_reserve": 1024, "estimated_input_tokens": 900,
+                      "context_window_source": {"effective": 4096, "source": "service_default", "model_setting": None,
+                                                "service_default": 4096, "local_engine": None, "gtk4_override": None},
+                      "trimmed_context": {"repo_map": 12}}},
+            {"event": "provider_rate_limit_skip", "role": "coder", "provider": "coder-fallback", "model": "c-fb",
+             "reason": "request_quota", "wait_seconds": 60,
+             "meta": {"node_rpm_limit": 1, "node_rpm_remaining": 0, "node_rpm_next_at": 1060.0,
+                      "node_next_attempt_at": 1120.0, "node_tags": ["planner"]}},
+            {"event": "provider_rate_limit_skip", "reason": "shared_quota_cooldown",
+             "cooldown_db": str(database.path), "cooldown_scope": json.dumps(key),
+             "cooldown_until": 1028, "wait_seconds": 28},
+        ]) + "\n"
+    )
     calls = []
 
     def fake_run(argv, **kwargs):

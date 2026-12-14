@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add routing regression tests for missing limit-catalog provider handling, unknown provider references in role chains, pool node identity changes, and roles with no usable candidate.
 - Add a local repeatable routing test covering separate Planner, Coder, and Tester role chains with dedicated fallback providers.
 - Extend shared GTK4 local test material (`retry_history_test.rs`) with context-budget setting (`max_context_files`) and node RPM-limit assertion alongside existing plan-continuation flow.
+- Extend shared terminal monitor local trace fixture with model-chain/failover, context-window source, and node RPM next-attempt fields in the plan-retry test material.
 - Ignore local `.claude/`, `.opencode/`, `doc/`, and `uv.lock` artifacts in Git.
 - Document the doctracker `call_graph_view` entity-ID format and wiki lookup workflow in `AGENTS.md`.
 - Keep the router-template tier test on its own state database so repeated runs do not reuse global quota reservations.
