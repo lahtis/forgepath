@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Parallelize local evidence git-history lookups (per-file and keyword log searches) in the default diff path.
 - Add best-effort on-disk cache for repo-map summaries/facts and Python symbol analysis (hash-keyed under `~/.cache/forgepath/repo_cache/`) to avoid repeating expensive repo scans/parses across runs.
 - Tighten diff/prompt safety boundaries: block applying diffs that touch sensitive paths (`.git/hooks`, CI workflow/config files) without `--confirm`, warn in dry-run; diff-path prompts retain explicit data-not-instructions boundaries for repo/evidence/file/diff content.
+- Make Tree-sitter the default multilingual analysis path alongside Python AST: repo map and symbol analysis use Tree-sitter for supported non-Python languages when grammars are available, with lightweight fallback.
 - Ignore local `.claude/`, `.opencode/`, `doc/`, and `uv.lock` artifacts in Git.
 - Document the doctracker `call_graph_view` entity-ID format and wiki lookup workflow in `AGENTS.md`.
 - Keep the router-template tier test on its own state database so repeated runs do not reuse global quota reservations.

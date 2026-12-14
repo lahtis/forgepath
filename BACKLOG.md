@@ -30,7 +30,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [ ] Streaming/SSE OpenAI-yhteensopivaan provider-kutsuun (TTFT, osittainen ulostulo, aikainen peruutus) — jatkaa olemassa olevaa streaming-backlogia käytännön oletuspolun tarpeella.
 - [ ] Korvaa testieristyksen kopiointi `git worktree add` -pohjaisella eristyksellä (jakaa objektit) kokeilu-/tarkistuskierroksissa; salli rinnakkaiset tarkistukset kun turvallista.
 - [ ] Lisää kiinteä "golden tasks" -regressiosarja (mock-provider/paikallinen) CI:hin: apply-%, test-pass-%, tokenit, aika; vertailu prompt-/reititysmuutoksille.
-- [ ] Tee Tree-sitteristä oletus Pythonin rinnalle monikielisessä analyysissa (repo sisältää myös Rustia/UI-koodia).
+- [x] Tee Tree-sitteristä oletus Pythonin rinnalle monikielisessä analyysissa (repo sisältää myös Rustia/UI-koodia). `build_repo_map` ja `analyze_file_symbols` käyttävät Tree-sitteriä oletuksena tuetuille ei-Python-kielille (Rust/TS/JS/Go/C/...) kun kielioppi on asennettuna; fallback kevyeen yhteenvetoon/"not-python" kun ei ole.
 - [x] Tiukenna diff-/prompt-turvarajoja: estä riskipolut (esim. `.git/hooks`, CI-konfigit) ilman vahvistusta; rajaa repo-/doc/web-sisältö selvästi dataksi diff-polun promptissa. Oletusdiff-polku estää arkaluontoisten polkujen applyn ilman `--confirm`-vahvistusta (dry-run varoittaa). Diff-polun promptit käyttävät olemassa olevia data-not-instructions -rajoja (repo map/evidence/file context/diff) ilman lisättyä budjettikuormaa.
 - [ ] Siivoa juuren unohtuneet konfiguraatio-/backlog-artifaktit (`config.router-test-*.toml`, `config_old.toml`, `totetutusbacklogready.md`) tai dokumentoi niiden status.
 

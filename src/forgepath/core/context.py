@@ -241,7 +241,8 @@ def build_repo_map(
             continue
 
         file_count += 1
-        if path.suffix.lower() == ".py":
+        suffix = path.suffix.lower()
+        if suffix == ".py":
             python_file_count += 1
             lines.append(f"FILE: {rel}")
             try:
@@ -268,7 +269,26 @@ def build_repo_map(
                 elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     lines.append(f"  {_format_func_sig(node)}")
         else:
-            lines.append(_lightweight_summary(path, rel))
+            # Multilingual default: try Tree-sitter symbols when available.
+            ts_symbols = []
+            if suffix in {".rs", ".js", ".jsx", ".ts", ".tsx", ".go", ".c", ".h", ".cpp", ".cc", ".cxx", ".hpp"}:
+                try:
+                    from .tree_sitter_intel import chunk_with_tree_sitter
+                    source = path.read_text(encoding="utf-8", errors="replace")
+                    for ch in chunk_with_tree_sitter(path, source)[:30]:
+                        md = ch.get("metadata") or {}
+                        name = md.get("name") or md.get("qualname")
+                        kind = md.get("kind") or "symbol"
+                        if name:
+                            ts_symbols.append((str(kind), str(name), md.get("lineno")))
+                except Exception:
+                    ts_symbols = []
+            if ts_symbols:
+                lines.append(f"FILE: {rel}")
+                for kind, name, lineno in ts_symbols:
+                    lines.append(f"  {kind} {name}" + (f" (line {lineno})" if lineno else ""))
+            else:
+                lines.append(_lightweight_summary(path, rel))
 
     summary = "\n".join(lines)
     cache_set("repo_map", key, {

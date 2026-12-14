@@ -293,13 +293,13 @@ def chunk_by_ast(source: str, path: str, *, max_chunk_chars: int = 1800) -> list
 def analyze_file_symbols(
     path: Path, *, ast_cache: PythonAstCache | None = None,
 ) -> tuple[list[SymbolInfo], str | None]:
-    """Return (symbols, error). Non-Python or parse errors reported as error string."""
-    if path.suffix.lower() != ".py":
-        return [], "not-python"
+    """Return (symbols, error). Python uses AST; other supported languages use Tree-sitter when available."""
+    suffix = path.suffix.lower()
     try:
         source = path.read_text(encoding="utf-8")
     except Exception as e:
         return [], f"read-error: {e}"
+
     # Disk cache keyed by content hash (best-effort).
     key = None
     try:
@@ -312,6 +312,40 @@ def analyze_file_symbols(
             return syms, (str(err) if err is not None else None)
     except Exception:
         key = None
+
+    if suffix != ".py":
+        # Multilingual default: Tree-sitter when available.
+        try:
+            from .tree_sitter_intel import chunk_with_tree_sitter
+
+            chunks = chunk_with_tree_sitter(path, source)
+        except Exception:
+            chunks = []
+        if chunks:
+            symbols: list[SymbolInfo] = []
+            for ch in chunks:
+                md = ch.get("metadata") or {}
+                name = md.get("name") or md.get("qualname")
+                if not name:
+                    continue
+                symbols.append(SymbolInfo(
+                    name=str(name),
+                    kind=str(md.get("kind") or "symbol"),
+                    lineno=int(md.get("lineno") or 1),
+                    end_lineno=(int(md["end_lineno"]) if md.get("end_lineno") is not None else None),
+                    docstring=None,
+                    decorators=[],
+                    qualname=(str(md.get("qualname")) if md.get("qualname") else str(name)),
+                    parent_qualname=(str(md.get("parent_qualname")) if md.get("parent_qualname") else None),
+                ))
+            try:
+                if key:
+                    cache_set("symbols", key, {"symbols": [s.to_dict() for s in symbols], "error": None})
+            except Exception:
+                pass
+            return symbols, None
+        return [], "not-python"
+
     try:
         tree = parse_python(source, str(path), ast_cache=ast_cache)
     except (SyntaxError, ValueError) as exc:
