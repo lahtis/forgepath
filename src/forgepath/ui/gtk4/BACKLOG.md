@@ -3,6 +3,7 @@
 Tämä backlog koskee vain Forgepathin GTK4/Libadwaita-käyttöliittymää (`src/forgepath/ui/gtk4/`).
 Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
+- [x] Poolisolmut näyttävät paikallisuus- ja RPM-tagit. CI:n ikkunatesti varmistaa Plannerin varasolmuun siirtymisen ja syyn Ajohistoriassa.
 - [x] Liitetylle poolisolmulle voi valita ensisijaisen tai varakäytön. AI-perusasetusten automaattinen ja manuaalinen tila valitaan pudotusvalikosta.
 - [x] Liitetyn poolisolmun roolia ja projektiliitosta voi muokata Mallit ja palvelut -näkymässä.
 - [x] Solmupoolissa voi luoda ensimmäisen solmun ja liittää tallennetun solmun projektiin.

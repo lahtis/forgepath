@@ -48,6 +48,39 @@ fn save_document(path: &Path, original: &str, document: &DocumentMut) -> Result<
     Ok(updated)
 }
 
+pub(super) fn inferred_tags(
+    address: &str,
+    tier: Option<&str>,
+    rpm: Option<i64>,
+) -> Vec<&'static str> {
+    let mut tags = Vec::new();
+    let local_address = gtk4::glib::Uri::parse(address, gtk4::glib::UriFlags::NONE)
+        .ok()
+        .and_then(|uri| uri.host())
+        .is_some_and(|host| {
+            let host = host.trim_matches(['[', ']']);
+            host.eq_ignore_ascii_case("localhost")
+                || match host.parse::<std::net::IpAddr>() {
+                    Ok(std::net::IpAddr::V4(ip)) => {
+                        ip.is_loopback() || ip.is_private() || ip.is_link_local()
+                    }
+                    Ok(std::net::IpAddr::V6(ip)) => {
+                        ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local()
+                    }
+                    Err(_) => false,
+                }
+        });
+    if tier == Some("local") || local_address {
+        tags.push("local");
+    }
+    match rpm {
+        Some(1..=4) => tags.push("slow"),
+        Some(5..) => tags.push("fast"),
+        _ => {}
+    }
+    tags
+}
+
 fn number_text(value: Option<&toml_edit::Item>) -> String {
     value
         .and_then(|value| {
@@ -190,6 +223,23 @@ pub fn open(parent: &impl IsA<gtk4::Window>, project: Option<&str>, lang: crate:
             "priority",
         ]
         .map(|key| (key, field(&node_form, key)));
+        let tags = gtk4::Label::builder().xalign(0.0).selectable(true).build();
+        node_form.append(&tags);
+        let rpm = node_limits[1].1.clone();
+        // Use weak widget references to keep the preview callbacks acyclic.
+        for entry in [&endpoint, &rpm] {
+            let endpoint = endpoint.downgrade();
+            let rpm = rpm.downgrade();
+            let tags = tags.clone();
+            entry.connect_changed(move |_| {
+                if let (Some(endpoint), Some(rpm)) = (endpoint.upgrade(), rpm.upgrade()) {
+                    tags.set_label(
+                        &inferred_tags(&endpoint.text(), None, rpm.text().trim().parse().ok())
+                            .join(" · "),
+                    );
+                }
+            });
+        }
         form.append(&node_form);
         let pool_form = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
         let pool_limits = [
@@ -448,6 +498,23 @@ pub fn open(parent: &impl IsA<gtk4::Window>, project: Option<&str>, lang: crate:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn infers_locality_and_rpm_tags() {
+        assert_eq!(
+            inferred_tags("http://127.0.0.1:11434/v1", None, Some(4)),
+            ["local", "slow"]
+        );
+        assert_eq!(
+            inferred_tags("https://example.invalid/v1", None, Some(5)),
+            ["fast"]
+        );
+        assert_eq!(
+            inferred_tags("https://lan.example.invalid/v1", Some("local"), None),
+            ["local"]
+        );
+        assert!(inferred_tags("https://example.invalid/v1", None, None).is_empty());
+    }
 
     #[test]
     fn updates_only_node_pool_sections_in_the_selected_pyproject() {

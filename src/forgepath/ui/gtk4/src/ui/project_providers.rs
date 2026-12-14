@@ -37,8 +37,27 @@ pub fn append_choices(
     let mut pool_rows = Vec::new();
     if let Some(nodes) = &saved.node_pool_selection {
         let group = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+        let config = core_config_source(project, Some(saved.core_config_path.trim()).filter(|path| !path.is_empty()))
+            .ok().and_then(|path| {
+                let text = std::fs::read_to_string(&path).ok()?;
+                let config = text.parse::<toml::Value>().ok()?;
+                if path.file_name().is_some_and(|name| name == "pyproject.toml") {
+                    config.get("tool")?.get("forgepath").cloned()
+                } else {
+                    Some(config)
+                }
+            });
         for id in nodes {
             let row = adw::ActionRow::builder().title(gtk4::glib::markup_escape_text(id)).build();
+            if let Some(node) = config.as_ref().and_then(|config| config.get("nodes")?.get(id)) {
+                let address = node.get("endpoint").or_else(|| node.get("base_url"))
+                    .and_then(toml::Value::as_str).unwrap_or_default();
+                let tags = super::node_pool::inferred_tags(
+                    address, node.get("tier").and_then(toml::Value::as_str),
+                    node.get("rpm_limit").and_then(toml::Value::as_integer),
+                );
+                row.set_subtitle(&tags.join(" · "));
+            }
             let role = gtk4::ComboBoxText::new();
             role.set_widget_name(&format!("pool-role-{id}"));
             role.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-project-provider-role"))]);

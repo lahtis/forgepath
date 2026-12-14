@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Show node locality and RPM tags and verify Planner fallback through the Python router in the GTK4 history test.
 - Select automatic or manual token settings and choose primary or fallback for project pool nodes.
 - Assign project pool nodes to roles and detach them through GTK4 Models and services.
 - Create nodes from the Node pool form and attach saved nodes to the active project.
