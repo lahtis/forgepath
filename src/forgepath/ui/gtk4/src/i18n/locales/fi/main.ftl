@@ -728,6 +728,7 @@ chat-continue-no-run = Tässä projektissa ei ole aiempaa suunnitelma-ajoa. Etsi
 ui-settings-ai-basics = AI-perusasetukset
 ui-settings-planner-map-limit = Plannerin repokartan merkkiraja
 ui-settings-coder-map-limit = Coderin repokartan merkkiraja
+ui-settings-max-context-files = Kontekstiin luettavien tiedostojen enimmäismäärä
 ui-settings-map-limit-help = Tyhjä kenttä käyttää Pythonin konfiguraatiota. Arvo 0 jättää repokartan pois.
 ui-settings-map-limit-invalid = Anna repokartan rajaksi kokonaisluku väliltä 0–4294967295.
 

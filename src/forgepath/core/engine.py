@@ -65,6 +65,8 @@ class ForgepathEngine:
         self.confirm = bool(confirm)
         self.atlas_path = atlas_path
         self.cancel_event = cancel_event
+        cfg_max_files = getattr(config, "max_context_files", 12) if config is not None else 12
+        self.max_context_files = max(1, int(cfg_max_files)) if type(cfg_max_files) is int else 12
 
     def is_cancelled(self) -> bool:
         ev = getattr(self, "cancel_event", None)
@@ -1085,7 +1087,7 @@ class ForgepathEngine:
             prompt,
             files_to_read,
             self.git,
-            max_files=12,
+            max_files=self.max_context_files,
             atlas_path=self.atlas_path,
             python_graph=repo_map.python_graph,
             on_status=selection_status.append,
@@ -1103,7 +1105,7 @@ class ForgepathEngine:
             read_files_for_context(
                 self.repo_path,
                 selected_files,
-                max_files=12,
+                max_files=self.max_context_files,
                 max_chars_per_file=20_000,
                 max_total_chars=80_000,
                 fully_read=fully_read,
@@ -1155,7 +1157,7 @@ class ForgepathEngine:
                 read_files_for_context(
                     self.repo_path,
                     selected_files,
-                    max_files=12,
+                    max_files=self.max_context_files,
                     max_chars_per_file=min(20_000, file_per_file),
                     max_total_chars=min(80_000, file_total),
                     fully_read=fully_read_local,

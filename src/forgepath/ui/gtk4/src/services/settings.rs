@@ -115,6 +115,8 @@ pub struct UiSettings {
     pub coder_repo_map_chars: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub planner_repo_map_chars: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_context_files: Option<u32>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub model_context_windows: std::collections::BTreeMap<String, std::collections::BTreeMap<String, u32>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -168,6 +170,7 @@ impl Default for UiSettings {
             forgepath_bin: None,
             coder_repo_map_chars: None,
             planner_repo_map_chars: None,
+            max_context_files: None,
             model_context_windows: Default::default(),
             coder_response_tokens: None,
             planner_response_tokens: None,

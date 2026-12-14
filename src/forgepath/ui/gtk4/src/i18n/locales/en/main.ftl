@@ -728,6 +728,7 @@ chat-continue-no-run = This project has no previous plan run. Use /show plans to
 ui-settings-ai-basics = AI basics
 ui-settings-planner-map-limit = Planner repository map character limit
 ui-settings-coder-map-limit = Coder repository map character limit
+ui-settings-max-context-files = Maximum context files to read
 ui-settings-map-limit-help = Leave blank to use the Python configuration. Enter 0 to omit the repository map.
 ui-settings-map-limit-invalid = Enter a whole number between 0 and 4294967295 for each map limit.
 

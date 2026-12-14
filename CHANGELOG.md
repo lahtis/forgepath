@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Show context window value source in trace diagnostics: router records effective window plus separate `model_setting`, `service_default` (provider max_ctx), `local_engine` (num_ctx), and `gtk4_override` fields so the origin of the context limit is visible. GTK4 UI overrides are bridged as `gtk4_model_context_windows` in provider config (separate from manual `model_context_windows`) and take precedence in router source selection.
 - Add regression tests for node RPM key alignment: the same node shares its RPM window across models, the same endpoint with different node IDs keeps separate RPM windows, and shared SQLite state enforces the node RPM budget across router instances.
 - Separate node RPM window release time from the next actual retry attempt in rate-limit diagnostics by reporting `node_next_attempt_at` alongside raw `node_rpm_next_at` when another quota/cooldown makes the real retry later.
+- Make context file count configurable (`agent.max_context_files`, default 12) instead of hardcoded in engine; exposed in config defaults/validation and GTK4 AI basics settings.
 - Ignore local `.claude/`, `.opencode/`, `doc/`, and `uv.lock` artifacts in Git.
 - Document the doctracker `call_graph_view` entity-ID format and wiki lookup workflow in `AGENTS.md`.
 - Keep the router-template tier test on its own state database so repeated runs do not reuse global quota reservations.

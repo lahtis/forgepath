@@ -3112,6 +3112,7 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
     };
     let planner_limit = add_map_limit("ui-settings-planner-map-limit", ui_settings.planner_repo_map_chars, 12_000);
     let coder_limit = add_map_limit("ui-settings-coder-map-limit", ui_settings.coder_repo_map_chars, 6_000);
+    let max_context_files = add_map_limit("ui-settings-max-context-files", ui_settings.max_context_files, 12);
     ai_fields.append(&gtk4::Label::builder()
         .label(t.text("ui-settings-map-limit-help")).wrap(true).xalign(0.0).build());
     let automatic = t.text("ui-settings-window-auto");
@@ -3296,10 +3297,14 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
                     text.trim().parse::<u32>().map(Some)
                 }
             };
-            let (Ok(planner), Ok(coder)) = (parse_limit(&planner_limit), parse_limit(&coder_limit)) else {
+            let (Ok(planner), Ok(coder), Ok(max_files)) = (parse_limit(&planner_limit), parse_limit(&coder_limit), parse_limit(&max_context_files)) else {
                 status.set_label(&crate::i18n::t(selected_lang, "ui-settings-map-limit-invalid"));
                 return;
             };
+            if matches!(max_files, Some(0)) {
+                status.set_label(&crate::i18n::t(selected_lang, "ui-settings-map-limit-invalid"));
+                return;
+            }
             let (Ok(planner_tokens), Ok(coder_tokens)) = (parse_limit(&planner_response), parse_limit(&coder_response)) else {
                 status.set_label(&crate::i18n::t(selected_lang, "ui-settings-response-invalid"));
                 return;
@@ -3320,6 +3325,7 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
             settings.model_context_windows = windows.borrow().clone();
             settings.planner_repo_map_chars = planner;
             settings.coder_repo_map_chars = coder;
+            settings.max_context_files = max_files;
             settings.provider_catalog_dir = directory;
             settings.language = lang_code;
             settings.dry_run_default = dry_run.is_active();

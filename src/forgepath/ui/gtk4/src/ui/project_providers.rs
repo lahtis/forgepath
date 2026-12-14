@@ -1122,6 +1122,7 @@ pub fn project_run_config(
         ("coder_repo_map_chars", ui_settings.coder_repo_map_chars),
         ("planner_response_tokens", ui_settings.planner_response_tokens),
         ("coder_response_tokens", ui_settings.coder_response_tokens),
+        ("max_context_files", ui_settings.max_context_files),
     ];
     if chains.is_empty() && saved.routing_state_db.is_empty()
         && saved.node_pool_selection.is_none()

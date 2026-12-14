@@ -75,6 +75,7 @@ def _parse_lan_allowlist(value: Any) -> tuple[str, ...]:
 DEFAULT_MAX_PLANNER_RETRIES = 1
 DEFAULT_CODER_REPO_MAP_CHARS = 6_000
 DEFAULT_PLANNER_REPO_MAP_CHARS = 12_000
+DEFAULT_MAX_CONTEXT_FILES = 12
 
 
 def default_config_dict() -> dict[str, Any]:
@@ -99,6 +100,7 @@ def default_config_dict() -> dict[str, Any]:
             "max_planner_retries": DEFAULT_MAX_PLANNER_RETRIES,
             "coder_repo_map_chars": DEFAULT_CODER_REPO_MAP_CHARS,
             "planner_repo_map_chars": DEFAULT_PLANNER_REPO_MAP_CHARS,
+            "max_context_files": DEFAULT_MAX_CONTEXT_FILES,
             "tool_loop": False,
             "state_db": "auto",
         },
@@ -1135,6 +1137,7 @@ class AgentConfig:
     coder_response_tokens: int | None = None
     planner_repo_map_chars: int = DEFAULT_PLANNER_REPO_MAP_CHARS
     planner_response_tokens: int | None = None
+    max_context_files: int = DEFAULT_MAX_CONTEXT_FILES
     max_diff_attempts_per_provider: int = 3
     tool_loop_default: bool = False
     audit_log_path: str = ""
@@ -1561,6 +1564,7 @@ class AgentConfig:
             coder_response_tokens=agent_raw.get("coder_response_tokens"),
             planner_repo_map_chars=agent_raw.get("planner_repo_map_chars", DEFAULT_PLANNER_REPO_MAP_CHARS),
             planner_response_tokens=agent_raw.get("planner_response_tokens"),
+            max_context_files=agent_raw.get("max_context_files", DEFAULT_MAX_CONTEXT_FILES),
             max_diff_attempts_per_provider=max_diff_attempts_per_provider,
             tool_loop_default=tool_loop_default,
             audit_log_path=audit_log_path,
@@ -1675,6 +1679,8 @@ class AgentConfig:
             raise ValueError("agent.planner_repo_map_chars must be a non-negative integer")
         if self.planner_response_tokens is not None and (type(self.planner_response_tokens) is not int or self.planner_response_tokens < 1):
             raise ValueError("agent.planner_response_tokens must be a positive integer")
+        if type(self.max_context_files) is not int or self.max_context_files < 1:
+            raise ValueError("agent.max_context_files must be a positive integer")
         if self.max_diff_attempts_per_provider < 1:
             raise ValueError("agent.max_diff_attempts_per_provider must be >= 1")
         if not isinstance(self.load_dotenv, bool):
@@ -1720,6 +1726,7 @@ class AgentConfig:
             "max_planner_retries": self.max_planner_retries,
             "coder_repo_map_chars": self.coder_repo_map_chars,
             "planner_repo_map_chars": self.planner_repo_map_chars,
+            "max_context_files": self.max_context_files,
             "max_diff_attempts_per_provider": self.max_diff_attempts_per_provider,
             "tool_loop": self.tool_loop_default,
             "hot_reload": self.hot_reload,
