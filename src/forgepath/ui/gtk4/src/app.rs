@@ -1270,6 +1270,10 @@ fn rebuild_project_settings_page(
             _ => String::new(),
         };
         collect_provider_modes(&mut next);
+        if let Err(error) = ui::project_providers::sync_backup_graph(&mut next) {
+            save_status.set_label(&crate::i18n::tf(lang, "ui-project-settings-save-error", &[("error", &error)]));
+            return;
+        }
         if let Some(profile) = profiles.get(gi_profile.selected() as usize) {
             next.structure.profile = (*profile).to_owned();
         }

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Automatically connect Node-mode fallback services to their role routing graph.
 - Give each role its own frame in the GTK4 enabled services view.
 - Fold GTK4 fallback connection controls under separate cloud and local headings.
 - Add inline local fallback setup to each role in the GTK4 Enabled view.

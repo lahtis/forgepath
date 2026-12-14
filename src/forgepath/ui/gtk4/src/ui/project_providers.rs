@@ -374,8 +374,8 @@ pub fn append_choices(
                 let (available_ids, names): (Vec<_>, Vec<_>) = rows
                     .iter()
                     .filter(|(id, _, mode, assigned, instance)| {
-                        let eligible = mode.selected() == 0
-                            || (mode.selected() == 1 && assigned.selected() == index as u32);
+                        let eligible =
+                            mode.selected() == 0 || (assigned.selected() == index as u32);
                         eligible
                             && !order.contains(id)
                             && (instance.is_some()
@@ -411,13 +411,13 @@ pub fn append_choices(
                     if let Some((_, _, mode, assigned, _)) =
                         selectors.borrow().iter().find(|row| row.0 == id.as_str())
                     {
-                        if mode.selected() != 0
-                            && (mode.selected() != 1 || assigned.selected() != index as u32)
-                        {
+                        if mode.selected() != 0 && assigned.selected() != index as u32 {
                             return;
                         }
                         assigned.set_selected(index as u32);
-                        mode.set_selected(1);
+                        if mode.selected() == 0 {
+                            mode.set_selected(1);
+                        }
                         let mut backups = selected_backups.borrow_mut();
                         backups.retain(|existing| existing != id.as_str());
                         backups.push(id.clone());
@@ -521,7 +521,7 @@ pub fn append_choices(
         settings.backup_services = backups
             .borrow()
             .iter()
-            .filter(|id| settings.provider_modes.get(*id) == Some(&ProviderMode::Normal))
+            .filter(|id| settings.provider_modes.contains_key(*id))
             .cloned()
             .collect();
     }
@@ -618,6 +618,88 @@ const ROUTING_ROLES: [(ProviderRole, &str); 5] = [
     (ProviderRole::Tester, "tester"),
     (ProviderRole::Security, "security"),
 ];
+
+const AUTO_BACKUP_LINK: &str = "auto-backup:";
+
+pub fn sync_backup_graph(settings: &mut project_settings::ProjectUiSettings) -> Result<(), String> {
+    use crate::domain::graph::{Link, Node, Port, PortSide};
+
+    settings
+        .routing_graph
+        .links
+        .retain(|link| !link.id.starts_with(AUTO_BACKUP_LINK));
+    if !settings
+        .backup_services
+        .iter()
+        .any(|id| settings.provider_modes.get(id) == Some(&ProviderMode::Node))
+    {
+        return Ok(());
+    }
+    let manual = graph_chains(settings)?;
+    let mut graph = with_role_entries(std::mem::take(&mut settings.routing_graph));
+    for (role, name) in ROUTING_ROLES {
+        let start = format!("role:{name}");
+        let mut previous = manual
+            .get(name)
+            .and_then(|chain| chain.last())
+            .cloned()
+            .unwrap_or(start);
+        for id in &settings.backup_services {
+            if settings.provider_modes.get(id) != Some(&ProviderMode::Node)
+                || settings.provider_roles.get(id).copied().unwrap_or_default() != role
+                || manual.get(name).is_some_and(|chain| chain.contains(id))
+            {
+                continue;
+            }
+            if !graph.nodes.iter().any(|node| node.id == *id) {
+                let title = settings
+                    .local_instances
+                    .get(id)
+                    .map(|instance| instance_label(&instance.engine, instance.number))
+                    .unwrap_or_else(|| id.clone());
+                graph.nodes.push(Node {
+                    id: id.clone(),
+                    title,
+                    x: 300.0,
+                    y: 40.0
+                        + graph
+                            .nodes
+                            .iter()
+                            .filter(|node| !node.id.starts_with("role:"))
+                            .count() as f64
+                            * 112.0,
+                    ports: [(PortSide::In, "in"), (PortSide::Out, "out")]
+                        .into_iter()
+                        .map(|(side, label)| Port {
+                            id: format!("{id}:{label}"),
+                            side,
+                            label: label.into(),
+                            kind: "provider".into(),
+                        })
+                        .collect(),
+                });
+            }
+            let port = |node: &str, side| {
+                graph
+                    .nodes
+                    .iter()
+                    .find(|item| item.id == node)
+                    .and_then(|item| item.ports.iter().find(|port| port.side == side))
+                    .map(|port| port.id.clone())
+                    .ok_or_else(|| format!("Missing routing port: {node}"))
+            };
+            graph.links.push(Link {
+                id: format!("{AUTO_BACKUP_LINK}{id}"),
+                from_port: port(&previous, PortSide::Out)?,
+                to_port: port(id, PortSide::In)?,
+                order: None,
+            });
+            previous = id.clone();
+        }
+    }
+    settings.routing_graph = graph;
+    graph_chains(settings).map(|_| ())
+}
 
 pub fn graph_chains(
     settings: &project_settings::ProjectUiSettings,
@@ -948,6 +1030,28 @@ pub fn project_run_config(
 mod routing_graph_tests {
     use super::*;
     use crate::domain::graph::{Node, Port, PortSide};
+
+    #[test]
+    fn connects_node_backups_and_removes_automatic_links_when_disabled() {
+        let mut settings = project_settings::ProjectUiSettings::default();
+        for id in ["ollama-4", "ollama-5"] {
+            settings
+                .provider_modes
+                .insert(id.into(), ProviderMode::Node);
+            settings.backup_services.push(id.into());
+        }
+        sync_backup_graph(&mut settings).unwrap();
+        sync_backup_graph(&mut settings).unwrap();
+        assert_eq!(
+            graph_chains(&settings).unwrap()["planner"],
+            ["ollama-4", "ollama-5"]
+        );
+        settings
+            .provider_modes
+            .insert("ollama-4".into(), ProviderMode::Normal);
+        sync_backup_graph(&mut settings).unwrap();
+        assert_eq!(graph_chains(&settings).unwrap()["planner"], ["ollama-5"]);
+    }
 
     #[test]
     fn saved_graph_follows_links_in_role_order() {
