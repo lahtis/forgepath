@@ -119,6 +119,17 @@ fn attempt_label(index: usize, model: &Value, lang: Lang) -> String {
             line.push_str(&format!(" · {}", i18n::t(lang, "history-trimmed-none")));
         }
     }
+    if let Some(tags) = model["node_tags"].as_array() {
+        for tag in tags.iter().filter_map(Value::as_str) {
+            line.push_str(&format!(" · {tag}"));
+        }
+    }
+    if let Some(rpm) = model["node_rpm_limit"].as_u64() {
+        line.push_str(&format!(
+            " · {}",
+            i18n::tf(lang, "history-model-node-rpm", &[("rpm", &rpm.to_string())])
+        ));
+    }
     let reason = match field(model, "quota_reason") {
         "request_quota" => Some("history-quota-requests"),
         "weighted_token_budget" => Some("history-quota-weighted"),

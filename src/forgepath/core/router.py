@@ -1224,7 +1224,8 @@ class ModelRouter:
         ) -> ChatResponse | None:
             nonlocal attempt_no, last_validation_provider, missing_credentials, blocked_before_request
             _check_cancelled()
-            node_name = pool_slot.node.name if pool_slot is not None else None
+            node = pool_slot.node if pool_slot is not None else None
+            node_name = node.name if node is not None else None
             if ep.name in excluded:
                 errors.append(f"{ep.name}/{ep.model}: excluded (content-failure escalation)")
                 record_event("provider_excluded_skip", role=role, provider=ep.name, model=ep.model, selection_path=selection_path)
@@ -1430,6 +1431,8 @@ class ModelRouter:
                     response_reserve=output_reserve if context_budget else None,
                     estimated_input_tokens=estimated_input_tokens,
                     trimmed_context=trimmed_context,
+                    node_tags=node.display_tags() if node is not None else None,
+                    node_rpm_limit=node.rpm_limit if node is not None else None,
                 ) as span:
                     try:
                         content, usage, finish_reason, status, headers = self._call_provider(

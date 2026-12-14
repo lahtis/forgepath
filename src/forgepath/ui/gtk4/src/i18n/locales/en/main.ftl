@@ -783,3 +783,5 @@ ui-settings-window-manual = Manual
 ui-project-pool-priority = Role routing order
 ui-project-pool-primary = Primary
 ui-project-pool-fallback = Fallback
+
+history-model-node-rpm = RPM limit { $rpm }

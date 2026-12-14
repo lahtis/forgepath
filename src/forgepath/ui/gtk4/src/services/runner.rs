@@ -432,6 +432,8 @@ impl ForgepathRunner {
                                         "response_reserve": value["meta"]["response_reserve"],
                                         "estimated_input_tokens": value["meta"]["estimated_input_tokens"],
                                         "trimmed_context": value["meta"]["trimmed_context"],
+                                        "node_tags": value["meta"]["node_tags"],
+                                        "node_rpm_limit": value["meta"]["node_rpm_limit"],
                                     })));
                                 }
                                 None

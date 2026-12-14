@@ -660,6 +660,7 @@ coder = ["fixture"]
             && text.contains(&crate::i18n::t(Lang::Fi, "history-model-failover"))
     })
     .expect("The local fallback should appear in run history");
+    assert!(fallback.text().contains("local · slow · RPM-raja 4"));
     assert!(groq
         .next_sibling()
         .is_some_and(|next| next == fallback.upcast::<gtk4::Widget>()));

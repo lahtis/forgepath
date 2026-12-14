@@ -783,3 +783,5 @@ ui-settings-window-manual = Manuaalinen
 ui-project-pool-priority = Roolin käyttöjärjestys
 ui-project-pool-primary = Ensisijainen
 ui-project-pool-fallback = Varapalvelu
+
+history-model-node-rpm = RPM-raja { $rpm }

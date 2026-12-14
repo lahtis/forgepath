@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Record pool node tags and configured RPM limits on model attempts and show them in GTK4 run history.
 - Route fallback pool nodes after the role’s provider chain.
 - Assign project pool nodes to roles and detach them through GTK4 Models and services.
 - Record estimated input tokens and trimmed context sections for each model attempt.

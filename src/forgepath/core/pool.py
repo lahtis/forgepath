@@ -6,7 +6,9 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
+from ipaddress import ip_address, ip_network
 from typing import Any
+from urllib.parse import urlsplit
 
 from .errors.classify import (
     PROVIDER_CONCURRENCY_LIMIT,
@@ -21,6 +23,11 @@ class NodeState(StrEnum):
     CLOSED = "closed"        # healthy
     OPEN = "open"            # cooling down / unavailable
     HALF_OPEN = "half_open"  # probe allowed
+
+
+_LOCAL_NODE_NETWORKS = tuple(map(ip_network, (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10",
+)))
 
 
 TIER_PRIORITY = {"local": 0, "free": 1, "paid": 2}
@@ -52,6 +59,21 @@ class Node:
     @property
     def is_ollama(self) -> bool:
         return is_ollama_endpoint(self.name, self.endpoint, provider_type=self.provider_type)
+
+    def display_tags(self) -> list[str]:
+        tags = set(self.tags) - {"slow", "fast"}
+        host = ""
+        try:
+            host = urlsplit(self.endpoint).hostname or ""
+            address = ip_address(host)
+            local = address.is_loopback or any(address in network for network in _LOCAL_NODE_NETWORKS)
+        except ValueError:
+            local = host == "localhost"
+        if self.tier == "local" or local:
+            tags.add("local")
+        if self.rpm_limit is not None and self.rpm_limit > 0:
+            tags.add("slow" if self.rpm_limit < 5 else "fast")
+        return sorted(tags)
 
     def supports_model(self, model: str | None) -> bool:
         if not model:

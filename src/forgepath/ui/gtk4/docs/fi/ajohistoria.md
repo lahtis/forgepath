@@ -11,3 +11,5 @@ Jaettuun jäähyyn pysähtyneen suunnitelma-ajon kohdalla **Kokeile uudelleen** 
 Plannerin ja Coderin malliketjussa näkyvät ajon käyttämä konteksti-ikkuna ja vastaukselle varatut tokenit. Varamallin rivillä näkyy sen oma budjetti. Arvot tallentuvat malliyrityksen yhteydessä, joten ne säilyvät myös asetuksia muutettaessa. Vanhoissa ajoissa tiedot näkyvät vain, jos ne on tallennettu.
 
 Malliyrityksessä näkyy lähetetyn syötteen arvioitu tokenimäärä. Jos promptia lyhennettiin mallin ikkunaan, rivi kertoo karsittujen rivien määrän erikseen repokartasta, repoaineistosta ja tiedostokontekstista. Arvio koskee malliyrityksen lopullista promptia.
+
+Poolisolmun malliyrityksessä näkyvät solmun tagit ja ajon aikana määritetty RPM-raja. Nopeustagi on `slow` välillä 1–4 RPM ja `fast` vähintään 5 RPM. Jos RPM-rajaa ei ole asetettu, raja ja nopeustagi jäävät pois.
