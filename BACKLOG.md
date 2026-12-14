@@ -24,7 +24,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 ## Jatkokehitys · oletuspolun laatu ja suorituskyky
 
 - [x] Lisää kevyt verifiointiportti oletus-`_run_diff_task`-polkuun ennen "Task complete" -ilmoitusta (muuttuneiden tiedostojen syntaksi/AST + kevyt pytest/ruff valituin kohtein). Lisää `--no-verify`/config-ohitus. (Orchestratorin tester/gate kattaa vain `--orchestrate`-polun.) Toteutettu engineen: applyn jälkeen AST/compile-tarkistus muuttuneille `.py`-tiedostoille, valinnainen `ruff check` muuttuneille tiedostoille ja `pytest -q` vain muuttuneille testitiedostoille; epäonnistuessa rollback + korjauskierros. CLI: `--no-verify`, config: `agent.verify_default` (oletus `true`).
-- [ ] Rinnasta paikallinen esityö: repo map / evidence-keruu ja plannerin valmistelu rinnakkain kun mahdollista; tee git-lokit/avainsanahaut erissä sarjakutsujen sijaan.
+- [~] Rinnasta paikallinen esityö: repo map / evidence-keruu ja plannerin valmistelu rinnakkain kun mahdollista; tee git-lokit/avainsanahaut erissä sarjakutsujen sijaan. Evidence-keruun git-lokit (`log_for_path`/`log -S`) haetaan nyt rinnakkain ThreadPoolExecutorilla ja kootaan alkuperäisessä järjestyksessä; planner↔evidence-riippuvuus estää täyden rinnastuksen.
 - [ ] Lisää levypohjainen välimuisti repo mapille / symboliyhteenvedoille (hash-avain tiedostosisällöstä/puun tilasta) niin sama kallis työ ei toistu jokaisessa ajossa.
 - [ ] Lisää kokonaisaikabudjetti ajolle (per-run wall-clock deadline) ja tee `max_retries`/yritysrajat konfiguroitaviksi; fallback/siisti keskeytys budjetin täyttyessä.
 - [ ] Streaming/SSE OpenAI-yhteensopivaan provider-kutsuun (TTFT, osittainen ulostulo, aikainen peruutus) — jatkaa olemassa olevaa streaming-backlogia käytännön oletuspolun tarpeella.

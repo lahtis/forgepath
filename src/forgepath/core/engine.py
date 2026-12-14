@@ -355,26 +355,54 @@ class ForgepathEngine:
             sections.append(block)
             total += len(block)
 
-        # Git history by selected files
-        for rel in selected_files[:6]:
+        # Git history by selected files and task keywords (parallel local lookups)
+        file_targets = [rel for rel in selected_files[:6]]
+        keywords = extract_task_keywords(prompt, max_keywords=4)
+        file_logs: dict[str, str] = {}
+        kw_logs: dict[str, str] = {}
+        if file_targets or keywords:
+            from concurrent.futures import ThreadPoolExecutor
+
+            def _file_log(rel: str) -> tuple[str, str]:
+                try:
+                    return rel, self.git.log_for_path(rel, max_count=3)
+                except Exception:
+                    return rel, ""
+
+            def _kw_log(kw: str) -> tuple[str, str]:
+                try:
+                    return kw, self.git.log_search(kw, max_count=3)
+                except Exception:
+                    return kw, ""
+
+            max_workers = min(8, len(file_targets) + len(keywords))
+            with ThreadPoolExecutor(max_workers=max(1, max_workers)) as ex:
+                file_futs = {ex.submit(_file_log, rel): rel for rel in file_targets}
+                kw_futs = {ex.submit(_kw_log, kw): kw for kw in keywords}
+                for fut, rel in file_futs.items():
+                    try:
+                        _, hist = fut.result()
+                    except Exception:
+                        hist = ""
+                    file_logs[rel] = hist
+                for fut, kw in kw_futs.items():
+                    try:
+                        _, hits = fut.result()
+                    except Exception:
+                        hits = ""
+                    kw_logs[kw] = hits
+
+        for rel in file_targets:
             if total >= max_chars:
                 break
-            try:
-                hist = self.git.log_for_path(rel, max_count=3)
-            except Exception:
-                hist = ""
+            hist = file_logs.get(rel, "")
             if hist:
                 add(f"Recent commits for {rel}", hist)
 
-        # Git history by task keywords (log -S)
-        keywords = extract_task_keywords(prompt, max_keywords=4)
         for kw in keywords:
             if total >= max_chars:
                 break
-            try:
-                hits = self.git.log_search(kw, max_count=3)
-            except Exception:
-                hits = ""
+            hits = kw_logs.get(kw, "")
             if hits:
                 add(f"Commits matching '{kw}' (git log -S)", hits)
 
