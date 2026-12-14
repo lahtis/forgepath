@@ -95,6 +95,9 @@ pub struct ProjectUiSettings {
     pub backup_services: Vec<String>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub local_instances: std::collections::BTreeMap<String, LocalInstance>,
+    /// Per-project model override for local connections, keyed by provider id.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub provider_models: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -323,6 +326,28 @@ mod tests {
         let invalid = ProviderAddress { region: "other.example/path".into(), ..address };
         assert_eq!(resolve_provider_url("/{region}", Some(&invalid)),
             Err(AddressError::Invalid("ui-project-address-region")));
+    }
+
+    #[test]
+    fn provider_model_overrides_are_optional_for_existing_projects() {
+        let legacy: ProjectUiSettings = toml::from_str("name = \"demo\"\npath = \"/tmp/demo\"\n")
+            .unwrap();
+        assert!(legacy.provider_models.is_empty());
+
+        let mut settings = legacy;
+        settings
+            .provider_models
+            .insert("local:instance:ollama:2".into(), "qwen2.5-coder:7b".into());
+        let text = toml::to_string(&settings).unwrap();
+        assert!(text.contains("qwen2.5-coder:7b"));
+        let restored: ProjectUiSettings = toml::from_str(&text).unwrap();
+        assert_eq!(
+            restored
+                .provider_models
+                .get("local:instance:ollama:2")
+                .map(String::as_str),
+            Some("qwen2.5-coder:7b")
+        );
     }
 
     #[test]

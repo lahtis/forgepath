@@ -609,6 +609,9 @@ ui-project-add-provider-node = Add provider node
 ui-project-local-instance-add = Add local connection
 ui-project-local-instance-address = Server address
 ui-project-local-instance-engine = Local engine
+ui-project-local-instance-model = Model
+ui-project-local-instance-model-hint = Leave empty to use the engine default model.
+ui-project-local-instance-model-default = Leave empty to use the engine default model ({ $model }).
 
 ui-project-provider-selected-only = Selected only
 

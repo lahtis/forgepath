@@ -11,7 +11,7 @@ Avaa **Projektin asetukset → Mallit ja palvelut**. Haun yläpuolelta voit vali
 
 Projektiasetusten **Mallit ja palvelut** -välilehdellä rooli valitaan palveluriviltä. Suunnitteluchat käyttää pääikkunassa valitun palvelun mallia.
 
-**Mallit ja palvelut → Paikalliset**: valitse moottori ja paina **Lisää**. Jokainen lisäys saa oman numeron, muokattavan palvelinosoitteen, käyttötavan ja roolin. Tallenna projektiasetukset. Solmu-yhteys voidaan lisätä kaavioon.
+**Mallit ja palvelut → Paikalliset**: valitse moottori ja paina **Lisää**. Jokainen lisäys saa oman numeron, muokattavan palvelinosoitteen, käyttötavan ja roolin. Kaikilla paikallisilla palveluriveillä on myös **Malli**-kenttä. **Malli** on projektikohtainen valinta: tyhjä arvo käyttää palvelun oletusmallia (esimerkiksi paikallisen profiilin valittua mallia), ja täytetty arvo ohittaa sen vain tässä projektissa. Näin esimerkiksi kaksi eri Ollama-palvelinta voivat käyttää eri malleja. Tallenna projektiasetukset. Solmu-yhteys voidaan lisätä kaavioon.
 
 Numeroitu paikallisyhteys tallentuu vain, kun käyttötapa on **Normaali** tai **Solmu**. **Ei käytössä** poistaa yhteyden projektin tallennetuista asetuksista.
 
@@ -63,4 +63,4 @@ Palvelurivin **Varapalvelu**-valintaruutu näyttää ja muuttaa varapalvelumerki
 
 **Mallit ja palvelut → Käytössä** näyttää paikalliset ja pilvipalvelut kunkin roolin omassa kehyksessä. Palveluriviltä voi vaihtaa käyttötapaa. Avaa **Määritä pilvipalvelun varayhteys** ja hae roolin alta vapaa palvelu tai saman roolin Normaali-palvelu ja paina **Lisää varapalvelu**. Voit lisätä useita varapalveluita. Tallenna projektiasetukset, jolloin normaalit varapalvelut tulevat roolin ketjun loppuun lisäysjärjestyksessä. Solmu-tilaan valittu varapalvelu kytketään roolinsa kaavioon automaattisesti projektiasetuksia tallennettaessa. Kaavion solmut tulevat normaalien palveluiden jälkeen.
 
-Kunkin roolin alla **Määritä paikallinen varapalveluyhteys** avaa lomakkeen Käytössä-näkymässä. Valitse paikallinen moottori, anna tarvittaessa palvelinosoite ja paina **Lisää paikallinen yhteys**. Uusi numeroitu yhteys lisätään suoraan kyseisen roolin varapalveluksi. Tallenna lopuksi projektiasetukset.
+Kunkin roolin alla **Määritä paikallinen varapalveluyhteys** avaa lomakkeen Käytössä-näkymässä. Valitse paikallinen moottori, anna tarvittaessa palvelinosoite ja mallin nimi ja paina **Lisää paikallinen yhteys**. Malli on valinnainen; tyhjä arvo käyttää moottorin oletusmallia. Uusi numeroitu yhteys lisätään suoraan kyseisen roolin varapalveluksi. Tallenna lopuksi projektiasetukset.

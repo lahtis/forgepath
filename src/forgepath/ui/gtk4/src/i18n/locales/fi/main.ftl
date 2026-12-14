@@ -609,6 +609,9 @@ ui-project-add-provider-node = Lisää palvelusolmu
 ui-project-local-instance-add = Lisää paikallinen yhteys
 ui-project-local-instance-address = Palvelimen osoite
 ui-project-local-instance-engine = Paikallinen moottori
+ui-project-local-instance-model = Malli
+ui-project-local-instance-model-hint = Jätä tyhjäksi, niin käytetään moottorin oletusmallia.
+ui-project-local-instance-model-default = Jätä tyhjäksi, niin käytetään moottorin oletusmallia ({ $model }).
 
 ui-project-provider-selected-only = Vain käytössä
 

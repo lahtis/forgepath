@@ -32,4 +32,4 @@ Paikallisen moottorin valitsin täydentää sisäänrakennettuja vaihtoehtoja pa
 
 Mukautetun palvelun valikko näyttää tarkistetut pilvipalvelut katalogista ja omista määrityksistä. Oma määritys ratkaisee tarkistustilan samalla tunnisteella. **Mukautettu** avaa käsin täytettävän määrityksen.
 
-Lisää toinen Ollama-yhteys paikallisen moottorin asetuksista omalla nimellä ja osoitteella. Lisäyhteydet näkyvät projektin Paikalliset-listassa erikseen ja niille voi valita oman roolin ja käyttötavan.
+Lisää toinen Ollama-yhteys paikallisen moottorin asetuksista omalla nimellä ja osoitteella. Lisäyhteydet näkyvät projektin Paikalliset-listassa erikseen, ja jokaiselle voi valita oman mallin, roolin ja käyttötavan. Mallikentän voi täyttää myös Käytössä-näkymän paikallisen varayhteyden lomakkeessa; tyhjä arvo käyttää moottorin oletusmallia.

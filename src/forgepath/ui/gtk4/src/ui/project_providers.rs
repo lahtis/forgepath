@@ -84,14 +84,18 @@ pub fn append_choices(
     ]
     .map(|key| t.text(key));
     let selectors = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let model_entries = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let append_row = {
         let list = list.clone();
         let saved = saved.clone();
         let selectors = selectors.clone();
+        let model_entries = model_entries.clone();
         move |id: String,
               label: String,
               local: bool,
-              instance: Option<project_settings::LocalInstance>| {
+              instance: Option<project_settings::LocalInstance>,
+              default_model: Option<String>,
+              initial_model: Option<String>| {
             let t = i18n::I18n::new(lang);
             let row = adw::ActionRow::builder()
                 .title(gtk4::glib::markup_escape_text(&label))
@@ -141,33 +145,76 @@ pub fn append_choices(
                     role.set_sensitive(mode.selected() != 0);
                 }
             });
-            let address = instance.as_ref().map(|instance| {
-                let entry = gtk4::Entry::builder()
+            let fields = instance.map(|instance| {
+                let address_label = t.text("ui-project-local-instance-address");
+                let address_entry = gtk4::Entry::builder()
                     .text(&instance.address)
-                    .placeholder_text(t.text("ui-project-local-instance-address"))
+                    .placeholder_text(&address_label)
                     .width_chars(24)
                     .build();
-                entry.update_property(&[gtk4::accessible::Property::Label(
-                    &t.text("ui-project-local-instance-address"),
-                )]);
-                row.add_suffix(&entry);
-                entry
+                address_entry.update_property(&[
+                    gtk4::accessible::Property::Label(&address_label),
+                ]);
+                row.add_suffix(&address_entry);
+                (instance, address_entry)
             });
+            if local {
+                let model_label = t.text("ui-project-local-instance-model");
+                let model_hint = match default_model.as_deref().map(str::trim) {
+                    Some(model) if !model.is_empty() => t.format(
+                        "ui-project-local-instance-model-default",
+                        &[("model", model)],
+                    ),
+                    _ => t.text("ui-project-local-instance-model-hint"),
+                };
+                let current_model = initial_model
+                    .or_else(|| saved.provider_models.get(&id).cloned())
+                    .unwrap_or_default();
+                let model_entry = gtk4::Entry::builder()
+                    .text(&current_model)
+                    .placeholder_text(&model_label)
+                    .width_chars(18)
+                    .build();
+                model_entry.update_property(&[
+                    gtk4::accessible::Property::Label(&model_label),
+                    gtk4::accessible::Property::Description(&model_hint),
+                ]);
+                model_entry.set_tooltip_text(Some(&model_hint));
+                row.add_suffix(&model_entry);
+                model_entries
+                    .borrow_mut()
+                    .push((id.clone(), model_entry));
+            }
             row.add_suffix(&mode);
             row.add_suffix(&role);
             list.append(&row);
             selectors
                 .borrow_mut()
-                .push((id, label, mode, role, instance.zip(address)));
+                .push((id, label, mode, role, fields));
         }
     };
-    for (id, (label, local, _)) in &providers {
+    for (id, (label, local, form)) in &providers {
         if saved.local_instances.contains_key(id) {
             continue;
         }
-        append_row(id.clone(), label.clone(), *local, None);
+        let default_model = if *local {
+            Some(form.model.clone())
+        } else {
+            None
+        };
+        append_row(
+            id.clone(),
+            label.clone(),
+            *local,
+            None,
+            default_model,
+            None,
+        );
     }
     for (id, instance) in &saved.local_instances {
+        let default_model = providers
+            .get(id)
+            .map(|(_, _, form)| form.model.clone());
         append_row(
             id.clone(),
             providers
@@ -176,6 +223,8 @@ pub fn append_choices(
                 .unwrap_or_else(|| instance_label(&instance.engine, instance.number)),
             true,
             Some(instance.clone()),
+            default_model,
+            None,
         );
     }
     let refresh = {
@@ -245,7 +294,7 @@ pub fn append_choices(
         .collect();
     let local_selectors = selectors.clone();
     let create_connection =
-        std::rc::Rc::new(move |engine: &str, address: &str, role: Option<u32>| {
+        std::rc::Rc::new(move |engine: &str, address: &str, model: &str, role: Option<u32>| {
             let Some((label, _, form)) = engines.get(engine) else {
                 return None;
             };
@@ -273,6 +322,8 @@ pub fn append_choices(
                 instance_label(label, number),
                 true,
                 Some(instance),
+                Some(form.model.clone()),
+                Some(model.trim().to_owned()),
             );
             if let Some(index) = role {
                 if let Some((_, _, mode, assigned, _)) = local_selectors.borrow().last() {
@@ -294,7 +345,7 @@ pub fn append_choices(
             if let Some(filter) = local_filter.upgrade() {
                 filter.set_active(false);
             }
-            create(&engine, "", None);
+            create(&engine, "", "", None);
         }
     });
     let show_active = {
@@ -463,10 +514,22 @@ pub fn append_choices(
                     .hexpand(true)
                     .build();
                 address.update_property(&[gtk4::accessible::Property::Label(&address_label)]);
+                let model_label = t.text("ui-project-local-instance-model");
+                let model_hint = t.text("ui-project-local-instance-model-hint");
+                let model = gtk4::Entry::builder()
+                    .placeholder_text(&model_label)
+                    .width_chars(16)
+                    .build();
+                model.update_property(&[
+                    gtk4::accessible::Property::Label(&model_label),
+                    gtk4::accessible::Property::Description(&model_hint),
+                ]);
+                model.set_tooltip_text(Some(&model_hint));
                 let add_local = gtk4::Button::with_label(&t.text("ui-project-local-instance-add"));
                 add_local.set_sensitive(!engine_choices.is_empty());
                 form.append(&engines);
                 form.append(&address);
+                form.append(&model);
                 form.append(&add_local);
                 setup.set_child(Some(&form));
                 section.append(&setup);
@@ -477,7 +540,9 @@ pub fn append_choices(
                     let Some(engine) = engines.active_id() else {
                         return;
                     };
-                    if let Some(id) = create(&engine, &address.text(), Some(index as u32)) {
+                    let created =
+                        create(&engine, &address.text(), &model.text(), Some(index as u32));
+                    if let Some(id) = created {
                         backups.borrow_mut().push(id);
                         if let Some(list) = list.upgrade() {
                             gtk4::glib::idle_add_local_once(move || list.notify("visible"));
@@ -533,6 +598,14 @@ pub fn append_choices(
                     .unwrap_or_default(),
             );
         }
+        settings.provider_models = model_entries
+            .borrow()
+            .iter()
+            .filter_map(|(id, entry)| {
+                let model = entry.text().trim().to_owned();
+                (!model.is_empty()).then_some((id.clone(), model))
+            })
+            .collect();
         settings.backup_services = backups
             .borrow()
             .iter()
@@ -597,6 +670,14 @@ pub fn catalog_providers(
                 .map(|(_, _, form)| form.clone())
                 .unwrap_or_default();
             form.base_url.clone_from(&profile.base_url);
+            if let Some(model) = profile
+                .primary_model
+                .as_deref()
+                .map(str::trim)
+                .filter(|model| !model.is_empty())
+            {
+                form.model = model.to_owned();
+            }
             providers.insert(
                 id,
                 (
@@ -608,14 +689,47 @@ pub fn catalog_providers(
         }
     }
 
-    for (id, instance) in project_settings::load_project_settings(project).local_instances {
+    let saved = project_settings::load_project_settings(project);
+    for (id, instance) in &saved.local_instances {
         if let Some((label, true, template)) = providers.get(&instance.engine) {
-            let mut form = template.clone();
-            form.base_url.clone_from(&instance.address);
-            providers.insert(id, (instance_label(label, instance.number), true, form));
+            providers.insert(
+                id.clone(),
+                (
+                    instance_label(label, instance.number),
+                    true,
+                    local_instance_form(template, instance),
+                ),
+            );
+        }
+    }
+    for (id, model) in &saved.provider_models {
+        if let Some((_, true, form)) = providers.get_mut(id) {
+            apply_model_override(form, Some(model));
         }
     }
     providers
+}
+
+/// Build a provider form for a project local connection.
+///
+/// The engine template supplies protocol/limit defaults; the connection supplies
+/// its own address. Model overrides are applied separately from
+/// `ProjectUiSettings::provider_models`.
+pub(crate) fn local_instance_form(
+    template: &router_drafts::RouterForm,
+    instance: &project_settings::LocalInstance,
+) -> router_drafts::RouterForm {
+    let mut form = template.clone();
+    form.base_url.clone_from(&instance.address);
+    form
+}
+
+/// Apply a non-empty project model override to a provider form.
+fn apply_model_override(form: &mut router_drafts::RouterForm, model: Option<&str>) {
+    let model = model.map(str::trim).filter(|model| !model.is_empty());
+    if let Some(model) = model {
+        form.model = model.to_owned();
+    }
 }
 
 fn instance_label(engine_label: &str, number: u32) -> String {
@@ -1189,5 +1303,27 @@ mod routing_graph_tests {
             .provider_roles
             .insert("a".into(), ProviderRole::Tester);
         assert!(graph_chains(&restored).is_err());
+    }
+
+    #[test]
+    fn local_instance_form_keeps_template_model_until_overridden() {
+        let template = router_drafts::RouterForm {
+            base_url: "http://127.0.0.1:11434/v1".into(),
+            model: "qwen2.5-coder:14b".into(),
+            ..Default::default()
+        };
+        let instance = project_settings::LocalInstance {
+            engine: "ollama".into(),
+            number: 2,
+            address: "http://192.168.1.102:11434/v1".into(),
+        };
+        let mut form = local_instance_form(&template, &instance);
+        assert_eq!(form.base_url, "http://192.168.1.102:11434/v1");
+        assert_eq!(form.model, "qwen2.5-coder:14b");
+
+        apply_model_override(&mut form, Some("qwen2.5-coder:7b"));
+        assert_eq!(form.model, "qwen2.5-coder:7b");
+        apply_model_override(&mut form, Some("  "));
+        assert_eq!(form.model, "qwen2.5-coder:7b");
     }
 }
