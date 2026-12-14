@@ -5,7 +5,6 @@ from pathlib import Path
 
 from forgepath.core import token_estimation as te
 
-
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "token_estimation_samples.json"
 
 

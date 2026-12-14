@@ -6,7 +6,6 @@ from pathlib import Path
 
 from forgepath.core.config import AgentConfig
 from forgepath.core.engine import ForgepathEngine
-from forgepath.core.git_ops import GitRepo
 from forgepath.core.token_estimation import estimate_messages_tokens
 
 

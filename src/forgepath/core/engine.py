@@ -1189,18 +1189,6 @@ class ForgepathEngine:
                 user += "\n\n" + trimmed
             return [{"role": "system", "content": coder_system}, {"role": "user", "content": user}]
 
-        coder_user = prompts.USER_CODER.format(
-            repo_map=compact_repo_summary(
-                repo_map, prompt,
-                max_chars=coder_map_limit,
-                exclude_paths=fully_read,
-            ),
-            repo_evidence=repo_evidence,
-            file_context=file_context,
-            plan_desc=plan_desc,
-            prompt=prompt,
-        )
-
         yield AgentEvent("status", "Coder is writing changes...")
 
         max_retries = 3

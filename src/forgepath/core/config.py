@@ -1242,7 +1242,7 @@ class AgentConfig:
                 models_raw = [models_raw]
             if not isinstance(models_raw, list) or not all(isinstance(m, str) for m in models_raw):
                 raise ValueError(f"Provider '{name}' models must be a list of strings")
-            def _parse_context_windows(field: str) -> dict[str, int]:
+            def _parse_context_windows(field: str, *, cfg: dict[str, Any], name: str) -> dict[str, int]:
                 raw = cfg.get(field, {})
                 if not isinstance(raw, dict) or any(
                     not isinstance(model_id, str) or not model_id.strip() or type(size) is not int or size < 1
@@ -1251,8 +1251,8 @@ class AgentConfig:
                     raise ValueError(f"Provider '{name}' {field} must map model IDs to positive integers")
                 return dict(raw)
 
-            context_windows = _parse_context_windows("model_context_windows")
-            gtk4_context_windows = _parse_context_windows("gtk4_model_context_windows")
+            context_windows = _parse_context_windows("model_context_windows", cfg=cfg, name=name)
+            gtk4_context_windows = _parse_context_windows("gtk4_model_context_windows", cfg=cfg, name=name)
             providers[name] = ProviderConfig(
                 name=name,
                 base_url=str(base_url),
