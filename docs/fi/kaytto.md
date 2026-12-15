@@ -57,6 +57,8 @@ flowchart TD
 
 Diff näyttää lisättävät ja poistettavat rivit. `--dry-run` päättää ajon esikatseluun ennen haaran luontia. `--confirm` pysäyttää saman ajon hyväksyntää varten, ja hyväksynnän jälkeen `git apply` soveltaa juuri näytetyn diffin. [CLI-liput ja käyttöesimerkit](#cli-liput) Jos diff koskee arkaluontoisia polkuja (esim. `.git/hooks/*` tai CI-konfiguraatiot kuten `.github/workflows/*`), soveltaminen vaatii `--confirm`-vahvistuksen; `--dry-run` näyttää varoituksen.
 
+`--confirm` näyttää päätteessä enintään 50 ensimmäistä diff-riviä. Koko diff kannattaa tarvittaessa tarkistaa `--dry-run --save-diff tiedosto.patch` -ajolla ja avata editorissa. Laajennussuunnitelma: [confirm-diff-katselu](../suunnitelmat/confirm-diff-katselu.md).
+
 ## Testaa ja katselmoi ehdotettu muutos
 
 Lisää alla olevat osiot ajossa käytettävään asetustiedostoon. Jos osiot ovat jo tiedostossa, päivitä niitä. Esimerkissä tarjoaja on määritetty nimellä `ollama`. Käytä omassa tiedostossasi olevaa nimeä, esimerkiksi `ollama-local`, jos loit asetukset komennolla `config init`.
@@ -121,7 +123,7 @@ Liput ovat komentorivivalintoja. Esimerkiksi `--dry-run` toimii sellaisenaan, ja
 | `--repo PATH` | Valitsee kohderepositorion. Oletus on nykyinen hakemisto. | Aja agenttia toisessa repositoriossa vaihtamatta hakemistoa. |
 | `--config FILE` | Käyttää antamaasi asetustiedostoa. | Valitse tietty malli- tai tarjoajakokoonpano ajoa varten. |
 | `--dry-run` | Tuottaa normaalissa diff-ajossa suunnitelman ja diff-esikatselun. Ehdotusta ei sovelleta eikä agentti luo Git-haaraa. | Katso, mitä rivejä agentti ehdottaa lisättäväksi tai poistettavaksi. |
-| `--confirm` | Näyttää muutoksen ja pyytää hyväksynnän ennen sen soveltamista diff- ja edit-ajossa. Vaatii interaktiivisen päätteen. `--json` on yhteensopimaton, ja `--dry-run` ohittaa kysymyksen. | Tarkista ja hyväksy saman ajon ehdotus ennen tiedostojen muuttamista. |
+| `--confirm` | Näyttää muutoksen (päätteessä max 50 riviä) ja pyytää hyväksynnän ennen sen soveltamista diff- ja edit-ajossa. Hylkäyksessä voi antaa valinnaisen syyn, joka tallentuu redaktoituna audit-lokiin. Vaatii interaktiivisen päätteen. `--json` on yhteensopimaton, ja `--dry-run` ohittaa kysymyksen. | Tarkista ja hyväksy saman ajon ehdotus ennen tiedostojen muuttamista. |
 | `--no-verify` | Ohittaa oletusdiff-polun kevyen sovelluksen jälkeisen varmennusportin (syntaksi/AST, ruff, valitut testit). | Kun haluat jättää varmistuksen tekemättä tarkoituksella. |
 | `--no-branch` | Ohittaa automaattisen agenttihaaran luonnin. Sovellettavat muutokset tulevat nykyisen haaran työpuuhun. | Käytä haaraa, jonka olet jo valinnut tehtävää varten. |
 | `--save-diff FILE` | Kirjoittaa viimeisimmän saatavilla olevan diffin tiedostoon. Toimii myös esikatselussa. | Säilytä ehdotus myöhempää tarkastelua varten. |

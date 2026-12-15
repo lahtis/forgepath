@@ -65,6 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cancel in-flight SSE provider requests when the run is cancelled (including while waiting for the next event), without fallback or partial diff apply (SSE-3).
 - Prompt for an optional rejection reason after interactive `--confirm` decline and record it as redacted `details.user_reason` in audit events (CLI-1).
 - Define router hot-reload boundary (only between traced runs) and keep last valid config on invalid reload attempts (RELOAD-1).
+- Document current `--confirm` diff preview limits and add backlog/plan for full diff viewing (CLI-2).
 - Add a fixed local/mock golden-tasks regression test suite in CI (`tests/test_golden_tasks.py`) reporting apply rate, token totals, and duration for prompt/routing comparisons.
 - Remove forgotten tracked root scratch artifacts (`config.router-test-*.toml`, `config_old.toml`, `totetutusbacklogready.md`).
 - Bound `build_repo_map` summary accumulation during scan (`max_summary_chars`, default 2M chars) to avoid unbounded in-memory map strings on large repos while preserving file counts and Python graph facts.

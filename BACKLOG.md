@@ -82,6 +82,10 @@ Tunnisteet viittaavat tämän backlog-tiedoston tehtäviin. Valmis riippuvuus on
 - [x] **CLI-1** Kerää valinnaisesti syy, kun käyttäjä hylkää muutoksen interaktiivisella `--confirm`-kehotteella. Kirjaa syy redaktoituun `user_reason`-kenttään.
   - Toteutus: hylkäyksen jälkeen valinnainen "Reason (optional, press Enter to skip)" -kehote; tyhjä hyväksytään. Syy tallennetaan auditin `details.user_reason`-kenttään redaktoituna; oletus- ja orkestrointipolku tukevat.
   - Riippuvuudet. Nykyinen interaktiivinen vahvistus ja user_rejected-auditointi (valmis).
+- [ ] **CLI-2** Avaa koko diff haluttaessa ulkoiseen katselimeen/pageriin `--confirm`-vahvistuksessa (tai erillisellä katselukomennolla), jotta yli 50 rivin muutokset voi tarkistaa kokonaan ennen hyväksyntää.
+  - Nykytila: `_confirm_apply` näyttää terminaaliin max 50 riviä ja katkaisee lopun. Koko diff on nähtävissä `--dry-run --save-diff`-polulla.
+  - Suunnitelma: `docs/suunnitelmat/confirm-diff-katselu.md`.
+  - Riippuvuudet. Nykyinen `--confirm`-esikatselu (valmis).
   - Riippuvuudet. Nykyinen interaktiivinen vahvistus ja `user_rejected`-auditointi (valmis).
   - Hyväksyntä. Oletus- ja orkestrointipolku hyväksyvät tyhjän syyn ja säilyttävät nykyisen `y/N`-, `--json`- ja ei-TTY-käyttäytymisen.
 - [ ] **CHAT-1** Varmenna GTK4:n suunnitteluchatin lähetyksessä valitun palvelun, avainviitteen sekä viestejä ja liitteitä koskevan jakamisluvan käyttö. Täydennä puuttuvat kytkennät.
