@@ -31,13 +31,15 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] **DIFF-2** Jaa repoaineiston keruu yleiseen ja tiedostokohtaiseen vaiheeseen. Yleinen vaihe käyttää tehtävän tekstiä. Tiedostokohtainen vaihe käynnistyy lopullisen tiedostovalinnan jälkeen.
   - Varmennettu verkottomalla moottoritestillä, joka tarkistaa vaiheiden järjestyksen ja Coderin repoaineiston.
   - Riippuvuudet. DIFF-1 (valmis). Plannerin `files_to_read` ja lopullinen tiedostovalinta (valmis, ajonaikainen edellytys).
-- [ ] **DIFF-3** Käynnistä repokartan rakentaminen ja yleisen repoaineiston keruu rinnakkain. Planner saa promptinsa, kun repokartta on valmis.
-  - Seuraavaksi valmis työn alle. Nykyinen toteutus aloittaa yleiset haut taustalla. Tarkista ennen muutoksia, mitä rinnastuksesta on vielä jäljellä.
+- [x] **DIFF-3** Käynnistä repokartan rakentaminen ja yleisen repoaineiston keruu rinnakkain. Planner saa promptinsa, kun repokartta on valmis.
+  - Yleinen aineisto (avainsana-Git-haut, notes-recall, relevantit docs/suunnitelmat-otteet) käynnistyy taustasäikeissä ennen `build_repo_map`-kutsua; repokartta rakentuu pääsäikeessä ja planner odottaa karttaa kuten ennen.
   - Riippuvuudet. DIFF-2 (valmis). Nykyinen repokartan muodostus (valmis).
-- [ ] **DIFF-4** Liitä rinnakkaiset vaiheet diff-ajon generaattoriin. Kerää tulokset käyttöhetkellä ja säilytä statustapahtumien järjestys sekä nykyinen virhekäyttäytyminen.
-  - Riippuvuudet. DIFF-2 (valmis). DIFF-3 (avoin).
-- [ ] **DIFF-5** Testaa paikallisesti, että riippumattomat työt limittyvät, tiedostokohtaiset haut odottavat tiedostovalintaa ja repoaineiston sisältö sekä järjestys säilyvät myös yksittäisen Git-haun epäonnistuessa.
-  - Riippuvuudet. DIFF-4 (avoin).
+- [x] **DIFF-4** Liitä rinnakkaiset vaiheet diff-ajon generaattoriin. Kerää tulokset käyttöhetkellä ja säilytä statustapahtumien järjestys sekä nykyinen virhekäyttäytyminen.
+  - Tulokset joinataan vasta tiedostovalinnan jälkeen; status-tapahtumien järjestys säilyy; poikkeukset palautuvat tyhjinä osioina kuten ennen.
+  - Riippuvuudet. DIFF-2 (valmis). DIFF-3 (valmis).
+- [ ] **DIFF-5** Testaa paikallisesti, että riippumattomat työt limittyvät, tiedostokohtaiset haut odottavat tiedostovalintaa ja repoaineiston sisältö sekä järjestys säilyvät myös yksittäisen Git-haun epäonnustuessa.
+  - Osittain katettu `tests/test_engine.py::test_diff_collects_general_evidence_before_file_specific_evidence` (aikajärjestys + sisältö/järjestys). Auki: yksittäisen Git-haun epäonnistumisen tapaus ja eksplisiittinen limittymistodistus tiedostokohtaisille hauille.
+  - Riippuvuudet. DIFF-4 (valmis).
 - [x] Lisää levypohjainen välimuisti repo mapille / symboliyhteenvedoille (hash-avain tiedostosisällöstä/puun tilasta) niin sama kallis työ ei toistu jokaisessa ajossa. `build_repo_map` käyttää levycächiä (`~/.cache/forgepath/repo_cache/`) tiedostometatieto-fingerprintillä (polku+koko+mtime+ignore/max_bytes-config); cache palauttaa yhteenvedon ja Python-faktat (graafi rakennetaan faktoista). `analyze_file_symbols` käyttää sisältöhash-pohjaista symbolicachea.
 - [x] Lisää kokonaisaikabudjetti ajolle (per-run wall-clock deadline) ja tee `max_retries`/yritysrajat konfiguroitaviksi; fallback/siisti keskeytys budjetin täyttyessä. `agent.max_retries` ja `agent.run_deadline_seconds` (0=pois) konfiguroitavissa; diff-polku tarkistaa deadlinen ennen yritystä ja pysähtyy siististi virhetapahtumalla.
 - [~] Streaming/SSE OpenAI-yhteensopivaan provider-kutsuun (TTFT, osittainen ulostulo, aikainen peruutus) — jatkaa olemassa olevaa streaming-backlogia käytännön oletuspolun tarpeella. MVP: `agent.stream_responses` (oletus off), OpenAI-yhteensopiva SSE-luku + TTFT-mittaus provider-kerroksessa, router välittää stream-lipun. Auki: osittainen ulostulo UI/CLI:hin ja aikainen peruutus end-to-end.

@@ -445,6 +445,60 @@ class ForgepathEngine:
                 out.append((f"Symbols for {rel}", format_symbol_summary(symbols)))
         return out
 
+    def _collect_plan_doc_evidence(self, prompt: str, *, max_chars: int = 3000) -> list[tuple[str, str]]:
+        """Collect relevant excerpts from project docs/plans (task-text phase, local)."""
+        keywords = extract_task_keywords(prompt, max_keywords=6)
+        if not keywords:
+            return []
+        roots = [self.repo_path / "docs" / "suunnitelmat", self.repo_path / "docs" / "plans", self.repo_path / "docs"]
+        seen: set[str] = set()
+        candidates: list[tuple[int, str, str]] = []
+        for root in roots:
+            if not root.is_dir():
+                continue
+            try:
+                paths = sorted(root.rglob("*.md"))
+            except Exception:
+                continue
+            for p in paths:
+                try:
+                    rel = p.relative_to(self.repo_path).as_posix()
+                except Exception:
+                    continue
+                if rel in seen:
+                    continue
+                seen.add(rel)
+                try:
+                    text = p.read_text(encoding="utf-8", errors="replace")
+                except Exception:
+                    continue
+                hay = (rel + "\n" + text).lower()
+                score = sum(1 for kw in keywords if kw.lower() in hay)
+                if score <= 0:
+                    continue
+                # keep a compact excerpt around first keyword hit
+                excerpt = text.strip()
+                lower = excerpt.lower()
+                pos = min((lower.find(kw.lower()) for kw in keywords if kw.lower() in lower and lower.find(kw.lower()) >= 0), default=0)
+                start = max(0, pos - 200)
+                end = min(len(excerpt), pos + 800)
+                snippet = excerpt[start:end].strip()
+                if start > 0:
+                    snippet = "... " + snippet
+                if end < len(excerpt):
+                    snippet = snippet + " ..."
+                candidates.append((score, rel, snippet))
+        candidates.sort(key=lambda x: (-x[0], x[1]))
+        out: list[tuple[str, str]] = []
+        total = 0
+        for _score, rel, snippet in candidates[:3]:
+            block = f"Source: {rel}\n{snippet}"
+            if total + len(block) > max_chars:
+                break
+            out.append((f"Project doc/plan excerpt ({rel})", block))
+            total += len(block)
+        return out
+
     def _collect_notes_recall_evidence(self, prompt: str) -> list[tuple[str, str]]:
         try:
             cfg = getattr(self, "config", None)
@@ -492,8 +546,12 @@ class ForgepathEngine:
         return (header + evidence)[:max_chars]
 
     def _build_general_repo_evidence(self, prompt: str, *, max_chars: int = 6000) -> str:
-        """Task-text phase: keyword git history and notes recall (no file selection needed)."""
-        sections = [*self._collect_keyword_evidence(prompt), *self._collect_notes_recall_evidence(prompt)]
+        """Task-text phase: keyword git history, notes recall, and relevant docs/plans (no file selection needed)."""
+        sections = [
+            *self._collect_keyword_evidence(prompt),
+            *self._collect_notes_recall_evidence(prompt),
+            *self._collect_plan_doc_evidence(prompt),
+        ]
         return self._render_repo_evidence_sections(sections, max_chars=max_chars)
 
     def _build_file_repo_evidence(
@@ -513,12 +571,13 @@ class ForgepathEngine:
         fully_read: set[str] | None = None,
     ) -> str:
         """Collect lightweight repo evidence: git history and Python AST symbol summaries."""
-        # Preserve original order: file logs, keyword logs, symbols, notes recall.
+        # Preserve original order: file logs, keyword logs, symbols, notes recall, docs/plans.
         sections = [
             *self._collect_file_log_evidence(selected_files),
             *self._collect_keyword_evidence(prompt),
             *self._collect_symbol_evidence(selected_files, ast_cache=ast_cache, fully_read=fully_read),
             *self._collect_notes_recall_evidence(prompt),
+            *self._collect_plan_doc_evidence(prompt),
         ]
         return self._render_repo_evidence_sections(sections, max_chars=max_chars)
 
@@ -1174,11 +1233,12 @@ class ForgepathEngine:
         yield AgentEvent("status", "Building repository map...")
         ast_cache = PythonAstCache()
 
-        # DIFF-2: general evidence phase (task text only) starts before file selection.
-        # Runs in background so it can overlap repo-map build / planner work.
+        # DIFF-2/3: general evidence phase (task text only) starts before file selection.
+        # Runs in background so it overlaps repo-map build / planner work.
         import threading as _threading
         _general_kw_result: list[tuple[str, str]] = []
         _general_notes_result: list[tuple[str, str]] = []
+        _general_docs_result: list[tuple[str, str]] = []
 
         def _run_general_kw() -> None:
             try:
@@ -1193,10 +1253,18 @@ class ForgepathEngine:
             except Exception:
                 pass
 
+        def _run_general_docs() -> None:
+            try:
+                _general_docs_result.extend(self._collect_plan_doc_evidence(prompt))
+            except Exception:
+                pass
+
         _general_kw_t = _threading.Thread(target=_run_general_kw, daemon=True, name="fp-evidence-kw")
         _general_notes_t = _threading.Thread(target=_run_general_notes, daemon=True, name="fp-evidence-notes")
+        _general_docs_t = _threading.Thread(target=_run_general_docs, daemon=True, name="fp-evidence-docs")
         _general_kw_t.start()
         _general_notes_t.start()
+        _general_docs_t.start()
 
         repo_map = build_repo_map(self.repo_path, ast_cache=ast_cache)
         yield AgentEvent(
@@ -1323,12 +1391,14 @@ class ForgepathEngine:
         )
         self._record_context_trim(context_trim_report, role="coder")
         context_snippet = self._context_snippet(file_context)
-        # DIFF-2: split evidence collection into general (task text) and file-specific phases.
-        # General phase (keywords/notes) was started before repo map build; collect now.
+        # DIFF-2/3: split evidence collection into general (task text) and file-specific phases.
+        # General phase (keywords/notes/docs) was started before repo map build; collect now.
         _general_kw_t.join(timeout=30)
         _general_notes_t.join(timeout=30)
+        _general_docs_t.join(timeout=30)
         keyword_sections = list(_general_kw_result)
         notes_sections = list(_general_notes_result)
+        docs_sections = list(_general_docs_result)
         # File-specific phase starts after final file selection.
         try:
             file_log_sections = self._collect_file_log_evidence(selected_files)
@@ -1337,9 +1407,9 @@ class ForgepathEngine:
             file_log_sections, symbol_sections = [], []
         finally:
             del ast_cache
-        # Preserve original order: file logs, keyword logs, symbols, notes recall.
+        # Preserve original order: file logs, keyword logs, symbols, notes recall, docs/plans.
         repo_evidence = self._render_repo_evidence_sections(
-            [*file_log_sections, *keyword_sections, *symbol_sections, *notes_sections],
+            [*file_log_sections, *keyword_sections, *symbol_sections, *notes_sections, *docs_sections],
             max_chars=6000,
         )
 

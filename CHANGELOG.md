@@ -64,6 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bound `build_repo_map` summary accumulation during scan (`max_summary_chars`, default 2M chars) to avoid unbounded in-memory map strings on large repos while preserving file counts and Python graph facts.
 - Document egui vs GTK4 error-rule editor comparison (graph editing, simulation history, live route display) in backlog notes.
 - Split diff-path repo evidence collection into general (task-text keyword/notes, started early) and file-specific (per-file git log/symbols after final file selection) phases (DIFF-2).
+- Run general diff-path evidence collection in parallel with repo-map build and include relevant `docs/`/`docs/suunnitelmat/` excerpts with source paths in repo evidence (DIFF-3/DIFF-4).
 - Ignore local `.claude/`, `.opencode/`, `doc/`, and `uv.lock` artifacts in Git.
 - Document the doctracker `call_graph_view` entity-ID format and wiki lookup workflow in `AGENTS.md`.
 - Keep the router-template tier test on its own state database so repeated runs do not reuse global quota reservations.
