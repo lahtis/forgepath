@@ -459,6 +459,14 @@ class ForgepathEngine:
             pass
         return []
 
+    def _collect_documentation_evidence(self, prompt: str) -> list[tuple[str, str]]:
+        from .config import NotesRecallConfig
+        from .notes_recall import format_recall_evidence, recall_notes
+
+        config = NotesRecallConfig(enabled=True, sources=["README.md", "docs"])
+        hits = recall_notes(prompt, self.repo_path, config, repo_only=True)
+        return [("Project documentation and plans", format_recall_evidence(hits))] if hits else []
+
     def _render_repo_evidence_sections(self, sections: list[tuple[str, str]], max_chars: int = 6000) -> str:
         rendered: list[str] = []
         total = 0
@@ -1180,7 +1188,8 @@ class ForgepathEngine:
 
         def _run_general_notes() -> None:
             try:
-                _general_notes_result.extend(self._collect_notes_recall_evidence(prompt))
+                notes = self._collect_notes_recall_evidence(prompt)
+                _general_notes_result.extend(notes or self._collect_documentation_evidence(prompt))
             except Exception:
                 pass
 

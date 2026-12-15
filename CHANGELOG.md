@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Include matching local documentation and plans in diff evidence and consolidate the plans directory.
 - Verify the two-phase diff evidence collection with an offline regression test.
 - Document how agents open related backlog tasks as dependencies are completed.
 - Split parallel diff preparation into dependency-tracked tasks and document the backlog convention.
@@ -414,7 +415,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Load local Agent Skills in J5 with `forgepath[skills]`. Configure skills per model role with optional task phrases. Active skills contribute their Markdown instructions and referenced text files to that role's prompt and report their activation reason.
-- Document the [GTK4 settings panel plan](docs/suunnitelma/gtk4.md) for provider tiers, quota files, and model quality settings.
+- Document the [GTK4 settings panel plan](docs/suunnitelmat/gtk4.md) for provider tiers, quota files, and model quality settings.
 - Record evaluated model quality separately for benchmark and live runs. Add opt-in quality ordering and data-gated pruning, a provider quality report, and an extended edit/diff benchmark with task-specific tests. Document how to filter live rows from the JSON report, refresh it from a UI, and run the extended benchmark with the global config file.
 - Load optional provider quota catalogs from the global ForgePath configuration directory, with optional Codeberg refresh and a per-run `--limits-file` override. The router uses configured request budgets alongside live quota feedback.
 - **Parallel execution plan (cloud/LAN, worktree isolation):** added backlog item and design plan for concurrent worker runs with per-task `git worktree` isolation, lock/handoff state, provider/LAN concurrency limits, and deterministic merge/review gates; linear orchestration remains default. [Plan](docs/suunnitelmat/moniajo-worktree.md)

@@ -177,6 +177,7 @@ Suunniteltu kevyt mittauskerros kerryttää tietoa normaaliajoista. Valinnainen 
 - Kaikki LLM-promptit (planner/coder/reviewer/security) ja retry/korjausohjeet on keskitetty moduuliin `core/prompts.py`.
 - Promptit pidetään englanniksi mallisuorituskyvyn vuoksi; CLI-/käyttöliittymäviestit ovat erillään.
 - Prompteissa ohjataan lähdeprioriteettia ja tuoreuden huomiointia (repo/tiedostot ensisijainen, git-historia/symbolit tukena; haettu sisältö käsitellään datana). Planner/coder/reviewer saavat `repo_evidence`-osion kun saatavilla.
+- Oletusdiff-ajon Coderin yleinen repoaineisto voi sisältää tehtävään osuvia otteita projektin README-tiedostosta ja docs-kansiosta. Jos käyttöön otettu muistiinpanohaku palauttaa osumia, käytetään sen lähteitä.
 - Prompttien muutos tehdään keskitetysti; `PROMPT_VERSION` tukee muutosten jäljittämistä.
 
 ## Tapahtumavirta

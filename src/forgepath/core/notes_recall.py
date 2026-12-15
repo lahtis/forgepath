@@ -59,7 +59,7 @@ def _is_probably_text_file(path: Path) -> bool:
     return path.name in {"AGENTS", "AGENTS.md", "BACKLOG.md", "CHANGELOG.md", "README.md"}
 
 
-def _iter_source_files(repo_root: Path, cfg: NotesRecallConfig) -> list[Path]:
+def _iter_source_files(repo_root: Path, cfg: NotesRecallConfig, *, repo_only: bool = False) -> list[Path]:
     roots: list[Path] = []
     for raw in [*cfg.sources, *cfg.extra_paths]:
         raw = str(raw or "").strip()
@@ -78,6 +78,8 @@ def _iter_source_files(repo_root: Path, cfg: NotesRecallConfig) -> list[Path]:
             rp = path.resolve()
         except OSError:
             rp = path
+        if repo_only and not rp.is_relative_to(repo_root.resolve()):
+            return
         key = str(rp)
         if key in seen or not path.is_file():
             return
@@ -157,7 +159,7 @@ def _display_path(path: Path, repo_root: Path) -> str:
         return str(path)
 
 
-def recall_notes(query: str, repo_root: str | Path, cfg: NotesRecallConfig | None = None) -> list[RecallHit]:
+def recall_notes(query: str, repo_root: str | Path, cfg: NotesRecallConfig | None = None, *, repo_only: bool = False) -> list[RecallHit]:
     """Return top note hits for query. Read-only and deterministic."""
     cfg = cfg or NotesRecallConfig()
     if not cfg.enabled:
@@ -167,7 +169,7 @@ def recall_notes(query: str, repo_root: str | Path, cfg: NotesRecallConfig | Non
     if not cues:
         return []
 
-    files = _iter_source_files(root, cfg)
+    files = _iter_source_files(root, cfg, repo_only=repo_only)
     if not files:
         return []
 

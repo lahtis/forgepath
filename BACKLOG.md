@@ -29,6 +29,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] **DIFF-1** Rinnasta repoaineiston Git-haut. Tiedostokohtaiset `log_for_path`-haut ja tehtävän `git log -S` -haut ajetaan samalla `ThreadPoolExecutorilla`. Tulokset kootaan alkuperäisessä järjestyksessä.
   - Riippuvuudet. Nykyiset tiedosto- ja avainsanahaut (valmis).
 - [x] **DIFF-2** Jaa repoaineiston keruu yleiseen ja tiedostokohtaiseen vaiheeseen. Yleinen vaihe käyttää tehtävän tekstiä. Tiedostokohtainen vaihe käynnistyy lopullisen tiedostovalinnan jälkeen.
+  - Yleiseen repoaineistoon haetaan myös tehtävään osuvia otteita paikallisista ohjeista ja suunnitelmista.
   - Varmennettu verkottomalla moottoritestillä, joka tarkistaa vaiheiden järjestyksen ja Coderin repoaineiston.
   - Riippuvuudet. DIFF-1 (valmis). Plannerin `files_to_read` ja lopullinen tiedostovalinta (valmis, ajonaikainen edellytys).
 - [ ] **DIFF-3** Käynnistä repokartan rakentaminen ja yleisen repoaineiston keruu rinnakkain. Planner saa promptinsa, kun repokartta on valmis.
@@ -135,7 +136,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [Mistral AI:n provider-integraatio](docs/suunnitelmat/mistral-provider.md)
 - [Valinnainen MCP-integraatio ja projektimuisti](docs/suunnitelmat/mcp-integraatio.md)
 - [UI-kerros ja vaihdettava käyttöliittymä](docs/suunnitelmat/ui-kerros.md)
-- [GTK4-asetuspaneeli](docs/suunnitelma/gtk4.md) — toteutus avoinna.
+- [GTK4-asetuspaneeli](docs/suunnitelmat/gtk4.md) — toteutus avoinna.
 - [Pythonin riippuvuusgraafi ja JSON-vienti](#pythonin-riippuvuusgraafi-ja-json-vienti)
 - [Ajojen jäljitettävyys, benchmark ja jatkaminen](#ajojen-jäljitettävyys-benchmark-ja-jatkaminen)
 

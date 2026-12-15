@@ -1,6 +1,6 @@
 # ForgePathin GTK4-asetuspaneeli
 
-Tämä on toteutussuunnitelma. Asetuspaneelin ensimmäinen versio kokoaa usein muuttuvat reititysasetukset yhteen ikkunaan. Paneeli toimii erillisenä asiakkaana ja käyttää ForgePathin nykyistä asetusskeemaa. [UI-kerroksen suunnitelma](../suunnitelmat/ui-kerros.md)
+Tämä on toteutussuunnitelma. Asetuspaneelin ensimmäinen versio kokoaa usein muuttuvat reititysasetukset yhteen ikkunaan. Paneeli toimii erillisenä asiakkaana ja käyttää ForgePathin nykyistä asetusskeemaa. [UI-kerroksen suunnitelma](ui-kerros.md)
 
 ## Asetustiedoston valinta
 

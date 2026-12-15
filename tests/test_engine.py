@@ -32,6 +32,9 @@ def collect_events(engine: ForgepathEngine, prompt: str, **kwargs):
 
 def test_diff_collects_general_evidence_before_file_specific_evidence(temp_git_repo, monkeypatch):
     (temp_git_repo / "worker.py").write_text("value = 1\n", encoding="utf-8")
+    plans = temp_git_repo / "docs" / "suunnitelmat"
+    plans.mkdir(parents=True)
+    (plans / "worker.md").write_text("# Migration\n\nWorker migration requires a compatibility check.\n")
     keyword_finished = Event()
     planner_started = Event()
     diff = "--- a/worker.py\n+++ b/worker.py\n@@ -1 +1 @@\n-value = 1\n+value = 2\n"
@@ -63,6 +66,8 @@ def test_diff_collects_general_evidence_before_file_specific_evidence(temp_git_r
     assert file_lookups == [("worker.py", True)]
     coder_prompt = next(message["content"] for message in router.calls[1][2] if message["role"] == "user")
     assert coder_prompt.index("selected file evidence") < coder_prompt.index("task keyword evidence")
+    assert "docs/suunnitelmat/worker.md" in coder_prompt
+    assert "Worker migration requires a compatibility check." in coder_prompt
 
 
 def test_diff_repo_maps_respect_configured_limits_in_large_repo(temp_git_repo: Path):
