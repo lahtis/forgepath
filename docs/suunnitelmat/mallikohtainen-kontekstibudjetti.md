@@ -15,7 +15,7 @@ Tila: ydin toteutettu (per-malliyrityksen budjetti + offline-hyväksymistesti). 
 
 ## Toteutettu jatko
 
-- `build_repo_map` rajaa yhteenvetokertymän skannauksen aikana (`max_summary_chars`, oletus 200 000). Tiedostolaskurit ja Python-faktat/graafi kerätään edelleen valintaa varten; täysi summary-merkkijono ei kasva rajatta.
+- `build_repo_map` rajaa yhteenvetokertymän skannauksen aikana (`max_summary_chars`, oletus 2 000 000 merkkiä). Tiedostolaskurit ja Python-faktat/graafi kerätään edelleen valintaa varten; täysi summary-merkkijono ei kasva rajatta.
 
 ## Verkoton hyväksymistesti (toteutettu)
 

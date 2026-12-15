@@ -57,8 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add MVP OpenAI-compatible SSE streaming support (`agent.stream_responses`) with TTFT capture in provider responses; router forwards the stream flag.
 - Add a fixed local/mock golden-tasks regression test suite in CI (`tests/test_golden_tasks.py`) reporting apply rate, token totals, and duration for prompt/routing comparisons.
 - Remove forgotten tracked root scratch artifacts (`config.router-test-*.toml`, `config_old.toml`, `totetutusbacklogready.md`).
-- Bound `build_repo_map` summary accumulation during scan (`max_summary_chars`, default 200k) to avoid unbounded in-memory map strings on large repos while preserving file counts and Python graph facts.
+- Bound `build_repo_map` summary accumulation during scan (`max_summary_chars`, default 2M chars) to avoid unbounded in-memory map strings on large repos while preserving file counts and Python graph facts.
 - Document egui vs GTK4 error-rule editor comparison (graph editing, simulation history, live route display) in backlog notes.
+- Split diff-path repo evidence collection into general (task-text keyword/notes, started early) and file-specific (per-file git log/symbols after final file selection) phases (DIFF-2).
 - Ignore local `.claude/`, `.opencode/`, `doc/`, and `uv.lock` artifacts in Git.
 - Document the doctracker `call_graph_view` entity-ID format and wiki lookup workflow in `AGENTS.md`.
 - Keep the router-template tier test on its own state database so repeated runs do not reuse global quota reservations.

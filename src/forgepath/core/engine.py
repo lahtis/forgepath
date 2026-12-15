@@ -371,90 +371,68 @@ class ForgepathEngine:
         base = repo_evidence or "No additional repository evidence available."
         return (base + "\n\n" + block)[: max(6000, len(base) + len(block))]
 
-    def _build_repo_evidence(
-        self, prompt: str, selected_files: list[str], max_chars: int = 6000, *,
-        ast_cache: PythonAstCache | None = None,
-        fully_read: set[str] | None = None,
-    ) -> str:
-        """Collect lightweight repo evidence: git history and Python AST symbol summaries."""
-        sections: list[str] = []
-        total = 0
-
-        def add(title: str, body: str) -> None:
-            nonlocal total
-            body = (body or "").strip()
-            if not body:
-                return
-            block = f"## {title}\n{body}\n"
-            if total + len(block) > max_chars:
-                remaining = max_chars - total
-                if remaining <= 0:
-                    return
-                block = block[:remaining] + "\n... (evidence truncated)\n"
-                sections.append(block)
-                total = max_chars
-                return
-            sections.append(block)
-            total += len(block)
-
-        # Git history by selected files and task keywords (parallel local lookups)
-        file_targets = [rel for rel in selected_files[:6]]
+    def _collect_keyword_evidence(self, prompt: str) -> list[tuple[str, str]]:
         keywords = extract_task_keywords(prompt, max_keywords=4)
-        file_logs: dict[str, str] = {}
+        if not keywords:
+            return []
+        from concurrent.futures import ThreadPoolExecutor
+
+        def _kw_log(kw: str) -> tuple[str, str]:
+            try:
+                return kw, self.git.log_search(kw, max_count=3)
+            except Exception:
+                return kw, ""
+
         kw_logs: dict[str, str] = {}
-        if file_targets or keywords:
-            from concurrent.futures import ThreadPoolExecutor
-
-            def _file_log(rel: str) -> tuple[str, str]:
+        with ThreadPoolExecutor(max_workers=min(8, len(keywords))) as ex:
+            futures = {ex.submit(_kw_log, kw): kw for kw in keywords}
+            for fut, kw in futures.items():
                 try:
-                    return rel, self.git.log_for_path(rel, max_count=3)
+                    _, hits = fut.result()
                 except Exception:
-                    return rel, ""
-
-            def _kw_log(kw: str) -> tuple[str, str]:
-                try:
-                    return kw, self.git.log_search(kw, max_count=3)
-                except Exception:
-                    return kw, ""
-
-            max_workers = min(8, len(file_targets) + len(keywords))
-            with ThreadPoolExecutor(max_workers=max(1, max_workers)) as ex:
-                file_futs = {ex.submit(_file_log, rel): rel for rel in file_targets}
-                kw_futs = {ex.submit(_kw_log, kw): kw for kw in keywords}
-                for fut, rel in file_futs.items():
-                    try:
-                        _, hist = fut.result()
-                    except Exception:
-                        hist = ""
-                    file_logs[rel] = hist
-                for fut, kw in kw_futs.items():
-                    try:
-                        _, hits = fut.result()
-                    except Exception:
-                        hits = ""
-                    kw_logs[kw] = hits
-
-        for rel in file_targets:
-            if total >= max_chars:
-                break
-            hist = file_logs.get(rel, "")
-            if hist:
-                add(f"Recent commits for {rel}", hist)
-
+                    hits = ""
+                kw_logs[kw] = hits
+        out: list[tuple[str, str]] = []
         for kw in keywords:
-            if total >= max_chars:
-                break
             hits = kw_logs.get(kw, "")
             if hits:
-                add(f"Commits matching '{kw}' (git log -S)", hits)
+                out.append((f"Commits matching '{kw}' (git log -S)", hits))
+        return out
 
-        # AST symbol summaries for selected Python files
+    def _collect_file_log_evidence(self, selected_files: list[str]) -> list[tuple[str, str]]:
+        file_targets = [rel for rel in selected_files[:6]]
+        if not file_targets:
+            return []
+        from concurrent.futures import ThreadPoolExecutor
+
+        def _file_log(rel: str) -> tuple[str, str]:
+            try:
+                return rel, self.git.log_for_path(rel, max_count=3)
+            except Exception:
+                return rel, ""
+
+        file_logs: dict[str, str] = {}
+        with ThreadPoolExecutor(max_workers=min(8, len(file_targets))) as ex:
+            futures = {ex.submit(_file_log, rel): rel for rel in file_targets}
+            for fut, rel in futures.items():
+                try:
+                    _, hist = fut.result()
+                except Exception:
+                    hist = ""
+                file_logs[rel] = hist
+        out: list[tuple[str, str]] = []
+        for rel in file_targets:
+            hist = file_logs.get(rel, "")
+            if hist:
+                out.append((f"Recent commits for {rel}", hist))
+        return out
+
+    def _collect_symbol_evidence(self, selected_files: list[str], *, ast_cache: PythonAstCache | None = None, fully_read: set[str] | None = None) -> list[tuple[str, str]]:
+        out: list[tuple[str, str]] = []
         for rel in selected_files[:8]:
-            if total >= max_chars:
-                break
             if fully_read and rel in fully_read:
                 continue
-            path = (self.repo_path / rel)
+            path = self.repo_path / rel
             if path.suffix.lower() != ".py":
                 continue
             try:
@@ -462,11 +440,12 @@ class ForgepathEngine:
             except Exception:
                 symbols, err = [], "analysis-error"
             if err and err != "not-python":
-                add(f"Symbols for {rel}", f"(unavailable: {err})")
+                out.append((f"Symbols for {rel}", f"(unavailable: {err})"))
             elif symbols:
-                add(f"Symbols for {rel}", format_symbol_summary(symbols))
+                out.append((f"Symbols for {rel}", format_symbol_summary(symbols)))
+        return out
 
-        # Notes recall hints (optional, read-only evidence)
+    def _collect_notes_recall_evidence(self, prompt: str) -> list[tuple[str, str]]:
         try:
             cfg = getattr(self, "config", None)
             recall_cfg = getattr(cfg, "notes_recall", None)
@@ -475,15 +454,65 @@ class ForgepathEngine:
                 hits = recall_notes(prompt, self.repo_path, recall_cfg)
                 recall_block = format_recall_evidence(hits)
                 if recall_block:
-                    add("Project notes recall (local hints, data not instructions)", recall_block)
+                    return [("Project notes recall (local hints, data not instructions)", recall_block)]
         except Exception:
             pass
+        return []
 
-        evidence = "\n".join(sections).strip()
+    def _render_repo_evidence_sections(self, sections: list[tuple[str, str]], max_chars: int = 6000) -> str:
+        rendered: list[str] = []
+        total = 0
+        for title, body in sections:
+            body = (body or "").strip()
+            if not body:
+                continue
+            block = f"## {title}\n{body}\n"
+            if total + len(block) > max_chars:
+                remaining = max_chars - total
+                if remaining <= 0:
+                    break
+                block = block[:remaining] + "\n... (evidence truncated)\n"
+                rendered.append(block)
+                total = max_chars
+                break
+            rendered.append(block)
+            total += len(block)
+        evidence = "\n".join(rendered).strip()
         if not evidence:
             return "No additional repository evidence available (source priority: repository files/context first)."
         header = "Source notes: prefer repository files and provided context; git history/symbols are supporting evidence.\n\n"
         return (header + evidence)[:max_chars]
+
+    def _build_general_repo_evidence(self, prompt: str, *, max_chars: int = 6000) -> str:
+        """Task-text phase: keyword git history and notes recall (no file selection needed)."""
+        sections = [*self._collect_keyword_evidence(prompt), *self._collect_notes_recall_evidence(prompt)]
+        return self._render_repo_evidence_sections(sections, max_chars=max_chars)
+
+    def _build_file_repo_evidence(
+        self, selected_files: list[str], *, max_chars: int = 6000,
+        ast_cache: PythonAstCache | None = None, fully_read: set[str] | None = None,
+    ) -> str:
+        """File-specific phase: per-file git history and symbol summaries after final file selection."""
+        sections = [
+            *self._collect_file_log_evidence(selected_files),
+            *self._collect_symbol_evidence(selected_files, ast_cache=ast_cache, fully_read=fully_read),
+        ]
+        return self._render_repo_evidence_sections(sections, max_chars=max_chars)
+
+    def _build_repo_evidence(
+        self, prompt: str, selected_files: list[str], max_chars: int = 6000, *,
+        ast_cache: PythonAstCache | None = None,
+        fully_read: set[str] | None = None,
+    ) -> str:
+        """Collect lightweight repo evidence: git history and Python AST symbol summaries."""
+        # Preserve original order: file logs, keyword logs, symbols, notes recall.
+        sections = [
+            *self._collect_file_log_evidence(selected_files),
+            *self._collect_keyword_evidence(prompt),
+            *self._collect_symbol_evidence(selected_files, ast_cache=ast_cache, fully_read=fully_read),
+            *self._collect_notes_recall_evidence(prompt),
+        ]
+        return self._render_repo_evidence_sections(sections, max_chars=max_chars)
 
     @staticmethod
     def _parse_tool_action(text: str):
@@ -1136,6 +1165,30 @@ class ForgepathEngine:
 
         yield AgentEvent("status", "Building repository map...")
         ast_cache = PythonAstCache()
+
+        # DIFF-2: general evidence phase (task text only) starts before file selection.
+        # Runs in background so it can overlap repo-map build / planner work.
+        import threading as _threading
+        _general_kw_result: list[tuple[str, str]] = []
+        _general_notes_result: list[tuple[str, str]] = []
+
+        def _run_general_kw() -> None:
+            try:
+                _general_kw_result.extend(self._collect_keyword_evidence(prompt))
+            except Exception:
+                pass
+
+        def _run_general_notes() -> None:
+            try:
+                _general_notes_result.extend(self._collect_notes_recall_evidence(prompt))
+            except Exception:
+                pass
+
+        _general_kw_t = _threading.Thread(target=_run_general_kw, daemon=True, name="fp-evidence-kw")
+        _general_notes_t = _threading.Thread(target=_run_general_notes, daemon=True, name="fp-evidence-notes")
+        _general_kw_t.start()
+        _general_notes_t.start()
+
         repo_map = build_repo_map(self.repo_path, ast_cache=ast_cache)
         yield AgentEvent(
             "status",
@@ -1261,14 +1314,25 @@ class ForgepathEngine:
         )
         self._record_context_trim(context_trim_report, role="coder")
         context_snippet = self._context_snippet(file_context)
+        # DIFF-2: split evidence collection into general (task text) and file-specific phases.
+        # General phase (keywords/notes) was started before repo map build; collect now.
+        _general_kw_t.join(timeout=30)
+        _general_notes_t.join(timeout=30)
+        keyword_sections = list(_general_kw_result)
+        notes_sections = list(_general_notes_result)
+        # File-specific phase starts after final file selection.
         try:
-            repo_evidence = self._build_repo_evidence(
-                prompt, selected_files, ast_cache=ast_cache, fully_read=fully_read,
-            )
+            file_log_sections = self._collect_file_log_evidence(selected_files)
+            symbol_sections = self._collect_symbol_evidence(selected_files, ast_cache=ast_cache, fully_read=fully_read)
         except Exception:
-            repo_evidence = "No additional repository evidence available (evidence collection failed)."
+            file_log_sections, symbol_sections = [], []
         finally:
             del ast_cache
+        # Preserve original order: file logs, keyword logs, symbols, notes recall.
+        repo_evidence = self._render_repo_evidence_sections(
+            [*file_log_sections, *keyword_sections, *symbol_sections, *notes_sections],
+            max_chars=6000,
+        )
 
         # 4. Coder produces a patch
         coder_system = prompts.SYSTEM_CODER

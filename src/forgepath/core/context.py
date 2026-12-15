@@ -176,7 +176,7 @@ def build_repo_map(
     max_file_bytes: int = 200_000,
     *,
     ast_cache: PythonAstCache | None = None,
-    max_summary_chars: int | None = 200_000,
+    max_summary_chars: int | None = 2_000_000,
 ) -> RepoMap:
     """
     Build a compact project map with Python AST summaries and file metadata.
