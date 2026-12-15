@@ -42,8 +42,17 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
   - Riippuvuudet. DIFF-4 (valmis).
 - [x] Lisää levypohjainen välimuisti repo mapille / symboliyhteenvedoille (hash-avain tiedostosisällöstä/puun tilasta) niin sama kallis työ ei toistu jokaisessa ajossa. `build_repo_map` käyttää levycächiä (`~/.cache/forgepath/repo_cache/`) tiedostometatieto-fingerprintillä (polku+koko+mtime+ignore/max_bytes-config); cache palauttaa yhteenvedon ja Python-faktat (graafi rakennetaan faktoista). `analyze_file_symbols` käyttää sisältöhash-pohjaista symbolicachea.
 - [x] Lisää kokonaisaikabudjetti ajolle (per-run wall-clock deadline) ja tee `max_retries`/yritysrajat konfiguroitaviksi; fallback/siisti keskeytys budjetin täyttyessä. `agent.max_retries` ja `agent.run_deadline_seconds` (0=pois) konfiguroitavissa; diff-polku tarkistaa deadlinen ennen yritystä ja pysähtyy siististi virhetapahtumalla.
-- [~] Streaming/SSE OpenAI-yhteensopivaan provider-kutsuun (TTFT, osittainen ulostulo, aikainen peruutus) — jatkaa olemassa olevaa streaming-backlogia käytännön oletuspolun tarpeella. MVP: `agent.stream_responses` (oletus off), OpenAI-yhteensopiva SSE-luku + TTFT-mittaus provider-kerroksessa, router välittää stream-lipun. Auki: osittainen ulostulo UI/CLI:hin ja aikainen peruutus end-to-end.
-- [~] Korvaa testieristyksen kopiointi `git worktree add` -pohjaisella eristyksellä (jakaa objektit) kokeilu-/tarkistuskierroksissa; salli rinnakkaiset tarkistukset kun turvallista. Tehty: orkestroinnin tester-kandidaatit käyttävät `git worktree add --detach` -pohjaa kun työpuu on puhdas (fallback kopioon likaisessa työpuussa). Auki: rinnakkaiset tarkistukset (nyt sekventiaaliset yhteensopivuuden vuoksi).
+- [x] **SSE-1** Lisää OpenAI-yhteensopivan tarjoajakutsun SSE-perustuki. `agent.stream_responses` on oletuksena pois päältä. Reititin välittää stream-lipun, ja tarjoajakerros lukee SSE-virran sekä mittaa ajan ensimmäiseen tokeniin (TTFT).
+- [ ] **SSE-2** Näytä mallivastauksen osittainen ulostulo CLI:ssä ja GTK4:n ajonäkymässä. Välitä tarjoajan tekstikatkelmat reitittimen ja moottorin kautta CLI:n tekstinäyttöön ja `--json`-tapahtumavirtaan sekä GTK4:n ajonäkymään.
+  - Riippuvuudet. SSE-1 (valmis).
+  - Hyväksyntä. Paikallinen viivästetty SSE-testipalvelin osoittaa, että ensimmäinen katkelma näkyy ennen vastauksen päättymistä. Diffi käsitellään vasta, kun koko vastaus on saatu. Tavallinen ajo toimii edelleen, kun asetus on pois päältä.
+- [ ] **SSE-3** Peruuta käynnissä oleva SSE-pyyntö CLI:n ja GTK4:n olemassa olevista peruutustoiminnoista. Välitä peruutus tarjoajakerrokseen myös silloin, kun palvelin jää odottamaan seuraavaa tapahtumaa.
+  - Riippuvuudet. SSE-1 (valmis). CLI:n ja GTK4:n ajon peruutustoiminnot (valmis, ajonaikainen edellytys).
+  - Hyväksyntä. Paikallinen viivästetty SSE-testipalvelin varmistaa peruutuksen ennen ensimmäistä tokenia ja osittaisen vastauksen jälkeen. Yhteys sulkeutuu, ajo päättyy peruutettuna, varamallia ei kutsuta eikä keskeneräistä diffiä sovelleta.
+- [x] **WORKTREE-1** Eristä orkestroinnin tester-kandidaatit puhtaasta työpuusta komennolla `git worktree add --detach`, jolloin Git-objektit jaetaan. Likaisessa työpuussa käytetään kopiota.
+- [ ] **WORKTREE-2** Aja orkestroinnin riippumattomat tester-tarkistukset rinnakkain, kun niiden työtilat ja käyttämät resurssit voidaan eristää. Säilytä sekventiaalinen ajo tarkistuksille, joilla on järjestysriippuvuuksia tai jaettuja resursseja.
+  - Riippuvuudet. WORKTREE-1 (valmis).
+  - Hyväksyntä. Paikallinen testi osoittaa riippumattomien tarkistusten limittyvän ja riippuvaisten ajettavan järjestyksessä. Tulosten järjestys ja hyväksyntäehdot säilyvät. Väliaikaiset työtilat siivotaan myös tarkistuksen epäonnistuessa tai ajon peruuntuessa.
 - [x] Lisää kiinteä "golden tasks" -regressiosarja (mock-provider/paikallinen) CI:hin: apply-%, test-pass-%, tokenit, aika; vertailu prompt-/reititysmuutoksille. Lisätty `tests/test_golden_tasks.py` (kiinteät mock-tehtävät, apply-rate/tokens/time-raportti ja kynnysassertit).
 - [x] Tee Tree-sitteristä oletus Pythonin rinnalle monikielisessä analyysissa (repo sisältää myös Rustia/UI-koodia). `build_repo_map` ja `analyze_file_symbols` käyttävät Tree-sitteriä oletuksena tuetuille ei-Python-kielille (Rust/TS/JS/Go/C/...) kun kielioppi on asennettuna; fallback kevyeen yhteenvetoon/"not-python" kun ei ole.
 - [x] Tiukenna diff-/prompt-turvarajoja: estä riskipolut (esim. `.git/hooks`, CI-konfigit) ilman vahvistusta; rajaa repo-/doc/web-sisältö selvästi dataksi diff-polun promptissa. Oletusdiff-polku estää arkaluontoisten polkujen applyn ilman `--confirm`-vahvistusta (dry-run varoittaa). Diff-polun promptit käyttävät olemassa olevia data-not-instructions -rajoja (repo map/evidence/file context/diff) ilman lisättyä budjettikuormaa.
@@ -395,7 +404,7 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 ### 1. Failover, retry ja circuit breaker
 
 - [ ] **Failover-malli**
-  - **Riippuvuus:** Riippuvuus: provider failover ennen 1. tokenia **valmis**; streaming-failover rajaus vaatii streaming-toteutuksen.
+  - **Riippuvuus:** Riippuvuus: provider failover ennen 1. tokenia **valmis** ja SSE-1 **valmis**. Vaihtoraja SSE-virralle **auki**.
   - Oletus: **failover** ennen ensimmäistä tokenia / pyynnön onnistumista (provider A epäonnistuu tai ei vastaa → B). Hedged request vain erikseen harkittuna tekstigenerointiin (ei tool-kutsuihin), kustannus/latenssi huomioiden.
   - Vaihto **vain ennen ensimmäistä tokenia**. Jos virta on jo alkanut, älä jatka eri providerilla keskeltä; raportoi virhe ja tarjoa hallittu uudelleenyritys.
 - [ ] **Retry vs failover (jatkokehitys streamingille ja työkalukutsuille)**
@@ -413,7 +422,7 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 - [ ] **Eksplisiittiset timeoutit:** connect/read(/write/pool) per provider/node (suositus: async `httpx`-pohjainen asiakas, kun siirrytään rinnakkaisuuteen).
   - **Riippuvuus:** Riippuvuus: nykyiset timeout-asetukset **valmis**; vaatii async httpx/streaming-asiakkaan.
 - [ ] **Streaming:** ensimmäisen tokenin odotus vs koko virran kesto erikseen; aikakatkaisujen ja failover-rajauksen (ennen 1. tokenia) yhteensopivuus.
-  - **Riippuvuus:** Riippuvuus: streaming-tuki provider/client-tasolla **ei valmis**; vaatii TTFT/stream timeout -mallin.
+  - **Riippuvuus:** Riippuvuus: OpenAI-yhteensopiva SSE- ja TTFT-perustuki SSE-1 **valmis**. Erillinen ensimmäisen tokenin ja koko virran aikakatkaisumalli **auki**.
 - [ ] **Fault isolation:** jokainen provider-kutsu omassa tehtävässään/rajassaan omalla timeoutilla; yksi hidas/rikki palvelu ei saa estää muita.
   - **Riippuvuus:** Riippuvuus: async/worker-eristys **ei valmis**; vaatii async-siirtymän tai prosessi/tehtävärajauksen.
 
