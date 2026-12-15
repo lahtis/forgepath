@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Move guidance on consulting local documentation and plans from the backlog to the agent instructions.
 - Include matching local documentation and plans in diff evidence and consolidate the plans directory.
 - Verify the two-phase diff evidence collection with an offline regression test.
 - Document how agents open related backlog tasks as dependencies are completed.

@@ -29,7 +29,6 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] **DIFF-1** Rinnasta repoaineiston Git-haut. Tiedostokohtaiset `log_for_path`-haut ja tehtävän `git log -S` -haut ajetaan samalla `ThreadPoolExecutorilla`. Tulokset kootaan alkuperäisessä järjestyksessä.
   - Riippuvuudet. Nykyiset tiedosto- ja avainsanahaut (valmis).
 - [x] **DIFF-2** Jaa repoaineiston keruu yleiseen ja tiedostokohtaiseen vaiheeseen. Yleinen vaihe käyttää tehtävän tekstiä. Tiedostokohtainen vaihe käynnistyy lopullisen tiedostovalinnan jälkeen.
-  - Yleiseen repoaineistoon haetaan myös tehtävään osuvia otteita paikallisista ohjeista ja suunnitelmista.
   - Varmennettu verkottomalla moottoritestillä, joka tarkistaa vaiheiden järjestyksen ja Coderin repoaineiston.
   - Riippuvuudet. DIFF-1 (valmis). Plannerin `files_to_read` ja lopullinen tiedostovalinta (valmis, ajonaikainen edellytys).
 - [ ] **DIFF-3** Käynnistä repokartan rakentaminen ja yleisen repoaineiston keruu rinnakkain. Planner saa promptinsa, kun repokartta on valmis.
