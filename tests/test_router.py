@@ -759,3 +759,128 @@ def test_model_sync_suggestion_uses_provider_model_listing(monkeypatch):
     assert suggestions[0]["suggestion_confidence"] == "medium"
     assert suggestions[0]["evidence"] == {"source": "provider_models", "available_count": 2}
     assert fetched and fetched[0][0] == "http://192.0.2.10:11434/v1"
+
+
+def test_hot_reload_keeps_last_valid_config_and_recovers(tmp_path, monkeypatch):
+    import os
+
+    from forgepath.core.config import AgentConfig
+    from forgepath.core.router import ModelRouter
+
+    cfg_path = tmp_path / "config.toml"
+    def write(text):
+        cfg_path.write_text(text.strip(), encoding="utf-8")
+        st = cfg_path.stat()
+        os.utime(cfg_path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
+
+    write("""
+[providers.p1]
+base_url = "http://a/v1"
+model = "m1"
+
+[roles.planner]
+chain = ["p1"]
+[roles.coder]
+chain = ["p1"]
+
+[agent]
+hot_reload = true
+""")
+    router = ModelRouter.from_config(AgentConfig.load(cfg_path))
+    assert [ep.name for ep in router.role_chains["coder"]] == ["p1"]
+
+    # Invalid config: keep last valid settings.
+    write("this is not valid toml [[[")
+    changed = router._reload_config_if_changed()
+    assert changed is False
+    assert [ep.name for ep in router.role_chains["coder"]] == ["p1"]
+
+    # Recovery: fixed config reloads.
+    write("""
+[providers.p2]
+base_url = "http://b/v1"
+model = "m2"
+
+[roles.planner]
+chain = ["p2"]
+[roles.coder]
+chain = ["p2"]
+
+[agent]
+hot_reload = true
+""")
+    changed = router._reload_config_if_changed()
+    assert changed is True
+    assert [ep.name for ep in router.role_chains["coder"]] == ["p2"]
+
+
+def test_hot_reload_does_not_apply_mid_traced_run(tmp_path, monkeypatch):
+    import os
+
+    from forgepath.core.config import AgentConfig
+    from forgepath.core.observability import end_request, start_request
+    from forgepath.core.router import ModelRouter
+
+    cfg_path = tmp_path / "config.toml"
+    def write(text):
+        cfg_path.write_text(text.strip(), encoding="utf-8")
+        st = cfg_path.stat()
+        os.utime(cfg_path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
+
+    write("""
+[providers.p1]
+base_url = "http://a/v1"
+model = "m1"
+
+[roles.planner]
+chain = ["p1"]
+[roles.coder]
+chain = ["p1"]
+
+[agent]
+hot_reload = true
+""")
+    router = ModelRouter.from_config(AgentConfig.load(cfg_path))
+
+    # Change config on disk while a traced run is active.
+    write("""
+[providers.p2]
+base_url = "http://b/v1"
+model = "m2"
+
+[roles.planner]
+chain = ["p2"]
+[roles.coder]
+chain = ["p2"]
+
+[agent]
+hot_reload = true
+""")
+
+    called = {"reload": 0}
+    real = router._reload_config_if_changed
+    def spy():
+        called["reload"] += 1
+        return real()
+    monkeypatch.setattr(router, "_reload_config_if_changed", spy)
+
+    start_request()
+    try:
+        # complete_messages should skip reload during an active traced run.
+        # It will fail later due to missing provider call; we only care that reload was not applied.
+        try:
+            router.complete_messages("coder", [{"role": "user", "content": "hi"}])
+        except Exception:
+            pass
+        assert called["reload"] == 0
+        assert [ep.name for ep in router.role_chains["coder"]] == ["p1"]
+    finally:
+        end_request()
+
+    # Between runs reload is allowed.
+    try:
+        router.complete_messages("coder", [{"role": "user", "content": "hi"}])
+    except Exception:
+        pass
+    assert called["reload"] == 1
+    assert [ep.name for ep in router.role_chains["coder"]] == ["p2"]

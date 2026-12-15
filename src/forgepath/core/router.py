@@ -1136,11 +1136,13 @@ class ModelRouter:
         messages_builder = messages if callable(messages) else None
         if messages_builder is None:
             messages = self._scrub_messages_for_model(messages)
-        # Config: opt-in via agent.hot_reload to avoid surprising mid-run behavior changes.
+        # Config: opt-in via agent.hot_reload. Reload at request boundary only when
+        # no traced run is active, so an in-progress run keeps its starting settings.
         with self._state_lock:
             if self.hot_reload:
                 try:
-                    self._reload_config_if_changed()
+                    if get_current_trace() is None:
+                        self._reload_config_if_changed()
                 except Exception:
                     pass
             candidates = list(self.role_chains.get(role) or [])

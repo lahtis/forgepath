@@ -93,7 +93,8 @@ Tunnisteet viittaavat tämän backlog-tiedoston tehtäviin. Valmis riippuvuus on
 - [ ] **MULTIRUN-1** Määrittele moniajon tehtävä-, lukitus- ja handoff-tietueet sekä lineaarisen ja simuloidun rinnakkaisajon mittarit. [Moniajon suunnitelma](docs/suunnitelmat/moniajo-worktree.md)
   - Riippuvuudet. Nykyinen orkestrointi, trace ja benchmark-harness (valmis).
   - Hyväksyntä. Suunnitelma määrittelee omistajuuden, tilasiirtymät ja paikallisen vertailun, joka mittaa ajan ja ristiriidat samalla tehtäväjoukolla.
-- [ ] **RELOAD-1** Varmenna reitittimen opt-in hot-reloadin viimeisin kelvollinen konfiguraatio virheellisellä tiedostolla ja määrittele päivityshetki pitkäkestoisessa ajossa.
+- [x] **RELOAD-1** Varmenna reitittimen opt-in hot-reloadin viimeisin kelvollinen konfiguraatio virheellisellä tiedostolla ja määrittele päivityshetki pitkäkestoisessa ajossa.
+  - Toteutus: virheellinen config ei korvaa viimeistä kelvollista (`config_reload_failed`, mtime ei päivity). Päivityshetki määritelty: opt-in reload tarkistetaan `complete_messages`-rajalla vain kun aktiivista traced-ajoa ei ole (ajojen välissä); käynnissä oleva ajo säilyttää aloitusasetukset.
   - Riippuvuudet. Nykyinen `agent.hot_reload`, config-validointi ja reitittimen uudelleenlataus (valmis).
   - Hyväksyntä. Paikallinen testi kattaa kelvollisen muutoksen, virheellisen tiedoston ja siitä toipumisen. Käynnissä oleva työvaihe säilyttää aloittaessaan käyttämänsä asetukset.
 - [ ] **PROBE-1** Täydennä registry/probe-perustoteutuksen verkoton varmennus. Tarkista erityisesti paikallinen OpenAI-yhteensopiva päätepiste, opt-in chat-probe ja raportin redaktio. [Registry- ja probe-suunnitelma](docs/suunnitelmat/provider-registry-probe.md)
@@ -130,7 +131,7 @@ Tunnisteet viittaavat tämän backlog-tiedoston tehtäviin. Valmis riippuvuus on
   - Riippuvuudet. ROUTE-1 (auki).
   - Hyväksyntä. Toistettava A/B-vertailu raportoi tehtäväkohtaisen onnistumisen, saatavuuden, kulutuksen ja otoskoon.
 - [ ] **RELOAD-2** Laajenna ja varmista provider-, malli- ja poolipolicyn päivitys pitkäkestoisessa ajossa.
-  - Riippuvuudet. RELOAD-1 (auki). Nykyiset router/pool-päivityskohdat (valmis).
+  - Riippuvuudet. RELOAD-1 (valmis). Nykyiset router/pool-päivityskohdat (valmis).
   - Hyväksyntä. Uusi valintapolitiikka näkyy seuraavassa sovitussa ajossa tai pyynnössä, ja health-, cooldown- sekä trace-tila säilyvät oikein.
 - [ ] **MISTRAL-1** Varmenna Mistral Studio -avaimella live-vastaukset ja oman työtilan kiintiöreititys. [Live-testiohje](docs/fi/providerit/mistral.md#kiintiöt-ja-kulutusrajat)
   - Riippuvuudet. Mistral-provider ja kiintiöreititys (valmis). Studio-avain ja live-testiympäristö (auki).
@@ -745,7 +746,7 @@ Valmiit osat siirretty: [totetutusbacklogready.md](totetutusbacklogready.md#f3--
 
 ### F4 — Konfiguraation hot-reload (opt-in, pitkäkestoisia käyttötapoja varten)
 
-Reitittimen nykyinen opt-in-lataus tarkistaa konfiguraation muutokset. Eksplisiittinen käynnistys ja pysäytys, viimeisimmän kelvollisen asetuksen säilyminen ja ajon turvallinen päivityshetki varmennetaan [RELOAD-1:ssä](#aloitettavissa-nykyisillä-edellytyksillä).
+Reitittimen nykyinen opt-in-lataus tarkistaa konfiguraation muutokset. Viimeisimmän kelvollisen asetuksen säilyminen virhetilanteessa ja ajon turvallinen päivityshetki (ajojen välissä, ei kesken traced-ajon) on varmennettu [RELOAD-1:ssä](#aloitettavissa-nykyisillä-edellytyksillä).
 
 ### F5 — Provider-/malli- ja node-policyn hot-reload (opt-in)
 
