@@ -595,3 +595,112 @@ def test_evaluated_benchmark_and_live_are_attributed_to_coder(tmp_path, monkeypa
     assert [(row.source, row.samples) for row in db.load_model_quality("bug_fix", "diff")] == [
         ("benchmark", 1), ("live", 1),
     ]
+
+
+def test_required_checks_overlap_for_independent_checks(tmp_path, monkeypatch):
+    import subprocess
+    import threading
+
+    from forgepath.core.git_ops import GitRepo
+    from forgepath.core.orchestrator import _run_required_tester
+
+    subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "t@t.com"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "T"], cwd=tmp_path, check=True)
+    (tmp_path / "a.py").write_text("x = 1\n")
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True, capture_output=True)
+
+    started: list[str] = []
+    release = threading.Event()
+    lock = threading.Lock()
+
+    class FakeTool:
+        def __init__(self, name):
+            self.name = name
+
+        def run(self, **kwargs):
+            with lock:
+                started.append(self.name)
+                both = len(started) >= 2
+            if not both:
+                assert release.wait(2), f"checks did not overlap: {started}"
+            else:
+                release.set()
+            return {"status": "passed", "returncode": 0, "success": True, "summary": f"ok {self.name}"}
+
+    def fake_create(repo_path, git_repo=None, **kwargs):
+        return {
+            "run_tests": FakeTool("run_tests"),
+            "run_linter": FakeTool("run_linter"),
+            "run_typecheck": FakeTool("run_typecheck"),
+        }
+
+    monkeypatch.setattr("forgepath.core.tools.builtin.create_builtin_tools", fake_create)
+    events = []
+    res = _run_required_tester(
+        GitRepo(tmp_path),
+        "--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-x = 1\n+x = 2\n",
+        ["pytest", "ruff"],
+        lambda *a: events.append(a),
+    )
+    assert len(started) == 2
+    assert res.ran is True
+    assert res.exit_code == 0
+    # Result order preserved.
+    assert list(res.checks.keys()) == ["pytest", "ruff"]
+    assert all(v["status"] == "passed" for v in res.checks.values())
+
+
+def test_required_checks_run_sequentially_when_marked_serial(tmp_path, monkeypatch):
+    import subprocess
+    import threading
+
+    from forgepath.core import orchestrator
+    from forgepath.core.git_ops import GitRepo
+
+    subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "t@t.com"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "T"], cwd=tmp_path, check=True)
+    (tmp_path / "a.py").write_text("x = 1\n")
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True, capture_output=True)
+
+    active = 0
+    max_active = 0
+    order: list[str] = []
+    lock = threading.Lock()
+
+    class FakeTool:
+        def __init__(self, name):
+            self.name = name
+
+        def run(self, **kwargs):
+            nonlocal active, max_active
+            with lock:
+                active += 1
+                max_active = max(max_active, active)
+                order.append(self.name)
+            threading.Event().wait(0.05)
+            with lock:
+                active -= 1
+            return {"status": "passed", "returncode": 0, "success": True, "summary": f"ok {self.name}"}
+
+    def fake_create(repo_path, git_repo=None, **kwargs):
+        return {
+            "run_tests": FakeTool("run_tests"),
+            "run_linter": FakeTool("run_linter"),
+        }
+
+    monkeypatch.setattr("forgepath.core.tools.builtin.create_builtin_tools", fake_create)
+    monkeypatch.setattr(orchestrator, "_SEQUENTIAL_ONLY_CHECKS", {"pytest"})
+    res = orchestrator._run_required_tester(
+        GitRepo(tmp_path),
+        "--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-x = 1\n+x = 2\n",
+        ["pytest", "ruff"],
+        lambda *a: None,
+    )
+    assert res.exit_code == 0
+    assert list(res.checks.keys()) == ["pytest", "ruff"]
+    assert max_active == 1
+    assert order == ["run_tests", "run_linter"]

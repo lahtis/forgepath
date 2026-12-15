@@ -977,6 +977,11 @@ def _run_tester(git: GitRepo, diff: str, emit: EventCallback | None = None) -> T
         )
 
 
+# Checks that must not run concurrently (shared resources / ordering dependencies).
+# Default empty: all supported checks use isolated worktrees and can run in parallel.
+_SEQUENTIAL_ONLY_CHECKS: set[str] = set()
+
+
 def _run_required_tester(
     git: GitRepo, diff: str, checks: list[str], emit: EventCallback,
     *, bandit_min_severity: str = DEFAULT_BANDIT_MIN_SEVERITY,
@@ -1052,8 +1057,34 @@ def _run_required_tester(
         }, local_bandit_report
 
     # Each check uses its own isolated candidate.
+    # Independent checks run in parallel; sequential-only checks keep order.
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    _emit_lock = threading.Lock()
+    _orig_emit = emit
+
+    def emit(kind, msg, data=""):  # type: ignore[no-redef]
+        with _emit_lock:
+            _orig_emit(kind, msg, data)
+
+    results_by_name: dict[str, tuple[str, dict[str, Any], Any]] = {}
+    sequential_only = [n for n in checks if n in _SEQUENTIAL_ONLY_CHECKS]
+    can_parallel = len(checks) > 1 and not sequential_only
+    if can_parallel:
+        max_workers = min(4, len(checks))
+        with ThreadPoolExecutor(max_workers=max_workers) as ex:
+            futures = [ex.submit(_run_one, name) for name in checks]
+            for fut in futures:
+                n, obs, local_bandit_report = fut.result()
+                results_by_name[n] = (n, obs, local_bandit_report)
+    else:
+        for name in checks:
+            n, obs, local_bandit_report = _run_one(name)
+            results_by_name[name] = (n, obs, local_bandit_report)
+
     for name in checks:
-        _name, obs, local_bandit_report = _run_one(name)
+        _name, obs, local_bandit_report = results_by_name[name]
         observations[name] = obs
         if local_bandit_report is not None:
             bandit_report = local_bandit_report

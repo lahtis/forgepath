@@ -52,7 +52,8 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
   - Riippuvuudet. SSE-1 (valmis). CLI:n ja GTK4:n ajon peruutustoiminnot (valmis, ajonaikainen edellytys).
   - Hyväksyntä. Paikallinen viivästetty SSE-testipalvelin varmistaa peruutuksen ennen ensimmäistä tokenia ja osittaisen vastauksen jälkeen. Yhteys sulkeutuu, ajo päättyy peruutettuna, varamallia ei kutsuta eikä keskeneräistä diffiä sovelleta.
 - [x] **WORKTREE-1** Eristä orkestroinnin tester-kandidaatit puhtaasta työpuusta komennolla `git worktree add --detach`, jolloin Git-objektit jaetaan. Likaisessa työpuussa käytetään kopiota.
-- [ ] **WORKTREE-2** Aja orkestroinnin riippumattomat tester-tarkistukset rinnakkain, kun niiden työtilat ja käyttämät resurssit voidaan eristää. Säilytä sekventiaalinen ajo tarkistuksille, joilla on järjestysriippuvuuksia tai jaettuja resursseja.
+- [x] **WORKTREE-2** Aja orkestroinnin riippumattomat tester-tarkistukset rinnakkain, kun niiden työtilat ja käyttämät resurssit voidaan eristää. Säilytä sekventiaalinen ajo tarkistuksille, joilla on järjestysriippuvuuksia tai jaettuja resursseja.
+  - Toteutus: `_run_required_tester` ajaa riippumattomat checkit rinnakkain (oma worktree per check), kerää tulokset alkuperäisessä järjestyksessä; `_SEQUENTIAL_ONLY_CHECKS` pakottaa sekventiaalisen ajon tarvittaessa.
   - Riippuvuudet. WORKTREE-1 (valmis).
   - Hyväksyntä. Paikallinen testi osoittaa riippumattomien tarkistusten limittyvän ja riippuvaisten ajettavan järjestyksessä. Tulosten järjestys ja hyväksyntäehdot säilyvät. Väliaikaiset työtilat siivotaan myös tarkistuksen epäonnistuessa tai ajon peruuntuessa.
 - [x] Lisää kiinteä "golden tasks" -regressiosarja (mock-provider/paikallinen) CI:hin: apply-%, test-pass-%, tokenit, aika; vertailu prompt-/reititysmuutoksille. Lisätty `tests/test_golden_tasks.py` (kiinteät mock-tehtävät, apply-rate/tokens/time-raportti ja kynnysassertit).

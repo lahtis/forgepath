@@ -704,7 +704,8 @@ def test_ruff_preprocessing_shares_one_candidate_with_checks_reviewer_and_apply(
     result = orchestrate_diff_task("change", engine, no_branch=True, edit_mode=True)
     expected = unformatted + "\n" if preprocess_fails else "from typing import Optional\n\n\ndef f() -> Optional[int]:\n    return 2\n"
     assert result.outcome == "applied"
-    assert seen == [("ruff", expected), ("pytest", expected)]
+    # Checks run in isolated candidates and may execute in parallel; order is not required.
+    assert sorted(seen) == sorted([("ruff", expected), ("pytest", expected)])
     expected_diff_line = "+    return( 2 )" if preprocess_fails else "+    return 2"
     assert expected_diff_line in router.calls[-1]["messages"][1]["content"]
     assert (tmp_path / "a.py").read_text() == expected
