@@ -58,6 +58,79 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] Tiukenna diff-/prompt-turvarajoja: estä riskipolut (esim. `.git/hooks`, CI-konfigit) ilman vahvistusta; rajaa repo-/doc/web-sisältö selvästi dataksi diff-polun promptissa. Oletusdiff-polku estää arkaluontoisten polkujen applyn ilman `--confirm`-vahvistusta (dry-run varoittaa). Diff-polun promptit käyttävät olemassa olevia data-not-instructions -rajoja (repo map/evidence/file context/diff) ilman lisättyä budjettikuormaa.
 - [x] Siivoa juuren unohtuneet konfiguraatio-/backlog-artifaktit (`config.router-test-*.toml`, `config_old.toml`, `totetutusbacklogready.md`) tai dokumentoi niiden status. Poistettu seuratuista juurihakemiston scratch-artifakteista.
 
+## Työsuunnitelma · avoimet jatkotehtävät
+
+Tunnisteet viittaavat tämän backlog-tiedoston tehtäviin. Valmis riippuvuus on käytettävissä. Avoin riippuvuus rajaa, minkä osan voi aloittaa heti. Kaikki alla olevat toteutus- ja varmennustehtävät ovat avoimia.
+
+### Aloitettavissa nykyisillä edellytyksillä
+
+- [ ] **TRACE-1** Yhdistä normaali- ja benchmark-ajojen trace- ja audit-tapahtumat yhteisellä `run_id`:llä sekä vaihe- ja yritystunnisteilla. Laajenna `trace report` näyttämään kesto, tulos, uusinnan syy ja erikseen havaitut odotukset. Säilytä vanhojen lokien tuki ja mittauksen poiskytkentä.
+  - Riippuvuudet. Nykyinen `request_id`, trace, audit ja `trace report` (valmis).
+  - Hyväksyntä. Verkottoman koeajon kiintiöodotus, uusinta ja onnistuminen näkyvät yhtenä ajona, ja raportin rivit voi yhdistää alkuperäisiin tapahtumiin.
+- [ ] **TRACE-2** Kokoa useiden ajojen mittarit arkistoiduista trace- ja compare-run-raporteista. Näytä havaintomäärä ja puuttuvan datan osuus kullekin mittarille.
+  - Riippuvuudet. Nykyinen `trace report` ja compare-run-raportit (valmis).
+  - Hyväksyntä. Arkistoista muodostettu kooste erottaa puuttuvan arvon nollasta ja näyttää otoskoon.
+- [ ] **EGUI-1** Tallenna policykohtainen simulaatiohistoria levylle ja palauta aiemmat syötteet ja tulokset editorin avauksessa.
+  - Riippuvuudet. egui-editorin istuntohistoria ja policykohtainen tallennuspohja (valmis).
+  - Hyväksyntä. Historia palautuu editorin uudelleenkäynnistyksessä oikealle policylle. Toisen policyn historia pysyy erillään.
+- [ ] **SSE-4** Rajaa automaattinen failover SSE-virrassa ensimmäistä tokenia edeltävään aikaan.
+  - Riippuvuudet. SSE-1 ja reitittimen nykyinen failover (valmis). SSE-2 (auki, yhteinen verkoton hyväksyntä osittaisen tulosteen kanssa).
+  - Hyväksyntä. Tarjoajakerroksen testi kattaa varamalliin vaihdon ennen ensimmäistä tokenia sekä virheeseen päättymisen tokenin jälkeen. SSE-2:n valmistuttua testaa myös, että jo näytettyyn vastaukseen ei liitetä toisen mallin tekstiä.
+- [ ] **CLI-1** Kerää valinnaisesti syy, kun käyttäjä hylkää muutoksen interaktiivisella `--confirm`-kehotteella. Kirjaa syy redaktoituun `user_reason`-kenttään.
+  - Riippuvuudet. Nykyinen interaktiivinen vahvistus ja `user_rejected`-auditointi (valmis).
+  - Hyväksyntä. Oletus- ja orkestrointipolku hyväksyvät tyhjän syyn ja säilyttävät nykyisen `y/N`-, `--json`- ja ei-TTY-käyttäytymisen.
+- [ ] **CHAT-1** Varmenna GTK4:n suunnitteluchatin lähetyksessä valitun palvelun, avainviitteen sekä viestejä ja liitteitä koskevan jakamisluvan käyttö. Täydennä puuttuvat kytkennät.
+  - Riippuvuudet. GTK4:n chat-asiakas, palveluprofiilit ja jakamislupa-asetukset (valmis).
+  - Hyväksyntä. Paikallinen testipalvelin osoittaa, että lähetys käyttää valittua palvelua ja että evättyä sisältöä ei lähetetä.
+- [ ] **BENCH-1** Määrittele versioitu tehtävämanifesti lähtöcommitille, tehtävänannolle, testiaineistolle, aikarajalle ja hyväksyntäkriteereille. Käytä Core- ja Extended-julkaisuissa SHA-256-tarkistussummia ja säilytä vanhat versiot.
+  - Riippuvuudet. Nykyinen benchmark-harness ja compare-run-käytäntö (valmis).
+  - Hyväksyntä. Lähtöaineiston tai testin muutos tuottaa uuden vertailutunnisteen. Paikallinen varmennus hylkää muuttuneen aineiston vanhalla manifestilla.
+- [ ] **MULTIRUN-1** Määrittele moniajon tehtävä-, lukitus- ja handoff-tietueet sekä lineaarisen ja simuloidun rinnakkaisajon mittarit. [Moniajon suunnitelma](docs/suunnitelmat/moniajo-worktree.md)
+  - Riippuvuudet. Nykyinen orkestrointi, trace ja benchmark-harness (valmis).
+  - Hyväksyntä. Suunnitelma määrittelee omistajuuden, tilasiirtymät ja paikallisen vertailun, joka mittaa ajan ja ristiriidat samalla tehtäväjoukolla.
+- [ ] **RELOAD-1** Varmenna reitittimen opt-in hot-reloadin viimeisin kelvollinen konfiguraatio virheellisellä tiedostolla ja määrittele päivityshetki pitkäkestoisessa ajossa.
+  - Riippuvuudet. Nykyinen `agent.hot_reload`, config-validointi ja reitittimen uudelleenlataus (valmis).
+  - Hyväksyntä. Paikallinen testi kattaa kelvollisen muutoksen, virheellisen tiedoston ja siitä toipumisen. Käynnissä oleva työvaihe säilyttää aloittaessaan käyttämänsä asetukset.
+- [ ] **PROBE-1** Täydennä registry/probe-perustoteutuksen verkoton varmennus. Tarkista erityisesti paikallinen OpenAI-yhteensopiva päätepiste, opt-in chat-probe ja raportin redaktio. [Registry- ja probe-suunnitelma](docs/suunnitelmat/provider-registry-probe.md)
+  - Riippuvuudet. Registry-skeema ja lataaja, `providers probe`, safe HTTP ja nykyiset mock-testit (valmis).
+  - Hyväksyntä. Testit varmistavat oletusarvoisen models/catalog-haun, chat-kutsun vain opt-in-tilassa ja salaisuuksien puuttumisen raportista.
+
+### Riippuvuuksia odottavat työt
+
+- [ ] **CHAT-2** Käytä suunnitteluchatissa profiilin järjestettyä varamallilistaa palvelun rajoja noudattaen.
+  - Riippuvuudet. Tallennettu varamallijärjestys (valmis). CHAT-1 (auki).
+  - Hyväksyntä. Paikallinen testi osoittaa yritysten järjestyksen ja sen, että jakamislupa säilyy jokaisella yrityksellä.
+- [ ] **SSE-5** Erota ensimmäisen tokenin aikaraja koko SSE-virran aikarajasta.
+  - Riippuvuudet. SSE-1 (valmis). SSE-4 (auki, failover-raja) ja SSE-3 (auki, kesken odotuksen suljettava virta).
+  - Hyväksyntä. Viivästetty paikallinen palvelin osoittaa, mikä aikaraja laukesi, ja reititin noudattaa ensimmäisen tokenin failover-rajaa.
+- [ ] **BENCH-2** Kytke versioidut tehtävät ajotunnisteisiin. Aja sama tehtävä ja ulkoinen hyväksyntätesti erillisissä työpuissa ja vertaa soveltuvuutta, testituloksia, uusintoja, aikaa sekä saatavilla olevaa tokenkäyttöä.
+  - Riippuvuudet. BENCH-1 ja TRACE-1 (auki). Nykyinen benchmark-harness ja ulkoisen hyväksyntätestin esimerkki (valmis).
+  - Hyväksyntä. Verkoton vertailu hylkää alkuperäisen toteutuksen, hyväksyy tunnetun korjauksen ja käsittelee ajamatta jääneen pakollisen testin arviointivirheenä.
+- [ ] **RESUME-1** Lisää opt-in SQLite-tarkistuspisteet orkestroidun diff-ajon Planner-tulokselle, Coder-ehdotukselle ja hyväksytylle `git apply --check` -tulokselle.
+  - Riippuvuudet. TRACE-1 ja BENCH-2 (auki, järjestetyn varmennuksen edellytykset). Nykyinen SQLite-tila ja orkestrointi (valmis). Tallennettava Planner-tulos, Coder-ehdotus tai apply-tarkistus (ajonaikainen edellytys).
+  - Hyväksyntä. Keskeytynyt koeajo jatkuu viimeisestä kelvollisesta vaiheesta. Muuttunut lähtötila mitätöi tuloksen ja patch tarkistetaan uudelleen ennen soveltamista. Sido tila ja tulosviite samaan SQLite-transaktioon. Tarkista lähtöcommit, olennaiset tiedostot sekä ajoasetukset. Jos keskeytys tapahtui soveltamisen aikana, varmista Gitin tila ennen jatkamista ja pyydä käyttäjän päätös epäselvässä tilanteessa.
+- [ ] **MULTIRUN-2** Toteuta tehtäväkohtainen worktree-elinkaari ensin lineaarisessa ajossa.
+  - Riippuvuudet. WORKTREE-1 (valmis, tester-eristyksen pohja). MULTIRUN-1 (auki).
+  - Hyväksyntä. Kukin tehtävä ajetaan eristetyssä työpuussa, ja siivous toimii myös virheessä ja peruutuksessa.
+- [ ] **MULTIRUN-3** Lisää lukitus, vanhentuneen lukon käsittely, tulosten luovutus ja ristiriitojen tunnistus. Luovutus sisältää muuttuneet tiedostot, testitulokset, riskit ja avoimet kysymykset.
+  - Riippuvuudet. MULTIRUN-2 (auki).
+  - Hyväksyntä. Kaksi samaan tiedostoon kohdistuvaa tehtävää tunnistetaan ennen yhdistämistä ja työn tulokset voi jäljittää tehtävään.
+- [ ] **MULTIRUN-4** Ota käyttöön rajattu rinnakkainen koodausajo ja yhdistämisportti.
+  - Riippuvuudet. MULTIRUN-3 (auki). Pilvi- ja LAN-ajojen kapasiteetti-/kiintiöbudjetit ja hyväksyntäkäytäntö (auki).
+  - Hyväksyntä. Riippumattomat työt limittyvät budjetissa. Riippuvat työt odottavat, ja yhdistettävä ehdotus läpäisee deterministiset tarkistukset.
+- [ ] **ROUTE-1** Kerää reititykselle toistettava vertailutaso, riittävä live-otos ja varjotilan valinnat. Määrittele otos- ja hyväksyntäkriteerit ennen mittausta.
+  - Riippuvuudet. BENCH-2 ja TRACE-2 (auki). Live-ympäristö ja sovitut vertailuajot (auki).
+  - Hyväksyntä. Raportti yhdistää varjotilan valinnat toteutuneisiin ajoihin ja erottaa laadun, saatavuuden ja puuttuvan datan.
+- [ ] **ROUTE-2** Arvioi adaptiivinen mallivalinta ja varmista vaikutus ennen oletusreitityksen muuttamista.
+  - Riippuvuudet. ROUTE-1 (auki).
+  - Hyväksyntä. Toistettava A/B-vertailu raportoi tehtäväkohtaisen onnistumisen, saatavuuden, kulutuksen ja otoskoon.
+- [ ] **RELOAD-2** Laajenna ja varmista provider-, malli- ja poolipolicyn päivitys pitkäkestoisessa ajossa.
+  - Riippuvuudet. RELOAD-1 (auki). Nykyiset router/pool-päivityskohdat (valmis).
+  - Hyväksyntä. Uusi valintapolitiikka näkyy seuraavassa sovitussa ajossa tai pyynnössä, ja health-, cooldown- sekä trace-tila säilyvät oikein.
+- [ ] **MISTRAL-1** Varmenna Mistral Studio -avaimella live-vastaukset ja oman työtilan kiintiöreititys. [Live-testiohje](docs/fi/providerit/mistral.md#kiintiöt-ja-kulutusrajat)
+  - Riippuvuudet. Mistral-provider ja kiintiöreititys (valmis). Studio-avain ja live-testiympäristö (auki).
+  - Hyväksyntä. Toistettavasta ajosta jää redaktoitu raportti, joka yhdistää tarjoajan vastaukset ja reitityspäätökset.
+
 ## Kehityssuunnitelmat
 - Poolisolmun RPM-tapahtuma sisältää SQLite-ikkunan viitteen Ajohistorian livepäivitystä varten.
 - Poolisolmun RPM-raja, jäljellä olevat pyynnöt ja vapautumisaika käyttävät samaa liukuvaa ikkunaa.
@@ -214,7 +287,7 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
   - Graafimuokkaus: egui = inline-lomakkeet + Add/Apply/Delete, Save policy/Export copy, layout tallentuu sidecar-JSONiin (`*.layout.json`) ja palautuu uudelleenavauksessa. GTK4 = inspectorissa rule/policy-muokkaus + Apply, solmu/linkin poisto/lisäys, Export error TOML; layoutia ei persistoidä (graafi rakennetaan TOMLista avauksessa).
   - Vertailun aikaan pysyvä simulaatiohistoria jäi jatkotyöksi molemmissa editoreissa. egui säilytti tulokset istunnon ajan ja GTK4 näytti viimeisimmän tuloksen.
   - Live-reitin näyttö: egui = animoitu palloreitti graafissa (nopeussäätö, osuma näkyy). GTK4 = simulaation jälkeen reittipisteet piirretään (`set_sim_path`), mutta ei animaatiota/historiaa.
-- [ ] egui: tallenna simulaatiohistoria levylle ja palauta se editorin avauksessa. [egui-editorin ohje](src/forgepath/ui/egui/README.md).
+- egui-editorin simulaatiohistoria. [EGUI-1](#aloitettavissa-nykyisillä-edellytyksillä).
 - [x] GTK4: tallenna simulaatiohistoria ja palauta aiemmat tulokset ja syötteet editorin uudelleenavauksessa. [Simulaatiohistorian käyttö](src/forgepath/ui/gtk4/docs/fi/virhesaannot.md#simulaatiohistoria).
 - [x] Changelogin merkinnät on käännetty englanniksi, ja kielivaatimus on kirjattu [AGENTS.md-tiedostoon](AGENTS.md#recording-changes).
 - [x] Benchmarkin käyttöohjeessa on [kuvakaappaus terminaalimonitorista](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa).
@@ -228,8 +301,7 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [x] Version 0.2.0 julkaisumerkintä on päivätty 2026-12-03. Se sisältää roolikohtaiset taidot ja pitkien tekstiviitteiden haun. [Changelog](CHANGELOG.md#020---2026-12-03)
 - [x] Forgepath-ytimen pakettiversio on `0.4.0`. [Changelog](CHANGELOG.md#040---2026-12-07)
 
-- [ ] Mistral AI:n live-varmennus Studio-avaimella ja toistettava reititysvertailu oman työtilan kiintiöhavainnoilla. [Live-testiohje](docs/fi/providerit/mistral.md#kiintiöt-ja-kulutusrajat)
-  - **Riippuvuus:** Riippuvuus: Mistral-provider ja kiintiöreititys **valmis**; vaatii Mistral Studio -avaimen ja live-testiympäristön.
+- Mistralin live-varmennus. [MISTRAL-1](#riippuvuuksia-odottavat-työt).
 
 - [x] **bwrap sandbox runner (myöhempi opt-in):** kevyt Linux-sandbox vaihtoehto OCI:lle; oma profiili/mount/policy, sama `ExecRunner`-rajapinta. Toteutettu: `runner=bwrap` (`BwrapRunner`/`BwrapRunnerConfig`), config-kentät `bwrap_*`, builtin/engine-wiring, testit ja turvallisuusdokut.
   - **Riippuvuus:** Riippuvuus: ExecRunner-rajapinta ja OCI-runner **valmis**; vaatii Linux bwrap/namespace-ympäristön ja security-hyväksynnän.
@@ -403,10 +475,7 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 
 ### 1. Failover, retry ja circuit breaker
 
-- [ ] **Failover-malli**
-  - **Riippuvuus:** Riippuvuus: provider failover ennen 1. tokenia **valmis** ja SSE-1 **valmis**. Vaihtoraja SSE-virralle **auki**.
-  - Oletus: **failover** ennen ensimmäistä tokenia / pyynnön onnistumista (provider A epäonnistuu tai ei vastaa → B). Hedged request vain erikseen harkittuna tekstigenerointiin (ei tool-kutsuihin), kustannus/latenssi huomioiden.
-  - Vaihto **vain ennen ensimmäistä tokenia**. Jos virta on jo alkanut, älä jatka eri providerilla keskeltä; raportoi virhe ja tarjoa hallittu uudelleenyritys.
+- SSE-failover ennen ensimmäistä tokenia. [SSE-4](#aloitettavissa-nykyisillä-edellytyksillä). Hedged request on erillinen harkinta tekstigeneroinnille.
 - [ ] **Retry vs failover (jatkokehitys streamingille ja työkalukutsuille)**
   - **Riippuvuus:** Riippuvuus: ErrorParser/NormalizedError ja circuit breaker **valmis**; vaatii streaming/tool-idempotenssi-semantiikan.
   - Streamingissä määritä, milloin tilapäisen virheen jälkeen voi kokeilla samaa tarjoajaa uudelleen ja milloin siirrytään varamalliin.
@@ -421,8 +490,7 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 
 - [ ] **Eksplisiittiset timeoutit:** connect/read(/write/pool) per provider/node (suositus: async `httpx`-pohjainen asiakas, kun siirrytään rinnakkaisuuteen).
   - **Riippuvuus:** Riippuvuus: nykyiset timeout-asetukset **valmis**; vaatii async httpx/streaming-asiakkaan.
-- [ ] **Streaming:** ensimmäisen tokenin odotus vs koko virran kesto erikseen; aikakatkaisujen ja failover-rajauksen (ennen 1. tokenia) yhteensopivuus.
-  - **Riippuvuus:** Riippuvuus: OpenAI-yhteensopiva SSE- ja TTFT-perustuki SSE-1 **valmis**. Erillinen ensimmäisen tokenin ja koko virran aikakatkaisumalli **auki**.
+- SSE:n ensimmäisen tokenin ja koko virran aikarajat. [SSE-5](#riippuvuuksia-odottavat-työt).
 - [ ] **Fault isolation:** jokainen provider-kutsu omassa tehtävässään/rajassaan omalla timeoutilla; yksi hidas/rikki palvelu ei saa estää muita.
   - **Riippuvuus:** Riippuvuus: async/worker-eristys **ei valmis**; vaatii async-siirtymän tai prosessi/tehtävärajauksen.
 
@@ -488,19 +556,17 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 
 - [x] Arvioitujen malliehdotusten laatuhistoria ja valinnainen reitityspisteytys. Benchmark- ja live-havainnot tallentuvat erikseen tehtäväluokan ja edit/diff-tilan mukaan. Live-rivien JSON-haku, käyttöliittymän toistuva haku ja laajennetun benchmarkin ajo globaalilla asetustiedostolla on dokumentoitu.
 - [x] Ensimmäinen automaattinen malliehdotus lähtee heti. Testi varmistaa myös toistuvan ehdotuksen 300 sekunnin jäähyn kellon alkuarvosta riippumatta.
-- [ ] Kerää riittävä live-otos ja vertaa varjotilan valintoja toteutuneisiin ajoihin ennen laatukarsinnan käyttöönottoa.
+- Live-otos ja varjotilan vertailu. [ROUTE-1](#riippuvuuksia-odottavat-työt).
 
 - [x] Tarjoajakohtaisten rajatiedostojen käyttö reitityksessä, valinnainen Codeberg-päivitys ja ajokohtainen `--limits-file`.
 - [ ] Kytke katalogin token-, ääni-, kuva-, Batch-, rinnakkaisuus- ja kulutusrajat niiden omiin käyttölaskureihin.
 
 - [ ] Täydennä kutsulokin token- ja reititystiedot. Laajenna tarjoajakohtaisten aikajaksojen ja soveltamisalojen tunnistusta.
   - **Riippuvuus:** Riippuvuus: trace/quota-kentät **osittain valmis**; vaatii provider-kohtaiset quota-ikkunamäppäykset.
-- [ ] Tallenna toistettava vertailutaso ennen seuraavia reititysmuutoksia.
-  - **Riippuvuus:** Riippuvuus: benchmark-runner ja trace **valmis**; vaatii vertailutason freeze/snapshot-prosessin.
+- Reitityksen vertailutaso. [BENCH-1, BENCH-2 ja ROUTE-1](#työsuunnitelma--avoimet-jatkotehtävät).
 - [ ] Vertaa dynaamista jäähyä, pyynnön tokenarviota ja rinnakkaisvarausta vertailutasoon.
   - **Riippuvuus:** Riippuvuus: quota/trace-mittarit **osittain valmis**; vaatii rinnakkaisvaraus- ja tokenarvioinstrumentoinnin.
-- [ ] Kokoa ja vertaa useiden ajojen mittarit nykyisistä trace- ja vertailuraporteista. Näytä havaintomäärät ja puuttuvan datan osuus.
-  - **Riippuvuus:** Riippuvuus: trace report ja compare-run raportit **valmis**; vaatii moniajo-aggregaation ja puuttuvan datan raportoinnin.
+- Usean ajon mittarikooste. [TRACE-2](#aloitettavissa-nykyisillä-edellytyksillä).
 - [ ] Lisää valinnainen tekoälyavusteinen lokianalyysi. Malli tulkitsee suodatettua mittarikoostetta ja liittää havaintoihin lähdetapahtumat, epävarmuuden ja ehdotetun jatkotestin. [Lokianalyysin suunnitelma](docs/suunnitelmat/provider-interoperability-and-evaluation.md#tekoälyavusteinen-lokianalyysi)
   - **Riippuvuus:** Riippuvuus: trace/report-aggregaatti **valmis**; vaatii suodatetun datan vienti- ja lokianalyysipolitiikan (opt-in).
 
@@ -508,20 +574,9 @@ Tavoite: tukea useita AI-palveluja/malleja (paikalliset + ilmaiset pilviendpoint
 
 #### Ajojen jäljitettävyys, benchmark ja jatkaminen
 
-Hyödynnä Coding Agentin nykyistä orkestrointia, JSONL-jäljitystä ja SQLite-tilaa. Toteuta vaiheet järjestyksessä, jotta mittareille on toistettava vertailutaso ennen jatkamisen lisäämistä.
+Ajojen jäljitys ja normaaliajon mittarit kuuluvat [TRACE-1:een](#aloitettavissa-nykyisillä-edellytyksillä). Benchmarkin versiointi, jäljitetty vertailu ja jatkaminen etenevät tunnisteilla BENCH-1, BENCH-2 ja RESUME-1. [Benchmark-versioinnin ja mittauskerroksen suunnitelma](docs/suunnitelmat/provider-interoperability-and-evaluation.md#95-jäädytetyt-benchmark-versiot).
 
-1. [ ] **Jäljitä ajot ja yritykset Trigger.dev:n mallin pohjalta.** Lisää trace- ja audit-tapahtumille yhteinen `run_id` sekä vaihe- ja yritystunnisteet nykyisen `request_id`:n rinnalle. Kirjaa vaiheen aloitus, tulos ja uusinnan syy. Mittaa mallikutsun kesto, kiintiöodotus ja uusintaviive erikseen silloin, kun ne voidaan havaita. Laajenna nykyistä `trace report` -komentoa ja säilytä vanhojen lokien tuki. Raportin havainnot voi yhdistää alkuperäisiin tapahtumiin. **Hyväksyntä:** simuloitu ajo, jossa kiintiöodotus johtaa uusintaan ja sitten onnistumiseen, näkyy yhtenä ajona, jonka yritykset, viiveet ja tulokset voi erottaa. [Nykyinen jäljitys](src/forgepath/core/observability.py) · [Audit-loki](src/forgepath/core/audit.py) · [Trigger.dev](https://github.com/triggerdotdev/trigger.dev)
-2. [ ] **Vakioi benchmark-tehtävät AutoGPT Classicin mallin pohjalta.** Määrittele tehtävälle versioitu tunniste, lähtöcommit, testiaineisto, aikaraja ja pakolliset tarkistukset. Hyödynnä `real-test-tool`-vertailussa jo käytettyä muuttumatonta hyväksyntätestiä. Vertailutyökalu käyttää samaa `rename_acceptance.py`-testiä molemmissa vertailuajoissa agentin muokattavan työpuun ulkopuolelta. Aja samat tehtävät ja toistot erillisissä työpuissa, kirjaa mallin ja asetusten tunnisteet ja yhdistä tulokset vaiheen 1 tapahtumiin. Raportoi patchin soveltuvuus, hyväksyntä- ja regressiotestit, uusinnat, latenssi ja saatavilla oleva tokenkäyttö. **Hyväksyntä.** Muuttumaton nimeämistesti hylkää alkuperäisen toteutuksen ja hyväksyy tunnetun oikean muutoksen. Puuttuva tai ajamaton pakollinen testi on arviointivirhe. Testiaineiston tai ajoasetusten muutos tuottaa uuden vertailutunnisteen, jotta vanhaa tulosta ei käytetä uudelleen. [Nykyinen nimeämisvertailu](docs/compare-runs/atlas-real-test.md) · [AutoGPT Classicin benchmark](https://github.com/Significant-Gravitas/AutoGPT/tree/master/classic/direct_benchmark)
-3. [ ] **Lisää valinnaiset SQLite-tarkistuspisteet Temporalin mallin pohjalta.** Tallenna aluksi orkestroidun diff-ajon plannerin tulos, coderin ehdotus ja hyväksytty `git apply --check` -tulos. Kirjaa vaiheen tila ja tuloksen viite samassa SQLite-transaktiossa. Jatka käyttäjän pyynnöstä viimeisestä kelvollisesta vaiheesta. Vertaa lähtöcommittia, olennaisten tiedostojen sisältöä ja ajoasetuksia tallennettuun tilaan. Tarkista patchin soveltuvuus uudelleen ennen muutoksia. **Hyväksyntä:** keskeytys ennen patchin soveltamista sallii jatkamisen ilman jo tallennetun mallikutsun toistoa. Muuttunut lähtötila mitätöi siihen sidotun tuloksen. Jos keskeytys tapahtui soveltamisen aikana, varmista ensin Gitin tila ja pyydä käyttäjän päätös, jos lopputulos jää epäselväksi. [Nykyinen SQLite-tila](src/forgepath/core/state_db.py) · [Orkestrointi](src/forgepath/core/orchestrator.py) · [Temporal](https://github.com/temporalio/temporal)
-
-Tee ensimmäinen vertailu paikallisilla testitapauksilla ja vakioiduilla mallivastauksilla. Mittaa raportoinnin kattavuus, vältetyt mallikutsut ja jatkamisen aika. Arvioi automaattinen jatkaminen kirjoittavissa vaiheissa ja ulkoisten orkestrointipalvelujen tarve vasta tulosten perusteella.
-
-- [ ] **Jäädytä benchmark-julkaisut.** Toimita kiinteä Core Benchmark ja laajeneva Extended Benchmark projektin mukana. Benchmarkin ajaminen on valinnaista. Lukitse tehtävänanto, lähtöaineisto, testit ja hyväksyntäkriteerit julkaistuun versioon tunnisteella ja SHA-256-tarkistussummilla. Säilytä vanha versio, kun testistä julkaistaan korjaus. [Benchmark-versiointi](docs/suunnitelmat/provider-interoperability-and-evaluation.md#95-jäädytetyt-benchmark-versiot)
-  - **Riippuvuus:** Riippuvuus: benchmark-harness ja compare-run-käytäntö **valmis**; vaatii julkaisuversioinnin ja SHA-256-manifestin.
-- [ ] **Kerää kevyet mittarit myös normaaliajossa.** Tarjoa poiskytkentä ja käytä normaali- ja benchmark-ajoissa samoja trace-kenttiä. Liitä ajon tunnisteeseen vaihe, yritys, kesto, lopputulos ja uusinnan syy. [Jatkuva mittauskerros](docs/suunnitelmat/provider-interoperability-and-evaluation.md#jatkuva-mittauskerros)
-  - **Riippuvuus:** Riippuvuus: trace/audit **valmis**; vaatii kevyen opt-in mittauskerroksen ja yksityisyysrajat.
-- [ ] **Laajenna reititys adaptiiviseen mallivalintaan (cold start / exploration-exploitation).** Kerää ja analysoi normaaliajojen ja valinnaisten benchmarkien mittarit ennen valintaperusteiden muuttamista. Uusi malli on alussa cold start -tilassa: valmistajan metadata/benchmarkit voivat antaa alhaisen luottamuksen priorin, mutta reititys oppii käytöstä. [Adaptiivinen monimallireititys](docs/fi/arkkitehtuuri.md#adaptiivinen-monimallireititys)
-  - **Riippuvuus:** Riippuvuus: mittarit + trace/benchmark-data **osittain valmis**; vaatii toistettavat vertailut ennen reititysmuutoksia.
+- Adaptiivinen mallivalinta. [ROUTE-1 ja ROUTE-2](#riippuvuuksia-odottavat-työt).
   - **Mallin elinkaari:** tuntematon → kokeiluvaihe (rajattu liikenne) → mittaus (onnistumiset, virheet, latenssi, kiintiökulutus) → tehtäväkohtainen suorituskykyprofiili → adaptiivinen reititys → jatkuva uudelleenarviointi (mallipäivitys/drift).
   - **Luottamustaso/otoskoko:** valinta huomioi näytemäärän; pieni otos (esim. 2/2) ei saa ohittaa suurta otosta (esim. 470/500). Raportoi onnistumisaste, tehtävämäärä ja luottamustaso.
   - **Exploration vs exploitation:** kokeile uusia/vähän käytettyjä malleja hallitusti (esim. Multi-Armed Bandit: Thompson Sampling/UCB), mutta hyödynnä toimiviksi osoittautuneita. Exploration-budjetti erillinen exploitationista.
@@ -564,8 +619,7 @@ Tee ensimmäinen vertailu paikallisilla testitapauksilla ja vakioiduilla malliva
   - [x] Kokonainen TOML-esimerkki näyttää kaksi lähiverkon solmua, roolien tagitoiveet, kuormarajat ja paikallisen varaketjun. [Solmupoolin esimerkki](docs/fi/konfiguraatioesimerkit.md#5-kahden-palvelimen-solmupooli)
   - [x] Pilvisolmun TOML-esimerkki kattaa API-avaimen, yhteisen poolin tagivalinnan ja paikallisen varaketjun. [Pilvisolmun esimerkki](docs/fi/konfiguraatioesimerkit.md#6-pilvi--ja-paikallissolmut-samassa-poolissa)
   - **Riippuvuus:** Riippuvuus: NodePool-perus ja router-integraatio **valmis**; jatko vaatii RPM/token bucket, health-pysyvyys, async.
-- [ ] **Moniajo pilvi- ja LAN-malleille (worktree-eristys):** suunnittele ja toteuta rinnakkaisten koodaustehtävien ajo eristetyillä `git worktree` -työkopioilla, per-worker branch/lock/handoff-tilalla, rajoitetulla provider/LAN concurrencylla (RPM/TPM/token-bucket, quota-aware), ja deterministisellä merge/review-portilla. Pilvi- ja LAN-profiilit eriytetään (kiintiö/avainkierrätys vs. paikallinen kapasiteetti/latenssi). Lineaarinen `--orchestrate` säilyy oletuksena. [Suunnitelma](docs/suunnitelmat/moniajo-worktree.md) · [Arkkitehtuurikaavio](docs/fi/arkkitehtuuri.md#moniajon-vaiheistettu-polku-suunnitelma)
-  - **Riippuvuus:** Riippuvuus: router/pool/cooldown/trace **osittain valmis**; vaatii worktree-elinkaaren, lock/handoff-skeeman, async dispatchin ja merge-gaten.
+- Pilvi- ja LAN-mallien moniajo vaiheistetaan tehtäviin MULTIRUN-1–4. [Moniajon suunnitelma](docs/suunnitelmat/moniajo-worktree.md) · [Arkkitehtuurikaavio](docs/fi/arkkitehtuuri.md#moniajon-vaiheistettu-polku-suunnitelma).
 
 ### J5 — Edistynyt analyysi ja monimalli-yhteistyö
 - [~] **Roolipohjainen orkestrointi (J5, käynnissä):** lisätty `core/roles.py` (`Role`, `SharedContext`, `RoleContext`, `RunResult`, `TestResults`, roolikohtainen kontekstin näkyvyys) ja `core/orchestrator.py` (lineaarinen diff-orkestrointi: planner → coder → valinnainen tester → valinnainen reviewer/retry), CLI `--orchestrate` (opt-in). Lisätty taaksepäinyhteensopiva roolikohtainen konfiguraatio (`roles.<name>`: `chain` + `enabled`, `retry_on_changes`, `model`/`provider`-metatieto, `prefer_tags`, `temperature`) ja ajonaikainen käyttö: router/orchestrator/engine yrittävät roolikohtaista `provider`/`model`/`temperature`-valintaa ensin ja palaavat chainiin virheessä/jäähyllä (circuit breaker huomioiden); trace tukee `selection_path`/fallback-tapahtumia. `prefer_tags` on yhä passiivista metatietoa (poolia varten). **Testerin automaatio (aluksi):** kun `roles.tester.enabled` on käytössä orkestroinnissa, suoritetaan automaattinen validointihavainto (nyt `run_tests`/pytest builtin-työkalun kautta) kompaktisti `SharedContext.test_results`-kenttään; reviewer näkee tiivistetyn testiyhteenvedon/virheet ja voi pyytää muutoksia, ilman revieweriä testien epäonnistuminen raportoidaan virheenä (ei automaattista retryä). Timeout/esto/ei testejä/testiajurin puute käsitellään hallitusti havainnoina. **Apply-kestävyys (orkestrointi):** `git_ops.apply_patch` tukee `--check`-tilaa (`check_only`) ja orkestroija varmistaa diffin soveltuvuuden ennen `--confirm`/applya, yrittäen tarvittaessa rajatusti coder-korjausta `RETRY_APPLY_FAILED`-kontekstilla (ei yhtä yritystä). **Edit-moodi (opt-in, `--edit-mode`):** vaihtoehtoinen JSON-pohjainen muokkauspolku olemassa oleville tiedostoille (simuloitu dry-run/esikatselu, `--confirm` ennen mutaatiota, apply vain puhtaassa työpuussa, transaktio+rollback, `edit_check`/`edit_apply`-audit). **Pakolliset testeritarkistukset:** orkestroidulle diff-ajolle voi valita pytestin, Ruffin, mypyn, Pyrightin ja ESLintin asetuksella `roles.tester.required_checks`. Reviewer saa tarkistuskohtaisen yhteenvedon ja epäonnistunut tai ajamatta jäänyt tarkistus estää soveltamisen. Koodari saa ajettujen tarkistusten virheyhteenvedon ja voi korjata ehdotusta nykyisessä yritysbudjetissa. Korjattu ehdotus tarkistetaan uudelleen. [Käyttöesimerkki](docs/fi/kaytto.md#testaa-ja-katselmoi-ehdotettu-muutos). `pyproject.toml` sisältää myös erikseen valittavan esimerkin kaikilla viidellä tarkistuksella. Jatkossa: tool-loop-orkestrointi ja pooli-integraatio.
@@ -613,8 +667,7 @@ Tavoite: kerätä vertailukelpoista audit/trace-dataa oikeista ajoista ja käytt
     - **Riippuvuus:** Riippuvuus: riittävä compare-data **osittain valmis**; vaatii heuristiikkaehdotuksen ja evalin.
   - [ ] **J4/J5 jatko datan mukaan:** provider/node-poolin syventäminen, edit-validoinnin konteksti/retry-ohjaus tai muut havainnot vain kun mittaus osoittaa tarpeen.
     - **Riippuvuus:** Riippuvuus: J4/J5 mittausdata ja trace report **osittain valmis**; vaatii priorisointipäätöksen datan perusteella.
-  - [ ] **Pieni UX-parannus (opt-in):** confirm-hylkäyksen vapaaehtoinen syy (`user_reason`) interaktiivisessa `n`-tilanteessa, säilyttäen `reason="user_rejected"` ja nykyinen `y/N`/`--json`/ei-TTY-käyttäytyminen.
-    - **Riippuvuus:** Riippuvuus: `--confirm` UX ja audit **valmis**; vaatii CLI/TTY-suunnittelun ja taaksepäinyhteensopivuuden.
+  - Interaktiivisen hylkäyksen valinnainen syy. [CLI-1](#aloitettavissa-nykyisillä-edellytyksillä).
 
   - [x] **Diffin korjauskonteksti:** anna usean epäonnistuneen hunkin nykyiset lähderivit ilman rivinumeroliitteitä. Pelkät rivit riittävät vanhan puolen kontekstin kopioimiseen.
 
@@ -687,21 +740,11 @@ Valmiit osat siirretty: [totetutusbacklogready.md](totetutusbacklogready.md#f3--
 
 ### F4 — Konfiguraation hot-reload (opt-in, pitkäkestoisia käyttötapoja varten)
 
-- [ ] **Turvallinen uudelleenlataus:** mtime-pohjainen (tai vastaava) konfigin seuranta ja lataus säilyttäen viimeisin kelvollinen konfiguraatio; korruptoituneen/virheellisen tiedoston hallittu käsittely (recovery/varoitus, ei ajon kaatumista).
-  - **Riippuvuus:** Riippuvuus: config load/validation **valmis**; vaatii turvallisen reload-mekanismin ja last-known-good -tilan.
-- [ ] **Elinkaari ja rajaus:** eksplisiittinen käynnistys/pysäytys (ei import-aikaisia sivuvaikutuksia), säikeisturvallisuus ja muutosten soveltaminen vain turvallisissa rajapinnoissa (esim. ajon/pyynnön välillä) determinismin, auditoinnin ja jäljitettävyyden säilyttämiseksi.
-  - **Riippuvuus:** reload-mekanismi **ei valmis**; riippuu F4:n turvallisesta uudelleenlatauksesta (last-known-good).
-- [ ] **Käyttötapaukset:** opt-in ominaisuus daemon-/interaktiiviseen/watch-käyttöön; oletus CLI-ajossa säilyy nykyisenä (konfigi luetaan ajon alussa).
-  - **Riippuvuus:** reload-mekanismi **ei valmis**; riippuu F4:n turvallisesta uudelleenlatauksesta (last-known-good).
+Reitittimen nykyinen opt-in-lataus tarkistaa konfiguraation muutokset. Eksplisiittinen käynnistys ja pysäytys, viimeisimmän kelvollisen asetuksen säilyminen ja ajon turvallinen päivityshetki varmennetaan [RELOAD-1:ssä](#aloitettavissa-nykyisillä-edellytyksillä).
 
 ### F5 — Provider-/malli- ja node-policyn hot-reload (opt-in)
 
-- [ ] **Valintapolicyn päivitys lennossa:** tuki päivittää provider-/malli-/node-/pooliasetuksia ja valintasääntöjä (ketjut, prefer_tags, prioriteetit, timeout/retry-asetukset) ilman prosessin uudelleenkäynnistystä, kun pitkäkestoinen tila sitä vaatii.
-  - **Riippuvuus:** config hot-reload perusta **ei valmis**; riippuu F4:n turvallisesta uudelleenlatauksesta ja router/pool-hookeista.
-- [ ] **Turvallisuusrajoitteet:** ei muutoksia kesken orkestroinnin/tool-ketjun/virran; päivitys astuu voimaan seuraavassa ajossa/pyynnössä. Tarjoa `on_reload`-tyylinen callback/hook-komponenttien (router/pooli/valinta) päivittämiseen hallitusti.
-  - **Riippuvuus:** hot-reload perusta **ei valmis**; riippuu F5:n valintapolicyn päivityksestä lennossa.
-- [ ] **Yhteensopivuus J4:n kanssa:** huomioi olemassa oleva health/cooldown/circuit-breaker -tila, node-valinta ja selection_path/trace-jäljitettävyys niin, että dynaaminen päivitys ei riko havainnointia tai failover-logiikkaa.
-  - **Riippuvuus:** J4 health/cooldown/pooli **osittain valmis**; riippuu F5:n valintapolicyn päivityksestä lennossa.
+Provider-/malli- ja node-policyn jatko on [RELOAD-2](#riippuvuuksia-odottavat-työt).
 
 ### UI-kerros ja vaihdettava käyttöliittymä (suunnitelma)
 
@@ -725,14 +768,7 @@ Tavoite: pitää core/CLI erillään käyttöliittymästä. UI on vaihdettava as
 
 Tavoite: uusi provider lisätään pääosin registry-dataan, ei `if provider == ...` -haaraan. [Suunnitelma](docs/suunnitelmat/provider-registry-probe.md)
 
-- [~] **Registry-skeema ja validointi:** versionoitu `provider_registry.json` (id/kind/auth/endpoints/capabilities/forgepath_status/verified/docs/limits-metadata). Skeemavalidointi ja selkeät virheet; data ladataan koneellisesti (ei kovakoodattua provider-haaraa per ID).
-  - **Riippuvuus:** suunnitelma **valmis**; vaatii skeeman, loaderin ja testit.
-- [~] **Builtin registry-data:** Forgepathin jo tuetut providerit `supported/verified` (dokkien perusteella) + experimental -kandidaatit (OVH catalog/OVH endpointit, Kluster, Featherless, Parasail, Lambda, Scaleway, Friendli, Chutes, Avian, Tinfoil) erikseen merkittyinä; doc-verifiointi tehty web-lähteistä, live-probe vielä erillinen.
-  - **Riippuvuus:** registry-skeema; vaatii doc-verifioinnin ennen promootiota.
-- [~] **Geneerinen probe-engine (urllib/safe_http):** kind-handlerit (`openai_compatible`, `local_openai_compatible`, `catalog_list`) käyttävät `safe_urlopen/safe_local_urlopen/read_limited_response/SafeHTTPError`; read-only models/catalog probe oletuksena, chat-probe vain opt-in. Ei salaisuuksia/raakabodyja raporttiin; allowlistatut limit-headerit.
-  - **Riippuvuus:** registry-skeema + safe HTTP utils **valmis**; vaatii handler-rajapinnan ja redaktion.
-- [~] **CLI + docs + testit:** `providers probe` (builtin registry, read-only), JSON/text-raportti, `--chat-probe` opt-in; skeema/redaktio/mock/CLI-testit aloitettu; dokumentoi ero `limits/*.json`-kiintiötiedostoihin ja verifiointipolitiikka.
-  - **Riippuvuus:** probe-engine ja registry-data; vaatii CLI-sopimuksen ja FI-dokumentaation.
+Registry-skeema, sisäänrakennettu data, probe-engine ja CLI ovat käytössä. Verkoton kattavuustyö on [PROBE-1](#aloitettavissa-nykyisillä-edellytyksillä). Tarjoajakohtainen live-varmennus tehdään erikseen saatavilla olevassa ympäristössä.
 
 ### Provider extra_body ja virheluokittelun fallback
 
@@ -815,7 +851,7 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - **Tehty (palvelun valinta):** Lisää palvelu avaa erilliset ikkunat paikallisen moottorin valinnalle, asennetun Ollaman yhdistämiselle ja pilvipalveluille. Paikallisen moottorin valinta käyttää samaa ryhmiteltyä lomaketta kuin pilvipalvelu. Se tarkistaa olemassa olevan paikallisen palvelimen ja näyttää asennusohjeen. Tarkistettu palvelin voidaan ottaa käyttöön ilman uutta asennusta. Pilvipalveluikkunassa voi tallentaa yhteysasetukset, avainviitteet, mallivalinnat ja jakamisluvan.
   - **Tehty (palvelukatalogi):** GTK4 lukee pilvipalvelujen oletuksia `routers/*.toml`-pohjista. OpenRouterin julkinen mallihaku yhdistyy käsin lisättyihin malleihin. TOML-pohja toimii varalistana. Onnistunut tallennus sulkee lomakkeen ja säilyttää haetun mallilistan profiilissa. Katalogin ensisijaisen lähdekansion voi vaihtaa ohjelman asetuksista ja käyttäjäkohtaiset pohjat täydentävät sitä. Pilviprofiiliin voi tallentaa ensisijaisen mallin ja järjestetyn varamallilistan, jonka rivejä voi siirtää vetämällä.
   - **Tehty (Mallit):** yläpalkin valikko avaa aktiivisen palvelun haettavan mallilistan. Ollamalle voi ladata ja poistaa malleja sekä valita chatissa käytettävän mallin. Saatavilla-osio tarjoaa ladattavia malleja Forgepathin TOML-katalogista. Asennettujen listan voi taittaa otsikkoriviltä. Malliriveillä on käyttötarkoitus ja näkymä saman malliperheen versioille sekä NVIDIA-näytönohjaimen muistille. Asennettujen Ollama-mallien kolmen pisteen valikossa näkyy Poista malli -toiminto. Versio- ja GPU-näkymän voi avata kummastakin mallilistasta.
-  - **Seuraava:** kytke valittu palvelu suunnitteluchatin lähetykseen, käytä järjestettyä varamallilistaa palvelun rajoja noudattaen ja tarkista jakamislupa viesteille ja liitteille ennen lähetystä. Toteuta avainviitteiden käyttö, muiden palvelujen mallihaku, automaattinen asennus ja suunnitelmaluonnos.
+  - **Seuraava:** valitun palvelun ja jakamisluvan kytkentä sekä varamallijärjestys kuuluvat tehtäviin CHAT-1 ja CHAT-2. Muiden palvelujen mallihaku, automaattinen asennus ja suunnitelmaluonnos jäävät jatkotöiksi.
   - **Myöhemmin:** valitun projektin tiedostojen lukeminen suunnittelussa sekä projektin monitorointinäkymä.
 
 ## Valinnainen tulevaisuuden MCP-integraatio
