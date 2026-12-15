@@ -70,7 +70,72 @@ def test_diff_collects_general_evidence_before_file_specific_evidence(temp_git_r
     assert "Worker migration requires a compatibility check." in coder_prompt
 
 
-def test_diff_repo_maps_respect_configured_limits_in_large_repo(temp_git_repo: Path):
+def test_diff_file_log_lookups_overlap_for_selected_files(temp_git_repo, monkeypatch):
+    (temp_git_repo / "a.py").write_text("a = 1\n", encoding="utf-8")
+    (temp_git_repo / "b.py").write_text("b = 1\n", encoding="utf-8")
+    diff = (
+        "--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-a = 1\n+a = 2\n"
+        "--- a/b.py\n+++ b/b.py\n@@ -1 +1 @@\n-b = 1\n+b = 2\n"
+    )
+    router = FakeRouter(['{"files_to_read":["a.py","b.py"],"plan":"Update both"}', diff])
+    engine = ForgepathEngine(temp_git_repo, router)
+
+    started: list[str] = []
+    release = Event()
+    lock = __import__("threading").Lock()
+
+    def file_log(path, *, max_count):
+        with lock:
+            started.append(path)
+            both_started = len(started) >= 2
+        if not both_started:
+            # If sequential, this would deadlock; overlap allows both to arrive.
+            assert release.wait(2), f"file log lookups did not overlap (started={started})"
+        else:
+            release.set()
+        return f"log for {path}"
+
+    monkeypatch.setattr(engine.git, "log_for_path", file_log)
+    monkeypatch.setattr(engine.git, "log_search", lambda *a, **k: "")
+    events = collect_events(engine, "Update both files", dry_run=True, no_branch=True)
+
+    assert events[-1].type == "success"
+    assert sorted(started) == ["a.py", "b.py"]
+
+
+def test_diff_repo_evidence_preserves_content_and_order_when_one_git_lookup_fails(temp_git_repo, monkeypatch):
+    (temp_git_repo / "worker.py").write_text("value = 1\n", encoding="utf-8")
+    diff = "--- a/worker.py\n+++ b/worker.py\n@@ -1 +1 @@\n-value = 1\n+value = 2\n"
+    router = FakeRouter(['{"files_to_read":["worker.py"],"plan":"Update worker"}', diff])
+    engine = ForgepathEngine(temp_git_repo, router)
+
+    def file_log(path, *, max_count):
+        return "selected file evidence"
+
+    def keyword_log(keyword, *, max_count):
+        if keyword == "boom":
+            raise RuntimeError("simulated git failure")
+        if keyword == "worker":
+            return "worker keyword evidence"
+        return ""
+
+    monkeypatch.setattr(engine.git, "log_for_path", file_log)
+    monkeypatch.setattr(engine.git, "log_search", keyword_log)
+    monkeypatch.setattr(
+        "forgepath.core.engine.extract_task_keywords",
+        lambda prompt, max_keywords=4: ["boom", "worker"],
+    )
+    events = collect_events(engine, "Update worker", dry_run=True, no_branch=True)
+
+    assert events[-1].type == "success"
+    coder_prompt = next(message["content"] for message in router.calls[1][2] if message["role"] == "user")
+    assert "selected file evidence" in coder_prompt
+    assert "worker keyword evidence" in coder_prompt
+    # Original order preserved: file logs before keyword logs.
+    assert coder_prompt.index("selected file evidence") < coder_prompt.index("worker keyword evidence")
+
+
+
     boilerplate = "".join(
         f"def module_helper_{index}(value):\n    return value\n" for index in range(20)
     )
