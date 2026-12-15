@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Event
 
 from forgepath.core.config import AgentConfig, default_config_dict
 from forgepath.core.engine import ForgepathEngine
@@ -27,6 +28,41 @@ class FakeRouter:
 
 def collect_events(engine: ForgepathEngine, prompt: str, **kwargs):
     return list(engine.run_task(prompt, **kwargs))
+
+
+def test_diff_collects_general_evidence_before_file_specific_evidence(temp_git_repo, monkeypatch):
+    (temp_git_repo / "worker.py").write_text("value = 1\n", encoding="utf-8")
+    keyword_finished = Event()
+    planner_started = Event()
+    diff = "--- a/worker.py\n+++ b/worker.py\n@@ -1 +1 @@\n-value = 1\n+value = 2\n"
+
+    class EvidenceRouter(FakeRouter):
+        def complete_messages(self, role, messages, **kwargs):
+            if role == "planner":
+                assert keyword_finished.wait(5), "keyword lookup did not run before file selection"
+                planner_started.set()
+            return super().complete_messages(role, messages, **kwargs)
+
+    router = EvidenceRouter(['{"files_to_read":["worker.py"],"plan":"Update worker"}', diff])
+    engine = ForgepathEngine(temp_git_repo, router)
+    file_lookups = []
+
+    def keyword_log(keyword, *, max_count):
+        keyword_finished.set()
+        return "task keyword evidence"
+
+    def file_log(path, *, max_count):
+        file_lookups.append((path, planner_started.is_set()))
+        return "selected file evidence"
+
+    monkeypatch.setattr(engine.git, "log_search", keyword_log)
+    monkeypatch.setattr(engine.git, "log_for_path", file_log)
+    events = collect_events(engine, "Update worker", dry_run=True, no_branch=True)
+
+    assert events[-1].type == "success"
+    assert file_lookups == [("worker.py", True)]
+    coder_prompt = next(message["content"] for message in router.calls[1][2] if message["role"] == "user")
+    assert coder_prompt.index("selected file evidence") < coder_prompt.index("task keyword evidence")
 
 
 def test_diff_repo_maps_respect_configured_limits_in_large_repo(temp_git_repo: Path):
