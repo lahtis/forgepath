@@ -258,6 +258,7 @@ def post_chat_completion_result(
     backoff_seconds: float = 1.0,
     messages: list[dict] | None = None,
     stream: bool = False,
+    on_text_delta: Any = None,
 ) -> CompletionResult:
     url = f"{ep.base_url.rstrip('/')}/chat/completions"
     is_mistral = provider_error_config(ep.name, ep.base_url) is MISTRAL
@@ -314,6 +315,8 @@ def post_chat_completion_result(
                             if ttft_ms is None:
                                 ttft_ms = (time.monotonic() - started) * 1000
                             content_parts.append(piece)
+                            if on_text_delta is not None:
+                                on_text_delta(piece)
                         elif isinstance(piece, list):
                             text = "".join(
                                 p.get("text", "") for p in piece
@@ -323,6 +326,8 @@ def post_chat_completion_result(
                                 if ttft_ms is None:
                                     ttft_ms = (time.monotonic() - started) * 1000
                                 content_parts.append(text)
+                                if on_text_delta is not None:
+                                    on_text_delta(text)
                     fr = choice0.get("finish_reason")
                     if fr:
                         finish_reason = fr

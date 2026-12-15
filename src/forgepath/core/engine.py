@@ -72,6 +72,45 @@ class ForgepathEngine:
         ev = getattr(self, "cancel_event", None)
         return bool(ev is not None and getattr(ev, "is_set", lambda: False)())
 
+    def _complete_messages_streaming(self, role: str, messages, **kwargs):
+        """Call router.complete_messages; yield delta AgentEvents when streaming is on.
+
+        Use as: resp = yield from self._complete_messages_streaming(...)
+        """
+        stream_on = bool(getattr(self.config, "stream_responses", False)) if self.config is not None else False
+        if not stream_on:
+            return self.router.complete_messages(role, messages, **kwargs)
+
+        import queue
+        import threading
+
+        q: queue.Queue[str | None] = queue.Queue()
+        result: dict[str, Any] = {}
+
+        def on_delta(text: str) -> None:
+            if text:
+                q.put(text)
+
+        def run() -> None:
+            try:
+                result["resp"] = self.router.complete_messages(role, messages, on_text_delta=on_delta, **kwargs)
+            except BaseException as e:
+                result["err"] = e
+            finally:
+                q.put(None)
+
+        t = threading.Thread(target=run, daemon=True, name="fp-llm-stream")
+        t.start()
+        while True:
+            item = q.get()
+            if item is None:
+                break
+            yield AgentEvent("delta", "", data=item)
+        t.join(timeout=1)
+        if "err" in result:
+            raise result["err"]
+        return result["resp"]
+
     def _audit(
         self,
         event_type: str,
@@ -924,7 +963,7 @@ class ForgepathEngine:
 
                 try:
 
-                    resp = self.router.complete_messages("coder", messages, temperature=0.1)
+                    resp = yield from self._complete_messages_streaming("coder", messages, temperature=0.1)
 
                 except KeyboardInterrupt:
 
@@ -1306,7 +1345,7 @@ class ForgepathEngine:
             resp = None
             request_messages = _BudgetedMessages(_planner_messages_for) if attempt == 0 else planner_messages
             try:
-                resp = self.router.complete_messages(
+                resp = yield from self._complete_messages_streaming(
                     "planner",
                     request_messages,
                     temperature=0.1,
@@ -1489,7 +1528,7 @@ class ForgepathEngine:
                 return
             try:
                 coder_request_messages = _BudgetedMessages(_coder_messages_for)
-                coder_resp = self.router.complete_messages(
+                coder_resp = yield from self._complete_messages_streaming(
                     "coder",
                     coder_request_messages,
                     temperature=0.1,

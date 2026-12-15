@@ -11,6 +11,42 @@ pub struct ChatView {
 }
 
 impl ChatView {
+    pub fn begin_stream_message(&self, role: &str) -> gtk4::Label {
+        let row = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+        row.set_margin_top(4);
+        row.set_margin_bottom(4);
+        row.set_margin_start(4);
+        row.set_margin_end(4);
+
+        let role_label = gtk4::Label::builder()
+            .label(role)
+            .halign(gtk4::Align::Start)
+            .css_classes(["caption", "dim-label"])
+            .build();
+        let body = gtk4::Label::builder()
+            .label("")
+            .halign(gtk4::Align::Start)
+            .valign(gtk4::Align::Start)
+            .selectable(true)
+            .wrap(true)
+            .xalign(0.0)
+            .build();
+        row.append(&role_label);
+        row.append(&body);
+        self.list.append(&row);
+        let adj = self.scroller.vadjustment();
+        adj.set_value(adj.upper() - adj.page_size());
+        body
+    }
+
+    pub fn append_to_stream_message(&self, label: &gtk4::Label, chunk: &str) {
+        let mut text = label.text().to_string();
+        text.push_str(chunk);
+        label.set_text(&text);
+        let adj = self.scroller.vadjustment();
+        adj.set_value(adj.upper() - adj.page_size());
+    }
+
     pub fn append_message(&self, role: &str, text: &str) {
         let row = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
         row.set_margin_top(4);

@@ -61,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use git-worktree-based candidate isolation for orchestrator tester/check runs when the source worktree is clean (fallback to file copy when dirty). Required checks remain sequential for now.
 - Add configurable run wall-clock deadline (`agent.run_deadline_seconds`) and diff retry limit (`agent.max_retries`); the default diff path stops cleanly when the deadline is exceeded.
 - Add MVP OpenAI-compatible SSE streaming support (`agent.stream_responses`) with TTFT capture in provider responses; router forwards the stream flag.
+- Show partial LLM output during streaming (`delta` events) in CLI text/JSON output and GTK4 run view; diff is still applied only after the full response (SSE-2).
 - Add a fixed local/mock golden-tasks regression test suite in CI (`tests/test_golden_tasks.py`) reporting apply rate, token totals, and duration for prompt/routing comparisons.
 - Remove forgotten tracked root scratch artifacts (`config.router-test-*.toml`, `config_old.toml`, `totetutusbacklogready.md`).
 - Bound `build_repo_map` summary accumulation during scan (`max_summary_chars`, default 2M chars) to avoid unbounded in-memory map strings on large repos while preserving file counts and Python graph facts.

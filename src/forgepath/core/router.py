@@ -831,7 +831,7 @@ class ModelRouter:
                 f"LLM call budget exceeded for request ({count} > {self.max_llm_calls_per_run})"
             )
 
-    def _call_provider(self, ep: ProviderEndpoint, api_key: str, messages: list[dict], temperature: float):
+    def _call_provider(self, ep: ProviderEndpoint, api_key: str, messages: list[dict], temperature: float, *, on_text_delta=None):
         """Return content, usage, finish reason, HTTP status and quota headers.
 
         Supports legacy monkeypatches of post_chat_completion.
@@ -843,11 +843,16 @@ class ModelRouter:
             kwargs = dict(ep=ep, api_key=api_key, messages=messages, temperature=temperature)
             if use_stream:
                 kwargs["stream"] = True
+            if on_text_delta is not None and use_result_api:
+                kwargs["on_text_delta"] = on_text_delta
             out = call_fn(**kwargs)
         except TypeError as te:
-            if "stream" in str(te) and use_stream:
+            if ("on_text_delta" in str(te) or "stream" in str(te)) and (use_stream or on_text_delta is not None):
+                kwargs2 = dict(ep=ep, api_key=api_key, messages=messages, temperature=temperature)
+                if use_stream and "on_text_delta" not in str(te):
+                    kwargs2["stream"] = True
                 try:
-                    out = call_fn(ep=ep, api_key=api_key, messages=messages, temperature=temperature)
+                    out = call_fn(**kwargs2)
                 except TypeError as te2:
                     te = te2
                 else:
@@ -1111,6 +1116,7 @@ class ModelRouter:
         quality_run_id: str | None = None,
         context_budget: bool = False,
         _cancel: Event | None = None,
+        on_text_delta=None,
     ) -> ChatResponse:
         # Keys: reload .env when changed (cheap mtime check, override only dotenv-managed keys).
         try:
@@ -1508,6 +1514,7 @@ class ModelRouter:
                     try:
                         content, usage, finish_reason, status, headers = self._call_provider(
                             request_endpoint, api_key, attempt_messages, effective_temperature,
+                            on_text_delta=on_text_delta,
                         )
                         total_tokens = parse_token_count((usage or {}).get("total_tokens"))
                         self._quota.settle(

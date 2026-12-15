@@ -447,6 +447,7 @@ def run_with_args(args: argparse.Namespace) -> int:
                 no_verify=bool(getattr(args, "no_verify", False)),
             )
 
+        _delta_open = False
         for event in event_iter:
             logger.debug("event=%s message=%s", event.type, event.message)
             if event.type == "patch" and event.data:
@@ -465,6 +466,14 @@ def run_with_args(args: argparse.Namespace) -> int:
                     save_diff(args.save_diff, last_diff)
                 continue
 
+            if event.type == "delta":
+                if event.data:
+                    print(event.data, end="", flush=True)
+                    _delta_open = True
+                continue
+            if _delta_open:
+                print()
+                _delta_open = False
             if event.type == "status":
                 print(f"⚙️ {event.message}")
             elif event.type == "plan":

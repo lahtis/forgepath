@@ -4849,6 +4849,7 @@ fn start_runner(repo: &str, requests: Vec<RunRequest>, mut plan: Option<state_st
     });
     let project = Some(repo.clone());
     let run_state_done = run_state.clone();
+    let stream_label: std::rc::Rc<std::cell::RefCell<Option<gtk4::Label>>> = std::rc::Rc::new(std::cell::RefCell::new(None));
     glib::timeout_add_local(Duration::from_millis(100), move || {
         while let Ok(ev) = rx.try_recv() {
             match ev {
@@ -4879,15 +4880,31 @@ fn start_runner(repo: &str, requests: Vec<RunRequest>, mut plan: Option<state_st
                     }
                 }
                 RunnerEvent::Event(e) => {
-                    let msg = if e.message.is_empty() { format!("[{}]", e.kind) } else { e.message.clone() };
-                    chat.append_message(&format!("forgepath/{}", e.kind), &msg);
-                    if e.kind == "patch" {
-                        if let Some(diff) = e.data.as_str() {
-                            let preview: String = diff.lines().take(40).collect::<Vec<_>>().join("\n");
-                            chat.append_message("diff", &preview);
+                    if e.kind == "delta" {
+                        let chunk = e.data.as_str().unwrap_or(&e.message).to_string();
+                        if !chunk.is_empty() {
+                            let mut label = stream_label.borrow_mut();
+                            if label.is_none() {
+                                *label = Some(chat.begin_stream_message("forgepath/delta"));
+                            }
+                            if let Some(lbl) = label.as_ref() {
+                                chat.append_to_stream_message(lbl, &chunk);
+                            }
                         }
+                        // Do not spam chat log with per-token deltas.
+                    } else {
+                        // Finalize any open delta stream visually (next message will follow naturally).
+                        stream_label.borrow_mut().take();
+                        let msg = if e.message.is_empty() { format!("[{}]", e.kind) } else { e.message.clone() };
+                        chat.append_message(&format!("forgepath/{}", e.kind), &msg);
+                        if e.kind == "patch" {
+                            if let Some(diff) = e.data.as_str() {
+                                let preview: String = diff.lines().take(40).collect::<Vec<_>>().join("\n");
+                                chat.append_message("diff", &preview);
+                            }
+                        }
+                        log_chat(&project, conversation.as_deref(), "assistant", &e.kind, &msg);
                     }
-                    log_chat(&project, conversation.as_deref(), "assistant", &e.kind, &msg);
                 }
                 RunnerEvent::ParseError(err) => {
                     chat.append_message("system", &format!("JSONL parse error: {err}"));
