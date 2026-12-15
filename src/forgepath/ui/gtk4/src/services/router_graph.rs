@@ -301,7 +301,7 @@ pub fn apply_error_rules_graph(mut value: toml::Value, graph: &Graph) -> Result<
 }
 
 #[cfg(feature = "gui")]
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct SimInput {
     pub status: Option<i64>,
     pub provider: Option<String>,
@@ -310,7 +310,7 @@ pub struct SimInput {
 }
 
 #[cfg(feature = "gui")]
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct SimResult {
     pub rule_id: Option<String>,
     pub code: Option<String>,

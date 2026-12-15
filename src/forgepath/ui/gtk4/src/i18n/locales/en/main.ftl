@@ -794,3 +794,8 @@ ui-settings-remove-window-override = Remove model override
 
 history-model-node-rpm-live = RPM remaining now { $count }
 history-model-node-rpm-unavailable = Live RPM unavailable
+
+simulation-history = Simulation history
+simulation-history-open = Open result
+simulation-history-reuse = Reuse input
+simulation-history-error = Simulation history error ({ $error }).

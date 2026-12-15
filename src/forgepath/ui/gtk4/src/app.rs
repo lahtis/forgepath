@@ -2916,9 +2916,33 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
     sim_row.append(&sim_msg);
     sim_row.append(&sim_btn);
     sim_row.append(&sim_out);
+    let show_result = {
+        let sim_out = sim_out.clone();
+        let view = editor.view.clone();
+        move |outcome: &crate::services::router_graph::SimResult| {
+            view.clear_sim();
+            let Some(code) = &outcome.code else {
+                sim_out.set_label(&crate::i18n::t(lang, "ui-router-no-matching-rule"));
+                return;
+            };
+            let rule = outcome.rule_id.as_deref().unwrap_or("fallback");
+            let cooldown = outcome.cooldown.as_deref().unwrap_or("–");
+            sim_out.set_label(&format!("{rule} → {code} | Cooldown: {cooldown}"));
+        }
+    };
+    let history = Rc::new(ui::simulation_history::History::new(reference, lang, show_result.clone(), {
+        let (status, provider, code, message) =
+            (sim_status.clone(), sim_provider.clone(), sim_code.clone(), sim_msg.clone());
+        move |input| {
+            status.set_text(&input.status.map(|value| value.to_string()).unwrap_or_default());
+            provider.set_text(input.provider.as_deref().unwrap_or_default());
+            code.set_text(&input.body_code);
+            message.set_text(&input.text);
+        }
+    }));
     let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
     let header = adw::HeaderBar::new();
-    content.append(&header); content.append(&toolbar); content.append(&sim_row); content.append(&editor.root);
+    content.append(&header); content.append(&toolbar); content.append(&sim_row); content.append(&history.root); content.append(&editor.root);
     {
         let view_c = editor.view.clone();
         del.connect_clicked(move |_| { view_c.remove_selected_link(); });
@@ -2967,6 +2991,8 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
             let button = button.clone();
             let sim_out = sim_out.clone();
             let view = view_c.clone();
+            let history = history.clone();
+            let show_result = show_result.clone();
             glib::MainContext::default().spawn_local(async move {
                 let result = crate::services::router_graph::simulate_error_rules(&value, &input).await;
                 button.set_sensitive(true);
@@ -2977,13 +3003,9 @@ fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: t
                         return;
                     }
                 };
-                let Some(code) = outcome.code else {
-                    sim_out.set_label(&crate::i18n::t(lang, "ui-router-no-matching-rule"));
-                    return;
-                };
-                let rule_id = outcome.rule_id.as_deref().unwrap_or("fallback");
-                let cooldown = outcome.cooldown.as_deref().unwrap_or("–");
-                sim_out.set_label(&format!("{rule_id} → {code} | Cooldown: {cooldown}"));
+                history.record(&input, &outcome);
+                show_result(&outcome);
+                let Some(code) = outcome.code else { return; };
                 let rule_title = outcome.rule_id.map(|id| format!("{id}\n"));
                 let code_id = format!("code:{code}");
                 let nodes = [

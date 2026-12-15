@@ -260,6 +260,7 @@ fn chat_run_commands_offline() {
     let dir = temporary.path();
     std::env::set_var("XDG_CONFIG_HOME", dir.join("config"));
     std::env::set_var("XDG_CACHE_HOME", dir.join("cache"));
+    std::env::set_var("XDG_DATA_HOME", dir.join("data"));
     std::env::set_var("FORGEPATH_FIXTURE_DIR", dir);
     let python_source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     std::env::set_var("PYTHONPATH", python_source);
@@ -296,6 +297,11 @@ assert response.provider_used == "second", response
     let executable = dir.join("fixture-cli");
     fs::write(&executable, r#"#!/bin/sh
 set -eu
+if [ "$1" = errors ] && [ "$2" = simulate ]; then
+    cat >/dev/null
+    printf '%s\n' '{"rule_id":"offline-rule","code":"OFFLINE","cooldown":"none"}'
+    exit 0
+fi
 printf '%s\n' "$1" >> "$FORGEPATH_FIXTURE_DIR/calls"
 while [ "$#" -gt 0 ]; do
     if [ "$1" = "--config" ]; then
@@ -772,5 +778,66 @@ coder = ["fixture"]
     assert!(fs::read_to_string(&core_config)
         .unwrap()
         .contains("[nodes.second]"));
+    let open_blueprint = || {
+        open_error_blueprint(
+            Some(main.upcast_ref()),
+            "offline-fixture",
+            include_str!("../../egui/template-test-policy.toml").parse().unwrap(),
+            Lang::Fi,
+        );
+        gtk4::Window::list_toplevels()
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk4::Window>().ok())
+            .find(|window| {
+                window.is_mapped()
+                    && window.title().as_deref()
+                        == Some(crate::i18n::t(Lang::Fi, "ui-router-open-error-blueprint").as_str())
+            })
+            .unwrap()
+    };
+    let entry = |window: &gtk4::Window| {
+        let placeholder = crate::i18n::t(Lang::Fi, "ui-router-sim-provider-placeholder");
+        find::<gtk4::Entry>(window.upcast_ref(), &|entry| {
+            entry.placeholder_text().as_deref() == Some(placeholder.as_str())
+        })
+        .unwrap()
+    };
+    let click = |window: &gtk4::Window, key| {
+        let caption = crate::i18n::t(Lang::Fi, key);
+        find::<gtk4::Button>(window.upcast_ref(), &|button| {
+            button.label().as_deref() == Some(caption.as_str())
+        })
+        .unwrap()
+        .emit_clicked();
+    };
+    let blueprint = open_blueprint();
+    entry(&blueprint).set_text("fixture-provider");
+    click(&blueprint, "ui-router-simulate");
+    let start = std::time::Instant::now();
+    loop {
+        while context.pending() {
+            context.iteration(false);
+        }
+        if find::<gtk4::ComboBoxText>(blueprint.upcast_ref(), &|picker| {
+            picker.widget_name() == "simulation-history" && picker.active_id().is_some()
+        })
+        .is_some()
+        {
+            break;
+        }
+        assert!(start.elapsed().as_secs() < 5, "Simulation was not saved");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    blueprint.close();
+    let reopened = open_blueprint();
+    assert!(entry(&reopened).text().is_empty());
+    click(&reopened, "simulation-history-open");
+    assert!(find::<gtk4::Label>(reopened.upcast_ref(), &|label| label
+        .text()
+        .contains("offline-rule → OFFLINE"))
+    .is_some());
+    click(&reopened, "simulation-history-reuse");
+    assert_eq!(entry(&reopened).text(), "fixture-provider");
+    reopened.close();
     main.close();
 }

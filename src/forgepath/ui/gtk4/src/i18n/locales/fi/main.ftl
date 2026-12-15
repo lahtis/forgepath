@@ -794,3 +794,8 @@ ui-settings-remove-window-override = Poista mallin ohitus
 
 history-model-node-rpm-live = RPM-jäljellä nyt { $count }
 history-model-node-rpm-unavailable = RPM-nykytila ei saatavilla
+
+simulation-history = Simulaatiohistoria
+simulation-history-open = Avaa tulos
+simulation-history-reuse = Käytä syötettä
+simulation-history-error = Simulaatiohistorian virhe ({ $error }).

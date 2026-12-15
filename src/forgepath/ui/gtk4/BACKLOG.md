@@ -39,6 +39,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - Kun tehtävä valmistuu, päivitä tila tähän backlogiin samassa commitissa.
 
 ## Nyt
+- [x] Error Blueprint tallentaa simulaatiohistorian. Vanhan tuloksen voi avata ja syötteen täyttää uudelleen. [Käyttöohje](docs/fi/virhesaannot.md#simulaatiohistoria).
 - [x] Lisää paikallisyhteyksille oma mallikenttä, jotta kaksi paikallista palvelinta (esim. kaksi Ollamaa) voi käyttää eri malleja. Tyhjä arvo käyttää moottorin oletusmallia.
 - [x] Lisää Käytössä-näkymä ja roolikohtaiset varapalvelut.
 - [x] Kytke tallennetun reitityskaavion solmut roolikohtaisiin toteutusajoihin.

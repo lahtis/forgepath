@@ -184,10 +184,14 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [x] Test cases näyttää ajossa olevan tapauksen nimen ja säilyttää tulokset tapausten vieressä ajon jälkeen.
 - [x] Failed-tapauksen alla näkyvät odotettu ja saatu tulos.
 - [x] Käyttöliittymätesti varmistaa yhden Failed-tuloksen ja muiden tapausten ajamisen loppuun samassa sarjassa.
-- [x] Vertaa editoreita samoilla virhepohjilla. Arvioi graafimuokkaus, pysyvä simulaatiohistoria ja live-reittien näyttö. Vertailu (egui `src/forgepath/ui/egui/`, GTK4 Error Blueprint `app.rs`): sama `template-test-policy.toml` + `test-cases.toml` -pohja molemmille.
+- [x] Vertaa virhesääntöeditoreita. Vertailu perustui lähdekoodiin, testeihin ja ohjeisiin.
+  - [Vertailun yhteinen virhepohja](src/forgepath/ui/egui/template-test-policy.toml) ja [kuusi testisyötettä odotettuine tuloksineen](src/forgepath/ui/egui/test-cases.toml).
+  - [egui-editorin ohje ja simulaation käyttö](src/forgepath/ui/egui/README.md) sekä [GTK4 Error Blueprintin tuonti, vienti ja simulointi](src/forgepath/ui/gtk4/docs/fi/virhesaannot.md).
   - Graafimuokkaus: egui = inline-lomakkeet + Add/Apply/Delete, Save policy/Export copy, layout tallentuu sidecar-JSONiin (`*.layout.json`) ja palautuu uudelleenavauksessa. GTK4 = inspectorissa rule/policy-muokkaus + Apply, solmu/linkin poisto/lisäys, Export error TOML; layoutia ei persistoidä (graafi rakennetaan TOMLista avauksessa).
-  - Pysyvä simulaatiohistoria: egui = istuntokohtainen historia (Reuse/Copy/Copy history), ei säily editorin sulkemisen/uudelleenavauksen yli. GTK4 = vain viimeisin tuloslabel, ei historiapaneelia eikä persistenssiä.
+  - Vertailun aikaan pysyvä simulaatiohistoria jäi jatkotyöksi molemmissa editoreissa. egui säilytti tulokset istunnon ajan ja GTK4 näytti viimeisimmän tuloksen.
   - Live-reitin näyttö: egui = animoitu palloreitti graafissa (nopeussäätö, osuma näkyy). GTK4 = simulaation jälkeen reittipisteet piirretään (`set_sim_path`), mutta ei animaatiota/historiaa.
+- [ ] egui: tallenna simulaatiohistoria levylle ja palauta se editorin avauksessa. [egui-editorin ohje](src/forgepath/ui/egui/README.md).
+- [x] GTK4: tallenna simulaatiohistoria ja palauta aiemmat tulokset ja syötteet editorin uudelleenavauksessa. [Simulaatiohistorian käyttö](src/forgepath/ui/gtk4/docs/fi/virhesaannot.md#simulaatiohistoria).
 - [x] Changelogin merkinnät on käännetty englanniksi, ja kielivaatimus on kirjattu [AGENTS.md-tiedostoon](AGENTS.md#recording-changes).
 - [x] Benchmarkin käyttöohjeessa on [kuvakaappaus terminaalimonitorista](benchmarks/demo-compare/README.md#seuraa-benchmarkia-terminaalissa).
 - [x] Benchmark keskeyttää vertailun, kun tehtävä päättyy tilaan `providers_unavailable`. Osittaiset lokit säilyvät. [Benchmarkin käyttöohje](benchmarks/demo-compare/README.md)

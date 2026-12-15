@@ -49,3 +49,6 @@ pub mod node_pool;
 pub mod project_providers;
 
 pub mod plan_history;
+
+#[cfg(feature = "gui")]
+pub mod simulation_history;

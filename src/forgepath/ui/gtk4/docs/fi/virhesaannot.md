@@ -8,3 +8,9 @@ Sisäänrakennettu virhepohja on GTK4-binäärissä. **Import error TOML** lisä
 
 [egui-prototyyppi](../../../egui/README.md) käynnistyy omana ikkunanaan. Voit avata
 saman virhesääntöpohjan molemmissa editoreissa ja verrata simulaation reittejä.
+
+## Simulaatiohistoria
+
+Error Blueprint tallentaa viimeiset 100 valmistunutta simulaatiota virhepohjaa kohti paikalliseen SQLite-tietokantaan (`$XDG_DATA_HOME/forgepath/ui/gtk4/error-simulations.sqlite`, oletuksena `~/.local/share`-hakemiston alla). Historia säilyy editorin sulkemisen ja uudelleenavauksen yli.
+
+Valitse vanha ajo **Simulaatiohistoria**-valikosta. **Avaa tulos** näyttää aiemmin kirjatun säännön, virheluokan ja jäähypolitiikan. **Käytä syötettä** täyttää aiemman HTTP-statuksen, palvelutunnuksen, virhekoodin ja viestin. Aja täytetty syöte nykyisellä virhepohjalla painamalla **Simuloi**. Tunnistetut salaisuudet peitetään ennen syötteen tallennusta.
