@@ -27,6 +27,8 @@ Write all changelog prose in English, including headings and entries for past re
 
 For every repository change you implement, update [CHANGELOG.md](CHANGELOG.md) and [BACKLOG.md](BACKLOG.md) as part of the same work before reporting completion. Summarize the change under `Unreleased` and bring the backlog status in line with the work completed and any remaining follow-up. Update the relevant documentation when the change affects usage, installation, configuration, or contributor workflows. When adding or updating compare-run evidence under `docs/compare-runs/`, refresh the per-task model success summary by running `python3 docs/compare-runs/update_model_success.py`, then commit the trackable analysis artifacts (`results.md`, `metadata.txt`, `README.md`, updated model-success SVGs/README, and related doc updates) as a local Git commit. Leave raw gitignored artifacts (baseline.bundle, diff/, edit/, gpu/, logs/) untracked.
 
+When splitting related work into backlog tasks, give each task a stable reference. List its direct dependencies immediately below it and mark each as complete or open. State when a dependency is an existing runtime prerequisite, such as a Planner result. Update dependency statuses when the referenced work changes.
+
 After verification, review and stage the changes for the current task, including the documentation updates, and create a local Git commit before reporting completion. Keep unrelated changes outside the commit. Follow any user instruction to defer the commit. Push only when the user requests it.
 
 ### Versioning reminder

@@ -24,12 +24,16 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 ## Jatkokehitys · oletuspolun laatu ja suorituskyky
 
 - [x] Lisää kevyt verifiointiportti oletus-`_run_diff_task`-polkuun ennen "Task complete" -ilmoitusta (muuttuneiden tiedostojen syntaksi/AST + kevyt pytest/ruff valituin kohtein). Lisää `--no-verify`/config-ohitus. (Orchestratorin tester/gate kattaa vain `--orchestrate`-polun.) Toteutettu engineen: applyn jälkeen AST/compile-tarkistus muuttuneille `.py`-tiedostoille, valinnainen `ruff check` muuttuneille tiedostoille ja `pytest -q` vain muuttuneille testitiedostoille; epäonnistuessa rollback + korjauskierros. CLI: `--no-verify`, config: `agent.verify_default` (oletus `true`).
-- [x] Hae repoaineiston Git-lokit rinnakkain. Tiedostokohtaiset `log_for_path`-haut ja tehtävän avainsanojen `git log -S` -haut ajetaan samalla `ThreadPoolExecutorilla`. Tulokset kootaan tiedosto- ja avainsanajärjestyksessä.
-- [ ] Rinnasta diff-ajon Plannerista riippumaton esityö.
-  - Rakenna repokartta rinnakkain riippumattoman esityön, kuten tehtävän avainsanahakujen, kanssa. Plannerin prompti tarvitsee valmiin kartan.
-  - Jaa repoaineisto yleiseen osuuteen ja tiedostokohtaiseen täydennykseen. Yleinen osuus tarvitsee tehtävän tekstin. Käynnistä tiedostokohtaiset haut Plannerin `files_to_read`-ehdotusten ja lopullisen tiedostovalinnan jälkeen.
-  - Kerää taustatöiden tulokset generaattorissa siinä vaiheessa, jossa niitä tarvitaan. Säilytä statustapahtumien järjestys ja nykyinen toiminta yksittäisen Git-haun epäonnistuessa.
-  - Varmista paikallisella testillä, että riippumattomat työt limittyvät, tiedostokohtainen vaihe odottaa tiedostovalintaa ja repoaineiston sisältö sekä järjestys säilyvät.
+- [x] **DIFF-1** Rinnasta repoaineiston Git-haut. Tiedostokohtaiset `log_for_path`-haut ja tehtävän `git log -S` -haut ajetaan samalla `ThreadPoolExecutorilla`. Tulokset kootaan alkuperäisessä järjestyksessä.
+  - Riippuvuudet. Nykyiset tiedosto- ja avainsanahaut (valmis).
+- [ ] **DIFF-2** Jaa repoaineiston keruu yleiseen ja tiedostokohtaiseen vaiheeseen. Yleinen vaihe käyttää tehtävän tekstiä. Tiedostokohtainen vaihe käynnistyy lopullisen tiedostovalinnan jälkeen.
+  - Riippuvuudet. DIFF-1 (valmis). Plannerin `files_to_read` ja lopullinen tiedostovalinta (valmis, odotetaan ajon aikana).
+- [ ] **DIFF-3** Käynnistä repokartan rakentaminen ja yleisen repoaineiston keruu rinnakkain. Planner saa promptinsa, kun repokartta on valmis.
+  - Riippuvuudet. DIFF-2 (avoin). Nykyinen repokartan muodostus (valmis).
+- [ ] **DIFF-4** Liitä rinnakkaiset vaiheet diff-ajon generaattoriin. Kerää tulokset käyttöhetkellä ja säilytä statustapahtumien järjestys sekä nykyinen virhekäyttäytyminen.
+  - Riippuvuudet. DIFF-2 ja DIFF-3 (avoimia).
+- [ ] **DIFF-5** Testaa paikallisesti, että riippumattomat työt limittyvät, tiedostokohtaiset haut odottavat tiedostovalintaa ja repoaineiston sisältö sekä järjestys säilyvät myös yksittäisen Git-haun epäonnistuessa.
+  - Riippuvuudet. DIFF-4 (avoin).
 - [x] Lisää levypohjainen välimuisti repo mapille / symboliyhteenvedoille (hash-avain tiedostosisällöstä/puun tilasta) niin sama kallis työ ei toistu jokaisessa ajossa. `build_repo_map` käyttää levycächiä (`~/.cache/forgepath/repo_cache/`) tiedostometatieto-fingerprintillä (polku+koko+mtime+ignore/max_bytes-config); cache palauttaa yhteenvedon ja Python-faktat (graafi rakennetaan faktoista). `analyze_file_symbols` käyttää sisältöhash-pohjaista symbolicachea.
 - [x] Lisää kokonaisaikabudjetti ajolle (per-run wall-clock deadline) ja tee `max_retries`/yritysrajat konfiguroitaviksi; fallback/siisti keskeytys budjetin täyttyessä. `agent.max_retries` ja `agent.run_deadline_seconds` (0=pois) konfiguroitavissa; diff-polku tarkistaa deadlinen ennen yritystä ja pysähtyy siististi virhetapahtumalla.
 - [~] Streaming/SSE OpenAI-yhteensopivaan provider-kutsuun (TTFT, osittainen ulostulo, aikainen peruutus) — jatkaa olemassa olevaa streaming-backlogia käytännön oletuspolun tarpeella. MVP: `agent.stream_responses` (oletus off), OpenAI-yhteensopiva SSE-luku + TTFT-mittaus provider-kerroksessa, router välittää stream-lipun. Auki: osittainen ulostulo UI/CLI:hin ja aikainen peruutus end-to-end.

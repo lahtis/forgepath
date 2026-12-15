@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Split parallel diff preparation into dependency-tracked tasks and document the backlog convention.
 - Clarify completed parallel Git lookups and the remaining dependencies in diff task preparation.
 - Link the error editor comparison fixtures and track persistent simulation history separately for each editor.
 - Add a dedicated plan for model-aware context collection, bounded repository maps, and offline fallback verification.
