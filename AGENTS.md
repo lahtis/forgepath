@@ -29,6 +29,8 @@ For every repository change you implement, update [CHANGELOG.md](CHANGELOG.md) a
 
 When splitting related work into backlog tasks, give each task a stable reference. List its direct dependencies immediately below it and mark each as complete or open. State when a dependency is an existing runtime prerequisite, such as a Planner result. Update dependency statuses when the referenced work changes.
 
+When starting or finishing a task, check BACKLOG.md for related open items. Open ready follow-up items as separate tasks in the active work plan when they fit the user-authorized scope and their dependencies are complete. Record each backlog reference and check for duplicates. Recheck dependent items when a prerequisite is completed. Keep blocked items in the backlog with their outstanding dependencies. Record ready items outside the current scope as follow-ups. Mark items complete only after verification.
+
 After verification, review and stage the changes for the current task, including the documentation updates, and create a local Git commit before reporting completion. Keep unrelated changes outside the commit. Follow any user instruction to defer the commit. Push only when the user requests it.
 
 ### Versioning reminder

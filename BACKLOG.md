@@ -6,6 +6,8 @@ Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettav
 
 Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
+[Tehtävien poiminta ja riippuvuuksien seuranta](AGENTS.md#recording-changes) ohjaa valmiiden jatkotehtävien avaamista työn edetessä.
+
 ## Jatkokehitys · mallikonteksti ja reititys
 
 - [x] Täsmennä mallikohtaisia tokeniarvioita paikallisilla testiaineistoilla. Vertaa arvioita mitattuun käyttöön, kun tunnistin on saatavilla, ja varaa marginaali muille malleille. Lisätty `tests/fixtures/token_estimation_samples.json` ja `tests/test_token_estimation.py`; heuristiikka käyttää konservatiivista oletusta tuntemattomille malleille, non-ASCII/Finnish-korjausta ja 15 % turvamarginaalia, ja testi vertaa tiktoken-mittaukseen kun tunnistin on asennettu.
