@@ -72,6 +72,10 @@ class ProviderResponseError(Exception):
         self.rate_limit_headers = response.rate_limit_headers if response is not None else {}
 
 
+class ProviderCancelledError(RuntimeError):
+    """Raised when a streaming/provider request was cancelled by the user."""
+
+
 def _as_http_error(exc: SafeHTTPError) -> urllib.error.HTTPError | None:
     """Carry HTTP status, bounded body, and quota headers to the router."""
     if exc.status_code is None or (exc.kind != "http_status" and exc.status_code != 429):
@@ -118,8 +122,36 @@ def _post_json_via_safe_utils(
     )
 
 
-def _iter_sse_events(resp):
-    for raw in resp:
+def _iter_sse_events(resp, cancel_event=None):
+    if cancel_event is not None:
+        try:
+            sock = resp.fp.raw._sock  # type: ignore[attr-defined]
+            sock.settimeout(0.5)
+        except Exception:
+            sock = None
+    else:
+        sock = None
+    line_iter = None if hasattr(resp, "readline") else iter(resp)
+    while True:
+        if cancel_event is not None and getattr(cancel_event, "is_set", lambda: False)():
+            raise ProviderCancelledError("Cancelled")
+        try:
+            if line_iter is not None:
+                try:
+                    raw = next(line_iter)
+                except StopIteration:
+                    return
+            else:
+                raw = resp.readline()
+        except (TimeoutError, OSError) as e:
+            if cancel_event is not None and getattr(cancel_event, "is_set", lambda: False)():
+                raise ProviderCancelledError("Cancelled") from e
+            if sock is not None:
+                # Poll timeout while waiting for next SSE event.
+                continue
+            raise
+        if not raw:
+            return
         try:
             line = raw.decode("utf-8", errors="replace").strip()
         except Exception:
@@ -146,6 +178,7 @@ def _post_sse_via_safe_utils(
     timeout: int,
     allowed_local_ports: set[int] | None = None,
     lan_allowlist: tuple[str, ...] = (),
+    cancel_event=None,
 ):
     """Best-effort SSE POST. Falls back by raising ValueError for unsupported local configs."""
     headers = {"Authorization": f"Bearer {api_key}", "Accept": "text/event-stream", "Content-Type": "application/json"}
@@ -172,7 +205,7 @@ def _post_sse_via_safe_utils(
             except Exception:
                 rate_headers = {}
             yield {"__rate_limit_headers__": rate_headers, "__http_status__": getattr(resp, "status", 200)}
-            for event in _iter_sse_events(resp):
+            for event in _iter_sse_events(resp, cancel_event=cancel_event):
                 yield event
         return
 
@@ -193,7 +226,7 @@ def _post_sse_via_safe_utils(
             except Exception:
                 rate_headers = {}
             yield {"__rate_limit_headers__": rate_headers, "__http_status__": getattr(resp, "status", 200)}
-            for event in _iter_sse_events(resp):
+            for event in _iter_sse_events(resp, cancel_event=cancel_event):
                 yield event
         return
 
@@ -259,6 +292,7 @@ def post_chat_completion_result(
     messages: list[dict] | None = None,
     stream: bool = False,
     on_text_delta: Any = None,
+    cancel_event=None,
 ) -> CompletionResult:
     url = f"{ep.base_url.rstrip('/')}/chat/completions"
     is_mistral = provider_error_config(ep.name, ep.base_url) is MISTRAL
@@ -283,6 +317,8 @@ def post_chat_completion_result(
         url = f"{base_url}/api/chat"
         payload = _ollama_chat_payload(payload, ep.num_ctx)
 
+    if cancel_event is not None and getattr(cancel_event, "is_set", lambda: False)():
+        raise ProviderCancelledError("Cancelled")
     if use_stream:
         started = time.monotonic()
         ttft_ms = None
@@ -293,7 +329,7 @@ def post_chat_completion_result(
         rate_headers: dict[str, str] = {}
         last_data = None
         try:
-            for event in _post_sse_via_safe_utils(url, payload, api_key=api_key, timeout=ep.timeout, lan_allowlist=ep.lan_allowlist):
+            for event in _post_sse_via_safe_utils(url, payload, api_key=api_key, timeout=ep.timeout, lan_allowlist=ep.lan_allowlist, cancel_event=cancel_event):
                 if "__rate_limit_headers__" in event:
                     rate_headers = dict(event.get("__rate_limit_headers__") or {})
                     http_status = event.get("__http_status__")

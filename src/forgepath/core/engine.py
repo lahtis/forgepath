@@ -78,6 +78,9 @@ class ForgepathEngine:
         Use as: resp = yield from self._complete_messages_streaming(...)
         """
         stream_on = bool(getattr(self.config, "stream_responses", False)) if self.config is not None else False
+        cancel_event = getattr(self, "cancel_event", None)
+        if "_cancel" not in kwargs and cancel_event is not None:
+            kwargs = {**kwargs, "_cancel": cancel_event}
         if not stream_on:
             return self.router.complete_messages(role, messages, **kwargs)
 
@@ -972,6 +975,9 @@ class ForgepathEngine:
                     return
 
                 except Exception as e:
+                    if type(e).__name__ == "ProviderCancelledError" or self.is_cancelled():
+                        yield AgentEvent("error", "Cancelled by user.")
+                        return
 
                     yield AgentEvent("error", f"Tool loop model call failed: {scrub_secret_text(str(e))}")
 
@@ -1354,6 +1360,9 @@ class ForgepathEngine:
                     context_budget=True,
                 )
             except Exception as exc:
+                if isinstance(exc, KeyboardInterrupt) or type(exc).__name__ == "ProviderCancelledError" or self.is_cancelled():
+                    yield AgentEvent("error", "Cancelled by user.")
+                    return
                 reason = str(exc)
                 repairable = bool(getattr(exc, "validation_exhausted", False))
             else:
@@ -1649,5 +1658,8 @@ class ForgepathEngine:
                     yield AgentEvent("error", f"Patch failed permanently: {scrub_secret_text(str(res.error))}")
                     return
             except Exception as e:
+                if isinstance(e, KeyboardInterrupt) or type(e).__name__ == "ProviderCancelledError" or self.is_cancelled():
+                    yield AgentEvent("error", "Cancelled by user.")
+                    return
                 yield AgentEvent("error", f"Error during coding run: {scrub_secret_text(str(e))}")
                 return

@@ -47,7 +47,8 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
   - Toteutus: provider `on_text_delta` -callback, router välittää callbackin, engine `yield from`-streamaushelperi emittoi `delta`-tapahtumia; CLI tulostaa deltat tekstinä / JSONL:ssä, GTK4 näyttää deltat päivittyvänä ajonäkymäviestinä.
   - Riippuvuudet. SSE-1 (valmis).
   - Hyväksyntä. Paikallinen viivästetty SSE-testipalvelin osoittaa, että ensimmäinen katkelma näkyy ennen vastauksen päättymistä. Diffi käsitellään vasta, kun koko vastaus on saatu. Tavallinen ajo toimii edelleen, kun asetus on pois päältä.
-- [ ] **SSE-3** Peruuta käynnissä oleva SSE-pyyntö CLI:n ja GTK4:n olemassa olevista peruutustoiminnoista. Välitä peruutus tarjoajakerrokseen myös silloin, kun palvelin jää odottamaan seuraavaa tapahtumaa.
+- [x] **SSE-3** Peruuta käynnissä oleva SSE-pyyntö CLI:n ja GTK4:n olemassa olevista peruutustoiminnoista. Välitä peruutus tarjoajakerrokseen myös silloin, kun palvelin jää odottamaan seuraavaa tapahtumaa.
+  - Toteutus: providerin SSE-lukusilmukka pollaa `cancel_event`-tilaa (lyhyt socket-timeout + tarkistus) ja nostaa `ProviderCancelledError`in; router/engine eivät failoveraa vaan päättävät ajon peruutettuna.
   - Riippuvuudet. SSE-1 (valmis). CLI:n ja GTK4:n ajon peruutustoiminnot (valmis, ajonaikainen edellytys).
   - Hyväksyntä. Paikallinen viivästetty SSE-testipalvelin varmistaa peruutuksen ennen ensimmäistä tokenia ja osittaisen vastauksen jälkeen. Yhteys sulkeutuu, ajo päättyy peruutettuna, varamallia ei kutsuta eikä keskeneräistä diffiä sovelleta.
 - [x] **WORKTREE-1** Eristä orkestroinnin tester-kandidaatit puhtaasta työpuusta komennolla `git worktree add --detach`, jolloin Git-objektit jaetaan. Likaisessa työpuussa käytetään kopiota.

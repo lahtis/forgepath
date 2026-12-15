@@ -53,7 +53,12 @@ from .output_guard import guard_output
 from .pool import Node, NodePool, NodeSlot, nodes_from_config, pool_config_from_dict
 from .prompts import edit_json_repair_prompt
 from .provider_error_policy import ErrorPolicyMatch
-from .providers.openai_compat import ProviderEndpoint, ProviderResponseError, post_chat_completion
+from .providers.openai_compat import (
+    ProviderCancelledError,
+    ProviderEndpoint,
+    ProviderResponseError,
+    post_chat_completion,
+)
 from .rate_limits import (
     DIMENSIONS,
     QuotaSnapshot,
@@ -831,7 +836,7 @@ class ModelRouter:
                 f"LLM call budget exceeded for request ({count} > {self.max_llm_calls_per_run})"
             )
 
-    def _call_provider(self, ep: ProviderEndpoint, api_key: str, messages: list[dict], temperature: float, *, on_text_delta=None):
+    def _call_provider(self, ep: ProviderEndpoint, api_key: str, messages: list[dict], temperature: float, *, on_text_delta=None, cancel_event=None):
         """Return content, usage, finish reason, HTTP status and quota headers.
 
         Supports legacy monkeypatches of post_chat_completion.
@@ -845,11 +850,13 @@ class ModelRouter:
                 kwargs["stream"] = True
             if on_text_delta is not None and use_result_api:
                 kwargs["on_text_delta"] = on_text_delta
+            if cancel_event is not None and use_result_api:
+                kwargs["cancel_event"] = cancel_event
             out = call_fn(**kwargs)
         except TypeError as te:
-            if ("on_text_delta" in str(te) or "stream" in str(te)) and (use_stream or on_text_delta is not None):
+            if any(k in str(te) for k in ("on_text_delta", "stream", "cancel_event")) and (use_stream or on_text_delta is not None or cancel_event is not None):
                 kwargs2 = dict(ep=ep, api_key=api_key, messages=messages, temperature=temperature)
-                if use_stream and "on_text_delta" not in str(te):
+                if use_stream and "stream" not in str(te):
                     kwargs2["stream"] = True
                 try:
                     out = call_fn(**kwargs2)
@@ -1515,6 +1522,7 @@ class ModelRouter:
                         content, usage, finish_reason, status, headers = self._call_provider(
                             request_endpoint, api_key, attempt_messages, effective_temperature,
                             on_text_delta=on_text_delta,
+                            cancel_event=_cancel,
                         )
                         total_tokens = parse_token_count((usage or {}).get("total_tokens"))
                         self._quota.settle(
@@ -1657,6 +1665,10 @@ class ModelRouter:
                         return None
                     except Exception as e:
                         if isinstance(e, sqlite3.Error):
+                            raise
+                        if isinstance(e, ProviderCancelledError) or (_cancel is not None and getattr(_cancel, "is_set", lambda: False)()):
+                            span.set_error(error_type=type(e).__name__, error_code="CANCELLED", outcome="cancelled")
+                            self._emit_event(on_event, "cancelled", ep, attempt_no, "cancelled")
                             raise
                         unsent = getattr(e, "request_unsent", False)
                         latency_ms = (time.perf_counter() - start_perf) * 1000.0

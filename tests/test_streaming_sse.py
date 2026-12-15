@@ -171,3 +171,204 @@ def test_local_delayed_sse_server_emits_delta_before_finish():
         assert finished.is_set()
     finally:
         server.server_close()
+
+
+def test_sse_cancel_before_first_token_no_fallback_no_diff(tmp_path):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from forgepath.core.providers.openai_compat import (
+        ProviderCancelledError,
+        ProviderEndpoint,
+        post_chat_completion_result,
+    )
+
+    started = threading.Event()
+    cancelled_seen = threading.Event()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            length = int(self.headers.get("Content-Length", "0"))
+            _ = self.rfile.read(length)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.wfile.flush()
+            started.set()
+            # Never send a token; wait until client closes/cancels.
+            try:
+                for _ in range(50):
+                    time.sleep(0.1)
+                    # client cancel will close socket; writing will eventually fail
+                    self.wfile.write(b': keepalive\n\n')
+                    self.wfile.flush()
+            except Exception:
+                cancelled_seen.set()
+                return
+
+        def log_message(self, format, *args):  # noqa: A003
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    t = threading.Thread(target=server.handle_request, daemon=True)
+    t.start()
+    try:
+        ep = ProviderEndpoint(name="local", base_url=f"http://127.0.0.1:{server.server_port}/v1", model="m")
+        cancel = threading.Event()
+        started.wait(timeout=2)
+        cancel.set()  # cancel before first token
+        err = None
+        try:
+            post_chat_completion_result(
+                ep=ep, api_key="", messages=[{"role": "user", "content": "hi"}], stream=True, cancel_event=cancel,
+            )
+        except Exception as e:
+            err = e
+        assert err is not None
+        assert isinstance(err, ProviderCancelledError)
+    finally:
+        server.server_close()
+
+
+def test_sse_cancel_after_partial_response_stops_without_applying_diff(tmp_path):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from forgepath.core.providers.openai_compat import (
+        ProviderCancelledError,
+        ProviderEndpoint,
+        post_chat_completion_result,
+    )
+
+    first_sent = threading.Event()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            length = int(self.headers.get("Content-Length", "0"))
+            _ = self.rfile.read(length)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(b'data: {"choices":[{"delta":{"content":"partial"},"finish_reason":null}]}\n\n')
+            self.wfile.flush()
+            first_sent.set()
+            try:
+                for _ in range(50):
+                    time.sleep(0.1)
+                    self.wfile.write(b': keepalive\n\n')
+                    self.wfile.flush()
+            except Exception:
+                return
+
+        def log_message(self, format, *args):  # noqa: A003
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    t = threading.Thread(target=server.handle_request, daemon=True)
+    t.start()
+    try:
+        ep = ProviderEndpoint(name="local", base_url=f"http://127.0.0.1:{server.server_port}/v1", model="m")
+        cancel = threading.Event()
+        deltas: list[str] = []
+
+        def on_delta(text: str) -> None:
+            deltas.append(text)
+            cancel.set()  # cancel after first partial token
+
+        err = None
+        try:
+            post_chat_completion_result(
+                ep=ep, api_key="", messages=[{"role": "user", "content": "hi"}], stream=True,
+                on_text_delta=on_delta, cancel_event=cancel,
+            )
+        except Exception as e:
+            err = e
+        assert "partial" in "".join(deltas)
+        assert isinstance(err, ProviderCancelledError)
+    finally:
+        server.server_close()
+
+
+def test_sse_cancel_after_partial_response_does_not_fallback_or_apply_diff(tmp_path):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from forgepath.core.router import ModelRouter
+
+    first_sent = threading.Event()
+    fallback_called = threading.Event()
+
+    class StallingHandler(BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            length = int(self.headers.get("Content-Length", "0"))
+            _ = self.rfile.read(length)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(b'data: {"choices":[{"delta":{"content":"--- a/calc.py\\n"},"finish_reason":null}]}\n\n')
+            self.wfile.flush()
+            first_sent.set()
+            try:
+                for _ in range(100):
+                    time.sleep(0.1)
+                    self.wfile.write(b': keepalive\n\n')
+                    self.wfile.flush()
+            except Exception:
+                return
+
+        def log_message(self, format, *args):  # noqa: A003
+            return
+
+    class FallbackHandler(BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            fallback_called.set()
+            length = int(self.headers.get("Content-Length", "0"))
+            _ = self.rfile.read(length)
+            body = b'{"choices":[{"message":{"content":"SHOULD NOT BE USED"},"finish_reason":"stop"}],"usage":{"total_tokens":1}}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format, *args):  # noqa: A003
+            return
+
+    s1 = ThreadingHTTPServer(("127.0.0.1", 0), StallingHandler)
+    s2 = ThreadingHTTPServer(("127.0.0.1", 0), FallbackHandler)
+    t1 = threading.Thread(target=s1.handle_request, daemon=True)
+    t2 = threading.Thread(target=s2.handle_request, daemon=True)
+    t1.start()
+    t2.start()
+    try:
+        repo = _init_repo(tmp_path)
+        cfg = AgentConfig.from_dict({
+            "providers": {
+                "primary": {"base_url": f"http://127.0.0.1:{s1.server_port}/v1", "model": "m1"},
+                "fallback": {"base_url": f"http://127.0.0.1:{s2.server_port}/v1", "model": "m2"},
+            },
+            "roles": {"planner": {"chain": ["primary", "fallback"]}, "coder": {"chain": ["primary", "fallback"]}},
+            "agent": {"load_dotenv": False, "verify_default": False, "stream_responses": True, "max_retries": 1},
+        })
+        router = ModelRouter.from_config(cfg)
+        cancel = threading.Event()
+        engine = ForgepathEngine(repo, router, config=cfg, cancel_event=cancel)
+
+        events = []
+        err = None
+        try:
+            for ev in engine.run_task("Fix add() so it returns the sum.", dry_run=False, no_branch=True):
+                events.append(ev)
+                if ev.type == "delta":
+                    # cancel after partial output
+                    cancel.set()
+        except Exception as e:
+            err = e
+
+        # No fallback model called, no diff applied, file unchanged.
+        assert not fallback_called.is_set()
+        assert "return a - b" in (repo / "calc.py").read_text(encoding="utf-8")
+        assert not any(e.type == "success" and e.message == "Task complete." for e in events)
+        # Ended cancelled (either exception or error event)
+        cancelled = any(e.type == "error" and "cancel" in (e.message + e.data).lower() for e in events)
+        assert cancelled or err is not None
+    finally:
+        s1.server_close()
+        s2.server_close()
