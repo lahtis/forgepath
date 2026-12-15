@@ -2425,18 +2425,30 @@ def orchestrate_diff_task(
 
         if confirm and not dry_run:
             approved = False
+            reject_reason = ""
             try:
                 if hasattr(engine, "_confirm_apply"):
-                    approved = bool(engine._confirm_apply(shared.diff))
+                    res = engine._confirm_apply(shared.diff)
+                    if isinstance(res, tuple):
+                        approved = bool(res[0])
+                        reject_reason = str(res[1] or "") if len(res) > 1 else ""
+                    else:
+                        approved = bool(res)
             except Exception:
                 approved = False
             if not approved:
                 try:
                     if getattr(engine, "_audit", None):
-                        engine._audit("apply", "skipped", tool="git_apply", args_summary=f"{{diff_bytes={len(shared.diff.encode('utf-8', errors='ignore'))}}}", details={"reason": "user_rejected", "orchestrated": True, "edit_mode": bool(edit_mode)}, error_type="user_rejected")
+                        details = {"reason": "user_rejected", "orchestrated": True, "edit_mode": bool(edit_mode)}
+                        if reject_reason:
+                            details["user_reason"] = reject_reason
+                        engine._audit("apply", "skipped", tool="git_apply", args_summary=f"{{diff_bytes={len(shared.diff.encode('utf-8', errors='ignore'))}}}", details=details, error_type="user_rejected")
                 except Exception:
                     pass
-                emit("error", "Diff rejected by user.")
+                msg = "Diff rejected by user."
+                if reject_reason:
+                    msg = f"Diff rejected by user: {reject_reason}"
+                emit("error", msg)
                 return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="rejected", events=events, shared=shared))
 
         import time as _time

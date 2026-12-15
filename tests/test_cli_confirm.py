@@ -147,3 +147,43 @@ def test_confirm_dry_run_skips_prompt(monkeypatch, tmp_path):
     assert 'return "hi"' in (tmp_path / "app.py").read_text(encoding="utf-8")
     evs = _audit_events(audit_path)
     assert not [e for e in evs if e.get("event_type") == "apply"]
+
+
+def test_confirm_rejected_records_optional_reason(monkeypatch, tmp_path):
+    _init_repo(tmp_path)
+    audit_path = tmp_path / "audit.jsonl"
+    _write_config(tmp_path, audit_path=audit_path)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    answers = iter(["n", "wrong function name"])
+    monkeypatch.setattr("builtins.input", lambda: next(answers))
+    from forgepath.core.audit import AuditLog
+    from forgepath.core.config import AgentConfig
+    cfg = AgentConfig.load(tmp_path / "config.toml")
+    engine = ForgepathEngine(tmp_path, MockRouter(), config=cfg, audit_log=AuditLog(audit_path), confirm=True)
+    events = list(engine.run_task("update greeting", dry_run=False, no_branch=True, confirm=True))
+    assert any(e.type == "error" and "wrong function name" in e.message for e in events)
+    evs = _audit_events(audit_path)
+    apply_evs = [e for e in evs if e.get("event_type") == "apply"]
+    assert apply_evs[-1].get("outcome") == "skipped"
+    details = apply_evs[-1].get("details") or {}
+    assert details.get("reason") == "user_rejected"
+    assert details.get("user_reason") == "wrong function name"
+
+
+def test_confirm_rejected_empty_reason_is_accepted(monkeypatch, tmp_path):
+    _init_repo(tmp_path)
+    audit_path = tmp_path / "audit.jsonl"
+    _write_config(tmp_path, audit_path=audit_path)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    answers = iter(["n", ""])
+    monkeypatch.setattr("builtins.input", lambda: next(answers))
+    from forgepath.core.audit import AuditLog
+    from forgepath.core.config import AgentConfig
+    cfg = AgentConfig.load(tmp_path / "config.toml")
+    engine = ForgepathEngine(tmp_path, MockRouter(), config=cfg, audit_log=AuditLog(audit_path), confirm=True)
+    events = list(engine.run_task("update greeting", dry_run=False, no_branch=True, confirm=True))
+    assert any(e.type == "error" and e.message == "Diff rejected by user." for e in events)
+    evs = _audit_events(audit_path)
+    details = [e for e in evs if e.get("event_type") == "apply"][-1].get("details") or {}
+    assert details.get("reason") == "user_rejected"
+    assert "user_reason" not in details

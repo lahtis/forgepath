@@ -164,8 +164,11 @@ class ForgepathEngine:
         patterns = [r"^diff --git ", r"^--- ", r"^\+\+\+ ", r"^@@ "]
         return any(re.search(p, diff_text, re.MULTILINE) for p in patterns)
 
-    def _confirm_apply(self, diff_text: str) -> bool:
-        """Show diff preview and ask for confirmation before apply. Returns True if approved."""
+    def _confirm_apply(self, diff_text: str) -> tuple[bool, str]:
+        """Show diff preview and ask for confirmation before apply.
+
+        Returns (approved, reason). Reason is optional user-provided rejection reason.
+        """
         import sys
         lines = (diff_text or "").splitlines()
         preview = "\n".join(lines[:50])
@@ -180,7 +183,7 @@ class ForgepathEngine:
             print("\nApply this diff? [y/N]: ", end="", file=sys.stderr, flush=True)
         except Exception:
             # If we cannot prompt, treat as rejection (safe default)
-            return False
+            return False, ""
         try:
             answer = input().strip().lower()
         except (EOFError, KeyboardInterrupt):
@@ -188,8 +191,25 @@ class ForgepathEngine:
                 print("", file=sys.stderr)
             except Exception:
                 pass
-            return False
-        return answer in ("y", "yes")
+            return False, ""
+        if answer in ("y", "yes"):
+            return True, ""
+        # Optional rejection reason (empty is allowed).
+        reason = ""
+        try:
+            print("Reason (optional, press Enter to skip): ", end="", file=sys.stderr, flush=True)
+            reason = input().strip()
+        except (EOFError, KeyboardInterrupt):
+            try:
+                print("", file=sys.stderr)
+            except Exception:
+                pass
+            reason = ""
+        try:
+            reason = scrub_secret_text(reason)[:500]
+        except Exception:
+            reason = ""
+        return False, reason
 
     def _verify_changed_files(self) -> list[str]:
         """Lightweight post-apply verification: syntax/AST for changed Python files, then ruff/pytest on selected targets."""
@@ -1606,9 +1626,16 @@ class ForgepathEngine:
                         return
 
                 if getattr(self, "confirm", False) and not dry_run:
-                    if not self._confirm_apply(diff_text):
-                        self._audit("apply", "skipped", tool="git_apply", args_summary=f"{{diff_bytes={len(diff_text.encode('utf-8', errors='ignore'))}}}", details={"reason": "user_rejected", "attempt": attempt + 1}, error_type="user_rejected")
-                        yield AgentEvent("error", "Diff rejected by user.")
+                    approved, reject_reason = self._confirm_apply(diff_text)
+                    if not approved:
+                        details = {"reason": "user_rejected", "attempt": attempt + 1}
+                        if reject_reason:
+                            details["user_reason"] = reject_reason
+                        self._audit("apply", "skipped", tool="git_apply", args_summary=f"{{diff_bytes={len(diff_text.encode('utf-8', errors='ignore'))}}}", details=details, error_type="user_rejected")
+                        msg = "Diff rejected by user."
+                        if reject_reason:
+                            msg = f"Diff rejected by user: {reject_reason}"
+                        yield AgentEvent("error", msg)
                         return
 
                 yield AgentEvent("status", "Running git apply...")
