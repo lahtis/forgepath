@@ -929,12 +929,13 @@ Tavoite: yhdistää kevyt koodieditori ja ForgePath-agentti samaan transaktiomal
 - [x] **GFI-A2** Lisää `model_policy`/`auto_sync`-käytäntö dynamic-first-valinnalle (oletus pois `off`-tilasta tai erillinen politiikka), mukaan lukien `suggest`/`apply`-semantiikka.
   - Riippuvuudet. GFI-A1 (valmis). Nykyinen `auto_sync_models`-kenttä (valmis).
   - Toteutus: `agent.model_policy` (`dynamic-first`/`static-only`/`off`, oletus `dynamic-first`) + `auto_sync_models` oletus `suggest` (turvallinen, ei kirjoitusta). `static-only` estää dynaamisen haun model_switchingissä; `off` estää myös sync-ehdotukset.
-- [ ] **GFI-A3** Lisää `apply`-polulle turvallinen konfiguraatiokirjoitus/päivityspolku hyväksytylle mallisynkronoinnille (tai eksplisiittinen päätös vain CLI-komennosta).
-  - Riippuvuudet. GFI-A2 (auki). Konfiguraation kirjoituspolku ja varmuuskopiointi (auki).
+- [x] **GFI-A3** Lisää `apply`-polulle turvallinen konfiguraatiokirjoitus/päivityspolku hyväksytylle mallisynkronoinnille (tai eksplisiittinen päätös vain CLI-komennosta).
+  - Riippuvuudet. GFI-A2 (valmis). Konfiguraation kirjoituspolku ja varmuuskopiointi (valmis).
+  - Toteutus: model sync -kirjoitus vain eksplisiittisellä CLI-apply-polulla (`providers sync --apply`, `providers check/suggest --apply` guardraileilla); ajonaikainen auto-write ei käytössä. Varmuuskopio kirjoitetaan `~/.config/forgepath/backup/<config>.<timestamp>.bak` (hakemisto luodaan tarvittaessa).
 - [ ] **GFI-A4** Havaitse vanhentunut konfiguroitu malli ennen ensimmäistä pyyntöä, kun dynaaminen lista on saatavilla; kirjaa varoitus ja vaihda politiikan sallimissa rajoissa.
-  - Riippuvuudet. GFI-A1 (auki). GFI-A2 (auki).
+  - Riippuvuudet. GFI-A1 (valmis). GFI-A2 (valmis).
 - [ ] **GFI-A5** Arvioi `ProviderEndpoint`-olion yhden mallin oletus ja tee tarvittava laajennus/rakenne dynamic-first-valinnalle.
-  - Riippuvuudet. GFI-A1 (auki).
+  - Riippuvuudet. GFI-A1 (valmis).
 
 ### B. Mallien kyvykkyys ja identiteetti
 

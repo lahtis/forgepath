@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Make model sync config apply CLI-only with timestamped backups in `~/.config/forgepath/backup/` (GFI-A3).
 - Add model-identity engine extension plan and backlog items (GFI-B7..B9) for `routers/local/` and cloud providers.
 - Document local engine model-identity support (Ollama digest + OpenAI-compatible response metadata) across `routers/local/` engines.
 - Store model identity metadata (Ollama digest best-effort, response model/fingerprint, URL-derived deployment/api version) and reset/isolate model stats/quality when identity changes (GFI-B1).

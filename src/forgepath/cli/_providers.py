@@ -52,7 +52,7 @@ def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
     p_sync.add_argument("--config", type=str, default=None, help="Explicit config path")
     p_sync.add_argument("--json", action="store_true", help="Output as JSON")
     p_sync.add_argument("--timeout", type=float, default=15.0, help="HTTP timeout seconds")
-    p_sync.add_argument("--apply", action="store_true", help="Write changes to config.toml (creates .bak backup)")
+    p_sync.add_argument("--apply", action="store_true", help="Write changes to config.toml (creates timestamped backup in ~/.config/forgepath/backup/)")
     p_sync.add_argument("--no-mark", action="store_true", help="Do not mark missing models in state DB")
     p_sync.set_defaults(func=cmd_sync)
 
@@ -383,6 +383,18 @@ def _is_ci_env() -> bool:
     return False
 
 
+def _config_backup_path(config_path: Path) -> Path:
+    backup_dir = Path.home() / ".config" / "forgepath" / "backup"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    ts = time.strftime("%Y%m%d-%H%M%S", time.localtime())
+    candidate = backup_dir / f"{config_path.name}.{ts}.bak"
+    i = 1
+    while candidate.exists():
+        candidate = backup_dir / f"{config_path.name}.{ts}-{i}.bak"
+        i += 1
+    return candidate
+
+
 def _safe_patch_provider_model_toml(
     text: str, provider: str, old_model: str, new_model: str, *, pyproject: bool = False,
 ) -> tuple[str | None, str | None]:
@@ -667,7 +679,7 @@ def cmd_check(args: argparse.Namespace) -> int:
                     r["apply"] = rec
                     continue
                 if backup_path is None:
-                    backup_path = Path(str(resolved.path) + ".bak")
+                    backup_path = _config_backup_path(resolved.path)
                     backup_path.write_bytes(config_text.encode("utf-8"))
                 write_config_text(resolved.path, patched)
                 pending_text = patched
@@ -814,7 +826,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
     backup_path = None
     wrote = False
     if changes and getattr(args, "apply", False):
-        backup_path = Path(str(resolved.path) + ".bak")
+        backup_path = _config_backup_path(resolved.path)
         try:
             original = resolved.path.read_bytes()
             updated = original.decode("utf-8")
@@ -857,7 +869,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
     if wrote and backup_path:
         print(f"Backup: {backup_path}")
     elif changes and not wrote:
-        print("Run with --apply to write changes (a .bak backup will be created).")
+        print("Run with --apply to write changes (a timestamped backup will be created in ~/.config/forgepath/backup/).")
     for r in results:
         if r.get("status") == "error":
             print(scrub_cli_text(f"- {r['provider']}: ERROR {r.get('error')}"))

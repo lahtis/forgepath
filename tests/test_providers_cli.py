@@ -167,6 +167,7 @@ def test_providers_suggest_apply_writes_data_driven_1to1(tmp_path, monkeypatch, 
     )
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     args = SimpleNamespace(
         repo=str(tmp_path), config=str(cfg_path), json=True, no_mark=True, timeout=5.0,
         suggest=True, apply=True, force_apply=True, task_class=None,
@@ -179,10 +180,12 @@ def test_providers_suggest_apply_writes_data_driven_1to1(tmp_path, monkeypatch, 
     assert rec["reason"] == "applied_data_driven_1to1"
     new_cfg = tomllib.loads(cfg_path.read_text(encoding="utf-8"))
     assert new_cfg["providers"]["groq"]["model"] == "acme-chat-2"
-    bak = cfg_path.with_suffix(cfg_path.suffix + ".bak")
-    assert bak.exists()
-    old_cfg = tomllib.loads(bak.read_text(encoding="utf-8"))
+    backup_dir = tmp_path / "home" / ".config" / "forgepath" / "backup"
+    backups = list(backup_dir.glob("config.toml.*.bak"))
+    assert len(backups) == 1
+    old_cfg = tomllib.loads(backups[0].read_text(encoding="utf-8"))
     assert old_cfg["providers"]["groq"]["model"] == "acme-chat-1"
+    assert rec["backup_path"] == str(backups[0])
     audit_lines = (tmp_path / "audit.jsonl").read_text(encoding="utf-8").strip().splitlines()
     events = [json.loads(line) for line in audit_lines]
     sync_events = [e for e in events if e.get("event_type") == "config_model_sync"]
@@ -252,12 +255,18 @@ def test_providers_sync_preserves_config_bytes_except_model(tmp_path, monkeypatc
     ).replace("\n", "\r\n").encode()
     config.write_bytes(original)
     monkeypatch.setattr("forgepath.cli._providers._fetch_models", lambda *a, **k: (["new-model"], None))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
 
     args = ["providers", "sync", "--config", str(config), "--apply", "--no-mark", "--json"]
     assert main(args) == 0
-    assert json.loads(capsys.readouterr().out)["wrote"] is True
+    out = json.loads(capsys.readouterr().out)
+    assert out["wrote"] is True
     assert config.read_bytes() == original.replace(b"'old-model'", b"'new-model'")
-    assert config.with_suffix(config.suffix + ".bak").read_bytes() == original
+    backup_dir = tmp_path / "home" / ".config" / "forgepath" / "backup"
+    backups = list(backup_dir.glob(f"{filename}.*.bak"))
+    assert len(backups) == 1
+    assert backups[0].read_bytes() == original
+    assert out["backup_path"] == str(backups[0])
 
 
 def test_providers_sync_leaves_config_intact_when_a_model_cannot_be_patched(tmp_path, monkeypatch, capsys):
@@ -269,8 +278,11 @@ def test_providers_sync_leaves_config_intact_when_a_model_cannot_be_patched(tmp_
     )
     config.write_bytes(original)
     monkeypatch.setattr("forgepath.cli._providers._fetch_models", lambda *a, **k: (["new"], None))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
 
     assert main(["providers", "sync", "--config", str(config), "--apply", "--no-mark"]) == 2
     assert "Could not locate a unique provider table" in capsys.readouterr().err
     assert config.read_bytes() == original
     assert not config.with_suffix(".toml.bak").exists()
+    backup_dir = tmp_path / "home" / ".config" / "forgepath" / "backup"
+    assert not backup_dir.exists() or list(backup_dir.iterdir()) == []
