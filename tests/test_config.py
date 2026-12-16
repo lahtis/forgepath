@@ -606,19 +606,35 @@ def test_agent_auto_sync_models_defaults_and_validates():
 
     data = default_config_dict()
     cfg = AgentConfig.from_dict(data)
-    assert cfg.auto_sync_models == "off"
-    assert cfg.to_dict()["agent"]["auto_sync_models"] == "off"
-
-    data["agent"]["auto_sync_models"] = "suggest"
-    cfg = AgentConfig.from_dict(data)
+    assert cfg.model_policy == "dynamic-first"
     assert cfg.auto_sync_models == "suggest"
+    assert cfg.to_dict()["agent"]["model_policy"] == "dynamic-first"
+    assert cfg.to_dict()["agent"]["auto_sync_models"] == "suggest"
+
+    data["agent"]["model_policy"] = "static-only"
+    data["agent"]["auto_sync_models"] = "off"
+    cfg = AgentConfig.from_dict(data)
+    assert cfg.model_policy == "static-only"
+    assert cfg.auto_sync_models == "off"
+
+    data["agent"]["model_policy"] = "off"
+    data.pop("auto_sync_models", None)
+    cfg = AgentConfig.from_dict(data)
+    assert cfg.model_policy == "off"
+    assert cfg.auto_sync_models == "off"
 
     data["agent"]["auto_sync_models"] = "APPLY"
+    data["agent"]["model_policy"] = "dynamic-first"
     cfg = AgentConfig.from_dict(data)
     assert cfg.auto_sync_models == "apply"
 
     data["agent"]["auto_sync_models"] = "maybe"
     with pytest.raises(ValueError, match="agent.auto_sync_models"):
+        AgentConfig.from_dict(data)
+
+    data["agent"]["auto_sync_models"] = "suggest"
+    data["agent"]["model_policy"] = "wat"
+    with pytest.raises(ValueError, match="agent.model_policy"):
         AgentConfig.from_dict(data)
 
 def test_provider_extra_body_round_trip():

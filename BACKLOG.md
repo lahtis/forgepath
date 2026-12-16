@@ -926,8 +926,9 @@ Tavoite: yhdistää kevyt koodieditori ja ForgePath-agentti samaan transaktiomal
 - [x] **GFI-A1** Käytä dynaamista `/models`-listaa `model_switching`-laajennuksen ensisijaisena lähteenä; TOML:n staattinen `models`-lista fallbackina.
   - Riippuvuudet. Nykyinen `model_switching`-laajennus ja `_available_models()`/`fetch_model_ids()` (valmis koodissa). Providerin `models_addr`/mallilistaus (palvelukohtainen).
   - Toteutus: `model_switching`-laajennus hakee ensin `_available_models(ep)` (välimuisti/TTL) ja käyttää staattista `providers.<name>.models`-listaa vain fallbackina.
-- [ ] **GFI-A2** Lisää `model_policy`/`auto_sync`-käytäntö dynamic-first-valinnalle (oletus pois `off`-tilasta tai erillinen politiikka), mukaan lukien `suggest`/`apply`-semantiikka.
-  - Riippuvuudet. GFI-A1 (auki). Nykyinen `auto_sync_models`-kenttä (valmis).
+- [x] **GFI-A2** Lisää `model_policy`/`auto_sync`-käytäntö dynamic-first-valinnalle (oletus pois `off`-tilasta tai erillinen politiikka), mukaan lukien `suggest`/`apply`-semantiikka.
+  - Riippuvuudet. GFI-A1 (valmis). Nykyinen `auto_sync_models`-kenttä (valmis).
+  - Toteutus: `agent.model_policy` (`dynamic-first`/`static-only`/`off`, oletus `dynamic-first`) + `auto_sync_models` oletus `suggest` (turvallinen, ei kirjoitusta). `static-only` estää dynaamisen haun model_switchingissä; `off` estää myös sync-ehdotukset.
 - [ ] **GFI-A3** Lisää `apply`-polulle turvallinen konfiguraatiokirjoitus/päivityspolku hyväksytylle mallisynkronoinnille (tai eksplisiittinen päätös vain CLI-komennosta).
   - Riippuvuudet. GFI-A2 (auki). Konfiguraation kirjoituspolku ja varmuuskopiointi (auki).
 - [ ] **GFI-A4** Havaitse vanhentunut konfiguroitu malli ennen ensimmäistä pyyntöä, kun dynaaminen lista on saatavilla; kirjaa varoitus ja vaihda politiikan sallimissa rajoissa.

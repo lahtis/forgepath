@@ -1147,7 +1147,8 @@ class AgentConfig:
     tool_loop_default: bool = False
     audit_log_path: str = ""
     hot_reload: bool = False
-    auto_sync_models: str = "off"  # off | suggest | apply
+    model_policy: str = "dynamic-first"  # dynamic-first | static-only | off
+    auto_sync_models: str = "suggest"  # off | suggest | apply
     state_db_path: str = ""
     load_dotenv: bool = True
     dotenv_path: str = ""
@@ -1376,7 +1377,11 @@ class AgentConfig:
             if state_db_path.lower() in {"1", "true", "auto", "default"}:
                 state_db_path = str(get_default_state_db_path())
         hot_reload = bool(agent_raw.get("hot_reload", False))
-        auto_sync_models = str(agent_raw.get("auto_sync_models", "off") or "off").strip().lower()
+        model_policy = str(agent_raw.get("model_policy", "dynamic-first") or "dynamic-first").strip().lower()
+        if model_policy not in {"dynamic-first", "static-only", "off"}:
+            raise ValueError("agent.model_policy must be 'dynamic-first', 'static-only', or 'off'")
+        auto_sync_default = "off" if model_policy == "off" else "suggest"
+        auto_sync_models = str(agent_raw.get("auto_sync_models", auto_sync_default) or auto_sync_default).strip().lower()
         if auto_sync_models not in {"off", "suggest", "apply"}:
             raise ValueError("agent.auto_sync_models must be 'off', 'suggest', or 'apply'")
         load_dotenv = bool(agent_raw.get("load_dotenv", True))
@@ -1581,6 +1586,7 @@ class AgentConfig:
             tool_loop_default=tool_loop_default,
             audit_log_path=audit_log_path,
             hot_reload=hot_reload,
+            model_policy=model_policy,
             auto_sync_models=auto_sync_models,
             state_db_path=state_db_path,
             load_dotenv=load_dotenv,
@@ -1754,6 +1760,7 @@ class AgentConfig:
             "max_diff_attempts_per_provider": self.max_diff_attempts_per_provider,
             "tool_loop": self.tool_loop_default,
             "hot_reload": self.hot_reload,
+            "model_policy": self.model_policy,
             "auto_sync_models": self.auto_sync_models,
             "load_dotenv": bool(self.load_dotenv),
         }

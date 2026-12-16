@@ -160,6 +160,7 @@ class ModelRouter:
         lan_allowlist: tuple[str, ...] = (),
         rate_limits: RateLimitConfig | None = None,
         auto_sync_models: str = "off",
+        model_policy: str = "dynamic-first",
         load_dotenv: bool = True,
         dotenv_path: str = "",
         limit_files: tuple[Path, ...] = (),
@@ -178,6 +179,7 @@ class ModelRouter:
         self.state_db = state_db
         self.lan_allowlist = lan_allowlist
         self.rate_limits = rate_limits if rate_limits is not None else RateLimitConfig()
+        self.model_policy = str(model_policy or "dynamic-first").strip().lower()
         self.auto_sync_models = str(auto_sync_models or "off").strip().lower()
         self.load_dotenv = bool(load_dotenv)
         self.dotenv_path = str(dotenv_path or "")
@@ -273,6 +275,7 @@ class ModelRouter:
             template_limits=config.template_limits,
             model_quality=config.model_quality,
             auto_sync_models=str(getattr(config, "auto_sync_models", "off") or "off"),
+            model_policy=str(getattr(config, "model_policy", "dynamic-first") or "dynamic-first"),
             load_dotenv=bool(getattr(config, "load_dotenv", True)),
             dotenv_path=str(getattr(config, "dotenv_path", "") or ""),
         )
@@ -373,6 +376,7 @@ class ModelRouter:
         self.max_cooldown_seconds = int(getattr(new_config, "max_cooldown_seconds", self.max_cooldown_seconds))
         self.max_llm_calls_per_run = max(1, int(getattr(new_config, "max_llm_calls_per_run", self.max_llm_calls_per_run)))
         self.hot_reload = bool(getattr(new_config, "hot_reload", self.hot_reload))
+        self.model_policy = str(getattr(new_config, "model_policy", getattr(self, "model_policy", "dynamic-first")) or "dynamic-first").strip().lower()
         self.auto_sync_models = str(getattr(new_config, "auto_sync_models", getattr(self, "auto_sync_models", "off")) or "off").strip().lower()
         self.load_dotenv = bool(getattr(new_config, "load_dotenv", getattr(self, "load_dotenv", True)))
         self.dotenv_path = str(getattr(new_config, "dotenv_path", getattr(self, "dotenv_path", "")) or "")
@@ -577,6 +581,8 @@ class ModelRouter:
             pass
 
     def _maybe_emit_model_sync_suggestion(self, ep: ProviderEndpoint, norm, failure_class: str) -> None:
+        if str(getattr(self, "model_policy", "dynamic-first") or "dynamic-first").strip().lower() == "off":
+            return
         mode = str(getattr(self, "auto_sync_models", "off") or "off").strip().lower()
         if mode not in {"suggest", "apply"}:
             return
@@ -1178,10 +1184,11 @@ class ModelRouter:
             if not pcfg or not bool(getattr(pcfg, "model_switching", False)):
                 continue
             alternates: list[str] = []
-            try:
-                alternates = [str(m).strip() for m in self._available_models(ep) if str(m).strip()]
-            except Exception:
-                alternates = []
+            if self.model_policy != "static-only":
+                try:
+                    alternates = [str(m).strip() for m in self._available_models(ep) if str(m).strip()]
+                except Exception:
+                    alternates = []
             if not alternates:
                 alternates = [str(m) for m in (getattr(pcfg, "models", []) or []) if str(m).strip()]
             for model_name in alternates:
