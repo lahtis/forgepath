@@ -96,6 +96,59 @@ def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
     p_probe.add_argument("--export-limit-draft", type=Path, default=None, help="Explicit: write draft limit-file skeleton(s) to directory (no guessing, unknown=null)")
     p_probe.set_defaults(func=cmd_probe)
 
+    p_pack = sub.add_parser("pack", help="Pack a provider package directory into a .fpp archive")
+    p_pack.add_argument("source", type=Path, help="Provider package source directory")
+    p_pack.add_argument("--output", type=Path, required=True, help="Output .fpp file")
+    p_pack.add_argument("--json", action="store_true", help="Output as JSON")
+    p_pack.set_defaults(func=cmd_provider_pack)
+
+    p_inspect = sub.add_parser("inspect", help="Inspect a .fpp provider package")
+    p_inspect.add_argument("package", type=Path, help="Path to .fpp package")
+    p_inspect.add_argument("--json", action="store_true", help="Output as JSON")
+    p_inspect.set_defaults(func=cmd_provider_inspect)
+
+    p_validate = sub.add_parser("validate", help="Validate a .fpp provider package")
+    p_validate.add_argument("package", type=Path, help="Path to .fpp package")
+    p_validate.add_argument("--json", action="store_true", help="Output as JSON")
+    p_validate.set_defaults(func=cmd_provider_validate)
+
+    p_test = sub.add_parser("test", help="Run declarative tests from a .fpp provider package")
+    p_test.add_argument("package", type=Path, help="Path to .fpp package")
+    p_test.add_argument("--json", action="store_true", help="Output as JSON")
+    p_test.set_defaults(func=cmd_provider_test)
+
+    p_install = sub.add_parser("install", help="Install a validated .fpp provider package")
+    p_install.add_argument("package", type=Path, help="Path to .fpp package")
+    p_install.add_argument("--config-dir", type=Path, default=None, help="Forgepath config directory (default: XDG)")
+    p_install.add_argument("--yes", action="store_true", help="Confirm install after showing changes")
+    p_install.add_argument("--json", action="store_true", help="Output as JSON")
+    p_install.set_defaults(func=cmd_provider_install)
+
+    p_list = sub.add_parser("list", help="List installed provider packages")
+    p_list.add_argument("--config-dir", type=Path, default=None, help="Forgepath config directory (default: XDG)")
+    p_list.add_argument("--json", action="store_true", help="Output as JSON")
+    p_list.set_defaults(func=cmd_provider_list)
+
+    p_export = sub.add_parser("export", help="Export an installed provider package to .fpp")
+    p_export.add_argument("provider", help="Installed provider id")
+    p_export.add_argument("--output", type=Path, required=True, help="Output .fpp file")
+    p_export.add_argument("--config-dir", type=Path, default=None, help="Forgepath config directory (default: XDG)")
+    p_export.add_argument("--json", action="store_true", help="Output as JSON")
+    p_export.set_defaults(func=cmd_provider_export)
+
+    p_remove = sub.add_parser("remove", help="Remove an installed provider package (keeps backup)")
+    p_remove.add_argument("provider", help="Installed provider id")
+    p_remove.add_argument("--config-dir", type=Path, default=None, help="Forgepath config directory (default: XDG)")
+    p_remove.add_argument("--json", action="store_true", help="Output as JSON")
+    p_remove.set_defaults(func=cmd_provider_remove)
+
+    p_rollback = sub.add_parser("rollback", help="Rollback an installed provider package to previous backup")
+    p_rollback.add_argument("provider", help="Installed provider id")
+    p_rollback.add_argument("--config-dir", type=Path, default=None, help="Forgepath config directory (default: XDG)")
+    p_rollback.add_argument("--json", action="store_true", help="Output as JSON")
+    p_rollback.set_defaults(func=cmd_provider_rollback)
+
+
 
 def _resolve(args: argparse.Namespace):
     repo = getattr(args, "repo", ".") or "."
@@ -1129,4 +1182,204 @@ def cmd_probe(args: argparse.Namespace) -> int:
                 print(f"  chat=fail {err.get('kind')}:{err.get('status_code')}")
     if output is not None:
         print(f"Report written: {output}")
+    return 0
+
+
+def _provider_config_dir(args: argparse.Namespace) -> Path | None:
+    value = getattr(args, "config_dir", None)
+    return Path(value) if value else None
+
+
+def cmd_provider_pack(args: argparse.Namespace) -> int:
+    from forgepath.core.provider_packages import PackageError, pack_provider_package
+    try:
+        result = pack_provider_package(args.source, args.output)
+    except PackageError as exc:
+        eprint(f"error: {exc}")
+        return 2
+    if args.json:
+        print_json(result)
+    else:
+        print(f"Packed {result['provider_id']} {result['version']} -> {result['output']}")
+    return 0
+
+
+def cmd_provider_inspect(args: argparse.Namespace) -> int:
+    from forgepath.core.provider_packages import PackageError, inspect_package
+    try:
+        manifest = inspect_package(args.package)
+    except PackageError as exc:
+        eprint(f"error: {exc}")
+        return 2
+    result = {
+        "provider_id": manifest.provider_id,
+        "version": manifest.version,
+        "name": manifest.name,
+        "main_file": manifest.main_file,
+        "files": list(manifest.files),
+        "has_checksums": bool(manifest.checksums),
+    }
+    if args.json:
+        print_json(result)
+    else:
+        print(f"{manifest.provider_id} {manifest.version}")
+        print(f"main: {manifest.main_file}")
+        for name in manifest.files:
+            print(f" - {name}")
+    return 0
+
+
+def cmd_provider_validate(args: argparse.Namespace) -> int:
+    from forgepath.core.provider_packages import PackageError, validate_package
+    try:
+        result = validate_package(args.package)
+    except PackageError as exc:
+        eprint(f"error: {exc}")
+        return 2
+    if args.json:
+        print_json(result)
+    else:
+        status = "OK" if result["ok"] else "INVALID"
+        print(f"{status} {result['provider_id']} {result['version']}")
+        for err in result.get("errors", []):
+            print(f"ERROR: {err}")
+        for warn in result.get("warnings", []):
+            print(f"WARN: {warn}")
+    return 0 if result["ok"] else 2
+
+
+def cmd_provider_test(args: argparse.Namespace) -> int:
+    from forgepath.core.provider_packages import PackageError, run_package_tests
+    try:
+        result = run_package_tests(args.package)
+    except PackageError as exc:
+        eprint(f"error: {exc}")
+        return 2
+    if args.json:
+        print_json(result)
+    else:
+        status = "OK" if result["ok"] else "FAILED"
+        print(f"{status} {result['provider_id']} {result['version']} ({len(result.get('cases', []))} cases)")
+        for err in result.get("errors", []):
+            print(f"ERROR: {err}")
+        for warn in result.get("warnings", []):
+            print(f"WARN: {warn}")
+    return 0 if result["ok"] else 2
+
+
+def _network_change_warnings(main_meta: dict) -> list[str]:
+    warnings = []
+    for key in ("base_url", "models_addr", "models_url", "auth_header", "api_key_env"):
+        value = main_meta.get("provider", {}).get(key) if isinstance(main_meta.get("provider"), dict) else None
+        if value:
+            warnings.append(f"provider.{key}={value}")
+    selection = main_meta.get("template_selection")
+    if isinstance(selection, dict):
+        for key, value in selection.items():
+            if isinstance(value, str):
+                warnings.append(f"template_selection.{key}={value}")
+    return warnings
+
+
+def cmd_provider_install(args: argparse.Namespace) -> int:
+    from forgepath.core.provider_packages import (
+        PackageError,
+        inspect_package,
+        install_provider_package,
+        validate_package,
+    )
+    try:
+        validation = validate_package(args.package)
+        manifest = inspect_package(args.package)
+    except PackageError as exc:
+        eprint(f"error: {exc}")
+        return 2
+    if not validation["ok"]:
+        if args.json:
+            print_json(validation)
+        else:
+            eprint("error: package validation failed")
+            for err in validation.get("errors", []):
+                eprint(f"  - {err}")
+        return 2
+    # Show changes/warnings and require confirmation unless --yes
+    from forgepath.core.provider_packages import _load_toml_bytes, _read_zip_members
+    members = _read_zip_members(args.package)
+    main_meta = _load_toml_bytes(members[manifest.main_file], manifest.main_file)
+    warnings = _network_change_warnings(main_meta)
+    if not args.yes:
+        if args.json:
+            print_json({"ok": False, "requires_confirmation": True, "provider_id": manifest.provider_id, "version": manifest.version, "warnings": warnings, "validation": validation})
+        else:
+            print(f"Install {manifest.provider_id} {manifest.version}")
+            for w in warnings:
+                print(f" - {w}")
+            print("Re-run with --yes to apply.")
+        return 2
+    try:
+        result = install_provider_package(args.package, config_dir=_provider_config_dir(args), force=True)
+    except PackageError as exc:
+        eprint(f"error: {exc}")
+        return 2
+    if args.json:
+        print_json(result)
+    else:
+        print(f"Installed {result['provider_id']} {result['version']} -> {result['path']}")
+        if result.get("backup"):
+            print(f"Backup: {result['backup']}")
+    return 0
+
+
+def cmd_provider_list(args: argparse.Namespace) -> int:
+    from forgepath.core.provider_packages import list_installed_packages
+    items = list_installed_packages(config_dir=_provider_config_dir(args))
+    if args.json:
+        print_json({"providers": items})
+    else:
+        if not items:
+            print("No installed provider packages.")
+        for item in items:
+            print(f"{item['provider_id']}\t{item.get('version') or '-'}\t{item.get('path')}")
+    return 0
+
+
+def cmd_provider_export(args: argparse.Namespace) -> int:
+    from forgepath.core.provider_packages import PackageError, export_provider_package
+    try:
+        result = export_provider_package(args.provider, args.output, config_dir=_provider_config_dir(args))
+    except PackageError as exc:
+        eprint(f"error: {exc}")
+        return 2
+    if args.json:
+        print_json(result)
+    else:
+        print(f"Exported {result['provider_id']} {result['version']} -> {result['output']}")
+    return 0
+
+
+def cmd_provider_remove(args: argparse.Namespace) -> int:
+    from forgepath.core.provider_packages import PackageError, remove_provider_package
+    try:
+        result = remove_provider_package(args.provider, config_dir=_provider_config_dir(args))
+    except PackageError as exc:
+        eprint(f"error: {exc}")
+        return 2
+    if args.json:
+        print_json(result)
+    else:
+        print(f"Removed {result['provider_id']}. Backup: {result['backup']}")
+    return 0
+
+
+def cmd_provider_rollback(args: argparse.Namespace) -> int:
+    from forgepath.core.provider_packages import PackageError, rollback_provider_package
+    try:
+        result = rollback_provider_package(args.provider, config_dir=_provider_config_dir(args))
+    except PackageError as exc:
+        eprint(f"error: {exc}")
+        return 2
+    if args.json:
+        print_json(result)
+    else:
+        print(f"Rolled back {result['provider_id']} from {result['restored_from']}")
     return 0

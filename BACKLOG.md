@@ -903,7 +903,7 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - Riippuvuudet. ERR-PATH-1, ERR-HEADER-1, ERR-CODE-1 ja ERR-TEXT-1 (valmis).
 - [x] **FPP-2** Toteuta erilliset parseriprofiilit, virhepohjan periytyminen ja paikalliset ohitukset. Varmenna sääntöjen korvaaminen ja poisto reitittimen kautta. Näytä asetusten alkuperä CLI:ssä ja lukitse sivutiedostot valmistelun tarkistussummaan.
   - Riippuvuudet. FPP-1 (valmis). Nykyinen tarjoajan TOML, virhepohjan valinta ja ensimmäisen osuman arviointi (valmis).
-- [ ] **FPP-3** Toteuta paikallinen FPP-paketinhallinta, validointi, testaus, turvallinen asennus, vienti ja rollback.
+- [x] **FPP-3** Toteuta paikallinen FPP-paketinhallinta, validointi, testaus, turvallinen asennus, vienti ja rollback.
   - Riippuvuudet. FPP-2 (valmis). Nykyinen konfiguraatiovalidointi ja verkottomat virhesääntötestit (valmis).
 - [ ] **FPP-4** Lisää editorien paketti- ja parserinäkymät, datavetoiset sääntöpohjat ja yhteinen Python-rajapinta.
   - Riippuvuudet. FPP-1 (valmis). FPP-3 (auki). Nykyiset GTK4- ja egui-editorit (valmis, käyttöliittymäpohja).
