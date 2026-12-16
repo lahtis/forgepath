@@ -106,6 +106,9 @@ def test_builtin_pilot_classifies_response_and_uses_backup(
         (403, 5035, "cf-paid-plan-5035", "MODEL_REQUIRES_PAID_PLAN", False),
         (408, 3007, "timeout-408", "TIMEOUT", True),
         (408, 3008, "cf-aborted-3008", "REQUEST_CANCELLED", True),
+        (405, 5019, "cf-deprecated-sdk-5019", "METHOD_NOT_ALLOWED", False),
+        (405, 5005, "cf-lora-unsupported-5005", "METHOD_NOT_ALLOWED", False),
+        (405, 9999, "method-not-allowed-405", "METHOD_NOT_ALLOWED", False),
         (429, 9999, "rate-limit-429", "RATE_LIMIT_EXCEEDED", True),
     ],
 )

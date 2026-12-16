@@ -132,6 +132,16 @@ when = { status = 400 }
 code = "INVALID_REQUEST"
 
 [[rule]]
+id = "cf-deprecated-sdk-5019"
+when = { status = 405, body_code_in = ["5019"] }
+code = "METHOD_NOT_ALLOWED"
+
+[[rule]]
+id = "cf-lora-unsupported-5005"
+when = { status = 405, body_code_in = ["5005"] }
+code = "METHOD_NOT_ALLOWED"
+
+[[rule]]
 id = "method-not-allowed-405"
 when = { status = 405 }
 code = "METHOD_NOT_ALLOWED"
