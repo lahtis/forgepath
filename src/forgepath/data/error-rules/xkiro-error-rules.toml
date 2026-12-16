@@ -10,6 +10,7 @@ kind = "xkiro"
 [parse]
 # Mistä kentistä palvelun oma virhekoodi luetaan.
 body_code_fields = ["error.code", "error.type", "code", "type"]
+body_code_header = "X-Error-Code"
 # Statuksen varalähteet, kun HTTP-status on 200, 201 tai 202 mutta runko kertoo virheestä.
 # Vain ylimmän tason kentät. Todellinen HTTP-status säilyy jäljityksessä.
 body_status_fields = ["status", "code"]

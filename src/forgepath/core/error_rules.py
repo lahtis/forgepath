@@ -8,6 +8,7 @@ CONDITION_TYPES = {
     "status": (int,),
     "status_in": (list,),
     "body_code_in": (list,),
+    "provider_code_in": (list,),
     "body_code": (str, list),  # Legacy Blueprint export.
     "text_contains": (str, list),
 }
@@ -28,7 +29,7 @@ def _validate_conditions(rule: dict[str, Any]) -> None:
             raise ValueError(f"Rule {rule['id']} has an invalid condition: {key}")
 
 
-def _matches(rule: dict[str, Any], case: dict[str, Any]) -> bool:
+def _matches(rule: dict[str, Any], case: dict[str, Any], *, check_text: bool = True) -> bool:
     if rule.get("provider") not in (None, case.get("provider")):
         return False
     when = rule["when"]
@@ -40,13 +41,15 @@ def _matches(rule: dict[str, Any], case: dict[str, Any]) -> bool:
         return False
     if "body_code_in" in when and body_code not in when["body_code_in"]:
         return False
+    if "provider_code_in" in when and case.get("provider_code") not in when["provider_code_in"]:
+        return False
     if "body_code" in when:
         codes = when["body_code"]
         if isinstance(codes, str):
             codes = [codes]
         if (body_code or "").strip().lower() not in {code.lower() for code in codes}:
             return False
-    if "text_contains" in when:
+    if check_text and "text_contains" in when:
         fragments = when["text_contains"]
         if isinstance(fragments, str):
             fragments = [fragments]
@@ -80,15 +83,33 @@ def validate_error_rules(data: dict[str, Any]) -> None:
             raise ValueError(f"Expected a string cooldown for error code {code}")
 
 
-def evaluate_error_rules(data: dict[str, Any], case: dict[str, Any]) -> dict[str, str | None]:
+def evaluate_error_rules(
+    data: dict[str, Any], case: dict[str, Any], *, text_misses: list[str] | None = None,
+) -> dict[str, str | None]:
     """Return the rule ID, error code and cooldown for the first match or fallback."""
     validate_error_rules(data)
     if not isinstance(case, dict) or any(
         case.get(key) is not None and type(case[key]) is not field_type
-        for key, field_type in {"status": int, "body_code": str, "text": str, "provider": str}.items()
+        for key, field_type in {
+            "status": int, "body_code": str, "provider_code": str, "text": str, "provider": str,
+        }.items()
     ):
         raise ValueError("Expected a simulation input with integer status and string body_code, text and provider")
-    matched = next((rule for rule in data["rule"] if _matches(rule, case)), None)
+    matched = None
+    missed = []
+    for rule in data["rule"]:
+        if _matches(rule, case):
+            matched = rule
+            break
+        when = rule["when"]
+        if (
+            text_misses is not None and len(missed) < 5
+            and "text_contains" in when and ("status" in when or "status_in" in when)
+            and _matches(rule, case, check_text=False)
+        ):
+            missed.append(rule["id"])
+    if text_misses is not None and (matched is None or "text_contains" not in matched["when"]):
+        text_misses.extend(missed)
     code = matched["code"] if matched is not None else data.get("fallback", {}).get("code")
     cooldown = data["policy"][code].get("cooldown") if code is not None else None
     return {"rule_id": matched["id"] if matched is not None else None, "code": code, "cooldown": cooldown}

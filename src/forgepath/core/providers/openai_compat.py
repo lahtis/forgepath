@@ -17,7 +17,7 @@ from forgepath.core.utils import (
     is_safe_url,
 )
 from forgepath.core.utils.safe_http import safe_http_post_response
-from forgepath.core.utils.safe_http_common import JSONPostResponse
+from forgepath.core.utils.safe_http_common import ERROR_CODE_HEADER, JSONPostResponse, extract_error_code_header
 from forgepath.core.utils.safe_local_http import (
     model_local_http_options,
     safe_local_http_post_response,
@@ -70,6 +70,7 @@ class ProviderResponseError(Exception):
         self.normalized = normalized
         self.status_code = response.http_status if response is not None else None
         self.rate_limit_headers = response.rate_limit_headers if response is not None else {}
+        self.error_code_header = response.error_code_header if response is not None else None
 
 
 class ProviderCancelledError(RuntimeError):
@@ -84,6 +85,8 @@ def _as_http_error(exc: SafeHTTPError) -> urllib.error.HTTPError | None:
     headers = Message()
     for name, value in exc.rate_limit_headers.items():
         headers[name] = value
+    if exc.error_code_header is not None:
+        headers[ERROR_CODE_HEADER] = exc.error_code_header
     if exc.retry_after_header is not None and "Retry-After" not in headers:
         headers["Retry-After"] = exc.retry_after_header
     return urllib.error.HTTPError(
@@ -204,7 +207,11 @@ def _post_sse_via_safe_utils(
                 rate_headers = _erlh(resp.headers) if hasattr(resp, "headers") else {}
             except Exception:
                 rate_headers = {}
-            yield {"__rate_limit_headers__": rate_headers, "__http_status__": getattr(resp, "status", 200)}
+            yield {
+                "__rate_limit_headers__": rate_headers,
+                "__http_status__": getattr(resp, "status", 200),
+                "__error_code_header__": extract_error_code_header(getattr(resp, "headers", None)),
+            }
             for event in _iter_sse_events(resp, cancel_event=cancel_event):
                 yield event
         return
@@ -225,7 +232,11 @@ def _post_sse_via_safe_utils(
                 rate_headers = _erl(resp.headers)
             except Exception:
                 rate_headers = {}
-            yield {"__rate_limit_headers__": rate_headers, "__http_status__": getattr(resp, "status", 200)}
+            yield {
+                "__rate_limit_headers__": rate_headers,
+                "__http_status__": getattr(resp, "status", 200),
+                "__error_code_header__": extract_error_code_header(getattr(resp, "headers", None)),
+            }
             for event in _iter_sse_events(resp, cancel_event=cancel_event):
                 yield event
         return
@@ -326,6 +337,7 @@ def post_chat_completion_result(
         usage = None
         finish_reason = None
         http_status = None
+        error_code_header = None
         rate_headers: dict[str, str] = {}
         last_data = None
         try:
@@ -333,12 +345,15 @@ def post_chat_completion_result(
                 if "__rate_limit_headers__" in event:
                     rate_headers = dict(event.get("__rate_limit_headers__") or {})
                     http_status = event.get("__http_status__")
+                    error_code_header = event.get("__error_code_header__")
                     continue
                 last_data = event
                 if event.get("error") is not None or event.get("type") == "error":
                     error = ErrorParser(ep.name, MISTRAL if is_mistral else OPENAI_COMPATIBLE).parse(event, http_status=http_status)
                     if error is not None:
-                        raise ProviderResponseError(error, None)
+                        exc = ProviderResponseError(error)
+                        exc.error_code_header = error_code_header
+                        raise exc
                 if isinstance(event.get("usage"), dict):
                     usage = event.get("usage")
                 choices = event.get("choices")

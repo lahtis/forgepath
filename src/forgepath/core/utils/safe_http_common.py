@@ -10,6 +10,7 @@ from __future__ import annotations
 import http.client
 import ipaddress
 import json
+import re
 import socket
 import ssl
 from collections.abc import Mapping
@@ -28,6 +29,7 @@ class JSONPostResponse:
     http_status: int = 200
     retry_after_header: str | None = None
     rate_limit_headers: dict[str, str] = field(default_factory=dict)
+    error_code_header: str | None = field(default=None, repr=False)
 
 
 class SafeHTTPError(Exception):
@@ -49,6 +51,7 @@ class SafeHTTPError(Exception):
         response_body: str | None = None,
         retry_after_header: str | None = None,
         rate_limit_headers: dict[str, str] | None = None,
+        error_code_header: str | None = None,
     ) -> None:
         safe_message = scrub_secret_text(str(message)) if message else str(message)
         super().__init__(safe_message)
@@ -58,6 +61,7 @@ class SafeHTTPError(Exception):
         self.response_body = response_body
         self.retry_after_header = retry_after_header
         self.rate_limit_headers = rate_limit_headers or {}
+        self.error_code_header = error_code_header
 
     def __repr__(self) -> str:
         body_len = len(self.response_body) if isinstance(self.response_body, str) else 0
@@ -81,6 +85,19 @@ class _ReadableResponse(Protocol):
     """
 
     def read(self, amt: int = ...) -> bytes: ...
+
+
+ERROR_CODE_HEADER = "X-Error-Code"
+
+
+def extract_error_code_header(headers: Mapping[str, str] | Message | None) -> str | None:
+    """Keep only an unambiguous, bounded X-Error-Code value."""
+    if headers is None:
+        return None
+    values = [value.strip() for name, value in headers.items() if name.lower() == ERROR_CODE_HEADER.lower()]
+    if len(values) == 1 and re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", values[0]):
+        return values[0]
+    return None
 
 
 def extract_retry_after(headers: Mapping[str, str] | Message | None) -> str | None:
@@ -161,6 +178,8 @@ def http_status_error(
     status_code: int,
     retry_after_header: str | None,
     rate_limit_headers: dict[str, str] | None = None,
+    *,
+    error_code_header: str | None = None,
 ) -> SafeHTTPError:
     """Capture a bounded error body or propagate a more specific read failure."""
     try:
@@ -184,6 +203,7 @@ def http_status_error(
         response_body=body or None,
         retry_after_header=retry_after_header,
         rate_limit_headers=rate_limit_headers,
+        error_code_header=error_code_header,
     )
 
 
@@ -191,8 +211,11 @@ def read_json_post_response(response: http.client.HTTPResponse) -> JSONPostRespo
     status = response.status
     retry_after = extract_retry_after(response.headers)
     quota_headers = extract_rate_limit_headers(response.headers)
+    error_code_header = extract_error_code_header(response.headers)
     if status != 200:
-        raise http_status_error(response, status, retry_after, quota_headers)
+        raise http_status_error(
+            response, status, retry_after, quota_headers, error_code_header=error_code_header,
+        )
 
     diagnostics = {
         "status_code": status,
@@ -222,5 +245,5 @@ def read_json_post_response(response: http.client.HTTPResponse) -> JSONPostRespo
             kind="invalid_response",
             **diagnostics,
         )
-    return JSONPostResponse(data, status, retry_after, quota_headers)
+    return JSONPostResponse(data, status, retry_after, quota_headers, error_code_header)
 

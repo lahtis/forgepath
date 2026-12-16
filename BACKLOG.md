@@ -853,12 +853,16 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 - [ ] **ERR-DRAFT-2** Varmenna yleisten HTTP-sääntöjen etusija CheapLLM-, Kilo-, NVIDIA- ja Regolo-pohjissa ennen käyttöönottoa.
   - Riippuvuudet. ERR-DRAFT-1 (valmis). Tarjoajien varmennetut virhevastaukset ja odotetut luokitukset (auki).
 - [x] [Virhesääntöparserin nykytila ja jatkotyöt](src/forgepath/data/error-rules/parser-laajennus-ehdotus.md) kuvaa toteutetun taulukkopolun ja viittaa alla oleviin avoimiin tehtäviin.
-- [ ] **ERR-HEADER-1** Arvioi `X-Error-Code`-otsake varalähteeksi xKiron Anthropic-yhteensopivalla reitillä, kun reitti otetaan käyttöön.
-  - Riippuvuudet. Anthropic-reitin käyttötarve ja varmennettu xKiro-virhevastauksen testiaineisto (auki).
-- [ ] **ERR-CODE-1** Arvioi toinen koodiehto säännöille, jotka tarvitsevat samanaikaisesti OpenRouterin virhetyypin ja ylävirran koodin. Pidä Geminin nykyiset vaihtoehtoiset polut etusijajärjestyksessä.
-  - Riippuvuudet. Konkreettinen sääntö, jolle ensimmäinen löytyvä koodi ei riitä (auki).
-- [ ] **ERR-TEXT-1** Arvioi redaktoitu ja rajattu diagnostiikka, kun statusehto täyttyy mutta Requestyn, Coheren tai OVHcloudin `text_contains` jää osumatta.
-  - Riippuvuudet. Nykyinen sääntötulkki ja trace-redaktio (valmis). Diagnostiikan rajaus yleisten statussääntöjen aiheuttaman kohinan estämiseksi (auki).
+- [x] **ERR-HEADER-1** Tue `X-Error-Code`-otsaketta opt-in-virhepohjan varalähteenä rungon jälkeen. xKiron pohja ja otsakkeen etusijajärjestys varmennettu reitittimen verkottomalla testillä.
+  - Riippuvuudet. Nykyinen HTTP- ja virhepolitiikkakerros (valmis).
+- [ ] **ERR-HEADER-2** Varmenna xKiron otsake oikealla Anthropic-yhteensopivalla `/v1/messages`-reitillä, kun reitille on käyttötarve.
+  - Riippuvuudet. ERR-HEADER-1 (valmis). Anthropic-reitin käyttötarve ja varmennettu tarjoajavastaus (auki).
+- [x] **ERR-CODE-1** Tue kahta samanaikaisesti vertailtavaa runkokoodia asetuksilla `parse.provider_code_fields` ja `provider_code_in`. OpenRouterin kenttäpolku sekä ehdon osuma ja ohitus varmennettu synteettisellä reititintestillä.
+  - Riippuvuudet. Nykyinen kenttäpolkujen luku (valmis).
+- [ ] **ERR-CODE-2** Lisää OpenRouterin tuotantopohjaan yhdistelmäehto, kun konkreettinen virhetapaus tarvitsee molemmat koodit.
+  - Riippuvuudet. ERR-CODE-1 (valmis). Varmennettu koodiyhdistelmä ja sen haluttu luokitus (auki).
+- [x] **ERR-TEXT-1** Kirjaa traceen rajattu luettelo aiemmista tekstisäännöistä, joiden status ja muut ehdot täsmäsivät mutta teksti jäi osumatta. Varmenna Requestyn, Coheren ja OVHcloudin pohjilla.
+  - Riippuvuudet. Nykyinen sääntötulkki ja trace (valmis).
 - [ ] **ERR-FIXTURE-1** Varmenna Nousin, OVHcloudin ja Synapin virherungot ja päivitä tarjoajakohtaiset polut sekä säännöt havaintojen perusteella.
   - Riippuvuudet. Redaktoidut, aidot tarjoajavastaukset (auki).
 

@@ -14,6 +14,7 @@ from typing import Any
 from .error_rules import evaluate_error_rules, validate_error_rules
 from .errors.models import NormalizedError
 from .errors.parser import is_http_error_status, is_retryable_error, is_temporary_error
+from .utils.safe_http_common import ERROR_CODE_HEADER
 
 BUILTIN_ERROR_TEMPLATE = "builtin:openai-compatible"
 BUILTIN_ERROR_TEMPLATES = {
@@ -53,12 +54,16 @@ def parse_provider_error_template(content: bytes) -> dict[str, Any]:
     parse = data.get("parse", {})
     if not isinstance(parse, dict):
         raise ValueError("Expected an error template parse table")
-    for key in ("body_code_fields", "body_status_fields"):
+    for key in ("body_code_fields", "body_status_fields", "provider_code_fields"):
         if key in parse and (
             not isinstance(parse[key], list)
             or not all(isinstance(path, str) and all(path.split(".")) for path in parse[key])
         ):
             raise ValueError(f"parse.{key} must be a list of dotted field names")
+    if "body_code_header" in parse:
+        header = parse["body_code_header"]
+        if not isinstance(header, str) or header.lower() != ERROR_CODE_HEADER.lower():
+            raise ValueError(f"parse.body_code_header must be {ERROR_CODE_HEADER}")
     if "retry_after_header" in parse and not isinstance(parse["retry_after_header"], bool):
         raise ValueError("parse.retry_after_header must be a boolean")
     for code, policy in data["policy"].items():
@@ -108,6 +113,13 @@ def _read_fields(payload: Mapping[str, Any], paths: list[str]):
         yield value
 
 
+def _read_code(payload: Mapping[str, Any], paths: list[str]) -> str | None:
+    return next(
+        (str(value) for value in _read_fields(payload, paths) if type(value) in (str, int) and value != ""),
+        None,
+    )
+
+
 @dataclass(frozen=True)
 class ErrorPolicyMatch:
     rule_id: str | None
@@ -142,7 +154,10 @@ class ProviderErrorPolicy:
             raise ValueError(f"Provider {endpoint!r} cannot load error policy {template!r}: {exc}") from exc
         return cls(template, provider, data)
 
-    def apply(self, norm: NormalizedError, *, http_exception: bool) -> tuple[NormalizedError, ErrorPolicyMatch | None]:
+    def apply(
+        self, norm: NormalizedError, *, http_exception: bool,
+        error_code_header: str | None = None, text_misses: list[str] | None = None,
+    ) -> tuple[NormalizedError, ErrorPolicyMatch | None]:
         parse = self.data.get("parse", {})
         payload = norm.details or {}
         if http_exception:
@@ -150,10 +165,10 @@ class ProviderErrorPolicy:
         if not isinstance(payload, Mapping):
             payload = {}
         code_fields = parse.get("body_code_fields", ["error.code", "error.type", "code", "type"])
-        body_code = next(
-            (str(value) for value in _read_fields(payload, code_fields) if type(value) in (str, int) and value != ""),
-            norm.provider_code,
-        )
+        header_code = error_code_header if parse.get("body_code_header") else None
+        parsed_body_code = _read_code(payload, code_fields)
+        body_code = parsed_body_code or header_code or norm.provider_code
+        provider_code = _read_code(payload, parse.get("provider_code_fields", []))
         wire_status = norm.response_http_status or norm.http_status
         status = wire_status
         if status is not None and 200 <= status < 300:
@@ -164,7 +179,11 @@ class ProviderErrorPolicy:
             )
         match = evaluate_error_rules(
             self.data,
-            {"status": status, "body_code": body_code, "text": norm.message, "provider": self.provider},
+            {
+                "status": status, "body_code": body_code, "provider_code": provider_code,
+                "text": norm.message, "provider": self.provider,
+            },
+            text_misses=text_misses,
         )
         code = match["code"]
         if code is None:
@@ -174,7 +193,7 @@ class ProviderErrorPolicy:
         return replace(
             norm,
             code=code,
-            provider_code=body_code,
+            provider_code=parsed_body_code or norm.provider_code,
             http_status=status,
             response_http_status=wire_status if wire_status != status else None,
             temporary=policy.get("temporary", is_temporary_error(code)),

@@ -12,6 +12,7 @@ kind = "openrouter"
 [parse]
 # Mistä kentistä palvelun oma virhekoodi luetaan.
 body_code_fields = ["error.metadata.error_type", "error.type", "code", "type"]
+provider_code_fields = ["error.metadata.provider_code"]
 # Statuksen varalähteet, kun HTTP-status on 200, 201 tai 202 mutta runko kertoo virheestä.
 # Vain ylimmän tason kentät. Todellinen HTTP-status säilyy jäljityksessä.
 body_status_fields = ["status", "code"]

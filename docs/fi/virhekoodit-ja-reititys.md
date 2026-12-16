@@ -128,6 +128,10 @@ Cloudflaren HTTP 405 -virheissä vanhentunut SDK (`5019`) näkyy jäljityksessä
 
 Cloudflare-pohja antaa dokumentoiduille mallin tunnistusvirheille, käyttörajoille ja pyyntövirheille omat sääntötunnisteet. Esimerkiksi puuttuvat hienosäätötiedostot (`3039`), virheellinen data (`5004`) ja puutteellinen pyyntö (`3003`) näkyvät erillisinä osumina luokassa `INVALID_REQUEST`. [Cloudflare Workers AI:n virhekoodit](https://developers.cloudflare.com/workers-ai/platform/errors/)
 
+Virhepohja voi määrittää `parse.body_code_header = "X-Error-Code"`. Parseri lukee ensin rungon kentät, sitten yksiselitteisen otsakearvon ja viimeiseksi normalisoidun varakoodin. Otsakkeen nimi täsmätään kirjainkoosta riippumatta. `parse.provider_code_fields` lukee erillisen rungon koodin, jota verrataan `provider_code_in`-ehdolla. Jos samassa säännössä on myös `body_code_in`, kummankin ehdon pitää täyttyä.
+
+Ajohistorian trace-kenttä `meta.error_rule_text_misses` näyttää enintään viisi aiempaa tekstisääntöä, joiden status ja muut ehdot täsmäsivät, jos valittu sääntö perustui muihin ehtoihin tai osumaa ei tullut. Kenttään tallentuu sääntötunnisteet.
+
 Säännöt arvioidaan tiedostojärjestyksessä. Lisää tarkka HTTP-statuksen ja alakoodin yhdistelmä ennen yleistä statussääntöä. Simuloi sekä tarkka osuma että pelkkä status Blueprintissä. Valitse pohja testikonfiguraatiossa tarjoajan `error_policy`-asetuksella. Koeajon `meta.error_policy` ja `meta.error_rule` näyttävät käytetyn pohjan ja osuman. `error_code` näyttää säännön palauttaman koodin. [Käyttöönottoesimerkki](./konfiguraatioesimerkit.md#virhepohjan-pilotti-yhdelle-tarjoajalle)
 
 Forgepathin sisäisen virheluokituksen laajentaminen on ytimen kehitystyötä. Kun uusi virheluokka tarvitsee oman käsittelyhaaran ytimen reitityksessä, määritä yhteinen koodivakio `core/errors/codes.py`:ssä ja lisää luokitus `core/errors/classify.py`:hin. TOML-pohjan oma tunniste saa yleisen reititysluokan HTTP-statuksen ja virheen ominaisuuksien perusteella. Pohjan politiikka määrää sille asetetun jäähyn.

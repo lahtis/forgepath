@@ -27,7 +27,7 @@ def implies(b, a):
             statuses = b.get("status_in") or ([b["status"]] if "status" in b else None)
             if statuses is None or not set(statuses) <= set(a_val):
                 return False
-        elif key == "body_code_in":
+        elif key in ("body_code_in", "provider_code_in"):
             if b_val is None or not set(b_val) <= set(a_val):
                 return False
         elif key == "text_contains":

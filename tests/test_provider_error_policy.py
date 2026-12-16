@@ -311,3 +311,84 @@ def test_hot_reload_can_remove_a_policy_without_applying_it_to_other_endpoints(t
     os.utime(config_path, ns=(before.st_atime_ns, before.st_mtime_ns + 1_000_000))
     assert router._reload_config_if_changed()
     assert router.role_chains["coder"][0].error_policy is None
+
+
+@pytest.mark.parametrize(
+    ("case", "status", "body", "headers", "rule_id", "text_misses"),
+    [
+        ("xkiro", 403, {"error": {"message": "Denied"}},
+         {"x-eRrOr-CoDe": "plan_upgrade_required"}, "xkiro-plan-403", []),
+        ("xkiro", 403, {"error": {"code": "other"}},
+         {"X-Error-Code": "plan_upgrade_required"}, "access-denied-403", []),
+        ("xkiro", 403, {"error": {"message": "Denied"}},
+         {"X-Error-Code": "plan_upgrade_required", "x-error-code": "other"}, "access-denied-403", []),
+        ("openrouter", 503, {"error": {"metadata": {"error_type": "capacity", "provider_code": 3040}}},
+         {}, "test-dual-code", []),
+        ("openrouter", 503, {"error": {"metadata": {"error_type": "capacity"}}},
+         {}, "openrouter-no-provider-503", []),
+        ("openrouter", 503, {"error": {"metadata": {"error_type": "other", "provider_code": 3040}}},
+         {}, "openrouter-no-provider-503", []),
+        ("openrouter", 503, {"error": {"metadata": {"error_type": "capacity", "provider_code": "other"}}},
+         {}, "openrouter-no-provider-503", []),
+        ("requesty", 429, {"error": {"message": "Too many concurrent requests"}},
+         {}, "requesty-concurrency-429", []),
+        ("requesty", 429, {"error": {"message": "Example changed wording"}},
+         {}, "rate-limit-429", ["requesty-concurrency-429"]),
+        ("requesty", 503, {"error": {"message": "Example changed wording"}},
+         {}, "service-unavailable-5xx", []),
+        ("cohere", 400, {"error": {"message": "Example changed wording"}},
+         {}, "invalid-request-400", ["cohere-context-400"]),
+        ("ovhcloud", 429, {"error": {"message": "Example changed wording"}},
+         {}, "rate-limit-429", ["ovh-rate-429"]),
+    ],
+)
+def test_router_provider_policy_parser_extensions(tmp_path, monkeypatch, case, status, body, headers, rule_id, text_misses):
+    import io
+    from email.message import Message
+    from urllib.error import HTTPError
+
+    from forgepath.core.utils.safe_http import _raise_http_error
+
+    policy_dir = Path(__file__).resolve().parents[1] / "src/forgepath/data/error-rules"
+    rules = policy_dir / f"{case}-error-rules.toml"
+    if case == "openrouter":
+        test_rules = tmp_path / rules.name
+        original = rules.read_text(encoding="utf-8")
+        test_rules.write_text(original.replace(
+            "[[rule]]",
+            """[[rule]]
+id = "test-dual-code"
+when = { status = 503, body_code_in = ["capacity"], provider_code_in = ["3040"] }
+code = "SERVICE_UNAVAILABLE"
+
+[[rule]]""",
+            1,
+        ), encoding="utf-8")
+        rules = test_rules
+    data = _config(str(rules))
+    data["router_templates"]["groq-pilot"]["provider"] = case
+    path = write_config_file(tmp_path / "config.toml", data)
+    router = ModelRouter.from_config(AgentConfig.load(path, read_dotenv=False))
+
+    def post(url, *_args, **_kwargs):
+        if "backup.example" in url:
+            return JSONPostResponse({"choices": [{"message": {"content": "ok"}}]}, http_status=200)
+        response_headers = Message()
+        for name, value in headers.items():
+            response_headers[name] = value
+        _raise_http_error(HTTPError(
+            url, status, "Simulated error", response_headers, io.BytesIO(json.dumps(body).encode()),
+        ))
+
+    monkeypatch.setattr("forgepath.core.providers.openai_compat._post_json_via_safe_utils", post)
+    trace = start_request()
+    try:
+        assert router.complete("coder", "system", "hello").provider_used == "backup"
+    finally:
+        end_request()
+
+    assert [record.outcome for record in trace.records] == ["failover", "success"]
+    meta = trace.records[0].meta
+    assert meta["error_rule"] == rule_id
+    assert meta.get("error_rule_text_misses", []) == text_misses
+    assert meta.get("provider_code") not in {"plan_upgrade_required", "3040"}

@@ -30,6 +30,7 @@ from .safe_http_common import (
     SHL_USER_AGENT,
     JSONPostResponse,
     SafeHTTPError,
+    extract_error_code_header,
     extract_rate_limit_headers,
     extract_retry_after,
     http_status_error,
@@ -125,6 +126,7 @@ def _raise_http_error(error: urllib.error.HTTPError) -> NoReturn:
     """Convert HTTPError while preserving status and response body."""
     raise http_status_error(
         error, error.code, extract_retry_after(error.headers), extract_rate_limit_headers(error.headers),
+        error_code_header=extract_error_code_header(error.headers),
     ) from error
 
 
