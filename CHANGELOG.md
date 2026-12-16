@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Make digest/hash/fingerprint stat reset explicit in GFI-B1/GFI-B4 and plan task:85.
 - Refine GFI-B backlog with concrete model_quality actions (Wilson upper bound, prompt_version migration/filter, Monte Carlo test, exploration reserve).
 - Add GFI backlog plan for Bittinikkari/GTK4 editor + agent integration (dynamic-first routing, model capability tracking, TransactionEngine).
 - Add shared FPP Python API and data-driven error-rule template catalog (`providers templates --json`).
