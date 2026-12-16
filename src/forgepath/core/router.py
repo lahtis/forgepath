@@ -1791,6 +1791,16 @@ class ModelRouter:
                         if error_policy is not None and ep.error_policy is not None:
                             span.record.meta["error_policy"] = ep.error_policy.template
                             span.record.meta["error_rule"] = error_policy.rule_id or "fallback"
+                            resolution = ep.error_policy.resolution
+                            if resolution is not None and len(resolution.sources) > 1:
+                                rule_source = (
+                                    resolution.rule_sources.get(error_policy.rule_id)
+                                    if error_policy.rule_id is not None else resolution.fallback_sources.get("code")
+                                )
+                                span.record.meta["error_policy_origin"] = {
+                                    "rule": rule_source,
+                                    "cooldown": resolution.policy_sources.get(norm.code, {}).get("cooldown", "core:defaults"),
+                                }
                         if text_misses:
                             span.record.meta["error_rule_text_misses"] = text_misses
                         if parser_paths:

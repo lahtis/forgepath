@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from forgepath.core.config import AgentConfig, get_global_config_path, resolve_config_path
 from forgepath.core.error_rules import evaluate_error_rules
+from forgepath.core.redaction import redact_mapping
 from forgepath.core.utils.safe_local_http import LOOPBACK_HOSTS
 
 from ._helpers import eprint, print_json
@@ -27,6 +28,33 @@ def add_errors_parser(subparsers: argparse._SubParsersAction) -> None:
     profiles.add_argument(
         "--prefer-global", action="store_true", help="Prefer the global config when no path is specified",
     )
+    resolve = commands.add_parser(
+        "resolve", help="Show the effective error policy and the origin of its settings",
+    )
+    resolve.add_argument("endpoint", help="Configured provider endpoint identifier")
+    resolve.add_argument("--config", help="Explicit configuration file")
+    resolve.add_argument("--repo", help="Repository used to resolve the config file")
+    resolve.set_defaults(func=cmd_resolve)
+
+
+def cmd_resolve(args: argparse.Namespace) -> int:
+    repo = Path(args.repo).resolve() if args.repo else Path.cwd()
+    try:
+        config_path = resolve_config_path(args.config, repo_path=repo, cwd=Path.cwd()).path
+        config = AgentConfig.load(config_path, read_dotenv=False)
+    except (OSError, ValueError) as exc:
+        eprint(f"error: {exc}")
+        return 2
+    policy = config.provider_error_policies.get(args.endpoint)
+    if policy is None or policy.resolution is None:
+        eprint(f"error: no error policy is configured for endpoint {args.endpoint!r}")
+        return 2
+    resolved = policy.resolution.describe()
+    print_json(redact_mapping(
+        {"endpoint": args.endpoint, "provider": policy.provider, **resolved},
+        max_depth=16, max_list=10000, redact_secrets_in_strings=True,
+    ))
+    return 0
     profiles.set_defaults(func=cmd_profiles)
 
 

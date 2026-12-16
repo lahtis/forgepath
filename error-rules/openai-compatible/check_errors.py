@@ -130,8 +130,14 @@ def main(argv):
     if len(argv) != 3:
         print(__doc__)
         return 2
-    data = load(argv[1])
-    cases = load(argv[2])
+    from forgepath.core.provider_error_policy import load_resolved_error_template
+
+    try:
+        data = load_resolved_error_template(argv[1], Path.cwd(), entry={}).data
+        cases = load(argv[2])
+    except (OSError, ValueError, OverflowError) as exc:
+        print(f"FAIL  {exc}")
+        return 2
     problems = lint(data)
     failures = run_cases(data, cases)
     print(f"säännöt: {len(data.get('rule', []))}, politiikat: {len(data.get('policy', {}))},"

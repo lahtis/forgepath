@@ -98,7 +98,7 @@ Valinnainen polkudiagnostiikka näyttää valitut polut, koodin lähteen ja raja
 
 ## B · Tarjoajakonfiguraatio
 
-Nykyinen tarjoajan TOML toimii paketin pääkonfiguraationa. Alla on ehdotettu lisäys [Cohere-profiiliin](../../routers/cohere.toml). Tiedostoviittaukset ja paketin metatiedot ovat skeemaehdotuksia. Paketin lisenssin päättää sen julkaisija.
+Nykyinen tarjoajan TOML toimii paketin pääkonfiguraationa. Alla on ehdotettu lisäys [Cohere-profiiliin](../../routers/cohere.toml). FPP-2 toteuttaa parseri- ja ohitustiedostojen viittaukset sekä tehokkaan sääntöjärjestyksen. Paketin metatiedot ja testitiedoston kytkentä kuuluvat paketointivaiheeseen. Paketin lisenssin päättää sen julkaisija.
 
 ```toml
 [template_selection]
@@ -113,7 +113,7 @@ license = "MIT"
 description = "Cohere provider configuration"
 ```
 
-Ratkaisujärjestys on ytimen oletukset → yhteensopivuuspohja → tarjoajakonfiguraatio → paikalliset ohitukset. Skeema määrittää sääntöjen järjestyksen, tunnistekohtaisen korvaamisen ja käytöstä poistamisen, fallbackin sekä asetuksen alkuperän. Ensimmäinen osuma ratkaisee edelleen. Paketti voi sisältää pelkät poikkeamat yhteisestä pohjasta.
+Ratkaisujärjestys on ytimen oletukset → `extends`-ketjun virhepohjat → valittu virhepohja ja erillinen parseriprofiili → paikallinen `error_overrides`. Korvaava sääntö säilyttää perityn säännön paikan, uudet säännöt arvioidaan ensin, ja `disable_rules` poistaa valitut perityt säännöt. Politiikka yhdistetään kentittäin. Komento `forgepath errors resolve` näyttää ratkaistut asetukset ja niiden alkuperän. Katso [käyttöohje ja viittausesimerkit](../fi/virhekoodit-ja-reititys.md#erillinen-parseriprofiili-ja-periytyvä-virhepohja).
 
 ## C · ForgePath Provider Package
 

@@ -11,7 +11,8 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .config import AgentConfig, _dump_simple_toml, resolve_config_path
-from .provider_error_policy import parse_provider_error_template, read_error_template
+from .error_policy_config import local_reference
+from .provider_error_policy import load_resolved_error_template
 
 
 def _selected_quota(
@@ -117,13 +118,14 @@ def _prepare_endpoints(
     return provider_id, endpoints, metadata
 
 
-def _error_selection(reference: str) -> dict[str, str]:
+def _error_selection(reference: str, base_dir: Path, links: dict[str, str]) -> dict[str, str]:
     try:
-        content, reference = read_error_template(reference, Path.cwd())
-        parse_provider_error_template(content)
-    except (ValueError, OverflowError) as exc:
+        resolved = load_resolved_error_template(reference, base_dir, entry=links)
+    except (OSError, ValueError, OverflowError) as exc:
         raise ValueError(f"Invalid error template: {exc}") from exc
-    return {"error_template": reference, "error_template_sha256": hashlib.sha256(content).hexdigest()}
+    return {
+        "error_template": resolved.reference, "error_template_sha256": resolved.sha256, **links,
+    }
 
 
 def prepare_router_template(request: dict[str, Any]) -> dict[str, Any]:
@@ -172,12 +174,24 @@ def prepare_router_template(request: dict[str, Any]) -> dict[str, Any]:
     selection = config.setdefault("router_templates", {})
     if not isinstance(selection, dict):
         raise ValueError("Expected router_templates to be a table")
-    error_reference = request.get("error_template")
+    profile_selection = request["profile"].get("template_selection", {})
+    if not isinstance(profile_selection, dict):
+        raise ValueError("Expected a template_selection table")
+    profile_path = request.get("profile_path")
+    profile_dir = local_reference(profile_path, repo).parent if profile_path is not None else repo
+    error_reference = request.get("error_template", profile_selection.get("error_template"))
     if error_reference is not None and not isinstance(error_reference, str):
         raise ValueError("The error template selection must be a file path or a built-in identifier")
     metadata.update(provider=provider_id, endpoints=list(endpoints))
     if error_reference:
-        metadata.update(_error_selection(error_reference))
+        links = {}
+        for key in ("parser_profile", "error_overrides"):
+            reference = request.get(key, profile_selection.get(key))
+            if reference is not None:
+                directory = Path.cwd() if key in request else profile_dir
+                links[key] = str(local_reference(reference, directory))
+        directory = Path.cwd() if "error_template" in request else profile_dir
+        metadata.update(_error_selection(error_reference, directory, links))
     previous = selection.get(provider_id)
     if previous != metadata:
         if any(name not in endpoints and provider.get("error_policy") == provider_id for name, provider in providers.items()):

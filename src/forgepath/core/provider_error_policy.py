@@ -2,47 +2,29 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 import tomllib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from importlib import resources
 from pathlib import Path
 from typing import Any
 
+from .error_policy_config import (
+    BUILTIN_ERROR_TEMPLATE as BUILTIN_ERROR_TEMPLATE,
+    BUILTIN_ERROR_TEMPLATES as BUILTIN_ERROR_TEMPLATES,
+    LEGACY_PATH_DEFAULTS,
+    ResolvedErrorTemplate,
+    load_builtin_error_template as load_builtin_error_template,
+    read_error_template as read_error_template,
+    resolve_error_template,
+)
 from .error_profile import MISSING, PathSegment, read_path, valid_path, value_state
 from .error_rules import evaluate_error_rules, validate_error_rules
 from .errors.models import NormalizedError
 from .errors.parser import is_http_error_status, is_retryable_error, is_temporary_error
 from .redaction import scrub_secret_text
 from .utils.safe_http_common import ERROR_CODE_HEADER
-
-BUILTIN_ERROR_TEMPLATE = "builtin:openai-compatible"
-BUILTIN_ERROR_TEMPLATES = {
-    "builtin:openai-compatible": "openai-compatible.toml",
-    "builtin:cloudflare": "cloudflare-error-rules.toml",
-    "builtin:mistral": "openai-compatible.toml",
-}
-
-
-def _read_builtin_error_template(name: str) -> bytes:
-    return resources.files("forgepath.data").joinpath("error-rules").joinpath(name).read_bytes()
-
-
-def load_builtin_error_template() -> bytes:
-    return _read_builtin_error_template(BUILTIN_ERROR_TEMPLATES[BUILTIN_ERROR_TEMPLATE])
-
-
-def read_error_template(reference: str, base_dir: Path) -> tuple[bytes, str]:
-    name = BUILTIN_ERROR_TEMPLATES.get(reference)
-    if name is not None:
-        return _read_builtin_error_template(name), reference
-    if reference.startswith("builtin:"):
-        raise ValueError(f"Unknown built-in error template: {reference}")
-    path = (base_dir / Path(reference).expanduser()).resolve()
-    return path.read_bytes(), str(path)
 
 
 def _positive_number(value: object) -> bool:
@@ -51,6 +33,12 @@ def _positive_number(value: object) -> bool:
 
 def parse_provider_error_template(content: bytes) -> dict[str, Any]:
     data = tomllib.loads(content.decode("utf-8"))
+    if data.keys() & {"extends", "parser_profile", "disable_rules"}:
+        raise ValueError("Resolve the error template from its file to apply its layers")
+    return _validate_provider_error_template(data)
+
+
+def _validate_provider_error_template(data: dict[str, Any]) -> dict[str, Any]:
     validate_error_rules(data)
     if not isinstance(data.get("kind"), str) or not data["kind"].strip():
         raise ValueError("The error template needs a kind")
@@ -105,6 +93,23 @@ def parse_provider_error_template(content: bytes) -> dict[str, Any]:
     return data
 
 
+def load_resolved_error_template(
+    reference: str, base_dir: Path, *, entry: Mapping[str, Any],
+) -> ResolvedErrorTemplate:
+    links = {}
+    for key in ("parser_profile", "error_overrides"):
+        if key in entry:
+            if not isinstance(entry[key], str) or not entry[key].strip():
+                raise ValueError(f"{key} must be a non-empty local file reference")
+            links[key] = entry[key]
+    resolved = resolve_error_template(reference, base_dir, **links)
+    digest = entry.get("error_template_sha256")
+    if digest is not None and digest != resolved.sha256:
+        raise ValueError("The error template has changed since it was selected")
+    _validate_provider_error_template(resolved.data)
+    return resolved
+
+
 def _paths(
     parse: Mapping[str, Any], key: str, legacy: str, defaults: tuple[str, ...] = (),
 ) -> Sequence[Sequence[PathSegment]]:
@@ -153,6 +158,7 @@ class ProviderErrorPolicy:
     template: str
     provider: str
     data: dict[str, Any]
+    resolution: ResolvedErrorTemplate | None = None
 
     def embedded_profile_status(self, payload: Mapping[str, Any], wire_status: int | None) -> int | None:
         parse = self.data.get("parse", {})
@@ -173,14 +179,10 @@ class ProviderErrorPolicy:
         if not isinstance(reference, str) or not reference.strip() or not isinstance(provider, str) or not provider.strip():
             raise ValueError(f"Router template {template!r} needs provider and error_template")
         try:
-            content, _ = read_error_template(reference, base_dir)
-            digest = entry.get("error_template_sha256")
-            if digest is not None and digest != hashlib.sha256(content).hexdigest():
-                raise ValueError("The error template has changed since it was selected")
-            data = parse_provider_error_template(content)
+            resolved = load_resolved_error_template(reference, base_dir, entry=entry)
         except (OSError, ValueError, OverflowError) as exc:
             raise ValueError(f"Provider {endpoint!r} cannot load error policy {template!r}: {exc}") from exc
-        return cls(template, provider, data)
+        return cls(template, provider, resolved.data, resolved)
 
     def apply(
         self, norm: NormalizedError, *, http_exception: bool,
@@ -196,7 +198,7 @@ class ProviderErrorPolicy:
             payload = {}
         diagnostics = trace_paths if parse.get("trace_paths") else None
         code = _first_field(
-            payload, _paths(parse, "code_paths", "body_code_fields", ("error.code", "error.type", "code", "type")),
+            payload, _paths(parse, "code_paths", "body_code_fields", LEGACY_PATH_DEFAULTS["body_code_fields"]),
             _is_code, diagnostics, label="code",
         )
         upstream = _first_field(
@@ -223,7 +225,7 @@ class ProviderErrorPolicy:
         status = wire_status
         if status is not None and 200 <= status < 300:
             body_status = _first_field(
-                payload, _paths(parse, "status_paths", "body_status_fields", ("status", "code")),
+                payload, _paths(parse, "status_paths", "body_status_fields", LEGACY_PATH_DEFAULTS["body_status_fields"]),
                 is_http_error_status, diagnostics, label="status",
             )
             status = int(body_status) if body_status is not MISSING else norm.http_status

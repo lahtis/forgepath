@@ -758,3 +758,146 @@ cooldown = "none"
         end_request()
     assert trace.records[0].meta["error_rule"] == "typed-stream"
     assert trace.records[0].meta["response_http_status"] == 200
+
+
+@pytest.mark.parametrize(
+    ("code", "rule_id", "error_code", "origin_name"),
+    [
+        ("DEMO_DAILY", "daily-limit-429", "DAILY_LIMIT_EXCEEDED", "provider.toml"),
+        ("CUSTOM", "local-rate", "RATE_LIMIT_EXCEEDED", "overrides.toml"),
+        ("FreeUsageLimitError", "rate-limit-429", "RATE_LIMIT_EXCEEDED", BUILTIN_ERROR_TEMPLATE),
+        ("insufficient_credits", "rate-limit-429", "RATE_LIMIT_EXCEEDED", BUILTIN_ERROR_TEMPLATE),
+    ],
+)
+def test_layered_profile_routes_and_exposes_effective_origins(
+    tmp_path, monkeypatch, capsys, code, rule_id, error_code, origin_name,
+):
+    from forgepath.cli._parser import main
+
+    folders = [tmp_path / name for name in ("templates", "profiles", "local")]
+    for folder in folders:
+        folder.mkdir()
+    templates, profiles, local = folders
+    inherited_parser = templates / "parser.toml"
+    inherited_parser.write_text('''schema_version = 1
+[parse]
+code_paths = [["old", "code"]]
+message_paths = [["message"]]
+''', encoding="utf-8")
+    template = templates / "provider.toml"
+    template.write_text('''schema_version = 1
+extends = "builtin:openai-compatible"
+parser_profile = "file:parser.toml"
+
+[[rule]]
+id = "daily-limit-429"
+when = { status = 429, body_code_in = ["DEMO_DAILY"] }
+code = "DAILY_LIMIT_EXCEEDED"
+
+[parse]
+trace_paths = true
+[policy.RATE_LIMIT_EXCEEDED]
+backoff_growth = false
+''', encoding="utf-8")
+    parser = profiles / "selected.toml"
+    parser.write_text('''schema_version = 1
+[parse]
+body_code_fields = ["envelope.errors.0.code"]
+''', encoding="utf-8")
+    override = local / "overrides.toml"
+    override.write_text('''schema_version = 1
+disable_rules = ["quota-429"]
+
+[[rule]]
+id = "local-rate"
+when = { status = 429, body_code_in = ["CUSTOM"] }
+code = "RATE_LIMIT_EXCEEDED"
+
+[policy.RATE_LIMIT_EXCEEDED]
+cooldown = "none"
+''', encoding="utf-8")
+    data = _config("file:templates/provider.toml")
+    data["router_templates"]["groq-pilot"].update(
+        parser_profile="file:profiles/selected.toml",
+        error_overrides="file:local/overrides.toml",
+    )
+    config_path = write_config_file(tmp_path / "config.toml", data)
+    cfg = AgentConfig.load(config_path, read_dotenv=False)
+    router = ModelRouter.from_config(cfg)
+
+    def post(url, *_args, **_kwargs):
+        if "backup.example" in url:
+            return JSONPostResponse({"choices": [{"message": {"content": "ok"}}]}, http_status=200)
+        raise SafeHTTPError(
+            "Simulated layered error", kind="http_status", status_code=429,
+            response_body=json.dumps({"envelope": {"errors": [{"code": code}]}, "old": {"code": "ignored"}}),
+        )
+
+    monkeypatch.setattr("forgepath.core.providers.openai_compat._post_json_via_safe_utils", post)
+    trace = start_request()
+    try:
+        assert router.complete("coder", "system", "hello").provider_used == "backup"
+    finally:
+        end_request()
+
+    error = trace.records[0]
+    assert error.error_code == error_code
+    assert error.meta["error_rule"] == rule_id
+    expected_origin = {
+        "provider.toml": str(template), "overrides.toml": str(override),
+        BUILTIN_ERROR_TEMPLATE: BUILTIN_ERROR_TEMPLATE,
+    }[origin_name]
+    assert error.meta["error_policy_origin"]["rule"] == expected_origin
+    expected_cooldown_source = BUILTIN_ERROR_TEMPLATE if error_code == "DAILY_LIMIT_EXCEEDED" else str(override)
+    assert error.meta["error_policy_origin"]["cooldown"] == expected_cooldown_source
+
+    assert main(["errors", "resolve", "groq", "--config", str(config_path)]) == 0
+    resolved = json.loads(capsys.readouterr().out)
+    assert resolved["sources"] == [BUILTIN_ERROR_TEMPLATE, str(inherited_parser), str(template), str(parser), str(override)]
+    assert resolved["rules"][0]["id"] == "local-rate"
+    inherited_ids = [rule["id"] for rule in resolved["rules"][1:]]
+    assert inherited_ids.index("daily-limit-429") < inherited_ids.index("rate-limit-429")
+    assert resolved["parse"]["body_code_fields"] == ["envelope.errors.0.code"]
+    assert "code_paths" not in resolved["parse"]
+    assert resolved["origins"]["parse"]["body_code_fields"] == str(parser)
+    assert resolved["origins"]["parse"]["message_paths"] == str(inherited_parser)
+    assert resolved["origins"]["parse"]["provider_code_fields"] == "core:defaults"
+    assert resolved["origins"]["policies"]["RATE_LIMIT_EXCEEDED"]["backoff_growth"] == str(template)
+    assert resolved["origins"]["disabled_rules"] == {"quota-429": str(override)}
+
+
+@pytest.mark.parametrize(
+    ("filename", "content", "error"),
+    [
+        ("child.toml", 'schema_version = 1\nextends = "parent.toml"\n', "inheritance cycle"),
+        (
+            "child.toml",
+            'schema_version = 1\nextends = "builtin:openai-compatible"\ndisable_rules = ["typo"]\n',
+            "cannot disable unknown rules",
+        ),
+        (
+            "child.toml",
+            'schema_version = 1\nextends = "builtin:openai-compatible"\nparser_profile = "parser.toml"\n',
+            "expected a parser profile",
+        ),
+        ("child.toml", 'schema_version = 2\nextends = "builtin:openai-compatible"\n', "schema_version = 1"),
+        (
+            "child.toml",
+            '''schema_version = 1
+extends = "builtin:openai-compatible"
+[[rule]]
+id = "duplicate"
+[[rule]]
+id = "duplicate"
+''',
+            "duplicate rule IDs",
+        ),
+    ],
+)
+def test_invalid_layered_policies_fail_before_routing(tmp_path, filename, content, error):
+    (tmp_path / "parent.toml").write_text('schema_version = 1\nextends = "child.toml"\n', encoding="utf-8")
+    (tmp_path / "parser.toml").write_text('schema_version = 1\nextends = "child.toml"\n[parse]\n', encoding="utf-8")
+    (tmp_path / filename).write_text(content, encoding="utf-8")
+    path = write_config_file(tmp_path / "config.toml", _config(filename))
+    with pytest.raises(ValueError, match=error):
+        AgentConfig.load(path, read_dotenv=False)

@@ -228,3 +228,46 @@ def test_account_tier_is_explicit_and_unselected_limits_are_excluded(account_pro
     rc, error = invoke(tier="tier0")
     assert rc == 2
     assert "Invalid integer field 'rpm'" in error
+
+
+@pytest.mark.parametrize("changed", ["base", "parent", "profile", "overrides"])
+def test_profile_relative_sidecars_are_pinned_after_preview_and_install(prepare, changed):
+    request, config_path, invoke = prepare
+    templates = config_path.parent / "templates"
+    templates.mkdir()
+    provider_path = templates / "provider.toml"
+    provider_path.write_text("# profile location\n", encoding="utf-8")
+    base = templates / "error.toml"
+    base.write_text('schema_version = 1\nextends = "file:parent.toml"\n', encoding="utf-8")
+    parent = templates / "parent.toml"
+    parent.write_text('schema_version = 1\nextends = "builtin:openai-compatible"\n', encoding="utf-8")
+    parser = templates / "parser.toml"
+    parser.write_text('schema_version = 1\n[parse]\ntrace_paths = true\n', encoding="utf-8")
+    overrides = templates / "local.toml"
+    overrides.write_text('schema_version = 1\n[policy.AUTH_FAILED]\ncooldown = "none"\n', encoding="utf-8")
+    request.pop("error_template")
+    request["profile"]["template_selection"] = {
+        "error_template": "file:error.toml",
+        "parser_profile": "file:parser.toml",
+        "error_overrides": "file:local.toml",
+    }
+    request["profile_path"] = str(provider_path)
+
+    rc, preview = invoke()
+    assert rc == 0
+    assert preview["template"]["error_template"] == str(base)
+    assert preview["template"]["parser_profile"] == str(parser)
+    assert preview["template"]["error_overrides"] == str(overrides)
+    rc, written = invoke(confirm=preview["fingerprint"])
+    assert rc == 0
+    endpoint = next(iter(preview["providers"]))
+    saved = AgentConfig.load(written["path"], read_dotenv=False)
+    assert saved.provider_error_policies[endpoint].data["policy"]["AUTH_FAILED"]["cooldown"] == "none"
+
+    path = {"base": base, "parent": parent, "profile": parser, "overrides": overrides}[changed]
+    path.write_text(path.read_text(encoding="utf-8") + "\n# changed\n", encoding="utf-8")
+    rc, error = invoke(confirm=preview["fingerprint"])
+    assert rc == 2
+    assert "Preview the changes again" in error
+    with pytest.raises(ValueError, match="The error template has changed"):
+        AgentConfig.load(written["path"], read_dotenv=False)

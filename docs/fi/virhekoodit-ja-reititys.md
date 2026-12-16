@@ -173,6 +173,39 @@ Operaattorit ovat `exists`, `not_exists`, `is_null`, `is_empty`, `type_is`, `eq`
 
 Valinnainen `meta.error_parser_paths` näyttää koodin lähteen, valitut polut ja enintään kolme ohitettua polkua poimintaa kohti. Kenttään kirjataan redaktoidut polut ja arvon tilat. Sääntöosuma tai varasääntö näkyy kentässä `meta.error_rule`.
 
+### Erillinen parseriprofiili ja periytyvä virhepohja
+
+Tarjoajan virhepohja voi periä yhteisen pohjan tai paikallisen TOML-tiedoston ja liittää erillisen parseriprofiilin. Esimerkiksi `errors.toml` voi sisältää vain tarvittavat muutokset yhteiseen OpenAI-pohjaan.
+
+```toml
+schema_version = 1
+extends = "builtin:openai-compatible"
+parser_profile = "file:parser.toml"
+disable_rules = ["concurrency-429"]
+
+[[rule]]
+id = "rate-limit-429"
+when = { status = 429 }
+code = "RATE_LIMIT_EXCEEDED"
+
+[policy.RATE_LIMIT_EXCEEDED]
+backoff_growth = false
+```
+
+`parser.toml` sisältää `schema_version = 1` ja `[parse]`-taulun. Suhteelliset tiedostoviittaukset ratkaistaan ne ilmoittavan tiedoston hakemistosta. Sama syntaksi toimii ilman `file:`-etuliitettä. Virhepohjan oma `[parse]` ohittaa sen sivutiedoston vastaavat asetukset. `[router_templates.<tunnus>]` voi samalla kytkeä tarjoajalle erillisen `parser_profile`-tiedoston ja viimeiseksi soveltuvan `error_overrides`-TOML-kerroksen. Näiden polut ratkaistaan ajokonfiguraation hakemistosta. Paikallinen ohitus voi sisältää `[parse]`- ja `[policy]`-asetuksia, sääntöjä, poistettavia sääntötunnisteita ja varasäännön.
+
+Kunkin kerroksen uudet säännöt sijoitetaan perittyjen sääntöjen eteen niiden omassa tiedostojärjestyksessä. Samanniminen sääntö korvataan kokonaan aiemmalla paikallaan. `disable_rules` poistaa luetellut perityt säännöt. Parseriasetukset ja politiikat yhdistetään avaimittain. Pistepolku ja sen tyypitetty vastine käsitellään samana asetuksena eri kerroksissa. Jos kerros määrittää molemmat, tyypitetty polku valitaan.
+
+Tarkasta ratkaistu parseri, sääntöjärjestys, politiikat ja niiden lähdetiedostot:
+
+```sh
+forgepath errors resolve ENDPOINT --config config.toml
+```
+
+`origins` näyttää parseriavainten, sääntöjen, poistojen, politiikka-avainten ja varasäännön alkuperän. `core:defaults` tarkoittaa parserin tai reitittimen oletusta. Kerrostetun pohjan virheosuman tracessa `meta.error_policy_origin` näyttää sääntö- ja jäähyasetuksen lähteen.
+
+Tarjoajamallin valmistelu lukitsee yhteisen SHA-256-tunnisteen kaikkiin luettuihin kerroksiin. Tarkistussumma mitätöityy, jos viitattu tiedosto muuttuu. Yksittäisen virhepohjan nykyinen tarkistussumma säilyy yhteensopivana. `routers prepare` voi lukea viittaukset tarjoajan `template_selection`-taulusta, kun JSON-pyynnön `profile_path` osoittaa käytetyn tarjoajaprofiilin sijainnin.
+
 ### Alibaba Model Studion virhepohja
 
 Alibaba dokumentoi HTTP 429:n koodit `Throttling.AllocationQuota` ja `insufficient_quota` tokeninopeusrajoiksi. Pohja käyttää niille `RATE_LIMIT_EXCEEDED`-luokkaa, kun viesti ei ilmoita ilmaiskiintiön loppumisesta. Ilmaiskiintiöön viittaava 429 ja HTTP 403:n `AllocationQuota.FreeTierOnly` saavat luokan `QUOTA_EXCEEDED`. Tavallinen 403 `access_denied` saa käyttöoikeusluokan. Päiväkiintiön yhteensopivuussääntö ja välittäjien 402/456-varasäännöt käsitellään erikseen. [Alibaba Model Studion virhekoodit](https://www.alibabacloud.com/help/en/model-studio/error-code-start)
