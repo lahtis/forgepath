@@ -12,7 +12,10 @@ import pytest
 
 from forgepath.cli._parser import main
 from forgepath.core.error_rules import evaluate_error_rules
-from forgepath.core.provider_error_policy import load_builtin_error_template, parse_provider_error_template
+from forgepath.core.provider_error_policy import (
+    load_builtin_error_template,
+    parse_provider_error_template,
+)
 
 
 @pytest.mark.parametrize("builtin", [True, False])

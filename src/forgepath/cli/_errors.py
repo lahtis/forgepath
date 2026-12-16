@@ -55,7 +55,6 @@ def cmd_resolve(args: argparse.Namespace) -> int:
         max_depth=16, max_list=10000, redact_secrets_in_strings=True,
     ))
     return 0
-    profiles.set_defaults(func=cmd_profiles)
 
 
 def cmd_simulate(_args: argparse.Namespace) -> int:

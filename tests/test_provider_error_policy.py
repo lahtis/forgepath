@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 
 from forgepath.core.config import AgentConfig, write_config_file
-from forgepath.core.observability import end_request, start_request
 from forgepath.core.errors.models import NormalizedError
+from forgepath.core.observability import end_request, start_request
 from forgepath.core.provider_error_policy import (
     BUILTIN_ERROR_TEMPLATE,
     ProviderErrorPolicy,

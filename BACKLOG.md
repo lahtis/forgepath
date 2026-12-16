@@ -272,6 +272,7 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [x] egui-prototyypin yksikkötestit on siirretty kansioon `src/forgepath/ui/egui/src/tests/`.
 - [x] docs/fi/virhekoodit-ja-reititys.md mainitsee Forgepath Blueprint Editor and Simulation -prototyypin ja sen ominaisuudet.
 - [x] `naga-error-rules.toml` normalisoitu muiden provideripohjien mukaiseksi; `zai-error-rules.toml` tarkistettu (ei muutostarvetta).
+- [x] Korjattu CI:n kaatava ruff-virhe (`cli/_errors.py` ylimääräinen rivi) ja import-järjestykset.
 - [ ] egui: simulaatiossa palluraa voi seurata automaattisesti ja aktiivinen solmu korostuu hetkellisesti (esim. reunaväri).
 - [x] Networkin benchmark-toisto askeltaa ajon 1.48 Diff-tehtävän 02 tarjoajatapahtumat JSONL-lokista ja näyttää ne animoidussa reittigraafissa.
 - [x] Benchmark-toiston tapahtuma- ja tuloslaatikot näkyvät yhtä aikaa, ja pallo vaihtaa reittiä tapahtuman mukaan.

@@ -12,12 +12,20 @@ from typing import Any
 
 from .error_policy_config import (
     BUILTIN_ERROR_TEMPLATE as BUILTIN_ERROR_TEMPLATE,
+)
+from .error_policy_config import (
     BUILTIN_ERROR_TEMPLATES as BUILTIN_ERROR_TEMPLATES,
+)
+from .error_policy_config import (
     LEGACY_PATH_DEFAULTS,
     ResolvedErrorTemplate,
-    load_builtin_error_template as load_builtin_error_template,
-    read_error_template as read_error_template,
     resolve_error_template,
+)
+from .error_policy_config import (
+    load_builtin_error_template as load_builtin_error_template,
+)
+from .error_policy_config import (
+    read_error_template as read_error_template,
 )
 from .error_profile import MISSING, PathSegment, read_path, valid_path, value_state
 from .error_rules import evaluate_error_rules, validate_error_rules
