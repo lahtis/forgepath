@@ -887,6 +887,25 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 
 - [~] **Virhesäännöt dataksi (luonnos → ydin):** [OpenAI-yhteensopiva sääntöpohja](error-rules/openai-compatible/README.md) toimitetaan Python-paketissa ja GTK4-binäärissä. Tarkistin, GTK4 ja erikseen opt-in-reititetyt tarjoajat käyttävät yhteistä sääntötulkintaa. Groq-pilotti rajattu testikonfiguraation `coder`-ketjuun. Simuloidussa kokeessa varamalliin siirtyminen toimi sekä tavallisella 429:llä että päivärajalla. Lisätty Mistral 403 provider_code `1910` -> `MODEL_REQUIRES_PAID_PLAN` (quarantine) openai-compatible-pohjaan + caseihin. TODO: varmista Mistral `1910` raakabodysta/viestistä (ei glossaryssa; voi esiintyä muissakin tapauksissa) ja harkitse provider-scope/viestiehdon tarkennusta skeeman tukiessa. Seuraava: live-varmennus, `forgepath errors check` ja suunniteltujen kenttien tuki solmupoolissa. TODO:t: 401/403/499/UNKNOWN jäähypolitiikka, MissingSessionID provider-scope.
 
+## Provider Package ja Blueprint Editor
+
+[Toteutussuunnitelma](docs/suunnitelmat/provider-package-and-blueprint-editor.md) määrittelee P0–P3-vaiheet ja hyväksyntäkriteerit. Pakettiformaatti, uudet CLI-komennot ja parseriprofiilien skeema ovat ehdotuksia.
+
+- [ ] **FPP-1** Yleistä parseriprofiilit ja vertailuoperaattorit. Erottele puuttuva arvo ja null sekä lisää rajattu diagnostiikka ja regressiotestit.
+  - Riippuvuudet. ERR-PATH-1, ERR-HEADER-1, ERR-CODE-1 ja ERR-TEXT-1 (valmis).
+- [ ] **FPP-2** Määrittele tiedostoviittaukset, konfiguraation periytyminen, sääntöjen korvaaminen ja alkuperän näyttäminen.
+  - Riippuvuudet. FPP-1 (auki). Nykyinen tarjoajan TOML, virhepohjan valinta ja ensimmäisen osuman arviointi (valmis).
+- [ ] **FPP-3** Toteuta paikallinen FPP-paketinhallinta, validointi, testaus, turvallinen asennus, vienti ja rollback.
+  - Riippuvuudet. FPP-2 (auki). Nykyinen konfiguraatiovalidointi ja verkottomat virhesääntötestit (valmis).
+- [ ] **FPP-4** Lisää editorien paketti- ja parserinäkymät, datavetoiset sääntöpohjat ja yhteinen Python-rajapinta.
+  - Riippuvuudet. FPP-1 ja FPP-3 (auki). Nykyiset GTK4- ja egui-editorit (valmis, käyttöliittymäpohja).
+- [ ] **FPP-5** Toteuta yhteinen simulaatioarkisto, virheketjut, konfiguraatiovertailu, replay, tapahtumasta luodut luonnokset ja kattavuusraportti.
+  - Riippuvuudet. FPP-2 ja FPP-4 (auki). Nykyinen simulaatio ja ajon jäljitys (valmis).
+- [ ] **FPP-6** Lisää yhteisörekisteri, hakutoiminnot, päivitysten tarkistus ja julkaisijan todentaminen.
+  - Riippuvuudet. FPP-3 (auki).
+- [ ] **FPP-7** Arvioi mahdollisen yhteisen parseri- ja konfiguraatiokirjaston rajapinnat, lisenssit ja integraatiot.
+  - Riippuvuudet. FPP-1, FPP-2 ja FPP-5 (auki).
+
 ## Patchbay / node editor (suunnittelu)
 
 - [~] **GraphView-perusta:** geneerinen `domain::graph`-malli lisätty GTK4-crateen (nodes/ports/links, can_connect, move/auto_layout, testit) ja GTK4-piirtonäkymä (`GraphView`, demo valikosta). Router-draft-editorista voi avata valitun draftin graafin (provider/tiers/routing/errors; myös rule/policy-muoto). Perusmuokkaus: raahaus, yhdistäminen (validointi), linkin/laatikoiden poisto, paletti, simulaatio, inspector (rule/policy-kentät + code-dropdown) ja `rule -> code` -tallennus. Seuraava: uusien rule/policy-rivien luonti inspectorista/paletista dataan, layoutin tallennus erilleen, Python-ytimen virhesääntöjen luku samasta datasta.

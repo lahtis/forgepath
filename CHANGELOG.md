@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Add the Provider Package and Blueprint Editor development plan with dependency-tracked implementation tasks.
 - Audit all bundled error templates for shadowed rules, provider-specific matches, cooldown behavior, and cancellation handling. Verify their policies with offline router tests.
 - Correct Alibaba error rule precedence, cooldown and cancellation policies, and report partially shadowed code lists in the error-rule checker.
 - Record follow-up work for Alibaba error rule precedence, cooldown policy, documentation, and script updates.
