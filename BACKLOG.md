@@ -852,6 +852,7 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - Riippuvuudet. ERR-DRAFT-1 (valmis).
 - [ ] **ERR-DRAFT-2** Varmenna yleisten HTTP-sääntöjen etusija CheapLLM-, Kilo-, NVIDIA- ja Regolo-pohjissa ennen käyttöönottoa.
   - Riippuvuudet. ERR-DRAFT-1 (valmis). Tarjoajien varmennetut virhevastaukset ja odotetut luokitukset (auki).
+- [x] [Virhesääntöparserin nykytila ja jatkotyöt](src/forgepath/data/error-rules/parser-laajennus-ehdotus.md) kuvaa toteutetun taulukkopolun ja viittaa alla oleviin avoimiin tehtäviin.
 - [ ] **ERR-HEADER-1** Arvioi `X-Error-Code`-otsake varalähteeksi xKiron Anthropic-yhteensopivalla reitillä, kun reitti otetaan käyttöön.
   - Riippuvuudet. Anthropic-reitin käyttötarve ja varmennettu xKiro-virhevastauksen testiaineisto (auki).
 - [ ] **ERR-CODE-1** Arvioi toinen koodiehto säännöille, jotka tarvitsevat samanaikaisesti OpenRouterin virhetyypin ja ylävirran koodin. Pidä Geminin nykyiset vaihtoehtoiset polut etusijajärjestyksessä.
