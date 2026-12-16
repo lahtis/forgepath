@@ -27,9 +27,13 @@ custom = {enabled = true}
 '''
     path.write_bytes(original)
     monkeypatch.setattr(_providers, "_fetch_models", lambda *args, **kwargs: (["replacement"], None))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
 
     assert main(["providers", "sync", "--config", str(path), "--apply", "--no-mark", "--json"]) == 0
-    assert path.with_suffix(".toml.bak").read_bytes() == original
+    backup_dir = tmp_path / "home" / ".config" / "forgepath" / "backup"
+    backups = list(backup_dir.glob("config.toml.*.bak"))
+    assert len(backups) == 1
+    assert backups[0].read_bytes() == original
     expected = tomllib.loads(original.decode())
     expected["providers"]["local.v1"]["model"] = "replacement"
     assert tomllib.loads(path.read_text()) == expected
