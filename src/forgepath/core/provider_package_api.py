@@ -27,3 +27,23 @@ def package_view(path: Path) -> dict[str, Any]:
         "validation": validation,
         "tests": tests,
     }
+
+
+def parser_profile_view(toml_data: dict[str, Any]) -> dict[str, Any]:
+    """Return a UI-friendly summary of parser/error-policy configuration."""
+    tpl = toml_data.get("template_selection") if isinstance(toml_data.get("template_selection"), dict) else {}
+    parse = {}
+    ep = toml_data.get("error_policy")
+    if isinstance(ep, dict) and isinstance(ep.get("parse"), dict):
+        parse = ep.get("parse") or {}
+    return {
+        "template_selection": {
+            "error_template": tpl.get("error_template"),
+            "parser_profile": tpl.get("parser_profile"),
+            "error_overrides": tpl.get("error_overrides"),
+            "test_cases": tpl.get("test_cases"),
+        },
+        "parse": parse,
+        "has_error_rules": isinstance(toml_data.get("error_rules"), dict),
+        "error_rule_count": len((toml_data.get("error_rules") or {}).get("rules") or []) if isinstance(toml_data.get("error_rules"), dict) else 0,
+    }

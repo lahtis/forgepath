@@ -907,7 +907,7 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - Riippuvuudet. FPP-2 (valmis). Nykyinen konfiguraatiovalidointi ja verkottomat virhesääntötestit (valmis).
 - [ ] **FPP-4** Lisää editorien paketti- ja parserinäkymät, datavetoiset sääntöpohjat ja yhteinen Python-rajapinta.
   - Riippuvuudet. FPP-1 (valmis). FPP-3 (valmis). Nykyiset GTK4- ja egui-editorit (valmis, käyttöliittymäpohja).
-  - Edistys: yhteinen Python-rajapinta (`provider_package_api`, `providers templates --json`, JSON-pakettinäkymä inspect/validate/test) ja datavetoinen `error-rule-templates.json` lisätty; GTK4/egui-näkymien UI-integraatio avoin.
+  - Edistys: yhteinen Python-rajapinta (`provider_package_api`, `providers templates --json`, `providers package-view --json`, parseriprofiilin yhteenvetonäkymä `parser_profile_view`) ja datavetoinen `error-rule-templates.json` lisätty. GTK4/egui Rust-editorien UI-integraatio (paketti/parserinäkymät suoraan käyttöliittymään) vielä avoin.
 - [ ] **FPP-5** Toteuta yhteinen simulaatioarkisto, virheketjut, konfiguraatiovertailu, replay, tapahtumasta luodut luonnokset ja kattavuusraportti.
   - Riippuvuudet. FPP-2 (valmis). FPP-4 (auki). Nykyinen simulaatio ja ajon jäljitys (valmis).
 - [ ] **FPP-6** Lisää yhteisörekisteri, hakutoiminnot, päivitysten tarkistus ja julkaisijan todentaminen.

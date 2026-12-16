@@ -127,3 +127,17 @@ def test_rule_templates_catalog() -> None:
     ids = [item["id"] for item in data["templates"]]
     assert "http" in ids
     assert "provider_code_set" in ids
+
+
+def test_parser_profile_view_summarizes_config() -> None:
+    from forgepath.core.provider_package_api import parser_profile_view
+
+    view = parser_profile_view({
+        "template_selection": {"error_template": "builtin:openai-compatible", "parser_profile": "file:parser.toml"},
+        "error_policy": {"parse": {"body_error_path": ["error"]}},
+        "error_rules": {"rules": [{"id": "x"}, {"id": "y"}]},
+    })
+    assert view["template_selection"]["parser_profile"] == "file:parser.toml"
+    assert view["parse"]["body_error_path"] == ["error"]
+    assert view["error_rule_count"] == 2
+    assert view["has_error_rules"] is True

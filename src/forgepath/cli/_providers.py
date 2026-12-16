@@ -107,6 +107,11 @@ def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
     p_inspect.add_argument("--json", action="store_true", help="Output as JSON")
     p_inspect.set_defaults(func=cmd_provider_inspect)
 
+    p_view = sub.add_parser("package-view", help="Show full package view (inspect + validate + tests) as JSON")
+    p_view.add_argument("package", type=Path, help="Path to .fpp package")
+    p_view.add_argument("--json", action="store_true", help="Output as JSON")
+    p_view.set_defaults(func=cmd_provider_package_view)
+
     p_validate = sub.add_parser("validate", help="Validate a .fpp provider package")
     p_validate.add_argument("package", type=Path, help="Path to .fpp package")
     p_validate.add_argument("--json", action="store_true", help="Output as JSON")
@@ -1242,6 +1247,28 @@ def cmd_provider_inspect(args: argparse.Namespace) -> int:
         print(f"main: {manifest.main_file}")
         for name in manifest.files:
             print(f" - {name}")
+    return 0
+
+
+def cmd_provider_package_view(args: argparse.Namespace) -> int:
+    from forgepath.core.provider_package_api import package_view
+    from forgepath.core.provider_packages import PackageError
+    try:
+        result = package_view(args.package)
+    except PackageError as exc:
+        eprint(f"error: {exc}")
+        return 2
+    if args.json:
+        print_json(result)
+    else:
+        print(f"{result['provider_id']} {result['version']} ({result['name']})")
+        print(f"main: {result['main_file']}")
+        for name in result.get("files", []):
+            print(f" - {name}")
+        val = result.get("validation", {})
+        print(f"validation: {'ok' if val.get('ok') else 'invalid'}")
+        tests = result.get("tests", {})
+        print(f"tests: {tests.get('passed', 0)}/{tests.get('total', 0)}")
     return 0
 
 
