@@ -4,8 +4,11 @@ use std::path::{Path, PathBuf};
 
 pub const BUILTIN_ERROR_ID: &str = "builtin:openai-compatible";
 pub const BUILTIN_MISTRAL_ERROR_ID: &str = "builtin:mistral";
+pub const BUILTIN_CLOUDFLARE_ERROR_ID: &str = "builtin:cloudflare";
 pub const BUILTIN_ERROR_TOML: &str =
     include_str!("../../../../data/error-rules/openai-compatible.toml");
+const BUILTIN_CLOUDFLARE_ERROR_TOML: &str =
+    include_str!("../../../../data/error-rules/cloudflare-error-rules.toml");
 
 pub fn error_templates_dir() -> Option<PathBuf> {
     dirs::config_dir().map(|path| path.join("forgepath").join("error-rules"))
@@ -56,13 +59,13 @@ pub fn provider_template_id(value: &toml::Value) -> Result<&str, String> {
 }
 
 pub fn load_error_template(reference: &str) -> Result<toml::Value, String> {
-    if reference == BUILTIN_ERROR_ID || reference == BUILTIN_MISTRAL_ERROR_ID {
-        BUILTIN_ERROR_TOML
-            .parse()
-            .map_err(|error: toml::de::Error| error.to_string())
-    } else {
-        let raw = fs::read_to_string(reference).map_err(|error| error.to_string())?;
-        parse_error_template(&raw)
+    match reference {
+        BUILTIN_ERROR_ID | BUILTIN_MISTRAL_ERROR_ID => parse_error_template(BUILTIN_ERROR_TOML),
+        BUILTIN_CLOUDFLARE_ERROR_ID => parse_error_template(BUILTIN_CLOUDFLARE_ERROR_TOML),
+        _ => {
+            let raw = fs::read_to_string(reference).map_err(|error| error.to_string())?;
+            parse_error_template(&raw)
+        }
     }
 }
 
@@ -122,6 +125,12 @@ mod tests {
                 .len(),
             24
         );
+    }
+
+    #[test]
+    fn cloudflare_template_can_open_without_checkout_lookup() {
+        let value = load_error_template(BUILTIN_CLOUDFLARE_ERROR_ID).unwrap();
+        assert_eq!(value.get("kind").and_then(toml::Value::as_str), Some("cloudflare"));
     }
 
     #[test]

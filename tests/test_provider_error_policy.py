@@ -99,11 +99,17 @@ def test_builtin_pilot_classifies_response_and_uses_backup(
 
 
 @pytest.mark.parametrize(
-    ("body_code", "rule_id", "error_code"),
-    [(3036, "cloudflare-daily-limit-3036", "DAILY_LIMIT_EXCEEDED"),
-     (3040, "rate-limit-429", "RATE_LIMIT_EXCEEDED")],
+    ("status", "body_code", "rule_id", "error_code", "retryable"),
+    [
+        (429, 3036, "cf-daily-neurons-3036", "DAILY_LIMIT_EXCEEDED", False),
+        (429, 3040, "cf-capacity-3040", "SERVICE_UNAVAILABLE", True),
+        (403, 5035, "cf-paid-plan-5035", "MODEL_REQUIRES_PAID_PLAN", False),
+        (429, 9999, "rate-limit-429", "RATE_LIMIT_EXCEEDED", True),
+    ],
 )
-def test_cloudflare_profile_routes_workers_ai_error(tmp_path, monkeypatch, body_code, rule_id, error_code):
+def test_cloudflare_profile_routes_workers_ai_error(
+    tmp_path, monkeypatch, status, body_code, rule_id, error_code, retryable,
+):
     profile_path = Path(__file__).resolve().parents[1] / "routers" / "cloudflare.toml"
     profile = tomllib.loads(profile_path.read_text(encoding="utf-8"))
     provider = profile["provider"]
@@ -139,7 +145,7 @@ def test_cloudflare_profile_routes_workers_ai_error(tmp_path, monkeypatch, body_
     def post(url, *_args, **_kwargs):
         if url == f"{base_url}/chat/completions":
             raise SafeHTTPError(
-                "provider rejected the request", kind="http_status", status_code=429,
+                "provider rejected the request", kind="http_status", status_code=status,
                 response_body=json.dumps({
                     "success": False,
                     "errors": [{"code": body_code, "message": "Request failed"}],
@@ -160,8 +166,10 @@ def test_cloudflare_profile_routes_workers_ai_error(tmp_path, monkeypatch, body_
     assert normalized_codes == [None]
     error = trace.records[0]
     assert error.error_code == error_code
+    assert error.http_status == status
     assert error.meta["error_rule"] == rule_id
     assert error.meta["provider_code"] == str(body_code)
+    assert error.meta["retryable"] is retryable
 
 
 def test_custom_policy_uses_exact_opt_in_and_preserves_backup_path(tmp_path, monkeypatch):

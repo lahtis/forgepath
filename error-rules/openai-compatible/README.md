@@ -5,6 +5,7 @@ Forgepathin yhteinen luonnos virheiden tunnistukseen ja niiden pohjalta tehtävi
 ## Tiedostot
 
 - [`openai-compatible.toml`](../../src/forgepath/data/error-rules/openai-compatible.toml) — oletussäännöt ja politiikat. Python-paketti jakaa tämän tiedoston resurssina, ja GTK4 sisällyttää saman tiedoston binääriin.
+- [`cloudflare-error-rules.toml`](cloudflare-error-rules.toml) sisältää Cloudflare Workers AI:n oman pohjan (`builtin:cloudflare`).
 - `errors.default.graph.toml` — GTK4-graafieditorin vienti samassa TOML-muodossa
 - `errors.cases.toml` — tapaukset (status/body_code/text -> expect_code/expect_cooldown)
 - `check_errors.py` — lint + case-runner (stdlib-only)

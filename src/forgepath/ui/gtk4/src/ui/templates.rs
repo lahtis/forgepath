@@ -8,7 +8,7 @@ use serde::Deserialize;
 use crate::services::{
     router_drafts, router_graph,
     runner::forgepath_json,
-    templates::{self, BUILTIN_ERROR_ID, BUILTIN_MISTRAL_ERROR_ID},
+    templates::{self, BUILTIN_CLOUDFLARE_ERROR_ID, BUILTIN_ERROR_ID, BUILTIN_MISTRAL_ERROR_ID},
 };
 
 pub fn choose_toml(
@@ -66,6 +66,7 @@ pub fn refresh_error_templates(combo: &gtk4::ComboBoxText, include_none: bool) {
     }
     combo.append(Some(BUILTIN_ERROR_ID), "OpenAI-compatible (built-in)");
     combo.append(Some(BUILTIN_MISTRAL_ERROR_ID), "Mistral (built-in)");
+    combo.append(Some(BUILTIN_CLOUDFLARE_ERROR_ID), "Cloudflare Workers AI (built-in)");
     for path in templates::user_error_templates() {
         if let (Some(id), Some(name)) = (
             path.to_str(),

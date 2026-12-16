@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Bundle a dedicated Cloudflare Workers AI error policy for daily quota, temporary capacity, and paid-plan errors.
 - Classify Cloudflare Workers AI HTTP 429 with body code 3036 as daily quota exhaustion.
 - Support numeric array indices in provider error field paths and read Cloudflare-style error codes from `errors.0.code` in the built-in OpenAI-compatible policy.
 - Add a dependency-tracked work plan for backlog follow-ups and link overlapping entries to the same tasks.

@@ -12,6 +12,10 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] Solmupoolissa voi valita solmun ja muokata osoitetta, malleja ja rajoja lomakkeella.
 - [x] Solmupoolin asetukset voi avata ja tallentaa suoraan ajon käyttämään Python-konfiguraatioon.
 
+## Viimeistellyt virhepohjat
+
+- [x] Cloudflare Workers AI:n oma sisäänrakennettu virhepohja voidaan valita ja avata GTK4:ssä.
+
 ## Jatkokehitys · AI-asetukset, solmupooli ja Ajohistoria
 
 - [ ] Näytä AI-perusasetuksissa taulukko tallennetuista malliohituksista. Lisää haku sekä toiminnot uuden ohituksen lisäämiseen ja valitun ohituksen poistamiseen.

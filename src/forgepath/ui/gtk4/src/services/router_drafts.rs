@@ -680,8 +680,18 @@ pub fn export_runtime_config_toml(value: &toml::Value) -> Result<String, String>
     out.push_str("endpoints = [\n");
     for ep in &endpoints { out.push_str(&format!("  {},\n", toml::Value::String(ep.clone()))); }
     out.push_str("]\n");
-    let builtin = if id.to_lowercase().contains("mistral") { "builtin:mistral" } else { "builtin:openai-compatible" };
-    out.push_str(&format!("error_template = \"{}\"\n", builtin));
+    let default_template = if id.to_lowercase().contains("mistral") {
+        "builtin:mistral"
+    } else {
+        "builtin:openai-compatible"
+    };
+    let error_template = error_template_reference(value)
+        .filter(|reference| !reference.trim().is_empty())
+        .unwrap_or(default_template);
+    out.push_str(&format!(
+        "error_template = {}\n",
+        toml::Value::String(error_template.to_owned())
+    ));
     out.push_str("# error_template_sha256 = \"<set if you pin the template>\"\n\n");
 
     // Quotas (best-effort from draft tier0 limits/model_limits)
@@ -767,6 +777,17 @@ mod tests {
         assert_eq!(load_form(&personal_file).unwrap().1, original);
         save_provider_to_directory(&own, &updated, Some((&personal_file, &original))).unwrap();
         assert_eq!(load_form(&personal_file).unwrap().1, updated);
+    }
+
+    #[test]
+    fn runtime_export_preserves_the_cloudflare_error_template() {
+        let profile: toml::Value =
+            include_str!("../../../../../../routers/cloudflare.toml").parse().unwrap();
+        let runtime: toml::Value = export_runtime_config_toml(&profile).unwrap().parse().unwrap();
+        assert_eq!(
+            runtime["router_templates"]["cloudflare"]["error_template"].as_str(),
+            Some("builtin:cloudflare")
+        );
     }
 
     #[test]

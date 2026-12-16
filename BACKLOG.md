@@ -839,6 +839,8 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 - [x] **ERR-PATH-1** Lue tarjoajan virhekoodi JSON-taulukosta pistepolulla `errors.0.code`. OpenAI-yhteensopiva pohja kokeilee polkua tavallisten koodikenttien jälkeen. Verkoton testi varmistaa Cloudflare-muotoisen kokonaislukukoodin osuman ilman varakoodia.
 - [x] **ERR-CF-1** Luokittele Cloudflaren HTTP 429 ja taulukkokoodi 3036 päiväkiintiön täyttymiseksi. Reitittimen verkoton testi käyttää Cloudflare-profiilin valitsemaa pohjaa ja varmistaa osuman ilman normalisoijan varakoodia.
   - Riippuvuudet. ERR-PATH-1 (valmis).
+- [x] **ERR-CF-2** Kytke Cloudflare-profiili omaan `cloudflare-error-rules.toml`-pohjaan. Reitittimen testit kattavat päiväkiintiön 3036, tilapäisen kapasiteettipulan 3040 ja maksullisen tilin vaatimuksen 5035 taulukkopolusta.
+  - Riippuvuudet. ERR-PATH-1 ja ERR-CF-1 (valmis).
 - [ ] **ERR-HEADER-1** Arvioi `X-Error-Code`-otsake varalähteeksi xKiron Anthropic-yhteensopivalla reitillä, kun reitti otetaan käyttöön.
   - Riippuvuudet. Anthropic-reitin käyttötarve ja varmennettu xKiro-virhevastauksen testiaineisto (auki).
 - [ ] **ERR-CODE-1** Arvioi toinen koodiehto säännöille, jotka tarvitsevat samanaikaisesti OpenRouterin virhetyypin ja ylävirran koodin. Pidä Geminin nykyiset vaihtoehtoiset polut etusijajärjestyksessä.

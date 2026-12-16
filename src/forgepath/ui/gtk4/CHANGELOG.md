@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Add the built-in Cloudflare Workers AI error template to the template picker.
 - Persist Error Blueprint simulation results and allow reopening results and reusing inputs.
 - Refresh live node RPM availability from SQLite while preserving the original attempt snapshot.
 - Document follow-up work for AI settings, node pool management, and run history.

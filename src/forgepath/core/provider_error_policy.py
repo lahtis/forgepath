@@ -18,6 +18,7 @@ from .errors.parser import is_http_error_status, is_retryable_error, is_temporar
 BUILTIN_ERROR_TEMPLATE = "builtin:openai-compatible"
 BUILTIN_ERROR_TEMPLATES = {
     "builtin:openai-compatible": "openai-compatible.toml",
+    "builtin:cloudflare": "cloudflare-error-rules.toml",
     "builtin:mistral": "openai-compatible.toml",
 }
 
