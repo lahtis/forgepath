@@ -863,6 +863,17 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - Riippuvuudet. ERR-CODE-1 (valmis). Varmennettu koodiyhdistelmä ja sen haluttu luokitus (auki).
 - [x] **ERR-TEXT-1** Kirjaa traceen rajattu luettelo aiemmista tekstisäännöistä, joiden status ja muut ehdot täsmäsivät mutta teksti jäi osumatta. Varmenna Requestyn, Coheren ja OVHcloudin pohjilla.
   - Riippuvuudet. Nykyinen sääntötulkki ja trace (valmis).
+- [ ] **ERR-ALIBABA-1** Täsmennä Alibaba-pohjan sääntöjen etusija. Varmenna `insufficient_quota`-koodin merkitys OpenAI-yhteensopivassa rajapinnassa, ratkaise kahden 429-säännön päällekkäisyys ja varmista, että tavallinen `access_denied` erottuu ilmaiskiintiön loppumisesta. Arvioi kopioitujen OpenCode- ja Mistral-sääntöjen tarve sekä 402/456-varasäännöt.
+  - Riippuvuudet. Nykyinen Alibaba-pohja, sääntötulkki ja reititintestien pohja (valmis). Varmennettu näyttö `insufficient_quota`-koodin käyttötapauksista (auki).
+  - Hyväksyntä. Reititintestit kattavat erikseen tokeninopeusrajan, kiintiövirheen ja käyttöoikeusvirheen sekä määritellyt varasäännöt.
+- [ ] **ERR-ALIBABA-2** Määrittele tunnistautumis- ja käyttöoikeusvirheiden jäähy, tarjoajan HTTP 499:n uusintakäytös ja tuntemattoman virheen jäähy.
+  - Riippuvuudet. Nykyinen jäähy- ja peruutuslogiikka sekä ERR-BLOCKRUN-1 vertailukohtana (valmis).
+  - Hyväksyntä. Verkottomat reititintestit osoittavat jäähyn, uusintakelpoisuuden ja varamallin käytön. Säännön kommentti vastaa 499-ehtoa.
+- [ ] **ERR-ALIBABA-3** Dokumentoi Alibaba-pohjan luonnostila, rungon status- ja koodikenttien etusija sekä politiikka-asetusten vaikutus. Tarkista 413/414-luokat ja vuorokausirajan ero muusta kiintiövirheestä.
+  - Riippuvuudet. Nykyinen statusparseri ja 413/414-testipohjat (valmis). ERR-ALIBABA-1 ja ERR-ALIBABA-2 (auki, lopullisen käytöksen dokumentointi).
+  - Hyväksyntä. Dokumentaatio kuvaa `base_clamp_seconds`-välin, Retry-Afterin ja muut käytössä olevat asetukset. Testit kattavat numeerisen statuksen, merkkijonokoodin sekä 413/414-erottelun.
+- [ ] **ERR-ALIBABA-4** Päivitä analyysissä mainittu skripti, kun sen polku ja päivittämisen tavoite on täsmennetty.
+  - Riippuvuudet. ERR-ALIBABA-1–3 (auki). Skriptin tunnistus (auki).
 - [x] **ERR-BLOCKRUN-1** Määritä BlockRunin tunnistus- ja käyttöoikeusvirheille enimmäisjäähy, kuvaa tarjoajan 499-peruutuksen käytös ja dokumentoi rungon statuskenttien etusija. Reitittimen testit kattavat jäähyn, varamallin sekä HTTP 200:n sisäiset maksuhylkäykset.
   - Riippuvuudet. Nykyinen virhepolitiikka ja reitittimen jäähyn toteutus (valmis).
 - [ ] **ERR-BLOCKRUN-2** Arvioi BlockRunin pohjan `node_breaker`- ja `affects_quality`-metatietojen kytkentä ja varmennus.
