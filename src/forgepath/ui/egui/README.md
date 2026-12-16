@@ -1,4 +1,4 @@
-# ForgePathin egui-policyeditori
+# Forgepath Blueprint Editor and Simulation (egui)
 
 Erillinen työpöytäprototyyppi GTK4:n Blueprint-editorin rinnalle. Molemmat avaavat
 saman virhesääntö-TOMLin ja käyttävät ForgePathin Python-sääntömoottoria.

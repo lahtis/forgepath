@@ -92,6 +92,31 @@ Pysyvä mallivirhe (`NOT_FOUND`, `MODEL_REQUIRES_PAID_PLAN`) karanteenataan myö
 
 `trace report` aggregoi signaalit kenttään `model_sync_suggestions` (`total`, `by_provider`, `by_reason`).
 
+## Forgepath Blueprint Editor and Simulation (prototyyppi)
+
+`src/forgepath/ui/egui/` sisältää erillisen egui-pohjaisen prototyypin (Forgepath Blueprint Editor and Simulation) virhesääntöjen muokkaamiseen ja simulointiin. Se käyttää samaa TOML-virhepohjaa ja ForgePathin Python-sääntömoottoria kuin muu työkalu. Prototyyppi ei käynnistä tarjoajapyyntöjä eikä ota luonnosta käyttöön.
+
+Käynnistys repon juuresta (ForgePath asennettuna samaan ympäristöön):
+
+```bash
+python -m pip install -e .
+cargo run --locked --manifest-path src/forgepath/ui/egui/Cargo.toml
+```
+
+Editorissa on:
+
+- **Policy TOML**: muokattava TOML-luonnos, värikoodaus, tekstin maalaus ja oikean painikkeen valikko (Cut/Copy/Paste/Select all). Tallennus avattuun tiedostoon tai vienti uuteen kopioon validoidaan ForgePathilla.
+- **Graafi**: säännöt, fallback ja luokitukset näkyvät solmuina. Hiiren rulla zoomaa graafia. Säännön voi raahata, valita ja poistaa; asettelu tallentuu policy-tiedoston viereen.
+- **Simulaatio**: HTTP-status, tarjoaja, body-koodi ja viesti syötetään käsin tai Test cases -välilehdeltä. Simulaatio näyttää osuman, luokituksen ja cooldownin. Pallura kulkee reittiä pitkin (vihreä onnistuminen, keltainen cooldown, punainen virhe ilman cooldownia). Nopeutta voi säätää ja reitin voi toistaa.
+- **Test cases**: valmiit dokumentaatio- ja benchmark-syötteet, jotka voi täyttää simulaattoriin.
+- **Providers**: näyttää ajokonfiguraation tarjoajat, mallit, roolit, API-tilat ja erikseen asetetut virhepolitiikat. Tarjoajatunnus voidaan siirtää simulaattoriin.
+- **Rule templates**: vedä tai lisää sääntöpohja (HTTP-status, tarjoajan virhekoodi, viestikenttä jne.) ja täytä ehdot, luokitus ja prioriteetti laatikossa.
+- **Policy classifications**: kaikki luokitukset yhdessä taulusolmussa. Jokaisella rivillä on oma In-portti ja osumalaskuri. Laskuri kasvaa, kun simulaation pallura saapuu riville tai live-tilassa havaitaan uusi samaan virhekoodiin osuva tapahtuma. Laskurit ovat istuntokohtaisia.
+- **Network-solmu**: Simulation/Live/None-tila. Live lukee ForgePathin JSONL-jäljen uusimman tarjoajatapahtuman. Benchmark replay toistaa tallennetun tapahtumasarjan.
+- **Esimerkkisolmut**: List builder ja Checked items näyttävät listan muokkauksen (valintaruudut, poisto) ja datan siirron johdon yli.
+
+Lisätiedot ja vertailupohja: [src/forgepath/ui/egui/README.md](../../src/forgepath/ui/egui/README.md).
+
 ## Vianhaku ja uuden koodin lisääminen
 
 1. Etsi epäonnistunut kutsu jäljityslokista. `error_code` kertoo agentin virhekoodin ja `http_status` virheen statuksen. Kun palvelu antaa oman virhekoodin tai kelvollisen `Retry-After`-otsakkeen, ne näkyvät kentissä `meta.provider_code` ja `meta.retry_after`. Jälkimmäinen kertoo palvelun pyytämän viiveen sekunteina. `circuit_open` kertoo reitittimen laskeman jäähyn keston ja `provider_cooldown_skip` kertoo, mikä malli ohitettiin jäähyn vuoksi. `provider_down`-tapahtuman yksityiskohdissa näkyy myös palvelun oma virhekoodi, kun se on saatavilla.

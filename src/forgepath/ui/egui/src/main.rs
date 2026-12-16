@@ -1247,7 +1247,7 @@ impl eframe::App for Editor {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.receive_result();
         egui::Panel::top("simulation").show(ui, |ui| {
-            ui.heading("ForgePath Error Policy");
+            ui.heading("Forgepath Blueprint Editor and Simulation");
             self.simulator(ui);
         });
         egui::Panel::left("policy")
@@ -1578,7 +1578,7 @@ fn wheel_zoom(ctx: &egui::Context, canvas: egui::Rect) -> Option<(egui::Pos2, eg
 
 fn main() -> eframe::Result {
     eframe::run_native(
-        "ForgePath Error Policy",
+        "Forgepath Blueprint Editor and Simulation",
         eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default().with_inner_size([1440.0, 900.0]),
             ..Default::default()
