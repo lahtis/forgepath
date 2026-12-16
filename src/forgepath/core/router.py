@@ -220,7 +220,6 @@ class ModelRouter:
                 model=p.model,
                 configured_model=p.model,
                 api_key_env=p.api_key_env,
-                provider_type=str(getattr(p, "provider_type", "") or ""),
                 timeout=p.timeout,
                 max_ctx=int(getattr(p, "max_ctx", 4096)),
                 supports_tools=bool(getattr(p, "supports_tools", False)),
@@ -232,6 +231,9 @@ class ModelRouter:
                 extra_body=dict(getattr(p, "extra_body", {}) or {}),
                 num_ctx=p.num_ctx,
                 error_policy=config.provider_error_policies.get(name),
+                provider_type=str(getattr(p, "provider_type", "") or ""),
+                api_version=str(getattr(p, "api_version", "") or ""),
+                deployment_id=str(getattr(p, "deployment_id", "") or ""),
             )
             for name, p in config.providers.items()
         }
@@ -328,7 +330,6 @@ class ModelRouter:
                 model=pc.model,
                 configured_model=pc.model,
                 api_key_env=pc.api_key_env,
-                provider_type=str(getattr(pc, "provider_type", "") or ""),
                 timeout=pc.timeout,
                 max_ctx=int(getattr(pc, "max_ctx", 4096)),
                 supports_tools=bool(getattr(pc, "supports_tools", False)),
@@ -340,6 +341,9 @@ class ModelRouter:
                 extra_body=dict(getattr(pc, "extra_body", {}) or {}),
                 num_ctx=pc.num_ctx,
                 error_policy=new_config.provider_error_policies.get(name),
+                provider_type=str(getattr(pc, "provider_type", "") or ""),
+                api_version=str(getattr(pc, "api_version", "") or ""),
+                deployment_id=str(getattr(pc, "deployment_id", "") or ""),
             )
             for name, pc in new_config.providers.items()
         }

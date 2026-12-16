@@ -964,8 +964,9 @@ Suositusjärjestys: **GFI-B5 → GFI-B4 → GFI-B6 (testi/raportti ensin) → GF
   - Riippuvuudet. GFI-B7 (valmis). Paikalliset router-pohjat `routers/local/` (valmis).
   - Toteutus: `docs/fi/malli-identiteetti.md` + README-linkki; taulukko `routers/local/`-moottoreista (OpenAI-compatible oletus, Ollama digest-erikoistapaus). Fixture/contract-testit lisätty `tests/test_model_identity.py`:iin (ei live-verkkoa).
 
-- [ ] **GFI-B9** Varmenna pilvi-identiteetin kentät (OpenAI/Azure/Bedrock/ muut) ja lisää deployment/api-version-tallennus konfiguraatiolähteistä.
-  - Riippuvuudet. GFI-B7 (auki). Provider-vastausfixturet (auki).
+- [x] **GFI-B9** Varmenna pilvi-identiteetin kentät (OpenAI/Azure/Bedrock/ muut) ja lisää deployment/api-version-tallennus konfiguraatiolähteistä.
+  - Riippuvuudet. GFI-B7 (valmis). Provider-vastausfixturet (valmis osittain: contract-fixturet koodissa).
+  - Toteutus: provider-konfigiin lisätty valinnaiset `deployment_id`/`api_version` (config-lähde), adapteri käyttää niitä ennen URL-parsintaa. Lisätty contract-fixturet OpenAI (model+fingerprint), Azure (deployment+api-version URL/config), Bedrock-tyyppinen `modelId`-muoto. Ei live-vahvistusta; oikeat provider-vastaukset yhä hyödyllisiä jatkovarmennukseen.
 - [ ] **GFI-B2** Toteuta edit-moodi-fallback-tikkaat (search-replace → AST → full-file → blocked) ja kirjaa jokaisen portaan tulos tilastoihin.
   - Riippuvuudet. GFI-B1 (auki). Edit-intent-muoto ja engine-validaatio (auki, GFI-C1/C3).
 - [ ] **GFI-B3** Lisää mallikohtainen kyvykkyysprofiili reititykseen (oletus search-replace; unified diff opt-in) `task_kind`/`language`/prompt-versio -dimensioilla.

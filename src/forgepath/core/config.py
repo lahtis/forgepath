@@ -498,6 +498,8 @@ class ProviderConfig:
     models: list[str] = field(default_factory=list)
     model_context_windows: dict[str, int] = field(default_factory=dict)
     gtk4_model_context_windows: dict[str, int] = field(default_factory=dict)
+    api_version: str = ""
+    deployment_id: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
@@ -519,6 +521,10 @@ class ProviderConfig:
             out.pop("gtk4_model_context_windows", None)
         if not self.models:
             out.pop("models")
+        if not self.api_version:
+            out.pop("api_version", None)
+        if not self.deployment_id:
+            out.pop("deployment_id", None)
         return out
 
 
@@ -1283,6 +1289,8 @@ class AgentConfig:
                 model_context_windows=context_windows,
                 gtk4_model_context_windows=gtk4_context_windows,
                 quota=_parse_provider_quota(cfg.get("quota")),
+                api_version=str(cfg.get("api_version", "") or ""),
+                deployment_id=str(cfg.get("deployment_id", "") or ""),
             )
 
         roles_raw = data.get("roles", {}) or {}

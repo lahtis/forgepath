@@ -60,7 +60,7 @@ Jos identiteetti muuttuu, `model_stats`/`model_quality` eristetään/nollataan u
 | Tyyppi | provider_type | Kentät |
 |---|---|---|
 | OpenAI-yhteensopiva | `openai-compatible` | `response_model`, `system_fingerprint`, URL-meta |
-| Azure OpenAI | `azure-openai` | `response_model`, `deployment_id` + `api_version` URL:sta |
+| Azure OpenAI | `azure-openai` | `response_model`, `deployment_id` + `api_version` URL:sta tai provider-konfigista (`deployment_id`, `api_version`) |
 | AWS Bedrock (profiili) | `bedrock` | `response_model`/`modelId` (jos havaitaan), URL-meta; inference profile -kenttä best-effort |
 | Ollama | `ollama` | digest (`/api/show`) + response/fingerprint |
 

@@ -47,6 +47,25 @@ def _url_identity_meta(base_url: str) -> tuple[str, str]:
         return "", ""
 
 
+def _endpoint_identity_meta(ep: ProviderEndpoint) -> tuple[str, str, list[str]]:
+    """Prefer explicit config fields, fall back to URL parsing."""
+    dep = str(getattr(ep, "deployment_id", "") or "").strip()
+    api = str(getattr(ep, "api_version", "") or "").strip()
+    sources: list[str] = []
+    if dep:
+        sources.append("config.deployment_id")
+    if api:
+        sources.append("config.api_version")
+    url_dep, url_api = _url_identity_meta(getattr(ep, "base_url", "") or "")
+    if not dep and url_dep:
+        dep = url_dep
+        sources.append("url.deployment_id")
+    if not api and url_api:
+        api = url_api
+        sources.append("url.api_version")
+    return dep, api, sources
+
+
 def _normalize_provider_type(ep: ProviderEndpoint) -> str:
     ptype = str(getattr(ep, "provider_type", "") or "").strip().lower()
     if ptype:
@@ -74,7 +93,7 @@ class IdentityAdapter:
         model_digest: str | None = None,
         raw: dict[str, Any] | None = None,
     ) -> ModelIdentity:
-        deployment_id, api_version = _url_identity_meta(getattr(ep, "base_url", "") or "")
+        deployment_id, api_version, meta_sources = _endpoint_identity_meta(ep)
         rm = str(response_model or "")
         fp = str(system_fingerprint or "")
         dg = str(model_digest or "")
@@ -85,10 +104,7 @@ class IdentityAdapter:
             source_parts.append("response.model")
         if fp:
             source_parts.append("response.system_fingerprint")
-        if deployment_id:
-            source_parts.append("url.deployment_id")
-        if api_version:
-            source_parts.append("url.api_version")
+        source_parts.extend(meta_sources)
         return ModelIdentity(
             requested_model=str(getattr(ep, "model", "") or ""),
             response_model=rm,
@@ -130,15 +146,15 @@ class BedrockIdentityAdapter(IdentityAdapter):
         raw = raw or {}
         rm = str(response_model or raw.get("model") or raw.get("modelId") or "")
         # Some proxies may expose inference profile / model ARN in metadata; only use explicit fields.
-        deployment_id, api_version = _url_identity_meta(getattr(ep, "base_url", "") or "")
+        deployment_id, api_version, meta_sources = _endpoint_identity_meta(ep)
         dep = deployment_id or str(raw.get("inferenceProfileId") or raw.get("inference_profile_id") or "")
         source_parts = []
         if rm:
             source_parts.append("response.model")
         if dep:
-            source_parts.append("response.inference_profile_or_url")
+            source_parts.append("response.inference_profile_or_config_or_url")
         if api_version:
-            source_parts.append("url.api_version")
+            source_parts.append("config_or_url.api_version")
         return ModelIdentity(
             requested_model=str(getattr(ep, "model", "") or ""),
             response_model=rm,
