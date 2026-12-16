@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Apply configured maximum cooldowns to BlockRun authentication and access failures, clarify HTTP 499 retry behavior, and document embedded status precedence.
 - Add opt-in X-Error-Code fallback, dual-code matching, and bounded trace diagnostics for missed provider error text rules.
 - Update the error parser proposal to describe implemented array field paths and link the remaining work to the backlog.
 - Relocate the provider error templates and parser proposal to the package data directory and store the Cloudflare template there as a regular file.

@@ -136,6 +136,12 @@ Säännöt arvioidaan tiedostojärjestyksessä. Lisää tarkka HTTP-statuksen ja
 
 Forgepathin sisäisen virheluokituksen laajentaminen on ytimen kehitystyötä. Kun uusi virheluokka tarvitsee oman käsittelyhaaran ytimen reitityksessä, määritä yhteinen koodivakio `core/errors/codes.py`:ssä ja lisää luokitus `core/errors/classify.py`:hin. TOML-pohjan oma tunniste saa yleisen reititysluokan HTTP-statuksen ja virheen ominaisuuksien perusteella. Pohjan politiikka määrää sille asetetun jäähyn.
 
+### BlockRunin virhepohja
+
+BlockRunin pohja käyttää tunnistautumis- ja käyttöoikeusvirheille `agent.max_cooldown_seconds`-asetuksen mukaista jäähyä. Tarjoajan palauttama HTTP 499 merkitään traceen ei-uudelleenyrityskelpoiseksi. Reititin voi silti kokeilla seuraavaa mallia samassa kutsussa. Käyttäjän käynnistämä ajon peruutus käsitellään erikseen.
+
+Kun adapteri on tunnistanut HTTP 2xx -rungon virheeksi, sääntöjen status valitaan ensimmäisestä kelvollisesta 400–599-arvosta järjestyksessä `status`, `code`. Virhekoodi luetaan erikseen. Esimerkiksi `{"status": 402, "code": "PAYMENT_UNFUNDED"}` osuu BlockRunin maksusääntöön, ja trace säilyttää alkuperäisen HTTP-statuksen. Tuntematon 402-alakoodi osuu yleiseen kiintiösääntöön.
+
 ### Paikallisen tarjoajan virhemääritys
 
 Oletusparserissa tarjoajan nimi `local` tai etuliite `local-` tai `local_` valitsee `LOCAL`-määrityksen. Muilla nimillä Ollama ja localhost-osoitteet käyttävät tavallista OpenAI-yhteensopivaa virhemääritystä.

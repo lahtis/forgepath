@@ -16,8 +16,9 @@ kind = "blockrun"
 [parse]
 # Mistä kentistä palvelun oma virhekoodi luetaan.
 body_code_fields = ["error.code", "error.type", "code", "type"]
-# Statuksen varalähteet, kun HTTP-status on 200, 201 tai 202 mutta runko kertoo virheestä.
-# Vain ylimmän tason kentät. Todellinen HTTP-status säilyy jäljityksessä.
+# Tunnistetussa 2xx-virhevastauksessa ensimmäinen 400–599-arvo
+# kentistä status ja code määrää sääntöjen statuksen. Merkkijono
+# PAYMENT_UNFUNDED luetaan virhekoodiksi. Todellinen HTTP-status näkyy tracessa.
 body_status_fields = ["status", "code"]
 # Retry-After luetaan sekunteina tai HTTP-päiväyksenä.
 retry_after_header = true
@@ -227,17 +228,23 @@ hint = "Tarkista OpenCode-istunnon vaatimukset."
 
 [policy.AUTH_FAILED]
 temporary = false
-# TODO tarkista koodista: jäähy
+retryable = false
+cooldown = "max"
+retry_after = "ignore"
 hint = "Tarkista tunnistautuminen."
 
 [policy.AUTH_BLOCKED]
 temporary = false
-# TODO tarkista koodista: jäähy
+retryable = false
+cooldown = "max"
+retry_after = "ignore"
 hint = "Tarkista, salliiko palvelu käytetyn asiakkaan."
 
 [policy.ACCESS_DENIED]
 temporary = false
-# TODO tarkista koodista: jäähy
+retryable = false
+cooldown = "max"
+retry_after = "ignore"
 hint = "Tarkista palvelun käyttöoikeus."
 
 [policy.QUOTA_EXCEEDED]
@@ -333,10 +340,11 @@ affects_quality = false        # ehdotus
 
 [policy.REQUEST_CANCELLED]
 temporary = true
-retryable = true
-# TODO tarkista koodista: jäähy
+retryable = false
+cooldown = "none"
+retry_after = "ignore"
 affects_quality = false        # ehdotus
-hint = "Käyttäjän oma peruutus ei saa aiheuttaa turhaa automaattista uudelleenajoa ylemmällä tasolla."
+hint = "Palvelu keskeytti pyynnön. Reititin voi kokeilla seuraavaa mallia."
 
 [policy.SERVICE_UNAVAILABLE]
 temporary = true

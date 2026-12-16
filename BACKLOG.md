@@ -863,6 +863,10 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - Riippuvuudet. ERR-CODE-1 (valmis). Varmennettu koodiyhdistelmä ja sen haluttu luokitus (auki).
 - [x] **ERR-TEXT-1** Kirjaa traceen rajattu luettelo aiemmista tekstisäännöistä, joiden status ja muut ehdot täsmäsivät mutta teksti jäi osumatta. Varmenna Requestyn, Coheren ja OVHcloudin pohjilla.
   - Riippuvuudet. Nykyinen sääntötulkki ja trace (valmis).
+- [x] **ERR-BLOCKRUN-1** Määritä BlockRunin tunnistus- ja käyttöoikeusvirheille enimmäisjäähy, kuvaa tarjoajan 499-peruutuksen käytös ja dokumentoi rungon statuskenttien etusija. Reitittimen testit kattavat jäähyn, varamallin sekä HTTP 200:n sisäiset maksuhylkäykset.
+  - Riippuvuudet. Nykyinen virhepolitiikka ja reitittimen jäähyn toteutus (valmis).
+- [ ] **ERR-BLOCKRUN-2** Arvioi BlockRunin pohjan `node_breaker`- ja `affects_quality`-metatietojen kytkentä ja varmennus.
+  - Riippuvuudet. Poolin katkaisija, laatutilastot ja virhepolitiikka (valmis). Päätös metatietojen ajonaikaisesta vaikutuksesta (auki).
 - [ ] **ERR-FIXTURE-1** Varmenna Nousin, OVHcloudin ja Synapin virherungot ja päivitä tarjoajakohtaiset polut sekä säännöt havaintojen perusteella.
   - Riippuvuudet. Redaktoidut, aidot tarjoajavastaukset (auki).
 

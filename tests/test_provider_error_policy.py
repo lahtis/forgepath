@@ -392,3 +392,65 @@ code = "SERVICE_UNAVAILABLE"
     assert meta["error_rule"] == rule_id
     assert meta.get("error_rule_text_misses", []) == text_misses
     assert meta.get("provider_code") not in {"plan_upgrade_required", "3040"}
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "rule_id", "error_code", "cooldown"),
+    [
+        (401, {}, "auth-failed-401", "AUTH_FAILED", 180.0),
+        (403, {"error": {"code": "FreeTierError"}}, "free-tier-403", "AUTH_BLOCKED", 180.0),
+        (403, {}, "access-denied-403", "ACCESS_DENIED", 180.0),
+        (499, {}, "request-cancelled-499", "REQUEST_CANCELLED", None),
+        (200, {"status": 402, "code": "PAYMENT_UNFUNDED"},
+         "blockrun-payment-402", "PAYMENT_METHOD_REQUIRED", 180.0),
+        (200, {"status": 402, "code": 403}, "quota-402", "QUOTA_EXCEEDED", 180.0),
+    ],
+)
+def test_blockrun_policy_status_cooldown_and_fallback(tmp_path, monkeypatch, status, body, rule_id, error_code, cooldown):
+    rules = Path(__file__).resolve().parents[1] / "src/forgepath/data/error-rules/blockrun-error-rules.toml"
+    data = _config(str(rules))
+    blockrun_url = "https://blockrun.example/v1"
+    endpoint = data["providers"].pop("groq")
+    endpoint.update(base_url=blockrun_url, error_policy="blockrun")
+    data["providers"]["blockrun"] = endpoint
+    data["roles"]["coder"]["chain"] = ["blockrun", "backup"]
+    data["router_templates"] = {
+        "blockrun": {"provider": "blockrun", "endpoints": ["blockrun"], "error_template": str(rules)},
+    }
+    path = write_config_file(tmp_path / "config.toml", data)
+    router = ModelRouter.from_config(AgentConfig.load(path, read_dotenv=False))
+    events = []
+    calls = []
+
+    def post(url, *_args, **_kwargs):
+        calls.append(url)
+        if "backup.example" in url:
+            return JSONPostResponse({"choices": [{"message": {"content": "ok"}}]}, http_status=200)
+        if status == 200:
+            return JSONPostResponse(body, http_status=200)
+        raise SafeHTTPError(
+            "Simulated BlockRun error", kind="http_status", status_code=status,
+            response_body=json.dumps(body), retry_after_header="3",
+        )
+
+    monkeypatch.setattr("forgepath.core.providers.openai_compat._post_json_via_safe_utils", post)
+    monkeypatch.setattr("forgepath.core.router.record_event", lambda event, **fields: events.append((event, fields)))
+    trace = start_request()
+    try:
+        assert router.complete("coder", "system", "hello").provider_used == "backup"
+        if status in {401, 403}:
+            assert router.complete("coder", "system", "hello").provider_used == "backup"
+    finally:
+        end_request()
+
+    assert calls.count(f"{blockrun_url}/chat/completions") == 1
+    error = trace.records[0]
+    assert error.error_code == error_code
+    assert error.meta["error_rule"] == rule_id
+    assert error.meta["retryable"] is False
+    if status == 200:
+        assert error.http_status == 402
+        assert error.meta["response_http_status"] == 200
+        assert error.meta["provider_code"] == str(body["code"])
+    openings = [fields["cooldown_seconds"] for event, fields in events if event == "circuit_open"]
+    assert openings == ([] if cooldown is None else [cooldown])
