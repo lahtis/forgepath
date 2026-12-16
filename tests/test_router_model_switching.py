@@ -167,3 +167,65 @@ def test_context_budget_skips_a_model_that_cannot_fit_required_instructions(monk
     )
     assert response.model_used == "large"
     assert calls == ["large"]
+
+
+def test_model_switching_prefers_dynamic_models_over_static(monkeypatch) -> None:
+    cfg = AgentConfig.from_dict({
+        "providers": {
+            "p1": {
+                "base_url": "https://example.invalid/v1",
+                "model": "model-a",
+                "models": ["model-a", "model-static"],
+                "model_switching": True,
+                "api_key_env": "",
+            },
+        },
+        "roles": {"planner": {"chain": ["p1"]}, "coder": {"chain": ["p1"]}},
+        "agent": {"cooldown_seconds": 0, "max_cooldown_seconds": 0},
+    })
+    router = ModelRouter.from_config(cfg)
+    monkeypatch.setattr(router, "_available_models", lambda ep: ["model-a", "model-dynamic", "model-dynamic-2"])
+
+    calls = []
+
+    def fake_post_chat_completion(ep, messages, timeout=120, temperature=None, extra_body=None, **kwargs):
+        calls.append((ep.name, ep.model))
+        if ep.model == "model-a":
+            raise RuntimeError("boom")
+        return "ok", None, None
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post_chat_completion)
+    res = router.complete_messages("coder", [{"role": "user", "content": "hi"}])
+    assert (res.provider_used, res.model_used) == ("p1", "model-dynamic")
+    assert calls == [("p1", "model-a"), ("p1", "model-dynamic")]
+
+
+def test_model_switching_falls_back_to_static_when_dynamic_empty(monkeypatch) -> None:
+    cfg = AgentConfig.from_dict({
+        "providers": {
+            "p1": {
+                "base_url": "https://example.invalid/v1",
+                "model": "model-a",
+                "models": ["model-a", "model-static"],
+                "model_switching": True,
+                "api_key_env": "",
+            },
+        },
+        "roles": {"planner": {"chain": ["p1"]}, "coder": {"chain": ["p1"]}},
+        "agent": {"cooldown_seconds": 0, "max_cooldown_seconds": 0},
+    })
+    router = ModelRouter.from_config(cfg)
+    monkeypatch.setattr(router, "_available_models", lambda ep: [])
+
+    calls = []
+
+    def fake_post_chat_completion(ep, messages, timeout=120, temperature=None, extra_body=None, **kwargs):
+        calls.append((ep.name, ep.model))
+        if ep.model == "model-a":
+            raise RuntimeError("boom")
+        return "ok", None, None
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post_chat_completion)
+    res = router.complete_messages("coder", [{"role": "user", "content": "hi"}])
+    assert (res.provider_used, res.model_used) == ("p1", "model-static")
+    assert calls == [("p1", "model-a"), ("p1", "model-static")]

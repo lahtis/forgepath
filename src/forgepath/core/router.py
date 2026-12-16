@@ -1165,8 +1165,8 @@ class ModelRouter:
 
         excluded = {str(x) for x in (exclude_providers or []) if str(x)}
 
-        # Optional same-provider model switching: try alternate configured models
-        # before moving to the next provider in the chain.
+        # Optional same-provider model switching: prefer dynamic /models list,
+        # fall back to statically configured models when dynamic listing fails.
         expanded: list[ProviderEndpoint] = []
         seen: set[tuple[str, str, str]] = set()
         for ep in candidates:
@@ -1177,7 +1177,13 @@ class ModelRouter:
             pcfg = provider_configs.get(ep.name)
             if not pcfg or not bool(getattr(pcfg, "model_switching", False)):
                 continue
-            alternates = [str(m) for m in (getattr(pcfg, "models", []) or []) if str(m).strip()]
+            alternates: list[str] = []
+            try:
+                alternates = [str(m).strip() for m in self._available_models(ep) if str(m).strip()]
+            except Exception:
+                alternates = []
+            if not alternates:
+                alternates = [str(m) for m in (getattr(pcfg, "models", []) or []) if str(m).strip()]
             for model_name in alternates:
                 if model_name == ep.model:
                     continue
