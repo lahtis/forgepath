@@ -33,7 +33,9 @@ Editorin käyttämä `forgepath`-komento haetaan PATHista. Aseta tarvittaessa
    HTTP 2xx näkyy onnistumisena, kun virhekoodi ja virheviesti ovat tyhjiä.
    Graafi merkitsee osuman ja sen kohteen. **Reuse input** palauttaa syötteen istunnon historiasta. **Copy** kopioi yhden ajon ja **Copy history** koko
    istunnon historian uusimmasta vanhimpaan. Kopioon sisältyvät syöte ja tulos.
-3. Muokkaa sääntöjä vasemman reunan TOML-luonnoksessa. **Refresh graph** päivittää
+3. Muokkaa sääntöjä vasemman reunan TOML-luonnoksessa. Editorissa on
+   TOML-värikoodaus, tekstin maalaus hiirellä ja oikean painikkeen valikko
+   (Cut/Copy/Paste/Select all). **Refresh graph** päivittää
    näkymän ja **Export copy** validoi säännöt ForgePathilla ennen uuden tiedoston
    luomista. Syötä viennille polku, jota ei vielä ole olemassa. **Save policy**
    validoi ja tallentaa luonnoksen takaisin avattuun tiedostoon. Käytä ensin
