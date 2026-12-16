@@ -136,6 +136,12 @@ Säännöt arvioidaan tiedostojärjestyksessä. Lisää tarkka HTTP-statuksen ja
 
 Forgepathin sisäisen virheluokituksen laajentaminen on ytimen kehitystyötä. Kun uusi virheluokka tarvitsee oman käsittelyhaaran ytimen reitityksessä, määritä yhteinen koodivakio `core/errors/codes.py`:ssä ja lisää luokitus `core/errors/classify.py`:hin. TOML-pohjan oma tunniste saa yleisen reititysluokan HTTP-statuksen ja virheen ominaisuuksien perusteella. Pohjan politiikka määrää sille asetetun jäähyn.
 
+### Alibaba Model Studion virhepohja
+
+Alibaba dokumentoi HTTP 429:n koodit `Throttling.AllocationQuota` ja `insufficient_quota` tokeninopeusrajoiksi. Pohja käyttää niille `RATE_LIMIT_EXCEEDED`-luokkaa, kun viesti ei ilmoita ilmaiskiintiön loppumisesta. Ilmaiskiintiöön viittaava 429 ja HTTP 403:n `AllocationQuota.FreeTierOnly` saavat luokan `QUOTA_EXCEEDED`. Tavallinen 403 `access_denied` saa käyttöoikeusluokan. Päiväkiintiön yhteensopivuussääntö ja välittäjien 402/456-varasäännöt käsitellään erikseen. [Alibaba Model Studion virhekoodit](https://www.alibabacloud.com/help/en/model-studio/error-code-start)
+
+Tunnistautumis- ja käyttöoikeusvirheille käytetään `agent.max_cooldown_seconds`-asetuksen mukaista jäähyä. HTTP 499 luokitellaan peruutukseksi, kun koodi tai viesti osoittaa peruutuksen. Muun 499-vastauksen varaluokka on `UNKNOWN_ERROR`. Kummassakin tapauksessa jäljitys merkitsee virheen ei-uudelleenyrityskelpoiseksi, ja määritetty varamalli voidaan silti kutsua samassa ajossa. Molempien politiikkojen tarjoajajäähy on pois käytöstä.
+
 ### BlockRunin virhepohja
 
 BlockRunin pohja käyttää tunnistautumis- ja käyttöoikeusvirheille `agent.max_cooldown_seconds`-asetuksen mukaista jäähyä. Tarjoajan palauttama HTTP 499 merkitään traceen ei-uudelleenyrityskelpoiseksi. Reititin voi silti kokeilla seuraavaa mallia samassa kutsussa. Käyttäjän käynnistämä ajon peruutus käsitellään erikseen.

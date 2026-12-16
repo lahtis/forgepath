@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import runpy
 import subprocess
 import sys
 import tomllib
@@ -55,6 +56,21 @@ def test_blueprint_simulation_command_matches_default_cases(monkeypatch, capsys)
             assert response["cooldown"] == case["expect_cooldown"], case["name"]
         if case["expect_code"] == rules["fallback"]["code"]:
             assert response["rule_id"] is None
+
+
+def test_alibaba_lint_detects_partially_shadowed_code_list() -> None:
+    root = Path(__file__).resolve().parents[1]
+    script = root / "error-rules/openai-compatible/check_errors.py"
+    rules = tomllib.loads((root / "src/forgepath/data/error-rules/alibaba-error-rules.toml").read_text())
+    lint = runpy.run_path(str(script))["lint"]
+    assert lint(rules) == []
+
+    quota = next(rule for rule in rules["rule"] if rule["id"] == "quota-429")
+    quota["when"]["body_code_in"].append("insufficient_quota")
+
+    findings = lint(rules)
+    assert len(findings) == 1
+    assert all(value in findings[0] for value in ("quota-429", "insufficient_quota", "alibaba-token-quota-429"))
 
 
 def test_openai_compatible_classification_lock() -> None:

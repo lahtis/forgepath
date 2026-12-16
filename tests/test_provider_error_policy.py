@@ -454,3 +454,76 @@ def test_blockrun_policy_status_cooldown_and_fallback(tmp_path, monkeypatch, sta
         assert error.meta["provider_code"] == str(body["code"])
     openings = [fields["cooldown_seconds"] for event, fields in events if event == "circuit_open"]
     assert openings == ([] if cooldown is None else [cooldown])
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "message", "rule_id", "error_code", "cooldown"),
+    [
+        (429, "insufficient_quota", "", "alibaba-token-quota-429", "RATE_LIMIT_EXCEEDED", 60),
+        (429, "Throttling.AllocationQuota", "", "alibaba-token-quota-429", "RATE_LIMIT_EXCEEDED", 60),
+        (429, "insufficient_quota", "Free allocated quota exceeded.",
+         "alibaba-free-allocation-429", "QUOTA_EXCEEDED", 180),
+        (429, "insufficient_credits", "", "quota-429", "QUOTA_EXCEEDED", 180),
+        (429, "FreeUsageLimitError", "", "daily-limit-429", "DAILY_LIMIT_EXCEEDED", 86400),
+        (403, "AllocationQuota.FreeTierOnly", "", "alibaba-free-quota-403", "QUOTA_EXCEEDED", 180),
+        (403, "access_denied", "", "access-denied-403", "ACCESS_DENIED", 180),
+        (403, "FreeTierError", "", "free-tier-403", "AUTH_BLOCKED", 180),
+        (403, "1910", "", "access-denied-403", "ACCESS_DENIED", 180),
+        (401, "MissingSessionID", "", "auth-failed-401", "AUTH_FAILED", 180),
+        (499, "request_cancelled", "", "request-cancelled-499", "REQUEST_CANCELLED", None),
+        (499, "", "Request cancelled.", "request-cancelled-text-499", "REQUEST_CANCELLED", None),
+        (499, "", "Other problem.", "fallback", "UNKNOWN_ERROR", None),
+        (402, "", "", "quota-402", "QUOTA_EXCEEDED", 180),
+        (456, "", "", "quota-456", "QUOTA_EXCEEDED", 180),
+        (413, "", "", "request-too-long-413", "REQUEST_TOO_LONG", None),
+        (414, "", "", "text-too-long-414", "TEXT_TOO_LONG", None),
+        (200, "model_not_found", "", "alibaba-model-404", "NOT_FOUND", 86400),
+    ],
+)
+def test_alibaba_policy_routing(tmp_path, monkeypatch, status, code, message, rule_id, error_code, cooldown):
+    rules = Path(__file__).resolve().parents[1] / "src/forgepath/data/error-rules/alibaba-error-rules.toml"
+    data = _config(str(rules))
+    data["router_templates"] = {
+        "alibaba": {"provider": "alibaba", "endpoints": ["alibaba"], "error_template": str(rules)},
+    }
+    data["providers"] = {
+        "alibaba": {
+            "base_url": "https://alibaba.example/v1", "model": "test-model", "error_policy": "alibaba",
+        },
+        "backup": data["providers"]["backup"],
+    }
+    data["roles"] = {"planner": {"chain": ["backup"]}, "coder": {"chain": ["alibaba", "backup"]}}
+    path = write_config_file(tmp_path / "config.toml", data)
+    router = ModelRouter.from_config(AgentConfig.load(path, read_dotenv=False))
+    events = []
+
+    def post(url, *_args, **_kwargs):
+        if "backup.example" in url:
+            return JSONPostResponse({"choices": [{"message": {"content": "ok"}}]}, http_status=200)
+        if status == 200:
+            return JSONPostResponse({"status": 404, "code": code}, http_status=200)
+        raise SafeHTTPError(
+            "Simulated Alibaba response", kind="http_status", status_code=status,
+            response_body=json.dumps({"error": {"code": code, "message": message}}),
+        )
+
+    monkeypatch.setattr("forgepath.core.providers.openai_compat._post_json_via_safe_utils", post)
+    monkeypatch.setattr("forgepath.core.router.random.uniform", lambda *_args: 1.0)
+    monkeypatch.setattr("forgepath.core.router.record_event", lambda event, **fields: events.append((event, fields)))
+    trace = start_request()
+    try:
+        assert router.complete("coder", "system", "hello").provider_used == "backup"
+    finally:
+        end_request()
+
+    error = trace.records[0]
+    assert error.error_code == error_code
+    assert error.meta["error_rule"] == rule_id
+    if status == 200:
+        assert error.http_status == 404
+        assert error.meta["response_http_status"] == 200
+        assert error.meta["provider_code"] == code
+    if error_code in {"AUTH_FAILED", "AUTH_BLOCKED", "ACCESS_DENIED", "REQUEST_CANCELLED", "UNKNOWN_ERROR"}:
+        assert error.meta["retryable"] is False
+    openings = [fields["cooldown_seconds"] for event, fields in events if event == "circuit_open"]
+    assert openings == ([] if cooldown is None else [cooldown])

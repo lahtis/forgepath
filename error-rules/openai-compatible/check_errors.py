@@ -66,14 +66,26 @@ def lint(data):
             problems.append(f"sääntö {rid}: tuntematon ehto {sorted(unknown)}")
         if rule.get("code") not in policies:
             problems.append(f"sääntö {rid}: koodilla {rule.get('code')} ei ole politiikkaa")
-        for earlier in rules[:i]:
-            if earlier.get("provider") not in (None, rule.get("provider")):
-                continue
+        earlier_rules = [
+            earlier for earlier in rules[:i]
+            if earlier.get("provider") in (None, rule.get("provider")) and earlier.get("when")
+        ]
+        for earlier in earlier_rules:
             if earlier.get("when") and implies(when, earlier["when"]):
                 problems.append(
                     f"sääntö {rid}: peitetty aiemmalla säännöllä {earlier.get('id')}"
                 )
                 break
+        else:
+            for key in ("body_code_in", "provider_code_in"):
+                codes = when.get(key)
+                if not isinstance(codes, list) or len(codes) < 2:
+                    continue
+                for code in codes:
+                    subset = {**when, key: [code]}
+                    shadow = next((earlier for earlier in earlier_rules if implies(subset, earlier["when"])), None)
+                    if shadow is not None:
+                        problems.append(f"sääntö {rid}: {key} {code!r} peittyy säännöllä {shadow['id']}")
     fallback = data.get("fallback", {}).get("code")
     if fallback and fallback not in policies:
         problems.append(f"fallback-koodilla {fallback} ei ole politiikkaa")
