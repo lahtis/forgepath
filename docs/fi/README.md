@@ -15,9 +15,9 @@ Tämä hakemisto sisältää `forgepath`-projektin käyttäjä- ja ylläpitodoku
    - [Alakomennot: config, hardware, providers](./kaytto.md#alakomennot)
    - [Poistumiskoodit](./kaytto.md#poistumiskoodit)
 3. **Provider-paketit (FPP)**
-   - [Paikallinen paketinhallinta](./kaytto.md#providers)
-   - [Paketointi, validointi, testaus ja asennus](./kaytto.md#providers)
-   - [Vienti, poisto ja rollback](./kaytto.md#providers)
+   - [Paikallinen paketinhallinta](./provider-paketit.md)
+   - [Paketointi, validointi, testaus ja asennus](./provider-paketit.md#komennot)
+   - [Asennuspolut, vienti ja rollback](./provider-paketit.md#asennuspolut)
    - [Suunnitelma ja formaatti](../suunnitelmat/provider-package-and-blueprint-editor.md)
 4. **Konfiguraatio**
    - [Kokonaiset TOML-esimerkit](./konfiguraatioesimerkit.md)
