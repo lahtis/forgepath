@@ -229,3 +229,68 @@ def test_model_switching_falls_back_to_static_when_dynamic_empty(monkeypatch) ->
     res = router.complete_messages("coder", [{"role": "user", "content": "hi"}])
     assert (res.provider_used, res.model_used) == ("p1", "model-static")
     assert calls == [("p1", "model-a"), ("p1", "model-static")]
+
+
+def test_stale_configured_model_warns_and_switches_before_first_request(monkeypatch) -> None:
+    cfg = AgentConfig.from_dict({
+        "providers": {
+            "p1": {
+                "base_url": "https://example.invalid/v1",
+                "model": "qwen2.5-coder:14b",
+                "model_switching": True,
+                "api_key_env": "",
+            },
+        },
+        "roles": {"planner": {"chain": ["p1"]}, "coder": {"chain": ["p1"]}},
+        "agent": {"cooldown_seconds": 0, "max_cooldown_seconds": 0, "model_policy": "dynamic-first"},
+    })
+    router = ModelRouter.from_config(cfg)
+    monkeypatch.setattr(router, "_available_models", lambda ep: ["qwen2.5-coder:7b", "llama3:8b"])
+    events = []
+    monkeypatch.setattr("forgepath.core.router.record_event", lambda name, **kw: events.append((name, kw)))
+
+    calls = []
+
+    def fake_post_chat_completion(ep, messages, timeout=120, temperature=None, extra_body=None, **kwargs):
+        calls.append((ep.name, ep.model))
+        return "ok", None, None
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post_chat_completion)
+    res = router.complete_messages("coder", [{"role": "user", "content": "hi"}])
+    assert res.model_used == "qwen2.5-coder:7b"
+    assert calls[0] == ("p1", "qwen2.5-coder:7b")
+    stale = [e for e in events if e[0] == "stale_model_detected"]
+    assert stale
+    assert stale[0][1]["configured_model"] == "qwen2.5-coder:14b"
+    assert stale[0][1]["suggested_model"] == "qwen2.5-coder:7b"
+
+
+def test_stale_configured_model_does_not_switch_when_static_only(monkeypatch) -> None:
+    cfg = AgentConfig.from_dict({
+        "providers": {
+            "p1": {
+                "base_url": "https://example.invalid/v1",
+                "model": "qwen2.5-coder:14b",
+                "model_switching": True,
+                "api_key_env": "",
+            },
+        },
+        "roles": {"planner": {"chain": ["p1"]}, "coder": {"chain": ["p1"]}},
+        "agent": {"cooldown_seconds": 0, "max_cooldown_seconds": 0, "model_policy": "static-only"},
+    })
+    router = ModelRouter.from_config(cfg)
+
+    def fail_fetch(ep):
+        raise AssertionError("dynamic model fetch should not run in static-only mode")
+
+    monkeypatch.setattr(router, "_available_models", fail_fetch)
+    calls = []
+
+    def fake_post_chat_completion(ep, messages, timeout=120, temperature=None, extra_body=None, **kwargs):
+        calls.append((ep.name, ep.model))
+        return "ok", None, None
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post_chat_completion)
+    res = router.complete_messages("coder", [{"role": "user", "content": "hi"}])
+    assert res.model_used == "qwen2.5-coder:14b"
+    assert calls == [("p1", "qwen2.5-coder:14b")]

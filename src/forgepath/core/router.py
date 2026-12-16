@@ -206,6 +206,8 @@ class ModelRouter:
         self._run_call_counts: dict[str, int] = {}
         self._model_sync_suggested_at: dict[tuple[str, str, str], float] = {}
         self._model_list_cache: dict[tuple[str, str], tuple[float, list[str]]] = {}
+        self._model_digest_cache: dict[tuple[str, str], tuple[float, str]] = {}
+        self._stale_model_warned: set[tuple[str, str, str]] = set()
         self._load_persisted_health()
 
     @classmethod
@@ -1257,21 +1259,56 @@ class ModelRouter:
         expanded: list[ProviderEndpoint] = []
         seen: set[tuple[str, str, str]] = set()
         for ep in candidates:
-            key = (ep.name, ep.base_url, ep.model)
-            if key not in seen:
-                expanded.append(ep)
-                seen.add(key)
             pcfg = provider_configs.get(ep.name)
+            dynamic_models: list[str] = []
+            if self.model_policy == "dynamic-first":
+                try:
+                    dynamic_models = [str(m).strip() for m in self._available_models(ep) if str(m).strip()]
+                except Exception:
+                    dynamic_models = []
+
+            # GFI-A4: detect stale configured model before first request when dynamic list is available.
+            configured_ep = ep
+            stale_replacement: str | None = None
+            if dynamic_models and not any(m == ep.model for m in dynamic_models):
+                stale_key = (ep.name, ep.base_url, ep.model)
+                suggested = suggest_available_model(ep.model, dynamic_models)
+                if stale_key not in self._stale_model_warned:
+                    self._stale_model_warned.add(stale_key)
+                    record_event(
+                        "stale_model_detected",
+                        provider=ep.name,
+                        configured_model=ep.model,
+                        suggested_model=suggested,
+                        available_count=len(dynamic_models),
+                        policy=self.model_policy,
+                    )
+                    logger.warning(
+                        "Configured model not found in provider model list: %s/%s (suggested=%s, policy=%s)",
+                        ep.name, ep.model, suggested or "-", self.model_policy,
+                    )
+                if self.model_policy == "dynamic-first" and suggested:
+                    stale_replacement = suggested
+
+            if stale_replacement:
+                repl_key = (ep.name, ep.base_url, stale_replacement)
+                if repl_key not in seen:
+                    expanded.append(replace(ep, model=stale_replacement))
+                    seen.add(repl_key)
+                # Keep configured stale model as fallback after replacement.
+                key = (ep.name, ep.base_url, ep.model)
+                if key not in seen:
+                    expanded.append(configured_ep)
+                    seen.add(key)
+            else:
+                key = (ep.name, ep.base_url, ep.model)
+                if key not in seen:
+                    expanded.append(configured_ep)
+                    seen.add(key)
+
             if not pcfg or not bool(getattr(pcfg, "model_switching", False)):
                 continue
-            alternates: list[str] = []
-            if self.model_policy != "static-only":
-                try:
-                    alternates = [str(m).strip() for m in self._available_models(ep) if str(m).strip()]
-                except Exception:
-                    alternates = []
-            if not alternates:
-                alternates = [str(m) for m in (getattr(pcfg, "models", []) or []) if str(m).strip()]
+            alternates = dynamic_models if dynamic_models else [str(m) for m in (getattr(pcfg, "models", []) or []) if str(m).strip()]
             for model_name in alternates:
                 if model_name == ep.model:
                     continue
