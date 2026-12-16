@@ -4,6 +4,7 @@ import fnmatch
 import importlib.util
 import re
 import shutil
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -1214,7 +1215,7 @@ def create_builtin_tools(
 
     def run_tests(path: str | None = None, timeout: int = 120) -> dict[str, Any]:
         """Run pytest (best effort) inside the repository and return summarized output. Validation observation (local)."""
-        cmd = ["python3", "-m", "pytest", "-q"]
+        cmd = [sys.executable, "-m", "pytest", "-q"]
         if path:
             _resolve_in_repo(root, path)
             cmd.append(path)
@@ -1234,7 +1235,7 @@ def create_builtin_tools(
         """Check lint or formatting with Ruff on a path inside the repository, without applying fixes."""
         _resolve_in_repo(root, path)
         action = ["format", "--check"] if format_check else ["check"]
-        cmd = ["python3", "-m", "ruff", *action, path]
+        cmd = [sys.executable, "-m", "ruff", *action, path]
         res = run_subprocess(cmd, cwd=root, timeout=timeout, shell=False)
         return _validation_observation(
             tool="run_linter",
@@ -1255,7 +1256,7 @@ def create_builtin_tools(
             raise ValueError(f"Unknown type checker; expected one of {', '.join(supported)}.")
         attempts = []
         for name in (checker,) if checker is not None else supported:
-            cmd = ["python3", "-m", name, path]
+            cmd = [sys.executable, "-m", name, path]
             res = run_subprocess(cmd, cwd=root, timeout=timeout, shell=False)
             attempts.append({
                 "tool": name,

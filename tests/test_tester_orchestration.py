@@ -1,4 +1,5 @@
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -213,7 +214,7 @@ def test_required_tester_checks_gate_apply(
     monkeypatch.setattr(builtin, "run_subprocess", run_check)
     result = orchestrate_diff_task("change", engine, no_branch=True, enable_reviewer=reviewer_enabled)
 
-    candidate_commands = [["python3", "-m", "pytest", "-q"], ["python3", "-m", "ruff", "check", "."]]
+    candidate_commands = [[sys.executable, "-m", "pytest", "-q"], [sys.executable, "-m", "ruff", "check", "."]]
     # Checks may run in parallel per candidate; order within a candidate is not guaranteed.
     assert len(commands) == len(candidate_commands) * expected_candidates
     for i in range(expected_candidates):
@@ -296,9 +297,9 @@ def test_required_named_static_check_runs_only_the_requested_tool(tmp_path, monk
         else:
             assert len(commands) == expected_candidates
     elif check == "ruff-format":
-        assert commands == [["python3", "-m", "ruff", "format", "--check", "."]] * expected_candidates
+        assert commands == [[sys.executable, "-m", "ruff", "format", "--check", "."]] * expected_candidates
     else:
-        assert commands == [["python3", "-m", check, "."]] * expected_candidates
+        assert commands == [[sys.executable, "-m", check, "."]] * expected_candidates
 
     assert result.test_results["checks"][check]["status"] == status
     reviewer_prompt = router.calls[-1]["messages"][1]["content"]

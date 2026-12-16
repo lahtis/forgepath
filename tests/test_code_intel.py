@@ -81,9 +81,9 @@ def test_analyze_file_symbols_parses_once(tmp_path, monkeypatch):
     real_parse = ast.parse
     parsed_paths = []
 
-    def count_parse(source, *, filename):
+    def count_parse(source, filename="<unknown>", mode="exec", **kwargs):
         parsed_paths.append(filename)
-        return real_parse(source, filename=filename)
+        return real_parse(source, filename, mode, **kwargs)
 
     monkeypatch.setattr(ast, "parse", count_parse)
     symbols, error = analyze_file_symbols(path)

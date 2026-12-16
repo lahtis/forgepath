@@ -1,4 +1,5 @@
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -417,7 +418,7 @@ def test_diff_fallback_to_edit_on_patch_check_failure(tmp_path, monkeypatch, tes
         roles_extra = {"tester": {"required_checks": ["ruff"]}}
 
         def run_check(command, *, cwd, timeout, shell):
-            assert command == ["python3", "-m", "ruff", "check", "."]
+            assert command == [sys.executable, "-m", "ruff", "check", "."]
             source = (cwd / "a.py").read_text()
             if tester_outcome == "unavailable":
                 assert source == "def f():\n    return 2\n"

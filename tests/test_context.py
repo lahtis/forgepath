@@ -70,9 +70,9 @@ def test_repo_map_and_symbols_share_current_python_tree(tmp_path, monkeypatch):
     real_parse = ast.parse
     parsed_paths = []
 
-    def count_parse(source, *, filename):
+    def count_parse(source, filename="<unknown>", mode="exec", **kwargs):
         parsed_paths.append(filename)
-        return real_parse(source, filename=filename)
+        return real_parse(source, filename, mode, **kwargs)
 
     monkeypatch.setattr(ast, "parse", count_parse)
     cache = PythonAstCache()
