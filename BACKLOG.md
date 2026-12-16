@@ -271,6 +271,7 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [x] egui-editorin TOML-näkymässä on värikoodaus ja oikean painikkeen muokkausvalikko (cut/copy/paste/select all).
 - [x] egui-prototyypin yksikkötestit on siirretty kansioon `src/forgepath/ui/egui/src/tests/`.
 - [x] docs/fi/virhekoodit-ja-reititys.md mainitsee Forgepath Blueprint Editor and Simulation -prototyypin ja sen ominaisuudet.
+- [x] `naga-error-rules.toml` normalisoitu muiden provideripohjien mukaiseksi; `zai-error-rules.toml` tarkistettu (ei muutostarvetta).
 - [ ] egui: simulaatiossa palluraa voi seurata automaattisesti ja aktiivinen solmu korostuu hetkellisesti (esim. reunaväri).
 - [x] Networkin benchmark-toisto askeltaa ajon 1.48 Diff-tehtävän 02 tarjoajatapahtumat JSONL-lokista ja näyttää ne animoidussa reittigraafissa.
 - [x] Benchmark-toiston tapahtuma- ja tuloslaatikot näkyvät yhtä aikaa, ja pallo vaihtaa reittiä tapahtuman mukaan.

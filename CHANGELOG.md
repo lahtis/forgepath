@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Normalize `naga-error-rules.toml` to match other provider error templates (draft status, standard auth/cancel/unknown policies, remove non-provider rules and inconsistent extra fields).
 - docs: describe Forgepath Blueprint Editor and Simulation in the Finnish error-routing guide.
 - egui: make TOML context-menu copy and cut actions apply to the selected text.
 - egui: preserve TOML editor selection when using the right-click edit menu.

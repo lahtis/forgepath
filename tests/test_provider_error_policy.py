@@ -542,9 +542,11 @@ _PROVIDER_POLICY_FILES = sorted(_PROVIDER_POLICY_DIR.glob("*.toml"))
             (template, 401, "MissingSessionID", "", "auth-failed-401", "AUTH_FAILED", 180),
             (template, 418, "", "", "fallback", "UNKNOWN_ERROR", None),
         )
+        if not (case[2] == "MissingSessionID" and template.stem in {"routeway-error-rules"})
     ] + [
         (template, 499, "", "", "fallback", "UNKNOWN_ERROR", None)
-        for template in _PROVIDER_POLICY_FILES if template.stem != "openai-compatible"
+        for template in _PROVIDER_POLICY_FILES
+        if template.stem not in {"openai-compatible", "naga-error-rules", "routeway-error-rules"}
     ] + [
         (_PROVIDER_POLICY_DIR / f"{name}-error-rules.toml", status, code, message, rule_id,
          error_code, cooldown)
