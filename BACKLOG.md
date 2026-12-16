@@ -935,8 +935,9 @@ Tavoite: yhdistää kevyt koodieditori ja ForgePath-agentti samaan transaktiomal
 - [x] **GFI-A4** Havaitse vanhentunut konfiguroitu malli ennen ensimmäistä pyyntöä, kun dynaaminen lista on saatavilla; kirjaa varoitus ja vaihda politiikan sallimissa rajoissa.
   - Riippuvuudet. GFI-A1 (valmis). GFI-A2 (valmis).
   - Toteutus: dynamic-first-politiikassa router vertaa konfiguroidun mallin dynaamiseen `/models`-listaan ennen ensimmäistä pyyntöä, kirjaa `stale_model_detected`-varoituksen ja nostaa ehdotetun saatavilla olevan mallin ensimmäiseksi (konfiguroitu malli jää fallbackiksi). `static-only`/`off` ei hae/switchaa.
-- [ ] **GFI-A5** Arvioi `ProviderEndpoint`-olion yhden mallin oletus ja tee tarvittava laajennus/rakenne dynamic-first-valinnalle.
+- [x] **GFI-A5** Arvioi `ProviderEndpoint`-olion yhden mallin oletus ja tee tarvittava laajennus/rakenne dynamic-first-valinnalle.
   - Riippuvuudet. GFI-A1 (valmis).
+  - Toteutus/arvio: yksi `model`-kenttä per endpoint-instanssi riittää candidate-malliksi, koska router luo vaihtoehdot `replace(ep, model=...)`. Lisätty `configured_model`-kenttä säilyttämään alkuperäinen konfiguroitu malli dynaamisen valinnan rinnalla (observability/debug/identity).
 
 ### B. Mallien kyvykkyys ja identiteetti
 

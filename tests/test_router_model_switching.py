@@ -294,3 +294,15 @@ def test_stale_configured_model_does_not_switch_when_static_only(monkeypatch) ->
     res = router.complete_messages("coder", [{"role": "user", "content": "hi"}])
     assert res.model_used == "qwen2.5-coder:14b"
     assert calls == [("p1", "qwen2.5-coder:14b")]
+
+
+def test_provider_endpoint_preserves_configured_model_when_cloned() -> None:
+    from dataclasses import replace
+
+    from forgepath.core.providers.openai_compat import ProviderEndpoint
+
+    ep = ProviderEndpoint(name="p", base_url="http://x/v1", model="configured")
+    alt = replace(ep, model="dynamic")
+    assert ep.configured_model == "configured"
+    assert alt.configured_model == "configured"
+    assert alt.model == "dynamic"

@@ -345,7 +345,7 @@ def test_sse_cancel_after_partial_response_does_not_fallback_or_apply_diff(tmp_p
                 "fallback": {"base_url": f"http://127.0.0.1:{s2.server_port}/v1", "model": "m2"},
             },
             "roles": {"planner": {"chain": ["primary", "fallback"]}, "coder": {"chain": ["primary", "fallback"]}},
-            "agent": {"load_dotenv": False, "verify_default": False, "stream_responses": True, "max_retries": 1},
+            "agent": {"load_dotenv": False, "verify_default": False, "stream_responses": True, "max_retries": 1, "model_policy": "off", "state_db": str(tmp_path / "state.db")},
         })
         router = ModelRouter.from_config(cfg)
         cancel = threading.Event()

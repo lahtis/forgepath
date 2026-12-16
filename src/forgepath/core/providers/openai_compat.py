@@ -49,6 +49,11 @@ class ProviderEndpoint:
     extra_body: dict[str, Any] = field(default_factory=dict)
     num_ctx: int | None = None
     error_policy: ProviderErrorPolicy | None = field(default=None, repr=False)
+    configured_model: str = ""  # original configured model; `model` may be a dynamic candidate
+
+    def __post_init__(self) -> None:
+        if not self.configured_model:
+            self.configured_model = self.model
 
     @property
     def is_ollama(self) -> bool:
