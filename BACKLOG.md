@@ -850,8 +850,12 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 - [x] **ERR-DRAFT-1** Lisää toimitetut virhepohjat ja parseriehdotus versionhallintaan. Tarkista TOML, ajonaikainen skeema ja sääntöjen arviointijärjestys.
 - [x] **ERR-DRAFT-3** Siirrä tarjoajapohjat ja parseriehdotus `src/forgepath/data/error-rules/`-kansioon ja päivitä viittaukset.
   - Riippuvuudet. ERR-DRAFT-1 (valmis).
-- [ ] **ERR-DRAFT-2** Varmenna yleisten HTTP-sääntöjen etusija CheapLLM-, Kilo-, NVIDIA- ja Regolo-pohjissa ennen käyttöönottoa.
-  - Riippuvuudet. ERR-DRAFT-1 (valmis). Tarjoajien varmennetut virhevastaukset ja odotetut luokitukset (auki).
+- [x] **ERR-DRAFT-2** Korjaa tarjoajapohjien verkottomasti varmennettu sääntöjärjestys. CheapLLM:n laaja 429, Kilon ja Regolon 403 sekä NVIDIA:n 403 ja 422 tulevat tarkempien sääntöjen jälkeen. Poista päällekkäiset varasäännöt ja rajaa yhteispohjan OpenCode- ja Mistral-erikoistapaukset.
+  - Riippuvuudet. ERR-DRAFT-1 (valmis).
+- [x] **ERR-DRAFT-4** Varmenna pakattujen virhepohjien skeema, sääntötarkistin ja reitittimen toiminta verkottomasti. Määrittele tunnistusvirheiden jäähy ja tuntemattoman virheen käsittely. Erota tarjoajapohjissa tunnistettu 499-peruutus pelkästä statuksesta ja säilytä Cloudflaren 3008-virheen uusintakäytös.
+  - Riippuvuudet. ERR-DRAFT-2, ERR-CF-5 ja ERR-ALIBABA-1–4 (valmis).
+- [ ] **ERR-DRAFT-5** Varmenna tarjoajaluonnosten oikeat HTTP-statukset, runkokoodit ja mahdolliset Retry-After-otsakkeet ennen kuin niiden osumia käsitellään palvelussa varmennettuina. Kohdenna ensimmäinen kierros CheapLLM:n 429:n erotteluun, Kilon, NVIDIA:n ja Regolon 403:n sekä NVIDIA:n 422:n alakoodien tunnistukseen ja Infercomin sekä SambaNovan `insufficient_quota`-tulkintaan. Varmenna statuspohjaiset varasäännöt ja viestitekstiin perustuvat osumat vastausten perusteella.
+  - Riippuvuudet. ERR-DRAFT-4 (valmis). Tarjoajakohtaiset redaktoidut API-vastaukset ja tarvittavat tili-/palveluympäristöt (auki). ERR-HEADER-2, ERR-CODE-2 ja ERR-FIXTURE-1 seuraavat yksilöityjä tapauksia.
 - [x] [Virhesääntöparserin nykytila ja jatkotyöt](src/forgepath/data/error-rules/parser-laajennus-ehdotus.md) kuvaa toteutetun taulukkopolun ja viittaa alla oleviin avoimiin tehtäviin.
 - [x] **ERR-HEADER-1** Tue `X-Error-Code`-otsaketta opt-in-virhepohjan varalähteenä rungon jälkeen. xKiron pohja ja otsakkeen etusijajärjestys varmennettu reitittimen verkottomalla testillä.
   - Riippuvuudet. Nykyinen HTTP- ja virhepolitiikkakerros (valmis).
@@ -873,7 +877,7 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - Riippuvuudet. ERR-ALIBABA-1 ja nykyinen `check_errors.py` (valmis).
 - [x] **ERR-BLOCKRUN-1** Määritä BlockRunin tunnistus- ja käyttöoikeusvirheille enimmäisjäähy, kuvaa tarjoajan 499-peruutuksen käytös ja dokumentoi rungon statuskenttien etusija. Reitittimen testit kattavat jäähyn, varamallin sekä HTTP 200:n sisäiset maksuhylkäykset.
   - Riippuvuudet. Nykyinen virhepolitiikka ja reitittimen jäähyn toteutus (valmis).
-- [ ] **ERR-BLOCKRUN-2** Arvioi BlockRunin pohjan `node_breaker`- ja `affects_quality`-metatietojen kytkentä ja varmennus.
+- [ ] **ERR-BLOCKRUN-2** Arvioi, tarvitaanko tulevaisuudessa virhepohjien ohjausta poolin katkaisijalle tai laatutilastoille. Toimimattomat `node_breaker`- ja `affects_quality`-asetukset poistettiin pohjista ERR-DRAFT-4:ssä.
   - Riippuvuudet. Poolin katkaisija, laatutilastot ja virhepolitiikka (valmis). Päätös metatietojen ajonaikaisesta vaikutuksesta (auki).
 - [ ] **ERR-FIXTURE-1** Varmenna Nousin, OVHcloudin ja Synapin virherungot ja päivitä tarjoajakohtaiset polut sekä säännöt havaintojen perusteella.
   - Riippuvuudet. Redaktoidut, aidot tarjoajavastaukset (auki).

@@ -14,7 +14,7 @@ Forgepathin yhteinen luonnos virheiden tunnistukseen ja niiden pohjalta tehtävi
 
 Toimitetut tarjoajakohtaiset TOML-pohjat ja parserilaajennuksen ehdotus ovat [paketin virhepohjakansiossa](../../src/forgepath/data/error-rules/). Cloudflare on sisäänrakennettu pohja. Muut luonnokset voi ottaa käyttöön valitsemalla TOML-tiedoston erikseen. Pohjille on tehty ajonaikainen skeematarkistus ja sääntöjärjestyksen simulointi. Tarjoajien vastemuotojen live-varmennus on erillinen työ.
 
-Simuloinnissa CheapLLM:n laaja 429-sääntö ohitti tarkempia päivä- ja saldorajasääntöjä. Kilon ja Regolon yleinen 403 sekä NVIDIA:n yleiset 403 ja 422 ohittivat myös tarkempia sääntöjä. Näiden etusija on auki tehtävässä ERR-DRAFT-2. `vercel.toml` ja `vercel-error-rules.toml` ovat sisällöltään samat.
+Virhepohjien päällekkäiset ehdot on poistettu ja tarkemmat ehdot arvioidaan ennen tarjoajakohtaisia varasääntöjä. Kaikki pakatut pohjat tarkistetaan ajonaikaisella parserilla, sääntötarkistimella ja verkottomilla reititintesteillä. `vercel.toml` ja `vercel-error-rules.toml` ovat saman pohjan yhteensopivat tiedostonimet. Tarjoajakohtaisten HTTP-vastausten live-varmennus on backlogissa tehtävänä ERR-DRAFT-5.
 
 ## Ajo
 

@@ -71,13 +71,13 @@ def lint(data):
             if earlier.get("provider") in (None, rule.get("provider")) and earlier.get("when")
         ]
         for earlier in earlier_rules:
-            if earlier.get("when") and implies(when, earlier["when"]):
+            if implies(when, earlier["when"]):
                 problems.append(
                     f"sääntö {rid}: peitetty aiemmalla säännöllä {earlier.get('id')}"
                 )
                 break
         else:
-            for key in ("body_code_in", "provider_code_in"):
+            for key in ("body_code_in", "provider_code_in", "status_in"):
                 codes = when.get(key)
                 if not isinstance(codes, list) or len(codes) < 2:
                     continue

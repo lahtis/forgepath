@@ -400,7 +400,7 @@ code = "SERVICE_UNAVAILABLE"
         (401, {}, "auth-failed-401", "AUTH_FAILED", 180.0),
         (403, {"error": {"code": "FreeTierError"}}, "free-tier-403", "AUTH_BLOCKED", 180.0),
         (403, {}, "access-denied-403", "ACCESS_DENIED", 180.0),
-        (499, {}, "request-cancelled-499", "REQUEST_CANCELLED", None),
+        (499, {"error": {"code": "request_cancelled"}}, "request-cancelled-499", "REQUEST_CANCELLED", None),
         (200, {"status": 402, "code": "PAYMENT_UNFUNDED"},
          "blockrun-payment-402", "PAYMENT_METHOD_REQUIRED", 180.0),
         (200, {"status": 402, "code": 403}, "quota-402", "QUOTA_EXCEEDED", 180.0),
@@ -526,4 +526,87 @@ def test_alibaba_policy_routing(tmp_path, monkeypatch, status, code, message, ru
     if error_code in {"AUTH_FAILED", "AUTH_BLOCKED", "ACCESS_DENIED", "REQUEST_CANCELLED", "UNKNOWN_ERROR"}:
         assert error.meta["retryable"] is False
     openings = [fields["cooldown_seconds"] for event, fields in events if event == "circuit_open"]
+    assert openings == ([] if cooldown is None else [cooldown])
+
+
+_PROVIDER_POLICY_DIR = Path(__file__).resolve().parents[1] / "src/forgepath/data/error-rules"
+_PROVIDER_POLICY_FILES = sorted(_PROVIDER_POLICY_DIR.glob("*.toml"))
+
+
+@pytest.mark.parametrize(
+    ("template", "status", "code", "message", "rule_id", "error_code", "cooldown"),
+    [
+        case
+        for template in _PROVIDER_POLICY_FILES
+        for case in (
+            (template, 401, "MissingSessionID", "", "auth-failed-401", "AUTH_FAILED", 180),
+            (template, 418, "", "", "fallback", "UNKNOWN_ERROR", None),
+        )
+    ] + [
+        (template, 499, "", "", "fallback", "UNKNOWN_ERROR", None)
+        for template in _PROVIDER_POLICY_FILES if template.stem != "openai-compatible"
+    ] + [
+        (_PROVIDER_POLICY_DIR / f"{name}-error-rules.toml", status, code, message, rule_id,
+         error_code, cooldown)
+        for name, status, code, message, rule_id, error_code, cooldown in (
+            ("cheapllm", 429, "insufficient_quota", "", "quota-429", "QUOTA_EXCEEDED", 180),
+            ("cheapllm", 429, "FreeUsageLimitError", "", "daily-limit-429", "DAILY_LIMIT_EXCEEDED", 86400),
+            ("cheapllm", 429, "", "", "cheapllm-concurrency-429", "CONCURRENCY_LIMIT_EXCEEDED", 5),
+            ("cheapllm", 504, "", "", "cheapllm-stall-504", "TIMEOUT", 60),
+            ("kilo", 403, "FreeTierError", "", "free-tier-403", "AUTH_BLOCKED", 180),
+            ("kilo", 403, "", "", "kilo-org-policy-403", "ACCESS_DENIED", 180),
+            ("nvidia", 403, "model_requires_paid_plan", "", "paid-plan-403", "MODEL_REQUIRES_PAID_PLAN", 86400),
+            ("nvidia", 422, "endpoint_unavailable", "", "endpoint-unavailable-code", "ENDPOINT_UNAVAILABLE", 60),
+            ("nvidia", 422, "", "The endpoint is unavailable", "endpoint-unavailable-text", "ENDPOINT_UNAVAILABLE", 60),
+            ("nvidia", 422, "", "", "nvidia-validation-422", "INVALID_REQUEST", None),
+            ("regolo", 403, "FreeTierError", "", "free-tier-403", "AUTH_BLOCKED", 180),
+            ("regolo", 403, "1910", "", "regolo-permission-403", "ACCESS_DENIED", 180),
+            ("infercom", 429, "insufficient_quota", "", "infercom-quota-429", "RATE_LIMIT_EXCEEDED", 60),
+            ("sambanova", 429, "insufficient_quota", "", "sambanova-quota-429", "QUOTA_EXCEEDED", 180),
+            ("cohere", 402, "", "", "cohere-billing-402", "QUOTA_EXCEEDED", 180),
+            ("nous", 402, "", "", "nous-payment-402", "QUOTA_EXCEEDED", 180),
+            ("requesty", 404, "", "", "requesty-model-404", "NOT_FOUND", 86400),
+            ("requesty", 504, "", "", "requesty-provider-down", "SERVICE_UNAVAILABLE", 60),
+            ("openrouter", 503, "", "", "openrouter-no-provider-503", "SERVICE_UNAVAILABLE", 60),
+            ("synap", 503, "", "", "synap-capacity-503", "SERVICE_UNAVAILABLE", 60),
+        )
+    ],
+    ids=lambda value: value.stem if isinstance(value, Path) else None,
+)
+def test_audited_error_template_routes_to_backup(
+    tmp_path, monkeypatch, template, status, code, message, rule_id, error_code, cooldown,
+):
+    provider = tomllib.loads(template.read_text(encoding="utf-8"))["kind"]
+    data = _config(str(template))
+    data["router_templates"]["groq-pilot"]["provider"] = provider
+    data["providers"]["groq"]["base_url"] = "https://provider.example/v1"
+    path = write_config_file(tmp_path / "config.toml", data)
+    router = ModelRouter.from_config(AgentConfig.load(path, read_dotenv=False))
+    events = []
+
+    def post(url, *_args, **_kwargs):
+        if "backup.example" in url:
+            return JSONPostResponse({"choices": [{"message": {"content": "ok"}}]}, http_status=200)
+        assert url == "https://provider.example/v1/chat/completions"
+        raise SafeHTTPError(
+            "Simulated provider response", kind="http_status", status_code=status,
+            response_body=json.dumps({"error": {"code": code, "message": message}}),
+        )
+
+    monkeypatch.setattr("forgepath.core.providers.openai_compat._post_json_via_safe_utils", post)
+    monkeypatch.setattr("forgepath.core.router.random.uniform", lambda *_args: 1.0)
+    monkeypatch.setattr("forgepath.core.router.record_event", lambda event, **fields: events.append((event, fields)))
+    trace = start_request()
+    try:
+        assert router.complete("coder", "system", "hello").provider_used == "backup"
+    finally:
+        end_request()
+
+    assert [record.outcome for record in trace.records] == ["failover", "success"]
+    error = trace.records[0]
+    assert error.error_code == error_code
+    assert error.meta["error_rule"] == rule_id
+    if error_code in {"AUTH_FAILED", "AUTH_BLOCKED", "ACCESS_DENIED", "UNKNOWN_ERROR"}:
+        assert error.meta["retryable"] is False
+    openings = [fields["cooldown_seconds"] for name, fields in events if name == "circuit_open"]
     assert openings == ([] if cooldown is None else [cooldown])

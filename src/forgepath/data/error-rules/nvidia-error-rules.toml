@@ -6,12 +6,13 @@
 
 schema_version = 1
 kind = "nvidia"
+status = "draft"
 
 [parse]
 # Mistä kentistä palvelun oma virhekoodi luetaan.
 body_code_fields = ["title", "type", "code"]
-# Statuksen varalähteet, kun HTTP-status on 200, 201 tai 202 mutta runko kertoo virheestä.
-# Vain ylimmän tason kentät. Todellinen HTTP-status säilyy jäljityksessä.
+# Tunnistetussa 2xx-virhevastauksessa ensimmäinen 400–599-arvo kentistä
+# status ja code määrää sääntöjen statuksen. Virhekoodi luetaan erikseen.
 body_status_fields = ["status", "code"]
 # Retry-After luetaan sekunteina tai HTTP-päiväyksenä.
 retry_after_header = true
@@ -19,22 +20,6 @@ retry_after_header = true
 # ---------------------------------------------------------------------------
 # Tunnistussäännöt: ehto -> agentin koodi
 # ---------------------------------------------------------------------------
-
-[[rule]]
-id = "nvidia-model-access-403"
-# Avain ei oikeutettu tähän malliin (mallikohtainen).
-when = { status = 403 }
-code = "ACCESS_DENIED"
-[[rule]]
-id = "nvidia-validation-422"
-# Validointi tai sisältöturvallisuus.
-when = { status = 422 }
-code = "INVALID_REQUEST"
-[[rule]]
-id = "missing-session-id"
-when = { body_code_in = ["MissingSessionID", "missing_session_id"] }
-code = "MISSING_SESSION_ID"
-# TODO: onko OpenCode-kohtainen? Siirrä silloin provider = "opencode" -rajaukseen.
 
 [[rule]]
 id = "quota-402"
@@ -76,19 +61,13 @@ when = { status = 403, body_code_in = ["model_requires_paid_plan"] }
 code = "MODEL_REQUIRES_PAID_PLAN"
 
 [[rule]]
-id = "mistral-plan-required-1910"
-# Mistral: 403 with provider code 1910 indicates missing API activation / paid plan.
-when = { status = 403, body_code_in = ["1910"] }
-code = "MODEL_REQUIRES_PAID_PLAN"
-
-[[rule]]
 id = "free-tier-403"
 when = { status = 403, body_code_in = ["FreeTierError"] }
 code = "AUTH_BLOCKED"
 
 [[rule]]
-id = "access-denied-403"
-# Kattaa permission_error-koodin ja pelkän statuksen.
+id = "nvidia-model-access-403"
+# Avain ei oikeutettu tähän malliin (mallikohtainen).
 when = { status = 403 }
 code = "ACCESS_DENIED"
 
@@ -155,14 +134,19 @@ when = { status = 422, body_code_in = ["endpoint_unavailable"] }
 code = "ENDPOINT_UNAVAILABLE"
 
 [[rule]]
-id = "invalid-request-422"
+id = "nvidia-validation-422"
+# Validointi tai sisältöturvallisuus.
 when = { status = 422 }
 code = "INVALID_REQUEST"
 
 [[rule]]
 id = "request-cancelled-499"
-# Kattaa request_cancelled-koodin ja viestin "request cancelled".
-when = { status = 499 }
+when = { status = 499, body_code_in = ["request_cancelled"] }
+code = "REQUEST_CANCELLED"
+
+[[rule]]
+id = "request-cancelled-text-499"
+when = { status = 499, text_contains = "request cancelled" }
 code = "REQUEST_CANCELLED"
 
 [[rule]]
@@ -194,24 +178,25 @@ temporary = false
 cooldown = "none"
 hint = "Pyynnön virhe. Ei jäähyä."
 
-[policy.MISSING_SESSION_ID]
-temporary = false
-cooldown = "none"
-hint = "Tarkista OpenCode-istunnon vaatimukset."
-
 [policy.AUTH_FAILED]
+cooldown = "max"
+retryable = false
+retry_after = "ignore"
 temporary = false
-# TODO tarkista koodista: jäähy
 hint = "Tarkista tunnistautuminen."
 
 [policy.AUTH_BLOCKED]
+cooldown = "max"
+retryable = false
+retry_after = "ignore"
 temporary = false
-# TODO tarkista koodista: jäähy
 hint = "Tarkista, salliiko palvelu käytetyn asiakkaan."
 
 [policy.ACCESS_DENIED]
+cooldown = "max"
+retryable = false
+retry_after = "ignore"
 temporary = false
-# TODO tarkista koodista: jäähy
 hint = "Tarkista palvelun käyttöoikeus."
 
 [policy.QUOTA_EXCEEDED]
@@ -219,7 +204,6 @@ temporary = false
 cooldown = "max"
 retry_after = "ignore"
 backoff_growth = false
-affects_quality = false        # ehdotus, perustuu laatupisteosioon
 hint = "Saldo tai kiintiö on loppu. Sama politiikka kuin HTTP 402."
 
 [policy.DAILY_LIMIT_EXCEEDED]
@@ -229,29 +213,22 @@ cap_hours = 24
 default_hours = 24
 retry_after = "use_capped"
 backoff_growth = false
-node_breaker = false           # TODO tarkista koodista
-affects_quality = false        # ehdotus
 
 [policy.CONCURRENCY_LIMIT_EXCEEDED]
 temporary = true
 cooldown = "transient"
 base_max_seconds = 5
-node_breaker = true
-affects_quality = false        # ehdotus
 
 [policy.RATE_LIMIT_EXCEEDED]
 temporary = true
 cooldown = "transient"
 base_clamp_seconds = [30, 300]
 retry_after = "floor"
-node_breaker = true
-affects_quality = false        # ehdotus
 
 [policy.MODEL_REQUIRES_PAID_PLAN]
 temporary = false
 cooldown = "quarantine"
 quarantine_hours = 24
-scope = "provider_model"
 backoff_growth = false
 hint = "Malli vaatii maksullisen suunnitelman."
 
@@ -259,7 +236,6 @@ hint = "Malli vaatii maksullisen suunnitelman."
 temporary = false
 cooldown = "quarantine"
 quarantine_hours = 24
-scope = "provider_model"
 backoff_growth = false
 hint = "Tarkista mallin tunniste ja API-osoite."
 
@@ -277,8 +253,6 @@ hint = "Pyyntöön liittyvä virhe."
 temporary = true
 cooldown = "transient"
 retry_after = "floor"
-node_breaker = true
-affects_quality = false        # ehdotus
 
 [policy.REQUEST_TOO_LONG]
 temporary = false
@@ -294,25 +268,21 @@ hint = "Tarkista pyynnön pituus, jos ongelma toistuu."
 temporary = true
 cooldown = "transient"
 retry_after = "floor"
-node_breaker = true
-affects_quality = false        # ehdotus
 
 [policy.REQUEST_CANCELLED]
+cooldown = "none"
+retryable = false
+retry_after = "ignore"
+hint = "Palvelu keskeytti pyynnön. Reititin voi kokeilla seuraavaa mallia."
 temporary = true
-retryable = true
-# TODO tarkista koodista: jäähy
-affects_quality = false        # ehdotus
-hint = "Käyttäjän oma peruutus ei saa aiheuttaa turhaa automaattista uudelleenajoa ylemmällä tasolla."
 
 [policy.SERVICE_UNAVAILABLE]
 temporary = true
 cooldown = "transient"
 retry_after = "floor"
-node_breaker = true
-affects_quality = false        # ehdotus
 
-# TODO tarkista koodista: UNKNOWN_ERROR-politiikka (jäähy). Dokumentin mukaan
-# tuntematon virhe ei laukaise solmun katkaisijaa.
 [policy.UNKNOWN_ERROR]
+cooldown = "none"
+retryable = false
+retry_after = "ignore"
 temporary = false
-node_breaker = false

@@ -12,7 +12,7 @@ import pytest
 
 from forgepath.cli._parser import main
 from forgepath.core.error_rules import evaluate_error_rules
-from forgepath.core.provider_error_policy import load_builtin_error_template
+from forgepath.core.provider_error_policy import load_builtin_error_template, parse_provider_error_template
 
 
 @pytest.mark.parametrize("builtin", [True, False])
@@ -58,6 +58,18 @@ def test_blueprint_simulation_command_matches_default_cases(monkeypatch, capsys)
             assert response["rule_id"] is None
 
 
+def test_all_packaged_error_templates_pass_runtime_validation_and_lint() -> None:
+    root = Path(__file__).resolve().parents[1]
+    script = root / "error-rules/openai-compatible/check_errors.py"
+    lint = runpy.run_path(str(script))["lint"]
+
+    template_dir = root / "src/forgepath/data/error-rules"
+    for path in sorted(template_dir.glob("*.toml")):
+        data = parse_provider_error_template(path.read_bytes())
+        assert lint(data) == [], path.name
+    assert (template_dir / "vercel.toml").read_bytes() == (template_dir / "vercel-error-rules.toml").read_bytes()
+
+
 def test_alibaba_lint_detects_partially_shadowed_code_list() -> None:
     root = Path(__file__).resolve().parents[1]
     script = root / "error-rules/openai-compatible/check_errors.py"
@@ -99,18 +111,18 @@ def test_openai_compatible_classification_lock() -> None:
         ('400 pelkkä status', 'INVALID_REQUEST', 'invalid-request-400', 'none'),
         ('400 invalid_request_error', 'INVALID_REQUEST', 'invalid-request-400', 'none'),
         ('400 MissingSessionID', 'MISSING_SESSION_ID', 'missing-session-id', 'none'),
-        ('401 pelkkä status', 'AUTH_FAILED', 'auth-failed-401', None),
-        ('401 invalid_api_key', 'AUTH_FAILED', 'auth-failed-401', None),
-        ('401 authentication_error', 'AUTH_FAILED', 'auth-failed-401', None),
+        ('401 pelkkä status', 'AUTH_FAILED', 'auth-failed-401', 'max'),
+        ('401 invalid_api_key', 'AUTH_FAILED', 'auth-failed-401', 'max'),
+        ('401 authentication_error', 'AUTH_FAILED', 'auth-failed-401', 'max'),
         ('402 pelkkä status', 'QUOTA_EXCEEDED', 'quota-402', 'max'),
         ('402 InsufficientBalanceError', 'QUOTA_EXCEEDED', 'quota-402', 'max'),
         ('402 insufficient_quota', 'QUOTA_EXCEEDED', 'quota-402', 'max'),
         ('402 ristiriitainen JSON-koodi', 'QUOTA_EXCEEDED', 'quota-402', 'max'),
         ('403 model_requires_paid_plan', 'MODEL_REQUIRES_PAID_PLAN', 'paid-plan-403', 'quarantine'),
         ('403 mistral provider code 1910 requires paid plan', 'MODEL_REQUIRES_PAID_PLAN', 'mistral-plan-required-1910', 'quarantine'),
-        ('403 FreeTierError', 'AUTH_BLOCKED', 'free-tier-403', None),
-        ('403 permission_error', 'ACCESS_DENIED', 'access-denied-403', None),
-        ('403 pelkkä status', 'ACCESS_DENIED', 'access-denied-403', None),
+        ('403 FreeTierError', 'AUTH_BLOCKED', 'free-tier-403', 'max'),
+        ('403 permission_error', 'ACCESS_DENIED', 'access-denied-403', 'max'),
+        ('403 pelkkä status', 'ACCESS_DENIED', 'access-denied-403', 'max'),
         ('404 model_not_found', 'NOT_FOUND', 'not-found-404', 'quarantine'),
         ('404 pelkkä status', 'NOT_FOUND', 'not-found-404', 'quarantine'),
         ('405 pelkkä status', 'METHOD_NOT_ALLOWED', 'method-not-allowed-405', 'none'),
@@ -134,14 +146,14 @@ def test_openai_compatible_classification_lock() -> None:
         ('429 rate_limit', 'RATE_LIMIT_EXCEEDED', 'rate-limit-429', 'transient'),
         ('429 pelkkä status', 'RATE_LIMIT_EXCEEDED', 'rate-limit-429', 'transient'),
         ('456 pelkkä status', 'QUOTA_EXCEEDED', 'quota-456', 'max'),
-        ('499 request_cancelled', 'REQUEST_CANCELLED', 'request-cancelled-499', None),
-        ('499 viesti request cancelled', 'REQUEST_CANCELLED', 'request-cancelled-499', None),
+        ('499 request_cancelled', 'REQUEST_CANCELLED', 'request-cancelled-499', 'none'),
+        ('499 viesti request cancelled', 'REQUEST_CANCELLED', 'request-cancelled-499', 'none'),
         ('500 server_error', 'SERVICE_UNAVAILABLE', 'service-unavailable-5xx', 'transient'),
         ('529 overloaded_error', 'SERVICE_UNAVAILABLE', 'service-unavailable-5xx', 'transient'),
         ('502 pelkkä status', 'SERVICE_UNAVAILABLE', 'service-unavailable-5xx', 'transient'),
         ('503 pelkkä status', 'SERVICE_UNAVAILABLE', 'service-unavailable-5xx', 'transient'),
         ('504 pelkkä status', 'SERVICE_UNAVAILABLE', 'service-unavailable-5xx', 'transient'),
-        ('tuntematon status', 'UNKNOWN_ERROR', None, None),
+        ('tuntematon status', 'UNKNOWN_ERROR', None, 'none'),
     ]
 
 

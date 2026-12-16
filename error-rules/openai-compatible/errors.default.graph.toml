@@ -18,6 +18,9 @@ body_status_fields = [
 retry_after_header = true
 
 [policy.ACCESS_DENIED]
+cooldown = "max"
+retryable = false
+retry_after = "ignore"
 hint = "Tarkista palvelun käyttöoikeus."
 temporary = false
 
@@ -27,34 +30,34 @@ hint = "Pyyntöön liittyvä virhe."
 temporary = false
 
 [policy.AUTH_BLOCKED]
+cooldown = "max"
+retryable = false
+retry_after = "ignore"
 hint = "Tarkista, salliiko palvelu käytetyn asiakkaan."
 temporary = false
 
 [policy.AUTH_FAILED]
+cooldown = "max"
+retryable = false
+retry_after = "ignore"
 hint = "Tarkista tunnistautuminen."
 temporary = false
 
 [policy.CONCURRENCY_LIMIT_EXCEEDED]
-affects_quality = false
 base_max_seconds = 5
 cooldown = "transient"
-node_breaker = true
 temporary = true
 
 [policy.DAILY_LIMIT_EXCEEDED]
-affects_quality = false
 backoff_growth = false
 cap_hours = 24
 cooldown = "service_wait"
 default_hours = 24
-node_breaker = false
 retry_after = "use_capped"
 temporary = true
 
 [policy.ENDPOINT_UNAVAILABLE]
-affects_quality = false
 cooldown = "transient"
-node_breaker = true
 retry_after = "floor"
 temporary = true
 
@@ -78,7 +81,6 @@ backoff_growth = false
 cooldown = "quarantine"
 hint = "Malli vaatii maksullisen suunnitelman."
 quarantine_hours = 24
-scope = "provider_model"
 temporary = false
 
 [policy.NOT_FOUND]
@@ -86,11 +88,9 @@ backoff_growth = false
 cooldown = "quarantine"
 hint = "Tarkista mallin tunniste ja API-osoite."
 quarantine_hours = 24
-scope = "provider_model"
 temporary = false
 
 [policy.QUOTA_EXCEEDED]
-affects_quality = false
 backoff_growth = false
 cooldown = "max"
 hint = "Saldo tai kiintiö on loppu. Sama politiikka kuin HTTP 402."
@@ -98,20 +98,19 @@ retry_after = "ignore"
 temporary = false
 
 [policy.RATE_LIMIT_EXCEEDED]
-affects_quality = false
 base_clamp_seconds = [
     30,
     300,
 ]
 cooldown = "transient"
-node_breaker = true
 retry_after = "floor"
 temporary = true
 
 [policy.REQUEST_CANCELLED]
-affects_quality = false
-hint = "Käyttäjän oma peruutus ei saa aiheuttaa turhaa automaattista uudelleenajoa ylemmällä tasolla."
-retryable = true
+cooldown = "none"
+retryable = false
+retry_after = "ignore"
+hint = "Palvelu keskeytti pyynnön. Reititin voi kokeilla seuraavaa mallia."
 temporary = true
 
 [policy.REQUEST_TOO_LONG]
@@ -120,9 +119,7 @@ hint = "Tarkista pyynnön pituus, jos ongelma toistuu."
 temporary = false
 
 [policy.SERVICE_UNAVAILABLE]
-affects_quality = false
 cooldown = "transient"
-node_breaker = true
 retry_after = "floor"
 temporary = true
 
@@ -132,19 +129,20 @@ hint = "Tarkista pyynnön pituus, jos ongelma toistuu."
 temporary = false
 
 [policy.TIMEOUT]
-affects_quality = false
 cooldown = "transient"
-node_breaker = true
 retry_after = "floor"
 temporary = true
 
 [policy.UNKNOWN_ERROR]
-node_breaker = false
+cooldown = "none"
+retryable = false
+retry_after = "ignore"
 temporary = false
 
 [[rule]]
 code = "MISSING_SESSION_ID"
 id = "missing-session-id"
+provider = "opencode"
 
 [rule.when]
 body_code_in = [
@@ -218,6 +216,7 @@ status = 403
 [[rule]]
 code = "MODEL_REQUIRES_PAID_PLAN"
 id = "mistral-plan-required-1910"
+provider = "mistral"
 
 [rule.when]
 body_code_in = ["1910"]

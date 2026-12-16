@@ -21,24 +21,28 @@ expect_cooldown = "none"
 name = "400 MissingSessionID"
 status = 400
 body_code = "MissingSessionID"
+provider = "opencode"
 expect_code = "MISSING_SESSION_ID"
 
 [[case]]
 name = "401 pelkkä status"
 status = 401
 expect_code = "AUTH_FAILED"
+expect_cooldown = "max"
 
 [[case]]
 name = "401 invalid_api_key"
 status = 401
 body_code = "invalid_api_key"
 expect_code = "AUTH_FAILED"
+expect_cooldown = "max"
 
 [[case]]
 name = "401 authentication_error"
 status = 401
 body_code = "authentication_error"
 expect_code = "AUTH_FAILED"
+expect_cooldown = "max"
 
 [[case]]
 name = "402 pelkkä status"
@@ -78,6 +82,7 @@ expect_cooldown = "quarantine"
 name = "403 mistral provider code 1910 requires paid plan"
 status = 403
 body_code = "1910"
+provider = "mistral"
 expect_code = "MODEL_REQUIRES_PAID_PLAN"
 expect_cooldown = "quarantine"
 
@@ -86,17 +91,20 @@ name = "403 FreeTierError"
 status = 403
 body_code = "FreeTierError"
 expect_code = "AUTH_BLOCKED"
+expect_cooldown = "max"
 
 [[case]]
 name = "403 permission_error"
 status = 403
 body_code = "permission_error"
 expect_code = "ACCESS_DENIED"
+expect_cooldown = "max"
 
 [[case]]
 name = "403 pelkkä status"
 status = 403
 expect_code = "ACCESS_DENIED"
+expect_cooldown = "max"
 
 [[case]]
 name = "404 model_not_found"
@@ -257,12 +265,14 @@ name = "499 request_cancelled"
 status = 499
 body_code = "request_cancelled"
 expect_code = "REQUEST_CANCELLED"
+expect_cooldown = "none"
 
 [[case]]
 name = "499 viesti request cancelled"
 status = 499
 text = "request cancelled"
 expect_code = "REQUEST_CANCELLED"
+expect_cooldown = "none"
 
 [[case]]
 name = "500 server_error"
@@ -300,3 +310,4 @@ expect_cooldown = "transient"
 name = "tuntematon status"
 status = 418
 expect_code = "UNKNOWN_ERROR"
+expect_cooldown = "none"

@@ -132,6 +132,8 @@ Virhepohja voi määrittää `parse.body_code_header = "X-Error-Code"`. Parseri 
 
 Ajohistorian trace-kenttä `meta.error_rule_text_misses` näyttää enintään viisi aiempaa tekstisääntöä, joiden status ja muut ehdot täsmäsivät, jos valittu sääntö perustui muihin ehtoihin tai osumaa ei tullut. Kenttään tallentuu sääntötunnisteet.
 
+Virhepohjissa autentikointi- ja käyttöoikeusvirheet käyttävät `agent.max_cooldown_seconds`-arvoa. Tuntemattomalle virheelle ei aseteta tarjoaja–malliparin jäähyä. Tarjoajakohtainen luonnos luokittelee HTTP 499:n peruutukseksi, kun rungon koodi tai viesti kertoo peruutuksesta. Yhteinen OpenAI-pohja säilyttää HTTP 499:n statuspohjaisen tulkinnan. `retryable` kuvaa virheen uusintakelpoisuutta, ja reititin voi kokeilla seuraavaa määritettyä mallia saman kutsun aikana. Poolisolmun katkaisija ja laatutilastot käyttävät omia ajonaikaisia sääntöjään.
+
 Säännöt arvioidaan tiedostojärjestyksessä. Lisää tarkka HTTP-statuksen ja alakoodin yhdistelmä ennen yleistä statussääntöä. Simuloi sekä tarkka osuma että pelkkä status Blueprintissä. Valitse pohja testikonfiguraatiossa tarjoajan `error_policy`-asetuksella. Koeajon `meta.error_policy` ja `meta.error_rule` näyttävät käytetyn pohjan ja osuman. `error_code` näyttää säännön palauttaman koodin. [Käyttöönottoesimerkki](./konfiguraatioesimerkit.md#virhepohjan-pilotti-yhdelle-tarjoajalle)
 
 Forgepathin sisäisen virheluokituksen laajentaminen on ytimen kehitystyötä. Kun uusi virheluokka tarvitsee oman käsittelyhaaran ytimen reitityksessä, määritä yhteinen koodivakio `core/errors/codes.py`:ssä ja lisää luokitus `core/errors/classify.py`:hin. TOML-pohjan oma tunniste saa yleisen reititysluokan HTTP-statuksen ja virheen ominaisuuksien perusteella. Pohjan politiikka määrää sille asetetun jäähyn.
