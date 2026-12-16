@@ -917,6 +917,48 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 - [ ] **FPP-8** Arvioi regex-ehtojen suoritusaikarajat ja yhdistettyjen `ALL`-, `ANY`- ja `NOT`-ryhmien skeema. Arvioi myös statuksesta riippumattomat parserin failure condition -ehdot.
   - Riippuvuudet. FPP-1 (valmis). Regexin turvallinen suoritusmalli ja ehtoryhmien yhteensopivuuskäytäntö (auki).
 
+## Bittinikkari + GTK4-editori / agentti-integraatio
+
+Tavoite: yhdistää kevyt koodieditori ja ForgePath-agentti samaan transaktiomalliin (GTK4 + GtkSourceView 5, UI-agnostinen ydin). Doctracker: plan:4.
+
+### A. Router: dynamic-first-mallivalinta
+
+- [ ] **GFI-A1** Käytä dynaamista `/models`-listaa `model_switching`-laajennuksen ensisijaisena lähteenä; TOML:n staattinen `models`-lista fallbackina.
+  - Riippuvuudet. Nykyinen `model_switching`-laajennus ja `_available_models()`/`fetch_model_ids()` (valmis koodissa). Providerin `models_addr`/mallilistaus (palvelukohtainen).
+- [ ] **GFI-A2** Lisää `model_policy`/`auto_sync`-käytäntö dynamic-first-valinnalle (oletus pois `off`-tilasta tai erillinen politiikka), mukaan lukien `suggest`/`apply`-semantiikka.
+  - Riippuvuudet. GFI-A1 (auki). Nykyinen `auto_sync_models`-kenttä (valmis).
+- [ ] **GFI-A3** Lisää `apply`-polulle turvallinen konfiguraatiokirjoitus/päivityspolku hyväksytylle mallisynkronoinnille (tai eksplisiittinen päätös vain CLI-komennosta).
+  - Riippuvuudet. GFI-A2 (auki). Konfiguraation kirjoituspolku ja varmuuskopiointi (auki).
+- [ ] **GFI-A4** Havaitse vanhentunut konfiguroitu malli ennen ensimmäistä pyyntöä, kun dynaaminen lista on saatavilla; kirjaa varoitus ja vaihda politiikan sallimissa rajoissa.
+  - Riippuvuudet. GFI-A1 (auki). GFI-A2 (auki).
+- [ ] **GFI-A5** Arvioi `ProviderEndpoint`-olion yhden mallin oletus ja tee tarvittava laajennus/rakenne dynamic-first-valinnalle.
+  - Riippuvuudet. GFI-A1 (auki).
+
+### B. Mallien kyvykkyys ja identiteetti
+
+- [ ] **GFI-B1** Tallenna yritystilastot mallin identiteetillä: paikalliset (`model_name`, `model_digest`), pilvi (`provider`, `requested_model`, `response_model`, `system_fingerprint`, `deployment_id`, `api_version`).
+  - Riippuvuudet. Nykyinen `state_db`/`record_model_stat` (valmis). Mallin digest/fingerprint-lähteet (auki).
+- [ ] **GFI-B2** Toteuta edit-moodi-fallback-tikkaat (search-replace → AST → full-file → blocked) ja kirjaa jokaisen portaan tulos tilastoihin.
+  - Riippuvuudet. GFI-B1 (auki). Edit-intent-muoto ja engine-validaatio (auki, GFI-C1/C3).
+- [ ] **GFI-B3** Lisää mallikohtainen kyvykkyysprofiili reititykseen (oletus search-replace; unified diff opt-in) `task_kind`/`language`/prompt-versio -dimensioilla.
+  - Riippuvuudet. GFI-B1 (auki). GFI-B2 (auki).
+- [ ] **GFI-B4** Lisää tilastolliset rajat: prior + Wilson/luottamusväli, miniminäytemäärä, tutki-varaus, digest/hash-muutos nollaa tilastot.
+  - Riippuvuudet. GFI-B1 (auki).
+
+### C. GTK4-editori + agentti-integraatio
+
+- [ ] **GFI-C1** Suunnittele ja toteuta UI-agnostinen `TransactionEngine`-ydin (propose/preview/apply/rollback), yhteinen muutosmalli ihmiselle ja agentille.
+  - Riippuvuudet. Ei kovaa riippuvuutta A/B:hen; editori käyttää myöhemmin A/B-tuloksia.
+- [ ] **GFI-C2** Toteuta GTK4-minimieditori (GtkSourceView 5): avaa/tallenna tiedosto, yksi näkymä, projektipuu, välilehdet.
+  - Riippuvuudet. GFI-C1 (auki, transaktio-API). GTK4/PyGObject/GtkSourceView-ympäristö (auki).
+- [ ] **GFI-C3** Lisää agenttisilta: agentti tuottaa edit-intent-ehdotuksia (ei raakaa diffiä), engine validoi kohdistuksen/syntaksin/testit ennen `previewed`-tilaa.
+  - Riippuvuudet. GFI-C1 (auki). GFI-B2 (auki, fallback-tikkaat). ForgePath-agentti/provider routing (valmis).
+- [ ] **GFI-C4** Lisää `blocked`-handoff-tila: AI luovuttaa eksplisiittisesti (epäonnistuneet testit N kierrosta, monitulkintainen speksi, puuttuva konteksti, työkaluvika, matala luottamus) ja ihminen jatkaa samasta transaktiolokista.
+  - Riippuvuudet. GFI-C1 (auki). GFI-C3 (auki).
+- [ ] **GFI-C5** Lisää Git-integraatio: `vcs.py` (pygit2) status/diff/commit, GtkSource-gutter-diffimerkinnät ja git-paneeli; raskaat operaatiot taustasäikeessä/prosessissa.
+  - Riippuvuudet. GFI-C2 (auki). Projektikerros (auki).
+
+
 ## Patchbay / node editor (suunnittelu)
 
 - [~] **GraphView-perusta:** geneerinen `domain::graph`-malli lisätty GTK4-crateen (nodes/ports/links, can_connect, move/auto_layout, testit) ja GTK4-piirtonäkymä (`GraphView`, demo valikosta). Router-draft-editorista voi avata valitun draftin graafin (provider/tiers/routing/errors; myös rule/policy-muoto). Perusmuokkaus: raahaus, yhdistäminen (validointi), linkin/laatikoiden poisto, paletti, simulaatio, inspector (rule/policy-kentät + code-dropdown) ja `rule -> code` -tallennus. Seuraava: uusien rule/policy-rivien luonti inspectorista/paletista dataan, layoutin tallennus erilleen, Python-ytimen virhesääntöjen luku samasta datasta.
