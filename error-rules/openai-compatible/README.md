@@ -5,14 +5,14 @@ Forgepathin yhteinen luonnos virheiden tunnistukseen ja niiden pohjalta tehtävi
 ## Tiedostot
 
 - [`openai-compatible.toml`](../../src/forgepath/data/error-rules/openai-compatible.toml) — oletussäännöt ja politiikat. Python-paketti jakaa tämän tiedoston resurssina, ja GTK4 sisällyttää saman tiedoston binääriin.
-- [`cloudflare-error-rules.toml`](Routers/cloudflare-error-rules.toml) sisältää Cloudflare Workers AI:n oman pohjan (`builtin:cloudflare`).
+- [`cloudflare-error-rules.toml`](cloudflare-error-rules.toml) sisältää Cloudflare Workers AI:n oman pohjan (`builtin:cloudflare`).
 - `errors.default.graph.toml` — GTK4-graafieditorin vienti samassa TOML-muodossa
 - `errors.cases.toml` — tapaukset (status/body_code/text -> expect_code/expect_cooldown)
 - `check_errors.py` — lint + case-runner (stdlib-only)
 
 ## Tarjoajakohtaiset luonnokset
 
-`Routers/` sisältää toimitetut tarjoajakohtaiset TOML-pohjat ja parserilaajennuksen ehdotuksen. Cloudflare on sisäänrakennettu pohja. Muut luonnokset voi ottaa käyttöön valitsemalla TOML-tiedoston erikseen. Pohjille on tehty ajonaikainen skeematarkistus ja sääntöjärjestyksen simulointi. Tarjoajien vastemuotojen live-varmennus on erillinen työ.
+Tämä kansio sisältää toimitetut tarjoajakohtaiset TOML-pohjat ja parserilaajennuksen ehdotuksen. Cloudflare on sisäänrakennettu pohja. Muut luonnokset voi ottaa käyttöön valitsemalla TOML-tiedoston erikseen. Pohjille on tehty ajonaikainen skeematarkistus ja sääntöjärjestyksen simulointi. Tarjoajien vastemuotojen live-varmennus on erillinen työ.
 
 Simuloinnissa CheapLLM:n laaja 429-sääntö ohitti tarkempia päivä- ja saldorajasääntöjä. Kilon ja Regolon yleinen 403 sekä NVIDIA:n yleiset 403 ja 422 ohittivat myös tarkempia sääntöjä. Näiden etusija on auki tehtävässä ERR-DRAFT-2. `vercel.toml` ja `vercel-error-rules.toml` ovat sisällöltään samat.
 

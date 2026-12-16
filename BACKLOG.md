@@ -847,7 +847,9 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - Riippuvuudet. ERR-PATH-1 ja ERR-CF-2 (valmis).
 - [x] **ERR-CF-5** Katta kaikki Cloudflare Workers AI:n dokumentoidut koodit ja varmista osumat reitittimen kautta ilman varakoodia.
   - Riippuvuudet. ERR-PATH-1 ja ERR-CF-2 (valmis).
-- [x] **ERR-DRAFT-1** Lisää `Routers/`-kansion toimitetut virhepohjat ja parseriehdotus versionhallintaan. Tarkista TOML, ajonaikainen skeema ja sääntöjen arviointijärjestys.
+- [x] **ERR-DRAFT-1** Lisää `error-rules/openai-compatible/`-kansion toimitetut virhepohjat ja parseriehdotus versionhallintaan. Tarkista TOML, ajonaikainen skeema ja sääntöjen arviointijärjestys.
+- [x] **ERR-DRAFT-3** Siirrä tarjoajapohjat ja parseriehdotus suoraan `error-rules/openai-compatible/`-kansioon ja päivitä viittaukset.
+  - Riippuvuudet. ERR-DRAFT-1 (valmis).
 - [ ] **ERR-DRAFT-2** Varmenna yleisten HTTP-sääntöjen etusija CheapLLM-, Kilo-, NVIDIA- ja Regolo-pohjissa ennen käyttöönottoa.
   - Riippuvuudet. ERR-DRAFT-1 (valmis). Tarjoajien varmennetut virhevastaukset ja odotetut luokitukset (auki).
 - [ ] **ERR-HEADER-1** Arvioi `X-Error-Code`-otsake varalähteeksi xKiron Anthropic-yhteensopivalla reitillä, kun reitti otetaan käyttöön.

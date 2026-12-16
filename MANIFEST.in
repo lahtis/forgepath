@@ -13,4 +13,4 @@ include docs/graph-viewer.html
 include docs/view-graph.sh
 include tests/conftest.py
 global-exclude *.py[cod]
-include error-rules/openai-compatible/Routers/cloudflare-error-rules.toml
+include error-rules/openai-compatible/cloudflare-error-rules.toml
