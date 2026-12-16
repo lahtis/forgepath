@@ -889,22 +889,24 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 
 ## Provider Package ja Blueprint Editor
 
-[Toteutussuunnitelma](docs/suunnitelmat/provider-package-and-blueprint-editor.md) määrittelee P0–P3-vaiheet ja hyväksyntäkriteerit. Pakettiformaatti, uudet CLI-komennot ja parseriprofiilien skeema ovat ehdotuksia.
+[Toteutussuunnitelma](docs/suunnitelmat/provider-package-and-blueprint-editor.md) määrittelee P0–P3-vaiheet ja hyväksyntäkriteerit. Pakettiformaatti, uudet CLI-komennot ja parseriprofiilien erilliset tiedostoviittaukset ovat ehdotuksia.
 
-- [ ] **FPP-1** Yleistä parseriprofiilit ja vertailuoperaattorit. Erottele puuttuva arvo ja null sekä lisää rajattu diagnostiikka ja regressiotestit.
+- [x] **FPP-1** Lisää virhepohjaan tyypitetyt parseripolut, kenttäehdot ja rajattu polkudiagnostiikka. Varmenna puuttuvan arvon, nullin, tyhjän arvon, nollan ja falsen erottelu, 2xx-runkovirheet sekä vanhojen virhepohjien yhteensopivuus reititintesteillä.
   - Riippuvuudet. ERR-PATH-1, ERR-HEADER-1, ERR-CODE-1 ja ERR-TEXT-1 (valmis).
 - [ ] **FPP-2** Määrittele tiedostoviittaukset, konfiguraation periytyminen, sääntöjen korvaaminen ja alkuperän näyttäminen.
-  - Riippuvuudet. FPP-1 (auki). Nykyinen tarjoajan TOML, virhepohjan valinta ja ensimmäisen osuman arviointi (valmis).
+  - Riippuvuudet. FPP-1 (valmis). Nykyinen tarjoajan TOML, virhepohjan valinta ja ensimmäisen osuman arviointi (valmis).
 - [ ] **FPP-3** Toteuta paikallinen FPP-paketinhallinta, validointi, testaus, turvallinen asennus, vienti ja rollback.
   - Riippuvuudet. FPP-2 (auki). Nykyinen konfiguraatiovalidointi ja verkottomat virhesääntötestit (valmis).
 - [ ] **FPP-4** Lisää editorien paketti- ja parserinäkymät, datavetoiset sääntöpohjat ja yhteinen Python-rajapinta.
-  - Riippuvuudet. FPP-1 ja FPP-3 (auki). Nykyiset GTK4- ja egui-editorit (valmis, käyttöliittymäpohja).
+  - Riippuvuudet. FPP-1 (valmis). FPP-3 (auki). Nykyiset GTK4- ja egui-editorit (valmis, käyttöliittymäpohja).
 - [ ] **FPP-5** Toteuta yhteinen simulaatioarkisto, virheketjut, konfiguraatiovertailu, replay, tapahtumasta luodut luonnokset ja kattavuusraportti.
   - Riippuvuudet. FPP-2 ja FPP-4 (auki). Nykyinen simulaatio ja ajon jäljitys (valmis).
 - [ ] **FPP-6** Lisää yhteisörekisteri, hakutoiminnot, päivitysten tarkistus ja julkaisijan todentaminen.
   - Riippuvuudet. FPP-3 (auki).
 - [ ] **FPP-7** Arvioi mahdollisen yhteisen parseri- ja konfiguraatiokirjaston rajapinnat, lisenssit ja integraatiot.
-  - Riippuvuudet. FPP-1, FPP-2 ja FPP-5 (auki).
+  - Riippuvuudet. FPP-1 (valmis). FPP-2 ja FPP-5 (auki).
+- [ ] **FPP-8** Arvioi regex-ehtojen suoritusaikarajat ja yhdistettyjen `ALL`-, `ANY`- ja `NOT`-ryhmien skeema. Arvioi myös statuksesta riippumattomat parserin failure condition -ehdot.
+  - Riippuvuudet. FPP-1 (valmis). Regexin turvallinen suoritusmalli ja ehtoryhmien yhteensopivuuskäytäntö (auki).
 
 ## Patchbay / node editor (suunnittelu)
 

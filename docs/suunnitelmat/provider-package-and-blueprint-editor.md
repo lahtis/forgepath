@@ -42,7 +42,8 @@ ErrorParser poimii ja normalisoi tiedon. Rule Engine luokittelee virheen ja Poli
 | Virhesäännöt ja diagnostiikka | Ensimmäinen osuma, jäähypolitiikat, rajattu tekstiehtojen osumadiagnostiikka sekä verkottomat reititin- ja regressiotestit ovat käytössä. |
 | GTK4- ja egui-editorit | Sääntöjen muokkaus ja simulaatio ovat käytössä. egui tallentaa policykohtaisen graafiasettelun. GTK4:llä on oma pysyvä simulaatiohistoria. |
 | Live Monitor ja benchmark-tulokset | Ajoseuranta ja tallennettujen vertailutulosten tarkastelu ovat käytössä. Tapahtumasarjan toisto yhteisellä virhesimulaattorilla on suunnitelmassa. |
-| Yleiset parseriprofiilit, yhteinen simulaatioarkisto ja datavetoiset editoripohjat | Suunnitelmassa. |
+| Tyypitetty parseriprofiili | Toteutettu virhepohjan `[parse]`-taulussa. Profiili tukee tyypitettyjä polkuja, kenttäehtoja, 2xx-runkovirheitä ja valinnaista polkudiagnostiikkaa. |
+| Yhteinen simulaatioarkisto ja datavetoiset editoripohjat | Suunnitelmassa. |
 | FPP-tuonti, -vienti ja -asennus | Suunnitelmassa. |
 | Yhteisön pakettirekisteri | Paikallisen paketinhallinnan jälkeinen vaihe. |
 
@@ -50,7 +51,7 @@ Toteutus hyödyntää nykyistä [parseria](../../src/forgepath/core/provider_err
 
 ## A · ErrorParserin yleistäminen
 
-Nykyiset pistepolut säilyvät. Parseriprofiilin ehdotettu lisämuoto käyttää tyypitettyjä polkusegmenttejä. Polku voi kulkea objektien ja taulukkojen läpi, ja skeema määrittää, miten kokonaisluku ja numeerinen merkkijono käsitellään objektissa ja taulukossa. Virheelliset polut, negatiiviset indeksit, boolean-indeksit ja rajojen ulkopuoliset indeksit käsitellään hallitusti. Yleistetyssä parserissa erotellaan puuttuva arvo, JSON-null, tyhjä merkkijono, nolla ja `false`. Vanhojen ehtojen tulokset varmistetaan regressiotesteillä.
+Nykyiset pistepolut säilyvät. Parseriprofiili käyttää tyypitettyjä polkusegmenttejä. Polku voi kulkea objektien ja taulukkojen läpi, ja skeema määrittää, miten kokonaisluku ja numeerinen merkkijono käsitellään objektissa ja taulukossa. Virheelliset polut, negatiiviset indeksit, boolean-indeksit ja rajojen ulkopuoliset indeksit käsitellään hallitusti. Kenttäehdot erottavat puuttuva arvo, JSON-null, tyhjä merkkijono, nolla ja `false`. Vanhojen ehtojen tulokset varmistetaan regressiotesteillä.
 
 ```toml
 code_paths = [
@@ -66,7 +67,7 @@ message_paths = [
 ]
 ```
 
-| Ehdotettu operaattori | Käyttö |
+| Operaattori | Käyttö |
 | --- | --- |
 | `exists`, `not_exists` | Arvon löytyminen tai puuttuminen |
 | `eq`, `ne`, `in`, `not_in` | Yhtäsuuruus ja joukkoon kuuluminen |
@@ -77,18 +78,21 @@ message_paths = [
 
 Ehtoryhmät `ALL`, `ANY` ja `NOT` kuuluvat myöhempään laajennukseen. Sääntöjen tietolähteitä ovat HTTP-status, JSON- tai tekstirunko, sallitut HTTP-otsakkeet, tarjoajan koodit, poikkeustiedot sekä rajattu tarjoaja-, malli- ja pyyntömetadata. `body_code`- ja `provider_code`-kentät säilyvät erillisinä sääntömoottorille.
 
-Ehdotettu diagnostiikka näyttää osuneen kenttäpolun, normalisoidun virheen, säännön ja varasäännön käytön. Tarvittaessa näytetään myös kokeillut polut. Raaka-arvoille ja metatiedoille käytetään keskitettyä redaktiota. Alla on ehdotettu esitysmuoto nykyiselle Cloudflare-testitapaukselle.
+Valinnainen polkudiagnostiikka näyttää valitut polut, koodin lähteen ja rajatun määrän ohitettuja polkuja. Trace kirjaa normalisoidun virheen ja sääntöosuman. Alla on esimerkki näistä kentistä, kun Cloudflare-vastaukselle käytetään tyypitettyä profiilia ja polkudiagnostiikka on kytketty päälle.
 
 ```json
 {
   "provider": "cloudflare",
   "http_status": 429,
-  "matched_path": ["errors", 0, "code"],
-  "raw_code": 3036,
-  "provider_code": "3036",
-  "normalized_code": "DAILY_LIMIT_EXCEEDED",
-  "matched_rule": "cf-daily-neurons-3036",
-  "fallback_used": false
+  "error_code": "DAILY_LIMIT_EXCEEDED",
+  "meta": {
+    "provider_code": "3036",
+    "error_rule": "cf-daily-neurons-3036",
+    "error_parser_paths": {
+      "code_source": "body",
+      "code": {"selected": ["errors", 0, "code"], "misses": []}
+    }
+  }
 }
 ```
 

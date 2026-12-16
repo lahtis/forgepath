@@ -138,6 +138,41 @@ Säännöt arvioidaan tiedostojärjestyksessä. Lisää tarkka HTTP-statuksen ja
 
 Forgepathin sisäisen virheluokituksen laajentaminen on ytimen kehitystyötä. Kun uusi virheluokka tarvitsee oman käsittelyhaaran ytimen reitityksessä, määritä yhteinen koodivakio `core/errors/codes.py`:ssä ja lisää luokitus `core/errors/classify.py`:hin. TOML-pohjan oma tunniste saa yleisen reititysluokan HTTP-statuksen ja virheen ominaisuuksien perusteella. Pohjan politiikka määrää sille asetetun jäähyn.
 
+### Tyypitetty parseriprofiili
+
+Tarjoajan virhepohjan `[parse]`-taulu voi määrittää ensisijaisen koodin, toissijaisen koodin, viestin ja HTTP 2xx -runkoon sijoitetun virhestatuksen omilla polkulistoillaan.
+
+```toml
+[parse]
+code_paths = [["errors", 0, "code"], ["error", "code"]]
+provider_code_paths = [["errors", 0, "upstream_code"]]
+message_paths = [["errors", 0, "message"]]
+status_paths = [["errors", 0, "status"]]
+trace_paths = true
+```
+
+Polkulista käydään järjestyksessä läpi. Objektin avain annetaan merkkijonona. Taulukon indeksi voi olla nollasta alkava kokonaisluku tai sitä vastaava numeromerkkijono. `code_paths`, `provider_code_paths` ja `status_paths` ohittavat vastaavat vanhat pistepolkulistat, jos molemmat on määritetty. Numeraalinen koodi muunnetaan merkkijonoksi. `status_paths` voi tunnistaa normaalissa JSON-vastauksessa tai SSE-tapahtumassa virheen, kun HTTP-status on 2xx ja valitussa kentässä on 400–599-arvo. Trace säilyttää alkuperäisen HTTP-statuksen.
+
+Säännön `when.fields` voi yhdistää vanhoihin ehtoihin. Kaikkien ehtojen tulee täyttyä.
+
+```toml
+[[rule]]
+id = "upstream-busy"
+code = "SERVICE_UNAVAILABLE"
+[rule.when]
+body_code_in = ["busy"]
+fields = [
+    { source = "body", path = ["errors", 0, "temporary"], op = "eq", value = true },
+    { source = "http_status", op = "eq", value = 200 },
+]
+```
+
+Tietolähteet ovat JSON-objekti `body`, normalisoitu viesti `text`, `status`, alkuperäinen `http_status`, `body_code`, toissijainen `provider_code`, `provider`, `model`, sallitun `x-error-code`-otsakkeen sisältävä `headers`, `request` (`role`, `attempt`) ja `exception` (`type`). Tyhjä tai puuttuva `path` valitsee lähteen itse. Simulaatiossa samat lähteet annetaan JSON-syötteen kenttinä.
+
+Operaattorit ovat `exists`, `not_exists`, `is_null`, `is_empty`, `type_is`, `eq`, `ne`, `in`, `not_in`, `contains`, `starts_with`, `ends_with`, `gt`, `gte`, `lt` ja `lte`. Tyyppinimet ovat `string`, `number`, `boolean`, `array`, `object` ja `null`. Vertailut käyttävät skalaarisia arvoja. `contains` tarkistaa merkkijonon sisältämän tekstin, taulukon skalaarisen alkion tai objektin avaimen. `is_empty` kattaa tyhjän merkkijonon, taulukon ja objektin. Puuttuva arvo osuu vain `not_exists`-ehtoon. JSON-null, tyhjä arvo, nolla ja `false` pysyvät erillään.
+
+Valinnainen `meta.error_parser_paths` näyttää koodin lähteen, valitut polut ja enintään kolme ohitettua polkua poimintaa kohti. Kenttään kirjataan redaktoidut polut ja arvon tilat. Sääntöosuma tai varasääntö näkyy kentässä `meta.error_rule`.
+
 ### Alibaba Model Studion virhepohja
 
 Alibaba dokumentoi HTTP 429:n koodit `Throttling.AllocationQuota` ja `insufficient_quota` tokeninopeusrajoiksi. Pohja käyttää niille `RATE_LIMIT_EXCEEDED`-luokkaa, kun viesti ei ilmoita ilmaiskiintiön loppumisesta. Ilmaiskiintiöön viittaava 429 ja HTTP 403:n `AllocationQuota.FreeTierOnly` saavat luokan `QUOTA_EXCEEDED`. Tavallinen 403 `access_denied` saa käyttöoikeusluokan. Päiväkiintiön yhteensopivuussääntö ja välittäjien 402/456-varasäännöt käsitellään erikseen. [Alibaba Model Studion virhekoodit](https://www.alibabacloud.com/help/en/model-studio/error-code-start)

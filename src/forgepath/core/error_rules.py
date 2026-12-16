@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from .error_profile import matches_field, validate_field_predicate
+
 CONDITION_TYPES = {
     "status": (int,),
     "status_in": (list,),
+    "fields": (list,),
     "body_code_in": (list,),
     "provider_code_in": (list,),
     "body_code": (str, list),  # Legacy Blueprint export.
@@ -22,6 +25,12 @@ def _validate_conditions(rule: dict[str, Any]) -> None:
         allowed_types = CONDITION_TYPES.get(key)
         if allowed_types is None:
             raise ValueError(f"Rule {rule['id']} has an unknown condition: {key}")
+        if key == "fields":
+            if not isinstance(value, list) or not value:
+                raise ValueError(f"Rule {rule['id']} needs a non-empty list of field predicates")
+            for predicate in value:
+                validate_field_predicate(predicate)
+            continue
         item_type = int if key == "status_in" else str
         if type(value) not in allowed_types or (
             isinstance(value, list) and (not value or any(type(item) is not item_type for item in value))
@@ -54,8 +63,9 @@ def _matches(rule: dict[str, Any], case: dict[str, Any], *, check_text: bool = T
         if isinstance(fragments, str):
             fragments = [fragments]
         text = (case.get("text") or "").lower()
-        return any(fragment.lower() in text for fragment in fragments)
-    return True
+        if not any(fragment.lower() in text for fragment in fragments):
+            return False
+    return all(matches_field(predicate, case) for predicate in when.get("fields", ()))
 
 
 def validate_error_rules(data: dict[str, Any]) -> None:

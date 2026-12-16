@@ -348,8 +348,13 @@ def post_chat_completion_result(
                     error_code_header = event.get("__error_code_header__")
                     continue
                 last_data = event
-                if event.get("error") is not None or event.get("type") == "error":
-                    error = ErrorParser(ep.name, MISTRAL if is_mistral else OPENAI_COMPATIBLE).parse(event, http_status=http_status)
+                profile_status = (
+                    ep.error_policy.embedded_profile_status(event, http_status) if ep.error_policy else None
+                )
+                if event.get("error") is not None or event.get("type") == "error" or profile_status is not None:
+                    error = ErrorParser(ep.name, MISTRAL if is_mistral else OPENAI_COMPATIBLE).parse(
+                        event, http_status=http_status, profile_status=profile_status,
+                    )
                     if error is not None:
                         exc = ProviderResponseError(error)
                         exc.error_code_header = error_code_header
@@ -409,18 +414,23 @@ def post_chat_completion_result(
             )
             data = _ollama_chat_response(response.data) if ep.num_ctx is not None else response.data
             choices = data.get("choices")
+            profile_status = (
+                ep.error_policy.embedded_profile_status(data, response.http_status) if ep.error_policy else None
+            )
             if (
                 data.get("error") is not None
                 or data.get("type") == "error"
                 or not choices
                 or is_http_error_status(data.get("code"))
                 or is_http_error_status(data.get("status"))
+                or profile_status is not None
                 or (is_mistral and data.get("object") in ("error", "Error"))
             ):
                 error = ErrorParser(ep.name, MISTRAL if is_mistral else OPENAI_COMPATIBLE).parse(
                     data,
                     http_status=response.http_status,
                     retry_after_header=response.retry_after_header,
+                    profile_status=profile_status,
                 )
                 if error is not None:
                     raise ProviderResponseError(error, response)

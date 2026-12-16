@@ -6,6 +6,7 @@ Käyttö:
 
 Tarkistin käyttää samaa sääntötulkintaa kuin `forgepath errors simulate`.
 """
+import json
 import sys
 import tomllib
 from pathlib import Path
@@ -35,6 +36,12 @@ def implies(b, a):
             b_fragments = [b_val] if isinstance(b_val, str) else b_val
             if not b_fragments or not all(
                 any(a.lower() in b.lower() for a in a_fragments) for b in b_fragments
+            ):
+                return False
+        elif key == "fields":
+            if not isinstance(b_val, list) or not (
+                {json.dumps(predicate, sort_keys=True) for predicate in a_val}
+                <= {json.dumps(predicate, sort_keys=True) for predicate in b_val}
             ):
                 return False
         elif key == "body_code":

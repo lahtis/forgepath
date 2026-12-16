@@ -1703,6 +1703,7 @@ class ModelRouter:
                             norm = replace(norm, code=QUOTA_EXCEEDED, temporary=False, retryable=False)
                         error_policy = None
                         text_misses: list[str] = []
+                        parser_paths: dict[str, Any] = {}
                         http_exception = isinstance(e, urllib.error.HTTPError) or getattr(e, "kind", None) == "http_status"
                         if ep.error_policy is not None and (http_exception or isinstance(e, ProviderResponseError)):
                             error_code_header = (
@@ -1711,7 +1712,8 @@ class ModelRouter:
                             )
                             candidate, matched_policy = ep.error_policy.apply(
                                 norm, http_exception=http_exception, error_code_header=error_code_header,
-                                text_misses=text_misses,
+                                text_misses=text_misses, trace_paths=parser_paths, model=ep.model,
+                                request_meta={"role": role, "attempt": attempt_no}, exception_type=type(e).__name__,
                             )
                             # A status-only rule must preserve confirmed capacity and quota signals.
                             if candidate.code == norm.code or not (capacity_error or long_quota):
@@ -1791,6 +1793,8 @@ class ModelRouter:
                             span.record.meta["error_rule"] = error_policy.rule_id or "fallback"
                         if text_misses:
                             span.record.meta["error_rule_text_misses"] = text_misses
+                        if parser_paths:
+                            span.record.meta["error_parser_paths"] = parser_paths
                         if capacity_error:
                             span.record.meta["provider_capacity"] = True
                         if norm.provider_code is not None:

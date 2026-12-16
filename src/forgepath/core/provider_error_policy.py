@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from importlib import resources
 from pathlib import Path
 from typing import Any
 
+from .error_profile import MISSING, PathSegment, read_path, valid_path, value_state
 from .error_rules import evaluate_error_rules, validate_error_rules
 from .errors.models import NormalizedError
 from .errors.parser import is_http_error_status, is_retryable_error, is_temporary_error
+from .redaction import scrub_secret_text
 from .utils.safe_http_common import ERROR_CODE_HEADER
 
 BUILTIN_ERROR_TEMPLATE = "builtin:openai-compatible"
@@ -60,6 +63,13 @@ def parse_provider_error_template(content: bytes) -> dict[str, Any]:
             or not all(isinstance(path, str) and all(path.split(".")) for path in parse[key])
         ):
             raise ValueError(f"parse.{key} must be a list of dotted field names")
+    for key in ("code_paths", "status_paths", "provider_code_paths", "message_paths"):
+        if key in parse and (
+            not isinstance(parse[key], list) or not all(valid_path(path) for path in parse[key])
+        ):
+            raise ValueError(f"parse.{key} must be a list of non-empty typed paths")
+    if "trace_paths" in parse and not isinstance(parse["trace_paths"], bool):
+        raise ValueError("parse.trace_paths must be a boolean")
     if "body_code_header" in parse:
         header = parse["body_code_header"]
         if not isinstance(header, str) or header.lower() != ERROR_CODE_HEADER.lower():
@@ -95,29 +105,40 @@ def parse_provider_error_template(content: bytes) -> dict[str, Any]:
     return data
 
 
-def _read_fields(payload: Mapping[str, Any], paths: list[str]):
+def _paths(
+    parse: Mapping[str, Any], key: str, legacy: str, defaults: tuple[str, ...] = (),
+) -> Sequence[Sequence[PathSegment]]:
+    if key in parse:
+        return parse[key]
+    return [path.split(".") for path in parse.get(legacy, defaults)]
+
+
+def _first_field(
+    payload: Mapping[str, Any], paths: Sequence[Sequence[PathSegment]],
+    accepts: Callable[[Any], bool], diagnostics: dict[str, Any] | None = None, *, label: str,
+) -> Any:
+    missed = []
     for path in paths:
-        value = payload
-        for key in path.split("."):
-            if isinstance(value, Mapping):
-                value = value.get(key)
-            elif isinstance(value, list) and key.isascii() and key.isdecimal():
-                try:
-                    value = value[int(key)]
-                except (IndexError, ValueError):
-                    value = None
-                    break
+        value = read_path(payload, path)
+        accepted = accepts(value)
+        if diagnostics is not None and (accepted or len(missed) < 3):
+            display_path: list[PathSegment] = [
+                scrub_secret_text(segment)[:64] if isinstance(segment, str) else segment
+                for segment in path[:8]
+            ]
+            if accepted:
+                diagnostics[label] = {"selected": display_path, "misses": missed}
             else:
-                value = None
-                break
-        yield value
+                missed.append({"path": json.dumps(display_path, ensure_ascii=False), "state": value_state(value)})
+        if accepted:
+            return value
+    if diagnostics is not None and missed:
+        diagnostics[label] = {"misses": missed}
+    return MISSING
 
 
-def _read_code(payload: Mapping[str, Any], paths: list[str]) -> str | None:
-    return next(
-        (str(value) for value in _read_fields(payload, paths) if type(value) in (str, int) and value != ""),
-        None,
-    )
+def _is_code(value: Any) -> bool:
+    return type(value) in (str, int) and value != ""
 
 
 @dataclass(frozen=True)
@@ -132,6 +153,13 @@ class ProviderErrorPolicy:
     template: str
     provider: str
     data: dict[str, Any]
+
+    def embedded_profile_status(self, payload: Mapping[str, Any], wire_status: int | None) -> int | None:
+        parse = self.data.get("parse", {})
+        if "status_paths" not in parse or wire_status is None or not 200 <= wire_status < 300:
+            return None
+        value = _first_field(payload, parse["status_paths"], is_http_error_status, label="status")
+        return int(value) if value is not MISSING else None
 
     @classmethod
     def load(cls, template: str, entry: object, endpoint: str, base_dir: Path) -> ProviderErrorPolicy:
@@ -157,6 +185,8 @@ class ProviderErrorPolicy:
     def apply(
         self, norm: NormalizedError, *, http_exception: bool,
         error_code_header: str | None = None, text_misses: list[str] | None = None,
+        trace_paths: dict[str, Any] | None = None, model: str | None = None,
+        request_meta: Mapping[str, Any] | None = None, exception_type: str | None = None,
     ) -> tuple[NormalizedError, ErrorPolicyMatch | None]:
         parse = self.data.get("parse", {})
         payload = norm.details or {}
@@ -164,25 +194,47 @@ class ProviderErrorPolicy:
             payload = payload.get("response")
         if not isinstance(payload, Mapping):
             payload = {}
-        code_fields = parse.get("body_code_fields", ["error.code", "error.type", "code", "type"])
+        diagnostics = trace_paths if parse.get("trace_paths") else None
+        code = _first_field(
+            payload, _paths(parse, "code_paths", "body_code_fields", ("error.code", "error.type", "code", "type")),
+            _is_code, diagnostics, label="code",
+        )
+        upstream = _first_field(
+            payload, _paths(parse, "provider_code_paths", "provider_code_fields"),
+            _is_code, diagnostics, label="provider_code",
+        )
+        message = _first_field(
+            payload, parse.get("message_paths", ()), lambda value: isinstance(value, str) and bool(value),
+            diagnostics, label="message",
+        )
         header_code = error_code_header if parse.get("body_code_header") else None
-        parsed_body_code = _read_code(payload, code_fields)
+        parsed_body_code = str(code) if code is not MISSING else None
         body_code = parsed_body_code or header_code or norm.provider_code
-        provider_code = _read_code(payload, parse.get("provider_code_fields", []))
+        if diagnostics is not None:
+            if parsed_body_code is not None:
+                diagnostics["code_source"] = "body"
+            elif header_code is not None:
+                diagnostics["code_source"] = "header"
+            elif norm.provider_code is not None:
+                diagnostics["code_source"] = "normalized"
+        provider_code = str(upstream) if upstream is not MISSING else None
+        text = scrub_secret_text(message) if message is not MISSING else norm.message
         wire_status = norm.response_http_status or norm.http_status
         status = wire_status
         if status is not None and 200 <= status < 300:
-            status = next(
-                (int(value) for value in _read_fields(payload, parse.get("body_status_fields", ["status", "code"]))
-                 if is_http_error_status(value)),
-                norm.http_status,
+            body_status = _first_field(
+                payload, _paths(parse, "status_paths", "body_status_fields", ("status", "code")),
+                is_http_error_status, diagnostics, label="status",
             )
+            status = int(body_status) if body_status is not MISSING else norm.http_status
+        case = {
+            "status": status, "http_status": wire_status, "body_code": body_code,
+            "provider_code": provider_code, "text": text, "provider": self.provider, "model": model,
+            "body": payload, "headers": {"x-error-code": error_code_header} if error_code_header else {},
+            "request": request_meta or {}, "exception": {"type": exception_type} if exception_type else {},
+        }
         match = evaluate_error_rules(
-            self.data,
-            {
-                "status": status, "body_code": body_code, "provider_code": provider_code,
-                "text": norm.message, "provider": self.provider,
-            },
+            self.data, {key: value for key, value in case.items() if value is not None},
             text_misses=text_misses,
         )
         code = match["code"]
@@ -193,6 +245,7 @@ class ProviderErrorPolicy:
         return replace(
             norm,
             code=code,
+            message=text,
             provider_code=parsed_body_code or norm.provider_code,
             http_status=status,
             response_http_status=wire_status if wire_status != status else None,

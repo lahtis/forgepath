@@ -146,6 +146,7 @@ class ErrorParser:
         http_status: int | None = None,
         exception: Exception | None = None,
         retry_after_header: str | None = None,
+        profile_status: int | None = None,
     ) -> NormalizedError | None:
         """
         Parse a provider response into a normalized SHL error.
@@ -179,6 +180,8 @@ class ErrorParser:
 
         failure_condition = self._find_failure_condition(payload)
         provider_code, embedded_status = self._find_mapped_error_code(payload)
+        if profile_status is not None:
+            embedded_status = profile_status
         raw_code = self._find_error_code(payload)
         provider_error_code = provider_code or raw_code
         if (

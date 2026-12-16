@@ -610,3 +610,151 @@ def test_audited_error_template_routes_to_backup(
         assert error.meta["retryable"] is False
     openings = [fields["cooldown_seconds"] for name, fields in events if name == "circuit_open"]
     assert openings == ([] if cooldown is None else [cooldown])
+
+
+@pytest.mark.parametrize(
+    ("payload", "operation", "selected"),
+    [
+        ({}, 'op = "not_exists"', True),
+        ({"detail": None}, 'op = "not_exists"', False),
+        ({"detail": None}, 'op = "is_null"', True),
+        ({"detail": ""}, 'op = "is_empty"', True),
+        ({"detail": 0}, 'op = "is_empty"', False),
+        ({"detail": False}, 'op = "eq", value = 0', False),
+        ({"detail": 0}, 'op = "eq", value = 0', True),
+        ({"detail": False}, 'op = "type_is", value = "boolean"', True),
+        ({"detail": None}, 'op = "exists"', True),
+        ({}, 'op = "ne", value = 0', False),
+        ({"detail": [False, 1]}, 'op = "contains", value = 0', False),
+        ({"detail": [False, 0]}, 'op = "contains", value = 0', True),
+        ({"detail": "pre-detail"}, 'op = "starts_with", value = "pre-"', True),
+        ({"detail": "pre-detail"}, 'op = "ends_with", value = "-detail"', True),
+        ({"detail": 2}, 'op = "in", value = [false, 2]', True),
+        ({"detail": 2}, 'op = "not_in", value = [false, 2]', False),
+        ({"detail": 2}, 'op = "gt", value = 1', True),
+        ({"detail": 2}, 'op = "gte", value = 2', True),
+        ({"detail": 2}, 'op = "lt", value = 3', True),
+        ({"detail": 2}, 'op = "lte", value = 2', True),
+        ({"detail": False}, 'op = "gte", value = 0', False),
+    ],
+)
+def test_typed_provider_profile_routes_with_distinct_values(tmp_path, monkeypatch, capsys, payload, operation, selected):
+    rules = tmp_path / "typed-profile.toml"
+    rules.write_text(f'''schema_version = 1
+kind = "test"
+
+[parse]
+trace_paths = true
+code_paths = [["absent"], ["invalid"], ["issues", 7, "code"], ["issues", 0, "code"]]
+provider_code_paths = [["issues", "0", "upstream"]]
+message_paths = [["issues", 0, "message"]]
+status_paths = [["issues", 0, "http_status"]]
+
+[[rule]]
+id = "typed"
+code = "SERVICE_UNAVAILABLE"
+[rule.when]
+status = 503
+body_code_in = ["0"]
+provider_code_in = ["17"]
+text_contains = "try another model"
+fields = [
+    {{ source = "body", path = ["issues", 0, "detail"], {operation} }},
+    {{ source = "http_status", op = "eq", value = 200 }},
+    {{ source = "model", op = "eq", value = "pilot-model" }},
+    {{ source = "request", path = ["role"], op = "eq", value = "coder" }},
+    {{ source = "exception", path = ["type"], op = "eq", value = "ProviderResponseError" }},
+]
+
+[fallback]
+code = "UNKNOWN_ERROR"
+[policy.SERVICE_UNAVAILABLE]
+cooldown = "none"
+[policy.UNKNOWN_ERROR]
+cooldown = "none"
+''', encoding="utf-8")
+    config = write_config_file(tmp_path / "config.toml", _config(rules.name))
+    router = ModelRouter.from_config(AgentConfig.load(config, read_dotenv=False))
+    response_body = {
+        "invalid": None,
+        "issues": [{"code": 0, "upstream": 17, "http_status": "503", "message": "Try another model", **payload}],
+        "choices": [{"message": {"content": "The typed status path should reject this result"}}],
+    }
+
+    def post(url, *_args, **_kwargs):
+        if "backup.example" in url:
+            return JSONPostResponse({"choices": [{"message": {"content": "backup-result"}}]}, http_status=200)
+        return JSONPostResponse(response_body, http_status=200)
+
+    monkeypatch.setattr("forgepath.core.providers.openai_compat._post_json_via_safe_utils", post)
+    trace = start_request()
+    try:
+        assert router.complete("coder", "system", "hello").provider_used == "backup"
+    finally:
+        end_request()
+
+    error = trace.records[0]
+    assert error.error_code == ("SERVICE_UNAVAILABLE" if selected else "UNKNOWN_ERROR")
+    assert error.meta["error_rule"] == ("typed" if selected else "fallback")
+    assert error.http_status == 503
+    assert error.meta["response_http_status"] == 200
+    assert error.meta["provider_code"] == "0"
+    paths = error.meta["error_parser_paths"]
+    assert paths["code"]["selected"] == ["issues", 0, "code"]
+    assert [entry["state"] for entry in paths["code"]["misses"]] == ["missing", "null", "missing"]
+    assert paths["provider_code"]["selected"] == ["issues", "0", "upstream"]
+    assert paths["status"]["selected"] == ["issues", 0, "http_status"]
+    assert "Try another model" not in repr(paths)
+    emitted = [json.loads(line) for line in capsys.readouterr().err.splitlines() if line.startswith("{")]
+    logged = next(record["meta"]["error_parser_paths"] for record in emitted if record.get("outcome") == "failover")
+    assert json.loads(logged["code"]["misses"][0]["path"]) == ["absent"]
+
+
+@pytest.mark.parametrize("path", ['["issues", -1]', '["issues", true]', '["issues", 1.5]', '["", 0]', '[]'])
+def test_typed_provider_profile_rejects_invalid_extraction_paths(path):
+    with pytest.raises(ValueError, match=r"parse\.code_paths"):
+        parse_provider_error_template(f'''schema_version = 1
+kind = "test"
+rule = []
+[parse]
+code_paths = [{path}]
+[policy]
+'''.encode())
+
+
+def test_typed_status_path_detects_error_in_stream(tmp_path, monkeypatch):
+    rules = tmp_path / "typed-stream-profile.toml"
+    rules.write_text('''schema_version = 1
+kind = "test"
+
+[parse]
+status_paths = [["status_info", "status"]]
+
+[[rule]]
+id = "typed-stream"
+code = "SERVICE_UNAVAILABLE"
+when = { status = 503 }
+
+[policy.SERVICE_UNAVAILABLE]
+cooldown = "none"
+''', encoding="utf-8")
+    data = _config(rules.name)
+    data["agent"]["stream_responses"] = True
+    config = write_config_file(tmp_path / "config.toml", data)
+    router = ModelRouter.from_config(AgentConfig.load(config, read_dotenv=False))
+
+    def post(url, *_args, **_kwargs):
+        yield {"__http_status__": 200, "__rate_limit_headers__": {}}
+        if "backup.example" in url:
+            yield {"choices": [{"delta": {"content": "backup-result"}}]}
+        else:
+            yield {"status_info": {"status": 503}}
+
+    monkeypatch.setattr("forgepath.core.providers.openai_compat._post_sse_via_safe_utils", post)
+    trace = start_request()
+    try:
+        assert router.complete("coder", "system", "hello").provider_used == "backup"
+    finally:
+        end_request()
+    assert trace.records[0].meta["error_rule"] == "typed-stream"
+    assert trace.records[0].meta["response_http_status"] == 200
