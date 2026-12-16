@@ -269,6 +269,15 @@ forgepath providers sync    [--repo PATH] [--config FILE] [--apply] [--no-mark]
 forgepath providers stats   [--repo PATH] [--config FILE] [--json] [--provider NAME] [--model NAME] [--task-class CLASS]
 forgepath providers quotas  [--repo PATH] [--config FILE] [--import-limits FILE] [--provider NAME] [--model NAME] [--json]
 forgepath providers probe   [--repo PATH] [--config FILE] [--registry builtin|file] [--registry-file FILE] [--provider ID ...] [--json] [--timeout S] [--max-bytes N] [--chat-probe] [--output FILE] [--export-limit-draft DIR]
+forgepath providers pack    <source-dir> --output FILE [--json]
+forgepath providers inspect <package.fpp> [--json]
+forgepath providers validate <package.fpp> [--json]
+forgepath providers test    <package.fpp> [--json]
+forgepath providers install <package.fpp> [--config-dir DIR] --yes [--json]
+forgepath providers list    [--config-dir DIR] [--json]
+forgepath providers export  <provider-id> --output FILE [--config-dir DIR] [--json]
+forgepath providers remove  <provider-id> [--config-dir DIR] [--json]
+forgepath providers rollback <provider-id> [--config-dir DIR] [--json]
 ```
 
 - `providers check`: kysyy providerin `/v1/models`-endpointista, normalisoi mallitunnukset ja raportoi puuttuvat konfiguroidut mallit; voi merkitä ne `state_db`:hen (`NOT_FOUND`) seuraavia ajoja varten.
@@ -277,6 +286,9 @@ forgepath providers probe   [--repo PATH] [--config FILE] [--registry builtin|fi
 - `providers stats`: näyttää paikalliset, opt-in mallikohtaiset laatutilastot `state_db`:stä (kutsut/onnistumiset/virheet/latenssi/failure_class-jakauma). `--task-class` näyttää task-luokkakohtaiset aggregaatit. Ei tallenna promptteja tai sisältöä.
 - `providers quotas` näyttää kaikkien konfiguroitujen tarjoajien tilatietokantaan tallennetut kiintiöhavainnot ja tuodut rajat. [Kiintiöiden tallennus ja tuonti](./havainnointi-ja-audit.md#kiintiöiden-tallennus-ja-tarkastelu)
 - `providers probe`: lukee builtin tai annetun provider-registryn ja tekee read-only discovery-proben (models/catalog) safe urllib -apureilla. Ei tee chat-probea oletuksena; `--chat-probe` lähettää yhden minimaalisen `max_tokens=1`, `stream:false` -pyynnön valitulle mallille. Raportti ei sisällä API-avaimia/raakabodyja; rate-limit-headerit allowlistataan. `--registry-file` käyttää omaa registry-JSONia (sama skeema). `--export-limit-draft DIR` kirjoittaa **vain eksplisiittisesti** draft-limit-skeletonit (tuntemattomat `null`, `draft=true`, ei reitityspolitiikan automaattimuutosta). Tämä on discovery-työkalu, ei `limits/*.json`-kiintiötiedoston korvike. [Virhekoodit ja reititys](./virhekoodit-ja-reititys.md)
+
+- `providers pack/inspect/validate/test`: käsittelee paikallista ForgePath Provider Package -pakettia (`.fpp`, ZIP). `pack` luo paketin lähdehakemistosta ja lisää `checksums.json`-tarkistussummat. `validate` tarkistaa rakenteen, sallitut tiedostot, tarkistussummat ja virhepohjan resolvoinnin. `test` ajaa paketin deklaratiiviset testitapaukset (`test-cases.toml`).
+- `providers install/list/export/remove/rollback`: asentaa validoidun paketin paikalliseen ForgePath-konfiguraatioon (`~/.config/forgepath/providers/<id>/`, asennushistoria `provider-packages/`). `install` vaatii `--yes`-vahvistuksen nähtyjen kohde-/viitemuutosten jälkeen, tekee atomisen asennuksen ja säilyttää varmuuskopion. `remove` säilyttää varmuuskopion ja `rollback` palauttaa edellisen varmuuskopion.
 
 ### Trace report
 
