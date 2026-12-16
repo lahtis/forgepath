@@ -841,6 +841,8 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - Riippuvuudet. ERR-PATH-1 (valmis).
 - [x] **ERR-CF-2** Kytke Cloudflare-profiili omaan `cloudflare-error-rules.toml`-pohjaan. Reitittimen testit kattavat päiväkiintiön 3036, tilapäisen kapasiteettipulan 3040 ja maksullisen tilin vaatimuksen 5035 taulukkopolusta.
   - Riippuvuudet. ERR-PATH-1 ja ERR-CF-1 (valmis).
+- [x] **ERR-CF-3** Erota Cloudflaren keskeyttämä pyyntö 3008 aikakatkaisusta 3007. Reitittimen verkoton testi lukee molemmat taulukkopolusta ja varmistaa varamallin käytön.
+  - Riippuvuudet. ERR-PATH-1 ja ERR-CF-2 (valmis).
 - [ ] **ERR-HEADER-1** Arvioi `X-Error-Code`-otsake varalähteeksi xKiron Anthropic-yhteensopivalla reitillä, kun reitti otetaan käyttöön.
   - Riippuvuudet. Anthropic-reitin käyttötarve ja varmennettu xKiro-virhevastauksen testiaineisto (auki).
 - [ ] **ERR-CODE-1** Arvioi toinen koodiehto säännöille, jotka tarvitsevat samanaikaisesti OpenRouterin virhetyypin ja ylävirran koodin. Pidä Geminin nykyiset vaihtoehtoiset polut etusijajärjestyksessä.

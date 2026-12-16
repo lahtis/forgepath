@@ -35,6 +35,10 @@ id = "cf-paid-plan-5035"
 when = { status = 403, body_code_in = ["5035"] }
 code = "MODEL_REQUIRES_PAID_PLAN"
 [[rule]]
+id = "cf-aborted-3008"
+when = { status = 408, body_code_in = ["3008"] }
+code = "REQUEST_CANCELLED"
+[[rule]]
 id = "cf-model-not-found"
 when = { body_code_in = ["5007", "3042"] }
 code = "NOT_FOUND"

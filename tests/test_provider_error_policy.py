@@ -104,6 +104,8 @@ def test_builtin_pilot_classifies_response_and_uses_backup(
         (429, 3036, "cf-daily-neurons-3036", "DAILY_LIMIT_EXCEEDED", False),
         (429, 3040, "cf-capacity-3040", "SERVICE_UNAVAILABLE", True),
         (403, 5035, "cf-paid-plan-5035", "MODEL_REQUIRES_PAID_PLAN", False),
+        (408, 3007, "timeout-408", "TIMEOUT", True),
+        (408, 3008, "cf-aborted-3008", "REQUEST_CANCELLED", True),
         (429, 9999, "rate-limit-429", "RATE_LIMIT_EXCEEDED", True),
     ],
 )
@@ -164,6 +166,10 @@ def test_cloudflare_profile_routes_workers_ai_error(
         end_request()
 
     assert normalized_codes == [None]
+    assert [(record.provider, record.outcome) for record in trace.records] == [
+        (endpoint, "failover"),
+        ("backup", "success"),
+    ]
     error = trace.records[0]
     assert error.error_code == error_code
     assert error.http_status == status
