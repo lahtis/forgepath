@@ -969,8 +969,11 @@ class ModelRouter:
             return
         source, task_class = quality_context()
         try:
+            from .prompts import PROMPT_VERSION
+
             write(run_id=run_id, provider=provider, model=model, source=source, task_class=task_class,
-                  mode=mode, passed=passed, retries=retries, duration_ms=duration_ms)
+                  mode=mode, passed=passed, retries=retries, duration_ms=duration_ms,
+                  prompt_version=PROMPT_VERSION)
         except (OSError, sqlite3.Error):
             logger.debug("Could not record model quality", exc_info=True)
 
@@ -1200,7 +1203,12 @@ class ModelRouter:
             quality_run_id = uuid4().hex
 
         def _quality(ep: ProviderEndpoint) -> tuple[float, bool]:
-            score, prune = selection_score(quality_rows.get((ep.name, ep.model), {}), quality_mode, quality_policy)
+            score, prune = selection_score(
+                quality_rows.get((ep.name, ep.model), {}),
+                quality_mode,
+                quality_policy,
+                model_key=f"{ep.name}/{ep.model}",
+            )
             return score, prune and task_class != "unclassified"
 
         def _rank(ep: ProviderEndpoint, priority: float) -> tuple[bool, bool, float]:

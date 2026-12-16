@@ -86,12 +86,13 @@ CREATE TABLE IF NOT EXISTS model_quality (
   source TEXT NOT NULL CHECK (source IN ('benchmark', 'live')),
   task_class TEXT NOT NULL,
   mode TEXT NOT NULL CHECK (mode IN ('edit', 'diff')),
+  prompt_version INTEGER NOT NULL DEFAULT 0,
   passed INTEGER NOT NULL CHECK (passed IN (0, 1)),
   retries INTEGER NOT NULL CHECK (retries >= 0),
   duration_ms REAL NOT NULL CHECK (duration_ms >= 0),
   evaluated_at REAL NOT NULL
 );
-CREATE INDEX IF NOT EXISTS model_quality_recent ON model_quality(task_class, mode, evaluated_at);
+CREATE INDEX IF NOT EXISTS model_quality_recent ON model_quality(task_class, mode, prompt_version, evaluated_at);
 
 CREATE TABLE IF NOT EXISTS quota_cooldowns (
     scope TEXT PRIMARY KEY,
@@ -226,6 +227,12 @@ class StateDB:
     def _init_db(self) -> None:
         with self._lock, self._connect() as conn:
             conn.executescript(SCHEMA)
+            cols = {row[1] for row in conn.execute("PRAGMA table_info(model_quality)").fetchall()}
+            if "prompt_version" not in cols:
+                conn.execute("ALTER TABLE model_quality ADD COLUMN prompt_version INTEGER NOT NULL DEFAULT 0")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS model_quality_recent ON model_quality(task_class, mode, prompt_version, evaluated_at)"
+            )
 
     def close(self) -> None:
         # connections are per-operation; nothing persistent to close
@@ -233,22 +240,30 @@ class StateDB:
 
     def record_model_quality(
         self, *, run_id: str, provider: str, model: str, source: str, task_class: str,
-        mode: str, passed: bool, retries: int, duration_ms: float,
+        mode: str, passed: bool, retries: int, duration_ms: float, prompt_version: int | None = None,
     ) -> None:
+        if prompt_version is None:
+            from .prompts import PROMPT_VERSION
+
+            prompt_version = PROMPT_VERSION
         with self._lock, closing(self._connect()) as conn, conn:
             conn.execute(
                 """INSERT INTO model_quality
-                    (run_id, provider, model, source, task_class, mode, passed, retries, duration_ms, evaluated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (run_id, provider, model, source, task_class, mode, passed, retries, duration_ms, time.time()),
+                    (run_id, provider, model, source, task_class, mode, prompt_version, passed, retries, duration_ms, evaluated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (run_id, provider, model, source, task_class, mode, int(prompt_version), passed, retries, duration_ms, time.time()),
             )
 
-    def load_model_quality(self, task_class: str, mode: str) -> list[ModelQuality]:
+    def load_model_quality(self, task_class: str, mode: str, prompt_version: int | None = None) -> list[ModelQuality]:
+        if prompt_version is None:
+            from .prompts import PROMPT_VERSION
+
+            prompt_version = PROMPT_VERSION
         now = time.time()
         with closing(self._connect()) as conn:
             rows = conn.execute(QUALITY_QUERY, {
-                "task_class": task_class, "mode": mode, "now": now,
-                "since": now - RECENT_DAYS * 86400,
+                "task_class": task_class, "mode": mode, "prompt_version": int(prompt_version),
+                "now": now, "since": now - RECENT_DAYS * 86400,
             }).fetchall()
         return [ModelQuality(*row) for row in rows]
 

@@ -938,12 +938,15 @@ Tavoite: yhdistää kevyt koodieditori ja ForgePath-agentti samaan transaktiomal
 
 Suositusjärjestys: **GFI-B5 → GFI-B4 → GFI-B6 (testi/raportti ensin) → GFI-B1**. Tutki-varaus ja manuaalinen override GFI-B6:n loppuun (prune oletuksena pois/shadow).
 
-- [ ] **GFI-B5** Lisää `prompt_version` `model_quality`-tilastoon/migraatioon ja suodata `QUALITY_QUERY` nykyversiolla; promptin muutos ei saa sekoittaa vanhaa dataa.
+- [x] **GFI-B5** Lisää `prompt_version` `model_quality`-tilastoon/migraatioon ja suodata `QUALITY_QUERY` nykyversiolla; promptin muutos ei saa sekoittaa vanhaa dataa.
   - Riippuvuudet. Nykyinen `PROMPT_VERSION` ja `model_quality`-taulu (valmis). Ei koodiriippuvuutta muihin GFI-B-tehtäviin.
-- [ ] **GFI-B4** Vaihda `model_quality.selection_score()` piste-estimaatti Wilsonin ylärajaan (aikapainotetut pass/fail) ja pidä karsinta konservatiivisena; älä karsi automaattisesti ennen riittävää dataa (shadow/raportti ensin).
-  - Riippuvuudet. Nykyinen `model_quality.py`/`selection_score()` (valmis). GFI-B5 (auki, suositeltu ensin). GFI-B1 (auki, digest/hash-nollaus eristää tilastot).
-- [ ] **GFI-B6** Lisää Wilsonin kattavuuden Monte Carlo -testi (`tests/test_model_quality.py`) ja päätössäännön offline-raportointi; tutki-varaus (~5 %) ja manuaalinen override karsinnan peruutukseen.
-  - Riippuvuudet. GFI-B4 (auki). GFI-B5 (auki). Tutki-varaus/override viimeisenä (prune oletuksena pois/shadow).
+  - Toteutus: `model_quality`-skeemaan `prompt_version` + migraatio/indeksi, `QUALITY_QUERY` suodattaa nykyversioon, router/state_db kirjaavat `PROMPT_VERSION`in.
+- [x] **GFI-B4** Vaihda `model_quality.selection_score()` piste-estimaatti Wilsonin ylärajaan (aikapainotetut pass/fail) ja pidä karsinta konservatiivisena; älä karsi automaattisesti ennen riittävää dataa (shadow/raportti ensin).
+  - Riippuvuudet. Nykyinen `model_quality.py`/`selection_score()` (valmis). GFI-B5 (valmis). GFI-B1 (auki, digest/hash-nollaus eristää tilastot).
+  - Toteutus: `wilson_upper()` + `selection_score()` käyttää Wilson-ylärajaa; prune oletuksena pois/shadow; timeout/cancel/NOT_FOUND/RPM/quota ei ole quality-k/n-kirjauksia (vain guard/validation-polku).
+- [x] **GFI-B6** Lisää Wilsonin kattavuuden Monte Carlo -testi (`tests/test_model_quality.py`) ja päätössäännön offline-raportointi; tutki-varaus (~5 %) ja manuaalinen override karsinnan peruutukseen.
+  - Riippuvuudet. GFI-B4 (valmis). GFI-B5 (valmis). Tutki-varaus/override viimeisenä (prune oletuksena pois/shadow).
+  - Toteutus: Monte Carlo -kattavuustesti, `quality_report()` offline/shadow-raporttiin, `explore_rate` + `manual_overrides` configissa/selection_score:ssa (oletus pois).
 - [ ] **GFI-B1** Tallenna yritystilastot mallin identiteetillä: paikalliset (`model_name`, `model_digest`), pilvi (`provider`, `requested_model`, `response_model`, `system_fingerprint`, `deployment_id`, `api_version`). Nykyinen `model_quality` käyttää nimeä; lisää digest/hash jotta tilastot eivät vanhene mallipäivityksessä. Digest/hash-muutos nollaa tai eristää tilastot automaattisesti (ei sekoiteta vanhaan malliin).
   - Riippuvuudet. Nykyinen `state_db`/`record_model_stat` ja `model_quality` (valmis). Mallin digest/fingerprint-lähteet provider-puolelta (auki; selvitä ennen toteutusta).
 - [ ] **GFI-B2** Toteuta edit-moodi-fallback-tikkaat (search-replace → AST → full-file → blocked) ja kirjaa jokaisen portaan tulos tilastoihin.
