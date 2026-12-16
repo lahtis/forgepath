@@ -836,6 +836,16 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 
 ## Virhepolitiikka (data-first)
 
+- [x] **ERR-PATH-1** Lue tarjoajan virhekoodi JSON-taulukosta pistepolulla `errors.0.code`. OpenAI-yhteensopiva pohja kokeilee polkua tavallisten koodikenttien jälkeen. Verkoton testi varmistaa Cloudflare-muotoisen kokonaislukukoodin osuman ilman varakoodia.
+- [ ] **ERR-HEADER-1** Arvioi `X-Error-Code`-otsake varalähteeksi xKiron Anthropic-yhteensopivalla reitillä, kun reitti otetaan käyttöön.
+  - Riippuvuudet. Anthropic-reitin käyttötarve ja varmennettu xKiro-virhevastauksen testiaineisto (auki).
+- [ ] **ERR-CODE-1** Arvioi toinen koodiehto säännöille, jotka tarvitsevat samanaikaisesti OpenRouterin virhetyypin ja ylävirran koodin. Pidä Geminin nykyiset vaihtoehtoiset polut etusijajärjestyksessä.
+  - Riippuvuudet. Konkreettinen sääntö, jolle ensimmäinen löytyvä koodi ei riitä (auki).
+- [ ] **ERR-TEXT-1** Arvioi redaktoitu ja rajattu diagnostiikka, kun statusehto täyttyy mutta Requestyn, Coheren tai OVHcloudin `text_contains` jää osumatta.
+  - Riippuvuudet. Nykyinen sääntötulkki ja trace-redaktio (valmis). Diagnostiikan rajaus yleisten statussääntöjen aiheuttaman kohinan estämiseksi (auki).
+- [ ] **ERR-FIXTURE-1** Varmenna Nousin, OVHcloudin ja Synapin virherungot ja päivitä tarjoajakohtaiset polut sekä säännöt havaintojen perusteella.
+  - Riippuvuudet. Redaktoidut, aidot tarjoajavastaukset (auki).
+
 - [x] [Virhekoodiopas](docs/fi/virhekoodit-ja-reititys.md#tarjoajakohtaisen-virhesäännön-lisääminen) kuvaa palvelukohtaisen TOML-säännön, oman virhetunnisteen ja erillisen ytimen virheluokan.
 - [x] Mistralin kapasiteettivirhe ja vahvistettu pitkä kiintiöesto säilyttävät luokkansa myös yleisellä virhepohjalla. Parseritestit kattavat etuliitteelliset `WF_XXXX`-koodit. [Mistralin vianmääritys](docs/fi/providerit/mistral.md#virheiden-vianmääritys)
 

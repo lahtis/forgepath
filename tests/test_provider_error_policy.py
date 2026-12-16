@@ -8,7 +8,13 @@ import pytest
 
 from forgepath.core.config import AgentConfig, write_config_file
 from forgepath.core.observability import end_request, start_request
-from forgepath.core.provider_error_policy import BUILTIN_ERROR_TEMPLATE
+from forgepath.core.errors.models import NormalizedError
+from forgepath.core.provider_error_policy import (
+    BUILTIN_ERROR_TEMPLATE,
+    ProviderErrorPolicy,
+    load_builtin_error_template,
+    parse_provider_error_template,
+)
 from forgepath.core.router import ModelRouter
 from forgepath.core.utils import SafeHTTPError
 from forgepath.core.utils.safe_http_common import JSONPostResponse
@@ -135,6 +141,42 @@ retry_after = "ignore"
     assert "error_policy" not in trace.records[2].meta
     assert router._get_health(router.provider_endpoints["groq"]).open_until == 0
     assert router._get_health(router.provider_endpoints["unbound"]).open_until > 0
+
+
+@pytest.mark.parametrize(
+    ("body", "fallback_code", "expected_code"),
+    [
+        ({"success": False, "errors": [{"code": 3036}], "result": None}, None, "3036"),
+        ({"errors": {"0": {"code": 3036}}}, None, "3036"),
+        ({"errors": []}, "backup", "backup"),
+        ({"errors": [None]}, "backup", "backup"),
+        ({"errors": [{"code": True}]}, "backup", "backup"),
+        ({"error": {"code": "primary"}, "errors": [{"code": 3036}]}, None, "primary"),
+    ],
+)
+def test_builtin_parse_paths_read_cloudflare_body_code(body, fallback_code, expected_code):
+    template = parse_provider_error_template(load_builtin_error_template())
+    template["rule"] = [{
+        "id": "test-provider-code",
+        "provider": "cloudflare",
+        "code": "RATE_LIMIT_EXCEEDED",
+        "when": {"body_code_in": [expected_code]},
+    }]
+    policy = ProviderErrorPolicy(BUILTIN_ERROR_TEMPLATE, "cloudflare", template)
+    error, match = policy.apply(
+        NormalizedError(
+            code="UNKNOWN_ERROR",
+            provider="cloudflare",
+            http_status=429,
+            provider_code=fallback_code,
+            details={"response": body},
+        ),
+        http_exception=True,
+    )
+
+    assert match is not None
+    assert match.rule_id == "test-provider-code"
+    assert error.provider_code == expected_code
 
 
 def test_pinned_policy_fails_validation_if_file_changes(tmp_path):

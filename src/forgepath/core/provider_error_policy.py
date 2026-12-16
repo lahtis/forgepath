@@ -93,7 +93,17 @@ def _read_fields(payload: Mapping[str, Any], paths: list[str]):
     for path in paths:
         value = payload
         for key in path.split("."):
-            value = value.get(key) if isinstance(value, Mapping) else None
+            if isinstance(value, Mapping):
+                value = value.get(key)
+            elif isinstance(value, list) and key.isascii() and key.isdecimal():
+                try:
+                    value = value[int(key)]
+                except (IndexError, ValueError):
+                    value = None
+                    break
+            else:
+                value = None
+                break
         yield value
 
 
