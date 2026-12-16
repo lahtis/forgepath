@@ -14,7 +14,12 @@ Tämä hakemisto sisältää `forgepath`-projektin käyttäjä- ja ylläpitodoku
    - [JSON-tapahtumavirta](./kaytto.md#json-tapahtumavirta)
    - [Alakomennot: config, hardware, providers](./kaytto.md#alakomennot)
    - [Poistumiskoodit](./kaytto.md#poistumiskoodit)
-3. **Konfiguraatio**
+3. **Provider-paketit (FPP)**
+   - [Paikallinen paketinhallinta](./kaytto.md#providers)
+   - [Paketointi, validointi, testaus ja asennus](./kaytto.md#providers)
+   - [Vienti, poisto ja rollback](./kaytto.md#providers)
+   - [Suunnitelma ja formaatti](../suunnitelmat/provider-package-and-blueprint-editor.md)
+4. **Konfiguraatio**
    - [Kokonaiset TOML-esimerkit](./konfiguraatioesimerkit.md)
      - [Kahden palvelimen solmupooli](./konfiguraatioesimerkit.md#5-kahden-palvelimen-solmupooli)
      - [Pilvi- ja paikallissolmut samassa poolissa](./konfiguraatioesimerkit.md#6-pilvi--ja-paikallissolmut-samassa-poolissa)
@@ -28,16 +33,16 @@ Tämä hakemisto sisältää `forgepath`-projektin käyttäjä- ja ylläpitodoku
    - [Monimalli- ja monipalvelureititys](./arkkitehtuuri.md#monimalli--ja-monipalvelureititys)
    - [Exec ja run_shell](./konfiguraatio.md#exec-ja-run_shell)
    - [Termit](./konfiguraatio.md#termit)
-4. **Arkkitehtuuri ja työkalut**
+5. **Arkkitehtuuri ja työkalut**
    - [Arkkitehtuuri](./arkkitehtuuri.md)
    - [Tietovirta ja roolit](./arkkitehtuuri.md#roolit)
    - [Tiedonhaku ja työkalupolitiikka](./tiedonhaku-ja-tyokalut.md)
    - [UI-kerros ja vaihdettava käyttöliittymä](../suunnitelmat/ui-kerros.md)
-5. **Turvallisuus ja havainnointi**
+6. **Turvallisuus ja havainnointi**
    - [Security-roolin käyttöönotto](./konfiguraatio.md#security-rooli)
    - [Turvallisuusrajat ja runnerit](./turvallisuus.md)
    - [Havainnointi ja auditointi](./havainnointi-ja-audit.md)
-6. **Viite**
+7. **Viite**
    - [Virhekoodit ja mallien reititys](./virhekoodit-ja-reititys.md)
    - [Mallihavainnot](./mallihavainnot.md)
    - [Rajoitukset ja tunnetut ongelmat](./rajoitukset-ja-tunnetut-ongelmat.md)
