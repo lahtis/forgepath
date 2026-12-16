@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Store model response identity metadata (`response_model`, `system_fingerprint`) and reset/isolate model stats/quality when identity changes (GFI-B1 partial).
 - Add `agent.model_policy` (dynamic-first/static-only/off) and default `auto_sync_models` to `suggest`; dynamic model switching honors policy (GFI-A2).
 - Prefer dynamic provider `/models` list in `model_switching` expansion, with static configured model list as fallback (GFI-A1).
 - Add `model_quality` prompt-version filtering/migration (B5), Wilson upper-bound pruning with conservative shadow-first defaults (B4), and Monte Carlo/report/override safeguards (B6).

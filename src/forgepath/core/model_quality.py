@@ -13,24 +13,25 @@ RECENT_DAYS = 90
 
 QUALITY_QUERY = """
 WITH per_run AS (
-    SELECT provider, model, source, run_id, MAX(passed) AS passed,
+    SELECT provider, model, source, run_id, model_identity, MAX(passed) AS passed,
         MAX(retries) AS retries, SUM(duration_ms) AS duration_ms, MAX(evaluated_at) AS observed
     FROM model_quality
     WHERE task_class = :task_class AND mode = :mode
         AND prompt_version = :prompt_version
         AND evaluated_at BETWEEN :since AND :now
-    GROUP BY provider, model, source, run_id
+    GROUP BY provider, model, source, run_id, model_identity
 ), recent AS (
     SELECT *, 1.0 / (1 + MAX(0, :now - observed) / (30 * 86400.0)) AS weight
     FROM per_run
 )
-SELECT provider, model, source, COUNT(*),
+SELECT provider, model, source, model_identity, COUNT(*),
     SUM(weight * passed), SUM(weight * (1 - passed)),
     SUM(weight * retries) / SUM(weight),
-    SUM(weight * duration_ms) / SUM(weight)
+    SUM(weight * duration_ms) / SUM(weight),
+    MAX(observed) AS last_observed
 FROM recent
-GROUP BY provider, model, source
-ORDER BY provider, model, source
+GROUP BY provider, model, source, model_identity
+ORDER BY provider, model, source, last_observed DESC
 """
 
 

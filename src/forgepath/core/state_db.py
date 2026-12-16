@@ -58,6 +58,10 @@ CREATE TABLE IF NOT EXISTS model_stats (
   last_error_code TEXT,
   last_failure_class TEXT,
   failure_class_counts TEXT NOT NULL DEFAULT '{}',
+  model_digest TEXT NOT NULL DEFAULT '',
+  response_model TEXT NOT NULL DEFAULT '',
+  system_fingerprint TEXT NOT NULL DEFAULT '',
+  identity_updated_at REAL NOT NULL DEFAULT 0,
   updated_at REAL NOT NULL DEFAULT 0,
   PRIMARY KEY (provider, model)
 );
@@ -74,6 +78,10 @@ CREATE TABLE IF NOT EXISTS model_stats_task_class (
   last_error_code TEXT,
   last_failure_class TEXT,
   failure_class_counts TEXT NOT NULL DEFAULT '{}',
+  model_digest TEXT NOT NULL DEFAULT '',
+  response_model TEXT NOT NULL DEFAULT '',
+  system_fingerprint TEXT NOT NULL DEFAULT '',
+  identity_updated_at REAL NOT NULL DEFAULT 0,
   updated_at REAL NOT NULL DEFAULT 0,
   PRIMARY KEY (provider, model, task_class)
 );
@@ -87,6 +95,7 @@ CREATE TABLE IF NOT EXISTS model_quality (
   task_class TEXT NOT NULL,
   mode TEXT NOT NULL CHECK (mode IN ('edit', 'diff')),
   prompt_version INTEGER NOT NULL DEFAULT 0,
+  model_identity TEXT NOT NULL DEFAULT '',
   passed INTEGER NOT NULL CHECK (passed IN (0, 1)),
   retries INTEGER NOT NULL CHECK (retries >= 0),
   duration_ms REAL NOT NULL CHECK (duration_ms >= 0),
@@ -230,9 +239,21 @@ class StateDB:
             cols = {row[1] for row in conn.execute("PRAGMA table_info(model_quality)").fetchall()}
             if "prompt_version" not in cols:
                 conn.execute("ALTER TABLE model_quality ADD COLUMN prompt_version INTEGER NOT NULL DEFAULT 0")
+            if "model_identity" not in cols:
+                conn.execute("ALTER TABLE model_quality ADD COLUMN model_identity TEXT NOT NULL DEFAULT ''")
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS model_quality_recent ON model_quality(task_class, mode, prompt_version, evaluated_at)"
             )
+            for table in ("model_stats", "model_stats_task_class"):
+                tcols = {row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+                for col, ddl in (
+                    ("model_digest", "ALTER TABLE {t} ADD COLUMN model_digest TEXT NOT NULL DEFAULT ''"),
+                    ("response_model", "ALTER TABLE {t} ADD COLUMN response_model TEXT NOT NULL DEFAULT ''"),
+                    ("system_fingerprint", "ALTER TABLE {t} ADD COLUMN system_fingerprint TEXT NOT NULL DEFAULT ''"),
+                    ("identity_updated_at", "ALTER TABLE {t} ADD COLUMN identity_updated_at REAL NOT NULL DEFAULT 0"),
+                ):
+                    if col not in tcols:
+                        conn.execute(ddl.format(t=table))
 
     def close(self) -> None:
         # connections are per-operation; nothing persistent to close
@@ -241,6 +262,7 @@ class StateDB:
     def record_model_quality(
         self, *, run_id: str, provider: str, model: str, source: str, task_class: str,
         mode: str, passed: bool, retries: int, duration_ms: float, prompt_version: int | None = None,
+        model_identity: str = "",
     ) -> None:
         if prompt_version is None:
             from .prompts import PROMPT_VERSION
@@ -249,9 +271,9 @@ class StateDB:
         with self._lock, closing(self._connect()) as conn, conn:
             conn.execute(
                 """INSERT INTO model_quality
-                    (run_id, provider, model, source, task_class, mode, prompt_version, passed, retries, duration_ms, evaluated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (run_id, provider, model, source, task_class, mode, int(prompt_version), passed, retries, duration_ms, time.time()),
+                    (run_id, provider, model, source, task_class, mode, prompt_version, model_identity, passed, retries, duration_ms, evaluated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (run_id, provider, model, source, task_class, mode, int(prompt_version), str(model_identity or ""), passed, retries, duration_ms, time.time()),
             )
 
     def load_model_quality(self, task_class: str, mode: str, prompt_version: int | None = None) -> list[ModelQuality]:
@@ -265,7 +287,22 @@ class StateDB:
                 "task_class": task_class, "mode": mode, "prompt_version": int(prompt_version),
                 "now": now, "since": now - RECENT_DAYS * 86400,
             }).fetchall()
-        return [ModelQuality(*row) for row in rows]
+        # rows: provider, model, source, model_identity, count, wp, wf, avg_retries, avg_duration, last_observed
+        latest: dict[tuple[str, str, str], tuple[str, ModelQuality]] = {}
+        for row in rows:
+            provider, model, source, model_identity = row[0], row[1], row[2], str(row[3] or "")
+            stats = ModelQuality(provider, model, source, int(row[4]), float(row[5] or 0), float(row[6] or 0), float(row[7] or 0), float(row[8] or 0))
+            key = (provider, model, source)
+            prev = latest.get(key)
+            # rows are ordered by last_observed DESC per group; keep first (latest identity)
+            if prev is None:
+                latest[key] = (model_identity, stats)
+            else:
+                prev_identity, _ = prev
+                # prefer non-empty identity over legacy empty when both exist? keep latest observed
+                # already ordered desc, so first wins
+                continue
+        return [stats for _, stats in latest.values()]
 
     def block_quota_budget(self, key: tuple[str, str, str], delay: float) -> None:
         with closing(self._connect()) as conn, conn:
@@ -528,6 +565,9 @@ class StateDB:
         error_code: str | None = None,
         failure_class: str | None = None,
         task_class: str | None = None,
+        model_digest: str | None = None,
+        response_model: str | None = None,
+        system_fingerprint: str | None = None,
     ) -> None:
         now = time.time()
         prov = str(provider or "")
@@ -537,15 +577,33 @@ class StateDB:
         if len(tc) > 64:
             tc = tc[:64]
         task_class = tc or None
+        digest = str(model_digest or "")
+        resp_model = str(response_model or "")
+        fingerprint = str(system_fingerprint or "")
+        identity = digest or fingerprint or resp_model
+
+        def _reset_if_identity_changed(row: tuple | None, digest_idx: int, resp_idx: int, fp_idx: int) -> tuple | None:
+            if not row or not identity:
+                return row
+            old_digest = str(row[digest_idx] or "")
+            old_resp = str(row[resp_idx] or "")
+            old_fp = str(row[fp_idx] or "")
+            old_identity = old_digest or old_fp or old_resp
+            if old_identity and old_identity != identity:
+                return None
+            return row
+
         with self._lock, closing(self._connect()) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
                 """
-                SELECT calls, successes, errors, total_latency_ms, latency_count, last_error_code, last_failure_class, failure_class_counts
+                SELECT calls, successes, errors, total_latency_ms, latency_count, last_error_code, last_failure_class, failure_class_counts,
+                       model_digest, response_model, system_fingerprint, identity_updated_at
                 FROM model_stats WHERE provider=? AND model=?
                 """,
                 (prov, mdl),
             ).fetchone()
+            row = _reset_if_identity_changed(row, 8, 9, 10)
             if row:
                 calls = int(row[0] or 0) + 1
                 successes = int(row[1] or 0) + (1 if success else 0)
@@ -560,6 +618,9 @@ class StateDB:
                         counts = {}
                 except Exception:
                     counts = {}
+                digest = digest or str(row[8] or "")
+                resp_model = resp_model or str(row[9] or "")
+                fingerprint = fingerprint or str(row[10] or "")
             else:
                 calls = 1
                 successes = 1 if success else 0
@@ -574,8 +635,8 @@ class StateDB:
                 counts[k] = int(counts.get(k, 0) or 0) + 1
             conn.execute(
                 """
-                INSERT INTO model_stats(provider, model, calls, successes, errors, total_latency_ms, latency_count, last_error_code, last_failure_class, failure_class_counts, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO model_stats(provider, model, calls, successes, errors, total_latency_ms, latency_count, last_error_code, last_failure_class, failure_class_counts, model_digest, response_model, system_fingerprint, identity_updated_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(provider, model) DO UPDATE SET
                   calls=excluded.calls,
                   successes=excluded.successes,
@@ -585,21 +646,28 @@ class StateDB:
                   last_error_code=excluded.last_error_code,
                   last_failure_class=excluded.last_failure_class,
                   failure_class_counts=excluded.failure_class_counts,
+                  model_digest=excluded.model_digest,
+                  response_model=excluded.response_model,
+                  system_fingerprint=excluded.system_fingerprint,
+                  identity_updated_at=excluded.identity_updated_at,
                   updated_at=excluded.updated_at
                 """,
                 (
                     prov, mdl, calls, successes, errors, total_latency_ms, latency_count,
-                    last_error_code, last_failure_class, json.dumps(counts, ensure_ascii=False, sort_keys=True), now,
+                    last_error_code, last_failure_class, json.dumps(counts, ensure_ascii=False, sort_keys=True),
+                    digest, resp_model, fingerprint, (now if identity else 0.0), now,
                 ),
             )
             if task_class:
                 row_tc = conn.execute(
                     """
-                    SELECT calls, successes, errors, total_latency_ms, latency_count, last_error_code, last_failure_class, failure_class_counts
+                    SELECT calls, successes, errors, total_latency_ms, latency_count, last_error_code, last_failure_class, failure_class_counts,
+                           model_digest, response_model, system_fingerprint, identity_updated_at
                     FROM model_stats_task_class WHERE provider=? AND model=? AND task_class=?
                     """,
                     (prov, mdl, task_class),
                 ).fetchone()
+                row_tc = _reset_if_identity_changed(row_tc, 8, 9, 10)
                 if row_tc:
                     tc_calls = int(row_tc[0] or 0) + 1
                     tc_successes = int(row_tc[1] or 0) + (1 if success else 0)
@@ -614,6 +682,9 @@ class StateDB:
                             tc_counts = {}
                     except Exception:
                         tc_counts = {}
+                    tc_digest = digest or str(row_tc[8] or "")
+                    tc_resp = resp_model or str(row_tc[9] or "")
+                    tc_fp = fingerprint or str(row_tc[10] or "")
                 else:
                     tc_calls = 1
                     tc_successes = 1 if success else 0
@@ -623,13 +694,14 @@ class StateDB:
                     tc_last_error_code = None if success else (str(error_code) if error_code else None)
                     tc_last_failure_class = None if success else (str(failure_class) if failure_class else None)
                     tc_counts = {}
+                    tc_digest, tc_resp, tc_fp = digest, resp_model, fingerprint
                 if not success and failure_class:
                     k = str(failure_class)
                     tc_counts[k] = int(tc_counts.get(k, 0) or 0) + 1
                 conn.execute(
                     """
-                    INSERT INTO model_stats_task_class(provider, model, task_class, calls, successes, errors, total_latency_ms, latency_count, last_error_code, last_failure_class, failure_class_counts, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO model_stats_task_class(provider, model, task_class, calls, successes, errors, total_latency_ms, latency_count, last_error_code, last_failure_class, failure_class_counts, model_digest, response_model, system_fingerprint, identity_updated_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(provider, model, task_class) DO UPDATE SET
                       calls=excluded.calls,
                       successes=excluded.successes,
@@ -639,11 +711,16 @@ class StateDB:
                       last_error_code=excluded.last_error_code,
                       last_failure_class=excluded.last_failure_class,
                       failure_class_counts=excluded.failure_class_counts,
+                      model_digest=excluded.model_digest,
+                      response_model=excluded.response_model,
+                      system_fingerprint=excluded.system_fingerprint,
+                      identity_updated_at=excluded.identity_updated_at,
                       updated_at=excluded.updated_at
                     """,
                     (
                         prov, mdl, task_class, tc_calls, tc_successes, tc_errors, tc_total_latency_ms, tc_latency_count,
-                        tc_last_error_code, tc_last_failure_class, json.dumps(tc_counts, ensure_ascii=False, sort_keys=True), now,
+                        tc_last_error_code, tc_last_failure_class, json.dumps(tc_counts, ensure_ascii=False, sort_keys=True),
+                        tc_digest, tc_resp, tc_fp, (now if (tc_digest or tc_fp or tc_resp) else 0.0), now,
                     ),
                 )
 

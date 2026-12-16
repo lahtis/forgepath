@@ -64,6 +64,8 @@ class CompletionResult:
     http_status: int | None = None
     rate_limit_headers: dict[str, str] = field(default_factory=dict)
     ttft_ms: float | None = None
+    response_model: str | None = None
+    system_fingerprint: str | None = None
 
 
 class ProviderResponseError(Exception):
@@ -344,6 +346,8 @@ def post_chat_completion_result(
         error_code_header = None
         rate_headers: dict[str, str] = {}
         last_data = None
+        response_model = None
+        system_fingerprint = None
         try:
             for event in _post_sse_via_safe_utils(url, payload, api_key=api_key, timeout=ep.timeout, lan_allowlist=ep.lan_allowlist, cancel_event=cancel_event):
                 if "__rate_limit_headers__" in event:
@@ -365,6 +369,10 @@ def post_chat_completion_result(
                         raise exc
                 if isinstance(event.get("usage"), dict):
                     usage = event.get("usage")
+                if event.get("model") is not None:
+                    response_model = str(event.get("model"))
+                if event.get("system_fingerprint") is not None:
+                    system_fingerprint = str(event.get("system_fingerprint"))
                 choices = event.get("choices")
                 choice0 = choices[0] if isinstance(choices, list) and choices else {}
                 if isinstance(choice0, dict):
@@ -392,7 +400,17 @@ def post_chat_completion_result(
                     if fr:
                         finish_reason = fr
             content = "".join(content_parts)
-            return CompletionResult(content=content, usage=usage, raw=last_data, finish_reason=finish_reason, http_status=http_status, rate_limit_headers=rate_headers, ttft_ms=ttft_ms)
+            return CompletionResult(
+                content=content,
+                usage=usage,
+                raw=last_data,
+                finish_reason=finish_reason,
+                http_status=http_status,
+                rate_limit_headers=rate_headers,
+                ttft_ms=ttft_ms,
+                response_model=response_model,
+                system_fingerprint=system_fingerprint,
+            )
         except SafeHTTPError as exc:
             http_error = _as_http_error(exc)
             if http_error is not None:
@@ -457,6 +475,8 @@ def post_chat_completion_result(
                 finish_reason=str(finish_reason) if finish_reason is not None else None,
                 http_status=response.http_status,
                 rate_limit_headers=response.rate_limit_headers,
+                response_model=str(data.get("model")) if data.get("model") is not None else None,
+                system_fingerprint=str(data.get("system_fingerprint")) if data.get("system_fingerprint") is not None else None,
             )
         except urllib.error.HTTPError:
             # The router handles HTTP errors, cooldowns, and fallbacks.

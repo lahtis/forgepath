@@ -951,6 +951,7 @@ Suositusjärjestys: **GFI-B5 → GFI-B4 → GFI-B6 (testi/raportti ensin) → GF
   - Toteutus: Monte Carlo -kattavuustesti, `quality_report()` offline/shadow-raporttiin, `explore_rate` + `manual_overrides` configissa/selection_score:ssa (oletus pois).
 - [ ] **GFI-B1** Tallenna yritystilastot mallin identiteetillä: paikalliset (`model_name`, `model_digest`), pilvi (`provider`, `requested_model`, `response_model`, `system_fingerprint`, `deployment_id`, `api_version`). Nykyinen `model_quality` käyttää nimeä; lisää digest/hash jotta tilastot eivät vanhene mallipäivityksessä. Digest/hash-muutos nollaa tai eristää tilastot automaattisesti (ei sekoiteta vanhaan malliin).
   - Riippuvuudet. Nykyinen `state_db`/`record_model_stat` ja `model_quality` (valmis). Mallin digest/fingerprint-lähteet provider-puolelta (auki; selvitä ennen toteutusta).
+  - Edistys: `CompletionResult`/router välittää `response_model`+`system_fingerprint`; `state_db` tallentaa identiteettikentät ja nollaa/eristää `model_stats`/`model_quality`-rivit identiteetin vaihtuessa. Puuttuu: Ollama-digestin haku, `deployment_id`/`api_version`-kentät, ja täydellinen provider-identiteetin lähdevarmennus.
 - [ ] **GFI-B2** Toteuta edit-moodi-fallback-tikkaat (search-replace → AST → full-file → blocked) ja kirjaa jokaisen portaan tulos tilastoihin.
   - Riippuvuudet. GFI-B1 (auki). Edit-intent-muoto ja engine-validaatio (auki, GFI-C1/C3).
 - [ ] **GFI-B3** Lisää mallikohtainen kyvykkyysprofiili reititykseen (oletus search-replace; unified diff opt-in) `task_kind`/`language`/prompt-versio -dimensioilla.

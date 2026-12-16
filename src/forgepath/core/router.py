@@ -559,7 +559,10 @@ class ModelRouter:
             return max(1.0, min(retry_after, float(self.max_cooldown_seconds)))
         return self._backoff_delay(health, base, retry_after, growth=options.get("backoff_growth", True))
 
-    def _mark_success(self, ep: ProviderEndpoint, latency_ms: float | None = None) -> None:
+    def _mark_success(
+        self, ep: ProviderEndpoint, latency_ms: float | None = None,
+        *, model_digest: str | None = None, response_model: str | None = None, system_fingerprint: str | None = None,
+    ) -> None:
         h = self._get_health(ep)
         h.failures = 0
         h.cooldown_level = 0
@@ -576,7 +579,10 @@ class ModelRouter:
         try:
             db = getattr(self, "state_db", None)
             if db is not None and hasattr(db, "record_model_stat"):
-                db.record_model_stat(provider=ep.name, model=ep.model, success=True, latency_ms=latency_ms)
+                db.record_model_stat(
+                    provider=ep.name, model=ep.model, success=True, latency_ms=latency_ms,
+                    model_digest=model_digest, response_model=response_model, system_fingerprint=system_fingerprint,
+                )
         except Exception:
             pass
 
@@ -670,6 +676,7 @@ class ModelRouter:
         self, ep: ProviderEndpoint, norm, exc: Exception, latency_ms: float | None = None,
         on_event=None, attempt: int = 0, *, provider_delay: float | None = None,
         error_policy: ErrorPolicyMatch | None = None,
+        model_digest: str | None = None, response_model: str | None = None, system_fingerprint: str | None = None,
     ) -> float:
         failure_class = classify_provider_error(norm)
         with self._state_lock:
@@ -744,6 +751,9 @@ class ModelRouter:
                     latency_ms=latency_ms,
                     error_code=norm.code,
                     failure_class=failure_class,
+                    model_digest=model_digest,
+                    response_model=response_model,
+                    system_fingerprint=system_fingerprint,
                 )
         except Exception:
             pass
@@ -899,12 +909,14 @@ class ModelRouter:
                 str(finish_reason) if finish_reason is not None else None,
                 getattr(out, "http_status", None),
                 getattr(out, "rate_limit_headers", {}),
+                getattr(out, "response_model", None),
+                getattr(out, "system_fingerprint", None),
             )
         if isinstance(out, tuple) and len(out) >= 1:
             usage = out[1] if len(out) > 1 and isinstance(out[1], dict) else None
             finish_reason = out[2] if len(out) > 2 and isinstance(out[2], str) else None
-            return out[0], usage, finish_reason, None, {}
-        return out, None, None, None, {}
+            return out[0], usage, finish_reason, None, {}, None, None
+        return out, None, None, None, {}, None, None
 
     @staticmethod
     def _quota_key(ep: ProviderEndpoint, api_key: str) -> tuple[str, str, str]:
@@ -967,6 +979,7 @@ class ModelRouter:
     def record_candidate_quality(
         self, provider: str, model: str, mode: str, *, passed: bool,
         retries: int, duration_ms: float, run_id: str,
+        model_identity: str = "",
     ) -> None:
         if not provider or not model or mode not in QUALITY_MODES or self.model_quality.mode == "off":
             return
@@ -979,7 +992,7 @@ class ModelRouter:
 
             write(run_id=run_id, provider=provider, model=model, source=source, task_class=task_class,
                   mode=mode, passed=passed, retries=retries, duration_ms=duration_ms,
-                  prompt_version=PROMPT_VERSION)
+                  prompt_version=PROMPT_VERSION, model_identity=model_identity)
         except (OSError, sqlite3.Error):
             logger.debug("Could not record model quality", exc_info=True)
 
@@ -1543,11 +1556,14 @@ class ModelRouter:
                     **node_rpm_status(),
                 ) as span:
                     try:
-                        content, usage, finish_reason, status, headers = self._call_provider(
+                        call_out = self._call_provider(
                             request_endpoint, api_key, attempt_messages, effective_temperature,
                             on_text_delta=on_text_delta,
                             cancel_event=_cancel,
                         )
+                        content, usage, finish_reason, status, headers = call_out[:5]
+                        response_model = call_out[5] if len(call_out) > 5 else None
+                        system_fingerprint = call_out[6] if len(call_out) > 6 else None
                         total_tokens = parse_token_count((usage or {}).get("total_tokens"))
                         self._quota.settle(
                             requests, tokens,
@@ -1614,7 +1630,10 @@ class ModelRouter:
                             self._is_valid(validator, text)
                         if guard.ok and self._is_valid(validator, text):
                             with self._state_lock:
-                                self._mark_success(ep, latency_ms=latency_ms)
+                                self._mark_success(
+                                    ep, latency_ms=latency_ms,
+                                    response_model=response_model, system_fingerprint=system_fingerprint,
+                                )
                             if pool_slot is not None:
                                 pool.record_success(pool_slot, latency_ms=latency_ms)
                             span.record.outcome = "success"
@@ -1630,9 +1649,11 @@ class ModelRouter:
 
                         # API call succeeded but output failed guard/validation; try repair on same endpoint.
                         if quality_enabled:
+                            model_identity = str(system_fingerprint or response_model or "")
                             self.record_candidate_quality(
                                 ep.name, ep.model, quality_mode, passed=False,
                                 retries=local_attempt - 1, duration_ms=latency_ms, run_id=quality_run_id,
+                                model_identity=model_identity,
                             )
                         failure_kind = "output_guard" if not guard.ok else "validation"
                         failure_code = guard.error_type.upper() if not guard.ok and guard.error_type else "VALIDATION_FAILED"
@@ -1671,7 +1692,10 @@ class ModelRouter:
                             continue
 
                         with self._state_lock:
-                            self._mark_success(ep, latency_ms=last_latency_ms)
+                            self._mark_success(
+                                ep, latency_ms=last_latency_ms,
+                                response_model=response_model, system_fingerprint=system_fingerprint,
+                            )
                         if pool_slot is not None:
                             pool.record_success(pool_slot, latency_ms=last_latency_ms)
                         record_event(
