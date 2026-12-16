@@ -936,14 +936,18 @@ Tavoite: yhdistää kevyt koodieditori ja ForgePath-agentti samaan transaktiomal
 
 ### B. Mallien kyvykkyys ja identiteetti
 
-- [ ] **GFI-B1** Tallenna yritystilastot mallin identiteetillä: paikalliset (`model_name`, `model_digest`), pilvi (`provider`, `requested_model`, `response_model`, `system_fingerprint`, `deployment_id`, `api_version`).
-  - Riippuvuudet. Nykyinen `state_db`/`record_model_stat` (valmis). Mallin digest/fingerprint-lähteet (auki).
+- [ ] **GFI-B1** Tallenna yritystilastot mallin identiteetillä: paikalliset (`model_name`, `model_digest`), pilvi (`provider`, `requested_model`, `response_model`, `system_fingerprint`, `deployment_id`, `api_version`). Nykyinen `model_quality` käyttää nimeä; lisää digest/hash jotta tilastot eivät vanhene mallipäivityksessä.
+  - Riippuvuudet. Nykyinen `state_db`/`record_model_stat` ja `model_quality` (valmis). Mallin digest/fingerprint-lähteet (auki).
 - [ ] **GFI-B2** Toteuta edit-moodi-fallback-tikkaat (search-replace → AST → full-file → blocked) ja kirjaa jokaisen portaan tulos tilastoihin.
   - Riippuvuudet. GFI-B1 (auki). Edit-intent-muoto ja engine-validaatio (auki, GFI-C1/C3).
 - [ ] **GFI-B3** Lisää mallikohtainen kyvykkyysprofiili reititykseen (oletus search-replace; unified diff opt-in) `task_kind`/`language`/prompt-versio -dimensioilla.
   - Riippuvuudet. GFI-B1 (auki). GFI-B2 (auki).
-- [ ] **GFI-B4** Lisää tilastolliset rajat: prior + Wilson/luottamusväli, miniminäytemäärä, tutki-varaus, digest/hash-muutos nollaa tilastot.
-  - Riippuvuudet. GFI-B1 (auki).
+- [ ] **GFI-B4** Vaihda `model_quality.selection_score()` piste-estimaatti Wilsonin ylärajaan (aikapainotetut pass/fail) ja pidä karsinta konservatiivisena; älä karsi automaattisesti ennen riittävää dataa (shadow/raportti ensin).
+  - Riippuvuudet. Nykyinen `model_quality.py`/`selection_score()` (valmis). GFI-B1 (auki).
+- [ ] **GFI-B5** Lisää `prompt_version` `model_quality`-tilastoon/migraatioon ja suodata `QUALITY_QUERY` nykyversiolla; promptin muutos ei saa sekoittaa vanhaa dataa.
+  - Riippuvuudet. Nykyinen `PROMPT_VERSION` ja `model_quality`-taulu (valmis).
+- [ ] **GFI-B6** Lisää Wilsonin kattavuuden Monte Carlo -testi (`tests/test_model_quality.py`) ja päätössäännön offline-raportointi; tutki-varaus (~5 %) ja manuaalinen override karsinnan peruutukseen.
+  - Riippuvuudet. GFI-B4 (auki). GFI-B5 (auki).
 
 ### C. GTK4-editori + agentti-integraatio
 
