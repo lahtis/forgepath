@@ -1,0 +1,109 @@
+{
+  "positions": {
+    "fallback": [
+      285.0,
+      5800.0
+    ],
+    "network": [
+      -48.0,
+      -96.0
+    ],
+    "policy-table": [
+      928.0,
+      32.0
+    ],
+    "rule:already-exists-409": [
+      285.0,
+      3300.0
+    ],
+    "rule:auth-failed-401": [
+      285.0,
+      2300.0
+    ],
+    "rule:concurrency-429": [
+      285.0,
+      1050.0
+    ],
+    "rule:daily-limit-429": [
+      464.0,
+      336.0
+    ],
+    "rule:endpoint-unavailable-code": [
+      285.0,
+      4550.0
+    ],
+    "rule:endpoint-unavailable-text": [
+      285.0,
+      4300.0
+    ],
+    "rule:free-tier-403": [
+      -64.0,
+      1552.0
+    ],
+    "rule:invalid-request-400": [
+      285.0,
+      2800.0
+    ],
+    "rule:method-not-allowed-405": [
+      285.0,
+      3050.0
+    ],
+    "rule:not-found-404": [
+      285.0,
+      2550.0
+    ],
+    "rule:nvidia-model-access-403": [
+      285.0,
+      2050.0
+    ],
+    "rule:nvidia-validation-422": [
+      285.0,
+      4800.0
+    ],
+    "rule:paid-plan-403": [
+      285.0,
+      1550.0
+    ],
+    "rule:quota-402": [
+      480.0,
+      -64.0
+    ],
+    "rule:quota-429": [
+      448.0,
+      576.0
+    ],
+    "rule:quota-456": [
+      496.0,
+      128.0
+    ],
+    "rule:rate-limit-429": [
+      285.0,
+      1300.0
+    ],
+    "rule:request-cancelled-499": [
+      285.0,
+      5050.0
+    ],
+    "rule:request-cancelled-text-499": [
+      285.0,
+      5300.0
+    ],
+    "rule:request-too-long-413": [
+      285.0,
+      3800.0
+    ],
+    "rule:service-unavailable-5xx": [
+      285.0,
+      5550.0
+    ],
+    "rule:text-too-long-414": [
+      285.0,
+      4050.0
+    ],
+    "rule:timeout-408": [
+      285.0,
+      3550.0
+    ]
+  },
+  "network_hidden": false
+}

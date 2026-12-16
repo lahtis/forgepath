@@ -1,0 +1,113 @@
+{
+  "positions": {
+    "fallback": [
+      285.0,
+      6050.0
+    ],
+    "network": [
+      30.0,
+      50.0
+    ],
+    "policy-table": [
+      740.0,
+      50.0
+    ],
+    "rule:access-denied-403": [
+      285.0,
+      2300.0
+    ],
+    "rule:already-exists-409": [
+      285.0,
+      3550.0
+    ],
+    "rule:auth-failed-401": [
+      285.0,
+      2550.0
+    ],
+    "rule:concurrency-429": [
+      285.0,
+      1300.0
+    ],
+    "rule:daily-limit-429": [
+      285.0,
+      800.0
+    ],
+    "rule:endpoint-unavailable-code": [
+      285.0,
+      4800.0
+    ],
+    "rule:endpoint-unavailable-text": [
+      285.0,
+      4550.0
+    ],
+    "rule:flex-capacity-498": [
+      416.0,
+      -112.0
+    ],
+    "rule:free-tier-403": [
+      285.0,
+      2050.0
+    ],
+    "rule:invalid-request-400": [
+      285.0,
+      3050.0
+    ],
+    "rule:invalid-request-422": [
+      285.0,
+      5050.0
+    ],
+    "rule:method-not-allowed-405": [
+      285.0,
+      3300.0
+    ],
+    "rule:not-found-404": [
+      285.0,
+      2800.0
+    ],
+    "rule:paid-plan-403": [
+      285.0,
+      1800.0
+    ],
+    "rule:quota-402": [
+      285.0,
+      300.0
+    ],
+    "rule:quota-429": [
+      285.0,
+      1050.0
+    ],
+    "rule:quota-456": [
+      285.0,
+      550.0
+    ],
+    "rule:rate-limit-429": [
+      285.0,
+      1550.0
+    ],
+    "rule:request-cancelled-499": [
+      285.0,
+      5300.0
+    ],
+    "rule:request-cancelled-text-499": [
+      285.0,
+      5550.0
+    ],
+    "rule:request-too-long-413": [
+      285.0,
+      4050.0
+    ],
+    "rule:service-unavailable-5xx": [
+      285.0,
+      5800.0
+    ],
+    "rule:text-too-long-414": [
+      285.0,
+      4300.0
+    ],
+    "rule:timeout-408": [
+      285.0,
+      3800.0
+    ]
+  },
+  "network_hidden": false
+}
