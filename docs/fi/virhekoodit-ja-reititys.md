@@ -120,6 +120,8 @@ retry_after = "floor"
 
 Ajonaikainen parseri lukee virhekoodin `parse.body_code_fields`-poluista järjestyksessä. Pistepolun nollasta alkava numeerinen osa osoittaa JSON-taulukon alkioon. Esimerkiksi `errors.0.code` lukee Cloudflare Workers AI -virherungon ensimmäisen virheen koodin. Objektissa numeerinen osa luetaan avaimena. Kokonaislukukoodi, kuten `3036`, annetaan säännölle merkkijonona `"3036"`. Sisäänrakennettu OpenAI-yhteensopiva pohja kokeilee taulukkopolkua tavallisten koodikenttien jälkeen.
 
+Cloudflare-profiilin sisäänrakennettu virhepohja luokittelee HTTP 429:n ja alakoodin `3036` päiväkiintiön täyttymiseksi (`DAILY_LIMIT_EXCEEDED`). [Cloudflare Workers AI:n virhekoodit](https://developers.cloudflare.com/workers-ai/platform/errors/)
+
 Säännöt arvioidaan tiedostojärjestyksessä. Lisää tarkka HTTP-statuksen ja alakoodin yhdistelmä ennen yleistä statussääntöä. Simuloi sekä tarkka osuma että pelkkä status Blueprintissä. Valitse pohja testikonfiguraatiossa tarjoajan `error_policy`-asetuksella. Koeajon `meta.error_policy` ja `meta.error_rule` näyttävät käytetyn pohjan ja osuman. `error_code` näyttää säännön palauttaman koodin. [Käyttöönottoesimerkki](./konfiguraatioesimerkit.md#virhepohjan-pilotti-yhdelle-tarjoajalle)
 
 Forgepathin sisäisen virheluokituksen laajentaminen on ytimen kehitystyötä. Kun uusi virheluokka tarvitsee oman käsittelyhaaran ytimen reitityksessä, määritä yhteinen koodivakio `core/errors/codes.py`:ssä ja lisää luokitus `core/errors/classify.py`:hin. TOML-pohjan oma tunniste saa yleisen reititysluokan HTTP-statuksen ja virheen ominaisuuksien perusteella. Pohjan politiikka määrää sille asetetun jäähyn.

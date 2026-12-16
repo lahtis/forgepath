@@ -46,6 +46,12 @@ when = { status = 429, body_code_in = ["FreeUsageLimitError", "free_daily_limit_
 code = "DAILY_LIMIT_EXCEEDED"
 
 [[rule]]
+id = "cloudflare-daily-limit-3036"
+provider = "cloudflare"
+when = { status = 429, body_code_in = ["3036"] }
+code = "DAILY_LIMIT_EXCEEDED"
+
+[[rule]]
 id = "quota-429"
 when = { status = 429, body_code_in = [
   "payment_required", "credit_balance_exhausted", "insufficient_quota",

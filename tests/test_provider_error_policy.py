@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import tomllib
+from pathlib import Path
 
 import pytest
 
@@ -94,6 +96,72 @@ def test_builtin_pilot_classifies_response_and_uses_backup(
         assert error.meta["response_http_status"] == 200
     openings = [fields for event, fields in events if event == "circuit_open"]
     assert [(item["provider"], item["cooldown_seconds"]) for item in openings] == [("groq", cooldown)]
+
+
+@pytest.mark.parametrize(
+    ("body_code", "rule_id", "error_code"),
+    [(3036, "cloudflare-daily-limit-3036", "DAILY_LIMIT_EXCEEDED"),
+     (3040, "rate-limit-429", "RATE_LIMIT_EXCEEDED")],
+)
+def test_cloudflare_profile_routes_workers_ai_error(tmp_path, monkeypatch, body_code, rule_id, error_code):
+    profile_path = Path(__file__).resolve().parents[1] / "routers" / "cloudflare.toml"
+    profile = tomllib.loads(profile_path.read_text(encoding="utf-8"))
+    provider = profile["provider"]
+    endpoint = provider["id"]
+    base_url = provider["base_url"].format(account_id="test-account")
+    data = _config()
+    data["providers"] = {
+        endpoint: {
+            "base_url": base_url,
+            "model": provider["model"],
+            "api_key_env": provider["api_key_env"],
+            "error_policy": endpoint,
+        },
+        "backup": data["providers"]["backup"],
+    }
+    data["roles"] = {"planner": {"chain": ["backup"]}, "coder": {"chain": [endpoint, "backup"]}}
+    data["router_templates"] = {endpoint: {
+        "provider": endpoint,
+        "endpoints": [endpoint],
+        "error_template": profile["template_selection"]["error_template"],
+    }}
+    path = write_config_file(tmp_path / "config.toml", data)
+    router = ModelRouter.from_config(AgentConfig.load(path, read_dotenv=False))
+    monkeypatch.setenv(provider["api_key_env"], "test-key")
+    normalized_codes = []
+    normalize = router._normalize_error
+
+    def observe_normalization(ep, exc):
+        error = normalize(ep, exc)
+        normalized_codes.append(error.provider_code)
+        return error
+
+    def post(url, *_args, **_kwargs):
+        if url == f"{base_url}/chat/completions":
+            raise SafeHTTPError(
+                "provider rejected the request", kind="http_status", status_code=429,
+                response_body=json.dumps({
+                    "success": False,
+                    "errors": [{"code": body_code, "message": "Request failed"}],
+                    "result": None,
+                }),
+            )
+        assert url == "https://backup.example/v1/chat/completions"
+        return JSONPostResponse({"choices": [{"message": {"content": "ok"}}]}, http_status=200)
+
+    monkeypatch.setattr(router, "_normalize_error", observe_normalization)
+    monkeypatch.setattr("forgepath.core.providers.openai_compat._post_json_via_safe_utils", post)
+    trace = start_request()
+    try:
+        assert router.complete("coder", "system", "hello").provider_used == "backup"
+    finally:
+        end_request()
+
+    assert normalized_codes == [None]
+    error = trace.records[0]
+    assert error.error_code == error_code
+    assert error.meta["error_rule"] == rule_id
+    assert error.meta["provider_code"] == str(body_code)
 
 
 def test_custom_policy_uses_exact_opt_in_and_preserves_backup_path(tmp_path, monkeypatch):
