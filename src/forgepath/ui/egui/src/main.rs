@@ -1305,19 +1305,36 @@ impl eframe::App for Editor {
                         self.active = None;
                     }
                     let id = output.response.id;
+                    let cursor_range = output.cursor_range.filter(|range| !range.is_empty()).or_else(|| {
+                        ui.ctx().data(|d| d.get_temp::<egui::text_selection::CCursorRange>(id.with("toml-selection")))
+                    });
+                    if let Some(range) = output.cursor_range.filter(|range| !range.is_empty()) {
+                        ui.ctx()
+                            .data_mut(|d| d.insert_temp(id.with("toml-selection"), range));
+                    }
                     output.response.context_menu(|ui| {
-                        if ui.button("Cut").clicked() {
+                        let restore_selection = |ui: &egui::Ui| {
+                            if let Some(range) = cursor_range
+                                && let Some(mut state) =
+                                    egui::widgets::text_edit::TextEditState::load(ui.ctx(), id)
+                            {
+                                state.cursor.set_char_range(Some(range));
+                                state.store(ui.ctx(), id);
+                            }
                             ui.memory_mut(|memory| memory.request_focus(id));
+                        };
+                        if ui.button("Cut").clicked() {
+                            restore_selection(ui);
                             ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestCut);
                             ui.close();
                         }
                         if ui.button("Copy").clicked() {
-                            ui.memory_mut(|memory| memory.request_focus(id));
+                            restore_selection(ui);
                             ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestCopy);
                             ui.close();
                         }
                         if ui.button("Paste").clicked() {
-                            ui.memory_mut(|memory| memory.request_focus(id));
+                            restore_selection(ui);
                             ui.ctx()
                                 .send_viewport_cmd(egui::ViewportCommand::RequestPaste);
                             ui.close();
@@ -1325,17 +1342,16 @@ impl eframe::App for Editor {
                         ui.separator();
                         if ui.button("Select all").clicked() {
                             ui.memory_mut(|memory| memory.request_focus(id));
-                            if let Some(mut state) =
+                            let mut state =
                                 egui::widgets::text_edit::TextEditState::load(ui.ctx(), id)
-                            {
-                                state.cursor.set_char_range(Some(
-                                    egui::text::CCursorRange::two(
-                                        egui::text::CCursor::new(0),
-                                        egui::text::CCursor::new(self.draft.chars().count()),
-                                    ),
-                                ));
-                                state.store(ui.ctx(), id);
-                            }
+                                    .unwrap_or_default();
+                            state.cursor.set_char_range(Some(
+                                egui::text::CCursorRange::two(
+                                    egui::text::CCursor::new(0),
+                                    egui::text::CCursor::new(self.draft.chars().count()),
+                                ),
+                            ));
+                            state.store(ui.ctx(), id);
                             ui.close();
                         }
                     });

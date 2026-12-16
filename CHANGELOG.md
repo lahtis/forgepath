@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- egui: preserve TOML editor selection when using the right-click edit menu.
 - egui: move unit tests into `src/forgepath/ui/egui/src/tests/`.
 - egui: add TOML syntax highlighting and a right-click edit menu to the policy editor.
 - egui: combine policy classification outputs into a single table node with per-row inputs and hit counters.
