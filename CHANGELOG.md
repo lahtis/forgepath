@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Add engine-specific model identity adapter layer (OpenAI-compatible default, Ollama/Azure/Bedrock profiles) (GFI-B7).
 - Preserve configured model on provider endpoint candidates (`configured_model`) for dynamic-first routing (GFI-A5).
 - Detect stale configured model before first request and switch to an available dynamic model when policy allows (GFI-A4).
 - Fix builtin Python tool checks to use the current interpreter (`sys.executable`) instead of `python3`.

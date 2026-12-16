@@ -956,9 +956,9 @@ Suositusjärjestys: **GFI-B5 → GFI-B4 → GFI-B6 (testi/raportti ensin) → GF
   - Riippuvuudet. Nykyinen `state_db`/`record_model_stat` ja `model_quality` (valmis). Mallin digest/fingerprint-lähteet provider-puolelta (auki; selvitä ennen toteutusta).
   - Toteutus: `CompletionResult`/router välittää `response_model`+`system_fingerprint`; Ollama-digest haetaan best-effort `/api/show`-kutsulla (cache/TTL); `deployment_id`/`api_version` poimitaan URL:sta kun saatavilla; `state_db` tallentaa identiteettikentät ja nollaa/eristää `model_stats`+`model_quality` identiteetin vaihtuessa. Seuranta: varmenna oikeat digest/fingerprint-kentät oikeilla provider-vastauksilla (Azure/Bedrock/Ollama-versiot).
 
-- [ ] **GFI-B7** Tee moottorikohtainen malli-identiteettiadapteri (`provider_type`/endpoint-profiili) paikallisille ja pilvimoottoreille.
+- [x] **GFI-B7** Tee moottorikohtainen malli-identiteettiadapteri (`provider_type`/endpoint-profiili) paikallisille ja pilvimoottoreille.
   - Riippuvuudet. GFI-B1 (valmis). [Suunnitelma](docs/suunnitelmat/malli-identiteetti-moottorit.md).
-  - Laajuus: yhteinen OpenAI-compatible-oletus; Ollama-erikoistapaus; erillinen adapteri vain moottoreille joilla on todellinen digest/versiokenttä.
+  - Toteutus: `core/model_identity.py` (`ModelIdentity`, `resolve_model_identity`, adapterit OpenAI-compatible/Ollama/Azure OpenAI/Bedrock). Router käyttää adapteria; `provider_type` välitetään configista endpointiin. Yhteinen oletus kaikille OpenAI-yhteensopiville; erikoistapaukset vain tunnistetuille tyypeille.
 
 - [ ] **GFI-B8** Varmenna ja dokumentoi `routers/local/`-moottorien identiteettilähteet (digest/fingerprint/response_model).
   - Riippuvuudet. GFI-B7 (auki). Paikalliset router-pohjat `routers/local/` (valmis).

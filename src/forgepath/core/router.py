@@ -40,6 +40,7 @@ from .errors.codes import (
 from .errors.providers import MISTRAL, MISTRAL_CAPACITY_CODES, provider_error_config
 from .limit_catalog import ProviderConfig as ProviderLimitConfig
 from .limit_catalog import ProviderRateLimitStore
+from .model_identity import resolve_model_identity
 from .model_quality import (
     QUALITY_MODES,
     ModelQuality,
@@ -219,6 +220,7 @@ class ModelRouter:
                 model=p.model,
                 configured_model=p.model,
                 api_key_env=p.api_key_env,
+                provider_type=str(getattr(p, "provider_type", "") or ""),
                 timeout=p.timeout,
                 max_ctx=int(getattr(p, "max_ctx", 4096)),
                 supports_tools=bool(getattr(p, "supports_tools", False)),
@@ -326,6 +328,7 @@ class ModelRouter:
                 model=pc.model,
                 configured_model=pc.model,
                 api_key_env=pc.api_key_env,
+                provider_type=str(getattr(pc, "provider_type", "") or ""),
                 timeout=pc.timeout,
                 max_ctx=int(getattr(pc, "max_ctx", 4096)),
                 supports_tools=bool(getattr(pc, "supports_tools", False)),
@@ -563,33 +566,27 @@ class ModelRouter:
             return max(1.0, min(retry_after, float(self.max_cooldown_seconds)))
         return self._backoff_delay(health, base, retry_after, growth=options.get("backoff_growth", True))
 
-    @staticmethod
-    def _endpoint_identity_meta(ep: ProviderEndpoint) -> tuple[str, str]:
-        from urllib.parse import parse_qs, urlparse
-        try:
-            parsed = urlparse(ep.base_url)
-            qs = parse_qs(parsed.query or "")
-            api_version = str((qs.get("api-version") or qs.get("api_version") or [""])[0] or "")
-            deployment_id = ""
-            parts = [p for p in (parsed.path or "").split("/") if p]
-            for i, part in enumerate(parts):
-                if part == "deployments" and i + 1 < len(parts):
-                    deployment_id = parts[i + 1]
-                    break
-            return deployment_id, api_version
-        except Exception:
-            return "", ""
-
-    def _mark_success(
-        self, ep: ProviderEndpoint, latency_ms: float | None = None,
-        *, model_digest: str | None = None, response_model: str | None = None, system_fingerprint: str | None = None,
-    ) -> None:
+    def _resolve_identity(
+        self, ep: ProviderEndpoint, *, model_digest: str | None = None,
+        response_model: str | None = None, system_fingerprint: str | None = None,
+    ):
         if model_digest is None:
             try:
                 model_digest = self._model_digest(ep)
             except Exception:
                 model_digest = ""
-        deployment_id, api_version = self._endpoint_identity_meta(ep)
+        return resolve_model_identity(
+            ep,
+            response_model=response_model,
+            system_fingerprint=system_fingerprint,
+            model_digest=model_digest,
+        )
+
+    def _mark_success(
+        self, ep: ProviderEndpoint, latency_ms: float | None = None,
+        *, model_digest: str | None = None, response_model: str | None = None, system_fingerprint: str | None = None,
+    ) -> None:
+        ident = self._resolve_identity(ep, model_digest=model_digest, response_model=response_model, system_fingerprint=system_fingerprint)
         h = self._get_health(ep)
         h.failures = 0
         h.cooldown_level = 0
@@ -608,8 +605,8 @@ class ModelRouter:
             if db is not None and hasattr(db, "record_model_stat"):
                 db.record_model_stat(
                     provider=ep.name, model=ep.model, success=True, latency_ms=latency_ms,
-                    model_digest=model_digest, response_model=response_model, system_fingerprint=system_fingerprint,
-                    deployment_id=deployment_id, api_version=api_version,
+                    model_digest=ident.model_digest, response_model=ident.response_model, system_fingerprint=ident.system_fingerprint,
+                    deployment_id=ident.deployment_id, api_version=ident.api_version,
                 )
         except Exception:
             pass
@@ -743,12 +740,7 @@ class ModelRouter:
         model_digest: str | None = None, response_model: str | None = None, system_fingerprint: str | None = None,
     ) -> float:
         failure_class = classify_provider_error(norm)
-        if model_digest is None:
-            try:
-                model_digest = self._model_digest(ep)
-            except Exception:
-                model_digest = ""
-        deployment_id, api_version = self._endpoint_identity_meta(ep)
+        ident = self._resolve_identity(ep, model_digest=model_digest, response_model=response_model, system_fingerprint=system_fingerprint)
         with self._state_lock:
             health = self._get_health(ep)
             health.failures += 1
@@ -821,11 +813,11 @@ class ModelRouter:
                     latency_ms=latency_ms,
                     error_code=norm.code,
                     failure_class=failure_class,
-                    model_digest=model_digest,
-                    response_model=response_model,
-                    system_fingerprint=system_fingerprint,
-                    deployment_id=deployment_id,
-                    api_version=api_version,
+                    model_digest=ident.model_digest,
+                    response_model=ident.response_model,
+                    system_fingerprint=ident.system_fingerprint,
+                    deployment_id=ident.deployment_id,
+                    api_version=ident.api_version,
                 )
         except Exception:
             pass
@@ -1756,7 +1748,7 @@ class ModelRouter:
 
                         # API call succeeded but output failed guard/validation; try repair on same endpoint.
                         if quality_enabled:
-                            model_identity = str(system_fingerprint or response_model or "")
+                            model_identity = resolve_model_identity(ep, response_model=response_model, system_fingerprint=system_fingerprint).identity_key
                             self.record_candidate_quality(
                                 ep.name, ep.model, quality_mode, passed=False,
                                 retries=local_attempt - 1, duration_ms=latency_ms, run_id=quality_run_id,

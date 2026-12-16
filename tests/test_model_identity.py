@@ -1,0 +1,41 @@
+from forgepath.core.model_identity import adapter_for, resolve_model_identity
+from forgepath.core.providers.openai_compat import ProviderEndpoint
+
+
+def test_openai_compatible_identity_uses_response_metadata() -> None:
+    ep = ProviderEndpoint(name="openai", base_url="https://api.openai.com/v1", model="gpt-4o-mini")
+    ident = resolve_model_identity(ep, response_model="gpt-4o-mini-2026-01-01", system_fingerprint="fp_123")
+    assert ident.provider_type == "openai-compatible"
+    assert ident.requested_model == "gpt-4o-mini"
+    assert ident.response_model == "gpt-4o-mini-2026-01-01"
+    assert ident.system_fingerprint == "fp_123"
+    assert ident.identity_key == "fingerprint:fp_123"
+
+
+def test_azure_identity_extracts_deployment_and_api_version() -> None:
+    ep = ProviderEndpoint(
+        name="azure",
+        base_url="https://example.openai.azure.com/openai/deployments/my-deploy/chat/completions?api-version=2024-10-21",
+        model="gpt-4o",
+        provider_type="azure-openai",
+    )
+    ident = resolve_model_identity(ep, response_model="gpt-4o-2024-11-20")
+    assert ident.provider_type == "azure-openai"
+    assert ident.deployment_id == "my-deploy"
+    assert ident.api_version == "2024-10-21"
+    assert ident.identity_key == "response:gpt-4o-2024-11-20|my-deploy|2024-10-21"
+
+
+def test_ollama_adapter_selected_for_ollama_endpoint() -> None:
+    ep = ProviderEndpoint(name="ollama", base_url="http://127.0.0.1:11434/v1", model="qwen2.5-coder:14b")
+    assert adapter_for(ep).provider_type == "ollama"
+    ident = resolve_model_identity(ep, model_digest="sha256:abc", response_model="qwen2.5-coder:14b")
+    assert ident.model_digest == "sha256:abc"
+    assert ident.identity_key == "digest:sha256:abc"
+
+
+def test_unknown_provider_falls_back_to_openai_compatible() -> None:
+    ep = ProviderEndpoint(name="lmstudio", base_url="http://127.0.0.1:1234/v1", model="local-model")
+    ident = resolve_model_identity(ep, response_model="local-model")
+    assert ident.provider_type == "openai-compatible"
+    assert ident.identity_key == "response:local-model"
