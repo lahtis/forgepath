@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Add and verify explicit rules for the remaining documented Cloudflare Workers AI error codes, and add the supplied provider policy drafts to the repository.
 - Distinguish Cloudflare's deprecated SDK (5019) and unsupported LoRA (5005) with separate rules under `METHOD_NOT_ALLOWED`.
 - Distinguish Cloudflare Workers AI aborted requests (3008) from timeouts (3007), with fallback to the next model.
 - Bundle a dedicated Cloudflare Workers AI error policy for daily quota, temporary capacity, and paid-plan errors.

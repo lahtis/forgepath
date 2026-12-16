@@ -10,6 +10,12 @@ Forgepathin yhteinen luonnos virheiden tunnistukseen ja niiden pohjalta tehtävi
 - `errors.cases.toml` — tapaukset (status/body_code/text -> expect_code/expect_cooldown)
 - `check_errors.py` — lint + case-runner (stdlib-only)
 
+## Tarjoajakohtaiset luonnokset
+
+`Routers/` sisältää toimitetut tarjoajakohtaiset TOML-pohjat ja parserilaajennuksen ehdotuksen. Cloudflare on sisäänrakennettu pohja. Muut luonnokset voi ottaa käyttöön valitsemalla TOML-tiedoston erikseen. Pohjille on tehty ajonaikainen skeematarkistus ja sääntöjärjestyksen simulointi. Tarjoajien vastemuotojen live-varmennus on erillinen työ.
+
+Simuloinnissa CheapLLM:n laaja 429-sääntö ohitti tarkempia päivä- ja saldorajasääntöjä. Kilon ja Regolon yleinen 403 sekä NVIDIA:n yleiset 403 ja 422 ohittivat myös tarkempia sääntöjä. Näiden etusija on auki tehtävässä ERR-DRAFT-2. `vercel.toml` ja `vercel-error-rules.toml` ovat sisällöltään samat.
+
 ## Ajo
 
 ```bash

@@ -845,6 +845,11 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - Riippuvuudet. ERR-PATH-1 ja ERR-CF-2 (valmis).
 - [x] **ERR-CF-4** Erota Cloudflaren vanhentunut SDK (5019) ja puuttuva LoRA-tuki (5005) omilla sääntötunnisteilla. Reitittimen testit varmistavat taulukkopolut ja yhteisen `METHOD_NOT_ALLOWED`-luokan.
   - Riippuvuudet. ERR-PATH-1 ja ERR-CF-2 (valmis).
+- [x] **ERR-CF-5** Katta kaikki Cloudflare Workers AI:n dokumentoidut koodit ja varmista osumat reitittimen kautta ilman varakoodia.
+  - Riippuvuudet. ERR-PATH-1 ja ERR-CF-2 (valmis).
+- [x] **ERR-DRAFT-1** Lisää `Routers/`-kansion toimitetut virhepohjat ja parseriehdotus versionhallintaan. Tarkista TOML, ajonaikainen skeema ja sääntöjen arviointijärjestys.
+- [ ] **ERR-DRAFT-2** Varmenna yleisten HTTP-sääntöjen etusija CheapLLM-, Kilo-, NVIDIA- ja Regolo-pohjissa ennen käyttöönottoa.
+  - Riippuvuudet. ERR-DRAFT-1 (valmis). Tarjoajien varmennetut virhevastaukset ja odotetut luokitukset (auki).
 - [ ] **ERR-HEADER-1** Arvioi `X-Error-Code`-otsake varalähteeksi xKiron Anthropic-yhteensopivalla reitillä, kun reitti otetaan käyttöön.
   - Riippuvuudet. Anthropic-reitin käyttötarve ja varmennettu xKiro-virhevastauksen testiaineisto (auki).
 - [ ] **ERR-CODE-1** Arvioi toinen koodiehto säännöille, jotka tarvitsevat samanaikaisesti OpenRouterin virhetyypin ja ylävirran koodin. Pidä Geminin nykyiset vaihtoehtoiset polut etusijajärjestyksessä.

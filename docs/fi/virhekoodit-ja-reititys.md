@@ -126,6 +126,8 @@ Cloudflaren HTTP 408 ja koodi `3008` luokitellaan tarjoajan keskeyttämäksi pyy
 
 Cloudflaren HTTP 405 -virheissä vanhentunut SDK (`5019`) näkyy jäljityksessä sääntönä `cf-deprecated-sdk-5019` ja puuttuva LoRA-tuki (`5005`) sääntönä `cf-lora-unsupported-5005`. Molempien virheluokka on `METHOD_NOT_ALLOWED`.
 
+Cloudflare-pohja antaa dokumentoiduille mallin tunnistusvirheille, käyttörajoille ja pyyntövirheille omat sääntötunnisteet. Esimerkiksi puuttuvat hienosäätötiedostot (`3039`), virheellinen data (`5004`) ja puutteellinen pyyntö (`3003`) näkyvät erillisinä osumina luokassa `INVALID_REQUEST`. [Cloudflare Workers AI:n virhekoodit](https://developers.cloudflare.com/workers-ai/platform/errors/)
+
 Säännöt arvioidaan tiedostojärjestyksessä. Lisää tarkka HTTP-statuksen ja alakoodin yhdistelmä ennen yleistä statussääntöä. Simuloi sekä tarkka osuma että pelkkä status Blueprintissä. Valitse pohja testikonfiguraatiossa tarjoajan `error_policy`-asetuksella. Koeajon `meta.error_policy` ja `meta.error_rule` näyttävät käytetyn pohjan ja osuman. `error_code` näyttää säännön palauttaman koodin. [Käyttöönottoesimerkki](./konfiguraatioesimerkit.md#virhepohjan-pilotti-yhdelle-tarjoajalle)
 
 Forgepathin sisäisen virheluokituksen laajentaminen on ytimen kehitystyötä. Kun uusi virheluokka tarvitsee oman käsittelyhaaran ytimen reitityksessä, määritä yhteinen koodivakio `core/errors/codes.py`:ssä ja lisää luokitus `core/errors/classify.py`:hin. TOML-pohjan oma tunniste saa yleisen reititysluokan HTTP-statuksen ja virheen ominaisuuksien perusteella. Pohjan politiikka määrää sille asetetun jäähyn.

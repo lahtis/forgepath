@@ -40,17 +40,64 @@ when = { status = 408, body_code_in = ["3008"] }
 code = "REQUEST_CANCELLED"
 [[rule]]
 id = "cf-model-not-found"
-when = { body_code_in = ["5007", "3042"] }
+when = { status = 400, body_code_in = ["5007"] }
 code = "NOT_FOUND"
+
+[[rule]]
+id = "cf-invalid-model-id-3042"
+when = { status = 404, body_code_in = ["3042"] }
+code = "NOT_FOUND"
+
 [[rule]]
 id = "cf-model-deprecated-5028"
 when = { status = 410, body_code_in = ["5028"] }
 code = "MODEL_DEPRECATED"
+
 [[rule]]
 id = "cf-terms-5016"
-# Mallin ehdot hyväksymättä / ei oikeutta / tili estetty.
-when = { status = 403, body_code_in = ["5016", "5018", "3041", "3023"] }
+when = { status = 403, body_code_in = ["5016"] }
 code = "ACCESS_DENIED"
+
+[[rule]]
+id = "cf-private-model-5018"
+when = { status = 403, body_code_in = ["5018"] }
+code = "ACCESS_DENIED"
+
+[[rule]]
+id = "cf-private-model-3041"
+when = { status = 403, body_code_in = ["3041"] }
+code = "ACCESS_DENIED"
+
+[[rule]]
+id = "cf-account-blocked-3023"
+when = { status = 403, body_code_in = ["3023"] }
+code = "ACCESS_DENIED"
+
+[[rule]]
+id = "cf-invalid-data-5004"
+when = { status = 400, body_code_in = ["5004"] }
+code = "INVALID_REQUEST"
+
+[[rule]]
+id = "cf-finetune-files-missing-3039"
+when = { status = 400, body_code_in = ["3039"] }
+code = "INVALID_REQUEST"
+
+[[rule]]
+id = "cf-incomplete-request-3003"
+when = { status = 400, body_code_in = ["3003"] }
+code = "INVALID_REQUEST"
+
+[[rule]]
+id = "cf-request-too-large-3006"
+when = { status = 413, body_code_in = ["3006"] }
+code = "REQUEST_TOO_LONG"
+
+[[rule]]
+id = "cf-timeout-3007"
+when = { status = 408, body_code_in = ["3007"] }
+code = "TIMEOUT"
+
 [[rule]]
 id = "missing-session-id"
 when = { body_code_in = ["MissingSessionID", "missing_session_id"] }
