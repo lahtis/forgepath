@@ -960,9 +960,9 @@ Suositusjärjestys: **GFI-B5 → GFI-B4 → GFI-B6 (testi/raportti ensin) → GF
   - Riippuvuudet. GFI-B1 (valmis). [Suunnitelma](docs/suunnitelmat/malli-identiteetti-moottorit.md).
   - Toteutus: `core/model_identity.py` (`ModelIdentity`, `resolve_model_identity`, adapterit OpenAI-compatible/Ollama/Azure OpenAI/Bedrock). Router käyttää adapteria; `provider_type` välitetään configista endpointiin. Yhteinen oletus kaikille OpenAI-yhteensopiville; erikoistapaukset vain tunnistetuille tyypeille.
 
-- [ ] **GFI-B8** Varmenna ja dokumentoi `routers/local/`-moottorien identiteettilähteet (digest/fingerprint/response_model).
-  - Riippuvuudet. GFI-B7 (auki). Paikalliset router-pohjat `routers/local/` (valmis).
-  - Laajuus: taulukko tuesta per moottori; fixture-testit havaituille vastauksille; ei live-verkko-oletuksia.
+- [x] **GFI-B8** Varmenna ja dokumentoi `routers/local/`-moottorien identiteettilähteet (digest/fingerprint/response_model).
+  - Riippuvuudet. GFI-B7 (valmis). Paikalliset router-pohjat `routers/local/` (valmis).
+  - Toteutus: `docs/fi/malli-identiteetti.md` + README-linkki; taulukko `routers/local/`-moottoreista (OpenAI-compatible oletus, Ollama digest-erikoistapaus). Fixture/contract-testit lisätty `tests/test_model_identity.py`:iin (ei live-verkkoa).
 
 - [ ] **GFI-B9** Varmenna pilvi-identiteetin kentät (OpenAI/Azure/Bedrock/ muut) ja lisää deployment/api-version-tallennus konfiguraatiolähteistä.
   - Riippuvuudet. GFI-B7 (auki). Provider-vastausfixturet (auki).

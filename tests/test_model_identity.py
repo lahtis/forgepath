@@ -39,3 +39,29 @@ def test_unknown_provider_falls_back_to_openai_compatible() -> None:
     ident = resolve_model_identity(ep, response_model="local-model")
     assert ident.provider_type == "openai-compatible"
     assert ident.identity_key == "response:local-model"
+
+
+def test_openai_compatible_fixture_fields_only() -> None:
+    # Representative OpenAI-compatible local engine response shape (LM Studio/llama.cpp/vLLM style).
+    ep = ProviderEndpoint(name="lm-studio", base_url="http://127.0.0.1:1234/v1", model="local-model")
+    ident = resolve_model_identity(ep, response_model="local-model", system_fingerprint=None)
+    assert ident.provider_type == "openai-compatible"
+    assert ident.model_digest == ""
+    assert ident.response_model == "local-model"
+    assert ident.system_fingerprint == ""
+    assert ident.identity_key == "response:local-model"
+
+
+def test_vllm_like_fixture_system_fingerprint() -> None:
+    # Representative shape: model + system_fingerprint present.
+    ep = ProviderEndpoint(name="vllm", base_url="http://127.0.0.1:8000/v1", model="Qwen/Qwen2.5-Coder-7B-Instruct")
+    ident = resolve_model_identity(ep, response_model="Qwen/Qwen2.5-Coder-7B-Instruct", system_fingerprint="vllm-abc123")
+    assert ident.provider_type == "openai-compatible"
+    assert ident.identity_key == "fingerprint:vllm-abc123"
+
+
+def test_ollama_fixture_prefers_digest_over_fingerprint() -> None:
+    ep = ProviderEndpoint(name="ollama", base_url="http://127.0.0.1:11434/v1", model="qwen2.5-coder:14b")
+    ident = resolve_model_identity(ep, response_model="qwen2.5-coder:14b", system_fingerprint="fp1", model_digest="sha256:deadbeef")
+    assert ident.provider_type == "ollama"
+    assert ident.identity_key == "digest:sha256:deadbeef"
