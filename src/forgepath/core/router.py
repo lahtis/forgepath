@@ -559,10 +559,33 @@ class ModelRouter:
             return max(1.0, min(retry_after, float(self.max_cooldown_seconds)))
         return self._backoff_delay(health, base, retry_after, growth=options.get("backoff_growth", True))
 
+    @staticmethod
+    def _endpoint_identity_meta(ep: ProviderEndpoint) -> tuple[str, str]:
+        from urllib.parse import parse_qs, urlparse
+        try:
+            parsed = urlparse(ep.base_url)
+            qs = parse_qs(parsed.query or "")
+            api_version = str((qs.get("api-version") or qs.get("api_version") or [""])[0] or "")
+            deployment_id = ""
+            parts = [p for p in (parsed.path or "").split("/") if p]
+            for i, part in enumerate(parts):
+                if part == "deployments" and i + 1 < len(parts):
+                    deployment_id = parts[i + 1]
+                    break
+            return deployment_id, api_version
+        except Exception:
+            return "", ""
+
     def _mark_success(
         self, ep: ProviderEndpoint, latency_ms: float | None = None,
         *, model_digest: str | None = None, response_model: str | None = None, system_fingerprint: str | None = None,
     ) -> None:
+        if model_digest is None:
+            try:
+                model_digest = self._model_digest(ep)
+            except Exception:
+                model_digest = ""
+        deployment_id, api_version = self._endpoint_identity_meta(ep)
         h = self._get_health(ep)
         h.failures = 0
         h.cooldown_level = 0
@@ -582,6 +605,7 @@ class ModelRouter:
                 db.record_model_stat(
                     provider=ep.name, model=ep.model, success=True, latency_ms=latency_ms,
                     model_digest=model_digest, response_model=response_model, system_fingerprint=system_fingerprint,
+                    deployment_id=deployment_id, api_version=api_version,
                 )
         except Exception:
             pass
@@ -651,6 +675,42 @@ class ModelRouter:
             hint="Run: forgepath providers suggest --suggest --task-class <class> (no config write)",
         )
 
+    def _model_digest(self, ep: ProviderEndpoint) -> str:
+        """Best-effort local model digest (Ollama). Cached."""
+        if not ep.is_ollama:
+            return ""
+        cache = getattr(self, "_model_digest_cache", None)
+        if cache is None:
+            cache = {}
+            self._model_digest_cache = cache
+        key = (ep.base_url, ep.model)
+        now = time.monotonic()
+        cached = cache.get(key)
+        if cached is not None and now - cached[0] < MODEL_LIST_CACHE_TTL_SECONDS:
+            return str(cached[1] or "")
+        digest = ""
+        try:
+            base = ep.base_url.rstrip("/").removesuffix("/v1")
+            url = f"{base}/api/show"
+            from .utils.safe_local_http import (
+                model_local_http_options,
+                safe_local_http_post_response,
+            )
+            local_opts = model_local_http_options(url, tuple(self.lan_allowlist or ()), None)
+            resp = safe_local_http_post_response(
+                url,
+                {"name": ep.model},
+                timeout=min(MODEL_SYNC_TIMEOUT_SECONDS, float(getattr(ep, "timeout", 0) or MODEL_SYNC_TIMEOUT_SECONDS)),
+                **local_opts,
+            )
+            data = resp.data if isinstance(resp.data, dict) else {}
+            # Ollama /api/show returns details.digest or digest depending on version.
+            digest = str(data.get("digest") or (data.get("details") or {}).get("digest") or "")
+        except Exception:
+            digest = ""
+        cache[key] = (now, digest)
+        return digest
+
     def _available_models(self, ep: ProviderEndpoint) -> list[str]:
         """Cached, read-only listing of the provider's ``/models`` ids."""
         key = (ep.base_url, ep.model)
@@ -679,6 +739,12 @@ class ModelRouter:
         model_digest: str | None = None, response_model: str | None = None, system_fingerprint: str | None = None,
     ) -> float:
         failure_class = classify_provider_error(norm)
+        if model_digest is None:
+            try:
+                model_digest = self._model_digest(ep)
+            except Exception:
+                model_digest = ""
+        deployment_id, api_version = self._endpoint_identity_meta(ep)
         with self._state_lock:
             health = self._get_health(ep)
             health.failures += 1
@@ -754,6 +820,8 @@ class ModelRouter:
                     model_digest=model_digest,
                     response_model=response_model,
                     system_fingerprint=system_fingerprint,
+                    deployment_id=deployment_id,
+                    api_version=api_version,
                 )
         except Exception:
             pass

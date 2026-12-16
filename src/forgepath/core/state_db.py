@@ -61,6 +61,8 @@ CREATE TABLE IF NOT EXISTS model_stats (
   model_digest TEXT NOT NULL DEFAULT '',
   response_model TEXT NOT NULL DEFAULT '',
   system_fingerprint TEXT NOT NULL DEFAULT '',
+  deployment_id TEXT NOT NULL DEFAULT '',
+  api_version TEXT NOT NULL DEFAULT '',
   identity_updated_at REAL NOT NULL DEFAULT 0,
   updated_at REAL NOT NULL DEFAULT 0,
   PRIMARY KEY (provider, model)
@@ -81,6 +83,8 @@ CREATE TABLE IF NOT EXISTS model_stats_task_class (
   model_digest TEXT NOT NULL DEFAULT '',
   response_model TEXT NOT NULL DEFAULT '',
   system_fingerprint TEXT NOT NULL DEFAULT '',
+  deployment_id TEXT NOT NULL DEFAULT '',
+  api_version TEXT NOT NULL DEFAULT '',
   identity_updated_at REAL NOT NULL DEFAULT 0,
   updated_at REAL NOT NULL DEFAULT 0,
   PRIMARY KEY (provider, model, task_class)
@@ -250,6 +254,8 @@ class StateDB:
                     ("model_digest", "ALTER TABLE {t} ADD COLUMN model_digest TEXT NOT NULL DEFAULT ''"),
                     ("response_model", "ALTER TABLE {t} ADD COLUMN response_model TEXT NOT NULL DEFAULT ''"),
                     ("system_fingerprint", "ALTER TABLE {t} ADD COLUMN system_fingerprint TEXT NOT NULL DEFAULT ''"),
+                    ("deployment_id", "ALTER TABLE {t} ADD COLUMN deployment_id TEXT NOT NULL DEFAULT ''"),
+                    ("api_version", "ALTER TABLE {t} ADD COLUMN api_version TEXT NOT NULL DEFAULT ''"),
                     ("identity_updated_at", "ALTER TABLE {t} ADD COLUMN identity_updated_at REAL NOT NULL DEFAULT 0"),
                 ):
                     if col not in tcols:
@@ -568,6 +574,8 @@ class StateDB:
         model_digest: str | None = None,
         response_model: str | None = None,
         system_fingerprint: str | None = None,
+        deployment_id: str | None = None,
+        api_version: str | None = None,
     ) -> None:
         now = time.time()
         prov = str(provider or "")
@@ -580,6 +588,8 @@ class StateDB:
         digest = str(model_digest or "")
         resp_model = str(response_model or "")
         fingerprint = str(system_fingerprint or "")
+        dep_id = str(deployment_id or "")
+        api_ver = str(api_version or "")
         identity = digest or fingerprint or resp_model
 
         def _reset_if_identity_changed(row: tuple | None, digest_idx: int, resp_idx: int, fp_idx: int) -> tuple | None:
@@ -598,7 +608,7 @@ class StateDB:
             row = conn.execute(
                 """
                 SELECT calls, successes, errors, total_latency_ms, latency_count, last_error_code, last_failure_class, failure_class_counts,
-                       model_digest, response_model, system_fingerprint, identity_updated_at
+                       model_digest, response_model, system_fingerprint, deployment_id, api_version, identity_updated_at
                 FROM model_stats WHERE provider=? AND model=?
                 """,
                 (prov, mdl),
@@ -635,8 +645,8 @@ class StateDB:
                 counts[k] = int(counts.get(k, 0) or 0) + 1
             conn.execute(
                 """
-                INSERT INTO model_stats(provider, model, calls, successes, errors, total_latency_ms, latency_count, last_error_code, last_failure_class, failure_class_counts, model_digest, response_model, system_fingerprint, identity_updated_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO model_stats(provider, model, calls, successes, errors, total_latency_ms, latency_count, last_error_code, last_failure_class, failure_class_counts, model_digest, response_model, system_fingerprint, deployment_id, api_version, identity_updated_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(provider, model) DO UPDATE SET
                   calls=excluded.calls,
                   successes=excluded.successes,
@@ -649,20 +659,22 @@ class StateDB:
                   model_digest=excluded.model_digest,
                   response_model=excluded.response_model,
                   system_fingerprint=excluded.system_fingerprint,
+                  deployment_id=excluded.deployment_id,
+                  api_version=excluded.api_version,
                   identity_updated_at=excluded.identity_updated_at,
                   updated_at=excluded.updated_at
                 """,
                 (
                     prov, mdl, calls, successes, errors, total_latency_ms, latency_count,
                     last_error_code, last_failure_class, json.dumps(counts, ensure_ascii=False, sort_keys=True),
-                    digest, resp_model, fingerprint, (now if identity else 0.0), now,
+                    digest, resp_model, fingerprint, dep_id, api_ver, (now if identity else 0.0), now,
                 ),
             )
             if task_class:
                 row_tc = conn.execute(
                     """
                     SELECT calls, successes, errors, total_latency_ms, latency_count, last_error_code, last_failure_class, failure_class_counts,
-                           model_digest, response_model, system_fingerprint, identity_updated_at
+                           model_digest, response_model, system_fingerprint, deployment_id, api_version, identity_updated_at
                     FROM model_stats_task_class WHERE provider=? AND model=? AND task_class=?
                     """,
                     (prov, mdl, task_class),
@@ -685,6 +697,8 @@ class StateDB:
                     tc_digest = digest or str(row_tc[8] or "")
                     tc_resp = resp_model or str(row_tc[9] or "")
                     tc_fp = fingerprint or str(row_tc[10] or "")
+                    tc_dep = dep_id or str(row_tc[11] or "")
+                    tc_api = api_ver or str(row_tc[12] or "")
                 else:
                     tc_calls = 1
                     tc_successes = 1 if success else 0
@@ -694,14 +708,14 @@ class StateDB:
                     tc_last_error_code = None if success else (str(error_code) if error_code else None)
                     tc_last_failure_class = None if success else (str(failure_class) if failure_class else None)
                     tc_counts = {}
-                    tc_digest, tc_resp, tc_fp = digest, resp_model, fingerprint
+                    tc_digest, tc_resp, tc_fp, tc_dep, tc_api = digest, resp_model, fingerprint, dep_id, api_ver
                 if not success and failure_class:
                     k = str(failure_class)
                     tc_counts[k] = int(tc_counts.get(k, 0) or 0) + 1
                 conn.execute(
                     """
-                    INSERT INTO model_stats_task_class(provider, model, task_class, calls, successes, errors, total_latency_ms, latency_count, last_error_code, last_failure_class, failure_class_counts, model_digest, response_model, system_fingerprint, identity_updated_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO model_stats_task_class(provider, model, task_class, calls, successes, errors, total_latency_ms, latency_count, last_error_code, last_failure_class, failure_class_counts, model_digest, response_model, system_fingerprint, deployment_id, api_version, identity_updated_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(provider, model, task_class) DO UPDATE SET
                       calls=excluded.calls,
                       successes=excluded.successes,
@@ -714,13 +728,15 @@ class StateDB:
                       model_digest=excluded.model_digest,
                       response_model=excluded.response_model,
                       system_fingerprint=excluded.system_fingerprint,
+                      deployment_id=excluded.deployment_id,
+                      api_version=excluded.api_version,
                       identity_updated_at=excluded.identity_updated_at,
                       updated_at=excluded.updated_at
                     """,
                     (
                         prov, mdl, task_class, tc_calls, tc_successes, tc_errors, tc_total_latency_ms, tc_latency_count,
                         tc_last_error_code, tc_last_failure_class, json.dumps(tc_counts, ensure_ascii=False, sort_keys=True),
-                        tc_digest, tc_resp, tc_fp, (now if (tc_digest or tc_fp or tc_resp) else 0.0), now,
+                        tc_digest, tc_resp, tc_fp, tc_dep, tc_api, (now if (tc_digest or tc_fp or tc_resp) else 0.0), now,
                     ),
                 )
 

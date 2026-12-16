@@ -125,6 +125,38 @@ def test_router_records_model_stats(tmp_path, monkeypatch):
     assert s2 is not None and s2.calls == 1 and s2.successes == 1
 
 
+def test_model_stats_reset_when_identity_changes(tmp_path):
+    db = StateDB(tmp_path / "state.sqlite3")
+    db.record_model_stat(provider="p1", model="m1", success=True, latency_ms=10, system_fingerprint="fp1")
+    db.record_model_stat(provider="p1", model="m1", success=False, latency_ms=20, system_fingerprint="fp1", error_code="E", failure_class="X")
+    row = db.get_model_stats("p1", "m1")
+    assert row is not None
+    assert row.calls == 2 and row.errors == 1
+
+    # fingerprint changes -> stats reset/isolate
+    db.record_model_stat(provider="p1", model="m1", success=True, latency_ms=30, system_fingerprint="fp2")
+    row2 = db.get_model_stats("p1", "m1")
+    assert row2 is not None
+    assert row2.calls == 1
+    assert row2.successes == 1
+    assert row2.errors == 0
+
+
+def test_model_quality_isolated_by_identity(tmp_path):
+    db = StateDB(tmp_path / "state.sqlite3")
+    db.record_model_quality(run_id="r1", provider="p1", model="m1", source="live", task_class="bug_fix", mode="diff", passed=False, retries=0, duration_ms=10, prompt_version=8, model_identity="fp1")
+    db.record_model_quality(run_id="r2", provider="p1", model="m1", source="live", task_class="bug_fix", mode="diff", passed=False, retries=0, duration_ms=10, prompt_version=8, model_identity="fp1")
+    rows = db.load_model_quality("bug_fix", "diff", prompt_version=8)
+    assert len(rows) == 1 and rows[0].samples == 2
+
+    # new identity should not mix with old
+    db.record_model_quality(run_id="r3", provider="p1", model="m1", source="live", task_class="bug_fix", mode="diff", passed=True, retries=0, duration_ms=10, prompt_version=8, model_identity="fp2")
+    rows2 = db.load_model_quality("bug_fix", "diff", prompt_version=8)
+    assert len(rows2) == 1
+    assert rows2[0].samples == 1
+    assert rows2[0].weighted_passes > 0
+
+
 def test_quota_upserts_preserve_sources_and_ignore_stale_observations(tmp_path):
     path = tmp_path / "state.sqlite3"
     db = StateDB(path)
