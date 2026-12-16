@@ -952,6 +952,17 @@ Suositusjärjestys: **GFI-B5 → GFI-B4 → GFI-B6 (testi/raportti ensin) → GF
 - [x] **GFI-B1** Tallenna yritystilastot mallin identiteetillä: paikalliset (`model_name`, `model_digest`), pilvi (`provider`, `requested_model`, `response_model`, `system_fingerprint`, `deployment_id`, `api_version`). Nykyinen `model_quality` käyttää nimeä; lisää digest/hash jotta tilastot eivät vanhene mallipäivityksessä. Digest/hash-muutos nollaa tai eristää tilastot automaattisesti (ei sekoiteta vanhaan malliin).
   - Riippuvuudet. Nykyinen `state_db`/`record_model_stat` ja `model_quality` (valmis). Mallin digest/fingerprint-lähteet provider-puolelta (auki; selvitä ennen toteutusta).
   - Toteutus: `CompletionResult`/router välittää `response_model`+`system_fingerprint`; Ollama-digest haetaan best-effort `/api/show`-kutsulla (cache/TTL); `deployment_id`/`api_version` poimitaan URL:sta kun saatavilla; `state_db` tallentaa identiteettikentät ja nollaa/eristää `model_stats`+`model_quality` identiteetin vaihtuessa. Seuranta: varmenna oikeat digest/fingerprint-kentät oikeilla provider-vastauksilla (Azure/Bedrock/Ollama-versiot).
+
+- [ ] **GFI-B7** Tee moottorikohtainen malli-identiteettiadapteri (`provider_type`/endpoint-profiili) paikallisille ja pilvimoottoreille.
+  - Riippuvuudet. GFI-B1 (valmis). [Suunnitelma](docs/suunnitelmat/malli-identiteetti-moottorit.md).
+  - Laajuus: yhteinen OpenAI-compatible-oletus; Ollama-erikoistapaus; erillinen adapteri vain moottoreille joilla on todellinen digest/versiokenttä.
+
+- [ ] **GFI-B8** Varmenna ja dokumentoi `routers/local/`-moottorien identiteettilähteet (digest/fingerprint/response_model).
+  - Riippuvuudet. GFI-B7 (auki). Paikalliset router-pohjat `routers/local/` (valmis).
+  - Laajuus: taulukko tuesta per moottori; fixture-testit havaituille vastauksille; ei live-verkko-oletuksia.
+
+- [ ] **GFI-B9** Varmenna pilvi-identiteetin kentät (OpenAI/Azure/Bedrock/ muut) ja lisää deployment/api-version-tallennus konfiguraatiolähteistä.
+  - Riippuvuudet. GFI-B7 (auki). Provider-vastausfixturet (auki).
 - [ ] **GFI-B2** Toteuta edit-moodi-fallback-tikkaat (search-replace → AST → full-file → blocked) ja kirjaa jokaisen portaan tulos tilastoihin.
   - Riippuvuudet. GFI-B1 (auki). Edit-intent-muoto ja engine-validaatio (auki, GFI-C1/C3).
 - [ ] **GFI-B3** Lisää mallikohtainen kyvykkyysprofiili reititykseen (oletus search-replace; unified diff opt-in) `task_kind`/`language`/prompt-versio -dimensioilla.
