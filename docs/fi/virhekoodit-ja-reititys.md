@@ -325,6 +325,8 @@ Varjotila kirjaa vertailun trace-lokiin ja säilyttää tavallisen reitityksen. 
 
 Laatuhistoria ryhmitellään tarjoajan, mallin, tehtäväluokan, `edit`/`diff`-tilan ja lähteen mukaan. Pisteet huomioivat viimeiset 90 päivää, painottavat tuoreita havaintoja ja vähentävät pisteitä korjauskierroksista ja kestosta. Saman mallin korjauskierrokset samassa ajossa muodostavat yhden otoksen. Ajo saa onnistumisen, jos vähintään yksi sen ehdotus läpäisee tarkistukset. Live-järjestyksessä benchmark-pistettä voidaan käyttää siihen asti, kunnes malli on saavuttanut live-otoksen vähimmäismäärän.
 
+Mallin identiteetti tallennetaan tilastoihin, jotta mallipäivitys ei sekoita vanhaa ja uutta dataa. Paikallisille Ollama-moottoreille digest haetaan best-effort-tavalla `/api/show`-kutsulla (välimuisti/TTL). Muut paikalliset OpenAI-yhteensopivat moottorit (esim. `llama.cpp`, `vLLM`, `LM Studio`, `LocalAI`) käyttävät ainakin vastauksen `model`- ja `system_fingerprint`-tietoja, kun palvelin niitä palauttaa; digest-kenttää ei oleteta ilman moottorikohtaista lähdettä. Pilvipalveluissa tallennetaan saatavilla olevat `response_model`, `system_fingerprint` sekä URL:sta poimittu `deployment_id`/`api-version` (esim. Azure-tyylinen deployment-osoite). Identiteetin muuttuessa tilastorivi nollataan/eristetään uudelle identiteetille.
+
 Karsinnan voi ottaa erikseen käyttöön `rank`-tilassa. Se koskee roolin tarjoajaketjua ja vaatii vähintään `min_samples` arvioitua live-ajoa samalla mallilla, tehtäväluokalla ja tilalla sekä alituksen tasoitetussa onnistumisasteessa. Jos karsinta poistaisi koko ketjun, ketju pidetään käytössä. Benchmarkissa laatupisteet eivät muuta ajojärjestystä.
 
 ```sh

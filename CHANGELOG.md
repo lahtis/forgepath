@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Document local engine model-identity support (Ollama digest + OpenAI-compatible response metadata) across `routers/local/` engines.
 - Store model identity metadata (Ollama digest best-effort, response model/fingerprint, URL-derived deployment/api version) and reset/isolate model stats/quality when identity changes (GFI-B1).
 - Add `agent.model_policy` (dynamic-first/static-only/off) and default `auto_sync_models` to `suggest`; dynamic model switching honors policy (GFI-A2).
 - Prefer dynamic provider `/models` list in `model_switching` expansion, with static configured model list as fallback (GFI-A1).
