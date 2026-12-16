@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Relocate the provider error templates and parser proposal to the package data directory and store the Cloudflare template there as a regular file.
 - Move provider error templates and the parser proposal into `error-rules/openai-compatible/` and update packaging and documentation references.
 - Add and verify explicit rules for the remaining documented Cloudflare Workers AI error codes, and add the supplied provider policy drafts to the repository.
 - Distinguish Cloudflare's deprecated SDK (5019) and unsupported LoRA (5005) with separate rules under `METHOD_NOT_ALLOWED`.

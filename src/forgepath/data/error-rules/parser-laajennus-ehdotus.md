@@ -1,7 +1,7 @@
 # Ehdotus: virhesääntöparserin laajennus
 
 Päivätty 15.12.2026. Liittyy tämän kansion `*-error-rules.toml`-luonnoksiin,
-jotka on tehty forgepathin `openai-compatible`-pohjasta listan 17 palvelulle.
+jotka on tehty Forgepathin `openai-compatible`-pohjasta listan 17 palvelulle.
 Tuomas tekee laajennuksen myöhemmin ja ilmoittaa, kun se on valmis.
 
 > Nykytila. Kohdan 1 taulukkopolku `errors.0.code` on toteutettu ja käytössä Cloudflare-pohjassa. Muut kohdat kuvaavat alkuperäistä ehdotusta.
