@@ -269,6 +269,7 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [x] egui-editorissa on List builder- ja Checked items -esimerkkisolmut (tekstikenttä, Add, valintaruudut, poisto ja datan siirto johdon yli).
 - [x] egui-graafissa policy-luokitukset on koottu yhdeksi taulusolmuksi, jossa jokaisella rivillä on oma input ja osumalaskuri.
 - [x] egui-editorin TOML-näkymässä on värikoodaus ja oikean painikkeen muokkausvalikko (cut/copy/paste/select all).
+- [x] egui-prototyypin yksikkötestit on siirretty kansioon `src/forgepath/ui/egui/src/tests/`.
 - [x] Networkin benchmark-toisto askeltaa ajon 1.48 Diff-tehtävän 02 tarjoajatapahtumat JSONL-lokista ja näyttää ne animoidussa reittigraafissa.
 - [x] Benchmark-toiston tapahtuma- ja tuloslaatikot näkyvät yhtä aikaa, ja pallo vaihtaa reittiä tapahtuman mukaan.
 - [x] Rule templates sisältää viestikatkelman, HTTP-statusjoukon ja tarjoajakoodijoukon muokattavina graafilaatikkoina.
