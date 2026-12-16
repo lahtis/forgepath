@@ -1313,28 +1313,51 @@ impl eframe::App for Editor {
                             .data_mut(|d| d.insert_temp(id.with("toml-selection"), range));
                     }
                     output.response.context_menu(|ui| {
-                        let restore_selection = |ui: &egui::Ui| {
-                            if let Some(range) = cursor_range
-                                && let Some(mut state) =
-                                    egui::widgets::text_edit::TextEditState::load(ui.ctx(), id)
-                            {
-                                state.cursor.set_char_range(Some(range));
-                                state.store(ui.ctx(), id);
-                            }
-                            ui.memory_mut(|memory| memory.request_focus(id));
+                        let selected_bytes = |text: &str, range: egui::text_selection::CCursorRange| {
+                            let [min, max] = range.sorted_cursors();
+                            let start = text
+                                .char_indices()
+                                .nth(min.index.into())
+                                .map_or(text.len(), |(i, _)| i);
+                            let end = text
+                                .char_indices()
+                                .nth(max.index.into())
+                                .map_or(text.len(), |(i, _)| i);
+                            start..end
                         };
                         if ui.button("Cut").clicked() {
-                            restore_selection(ui);
-                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestCut);
+                            if let Some(range) = cursor_range {
+                                let bytes = selected_bytes(&self.draft, range);
+                                if bytes.start < bytes.end {
+                                    ui.ctx().copy_text(self.draft[bytes.clone()].to_owned());
+                                    self.draft.replace_range(bytes.clone(), "");
+                                    let mut state =
+                                        egui::widgets::text_edit::TextEditState::load(ui.ctx(), id)
+                                            .unwrap_or_default();
+                                    let cursor =
+                                        egui::text::CCursor::new(range.sorted_cursors()[0].index);
+                                    state.cursor.set_char_range(Some(
+                                        egui::text_selection::CCursorRange::one(cursor),
+                                    ));
+                                    state.store(ui.ctx(), id);
+                                    self.active = None;
+                                }
+                            }
+                            ui.memory_mut(|memory| memory.request_focus(id));
                             ui.close();
                         }
                         if ui.button("Copy").clicked() {
-                            restore_selection(ui);
-                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestCopy);
+                            if let Some(range) = cursor_range {
+                                let bytes = selected_bytes(&self.draft, range);
+                                if bytes.start < bytes.end {
+                                    ui.ctx().copy_text(self.draft[bytes].to_owned());
+                                }
+                            }
+                            ui.memory_mut(|memory| memory.request_focus(id));
                             ui.close();
                         }
                         if ui.button("Paste").clicked() {
-                            restore_selection(ui);
+                            ui.memory_mut(|memory| memory.request_focus(id));
                             ui.ctx()
                                 .send_viewport_cmd(egui::ViewportCommand::RequestPaste);
                             ui.close();
@@ -1345,12 +1368,13 @@ impl eframe::App for Editor {
                             let mut state =
                                 egui::widgets::text_edit::TextEditState::load(ui.ctx(), id)
                                     .unwrap_or_default();
-                            state.cursor.set_char_range(Some(
-                                egui::text::CCursorRange::two(
+                            let end = egui::text::CCursor::new(self.draft.chars().count());
+                            state
+                                .cursor
+                                .set_char_range(Some(egui::text_selection::CCursorRange::two(
                                     egui::text::CCursor::new(0),
-                                    egui::text::CCursor::new(self.draft.chars().count()),
-                                ),
-                            ));
+                                    end,
+                                )));
                             state.store(ui.ctx(), id);
                             ui.close();
                         }
