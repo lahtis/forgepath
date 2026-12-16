@@ -33,6 +33,7 @@ forgepath providers list    [--config-dir DIR] [--json]
 forgepath providers export  <provider-id> --output FILE [--config-dir DIR] [--json]
 forgepath providers remove  <provider-id> [--config-dir DIR] [--json]
 forgepath providers rollback <provider-id> [--config-dir DIR] [--json]
+forgepath providers templates [--json]
 ```
 
 ### Työnkulku

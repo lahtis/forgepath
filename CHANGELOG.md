@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Add shared FPP Python API and data-driven error-rule template catalog (`providers templates --json`).
 - Add local FPP provider package management: pack, inspect, validate, test, install, list, export, remove, and rollback commands.
 - Fix CLI errors command stray line and ruff import-order issues blocking CI.
 - Normalize `naga-error-rules.toml` to match other provider error templates (draft status, standard auth/cancel/unknown policies, remove non-provider rules and inconsistent extra fields).

@@ -148,6 +148,10 @@ def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
     p_rollback.add_argument("--json", action="store_true", help="Output as JSON")
     p_rollback.set_defaults(func=cmd_provider_rollback)
 
+    p_templates = sub.add_parser("templates", help="Show data-driven error rule templates (JSON)")
+    p_templates.add_argument("--json", action="store_true", help="Output as JSON (default)")
+    p_templates.set_defaults(func=cmd_provider_templates)
+
 
 
 def _resolve(args: argparse.Namespace):
@@ -1382,4 +1386,14 @@ def cmd_provider_rollback(args: argparse.Namespace) -> int:
         print_json(result)
     else:
         print(f"Rolled back {result['provider_id']} from {result['restored_from']}")
+    return 0
+
+def cmd_provider_templates(args: argparse.Namespace) -> int:
+    from forgepath.core.provider_package_api import load_rule_templates
+    data = load_rule_templates()
+    if getattr(args, "json", True):
+        print_json(data)
+    else:
+        for item in data.get("templates", []):
+            print(f"{item.get('id')}\t{item.get('label')}")
     return 0

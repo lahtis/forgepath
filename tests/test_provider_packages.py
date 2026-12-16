@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from forgepath.core.provider_package_api import load_rule_templates
 from forgepath.core.provider_packages import (
     export_provider_package,
     inspect_package,
@@ -118,3 +119,11 @@ def test_pack_inspect_validate_test_install_export_rollback_remove(tmp_path: Pat
     removed = remove_provider_package("cohere", config_dir=config_dir)
     assert removed["ok"] is True
     assert not (config_dir / "providers" / "cohere").exists()
+
+
+def test_rule_templates_catalog() -> None:
+    data = load_rule_templates()
+    assert data["schema_version"] == 1
+    ids = [item["id"] for item in data["templates"]]
+    assert "http" in ids
+    assert "provider_code_set" in ids
