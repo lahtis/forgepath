@@ -126,6 +126,16 @@ uuden kopion viereen. **Save policy** tallentaa sen avatun tiedoston viereen.
 Lomakkeet ja niiden arvot luodaan avatusta TOMLista.
 Avoimen valintalistan selaaminen hiiren rullalla ei zoomaa graafia.
 
+## Esimerkkisolmut
+
+**Rule templates** -välilehden alaosassa on solmuesimerkit, jotka näyttävät
+listan rakentamisen ja datan siirron johdon yli:
+
+- **List builder**: tekstikenttä ja **Add** lisäävät rivejä. Jokaisella rivillä on
+  valintaruutu ja **Delete** virheen korjaamiseen.
+- **Checked items**: näyttää vain valitut rivit listasta, joka on kytketty sen
+  **In**-porttiin **List builder** -solmun **Out**-portista.
+
 ## Network-solmu
 
 Valkoinen portti vastaanottaa ja vihreä lähettää. Uusi sääntöluonnos saa

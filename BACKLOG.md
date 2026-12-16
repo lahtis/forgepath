@@ -266,6 +266,7 @@ Valmiit tilamerkinnät siirretty: [totetutusbacklogready.md](totetutusbacklogrea
 - [x] Network-solmussa on Simulation-, Live- ja None-tilat sekä virtakytkin. Live näyttää tarjoajan uusimman jäljitystapahtuman.
 - [x] egui-simulaatio näyttää reittianimaation nopeudensäädöllä ja värikoodatun lopputilan.
 - [x] egui-graafia voi zoomata hiiren rullalla.
+- [x] egui-editorissa on List builder- ja Checked items -esimerkkisolmut (tekstikenttä, Add, valintaruudut, poisto ja datan siirto johdon yli).
 - [x] Networkin benchmark-toisto askeltaa ajon 1.48 Diff-tehtävän 02 tarjoajatapahtumat JSONL-lokista ja näyttää ne animoidussa reittigraafissa.
 - [x] Benchmark-toiston tapahtuma- ja tuloslaatikot näkyvät yhtä aikaa, ja pallo vaihtaa reittiä tapahtuman mukaan.
 - [x] Rule templates sisältää viestikatkelman, HTTP-statusjoukon ja tarjoajakoodijoukon muokattavina graafilaatikkoina.

@@ -11,6 +11,12 @@ use crate::{
     rules::{DraftRule, RuleEdit, SavedForm, Template},
 };
 
+#[derive(Clone, Debug)]
+pub struct ListItem {
+    pub text: String,
+    pub checked: bool,
+}
+
 pub enum PolicyNode {
     Input,
     Rule {
@@ -22,6 +28,11 @@ pub enum PolicyNode {
     Fallback,
     Policy(String),
     Draft(DraftRule),
+    ListBuilder {
+        input_text: String,
+        items: Vec<ListItem>,
+    },
+    ListFilter,
 }
 
 const RULE_ROW_SPACING: f32 = 250.0;
@@ -194,6 +205,20 @@ pub fn insert_draft(graph: &mut Snarl<PolicyNode>, position: egui::Pos2, draft: 
     }
 }
 
+pub fn insert_list_builder(graph: &mut Snarl<PolicyNode>, position: egui::Pos2) {
+    graph.insert_node(
+        position,
+        PolicyNode::ListBuilder {
+            input_text: String::new(),
+            items: Vec::new(),
+        },
+    );
+}
+
+pub fn insert_list_filter(graph: &mut Snarl<PolicyNode>, position: egui::Pos2) {
+    graph.insert_node(position, PolicyNode::ListFilter);
+}
+
 pub fn rebuild(value: &toml::Value, previous: &Snarl<PolicyNode>) -> Snarl<PolicyNode> {
     let mut next = build(value);
     if network_node(previous).is_none()
@@ -201,10 +226,30 @@ pub fn rebuild(value: &toml::Value, previous: &Snarl<PolicyNode>) -> Snarl<Polic
     {
         next.remove_node(id);
     }
-    for (_, position, node) in previous.nodes_pos_ids() {
-        if let PolicyNode::Draft(draft) = node {
-            insert_draft(&mut next, position, draft.clone());
-            continue;
+    let mut carried = std::collections::BTreeMap::new();
+    for (old_id, position, node) in previous.nodes_pos_ids() {
+        match node {
+            PolicyNode::Draft(draft) => {
+                insert_draft(&mut next, position, draft.clone());
+                continue;
+            }
+            PolicyNode::ListBuilder { input_text, items } => {
+                let new_id = next.insert_node(
+                    position,
+                    PolicyNode::ListBuilder {
+                        input_text: input_text.clone(),
+                        items: items.clone(),
+                    },
+                );
+                carried.insert(old_id, new_id);
+                continue;
+            }
+            PolicyNode::ListFilter => {
+                let new_id = next.insert_node(position, PolicyNode::ListFilter);
+                carried.insert(old_id, new_id);
+                continue;
+            }
+            _ => {}
         }
         let matching = next
             .nodes_pos_ids()
@@ -222,6 +267,33 @@ pub fn rebuild(value: &toml::Value, previous: &Snarl<PolicyNode>) -> Snarl<Polic
             info.pos = position;
         }
     }
+    for (old_from, new_from) in &carried {
+        let Some(node) = previous.get_node(*old_from) else {
+            continue;
+        };
+        if !matches!(node, PolicyNode::ListBuilder { .. }) {
+            continue;
+        }
+        let outs = previous.out_pin(OutPinId {
+            node: *old_from,
+            output: 0,
+        });
+        for remote in &outs.remotes {
+            let Some(&new_to) = carried.get(&remote.node) else {
+                continue;
+            };
+            next.connect(
+                OutPinId {
+                    node: *new_from,
+                    output: 0,
+                },
+                InPinId {
+                    node: new_to,
+                    input: remote.input,
+                },
+            );
+        }
+    }
     next
 }
 
@@ -230,6 +302,15 @@ pub enum RuleAction {
     Delete(NodeId),
     ApplyEdit(NodeId),
     ApplyForm(NodeId),
+}
+
+fn fetch_connected_items(snarl: &Snarl<PolicyNode>, input_pin: InPinId) -> Option<Vec<ListItem>> {
+    let in_pin = snarl.in_pin(input_pin);
+    let out_pin_id = in_pin.remotes.first()?;
+    match &snarl[out_pin_id.node] {
+        PolicyNode::ListBuilder { items, .. } => Some(items.clone()),
+        _ => None,
+    }
 }
 
 pub struct PolicyViewer<'a> {
@@ -260,7 +341,9 @@ impl PolicyViewer<'_> {
             PolicyNode::Rule { id, .. } => outcome.rule_id.as_ref() == Some(id),
             PolicyNode::Fallback => outcome.rule_id.is_none() && outcome.code.is_some(),
             PolicyNode::Policy(code) => outcome.code.as_ref() == Some(code),
-            PolicyNode::Draft(_) => false,
+            PolicyNode::Draft(_) | PolicyNode::ListBuilder { .. } | PolicyNode::ListFilter => {
+                false
+            }
         }
     }
 }
@@ -277,6 +360,8 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
             PolicyNode::Fallback => "Fallback",
             PolicyNode::Policy(code) => code,
             PolicyNode::Draft(draft) => draft.template.label(),
+            PolicyNode::ListBuilder { .. } => "List builder",
+            PolicyNode::ListFilter => "Checked items",
         }
         .into()
     }
@@ -334,7 +419,7 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
     }
 
     fn outputs(&mut self, node: &PolicyNode) -> usize {
-        usize::from(!matches!(node, PolicyNode::Policy(_)))
+        usize::from(!matches!(node, PolicyNode::Policy(_) | PolicyNode::ListFilter))
     }
 
     fn show_input(
@@ -383,13 +468,15 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
                 | PolicyNode::Draft(_)
                 | PolicyNode::Fallback
                 | PolicyNode::Policy(_)
+                | PolicyNode::ListBuilder { .. }
+                | PolicyNode::ListFilter
         )
     }
 
     fn show_body(
         &mut self,
         node: egui_snarl::NodeId,
-        _: &[InPin],
+        inputs: &[InPin],
         _: &[OutPin],
         ui: &mut egui::Ui,
         graph: &mut Snarl<PolicyNode>,
@@ -484,6 +571,68 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
                     graph.drop_outputs(OutPinId { node, output: 0 });
                 }
             }
+            PolicyNode::ListBuilder { input_text, items } => {
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        let text_edit = ui.add(
+                            egui::TextEdit::singleline(input_text)
+                                .desired_width(140.0)
+                                .hint_text("New item..."),
+                        );
+                        let enter_pressed =
+                            text_edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        let add_clicked = ui.button("Add").clicked();
+                        if (add_clicked || enter_pressed) && !input_text.trim().is_empty() {
+                            items.push(ListItem {
+                                text: input_text.trim().to_owned(),
+                                checked: false,
+                            });
+                            input_text.clear();
+                        }
+                    });
+
+                    if !items.is_empty() {
+                        ui.separator();
+                        let mut delete_index = None;
+                        for (index, item) in items.iter_mut().enumerate() {
+                            ui.horizontal(|ui| {
+                                ui.checkbox(&mut item.checked, &item.text);
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if ui.button("Delete").clicked() {
+                                            delete_index = Some(index);
+                                        }
+                                    },
+                                );
+                            });
+                        }
+                        if let Some(index) = delete_index {
+                            items.remove(index);
+                        }
+                    }
+                });
+            }
+            PolicyNode::ListFilter => {
+                let incoming_items = inputs
+                    .first()
+                    .and_then(|pin| fetch_connected_items(graph, pin.id));
+                ui.vertical(|ui| match incoming_items {
+                    Some(items) => {
+                        let checked: Vec<_> = items.iter().filter(|item| item.checked).collect();
+                        if checked.is_empty() {
+                            ui.weak("No checked items.");
+                        } else {
+                            for item in checked {
+                                ui.label(format!("✔ {}", item.text));
+                            }
+                        }
+                    }
+                    None => {
+                        ui.weak("Connect a list builder to the input pin.");
+                    }
+                });
+            }
             PolicyNode::Fallback | PolicyNode::Policy(_)
                 if !self.network.is_benchmark() && ui.button("Delete").clicked() =>
             {
@@ -513,16 +662,22 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
     }
 
     fn connect(&mut self, from: &OutPin, to: &InPin, graph: &mut Snarl<PolicyNode>) {
-        let PolicyNode::Policy(code) = &graph[to.id.node] else {
-            return;
-        };
-        let code = code.clone();
-        let PolicyNode::Draft(draft) = &mut graph[from.id.node] else {
-            return;
-        };
-        draft.code = code;
-        graph.drop_outputs(from.id);
-        graph.connect(from.id, to.id);
+        match (&graph[from.id.node], &graph[to.id.node]) {
+            (PolicyNode::Draft(_), PolicyNode::Policy(code)) => {
+                let code = code.clone();
+                let PolicyNode::Draft(draft) = &mut graph[from.id.node] else {
+                    return;
+                };
+                draft.code = code;
+                graph.drop_outputs(from.id);
+                graph.connect(from.id, to.id);
+            }
+            (PolicyNode::ListBuilder { .. }, PolicyNode::ListFilter) => {
+                graph.drop_inputs(to.id);
+                graph.connect(from.id, to.id);
+            }
+            _ => {}
+        }
     }
 
     fn disconnect(&mut self, _: &OutPin, _: &InPin, _: &mut Snarl<PolicyNode>) {}
@@ -550,5 +705,60 @@ mod tests {
             node, PolicyNode::Rule { id, label, order: Some(1), .. }
                 if id == "http-500" && label == Template::Http.label()
         )));
+    }
+
+    #[test]
+    fn rebuild_preserves_list_nodes_and_connections() {
+        let policy: toml::Value = "fallback = { code = \"UNKNOWN_ERROR\" }\n[policy.UNKNOWN_ERROR]\n"
+            .parse()
+            .unwrap();
+        let mut graph = build(&policy);
+        let builder = graph.insert_node(
+            egui::pos2(10.0, 10.0),
+            PolicyNode::ListBuilder {
+                input_text: String::new(),
+                items: vec![ListItem {
+                    text: "a".into(),
+                    checked: true,
+                }],
+            },
+        );
+        let filter = graph.insert_node(egui::pos2(20.0, 10.0), PolicyNode::ListFilter);
+        graph.connect(
+            OutPinId {
+                node: builder,
+                output: 0,
+            },
+            InPinId {
+                node: filter,
+                input: 0,
+            },
+        );
+        let rebuilt = rebuild(&policy, &graph);
+        let (new_builder, items) = rebuilt
+            .node_ids()
+            .find_map(|(id, node)| match node {
+                PolicyNode::ListBuilder { items, .. } => Some((id, items.clone())),
+                _ => None,
+            })
+            .unwrap();
+        let new_filter = rebuilt
+            .node_ids()
+            .find_map(|(id, node)| matches!(node, PolicyNode::ListFilter).then_some(id))
+            .unwrap();
+        assert_eq!(items.len(), 1);
+        assert!(items[0].checked);
+        assert!(
+            rebuilt
+                .out_pin(OutPinId {
+                    node: new_builder,
+                    output: 0,
+                })
+                .remotes
+                .contains(&InPinId {
+                    node: new_filter,
+                    input: 0,
+                })
+        );
     }
 }

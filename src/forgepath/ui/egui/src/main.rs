@@ -189,6 +189,8 @@ impl Run {
 enum PaletteItem {
     Rule(Template),
     Network,
+    ListBuilder,
+    ListFilter,
 }
 
 impl From<Template> for PaletteItem {
@@ -202,6 +204,8 @@ impl PaletteItem {
         match self {
             Self::Rule(template) => template.label(),
             Self::Network => "Network",
+            Self::ListBuilder => "List builder",
+            Self::ListFilter => "Checked items",
         }
     }
 }
@@ -820,6 +824,10 @@ impl Editor {
         for template in Template::ALL {
             self.template_row(ui, template.into());
         }
+        ui.separator();
+        ui.label("Node examples");
+        self.template_row(ui, PaletteItem::ListBuilder);
+        self.template_row(ui, PaletteItem::ListFilter);
     }
 
     fn template_row(&mut self, ui: &mut egui::Ui, template: PaletteItem) -> egui::Response {
@@ -977,6 +985,12 @@ impl Editor {
                 PaletteItem::Network => {
                     graph::insert_network(&mut self.graph, position);
                     self.save_layout();
+                }
+                PaletteItem::ListBuilder => {
+                    graph::insert_list_builder(&mut self.graph, position);
+                }
+                PaletteItem::ListFilter => {
+                    graph::insert_list_filter(&mut self.graph, position);
                 }
             }
             ui.ctx().request_repaint();
