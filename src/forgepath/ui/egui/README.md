@@ -136,6 +136,14 @@ listan rakentamisen ja datan siirron johdon yli:
 - **Checked items**: näyttää vain valitut rivit listasta, joka on kytketty sen
   **In**-porttiin **List builder** -solmun **Out**-portista.
 
+## Policy-luokitukset
+
+Luokitukset näkyvät yhtenä **Policy classifications** -taulukkona. Jokaisella
+rivillä on oma In-portti, johon säännön tai fallbackin johto kytkeytyy, sekä
+laskuri. Laskuri kasvaa, kun simulaation pallura saapuu riville tai kun
+live-tilassa havaitaan uusi samaan virhekoodiin osuva tapahtuma. Laskurit ovat
+istuntokohtaisia.
+
 ## Network-solmu
 
 Valkoinen portti vastaanottaa ja vihreä lähettää. Uusi sääntöluonnos saa

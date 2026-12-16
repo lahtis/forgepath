@@ -106,6 +106,10 @@ impl Network {
         (self.benchmark.revision, &self.benchmark.events)
     }
 
+    pub fn benchmark_current(&self) -> Option<usize> {
+        self.benchmark.current
+    }
+
     fn step_benchmark(&mut self) {
         let next = self.benchmark.current.map_or(0, |index| index + 1);
         if next < self.benchmark.events.len() {
@@ -259,6 +263,26 @@ impl Network {
 
     pub fn has_live_data(&self) -> bool {
         self.enabled && self.mode == Mode::Live && matches!(self.live, Some(Ok(Some(_))))
+    }
+
+    pub fn live_count_key(&self) -> Option<String> {
+        if !self.enabled || self.mode != Mode::Live {
+            return None;
+        }
+        match &self.live {
+            Some(Ok(Some(record))) => Some(record.summary()),
+            _ => None,
+        }
+    }
+
+    pub fn live_code(&self) -> Option<String> {
+        if !self.enabled || self.mode != Mode::Live {
+            return None;
+        }
+        match &self.live {
+            Some(Ok(Some(record))) => record.error_code.clone(),
+            _ => None,
+        }
     }
 
     pub fn update(&mut self, ctx: &egui::Context) {

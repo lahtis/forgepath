@@ -72,7 +72,7 @@ fn node_key(node: &PolicyNode) -> Option<String> {
         PolicyNode::Input => Some("network".into()),
         PolicyNode::Fallback => Some("fallback".into()),
         PolicyNode::Rule { id, .. } => Some(format!("rule:{id}")),
-        PolicyNode::Policy(code) => Some(format!("policy:{code}")),
+        PolicyNode::PolicyTable { .. } => Some("policy-table".into()),
         PolicyNode::Draft(_) | PolicyNode::ListBuilder { .. } | PolicyNode::ListFilter => None,
     }
 }

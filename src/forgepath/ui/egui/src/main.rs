@@ -263,6 +263,8 @@ struct Editor {
     test_results: Vec<TestResult>,
     history: Vec<Run>,
     active: Option<usize>,
+    policy_counts: BTreeMap<String, u64>,
+    counted_simulation: Option<String>,
     message: String,
 }
 
@@ -299,6 +301,8 @@ impl Editor {
             test_results: Vec::new(),
             history: Vec::new(),
             active: None,
+            policy_counts: BTreeMap::new(),
+            counted_simulation: None,
             message: String::new(),
         };
         editor.sync_rule_forms(&rules);
@@ -868,7 +872,7 @@ impl Editor {
         let mut rules = Vec::new();
         for (_, _, node) in self.graph.nodes_pos_ids() {
             match node {
-                PolicyNode::Policy(code) => codes.push(code.clone()),
+                PolicyNode::PolicyTable { codes: table } => codes.extend(table.iter().cloned()),
                 PolicyNode::Rule { id, .. } => rules.push(id.clone()),
                 _ => {}
             }
@@ -914,6 +918,7 @@ impl Editor {
             action: None,
             rule_edits: &mut self.rule_edits,
             saved_forms: &mut self.saved_forms,
+            policy_counts: &mut self.policy_counts,
             selected: (!is_benchmark).then_some(self.selected_rule).flatten(),
         };
         let graph_id = if is_benchmark { "benchmark" } else { "policy" };
@@ -956,6 +961,29 @@ impl Editor {
         }
         if !is_benchmark && self.network.is_benchmark() && self.tab == PolicyTab::RuleTemplates {
             self.tab = PolicyTab::TestCases;
+        }
+        let count_key = if is_benchmark {
+            self.network.benchmark_current().map(|index| format!("bench:{index}"))
+        } else {
+            self.active.map(|index| format!("sim:{index}"))
+        };
+        if let (Some(key), Some(outcome), Some(progress)) = (count_key, outcome, progress)
+            && progress >= 1.0
+            && self.counted_simulation.as_deref() != Some(key.as_str())
+        {
+            if let Some(code) = &outcome.code {
+                *self.policy_counts.entry(code.clone()).or_insert(0) += 1;
+            }
+            self.counted_simulation = Some(key);
+        }
+        if let Some(key) = self.network.live_count_key() {
+            let live_key = format!("live:{key}");
+            if self.counted_simulation.as_deref() != Some(live_key.as_str()) {
+                if let Some(code) = self.network.live_code() {
+                    *self.policy_counts.entry(code).or_insert(0) += 1;
+                }
+                self.counted_simulation = Some(live_key);
+            }
         }
         if is_benchmark {
             return;
@@ -1099,26 +1127,19 @@ impl Editor {
                     }
                 }
             }
-            Some(PolicyNode::Fallback | PolicyNode::Policy(_)) => {
-                let (updated, message) = if let PolicyNode::Policy(code) = &self.graph[node] {
-                    (
-                        rules::remove_policy(&self.draft, code),
-                        format!("Deleted classification {code}"),
-                    )
-                } else {
-                    (
-                        rules::remove_fallback(&self.draft),
-                        "Deleted fallback".into(),
-                    )
-                };
-                match updated.and_then(|draft| {
+            Some(PolicyNode::PolicyTable { .. }) => {
+                self.message = "Policy classifications are defined in Policy TOML".into();
+                return;
+            }
+            Some(PolicyNode::Fallback) => {
+                match rules::remove_fallback(&self.draft).and_then(|draft| {
                     let parsed = draft
                         .parse::<toml::Value>()
                         .map_err(|error| error.to_string())?;
                     Ok((draft, parsed))
                 }) {
                     Ok((draft, parsed)) => {
-                        self.message = message;
+                        self.message = "Deleted fallback".into();
                         self.draft = draft;
                         self.active = None;
                         self.refresh_graph(&parsed);
@@ -1657,14 +1678,14 @@ hint = "Tarkista OpenCode-istunnon vaatimukset."
         let rules = templates["rule"].as_array().unwrap();
         for (index, rule) in rules.iter().enumerate() {
             let rule_id = rule["id"].as_str().unwrap();
-            let code = rule["code"].as_str().unwrap();
+            let _code = rule["code"].as_str().unwrap();
             let y = -620.0 + index as f32 * 225.0;
             for node in simulator.graph.nodes_info_mut() {
                 match &node.value {
                     PolicyNode::Rule { id, .. } if id == rule_id => {
                         node.pos = egui::pos2(-560.0, y)
                     }
-                    PolicyNode::Policy(id) if id == code => node.pos = egui::pos2(100.0, y),
+                    PolicyNode::PolicyTable { .. } => node.pos = egui::pos2(100.0, -620.0),
                     PolicyNode::Input => node.pos = egui::pos2(-970.0, -620.0),
                     _ => {}
                 }

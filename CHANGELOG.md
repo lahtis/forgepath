@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- egui: combine policy classification outputs into a single table node with per-row inputs and hit counters.
 - egui: add list builder and checked-items example nodes with checkbox editing and wire-connected data flow.
 - Resolve inherited provider error templates, separate parser profiles, and local overrides. Show setting origins with `forgepath errors resolve` and pin all template inputs when preparing a router configuration.
 - Add typed provider error parser profiles, field predicates, embedded status detection, and bounded trace diagnostics while preserving dotted paths and existing rules.

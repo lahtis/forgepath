@@ -701,6 +701,7 @@ fn ensure_policy(document: &mut DocumentMut, code: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(test)]
 pub fn remove_policy(source: &str, code: &str) -> Result<String, String> {
     let policy = source
         .parse::<toml::Value>()

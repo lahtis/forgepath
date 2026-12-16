@@ -26,7 +26,9 @@ pub enum PolicyNode {
         condition: String,
     },
     Fallback,
-    Policy(String),
+    PolicyTable {
+        codes: Vec<String>,
+    },
     Draft(DraftRule),
     ListBuilder {
         input_text: String,
@@ -40,15 +42,21 @@ const RULE_ROW_SPACING: f32 = 250.0;
 pub fn build(value: &toml::Value) -> Snarl<PolicyNode> {
     let mut graph = Snarl::new();
     let incoming = graph.insert_node(egui::pos2(30.0, 50.0), PolicyNode::Input);
-    let mut policies = std::collections::BTreeMap::new();
+    let mut codes = Vec::new();
     if let Some(table) = value.get("policy").and_then(toml::Value::as_table) {
-        for (index, code) in table.keys().enumerate() {
-            let node = graph.insert_node(
-                egui::pos2(740.0, 50.0 + index as f32 * 85.0),
-                PolicyNode::Policy(code.clone()),
-            );
-            policies.insert(code.as_str(), node);
+        codes.extend(table.keys().cloned());
+    }
+    let mut policy_target: Option<(NodeId, std::collections::BTreeMap<String, usize>)> = None;
+    if !codes.is_empty() {
+        let mut index_by_code = std::collections::BTreeMap::new();
+        for (index, code) in codes.iter().enumerate() {
+            index_by_code.insert(code.clone(), index);
         }
+        let node = graph.insert_node(
+            egui::pos2(740.0, 50.0),
+            PolicyNode::PolicyTable { codes },
+        );
+        policy_target = Some((node, index_by_code));
     }
     let rules = value.get("rule").and_then(toml::Value::as_array);
     for (index, rule) in rules.into_iter().flatten().enumerate() {
@@ -84,12 +92,14 @@ pub fn build(value: &toml::Value) -> Snarl<PolicyNode> {
             },
             InPinId { node, input: 0 },
         );
-        if let Some(&target) = policies.get(code) {
+        if let Some((target, index_by_code)) = &policy_target
+            && let Some(&input) = index_by_code.get(code)
+        {
             graph.connect(
                 OutPinId { node, output: 0 },
                 InPinId {
-                    node: target,
-                    input: 0,
+                    node: *target,
+                    input,
                 },
             );
         }
@@ -108,12 +118,14 @@ pub fn build(value: &toml::Value) -> Snarl<PolicyNode> {
             },
             InPinId { node, input: 0 },
         );
-        if let Some(&target) = policies.get(code) {
+        if let Some((target, index_by_code)) = &policy_target
+            && let Some(&input) = index_by_code.get(code)
+        {
             graph.connect(
                 OutPinId { node, output: 0 },
                 InPinId {
-                    node: target,
-                    input: 0,
+                    node: *target,
+                    input,
                 },
             );
         }
@@ -129,7 +141,8 @@ pub fn benchmark_graph(events: &[crate::benchmark::Event]) -> Snarl<PolicyNode> 
     let mut graph = Snarl::new();
     let source = graph.insert_node(egui::pos2(30.0, 60.0), PolicyNode::Input);
     let mut seen_routes = std::collections::BTreeSet::new();
-    let mut results = std::collections::BTreeMap::new();
+    let mut result_rows = std::collections::BTreeMap::new();
+    let mut actions = Vec::new();
     for event in events {
         let id = event.route_id();
         if !seen_routes.insert(id.clone()) {
@@ -145,21 +158,42 @@ pub fn benchmark_graph(events: &[crate::benchmark::Event]) -> Snarl<PolicyNode> 
                 condition: String::new(),
             },
         );
-        let result = *results.entry(&event.result).or_insert_with(|| {
-            graph.insert_node(
-                egui::pos2(650.0, y),
-                PolicyNode::Policy(event.result.clone()),
-            )
-        });
-        for (from, to) in [(source, action), (action, result)] {
-            graph.connect(
-                OutPinId {
-                    node: from,
-                    output: 0,
-                },
-                InPinId { node: to, input: 0 },
-            );
-        }
+        graph.connect(
+            OutPinId {
+                node: source,
+                output: 0,
+            },
+            InPinId {
+                node: action,
+                input: 0,
+            },
+        );
+        let next_row = result_rows.len();
+        let input = *result_rows.entry(event.result.clone()).or_insert(next_row);
+        actions.push((action, input));
+    }
+    if result_rows.is_empty() {
+        return graph;
+    }
+    let mut codes = vec![String::new(); result_rows.len()];
+    for (code, index) in result_rows {
+        codes[index] = code;
+    }
+    let result = graph.insert_node(
+        egui::pos2(650.0, 60.0),
+        PolicyNode::PolicyTable { codes },
+    );
+    for (action, input) in actions {
+        graph.connect(
+            OutPinId {
+                node: action,
+                output: 0,
+            },
+            InPinId {
+                node: result,
+                input,
+            },
+        );
     }
     graph
 }
@@ -255,9 +289,9 @@ pub fn rebuild(value: &toml::Value, previous: &Snarl<PolicyNode>) -> Snarl<Polic
             .nodes_pos_ids()
             .find(|(_, _, candidate)| match (node, candidate) {
                 (PolicyNode::Input, PolicyNode::Input)
-                | (PolicyNode::Fallback, PolicyNode::Fallback) => true,
-                (PolicyNode::Rule { id, .. }, PolicyNode::Rule { id: other, .. })
-                | (PolicyNode::Policy(id), PolicyNode::Policy(other)) => id == other,
+                | (PolicyNode::Fallback, PolicyNode::Fallback)
+                | (PolicyNode::PolicyTable { .. }, PolicyNode::PolicyTable { .. }) => true,
+                (PolicyNode::Rule { id, .. }, PolicyNode::Rule { id: other, .. }) => id == other,
                 _ => false,
             })
             .map(|(id, _, _)| id);
@@ -325,6 +359,7 @@ pub struct PolicyViewer<'a> {
     pub action: Option<RuleAction>,
     pub rule_edits: &'a mut std::collections::BTreeMap<String, RuleEdit>,
     pub saved_forms: &'a mut std::collections::BTreeMap<String, SavedForm>,
+    pub policy_counts: &'a mut std::collections::BTreeMap<String, u64>,
     pub selected: Option<NodeId>,
 }
 
@@ -340,11 +375,19 @@ impl PolicyViewer<'_> {
             PolicyNode::Input => false,
             PolicyNode::Rule { id, .. } => outcome.rule_id.as_ref() == Some(id),
             PolicyNode::Fallback => outcome.rule_id.is_none() && outcome.code.is_some(),
-            PolicyNode::Policy(code) => outcome.code.as_ref() == Some(code),
+            PolicyNode::PolicyTable { codes } => {
+                outcome.code.as_ref().is_some_and(|code| codes.contains(code))
+            }
             PolicyNode::Draft(_) | PolicyNode::ListBuilder { .. } | PolicyNode::ListFilter => {
                 false
             }
         }
+    }
+
+    fn active_policy_row(&self, codes: &[String], input: usize) -> bool {
+        self.outcome
+            .and_then(|outcome| outcome.code.as_deref())
+            .is_some_and(|code| codes.get(input).is_some_and(|row| row == code))
     }
 }
 
@@ -358,7 +401,7 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
             PolicyNode::Input => "Network",
             PolicyNode::Rule { label, .. } => label,
             PolicyNode::Fallback => "Fallback",
-            PolicyNode::Policy(code) => code,
+            PolicyNode::PolicyTable { .. } => "Policy classifications",
             PolicyNode::Draft(draft) => draft.template.label(),
             PolicyNode::ListBuilder { .. } => "List builder",
             PolicyNode::ListFilter => "Checked items",
@@ -396,8 +439,8 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
         }
     }
 
-    fn has_node_menu(&mut self, _: &PolicyNode) -> bool {
-        !self.network.is_benchmark()
+    fn has_node_menu(&mut self, node: &PolicyNode) -> bool {
+        !self.network.is_benchmark() && !matches!(node, PolicyNode::PolicyTable { .. })
     }
 
     fn show_node_menu(
@@ -415,11 +458,18 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
     }
 
     fn inputs(&mut self, node: &PolicyNode) -> usize {
-        usize::from(!matches!(node, PolicyNode::Input))
+        match node {
+            PolicyNode::Input => 0,
+            PolicyNode::PolicyTable { codes } => codes.len(),
+            _ => 1,
+        }
     }
 
     fn outputs(&mut self, node: &PolicyNode) -> usize {
-        usize::from(!matches!(node, PolicyNode::Policy(_) | PolicyNode::ListFilter))
+        usize::from(!matches!(
+            node,
+            PolicyNode::PolicyTable { .. } | PolicyNode::ListFilter
+        ))
     }
 
     fn show_input(
@@ -429,12 +479,31 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
         graph: &mut Snarl<PolicyNode>,
     ) -> impl egui_snarl::ui::SnarlPin + 'static {
         ui.add_space(8.0);
-        ui.label("In");
         let node = &graph[pin.id.node];
-        let wire = if self.active(node) && !matches!(node, PolicyNode::Policy(_)) {
-            ACTIVE
-        } else {
-            WIRE
+        let wire = match node {
+            PolicyNode::PolicyTable { codes } => {
+                let active = self.active_policy_row(codes, pin.id.input);
+                let wire = if active { ACTIVE } else { WIRE };
+                let code = codes
+                    .get(pin.id.input)
+                    .map(String::as_str)
+                    .unwrap_or("Unknown");
+                let count = self.policy_counts.get(code).copied().unwrap_or(0);
+                let text = if active {
+                    egui::RichText::new(format!("{code}  ({count})"))
+                        .color(ACTIVE)
+                        .strong()
+                } else {
+                    egui::RichText::new(format!("{code}  ({count})"))
+                };
+                ui.label(text);
+                wire
+            }
+            _ => {
+                ui.label("In");
+                let active = self.active(node) && !matches!(node, PolicyNode::PolicyTable { .. });
+                if active { ACTIVE } else { WIRE }
+            }
         };
         let info = PinInfo::circle()
             .with_fill(egui::Color32::WHITE)
@@ -467,7 +536,6 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
                 | PolicyNode::Rule { .. }
                 | PolicyNode::Draft(_)
                 | PolicyNode::Fallback
-                | PolicyNode::Policy(_)
                 | PolicyNode::ListBuilder { .. }
                 | PolicyNode::ListFilter
         )
@@ -633,7 +701,7 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
                     }
                 });
             }
-            PolicyNode::Fallback | PolicyNode::Policy(_)
+            PolicyNode::Fallback
                 if !self.network.is_benchmark() && ui.button("Delete").clicked() =>
             {
                 self.action = Some(RuleAction::Delete(node));
@@ -663,8 +731,10 @@ impl SnarlViewer<PolicyNode> for PolicyViewer<'_> {
 
     fn connect(&mut self, from: &OutPin, to: &InPin, graph: &mut Snarl<PolicyNode>) {
         match (&graph[from.id.node], &graph[to.id.node]) {
-            (PolicyNode::Draft(_), PolicyNode::Policy(code)) => {
-                let code = code.clone();
+            (PolicyNode::Draft(_), PolicyNode::PolicyTable { codes }) => {
+                let Some(code) = codes.get(to.id.input).cloned() else {
+                    return;
+                };
                 let PolicyNode::Draft(draft) = &mut graph[from.id.node] else {
                     return;
                 };

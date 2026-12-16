@@ -90,9 +90,8 @@ impl Route {
             };
             if graph.out_pin(source_port).remotes.contains(&rule_input) {
                 ports.push(Port::In(rule_input));
-                if let Some(policy) =
-                    find(&|node| matches!(node, PolicyNode::Policy(id) if id == code))
-                    && let Some(target) = connected_target(graph, matched, policy)
+                if let Some(policy) = find(&|node| matches!(node, PolicyNode::PolicyTable { .. }))
+                    && let Some(target) = connected_target(graph, matched, policy, code)
                 {
                     let rule_output = OutPinId {
                         node: matched,
@@ -142,12 +141,24 @@ impl Route {
     }
 }
 
-fn connected_target(graph: &Snarl<PolicyNode>, from: NodeId, to: NodeId) -> Option<InPinId> {
+fn connected_target(
+    graph: &Snarl<PolicyNode>,
+    from: NodeId,
+    to: NodeId,
+    code: &str,
+) -> Option<InPinId> {
+    let PolicyNode::PolicyTable { codes } = graph.get_node(to)? else {
+        return None;
+    };
+    let input_index = codes.iter().position(|row| row == code)?;
     let output = OutPinId {
         node: from,
         output: 0,
     };
-    let input = InPinId { node: to, input: 0 };
+    let input = InPinId {
+        node: to,
+        input: input_index,
+    };
     graph
         .out_pin(output)
         .remotes
