@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Add a GTK4 model limits window for per-model context window overrides filtered by active project providers and roles.
 - Centralize GTK4 combo/spin/dropdown construction so scroll-focus behavior applies across the UI from one place.
 - Prevent unfocused GTK4 combo/spin controls from changing values on mouse wheel scroll.
 - Use a numeric spin control for per-model context window overrides in GTK4 settings.

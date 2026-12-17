@@ -878,3 +878,14 @@ ui-error-open-egui-hint = Select a TOML error policy file.
 ui-error-egui-path-unset = Set the egui editor executable path in Program settings.
 ui-error-egui-file-missing = Error policy file was not found: { $path }
 ui-error-egui-start-failed = Could not start the egui editor: { $error }
+
+ui-model-limits-open = Open model limits…
+ui-model-limits-title = Model limits
+ui-model-limits-hint = Shows only models from selected project providers. Set context window per model; leave manual off to use automatic/default.
+ui-model-limits-role-all = All roles
+ui-model-limits-role-filter = Role
+ui-model-limits-manual-only = Manual overrides only
+ui-model-limits-role = Role
+ui-model-limits-source-manual = manual override
+ui-model-limits-source-auto = auto/default
+ui-model-limits-empty = No models found for current filters.

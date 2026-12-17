@@ -44,6 +44,8 @@ pub fn shared_state() -> SharedState {
 pub mod local_setup;
 
 pub mod geography;
+#[cfg(feature = "gui")]
+pub mod model_limits;
 pub mod catalog_defaults_editor;
 
 #[cfg(feature = "gui")]

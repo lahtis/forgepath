@@ -878,3 +878,14 @@ ui-error-open-egui-hint = Valitse tiedostoon tallennettu TOML-virhepohja.
 ui-error-egui-path-unset = Aseta egui-editorin ohjelmatiedoston polku Ohjelman asetuksissa.
 ui-error-egui-file-missing = Virhetiedostoa ei löydy: { $path }
 ui-error-egui-start-failed = egui-editorin käynnistys epäonnistui: { $error }
+
+ui-model-limits-open = Avaa mallirajat…
+ui-model-limits-title = Mallirajat
+ui-model-limits-hint = Näyttää vain valittujen projektin providerien mallit. Aseta konteksti-ikkuna per malli; jätä manuaalinen pois käyttääksesi automaattista/oletusta.
+ui-model-limits-role-all = Kaikki roolit
+ui-model-limits-role-filter = Rooli
+ui-model-limits-manual-only = Vain manuaaliset overridet
+ui-model-limits-role = Rooli
+ui-model-limits-source-manual = manuaalinen override
+ui-model-limits-source-auto = auto/oletus
+ui-model-limits-empty = Suodattimilla ei löytynyt malleja.
