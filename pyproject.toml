@@ -20,6 +20,7 @@ dependencies = [
 version = {attr = "forgepath._version.__version__"}
 
 [project.optional-dependencies]
+prompt-guard = ["torch>=2.6", "transformers>=4.51,<5"]
 dev = [
   "forgepath[skills]",
   "pytest>=8.0",

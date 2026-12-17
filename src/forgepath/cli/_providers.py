@@ -105,6 +105,14 @@ def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
     p_inspect = sub.add_parser("inspect", help="Inspect a .fpp provider package")
     p_inspect.add_argument("package", type=Path, help="Path to .fpp package")
     p_inspect.add_argument("--json", action="store_true", help="Output as JSON")
+    p_inspect.add_argument(
+        "--prompt-guard-model", type=Path, metavar="DIR",
+        help="Enable advisory content checks with a local classifier",
+    )
+    p_inspect.add_argument(
+        "--prompt-guard-threshold", type=float, default=0.5,
+        help="Minimum warning score (0 to 1, default: 0.5)",
+    )
     p_inspect.set_defaults(func=cmd_provider_inspect)
 
     p_view = sub.add_parser("package-view", help="Show full package view (inspect + validate + tests) as JSON")
@@ -1226,9 +1234,23 @@ def cmd_provider_pack(args: argparse.Namespace) -> int:
 
 
 def cmd_provider_inspect(args: argparse.Namespace) -> int:
-    from forgepath.core.provider_packages import PackageError, inspect_package
+    from forgepath.core.provider_packages import (
+        PackageError,
+        inspect_package,
+        inspect_package_content,
+    )
+
+    report = None
+    model = getattr(args, "prompt_guard_model", None)
+    threshold = getattr(args, "prompt_guard_threshold", 0.5)
+    if not 0 <= threshold <= 1:
+        eprint("error: --prompt-guard-threshold must be between 0 and 1")
+        return 2
     try:
-        manifest = inspect_package(args.package)
+        if model is None:
+            manifest = inspect_package(args.package)
+        else:
+            manifest, report = inspect_package_content(args.package, model, threshold)
     except PackageError as exc:
         eprint(f"error: {exc}")
         return 2
@@ -1240,6 +1262,8 @@ def cmd_provider_inspect(args: argparse.Namespace) -> int:
         "files": list(manifest.files),
         "has_checksums": bool(manifest.checksums),
     }
+    if report is not None:
+        result["content_check"] = report
     if args.json:
         print_json(result)
     else:
@@ -1247,6 +1271,20 @@ def cmd_provider_inspect(args: argparse.Namespace) -> int:
         print(f"main: {manifest.main_file}")
         for name in manifest.files:
             print(f" - {name}")
+        if report is not None:
+            status = report["status"]
+            checked = report["files_checked"]
+            total = report["files_total"]
+            warnings = report["warnings"]
+            print(f"Content check: {status} ({checked}/{total} files, {len(warnings)} warnings)")
+            for warning in warnings:
+                location = warning.get("field")
+                if location is None:
+                    location = f"lines {warning['line_start']}-{warning['line_end']}"
+                role = " (test data)" if warning["role"] == "test_data" else ""
+                print(f"Warning: {warning['file']} {location!r}{role}, score {warning['score']:.3f}")
+            for issue in report["issues"]:
+                print(f"  {issue.get('file', 'Classifier')}: {issue['reason']}")
     return 0
 
 

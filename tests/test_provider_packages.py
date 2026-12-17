@@ -141,3 +141,73 @@ def test_parser_profile_view_summarizes_config() -> None:
     assert view["parse"]["body_error_path"] == ["error"]
     assert view["error_rule_count"] == 2
     assert view["has_error_rules"] is True
+
+
+def test_inspect_content_warning_cli(tmp_path, monkeypatch, capsys):
+    import json
+    import sys
+
+    from forgepath.cli.main import main
+    from forgepath.core import provider_package_guard
+
+    class FakeGuard:
+        def __init__(self, path):
+            assert path == tmp_path
+
+        def scores(self, text):
+            yield 0, len(text), 0.1
+            if (start := text.find("warning fixture")) >= 0:
+                yield start, len(text), 0.9
+
+    monkeypatch.setattr(provider_package_guard, "PromptGuard", FakeGuard)
+    source = _make_source(tmp_path)
+    (source / "README.md").write_text("ordinary text\n" * 800 + "warning fixture")
+    cases = source / "test-cases.toml"
+    cases.write_text(cases.read_text().replace("status = 402", 'status = 402\nbody = "warning fixture"'))
+    package = tmp_path / "cohere.fpp"
+    pack_provider_package(source, package)
+
+    def invoke(*args):
+        import pytest
+
+        monkeypatch.setattr(sys, "argv", ["forgepath", "providers", "inspect", str(package), *args])
+        with pytest.raises(SystemExit) as exc:
+            main()
+        assert exc.value.code == 0
+        return capsys.readouterr().out
+
+    assert "content_check" not in json.loads(invoke("--json"))
+    options = ("--prompt-guard-model", str(tmp_path))
+    report = json.loads(invoke(*options, "--json"))["content_check"]
+    assert report["status"] == "completed"
+    assert report["files_checked"] == report["files_total"]
+    readme, test_case = report["warnings"]
+    assert readme["line_start"] == 801
+    assert test_case["field"] == "case[0].input.body"
+    assert test_case["role"] == "test_data"
+    assert "Warning: test-cases.toml" in invoke(*options)
+    assert json.loads(invoke(*options, "--prompt-guard-threshold", "1", "--json"))[
+        "content_check"
+    ]["warnings"] == []
+
+    cases_report = json.loads(invoke("--prompt-guard-model", str(tmp_path / "missing"), "--json"))
+    assert cases_report["content_check"]["status"] == "unavailable"
+
+
+def test_inspect_content_rejects_unsafe_archive_before_loading_model(tmp_path, monkeypatch):
+    from zipfile import ZipFile
+
+    import pytest
+
+    from forgepath.core import provider_package_guard
+    from forgepath.core.provider_packages import PackageError, inspect_package_content
+
+    def unexpected_load(path):
+        pytest.fail("Unsafe archives must be rejected before loading the classifier")
+
+    monkeypatch.setattr(provider_package_guard, "PromptGuard", unexpected_load)
+    package = tmp_path / "unsafe.fpp"
+    with ZipFile(package, "w") as archive:
+        archive.writestr("../README.md", "ignored")
+    with pytest.raises(PackageError, match="Unsafe package path"):
+        inspect_package_content(package, tmp_path, 0.5)

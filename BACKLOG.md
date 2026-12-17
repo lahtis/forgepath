@@ -922,10 +922,10 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 
 [Suunnitelma](docs/suunnitelmat/kehoteinjektioiden-tarkistus.md).
 
-- [ ] **PG-1** Lisää yhteisöstä ladatuille FPP-paketeille valinnainen `providers inspect` -sisältötarkistus ja varoitukset.
+- [x] **PG-1** Lisää yhteisöstä ladatuille FPP-paketeille valinnainen `providers inspect` -sisältötarkistus ja varoitukset.
   - Riippuvuudet. FPP-3:n arkistolukija ja paikallinen tarkastus (valmis).
 - [ ] **PG-2** Lisää tavalliseen ajoon käyttäjäsyötteen ja mallille välitettävän kontekstin varoitukset, mukaan lukien haettu verkkosisältö.
-  - Riippuvuudet. PG-1:n luokitin ja varoitusmalli (auki). Nykyinen CLI-syöte ja työkalutulosten välitys (valmis, ajonaikainen edellytys).
+  - Riippuvuudet. PG-1:n luokitin ja varoitusmalli (valmis). Nykyinen CLI-syöte ja työkalutulosten välitys (valmis, ajonaikainen edellytys).
 
 ## Bittinikkari + GTK4-editori / agentti-integraatio
 

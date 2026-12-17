@@ -47,6 +47,18 @@ forgepath providers templates [--json]
 
 `install` näyttää kohde-/viitemuutokset (esim. `provider.base_url`, `api_key_env`, `template_selection.*`) ja vaatii `--yes`-vahvistuksen. Asennus on atominen ja epäonnistuessa nykyinen asennus säilyy.
 
+## Valinnainen sisältötarkistus
+
+Asenna Forgepath `prompt-guard`-lisäriippuvuuksilla (lähdehakemistossa `pip install -e '.[prompt-guard]'`). Anna komennolle paikallinen Transformers-luokittimen hakemisto, jossa on nopea tokenisaattori, mallin konfiguraatio ja safetensors-painot. Komento käyttää mallia paikallisesti.
+
+```bash
+forgepath providers inspect cohere-1.0.0.fpp --prompt-guard-model /polku/malliin
+```
+
+Varoituskynnys on oletuksena 0,5 ja sitä voi säätää valinnalla `--prompt-guard-threshold`. Mallin haitallisiksi tulkittavia luokkia ovat `MALICIOUS`, `INJECTION` ja `JAILBREAK`. Geneerisillä kahden luokan tunnisteilla komento olettaa `LABEL_1`:n tarkoittavan haitallista sisältöä. Tarkista luokkajärjestys ennen tällaisen mallin käyttöä.
+
+Raportti kattaa README:n ja TOML:n merkkijonoarvot. Varoitus ilmoittaa tiedoston sekä rivivälin tai TOML-kentän. Testitapaukset näkyvät testiaineistona. JSON-tilassa tulos on `content_check`-kentässä, jonka tila on `completed`, `partial` tai `unavailable`. Varoitukset ja luokittimen saatavuus eivät muuta onnistuneen pakettitarkastuksen paluukoodia. Ota havainnot huomioon ennen normaalia validointia, testausta ja asennusta.
+
 ## Asennuspolut
 
 Oletuksena paketit tallennetaan ForgePathin konfiguraatiohakemiston alle:

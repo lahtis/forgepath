@@ -2,9 +2,9 @@
 
 Tavoitteena on auttaa käyttäjää tunnistamaan mallille suunnattuja ohjeita yhteisöpaketeissa ja Forgepathin käyttämässä aineistossa. Ensimmäinen vaihe koskee ladattuja FPP-paketteja, toinen tavallista agenttiajoa. Molemmat vaiheet tuottavat varoituksia. Tarkistus on oletuksena pois käytöstä.
 
-## Vaihe 1 · Ladatun FPP-paketin esitarkistus (PG-1)
+## Vaihe 1 · Ladatun FPP-paketin esitarkistus (PG-1, toteutettu)
 
-Lisää valinnainen sisältötarkistus nykyiseen `forgepath providers inspect` -komentoon. Käytä FPP-3:n arkistolukijaa ja sen polku-, tiedostotyyppi- ja kokorajoja ennen sisällön luokittelua. Aloita `README.md`:stä ja TOML:n vapaista tekstikentistä. Näytä testiaineiston osumissa tiedoston rooli, koska testit voivat tarkoituksella sisältää mallille suunnattuja ohjeita.
+Valinnainen sisältötarkistus otetaan käyttöön `forgepath providers inspect` -komennon valinnalla `--prompt-guard-model DIR`. Varoituskynnystä voi säätää valinnalla `--prompt-guard-threshold`. Käytä FPP-3:n arkistolukijaa ja sen polku-, tiedostotyyppi- ja kokorajoja ennen sisällön luokittelua. Aloita `README.md`:stä ja TOML:n vapaista tekstikentistä. Näytä testiaineiston osumissa tiedoston rooli, koska testit voivat tarkoituksella sisältää mallille suunnattuja ohjeita.
 
 Varoitus yksilöi paketin jäsenen ja rivin tai kentän. CLI:n tekstinäkymä ja JSON-tulos erottavat havainnot, havainnoitta valmistuneen tarkistuksen ja tekemättä jääneen tarkistuksen. Jos malli on käytettävissä vain osalle aineistosta tai tarkistus keskeytyy, tulos kertoo tarkistetun kattavuuden. Varoitus on käyttäjän arvioitava havainto ja `inspect` voi valmistua sen kanssa.
 
@@ -18,7 +18,7 @@ Nykyisessä työnkulussa käyttäjä jatkaa `validate`- ja `test`-komentoihin ja
 
 ## Yhteiset asetukset ja hyväksyntä
 
-Valitse paikallinen luokitin ja kynnysarvo Forgepathin asetuksista. Mallin riippuvuudet asennetaan valinnaisesti. Käsittele pitkä teksti mallin kapasiteettiin mahtuvissa limittäisissä tokeni-ikkunoissa ja varmista, että viimeinenkin katkelma tarkistetaan. Pidä pisteet mallikohtaisina ja kirjaa mallin versio, lähde ja tarkistuksen tila mahdolliseen auditointiin. Jätä raaka syöte pois auditointilokista ja poista arkaluonteiset parametrit lokiin kirjoitettavista verkko-osoitteista.
+PG-1 valitsee paikallisen luokittimen ja kynnysarvon komentoriviltä. PG-2:ssa vastaavat asetukset kuuluvat agenttiajon konfiguraatioon. Mallin riippuvuudet asennetaan valinnaisesti. Käsittele pitkä teksti mallin kapasiteettiin mahtuvissa limittäisissä tokeni-ikkunoissa ja varmista, että viimeinenkin katkelma tarkistetaan. Pidä pisteet mallikohtaisina ja kirjaa mallin versio, lähde ja tarkistuksen tila mahdolliseen auditointiin. Jätä raaka syöte pois auditointilokista ja poista arkaluonteiset parametrit lokiin kirjoitettavista verkko-osoitteista.
 
 - **PG-1:** Varmenna puhdas paketti, havainto README:n lopussa, odotettu osuma testiaineistossa, hylätty arkistorakenne ja puuttuva luokitin. Tarkista CLI:n teksti- ja JSON-tulokset.
 - **PG-2:** Varmenna argumentti ja stdin, tavallinen tehtävänanto sekä haetun sivun tai hakutuloksen havainto ennen mallikutsua, myös myöhemmällä työkalukierroksella. Käytä tallennettuja verkkovastauksia.

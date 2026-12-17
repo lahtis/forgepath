@@ -156,7 +156,20 @@ def _find_main_file(members: dict[str, bytes]) -> str:
 
 
 def inspect_package(path: Path) -> PackageManifest:
+    return _manifest_from_members(_read_zip_members(path))
+
+
+def inspect_package_content(
+    path: Path, model_path: Path, threshold: float
+) -> tuple[PackageManifest, dict[str, Any]]:
+    from .provider_package_guard import inspect_content
+
     members = _read_zip_members(path)
+    manifest = _manifest_from_members(members)
+    return manifest, inspect_content(members, model_path, threshold)
+
+
+def _manifest_from_members(members: dict[str, bytes]) -> PackageManifest:
     main_file = _find_main_file(members)
     main_meta = _load_toml_bytes(members[main_file], main_file)
     provider_id, version = _validate_package_name_meta(main_meta, main_file)
