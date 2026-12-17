@@ -2,7 +2,7 @@ use eframe::egui;
 
 use crate::simulation::{PolicyTab, Run};
 
-use super::{toml_layout_job, wheel_zoom, Editor};
+use super::{toml_layout_job, Editor};
 
 impl eframe::App for Editor {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {

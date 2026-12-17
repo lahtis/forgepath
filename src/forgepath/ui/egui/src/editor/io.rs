@@ -1,4 +1,4 @@
-use std::fs::{self, OpenOptions};
+use std::fs::{self};
 use std::io::Write;
 use std::path::Path;
 
