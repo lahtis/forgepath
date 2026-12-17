@@ -23,10 +23,10 @@ Sisältötarkistus ajettiin komennolla `forgepath providers inspect PAKETTI --pr
 
 Molempien raporttien tila oli `completed`. Testiosuma oli rivillä 104, ja sitä edelsi 1 403 mallin tokenia. Havainto varmensi, että tarkistus ulottui ensimmäisen 512 tokenin ikkunan jälkeen README:n loppuun. Varmennus kattoi nämä kaksi testipakettia.
 
-## Vaihe 2 · Käyttäjän syöte ja ajon aikana kerätty konteksti (PG-2)
+## Vaihe 2 · Käyttäjän syöte ja ajon aikana kerätty konteksti (PG-2, toteutettu)
 
 - **Käyttäjän syöte.** Tarkista tehtävänanto sen jälkeen, kun CLI on lukenut sen argumentista tai stdinistä, ja ennen ensimmäistä mallikutsua. Näytä mahdollinen havainto käyttäjän syötettä koskevana varoituksena ja jatka ajoa. Käyttäjä voi tarkoituksella käyttää tehtävässään tietoturvaesimerkkejä.
-- **Mallille lähetettävä konteksti.** Tarkista ulkopuolisista lähteistä poimitut katkelmat mallipyynnön muodostuksessa, myös myöhemmillä työkalukierroksilla. Lähteitä ovat esimerkiksi projektitiedostot, työkalutulokset, hakutulosten otsikot ja katkelmat sekä verkkosivulta tai dokumentaatiosta haettu teksti. Kytke tarkistus nykyisiin verkkolähteisiin kuten `web_search` ja `fetch_docs` niiden tulosten kautta. Merkitse havaintoon lähde, verkkosisällössä mahdollisuuksien mukaan lopullinen osoite uudelleenohjausten jälkeen.
+- **Mallille lähetettävä konteksti.** Tarkista ulkopuolisista lähteistä poimitut katkelmat mallipyynnön muodostuksessa, myös myöhemmillä työkalukierroksilla. Lähteitä ovat esimerkiksi projektitiedostot, työkalutulokset, hakutulosten otsikot ja katkelmat sekä verkkosivulta tai dokumentaatiosta haettu teksti. Kytke tarkistus nykyisiin verkkolähteisiin kuten `web_search` ja `fetch_docs` niiden tulosten kautta. Merkitse havaintoon lähde, verkkosisällössä palvelimen alkuperä, jos se voidaan päätellä tarkistetusta ikkunasta.
 - **Verkosta löytynyt haitallinen sivu.** Käsittele haettua sisältöä epäluotettavana aineistona. Jos sivun tekstissä on mallille suunnattu ohje, näytä varoitus silloinkin, kun se löytyi vasta ajon myöhemmässä haussa. Nykyiset HTTP-rajat, työkalujen käyttöoikeudet ja toimintojen vahvistukset pätevät. Luokitin arvioi haetun tekstin, ja sivuston maineen sekä ladattujen tiedostojen tarkistus kuuluvat eri toimintoihin.
 
 ### 22M- ja 86M-mallien syötevertailu
@@ -48,7 +48,7 @@ Molemmilla Llama Prompt Guard 2 -malleilla ajettiin samat kahdeksan syötettä p
 
 ## Yhteiset asetukset ja hyväksyntä
 
-PG-1 valitsee paikallisen luokittimen ja kynnysarvon komentoriviltä. PG-2:ssa vastaavat asetukset kuuluvat agenttiajon konfiguraatioon. Mallin riippuvuudet asennetaan valinnaisesti. Käsittele pitkä teksti mallin kapasiteettiin mahtuvissa limittäisissä tokeni-ikkunoissa ja varmista, että viimeinenkin katkelma tarkistetaan. Pidä pisteet mallikohtaisina ja kirjaa mallin versio, lähde ja tarkistuksen tila mahdolliseen auditointiin. Jätä raaka syöte pois auditointilokista ja poista arkaluonteiset parametrit lokiin kirjoitettavista verkko-osoitteista.
+PG-1 valitsee paikallisen luokittimen ja kynnysarvon komentoriviltä. PG-2 lukee agenttiajon asetukset `[prompt_guard]`-taulusta. Katso [käyttöohje](../fi/kaytto.md#valinnainen-kehoteinjektioiden-tarkistus). Mallin riippuvuudet asennetaan valinnaisesti. Käsittele pitkä teksti mallin kapasiteettiin mahtuvissa limittäisissä tokeni-ikkunoissa ja varmista, että viimeinenkin katkelma tarkistetaan. Pidä pisteet mallikohtaisina ja kirjaa mallin versio, lähde ja tarkistuksen tila mahdolliseen auditointiin. Jätä raaka syöte pois auditointilokista ja poista arkaluonteiset parametrit lokiin kirjoitettavista verkko-osoitteista.
 
 - **PG-1:** Varmenna puhdas paketti, havainto README:n lopussa, odotettu osuma testiaineistossa, hylätty arkistorakenne ja puuttuva luokitin. Tarkista CLI:n teksti- ja JSON-tulokset.
 - **PG-2:** Varmenna argumentti ja stdin, tavallinen tehtävänanto sekä haetun sivun tai hakutuloksen havainto ennen mallikutsua, myös myöhemmällä työkalukierroksella. Käytä tallennettuja verkkovastauksia.

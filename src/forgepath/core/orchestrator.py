@@ -35,6 +35,7 @@ from .observability import record_event as trace_event
 from .redaction import scrub_secret_text
 from .roles import Role, RoleContext, RunResult, SharedContext, TestResults
 from .router import Needs, ProvidersUnavailableError, RoleHint
+from .run_prompt_guard import RunPromptGuard
 from .skills import SkillLoader, SkillsConfig
 
 EventCallback = Callable[[str, str, str], None]  # (type, message, data)
@@ -1264,7 +1265,14 @@ def orchestrate_diff_task(
             terminal_status="providers_unavailable" if isinstance(exc, ProvidersUnavailableError) else None,
         )
 
+    guard = RunPromptGuard(cfg, getattr(engine, "audit_log", None))
+
+    def check_context(source: str, text: str) -> None:
+        if warning := guard.check(source, text):
+            emit("status", warning)
+
     try:
+        check_context("user input", task)
         context_data = ""
         if mcp_context:
             from .mcp.integration import collect_mcp_context
@@ -1275,6 +1283,8 @@ def orchestrate_diff_task(
             context_data = collect_mcp_context(
                 cfg, repo_path, mcp_context, audit_log=getattr(engine, "audit_log", None),
             )
+
+        check_context("external MCP context", context_data)
 
         def with_mcp_context(messages: list[dict[str, str]]) -> list[dict[str, str]]:
             if not context_data:
@@ -1306,6 +1316,8 @@ def orchestrate_diff_task(
             max_chars=getattr(cfg, "planner_repo_map_chars", DEFAULT_PLANNER_REPO_MAP_CHARS),
         )
         emit("status", f"Repository map ready: {repo_map.file_count} files (Python: {repo_map.python_file_count}).")
+
+        check_context("repository map", shared.repo_map)
 
         # 1) Planner
         if _is_cancelled():
@@ -1382,6 +1394,9 @@ def orchestrate_diff_task(
             shared.repo_evidence = "No additional repository evidence available (evidence collection failed)."
         finally:
             del ast_cache
+
+        check_context("repository files", shared.file_context)
+        check_context("repository evidence", shared.repo_evidence)
 
         # 3) Coder (diff generation) with optional reviewer retry
         if _is_cancelled():

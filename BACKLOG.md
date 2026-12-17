@@ -925,9 +925,10 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 - [x] **PG-1** Lisää yhteisöstä ladatuille FPP-paketeille valinnainen `providers inspect` -sisältötarkistus ja varoitukset.
   - Riippuvuudet. FPP-3:n arkistolukija ja paikallinen tarkastus (valmis).
   - Varmennettu Llama Prompt Guard 2 22M -mallilla. Puhdas FPP tuotti 0 varoitusta, README:n lopussa oleva testiosuma 1 varoituksen (0,9989). Molempien paluukoodi oli 0. [Varmennustulokset](docs/suunnitelmat/kehoteinjektioiden-tarkistus.md#varmennus-llama-prompt-guard-2-22m--mallilla).
-- [ ] **PG-2** Lisää tavalliseen ajoon käyttäjäsyötteen ja mallille välitettävän kontekstin varoitukset, mukaan lukien haettu verkkosisältö.
+- [x] **PG-2** Lisää tavalliseen ajoon käyttäjäsyötteen ja mallille välitettävän kontekstin varoitukset, mukaan lukien haettu verkkosisältö.
   - Riippuvuudet. PG-1:n luokitin ja varoitusmalli (valmis). Nykyinen CLI-syöte ja työkalutulosten välitys (valmis, ajonaikainen edellytys).
   - Mallivertailussa 86M tunnisti molemmat suomenkieliset ohitusyritykset ja liputti myös molemmat lainatut esimerkit kynnyksellä 0,5. [Syötteet ja pisteet](docs/suunnitelmat/kehoteinjektioiden-tarkistus.md#22m--ja-86m-mallien-syötevertailu).
+  - Varmennettu CLI:ssä molemmilla malleilla. Stdin-syöte ja tallennettu verkkohakutulos tuottivat varoituksen, ja ajo päättyi onnistuneesti generointikutsun testivastauksella.
 
 ## Bittinikkari + GTK4-editori / agentti-integraatio
 

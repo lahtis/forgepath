@@ -295,3 +295,60 @@ def test_engine_tool_loop_dry_run_disables_mutating_tools(temp_git_repo: Path):
     assert events[-1].type == "success"
     # file unchanged
     assert "print('hi')" in (temp_git_repo / "hello.py").read_text(encoding="utf-8")
+
+
+def test_prompt_guard_warns_before_user_and_web_context_model_calls(temp_git_repo, monkeypatch):
+    from forgepath.core import run_prompt_guard
+    from forgepath.core.audit import AuditLog
+    from forgepath.core.tools import builtin
+
+    prompt = "user warning fixture"
+    snippet = "web warning fixture"
+    origin = "https://example.com"
+    query = "do-not-log-this-query"
+
+    class Classifier:
+        def __init__(self, path):
+            assert path == temp_git_repo
+
+        def scores(self, text):
+            yield 0, len(text), 0.9 if prompt in text or snippet in text else 0.1
+
+    def fake_search(query, max_results=5):
+        return {"results": [{"url": f"{origin}/docs?key=do-not-log-this-query", "snippet": snippet}]}
+
+    monkeypatch.setattr(run_prompt_guard, "PromptGuard", Classifier)
+    monkeypatch.setattr(builtin, "web_search", fake_search)
+    fake_search.__name__ = "web_search"
+    data = default_config_dict()
+    data["prompt_guard"] = {"model_path": ".", "threshold": 0.5}
+    config = AgentConfig.from_dict(data, config_dir=temp_git_repo)
+    assert config.to_dict()["prompt_guard"]["model_path"] == str(temp_git_repo)
+    router = FakeRouter([
+        '{"tool":"web_search","args":{"query":"external docs"}}',
+        '{"final":"Continued."}',
+    ])
+    log = AuditLog(temp_git_repo / ".git" / "audit.jsonl")
+    engine = ForgepathEngine(temp_git_repo, router, config, audit_log=log)
+    warnings = []
+    for event in engine.run_task(prompt, tool_loop=True, dry_run=True, no_branch=True):
+        if event.message.startswith("Warning: Prompt Guard"):
+            warnings.append((len(router.calls), event.message))
+    assert event.type == "success"
+    assert warnings == [
+        (0, "Warning: Prompt Guard flagged user input (score 0.900); continuing."),
+        (1, f"Warning: Prompt Guard flagged web context (web_search) ({origin}) (score 0.900); continuing."),
+    ]
+    assert any(snippet in message["content"] for message in router.calls[1][2])
+    audit = log.path.read_text()
+    assert '"event_type": "prompt_guard"' in audit
+    assert snippet not in audit and prompt not in audit and query not in audit
+
+
+def test_prompt_guard_unavailable_warns_once_and_continues(temp_git_repo):
+    config = AgentConfig(prompt_guard_model_path=str(temp_git_repo / "missing-model"))
+    router = FakeRouter(['{"final":"Continued."}'])
+    engine = ForgepathEngine(temp_git_repo, router, config)
+    events = collect_events(engine, "test prompt", tool_loop=True, dry_run=True, no_branch=True)
+    assert sum("Prompt Guard check unavailable" in event.message for event in events) == 1
+    assert events[-1].type == "success"

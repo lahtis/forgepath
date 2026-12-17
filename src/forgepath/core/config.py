@@ -1151,6 +1151,8 @@ class AgentConfig:
     stream_responses: bool = False
     max_diff_attempts_per_provider: int = 3
     tool_loop_default: bool = False
+    prompt_guard_model_path: str = ""
+    prompt_guard_threshold: float = 0.5
     audit_log_path: str = ""
     hot_reload: bool = False
     model_policy: str = "dynamic-first"  # dynamic-first | static-only | off
@@ -1571,6 +1573,20 @@ class AgentConfig:
         notes_recall = NotesRecallConfig.from_dict(data.get("notes_recall"))
         scaffold = ScaffoldConfig.from_dict(data.get("scaffold"))
 
+        guard = data.get("prompt_guard", {})
+        if not isinstance(guard, dict):
+            raise ValueError("prompt_guard must be a table")
+        model_path = guard.get("model_path", "")
+        if not isinstance(model_path, str):
+            raise ValueError("prompt_guard.model_path must be a string")
+        model_path = model_path.strip()
+        if model_path:
+            path = Path(model_path).expanduser()
+            model_path = str((config_dir / path) if config_dir is not None else path)
+        threshold = guard.get("threshold", 0.5)
+        if type(threshold) not in (int, float) or not 0 <= threshold <= 1:
+            raise ValueError("prompt_guard.threshold must be between 0 and 1")
+
         cfg = cls(
             providers=providers,
             role_chains=role_chains,
@@ -1592,6 +1608,8 @@ class AgentConfig:
             stream_responses=stream_responses,
             max_diff_attempts_per_provider=max_diff_attempts_per_provider,
             tool_loop_default=tool_loop_default,
+            prompt_guard_model_path=model_path,
+            prompt_guard_threshold=float(threshold),
             audit_log_path=audit_log_path,
             hot_reload=hot_reload,
             model_policy=model_policy,
@@ -1840,6 +1858,11 @@ class AgentConfig:
             out["notes_recall"] = self.notes_recall.to_dict()
         if self.scaffold != ScaffoldConfig():
             out["scaffold"] = self.scaffold.to_dict()
+        if self.prompt_guard_model_path or self.prompt_guard_threshold != 0.5:
+            out["prompt_guard"] = {
+                "model_path": self.prompt_guard_model_path,
+                "threshold": self.prompt_guard_threshold,
+            }
         if self.skills != SkillsConfig():
             out["skills"] = asdict(self.skills)
         return out

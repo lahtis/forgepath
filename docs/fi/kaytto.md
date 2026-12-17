@@ -151,6 +151,20 @@ forgepath "Lisää kuvaus greet-funktiolle" --repo . --dry-run --save-diff ehdot
 forgepath "Lisää kuvaus greet-funktiolle" --repo . --confirm
 ```
 
+### Valinnainen kehoteinjektioiden tarkistus
+
+Asenna malliriippuvuudet lähdehakemistossa komennolla `pip install -e '.[prompt-guard]'`. Valitse paikallinen Llama Prompt Guard 2 22M- tai 86M-mallihakemisto. Hakemiston tulee sisältää Transformers-konfiguraatio, nopea tokenisaattori ja safetensors-painot.
+
+```toml
+[prompt_guard]
+model_path = "/polku/Llama-Prompt-Guard-2-22M"
+threshold = 0.5
+```
+
+Voit vaihtaa 86M-malliin vaihtamalla hakemiston. Suhteellinen polku tulkitaan asetustiedoston hakemistosta. Ilman `model_path`-asetusta tarkistus on pois käytöstä. Varsinainen generointimalli valitaan tarjoaja-asetuksissa kuten tavallisesti.
+
+Tarkistus arvioi tehtävänannon argumentista tai stdinistä ennen ensimmäistä mallikutsua. Se arvioi myös ajon keräämää projektiaineistoa sekä työkalukierroksilla mallille valmisteltuja tuloksia, kuten verkkohakukatkelmia ja dokumentaatiotietoja. Varoitus kertoo syötteen lähteen ja pisteet. Verkkotuloksesta näytetään palvelimen alkuperä, kun se voidaan päätellä tarkistetusta ikkunasta. Varoitus tai luokittimen virhe sallii ajon jatkua. `--json` tulostaa varoitukset status-tapahtumina, ja valinnainen auditointiloki kirjaa tarkistustilan ilman tarkistetun tekstin kopiota.
+
 ## Tietoturvakatselmus
 
 Kun `[roles.security]` on käytössä, `--orchestrate` raportoi Banditin löydökset ehdotuksen testikopiosta. Jos Tester ajoi Banditin samalle ehdotukselle, Security käyttää sen raporttia. Tarkistus toimii myös `--dry-run`-ajossa.
