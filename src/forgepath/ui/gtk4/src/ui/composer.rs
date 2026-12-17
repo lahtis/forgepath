@@ -45,7 +45,7 @@ pub fn build(lang: crate::i18n::Lang) -> ComposerParts {
         .margin_start(10)
         .margin_end(10)
         .sensitive(false)
-        .wrap(true)
+        .ellipsize(gtk4::pango::EllipsizeMode::End)
         .build();
 
     let overlay = gtk4::Overlay::new();

@@ -25,12 +25,19 @@ pub fn build(
     let list = gtk4::ListBox::builder()
         .selection_mode(gtk4::SelectionMode::None)
         .build();
-    let status = gtk4::Label::builder().wrap(true).xalign(0.0).build();
+    let status = gtk4::Label::builder()
+        .wrap(true)
+        .wrap_mode(gtk4::pango::WrapMode::WordChar)
+        .max_width_chars(40)
+        .xalign(0.0)
+        .build();
     status.add_css_class("dim-label");
     list.set_placeholder(Some(&status));
 
     let save_error = gtk4::Label::builder()
         .wrap(true)
+        .wrap_mode(gtk4::pango::WrapMode::WordChar)
+        .max_width_chars(40)
         .xalign(0.0)
         .visible(false)
         .build();
