@@ -39,6 +39,9 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
     root.append(&hint);
 
     let filters = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let search = gtk4::SearchEntry::new();
+    search.set_placeholder_text(Some(&i18n::t(lang, "common-search")));
+    search.set_hexpand(true);
     let role_filter = crate::ui::combo_box_text();
     role_filter.append(Some(""), &i18n::t(lang, "ui-model-limits-role-all"));
     for (id, label) in [
@@ -52,6 +55,7 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
     }
     role_filter.set_active_id(Some(""));
     let manual_only = gtk4::CheckButton::with_label(&i18n::t(lang, "ui-model-limits-manual-only"));
+    filters.append(&search);
     filters.append(&gtk4::Label::new(Some(&i18n::t(lang, "ui-model-limits-role-filter"))));
     filters.append(&role_filter);
     filters.append(&manual_only);
@@ -60,6 +64,15 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
     let list = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     let scroll = gtk4::ScrolledWindow::builder().vexpand(true).hexpand(true).child(&list).build();
     root.append(&scroll);
+
+    let pager = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let prev = gtk4::Button::with_label("◀");
+    let next = gtk4::Button::with_label("▶");
+    let page_label = gtk4::Label::builder().label("").xalign(0.0).hexpand(true).build();
+    pager.append(&prev);
+    pager.append(&next);
+    pager.append(&page_label);
+    root.append(&pager);
 
     let status = gtk4::Label::builder().label("").xalign(0.0).wrap(true).build();
     let save = gtk4::Button::with_label(&i18n::t(lang, "common-save"));
@@ -90,24 +103,65 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
         })
         .collect();
     let data = std::rc::Rc::new(data);
-    rebuild_rows(&list, &rows, &windows, &data, lang, "", false);
-
+    let page = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    const PAGE_SIZE: usize = 50;
     let refresh = {
         let list = list.clone();
         let rows = rows.clone();
         let windows = windows.clone();
         let role_filter = role_filter.clone();
         let manual_only = manual_only.clone();
+        let search = search.clone();
+        let page = page.clone();
+        let page_label = page_label.clone();
+        let prev = prev.clone();
+        let next = next.clone();
         let data = data.clone();
         move || {
             let role = role_filter.active_id().map(|s| s.to_string()).unwrap_or_default();
-            rebuild_rows(&list, &rows, &windows, &data, lang, &role, manual_only.is_active());
+            let query = search.text().trim().to_lowercase();
+            // clamp page after total known: build with current, then adjust if needed
+            let mut current = page.get();
+            let total = rebuild_rows(&list, &rows, &windows, &data, lang, &role, manual_only.is_active(), &query, current, PAGE_SIZE);
+            let pages = ((total.max(1) + PAGE_SIZE - 1) / PAGE_SIZE).max(1);
+            if current >= pages {
+                current = pages - 1;
+                page.set(current);
+                rebuild_rows(&list, &rows, &windows, &data, lang, &role, manual_only.is_active(), &query, current, PAGE_SIZE);
+            } else {
+                page.set(current);
+            }
+            page_label.set_text(&format!("{}/{} ({})", current + 1, pages, total));
+            prev.set_sensitive(current > 0);
+            next.set_sensitive(current + 1 < pages);
         }
     };
-    let refresh_role = refresh.clone();
-    role_filter.connect_changed(move |_| refresh_role());
-    let refresh_manual = refresh.clone();
-    manual_only.connect_toggled(move |_| refresh_manual());
+    {
+        let refresh_role = refresh.clone();
+        let page = page.clone();
+        role_filter.connect_changed(move |_| { page.set(0); refresh_role(); });
+    }
+    {
+        let refresh_manual = refresh.clone();
+        let page = page.clone();
+        manual_only.connect_toggled(move |_| { page.set(0); refresh_manual(); });
+    }
+    {
+        let refresh_search = refresh.clone();
+        let page = page.clone();
+        search.connect_search_changed(move |_| { page.set(0); refresh_search(); });
+    }
+    {
+        let refresh_prev = refresh.clone();
+        let page = page.clone();
+        prev.connect_clicked(move |_| { page.set(page.get().saturating_sub(1)); refresh_prev(); });
+    }
+    {
+        let refresh_next = refresh.clone();
+        let page = page.clone();
+        next.connect_clicked(move |_| { page.set(page.get() + 1); refresh_next(); });
+    }
+    refresh();
 
     let status_save = status.clone();
     let windows_save = windows.clone();
@@ -174,20 +228,32 @@ fn rebuild_rows(
     lang: Lang,
     role_filter: &str,
     manual_only: bool,
-) {
+    query: &str,
+    page: usize,
+    page_size: usize,
+) -> usize {
     while let Some(child) = list.first_child() {
         list.remove(&child);
     }
     rows.borrow_mut().clear();
 
-    for item in data.iter().filter(|item| item.used) {
-        if !role_filter.is_empty() && item.role != role_filter {
-            continue;
-        }
+    let filtered: Vec<&ModelRowData> = data.iter().filter(|item| {
+        if !item.used { return false; }
+        if !role_filter.is_empty() && item.role != role_filter { return false; }
         let current = windows.borrow().get(&item.provider).and_then(|m| m.get(&item.model)).copied();
-        if manual_only && current.is_none() {
-            continue;
+        if manual_only && current.is_none() { return false; }
+        if !query.is_empty() {
+            let hay = format!("{} {} {} {}", item.label.to_lowercase(), item.provider.to_lowercase(), item.model.to_lowercase(), item.role.to_lowercase());
+            if !hay.contains(query) { return false; }
         }
+        true
+    }).collect();
+    let total = filtered.len();
+    let start = page.saturating_mul(page_size).min(total);
+    let end = (start + page_size).min(total);
+
+    for item in filtered.into_iter().skip(start).take(end - start) {
+        let current = windows.borrow().get(&item.provider).and_then(|m| m.get(&item.model)).copied();
         let row_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         row_box.set_margin_top(4);
         row_box.set_margin_bottom(4);
@@ -223,4 +289,5 @@ fn rebuild_rows(
     if rows.borrow().is_empty() {
         list.append(&gtk4::Label::builder().label(&i18n::t(lang, "ui-model-limits-empty")).xalign(0.0).wrap(true).css_classes(["dim-label"]).build());
     }
+    total
 }
