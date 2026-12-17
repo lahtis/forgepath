@@ -22,6 +22,7 @@
 
 schema_version = 1
 kind = "routeway"
+status = "draft"
 
 [parse]
 # Mistä kentistä palvelun oma virhekoodi luetaan.
