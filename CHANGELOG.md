@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Split the largest GTK4 `app.rs` UI builders into `app/` modules (router drafts, project settings, settings page) as the first phase of the app.rs refactor plan.
 - Add a Finnish plan for splitting the GTK4 `app.rs` into smaller responsibility-based modules.
 - Move GTK4 `app.rs` test module into `src/forgepath/ui/gtk4/src/tests/` to match the UI test layout.
 - Add `--fix` mode to `scripts/check_error_rules.py` for safe automatic correction of missing draft status.
