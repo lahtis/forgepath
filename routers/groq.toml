@@ -1,4 +1,3 @@
-error_template = "builtin:openai-compatible"
 schema_version = 1
 
 [errors]
@@ -36,24 +35,39 @@ worker_busy = "SERVICE_UNAVAILABLE"
 [provider]
 api_key_env = "GROQ_API_KEY"
 base_url = "https://api.groq.com/openai/v1"
+country = "Yhdysvallat"
 id = "groq"
 model = "openai/gpt-oss-20b"
 model_switching = true
 models = [
-    "openai/gpt-oss-20b",
-    "qwen/qwen3.8-27b",
-    "openai/gpt-oss-120b",
-    "meta-llama/llama-prompt-guard-2-86m",
+    "allam-2-7b",
+    "canopylabs/orpheus-arabic-saudi",
+    "canopylabs/orpheus-v1-english",
     "meta-llama/llama-4-scout-17b-16e-instruct",
+    "meta-llama/llama-prompt-guard-2-22m",
+    "meta-llama/llama-prompt-guard-2-86m",
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "openai/gpt-oss-safeguard-20b",
+    "qwen/qwen3.8-27b",
+    "whisper-large-v3",
+    "whisper-large-v3-turbo",
 ]
 models_addr = "https://api.groq.com/openai/v1/models"
 name = "groq"
+region = "americas"
 tier = "free"
 timeout = 120
 
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+
 [provider.tier0.limits]
-rpd = 1000
-rpm = 30
+rpd = 100
+rpm = 10
+tpd = 3600
+tpm = 1200
 
 [provider.tier0.switching]
 cooldown_seconds = 60
@@ -63,15 +77,16 @@ strategy = "on_429"
 unknown_limit_policy = "skip"
 
 [provider.tier1.limits]
-rpm = 1000
-tpm = 250000
+rpd = 100000
+rpm = 250
+tpm = 50000
 
 [provider.tiers]
 tier0 = "free"
 tier1 = "developer"
 
 [research]
-checked_on = "2026-12-7"
+checked_on = "2026-17-12"
 notes = """
 Rikas runtime-referenssi (tiers/routing/errors). Tarkista mallikohtaiset rajat.
 Joulukuu puoliväli 2026 -> RPM 10/min ja RPD 100/päivä"""
@@ -85,3 +100,6 @@ preferred_roles = [
     "reviewer",
 ]
 strategy = "on_429"
+
+[template_selection]
+error_template = "builtin:openai-compatible"
