@@ -782,7 +782,7 @@ coder = ["fixture"]
         open_error_blueprint(
             Some(main.upcast_ref()),
             "offline-fixture",
-            include_str!("../../egui/template-test-policy.toml").parse().unwrap(),
+            include_str!("../../../egui/template-test-policy.toml").parse().unwrap(),
             Lang::Fi,
         );
         gtk4::Window::list_toplevels()

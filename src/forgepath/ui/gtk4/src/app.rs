@@ -5088,5 +5088,5 @@ impl ComposerClone for ComposerParts {
 }
 
 #[cfg(all(test, unix))]
-#[path = "retry_history_test.rs"]
+#[path = "tests/retry_history_test.rs"]
 mod retry_history_test;
