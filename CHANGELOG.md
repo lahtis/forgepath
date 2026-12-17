@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Document the 22M and 86M Prompt Guard comparison on Finnish and mixed-language inputs for PG-2 planning.
 - Document FPP inspection verification with Llama Prompt Guard 2 22M (PG-1).
 - Add optional local prompt injection warnings to provider package inspection (PG-1).
 - Document the optional prompt injection warning plan for FPP inspection and agent inputs, including retrieved web content.

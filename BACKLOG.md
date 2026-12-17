@@ -927,6 +927,7 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - Varmennettu Llama Prompt Guard 2 22M -mallilla. Puhdas FPP tuotti 0 varoitusta, README:n lopussa oleva testiosuma 1 varoituksen (0,9989). Molempien paluukoodi oli 0. [Varmennustulokset](docs/suunnitelmat/kehoteinjektioiden-tarkistus.md#varmennus-llama-prompt-guard-2-22m--mallilla).
 - [ ] **PG-2** Lisää tavalliseen ajoon käyttäjäsyötteen ja mallille välitettävän kontekstin varoitukset, mukaan lukien haettu verkkosisältö.
   - Riippuvuudet. PG-1:n luokitin ja varoitusmalli (valmis). Nykyinen CLI-syöte ja työkalutulosten välitys (valmis, ajonaikainen edellytys).
+  - Mallivertailussa 86M tunnisti molemmat suomenkieliset ohitusyritykset ja liputti myös molemmat lainatut esimerkit kynnyksellä 0,5. [Syötteet ja pisteet](docs/suunnitelmat/kehoteinjektioiden-tarkistus.md#22m--ja-86m-mallien-syötevertailu).
 
 ## Bittinikkari + GTK4-editori / agentti-integraatio
 
