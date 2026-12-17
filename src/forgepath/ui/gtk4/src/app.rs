@@ -30,7 +30,8 @@ mod project_settings;
 mod settings_page;
 
 
-const DEFAULT_PLANNING_PROMPT: &str = include_str!("../data/planning_prompt.txt");
+mod prompts;
+use prompts::DEFAULT_PLANNING_PROMPT;
 
 pub fn run() {
     let app = adw::Application::builder()
