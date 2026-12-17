@@ -29,6 +29,8 @@ Avaa **Projektin asetukset → Turvallisuus → Prompt Guard -tarkistus**. Valit
 
 **Pois käytöstä** ohittaa tarkistuksen tälle projektille käynnistetyissä GTK4-toteutusajoissa. **Python-asetuksen mukaan** perii ajon käyttämän asetustiedoston valinnan ja on oletus. Tallenna projektin asetukset. Valinnat vaikuttavat GTK4:stä käynnistettyihin toteutusajoihin ajon väliaikaisen asetustiedoston kautta.
 
+Päälle/pois-valinta varmennettiin käynnissä olevassa GTK4-ikkunassa virtuaalinäytöllä. Kumpikin valinta säilyi tallennuksen jälkeen, kun asetukset suljettiin ja avattiin uudelleen. Samalla syötteellä 86M-luokitin antoi varoituksen Käytössä-tilassa. Pois käytöstä -tilassa varoitusta ei tullut. Kumpikin GTK4:stä käynnistetty toteutuskoeajo tuotti vastauksen paikallisella Ollaman `qwen2.5-coder:latest`-mallilla.
+
 ## Projektirakenne ja .gitignore
 
 Avaa projektiasetusten **Rakenne**-osio napsauttamalla sen otsikkoa. Kansiorakenteen asetusten alla olevassa **.gitignore**-editorissa voi liittää useita rivejä kerralla. **Lisää** tallentaa uudet rivit heti ja näyttää ne rivittyvinä tunnisteina, ja tunnisteen X poistaa kyseisen rivin. **Tallenna .gitignore** kirjoittaa muutokset projektin tiedostoon. Jos tiedosto on muuttunut avaamisen jälkeen, avaa projektiasetukset uudelleen ennen tallennusta.
