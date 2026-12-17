@@ -316,7 +316,8 @@ RequestHold = tuple[deque[RequestReservation], RequestReservation]
 
 
 class RateLimitTracker:
-    def __init__(self, state_db=None) -> None:
+    def __init__(self, state_db=None, *, clock=None) -> None:
+        self._clock = time if clock is None else clock
         self._state_db = state_db
         self._lock = Lock()
         self._snapshots: dict[tuple[str, str, str], _Observation] = {}
@@ -330,12 +331,12 @@ class RateLimitTracker:
 
     def request_window_status(self, window: RequestWindow) -> tuple[int, float | None]:
         key, period, limit = window
-        wall = time.time()
+        wall = self._clock.time()
         if self._state_db is not None:
             expires = self._state_db.request_window_expirations(key, period, wall)
         else:
             with self._lock:
-                now = time.monotonic()
+                now = self._clock.monotonic()
                 expires = [
                     wall + (stamp.started + period - now)
                     for stamp in self._request_times.get((key, period), ())
@@ -354,13 +355,13 @@ class RateLimitTracker:
     ) -> tuple[float, str, list[RequestHold] | str, list[TokenReservation]]:
         """Reserve request and token windows together under the same lock."""
         if self._state_db is not None:
-            now, wall = time.monotonic(), time.time()
+            now, wall = self._clock.monotonic(), self._clock.time()
             wait, reason, reservation = self._state_db.reserve_quota(
                 windows, [(key, period, limit, wall + reset - now) for key, period, limit, reset in budgets], amount,
             )
             return wait, reason, reservation or [], [TokenReservation(amount, reset) for _, _, _, reset in budgets] if reservation else []
         with self._lock:
-            now = time.monotonic()
+            now = self._clock.monotonic()
             wait, reason = 0.0, ""
             active = []
             for key, period, limit in dict.fromkeys(windows):
@@ -427,7 +428,7 @@ class RateLimitTracker:
             self._state_db.block_quota_budget(key, delay)
             return
         with self._lock:
-            self._blocked_until[key] = max(self._blocked_until.get(key, 0), time.monotonic() + delay)
+            self._blocked_until[key] = max(self._blocked_until.get(key, 0), self._clock.monotonic() + delay)
 
     def reconcile_tokens(
         self, key: QuotaKey, period: int, remaining: int, limit: int,
@@ -438,7 +439,7 @@ class RateLimitTracker:
             entries = self._token_entries.setdefault((key, period), [])
             entries[:] = [
                 entry for entry in entries
-                if entry.expires > time.monotonic() and not entry.balance and entry not in covered
+                if entry.expires > self._clock.monotonic() and not entry.balance and entry not in covered
             ]
             entries.append(TokenReservation(max(0, limit - remaining), reset, uncertain=False, balance=True))
 
@@ -447,7 +448,7 @@ class RateLimitTracker:
         cooldown: float = 0.0,
     ) -> None:
         with self._lock:
-            now = time.monotonic()
+            now = self._clock.monotonic()
             previous = self._snapshots.get(key)
             if previous is None or started_at >= previous.started_at:
                 if previous is not None:
@@ -476,7 +477,7 @@ class RateLimitTracker:
 
     def hint(self, key: tuple[str, str, str], config: RateLimitConfig) -> QuotaHint:
         with self._lock:
-            now_mono = time.monotonic()
+            now_mono = self._clock.monotonic()
             observed = self._snapshots.get(key)
             cooldown = self._blocked_until.get(key, 0.0) - now_mono
         wait = max(0.0, cooldown)

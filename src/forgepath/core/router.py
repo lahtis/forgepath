@@ -167,7 +167,10 @@ class ModelRouter:
         limit_files: tuple[Path, ...] = (),
         model_quality: ModelQualityConfig | None = None,
         template_limits: dict[str, ProviderLimitConfig] | None = None,
+        *, clock=None, rng=None,
     ):
+        self._clock_override = clock
+        self._rng = random if rng is None else rng
         self.role_chains = role_chains
         self.cooldown_seconds = max(1, int(cooldown_seconds))
         self.max_cooldown_seconds = max_cooldown_seconds or max(self.cooldown_seconds * 8, 3600)
@@ -184,7 +187,10 @@ class ModelRouter:
         self.auto_sync_models = str(auto_sync_models or "off").strip().lower()
         self.load_dotenv = bool(load_dotenv)
         self.dotenv_path = str(dotenv_path or "")
-        self._quota = RateLimitTracker(state_db if callable(getattr(state_db, "reserve_quota", None)) else None)
+        self._quota = RateLimitTracker(
+            state_db if callable(getattr(state_db, "reserve_quota", None)) else None,
+            clock=clock,
+        )
         self._restored_quota_keys: set[tuple[str, str, str]] = set()
         self.model_quality = model_quality if model_quality is not None else ModelQualityConfig()
         self.provider_configs = {}
@@ -210,6 +216,10 @@ class ModelRouter:
         self._model_digest_cache: dict[tuple[str, str], tuple[float, str]] = {}
         self._stale_model_warned: set[tuple[str, str, str]] = set()
         self._load_persisted_health()
+
+    @property
+    def _clock(self):
+        return time if self._clock_override is None else self._clock_override
 
     @classmethod
     def from_config(cls, config: AgentConfig, *, limit_files: tuple[Path, ...] = ()) -> ModelRouter:
@@ -408,8 +418,8 @@ class ModelRouter:
             rows = db.load_provider_health()
         except Exception:
             return
-        now_mono = time.monotonic()
-        now_wall = time.time()
+        now_mono = self._clock.monotonic()
+        now_wall = self._clock.time()
         for row in rows:
             key = (str(row.provider), str(row.model))
             deadline = float(row.open_until or 0.0)
@@ -439,8 +449,8 @@ class ModelRouter:
             from .state_db import ProviderHealthRow
 
             h = self._get_health(ep)
-            now_mono = time.monotonic()
-            now_wall = time.time()
+            now_mono = self._clock.monotonic()
+            now_wall = self._clock.time()
             open_until_wall = 0.0
             if h.open_until > now_mono:
                 open_until_wall = now_wall + max(0.0, h.open_until - now_mono)
@@ -482,7 +492,7 @@ class ModelRouter:
     def _sync_legacy_cooldown(self, ep: ProviderEndpoint) -> None:
         h = self._get_health(ep)
         key = self._key(ep)
-        if time.monotonic() < h.open_until:
+        if self._clock.monotonic() < h.open_until:
             self._cooldowns[key] = h.open_until
         else:
             self._cooldowns.pop(key, None)
@@ -497,7 +507,7 @@ class ModelRouter:
                 self._cooldowns.pop(self._key(ep), None)
                 self._persist_provider_health(ep)
             return False
-        now = time.monotonic()
+        now = self._clock.monotonic()
         if now < h.open_until:
             self._sync_legacy_cooldown(ep)
             return True
@@ -542,7 +552,7 @@ class ModelRouter:
     ) -> float:
         level = max(0, health.cooldown_level) if growth else 0
         exp = base * 2**level
-        jitter = random.uniform(0.8, 1.2)
+        jitter = self._rng.uniform(0.8, 1.2)
         return max(1.0, min(max(exp * jitter, retry_after or 0.0), float(self.max_cooldown_seconds)))
 
     def _policy_cooldown(
@@ -623,7 +633,7 @@ class ModelRouter:
             return
         if failure_class != PROVIDER_PERMANENT_MODEL:
             return
-        now = time.monotonic()
+        now = self._clock.monotonic()
         key = (ep.name, ep.model, failure_class)
         last = self._model_sync_suggested_at.get(key)
         if last is not None and now - last < 300.0:
@@ -689,7 +699,7 @@ class ModelRouter:
             cache = {}
             self._model_digest_cache = cache
         key = (ep.base_url, ep.model)
-        now = time.monotonic()
+        now = self._clock.monotonic()
         cached = cache.get(key)
         if cached is not None and now - cached[0] < MODEL_LIST_CACHE_TTL_SECONDS:
             return str(cached[1] or "")
@@ -719,7 +729,7 @@ class ModelRouter:
     def _available_models(self, ep: ProviderEndpoint) -> list[str]:
         """Cached, read-only listing of the provider's ``/models`` ids."""
         key = (ep.base_url, ep.model)
-        now = time.monotonic()
+        now = self._clock.monotonic()
         cached = self._model_list_cache.get(key)
         if cached is not None and now - cached[0] < MODEL_LIST_CACHE_TTL_SECONDS:
             return list(cached[1])
@@ -769,7 +779,7 @@ class ModelRouter:
             uses_backoff = cooldown_mode == "transient" if cooldown_mode else failure_class in EXPONENTIAL_COOLDOWN_CLASSES
             if cooldown > 0 and uses_backoff and (error_policy is None or error_policy.options.get("backoff_growth", True)):
                 health.cooldown_level = min(health.cooldown_level + 1, 10)
-            health.open_until = time.monotonic() + cooldown if cooldown > 0 else 0.0
+            health.open_until = self._clock.monotonic() + cooldown if cooldown > 0 else 0.0
             health.half_open = False
             failures = health.failures
             self._sync_legacy_cooldown(ep)
@@ -779,7 +789,7 @@ class ModelRouter:
                 "circuit_open",
                 provider=ep.name,
                 model=ep.model,
-                timestamp=time.time(),
+                timestamp=self._clock.time(),
                 cooldown_seconds=round(cooldown, 2),
                 failures=failures,
                 error_code=norm.code,
@@ -833,7 +843,7 @@ class ModelRouter:
             return
         h = self._get_health(ep)
         h.cooldown_level = max(1, h.cooldown_level)
-        h.open_until = time.monotonic() + float(self.cooldown_seconds)
+        h.open_until = self._clock.monotonic() + float(self.cooldown_seconds)
         h.half_open = False
         self._sync_legacy_cooldown(ep)
 
@@ -844,7 +854,11 @@ class ModelRouter:
         with self._state_lock:
             parser = self._parser_cache.get(key)
             if parser is None:
-                parser = ErrorParser(provider=ep.name, config=provider_error_config(ep.name, ep.base_url))
+                config = provider_error_config(ep.name, ep.base_url)
+                if self._clock_override is None:
+                    parser = ErrorParser(provider=ep.name, config=config)
+                else:
+                    parser = ErrorParser(provider=ep.name, config=config, clock=self._clock_override)
                 self._parser_cache[key] = parser
         http_status = exc.code if isinstance(exc, urllib.error.HTTPError) else getattr(exc, "status_code", None)
         norm = parser.parse(exception=exc, http_status=http_status)
@@ -1006,7 +1020,7 @@ class ModelRouter:
             except (OSError, sqlite3.Error):
                 logger.debug("Could not load persisted rate limits", exc_info=True)
                 return
-            now = time.time()
+            now = self._clock.time()
             windows = tuple(
                 ("requests", QuotaWindow(row.limit, row.remaining, row.reset_at, row.period_seconds))
                 for row in rows
@@ -1439,7 +1453,7 @@ class ModelRouter:
                     )
                     self._emit_event(on_event, "cooldown_skip", ep, attempt_no, "zero or monthly quota exhausted")
                     return None
-                now = time.monotonic()
+                now = self._clock.monotonic()
                 ready = max(now + quota.wait_seconds, health_until)
                 if ready > now and (not cooling_down or cooling_for_rate_limit):
                     blocked_before_request = True
@@ -1448,7 +1462,7 @@ class ModelRouter:
                     record_event(
                         "provider_rate_limit_skip", role=role, provider=ep.name, model=ep.model,
                         selection_path=selection_path, wait_seconds=ready - now, node=node_name,
-                        meta={"node_next_attempt_at": time.time() + (ready - now)},
+                        meta={"node_next_attempt_at": self._clock.time() + (ready - now)},
                     )
                     self._emit_event(on_event, "cooldown_skip", ep, attempt_no, "rate limit exhausted")
                     return None
@@ -1560,7 +1574,7 @@ class ModelRouter:
                         return None
                     wait_seconds = quota.wait_seconds
                     if wait_seconds > 0:
-                        retry_at[endpoint_key] = time.monotonic() + wait_seconds
+                        retry_at[endpoint_key] = self._clock.monotonic() + wait_seconds
                         return None
                 if messages_builder is not None:
                     built = messages_builder(input_limit, ep.model, ep.name)
@@ -1589,7 +1603,7 @@ class ModelRouter:
                      estimate_messages_tokens(attempt_messages, model=ep.model, provider=ep.name))
                     + quota_config.get("output_token_estimate", output_reserve)
                 )) if budgets else 0
-                now_wall, now_mono = time.time(), time.monotonic()
+                now_wall, now_mono = self._clock.time(), self._clock.monotonic()
                 token_windows = [
                     (key, period, limit, now_mono + (period if period == 60 else period - now_wall % period))
                     for key, period, limit in budgets
@@ -1602,11 +1616,11 @@ class ModelRouter:
                     shared_db = (
                         getattr(self.state_db, "path", None) if reason == "shared_quota_cooldown" else None
                     )
-                    next_attempt_at = time.time() + wait if math.isfinite(wait) else None
+                    next_attempt_at = self._clock.time() + wait if math.isfinite(wait) else None
                     record_event(
                         "provider_rate_limit_skip", role=role, provider=ep.name, model=ep.model,
                         reason=reason, wait_seconds=wait if math.isfinite(wait) else None,
-                        cooldown_until=time.time() + wait if reason == "shared_quota_cooldown" else None,
+                        cooldown_until=self._clock.time() + wait if reason == "shared_quota_cooldown" else None,
                         cooldown_db=str(shared_db.resolve()) if shared_db else None,
                         cooldown_scope=json.dumps(budget_key) if shared_db else None,
                         meta={
@@ -1617,7 +1631,7 @@ class ModelRouter:
                         } if node is not None else {"node_next_attempt_at": next_attempt_at},
                     )
                     if math.isfinite(wait):
-                        retry_at[endpoint_key] = time.monotonic() + wait
+                        retry_at[endpoint_key] = self._clock.monotonic() + wait
                     else:
                         failed_endpoints.add(endpoint_key)
                     return None
@@ -1627,7 +1641,7 @@ class ModelRouter:
                     self._quota.settle(requests, tokens, unsent=True)
                     raise
                 attempt_no += 1
-                start_perf = time.perf_counter()
+                start_perf = self._clock.perf_counter()
                 trace_ctx = get_current_trace()
                 record_llm_io(
                     phase="request",
@@ -1673,11 +1687,11 @@ class ModelRouter:
                             actual=math.ceil(total_tokens * multiplier) if total_tokens is not None else None,
                         )
                         span.record.meta.update(node_rpm_status())
-                        latency_ms = (time.perf_counter() - start_perf) * 1000.0
+                        latency_ms = (self._clock.perf_counter() - start_perf) * 1000.0
                         last_latency_ms = latency_ms
                         headers = extract_rate_limit_headers(headers)
                         snapshot = QuotaSnapshot.from_headers(
-                            headers, time.time(), endpoint=ep.base_url, mistral=is_mistral,
+                            headers, self._clock.time(), endpoint=ep.base_url, mistral=is_mistral,
                         )
                         span.record.http_status = status
                         span.set_rate_limits(snapshot, headers, api_key)
@@ -1822,7 +1836,7 @@ class ModelRouter:
                             self._emit_event(on_event, "cancelled", ep, attempt_no, "cancelled")
                             raise
                         unsent = getattr(e, "request_unsent", False)
-                        latency_ms = (time.perf_counter() - start_perf) * 1000.0
+                        latency_ms = (self._clock.perf_counter() - start_perf) * 1000.0
                         record_llm_io(
                             phase="error",
                             api_key=api_key,
@@ -1839,7 +1853,7 @@ class ModelRouter:
                             else getattr(e, "rate_limit_headers", None)
                         )
                         snapshot = QuotaSnapshot.from_headers(
-                            headers, time.time(), endpoint=ep.base_url, mistral=is_mistral,
+                            headers, self._clock.time(), endpoint=ep.base_url, mistral=is_mistral,
                         )
                         norm = self._normalize_error(ep, e)
                         capacity_error = is_mistral and norm.code == SERVICE_UNAVAILABLE and (
@@ -1921,7 +1935,7 @@ class ModelRouter:
                             error_policy is None or error_policy.options.get("retryable") is not False
                         ):
                             wait_seconds = self._quota.hint(quota_key, policy).wait_seconds
-                            retry_at[endpoint_key] = time.monotonic() + wait_seconds
+                            retry_at[endpoint_key] = self._clock.monotonic() + wait_seconds
                             if pool_slot is not None:
                                 with pool_slot.lock:
                                     retry_at[endpoint_key] = max(
@@ -2028,7 +2042,7 @@ class ModelRouter:
             if not hint.long_exhausted and hint.wait_seconds > 0:
                 key = (ep.base_url.rstrip("/"), ep.model, api_key)
                 retry_at[key] = max(
-                    retry_at.get(key, 0.0), open_until, time.monotonic() + hint.wait_seconds,
+                    retry_at.get(key, 0.0), open_until, self._clock.monotonic() + hint.wait_seconds,
                 )
 
         def _try_node(slot: NodeSlot, *, allow_reserve: bool = False) -> ChatResponse | None:
@@ -2144,7 +2158,7 @@ class ModelRouter:
             if not retry_at or retry == policy.max_retries or wait_remaining <= 0:
                 break
             next_retry = min(retry_at.values())
-            delay = max(0.0, next_retry - time.monotonic())
+            delay = max(0.0, next_retry - self._clock.monotonic())
             if delay > wait_remaining:
                 break
             record_event("provider_rate_limit_wait", role=role, wait_seconds=delay, retry=retry + 1)
@@ -2152,9 +2166,9 @@ class ModelRouter:
                 _cancel.wait(delay)
                 _check_cancelled()
             else:
-                time.sleep(delay)
+                self._clock.sleep(delay)
             wait_remaining -= delay
-            now = time.monotonic()
+            now = self._clock.monotonic()
             ready_keys = [key for key, ready in retry_at.items() if ready <= now]
             failed_endpoints.difference_update(ready_keys)
             for key in ready_keys:

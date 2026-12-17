@@ -6,6 +6,8 @@ import os
 import sys
 import time
 import uuid
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from threading import Lock
 from typing import Any
@@ -18,6 +20,22 @@ _current_trace: contextvars.ContextVar[TraceContext | None] = contextvars.Contex
     "forgepath_current_trace", default=None
 )
 _trace_write_lock = Lock()
+_trace_capture: contextvars.ContextVar[Callable[[dict[str, Any]], None] | None] = contextvars.ContextVar(
+    "forgepath_trace_capture", default=None,
+)
+
+
+@contextmanager
+def capture_routing_trace(callback: Callable[[dict[str, Any]], None]) -> Iterator[None]:
+    """Route trace events to a local consumer without emitting LLM I/O or production traces."""
+    capture = _trace_capture.set(callback)
+    trace = _current_trace.set(None)
+    try:
+        yield
+    finally:
+        _current_trace.reset(trace)
+        _trace_capture.reset(capture)
+
 
 
 def _now_ms() -> float:
@@ -82,6 +100,8 @@ def _redact_llm_io(obj: Any, api_key: str = "", depth: int = 0) -> Any:
 
 def record_llm_io(*, phase: str, api_key: str = "", **fields: Any) -> None:
     """Write full, secret-redacted provider messages/responses when explicitly enabled."""
+    if _trace_capture.get() is not None:
+        return
     sink = _llm_io_sink_path()
     if not sink:
         return
@@ -108,6 +128,9 @@ def record_llm_io(*, phase: str, api_key: str = "", **fields: Any) -> None:
 
 def _emit(record: dict[str, Any]) -> None:
     safe_record = _redact(record)
+    if (capture := _trace_capture.get()) is not None:
+        capture(safe_record)
+        return
     line = json.dumps(safe_record, default=str, ensure_ascii=False)
     sink = _trace_sink_path()
     with _trace_write_lock:

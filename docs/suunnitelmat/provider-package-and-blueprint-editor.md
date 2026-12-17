@@ -230,7 +230,34 @@ GTK4 ja egui käyttävät samaa `forgepath errors archive` -rajapintaa. Komento 
 - `replay` vastaanottaa ajon `id`:n. Se käyttää tallennettua säännöstöä ja ilmoittaa, vastaako tulos alkuperäistä tallennusta.
 - `compare` vastaanottaa ajon `id`:n, uuden `rules`-säännöstön ja valinnaisen `version`-version. Raportti sisältää molempien säännöstöjen tarkistussummat, muuttuneet konfiguraatio-osiot ja tapahtumakohtaiset erot.
 
-Tallennus ja toisto arvioivat puhdistetut normalisoidut syötteet erillään reitittimen ajonaikaisesta tilasta. Editorien painikkeet tallentavat yhden tapahtuman. CLI tukee järjestettyjä sarjoja. Virtuaaliajassa toimiva reitityssimulaatio ja valmiiden trace-tiedostojen tuonti ovat jatkotöitä.
+Tallennus ja toisto arvioivat puhdistetut normalisoidut syötteet erillään reitittimen ajonaikaisesta tilasta. Editorien painikkeet tallentavat yhden tapahtuman. CLI tukee järjestettyjä sarjoja. Valmiiden trace-tiedostojen tuonti on jatkotyö.
+
+### Reitityksen virheketjut virtuaaliajassa
+
+Aja `forgepath errors chain skenaario.json` tai valitse Blueprintin arkistonäkymästä **Aja reititysskenaario…** (egui **Run routing scenario…**). Skenaario käyttää samoja reitittimen virhesääntöjä, kiintiöotsakkeita, jäähyjä ja varapalvelun valintaa kuin tavallinen rooliketju. Virtuaalikello etenee vastausviiveillä, reitittimen odotuksilla ja kutsujen välillä määritetyillä aikasiirtymillä. Vakiosiementen ansiosta myös jäähyn satunnaisvaihtelu toistuu. Simulaatiossa on oma muistissa oleva reitittimen tila.
+
+```json
+{
+  "cooldown_seconds": 10,
+  "providers": {
+    "a": {"responses": [{"status": 429, "headers": {"Retry-After": "5"}}, {"status": 200}]},
+    "b": {"responses": [{"status": 503}]},
+    "c": {"responses": [{"status": 200}, {"status": 200}]}
+  },
+  "chains": {"coder": ["a", "b", "c"]},
+  "requests": [
+    {"expect": {"provider": "c", "outcome": "success"}},
+    {"advance_seconds": 2, "expect": {"provider": "c"}},
+    {"advance_seconds": 3, "expect": {"provider": "a"}}
+  ]
+}
+```
+
+- `providers` määrittää kunkin tarjoajan vastausjonon. Tarjoajalle voi antaa `model`-tunnisteen ja ratkaistun `error_policy`-säännöstön JSON-objektina. Vastaus voi sisältää `elapsed_seconds`-viiveen, `headers`-otsakkeet ja 4xx- tai 5xx-virheen `body`-rungon. 2xx-vastaus edustaa onnistunutta mallivastausta. Tyhjentyvä vastausjono ilmoitetaan skenaariovirheenä.
+- `chains` määrittää roolikohtaisen tarjoajajärjestyksen. `requests` sisältää kutsut järjestyksessä. Kutsun rooli on oletuksena `coder`. `expect` voi tarkistaa valitun tarjoajan ja tuloksen (`success`, `failed` tai `unavailable`).
+- `rate_limits` voi asettaa `enabled`, `max_wait_seconds` ja `max_retries`. `epoch` on virtuaalinen Unix-alkuaika HTTP-päivämäärille, oletuksena 1.1.2026 UTC. Raportin ajat ovat sekunteja skenaarion alusta.
+
+Raportti näyttää yritysjärjestyksen, normalisoidun virhekoodin, mahdollisen sääntöosuman, jäähyt, uusintaodotukset ja odotusten täyttymisen. Tämä skenaariomuoto kuvaa staattisia rooliketjuja ja otsakkeista tulkittuja kiintiöitä. Solmupoolit, dynaaminen mallihaku ja tuotantohistorian tuonti ovat erillisiä työnkulkuja.
 
 ## G · Pakettien tietoturva
 

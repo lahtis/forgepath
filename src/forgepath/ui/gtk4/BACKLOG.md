@@ -3,6 +3,8 @@
 Tämä backlog koskee vain Forgepathin GTK4/Libadwaita-käyttöliittymää (`src/forgepath/ui/gtk4/`).
 Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
+- [x] **GTK-FPP-5-CHAIN** Aja virtuaaliajan reititysskenaario Blueprintin arkistoriviltä.
+  - Riippuvuudet. GTK-FPP-5-ARCHIVE ja Pythonin `errors chain` (valmis).
 - [x] **GTK-FPP-5-ARCHIVE** Lisää Blueprintiin yhteisen simulaatioarkiston tallennus, toisto ja vertailu.
   - Riippuvuudet. Pythonin simulaatioarkiston CLI ja nykyinen Blueprint-simulaatio (valmis).
 - [x] **GTK-FPP-4** Avaa tarjoajapaketti reititineditorissa ja näytä paketin tiedostot, validointi, testit ja parseriprofiili.

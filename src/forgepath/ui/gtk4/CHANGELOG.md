@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Run virtual-time routing scenarios from the shared simulation archive controls.
 - Add Blueprint controls to record, replay, and compare runs in the shared simulation archive.
 - Import provider package rules into Blueprint and export an edited package with its regression cases.
 - Open provider packages from the router editor and show package contents, validation, test results, and parser profiles.

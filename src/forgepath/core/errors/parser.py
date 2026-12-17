@@ -110,7 +110,9 @@ class ErrorParser:
         self,
         provider: str,
         config: Mapping[str, Any] | None = None,
+        *, clock=None,
     ) -> None:
+        self._clock = time if clock is None else clock
         self.provider = provider
         self.config = dict(config or {})
 
@@ -710,10 +712,8 @@ class ErrorParser:
             },
         )
 
-    @staticmethod
-    def _parse_retry_after(value: str | None) -> float | None:
-        """Convert a Retry-After delay or HTTP date to seconds."""
-        return parse_retry_after(value, time.time())
+    def _parse_retry_after(self, value: str | None) -> float | None:
+        return parse_retry_after(value, self._clock.time())
 
     @staticmethod
     def _exception_to_code(exception: Exception) -> str:

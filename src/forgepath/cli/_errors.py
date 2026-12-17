@@ -26,6 +26,12 @@ def add_errors_parser(subparsers: argparse._SubParsersAction) -> None:
     )
     archive.add_argument("--db", type=Path, help="Override the local simulation archive path")
     archive.set_defaults(func=cmd_archive)
+    chain = commands.add_parser(
+        "chain", help="Simulate scripted routing failures and retries on a virtual clock",
+    )
+    chain.add_argument("scenario", type=Path, nargs="?", help="Scenario JSON file (default: stdin)")
+    chain.set_defaults(func=cmd_chain)
+
 
     profiles = commands.add_parser(
         "profiles", help="List configured providers and API modes as JSON",
@@ -87,6 +93,25 @@ def cmd_archive(args: argparse.Namespace) -> int:
             raise ValueError("Simulation archive request is too large")
         report = archive_request(json.loads(payload), path=args.db)
     except (OSError, ValueError, RecursionError, sqlite3.Error) as exc:
+        eprint(f"error: {exc}")
+        return 2
+    print_json(report)
+    return 0
+
+
+def cmd_chain(args: argparse.Namespace) -> int:
+    from forgepath.core.routing_simulation import MAX_SCENARIO_BYTES, simulate_routing
+
+    try:
+        if args.scenario is None:
+            payload = sys.stdin.buffer.read(MAX_SCENARIO_BYTES + 1)
+        else:
+            with args.scenario.open("rb") as source:
+                payload = source.read(MAX_SCENARIO_BYTES + 1)
+        if len(payload) > MAX_SCENARIO_BYTES:
+            raise ValueError("Routing scenario is too large")
+        report = simulate_routing(json.loads(payload))
+    except (OSError, ValueError, RecursionError) as exc:
         eprint(f"error: {exc}")
         return 2
     print_json(report)

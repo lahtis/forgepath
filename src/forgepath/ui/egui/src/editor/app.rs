@@ -50,7 +50,7 @@ impl eframe::App for Editor {
                             |source| source.path.as_path(),
                         );
                         let label = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
-                        self.archive.show(ui, &self.program, &self.draft, &self.case, label);
+                        self.archive.show(ui, frame, &self.program, &self.draft, &self.case, label);
                         return;
                     }
                     PolicyTab::RuleTemplates => {

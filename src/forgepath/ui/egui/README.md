@@ -24,6 +24,8 @@ Valitse raportista **Import rules…** ja vahvista avaaminen editoriin. Muokkaa 
 
 Syötä simulaation tiedot ja valitse **Archive → Simulate and archive**. Välilehdellä näkyvät myös GTK4 Blueprintin tallentamat ajot. **Replay** käyttää tallennettua säännöstöä. **Compare with current** ajaa samat tallennetut tapahtumat nykyisellä säännöstöllä ja näyttää muuttuneet osumat, luokitukset ja jäähyt. Arkistointi tapahtuu vain käyttäjän painaessa tallennuspainiketta.
 
+**Run routing scenario…** avaa paikallisen JSON-skenaarion ja näyttää rooliketjun yritykset, jäähyt ja uusinnat virtuaaliajassa. [Skenaariomuoto ja esimerkki](../../../../docs/suunnitelmat/provider-package-and-blueprint-editor.md#reitityksen-virheketjut-virtuaaliajassa)
+
 ## Asennus ja käynnistys
 
 Asenna ForgePath repon juuresta ja käynnistä editori:

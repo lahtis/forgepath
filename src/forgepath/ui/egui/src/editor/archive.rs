@@ -49,6 +49,7 @@ impl ArchiveView {
     pub(super) fn show(
         &mut self,
         ui: &mut egui::Ui,
+        frame: &eframe::Frame,
         program: &OsStr,
         policy: &str,
         case: &Case,
@@ -61,6 +62,28 @@ impl ArchiveView {
             .clicked()
         {
             self.refresh(ui.ctx(), program);
+        }
+        if ui
+            .add_enabled(idle, egui::Button::new("Run routing scenario…"))
+            .clicked()
+            && let Some(path) = rfd::FileDialog::new()
+                .set_title("Open routing scenario")
+                .add_filter("JSON", &["json"])
+                .set_parent(frame)
+                .pick_file()
+        {
+            self.start_worker(ui.ctx(), program, move |program| {
+                let mut command = Command::new(program);
+                command.args(["errors", "chain", "--"]).arg(path);
+                let report: Value = run_json(command, None)?;
+                Ok(Reply {
+                    runs: None,
+                    selected: None,
+                    report: Some(
+                        serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?,
+                    ),
+                })
+            });
         }
         let current = self.runs.iter().find(|run| Some(run.id) == self.selected);
         let selected_text =
@@ -137,6 +160,15 @@ impl ArchiveView {
     }
 
     fn start(&mut self, ctx: &egui::Context, program: &OsStr, request: Value) {
+        self.start_worker(ctx, program, move |program| execute(program, request));
+    }
+
+    fn start_worker(
+        &mut self,
+        ctx: &egui::Context,
+        program: &OsStr,
+        run: impl FnOnce(&OsStr) -> Result<Reply, String> + Send + 'static,
+    ) {
         let (send, receive) = mpsc::channel();
         self.pending = Some(receive);
         self.report = None;
@@ -144,7 +176,7 @@ impl ArchiveView {
         let ctx = ctx.clone();
         let program = program.to_os_string();
         thread::spawn(move || {
-            let _ = send.send(execute(&program, request));
+            let _ = send.send(run(&program));
             ctx.request_repaint();
         });
     }

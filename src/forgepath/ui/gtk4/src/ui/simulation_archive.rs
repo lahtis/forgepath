@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::rc::Rc;
 
 use gtk4::{glib, prelude::*};
@@ -6,7 +7,10 @@ use serde_json::{json, Value};
 
 use crate::{
     i18n::{t, Lang},
-    services::{router_graph::SimInput, runner::forgepath_json},
+    services::{
+        router_graph::SimInput,
+        runner::{forgepath_json, forgepath_json_args},
+    },
 };
 
 #[derive(Deserialize)]
@@ -106,6 +110,7 @@ pub fn controls(
         actions.append(&button);
     }
     actions.prepend(&picker);
+    actions.append(&chain_button(lang, &status));
     controls.append(&actions);
     controls.append(&status);
     controls
@@ -154,22 +159,85 @@ async fn execute(
         });
     }
     if let Some(parent) = parent.and_then(|parent| parent.upgrade()) {
-        let text = serde_json::to_string_pretty(&result).map_err(|error| error.to_string())?;
-        let view = gtk4::TextView::builder()
-            .editable(false)
-            .monospace(true)
-            .wrap_mode(gtk4::WrapMode::WordChar)
-            .build();
-        view.buffer().set_text(&text);
-        let window = gtk4::Window::builder()
-            .title(t(lang, "ui-archive-title"))
-            .default_width(700)
-            .default_height(530)
-            .transient_for(&parent)
-            .destroy_with_parent(true)
-            .child(&gtk4::ScrolledWindow::builder().child(&view).build())
-            .build();
-        window.present();
+        show_report(&t(lang, "ui-archive-title"), &parent, &result)?;
     }
     Ok(String::new())
+}
+
+fn chain_button(lang: Lang, status: &gtk4::Label) -> gtk4::Button {
+    let title = t(lang, "ui-archive-chain");
+    let button = gtk4::Button::with_label(&title);
+    let status = status.clone();
+    button.connect_clicked(move |button| {
+        let Some(parent) = button.root().and_downcast::<gtk4::Window>() else {
+            return;
+        };
+        let chooser = gtk4::FileChooserDialog::new(
+            Some(&title),
+            Some(&parent),
+            gtk4::FileChooserAction::Open,
+            &[
+                (&t(lang, "ui-fpp-cancel"), gtk4::ResponseType::Cancel),
+                (&title, gtk4::ResponseType::Accept),
+            ],
+        );
+        chooser.set_modal(true);
+        let filter = gtk4::FileFilter::new();
+        filter.set_name(Some("JSON"));
+        filter.add_pattern("*.json");
+        chooser.add_filter(&filter);
+        let (button, status, parent) = (button.downgrade(), status.clone(), parent.downgrade());
+        chooser.connect_response(move |chooser, response| {
+            let path = (response == gtk4::ResponseType::Accept)
+                .then(|| chooser.file().and_then(|file| file.path()))
+                .flatten();
+            chooser.close();
+            let Some(path) = path else { return };
+            let (button, status, parent) = (button.clone(), status.clone(), parent.clone());
+            if let Some(button) = button.upgrade() {
+                button.set_sensitive(false);
+            }
+            status.set_text(&t(lang, "ui-archive-working"));
+            glib::MainContext::default().spawn_local(async move {
+                let args = [
+                    OsStr::new("errors"),
+                    OsStr::new("chain"),
+                    OsStr::new("--"),
+                    path.as_os_str(),
+                ];
+                let report: Result<Value, _> = forgepath_json_args(&args, None).await;
+                if let Some(parent) = parent.upgrade() {
+                    let result = report.and_then(|report| {
+                        show_report(&t(lang, "ui-archive-chain-report"), &parent, &report)
+                    });
+                    status.set_text(result.err().as_deref().unwrap_or(""));
+                }
+                if let Some(button) = button.upgrade() {
+                    button.set_sensitive(true);
+                }
+            });
+        });
+        chooser.show();
+    });
+    button
+}
+
+fn show_report(title: &str, parent: &gtk4::Window, result: &Value) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(result).map_err(|error| error.to_string())?;
+    let view = gtk4::TextView::builder()
+        .editable(false)
+        .monospace(true)
+        .wrap_mode(gtk4::WrapMode::WordChar)
+        .build();
+    view.buffer().set_text(&text);
+    let window = gtk4::Window::builder()
+        .title(title)
+        .default_width(700)
+        .default_height(530)
+        .transient_for(parent)
+        .destroy_with_parent(true)
+        .child(&gtk4::ScrolledWindow::builder().child(&view).build())
+        .build();
+    window.present();
+    Ok(())
 }

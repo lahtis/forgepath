@@ -21,6 +21,8 @@ saman virhesääntöpohjan molemmissa editoreissa ja verrata simulaation reittej
 
 Arkisto sijaitsee tiedostossa `$XDG_DATA_HOME/forgepath/simulation-archive.sqlite` (oletuksena `~/.local/share`). Tunnistettavat salaisuudet peitetään ennen tallennusta. Raportti merkitsee puhdistetut syötteet. Säännöstöä, jonka tarkka toisto edellyttäisi havaittujen salaisuuksien tallentamista, ei arkistoida.
 
+**Aja reititysskenaario…** avaa paikallisen JSON-tiedoston ja näyttää virtuaaliajan yritykset, jäähyt ja uusinnat. [Skenaariomuoto ja esimerkki](../../../../../../docs/suunnitelmat/provider-package-and-blueprint-editor.md#reitityksen-virheketjut-virtuaaliajassa)
+
 ## Simulaatiohistoria
 
 Error Blueprint tallentaa viimeiset 100 valmistunutta simulaatiota virhepohjaa kohti paikalliseen SQLite-tietokantaan (`$XDG_DATA_HOME/forgepath/ui/gtk4/error-simulations.sqlite`, oletuksena `~/.local/share`-hakemiston alla). Historia säilyy editorin sulkemisen ja uudelleenavauksen yli.
