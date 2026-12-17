@@ -13,9 +13,12 @@ Ohjelma-asetuksissa voi valita:
 - kielen
 - dry-run -oletuksen
 - mallikatalogin hakemiston
+- egui-editorin ohjelmatiedoston polun
 - **Scaffold-profiilin** (projektirakenteen suositusprofiili)
 
 Tekstikentät ja valintalaatikot ovat omalla asetusrivillään otsikon vieressä. AI-perusasetusten automaatti- ja käsivalinta näkyy samalla rivillä arvokentän kanssa. Tallenna muutokset **Tallenna**-painikkeella.
+
+Valitse **Ohjelman asetukset → egui-editorin ohjelmatiedosto**. Voit kirjoittaa polun tai valita tiedoston **Selaa**-painikkeella. **Tallenna** kirjoittaa sen `settings.toml`-tiedoston `egui_bin`-asetukseen. Tyhjä kenttä poistaa asetuksen.
 
 ## Scaffold-profiili
 

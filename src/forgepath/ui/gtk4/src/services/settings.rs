@@ -112,6 +112,8 @@ pub struct UiSettings {
     #[serde(default)]
     pub forgepath_bin: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub egui_bin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coder_repo_map_chars: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub planner_repo_map_chars: Option<u32>,
@@ -168,6 +170,7 @@ impl Default for UiSettings {
             planning_prompt: None,
             dry_run_default: true,
             forgepath_bin: None,
+            egui_bin: None,
             coder_repo_map_chars: None,
             planner_repo_map_chars: None,
             max_context_files: None,

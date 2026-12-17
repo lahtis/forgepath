@@ -264,6 +264,50 @@ pub(super) fn build_settings_page(lang: Lang, settings_path: Option<std::path::P
     catalog_row.append(&catalog_directory);
     page.append(&catalog_row);
 
+    let egui_row = setting_row("ui-settings-egui-bin");
+    let egui_path = gtk4::Entry::builder()
+        .text(ui_settings.egui_bin.as_deref().unwrap_or_default())
+        .hexpand(true)
+        .build();
+    egui_path.set_widget_name("ui-settings-egui-bin");
+    egui_path.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-settings-egui-bin"))]);
+    let pick_egui = gtk4::Button::with_label(&t.text("common-browse"));
+    let pick_title = t.text("ui-settings-egui-bin-browse");
+    pick_egui.set_tooltip_text(Some(&pick_title));
+    pick_egui.update_property(&[gtk4::accessible::Property::Label(&pick_title)]);
+    {
+        let path = egui_path.clone();
+        let cancel = t.text("common-cancel");
+        let open = t.text("common-open");
+        pick_egui.connect_clicked(move |button| {
+            let parent = button.root().and_downcast::<gtk4::Window>();
+            let chooser = gtk4::FileChooserDialog::new(
+                Some(&pick_title), parent.as_ref(), gtk4::FileChooserAction::Open,
+                &[(&cancel, gtk4::ResponseType::Cancel), (&open, gtk4::ResponseType::Accept)],
+            );
+            chooser.set_modal(true);
+            let current = path.text();
+            if std::path::Path::new(current.as_str()).is_file() {
+                let _ = chooser.set_file(&gtk4::gio::File::for_path(current.as_str()));
+            }
+            let path = path.clone();
+            chooser.connect_response(move |chooser, response| {
+                if response == gtk4::ResponseType::Accept {
+                    if let Some(file) = chooser.file().and_then(|file| file.path()) {
+                        if let Some(file) = file.to_str() {
+                            path.set_text(file);
+                        }
+                    }
+                }
+                chooser.close();
+            });
+            chooser.present();
+        });
+    }
+    egui_row.append(&egui_path);
+    egui_row.append(&pick_egui);
+    page.append(&egui_row);
+
     let save = gtk4::Button::with_label(&t.text("common-save"));
     save.add_css_class("suggested-action");
     save.set_halign(gtk4::Align::Start);
@@ -325,6 +369,9 @@ pub(super) fn build_settings_page(lang: Lang, settings_path: Option<std::path::P
             settings.coder_repo_map_chars = coder;
             settings.max_context_files = max_files;
             settings.provider_catalog_dir = directory;
+            let egui_path = egui_path.text();
+            settings.egui_bin = (!egui_path.trim().is_empty()).then(|| egui_path.to_string());
+
             settings.language = lang_code;
             settings.dry_run_default = dry_run.is_active();
             match crate::services::settings::save_settings(path, &settings) {
