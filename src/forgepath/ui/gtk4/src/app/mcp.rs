@@ -80,7 +80,7 @@ pub(super) async fn ensure_mcp_space(
 }
 
 #[derive(Clone, Debug, Default)]
-struct SpaceInfo { uuid: Option<String>, name: Option<String> }
+pub(super) struct SpaceInfo { uuid: Option<String>, name: Option<String> }
 
 pub(super) fn extract_spaces(value: &serde_json::Value) -> Option<Vec<SpaceInfo>> {
     let v = unwrap_mcp_json(value);

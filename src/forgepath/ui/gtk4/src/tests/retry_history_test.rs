@@ -1,4 +1,6 @@
 use super::*;
+use crate::services::projects::{self, ProjectEntry};
+use gtk4::glib;
 use std::time::Duration;
 
 fn find<T: IsA<gtk4::Widget> + glib::types::StaticType + Clone + 'static>(
