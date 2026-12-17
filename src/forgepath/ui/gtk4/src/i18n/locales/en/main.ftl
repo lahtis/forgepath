@@ -840,3 +840,17 @@ prompt-guard-models-cancelled = Download cancelled.
 prompt-guard-models-cli = Could not start hf. Install huggingface_hub and make hf available on PATH or next to Forgepath.
 prompt-guard-models-cache = Could not save the model directory.
 prompt-guard-models-failed = Download failed. Check your connection, model access and hf sign-in.
+
+ui-fpp-open = Open provider package…
+ui-fpp-cancel = Cancel
+ui-fpp-files = Forgepath provider packages (.fpp)
+ui-fpp-report = Provider package report
+ui-fpp-loading = Inspecting and testing package…
+ui-fpp-inspection = Package files (main file first)
+ui-fpp-validation = Validation
+ui-fpp-tests = Package tests
+ui-fpp-parser = Parser profile
+ui-fpp-skipped = Tests skipped because validation failed.
+ui-fpp-failed = Failed
+ui-fpp-warnings = Completed with warnings
+ui-fpp-passed = Passed

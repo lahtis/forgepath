@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+from zipfile import ZipFile
 
-from forgepath.core.provider_package_api import load_rule_templates
+from forgepath.core.provider_package_api import load_rule_templates, package_view
 from forgepath.core.provider_packages import (
     export_provider_package,
     inspect_package,
@@ -91,6 +92,11 @@ def test_pack_inspect_validate_test_install_export_rollback_remove(tmp_path: Pat
     tests = run_package_tests(pkg)
     assert tests["ok"] is True
     assert tests["cases"][0]["ok"] is True
+
+    report = package_view(pkg)
+    assert report["validation"]["ok"] is True
+    assert report["tests"]["cases"][0]["id"] == "quota-402"
+    assert report["parser_profile"]["parse"]["body_code_fields"] == ["error.code"]
 
     config_dir = tmp_path / "cfg"
     installed = install_provider_package(pkg, config_dir=config_dir)
@@ -211,3 +217,21 @@ def test_inspect_content_rejects_unsafe_archive_before_loading_model(tmp_path, m
         archive.writestr("../README.md", "ignored")
     with pytest.raises(PackageError, match="Unsafe package path"):
         inspect_package_content(package, tmp_path, 0.5)
+
+
+def test_package_view_keeps_inspection_when_checksum_fails(tmp_path: Path) -> None:
+    package = tmp_path / "cohere-1.0.0.fpp"
+    pack_provider_package(_make_source(tmp_path), package)
+    # Change a checksummed member without changing the manifest or file layout.
+    with ZipFile(package) as archive:
+        files = {name: archive.read(name) for name in archive.namelist()}
+    files["cohere.toml"] += b"\n# changed after packing\n"
+    with ZipFile(package, "w") as archive:
+        for name, data in files.items():
+            archive.writestr(name, data)
+
+    report = package_view(package)
+    assert report["provider_id"] == "cohere"
+    assert report["validation"]["errors"] == ["checksum mismatch: cohere.toml"]
+    assert report["tests"]["skipped"] is True
+    assert report["parser_profile"]["parse"]["body_code_fields"] == ["error.code"]

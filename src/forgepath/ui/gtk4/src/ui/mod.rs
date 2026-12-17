@@ -6,6 +6,7 @@ pub mod model_manager;
 pub mod model_picker;
 pub mod provider_form;
 pub mod provider_picker;
+pub mod provider_package;
 pub mod provider_setup;
 pub mod sidebar;
 pub mod templates;

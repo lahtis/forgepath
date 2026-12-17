@@ -193,7 +193,9 @@ def _manifest_from_members(members: dict[str, bytes]) -> PackageManifest:
     )
 
 
-def validate_package(path: Path, *, verify_checksums: bool = True) -> dict[str, Any]:
+def validate_package(
+    path: Path, *, verify_checksums: bool = True, include_parser: bool = False
+) -> dict[str, Any]:
     members = _read_zip_members(path)
     manifest = inspect_package(path)
     errors: list[str] = []
@@ -219,6 +221,7 @@ def validate_package(path: Path, *, verify_checksums: bool = True) -> dict[str, 
 
     # parse/validate known files
     main = _load_toml_bytes(members[manifest.main_file], manifest.main_file)
+    parser = {}
     # error template / parser profile / overrides references are local files
     selection = main.get("template_selection")
     if selection is not None and not isinstance(selection, dict):
@@ -245,7 +248,9 @@ def validate_package(path: Path, *, verify_checksums: bool = True) -> dict[str, 
                 try:
                     for name, data in members.items():
                         (base / name).write_bytes(data)
-                    resolve_error_template(error_template, base, parser_profile=selection.get("parser_profile"), error_overrides=selection.get("error_overrides"))
+                    resolved = resolve_error_template(error_template, base, parser_profile=selection.get("parser_profile"), error_overrides=selection.get("error_overrides"))
+                    if include_parser:
+                        parser = resolved.data.get("parse", {})
                 finally:
                     shutil.rmtree(base, ignore_errors=True)
             except Exception as exc:
@@ -290,6 +295,7 @@ def validate_package(path: Path, *, verify_checksums: bool = True) -> dict[str, 
         "files": list(manifest.files),
         "errors": errors,
         "warnings": warnings,
+        **({"parse": parser} if include_parser else {}),
     }
 
 def _validate_test_cases(data: dict[str, Any]) -> list[dict[str, Any]]:

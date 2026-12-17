@@ -5,7 +5,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from .provider_packages import inspect_package, run_package_tests, validate_package
+from .provider_packages import PackageError, inspect_package, run_package_tests, validate_package
 
 
 def load_rule_templates() -> dict[str, Any]:
@@ -15,8 +15,21 @@ def load_rule_templates() -> dict[str, Any]:
 
 def package_view(path: Path) -> dict[str, Any]:
     manifest = inspect_package(path)
-    validation = validate_package(path)
-    tests = run_package_tests(path)
+    profile = parser_profile_view(manifest.metadata)
+    try:
+        validation = validate_package(path, include_parser=True)
+    except PackageError as exc:
+        validation = {"ok": False, "errors": [str(exc)]}
+    resolved_parser = validation.pop("parse", {})
+    if resolved_parser:
+        profile["parse"] = resolved_parser
+    if validation["ok"]:
+        try:
+            tests = run_package_tests(path)
+        except PackageError as exc:
+            tests = {"ok": False, "cases": [], "errors": [str(exc)]}
+    else:
+        tests = {"ok": False, "skipped": True, "cases": [], "errors": []}
     return {
         "provider_id": manifest.provider_id,
         "version": manifest.version,
@@ -26,6 +39,7 @@ def package_view(path: Path) -> dict[str, Any]:
         "checksums": manifest.checksums,
         "validation": validation,
         "tests": tests,
+        "parser_profile": profile,
     }
 
 

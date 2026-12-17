@@ -3,6 +3,8 @@
 Tämä backlog koskee vain Forgepathin GTK4/Libadwaita-käyttöliittymää (`src/forgepath/ui/gtk4/`).
 Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
+- [x] **GTK-FPP-4** Avaa tarjoajapaketti reititineditorissa ja näytä paketin tiedostot, validointi, testit ja parseriprofiili.
+  - Riippuvuudet. FPP-3 ja Pythonin pakettiraportti (valmis, ajonaikainen edellytys).
 - [x] **GTK-SETTINGS-1** Sijoita Ohjelman asetuksissa kentän otsikko ja säätimet samalle riville. Lisää riviväli ja varmista käännös molemmilla GUI-ominaisuuden valinnoilla.
   - Riippuvuudet. Nykyinen GTK4:n ohjelma-asetusten näkymä ja Cargo-ominaisuus `gui` (valmis).
 - [x] **GTK-SETTINGS-2** Asettele Projektin asetusten Yleiset-, Mallit ja palvelut- sekä Turvallisuus-välilehtien kentät otsikoiden viereen ja lisää asetusrivien väliä.

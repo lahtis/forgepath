@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Open provider packages from the router editor and show package contents, validation, test results, and parser profiles.
 - Add a Prompt Guard model download window with CPU and RAM based recommendations, and improve narrow project settings layouts.
 - Document live verification that changes on all three project settings tabs persist after saving and reopening.
 - Align labels and controls and space out settings rows on all project settings tabs.

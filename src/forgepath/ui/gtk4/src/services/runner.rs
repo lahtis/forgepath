@@ -734,27 +734,39 @@ pub async fn forgepath_json<T: serde::de::DeserializeOwned>(
     action: &str,
     request: &impl serde::Serialize,
 ) -> Result<T, String> {
-    use gtk4::gio::{Subprocess, SubprocessFlags};
     use std::ffi::OsStr;
 
     let request = serde_json::to_string(request).map_err(|error| error.to_string())?;
+    forgepath_json_args(
+        &[OsStr::new(command), OsStr::new(action)],
+        Some(request),
+    )
+    .await
+}
+
+#[cfg(feature = "gui")]
+pub async fn forgepath_json_args<T: serde::de::DeserializeOwned>(
+    args: &[&std::ffi::OsStr],
+    request: Option<String>,
+) -> Result<T, String> {
+    use gtk4::gio::{Subprocess, SubprocessFlags};
+
     let runner = ForgepathRunner::default();
+    let argv: Vec<_> = std::iter::once(runner.program.as_os_str())
+        .chain(args.iter().copied())
+        .collect();
     let process = Subprocess::newv(
-        &[
-            runner.program.as_os_str(),
-            OsStr::new(command),
-            OsStr::new(action),
-        ],
+        &argv,
         SubprocessFlags::STDIN_PIPE | SubprocessFlags::STDOUT_PIPE | SubprocessFlags::STDERR_PIPE,
     )
     .map_err(|error| format!("Could not start Forgepath: {error}"))?;
     let (stdout, stderr) = process
-        .communicate_utf8_future(Some(request))
+        .communicate_utf8_future(request)
         .await
         .map_err(|error| error.to_string())?;
     if !process.is_successful() {
         let detail = stderr.as_deref().unwrap_or("").trim();
-        return Err(format!("Forgepath {command} {action} failed: {detail}"));
+        return Err(format!("Forgepath failed: {detail}"));
     }
     serde_json::from_str(stdout.as_deref().unwrap_or(""))
         .map_err(|error| format!("Invalid Forgepath response: {error}"))

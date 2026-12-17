@@ -840,3 +840,17 @@ prompt-guard-models-cancelled = Lataus peruutettu.
 prompt-guard-models-cli = hf-komentoa ei voitu käynnistää. Asenna huggingface_hub ja varmista, että hf löytyy PATHista tai Forgepathin vierestä.
 prompt-guard-models-cache = Mallihakemistoa ei voitu tallentaa.
 prompt-guard-models-failed = Lataus epäonnistui. Tarkista verkkoyhteys, mallin käyttöoikeus ja hf-kirjautuminen.
+
+ui-fpp-open = Avaa tarjoajapaketti…
+ui-fpp-cancel = Peruuta
+ui-fpp-files = Forgepathin tarjoajapaketit (.fpp)
+ui-fpp-report = Tarjoajapaketin raportti
+ui-fpp-loading = Tarkastetaan ja testataan pakettia…
+ui-fpp-inspection = Paketin tiedostot (päätiedosto ensin)
+ui-fpp-validation = Validointi
+ui-fpp-tests = Paketin testit
+ui-fpp-parser = Parseriprofiili
+ui-fpp-skipped = Testit ohitettiin, koska validointi epäonnistui.
+ui-fpp-failed = Epäonnistui
+ui-fpp-warnings = Valmis, huomautuksia
+ui-fpp-passed = Hyväksytty

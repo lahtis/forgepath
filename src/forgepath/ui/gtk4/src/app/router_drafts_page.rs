@@ -479,6 +479,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
     advanced.append(&raw_actions);
     root.append(&actions);
     let sharing = section(&form_box, &t.text("ui-router-section-export"), false);
+    sharing.append(&ui::provider_package::button(lang));
     sharing.append(&export_provider);
     sharing.append(&export_runtime);
     sharing.append(&prepare_provider);
