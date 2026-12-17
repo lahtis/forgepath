@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Add a project setting for warning about or filtering flagged web search results in Prompt Guard.
 - Record live GTK4 verification that saved Prompt Guard settings affect Ollama runs.
 - Add per-project Prompt Guard controls to enable warnings, disable the check, or inherit the Python configuration.
 - Add the built-in Cloudflare Workers AI error template to the template picker.

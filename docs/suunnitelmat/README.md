@@ -17,7 +17,7 @@
 | [UI-kerros ja vaihdettava käyttöliittymä](ui-kerros.md) | Suunnitelma erottaa core/CLI:n ja vaihdettavat UI-kerrokset; ydin tarjoaa vakaan sopimuksen, UI on asiakas. |
 | [GTK4-asetuspaneeli](gtk4.md) | Suunnitelma tarjoajatasojen, käyttörajojen ja laatupisteytyksen muokkaamiseen. |
 | [Moniajo pilvi- ja LAN-malleille (worktree-eristys)](moniajo-worktree.md) | Suunnitelma rinnakkaiselle worker-ajolle: git worktree -eristys, lock/handoff, provider/LAN concurrency, merge/review-gate. |
-| [Valinnainen kehoteinjektioiden tarkistus](kehoteinjektioiden-tarkistus.md) | Ensin yhteisöpakettien esitarkistus, sitten käyttäjän syöte ja ajon konteksti, mukaan lukien verkkosisältö. |
+| [Valinnainen kehoteinjektioiden tarkistus](kehoteinjektioiden-tarkistus.md) | FPP-pakettien esitarkistus, käyttäjäsyötteen ja ulkoisen kontekstin varoitukset sekä valinnainen verkkohakutulosten suodatus. |
 | [Provider Package & Blueprint Editor](provider-package-and-blueprint-editor.md) | Suunnitelma parseriprofiileille, turvalliselle .fpp-paketinhallinnalle, yhteiselle editorille ja simulaatiolle. |
 | [Provider-registry ja probe (data-ohjattu)](provider-registry-probe.md) | Suunnitelma data-ohjatulle provider-registrylle ja opt-in probe-työkalulle; uusi provider pääosin JSON-datana, ei `if provider == ...`. |
 | [Palveluntarjoajakatalogin kartoitus](palveluntarjoajakatalogin-kartoitus.md) | 60 dokumentoitua LLM-rajapintaa Euroopasta, Amerikasta ja Aasiasta tulevien profiilien pohjaksi. |

@@ -38,6 +38,8 @@ pub struct ProjectUiSettings {
     pub prompt_guard_enabled: Option<bool>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub prompt_guard_model_path: String,
+    #[serde(default)]
+    pub prompt_guard_filter_web: bool,
 
     // Security-sensitive core config (tools.exec / tools.git_write).
     #[serde(default)]
@@ -249,6 +251,8 @@ pub fn apply_prompt_guard(
         let table = root.entry("prompt_guard").or_insert_with(|| Value::Table(Default::default()));
         let table = table.as_table_mut().ok_or("Invalid prompt_guard table")?;
         table.insert("model_path".into(), Value::String(model_path_from(path, project)));
+        let web_mode = if settings.prompt_guard_filter_web { "filter" } else { "warn" };
+        table.insert("web_mode".into(), Value::String(web_mode.into()));
         return Ok(());
     }
 
@@ -447,6 +451,11 @@ mod tests {
         apply_prompt_guard(&mut inherited, &settings, project.path(), Some(&source)).unwrap();
         assert_eq!(inherited["prompt_guard"]["model_path"].as_str(), project.path().join("models/86M").to_str());
         assert_eq!(inherited["prompt_guard"]["threshold"].as_float(), Some(0.75));
+        assert_eq!(inherited["prompt_guard"]["web_mode"].as_str(), Some("warn"));
+        settings.prompt_guard_filter_web = true;
+        let restored: ProjectUiSettings = toml::from_str(&toml::to_string(&settings).unwrap()).unwrap();
+        apply_prompt_guard(&mut inherited, &restored, project.path(), Some(&source)).unwrap();
+        assert_eq!(inherited["prompt_guard"]["web_mode"].as_str(), Some("filter"));
 
         settings.prompt_guard_enabled = Some(false);
         let body = toml::to_string(&settings).unwrap();

@@ -6,6 +6,9 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] **GTK-PG-1** Lisää Turvallisuus-välilehdelle projektikohtainen Prompt Guard -valinta ja paikallinen mallihakemisto.
   - Riippuvuudet. Pythonin PG-2-varoitukset ja `[prompt_guard]`-asetukset (valmis, ajonaikainen edellytys).
   - Varmennettu käynnissä olevassa GTK4-ikkunassa virtuaalinäytöllä. Päälle/pois-valinta säilyi tallennuksen ja asetusten uudelleenavaamisen jälkeen. Samalla syötteellä GTK4:stä käynnistetty Ollama-toteutusajo antoi varoituksen 86M-luokittimen ollessa käytössä. Pois-tilassa varoitusta ei tullut. Molemmat koeajot tuottivat vastauksen.
+- [x] **GTK-PG-2** Lisää Turvallisuus-välilehdelle verkkohakutulosten varoitus- ja suodatustila. Varoitus on oletus.
+  - Riippuvuudet. GTK-PG-1:n projektiasetukset (valmis). Pythonin PG-3-suodatus ja `[prompt_guard].web_mode` (valmis, ajonaikainen edellytys).
+  - Varmennettu GTK4-ikkunassa virtuaalinäytöllä. Molemmat tilat säilyivät tallennuksen ja uudelleenavaamisen jälkeen. Varoitustilan Ollama-pyyntö sisälsi molemmat testitulokset. Suodatustilan pyyntö sisälsi puhtaan tuloksen, ja Ollama vastasi sen viitearvolla.
 - [x] AI-perusasetusten palveluvalinta alkaa tyhjänä. Ajohistoria näyttää RPM-ikkunan jäljellä olevat pyynnöt ja vapautumisajan.
 - [x] Ajohistoria näyttää poolisolmujen tagit ja RPM-rajan malliyrityksen rivillä.
 - [x] Poolisolmut näyttävät paikallisuus- ja RPM-tagit. CI:n ikkunatesti varmistaa Plannerin varasolmuun siirtymisen ja syyn Ajohistoriassa.

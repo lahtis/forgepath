@@ -39,6 +39,7 @@ Tämä hakemisto sisältää `forgepath`-projektin käyttäjä- ja ylläpitodoku
    - [Tiedonhaku ja työkalupolitiikka](./tiedonhaku-ja-tyokalut.md)
    - [UI-kerros ja vaihdettava käyttöliittymä](../suunnitelmat/ui-kerros.md)
 6. **Turvallisuus ja havainnointi**
+   - [Prompt Guard ja verkkohakutulosten suodatus](./kaytto.md#valinnainen-kehoteinjektioiden-tarkistus)
    - [Security-roolin käyttöönotto](./konfiguraatio.md#security-rooli)
    - [Turvallisuusrajat ja runnerit](./turvallisuus.md)
    - [Havainnointi ja auditointi](./havainnointi-ja-audit.md)

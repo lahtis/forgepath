@@ -802,8 +802,12 @@ simulation-history-error = Simulation history error ({ $error }).
 
 ui-project-prompt-guard = Prompt Guard check
 ui-project-prompt-guard-inherit = Use Python config
-ui-project-prompt-guard-on = On (warnings only)
+ui-project-prompt-guard-on = On
 ui-project-prompt-guard-off = Off
 ui-project-prompt-guard-model = Local model directory
 ui-project-prompt-guard-help = Enter the directory for Llama Prompt Guard 2 22M or 86M. Relative paths start at the project directory.
 ui-project-prompt-guard-missing-model = Enter the local Prompt Guard model directory before saving.
+
+ui-project-prompt-guard-web = Web search results
+ui-project-prompt-guard-web-warn = Warn (default)
+ui-project-prompt-guard-web-filter = Filter flagged results

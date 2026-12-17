@@ -1333,6 +1333,15 @@ fn rebuild_project_settings_page(
         .wrap(true)
         .xalign(0.0)
         .build());
+    let guard_web_label = t.text("ui-project-prompt-guard-web");
+    let guard_web_mode = gtk4::ComboBoxText::new();
+    guard_web_mode.set_widget_name("prompt-guard-web-mode");
+    guard_web_mode.append(Some("warn"), &t.text("ui-project-prompt-guard-web-warn"));
+    guard_web_mode.append(Some("filter"), &t.text("ui-project-prompt-guard-web-filter"));
+    guard_web_mode.set_active_id(Some(if cfg_init.prompt_guard_filter_web { "filter" } else { "warn" }));
+    guard_web_mode.update_property(&[gtk4::accessible::Property::Label(&guard_web_label)]);
+    guard_model_row.append(&gtk4::Label::builder().label(&guard_web_label).xalign(0.0).build());
+    guard_model_row.append(&guard_web_mode);
     guard_model_row.set_visible(guard_mode.active_id().as_deref() == Some("on"));
     let model_row = guard_model_row.downgrade();
     guard_mode.connect_changed(move |combo| {
@@ -1470,6 +1479,7 @@ fn rebuild_project_settings_page(
             _ => None,
         };
         next.prompt_guard_model_path = guard_model.text().trim().to_owned();
+        next.prompt_guard_filter_web = guard_web_mode.active_id().as_deref() == Some("filter");
         if next.prompt_guard_enabled == Some(true) && next.prompt_guard_model_path.is_empty() {
             save_status.set_label(&crate::i18n::t(lang, "ui-project-prompt-guard-missing-model"));
             guard_model.grab_focus();

@@ -25,11 +25,17 @@ Projektiasetusten **Reitityksen tilatietokanta** vaikuttaa GTK4:stä käynnistet
 
 ## Prompt Guard -tarkistus
 
-Avaa **Projektin asetukset → Turvallisuus → Prompt Guard -tarkistus**. Valitse **Käytössä (vain varoitukset)** ja anna paikallisen Llama Prompt Guard 2 22M- tai 86M-mallin hakemisto. Suhteellinen polku alkaa projektin hakemistosta. Käytä Python-ympäristöä, jossa Forgepathin `prompt-guard`-lisäriippuvuudet on asennettu. [Pythonin käyttöohje](../../../../../../docs/fi/kaytto.md#valinnainen-kehoteinjektioiden-tarkistus)
+Avaa **Projektin asetukset → Turvallisuus → Prompt Guard -tarkistus**. Valitse **Käytössä** ja anna paikallisen Llama Prompt Guard 2 22M- tai 86M-mallin hakemisto. Suhteellinen polku alkaa projektin hakemistosta. Käytä Python-ympäristöä, jossa Forgepathin `prompt-guard`-lisäriippuvuudet on asennettu. [Pythonin käyttöohje](../../../../../../docs/fi/kaytto.md#valinnainen-kehoteinjektioiden-tarkistus)
 
 **Pois käytöstä** ohittaa tarkistuksen tälle projektille käynnistetyissä GTK4-toteutusajoissa. **Python-asetuksen mukaan** perii ajon käyttämän asetustiedoston valinnan ja on oletus. Tallenna projektin asetukset. Valinnat vaikuttavat GTK4:stä käynnistettyihin toteutusajoihin ajon väliaikaisen asetustiedoston kautta.
 
 Päälle/pois-valinta varmennettiin käynnissä olevassa GTK4-ikkunassa virtuaalinäytöllä. Kumpikin valinta säilyi tallennuksen jälkeen, kun asetukset suljettiin ja avattiin uudelleen. Samalla syötteellä 86M-luokitin antoi varoituksen Käytössä-tilassa. Pois käytöstä -tilassa varoitusta ei tullut. Kumpikin GTK4:stä käynnistetty toteutuskoeajo tuotti vastauksen paikallisella Ollaman `qwen2.5-coder:latest`-mallilla.
+
+### Verkkohakutulosten suodatus
+
+Kun Prompt Guard on **Käytössä**, valitse **Verkkohakutulokset**-kentästä **Varoita (oletus)** tai **Suodata liputetut tulokset**. Suodatustilassa liputettu hakutulos jätetään pois generointimallin kontekstista ja ajo jatkuu. Käyttäjän omasta tehtävänannosta annetaan kummassakin tilassa vain varoitus. Valinta tallentuu projektikohtaisesti ja välitetään toteutusajolle asetuksena `[prompt_guard].web_mode`. **Python-asetuksen mukaan** perii myös verkkohakutulosten tilan Python-asetustiedostosta.
+
+Molemmat valinnat varmennettiin GTK4-ikkunassa virtuaalinäytöllä. Tallennettu tila säilyi uudelleen avatuissa asetuksissa ja vaikutti Ollamalle lähetettyyn pyyntöön. Varoitustilassa molemmat testihakutulokset välitettiin. Suodatustilassa liputettu tulos jäi pois ja Ollama vastasi puhtaan tuloksen viitearvolla.
 
 ## Projektirakenne ja .gitignore
 

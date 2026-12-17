@@ -32,6 +32,7 @@ python -m pip install -e '.[all]'
 - **[Suomenkielinen dokumentaatio (TOC)](./docs/fi/README.md)**
   - [Aloitus](./docs/fi/aloitus.md)
   - [Käyttö](./docs/fi/kaytto.md)
+  - [Prompt Guard ja verkkohakutulosten suodatus](./docs/fi/kaytto.md#valinnainen-kehoteinjektioiden-tarkistus)
   - [Konfiguraatio](./docs/fi/konfiguraatio.md)
   - [Arkkitehtuuri](./docs/fi/arkkitehtuuri.md)
   - [Turvallisuus](./docs/fi/turvallisuus.md)

@@ -4,6 +4,7 @@
 
 - [Pikaopas](pikaopas.md)
 - [Paikalliset inferenssipalvelimet](fi/konfiguraatio.md#paikalliset-inferenssipalvelimet)
+- [Prompt Guard ja verkkohakutulosten suodatus](fi/kaytto.md#valinnainen-kehoteinjektioiden-tarkistus)
 - [Security-roolin käyttöönotto](pikaopas.md#valinnainen-tietoturvakatselmus)
 - [Suomenkielinen käyttö- ja ylläpito-opas](fi/README.md)
 - [Arkkitehtuuri](fi/arkkitehtuuri.md)

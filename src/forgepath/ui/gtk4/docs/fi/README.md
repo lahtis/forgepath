@@ -10,6 +10,8 @@ Tämä hakemisto sisältää GTK4 UI:n suomenkieliset dokumentit.
 - [Mallit ja palveluyhteydet](mallit-ja-yhteydet.md)
 - [Pilvipalveluntarjoajien katalogi](palveluntarjoajakatalogi.md)
 - [Projektiasetukset](projektiasetukset.md)
+  - [Prompt Guard -tarkistus](projektiasetukset.md#prompt-guard--tarkistus)
+  - [Verkkohakutulosten suodatus](projektiasetukset.md#verkkohakutulosten-suodatus)
 - [Ajohistoria](ajohistoria.md)
 - [Virhesäännöt ja simulointi](virhesaannot.md)
 - [Kehitys ja testaus](kehitys.md)
