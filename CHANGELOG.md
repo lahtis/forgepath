@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Fix provider error policy tests to expect the explicit 499 request-cancelled rule for `exaone` and `vaaya` templates.
 - Split the egui editor module further into policy I/O, rules UI, testing, and app helper modules.
 - Split the egui blueprint editor `main.rs` into `editor` and `simulation` modules.
 - Finish the GTK4 `app.rs` split by moving actions and utility helpers into `app/actions.rs` and `app/util.rs`, leaving a thin coordinator module.
