@@ -131,6 +131,17 @@ pub(super) fn rebuild_project_settings_page(
         .build();
     page.append(&ui::settings_row(&lan_label, &lan_allowlist_entry));
 
+    let model_limits = gtk4::Button::with_label(&t.text("ui-model-limits-open"));
+    model_limits.set_halign(gtk4::Align::Start);
+    {
+        let project = project_path.clone();
+        model_limits.connect_clicked(move |btn| {
+            let root = btn.root().and_then(|r| r.downcast::<gtk4::Window>().ok());
+            crate::ui::model_limits::present(root.as_ref(), &project, lang);
+        });
+    }
+    page.append(&ui::settings_row(&t.text("ui-model-limits-title"), &model_limits));
+
     let tool_loop_cb = gtk4::CheckButton::with_label(&t.text("ui-project-tool-loop"));
     tool_loop_cb.set_active(cfg_init.tool_loop_default);
     let hot_reload_cb = gtk4::CheckButton::with_label(&t.text("ui-project-hot-reload"));

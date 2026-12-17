@@ -255,15 +255,6 @@ pub(super) fn build_settings_page(lang: Lang, settings_path: Option<std::path::P
     provider.set_active(Some(0));
     ai_fields.append(&gtk4::Label::builder().label(t.text("ui-settings-model-windows-help"))
         .wrap(true).xalign(0.0).build());
-    let open_limits = gtk4::Button::with_label(&t.text("ui-model-limits-open"));
-    {
-        let project = project.to_owned();
-        open_limits.connect_clicked(move |btn| {
-            let root = btn.root().and_then(|r| r.downcast::<gtk4::Window>().ok());
-            crate::ui::model_limits::present(root.as_ref(), &project, lang);
-        });
-    }
-    ai_fields.append(&open_limits);
     ai_settings.set_child(Some(&ai_fields));
     page.append(&ai_settings);
 
