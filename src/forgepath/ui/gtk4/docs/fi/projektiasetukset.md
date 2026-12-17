@@ -43,6 +43,12 @@ Avaa **Projektin asetukset → Turvallisuus → Prompt Guard -tarkistus**. Valit
 
 Päälle/pois-valinta varmennettiin käynnissä olevassa GTK4-ikkunassa virtuaalinäytöllä. Kumpikin valinta säilyi tallennuksen jälkeen, kun asetukset suljettiin ja avattiin uudelleen. Samalla syötteellä 86M-luokitin antoi varoituksen Käytössä-tilassa. Pois käytöstä -tilassa varoitusta ei tullut. Kumpikin GTK4:stä käynnistetty toteutuskoeajo tuotti vastauksen paikallisella Ollaman `qwen2.5-coder:latest`-mallilla.
 
+### Prompt Guard -mallien lataaminen
+
+Avaa **Turvallisuus → Prompt Guard -tarkistus → Käytössä → Prompt Guard -mallit**. Ikkuna suosittelee 86M-mallia, kun vapaata RAM-muistia on vähintään 4 GiB ja käytettävissä on vähintään neljä CPU-säiettä. Muilla kokoonpanoilla se suosittelee kevyempää 22M-mallia. Tämä on varovainen arvio CPU:lla ajettavalle luokittimelle. Voit valita kumman tahansa mallin.
+
+Avaa valitsemasi mallin sivu ja pyydä Hugging Face -käyttöoikeus. Kirjaudu terminaalissa komennolla `hf auth login`. GTK4 etsii `hf`:n määritetyn Forgepath-komennon vierestä tai `PATH`:sta. **Lataa malli** tallentaa tarvittavat tiedostot GTK4:n XDG-välimuistiin. **Valitse projektille** täyttää mallihakemiston, jonka jälkeen projektin asetukset tallennetaan **Tallenna**-painikkeella. [Hugging Face CLI:n käyttöohje](https://huggingface.co/docs/huggingface_hub/guides/cli)
+
 ### Verkkohakutulosten suodatus
 
 Kun Prompt Guard on **Käytössä**, valitse **Verkkohakutulokset**-kentästä **Varoita (oletus)** tai **Suodata liputetut tulokset**. Suodatustilassa liputettu hakutulos jätetään pois generointimallin kontekstista ja ajo jatkuu. Käyttäjän omasta tehtävänannosta annetaan kummassakin tilassa vain varoitus. Valinta tallentuu projektikohtaisesti ja välitetään toteutusajolle asetuksena `[prompt_guard].web_mode`. **Python-asetuksen mukaan** perii myös verkkohakutulosten tilan Python-asetustiedostosta.

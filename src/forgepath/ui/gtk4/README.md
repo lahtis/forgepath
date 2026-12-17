@@ -15,6 +15,7 @@ cargo run --locked --manifest-path src/forgepath/ui/gtk4/Cargo.toml --features g
 - [Pilvipalveluntarjoajien katalogi](docs/fi/palveluntarjoajakatalogi.md)
 - [Projektiasetukset](docs/fi/projektiasetukset.md)
   - [Prompt Guard -tarkistus](docs/fi/projektiasetukset.md#prompt-guard--tarkistus)
+  - [Prompt Guard -mallien lataaminen](docs/fi/projektiasetukset.md#prompt-guard--mallien-lataaminen)
   - [Verkkohakutulosten suodatus](docs/fi/projektiasetukset.md#verkkohakutulosten-suodatus)
 - [Solmupooli (Nodes)](docs/fi/asetukset-ja-profiilit.md#solmupooli-nodes)
 - [Ajohistoria](docs/fi/ajohistoria.md)

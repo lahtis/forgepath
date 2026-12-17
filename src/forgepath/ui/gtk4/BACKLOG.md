@@ -8,6 +8,10 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] **GTK-SETTINGS-2** Asettele Projektin asetusten Yleiset-, Mallit ja palvelut- sekä Turvallisuus-välilehtien kentät otsikoiden viereen ja lisää asetusrivien väliä.
   - Riippuvuudet. Nykyiset GTK4-projektiasetukset ja ohjelma-asetusten riviasettelu (valmis).
   - Tallennus ja uudelleenavaus varmennettu käynnissä olevassa GTK4-ikkunassa virtuaalinäytöllä. Yleiset-välilehdellä säilyivät projektin nimi ja tietokantapolku, Mallit ja palvelut -välilehdellä poolisolmun Coder-rooli ja varasolmuvalinta sekä Turvallisuus-välilehdellä Prompt Guardin käyttöönotto, mallihakemisto ja verkkohakutulosten suodatustila.
+  - Otsikoiden ja kenttien rivitys varmennettu 480 pikselin GTK4-ikkunassa kaikilla kolmella välilehdellä, myös palveluiden Paikalliset- ja Käytössä-näkymissä.
+- [x] **GTK-PG-3** Lisää Prompt Guardin 22M- ja 86M-malleille erillinen latausikkuna sekä RAM- ja CPU-pohjainen suositus.
+  - Riippuvuudet. GTK-PG-1:n mallihakemistovalinta, yhteinen latauksen tilatyyppi ja Pythonin Transformers-luokitin (valmis). Hugging Face CLI ja mallien käyttöoikeus (ajonaikainen edellytys).
+  - Mallisuositus, lataus ja käyttöön valinta varmennettu GTK4-ikkunassa eristetyllä `hf`-testiohjelmalla. Metan mallilataus edellyttää käyttäjän mallikohtaista käyttöoikeutta.
 - [x] **GTK-PG-1** Lisää Turvallisuus-välilehdelle projektikohtainen Prompt Guard -valinta ja paikallinen mallihakemisto.
   - Riippuvuudet. Pythonin PG-2-varoitukset ja `[prompt_guard]`-asetukset (valmis, ajonaikainen edellytys).
   - Varmennettu käynnissä olevassa GTK4-ikkunassa virtuaalinäytöllä. Päälle/pois-valinta säilyi tallennuksen ja asetusten uudelleenavaamisen jälkeen. Samalla syötteellä GTK4:stä käynnistetty Ollama-toteutusajo antoi varoituksen 86M-luokittimen ollessa käytössä. Pois-tilassa varoitusta ei tullut. Molemmat koeajot tuottivat vastauksen.

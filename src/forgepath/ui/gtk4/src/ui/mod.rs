@@ -1,12 +1,12 @@
+pub mod chat_view;
 pub mod cloud_provider;
-pub mod model_picker;
+pub mod composer;
+pub mod graph_view;
 pub mod model_manager;
+pub mod model_picker;
 pub mod provider_form;
 pub mod provider_picker;
 pub mod provider_setup;
-pub mod chat_view;
-pub mod graph_view;
-pub mod composer;
 pub mod sidebar;
 pub mod templates;
 
@@ -53,11 +53,7 @@ pub mod plan_history;
 #[cfg(feature = "gui")]
 pub mod simulation_history;
 
-pub fn settings_row(
-    labels: &gtk4::SizeGroup,
-    caption: &str,
-    control: &impl gtk4::prelude::IsA<gtk4::Widget>,
-) -> gtk4::Box {
+pub fn settings_row(caption: &str, control: &impl gtk4::prelude::IsA<gtk4::Widget>) -> gtk4::Box {
     use gtk4::prelude::*;
 
     let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 16);
@@ -66,13 +62,53 @@ pub fn settings_row(
         .xalign(0.0)
         .valign(gtk4::Align::Center)
         .wrap(true)
-        .max_width_chars(32)
+        .wrap_mode(gtk4::pango::WrapMode::WordChar)
+        .width_chars(14)
+        .max_width_chars(18)
         .build();
-    labels.add_widget(&label);
     let control: &gtk4::Widget = control.as_ref();
+    if let Some(picker) = control.downcast_ref::<gtk4::DropDown>() {
+        let factory = gtk4::SignalListItemFactory::new();
+        factory.connect_setup(|_, object| {
+            let Some(item) = object.downcast_ref::<gtk4::ListItem>() else {
+                return;
+            };
+            item.set_child(Some(
+                &gtk4::Label::builder()
+                    .xalign(0.0)
+                    .wrap(true)
+                    .wrap_mode(gtk4::pango::WrapMode::WordChar)
+                    .max_width_chars(20)
+                    .build(),
+            ));
+        });
+        factory.connect_bind(|_, object| {
+            let Some(item) = object.downcast_ref::<gtk4::ListItem>() else {
+                return;
+            };
+            if let (Some(label), Some(value)) = (
+                item.child().and_downcast::<gtk4::Label>(),
+                item.item().and_downcast::<gtk4::StringObject>(),
+            ) {
+                label.set_text(&value.string());
+            }
+        });
+        picker.set_factory(Some(&factory));
+    } else if let Some(picker) = control.downcast_ref::<gtk4::ComboBoxText>() {
+        for cell in picker
+            .cells()
+            .into_iter()
+            .filter_map(|cell| cell.downcast::<gtk4::CellRendererText>().ok())
+        {
+            cell.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+            cell.set_wrap_width(144);
+        }
+    }
     control.set_hexpand(true);
     control.update_property(&[gtk4::accessible::Property::Label(caption)]);
     row.append(&label);
     row.append(control);
     row
 }
+
+pub mod prompt_guard_models;

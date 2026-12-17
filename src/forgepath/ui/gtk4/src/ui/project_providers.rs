@@ -1,8 +1,6 @@
 use std::{collections::{BTreeMap, BTreeSet}, path::Path};
 
 use gtk4::prelude::*;
-use libadwaita as adw;
-use libadwaita::prelude::*;
 
 use crate::{
     i18n::{self, Lang},
@@ -12,13 +10,21 @@ use crate::{
     },
 };
 
+fn provider_fields(title: &str) -> gtk4::Box {
+    let fields = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    fields.set_margin_top(6);
+    fields.set_margin_bottom(6);
+    fields.append(&gtk4::Label::builder().label(title).xalign(0.0).wrap(true)
+        .wrap_mode(gtk4::pango::WrapMode::WordChar).css_classes(["heading"]).build());
+    fields
+}
+
 pub fn append_choices(
     page: &gtk4::Box,
     project: &str,
     saved: &project_settings::ProjectUiSettings,
     lang: Lang,
 ) -> impl Fn(&mut project_settings::ProjectUiSettings) {
-    let labels = gtk4::SizeGroup::new(gtk4::SizeGroupMode::Horizontal);
     let t = i18n::I18n::new(lang);
     page.append(
         &gtk4::Label::builder()
@@ -32,6 +38,8 @@ pub fn append_choices(
             .label(t.text("ui-project-cloud-mode-hint"))
             .xalign(0.0)
             .wrap(true)
+            .wrap_mode(gtk4::pango::WrapMode::WordChar)
+            .max_width_chars(40)
             .build(),
     );
 
@@ -49,7 +57,7 @@ pub fn append_choices(
                 }
             });
         for id in nodes {
-            let row = adw::ActionRow::builder().title(gtk4::glib::markup_escape_text(id)).build();
+            let row = provider_fields(id);
             if let Some(node) = config.as_ref().and_then(|config| config.get("nodes")?.get(id)) {
                 let address = node.get("endpoint").or_else(|| node.get("base_url"))
                     .and_then(toml::Value::as_str).unwrap_or_default();
@@ -57,7 +65,7 @@ pub fn append_choices(
                     address, node.get("tier").and_then(toml::Value::as_str),
                     node.get("rpm_limit").and_then(toml::Value::as_integer),
                 );
-                row.set_subtitle(&tags.join(" · "));
+                row.append(&gtk4::Label::builder().label(tags.join(" · ")).xalign(0.0).wrap(true).build());
             }
             let role = gtk4::ComboBoxText::new();
             role.set_widget_name(&format!("pool-role-{id}"));
@@ -91,11 +99,10 @@ pub fn append_choices(
                     }
                 }
             });
-            let fields = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
-            fields.append(&super::settings_row(&labels, &t.text("ui-project-provider-role"), &role));
-            fields.append(&super::settings_row(&labels, &t.text("ui-project-pool-priority"), &priority));
-            row.add_suffix(&fields);
-            row.add_suffix(&detach);
+            row.append(&super::settings_row(&t.text("ui-project-provider-role"), &role));
+            row.append(&super::settings_row(&t.text("ui-project-pool-priority"), &priority));
+            detach.set_halign(gtk4::Align::End);
+            row.append(&detach);
             group.append(&row);
             pool_rows.push((id.clone(), role, priority, attached));
         }
@@ -136,7 +143,7 @@ pub fn append_choices(
     let selected_only = gtk4::CheckButton::with_label(&t.text("ui-project-provider-selected-only"));
     search.set_hexpand(true);
     selected_only.set_halign(gtk4::Align::End);
-    browse.append(&super::settings_row(&labels, &t.text("common-search"), &search));
+    browse.append(&super::settings_row(&t.text("common-search"), &search));
     browse.append(&selected_only);
     let list = gtk4::ListBox::new();
     list.set_selection_mode(gtk4::SelectionMode::None);
@@ -163,7 +170,6 @@ pub fn append_choices(
         let saved = saved.clone();
         let selectors = selectors.clone();
         let model_entries = model_entries.clone();
-        let labels = labels.clone();
         move |id: String,
               label: String,
               local: bool,
@@ -171,9 +177,8 @@ pub fn append_choices(
               default_model: Option<String>,
               initial_model: Option<String>| {
             let t = i18n::I18n::new(lang);
-            let row = adw::ActionRow::builder()
-                .title(gtk4::glib::markup_escape_text(&label))
-                .build();
+            let controls = provider_fields(&label);
+            let row = gtk4::ListBoxRow::builder().activatable(false).child(&controls).build();
             let mode = gtk4::DropDown::from_strings(&options.each_ref().map(String::as_str));
             mode.set_valign(gtk4::Align::Center);
             mode.update_property(&[gtk4::accessible::Property::Label(&label)]);
@@ -219,7 +224,6 @@ pub fn append_choices(
                     role.set_sensitive(mode.selected() != 0);
                 }
             });
-            let controls = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
             let fields = instance.map(|instance| {
                 let address_label = t.text("ui-project-local-instance-address");
                 let address_entry = gtk4::Entry::builder()
@@ -230,7 +234,7 @@ pub fn append_choices(
                 address_entry.update_property(&[
                     gtk4::accessible::Property::Label(&address_label),
                 ]);
-                controls.append(&super::settings_row(&labels, &address_label, &address_entry));
+                controls.append(&super::settings_row(&address_label, &address_entry));
                 (instance, address_entry)
             });
             if local {
@@ -255,14 +259,13 @@ pub fn append_choices(
                     gtk4::accessible::Property::Description(&model_hint),
                 ]);
                 model_entry.set_tooltip_text(Some(&model_hint));
-                controls.append(&super::settings_row(&labels, &model_label, &model_entry));
+                controls.append(&super::settings_row(&model_label, &model_entry));
                 model_entries
                     .borrow_mut()
                     .push((id.clone(), model_entry));
             }
-            controls.append(&super::settings_row(&labels, &t.text("ui-project-provider-mode"), &mode));
-            controls.append(&super::settings_row(&labels, &t.text("ui-project-provider-role"), &role));
-            row.add_suffix(&controls);
+            controls.append(&super::settings_row(&t.text("ui-project-provider-mode"), &mode));
+            controls.append(&super::settings_row(&t.text("ui-project-provider-role"), &role));
             list.append(&row);
             selectors
                 .borrow_mut()
@@ -326,9 +329,9 @@ pub fn append_choices(
             list.set_filter_func(move |row| {
                 row.widget_name() == category
                     && (!selected_only || row.has_css_class("project-provider-selected"))
-                    && row
-                        .downcast_ref::<adw::ActionRow>()
-                        .is_some_and(|row| row.title().to_lowercase().contains(&query))
+                    && row.child().and_then(|content| content.first_child())
+                        .and_downcast::<gtk4::Label>()
+                        .is_some_and(|title| title.text().to_lowercase().contains(&query))
             });
         }
     };
@@ -353,8 +356,10 @@ pub fn append_choices(
     engine_picker.set_active(Some(0));
     let add = gtk4::Button::with_label(&i18n::t(lang, "ui-project-local-instance-add"));
     add.set_sensitive(!engines.is_empty());
-    let controls = super::settings_row(&labels, &t.text("ui-project-local-instance-engine"), &engine_picker);
+    let controls = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     controls.set_visible(false);
+    controls.append(&super::settings_row(&t.text("ui-project-local-instance-engine"), &engine_picker));
+    add.set_halign(gtk4::Align::End);
     controls.append(&add);
     page.insert_child_after(&controls, Some(&categories));
     let weak_controls = controls.downgrade();
@@ -427,7 +432,6 @@ pub fn append_choices(
         let selectors = selectors.clone();
         let backups = backups.clone();
         let active_list = active_list.clone();
-        let labels = labels.clone();
         move || {
             while let Some(child) = active_list.first_child() {
                 active_list.remove(&child);
@@ -471,9 +475,7 @@ pub fn append_choices(
                 });
                 for (id, name, mode, _, _) in enabled {
                     let is_backup = order.contains(id);
-                    let row = adw::ActionRow::builder()
-                        .title(gtk4::glib::markup_escape_text(name))
-                        .build();
+                    let row = provider_fields(name);
                     let backup_toggle =
                         gtk4::CheckButton::with_label(&t.text("ui-project-active-backup"));
                     backup_toggle.set_valign(gtk4::Align::Center);
@@ -491,7 +493,7 @@ pub fn append_choices(
                             gtk4::glib::idle_add_local_once(move || list.notify("visible"));
                         }
                     });
-                    row.add_suffix(&backup_toggle);
+                    row.append(&backup_toggle);
                     let options = [
                         "ui-project-cloud-off",
                         "ui-project-cloud-normal",
@@ -510,7 +512,7 @@ pub fn append_choices(
                             gtk4::glib::idle_add_local_once(move || list.notify("visible"));
                         }
                     });
-                    row.add_suffix(&super::settings_row(&labels, &t.text("ui-project-provider-mode"), &choice));
+                    row.append(&super::settings_row(&t.text("ui-project-provider-mode"), &choice));
                     section.append(&row);
                 }
                 let (available_ids, names): (Vec<_>, Vec<_>) = rows
@@ -539,7 +541,8 @@ pub fn append_choices(
                 picker.set_hexpand(true);
                 let search_label = t.text("ui-project-active-search");
                 picker.update_property(&[gtk4::accessible::Property::Label(&search_label)]);
-                let controls = super::settings_row(&labels, &search_label, &picker);
+                let controls = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+                controls.append(&super::settings_row(&search_label, &picker));
                 let add = gtk4::Button::with_label(&t.text("ui-project-active-add"));
                 add.set_sensitive(!available_ids.is_empty());
                 let selectors = selectors.clone();
@@ -568,6 +571,7 @@ pub fn append_choices(
                         }
                     }
                 });
+                add.set_halign(gtk4::Align::End);
                 controls.append(&add);
                 let cloud_setup =
                     gtk4::Expander::new(Some(&t.text("ui-project-open-cloud-backup")));
@@ -602,9 +606,9 @@ pub fn append_choices(
                 model.set_tooltip_text(Some(&model_hint));
                 let add_local = gtk4::Button::with_label(&t.text("ui-project-local-instance-add"));
                 add_local.set_sensitive(!engine_choices.is_empty());
-                form.append(&super::settings_row(&labels, &t.text("ui-project-local-instance-engine"), &engines));
-                form.append(&super::settings_row(&labels, &address_label, &address));
-                form.append(&super::settings_row(&labels, &model_label, &model));
+                form.append(&super::settings_row(&t.text("ui-project-local-instance-engine"), &engines));
+                form.append(&super::settings_row(&address_label, &address));
+                form.append(&super::settings_row(&model_label, &model));
                 add_local.set_halign(gtk4::Align::End);
                 form.append(&add_local);
                 setup.set_child(Some(&form));
