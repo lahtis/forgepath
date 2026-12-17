@@ -81,7 +81,6 @@ pub(crate) struct PackageSource {
 
 #[derive(Deserialize)]
 struct EditablePackage {
-    policy_toml: String,
     revision: String,
 }
 
@@ -146,11 +145,19 @@ pub(crate) fn button(
 }
 
 pub(crate) async fn import_draft(path: PathBuf) -> Result<(toml::Value, PackageSource), String> {
-    let args = ["providers", "package-edit", "--"].map(OsStr::new);
-    let args = [args.as_slice(), &[path.as_os_str()]].concat();
+    let directory = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let policy = directory.path().join("policy.toml");
+    let args = [
+        OsStr::new("providers"),
+        OsStr::new("package-edit"),
+        OsStr::new("--policy-output"),
+        policy.as_os_str(),
+        OsStr::new("--"),
+        path.as_os_str(),
+    ];
     let draft: EditablePackage = forgepath_json_args(&args, None).await?;
-    let value = draft
-        .policy_toml
+    let value = std::fs::read_to_string(policy)
+        .map_err(|error| error.to_string())?
         .parse::<toml::Value>()
         .map_err(|error| error.to_string())?;
     Ok((

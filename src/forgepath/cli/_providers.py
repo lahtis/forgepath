@@ -121,6 +121,7 @@ def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
     p_view.set_defaults(func=cmd_provider_package_view)
 
     p_edit = sub.add_parser("package-edit", help="Open a package as an editable rules document (JSON)")
+    p_edit.add_argument("--policy-output", type=Path, required=True, help="New file for the editable TOML")
     p_edit.add_argument("package", type=Path)
     p_edit.set_defaults(func=cmd_provider_package_edit)
 
@@ -1491,11 +1492,12 @@ def cmd_provider_package_edit(args: argparse.Namespace) -> int:
 
     try:
         result = import_editor_package(args.package)
+        with args.policy_output.open("x", encoding="utf-8") as policy:
+            policy.write(result.pop("policy_toml"))
     except (ValueError, OSError) as exc:
         eprint(f"error: {exc}")
         return 2
-    # Machine protocol. An editor needs the exact rule strings for round-trip editing.
-    print(json.dumps(result, ensure_ascii=False), flush=True)
+    print_json(result)
     return 0
 
 

@@ -23,9 +23,14 @@ pub(super) struct PackageSource {
     revision: String,
 }
 
-#[derive(Deserialize)]
 struct EditablePackage {
     policy_toml: String,
+    revision: String,
+    report: Report,
+}
+
+#[derive(Deserialize)]
+struct ImportReport {
     revision: String,
     report: Report,
 }
@@ -321,9 +326,21 @@ fn inspect(program: &OsStr, path: &Path) -> Result<Report, String> {
 }
 
 fn import(program: &OsStr, path: &Path) -> Result<EditablePackage, String> {
+    let directory = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let policy = directory.path().join("policy.toml");
     let mut command = Command::new(program);
-    command.args(["providers", "package-edit", "--"]).arg(path);
-    run_json(command, None)
+    command
+        .args(["providers", "package-edit", "--policy-output"])
+        .arg(&policy)
+        .arg("--")
+        .arg(path);
+    let response: ImportReport = run_json(command, None)?;
+    let policy_toml = std::fs::read_to_string(policy).map_err(|error| error.to_string())?;
+    Ok(EditablePackage {
+        policy_toml,
+        revision: response.revision,
+        report: response.report,
+    })
 }
 
 fn export(
