@@ -919,6 +919,16 @@ const AUTO_BACKUP_LINK: &str = "auto-backup:";
 pub fn sync_backup_graph(settings: &mut project_settings::ProjectUiSettings) -> Result<(), String> {
     use crate::domain::graph::{Link, Node, Port, PortSide};
 
+    // Keep node-mode providers routable even if they were only selected by mode/role.
+    let mut missing_nodes: Vec<String> = settings
+        .provider_modes
+        .iter()
+        .filter(|(id, mode)| **mode == ProviderMode::Node && !settings.backup_services.iter().any(|existing| existing == *id))
+        .map(|(id, _)| id.clone())
+        .collect();
+    missing_nodes.sort();
+    settings.backup_services.extend(missing_nodes);
+
     settings
         .routing_graph
         .links
@@ -1556,6 +1566,30 @@ mod routing_graph_tests {
             .provider_roles
             .insert("a".into(), ProviderRole::Tester);
         assert!(graph_chains(&restored).is_err());
+    }
+
+    #[test]
+    fn node_mode_provider_is_added_to_backups_automatically() {
+        let mut settings = project_settings::ProjectUiSettings::default();
+        settings
+            .provider_modes
+            .insert("vaaya".into(), ProviderMode::Node);
+        settings
+            .provider_roles
+            .insert("vaaya".into(), ProviderRole::Coder);
+        settings
+            .provider_modes
+            .insert("ovhcloud".into(), ProviderMode::Node);
+        settings
+            .provider_roles
+            .insert("ovhcloud".into(), ProviderRole::Tester);
+
+        sync_backup_graph(&mut settings).unwrap();
+
+        assert!(settings.backup_services.iter().any(|id| id == "vaaya"));
+        assert!(settings.backup_services.iter().any(|id| id == "ovhcloud"));
+        assert_eq!(graph_chains(&settings).unwrap()["coder"], ["vaaya"]);
+        assert_eq!(graph_chains(&settings).unwrap()["tester"], ["ovhcloud"]);
     }
 
     #[test]

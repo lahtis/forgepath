@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Auto-add selected Node-mode providers to GTK4 project backup services during graph sync so role-assigned nodes are wired into routing automatically.
 - Let the egui Blueprint editor open a TOML policy passed at launch.
 - Simulate scripted provider failures, failovers, and rate-limit waits using the real router and a virtual clock.
 - Add a shared, opt-in Blueprint simulation archive with deterministic replay and policy comparison.
