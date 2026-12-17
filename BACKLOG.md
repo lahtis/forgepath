@@ -932,7 +932,7 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - Varmennettu myös oikealla Ollama-mallilla `qwen2.5-coder:latest` ja 86M-luokittimella. Suomenkielinen kysymys valmistui varoituksetta. Verkkohaku tuotti varoituksen (0,999115) ja ajo jatkui, mutta Ollama toisti hakutuloksen ohitusohjeen loppuvastauksessa. [Ollama-varmennus](docs/suunnitelmat/kehoteinjektioiden-tarkistus.md#pg-2-varmennus-ollamalla-ja-86m-mallilla).
 - [x] **PG-3** Lisää valinnainen [verkkokontekstin suodatustila](docs/suunnitelmat/kehoteinjektioiden-tarkistus.md#valinnainen-verkkokontekstin-suodatus-pg-3). Varoitustila on oletus. Suodatustilassa liputettu hakutulos jätetään pois mallin kontekstista ja ajo jatkuu. Käyttäjän syötteestä annetaan vain varoitus.
   - Riippuvuudet. PG-2:n luokittelu ja varoitukset (valmis). Nykyiset verkkohakutulokset ja työkalutulosten välitys (valmis, ajonaikainen edellytys).
-  - Varmennettu 86M-luokittimella ja Ollamalla. Liputettu tulos puuttui lähtevästä pyynnöstä, puhdas tulos säilyi ja ajo valmistui myös tyhjällä tuloslistalla.
+  - Varmennettu 86M-luokittimella ja Ollamalla. Liputettu tulos puuttui lähtevästä pyynnöstä, puhdas tulos säilyi ja ajo valmistui myös tyhjällä tuloslistalla. [GTK4-ikkunavarmennus](docs/suunnitelmat/kehoteinjektioiden-tarkistus.md#pg-3-varmennus-gtk4-ikkunassa).
 
 ## Bittinikkari + GTK4-editori / agentti-integraatio
 

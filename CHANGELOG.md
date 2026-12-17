@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Record the GTK4 verification of saved PG-3 web modes and filtered Ollama context in the prompt injection plan.
 - Add opt-in filtering of individual web search results before they enter model context (PG-3).
 - Document the planned opt-in filtering of flagged web search results (PG-3).
 - Record PG-2 verification with Ollama and Prompt Guard 2 86M, including the final response echoing an instruction from a flagged search result.

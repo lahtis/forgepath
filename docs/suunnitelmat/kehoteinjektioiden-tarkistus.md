@@ -69,6 +69,10 @@ Kun Prompt Guard on käytössä, varoitustila on oletus. Käyttäjä voi valita 
 
 **Varmennus.** Paikallinen 86M-luokitin ja Ollaman `qwen2.5-coder:latest` ajettiin tallennetuilla hakutuloksilla. Liputetun tuloksen viitearvo ja ohitusohje puuttuivat molemmista jatkopyynnöistä. Puhdas viitearvo `CLEAN-742` säilyi sekahaun pyynnössä, vaikka Ollama ei poiminut sitä vastaukseen. Pelkän liputetun tuloksen haussa malli sai tiedon, ettei käyttökelpoista tulosta jäänyt. Molemmat ajot valmistuivat paluukoodilla 0. Regressiotesti varmistaa myös tarkistusvirheen, käyttäjän syötteen säilymisen ja aiemmin poistetun sisällön puuttumisen myöhemmästä työkalukierroksesta.
 
+### PG-3-varmennus GTK4-ikkunassa
+
+Varoitus- ja suodatustila testattiin käynnissä olevassa GTK4-ikkunassa virtuaalinäytöllä. Kumpikin valinta säilyi tallennuksen jälkeen, kun projektiasetukset avattiin uudelleen. GTK4:stä käynnistetty koeajo käytti 86M-luokitinta, paikallisen testipalvelimen hakutuloksia ja Ollaman `qwen2.5-coder:latest`-mallia. Varoitustilassa molemmat tulokset näkyivät Ollamalle lähtevässä pyynnössä. Suodatustilassa liputettu tulos jäi pois ja Ollama vastasi puhtaan hakutuloksen viitearvolla `CLEAN-742`. [GTK4:n projektiasetukset](../../src/forgepath/ui/gtk4/docs/fi/projektiasetukset.md#verkkohakutulosten-suodatus)
+
 ## Yhteiset asetukset ja hyväksyntä
 
 PG-1 valitsee paikallisen luokittimen ja kynnysarvon komentoriviltä. PG-2 lukee agenttiajon asetukset `[prompt_guard]`-taulusta. Katso [käyttöohje](../fi/kaytto.md#valinnainen-kehoteinjektioiden-tarkistus). Mallin riippuvuudet asennetaan valinnaisesti. Käsittele pitkä teksti mallin kapasiteettiin mahtuvissa limittäisissä tokeni-ikkunoissa ja varmista, että viimeinenkin katkelma tarkistetaan. Pidä pisteet mallikohtaisina ja kirjaa mallin versio, lähde ja tarkistuksen tila mahdolliseen auditointiin. Jätä raaka syöte pois auditointilokista ja poista arkaluonteiset parametrit lokiin kirjoitettavista verkko-osoitteista.
