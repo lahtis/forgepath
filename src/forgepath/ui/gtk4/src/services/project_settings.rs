@@ -34,6 +34,11 @@ pub struct ProjectUiSettings {
     #[serde(default)]
     pub rate_limits_enabled: bool,
 
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_guard_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub prompt_guard_model_path: String,
+
     // Security-sensitive core config (tools.exec / tools.git_write).
     #[serde(default)]
     pub run_shell_enabled: bool,
@@ -221,6 +226,52 @@ pub fn resolve_provider_url(url: &str, values: Option<&ProviderAddress>) -> Resu
 
 fn default_true() -> bool { true }
 
+// A generated config lives outside the project. Resolve model paths against
+// their original base before handing the generated file to Python.
+pub fn apply_prompt_guard(
+    root: &mut toml::Table,
+    settings: &ProjectUiSettings,
+    project: &Path,
+    source: Option<&Path>,
+) -> Result<(), String> {
+    use toml::Value;
+
+    if settings.prompt_guard_enabled == Some(false) {
+        root.remove("prompt_guard");
+        return Ok(());
+    }
+
+    if settings.prompt_guard_enabled == Some(true) {
+        let path = settings.prompt_guard_model_path.trim();
+        if path.is_empty() {
+            return Err("Prompt Guard requires a local model directory".into());
+        }
+        let table = root.entry("prompt_guard").or_insert_with(|| Value::Table(Default::default()));
+        let table = table.as_table_mut().ok_or("Invalid prompt_guard table")?;
+        table.insert("model_path".into(), Value::String(model_path_from(path, project)));
+        return Ok(());
+    }
+
+    if let Some(path) = root.get_mut("prompt_guard").and_then(Value::as_table_mut)
+        .and_then(|table| table.get_mut("model_path"))
+    {
+        if let (Some(value), Some(source)) = (path.as_str(), source) {
+            let resolved = source.canonicalize().unwrap_or_else(|_| source.to_owned());
+            if let Some(base) = resolved.parent() {
+                *path = Value::String(model_path_from(value.trim(), base));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn model_path_from(path: &str, base: &Path) -> String {
+    if path.is_empty() || path == "~" || path.starts_with("~/") {
+        return path.to_owned();
+    }
+    base.join(path).to_string_lossy().into_owned()
+}
+
 pub fn projects_dir() -> Option<PathBuf> {
     dirs::config_dir().map(|p| p.join("forgepath").join("projects"))
 }
@@ -372,6 +423,39 @@ mod tests {
         assert_eq!(loaded.notes, "Updated");
         let (file, _) = find_project_settings(dir.path(), &second.path).unwrap();
         assert_eq!(file, dir.path().join("My Repo-2.toml"));
+    }
+
+    #[test]
+    fn prompt_guard_preserves_inherited_threshold_and_resolves_model_paths() {
+        let project = tempfile::tempdir().unwrap();
+        let core = tempfile::tempdir().unwrap();
+        let source = core.path().join("config.toml");
+        let text = "[prompt_guard]\nmodel_path = \"models/22M\"\nthreshold = 0.75\n";
+        fs::write(&source, text).unwrap();
+        let original: toml::Table = toml::from_str(text).unwrap();
+        let mut settings: ProjectUiSettings = toml::from_str("name = \"demo\"").unwrap();
+        assert_eq!(settings.prompt_guard_enabled, None);
+
+        let mut inherited = original.clone();
+        apply_prompt_guard(&mut inherited, &settings, project.path(), Some(&source)).unwrap();
+        let expected = core.path().canonicalize().unwrap().join("models/22M");
+        assert_eq!(inherited["prompt_guard"]["model_path"].as_str(), expected.to_str());
+
+        settings.prompt_guard_enabled = Some(true);
+        assert!(apply_prompt_guard(&mut inherited, &settings, project.path(), Some(&source)).is_err());
+        settings.prompt_guard_model_path = "models/86M".into();
+        apply_prompt_guard(&mut inherited, &settings, project.path(), Some(&source)).unwrap();
+        assert_eq!(inherited["prompt_guard"]["model_path"].as_str(), project.path().join("models/86M").to_str());
+        assert_eq!(inherited["prompt_guard"]["threshold"].as_float(), Some(0.75));
+
+        settings.prompt_guard_enabled = Some(false);
+        let body = toml::to_string(&settings).unwrap();
+        let restored: ProjectUiSettings = toml::from_str(&body).unwrap();
+        assert_eq!(restored.prompt_guard_enabled, Some(false));
+        assert_eq!(restored.prompt_guard_model_path, "models/86M");
+        apply_prompt_guard(&mut inherited, &restored, project.path(), Some(&source)).unwrap();
+        assert!(!inherited.contains_key("prompt_guard"));
+        assert_eq!(fs::read_to_string(source).unwrap(), text);
     }
 
     #[test]

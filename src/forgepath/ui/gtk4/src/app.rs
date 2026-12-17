@@ -1304,6 +1304,44 @@ fn rebuild_project_settings_page(
     let sec_hint = gtk4::Label::builder().label(&t.text("ui-project-security-hint")).halign(gtk4::Align::Start).wrap(true).css_classes(["dim-label"]).build();
     security_page.append(&sec_hint);
 
+    let guard_label = t.text("ui-project-prompt-guard");
+    let guard_mode = gtk4::ComboBoxText::new();
+    for (id, label) in [
+        ("inherit", "ui-project-prompt-guard-inherit"),
+        ("on", "ui-project-prompt-guard-on"),
+        ("off", "ui-project-prompt-guard-off"),
+    ] {
+        guard_mode.append(Some(id), &t.text(label));
+    }
+    guard_mode.set_active_id(Some(match cfg_init.prompt_guard_enabled {
+        Some(true) => "on",
+        Some(false) => "off",
+        None => "inherit",
+    }));
+    guard_mode.update_property(&[gtk4::accessible::Property::Label(&guard_label)]);
+    security_page.append(&gtk4::Label::builder().label(&guard_label).xalign(0.0).build());
+    security_page.append(&guard_mode);
+
+    let guard_model_label = t.text("ui-project-prompt-guard-model");
+    let guard_model = gtk4::Entry::builder().text(&cfg_init.prompt_guard_model_path).build();
+    guard_model.update_property(&[gtk4::accessible::Property::Label(&guard_model_label)]);
+    let guard_model_row = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+    guard_model_row.append(&gtk4::Label::builder().label(&guard_model_label).xalign(0.0).build());
+    guard_model_row.append(&guard_model);
+    guard_model_row.append(&gtk4::Label::builder()
+        .label(t.text("ui-project-prompt-guard-help"))
+        .wrap(true)
+        .xalign(0.0)
+        .build());
+    guard_model_row.set_visible(guard_mode.active_id().as_deref() == Some("on"));
+    let model_row = guard_model_row.downgrade();
+    guard_mode.connect_changed(move |combo| {
+        if let Some(row) = model_row.upgrade() {
+            row.set_visible(combo.active_id().as_deref() == Some("on"));
+        }
+    });
+    security_page.append(&guard_model_row);
+
     let run_shell_enabled_cb = gtk4::CheckButton::with_label(&t.text("ui-project-run-shell-enabled"));
     run_shell_enabled_cb.set_active(cfg_init.run_shell_enabled);
     security_page.append(&run_shell_enabled_cb);
@@ -1426,6 +1464,17 @@ fn rebuild_project_settings_page(
         next.hot_reload = hot_reload_cb.is_active();
         next.rate_limits_enabled = rate_limits_cb.is_active();
         next.auto_sync_models = auto_sync.active_id().unwrap_or_else(|| "off".into()).to_string();
+        next.prompt_guard_enabled = match guard_mode.active_id().as_deref() {
+            Some("on") => Some(true),
+            Some("off") => Some(false),
+            _ => None,
+        };
+        next.prompt_guard_model_path = guard_model.text().trim().to_owned();
+        if next.prompt_guard_enabled == Some(true) && next.prompt_guard_model_path.is_empty() {
+            save_status.set_label(&crate::i18n::t(lang, "ui-project-prompt-guard-missing-model"));
+            guard_model.grab_focus();
+            return;
+        }
         next.run_shell_enabled = run_shell_enabled_cb.is_active();
         next.run_shell_mode = run_shell_mode.active_id().unwrap_or_else(|| "allowlist".into()).to_string();
         next.run_shell_runner = run_shell_runner.active_id().unwrap_or_else(|| "local".into()).to_string();

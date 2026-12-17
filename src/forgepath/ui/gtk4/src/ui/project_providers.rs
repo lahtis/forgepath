@@ -1126,6 +1126,7 @@ pub fn project_run_config(
     ];
     if chains.is_empty() && saved.routing_state_db.is_empty()
         && saved.node_pool_selection.is_none()
+        && saved.prompt_guard_enabled.is_none()
         && ai_limits.iter().all(|(_, value)| value.is_none())
         && ui_settings.model_context_windows.is_empty()
     {
@@ -1163,6 +1164,7 @@ pub fn project_run_config(
     let root = config
         .as_table_mut()
         .ok_or("Invalid Forgepath configuration")?;
+    project_settings::apply_prompt_guard(root, &saved, Path::new(project), source.as_deref())?;
     if let Some(selected) = &saved.node_pool_selection {
         let mut assigned = BTreeSet::new();
         if let Some(nodes) = root.get_mut("nodes").and_then(Value::as_table_mut) {

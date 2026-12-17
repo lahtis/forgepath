@@ -799,3 +799,11 @@ simulation-history = Simulaatiohistoria
 simulation-history-open = Avaa tulos
 simulation-history-reuse = Käytä syötettä
 simulation-history-error = Simulaatiohistorian virhe ({ $error }).
+
+ui-project-prompt-guard = Prompt Guard -tarkistus
+ui-project-prompt-guard-inherit = Python-asetuksen mukaan
+ui-project-prompt-guard-on = Käytössä (vain varoitukset)
+ui-project-prompt-guard-off = Pois käytöstä
+ui-project-prompt-guard-model = Paikallisen mallin hakemisto
+ui-project-prompt-guard-help = Anna Llama Prompt Guard 2:n 22M- tai 86M-mallihakemisto. Suhteellinen polku alkaa projektin hakemistosta.
+ui-project-prompt-guard-missing-model = Anna paikallisen Prompt Guard -mallin hakemisto ennen tallentamista.

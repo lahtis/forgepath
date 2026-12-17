@@ -7,7 +7,7 @@ Erillinen GTK4/Libadwaita-käyttöliittymä Forgepathille. UI on asiakas: ydin/C
 - [Suunnitteluchat ja suunnitelma-ajon jatkaminen komennoilla `/run` ja `/continue`](docs/fi/suunnitteluchat.md)
 - [Mallit ja palveluyhteydet](docs/fi/mallit-ja-yhteydet.md)
 - [Pilvipalveluntarjoajien katalogi](docs/fi/palveluntarjoajakatalogi.md)
-- [Projektiasetukset](docs/fi/projektiasetukset.md)
+- [Projektiasetukset](docs/fi/projektiasetukset.md) ja [Prompt Guard -tarkistus](docs/fi/projektiasetukset.md#prompt-guard--tarkistus)
 - [Solmupooli (Nodes)](docs/fi/asetukset-ja-profiilit.md#solmupooli-nodes)
 - [Ajohistoria](docs/fi/ajohistoria.md)
 - [Virhesäännöt ja simulointi](docs/fi/virhesaannot.md)

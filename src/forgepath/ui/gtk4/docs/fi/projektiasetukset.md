@@ -23,6 +23,12 @@ Toteutusajon Planner-ketju muodostuu projektissa **Normaali**-tilaan ja **Planne
 
 Projektiasetusten **Reitityksen tilatietokanta** vaikuttaa GTK4:stä käynnistettyihin toteutusajoihin. **Python-asetuksen mukaan** käyttää Pythonin asetusta. **Käytä oletustietokantaa (auto)**, **Oma SQLite-tiedosto** ja **Pois käytöstä** ohittavat sen projektikohtaisesti ajon väliaikaisessa asetustiedostossa. Alkuperäistä Pythonin asetustiedostoa ei muokata.
 
+## Prompt Guard -tarkistus
+
+Avaa **Projektin asetukset → Turvallisuus → Prompt Guard -tarkistus**. Valitse **Käytössä (vain varoitukset)** ja anna paikallisen Llama Prompt Guard 2 22M- tai 86M-mallin hakemisto. Suhteellinen polku alkaa projektin hakemistosta. Käytä Python-ympäristöä, jossa Forgepathin `prompt-guard`-lisäriippuvuudet on asennettu. [Pythonin käyttöohje](../../../../../../docs/fi/kaytto.md#valinnainen-kehoteinjektioiden-tarkistus)
+
+**Pois käytöstä** ohittaa tarkistuksen tälle projektille käynnistetyissä GTK4-toteutusajoissa. **Python-asetuksen mukaan** perii ajon käyttämän asetustiedoston valinnan ja on oletus. Tallenna projektin asetukset. Valinnat vaikuttavat GTK4:stä käynnistettyihin toteutusajoihin ajon väliaikaisen asetustiedoston kautta.
+
 ## Projektirakenne ja .gitignore
 
 Avaa projektiasetusten **Rakenne**-osio napsauttamalla sen otsikkoa. Kansiorakenteen asetusten alla olevassa **.gitignore**-editorissa voi liittää useita rivejä kerralla. **Lisää** tallentaa uudet rivit heti ja näyttää ne rivittyvinä tunnisteina, ja tunnisteen X poistaa kyseisen rivin. **Tallenna .gitignore** kirjoittaa muutokset projektin tiedostoon. Jos tiedosto on muuttunut avaamisen jälkeen, avaa projektiasetukset uudelleen ennen tallennusta.
