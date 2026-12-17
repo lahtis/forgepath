@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Align labels and controls and space out settings rows on all project settings tabs.
 - Align application settings labels and controls on the same row, add spacing between rows, and fix the unused import warning in builds without GUI support.
 - Add a project setting for warning about or filtering flagged web search results in Prompt Guard.
 - Record live GTK4 verification that saved Prompt Guard settings affect Ollama runs.

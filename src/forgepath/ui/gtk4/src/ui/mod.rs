@@ -52,3 +52,27 @@ pub mod plan_history;
 
 #[cfg(feature = "gui")]
 pub mod simulation_history;
+
+pub fn settings_row(
+    labels: &gtk4::SizeGroup,
+    caption: &str,
+    control: &impl gtk4::prelude::IsA<gtk4::Widget>,
+) -> gtk4::Box {
+    use gtk4::prelude::*;
+
+    let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 16);
+    let label = gtk4::Label::builder()
+        .label(caption)
+        .xalign(0.0)
+        .valign(gtk4::Align::Center)
+        .wrap(true)
+        .max_width_chars(32)
+        .build();
+    labels.add_widget(&label);
+    let control: &gtk4::Widget = control.as_ref();
+    control.set_hexpand(true);
+    control.update_property(&[gtk4::accessible::Property::Label(caption)]);
+    row.append(&label);
+    row.append(control);
+    row
+}

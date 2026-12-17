@@ -603,6 +603,7 @@ ui-project-settings-roles-tab = Models and providers
 ui-project-provider-local = Local
 ui-project-provider-cloud = Cloud providers
 
+ui-project-provider-mode = Mode
 ui-project-provider-role = Role
 ui-project-add-provider-node = Add provider node
 

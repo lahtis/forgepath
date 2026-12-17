@@ -603,6 +603,7 @@ ui-project-settings-roles-tab = Mallit ja palvelut
 ui-project-provider-local = Paikalliset
 ui-project-provider-cloud = Pilvipalvelut
 
+ui-project-provider-mode = Käyttötapa
 ui-project-provider-role = Rooli
 ui-project-add-provider-node = Lisää palvelusolmu
 

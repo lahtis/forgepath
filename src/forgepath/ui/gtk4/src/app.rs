@@ -680,6 +680,7 @@ fn rebuild_project_settings_page(
         crate::services::project_settings::load_project_settings(&project_path),
     ));
     let cfg_init = cfg.borrow().clone();
+    let general_labels = gtk4::SizeGroup::new(gtk4::SizeGroupMode::Horizontal);
 
     let hint = gtk4::Label::builder()
         .label(&t.text("ui-project-settings-hint"))
@@ -693,16 +694,16 @@ fn rebuild_project_settings_page(
     let id_title = gtk4::Label::builder().label(&t.text("ui-project-settings-identity")).halign(gtk4::Align::Start).css_classes(["heading"]).build();
     page.append(&id_title);
     let name_entry = gtk4::Entry::builder().text(&cfg_init.name).placeholder_text(&t.text("ui-project-settings-name-placeholder")).build();
-    page.append(&name_entry);
+    page.append(&ui::settings_row(&general_labels, &t.text("ui-project-settings-name-placeholder"), &name_entry));
     let path_entry = gtk4::Entry::builder().text(&cfg_init.path).placeholder_text(&t.text("ui-project-settings-path-placeholder")).build();
     path_entry.set_editable(false);
-    page.append(&path_entry);
+    page.append(&ui::settings_row(&general_labels, &t.text("ui-project-settings-path-placeholder"), &path_entry));
     let notes = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
     notes.buffer().set_text(&cfg_init.notes);
-    let notes_frame = gtk4::Frame::new(Some(t.text("ui-project-settings-notes").as_str()));
     let notes_scroll = gtk4::ScrolledWindow::builder().min_content_height(80).child(&notes).build();
-    notes_frame.set_child(Some(&notes_scroll));
-    page.append(&notes_frame);
+    let notes_label = t.text("ui-project-settings-notes");
+    notes.update_property(&[gtk4::accessible::Property::Label(&notes_label)]);
+    page.append(&ui::settings_row(&general_labels, &notes_label, &notes_scroll));
 
     // Run defaults
     let run_title = gtk4::Label::builder().label(&t.text("ui-project-settings-run-defaults")).halign(gtk4::Align::Start).css_classes(["heading"]).margin_top(8).build();
@@ -714,10 +715,8 @@ fn rebuild_project_settings_page(
     page.append(&dry_run);
     page.append(&no_branch);
 
-    let core_cfg_label = gtk4::Label::builder().label(&t.text("ui-project-settings-core-config")).halign(gtk4::Align::Start).build();
-    page.append(&core_cfg_label);
     let core_cfg = gtk4::Entry::builder().text(&cfg_init.core_config_path).placeholder_text(&t.text("ui-project-settings-core-config-placeholder")).build();
-    page.append(&core_cfg);
+    page.append(&ui::settings_row(&general_labels, &t.text("ui-project-settings-core-config"), &core_cfg));
     let db_label = t.text("ui-project-routing-db");
     let routing_db = gtk4::ComboBoxText::new();
     routing_db.append(Some("inherit"), &t.text("ui-project-routing-db-inherit"));
@@ -730,33 +729,29 @@ fn rebuild_project_settings_page(
         "" => "inherit",
         _ => "custom",
     }));
-    routing_db.update_property(&[gtk4::accessible::Property::Label(&db_label)]);
-    page.append(&gtk4::Label::builder().label(&db_label).xalign(0.0).build());
-    page.append(&routing_db);
+    page.append(&ui::settings_row(&general_labels, &db_label, &routing_db));
     let routing_db_path = gtk4::Entry::new();
     let path_label = t.text("ui-project-routing-db-path");
     routing_db_path.set_placeholder_text(Some(&path_label));
-    routing_db_path.update_property(&[gtk4::accessible::Property::Label(&path_label)]);
+    let routing_path_row = ui::settings_row(&general_labels, &path_label, &routing_db_path);
     if routing_db.active_id().as_deref() == Some("custom") {
         routing_db_path.set_text(&cfg_init.routing_state_db);
     }
-    routing_db_path.set_visible(routing_db.active_id().as_deref() == Some("custom"));
-    let path_input = routing_db_path.downgrade();
+    routing_path_row.set_visible(routing_db.active_id().as_deref() == Some("custom"));
+    let path_input = routing_path_row.downgrade();
     routing_db.connect_changed(move |combo| {
         if let Some(input) = path_input.upgrade() {
             input.set_visible(combo.active_id().as_deref() == Some("custom"));
         }
     });
-    page.append(&routing_db_path);
+    page.append(&routing_path_row);
 
     let lan_label = t.text("ui-project-lan-allowlist");
     let lan_allowlist_entry = gtk4::Entry::builder()
         .text(&cfg_init.lan_allowlist)
         .placeholder_text(&t.text("ui-project-lan-allowlist-placeholder"))
         .build();
-    lan_allowlist_entry.update_property(&[gtk4::accessible::Property::Label(&lan_label)]);
-    page.append(&gtk4::Label::builder().label(&lan_label).xalign(0.0).build());
-    page.append(&lan_allowlist_entry);
+    page.append(&ui::settings_row(&general_labels, &lan_label, &lan_allowlist_entry));
 
     let tool_loop_cb = gtk4::CheckButton::with_label(&t.text("ui-project-tool-loop"));
     tool_loop_cb.set_active(cfg_init.tool_loop_default);
@@ -774,9 +769,7 @@ fn rebuild_project_settings_page(
     auto_sync.append(Some("suggest"), &t.text("ui-project-auto-sync-suggest"));
     auto_sync.append(Some("apply"), &t.text("ui-project-auto-sync-apply"));
     auto_sync.set_active_id(Some(match cfg_init.auto_sync_models.as_str() { "suggest" => "suggest", "apply" => "apply", _ => "off" }));
-    auto_sync.update_property(&[gtk4::accessible::Property::Label(&auto_sync_label)]);
-    page.append(&gtk4::Label::builder().label(&auto_sync_label).xalign(0.0).build());
-    page.append(&auto_sync);
+    page.append(&ui::settings_row(&general_labels, &auto_sync_label, &auto_sync));
 
     let role_page = gtk4::Box::builder().orientation(gtk4::Orientation::Vertical)
         .spacing(12).margin_top(20).margin_bottom(20).margin_start(20).margin_end(20).build();
@@ -784,7 +777,7 @@ fn rebuild_project_settings_page(
 
     use crate::services::{project_settings, router_drafts, settings};
     let address_editor = gtk4::Expander::new(Some(&t.text("ui-project-provider-addresses")));
-    let address_content = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    let address_content = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
     let address_help = gtk4::Label::builder()
         .label(t.text("ui-project-provider-addresses-help"))
         .wrap(true)
@@ -839,9 +832,10 @@ fn rebuild_project_settings_page(
         let address_rows = address_rows.clone();
         let rows = rows.clone();
         let providers = providers.clone();
+        let labels = general_labels.clone();
         move |id: &str, address: &project_settings::ProviderAddress| {
             if rows.borrow().contains_key(id) { return; }
-            let group = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+            let group = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
             let name = providers.get(id).map(|p| p.0.as_str()).unwrap_or(id);
             group.append(&gtk4::Label::builder().label(name).xalign(0.0).css_classes(["heading"]).build());
             let fields = providers.get(id).map(|p| p.2).unwrap_or([true; 4]);
@@ -849,7 +843,6 @@ fn rebuild_project_settings_page(
             let entries = std::array::from_fn(|index| {
                 let key = project_settings::ADDRESS_FIELDS[index];
                 let display = crate::i18n::t(lang, key);
-                let label = gtk4::Label::builder().label(&display).xalign(0.0).build();
                 let entry = gtk4::Entry::builder().text(values[index]).build();
                 let hint = crate::i18n::t(lang, ["ui-project-resource-hint", "ui-project-account-hint",
                     "ui-project-workspace-hint", "ui-project-region-hint"][index]);
@@ -857,8 +850,7 @@ fn rebuild_project_settings_page(
                 entry.update_property(&[gtk4::accessible::Property::Label(&display),
                     gtk4::accessible::Property::Description(&hint)]);
                 if fields[index] {
-                    group.append(&label);
-                    group.append(&entry);
+                    group.append(&ui::settings_row(&labels, &display, &entry));
                 }
                 entry
             });
@@ -929,9 +921,10 @@ fn rebuild_project_settings_page(
             }
         });
     }
-    address_content.append(&tier_filter);
-    address_content.append(&picker);
-    address_content.append(&add_address);
+    address_content.append(&ui::settings_row(&general_labels, &t.text("ui-project-provider-filter"), &tier_filter));
+    let address_picker_row = ui::settings_row(&general_labels, &t.text("ui-project-provider-id"), &picker);
+    address_picker_row.append(&add_address);
+    address_content.append(&address_picker_row);
     address_content.append(&address_rows);
     address_editor.set_child(Some(&address_content));
     page.append(&address_editor);
@@ -1020,11 +1013,9 @@ fn rebuild_project_settings_page(
     }
     if let Some(rebuild) = rebuild_gitignore_rows.borrow().as_ref() { rebuild(); }
 
-    let gi_add_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
     let gi_entry = gtk4::TextView::builder().monospace(true).wrap_mode(gtk4::WrapMode::WordChar).build();
     let input_label = crate::i18n::t(lang, "ui-gitignore-add-placeholder");
     gi_entry.update_property(&[gtk4::accessible::Property::Label(&input_label)]);
-    gi_content.append(&gtk4::Label::builder().label(&input_label).xalign(0.0).wrap(true).build());
     gi_entry.set_left_margin(8);
     gi_entry.set_right_margin(8);
     gi_entry.set_top_margin(6);
@@ -1033,7 +1024,7 @@ fn rebuild_project_settings_page(
         .has_frame(true).hexpand(true).child(&gi_entry).build();
     let gi_add = gtk4::Button::with_label(&crate::i18n::t(lang, "ui-gitignore-add"));
     gi_add.set_valign(gtk4::Align::End);
-    gi_add_row.append(&input);
+    let gi_add_row = ui::settings_row(&general_labels, &input_label, &input);
     gi_add_row.append(&gi_add);
     gi_content.append(&gi_add_row);
 
@@ -1055,12 +1046,10 @@ fn rebuild_project_settings_page(
             button.set_sensitive(profiles.get(picker.selected() as usize).is_some());
         }
     });
-    let profile_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-    profile_row.append(&gtk4::Label::new(Some(&profile_label)));
-    profile_row.append(&gi_profile);
+    let profile_row = ui::settings_row(&general_labels, &profile_label, &gi_profile);
     profile_row.append(&gi_defaults);
     let structure = gtk4::Expander::new(Some(&t.text("ui-project-structure")));
-    let structure_content = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+    let structure_content = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
     structure_content.append(&profile_row);
     let folders = gtk4::FlowBox::builder().selection_mode(gtk4::SelectionMode::None)
         .column_spacing(6).row_spacing(6).max_children_per_line(24).build();
@@ -1159,12 +1148,11 @@ fn rebuild_project_settings_page(
     structure_content.append(&create_structure);
     structure_content.append(&structure_status);
     let folder_label = t.text("ui-project-add-folders-hint");
-    structure_content.append(&gtk4::Label::builder().label(&folder_label).xalign(0.0).wrap(true).build());
     let folder_input = gtk4::TextView::builder().monospace(true).build();
     folder_input.update_property(&[gtk4::accessible::Property::Label(&folder_label)]);
-    let folder_input_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-    folder_input_row.append(&gtk4::ScrolledWindow::builder().min_content_height(72)
-        .has_frame(true).hexpand(true).child(&folder_input).build());
+    let folder_scroll = gtk4::ScrolledWindow::builder().min_content_height(72)
+        .has_frame(true).child(&folder_input).build();
+    let folder_input_row = ui::settings_row(&general_labels, &folder_label, &folder_scroll);
     let add_folders = gtk4::Button::with_label(&t.text("ui-gitignore-add"));
     add_folders.set_valign(gtk4::Align::End);
     folder_input_row.append(&add_folders);
@@ -1297,8 +1285,9 @@ fn rebuild_project_settings_page(
 
 
     // Security-sensitive settings tab
+    let security_labels = gtk4::SizeGroup::new(gtk4::SizeGroupMode::Horizontal);
     let security_page = gtk4::Box::builder().orientation(gtk4::Orientation::Vertical)
-        .spacing(8).margin_top(20).margin_bottom(20).margin_start(20).margin_end(20).build();
+        .spacing(12).margin_top(20).margin_bottom(20).margin_start(20).margin_end(20).build();
     let sec_title = gtk4::Label::builder().label(&t.text("ui-project-security-title")).halign(gtk4::Align::Start).css_classes(["heading"]).build();
     security_page.append(&sec_title);
     let sec_hint = gtk4::Label::builder().label(&t.text("ui-project-security-hint")).halign(gtk4::Align::Start).wrap(true).css_classes(["dim-label"]).build();
@@ -1318,16 +1307,12 @@ fn rebuild_project_settings_page(
         Some(false) => "off",
         None => "inherit",
     }));
-    guard_mode.update_property(&[gtk4::accessible::Property::Label(&guard_label)]);
-    security_page.append(&gtk4::Label::builder().label(&guard_label).xalign(0.0).build());
-    security_page.append(&guard_mode);
+    security_page.append(&ui::settings_row(&security_labels, &guard_label, &guard_mode));
 
     let guard_model_label = t.text("ui-project-prompt-guard-model");
     let guard_model = gtk4::Entry::builder().text(&cfg_init.prompt_guard_model_path).build();
-    guard_model.update_property(&[gtk4::accessible::Property::Label(&guard_model_label)]);
-    let guard_model_row = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-    guard_model_row.append(&gtk4::Label::builder().label(&guard_model_label).xalign(0.0).build());
-    guard_model_row.append(&guard_model);
+    let guard_model_row = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+    guard_model_row.append(&ui::settings_row(&security_labels, &guard_model_label, &guard_model));
     guard_model_row.append(&gtk4::Label::builder()
         .label(t.text("ui-project-prompt-guard-help"))
         .wrap(true)
@@ -1339,9 +1324,7 @@ fn rebuild_project_settings_page(
     guard_web_mode.append(Some("warn"), &t.text("ui-project-prompt-guard-web-warn"));
     guard_web_mode.append(Some("filter"), &t.text("ui-project-prompt-guard-web-filter"));
     guard_web_mode.set_active_id(Some(if cfg_init.prompt_guard_filter_web { "filter" } else { "warn" }));
-    guard_web_mode.update_property(&[gtk4::accessible::Property::Label(&guard_web_label)]);
-    guard_model_row.append(&gtk4::Label::builder().label(&guard_web_label).xalign(0.0).build());
-    guard_model_row.append(&guard_web_mode);
+    guard_model_row.append(&ui::settings_row(&security_labels, &guard_web_label, &guard_web_mode));
     guard_model_row.set_visible(guard_mode.active_id().as_deref() == Some("on"));
     let model_row = guard_model_row.downgrade();
     guard_mode.connect_changed(move |combo| {
@@ -1359,44 +1342,44 @@ fn rebuild_project_settings_page(
     run_shell_mode.append(Some("allowlist"), &t.text("ui-project-run-shell-mode-allowlist"));
     run_shell_mode.set_active_id(Some("allowlist"));
     run_shell_mode.set_sensitive(false); // only allowlist supported by core
-    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-run-shell-mode")).xalign(0.0).build());
-    security_page.append(&run_shell_mode);
+    security_page.append(&ui::settings_row(&security_labels, &t.text("ui-project-run-shell-mode"), &run_shell_mode));
 
     let run_shell_runner = gtk4::ComboBoxText::new();
     for id in ["local", "oci", "bwrap"] { run_shell_runner.append(Some(id), id); }
     run_shell_runner.set_active_id(Some(match cfg_init.run_shell_runner.as_str() { "oci" => "oci", "bwrap" => "bwrap", _ => "local" }));
-    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-run-shell-runner")).xalign(0.0).build());
-    security_page.append(&run_shell_runner);
+    security_page.append(&ui::settings_row(&security_labels, &t.text("ui-project-run-shell-runner"), &run_shell_runner));
 
     let sandbox_profile = gtk4::ComboBoxText::new();
     for (id, label) in [("off","off"),("ci","ci"),("always","always")] { sandbox_profile.append(Some(id), label); }
     sandbox_profile.set_active_id(Some(match cfg_init.run_shell_sandbox_profile.as_str() { "ci"=>"ci","always"=>"always",_=>"off" }));
-    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-run-shell-sandbox-profile")).xalign(0.0).build());
-    security_page.append(&sandbox_profile);
+    security_page.append(&ui::settings_row(&security_labels, &t.text("ui-project-run-shell-sandbox-profile"), &sandbox_profile));
 
     let sandbox_runner = gtk4::ComboBoxText::new();
     for id in ["bwrap", "oci"] { sandbox_runner.append(Some(id), id); }
     sandbox_runner.set_active_id(Some(match cfg_init.run_shell_sandbox_runner.as_str() { "oci"=>"oci", _=>"bwrap" }));
-    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-run-shell-sandbox-runner")).xalign(0.0).build());
-    security_page.append(&sandbox_runner);
+    security_page.append(&ui::settings_row(&security_labels, &t.text("ui-project-run-shell-sandbox-runner"), &sandbox_runner));
 
     let timeout_entry = gtk4::Entry::builder().text(if cfg_init.run_shell_timeout_max==0 { "".into() } else { cfg_init.run_shell_timeout_max.to_string() }).placeholder_text("300").build();
-    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-run-shell-timeout")).xalign(0.0).build());
-    security_page.append(&timeout_entry);
+    security_page.append(&ui::settings_row(&security_labels, &t.text("ui-project-run-shell-timeout"), &timeout_entry));
 
     let allowlist_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(6).bottom_margin(6).left_margin(6).right_margin(6).build();
     allowlist_view.buffer().set_text(&cfg_init.run_shell_allowlist);
-    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-run-shell-allowlist")).xalign(0.0).build());
-    security_page.append(&gtk4::Frame::builder().child(&gtk4::ScrolledWindow::builder().min_content_height(70).child(&allowlist_view).build()).build());
+    let allowlist_label = t.text("ui-project-run-shell-allowlist");
+    allowlist_view.update_property(&[gtk4::accessible::Property::Label(&allowlist_label)]);
+    let allowlist_scroll = gtk4::ScrolledWindow::builder()
+        .min_content_height(70).has_frame(true).child(&allowlist_view).build();
+    security_page.append(&ui::settings_row(&security_labels, &allowlist_label, &allowlist_scroll));
 
     let denylist_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(6).bottom_margin(6).left_margin(6).right_margin(6).build();
     denylist_view.buffer().set_text(&cfg_init.run_shell_denylist);
-    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-run-shell-denylist")).xalign(0.0).build());
-    security_page.append(&gtk4::Frame::builder().child(&gtk4::ScrolledWindow::builder().min_content_height(50).child(&denylist_view).build()).build());
+    let denylist_label = t.text("ui-project-run-shell-denylist");
+    denylist_view.update_property(&[gtk4::accessible::Property::Label(&denylist_label)]);
+    let denylist_scroll = gtk4::ScrolledWindow::builder()
+        .min_content_height(50).has_frame(true).child(&denylist_view).build();
+    security_page.append(&ui::settings_row(&security_labels, &denylist_label, &denylist_scroll));
 
     let env_allow_entry = gtk4::Entry::builder().text(&cfg_init.run_shell_env_allowlist).placeholder_text("PATH,HOME,LANG").build();
-    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-run-shell-env-allowlist")).xalign(0.0).build());
-    security_page.append(&env_allow_entry);
+    security_page.append(&ui::settings_row(&security_labels, &t.text("ui-project-run-shell-env-allowlist"), &env_allow_entry));
 
     // git_write
     let git_title = gtk4::Label::builder().label(&t.text("ui-project-git-write-title")).halign(gtk4::Align::Start).css_classes(["heading"]).margin_top(8).build();
@@ -1411,8 +1394,7 @@ fn rebuild_project_settings_page(
     security_page.append(&git_write_confirm_cb);
     security_page.append(&git_write_clean_cb);
     let protected_entry = gtk4::Entry::builder().text(&cfg_init.git_write_protected_branches).placeholder_text("main,master").build();
-    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-git-write-protected")).xalign(0.0).build());
-    security_page.append(&protected_entry);
+    security_page.append(&ui::settings_row(&security_labels, &t.text("ui-project-git-write-protected"), &protected_entry));
 
     // OCI/bwrap
     let oci_title = gtk4::Label::builder().label(&t.text("ui-project-oci-title")).halign(gtk4::Align::Start).css_classes(["heading"]).margin_top(8).build();
@@ -1422,22 +1404,17 @@ fn rebuild_project_settings_page(
     let oci_network = gtk4::Entry::builder().text(&cfg_init.oci_network).placeholder_text("none").build();
     let oci_ro = gtk4::CheckButton::with_label(&t.text("ui-project-oci-read-only-root"));
     oci_ro.set_active(cfg_init.oci_read_only_root);
-    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-oci-executable")).xalign(0.0).build());
-    security_page.append(&oci_exec);
-    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-oci-image")).xalign(0.0).build());
-    security_page.append(&oci_image);
-    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-oci-network")).xalign(0.0).build());
-    security_page.append(&oci_network);
+    security_page.append(&ui::settings_row(&security_labels, &t.text("ui-project-oci-executable"), &oci_exec));
+    security_page.append(&ui::settings_row(&security_labels, &t.text("ui-project-oci-image"), &oci_image));
+    security_page.append(&ui::settings_row(&security_labels, &t.text("ui-project-oci-network"), &oci_network));
     security_page.append(&oci_ro);
 
     let bwrap_exec = gtk4::Entry::builder().text(&cfg_init.bwrap_executable).placeholder_text("bwrap").build();
     let bwrap_network = gtk4::Entry::builder().text(&cfg_init.bwrap_network).placeholder_text("none").build();
     let bwrap_ro = gtk4::CheckButton::with_label(&t.text("ui-project-bwrap-read-only-root"));
     bwrap_ro.set_active(cfg_init.bwrap_read_only_root);
-    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-bwrap-executable")).xalign(0.0).build());
-    security_page.append(&bwrap_exec);
-    security_page.append(&gtk4::Label::builder().label(&t.text("ui-project-bwrap-network")).xalign(0.0).build());
-    security_page.append(&bwrap_network);
+    security_page.append(&ui::settings_row(&security_labels, &t.text("ui-project-bwrap-executable"), &bwrap_exec));
+    security_page.append(&ui::settings_row(&security_labels, &t.text("ui-project-bwrap-network"), &bwrap_network));
     security_page.append(&bwrap_ro);
 
     let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);

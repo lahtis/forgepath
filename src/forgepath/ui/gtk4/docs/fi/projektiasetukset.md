@@ -1,5 +1,7 @@
 # Projektiasetukset
 
+Yleiset-, Mallit ja palvelut- sekä Turvallisuus-välilehdillä tekstikentän tai valintalaatikon otsikko on samalla asetusrivillä säätimen vieressä.
+
 ## Pilvipalveluiden tiliparametrit
 Täytä palvelun tilitunnus, resurssin nimi, työtila tai alue, jos osoitemalli tarvitsee sitä. Jos palvelun osoite on jo kokonainen, voit jättää tämän osion tyhjäksi.
 
