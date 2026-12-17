@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Use a numeric spin control for per-model context window overrides in GTK4 settings.
 - Add an explicit local-engine flag to GTK4 router drafts and show `num_ctx` only when it is enabled.
 - Show GTK4 router draft `num_ctx` only for Ollama/local providers and default it to 8192 when applicable.
 - Use a numeric spin control for provider `num_ctx` in GTK4 router drafts (min/max/step values, empty when unset).

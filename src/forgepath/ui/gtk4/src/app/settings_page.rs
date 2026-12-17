@@ -153,8 +153,11 @@ pub(super) fn build_settings_page(lang: Lang, settings_path: Option<std::path::P
     };
     let provider = combo("ui-settings-context-provider");
     let model = combo("ui-settings-context-model");
-    let window = numeric_entry("ui-settings-model-windows", None, 0);
-    window.set_placeholder_text(None);
+    let window_adj = gtk4::Adjustment::new(0.0, 0.0, 2_000_000.0, 1024.0, 8192.0, 0.0);
+    let window = gtk4::SpinButton::new(Some(&window_adj), 1024.0, 0);
+    window.set_numeric(true);
+    window.set_hexpand(true);
+    window.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-settings-model-windows"))]);
     let window_mode = mode_picker("ui-settings-model-windows");
     let window_row = setting_row("ui-settings-model-windows");
     window_row.append(&window_mode);
@@ -166,7 +169,7 @@ pub(super) fn build_settings_page(lang: Lang, settings_path: Option<std::path::P
             let manual = mode.active_id().as_deref() == Some("manual");
             window.set_sensitive(manual);
             if !manual {
-                window.set_text("");
+                window.set_value(0.0);
             }
         }
     });
@@ -210,19 +213,20 @@ pub(super) fn build_settings_page(lang: Lang, settings_path: Option<std::path::P
             window_mode.set_sensitive(key.is_some());
             remove_override.set_sensitive(key.is_some());
             window_mode.set_active_id(Some(if value.is_some() { "manual" } else { "auto" }));
-            window.set_sensitive(key.is_some() && value.is_some());
-            window.set_text(&value.map(|value| value.to_string()).unwrap_or_default());
+            let manual = key.is_some() && value.is_some();
+            window.set_sensitive(manual);
+            window.set_value(value.unwrap_or(0) as f64);
             *selected.borrow_mut() = key;
         }
     });
-    window.connect_changed({
+    window.connect_value_changed({
         let windows = windows.clone();
         let selected = selected.clone();
         move |entry| {
             let key = selected.borrow();
             let Some((id, model)) = key.as_ref() else { return; };
-            let text = entry.text();
-            if text.trim().is_empty() {
+            let value = entry.value() as u32;
+            if value == 0 {
                 let mut windows = windows.borrow_mut();
                 if let Some(models) = windows.get_mut(id) {
                     models.remove(model);
@@ -230,8 +234,8 @@ pub(super) fn build_settings_page(lang: Lang, settings_path: Option<std::path::P
                         windows.remove(id);
                     }
                 }
-            } else if let Ok(value) = text.trim().parse::<std::num::NonZeroU32>() {
-                windows.borrow_mut().entry(id.clone()).or_default().insert(model.clone(), value.get());
+            } else {
+                windows.borrow_mut().entry(id.clone()).or_default().insert(model.clone(), value);
             }
         }
     });
@@ -357,8 +361,8 @@ pub(super) fn build_settings_page(lang: Lang, settings_path: Option<std::path::P
                 status.set_label(&crate::i18n::t(selected_lang, "ui-settings-response-invalid"));
                 return;
             }
-            let value = window.text();
-            if window_mode.active_id().as_deref() == Some("manual") && value.trim().parse::<std::num::NonZeroU32>().is_err() {
+            let window_value = window.value() as u32;
+            if window_mode.active_id().as_deref() == Some("manual") && window_value == 0 {
                 status.set_label(&crate::i18n::t(selected_lang, "ui-settings-response-invalid"));
                 return;
             }
