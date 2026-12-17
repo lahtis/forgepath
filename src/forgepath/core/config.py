@@ -1153,6 +1153,7 @@ class AgentConfig:
     tool_loop_default: bool = False
     prompt_guard_model_path: str = ""
     prompt_guard_threshold: float = 0.5
+    prompt_guard_web_mode: str = "warn"
     audit_log_path: str = ""
     hot_reload: bool = False
     model_policy: str = "dynamic-first"  # dynamic-first | static-only | off
@@ -1587,6 +1588,10 @@ class AgentConfig:
         if type(threshold) not in (int, float) or not 0 <= threshold <= 1:
             raise ValueError("prompt_guard.threshold must be between 0 and 1")
 
+        web_mode = guard.get("web_mode", "warn")
+        if web_mode not in ("warn", "filter"):
+            raise ValueError("prompt_guard.web_mode must be 'warn' or 'filter'")
+
         cfg = cls(
             providers=providers,
             role_chains=role_chains,
@@ -1610,6 +1615,7 @@ class AgentConfig:
             tool_loop_default=tool_loop_default,
             prompt_guard_model_path=model_path,
             prompt_guard_threshold=float(threshold),
+            prompt_guard_web_mode=web_mode,
             audit_log_path=audit_log_path,
             hot_reload=hot_reload,
             model_policy=model_policy,
@@ -1858,10 +1864,15 @@ class AgentConfig:
             out["notes_recall"] = self.notes_recall.to_dict()
         if self.scaffold != ScaffoldConfig():
             out["scaffold"] = self.scaffold.to_dict()
-        if self.prompt_guard_model_path or self.prompt_guard_threshold != 0.5:
+        if (
+            self.prompt_guard_model_path
+            or self.prompt_guard_threshold != 0.5
+            or self.prompt_guard_web_mode != "warn"
+        ):
             out["prompt_guard"] = {
                 "model_path": self.prompt_guard_model_path,
                 "threshold": self.prompt_guard_threshold,
+                "web_mode": self.prompt_guard_web_mode,
             }
         if self.skills != SkillsConfig():
             out["skills"] = asdict(self.skills)

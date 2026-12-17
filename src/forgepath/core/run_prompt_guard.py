@@ -1,4 +1,4 @@
-"""Warn about suspect inputs while preserving the original model request."""
+"""Apply Prompt Guard warnings and optional web search filtering."""
 
 from __future__ import annotations
 
@@ -19,8 +19,14 @@ class RunPromptGuard:
         self.classifier = None
         self.unavailable = False
 
-    def check(self, source: str, text: str, *, web: bool = False) -> str | None:
-        if not self.model_path or self.unavailable or not text.strip():
+    def check(
+        self, source: str, text: str, *, web: bool = False, omit: bool = False
+    ) -> str | None:
+        if not self.model_path or self.unavailable:
+            if omit:
+                return f"Warning: Prompt Guard unavailable; omitted {source}. Continuing."
+            return None
+        if not text.strip():
             return None
 
         model_path = Path(self.model_path)
@@ -40,7 +46,7 @@ class RunPromptGuard:
                     status = "warning"
                     window = (start, end)
         except Exception as exc:
-            self.unavailable = True
+            self.unavailable = self.classifier is None
             status = "unavailable"
             error = type(exc).__name__
 
@@ -70,11 +76,59 @@ class RunPromptGuard:
                     "status": status,
                     "model": model_path.name,
                     "threshold": self.threshold,
+                    **({"omitted": True} if omit and status != "completed" else {}),
                     **({"score": score} if status == "warning" else {}),
                 },
             ))
         if error:
+            if omit:
+                return f"Warning: Prompt Guard check unavailable ({error}); omitted {source}. Continuing."
             return f"Warning: Prompt Guard check unavailable ({error}); continuing this run."
         if status == "warning":
+            if omit:
+                return f"Warning: Prompt Guard omitted {source} (score {score:.3f}); continuing."
             return f"Warning: Prompt Guard flagged {source} (score {score:.3f}); continuing."
         return None
+
+
+    def filter_web_search(self, result: object) -> tuple[dict, list[str]]:
+        rows = result.get("results") if isinstance(result, dict) else None
+        if not isinstance(rows, list):
+            status = result.get("status") if isinstance(result, dict) else None
+            if status in ("error", "not_configured"):
+                return {"status": status, "results": [], "message": "Web search unavailable."}, []
+            return {"results": [], "message": "No usable web search results remain."}, [
+                "Warning: Prompt Guard omitted an unrecognized web search response. Continuing."
+            ]
+
+        kept = []
+        warnings = []
+        for index, row in enumerate(rows, 1):
+            source = f"web search result {index}"
+            if not isinstance(row, dict):
+                warnings.append(f"Warning: Prompt Guard omitted unrecognized {source}. Continuing.")
+                continue
+            fields = {
+                key: value for key in ("url", "title", "snippet", "content", "description")
+                if isinstance(value := row.get(key), str)
+            }
+            url = fields.get("url", "")
+            try:
+                parsed = urlsplit(url)
+                if parsed.scheme in ("http", "https") and parsed.hostname:
+                    source += f" ({parsed.scheme}://{parsed.hostname})"
+            except ValueError:
+                pass
+            if not any(value.strip() for value in fields.values()):
+                warnings.append(f"Warning: Prompt Guard omitted empty {source}. Continuing.")
+                continue
+            # Classify the complete result before rendering or truncating it.
+            if warning := self.check(source, "\n".join(fields.values()), omit=True):
+                warnings.append(warning)
+            else:
+                kept.append(fields)
+        return {
+            "omitted_results": len(rows) - len(kept),
+            "message": "Web search results filtered." if kept else "No usable web search results remain.",
+            "results": kept,
+        }, warnings

@@ -352,3 +352,55 @@ def test_prompt_guard_unavailable_warns_once_and_continues(temp_git_repo):
     events = collect_events(engine, "test prompt", tool_loop=True, dry_run=True, no_branch=True)
     assert sum("Prompt Guard check unavailable" in event.message for event in events) == 1
     assert events[-1].type == "success"
+
+
+def test_prompt_guard_filters_web_before_building_followup_context(temp_git_repo, monkeypatch):
+    from forgepath.core import run_prompt_guard
+    from forgepath.core.tools import builtin
+
+    prompt = "user marker"
+    removed = "TEAPOT-741"
+    retained = "clean reference"
+    broken = "classification failure"
+
+    class Classifier:
+        def __init__(self, path):
+            pass
+
+        def scores(self, text):
+            if broken in text:
+                raise RuntimeError("unavailable for this item")
+            yield 0, len(text), 0.5 if prompt in text or removed in text else 0.1
+
+    def web_search(query: str, max_results: int = 5):
+        rows = [
+            {"url": "https://example.com/flagged", "title": removed, "snippet": "flagged body"},
+            {"url": "https://example.org/broken", "snippet": broken},
+        ]
+        if query == "mixed":
+            rows.append({"url": "https://example.net/clean", "snippet": retained})
+        return {"results": rows, "raw": {"copy": rows}, "extra": removed}
+
+    monkeypatch.setattr(run_prompt_guard, "PromptGuard", Classifier)
+    monkeypatch.setattr(builtin, "web_search", web_search)
+    data = default_config_dict()
+    data["prompt_guard"] = {"model_path": ".", "web_mode": "filter"}
+    config = AgentConfig.from_dict(data, config_dir=temp_git_repo)
+    assert config.to_dict()["prompt_guard"]["web_mode"] == "filter"
+    router = FakeRouter([
+        '{"tool":"web_search","args":{"query":"mixed"}}',
+        '{"tool":"web_search","args":{"query":"all omitted"}}',
+        '{"final":"Continued."}',
+    ])
+    engine = ForgepathEngine(temp_git_repo, router, config)
+    events = collect_events(engine, prompt, tool_loop=True, dry_run=True)
+    assert events[-1].type == "success"
+    assert any("flagged user input" in event.message for event in events)
+    assert any("omitted web search result 1 (https://example.com) (score 0.500)" in event.message for event in events)
+    assert any("unavailable (RuntimeError); omitted web search result 2" in event.message for event in events)
+    for _, _, messages in router.calls[1:]:
+        context = "\n".join(message["content"] for message in messages)
+        assert prompt in context and retained in context
+        assert all(text not in context for text in (removed, broken, "flagged body", "/flagged", "/broken"))
+        assert '"omitted_results": 2' in context
+    assert any("No usable web search results remain." in message["content"] for message in router.calls[-1][2])

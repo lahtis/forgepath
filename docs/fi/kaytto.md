@@ -165,6 +165,8 @@ Voit vaihtaa 86M-malliin vaihtamalla hakemiston. Suhteellinen polku tulkitaan as
 
 Tarkistus arvioi tehtävänannon argumentista tai stdinistä ennen ensimmäistä mallikutsua. Se arvioi myös ajon keräämää projektiaineistoa sekä työkalukierroksilla mallille valmisteltuja tuloksia, kuten verkkohakukatkelmia ja dokumentaatiotietoja. Varoitus kertoo syötteen lähteen ja pisteet. Verkkotuloksesta näytetään palvelimen alkuperä, kun se voidaan päätellä tarkistetusta ikkunasta. Varoitus tai luokittimen virhe sallii ajon jatkua. `--json` tulostaa varoitukset status-tapahtumina, ja valinnainen auditointiloki kirjaa tarkistustilan ilman tarkistetun tekstin kopiota.
 
+Verkkohakutuloksille voi valita `[prompt_guard]`-taulussa asetuksen `web_mode = "filter"`. Oletus `web_mode = "warn"` välittää tulokset mallille ja näyttää mahdolliset varoitukset. Suodatustilassa kynnysarvon saavuttanut tai tarkistamatta jäänyt hakutulos jätetään pois kokonaisena. Mallille kerrotaan, montako tulosta ohitettiin, ja ajo jatkuu myös tyhjällä tuloslistalla. Käyttäjän oma tehtävänanto ja muut työkalutulokset käsitellään kuten varoitustilassa.
+
 ## Tietoturvakatselmus
 
 Kun `[roles.security]` on käytössä, `--orchestrate` raportoi Banditin löydökset ehdotuksen testikopiosta. Jos Tester ajoi Banditin samalle ehdotukselle, Security käyttää sen raporttia. Tarkistus toimii myös `--dry-run`-ajossa.

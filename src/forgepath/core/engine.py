@@ -1091,6 +1091,15 @@ class ForgepathEngine:
 
                         result = {"error": str(e)}
 
+                filtered_search = (
+                    tool_name == "web_search"
+                    and getattr(self.config, "prompt_guard_web_mode", "warn") == "filter"
+                )
+                if filtered_search:
+                    result, warnings = guard.filter_web_search(result)
+                    for warning in warnings:
+                        yield AgentEvent("status", warning)
+
                 try:
 
                     from .tools.result import summarize_tool_result
@@ -1221,7 +1230,7 @@ class ForgepathEngine:
                 safe_meta_line = scrub_secret_text(meta_line)
                 web = tool_name in {"web_search", "fetch_docs", "package_info"}
                 source = f"{'web context' if web else 'tool result'} ({tool_name})"
-                if warning := guard.check(source, safe_result_text, web=web):
+                if not filtered_search and (warning := guard.check(source, safe_result_text, web=web)):
                     yield AgentEvent("status", warning)
                 messages.append({
                     "role": "user",
