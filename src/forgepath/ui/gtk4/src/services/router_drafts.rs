@@ -45,6 +45,7 @@ pub struct RouterForm {
     pub models_addr: String,
     pub model_switching: bool,
     pub error_template: String,
+    pub local_engine: bool,
     pub num_ctx: String,
     pub tiers: Vec<TierForm>,
     pub research_status: String,
@@ -272,6 +273,9 @@ pub fn load_form_from_value(value: &toml::Value) -> Result<RouterForm, String> {
         error_template: error_template_reference(value).unwrap_or_default().to_owned(),
         model_switching: provider.and_then(|table| table.get("model_switching"))
             .and_then(toml::Value::as_bool).unwrap_or_default(),
+        local_engine: provider.and_then(|table| table.get("local_engine"))
+            .and_then(toml::Value::as_bool)
+            .unwrap_or_else(|| provider.and_then(|t| t.get("num_ctx")).is_some()),
         num_ctx: provider.and_then(|t| t.get("num_ctx")).map(value_to_string).unwrap_or_default(),
         tiers: load_tiers(provider),
         research_status: get_str(research, "status"),
@@ -357,6 +361,11 @@ pub fn apply_form(mut value: toml::Value, form: &RouterForm) -> Result<toml::Val
         provider.remove("models");
     } else {
         provider.insert("models".into(), toml::Value::Array(models));
+    }
+    if form.local_engine {
+        provider.insert("local_engine".into(), toml::Value::Boolean(true));
+    } else {
+        provider.remove("local_engine");
     }
     if let Some(num_ctx) = parse_optional_int(&form.num_ctx)? {
         provider.insert("num_ctx".into(), toml::Value::Integer(num_ctx));
@@ -914,6 +923,7 @@ mod tests {
             model: "model-a".into(),
             models: "model-a\nmodel-b".into(),
             models_addr: "https://example.com/v1/models".into(),
+            local_engine: false,
             num_ctx: "8192".into(),
             tiers: vec![TierForm { id: "tier0".into(), label: "free".into(), rpm: "60".into(), rpd: "1000".into(), tpm: "".into(), tpd: "".into(), ..TierForm::default() }],
             research_status: "draft".into(),

@@ -542,6 +542,8 @@ ui-router-fetch-models-done = Mallilista päivitetty.
 ui-router-fetch-models-error = Mallilistan nouto epäonnistui: { $error }
 
 ui-router-model-switching = Salli mallinvaihto
+ui-router-local-engine = Paikallinen moottori
+ui-router-local-engine-hint = Ota käyttöön paikallisille mallimoottoreille (Ollama/LM Studio/vLLM). Näyttää num_ctx-asetuksen.
 ui-router-model-switching-hint = Tallentaa palvelun mallinvaihtovalinnan katalogiin. Ajon varamallit määritellään reititysasetuksissa.
 
 ui-project-provider-addresses = Pilvipalveluiden tiliparametrit

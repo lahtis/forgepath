@@ -306,22 +306,19 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
     model_switching.set_tooltip_text(Some(&switching_hint));
     model_switching.update_property(&[gtk4::accessible::Property::Description(&switching_hint)]);
     add_row(&models, &t.text("ui-router-model-switching"), &model_switching);
+    let local_engine = gtk4::Switch::builder().halign(gtk4::Align::Start).build();
+    let local_engine_hint = t.text("ui-router-local-engine-hint");
+    local_engine.set_tooltip_text(Some(&local_engine_hint));
+    local_engine.update_property(&[gtk4::accessible::Property::Description(&local_engine_hint)]);
+    add_row(&models, &t.text("ui-router-local-engine"), &local_engine);
     models.append(&models_frame);
     let num_ctx_row = add_row(&models, &t.text("ui-router-field-num-ctx"), &num_ctx_entry);
     let update_num_ctx_visibility = {
         let row = num_ctx_row.clone();
-        let id_entry = id_entry.clone();
-        let name_entry = name_entry.clone();
-        let base_url_entry = base_url_entry.clone();
+        let local_engine = local_engine.clone();
         let num_ctx_entry = num_ctx_entry.clone();
         move || {
-            let hay = format!(
-                "{} {} {}",
-                id_entry.text().to_lowercase(),
-                name_entry.text().to_lowercase(),
-                base_url_entry.text().to_lowercase()
-            );
-            let applies = hay.contains("ollama") || hay.contains("127.0.0.1:11434") || hay.contains("localhost:11434");
+            let applies = local_engine.is_active();
             row.set_visible(applies);
             if applies && num_ctx_entry.value() as i64 == 0 {
                 num_ctx_entry.set_value(8192.0);
@@ -329,10 +326,8 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
         }
     };
     update_num_ctx_visibility();
-    for e in [&id_entry, &name_entry, &base_url_entry] {
-        let update = update_num_ctx_visibility.clone();
-        e.connect_changed(move |_| update());
-    }
+    let update = update_num_ctx_visibility.clone();
+    local_engine.connect_active_notify(move |_| update());
     let limits = section(&form_box, &t.text("ui-router-tiers-title"), false);
     add_row(&limits, &t.text("ui-router-field-tier"), &tier_entry);
 
@@ -754,6 +749,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
         let model_switching = model_switching.clone();
+        let local_engine = local_engine.clone();
         let error_catalog = error_catalog.clone();
         let models_view = models_view.clone();
         let rebuild_tiers = rebuild_tiers.clone();
@@ -782,6 +778,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
             model_entry.set_text("");
             models_addr_entry.set_text("");
             model_switching.set_active(false);
+            local_engine.set_active(false);
             ui::templates::select_error_template(&error_catalog, crate::services::templates::BUILTIN_ERROR_ID);
             models_view.buffer().set_text("");
             rebuild_tiers((0..=5).map(|i| crate::services::router_drafts::TierForm {
@@ -836,6 +833,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
         let model_switching = model_switching.clone();
+        let local_engine = local_engine.clone();
         let error_catalog = error_catalog.clone();
         let models_view = models_view.clone();
         let rebuild_tiers = rebuild_tiers.clone();
@@ -871,6 +869,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
                     model_entry.set_text(&form.model);
                     models_addr_entry.set_text(&form.models_addr);
                     model_switching.set_active(form.model_switching);
+                    local_engine.set_active(form.local_engine);
                     ui::templates::select_error_template(&error_catalog, &form.error_template);
                     models_view.buffer().set_text(&form.models);
                     rebuild_tiers(form.tiers.clone());
@@ -906,6 +905,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
         let model_entry = model_entry.clone();
         let models_addr_entry = models_addr_entry.clone();
         let model_switching = model_switching.clone();
+        let local_engine = local_engine.clone();
         let error_catalog = error_catalog.clone();
         let models_view = models_view.clone();
         let collect_tiers = collect_tiers.clone();
@@ -938,6 +938,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
                 models_addr: models_addr_entry.text().to_string(),
                 model_switching: model_switching.is_active(),
                 error_template: error_catalog.active_id().map(|id| id.to_string()).unwrap_or_default(),
+                local_engine: local_engine.is_active(),
                 num_ctx: {
                     let v = num_ctx_entry.value() as i64;
                     if v <= 0 { String::new() } else { v.to_string() }
