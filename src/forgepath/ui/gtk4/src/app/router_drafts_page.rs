@@ -136,7 +136,12 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
         entry.set_tooltip_text(Some(&hint));
         entry.update_property(&[gtk4::accessible::Property::Description(&hint)]);
     }
-    let num_ctx_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-num-ctx")).build();
+    let num_ctx_adj = gtk4::Adjustment::new(0.0, 0.0, 131072.0, 512.0, 2048.0, 0.0);
+    let num_ctx_entry = gtk4::SpinButton::new(Some(&num_ctx_adj), 512.0, 0);
+    num_ctx_entry.set_numeric(true);
+    num_ctx_entry.set_hexpand(true);
+    num_ctx_entry.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-router-field-num-ctx"))]);
+    num_ctx_entry.set_tooltip_text(Some(&t.text("ui-router-placeholder-provider-num-ctx")));
     let model_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-model")).build();
     let models_addr_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-models-addr")).build();
     let models_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(8).right_margin(8).build();
@@ -747,7 +752,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
             api_key_env_entry.set_text("");
             timeout_entry.set_text("");
             set_default_tier(&tier_entry, "", lang, &catalog_defaults.borrow());
-            num_ctx_entry.set_text("");
+            num_ctx_entry.set_value(0.0);
             model_entry.set_text("");
             models_addr_entry.set_text("");
             model_switching.set_active(false);
@@ -836,7 +841,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
                     api_key_env_entry.set_text(&form.api_key_env);
                     timeout_entry.set_text(&form.timeout);
                     set_default_tier(&tier_entry, &form.tier, lang, &catalog_defaults.borrow());
-                    num_ctx_entry.set_text(&form.num_ctx);
+                    num_ctx_entry.set_value(form.num_ctx.trim().parse::<f64>().unwrap_or(0.0));
                     model_entry.set_text(&form.model);
                     models_addr_entry.set_text(&form.models_addr);
                     model_switching.set_active(form.model_switching);
@@ -907,7 +912,10 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
                 models_addr: models_addr_entry.text().to_string(),
                 model_switching: model_switching.is_active(),
                 error_template: error_catalog.active_id().map(|id| id.to_string()).unwrap_or_default(),
-                num_ctx: num_ctx_entry.text().to_string(),
+                num_ctx: {
+                    let v = num_ctx_entry.value() as i64;
+                    if v <= 0 { String::new() } else { v.to_string() }
+                },
                 tiers: collect_tiers(),
                 research_status: status_entry.active_id().map(|id| id.to_string()).unwrap_or_default(),
                 checked_on: checked_entry.text().to_string(),
@@ -1001,7 +1009,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
                             api_key_env_entry.set_text(&form.api_key_env);
                             timeout_entry.set_text(&form.timeout);
                             set_default_tier(&tier_entry, &form.tier, lang, &catalog_defaults.borrow());
-                            num_ctx_entry.set_text(&form.num_ctx);
+                            num_ctx_entry.set_value(form.num_ctx.trim().parse::<f64>().unwrap_or(0.0));
                             model_entry.set_text(&form.model);
                             models_addr_entry.set_text(&form.models_addr);
                             model_switching.set_active(form.model_switching);

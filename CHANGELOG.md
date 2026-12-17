@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Use a numeric spin control for provider `num_ctx` in GTK4 router drafts (min/max/step values, empty when unset).
 - Auto-add selected Node-mode providers to GTK4 project backup services during graph sync so role-assigned nodes are wired into routing automatically.
 - Let the egui Blueprint editor open a TOML policy passed at launch.
 - Simulate scripted provider failures, failovers, and rate-limit waits using the real router and a virtual clock.
