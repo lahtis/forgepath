@@ -40,6 +40,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 ## Viimeistellyt virhepohjat
 
+- [x] **GTK-ERROR-2** Avaa Virheenkäsittely-valikon tiedostopohjat Ohjelman asetuksissa valitussa ulkoisessa egui-editorissa.
+  - Riippuvuudet. GTK-ERROR-1:n tiedostopohjavalikko ja egui-editorin ohjelmapolku (valmis).
 - [x] **GTK-ERROR-1** Näytä Virheenkäsittely-valikossa projektin, Forgepathin lähdepuun ja jaetun asetuskirjaston tiedostopohjat.
   - Riippuvuudet. Nykyinen virhepohjan TOML-lukija ja Error Blueprint -valinta (valmis).
 - [x] Cloudflare Workers AI:n oma sisäänrakennettu virhepohja voidaan valita ja avata GTK4:ssä.

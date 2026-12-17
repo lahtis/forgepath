@@ -461,7 +461,6 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
     let form_to_raw_btn = gtk4::Button::with_label(&t.text("ui-router-form-to-toml"));
     let raw_to_form_btn = gtk4::Button::with_label(&t.text("ui-router-toml-to-form"));
     let graph_btn = gtk4::Button::with_label(&t.text("ui-router-graph"));
-    let err_graph_btn = gtk4::Button::with_label(&t.text("ui-router-open-error-blueprint"));
     let error_catalog = gtk4::ComboBoxText::new();
     error_catalog.set_widget_name("error-template-catalog");
     let refresh_error_catalog = {
@@ -497,8 +496,6 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
     sharing.append(&prepare_provider);
     let error_actions = section(&form_box, &t.text("ui-router-section-errors"), false);
     error_actions.append(&error_catalog);
-    error_actions.append(&err_graph_btn);
-    error_actions.append(&import_error);
     error_catalog.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-router-section-errors"))]);
 
     let status_label = gtk4::Label::builder().label("").halign(gtk4::Align::Start).wrap(true).selectable(true).build();
@@ -533,6 +530,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
         update(&error_catalog);
         error_catalog.connect_changed(update);
         error_actions.append(&egui);
+        error_actions.append(&import_error);
         error_actions.append(&feedback);
     }
     let models_revision = std::rc::Rc::new(std::cell::Cell::new(0_u64));
@@ -1160,21 +1158,6 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
             );
         });
     }
-    {
-        let status = status_label.clone();
-        err_graph_btn.connect_clicked(move |button| {
-            if let Some(reference) = error_catalog.active_id().filter(|id| !id.is_empty()) {
-                match crate::services::templates::load_error_template(&reference) {
-                    Ok(value) => {
-                        let parent = button.root().and_downcast::<gtk4::Window>();
-                        super::error_blueprint::open_error_blueprint(parent.as_ref(), &reference, value, lang);
-                    }
-                    Err(error) => status.set_label(&error),
-                }
-            }
-        });
-    }
-
     {
         let collect_form = collect_form.clone();
         let current_base_value = current_base_value.clone();

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Use the configured external egui editor as the file-opening action in provider error handling.
 - Show file-backed error templates from the project, Forgepath checkout, and shared configuration in the error handling selector.
 - Open a cloud or local provider’s TOML error policy directly in the configured egui editor.
 - Add an optional egui editor executable path with a file picker to Program settings.
