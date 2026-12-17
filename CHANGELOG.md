@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Extract GTK4 error blueprint window from `app.rs` into `app/error_blueprint.rs`.
 - Extract GTK4 chat/runner and MCP memory handling from `app.rs` into `app/chat.rs` and `app/mcp.rs`.
 - Move the GTK4 default planning prompt into `app/prompts.rs` and reduce GTK height-for-width label measurement warnings in the composer/model picker.
 - Split the largest GTK4 `app.rs` UI builders into `app/` modules (router drafts, project settings, settings page) as the first phase of the app.rs refactor plan.

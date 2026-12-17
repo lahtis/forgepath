@@ -1118,7 +1118,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
                 match crate::services::templates::load_error_template(&reference) {
                     Ok(value) => {
                         let parent = button.root().and_downcast::<gtk4::Window>();
-                        super::open_error_blueprint(parent.as_ref(), &reference, value, lang);
+                        super::error_blueprint::open_error_blueprint(parent.as_ref(), &reference, value, lang);
                     }
                     Err(error) => status.set_label(&error),
                 }

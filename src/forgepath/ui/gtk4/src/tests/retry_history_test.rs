@@ -780,7 +780,7 @@ coder = ["fixture"]
         .unwrap()
         .contains("[nodes.second]"));
     let open_blueprint = || {
-        open_error_blueprint(
+        super::error_blueprint::open_error_blueprint(
             Some(main.upcast_ref()),
             "offline-fixture",
             include_str!("../../../egui/template-test-policy.toml").parse().unwrap(),
