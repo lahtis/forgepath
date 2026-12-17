@@ -54,24 +54,32 @@ pub fn is_likely_chat_model_name(name: &str) -> bool {
         "safeguard",
         "prompt-guard",
         "prompt_guard",
-        "-tts",
-        "tts-",
         "whisper",
         "transcribe",
         "embedding",
-        "embed-",
-        "image-preview",
-        "image_preview",
+        "embed",
         "moderation",
+        "audio",
+        "image",
+        "vision",
+        "translate",
+        "translation",
+        "ocr",
+        "rerank",
+        "tts",
     ];
     if blocked.iter().any(|b| n.contains(b)) {
         return false;
     }
-    let blocked_suffixes = [
-        "-english", "-arabic", "-chinese", "-spanish", "-french", "-german",
-        "-japanese", "-korean", "-portuguese", "-russian",
+    let tokens: Vec<&str> = n
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .collect();
+    let blocked_tokens = [
+        "english", "arabic", "saudi", "chinese", "spanish", "french", "german",
+        "japanese", "korean", "portuguese", "russian", "hindi", "turkish",
     ];
-    !blocked_suffixes.iter().any(|suffix| n.ends_with(suffix))
+    !tokens.iter().any(|t| blocked_tokens.contains(t))
 }
 
 #[cfg(feature = "gui")]
@@ -398,6 +406,10 @@ mod tests {
         assert!(!is_likely_chat_model_name("model-arabic"));
         assert!(!is_likely_chat_model_name("foo-image-preview"));
         assert!(!is_likely_chat_model_name("bar-preview-tts"));
+        assert!(!is_likely_chat_model_name("v1-english"));
+        assert!(!is_likely_chat_model_name("arabic-saudi"));
+        assert!(!is_likely_chat_model_name("some-audio-model"));
+        assert!(!is_likely_chat_model_name("translate-v2"));
         assert!(is_likely_chat_model_name("gemma-3-27b-it"));
         assert!(is_likely_chat_model_name("qwen2.5-coder:7b"));
     }
