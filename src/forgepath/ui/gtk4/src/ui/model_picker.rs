@@ -172,6 +172,10 @@ fn populate(
     models: Vec<String>,
     selected: &str,
 ) {
+    let models: Vec<String> = models
+        .into_iter()
+        .filter(|model| model == selected || crate::services::chat_models::is_likely_chat_model_name(model))
+        .collect();
     let t = crate::i18n::I18n::new(lang);
     status.set_label(&if models.is_empty() {
         t.text("models-no-installed-models")

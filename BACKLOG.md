@@ -23,6 +23,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] Lisää paikallinen toistettava testi, jossa Planner, Coder ja Tester käyttävät eri rooliketjuja ja jokaisella ketjulla on erillinen varapalvelu. Lisätty `tests/test_role_chain_fallbacks.py`: planner/coder/tester omilla ketjuilla ja erillisillä varapalveluilla; primary-virhe fallbackkaa oman roolin varaan eikä ketjut vuoda roolien välillä.
 - [x] Laajenna GTK4:n ja terminaalimonitorin yhteistä paikallista testiaineistoa kattamaan malliketjut, kontekstibudjetti, RPM-ohitus ja suunnitelman jatko. GTK4:n `retry_history_test.rs`-yhteistestiaineistoa laajennettu (`max_context_files`, `rpm_limit`-assert, plan-continue-polku) ja terminaalimonitorin `test_terminal_ui.py` retry/plan-fixturessa on nyt malliketju/failover-, kontekstibudjetti- (`context_window_source`) ja RPM-ohitus/next-attempt -kentät yhteisenä paikallisena trace-aineistona.
 - [x] Siirretty GTK4:n mallirajojen avaus projektiasetuksiin; mallirajaikkuna suodattaa projektin valitut providerit, mutta tallentaa konteksti-ikkunaoverridet edelleen globaaliin UI-asetukseen.
+- [x] Lisätty GTK4:n mallivalitsimeen ja paikallisten mallien listaukseen nimipohjainen esisuodatus (safeguard/prompt-guard/TTS/embedding/kielivariantit/image-preview), valittu malli säilyy näkyvissä.
 
 ## Jatkokehitys · oletuspolun laatu ja suorituskyky
 

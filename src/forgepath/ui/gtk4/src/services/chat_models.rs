@@ -48,6 +48,32 @@ impl InstalledModel {
     }
 }
 
+pub fn is_likely_chat_model_name(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    let blocked = [
+        "safeguard",
+        "prompt-guard",
+        "prompt_guard",
+        "-tts",
+        "tts-",
+        "whisper",
+        "transcribe",
+        "embedding",
+        "embed-",
+        "image-preview",
+        "image_preview",
+        "moderation",
+    ];
+    if blocked.iter().any(|b| n.contains(b)) {
+        return false;
+    }
+    let blocked_suffixes = [
+        "-english", "-arabic", "-chinese", "-spanish", "-french", "-german",
+        "-japanese", "-korean", "-portuguese", "-russian",
+    ];
+    !blocked_suffixes.iter().any(|suffix| n.ends_with(suffix))
+}
+
 #[cfg(feature = "gui")]
 pub async fn installed_chat_models(
     host: Option<&str>,
@@ -57,6 +83,7 @@ pub async fn installed_chat_models(
         .await?
         .into_iter()
         .filter(|model| model.supports_chat != Some(false))
+        .filter(|model| is_likely_chat_model_name(&model.name))
         .map(|model| model.name)
         .collect())
 }
@@ -361,6 +388,18 @@ mod tests {
 
         let p = parse_pull_line("success").unwrap();
         assert_eq!(p.fraction, Some(1.0));
+    }
+
+    #[test]
+    fn filters_non_chat_model_names() {
+        assert!(!is_likely_chat_model_name("gpt-oss-safeguard"));
+        assert!(!is_likely_chat_model_name("meta-llama/prompt-guard-86m"));
+        assert!(!is_likely_chat_model_name("gemma-3-27b-it-english"));
+        assert!(!is_likely_chat_model_name("model-arabic"));
+        assert!(!is_likely_chat_model_name("foo-image-preview"));
+        assert!(!is_likely_chat_model_name("bar-preview-tts"));
+        assert!(is_likely_chat_model_name("gemma-3-27b-it"));
+        assert!(is_likely_chat_model_name("qwen2.5-coder:7b"));
     }
 
     #[test]
