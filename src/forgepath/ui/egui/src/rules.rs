@@ -34,7 +34,48 @@ pub enum Template {
     ProviderCodeSet,
 }
 
+#[derive(serde::Deserialize)]
+pub(crate) struct TemplateDefinition {
+    id: String,
+    pub(crate) label: String,
+    pub(crate) description: String,
+    fields: Vec<TemplateField>,
+    when: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(serde::Deserialize)]
+struct TemplateField {
+    key: String,
+    required: bool,
+    min: Option<i64>,
+    max: Option<i64>,
+}
+
+#[derive(serde::Deserialize)]
+struct TemplateCatalog {
+    schema_version: u32,
+    templates: Vec<TemplateDefinition>,
+}
+
+static CATALOG: std::sync::LazyLock<TemplateCatalog> = std::sync::LazyLock::new(|| {
+    let catalog: TemplateCatalog =
+        serde_json::from_str(include_str!("../../../data/error-rule-templates.json"))
+            .expect("bundled rule template catalog must parse");
+    assert_eq!(
+        catalog.schema_version, 1,
+        "unsupported rule template schema"
+    );
+    catalog
+});
+
+impl TemplateDefinition {
+    fn field(&self, key: &str) -> Option<&TemplateField> {
+        self.fields.iter().find(|field| field.key == key)
+    }
+}
+
 impl Template {
+    #[cfg(test)]
     pub const ALL: [Self; 6] = [
         Self::Http,
         Self::BodyCode,
@@ -44,41 +85,50 @@ impl Template {
         Self::ProviderCodeSet,
     ];
 
+    pub(crate) fn catalog() -> impl Iterator<Item = (Self, &'static TemplateDefinition)> {
+        CATALOG.templates.iter().filter_map(|definition| {
+            let template = match definition.id.as_str() {
+                "http" => Self::Http,
+                "body_code" => Self::BodyCode,
+                "http_and_body_code" => Self::HttpAndBodyCode,
+                "message_contains" => Self::MessageContains,
+                "status_set" => Self::HttpStatusSet,
+                "provider_code_set" => Self::ProviderCodeSet,
+                _ => return None,
+            };
+            Some((template, definition))
+        })
+    }
+
+    fn definition(self) -> &'static TemplateDefinition {
+        Self::catalog()
+            .find_map(|(template, definition)| (template == self).then_some(definition))
+            .expect("editor template must exist in the bundled catalog")
+    }
+
     pub fn label(self) -> &'static str {
-        match self {
-            Self::Http => "HTTP status",
-            Self::BodyCode => "Provider error code",
-            Self::HttpAndBodyCode => "HTTP status and provider error code",
-            Self::MessageContains => "Message contains",
-            Self::HttpStatusSet => "HTTP status set",
-            Self::ProviderCodeSet => "Provider code set",
-        }
+        &self.definition().label
     }
 
     pub fn from_conditions(when: Option<&toml::Value>) -> Option<Self> {
-        let mut keys: Vec<_> = when?.as_table()?.keys().map(String::as_str).collect();
-        keys.sort_unstable();
-        match keys.as_slice() {
-            ["status"] => Some(Self::Http),
-            ["body_code"] => Some(Self::BodyCode),
-            ["body_code", "status"] => Some(Self::HttpAndBodyCode),
-            ["text_contains"] | ["status", "text_contains"] => Some(Self::MessageContains),
-            ["status_in"] => Some(Self::HttpStatusSet),
-            ["body_code_in"] | ["body_code_in", "status"] => Some(Self::ProviderCodeSet),
-            _ => None,
-        }
+        let when = when?.as_table()?;
+        Self::catalog().find_map(|(template, definition)| {
+            let known = when.keys().all(|key| definition.when.contains_key(key));
+            let complete = definition.when.keys().all(|key| {
+                when.contains_key(key) || definition.field(key).is_some_and(|field| !field.required)
+            });
+            (known && complete).then_some(template)
+        })
     }
 
-    fn has_status(self) -> bool {
-        matches!(self, Self::Http | Self::HttpAndBodyCode) || self.optional_status()
-    }
-
-    fn has_body_code(self) -> bool {
-        matches!(self, Self::BodyCode | Self::HttpAndBodyCode)
+    fn has_field(self, key: &str) -> bool {
+        self.definition().field(key).is_some()
     }
 
     fn optional_status(self) -> bool {
-        matches!(self, Self::MessageContains | Self::ProviderCodeSet)
+        self.definition()
+            .field("status")
+            .is_some_and(|field| !field.required)
     }
 }
 
@@ -137,7 +187,7 @@ impl DraftRule {
             );
             ui.end_row();
 
-            if self.template.has_status() {
+            if self.template.has_field("status") {
                 ui.label("HTTP status");
                 let label = if self.custom_status {
                     "Custom".into()
@@ -194,40 +244,43 @@ impl DraftRule {
                 }
             }
 
-            if self.template.has_body_code() {
+            if self.template.has_field("body_code") {
                 ui.label("Body code");
                 ui.add(egui::TextEdit::singleline(&mut self.body_code).desired_width(155.0));
                 ui.end_row();
             }
 
-            match self.template {
-                Template::MessageContains => {
-                    ui.label("Message contains");
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.condition_values).desired_width(180.0),
-                    );
-                    ui.end_row();
+            for field in &self.template.definition().fields {
+                match field.key.as_str() {
+                    "text_contains" => {
+                        ui.label("Message contains");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.condition_values)
+                                .desired_width(180.0),
+                        );
+                        ui.end_row();
+                    }
+                    "status_in" => {
+                        ui.label("HTTP statuses");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.condition_values)
+                                .hint_text("500, 502, 503")
+                                .desired_width(180.0),
+                        );
+                        ui.end_row();
+                    }
+                    "body_code_in" => {
+                        ui.label("Provider codes");
+                        ui.add(
+                            egui::TextEdit::multiline(&mut self.condition_values)
+                                .hint_text("One code per line")
+                                .desired_rows(3)
+                                .desired_width(180.0),
+                        );
+                        ui.end_row();
+                    }
+                    _ => {}
                 }
-                Template::HttpStatusSet => {
-                    ui.label("HTTP statuses");
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.condition_values)
-                            .hint_text("500, 502, 503")
-                            .desired_width(180.0),
-                    );
-                    ui.end_row();
-                }
-                Template::ProviderCodeSet => {
-                    ui.label("Provider codes");
-                    ui.add(
-                        egui::TextEdit::multiline(&mut self.condition_values)
-                            .hint_text("One code per line")
-                            .desired_rows(3)
-                            .desired_width(180.0),
-                    );
-                    ui.end_row();
-                }
-                _ => {}
             }
 
             ui.label("Provider ID");
@@ -280,68 +333,76 @@ impl DraftRule {
 
     fn conditions(&self) -> Result<InlineTable, String> {
         let mut when = InlineTable::new();
-        if self.template.has_status()
-            && (!self.template.optional_status() || self.custom_status || !self.status.is_empty())
+        if let Some(field) = self.template.definition().field("status")
+            && (field.required || self.custom_status || !self.status.is_empty())
         {
-            let (minimum, message) =
-                if self.template.has_body_code() || self.template.optional_status() {
-                    (100, "Choose an HTTP status between 100 and 599")
+            // Keep the HTTP-only rule form restricted to error responses.
+            let minimum = field
+                .min
+                .unwrap_or(100)
+                .max(if self.template == Template::Http {
+                    400
                 } else {
-                    (400, "Choose an HTTP error status between 400 and 599")
-                };
+                    100
+                });
+            let maximum = field.max.unwrap_or(599);
             let status = self
                 .status
                 .trim()
                 .parse::<i64>()
                 .ok()
-                .filter(|n| (minimum..=599).contains(n))
-                .ok_or(message)?;
+                .filter(|n| (minimum..=maximum).contains(n))
+                .ok_or_else(|| format!("Choose an HTTP status between {minimum} and {maximum}"))?;
             when.insert("status", Value::from(status));
         }
-        if self.template.has_body_code() {
+        if self.template.has_field("body_code") {
             let code = self.body_code.trim();
             if code.is_empty() {
                 return Err("Enter a provider error code".into());
             }
             when.insert("body_code", Value::from(code));
         }
-        match self.template {
-            Template::MessageContains => {
-                let text = self.condition_values.trim();
-                if text.is_empty() {
-                    return Err("Enter a message fragment".into());
+        for field in &self.template.definition().fields {
+            match field.key.as_str() {
+                "text_contains" => {
+                    let text = self.condition_values.trim();
+                    if text.is_empty() {
+                        return Err("Enter a message fragment".into());
+                    }
+                    when.insert("text_contains", Value::from(text));
                 }
-                when.insert("text_contains", Value::from(text));
+                "status_in" => {
+                    let mut statuses = Array::new();
+                    for item in self.condition_values.split(',') {
+                        let status = item
+                            .trim()
+                            .parse::<i64>()
+                            .ok()
+                            .filter(|status| (400..=599).contains(status))
+                            .ok_or(
+                                "Enter comma-separated HTTP error statuses between 400 and 599",
+                            )?;
+                        statuses.push(status);
+                    }
+                    when.insert("status_in", Value::Array(statuses));
+                }
+                "body_code_in" => {
+                    let mut codes = Array::new();
+                    for code in self
+                        .condition_values
+                        .lines()
+                        .map(str::trim)
+                        .filter(|code| !code.is_empty())
+                    {
+                        codes.push(code);
+                    }
+                    if codes.is_empty() {
+                        return Err("Enter at least one provider error code".into());
+                    }
+                    when.insert("body_code_in", Value::Array(codes));
+                }
+                _ => {}
             }
-            Template::HttpStatusSet => {
-                let mut statuses = Array::new();
-                for item in self.condition_values.split(',') {
-                    let status = item
-                        .trim()
-                        .parse::<i64>()
-                        .ok()
-                        .filter(|status| (400..=599).contains(status))
-                        .ok_or("Enter comma-separated HTTP error statuses between 400 and 599")?;
-                    statuses.push(status);
-                }
-                when.insert("status_in", Value::Array(statuses));
-            }
-            Template::ProviderCodeSet => {
-                let mut codes = Array::new();
-                for code in self
-                    .condition_values
-                    .lines()
-                    .map(str::trim)
-                    .filter(|code| !code.is_empty())
-                {
-                    codes.push(code);
-                }
-                if codes.is_empty() {
-                    return Err("Enter at least one provider error code".into());
-                }
-                when.insert("body_code_in", Value::Array(codes));
-            }
-            _ => {}
         }
         Ok(when)
     }

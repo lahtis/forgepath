@@ -19,6 +19,7 @@ impl eframe::App for Editor {
                     ui.selectable_value(&mut self.tab, PolicyTab::Toml, "Policy TOML");
                     ui.selectable_value(&mut self.tab, PolicyTab::TestCases, "Test cases");
                     ui.selectable_value(&mut self.tab, PolicyTab::Providers, "Providers");
+                    ui.selectable_value(&mut self.tab, PolicyTab::Packages, "Packages");
                     if ui
                         .selectable_value(&mut self.tab, PolicyTab::RuleTemplates, "Rule templates")
                         .clicked()
@@ -34,6 +35,10 @@ impl eframe::App for Editor {
                     PolicyTab::Providers => {
                         self.profiles
                             .show(ui, &self.program, &mut self.case.provider);
+                        return;
+                    }
+                    PolicyTab::Packages => {
+                        self.packages.show(ui, frame, &self.program);
                         return;
                     }
                     PolicyTab::RuleTemplates => {

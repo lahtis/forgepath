@@ -17,6 +17,7 @@ use crate::simulation::*;
 
 mod app;
 mod io;
+mod packages;
 mod policy_io;
 mod rules_ui;
 mod testing;
@@ -29,6 +30,7 @@ pub(crate) const EMPTY_POLICY: &str = "schema_version = 1\nrule = []\n\n[policy]
 
 pub(crate) struct Editor {
     pub(crate) program: OsString,
+    packages: packages::PackageView,
     pub(crate) draft: String,
     pub(crate) loaded_path: String,
     pub(crate) export_path: String,
@@ -66,6 +68,7 @@ impl Editor {
         let rules = EXAMPLE.parse().expect("example TOML must parse");
         let mut editor = Self {
             program: std::env::var_os("FORGEPATH_BIN").unwrap_or_else(|| "forgepath".into()),
+            packages: packages::PackageView::default(),
             draft: EXAMPLE.into(),
             loaded_path: String::new(),
             export_path: String::new(),

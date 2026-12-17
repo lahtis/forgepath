@@ -40,8 +40,9 @@ impl Editor {
         if graph::network_node(&self.graph).is_none() {
             self.template_row(ui, PaletteItem::Network);
         }
-        for template in Template::ALL {
-            self.template_row(ui, template.into());
+        for (template, definition) in Template::catalog() {
+            self.template_row(ui, template.into())
+                .on_hover_text(&definition.description);
         }
         ui.separator();
         ui.label("Node examples");

@@ -12,6 +12,12 @@ Prototyyppi ei käynnistä tarjoajapyyntöjä eikä ota luonnosta käyttöön.
 - Linux: Wayland- tai X11-istunto ja OpenGL
 - Tiedostonvalitsin: XDG-portaali tai `zenity`
 
+## Tarjoajapaketit ja sääntöpohjat
+
+Avaa **Packages → Open provider package…** ja valitse paikallinen `.fpp`-tiedosto. Raportti näyttää paketin tiedostot, validoinnin, testikohtaiset tulokset ja parseriprofiilin. Validointi ja testaus käyttävät `forgepath providers package-view` -komentoa. **Run again** lukee saman tiedoston uudelleen.
+
+**Rule templates** käyttää ForgePathin jaettua `error-rule-templates.json`-luetteloa. Valitse pohja ja paina **Add** tai vedä pohja graafiin. Editorin lomake näyttää kyseisen pohjan ehdot ja säilyttää tavallisen Policy TOML -muokkauksen.
+
 ## Asennus ja käynnistys
 
 Asenna ForgePath repon juuresta ja käynnistä editori:

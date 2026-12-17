@@ -910,7 +910,8 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - Riippuvuudet. FPP-1 (valmis). FPP-3 (valmis). Nykyiset GTK4- ja egui-editorit (valmis, käyttöliittymäpohja).
   - Valmis: yhteinen Python-rajapinta (`provider_package_api`), datavetoinen `error-rule-templates.json`, `providers templates --json`, `providers package-view --json`, parseriprofiilin yhteenveto `parser_profile_view`.
   - GTK4: paketin tarkastus, validointi, testit ja parseriprofiili reititineditorin pakettiraportissa (GTK-FPP-4).
-  - Kesken: egui-editorin paketti- ja parserinäkymä sekä datavetoisten sääntöpohjien käyttö editorissa. Paketin tuonti ja vienti editorista kuuluvat FPP-4:n laajempaan hyväksyntään.
+  - egui: paketin tarkastus, validointi, testit ja parseriprofiili Packages-välilehdellä. Rule templates käyttää jaettua sääntöpohjaluetteloa.
+  - Kesken: paketin tuonti ja vienti editoreista FPP-4:n hyväksyntäkriteerin mukaisesti.
 - [ ] **FPP-5** Toteuta yhteinen simulaatioarkisto, virheketjut, konfiguraatiovertailu, replay, tapahtumasta luodut luonnokset ja kattavuusraportti.
   - Riippuvuudet. FPP-2 (valmis). FPP-4 (auki). Nykyinen simulaatio ja ajon jäljitys (valmis).
 - [ ] **FPP-6** Lisää yhteisörekisteri, hakutoiminnot, päivitysten tarkistus ja julkaisijan todentaminen.

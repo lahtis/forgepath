@@ -21,8 +21,10 @@ hint = "Tarkista OpenCode-istunnon vaatimukset."
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("template-test-policy.toml");
         let mut editor = Editor::new();
         editor.load_policy(&path).unwrap();
-        assert_eq!(editor.saved_forms.len(), Template::ALL.len());
-        for template in Template::ALL {
+        let catalog: Vec<_> = Template::catalog().map(|(template, _)| template).collect();
+        assert_eq!(catalog, Template::ALL);
+        assert_eq!(editor.saved_forms.len(), catalog.len());
+        for template in catalog {
             assert_eq!(
                 editor
                     .saved_forms

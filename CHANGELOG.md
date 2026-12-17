@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Add an egui provider package report and build the rule palette and template forms from the shared catalog.
 - Include parser profile details and separate validation and test outcomes in the provider package report.
 - Add egui test run to the CI workflow.
 - Fix provider error policy tests to expect the explicit 499 request-cancelled rule for `exaone` and `vaaya` templates.

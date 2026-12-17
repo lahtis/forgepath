@@ -44,6 +44,7 @@ pub(crate) enum PolicyTab {
     Toml,
     TestCases,
     Providers,
+    Packages,
     RuleTemplates,
 }
 
