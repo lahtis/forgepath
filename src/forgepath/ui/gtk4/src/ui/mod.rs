@@ -43,6 +43,7 @@ pub fn shared_state() -> SharedState {
 pub mod local_setup;
 
 pub mod geography;
+pub mod catalog_defaults_editor;
 
 #[cfg(feature = "gui")]
 pub mod node_pool;

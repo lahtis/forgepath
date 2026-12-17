@@ -17,6 +17,7 @@ pub mod model_download;
 pub mod model_hardware;
 pub mod notes_recall;
 pub mod scaffold;
+pub mod catalog_defaults;
 
 #[cfg(feature = "gui")]
 pub mod prompt_guard_models;

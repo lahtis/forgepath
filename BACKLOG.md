@@ -182,6 +182,7 @@ Tunnisteet viittaavat tämän backlog-tiedoston tehtäviin. Valmis riippuvuus on
 - GTK4:n Mallit ja palvelut -suodattimen nimi on Vain käytössä.
 - GTK4:n pilvipalveluiden tiliparametreissa näkyy lyhyt täyttöohje.
 - GTK4:n projektiasetusten nimike on Pilvipalveluiden tiliparametrit.
+- GTK4:n pilvipalvelukatalogissa tilitasojen oletustasot, maat ja alueet voi muokata omassa oletuslistaikkunassa; tiedot tallennetaan ja luetaan projektin data-hakemistosta.
 - GTK4:n README toimii sisällysluettelona aihekohtaisiin käyttöohjeisiin.
 - Painotetun kiintiön testi käyttää erillistä SQLite-tietokantaa ja lähdekoodin viestit on yhtenäistetty englanniksi.
 - GTK4:n reitityksen tilatietokannalle voi antaa oman SQLite-polun.

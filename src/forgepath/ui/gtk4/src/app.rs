@@ -1642,26 +1642,22 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     let base_url_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-base-url")).build();
     let api_key_env_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-api-key-env")).build();
     let timeout_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-timeout")).build();
-    fn set_default_tier(combo: &gtk4::ComboBoxText, value: &str, lang: Lang) {
+    fn set_default_tier(combo: &gtk4::ComboBoxText, value: &str, lang: Lang, defaults: &crate::services::catalog_defaults::CatalogDefaults) {
         combo.remove_all();
-        for (id, key) in [
-            ("", "ui-router-default-tier-none"),
-            ("free", "ui-router-default-tier-free"),
-            ("trial", "ui-router-default-tier-trial"),
-            ("paid", "ui-router-default-tier-paid"),
-            ("pay_as_you_go", "ui-router-default-tier-payg"),
-            ("free_and_pay_as_you_go", "ui-router-default-tier-free-payg"),
-            ("local", "ui-router-default-tier-local"),
-        ] {
-            combo.append(Some(id), &crate::i18n::t(lang, key));
+        combo.append(Some(""), &crate::i18n::t(lang, "ui-router-default-tier-none"));
+        for tier in &defaults.default_tiers {
+            combo.append(Some(&tier.id), tier.label(lang));
         }
-        if !combo.set_active_id(Some(value)) {
+        if !value.is_empty() && !combo.set_active_id(Some(value)) {
             combo.append(Some(value), value);
             combo.set_active_id(Some(value));
+        } else if value.is_empty() {
+            combo.set_active_id(Some(""));
         }
     }
     let tier_entry = gtk4::ComboBoxText::new();
-    set_default_tier(&tier_entry, "", lang);
+    let catalog_defaults = std::rc::Rc::new(std::cell::RefCell::new(crate::services::catalog_defaults::load_defaults()));
+    set_default_tier(&tier_entry, "", lang, &catalog_defaults.borrow());
     for (entry, key) in [
         (id_entry.upcast_ref::<gtk4::Widget>(), "ui-router-id-hint"),
         (tier_entry.upcast_ref::<gtk4::Widget>(), "ui-router-default-tier-hint"),
@@ -1752,6 +1748,31 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
     add_row(&connection, &t.text("ui-router-field-name"), &name_entry);
     add_row(&connection, &t.text("ui-router-provider-country"), &country_entry.widget);
     add_row(&connection, &t.text("ui-router-provider-region"), &region_entry.widget);
+    let edit_defaults_btn = gtk4::Button::with_label(&t.text("ui-catalog-defaults-edit"));
+    edit_defaults_btn.set_halign(gtk4::Align::Start);
+    edit_defaults_btn.set_tooltip_text(Some(&t.text("ui-catalog-defaults-hint")));
+    {
+        let root = root.clone();
+        let country = country_entry.clone();
+        let region = region_entry.clone();
+        let tier = tier_entry.clone();
+        let defaults_state = catalog_defaults.clone();
+        edit_defaults_btn.connect_clicked(move |_| {
+            let Some(win) = root.root().and_downcast::<gtk4::Window>() else { return; };
+            let country = country.clone();
+            let region = region.clone();
+            let tier = tier.clone();
+            let defaults_state = defaults_state.clone();
+            crate::ui::catalog_defaults_editor::present(&win, lang, move |new_defaults| {
+                *defaults_state.borrow_mut() = new_defaults.clone();
+                country.reload(lang, &new_defaults);
+                region.reload(lang, &new_defaults);
+                let current = tier.active_id().map(|s| s.to_string()).unwrap_or_default();
+                set_default_tier(&tier, &current, lang, &new_defaults);
+            });
+        });
+    }
+    connection.append(&edit_defaults_btn);
     add_row(&connection, &t.text("ui-router-field-id"), &id_entry);
     add_row(&connection, &t.text("ui-router-field-base-url"), &base_url_entry);
     add_row(&connection, &t.text("ui-router-openai-base-url"), &openai_base_url_entry);
@@ -2194,6 +2215,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let raw_view = raw_view.clone();
         let editing_path = editing_path.clone();
         let revision = models_revision.clone();
+        let catalog_defaults = catalog_defaults.clone();
         new_btn.connect_clicked(move |_| {
             revision.set(revision.get().wrapping_add(1));
             editing_path.set_label(&crate::i18n::t(lang, "ui-router-new-draft"));
@@ -2210,7 +2232,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
             region_entry.set_text("");
             api_key_env_entry.set_text("");
             timeout_entry.set_text("");
-            set_default_tier(&tier_entry, "", lang);
+            set_default_tier(&tier_entry, "", lang, &catalog_defaults.borrow());
             num_ctx_entry.set_text("");
             model_entry.set_text("");
             models_addr_entry.set_text("");
@@ -2276,6 +2298,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let editing_path = editing_path.clone();
         let saved_snapshot = saved_snapshot.clone();
         let revision = models_revision.clone();
+        let catalog_defaults = catalog_defaults.clone();
         list.connect_row_selected(move |_, row| {
             let Some(row) = row else { return; };
             revision.set(revision.get().wrapping_add(1));
@@ -2298,7 +2321,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                     region_entry.set_text(&form.region);
                     api_key_env_entry.set_text(&form.api_key_env);
                     timeout_entry.set_text(&form.timeout);
-                    set_default_tier(&tier_entry, &form.tier, lang);
+                    set_default_tier(&tier_entry, &form.tier, lang, &catalog_defaults.borrow());
                     num_ctx_entry.set_text(&form.num_ctx);
                     model_entry.set_text(&form.model);
                     models_addr_entry.set_text(&form.models_addr);
@@ -2441,6 +2464,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
         let notes_view = notes_view.clone();
         let sources_view = sources_view.clone();
         let revision = models_revision.clone();
+        let catalog_defaults = catalog_defaults.clone();
         raw_to_form_btn.connect_clicked(move |_| {
             revision.set(revision.get().wrapping_add(1));
             let (s, e) = raw_view.buffer().bounds();
@@ -2462,7 +2486,7 @@ fn build_router_drafts_page(on_back: impl Fn() + 'static, state: SharedState) ->
                             region_entry.set_text(&form.region);
                             api_key_env_entry.set_text(&form.api_key_env);
                             timeout_entry.set_text(&form.timeout);
-                            set_default_tier(&tier_entry, &form.tier, lang);
+                            set_default_tier(&tier_entry, &form.tier, lang, &catalog_defaults.borrow());
                             num_ctx_entry.set_text(&form.num_ctx);
                             model_entry.set_text(&form.model);
                             models_addr_entry.set_text(&form.models_addr);
