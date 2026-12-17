@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Document the optional prompt injection warning plan for FPP inspection and agent inputs, including retrieved web content.
 - Add provider package parser/profile view API and `providers package-view --json` for editor integration (FPP-4 progress).
 - Add cloud identity config-source support (`deployment_id`/`api_version`) and contract fixtures for OpenAI/Azure/Bedrock shapes (GFI-B9).
 - Document local engine model identity support and add identity fixture/contract tests (GFI-B8).

@@ -1,0 +1,25 @@
+# Valinnainen kehoteinjektioiden tarkistus
+
+Tavoitteena on auttaa käyttäjää tunnistamaan mallille suunnattuja ohjeita yhteisöpaketeissa ja Forgepathin käyttämässä aineistossa. Ensimmäinen vaihe koskee ladattuja FPP-paketteja, toinen tavallista agenttiajoa. Molemmat vaiheet tuottavat varoituksia. Tarkistus on oletuksena pois käytöstä.
+
+## Vaihe 1 · Ladatun FPP-paketin esitarkistus (PG-1)
+
+Lisää valinnainen sisältötarkistus nykyiseen `forgepath providers inspect` -komentoon. Käytä FPP-3:n arkistolukijaa ja sen polku-, tiedostotyyppi- ja kokorajoja ennen sisällön luokittelua. Aloita `README.md`:stä ja TOML:n vapaista tekstikentistä. Näytä testiaineiston osumissa tiedoston rooli, koska testit voivat tarkoituksella sisältää mallille suunnattuja ohjeita.
+
+Varoitus yksilöi paketin jäsenen ja rivin tai kentän. CLI:n tekstinäkymä ja JSON-tulos erottavat havainnot, havainnoitta valmistuneen tarkistuksen ja tekemättä jääneen tarkistuksen. Jos malli on käytettävissä vain osalle aineistosta tai tarkistus keskeytyy, tulos kertoo tarkistetun kattavuuden. Varoitus on käyttäjän arvioitava havainto ja `inspect` voi valmistua sen kanssa.
+
+Nykyisessä työnkulussa käyttäjä jatkaa `validate`- ja `test`-komentoihin ja arvioi `install`-komennon näyttämät kohde- ja tunnistautumisviitteet ennen vahvistusta. Paketin rakenne, tarkistussummat ja testit arvioidaan nykyisillä tarkistuksilla. Jos esitarkastuksen raportti myöhemmin näytetään asennuksen yhteydessä, sido raportti tarkastetun arkiston SHA-256-tiivisteeseen. Katso [nykyinen FPP-työnkulku](../fi/provider-paketit.md#työnkulku).
+
+## Vaihe 2 · Käyttäjän syöte ja ajon aikana kerätty konteksti (PG-2)
+
+- **Käyttäjän syöte.** Tarkista tehtävänanto sen jälkeen, kun CLI on lukenut sen argumentista tai stdinistä, ja ennen ensimmäistä mallikutsua. Näytä mahdollinen havainto käyttäjän syötettä koskevana varoituksena ja jatka ajoa. Käyttäjä voi tarkoituksella käyttää tehtävässään tietoturvaesimerkkejä.
+- **Mallille lähetettävä konteksti.** Tarkista ulkopuolisista lähteistä poimitut katkelmat mallipyynnön muodostuksessa, myös myöhemmillä työkalukierroksilla. Lähteitä ovat esimerkiksi projektitiedostot, työkalutulokset, hakutulosten otsikot ja katkelmat sekä verkkosivulta tai dokumentaatiosta haettu teksti. Kytke tarkistus nykyisiin verkkolähteisiin kuten `web_search` ja `fetch_docs` niiden tulosten kautta. Merkitse havaintoon lähde, verkkosisällössä mahdollisuuksien mukaan lopullinen osoite uudelleenohjausten jälkeen.
+- **Verkosta löytynyt haitallinen sivu.** Käsittele haettua sisältöä epäluotettavana aineistona. Jos sivun tekstissä on mallille suunnattu ohje, näytä varoitus silloinkin, kun se löytyi vasta ajon myöhemmässä haussa. Nykyiset HTTP-rajat, työkalujen käyttöoikeudet ja toimintojen vahvistukset pätevät. Luokitin arvioi haetun tekstin, ja sivuston maineen sekä ladattujen tiedostojen tarkistus kuuluvat eri toimintoihin.
+
+## Yhteiset asetukset ja hyväksyntä
+
+Valitse paikallinen luokitin ja kynnysarvo Forgepathin asetuksista. Mallin riippuvuudet asennetaan valinnaisesti. Käsittele pitkä teksti mallin kapasiteettiin mahtuvissa limittäisissä tokeni-ikkunoissa ja varmista, että viimeinenkin katkelma tarkistetaan. Pidä pisteet mallikohtaisina ja kirjaa mallin versio, lähde ja tarkistuksen tila mahdolliseen auditointiin. Jätä raaka syöte pois auditointilokista ja poista arkaluonteiset parametrit lokiin kirjoitettavista verkko-osoitteista.
+
+- **PG-1:** Varmenna puhdas paketti, havainto README:n lopussa, odotettu osuma testiaineistossa, hylätty arkistorakenne ja puuttuva luokitin. Tarkista CLI:n teksti- ja JSON-tulokset.
+- **PG-2:** Varmenna argumentti ja stdin, tavallinen tehtävänanto sekä haetun sivun tai hakutuloksen havainto ennen mallikutsua, myös myöhemmällä työkalukierroksella. Käytä tallennettuja verkkovastauksia.
+- Testaa putki ilman mallilatausta. Arvioi varsinaisella mallilla suomen- ja englanninkieliset väärät hälytykset, havaitsematta jäävät tapaukset ja tarkistuksen viive ennen oletuskynnyksen valintaa.

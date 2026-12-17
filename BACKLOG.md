@@ -918,6 +918,15 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 - [ ] **FPP-8** Arvioi regex-ehtojen suoritusaikarajat ja yhdistettyjen `ALL`-, `ANY`- ja `NOT`-ryhmien skeema. Arvioi myös statuksesta riippumattomat parserin failure condition -ehdot.
   - Riippuvuudet. FPP-1 (valmis). Regexin turvallinen suoritusmalli ja ehtoryhmien yhteensopivuuskäytäntö (auki).
 
+## Kehoteinjektioiden tarkistus
+
+[Suunnitelma](docs/suunnitelmat/kehoteinjektioiden-tarkistus.md).
+
+- [ ] **PG-1** Lisää yhteisöstä ladatuille FPP-paketeille valinnainen `providers inspect` -sisältötarkistus ja varoitukset.
+  - Riippuvuudet. FPP-3:n arkistolukija ja paikallinen tarkastus (valmis).
+- [ ] **PG-2** Lisää tavalliseen ajoon käyttäjäsyötteen ja mallille välitettävän kontekstin varoitukset, mukaan lukien haettu verkkosisältö.
+  - Riippuvuudet. PG-1:n luokitin ja varoitusmalli (auki). Nykyinen CLI-syöte ja työkalutulosten välitys (valmis, ajonaikainen edellytys).
+
 ## Bittinikkari + GTK4-editori / agentti-integraatio
 
 Tavoite: yhdistää kevyt koodieditori ja ForgePath-agentti samaan transaktiomalliin (GTK4 + GtkSourceView 5, UI-agnostinen ydin). Doctracker: plan:4.
