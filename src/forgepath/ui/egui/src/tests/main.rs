@@ -17,6 +17,20 @@ hint = "Tarkista OpenCode-istunnon vaatimukset."
 "#;
 
     #[test]
+    fn startup_loads_the_requested_policy_file_in_place() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("provider error rules.toml");
+        fs::write(&path, THREE_RULE_POLICY).unwrap();
+
+        let editor = startup_editor(Some(&path));
+        assert_eq!(editor.loaded_path, path.to_string_lossy());
+        assert_eq!(editor.draft, THREE_RULE_POLICY);
+        assert_eq!(editor.saved_forms.len(), 3);
+        assert_eq!(editor.layout_state.as_ref().unwrap().0, path.canonicalize().unwrap());
+        assert_eq!(fs::read_to_string(path).unwrap(), THREE_RULE_POLICY);
+    }
+
+    #[test]
     fn template_test_policy_loads_one_editable_form_per_template() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("template-test-policy.toml");
         let mut editor = Editor::new();

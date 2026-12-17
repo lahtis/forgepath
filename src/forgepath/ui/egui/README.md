@@ -38,6 +38,9 @@ cargo run --locked --manifest-path src/forgepath/ui/egui/Cargo.toml
 Editorin käyttämä `forgepath`-komento haetaan PATHista. Aseta tarvittaessa
 `FORGEPATH_BIN` osoittamaan tiettyyn ForgePath-ohjelmatiedostoon.
 
+Tietyn virhesääntötiedoston voi avata suoraan käynnistyksessä komennolla
+`forgepath-policy-egui -- "polku/virhesäännöt.toml"`. GTK4:n **Avaa egui-editorissa** käyttää samaa käynnistystapaa.
+
 1. Käynnistyksessä aukeaa [vertailupohja](example-policy.toml). Voit avata saman
    tiedoston GTK4-editorissa tai avata oman TOML-pohjan **Policy file…**
    -painikkeen tiedostonvalitsimesta. Voit myös kirjoittaa polun ja painaa **Load**.

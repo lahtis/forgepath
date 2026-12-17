@@ -24,14 +24,47 @@ pub(crate) use std::fs;
 pub(crate) use std::path::Path;
 
 fn main() -> eframe::Result {
+    let mut args = std::env::args_os().skip(1);
+    let first = args.next();
+    if first.as_deref() == Some(std::ffi::OsStr::new("--help")) {
+        println!("Usage: forgepath-policy-egui [--] [POLICY.toml]");
+        return Ok(());
+    }
+    let policy = if first.as_deref() == Some(std::ffi::OsStr::new("--")) {
+        args.next()
+    } else {
+        first
+    };
+    if args.next().is_some() {
+        eprintln!("Usage: forgepath-policy-egui [--] [POLICY.toml]");
+        std::process::exit(2);
+    }
+    let policy = policy.map(std::path::PathBuf::from);
+
     eframe::run_native(
         "Forgepath Blueprint Editor and Simulation",
         eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default().with_inner_size([1440.0, 900.0]),
             ..Default::default()
         },
-        Box::new(|_| Ok(Box::new(Editor::new()))),
+        Box::new(move |_| Ok(Box::new(startup_editor(policy.as_deref())))),
     )
+}
+
+fn startup_editor(policy: Option<&Path>) -> Editor {
+    let mut editor = Editor::new();
+    if let Some(path) = policy {
+        editor.message = match editor.load_policy(path) {
+            Ok(message) => message,
+            Err(error) => {
+                editor.new_policy();
+                editor.tab = PolicyTab::Toml;
+                format!("Could not open {}: {error}", path.display())
+            }
+        };
+        editor.loaded_path = path.to_string_lossy().into_owned();
+    }
+    editor
 }
 
 #[cfg(test)]

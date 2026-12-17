@@ -869,3 +869,10 @@ ui-archive-working = Working with simulation archive…
 ui-archive-recorded = Run saved
 ui-archive-chain = Run routing scenario…
 ui-archive-chain-report = Routing scenario result
+
+ui-error-provider-file = Provider template error policy file
+ui-error-open-egui = Open in egui editor
+ui-error-open-egui-hint = Select a TOML error policy file.
+ui-error-egui-path-unset = Set the egui editor executable path in Program settings.
+ui-error-egui-file-missing = Error policy file was not found: { $path }
+ui-error-egui-start-failed = Could not start the egui editor: { $error }

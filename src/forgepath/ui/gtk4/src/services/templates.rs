@@ -58,6 +58,22 @@ pub fn provider_template_id(value: &toml::Value) -> Result<&str, String> {
     Ok(id)
 }
 
+/// Resolve a provider's file-backed error template relative to its definition.
+pub fn local_error_template_path(reference: &str, base: &Path) -> Option<PathBuf> {
+    let path = reference.strip_prefix("file:").unwrap_or(reference);
+    if path.trim().is_empty() || path.starts_with("builtin:") || path.contains("://") {
+        return None;
+    }
+    let path = if let Some(rest) = path.strip_prefix("~/") {
+        dirs::home_dir()?.join(rest)
+    } else {
+        base.join(path)
+    };
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"))
+        .then_some(path)
+}
+
 pub fn load_error_template(reference: &str) -> Result<toml::Value, String> {
     match reference {
         BUILTIN_ERROR_ID | BUILTIN_MISTRAL_ERROR_ID => parse_error_template(BUILTIN_ERROR_TOML),

@@ -916,6 +916,7 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - Riippuvuudet. FPP-2 (valmis). FPP-4 (valmis). Nykyinen simulaatio ja ajon jäljitys (valmis).
   - Valmis: GTK4:n ja egui-editorin yhteinen valinnainen SQLite-arkisto, normalisoidun tapahtumasarjan sääntötason toisto ja vertailu sekä ajossa osumatta jääneiden sääntöjen raportti.
   - Valmis: virtuaaliaikaa käyttävä rooliketjujen virheketjusimulaatio CLI:ssä sekä GTK4:n ja egui-editorin arkistonäkymissä. Käyttää reitittimen sääntöjä, jäähyjä, uusintoja ja varapalveluja eristetyllä tilalla.
+  - GTK4: pilvi- ja paikallispalveluiden tiedostoon tallennetut virhepohjat voi avata egui-editoriin suoraan palvelun kohdalta (GTK-OPEN-EGUI).
   - Kesken: Benchmark Replay ja Live Monitor -tuonti, tapahtumasta luotavat luonnokset sekä staattinen kattavuusanalyysi.
 - [ ] **FPP-6** Lisää yhteisörekisteri, hakutoiminnot, päivitysten tarkistus ja julkaisijan todentaminen.
   - Riippuvuudet. FPP-3 (auki).

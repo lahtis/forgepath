@@ -4,6 +4,8 @@ Blueprintin **Simuloi** käyttää PATHissa olevaa `forgepath errors simulate` -
 
 GTK4-binääri sisältää yleisen OpenAI-yhteensopivan pohjan ja erillisen Cloudflare Workers AI -pohjan. Cloudflare-reititinprofiili valitsee Cloudflare-pohjan automaattisesti. **Import error TOML** lisää jaetun virhesääntöpohjan `~/.config/forgepath/error-rules/`-kirjastoon (tai vastaavaan XDG-asetushakemistoon). Valitse pohja listalta ja avaa se **Open Error Blueprint** -painikkeella. **Export error TOML** vie muokatun pohjan uuteen tiedostoon.
 
+Kun palvelun virhepohja on TOML-tiedosto, **Avaa egui-editorissa** avaa kyseisen tiedoston suoraan. Painike on sekä **Palveluntarjoajat → Virheenkäsittely** -osiossa että projektin **Mallit ja palvelut** -välilehdellä niillä pilvi- ja paikallispalveluilla, joiden palvelupohja viittaa tiedostoon. Valitse ensin egui-editorin ohjelmatiedosto **Ohjelman asetuksissa**. Sisäänrakennetun virhepohjan voi korvata **Tuo virhe-TOML** -toiminnolla lisätyllä TOML-tiedostolla.
+
 ## Tarjoajapaketin raportti
 
 Valitse reititinprofiilien editorin vientiosiosta **Avaa tarjoajapaketti…** ja valitse paikallinen `.fpp`-tiedosto. Raportti näyttää paketin päätiedoston ja muut tiedostot, validoinnin tuloksen, yksittäisten testien odotetut ja toteutuneet tulokset sekä parseriprofiilin viittaukset ja ratkaistut parseriasetukset. Testit ajetaan paikallisesti validoinnin onnistuttua. Toiminto käyttää Forgepathin `providers package-view` -komentoa.

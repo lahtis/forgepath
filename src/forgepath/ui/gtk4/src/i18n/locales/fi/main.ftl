@@ -869,3 +869,10 @@ ui-archive-working = Käsitellään simulaatioarkistoa…
 ui-archive-recorded = Ajo tallennettu
 ui-archive-chain = Aja reititysskenaario…
 ui-archive-chain-report = Reititysskenaarion tulos
+
+ui-error-provider-file = Palvelupohjan virhetiedosto
+ui-error-open-egui = Avaa egui-editorissa
+ui-error-open-egui-hint = Valitse tiedostoon tallennettu TOML-virhepohja.
+ui-error-egui-path-unset = Aseta egui-editorin ohjelmatiedoston polku Ohjelman asetuksissa.
+ui-error-egui-file-missing = Virhetiedostoa ei löydy: { $path }
+ui-error-egui-start-failed = egui-editorin käynnistys epäonnistui: { $error }

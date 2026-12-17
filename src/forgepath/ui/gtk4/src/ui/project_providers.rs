@@ -175,7 +175,8 @@ pub fn append_choices(
               local: bool,
               instance: Option<project_settings::LocalInstance>,
               default_model: Option<String>,
-              initial_model: Option<String>| {
+              initial_model: Option<String>,
+              error_file: Option<std::path::PathBuf>| {
             let t = i18n::I18n::new(lang);
             let controls = provider_fields(&label);
             let row = gtk4::ListBoxRow::builder().activatable(false).child(&controls).build();
@@ -266,6 +267,14 @@ pub fn append_choices(
             }
             controls.append(&super::settings_row(&t.text("ui-project-provider-mode"), &mode));
             controls.append(&super::settings_row(&t.text("ui-project-provider-role"), &role));
+            if let Some(path) = error_file {
+                let status = gtk4::Label::builder().wrap(true).selectable(true).xalign(0.0).build();
+                status.set_accessible_role(gtk4::AccessibleRole::Status);
+                let label = format!("{} · {}", t.text("ui-error-provider-file"), path.display());
+                controls.append(&gtk4::Label::builder().label(label).wrap(true).selectable(true).xalign(0.0).build());
+                controls.append(&super::templates::egui_button(lang, &status, move || Some(path.clone())));
+                controls.append(&status);
+            }
             list.append(&row);
             selectors
                 .borrow_mut()
@@ -288,6 +297,7 @@ pub fn append_choices(
             None,
             default_model,
             None,
+            catalog_error_file(form),
         );
     }
     for (id, instance) in &saved.local_instances {
@@ -304,6 +314,7 @@ pub fn append_choices(
             Some(instance.clone()),
             default_model,
             None,
+            providers.get(id).and_then(|(_, _, form)| catalog_error_file(form)),
         );
     }
     let refresh = {
@@ -404,6 +415,7 @@ pub fn append_choices(
                 Some(instance),
                 Some(form.model.clone()),
                 Some(model.trim().to_owned()),
+                catalog_error_file(form),
             );
             if let Some(index) = role {
                 if let Some((_, _, mode, assigned, _)) = local_selectors.borrow().last() {
@@ -711,6 +723,11 @@ pub fn append_choices(
     }
 }
 
+fn catalog_error_file(form: &router_drafts::RouterForm) -> Option<std::path::PathBuf> {
+    crate::services::templates::local_error_template_path(&form.error_template, Path::new("."))
+        .and_then(|path| std::path::absolute(path).ok())
+}
+
 pub fn catalog_providers(
     project: &str,
 ) -> BTreeMap<String, (String, bool, router_drafts::RouterForm)> {
@@ -727,7 +744,7 @@ pub fn catalog_providers(
         .flatten()
     {
         for entry in router_drafts::list_directory(&dir).unwrap_or_default() {
-            if let Ok((form, value)) = router_drafts::load_form(&entry.path) {
+            if let Ok((mut form, value)) = router_drafts::load_form(&entry.path) {
                 if !matches!(
                     form.research_status.as_str(),
                     "checked" | "verified_with_account_limits"
@@ -747,6 +764,13 @@ pub fn catalog_providers(
                             .and_then(|provider| provider.get("region"))
                             .and_then(toml::Value::as_str)
                             .is_some_and(|region| region.eq_ignore_ascii_case("local"));
+                    if let Some(base) = entry.path.parent() {
+                        if let Some(path) = crate::services::templates::local_error_template_path(&form.error_template, base)
+                            .and_then(|path| std::path::absolute(path).ok())
+                        {
+                            form.error_template = path.to_string_lossy().into_owned();
+                        }
+                    }
                     providers.insert(form.id.clone(), (label, local, form));
                 }
             }

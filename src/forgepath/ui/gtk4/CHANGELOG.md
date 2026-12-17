@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Open a cloud or local provider’s TOML error policy directly in the configured egui editor.
 - Add an optional egui editor executable path with a file picker to Program settings.
 - Run virtual-time routing scenarios from the shared simulation archive controls.
 - Add Blueprint controls to record, replay, and compare runs in the shared simulation archive.

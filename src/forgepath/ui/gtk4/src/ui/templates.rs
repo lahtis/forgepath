@@ -51,6 +51,55 @@ pub fn choose_toml(
     chooser.show();
 }
 
+pub(crate) fn egui_button(
+    lang: crate::i18n::Lang,
+    status: &gtk4::Label,
+    selected_path: impl Fn() -> Option<PathBuf> + 'static,
+) -> gtk4::Button {
+    use crate::{i18n::{t, tf}, services::settings};
+    use std::ffi::OsStr;
+
+    let button = gtk4::Button::with_label(&t(lang, "ui-error-open-egui"));
+    button.set_widget_name("open-error-in-egui");
+    button.set_tooltip_text(Some(&t(lang, "ui-error-open-egui-hint")));
+    let status = status.clone();
+    button.connect_clicked(move |_| {
+        let Some(path) = selected_path() else {
+            status.set_text(&t(lang, "ui-error-open-egui-hint"));
+            return;
+        };
+        let Some((settings_file, executable)) = settings::default_settings_file().and_then(|file| {
+            let path = settings::load_settings(&file).egui_bin.filter(|path| !path.trim().is_empty())?;
+            Some((file, path))
+        }) else {
+            status.set_text(&t(lang, "ui-error-egui-path-unset"));
+            return;
+        };
+        if !path.is_file() {
+            status.set_text(&tf(lang, "ui-error-egui-file-missing", &[("path", &path.display().to_string())]));
+            return;
+        }
+        let executable = if let Some(rest) = executable.strip_prefix("~/") {
+            dirs::home_dir().map(|home| home.join(rest))
+        } else {
+            settings_file.parent().map(|dir| dir.join(&executable))
+        };
+        let Some(executable) = executable else {
+            status.set_text(&t(lang, "ui-error-egui-path-unset"));
+            return;
+        };
+        let result = gtk4::gio::Subprocess::newv(
+            &[executable.as_os_str(), OsStr::new("--"), path.as_os_str()],
+            gtk4::gio::SubprocessFlags::NONE,
+        );
+        match result {
+            Ok(_) => status.set_text(""),
+            Err(error) => status.set_text(&tf(lang, "ui-error-egui-start-failed", &[("error", &error.to_string())])),
+        }
+    });
+    button
+}
+
 pub fn select_error_template(combo: &gtk4::ComboBoxText, reference: &str) {
     if !combo.set_active_id(Some(reference)) {
         combo.append(Some(reference), reference);

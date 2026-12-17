@@ -10,6 +10,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] **GTK-FPP-4** Avaa tarjoajapaketti reititineditorissa ja näytä paketin tiedostot, validointi, testit ja parseriprofiili.
   - Riippuvuudet. FPP-3 ja Pythonin pakettiraportti (valmis, ajonaikainen edellytys).
   - Paketin säännöt voi tuoda Blueprintiin ja viedä takaisin uuteen pakettiin regressiotapauksineen.
+- [x] **GTK-OPEN-EGUI** Avaa pilvi- tai paikallispalvelun TOML-virhetiedosto suoraan egui-editoriin.
+  - Riippuvuudet. GTK-SETTINGS-EGUI ja egui-editorin käynnistys tiedostopolulla (valmis).
 - [x] **GTK-SETTINGS-EGUI** Lisää Ohjelman asetuksiin egui-editorin ohjelmatiedoston polku ja tiedostonvalitsin.
   - Riippuvuudet. Nykyinen GTK4:n ohjelma-asetusten näkymä ja tallennus (valmis).
 - [x] **GTK-SETTINGS-1** Sijoita Ohjelman asetuksissa kentän otsikko ja säätimet samalle riville. Lisää riviväli ja varmista käännös molemmilla GUI-ominaisuuden valinnoilla.

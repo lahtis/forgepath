@@ -494,6 +494,37 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
     let status_label = gtk4::Label::builder().label("").halign(gtk4::Align::Start).wrap(true).selectable(true).build();
     status_label.set_accessible_role(gtk4::AccessibleRole::Status);
     root.append(&status_label);
+    {
+        let selected = error_catalog.clone();
+        let provider_file = selected_path.clone();
+        let state = state.clone();
+        let feedback = gtk4::Label::builder().wrap(true).selectable(true).xalign(0.0).build();
+        feedback.set_accessible_role(gtk4::AccessibleRole::Status);
+        let egui = ui::templates::egui_button(lang, &feedback, move || {
+            let reference = selected.active_id()?;
+            let project = state.borrow().active_project.clone().unwrap_or_else(|| ".".into());
+            let provider_file = provider_file.borrow();
+            let base = provider_file.as_deref().and_then(std::path::Path::parent)
+                .unwrap_or_else(|| std::path::Path::new(&project));
+            crate::services::templates::local_error_template_path(&reference, base)
+                .and_then(|path| std::path::absolute(path).ok())
+        });
+        let update = {
+            let egui = egui.downgrade();
+            move |catalog: &gtk4::ComboBoxText| {
+                if let Some(egui) = egui.upgrade() {
+                    let is_file = catalog.active_id().is_some_and(|reference| {
+                        crate::services::templates::local_error_template_path(&reference, std::path::Path::new(".")).is_some()
+                    });
+                    egui.set_sensitive(is_file);
+                }
+            }
+        };
+        update(&error_catalog);
+        error_catalog.connect_changed(update);
+        error_actions.append(&egui);
+        error_actions.append(&feedback);
+    }
     let models_revision = std::rc::Rc::new(std::cell::Cell::new(0_u64));
     let fetching_models = std::rc::Rc::new(std::cell::Cell::new(false));
     {
