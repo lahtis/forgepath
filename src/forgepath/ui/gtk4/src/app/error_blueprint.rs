@@ -285,9 +285,35 @@ fn open_blueprint(
             message.set_text(&input.text);
         }
     }));
+    let read_rules = {
+        let (original, view) = (original.clone(), editor.view.clone());
+        move || crate::services::router_graph::apply_error_rules_graph(
+            original.borrow().clone(), &view.graph(),
+        )
+    };
+    let read_input = {
+        let (status, provider, code, message) =
+            (sim_status.clone(), sim_provider.clone(), sim_code.clone(), sim_msg.clone());
+        move || {
+            let status = match status.text().trim() {
+                "" => None,
+                text => Some(text.parse::<i64>().map_err(|_| {
+                    crate::i18n::t(lang, "ui-router-invalid-http-status")
+                })?),
+            };
+            let provider = provider.text().trim().to_string();
+            Ok(crate::services::router_graph::SimInput {
+                status,
+                provider: (!provider.is_empty()).then_some(provider),
+                body_code: code.text().to_string(),
+                text: message.text().to_string(),
+            })
+        }
+    };
+    let archive = ui::simulation_archive::controls(lang, reference, read_rules.clone(), read_input.clone());
     let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
     let header = adw::HeaderBar::new();
-    content.append(&header); content.append(&toolbar); content.append(&sim_row); content.append(&history.root); content.append(&editor.root);
+    content.append(&header); content.append(&toolbar); content.append(&sim_row); content.append(&history.root); content.append(&archive); content.append(&editor.root);
     {
         let view_c = editor.view.clone();
         del.connect_clicked(move |_| { view_c.remove_selected_link(); });
@@ -297,39 +323,17 @@ fn open_blueprint(
         del_node.connect_clicked(move |_| { view_c.remove_selected_node(); });
     }
     {
-        let original = original.clone();
         let view_c = editor.view.clone();
         sim_btn.connect_clicked(move |button| {
-            let status_text = sim_status.text();
-            let status = match status_text.trim() {
-                "" => None,
-                text => match text.parse::<i64>() {
-                    Ok(status) => Some(status),
-                    Err(_) => {
-                        view_c.clear_sim();
-                        sim_out.set_label(&crate::i18n::t(lang, "ui-router-invalid-http-status"));
-                        return;
-                    }
-                },
-            };
-            let provider = sim_provider.text().trim().to_string();
-            let input = crate::services::router_graph::SimInput {
-                status,
-                provider: (!provider.is_empty()).then_some(provider),
-                body_code: sim_code.text().to_string(),
-                text: sim_msg.text().to_string(),
-            };
-            let graph = view_c.graph();
-            let value = match crate::services::router_graph::apply_error_rules_graph(
-                original.borrow().clone(), &graph,
-            ) {
-                Ok(value) => value,
+            let (value, input) = match read_input().and_then(|input| read_rules().map(|rules| (rules, input))) {
+                Ok(data) => data,
                 Err(error) => {
                     view_c.clear_sim();
-                    sim_out.set_label(&format!("Simulation error: {error}"));
+                    sim_out.set_label(&error);
                     return;
                 }
             };
+            let graph = view_c.graph();
             view_c.clear_sim();
             sim_out.set_label(&crate::i18n::t(lang, "ui-router-simulating"));
             button.set_sensitive(false);

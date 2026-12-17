@@ -857,3 +857,11 @@ ui-fpp-passed = Hyväksytty
 ui-fpp-import = Tuo säännöt Blueprint-editoriin
 ui-fpp-export = Vie tarjoajapaketti…
 ui-fpp-exporting = Viedään ja testataan pakettia…
+
+ui-archive-title = Yhteinen simulaatioarkisto
+ui-archive-refresh = Päivitä arkisto
+ui-archive-record = Simuloi ja arkistoi
+ui-archive-replay = Toista arkistoitu ajo
+ui-archive-compare = Vertaa nykyiseen
+ui-archive-working = Käsitellään simulaatioarkistoa…
+ui-archive-recorded = Ajo tallennettu

@@ -45,6 +45,7 @@ pub(crate) enum PolicyTab {
     TestCases,
     Providers,
     Packages,
+    Archive,
     RuleTemplates,
 }
 
@@ -88,7 +89,7 @@ pub(crate) struct Request<'a> {
     pub(crate) input: Input<'a>,
 }
 
-pub(crate) fn evaluate(program: &OsString, rules: &toml::Value, case: &Case) -> Result<Outcome, String> {
+pub(crate) fn simulation_input(case: &Case) -> Result<Input<'_>, String> {
     let status = match case.status.trim() {
         "" => None,
         value => Some(
@@ -99,7 +100,18 @@ pub(crate) fn evaluate(program: &OsString, rules: &toml::Value, case: &Case) -> 
                 .ok_or("HTTP status must be between 100 and 599")?,
         ),
     };
-    if let Some(status @ 200..=299) = status
+    let provider = case.provider.trim();
+    Ok(Input {
+        status,
+        provider: (!provider.is_empty()).then_some(provider),
+        body_code: case.body_code.trim(),
+        text: &case.text,
+    })
+}
+
+pub(crate) fn evaluate(program: &OsString, rules: &toml::Value, case: &Case) -> Result<Outcome, String> {
+    let input = simulation_input(case)?;
+    if let Some(status @ 200..=299) = input.status
         && case.body_code.trim().is_empty()
         && case.text.trim().is_empty()
     {
@@ -110,16 +122,7 @@ pub(crate) fn evaluate(program: &OsString, rules: &toml::Value, case: &Case) -> 
             cooldown: None,
         });
     }
-    let provider = case.provider.trim();
-    let request = serde_json::to_vec(&Request {
-        rules,
-        input: Input {
-            status,
-            provider: (!provider.is_empty()).then_some(provider),
-            body_code: case.body_code.trim(),
-            text: &case.text,
-        },
-    })
+    let request = serde_json::to_vec(&Request { rules, input })
     .map_err(|error| error.to_string())?;
     let mut child = Command::new(program)
         .args(["errors", "simulate"])

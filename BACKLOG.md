@@ -914,6 +914,8 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - GTK4 ja egui avaavat paketin ratkaistut säännöt muokattavaksi ja vievät luonnoksen uuteen pakettiin alkuperäisine testitapauksineen. Ristiinvienti ja regressiot varmennettu.
 - [ ] **FPP-5** Toteuta yhteinen simulaatioarkisto, virheketjut, konfiguraatiovertailu, replay, tapahtumasta luodut luonnokset ja kattavuusraportti.
   - Riippuvuudet. FPP-2 (valmis). FPP-4 (valmis). Nykyinen simulaatio ja ajon jäljitys (valmis).
+  - Valmis: GTK4:n ja egui-editorin yhteinen valinnainen SQLite-arkisto, normalisoidun tapahtumasarjan sääntötason toisto ja vertailu sekä ajossa osumatta jääneiden sääntöjen raportti.
+  - Kesken: virtuaaliaikaa käyttävä reitityksen virheketjusimulaatio, Benchmark Replay ja Live Monitor -tuonti, tapahtumasta luotavat luonnokset sekä staattinen kattavuusanalyysi.
 - [ ] **FPP-6** Lisää yhteisörekisteri, hakutoiminnot, päivitysten tarkistus ja julkaisijan todentaminen.
   - Riippuvuudet. FPP-3 (auki).
 - [ ] **FPP-7** Arvioi mahdollisen yhteisen parseri- ja konfiguraatiokirjaston rajapinnat, lisenssit ja integraatiot.

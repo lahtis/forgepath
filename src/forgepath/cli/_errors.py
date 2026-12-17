@@ -21,6 +21,12 @@ def add_errors_parser(subparsers: argparse._SubParsersAction) -> None:
         "simulate", help="Evaluate a JSON object with rules and input fields from stdin",
     )
     simulate.set_defaults(func=cmd_simulate)
+    archive = commands.add_parser(
+        "archive", help="Record, list, replay or compare normalized simulation events (JSON on stdin)",
+    )
+    archive.add_argument("--db", type=Path, help="Override the local simulation archive path")
+    archive.set_defaults(func=cmd_archive)
+
     profiles = commands.add_parser(
         "profiles", help="List configured providers and API modes as JSON",
     )
@@ -67,6 +73,23 @@ def cmd_simulate(_args: argparse.Namespace) -> int:
         eprint(f"error: {exc}")
         return 2
     print_json(result, indent=None)
+    return 0
+
+
+def cmd_archive(args: argparse.Namespace) -> int:
+    import sqlite3
+
+    from forgepath.core.simulation_archive import MAX_RECORD_BYTES, archive_request
+
+    try:
+        payload = sys.stdin.buffer.read(2 * MAX_RECORD_BYTES + 1)
+        if len(payload) > 2 * MAX_RECORD_BYTES:
+            raise ValueError("Simulation archive request is too large")
+        report = archive_request(json.loads(payload), path=args.db)
+    except (OSError, ValueError, RecursionError, sqlite3.Error) as exc:
+        eprint(f"error: {exc}")
+        return 2
+    print_json(report)
     return 0
 
 

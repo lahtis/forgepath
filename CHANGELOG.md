@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Add a shared, opt-in Blueprint simulation archive with deterministic replay and policy comparison.
 - Add editable provider package imports and safe exports shared by the GTK4 and egui editors.
 - Add an egui provider package report and build the rule palette and template forms from the shared catalog.
 - Include parser profile details and separate validation and test outcomes in the provider package report.

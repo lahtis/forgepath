@@ -20,6 +20,9 @@ impl eframe::App for Editor {
                     ui.selectable_value(&mut self.tab, PolicyTab::TestCases, "Test cases");
                     ui.selectable_value(&mut self.tab, PolicyTab::Providers, "Providers");
                     ui.selectable_value(&mut self.tab, PolicyTab::Packages, "Packages");
+                    if ui.selectable_value(&mut self.tab, PolicyTab::Archive, "Archive").clicked() {
+                        self.archive.refresh(ui.ctx(), &self.program);
+                    }
                     if ui
                         .selectable_value(&mut self.tab, PolicyTab::RuleTemplates, "Rule templates")
                         .clicked()
@@ -39,6 +42,15 @@ impl eframe::App for Editor {
                     }
                     PolicyTab::Packages => {
                         self.package_controls(ui, frame);
+                        return;
+                    }
+                    PolicyTab::Archive => {
+                        let path = self.package_source.as_ref().map_or_else(
+                            || std::path::Path::new(&self.loaded_path),
+                            |source| source.path.as_path(),
+                        );
+                        let label = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+                        self.archive.show(ui, &self.program, &self.draft, &self.case, label);
                         return;
                     }
                     PolicyTab::RuleTemplates => {

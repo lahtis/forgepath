@@ -857,3 +857,11 @@ ui-fpp-passed = Passed
 ui-fpp-import = Import rules into Blueprint
 ui-fpp-export = Export provider package…
 ui-fpp-exporting = Exporting and testing package…
+
+ui-archive-title = Shared simulation archive
+ui-archive-refresh = Refresh archive
+ui-archive-record = Simulate and archive
+ui-archive-replay = Replay archived run
+ui-archive-compare = Compare with current
+ui-archive-working = Working with simulation archive…
+ui-archive-recorded = Run saved

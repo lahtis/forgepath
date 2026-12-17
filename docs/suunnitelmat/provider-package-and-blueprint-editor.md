@@ -223,6 +223,15 @@ required = false
 
 Arkiston tietueeseen kuuluvat tunniste, ajankohta, tarjoaja ja malli, puhdistettu API-vastaus, parserin tulos ja profiili, osunut sääntö, politiikka, konfiguraation versio ja tarkistussumma, odotettu ja toteutunut tulos, testin onnistuminen ja virheketjun tunniste.
 
+GTK4 ja egui käyttävät samaa `forgepath errors archive` -rajapintaa. Komento lukee JSON-pyynnön vakiosta ja palauttaa JSON-raportin. Oletustiedosto on `$XDG_DATA_HOME/forgepath/simulation-archive.sqlite` tai `~/.local/share/forgepath/simulation-archive.sqlite`. `--db` valitsee erillisen arkiston esimerkiksi testeihin.
+
+- `record` vastaanottaa `rules`-säännöstön ja järjestetyn `events`-listan (1–100 tapahtumaa). Tapahtuma sisältää `input`-objektin sekä valinnaisen `expected`-objektin, jonka kentät ovat `rule_id`, `code` ja `cooldown`. Ajoon voi liittää `label`-nimen ja `version`-version.
+- `list` palauttaa uusimmat ajot. `limit` ja `before` tukevat sivutusta.
+- `replay` vastaanottaa ajon `id`:n. Se käyttää tallennettua säännöstöä ja ilmoittaa, vastaako tulos alkuperäistä tallennusta.
+- `compare` vastaanottaa ajon `id`:n, uuden `rules`-säännöstön ja valinnaisen `version`-version. Raportti sisältää molempien säännöstöjen tarkistussummat, muuttuneet konfiguraatio-osiot ja tapahtumakohtaiset erot.
+
+Tallennus ja toisto arvioivat puhdistetut normalisoidut syötteet erillään reitittimen ajonaikaisesta tilasta. Editorien painikkeet tallentavat yhden tapahtuman. CLI tukee järjestettyjä sarjoja. Virtuaaliajassa toimiva reitityssimulaatio ja valmiiden trace-tiedostojen tuonti ovat jatkotöitä.
+
 ## G · Pakettien tietoturva
 
 | Riski | Hallinta |

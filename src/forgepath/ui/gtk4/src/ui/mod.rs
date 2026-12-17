@@ -55,6 +55,9 @@ pub mod plan_history;
 #[cfg(feature = "gui")]
 pub mod simulation_history;
 
+#[cfg(feature = "gui")]
+pub mod simulation_archive;
+
 pub fn settings_row(caption: &str, control: &impl gtk4::prelude::IsA<gtk4::Widget>) -> gtk4::Box {
     use gtk4::prelude::*;
 

@@ -358,7 +358,7 @@ fn export(
     run_json(command, Some(request.to_string()))
 }
 
-fn run_json<T: serde::de::DeserializeOwned>(
+pub(super) fn run_json<T: serde::de::DeserializeOwned>(
     mut command: Command,
     input: Option<String>,
 ) -> Result<T, String> {

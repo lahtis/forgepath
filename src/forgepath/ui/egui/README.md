@@ -20,6 +20,10 @@ Valitse raportista **Import rules…** ja vahvista avaaminen editoriin. Muokkaa 
 
 **Rule templates** käyttää ForgePathin jaettua `error-rule-templates.json`-luetteloa. Valitse pohja ja paina **Add** tai vedä pohja graafiin. Editorin lomake näyttää kyseisen pohjan ehdot ja säilyttää tavallisen Policy TOML -muokkauksen.
 
+## Yhteinen simulaatioarkisto
+
+Syötä simulaation tiedot ja valitse **Archive → Simulate and archive**. Välilehdellä näkyvät myös GTK4 Blueprintin tallentamat ajot. **Replay** käyttää tallennettua säännöstöä. **Compare with current** ajaa samat tallennetut tapahtumat nykyisellä säännöstöllä ja näyttää muuttuneet osumat, luokitukset ja jäähyt. Arkistointi tapahtuu vain käyttäjän painaessa tallennuspainiketta.
+
 ## Asennus ja käynnistys
 
 Asenna ForgePath repon juuresta ja käynnistä editori:

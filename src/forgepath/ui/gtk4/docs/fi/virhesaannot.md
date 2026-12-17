@@ -15,6 +15,12 @@ Valitse raportista **Tuo säännöt Blueprint-editoriin**, muokkaa ehtoa ja hyv�
 [egui-prototyyppi](../../../egui/README.md) käynnistyy omana ikkunanaan. Voit avata
 saman virhesääntöpohjan molemmissa editoreissa ja verrata simulaation reittejä.
 
+## Yhteinen simulaatioarkisto
+
+**Simuloi ja arkistoi** tallentaa nykyiset syötteet ja säännöstön simulaatiotuloksen yhteiseen arkistoon. **Päivitä arkisto** näyttää myös egui-editorin tallentamat ajot. Valitse ajo ja käytä **Toista arkistoitu ajo** tai **Vertaa nykyiseen**. Vertailu käyttää tallennettuja syötteitä molempiin säännöstöihin ja näyttää muuttuneet osumat sekä käytetyt säännöstöjen tarkistussummat.
+
+Arkisto sijaitsee tiedostossa `$XDG_DATA_HOME/forgepath/simulation-archive.sqlite` (oletuksena `~/.local/share`). Tunnistettavat salaisuudet peitetään ennen tallennusta. Raportti merkitsee puhdistetut syötteet. Säännöstöä, jonka tarkka toisto edellyttäisi havaittujen salaisuuksien tallentamista, ei arkistoida.
+
 ## Simulaatiohistoria
 
 Error Blueprint tallentaa viimeiset 100 valmistunutta simulaatiota virhepohjaa kohti paikalliseen SQLite-tietokantaan (`$XDG_DATA_HOME/forgepath/ui/gtk4/error-simulations.sqlite`, oletuksena `~/.local/share`-hakemiston alla). Historia säilyy editorin sulkemisen ja uudelleenavauksen yli.
