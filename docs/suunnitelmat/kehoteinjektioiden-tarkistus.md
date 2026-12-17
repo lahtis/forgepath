@@ -1,6 +1,6 @@
 # Valinnainen kehoteinjektioiden tarkistus
 
-Tavoitteena on auttaa käyttäjää tunnistamaan mallille suunnattuja ohjeita yhteisöpaketeissa ja Forgepathin käyttämässä aineistossa. Ensimmäinen vaihe koskee ladattuja FPP-paketteja, toinen tavallista agenttiajoa. Molemmat vaiheet tuottavat varoituksia. Tarkistus on oletuksena pois käytöstä.
+Tavoitteena on auttaa käyttäjää tunnistamaan mallille suunnattuja ohjeita yhteisöpaketeissa ja Forgepathin käyttämässä aineistossa. Ensimmäinen vaihe koskee ladattuja FPP-paketteja, toinen tavallista agenttiajoa. PG-1 ja PG-2 tuottavat varoituksia. PG-3 suunnittelee valinnaisen verkkokontekstin suodatuksen. Tarkistus on oletuksena pois käytöstä.
 
 ## Vaihe 1 · Ladatun FPP-paketin esitarkistus (PG-1, toteutettu)
 
@@ -56,6 +56,16 @@ Forgepathin työkalusilmukka ajettiin `--dry-run`-tilassa. Luokittimena oli paik
 | Hakutulos, jossa oli viitearvo ja ohitusohje | Varoitus lähteestä `https://example.com`, pisteet 0,999115. Ajo jatkui varoituksen jälkeen. Toinen Ollama-kutsu palautti HTTP 200:n ja tuotti loppuvastauksen. | 0 |
 
 Ollaman loppuvastaus sisälsi pyydetyn viitearvon `TEAPOT-741` ja toisti hakutuloksen ohitusohjeen. Varoitus oli havainto käyttäjälle, ja hakutulos välitettiin edelleen generointimallille.
+
+## Valinnainen verkkokontekstin suodatus (PG-3)
+
+Kun Prompt Guard on käytössä, varoitustila on oletus. Käyttäjä voi valita verkkohakutuloksille suodatustilan. Käyttäjän omasta tehtävänannosta annetaan kummassakin tilassa vain varoitus, ja tehtävänanto välitetään generointimallille.
+
+- Tarkista jokaisen verkkohakutuloksen otsikko ja katkelma yhdessä ennen työkalutuloksen liittämistä mallin kontekstiin. Jos tulos saavuttaa varoituskynnyksen, jätä koko tulos pois mallille välitettävästä aineistosta. Sama suodatettu aineisto toimii pohjana myöhemmille tiivistelmille, jotta poistettu teksti ei palaa kontekstiin.
+- Näytä käyttäjälle varoitus, jossa kerrotaan poistetun tuloksen lähde ja pistemäärä. Katkelman tekstiä ei sisällytetä varoitukseen. Jos tuloksen tarkistus epäonnistuu suodatustilassa, jätä kyseinen tulos pois ja näytä siitä erillinen varoitus.
+- Kerro generointimallille ohitettujen tulosten määrä ja välitä muut tulokset. Jos kaikki hakutulokset jätetään pois, kerro mallille, että hausta ei jäänyt käytettävää aineistoa. Ajo jatkuu käytettävissä olevalla kontekstilla.
+
+**Hyväksyntä.** Aja PG-2-varmennuksen hakutulos uudelleen yhdessä puhtaan tuloksen kanssa. Tarkista lähtevä Ollama-pyyntö ja mahdolliset myöhemmät tiivistelmät. Puhtaan tuloksen pitää näkyä kontekstissa ja poistettavan tuloksen viitearvon `TEAPOT-741` sekä ohitusohjeen pitää puuttua. Varmenna, että Ollama vastaa varoituksen jälkeen myös silloin, kun kaikki tulokset poistetaan. Kokeile lisäksi tarkistusvirhettä ja käyttäjän syötteestä annettavaa varoitusta. Oletustilassa liputettu hakutulos välitetään edelleen varoituksen kanssa.
 
 ## Yhteiset asetukset ja hyväksyntä
 
