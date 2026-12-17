@@ -13,7 +13,7 @@ pub struct GeographyPicker {
 impl GeographyPicker {
     pub fn new(lang: Lang, country: bool) -> Self {
         let picker = Self {
-            widget: gtk4::DropDown::from_strings(&[]),
+            widget: crate::ui::drop_down_strings(&[]),
             values: Default::default(),
             is_country: country,
         };

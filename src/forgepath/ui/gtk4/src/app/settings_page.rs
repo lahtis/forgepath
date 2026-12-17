@@ -68,7 +68,7 @@ pub(super) fn build_settings_page(lang: Lang, settings_path: Option<std::path::P
 
     let lang_row = setting_row("ui-settings-language-label");
     let lang_names: Vec<&str> = crate::i18n::SUPPORTED_LANGS.iter().map(|l| l.native_name()).collect();
-    let lang_combo = gtk4::DropDown::from_strings(&lang_names);
+    let lang_combo = crate::ui::drop_down_strings(&lang_names);
     let current_lang = crate::i18n::Lang::from_code(&ui_settings.language);
     if let Some(idx) = crate::i18n::SUPPORTED_LANGS.iter().position(|l| *l == current_lang) {
         lang_combo.set_selected(idx as u32);
@@ -110,7 +110,7 @@ pub(super) fn build_settings_page(lang: Lang, settings_path: Option<std::path::P
     let automatic = t.text("ui-settings-window-auto");
     let manual = t.text("ui-settings-window-manual");
     let mode_picker = |key: &str| {
-        let picker = gtk4::ComboBoxText::new();
+        let picker = crate::ui::combo_box_text();
         picker.set_widget_name(&format!("{key}-mode"));
         picker.update_property(&[gtk4::accessible::Property::Label(&t.text(key))]);
         picker.append(Some("auto"), &automatic);
@@ -142,7 +142,7 @@ pub(super) fn build_settings_page(lang: Lang, settings_path: Option<std::path::P
     let (coder_response, coder_mode) = add_response("ui-settings-coder-response", ui_settings.coder_response_tokens);
     let combo = |key: &str| {
         let label = t.text(key);
-        let widget = gtk4::ComboBoxText::new();
+        let widget = crate::ui::combo_box_text();
         widget.set_widget_name(key);
         widget.update_property(&[gtk4::accessible::Property::Label(&label)]);
         widget.set_hexpand(true);
@@ -154,7 +154,7 @@ pub(super) fn build_settings_page(lang: Lang, settings_path: Option<std::path::P
     let provider = combo("ui-settings-context-provider");
     let model = combo("ui-settings-context-model");
     let window_adj = gtk4::Adjustment::new(0.0, 0.0, 2_000_000.0, 1024.0, 8192.0, 0.0);
-    let window = gtk4::SpinButton::new(Some(&window_adj), 1024.0, 0);
+    let window = crate::ui::spin_button(Some(&window_adj), 1024.0, 0);
     window.set_numeric(true);
     window.set_hexpand(true);
     window.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-settings-model-windows"))]);

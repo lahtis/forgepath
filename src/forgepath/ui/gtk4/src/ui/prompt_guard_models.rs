@@ -56,7 +56,7 @@ pub fn present(parent: &gtk4::Window, lang: Lang, model_path: &gtk4::Entry) {
     );
 
     let choices = Model::ALL.map(Model::name);
-    let picker = gtk4::DropDown::from_strings(&choices);
+    let picker = crate::ui::drop_down_strings(&choices);
     picker.set_selected(if recommended == Model::Large { 1 } else { 0 });
     page.append(&super::settings_row(
         &t.text("ui-project-local-instance-model"),

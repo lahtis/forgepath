@@ -34,7 +34,7 @@ pub fn controls(
 ) -> gtk4::Box {
     let controls = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-    let picker = gtk4::ComboBoxText::new();
+    let picker = crate::ui::combo_box_text();
     picker.set_hexpand(true);
     picker.update_property(&[gtk4::accessible::Property::Label(&t(
         lang,

@@ -96,7 +96,7 @@ pub(super) fn rebuild_project_settings_page(
     let core_cfg = gtk4::Entry::builder().text(&cfg_init.core_config_path).placeholder_text(&t.text("ui-project-settings-core-config-placeholder")).build();
     page.append(&ui::settings_row(&t.text("ui-project-settings-core-config"), &core_cfg));
     let db_label = t.text("ui-project-routing-db");
-    let routing_db = gtk4::ComboBoxText::new();
+    let routing_db = crate::ui::combo_box_text();
     routing_db.append(Some("inherit"), &t.text("ui-project-routing-db-inherit"));
     routing_db.append(Some("auto"), &t.text("ui-project-routing-db-auto"));
     routing_db.append(Some("off"), &t.text("ui-project-routing-db-off"));
@@ -142,7 +142,7 @@ pub(super) fn rebuild_project_settings_page(
     page.append(&rate_limits_cb);
 
     let auto_sync_label = t.text("ui-project-auto-sync-models");
-    let auto_sync = gtk4::ComboBoxText::new();
+    let auto_sync = crate::ui::combo_box_text();
     auto_sync.append(Some("off"), &t.text("ui-project-auto-sync-off"));
     auto_sync.append(Some("suggest"), &t.text("ui-project-auto-sync-suggest"));
     auto_sync.append(Some("apply"), &t.text("ui-project-auto-sync-apply"));
@@ -254,7 +254,7 @@ pub(super) fn rebuild_project_settings_page(
     for (id, address) in &cfg_init.provider_addresses {
         append_address(id, address);
     }
-    let tier_filter = gtk4::DropDown::from_strings(&[
+    let tier_filter = crate::ui::drop_down_strings(&[
         &t.text("ui-project-provider-all"), &t.text("ui-router-default-tier-free"),
         &t.text("ui-router-default-tier-paid"),
         &t.text("ui-router-default-tier-trial"),
@@ -262,7 +262,7 @@ pub(super) fn rebuild_project_settings_page(
         &t.text("ui-router-default-tier-free-payg"),
     ]);
     tier_filter.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-project-provider-filter"))]);
-    let picker = gtk4::DropDown::from_strings(&[]);
+    let picker = crate::ui::drop_down_strings(&[]);
     picker.set_expression(Some(gtk4::PropertyExpression::new(
         gtk4::StringObject::static_type(), None::<gtk4::Expression>, "string",
     )));
@@ -411,7 +411,7 @@ pub(super) fn rebuild_project_settings_page(
     gi_status.set_accessible_role(gtk4::AccessibleRole::Status);
     gi_save.add_css_class("suggested-action");
     let profiles = crate::services::scaffold::PROFILES;
-    let gi_profile = gtk4::DropDown::from_strings(&profiles);
+    let gi_profile = crate::ui::drop_down_strings(&profiles);
     let profile_label = t.text("ui-gitignore-profile");
     gi_profile.update_property(&[gtk4::accessible::Property::Label(&profile_label)]);
     gi_profile.set_selected(profiles.iter().position(|name| *name == cfg_init.structure.profile).unwrap_or(4) as u32);
@@ -670,7 +670,7 @@ pub(super) fn rebuild_project_settings_page(
     security_page.append(&sec_hint);
 
     let guard_label = t.text("ui-project-prompt-guard");
-    let guard_mode = gtk4::ComboBoxText::new();
+    let guard_mode = crate::ui::combo_box_text();
     for (id, label) in [
         ("inherit", "ui-project-prompt-guard-inherit"),
         ("on", "ui-project-prompt-guard-on"),
@@ -707,7 +707,7 @@ pub(super) fn rebuild_project_settings_page(
         .xalign(0.0)
         .build());
     let guard_web_label = t.text("ui-project-prompt-guard-web");
-    let guard_web_mode = gtk4::ComboBoxText::new();
+    let guard_web_mode = crate::ui::combo_box_text();
     guard_web_mode.set_widget_name("prompt-guard-web-mode");
     guard_web_mode.append(Some("warn"), &t.text("ui-project-prompt-guard-web-warn"));
     guard_web_mode.append(Some("filter"), &t.text("ui-project-prompt-guard-web-filter"));
@@ -726,23 +726,23 @@ pub(super) fn rebuild_project_settings_page(
     run_shell_enabled_cb.set_active(cfg_init.run_shell_enabled);
     security_page.append(&run_shell_enabled_cb);
 
-    let run_shell_mode = gtk4::ComboBoxText::new();
+    let run_shell_mode = crate::ui::combo_box_text();
     run_shell_mode.append(Some("allowlist"), &t.text("ui-project-run-shell-mode-allowlist"));
     run_shell_mode.set_active_id(Some("allowlist"));
     run_shell_mode.set_sensitive(false); // only allowlist supported by core
     security_page.append(&ui::settings_row(&t.text("ui-project-run-shell-mode"), &run_shell_mode));
 
-    let run_shell_runner = gtk4::ComboBoxText::new();
+    let run_shell_runner = crate::ui::combo_box_text();
     for id in ["local", "oci", "bwrap"] { run_shell_runner.append(Some(id), id); }
     run_shell_runner.set_active_id(Some(match cfg_init.run_shell_runner.as_str() { "oci" => "oci", "bwrap" => "bwrap", _ => "local" }));
     security_page.append(&ui::settings_row(&t.text("ui-project-run-shell-runner"), &run_shell_runner));
 
-    let sandbox_profile = gtk4::ComboBoxText::new();
+    let sandbox_profile = crate::ui::combo_box_text();
     for (id, label) in [("off","off"),("ci","ci"),("always","always")] { sandbox_profile.append(Some(id), label); }
     sandbox_profile.set_active_id(Some(match cfg_init.run_shell_sandbox_profile.as_str() { "ci"=>"ci","always"=>"always",_=>"off" }));
     security_page.append(&ui::settings_row(&t.text("ui-project-run-shell-sandbox-profile"), &sandbox_profile));
 
-    let sandbox_runner = gtk4::ComboBoxText::new();
+    let sandbox_runner = crate::ui::combo_box_text();
     for id in ["bwrap", "oci"] { sandbox_runner.append(Some(id), id); }
     sandbox_runner.set_active_id(Some(match cfg_init.run_shell_sandbox_runner.as_str() { "oci"=>"oci", _=>"bwrap" }));
     security_page.append(&ui::settings_row(&t.text("ui-project-run-shell-sandbox-runner"), &sandbox_runner));

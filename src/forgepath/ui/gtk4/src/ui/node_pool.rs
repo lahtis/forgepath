@@ -174,7 +174,7 @@ pub fn open(parent: &impl IsA<gtk4::Window>, project: Option<&str>, lang: crate:
             .build();
         form.append(&path_label);
 
-        let picker = gtk4::ComboBoxText::new();
+        let picker = crate::ui::combo_box_text();
         picker.set_widget_name("node-picker");
         picker.update_property(&[gtk4::accessible::Property::Label(
             &t.text("ui-node-form-selected"),

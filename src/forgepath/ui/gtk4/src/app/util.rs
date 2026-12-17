@@ -370,7 +370,7 @@ pub(crate) fn open_new_project_window(
         "ui-structure-python-minimal", "ui-structure-python-modular", "ui-structure-rust",
         "ui-structure-monorepo", "ui-structure-custom",
     ].map(|key| crate::i18n::t(lang, key));
-    let structure_picker = gtk4::DropDown::from_strings(&profile_names.each_ref().map(String::as_str));
+    let structure_picker = crate::ui::drop_down_strings(&profile_names.each_ref().map(String::as_str));
     let default_structure = crate::services::settings::ScaffoldSettings::default();
     if let Some(position) = profiles.iter().position(|profile| *profile == default_structure.profile) {
         structure_picker.set_selected(position as u32);

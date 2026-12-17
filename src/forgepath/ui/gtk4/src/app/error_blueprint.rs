@@ -46,7 +46,7 @@ fn open_blueprint(
 
     let rule_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     let rule_id = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-rule-id-placeholder")).build();
-    let rule_code = gtk4::ComboBoxText::new();
+    let rule_code = crate::ui::combo_box_text();
     rule_code.append_text("RATE_LIMIT_EXCEEDED");
     rule_code.append_text("QUOTA_EXCEEDED");
     rule_code.append_text("DAILY_LIMIT_EXCEEDED");
@@ -82,7 +82,7 @@ fn open_blueprint(
     let policy_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     let policy_code = gtk4::Label::builder().label("-").halign(gtk4::Align::Start).selectable(true).build();
     let policy_cooldown = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-policy-cooldown-placeholder")).build();
-    let policy_failure = gtk4::ComboBoxText::new();
+    let policy_failure = crate::ui::combo_box_text();
     for v in ["provider_transient","provider_permanent_model","provider_auth","provider_request_shape","provider_quota","provider_daily_limit","provider_rate_limit","provider_concurrency_limit","provider_unknown"] { policy_failure.append_text(v); }
     let policy_apply = gtk4::Button::with_label(&t.text("ui-router-apply-policy"));
     for (lbl, w) in [("code", policy_code.upcast_ref::<gtk4::Widget>()), ("cooldown", policy_cooldown.upcast_ref::<gtk4::Widget>()), ("failure_class", policy_failure.upcast_ref::<gtk4::Widget>())] {

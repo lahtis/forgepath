@@ -409,7 +409,7 @@ pub(super) fn install(ctx: ActionContext) {
             let context = project_state.borrow();
             let editor = ui::graph_view::GraphEditor::new(context.lang);
             let view = editor.view.clone();
-            let node_menu = gtk4::ComboBoxText::new();
+            let node_menu = crate::ui::combo_box_text();
             let project = context.active_project.clone();
             if let Some(project) = project.as_deref() {
                 use crate::services::project_settings::{self, ProviderMode};

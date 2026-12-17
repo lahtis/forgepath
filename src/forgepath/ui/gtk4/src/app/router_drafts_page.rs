@@ -104,7 +104,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
         }
         combo.set_active_id(Some(value));
     }
-    let auth_method = gtk4::ComboBoxText::new();
+    let auth_method = crate::ui::combo_box_text();
     set_auth_method(&auth_method, "", lang);
     let auth_notes_entry = gtk4::Entry::new();
     let country_entry = ui::geography::GeographyPicker::new(lang, true);
@@ -125,7 +125,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
             combo.set_active_id(Some(""));
         }
     }
-    let tier_entry = gtk4::ComboBoxText::new();
+    let tier_entry = crate::ui::combo_box_text();
     let catalog_defaults = std::rc::Rc::new(std::cell::RefCell::new(crate::services::catalog_defaults::load_defaults()));
     set_default_tier(&tier_entry, "", lang, &catalog_defaults.borrow());
     for (entry, key) in [
@@ -137,7 +137,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
         entry.update_property(&[gtk4::accessible::Property::Description(&hint)]);
     }
     let num_ctx_adj = gtk4::Adjustment::new(0.0, 0.0, 131072.0, 512.0, 2048.0, 0.0);
-    let num_ctx_entry = gtk4::SpinButton::new(Some(&num_ctx_adj), 512.0, 0);
+    let num_ctx_entry = crate::ui::spin_button(Some(&num_ctx_adj), 512.0, 0);
     num_ctx_entry.set_numeric(true);
     num_ctx_entry.set_hexpand(true);
     num_ctx_entry.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-router-field-num-ctx"))]);
@@ -169,7 +169,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
             combo.set_active_id(Some(value));
         }
     }
-    let status_entry = gtk4::ComboBoxText::new();
+    let status_entry = crate::ui::combo_box_text();
     set_research_status(&status_entry, "draft", lang);
     let checked_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-research-checked-on")).build();
     let checked_hint = t.text("ui-router-checked-on-hint");
@@ -488,7 +488,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
     let form_to_raw_btn = gtk4::Button::with_label(&t.text("ui-router-form-to-toml"));
     let raw_to_form_btn = gtk4::Button::with_label(&t.text("ui-router-toml-to-form"));
     let graph_btn = gtk4::Button::with_label(&t.text("ui-router-graph"));
-    let error_catalog = gtk4::ComboBoxText::new();
+    let error_catalog = crate::ui::combo_box_text();
     error_catalog.set_widget_name("error-template-catalog");
     let refresh_error_catalog = {
         let state = state.clone();

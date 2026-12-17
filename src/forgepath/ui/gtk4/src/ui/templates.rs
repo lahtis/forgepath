@@ -289,7 +289,7 @@ pub fn show_router_setup(parent: Option<&gtk4::Window>, profile: toml::Value, re
         "planner,coder,reviewer,tester",
         "Separate multiple roles with commas",
     );
-    let account_tier = gtk4::ComboBoxText::new();
+    let account_tier = crate::ui::combo_box_text();
     if let Some(tiers) = provider
         .and_then(|table| table.get("tiers"))
         .and_then(toml::Value::as_table)
@@ -305,7 +305,7 @@ pub fn show_router_setup(parent: Option<&gtk4::Window>, profile: toml::Value, re
         form.append(&gtk4::Label::builder().label("Account tier").xalign(0.0).build());
         form.append(&account_tier);
     }
-    let error_template = gtk4::ComboBoxText::new();
+    let error_template = crate::ui::combo_box_text();
     refresh_error_templates(&error_template, true, Path::new(repo));
     if let Some(reference) = router_drafts::error_template_reference(&profile) {
         select_error_template(&error_template, reference);

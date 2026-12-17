@@ -58,6 +58,24 @@ pub mod simulation_history;
 #[cfg(feature = "gui")]
 pub mod simulation_archive;
 
+pub fn combo_box_text() -> gtk4::ComboBoxText {
+    let widget = gtk4::ComboBoxText::new();
+    disable_scroll_while_unfocused(&widget);
+    widget
+}
+
+pub fn spin_button(adjustment: Option<&gtk4::Adjustment>, climb_rate: f64, digits: u32) -> gtk4::SpinButton {
+    let widget = gtk4::SpinButton::new(adjustment, climb_rate, digits);
+    disable_scroll_while_unfocused(&widget);
+    widget
+}
+
+pub fn drop_down_strings(strings: &[&str]) -> gtk4::DropDown {
+    let widget = gtk4::DropDown::from_strings(strings);
+    disable_scroll_while_unfocused(&widget);
+    widget
+}
+
 pub fn disable_scroll_while_unfocused(widget: &impl gtk4::prelude::IsA<gtk4::Widget>) {
     use gtk4::prelude::*;
     let control: &gtk4::Widget = widget.as_ref();

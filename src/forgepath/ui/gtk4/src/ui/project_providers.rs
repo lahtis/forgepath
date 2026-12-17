@@ -67,7 +67,7 @@ pub fn append_choices(
                 );
                 row.append(&gtk4::Label::builder().label(tags.join(" · ")).xalign(0.0).wrap(true).build());
             }
-            let role = gtk4::ComboBoxText::new();
+            let role = crate::ui::combo_box_text();
             role.set_widget_name(&format!("pool-role-{id}"));
             role.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-project-provider-role"))]);
             role.append(Some("all"), &t.text("ui-project-pool-all-roles"));
@@ -79,7 +79,7 @@ pub fn append_choices(
             } else {
                 role.set_active_id(Some("all"));
             }
-            let priority = gtk4::ComboBoxText::new();
+            let priority = crate::ui::combo_box_text();
             priority.set_widget_name(&format!("pool-priority-{id}"));
             priority.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-project-pool-priority"))]);
             priority.append(Some("primary"), &t.text("ui-project-pool-primary"));
@@ -180,7 +180,7 @@ pub fn append_choices(
             let t = i18n::I18n::new(lang);
             let controls = provider_fields(&label);
             let row = gtk4::ListBoxRow::builder().activatable(false).child(&controls).build();
-            let mode = gtk4::DropDown::from_strings(&options.each_ref().map(String::as_str));
+            let mode = crate::ui::drop_down_strings(&options.each_ref().map(String::as_str));
             mode.set_valign(gtk4::Align::Center);
             mode.update_property(&[gtk4::accessible::Property::Label(&label)]);
             mode.set_selected(match saved.provider_modes.get(&id) {
@@ -189,7 +189,7 @@ pub fn append_choices(
                 None => 0,
             });
             row.set_widget_name(if local { "local" } else { "cloud" });
-            let role = gtk4::DropDown::from_strings(&ProviderRole::ALL.map(ProviderRole::label));
+            let role = crate::ui::drop_down_strings(&ProviderRole::ALL.map(ProviderRole::label));
             role.set_valign(gtk4::Align::Center);
             role.update_property(&[gtk4::accessible::Property::Label(
                 &t.text("ui-project-provider-role"),
@@ -352,7 +352,7 @@ pub fn append_choices(
     let refresh_category = refresh.clone();
     local_button.connect_toggled(move |_| refresh_category());
     selected_only.connect_toggled(move |_| refresh());
-    let engine_picker = gtk4::ComboBoxText::new();
+    let engine_picker = crate::ui::combo_box_text();
     engine_picker.update_property(&[gtk4::accessible::Property::Label(&i18n::t(
         lang,
         "ui-project-local-instance-engine",
@@ -513,7 +513,7 @@ pub fn append_choices(
                     ]
                     .map(|key| t.text(key));
                     let choice =
-                        gtk4::DropDown::from_strings(&options.each_ref().map(String::as_str));
+                        crate::ui::drop_down_strings(&options.each_ref().map(String::as_str));
                     mode.bind_property("selected", &choice, "selected")
                         .bidirectional()
                         .sync_create()
@@ -543,7 +543,7 @@ pub fn append_choices(
                     })
                     .map(|(id, name, _, _, _)| (id.clone(), name.as_str()))
                     .unzip();
-                let picker = gtk4::DropDown::from_strings(&names);
+                let picker = crate::ui::drop_down_strings(&names);
                 picker.set_expression(Some(gtk4::PropertyExpression::new(
                     gtk4::StringObject::static_type(),
                     None::<gtk4::Expression>,
@@ -591,7 +591,7 @@ pub fn append_choices(
                 section.append(&cloud_setup);
                 let setup = gtk4::Expander::new(Some(&t.text("ui-project-open-local-setup")));
                 let form = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
-                let engines = gtk4::ComboBoxText::new();
+                let engines = crate::ui::combo_box_text();
                 for (id, name) in &engine_choices {
                     engines.append(Some(id), name);
                 }

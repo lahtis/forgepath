@@ -22,7 +22,7 @@ impl History {
         reuse: impl Fn(&SimInput) + 'static,
     ) -> Self {
         let root = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-        let picker = gtk4::ComboBoxText::new();
+        let picker = crate::ui::combo_box_text();
         picker.set_hexpand(true);
         picker.set_widget_name("simulation-history");
         let title = i18n::t(lang, "simulation-history");
