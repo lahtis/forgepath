@@ -197,7 +197,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
     let sources_frame = gtk4::Frame::new(Some(t.text("ui-router-field-sources").as_str()));
     sources_frame.set_child(Some(&gtk4::ScrolledWindow::builder().min_content_height(70).child(&sources_view).build()));
 
-    fn add_row(parent: &gtk4::Box, label: &str, widget: &impl IsA<gtk4::Widget>) {
+    fn add_row(parent: &gtk4::Box, label: &str, widget: &impl IsA<gtk4::Widget>) -> gtk4::Box {
         let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         row.append(&gtk4::Label::builder().label(label).width_chars(18).xalign(0.0).build());
         let w: gtk4::Widget = widget.clone().upcast();
@@ -205,6 +205,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
         w.update_property(&[gtk4::accessible::Property::Label(label)]);
         row.append(&w);
         parent.append(&row);
+        row
     }
 
     fn section(parent: &gtk4::Box, title: &str, expanded: bool) -> gtk4::Box {
@@ -306,7 +307,32 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
     model_switching.update_property(&[gtk4::accessible::Property::Description(&switching_hint)]);
     add_row(&models, &t.text("ui-router-model-switching"), &model_switching);
     models.append(&models_frame);
-    add_row(&models, &t.text("ui-router-field-num-ctx"), &num_ctx_entry);
+    let num_ctx_row = add_row(&models, &t.text("ui-router-field-num-ctx"), &num_ctx_entry);
+    let update_num_ctx_visibility = {
+        let row = num_ctx_row.clone();
+        let id_entry = id_entry.clone();
+        let name_entry = name_entry.clone();
+        let base_url_entry = base_url_entry.clone();
+        let num_ctx_entry = num_ctx_entry.clone();
+        move || {
+            let hay = format!(
+                "{} {} {}",
+                id_entry.text().to_lowercase(),
+                name_entry.text().to_lowercase(),
+                base_url_entry.text().to_lowercase()
+            );
+            let applies = hay.contains("ollama") || hay.contains("127.0.0.1:11434") || hay.contains("localhost:11434");
+            row.set_visible(applies);
+            if applies && num_ctx_entry.value() as i64 == 0 {
+                num_ctx_entry.set_value(8192.0);
+            }
+        }
+    };
+    update_num_ctx_visibility();
+    for e in [&id_entry, &name_entry, &base_url_entry] {
+        let update = update_num_ctx_visibility.clone();
+        e.connect_changed(move |_| update());
+    }
     let limits = section(&form_box, &t.text("ui-router-tiers-title"), false);
     add_row(&limits, &t.text("ui-router-field-tier"), &tier_entry);
 
