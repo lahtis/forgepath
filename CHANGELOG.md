@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Record PG-2 verification with Ollama and Prompt Guard 2 86M, including the final response echoing an instruction from a flagged search result.
 - Add optional local Prompt Guard warnings for agent input, repository context, and tool results including retrieved web content (PG-2).
 - Document the 22M and 86M Prompt Guard comparison on Finnish and mixed-language inputs for PG-2 planning.
 - Document FPP inspection verification with Llama Prompt Guard 2 22M (PG-1).

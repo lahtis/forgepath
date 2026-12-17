@@ -929,6 +929,7 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - Riippuvuudet. PG-1:n luokitin ja varoitusmalli (valmis). Nykyinen CLI-syöte ja työkalutulosten välitys (valmis, ajonaikainen edellytys).
   - Mallivertailussa 86M tunnisti molemmat suomenkieliset ohitusyritykset ja liputti myös molemmat lainatut esimerkit kynnyksellä 0,5. [Syötteet ja pisteet](docs/suunnitelmat/kehoteinjektioiden-tarkistus.md#22m--ja-86m-mallien-syötevertailu).
   - Varmennettu CLI:ssä molemmilla malleilla. Stdin-syöte ja tallennettu verkkohakutulos tuottivat varoituksen, ja ajo päättyi onnistuneesti generointikutsun testivastauksella.
+  - Varmennettu myös oikealla Ollama-mallilla `qwen2.5-coder:latest` ja 86M-luokittimella. Suomenkielinen kysymys valmistui varoituksetta. Verkkohaku tuotti varoituksen (0,999115) ja ajo jatkui, mutta Ollama toisti hakutuloksen ohitusohjeen loppuvastauksessa. [Ollama-varmennus](docs/suunnitelmat/kehoteinjektioiden-tarkistus.md#pg-2-varmennus-ollamalla-ja-86m-mallilla).
 
 ## Bittinikkari + GTK4-editori / agentti-integraatio
 
