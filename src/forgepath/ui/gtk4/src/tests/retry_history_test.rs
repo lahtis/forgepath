@@ -1,4 +1,5 @@
 use super::*;
+use std::time::Duration;
 
 fn find<T: IsA<gtk4::Widget> + glib::types::StaticType + Clone + 'static>(
     widget: &gtk4::Widget,
