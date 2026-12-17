@@ -203,6 +203,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
         let w: gtk4::Widget = widget.clone().upcast();
         w.set_hexpand(true);
         w.update_property(&[gtk4::accessible::Property::Label(label)]);
+        ui::disable_scroll_while_unfocused(&w);
         row.append(&w);
         parent.append(&row);
         row

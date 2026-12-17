@@ -58,6 +58,27 @@ pub mod simulation_history;
 #[cfg(feature = "gui")]
 pub mod simulation_archive;
 
+pub fn disable_scroll_while_unfocused(widget: &impl gtk4::prelude::IsA<gtk4::Widget>) {
+    use gtk4::prelude::*;
+    let control: &gtk4::Widget = widget.as_ref();
+    let is_target = control.downcast_ref::<gtk4::DropDown>().is_some()
+        || control.downcast_ref::<gtk4::ComboBoxText>().is_some()
+        || control.downcast_ref::<gtk4::SpinButton>().is_some();
+    if !is_target {
+        return;
+    }
+    let controller = gtk4::EventControllerScroll::new(gtk4::EventControllerScrollFlags::VERTICAL);
+    let weak = control.downgrade();
+    controller.connect_scroll(move |_, _, _| {
+        if weak.upgrade().is_some_and(|w| w.has_focus() || w.focus_child().is_some_and(|c| c.has_focus())) {
+            gtk4::glib::Propagation::Proceed
+        } else {
+            gtk4::glib::Propagation::Stop
+        }
+    });
+    control.add_controller(controller);
+}
+
 pub fn settings_row(caption: &str, control: &impl gtk4::prelude::IsA<gtk4::Widget>) -> gtk4::Box {
     use gtk4::prelude::*;
 
@@ -72,6 +93,7 @@ pub fn settings_row(caption: &str, control: &impl gtk4::prelude::IsA<gtk4::Widge
         .max_width_chars(18)
         .build();
     let control: &gtk4::Widget = control.as_ref();
+    disable_scroll_while_unfocused(control);
     if let Some(picker) = control.downcast_ref::<gtk4::DropDown>() {
         let factory = gtk4::SignalListItemFactory::new();
         factory.connect_setup(|_, object| {
