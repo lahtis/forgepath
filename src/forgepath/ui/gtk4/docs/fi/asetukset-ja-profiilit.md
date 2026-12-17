@@ -15,7 +15,7 @@ Ohjelma-asetuksissa voi valita:
 - mallikatalogin hakemiston
 - **Scaffold-profiilin** (projektirakenteen suositusprofiili)
 
-Tallennus tapahtuu **Tallenna**-painikkeella.
+Tekstikentät ja valintalaatikot ovat omalla asetusrivillään otsikon vieressä. AI-perusasetusten automaatti- ja käsivalinta näkyy samalla rivillä arvokentän kanssa. Tallenna muutokset **Tallenna**-painikkeella.
 
 ## Scaffold-profiili
 

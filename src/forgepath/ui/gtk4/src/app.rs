@@ -3161,14 +3161,29 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
         .build();
     page.append(&core_label);
 
-    let lang_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    lang_row.append(&gtk4::Label::builder().label(&t.text("ui-settings-language-label")).halign(gtk4::Align::Start).hexpand(true).build());
+    let setting_labels = gtk4::SizeGroup::new(gtk4::SizeGroupMode::Horizontal);
+    let setting_row = |key: &str| {
+        let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 16);
+        let label = gtk4::Label::builder()
+            .label(t.text(key))
+            .xalign(0.0)
+            .valign(gtk4::Align::Center)
+            .wrap(true)
+            .max_width_chars(32)
+            .build();
+        setting_labels.add_widget(&label);
+        row.append(&label);
+        row
+    };
+
+    let lang_row = setting_row("ui-settings-language-label");
     let lang_names: Vec<&str> = crate::i18n::SUPPORTED_LANGS.iter().map(|l| l.native_name()).collect();
     let lang_combo = gtk4::DropDown::from_strings(&lang_names);
     let current_lang = crate::i18n::Lang::from_code(&ui_settings.language);
     if let Some(idx) = crate::i18n::SUPPORTED_LANGS.iter().position(|l| *l == current_lang) {
         lang_combo.set_selected(idx as u32);
     }
+    lang_combo.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-settings-language-label"))]);
     lang_row.append(&lang_combo);
     page.append(&lang_row);
 
@@ -3177,8 +3192,8 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
     page.append(&dry_run);
 
     let ai_settings = gtk4::Expander::new(Some(&t.text("ui-settings-ai-basics")));
-    let ai_fields = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-    let add_map_limit = |key: &str, value: Option<u32>, default: u32| {
+    let ai_fields = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+    let numeric_entry = |key: &str, value: Option<u32>, default: u32| {
         let label = t.text(key);
         let entry = gtk4::Entry::builder()
             .input_purpose(gtk4::InputPurpose::Digits)
@@ -3187,8 +3202,14 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
             .build();
         entry.set_widget_name(key);
         entry.update_property(&[gtk4::accessible::Property::Label(&label)]);
-        ai_fields.append(&gtk4::Label::builder().label(&label).xalign(0.0).build());
-        ai_fields.append(&entry);
+        entry.set_hexpand(true);
+        entry
+    };
+    let add_map_limit = |key, value, default| {
+        let entry = numeric_entry(key, value, default);
+        let row = setting_row(key);
+        row.append(&entry);
+        ai_fields.append(&row);
         entry
     };
     let planner_limit = add_map_limit("ui-settings-planner-map-limit", ui_settings.planner_repo_map_chars, 12_000);
@@ -3207,10 +3228,13 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
         picker
     };
     let add_response = |key: &str, value: Option<u32>| {
-        let entry = add_map_limit(key, value, 0);
+        let entry = numeric_entry(key, value, 0);
         entry.set_placeholder_text(None);
         let mode = mode_picker(key);
-        ai_fields.insert_child_after(&mode, entry.prev_sibling().as_ref());
+        let row = setting_row(key);
+        row.append(&mode);
+        row.append(&entry);
+        ai_fields.append(&row);
         mode.connect_changed({
             let entry = entry.clone();
             move |mode| {
@@ -3231,16 +3255,21 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
         let widget = gtk4::ComboBoxText::new();
         widget.set_widget_name(key);
         widget.update_property(&[gtk4::accessible::Property::Label(&label)]);
-        ai_fields.append(&gtk4::Label::builder().label(label).xalign(0.0).build());
-        ai_fields.append(&widget);
+        widget.set_hexpand(true);
+        let row = setting_row(key);
+        row.append(&widget);
+        ai_fields.append(&row);
         widget
     };
     let provider = combo("ui-settings-context-provider");
     let model = combo("ui-settings-context-model");
-    let window = add_map_limit("ui-settings-model-windows", None, 0);
+    let window = numeric_entry("ui-settings-model-windows", None, 0);
     window.set_placeholder_text(None);
     let window_mode = mode_picker("ui-settings-model-windows");
-    ai_fields.insert_child_after(&window_mode, window.prev_sibling().as_ref());
+    let window_row = setting_row("ui-settings-model-windows");
+    window_row.append(&window_mode);
+    window_row.append(&window);
+    ai_fields.append(&window_row);
     window_mode.connect_changed({
         let window = window.clone();
         move |mode| {
@@ -3335,17 +3364,15 @@ fn build_settings_page(lang: Lang, settings_path: Option<std::path::PathBuf>, ui
     ai_settings.set_child(Some(&ai_fields));
     page.append(&ai_settings);
 
-    let catalog_label = gtk4::Label::builder()
-        .label(&t.text("providers-catalog-directory"))
-        .halign(gtk4::Align::Start)
-        .build();
-    page.append(&catalog_label);
+    let catalog_row = setting_row("providers-catalog-directory");
     let catalog_directory = gtk4::Entry::builder()
         .placeholder_text(&t.text("ui-settings-routers-dir-placeholder"))
         .text(ui_settings.provider_catalog_dir.as_deref().and_then(std::path::Path::to_str).unwrap_or_default())
         .build();
     catalog_directory.update_property(&[gtk4::accessible::Property::Label(&t.text("providers-catalog-directory"))]);
-    page.append(&catalog_directory);
+    catalog_directory.set_hexpand(true);
+    catalog_row.append(&catalog_directory);
+    page.append(&catalog_row);
 
     let save = gtk4::Button::with_label(&t.text("common-save"));
     save.add_css_class("suggested-action");

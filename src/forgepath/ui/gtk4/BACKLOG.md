@@ -3,6 +3,8 @@
 Tämä backlog koskee vain Forgepathin GTK4/Libadwaita-käyttöliittymää (`src/forgepath/ui/gtk4/`).
 Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
+- [x] **GTK-SETTINGS-1** Sijoita Ohjelman asetuksissa kentän otsikko ja säätimet samalle riville. Lisää riviväli ja varmista käännös molemmilla GUI-ominaisuuden valinnoilla.
+  - Riippuvuudet. Nykyinen GTK4:n ohjelma-asetusten näkymä ja Cargo-ominaisuus `gui` (valmis).
 - [x] **GTK-PG-1** Lisää Turvallisuus-välilehdelle projektikohtainen Prompt Guard -valinta ja paikallinen mallihakemisto.
   - Riippuvuudet. Pythonin PG-2-varoitukset ja `[prompt_guard]`-asetukset (valmis, ajonaikainen edellytys).
   - Varmennettu käynnissä olevassa GTK4-ikkunassa virtuaalinäytöllä. Päälle/pois-valinta säilyi tallennuksen ja asetusten uudelleenavaamisen jälkeen. Samalla syötteellä GTK4:stä käynnistetty Ollama-toteutusajo antoi varoituksen 86M-luokittimen ollessa käytössä. Pois-tilassa varoitusta ei tullut. Molemmat koeajot tuottivat vastauksen.

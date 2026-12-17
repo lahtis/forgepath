@@ -3,7 +3,6 @@
 
 use crate::services::{cloud_profiles::CloudProfile, settings::UiSettings};
 use serde::Deserialize;
-use std::ffi::OsString;
 
 #[derive(Clone, Debug)]
 pub struct ChatTarget {
@@ -101,6 +100,8 @@ fn resolve_bearer_env(profile: &CloudProfile) -> Option<String> {
 
 #[cfg(feature = "gui")]
 pub async fn send_chat(target: &ChatTarget, messages: &[ChatMsg], timeout_seconds: u32) -> Result<String, String> {
+    use std::ffi::OsString;
+
     use gtk4::gio::{Subprocess, SubprocessFlags};
     let timeout = timeout_seconds.max(5);
     let (url, body, bearer) = match &target.kind {

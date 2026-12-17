@@ -2,6 +2,12 @@
 
 Erillinen GTK4/Libadwaita-käyttöliittymä Forgepathille. UI on asiakas: ydin/CLI pysyy vakiona.
 
+Käynnistä käyttöliittymä repositorion juuresta:
+
+```bash
+cargo run --locked --manifest-path src/forgepath/ui/gtk4/Cargo.toml --features gui
+```
+
 ## Sisällysluettelo
 
 - [Suunnitteluchat ja suunnitelma-ajon jatkaminen komennoilla `/run` ja `/continue`](docs/fi/suunnitteluchat.md)
