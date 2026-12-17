@@ -2,6 +2,16 @@
 
 Yleiset-, Mallit ja palvelut- sekä Turvallisuus-välilehdillä tekstikentän tai valintalaatikon otsikko on samalla asetusrivillä säätimen vieressä.
 
+## Tallennus ja uudelleenavaus
+
+Paina **Tallenna**, kun olet muuttanut projektin asetuksia. Käynnissä olevassa GTK4-ikkunassa virtuaalinäytöllä varmennettiin, että seuraavat muutokset säilyivät, kun asetukset suljettiin ja avattiin uudelleen.
+
+| Välilehti | Varmennetut asetukset |
+| --- | --- |
+| Yleiset | Projektin nimi ja reitityksen tietokantapolku |
+| Mallit ja palvelut | Poolisolmun Coder-rooli ja varasolmuvalinta |
+| Turvallisuus | Prompt Guardin käyttöönotto, mallihakemisto ja verkkohakutulosten suodatustila |
+
 ## Pilvipalveluiden tiliparametrit
 Täytä palvelun tilitunnus, resurssin nimi, työtila tai alue, jos osoitemalli tarvitsee sitä. Jos palvelun osoite on jo kokonainen, voit jättää tämän osion tyhjäksi.
 

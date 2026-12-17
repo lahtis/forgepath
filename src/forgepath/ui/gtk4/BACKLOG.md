@@ -7,6 +7,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
   - Riippuvuudet. Nykyinen GTK4:n ohjelma-asetusten näkymä ja Cargo-ominaisuus `gui` (valmis).
 - [x] **GTK-SETTINGS-2** Asettele Projektin asetusten Yleiset-, Mallit ja palvelut- sekä Turvallisuus-välilehtien kentät otsikoiden viereen ja lisää asetusrivien väliä.
   - Riippuvuudet. Nykyiset GTK4-projektiasetukset ja ohjelma-asetusten riviasettelu (valmis).
+  - Tallennus ja uudelleenavaus varmennettu käynnissä olevassa GTK4-ikkunassa virtuaalinäytöllä. Yleiset-välilehdellä säilyivät projektin nimi ja tietokantapolku, Mallit ja palvelut -välilehdellä poolisolmun Coder-rooli ja varasolmuvalinta sekä Turvallisuus-välilehdellä Prompt Guardin käyttöönotto, mallihakemisto ja verkkohakutulosten suodatustila.
 - [x] **GTK-PG-1** Lisää Turvallisuus-välilehdelle projektikohtainen Prompt Guard -valinta ja paikallinen mallihakemisto.
   - Riippuvuudet. Pythonin PG-2-varoitukset ja `[prompt_guard]`-asetukset (valmis, ajonaikainen edellytys).
   - Varmennettu käynnissä olevassa GTK4-ikkunassa virtuaalinäytöllä. Päälle/pois-valinta säilyi tallennuksen ja asetusten uudelleenavaamisen jälkeen. Samalla syötteellä GTK4:stä käynnistetty Ollama-toteutusajo antoi varoituksen 86M-luokittimen ollessa käytössä. Pois-tilassa varoitusta ei tullut. Molemmat koeajot tuottivat vastauksen.
