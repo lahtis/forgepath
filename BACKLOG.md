@@ -924,6 +924,7 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
 
 - [x] **PG-1** Lisää yhteisöstä ladatuille FPP-paketeille valinnainen `providers inspect` -sisältötarkistus ja varoitukset.
   - Riippuvuudet. FPP-3:n arkistolukija ja paikallinen tarkastus (valmis).
+  - Varmennettu Llama Prompt Guard 2 22M -mallilla. Puhdas FPP tuotti 0 varoitusta, README:n lopussa oleva testiosuma 1 varoituksen (0,9989). Molempien paluukoodi oli 0. [Varmennustulokset](docs/suunnitelmat/kehoteinjektioiden-tarkistus.md#varmennus-llama-prompt-guard-2-22m--mallilla).
 - [ ] **PG-2** Lisää tavalliseen ajoon käyttäjäsyötteen ja mallille välitettävän kontekstin varoitukset, mukaan lukien haettu verkkosisältö.
   - Riippuvuudet. PG-1:n luokitin ja varoitusmalli (valmis). Nykyinen CLI-syöte ja työkalutulosten välitys (valmis, ajonaikainen edellytys).
 

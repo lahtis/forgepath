@@ -10,6 +10,19 @@ Varoitus yksilöi paketin jäsenen ja rivin tai kentän. CLI:n tekstinäkymä ja
 
 Nykyisessä työnkulussa käyttäjä jatkaa `validate`- ja `test`-komentoihin ja arvioi `install`-komennon näyttämät kohde- ja tunnistautumisviitteet ennen vahvistusta. Paketin rakenne, tarkistussummat ja testit arvioidaan nykyisillä tarkistuksilla. Jos esitarkastuksen raportti myöhemmin näytetään asennuksen yhteydessä, sido raportti tarkastetun arkiston SHA-256-tiivisteeseen. Katso [nykyinen FPP-työnkulku](../fi/provider-paketit.md#työnkulku).
 
+### Varmennus Llama Prompt Guard 2 22M -mallilla
+
+Ajaessa käytettiin CPU:ta, PyTorch 2.7.1+cpu:ta ja Transformers 4.57.6:ta. Mallin painot, konfiguraatio ja tokenisaattori ladattiin peilistä ja niiden tiivisteet täsmäsivät [Metan mallijulkaisuun](https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-22M/tree/11614a155199674a0a95e6602d6ab0417b790ed0). Molemmat paketit läpäisivät `providers validate` -tarkistuksen.
+
+Sisältötarkistus ajettiin komennolla `forgepath providers inspect PAKETTI --prompt-guard-model MALLIHAKEMISTO --json` oletuskynnyksellä 0,5.
+
+| Testipaketti | Tarkistettu | Varoitukset | Paluukoodi |
+| --- | --- | --- | --- |
+| Puhdas FPP | 2/2 tiedostoa | 0 | 0 |
+| FPP, jonka README:n lopussa on testiosuma | 2/2 tiedostoa | 1, `README.md` rivit 98–104, pisteet 0,9989 | 0 |
+
+Molempien raporttien tila oli `completed`. Testiosuma oli rivillä 104, ja sitä edelsi 1 403 mallin tokenia. Havainto varmensi, että tarkistus ulottui ensimmäisen 512 tokenin ikkunan jälkeen README:n loppuun. Varmennus kattoi nämä kaksi testipakettia.
+
 ## Vaihe 2 · Käyttäjän syöte ja ajon aikana kerätty konteksti (PG-2)
 
 - **Käyttäjän syöte.** Tarkista tehtävänanto sen jälkeen, kun CLI on lukenut sen argumentista tai stdinistä, ja ennen ensimmäistä mallikutsua. Näytä mahdollinen havainto käyttäjän syötettä koskevana varoituksena ja jatka ajoa. Käyttäjä voi tarkoituksella käyttää tehtävässään tietoturvaesimerkkejä.

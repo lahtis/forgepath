@@ -59,6 +59,8 @@ Varoituskynnys on oletuksena 0,5 ja sitä voi säätää valinnalla `--prompt-gu
 
 Raportti kattaa README:n ja TOML:n merkkijonoarvot. Varoitus ilmoittaa tiedoston sekä rivivälin tai TOML-kentän. Testitapaukset näkyvät testiaineistona. JSON-tilassa tulos on `content_check`-kentässä, jonka tila on `completed`, `partial` tai `unavailable`. Varoitukset ja luokittimen saatavuus eivät muuta onnistuneen pakettitarkastuksen paluukoodia. Ota havainnot huomioon ennen normaalia validointia, testausta ja asennusta.
 
+Paikallinen tarkistus on varmennettu Llama Prompt Guard 2 22M -mallilla. Oletuskynnyksellä puhdas testipaketti valmistui ilman varoituksia, ja pitkässä README:ssä lopun testiosuma näkyi yhtenä varoituksena. [Varmennustulokset](../suunnitelmat/kehoteinjektioiden-tarkistus.md#varmennus-llama-prompt-guard-2-22m--mallilla).
+
 ## Asennuspolut
 
 Oletuksena paketit tallennetaan ForgePathin konfiguraatiohakemiston alle:
