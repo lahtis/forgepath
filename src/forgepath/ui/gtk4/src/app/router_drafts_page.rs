@@ -463,7 +463,17 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
     let graph_btn = gtk4::Button::with_label(&t.text("ui-router-graph"));
     let err_graph_btn = gtk4::Button::with_label(&t.text("ui-router-open-error-blueprint"));
     let error_catalog = gtk4::ComboBoxText::new();
-    ui::templates::refresh_error_templates(&error_catalog, true);
+    error_catalog.set_widget_name("error-template-catalog");
+    let refresh_error_catalog = {
+        let state = state.clone();
+        let catalog = error_catalog.clone();
+        std::rc::Rc::new(move || {
+            let state = state.borrow();
+            let project = std::path::Path::new(state.active_project.as_deref().unwrap_or("."));
+            ui::templates::refresh_error_templates(&catalog, true, project);
+        })
+    };
+    refresh_error_catalog();
     let import_error = gtk4::Button::with_label(&t.text("ui-router-import-error-toml"));
     let export_provider = gtk4::Button::with_label(&t.text("ui-router-export-provider-toml"));
     let prepare_provider = gtk4::Button::with_label(&t.text("ui-router-prepare-test-config"));
@@ -644,7 +654,9 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
         let own_source = own_source.clone();
         let source_path = source_path.clone();
         let list_message = list_message.clone();
+        let refresh_error_catalog = refresh_error_catalog.clone();
         std::rc::Rc::new(move || {
+            refresh_error_catalog();
             let directory = if own_source.is_active() {
                 router_drafts::ui_drafts_dir()
             } else {
@@ -1122,19 +1134,22 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
     {
         let status = status_label.clone();
         let catalog = error_catalog.clone();
+        let refresh_error_catalog = refresh_error_catalog.clone();
         import_error.connect_clicked(move |button| {
             let parent = button.root().and_downcast::<gtk4::Window>();
             let status = status.clone();
             let catalog = catalog.clone();
+            let refresh_error_catalog = refresh_error_catalog.clone();
             ui::templates::choose_toml(
                 parent.as_ref(), "Import error template", gtk4::FileChooserAction::Open, None,
                 move |path| {
                     let status = status.clone();
                     let catalog = catalog.clone();
+                    let refresh_error_catalog = refresh_error_catalog.clone();
                     glib::MainContext::default().spawn_local(async move {
                         match ui::templates::import_error(&path).await {
                             Ok(target) => {
-                                ui::templates::refresh_error_templates(&catalog, true);
+                                refresh_error_catalog();
                                 catalog.set_active_id(target.to_str());
                                 status.set_label(&crate::i18n::tf(lang, "ui-router-imported", &[("path", &target.display().to_string())]));
                             }

@@ -107,7 +107,7 @@ pub fn select_error_template(combo: &gtk4::ComboBoxText, reference: &str) {
     }
 }
 
-pub fn refresh_error_templates(combo: &gtk4::ComboBoxText, include_none: bool) {
+pub fn refresh_error_templates(combo: &gtk4::ComboBoxText, include_none: bool, project: &Path) {
     let selected = combo.active_id();
     combo.remove_all();
     if include_none {
@@ -116,7 +116,7 @@ pub fn refresh_error_templates(combo: &gtk4::ComboBoxText, include_none: bool) {
     combo.append(Some(BUILTIN_ERROR_ID), "OpenAI-compatible (built-in)");
     combo.append(Some(BUILTIN_MISTRAL_ERROR_ID), "Mistral (built-in)");
     combo.append(Some(BUILTIN_CLOUDFLARE_ERROR_ID), "Cloudflare Workers AI (built-in)");
-    for path in templates::user_error_templates() {
+    for path in templates::error_template_files(project) {
         if let (Some(id), Some(name)) = (
             path.to_str(),
             path.file_name().and_then(|name| name.to_str()),
@@ -124,7 +124,9 @@ pub fn refresh_error_templates(combo: &gtk4::ComboBoxText, include_none: bool) {
             combo.append(Some(id), name);
         }
     }
-    if !selected.is_some_and(|id| combo.set_active_id(Some(&id))) {
+    if let Some(id) = selected {
+        select_error_template(combo, &id);
+    } else {
         if !combo.set_active_id(Some(BUILTIN_ERROR_ID)) {
             combo.set_active(Some(0));
         }
@@ -304,7 +306,7 @@ pub fn show_router_setup(parent: Option<&gtk4::Window>, profile: toml::Value, re
         form.append(&account_tier);
     }
     let error_template = gtk4::ComboBoxText::new();
-    refresh_error_templates(&error_template, true);
+    refresh_error_templates(&error_template, true, Path::new(repo));
     if let Some(reference) = router_drafts::error_template_reference(&profile) {
         select_error_template(&error_template, reference);
     }

@@ -14,19 +14,62 @@ pub fn error_templates_dir() -> Option<PathBuf> {
     dirs::config_dir().map(|path| path.join("forgepath").join("error-rules"))
 }
 
-pub fn user_error_templates() -> Vec<PathBuf> {
-    let Some(dir) = error_templates_dir() else {
-        return Vec::new();
-    };
-    let Ok(entries) = fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    let mut paths: Vec<_> = entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "toml") && path.is_file())
+pub fn error_template_files(project: &Path) -> Vec<PathBuf> {
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+    let router_catalog = super::router_drafts::catalog_directory(project);
+    let mut directories = Vec::new();
+    if let Some(user) = error_templates_dir() {
+        directories.push(user);
+    }
+    for root in [
+        Some(project),
+        router_catalog.parent(),
+        Some(checkout.as_path()),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        directories.push(root.join("error-rules"));
+        directories.push(root.join("src/forgepath/data/error-rules"));
+    }
+    discover_error_templates(directories)
+}
+
+fn discover_error_templates(directories: impl IntoIterator<Item = PathBuf>) -> Vec<PathBuf> {
+    let mut paths = std::collections::BTreeSet::new();
+    let roots: std::collections::BTreeSet<_> = directories
+        .into_iter()
+        .filter_map(|path| path.canonicalize().ok())
         .collect();
-    paths.sort();
+    for root in roots {
+        let mut pending = vec![root];
+        while let Some(dir) = pending.pop() {
+            let Ok(entries) = fs::read_dir(dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let Ok(kind) = entry.file_type() else {
+                    continue;
+                };
+                let path = entry.path();
+                if kind.is_dir() {
+                    pending.push(path);
+                } else if kind.is_file()
+                    && path
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"))
+                {
+                    if fs::read_to_string(&path)
+                        .is_ok_and(|text| parse_error_template(&text).is_ok())
+                    {
+                        paths.insert(path);
+                    }
+                }
+            }
+        }
+    }
+    let mut paths: Vec<_> = paths.into_iter().collect();
+    paths.sort_by(|a, b| a.file_name().cmp(&b.file_name()).then(a.cmp(b)));
     paths
 }
 
@@ -146,7 +189,22 @@ mod tests {
     #[test]
     fn cloudflare_template_can_open_without_checkout_lookup() {
         let value = load_error_template(BUILTIN_CLOUDFLARE_ERROR_ID).unwrap();
-        assert_eq!(value.get("kind").and_then(toml::Value::as_str), Some("cloudflare"));
+        assert_eq!(
+            value.get("kind").and_then(toml::Value::as_str),
+            Some("cloudflare")
+        );
+    }
+
+    #[test]
+    fn discovers_nested_rule_files_without_listing_cases_or_duplicates() {
+        let dir = tempfile::tempdir().unwrap();
+        let nested = dir.path().join("example");
+        fs::create_dir(&nested).unwrap();
+        let rules = nested.join("rules.toml");
+        fs::write(&rules, BUILTIN_ERROR_TOML).unwrap();
+        fs::write(nested.join("cases.toml"), "schema_version = 1\n").unwrap();
+        let files = discover_error_templates([dir.path().to_owned(), nested]);
+        assert_eq!(files, vec![rules.canonicalize().unwrap()]);
     }
 
     #[test]
