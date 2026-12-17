@@ -7,6 +7,26 @@ use crate::i18n::Lang;
 use crate::ui;
 
 pub(super) fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &str, value: toml::Value, lang: Lang) {
+    open_blueprint(parent, reference, value, lang, None);
+}
+
+pub(super) fn open_package_blueprint(
+    parent: Option<&gtk4::Window>,
+    value: toml::Value,
+    source: ui::provider_package::PackageSource,
+    lang: Lang,
+) {
+    let reference = source.path.display().to_string();
+    open_blueprint(parent, &reference, value, lang, Some(source));
+}
+
+fn open_blueprint(
+    parent: Option<&gtk4::Window>,
+    reference: &str,
+    value: toml::Value,
+    lang: Lang,
+    source: Option<ui::provider_package::PackageSource>,
+) {
     let t = crate::i18n::I18n::new(lang);
     let original = std::rc::Rc::new(std::cell::RefCell::new(value.clone()));
     let graph = crate::services::router_graph::graph_from_toml(&value);
@@ -213,7 +233,18 @@ pub(super) fn open_error_blueprint(parent: Option<&gtk4::Window>, reference: &st
     let del_node = gtk4::Button::with_label(&t.text("ui-router-remove-node"));
     let save = gtk4::Button::with_label(&t.text("ui-router-export-error-toml"));
     let status = gtk4::Label::builder().label(reference).halign(gtk4::Align::Start).hexpand(true).wrap(true).selectable(true).css_classes(["dim-label"]).build();
-    toolbar.append(&del); toolbar.append(&del_node); toolbar.append(&save); toolbar.append(&status);
+    toolbar.append(&del); toolbar.append(&del_node); toolbar.append(&save);
+    if let Some(source) = source {
+        let (original, view) = (original.clone(), editor.view.clone());
+        let export = ui::provider_package::export_button(lang, source, &status, move || {
+            let value = crate::services::router_graph::apply_error_rules_graph(
+                original.borrow().clone(), &view.graph(),
+            )?;
+            toml::to_string_pretty(&value).map_err(|error| error.to_string())
+        });
+        toolbar.append(&export);
+    }
+    toolbar.append(&status);
 
     let sim_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     sim_row.set_margin_start(8); sim_row.set_margin_end(8); sim_row.set_margin_bottom(6);

@@ -235,3 +235,63 @@ def test_package_view_keeps_inspection_when_checksum_fails(tmp_path: Path) -> No
     assert report["validation"]["errors"] == ["checksum mismatch: cohere.toml"]
     assert report["tests"]["skipped"] is True
     assert report["parser_profile"]["parse"]["body_code_fields"] == ["error.code"]
+
+
+def test_editor_package_roundtrip_preserves_tests_and_resolved_parser(tmp_path: Path) -> None:
+    from tomllib import loads
+
+    import pytest
+
+    from forgepath.core.provider_package_api import export_editor_package, import_editor_package
+    from forgepath.core.provider_packages import PackageError
+
+    source = _make_source(tmp_path)
+    main = source / "cohere.toml"
+    main.write_text(main.read_text().replace(
+        'error_template = "file:error-rules.toml"',
+        'error_template = "file:error-rules.toml"\nparser_profile = "file:parser.toml"',
+    ))
+    (source / "parser.toml").write_text('schema_version = 1\n[parse]\nbody_code_fields = ["code"]\n')
+    cases = source / "test-cases.toml"
+    cases.write_text(cases.read_text().replace("402", "409"))
+    original = tmp_path / "cohere-1.0.0.fpp"
+    pack_provider_package(source, original)
+    incoming = import_editor_package(original)
+    assert not incoming["report"]["tests"]["ok"]
+    assert loads(incoming["policy_toml"])["parse"]["body_code_fields"] == ["code"]
+
+    edited = incoming["policy_toml"].replace("status = 402", "status = 409")
+    output = tmp_path / "edited.fpp"
+    exported = export_editor_package(original, output, edited, incoming["revision"])
+    assert exported["validation"]["ok"]
+    assert exported["tests"]["ok"]
+    assert exported["tests"]["cases"][0]["actual"]["rule_id"] == "quota"
+    reimported = import_editor_package(output)
+    assert loads(reimported["policy_toml"]) == loads(edited)
+    assert reimported["report"]["tests"]["ok"]
+    assert original.read_bytes() != output.read_bytes()
+    with pytest.raises(FileExistsError):
+        export_editor_package(original, output, edited, incoming["revision"])
+    with pytest.raises(PackageError, match="Source package changed"):
+        export_editor_package(output, tmp_path / "stale.fpp", edited, incoming["revision"])
+
+
+def test_editor_package_rejects_external_inheritance(tmp_path: Path) -> None:
+    import pytest
+
+    from forgepath.core.provider_package_api import import_editor_package
+    from forgepath.core.provider_packages import PackageError
+
+    source = _make_source(tmp_path)
+    policy = source / "error-rules.toml"
+    external = tmp_path / "outside.toml"
+    external.write_bytes(policy.read_bytes())
+    policy.write_text(f'extends = "{external}"\n' + policy.read_text())
+    package = tmp_path / "cohere-1.0.0.fpp"
+    pack_provider_package(source, package)
+
+    report = package_view(package)
+    assert not report["validation"]["ok"]
+    assert any("must stay inside the package" in error for error in report["validation"]["errors"])
+    with pytest.raises(PackageError, match="must stay inside the package"):
+        import_editor_package(package)

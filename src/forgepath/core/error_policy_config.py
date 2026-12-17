@@ -193,14 +193,27 @@ def resolve_error_template(
     *,
     parser_profile: str | None = None,
     error_overrides: str | None = None,
+    package_local: bool = False,
 ) -> ResolvedErrorTemplate:
     if not isinstance(reference, str) or not reference.strip():
         raise ValueError("Expected a non-empty error template reference")
-    content, source = read_error_template(reference, base_dir)
+    def resolve_local(ref: str, directory: Path) -> Path:
+        path = local_reference(ref, directory)
+        if package_local and path.parent != base_dir.resolve():
+            raise ValueError(f"Package reference must stay inside the package: {ref}")
+        return path
+
+    def read_template(ref: str, directory: Path) -> tuple[bytes, str]:
+        if not package_local or ref.startswith("builtin:"):
+            return read_error_template(ref, directory)
+        path = resolve_local(ref, directory)
+        return path.read_bytes(), str(path)
+
+    content, source = read_template(reference, base_dir)
     resolved = ResolvedErrorTemplate(source)
 
     def apply_profile(profile: str, directory: Path) -> None:
-        path = local_reference(profile, directory)
+        path = resolve_local(profile, directory)
         raw = path.read_bytes()
         parsed = _read_document(raw, str(path))
         if set(parsed) != {"schema_version", "parse"}:
@@ -219,7 +232,7 @@ def resolve_error_template(
             parent = layer["extends"]
             if override or not isinstance(parent, str) or not parent.strip():
                 raise ValueError(f"{origin}: extends needs a template reference in an inherited template")
-            parent_data, parent_source = read_error_template(parent, directory)
+            parent_data, parent_source = read_template(parent, directory)
             apply_template(parent_data, parent_source, (*chain, origin))
         if "parser_profile" in layer:
             apply_profile(layer["parser_profile"], directory)
@@ -230,6 +243,6 @@ def resolve_error_template(
     if parser_profile is not None:
         apply_profile(parser_profile, base_dir)
     if error_overrides is not None:
-        override_path = local_reference(error_overrides, base_dir)
+        override_path = resolve_local(error_overrides, base_dir)
         apply_template(override_path.read_bytes(), str(override_path), (), override=True)
     return resolved

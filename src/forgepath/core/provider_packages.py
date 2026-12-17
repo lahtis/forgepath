@@ -113,6 +113,8 @@ def _read_zip_members(path: Path) -> dict[str, bytes]:
         total = 0
         for info in infos:
             name = info.filename
+            if name in members:
+                raise PackageError(f"Duplicate package file: {name!r}")
             if not _is_safe_name(name):
                 raise PackageError(f"Unsafe package path: {name!r}")
             lower = name.lower()
@@ -248,7 +250,12 @@ def validate_package(
                 try:
                     for name, data in members.items():
                         (base / name).write_bytes(data)
-                    resolved = resolve_error_template(error_template, base, parser_profile=selection.get("parser_profile"), error_overrides=selection.get("error_overrides"))
+                    resolved = resolve_error_template(
+                        error_template, base,
+                        parser_profile=selection.get("parser_profile"),
+                        error_overrides=selection.get("error_overrides"),
+                        package_local=True,
+                    )
                     if include_parser:
                         parser = resolved.data.get("parse", {})
                 finally:
@@ -355,6 +362,7 @@ def run_package_tests(path: Path) -> dict[str, Any]:
                 base,
                 parser_profile=selection.get("parser_profile") if isinstance(selection, dict) else None,
                 error_overrides=selection.get("error_overrides") if isinstance(selection, dict) else None,
+                package_local=True,
             )
             rules = resolved.data
 

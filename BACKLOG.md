@@ -906,14 +906,14 @@ Tavoite: parantaa agentin käyttöönottoa, läpinäkyvyyttä ja hallittavuutta 
   - Riippuvuudet. FPP-1 (valmis). Nykyinen tarjoajan TOML, virhepohjan valinta ja ensimmäisen osuman arviointi (valmis).
 - [x] **FPP-3** Toteuta paikallinen FPP-paketinhallinta, validointi, testaus, turvallinen asennus, vienti ja rollback.
   - Riippuvuudet. FPP-2 (valmis). Nykyinen konfiguraatiovalidointi ja verkottomat virhesääntötestit (valmis).
-- [ ] **FPP-4** Lisää editorien paketti- ja parserinäkymät, datavetoiset sääntöpohjat ja yhteinen Python-rajapinta.
+- [x] **FPP-4** Lisää editorien paketti- ja parserinäkymät, datavetoiset sääntöpohjat ja yhteinen Python-rajapinta.
   - Riippuvuudet. FPP-1 (valmis). FPP-3 (valmis). Nykyiset GTK4- ja egui-editorit (valmis, käyttöliittymäpohja).
   - Valmis: yhteinen Python-rajapinta (`provider_package_api`), datavetoinen `error-rule-templates.json`, `providers templates --json`, `providers package-view --json`, parseriprofiilin yhteenveto `parser_profile_view`.
   - GTK4: paketin tarkastus, validointi, testit ja parseriprofiili reititineditorin pakettiraportissa (GTK-FPP-4).
   - egui: paketin tarkastus, validointi, testit ja parseriprofiili Packages-välilehdellä. Rule templates käyttää jaettua sääntöpohjaluetteloa.
-  - Kesken: paketin tuonti ja vienti editoreista FPP-4:n hyväksyntäkriteerin mukaisesti.
+  - GTK4 ja egui avaavat paketin ratkaistut säännöt muokattavaksi ja vievät luonnoksen uuteen pakettiin alkuperäisine testitapauksineen. Ristiinvienti ja regressiot varmennettu.
 - [ ] **FPP-5** Toteuta yhteinen simulaatioarkisto, virheketjut, konfiguraatiovertailu, replay, tapahtumasta luodut luonnokset ja kattavuusraportti.
-  - Riippuvuudet. FPP-2 (valmis). FPP-4 (auki). Nykyinen simulaatio ja ajon jäljitys (valmis).
+  - Riippuvuudet. FPP-2 (valmis). FPP-4 (valmis). Nykyinen simulaatio ja ajon jäljitys (valmis).
 - [ ] **FPP-6** Lisää yhteisörekisteri, hakutoiminnot, päivitysten tarkistus ja julkaisijan todentaminen.
   - Riippuvuudet. FPP-3 (auki).
 - [ ] **FPP-7** Arvioi mahdollisen yhteisen parseri- ja konfiguraatiokirjaston rajapinnat, lisenssit ja integraatiot.

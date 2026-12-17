@@ -120,6 +120,16 @@ def add_providers_parser(subparsers: argparse._SubParsersAction) -> None:
     p_view.add_argument("--json", action="store_true", help="Output as JSON")
     p_view.set_defaults(func=cmd_provider_package_view)
 
+    p_edit = sub.add_parser("package-edit", help="Open a package as an editable rules document (JSON)")
+    p_edit.add_argument("package", type=Path)
+    p_edit.set_defaults(func=cmd_provider_package_edit)
+
+    p_copy = sub.add_parser("package-export", help="Export edited rules into a new package")
+    p_copy.add_argument("package", type=Path)
+    p_copy.add_argument("output", type=Path)
+    p_copy.set_defaults(func=cmd_provider_package_export)
+
+
     p_validate = sub.add_parser("validate", help="Validate a .fpp provider package")
     p_validate.add_argument("package", type=Path, help="Path to .fpp package")
     p_validate.add_argument("--json", action="store_true", help="Output as JSON")
@@ -1473,4 +1483,40 @@ def cmd_provider_templates(args: argparse.Namespace) -> int:
     else:
         for item in data.get("templates", []):
             print(f"{item.get('id')}\t{item.get('label')}")
+    return 0
+
+
+def cmd_provider_package_edit(args: argparse.Namespace) -> int:
+    from forgepath.core.provider_package_api import import_editor_package
+
+    try:
+        result = import_editor_package(args.package)
+    except (ValueError, OSError) as exc:
+        eprint(f"error: {exc}")
+        return 2
+    # Machine protocol. An editor needs the exact rule strings for round-trip editing.
+    print(json.dumps(result, ensure_ascii=False), flush=True)
+    return 0
+
+
+def cmd_provider_package_export(args: argparse.Namespace) -> int:
+    import sys
+
+    from forgepath.core.provider_package_api import export_editor_package
+    from forgepath.core.provider_packages import MAX_FILE_BYTES
+
+    try:
+        payload = sys.stdin.buffer.read(8 * MAX_FILE_BYTES + 1)
+        if len(payload) > 8 * MAX_FILE_BYTES:
+            raise ValueError("Package editor request is too large")
+        request = json.loads(payload)
+        if not isinstance(request, dict) or not all(
+            isinstance(request.get(key), str) for key in ("policy_toml", "revision")
+        ):
+            raise ValueError("Expected policy_toml and revision strings")
+        result = export_editor_package(args.package, args.output, request["policy_toml"], request["revision"])
+    except (ValueError, OSError) as exc:
+        eprint(f"error: {exc}")
+        return 2
+    print_json(result)
     return 0

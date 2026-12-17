@@ -854,3 +854,6 @@ ui-fpp-skipped = Tests skipped because validation failed.
 ui-fpp-failed = Failed
 ui-fpp-warnings = Completed with warnings
 ui-fpp-passed = Passed
+ui-fpp-import = Import rules into Blueprint
+ui-fpp-export = Export provider package…
+ui-fpp-exporting = Exporting and testing package…

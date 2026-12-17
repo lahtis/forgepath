@@ -16,6 +16,8 @@ Prototyyppi ei käynnistä tarjoajapyyntöjä eikä ota luonnosta käyttöön.
 
 Avaa **Packages → Open provider package…** ja valitse paikallinen `.fpp`-tiedosto. Raportti näyttää paketin tiedostot, validoinnin, testikohtaiset tulokset ja parseriprofiilin. Validointi ja testaus käyttävät `forgepath providers package-view` -komentoa. **Run again** lukee saman tiedoston uudelleen.
 
+Valitse raportista **Import rules…** ja vahvista avaaminen editoriin. Muokkaa sääntöä graafissa tai Policy TOML -välilehdellä. Palaa **Packages**-välilehdelle ja valitse **Export edited package…**. Vienti säilyttää alkuperäiset regressiotapaukset, sisällyttää ratkaistun säännöstön parseriasetuksineen ja näyttää testitulokset. Paketin tuonti editoriin avaa luonnoksen. Reitittimen käyttämä paketti asennetaan erikseen.
+
 **Rule templates** käyttää ForgePathin jaettua `error-rule-templates.json`-luetteloa. Valitse pohja ja paina **Add** tai vedä pohja graafiin. Editorin lomake näyttää kyseisen pohjan ehdot ja säilyttää tavallisen Policy TOML -muokkauksen.
 
 ## Asennus ja käynnistys

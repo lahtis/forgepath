@@ -8,6 +8,8 @@ GTK4-binääri sisältää yleisen OpenAI-yhteensopivan pohjan ja erillisen Clou
 
 Valitse reititinprofiilien editorin vientiosiosta **Avaa tarjoajapaketti…** ja valitse paikallinen `.fpp`-tiedosto. Raportti näyttää paketin päätiedoston ja muut tiedostot, validoinnin tuloksen, yksittäisten testien odotetut ja toteutuneet tulokset sekä parseriprofiilin viittaukset ja ratkaistut parseriasetukset. Testit ajetaan paikallisesti validoinnin onnistuttua. Toiminto käyttää Forgepathin `providers package-view` -komentoa.
 
+Valitse raportista **Tuo säännöt Blueprint-editoriin**, muokkaa ehtoa ja hyväksy muutos. **Vie tarjoajapaketti…** kirjoittaa muokatun säännöstön uuteen `.fpp`-tiedostoon ja ajaa alkuperäiset testit. **Tuo säännöt Blueprint-editoriin** avaa paikallisen luonnoksen. Paketin asentaminen reitittimen käyttöön on erillinen paketinhallinnan toiminto. Viety säännöstö sisältää ratkaistut parseriasetukset ja perityt säännöt.
+
 ## Rinnakkainen policyeditori
 
 [egui-prototyyppi](../../../egui/README.md) käynnistyy omana ikkunanaan. Voit avata

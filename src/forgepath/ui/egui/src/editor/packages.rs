@@ -1,6 +1,7 @@
 use std::ffi::OsStr;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 
@@ -11,8 +12,32 @@ use serde_json::Value;
 #[derive(Default)]
 pub(super) struct PackageView {
     path: Option<PathBuf>,
-    pending: Option<Receiver<Result<Report, String>>>,
+    pending: Option<Receiver<Result<PackageResult, String>>>,
+    import: Option<EditablePackage>,
     result: Option<Result<Report, String>>,
+}
+
+#[derive(Clone)]
+pub(super) struct PackageSource {
+    pub(super) path: PathBuf,
+    revision: String,
+}
+
+#[derive(Deserialize)]
+struct EditablePackage {
+    policy_toml: String,
+    revision: String,
+    report: Report,
+}
+
+pub(super) struct ImportedDraft {
+    pub(super) policy_toml: String,
+    pub(super) source: PackageSource,
+}
+
+enum PackageResult {
+    Report(Report),
+    Import(EditablePackage),
 }
 
 #[derive(Deserialize)]
@@ -50,17 +75,29 @@ struct TestCase {
 }
 
 impl PackageView {
-    pub(super) fn show(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame, program: &OsStr) {
+    pub(super) fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        frame: &eframe::Frame,
+        program: &OsStr,
+        policy: &str,
+        source: Option<&PackageSource>,
+        dirty: bool,
+    ) -> Option<ImportedDraft> {
         if let Some(pending) = &self.pending {
             let ready = match pending.try_recv() {
-                Ok(report) => Some(report),
+                Ok(result) => Some(result),
                 Err(TryRecvError::Disconnected) => {
-                    Some(Err("Package inspection interrupted".into()))
+                    Some(Err("Package operation interrupted".into()))
                 }
                 Err(TryRecvError::Empty) => None,
             };
             if let Some(result) = ready {
-                self.result = Some(result);
+                match result {
+                    Ok(PackageResult::Import(import)) => self.import = Some(import),
+                    Ok(PackageResult::Report(report)) => self.result = Some(Ok(report)),
+                    Err(error) => self.result = Some(Err(error)),
+                }
                 self.pending = None;
             }
         }
@@ -79,7 +116,11 @@ impl PackageView {
                     dialog = dialog.set_directory(directory);
                 }
                 if let Some(path) = dialog.pick_file() {
-                    self.start(ui.ctx(), program, path);
+                    let runner = program.to_os_string();
+                    let package = path.clone();
+                    self.start(ui.ctx(), path, move || {
+                        inspect(&runner, &package).map(PackageResult::Report)
+                    });
                 }
             }
             if ui
@@ -87,7 +128,50 @@ impl PackageView {
                 .clicked()
                 && let Some(path) = self.path.clone()
             {
-                self.start(ui.ctx(), program, path);
+                let runner = program.to_os_string();
+                let package = path.clone();
+                self.start(ui.ctx(), path, move || {
+                    inspect(&runner, &package).map(PackageResult::Report)
+                });
+            }
+            if ui
+                .add_enabled(
+                    idle && self
+                        .result
+                        .as_ref()
+                        .and_then(|result| result.as_ref().ok())
+                        .is_some_and(|report| report.validation.ok),
+                    egui::Button::new("Import rules…"),
+                )
+                .clicked()
+                && let Some(path) = self.path.clone()
+            {
+                let runner = program.to_os_string();
+                let package = path.clone();
+                self.start(ui.ctx(), path, move || {
+                    import(&runner, &package).map(PackageResult::Import)
+                });
+            }
+            if ui
+                .add_enabled(
+                    idle && source.is_some(),
+                    egui::Button::new("Export edited package…"),
+                )
+                .clicked()
+                && let Some(source) = source
+                && let Some(path) = rfd::FileDialog::new()
+                    .set_title("Export provider package")
+                    .add_filter("Forgepath provider package", &["fpp"])
+                    .set_file_name("edited.fpp")
+                    .set_parent(frame)
+                    .save_file()
+            {
+                let runner = program.to_os_string();
+                let output = path.clone();
+                let (source, policy) = (source.clone(), policy.to_owned());
+                self.start(ui.ctx(), path, move || {
+                    export(&runner, &source, &output, &policy).map(PackageResult::Report)
+                });
             }
         });
         if let Some(path) = &self.path {
@@ -96,27 +180,71 @@ impl PackageView {
         if self.pending.is_some() {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label("Inspecting and testing package…");
+                ui.label("Working on provider package…");
             });
         }
-        egui::ScrollArea::vertical().show(ui, |ui| match &self.result {
-            Some(Ok(report)) => report.show(ui),
-            Some(Err(error)) => {
-                ui.label(format!("Could not inspect package: {error}"));
+        if self.import.is_some() {
+            if dirty {
+                ui.label("The current draft has unsaved changes.");
             }
-            None => {}
+            let mut accept = false;
+            let mut cancel = false;
+            ui.horizontal_wrapped(|ui| {
+                accept = ui
+                    .button(if dirty {
+                        "Discard draft and import rules"
+                    } else {
+                        "Open rules in editor"
+                    })
+                    .clicked();
+                cancel = ui.button("Cancel import").clicked();
+            });
+            if (accept || cancel)
+                && let (Some(import), Some(path)) = (self.import.take(), self.path.clone())
+            {
+                self.result = Some(Ok(import.report));
+                if accept {
+                    return Some(ImportedDraft {
+                        policy_toml: import.policy_toml,
+                        source: PackageSource {
+                            path,
+                            revision: import.revision,
+                        },
+                    });
+                }
+            }
+        }
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            let result = self
+                .import
+                .as_ref()
+                .map(|import| Ok(&import.report))
+                .or_else(|| self.result.as_ref().map(Result::as_ref));
+            match result {
+                Some(Ok(report)) => report.show(ui),
+                Some(Err(error)) => {
+                    ui.label(format!("Package operation failed: {error}"));
+                }
+                None => {}
+            }
         });
+        None
     }
 
-    fn start(&mut self, ctx: &egui::Context, program: &OsStr, path: PathBuf) {
-        self.path = Some(path.clone());
+    fn start(
+        &mut self,
+        ctx: &egui::Context,
+        path: PathBuf,
+        run: impl FnOnce() -> Result<PackageResult, String> + Send + 'static,
+    ) {
+        self.path = Some(path);
         self.result = None;
+        self.import = None;
         let (send, receive) = mpsc::channel();
         self.pending = Some(receive);
         let ctx = ctx.clone();
-        let program = program.to_os_string();
         thread::spawn(move || {
-            let _ = send.send(inspect(&program, &path));
+            let _ = send.send(run());
             ctx.request_repaint();
         });
     }
@@ -185,11 +313,55 @@ fn json_details(value: &Value) -> String {
 }
 
 fn inspect(program: &OsStr, path: &Path) -> Result<Report, String> {
-    let output = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args(["providers", "package-view", "--json", "--"])
-        .arg(path)
-        .output()
+        .arg(path);
+    run_json(command, None)
+}
+
+fn import(program: &OsStr, path: &Path) -> Result<EditablePackage, String> {
+    let mut command = Command::new(program);
+    command.args(["providers", "package-edit", "--"]).arg(path);
+    run_json(command, None)
+}
+
+fn export(
+    program: &OsStr,
+    source: &PackageSource,
+    output: &Path,
+    policy_toml: &str,
+) -> Result<Report, String> {
+    let mut command = Command::new(program);
+    command
+        .args(["providers", "package-export", "--"])
+        .arg(&source.path)
+        .arg(output);
+    let request = serde_json::json!({"revision": source.revision, "policy_toml": policy_toml});
+    run_json(command, Some(request.to_string()))
+}
+
+fn run_json<T: serde::de::DeserializeOwned>(
+    mut command: Command,
+    input: Option<String>,
+) -> Result<T, String> {
+    let mut child = command
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|error| format!("Could not start Forgepath: {error}"))?;
+    let sent = match (input, child.stdin.take()) {
+        (Some(input), Some(mut stdin)) => stdin.write_all(input.as_bytes()),
+        _ => Ok(()),
+    };
+    let output = child
+        .wait_with_output()
+        .map_err(|error| error.to_string())?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(format!(
@@ -198,6 +370,7 @@ fn inspect(program: &OsStr, path: &Path) -> Result<Report, String> {
             stderr.trim()
         ));
     }
+    sent.map_err(|error| error.to_string())?;
     serde_json::from_slice(&output.stdout)
-        .map_err(|error| format!("Invalid Forgepath package report: {error}"))
+        .map_err(|error| format!("Invalid Forgepath package response: {error}"))
 }

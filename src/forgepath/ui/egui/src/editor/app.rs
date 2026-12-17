@@ -38,7 +38,7 @@ impl eframe::App for Editor {
                         return;
                     }
                     PolicyTab::Packages => {
-                        self.packages.show(ui, frame, &self.program);
+                        self.package_controls(ui, frame);
                         return;
                     }
                     PolicyTab::RuleTemplates => {

@@ -64,6 +64,7 @@ impl Editor {
         let rules = draft
             .parse::<toml::Value>()
             .map_err(|error| error.to_string())?;
+        self.package_source = None;
         if self.test_run.take().is_some() {
             self.pending = None;
         }
@@ -98,6 +99,7 @@ impl Editor {
     }
 
     pub(crate) fn new_policy(&mut self) {
+        self.package_source = None;
         self.draft = EMPTY_POLICY.into();
         self.saved_policy.clone_from(&self.draft);
         self.graph_source.clone_from(&self.draft);
@@ -121,14 +123,40 @@ impl Editor {
         self.message = "New policy. Add Network and rule templates.".into();
     }
 
+    fn has_unsaved_policy(&self) -> bool {
+        self.draft != self.saved_policy
+            || self.rule_edits.values().any(RuleEdit::has_changes)
+            || self.graph.nodes().any(|node| matches!(node, PolicyNode::Draft(_)))
+    }
+
+    pub(super) fn package_controls(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
+        let dirty = self.has_unsaved_policy();
+        if let Some(imported) = self.packages.show(
+            ui, frame, &self.program, &self.draft, self.package_source.as_ref(), dirty,
+        ) {
+            if let Err(error) = self.apply_package_import(imported) {
+                self.message = error;
+            }
+        }
+    }
+
+    pub(super) fn apply_package_import(&mut self, imported: super::packages::ImportedDraft) -> Result<(), String> {
+        let rules = imported.policy_toml.parse::<toml::Value>().map_err(|error| error.to_string())?;
+        self.new_policy();
+        self.draft = imported.policy_toml;
+        self.saved_policy.clone_from(&self.draft);
+        self.graph = graph::build(&rules);
+        self.graph_source.clone_from(&self.draft);
+        self.sync_rule_forms(&rules);
+        self.package_source = Some(imported.source);
+        self.tab = PolicyTab::Toml;
+        self.message = "Package rules imported".into();
+        Ok(())
+    }
+
     pub(crate) fn new_policy_controls(&mut self, ui: &mut egui::Ui) {
         if ui.button("New policy").clicked() {
-            if self.draft != self.saved_policy
-                || self.rule_edits.values().any(RuleEdit::has_changes)
-                || self
-                    .graph
-                    .nodes()
-                    .any(|node| matches!(node, PolicyNode::Draft(_)))
+            if self.has_unsaved_policy()
             {
                 self.confirm_new_policy = true;
             } else {
