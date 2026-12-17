@@ -1,10 +1,10 @@
 schema_version = 1
 
 [provider]
-name = "Ollama"
 api_key_env = "OLLAMA_API_KEY"
 base_url = "http://127.0.0.1:11434/v1"
 id = "ollama"
+local_engine = true
 model = "qwen2.5-coder:14b"
 models = [
     "hf.co/kataguru/Vipunen-35B-A4B-Translator-APA7-GGUF:latest",
@@ -21,9 +21,14 @@ models = [
     "qwen2.5-coder:32b",
 ]
 models_addr = "http://127.0.0.1:11434/v1/models"
+name = "Ollama"
 num_ctx = 8192
 tier = "local"
 timeout = 120
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
 
 [research]
 checked_on = "2026-12-06"

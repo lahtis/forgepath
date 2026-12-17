@@ -1,4 +1,3 @@
-error_template = "builtin:openai-compatible"
 schema_version = 1
 
 [provider]
@@ -30,3 +29,6 @@ checked_on = "2026-12-11"
 notes = ""
 sources = []
 status = "checked"
+
+[template_selection]
+error_template = "/home/lahtis/Asiakirjat/Oletusprojekti/forgepath/src/forgepath/data/error-rules/sambanova-error-rules.toml"

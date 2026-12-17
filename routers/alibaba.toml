@@ -32,4 +32,4 @@ sources = ["https://help.aliyun.com/en/model-studio/qwen-api-via-openai-chat-com
 status = "checked"
 
 [template_selection]
-error_template = "builtin:openai-compatible"
+error_template = "/home/lahtis/Asiakirjat/Oletusprojekti/forgepath/src/forgepath/data/error-rules/alibaba-error-rules.toml"
