@@ -4,6 +4,7 @@
 Usage:
   python3 scripts/check_error_rules.py
   python3 scripts/check_error_rules.py src/forgepath/data/error-rules/vaaya-error-rules.toml
+  python3 scripts/check_error_rules.py --fix
 
 Checks structural conventions used by provider error-rule templates:
 - TOML parses
@@ -14,6 +15,9 @@ Checks structural conventions used by provider error-rule templates:
 - every emitted code has a policy entry
 - policy fields/cooldown values use known names
 - optional: runs forgepath.core.error_rules.validate_error_rules when available
+
+With --fix, applies only safe deterministic fixes (currently: missing top-level
+status -> adds `status = "draft"` after kind).
 """
 
 from __future__ import annotations
@@ -195,6 +199,32 @@ def default_files(repo_root: Path) -> list[Path]:
     return sorted(rules_dir.glob("*-error-rules.toml"))
 
 
+def apply_fixes(path: Path, *, require_status: bool = True) -> list[str]:
+    fixes: list[str] = []
+    try:
+        text = path.read_text(encoding="utf-8")
+        data = tomllib.loads(text)
+    except Exception:
+        return fixes
+    if not isinstance(data, dict):
+        return fixes
+
+    changed = text
+    if require_status and (not isinstance(data.get("status"), str) or not data.get("status", "").strip()):
+        kind_line = None
+        for line in changed.splitlines():
+            if line.startswith("kind = "):
+                kind_line = line
+                break
+        if kind_line and "\nstatus = " not in changed:
+            changed = changed.replace(kind_line + "\n", kind_line + '\nstatus = "draft"\n', 1)
+            fixes.append('added status = "draft"')
+
+    if changed != text:
+        path.write_text(changed, encoding="utf-8")
+    return fixes
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("paths", nargs="*", help="TOML files to check (default: all *-error-rules.toml)")
@@ -202,6 +232,11 @@ def main(argv: list[str]) -> int:
         "--no-require-status",
         action="store_true",
         help="Do not require top-level status (useful for base templates)",
+    )
+    parser.add_argument(
+        "--fix",
+        action="store_true",
+        help="Apply safe deterministic fixes and re-check",
     )
     args = parser.parse_args(argv)
 
@@ -222,10 +257,15 @@ def main(argv: list[str]) -> int:
         # keep strict for provider *-error-rules.toml by default.
         if path.name == "openai-compatible.toml" and not args.paths:
             require_status = False
+        fixes: list[str] = []
+        if args.fix:
+            fixes = apply_fixes(path, require_status=require_status)
         errors = check_file(path, require_status=require_status)
         all_errors.extend(errors)
         status = "OK" if not errors else f"FAIL ({len(errors)} errors)"
         print(f"{status}: {path}")
+        for fix in fixes:
+            print(f"  - fixed: {fix}")
         for error in errors:
             print(f"  - {error}")
 
