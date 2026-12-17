@@ -1,0 +1,29 @@
+schema_version = 1
+
+[provider]
+api_key_env = "EXAONE_API_KEY"
+base_url = "https://api.exaone.ai/v1"
+country = "Etelä-Korea"
+id = "exaone"
+model = "k-exaone_v2.5"
+model_switching = true
+models_addr = "https://api.exaone.ai/v1/models/"
+name = "LG AI Research"
+region = "asia"
+tier = "trial"
+timeout = 120
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+
+[provider.tiers]
+
+[research]
+checked_on = "2026-12-17"
+notes = ""
+sources = ["https://www.layer3labs.io/guides/k-exaone-2-5-explained"]
+status = "checked"
+
+[template_selection]
+error_template = "builtin:openai-compatible"

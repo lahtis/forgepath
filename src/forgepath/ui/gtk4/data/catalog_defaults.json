@@ -1,42 +1,161 @@
 {
   "default_tiers": [
-    { "id": "free", "label_en": "Free (free)", "label_fi": "Ilmainen (free)" },
-    { "id": "trial", "label_en": "Trial", "label_fi": "Kokeilu (trial)" },
-    { "id": "paid", "label_en": "Paid (paid)", "label_fi": "Maksullinen (paid)" },
-    { "id": "pay_as_you_go", "label_en": "Pay as you go", "label_fi": "Käytön mukaan" },
-    { "id": "free_and_pay_as_you_go", "label_en": "Free + pay as you go", "label_fi": "Ilmainen + käytön mukaan" },
-    { "id": "local", "label_en": "Local (local)", "label_fi": "Paikallinen (local)" }
+    {
+      "id": "free",
+      "label_en": "Free (free)",
+      "label_fi": "Ilmainen (free)"
+    },
+    {
+      "id": "trial",
+      "label_en": "Trial",
+      "label_fi": "Kokeilu (trial)"
+    },
+    {
+      "id": "paid",
+      "label_en": "Paid (paid)",
+      "label_fi": "Maksullinen (paid)"
+    },
+    {
+      "id": "pay_as_you_go",
+      "label_en": "Pay as you go",
+      "label_fi": "Käytön mukaan"
+    },
+    {
+      "id": "free_and_pay_as_you_go",
+      "label_en": "Free + pay as you go",
+      "label_fi": "Ilmainen + käytön mukaan"
+    },
+    {
+      "id": "local",
+      "label_en": "Local (local)",
+      "label_fi": "Paikallinen (local)"
+    },
+    {
+      "id": "developer",
+      "label_en": "Developer - free",
+      "label_fi": "Kehittäjä - (developher)"
+    }
   ],
   "countries": [
-    { "name_en": "Australia", "name_fi": "Australia" },
-    { "name_en": "Brazil", "name_fi": "Brasilia" },
-    { "name_en": "Canada", "name_fi": "Kanada" },
-    { "name_en": "China", "name_fi": "Kiina" },
-    { "name_en": "Finland", "name_fi": "Suomi" },
-    { "name_en": "France", "name_fi": "Ranska" },
-    { "name_en": "Germany", "name_fi": "Saksa" },
-    { "name_en": "India", "name_fi": "Intia" },
-    { "name_en": "Israel", "name_fi": "Israel" },
-    { "name_en": "Japan", "name_fi": "Japani" },
-    { "name_en": "Kenya", "name_fi": "Kenia" },
-    { "name_en": "Luxembourg", "name_fi": "Luxemburg" },
-    { "name_en": "Netherlands", "name_fi": "Alankomaat" },
-    { "name_en": "New Zealand", "name_fi": "Uusi-Seelanti" },
-    { "name_en": "Poland", "name_fi": "Puola" },
-    { "name_en": "Singapore", "name_fi": "Singapore" },
-    { "name_en": "South Korea", "name_fi": "Etelä-Korea" },
-    { "name_en": "Sweden", "name_fi": "Ruotsi" },
-    { "name_en": "Switzerland", "name_fi": "Sveitsi" },
-    { "name_en": "United Kingdom", "name_fi": "Yhdistynyt kuningaskunta" },
-    { "name_en": "United States", "name_fi": "Yhdysvallat" },
-    { "name_en": "Vietnam", "name_fi": "Vietnam" }
+    {
+      "name_en": "Australia",
+      "name_fi": "Australia"
+    },
+    {
+      "name_en": "Brazil",
+      "name_fi": "Brasilia"
+    },
+    {
+      "name_en": "Canada",
+      "name_fi": "Kanada"
+    },
+    {
+      "name_en": "China",
+      "name_fi": "Kiina"
+    },
+    {
+      "name_en": "Finland",
+      "name_fi": "Suomi"
+    },
+    {
+      "name_en": "France",
+      "name_fi": "Ranska"
+    },
+    {
+      "name_en": "Germany",
+      "name_fi": "Saksa"
+    },
+    {
+      "name_en": "India",
+      "name_fi": "Intia"
+    },
+    {
+      "name_en": "Israel",
+      "name_fi": "Israel"
+    },
+    {
+      "name_en": "Japan",
+      "name_fi": "Japani"
+    },
+    {
+      "name_en": "Kenya",
+      "name_fi": "Kenia"
+    },
+    {
+      "name_en": "Luxembourg",
+      "name_fi": "Luxemburg"
+    },
+    {
+      "name_en": "Netherlands",
+      "name_fi": "Alankomaat"
+    },
+    {
+      "name_en": "New Zealand",
+      "name_fi": "Uusi-Seelanti"
+    },
+    {
+      "name_en": "Poland",
+      "name_fi": "Puola"
+    },
+    {
+      "name_en": "Singapore",
+      "name_fi": "Singapore"
+    },
+    {
+      "name_en": "South Korea",
+      "name_fi": "Etelä-Korea"
+    },
+    {
+      "name_en": "Sweden",
+      "name_fi": "Ruotsi"
+    },
+    {
+      "name_en": "Switzerland",
+      "name_fi": "Sveitsi"
+    },
+    {
+      "name_en": "United Kingdom",
+      "name_fi": "Yhdistynyt kuningaskunta"
+    },
+    {
+      "name_en": "United States",
+      "name_fi": "Yhdysvallat"
+    },
+    {
+      "name_en": "Vietnam",
+      "name_fi": "Vietnam"
+    }
   ],
   "regions": [
-    { "id": "africa", "label_en": "Africa", "label_fi": "Afrikka" },
-    { "id": "americas", "label_en": "Americas", "label_fi": "Amerikka" },
-    { "id": "asia", "label_en": "Asia", "label_fi": "Aasia" },
-    { "id": "europe", "label_en": "Europe", "label_fi": "Eurooppa" },
-    { "id": "oceania", "label_en": "Oceania", "label_fi": "Oseania" },
-    { "id": "local", "label_en": "Local", "label_fi": "Paikallinen" }
+    {
+      "id": "africa",
+      "label_en": "Africa",
+      "label_fi": "Afrikka"
+    },
+    {
+      "id": "americas",
+      "label_en": "Americas",
+      "label_fi": "Amerikka"
+    },
+    {
+      "id": "asia",
+      "label_en": "Asia",
+      "label_fi": "Aasia"
+    },
+    {
+      "id": "europe",
+      "label_en": "Europe",
+      "label_fi": "Eurooppa"
+    },
+    {
+      "id": "oceania",
+      "label_en": "Oceania",
+      "label_fi": "Oseania"
+    },
+    {
+      "id": "local",
+      "label_en": "Local",
+      "label_fi": "Paikallinen"
+    }
   ]
 }
