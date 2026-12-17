@@ -5,8 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
-## [0.5.0] - 2026-12-17
+## [Unreleased]
 
+
+## [0.5.0] - 2026-12-17
 - Make GTK4 cloud provider catalog default tier levels, countries, and regions editable via a defaults editor window; save and read the lists from the project data directory.
 - Record the GTK4 verification of saved PG-3 web modes and filtered Ollama context in the prompt injection plan.
 - Add opt-in filtering of individual web search results before they enter model context (PG-3).
