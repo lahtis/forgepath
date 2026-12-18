@@ -11,6 +11,15 @@ pub struct ChatView {
 }
 
 impl ChatView {
+    fn scroll_to_bottom(&self) {
+        let scroller = self.scroller.clone();
+        gtk4::glib::idle_add_local_once(move || {
+            let adj = scroller.vadjustment();
+            let bottom = (adj.upper() - adj.page_size()).max(adj.lower());
+            adj.set_value(bottom);
+        });
+    }
+
     pub fn begin_stream_message(&self, role: &str) -> gtk4::Label {
         let row = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
         row.set_margin_top(4);
@@ -34,8 +43,7 @@ impl ChatView {
         row.append(&role_label);
         row.append(&body);
         self.list.append(&row);
-        let adj = self.scroller.vadjustment();
-        adj.set_value(adj.upper() - adj.page_size());
+        self.scroll_to_bottom();
         body
     }
 
@@ -43,8 +51,7 @@ impl ChatView {
         let mut text = label.text().to_string();
         text.push_str(chunk);
         label.set_text(&text);
-        let adj = self.scroller.vadjustment();
-        adj.set_value(adj.upper() - adj.page_size());
+        self.scroll_to_bottom();
     }
 
     pub fn append_message(&self, role: &str, text: &str) {
@@ -70,10 +77,7 @@ impl ChatView {
         row.append(&role_label);
         row.append(&body);
         self.list.append(&row);
-
-        // Scroll to bottom.
-        let adj = self.scroller.vadjustment();
-        adj.set_value(adj.upper() - adj.page_size());
+        self.scroll_to_bottom();
     }
 
     pub fn clear(&self) {

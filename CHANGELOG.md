@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Make GTK4 chat view auto-scroll to the bottom reliably when new or streamed messages are appended.
 - Extend core non-chat model name filtering (music/lyria/kokoro/banana/speech/sound/sfx) and drop obvious non-chat candidates before routing/quality selection to avoid noisy or unsuitable model attempts.
 - Add a last-resort context compaction for oversized retry prompts (keep system + latest messages) before reporting context-budget exhaustion.
 - Truncate review feedback and previous diff in edit-mode coder revision prompts to reduce context overflow risk.
