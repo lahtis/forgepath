@@ -174,7 +174,7 @@ def _run_security_review(
     try:
         response = engine.router.complete_messages(
             role.value, messages, temperature=0.1,
-            role_hint=_build_role_hint(engine, role), use_node_pool=False,
+            role_hint=_build_role_hint(engine, role), use_node_pool=False, context_budget=True,
         )
     except Exception:
         outcome, error_type = "error", "provider_error"
@@ -1456,6 +1456,7 @@ def orchestrate_diff_task(
                     temperature=0.0,
                     role_hint=coder_hint,
                     on_event=_router_on_event,
+                    context_budget=True,
                 )
                 coverage_symbols, coverage_review_notes = _parse_coverage_plan(
                     getattr(cov_resp, "content", "") or "",
@@ -2264,6 +2265,7 @@ def orchestrate_diff_task(
                         temperature=0.0,
                         role_hint=_build_role_hint(engine, Role.TESTER),
                         on_event=_router_on_event,
+                        context_budget=True,
                     )
                     emit("status", f"Tester model: {scrub_secret_text(tester_response.content)}")
                 except Exception as error:
@@ -2308,7 +2310,7 @@ def orchestrate_diff_task(
                         ),
                     })
                 try:
-                    review_resp = router.complete_messages("reviewer", reviewer_msgs, temperature=0.0, role_hint=_build_role_hint(engine, Role.REVIEWER), on_event=_router_on_event)
+                    review_resp = router.complete_messages("reviewer", reviewer_msgs, temperature=0.0, role_hint=_build_role_hint(engine, Role.REVIEWER), on_event=_router_on_event, context_budget=True)
                     approved, review_text = _review_verdict(review_resp.content)
                     shared.review = review_text
                     shared.review_approved = approved

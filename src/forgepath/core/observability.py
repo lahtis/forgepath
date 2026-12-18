@@ -337,6 +337,8 @@ class trace_span:
         node: str | None = None,
         context_window: int | None = None,
         response_reserve: int | None = None,
+        response_reserve_source: str | None = None,
+        input_limit: int | None = None,
         estimated_input_tokens: int | None = None,
         trimmed_context: dict[str, int] | None = None,
         node_tags: list[str] | None = None,
@@ -360,6 +362,10 @@ class trace_span:
         )
         if context_window is not None and response_reserve is not None:
             self.record.meta.update(context_window=context_window, response_reserve=response_reserve)
+        if response_reserve_source is not None:
+            self.record.meta["response_reserve_source"] = response_reserve_source
+        if input_limit is not None:
+            self.record.meta["input_limit"] = input_limit
         if context_window_source is not None:
             self.record.meta["context_window_source"] = context_window_source
         if estimated_input_tokens is not None:

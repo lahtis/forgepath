@@ -55,6 +55,8 @@ class Node:
     tier: str = "paid"  # local | free | paid
     cost_in: float = 0.0
     cost_out: float = 0.0
+    gtk4_model_context_windows: dict[str, int] = field(default_factory=dict)
+    model_response_tokens: dict[str, dict[str, int]] = field(default_factory=dict)
 
     @property
     def is_ollama(self) -> bool:
@@ -409,6 +411,8 @@ def nodes_from_config(data: dict[str, Any] | None) -> list[Node]:
                 tier=str(cfg.get("tier", "paid") or "paid"),
                 cost_in=max(0.0, float(cfg.get("cost_in", 0.0))),
                 cost_out=max(0.0, float(cfg.get("cost_out", 0.0))),
+                gtk4_model_context_windows=cfg.get("gtk4_model_context_windows", {}),
+                model_response_tokens=cfg.get("model_response_tokens", {}),
             )
         )
     return out

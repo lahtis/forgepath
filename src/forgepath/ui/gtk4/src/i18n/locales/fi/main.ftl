@@ -889,3 +889,16 @@ ui-model-limits-role = Rooli
 ui-model-limits-source-manual = manuaalinen override
 ui-model-limits-source-auto = auto/oletus
 ui-model-limits-empty = Suodattimilla ei löytynyt malleja.
+
+ui-model-limits-responses = Vastausvaraus rooleittain (0 = roolin oletus)
+history-model-context-skip = Syöte ei mahtunut kontekstiin
+history-model-input-budget = Syötebudjetti { $tokens } tokenia
+history-model-window-source = Ikkuna: { $source }
+history-model-reserve-source = Vastausvaraus: { $source }
+history-budget-source-gtk4 = GTK4:n malliraja
+history-budget-source-model = malliasetus
+history-budget-source-local = paikallisen moottorin raja
+history-budget-source-model-role = mallin ja roolin ohitus
+history-budget-source-role = roolin oletus
+history-budget-source-provider = tarjoajan oletus
+history-budget-source-auto = automaattinen

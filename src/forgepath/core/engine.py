@@ -381,7 +381,9 @@ class ForgepathEngine:
             diff_text=diff_text,
             repo_evidence=repo_evidence or "No additional repository evidence.",
         )
-        resp = self.router.complete("reviewer", system, user, role_hint=self._role_hint("reviewer"))
+        resp = self.router.complete(
+            "reviewer", system, user, role_hint=self._role_hint("reviewer"), context_budget=True,
+        )
         content = (resp.content or "").strip()
         upper = content.upper()
         if upper.startswith("APPROVED"):

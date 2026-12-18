@@ -298,6 +298,11 @@ class ModelRouter:
         )
         router.provider_configs = dict(config.providers)
         router.response_tokens = {"planner": config.planner_response_tokens, "coder": config.coder_response_tokens}
+        router.response_tokens.update(
+            (role, settings.response_tokens)
+            for role, settings in config.role_settings.items()
+            if settings.response_tokens is not None
+        )
         router.stream_responses = bool(getattr(config, "stream_responses", False))
         return router
 
@@ -387,6 +392,11 @@ class ModelRouter:
         self.provider_endpoints = providers
         self.provider_configs = dict(new_config.providers)
         self.response_tokens = {"planner": new_config.planner_response_tokens, "coder": new_config.coder_response_tokens}
+        self.response_tokens.update(
+            (role, settings.response_tokens)
+            for role, settings in new_config.role_settings.items()
+            if settings.response_tokens is not None
+        )
         self.node_pool = node_pool
         self.lan_allowlist = new_config.lan_allowlist
         self.rate_limits = new_config.rate_limits
@@ -1527,9 +1537,13 @@ class ModelRouter:
             output_reserve = 0
             input_limit = 0
             context_window_source = None
-            if context_budget:
+            response_reserve_source = None
+            budget_profile = node if node is not None else profile
+            model_reserve = getattr(budget_profile, "model_response_tokens", {}).get(role, {}).get(ep.model)
+            budget_enabled = context_budget or model_reserve is not None or response_tokens is not None
+            if budget_enabled:
                 model_setting = getattr(profile, "model_context_windows", {}).get(ep.model)
-                gtk4_override = getattr(profile, "gtk4_model_context_windows", {}).get(ep.model)
+                gtk4_override = getattr(budget_profile, "gtk4_model_context_windows", {}).get(ep.model)
                 service_default = ep.max_ctx
                 local_engine = ep.num_ctx
                 if gtk4_override is not None:
@@ -1554,11 +1568,20 @@ class ModelRouter:
                 }
                 extra = dict(request_endpoint.extra_body)
                 output_key = "max_completion_tokens" if "max_completion_tokens" in extra else "max_tokens"
-                configured = response_tokens if response_tokens is not None else extra.get(output_key)
+                configured = extra.get(output_key)
+                response_reserve_source = "provider_default"
+                if model_reserve is not None:
+                    configured = model_reserve
+                    response_reserve_source = "model_role_override"
+                elif response_tokens is not None:
+                    configured = response_tokens
+                    response_reserve_source = "role_default"
                 default_reserve = 1024 if role == "planner" else 4096
                 output_reserve = min(default_reserve, max(1, window // 4))
                 if type(configured) is int and configured > 0:
                     output_reserve = min(configured, max(1, window - 1))
+                else:
+                    response_reserve_source = "automatic"
                 input_limit = window - output_reserve
                 extra[output_key] = output_reserve
                 if output_key == "max_completion_tokens":
@@ -1583,7 +1606,7 @@ class ModelRouter:
                     attempt_messages = [*messages, *repair_messages]
                 estimated_input_tokens = None
                 trimmed_context = None
-                if context_budget:
+                if budget_enabled:
                     fitted = fit_context(
                         attempt_messages, input_limit=input_limit, model=ep.model, provider=ep.name,
                     )
@@ -1594,6 +1617,9 @@ class ModelRouter:
                         record_event(
                             "provider_context_skip", role=role, provider=ep.name, model=ep.model,
                             input_limit=input_limit, output_reserve=output_reserve,
+                            meta={"context_window": window, "response_reserve": output_reserve,
+                                  "input_limit": input_limit, "context_window_source": context_window_source,
+                                  "response_reserve_source": response_reserve_source},
                         )
                         self._emit_event(on_event, "context_skip", ep, attempt_no, detail)
                         return None
@@ -1663,8 +1689,10 @@ class ModelRouter:
                     attempt=attempt_no,
                     selection_path=selection_path,
                     node=node_name,
-                    context_window=input_limit + output_reserve if context_budget else None,
-                    response_reserve=output_reserve if context_budget else None,
+                    context_window=window if budget_enabled else None,
+                    response_reserve=output_reserve if budget_enabled else None,
+                    response_reserve_source=response_reserve_source,
+                    input_limit=input_limit if budget_enabled else None,
                     estimated_input_tokens=estimated_input_tokens,
                     trimmed_context=trimmed_context,
                     node_tags=node.display_tags() if node is not None else None,

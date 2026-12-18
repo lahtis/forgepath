@@ -871,6 +871,14 @@ pub fn context_window_choices(project: &str) -> BTreeMap<String, (String, BTreeS
                 }
             }
         }
+        if let Some(nodes) = config.get("nodes").and_then(toml::Value::as_table) {
+            for (id, node) in nodes {
+                if let Some(models) = node.get("models").and_then(toml::Value::as_array) {
+                    let (_, ids) = choices.entry(id.clone()).or_insert_with(|| (id.clone(), BTreeSet::new()));
+                    ids.extend(models.iter().filter_map(toml::Value::as_str).map(str::to_owned));
+                }
+            }
+        }
         break;
     }
     choices
@@ -1173,6 +1181,7 @@ pub fn project_run_config(
         && saved.prompt_guard_enabled.is_none()
         && ai_limits.iter().all(|(_, value)| value.is_none())
         && ui_settings.model_context_windows.is_empty()
+        && ui_settings.model_response_tokens.is_empty()
     {
         return Ok((explicit, None, false, false));
     }
@@ -1335,7 +1344,23 @@ pub fn project_run_config(
         if !exec_tbl.is_empty() { tools.insert("exec".into(), Value::Table(exec_tbl)); }
         if !git_tbl.is_empty() { tools.insert("git_write".into(), Value::Table(git_tbl)); }
     }
-    let apply_windows = |id: &str, endpoint: &mut toml::Table| -> Result<(), String> {
+    let apply_response_tokens = |id: &str, endpoint: &mut toml::Table| -> Result<(), String> {
+        if let Some(overrides) = ui_settings.model_response_tokens.get(id) {
+            let roles = endpoint.entry("model_response_tokens")
+                .or_insert_with(|| Value::Table(Default::default()))
+                .as_table_mut().ok_or_else(|| format!("{id}: invalid model_response_tokens"))?;
+            for (role, models) in overrides {
+                let targets = roles.entry(role.clone())
+                    .or_insert_with(|| Value::Table(Default::default()))
+                    .as_table_mut().ok_or_else(|| format!("{id}: invalid response tokens for {role}"))?;
+                targets.extend(models.iter().map(|(model, value)| {
+                    (model.clone(), Value::Integer(i64::from(*value)))
+                }));
+            }
+        }
+        Ok(())
+    };
+    let apply_budgets = |id: &str, endpoint: &mut toml::Table| -> Result<(), String> {
         if let Some(overrides) = ui_settings.model_context_windows.get(id) {
             let windows = endpoint
                 .entry("gtk4_model_context_windows")
@@ -1346,12 +1371,19 @@ pub fn project_run_config(
                 windows.insert(model.clone(), Value::Integer(i64::from(*value)));
             }
         }
-        Ok(())
+        apply_response_tokens(id, endpoint)
     };
+    if let Some(nodes) = root.get_mut("nodes").and_then(Value::as_table_mut) {
+        for (id, value) in nodes {
+            if let Some(node) = value.as_table_mut() {
+                apply_budgets(id, node)?;
+            }
+        }
+    }
     if let Some(providers) = root.get_mut("providers").and_then(Value::as_table_mut) {
         for (id, value) in providers {
             if let Some(endpoint) = value.as_table_mut() {
-                apply_windows(id, endpoint)?;
+                apply_budgets(id, endpoint)?;
             }
         }
     }
@@ -1454,7 +1486,7 @@ pub fn project_run_config(
                         ),
                     );
                 }
-                apply_windows(id, &mut endpoint)?;
+                apply_budgets(id, &mut endpoint)?;
                 providers.insert(key.clone(), Value::Table(endpoint));
                 chain.push(Value::String(key));
             }

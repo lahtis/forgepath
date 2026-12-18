@@ -57,7 +57,7 @@ Molemmat valinnat varmennettiin GTK4-ikkunassa virtuaalinäytöllä. Tallennettu
 
 ## Mallirajat
 
-Avaa **Yleiset → Mallirajat** ja valitse mallille **Manuaalinen**, jos haluat asettaa sen konteksti-ikkunan. Suodattimen tai sivun vaihto säilyttää muokkaukset auki olevassa ikkunassa. **Tallenna** kirjoittaa valinnat GTK4:n asetuksiin, ja tallennetut arvot latautuvat uudelleen avatessa. Coderin vastausvaraus asetetaan erikseen **Ohjelman asetukset → AI-perusasetukset** -osiossa.
+Avaa **Yleiset → Mallirajat** ja valitse mallille **Manuaalinen**, jos haluat asettaa sen konteksti-ikkunan. Suodattimen tai sivun vaihto säilyttää muokkaukset auki olevassa ikkunassa. **Tallenna** kirjoittaa valinnat GTK4:n asetuksiin, ja tallennetut arvot latautuvat uudelleen avatessa. Avaa malliriviltä **Vastausvaraus rooleittain** ja anna haluamasi roolikohtainen arvo tokeneina. Arvo 0 käyttää roolin oletusta. Plannerin ja Coderin oletukset voi valita kohdassa **Ohjelman asetukset → AI-perusasetukset**. Tallenna mallikohtaiset muutokset Mallirajat-ikkunassa.
 
 ## Projektirakenne ja .gitignore
 

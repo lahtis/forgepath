@@ -416,6 +416,7 @@ impl ForgepathRunner {
                                     Some("provider_rate_limit_skip") => "rate_limit",
                                     Some("provider_missing_api_key_skip") => "missing_key",
                                     Some("provider_excluded_skip") => "excluded",
+                                    Some("provider_context_skip") => "context_skip",
                                     Some("model_call_started") => "started",
                                     _ => value["outcome"].as_str()?,
                                 };
@@ -430,6 +431,9 @@ impl ForgepathRunner {
                                         "quota_accounting": value["meta"]["quota_accounting"],
                                         "context_window": value["meta"]["context_window"],
                                         "response_reserve": value["meta"]["response_reserve"],
+                                        "input_limit": value["meta"]["input_limit"],
+                                        "context_window_source": value["meta"]["context_window_source"]["source"],
+                                        "response_reserve_source": value["meta"]["response_reserve_source"],
                                         "estimated_input_tokens": value["meta"]["estimated_input_tokens"],
                                         "trimmed_context": value["meta"]["trimmed_context"],
                                         "node_tags": value["meta"]["node_tags"],

@@ -889,3 +889,16 @@ ui-model-limits-role = Role
 ui-model-limits-source-manual = manual override
 ui-model-limits-source-auto = auto/default
 ui-model-limits-empty = No models found for current filters.
+
+ui-model-limits-responses = Response reserve by role (0 = role default)
+history-model-context-skip = Input exceeded context budget
+history-model-input-budget = Input budget { $tokens } tokens
+history-model-window-source = Window: { $source }
+history-model-reserve-source = Response reserve: { $source }
+history-budget-source-gtk4 = GTK4 model limit
+history-budget-source-model = model setting
+history-budget-source-local = local engine limit
+history-budget-source-model-role = model and role override
+history-budget-source-role = role default
+history-budget-source-provider = provider default
+history-budget-source-auto = automatic

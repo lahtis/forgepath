@@ -7,6 +7,14 @@ use libadwaita as adw;
 use crate::i18n::{self, Lang};
 use crate::services::{project_settings, settings};
 
+const ROLES: [(&str, &str); 5] = [
+    ("planner", "ui-project-provider-role-planner"),
+    ("coder", "ui-project-provider-role-coder"),
+    ("tester", "ui-project-provider-role-tester"),
+    ("reviewer", "ui-project-provider-role-reviewer"),
+    ("security", "ui-project-provider-role-security"),
+];
+
 pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
     let window = adw::Window::builder()
         .title(&i18n::t(lang, "ui-model-limits-title"))
@@ -44,13 +52,7 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
     search.set_hexpand(true);
     let role_filter = crate::ui::combo_box_text();
     role_filter.append(Some(""), &i18n::t(lang, "ui-model-limits-role-all"));
-    for (id, label) in [
-        ("planner", "ui-project-provider-role-planner"),
-        ("coder", "ui-project-provider-role-coder"),
-        ("tester", "ui-project-provider-role-tester"),
-        ("reviewer", "ui-project-provider-role-reviewer"),
-        ("security", "ui-project-provider-role-security"),
-    ] {
+    for (id, label) in ROLES {
         role_filter.append(Some(id), &i18n::t(lang, label));
     }
     role_filter.set_active_id(Some(""));
@@ -84,6 +86,7 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
     let settings_path = settings::default_settings_file();
     let ui_settings = settings_path.as_ref().map(settings::load_settings).unwrap_or_default();
     let windows = std::rc::Rc::new(std::cell::RefCell::new(ui_settings.model_context_windows.clone()));
+    let reserves = std::rc::Rc::new(std::cell::RefCell::new(ui_settings.model_response_tokens.clone()));
     let rows = std::rc::Rc::new(std::cell::RefCell::new(Vec::<Row>::new()));
     let saved = project_settings::load_project_settings(project);
     let mut choices = crate::ui::project_providers::context_window_choices(project);
@@ -92,11 +95,18 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
             .or_insert_with(|| (provider.clone(), BTreeSet::new()));
         models.extend(overrides.keys().cloned());
     }
-    let used_providers: BTreeSet<String> = saved.provider_modes.keys().cloned().collect();
+    for (provider, overrides) in &ui_settings.model_response_tokens {
+        let (_, models) = choices.entry(provider.clone())
+            .or_insert_with(|| (provider.clone(), BTreeSet::new()));
+        models.extend(overrides.values().flat_map(|role| role.keys()).cloned());
+    }
+    let used_providers: BTreeSet<String> = saved.provider_modes.keys()
+        .chain(saved.node_pool_selection.iter().flatten())
+        .cloned().collect();
     let data: Vec<ModelRowData> = choices
         .into_iter()
         .flat_map(|(provider, (label, models))| {
-            let role = saved.provider_roles.get(&provider).map(|r| format!("{:?}", r).to_lowercase()).unwrap_or_default();
+            let role = saved.provider_roles.get(&provider).or_else(|| saved.node_pool_roles.get(&provider)).map(|r| format!("{:?}", r).to_lowercase()).unwrap_or_default();
             let used = used_providers.is_empty() || used_providers.contains(&provider);
             models.into_iter().map(move |model| ModelRowData {
                 provider: provider.clone(),
@@ -114,6 +124,7 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
         let list = list.clone();
         let rows = rows.clone();
         let windows = windows.clone();
+        let reserves = reserves.clone();
         let role_filter = role_filter.clone();
         let manual_only = manual_only.clone();
         let search = search.clone();
@@ -126,14 +137,14 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
             let role = role_filter.active_id().map(|s| s.to_string()).unwrap_or_default();
             let query = search.text().trim().to_lowercase();
             // clamp page after total known: build with current, then adjust if needed
-            collect_edits(&rows.borrow(), &mut windows.borrow_mut());
+            collect_edits(&rows.borrow(), &mut windows.borrow_mut(), &mut reserves.borrow_mut());
             let mut current = page.get();
-            let total = rebuild_rows(&list, &rows, &windows, &data, lang, &role, manual_only.is_active(), &query, current, PAGE_SIZE);
+            let total = rebuild_rows(&list, &rows, &windows, &reserves.borrow(), &data, lang, &role, manual_only.is_active(), &query, current, PAGE_SIZE);
             let pages = ((total.max(1) + PAGE_SIZE - 1) / PAGE_SIZE).max(1);
             if current >= pages {
                 current = pages - 1;
                 page.set(current);
-                rebuild_rows(&list, &rows, &windows, &data, lang, &role, manual_only.is_active(), &query, current, PAGE_SIZE);
+                rebuild_rows(&list, &rows, &windows, &reserves.borrow(), &data, lang, &role, manual_only.is_active(), &query, current, PAGE_SIZE);
             } else {
                 page.set(current);
             }
@@ -172,15 +183,17 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
     let status_save = status.clone();
     let windows_save = windows.clone();
     let rows_save = rows.clone();
+    let reserves_save = reserves.clone();
     let settings_path_save = settings_path.clone();
     save.connect_clicked(move |_| {
         let Some(path) = settings_path_save.clone() else {
             status_save.set_label(&i18n::t(lang, "ui-settings-path-missing"));
             return;
         };
-        collect_edits(&rows_save.borrow(), &mut windows_save.borrow_mut());
+        collect_edits(&rows_save.borrow(), &mut windows_save.borrow_mut(), &mut reserves_save.borrow_mut());
         let mut next = settings::load_settings(&path);
         next.model_context_windows = windows_save.borrow().clone();
+        next.model_response_tokens = reserves_save.borrow().clone();
         match settings::save_settings(&path, &next) {
             Ok(()) => status_save.set_label(&i18n::tf(lang, "ui-settings-saved-path", &[("path", &path.display().to_string())])),
             Err(error) => status_save.set_label(&i18n::tf(lang, "ui-settings-save-failed", &[("error", &error.to_string())])),
@@ -200,9 +213,14 @@ struct Row {
     model: String,
     manual: gtk4::CheckButton,
     spin: gtk4::SpinButton,
+    response_fields: Vec<(&'static str, gtk4::SpinButton)>,
 }
 
-fn collect_edits(rows: &[Row], windows: &mut BTreeMap<String, BTreeMap<String, u32>>) {
+fn collect_edits(
+    rows: &[Row],
+    windows: &mut BTreeMap<String, BTreeMap<String, u32>>,
+    reserves: &mut settings::ModelResponseTokens,
+) {
     for row in rows {
         row.spin.update();
         let value = row.spin.value() as u32;
@@ -212,6 +230,22 @@ fn collect_edits(rows: &[Row], windows: &mut BTreeMap<String, BTreeMap<String, u
             models.remove(&row.model);
             if models.is_empty() {
                 windows.remove(&row.provider);
+            }
+        }
+        if !row.response_fields.is_empty() {
+            let roles = reserves.entry(row.provider.clone()).or_default();
+            for (role, input) in &row.response_fields {
+                input.update();
+                let value = input.value() as u32;
+                if value > 0 {
+                    roles.entry((*role).into()).or_default().insert(row.model.clone(), value);
+                } else if let Some(models) = roles.get_mut(*role) {
+                    models.remove(&row.model);
+                }
+            }
+            roles.retain(|_, models| !models.is_empty());
+            if roles.is_empty() {
+                reserves.remove(&row.provider);
             }
         }
     }
@@ -230,6 +264,7 @@ fn rebuild_rows(
     list: &gtk4::Box,
     rows: &std::rc::Rc<std::cell::RefCell<Vec<Row>>>,
     windows: &std::rc::Rc<std::cell::RefCell<BTreeMap<String, BTreeMap<String, u32>>>>,
+    reserves: &settings::ModelResponseTokens,
     data: &[ModelRowData],
     lang: Lang,
     role_filter: &str,
@@ -245,9 +280,12 @@ fn rebuild_rows(
 
     let filtered: Vec<&ModelRowData> = data.iter().filter(|item| {
         if !item.used { return false; }
-        if !role_filter.is_empty() && item.role != role_filter { return false; }
+        if !role_filter.is_empty() && !item.role.is_empty() && item.role != role_filter { return false; }
         let current = windows.borrow().get(&item.provider).and_then(|m| m.get(&item.model)).copied();
-        if manual_only && current.is_none() { return false; }
+        let has_reserve = reserves.get(&item.provider).is_some_and(|roles| {
+            roles.iter().any(|(role, models)| (role_filter.is_empty() || role == role_filter) && models.contains_key(&item.model))
+        });
+        if manual_only && current.is_none() && !has_reserve { return false; }
         if !query.is_empty() {
             let hay = format!("{} {} {} {}", item.label.to_lowercase(), item.provider.to_lowercase(), item.model.to_lowercase(), item.role.to_lowercase());
             if !hay.contains(query) { return false; }
@@ -289,8 +327,23 @@ fn rebuild_rows(
         });
         row_box.append(&manual);
         row_box.append(&spin);
-        list.append(&row_box);
-        rows.borrow_mut().push(Row { provider: item.provider.clone(), model: item.model.clone(), manual, spin });
+        let card = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+        card.append(&row_box);
+        let response = gtk4::Expander::new(Some(&i18n::t(lang, "ui-model-limits-responses")));
+        let fields = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        let response_fields = ROLES.iter().filter(|(role, _)| role_filter.is_empty() || role_filter == *role)
+            .map(|&(role, label)| {
+                let value = reserves.get(&item.provider).and_then(|roles| roles.get(role))
+                    .and_then(|models| models.get(&item.model)).copied().unwrap_or(0);
+                let adjustment = gtk4::Adjustment::new(f64::from(value), 0.0, 2_000_000.0, 100.0, 1000.0, 0.0);
+                let input = crate::ui::spin_button(Some(&adjustment), 100.0, 0);
+                fields.append(&crate::ui::settings_row(&i18n::t(lang, label), &input));
+                (role, input)
+            }).collect();
+        response.set_child(Some(&fields));
+        card.append(&response);
+        list.append(&card);
+        rows.borrow_mut().push(Row { provider: item.provider.clone(), model: item.model.clone(), manual, spin, response_fields });
     }
 
     if rows.borrow().is_empty() {

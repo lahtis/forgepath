@@ -123,3 +123,53 @@ def test_context_window_source_prefers_gtk4_override(monkeypatch):
     assert source["gtk4_override"] == 16384
     assert source["effective"] == 16384
     assert source["source"] == "gtk4_override"
+
+
+def test_response_budget_is_recomputed_for_fallback_and_role(monkeypatch):
+    from urllib.error import HTTPError
+
+    requests = []
+    attempts = []
+    real_span = __import__("forgepath.core.observability", fromlist=["trace_span"]).trace_span
+
+    def trace(*args, **kwargs):
+        attempts.append(kwargs)
+        return real_span(*args, **kwargs)
+
+    def offline_chat(ep, *args, **kwargs):
+        requests.append((ep.name, ep.extra_body["max_tokens"]))
+        if ep.name == "primary":
+            raise HTTPError(ep.base_url, 503, "Offline", None, None)
+        return "ok", None, None
+
+    monkeypatch.setattr("forgepath.core.router.trace_span", trace)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", offline_chat)
+    cfg = AgentConfig.from_dict({
+        "providers": {
+            "primary": {
+                "base_url": "https://primary.test/v1", "model": "same", "max_ctx": 16000,
+                "model_response_tokens": {"coder": {"same": 8000}},
+            },
+            "fallback": {"base_url": "https://fallback.test/v1", "model": "same", "max_ctx": 4096},
+        },
+        "roles": {
+            "coder": {"chain": ["primary", "fallback"], "response_tokens": 1500},
+            "planner": {"chain": ["fallback"]},
+            "reviewer": {"chain": ["fallback"], "response_tokens": 512},
+        },
+        "agent": {"load_dotenv": False, "model_policy": "off", "rate_limits": {"enabled": False}, "state_db": False},
+    })
+    cfg = AgentConfig.from_dict(cfg.to_dict())
+    router = ModelRouter.from_config(cfg)
+    messages = [{"role": "user", "content": "hi"}]
+    router.complete_messages("coder", messages, context_budget=True)
+    router.complete_messages("reviewer", messages)
+    assert requests == [("primary", 8000), ("fallback", 1500), ("fallback", 512)]
+    assert [
+        (a["context_window"], a["response_reserve"], a["input_limit"], a["response_reserve_source"])
+        for a in attempts
+    ] == [
+        (16000, 8000, 8000, "model_role_override"),
+        (4096, 1500, 2596, "role_default"),
+        (4096, 512, 3584, "role_default"),
+    ]

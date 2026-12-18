@@ -498,6 +498,7 @@ class ProviderConfig:
     models: list[str] = field(default_factory=list)
     model_context_windows: dict[str, int] = field(default_factory=dict)
     gtk4_model_context_windows: dict[str, int] = field(default_factory=dict)
+    model_response_tokens: dict[str, dict[str, int]] = field(default_factory=dict)
     api_version: str = ""
     deployment_id: str = ""
 
@@ -519,6 +520,8 @@ class ProviderConfig:
             out.pop("model_context_windows", None)
         if not self.gtk4_model_context_windows:
             out.pop("gtk4_model_context_windows", None)
+        if not self.model_response_tokens:
+            out.pop("model_response_tokens", None)
         if not self.models:
             out.pop("models")
         if not self.api_version:
@@ -526,6 +529,27 @@ class ProviderConfig:
         if not self.deployment_id:
             out.pop("deployment_id", None)
         return out
+
+
+def _parse_context_windows(field: str, *, cfg: dict[str, Any], name: str) -> dict[str, int]:
+    raw = cfg.get(field, {})
+    if not isinstance(raw, dict) or any(
+        not isinstance(model_id, str) or not model_id.strip() or type(size) is not int or size < 1
+        for model_id, size in raw.items()
+    ):
+        raise ValueError(f"Provider '{name}' {field} must map model IDs to positive integers")
+    return dict(raw)
+
+def _parse_model_response_tokens(raw: Any, label: str) -> dict[str, dict[str, int]]:
+    if not isinstance(raw, dict):
+        raise ValueError(f"{label}.model_response_tokens must be a table of roles")
+    for role, models in raw.items():
+        if not isinstance(role, str) or not role.strip() or not isinstance(models, dict) or any(
+            not isinstance(model, str) or not model.strip() or type(value) is not int or value < 1
+            for model, value in models.items()
+        ):
+            raise ValueError(f"{label}.model_response_tokens must map roles and model IDs to positive integers")
+    return {role: dict(models) for role, models in raw.items()}
 
 
 @dataclass
@@ -543,6 +567,7 @@ class RoleConfig:
     ruff_fix_imports: bool = False
     ruff_format_edits: bool = False
     security_triage: bool | None = None
+    response_tokens: int | None = None
 
     @property
     def uses_security_model(self) -> bool:
@@ -559,6 +584,8 @@ class RoleConfig:
             out["provider"] = self.provider
         if self.prefer_tags:
             out["prefer_tags"] = list(self.prefer_tags)
+        if self.response_tokens is not None:
+            out["response_tokens"] = self.response_tokens
         if self.temperature is not None:
             out["temperature"] = float(self.temperature)
         if self.required_checks:
@@ -594,6 +621,8 @@ class NodeConfig:
     tier: str = "paid"  # local | free | paid
     cost_in: float = 0.0
     cost_out: float = 0.0
+    gtk4_model_context_windows: dict[str, int] = field(default_factory=dict)
+    model_response_tokens: dict[str, dict[str, int]] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -626,6 +655,10 @@ class NodeConfig:
             out["cost_in"] = float(self.cost_in)
         if float(self.cost_out) != 0.0:
             out["cost_out"] = float(self.cost_out)
+        if self.gtk4_model_context_windows:
+            out["gtk4_model_context_windows"] = self.gtk4_model_context_windows
+        if self.model_response_tokens:
+            out["model_response_tokens"] = self.model_response_tokens
         return out
 
 
@@ -1260,17 +1293,9 @@ class AgentConfig:
                 models_raw = [models_raw]
             if not isinstance(models_raw, list) or not all(isinstance(m, str) for m in models_raw):
                 raise ValueError(f"Provider '{name}' models must be a list of strings")
-            def _parse_context_windows(field: str, *, cfg: dict[str, Any], name: str) -> dict[str, int]:
-                raw = cfg.get(field, {})
-                if not isinstance(raw, dict) or any(
-                    not isinstance(model_id, str) or not model_id.strip() or type(size) is not int or size < 1
-                    for model_id, size in raw.items()
-                ):
-                    raise ValueError(f"Provider '{name}' {field} must map model IDs to positive integers")
-                return dict(raw)
-
             context_windows = _parse_context_windows("model_context_windows", cfg=cfg, name=name)
             gtk4_context_windows = _parse_context_windows("gtk4_model_context_windows", cfg=cfg, name=name)
+            model_response_tokens = _parse_model_response_tokens(cfg.get("model_response_tokens", {}), f"Provider '{name}'")
             providers[name] = ProviderConfig(
                 name=name,
                 base_url=str(base_url),
@@ -1291,6 +1316,7 @@ class AgentConfig:
                 models=[str(m) for m in models_raw],
                 model_context_windows=context_windows,
                 gtk4_model_context_windows=gtk4_context_windows,
+                model_response_tokens=model_response_tokens,
                 quota=_parse_provider_quota(cfg.get("quota")),
                 api_version=str(cfg.get("api_version", "") or ""),
                 deployment_id=str(cfg.get("deployment_id", "") or ""),
@@ -1349,6 +1375,9 @@ class AgentConfig:
                 role != "tester" or bandit_min_severity not in BANDIT_SEVERITIES
             ):
                 raise ValueError("roles.tester.bandit_min_severity must be 'low', 'medium', or 'high'")
+            response_tokens = rcfg.get("response_tokens")
+            if response_tokens is not None and (type(response_tokens) is not int or response_tokens < 1):
+                raise ValueError(f"roles.{role}.response_tokens must be a positive integer")
             role_settings[role] = RoleConfig(
                 name=str(role),
                 chain=chain_list,
@@ -1363,6 +1392,7 @@ class AgentConfig:
                 ruff_fix_imports=ruff_fix_imports,
                 ruff_format_edits=ruff_format_edits,
                 security_triage=security_triage,
+                response_tokens=response_tokens,
             )
 
         agent_raw = data.get("agent", {}) or {}
@@ -1439,6 +1469,8 @@ class AgentConfig:
                 tier=str(ncfg.get("tier", "paid") or "paid"),
                 cost_in=max(0.0, float(ncfg.get("cost_in", 0.0))),
                 cost_out=max(0.0, float(ncfg.get("cost_out", 0.0))),
+                gtk4_model_context_windows=_parse_context_windows("gtk4_model_context_windows", cfg=ncfg, name=name),
+                model_response_tokens=_parse_model_response_tokens(ncfg.get("model_response_tokens", {}), f"Node '{name}'"),
             )
 
         pool_raw = data.get("pool", {}) or {}

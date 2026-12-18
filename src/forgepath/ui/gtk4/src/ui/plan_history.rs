@@ -62,6 +62,7 @@ fn attempt_label(index: usize, model: &Value, lang: Lang) -> String {
         "rate_limit" => "history-model-rate-limit",
         "missing_key" => "history-model-missing-key",
         "excluded" => "history-model-excluded",
+        "context_skip" => "history-model-context-skip",
         _ => "history-pending",
     };
     let mut line = format!(
@@ -87,6 +88,29 @@ fn attempt_label(index: usize, model: &Value, lang: Lang) -> String {
                 ]
             )
         ));
+    }
+    if let Some(input) = model["input_limit"].as_u64().or_else(|| {
+        Some(model["context_window"].as_u64()?.saturating_sub(model["response_reserve"].as_u64()?))
+    }) {
+        line.push_str(&format!(" · {}", i18n::tf(lang, "history-model-input-budget", &[("tokens", &input.to_string())])));
+    }
+    for (field, label) in [
+        ("context_window_source", "history-model-window-source"),
+        ("response_reserve_source", "history-model-reserve-source"),
+    ] {
+        if let Some(source) = model[field].as_str() {
+            let key = match source {
+                "gtk4_override" => "history-budget-source-gtk4",
+                "model_setting" => "history-budget-source-model",
+                "local_engine" => "history-budget-source-local",
+                "model_role_override" => "history-budget-source-model-role",
+                "role_default" => "history-budget-source-role",
+                "service_default" | "provider_default" => "history-budget-source-provider",
+                _ => "history-budget-source-auto",
+            };
+            let source = i18n::t(lang, key);
+            line.push_str(&format!(" · {}", i18n::tf(lang, label, &[("source", &source)])));
+        }
     }
     if let Some(tokens) = model["estimated_input_tokens"].as_u64() {
         line.push_str(&format!(
@@ -599,6 +623,24 @@ pub fn present(parent: &gtk4::Window, project: Option<String>, lang: Lang, retry
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn shows_effective_budget_and_sources_for_context_skip() {
+        let row = json!({
+            "role": "coder", "provider": "ollama", "model": "small",
+            "status": "context_skip", "context_window": 4096,
+            "input_limit": 2596, "response_reserve": 1500,
+            "context_window_source": "local_engine", "response_reserve_source": "role_default",
+        });
+        let text = attempt_label(0, &row, Lang::Fi);
+        for expected in [
+            "Syöte ei mahtunut kontekstiin", "Konteksti-ikkuna 4096 tokenia",
+            "Vastausvaraus 1500 tokenia", "Syötebudjetti 2596 tokenia",
+            "paikallisen moottorin raja", "roolin oletus",
+        ] {
+            assert!(text.contains(expected), "{text}");
+        }
+    }
 
     #[test]
     fn countdown_is_relative_to_current_time_and_preserves_end() {

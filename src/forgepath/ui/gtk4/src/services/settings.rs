@@ -1,3 +1,7 @@
+use std::collections::BTreeMap;
+
+pub type ModelResponseTokens = BTreeMap<String, BTreeMap<String, BTreeMap<String, u32>>>;
+
 use super::cloud_profiles::CloudProfile;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -121,6 +125,8 @@ pub struct UiSettings {
     pub max_context_files: Option<u32>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub model_context_windows: std::collections::BTreeMap<String, std::collections::BTreeMap<String, u32>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub model_response_tokens: ModelResponseTokens,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coder_response_tokens: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -175,6 +181,7 @@ impl Default for UiSettings {
             planner_repo_map_chars: None,
             max_context_files: None,
             model_context_windows: Default::default(),
+            model_response_tokens: Default::default(),
             coder_response_tokens: None,
             planner_response_tokens: None,
             chat_model: None,

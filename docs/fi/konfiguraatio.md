@@ -119,6 +119,24 @@ Huomioita:
 - `tester` on valinnainen orkestroidussa ajossa (`--orchestrate`). Aseta `[roles.tester]`-osioon `enabled = true`. Pelkkää pytest-havaintoa varten määritä myös `chain` käyttämään olemassa olevaa tarjoajan nimeä. Pakollisia tarkistuksia varten määritä `required_checks`. Tester soveltaa ehdotetun diffin väliaikaiseen kopioon ja välittää tarkistusten yhteenvedon reviewerille, jos rooli on käytössä. Tämä toimii myös `--dry-run`-ajossa. Kopio sisältää Gitin seuraamat tiedostot sekä seuraamattomat tiedostot, joita Git ei ohita. Gitin metatiedot jäävät repon työhakemistoon.
 - `prefer_tags` vaikuttaa vain kun node-pooli on konfiguroitu.
 
+#### Vastausvaraus mallille ja roolille
+
+Aseta roolin oletus avaimella `roles.<rooli>.response_tokens`. Plannerin ja Coderin aiemmat `agent.*_response_tokens`-asetukset toimivat roolin oletuksena, kun roolitaulusta puuttuu arvo.
+
+```toml
+[roles.coder]
+chain = ["groq", "ollama-local"]
+response_tokens = 3000
+
+[providers.groq.model_response_tokens.coder]
+"openai/gpt-oss-120b" = 8000
+
+[providers.ollama-local.model_response_tokens.coder]
+"qwen2.5-coder:7b" = 1500
+```
+
+Arvot lisätään olemassa oleviin tarjoaja-asetuksiin. Solmupoolissa vastaava taulu on `nodes.<solmu>.model_response_tokens.<rooli>`. Jokaisen malliyrityksen vastausvaraus valitaan järjestyksessä mallin ja roolin ohitus, roolin oletus, tarjoajan pyyntöoletus ja automaattinen varaus. Syötebudjetti on käytössä oleva konteksti-ikkuna vähennettynä toteutuneella vastausvarauksella. Reititin laskee jaon uudelleen mallin vaihtuessa.
+
 ### Roolikohtaiset taidot
 
 Asenna `pip install 'forgepath[skills]'` ja lisää asetukset käyttämääsi TOML-tiedostoon.
