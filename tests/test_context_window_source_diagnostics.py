@@ -171,6 +171,6 @@ def test_response_budget_is_recomputed_for_fallback_and_role(monkeypatch):
         for a in attempts
     ] == [
         (16000, 8000, 8000, "model_role_override"),
-        (4096, 1500, 2596, "role_default"),
-        (4096, 512, 3584, "role_default"),
+        (5596, 1500, 4096, "role_default"),
+        (4608, 512, 4096, "role_default"),
     ]

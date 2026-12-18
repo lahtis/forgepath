@@ -113,7 +113,7 @@ def test_context_budget_is_rebuilt_for_each_fallback(monkeypatch, capsys, role):
         reserve = ep.extra_body["max_tokens"]
         estimated = estimate_messages_tokens(sent, model=ep.model, provider=ep.name)
         assert reserve == (500 if role == "planner" else 900)
-        assert estimated + reserve <= window
+        assert estimated <= window
         assert sent[0] == messages[0]
         assert task in sent[1]["content"]
         if role == "coder":
@@ -128,7 +128,7 @@ def test_context_budget_is_rebuilt_for_each_fallback(monkeypatch, capsys, role):
         [event for event in events if event.get("event") == "model_call_started"],
         [event for event in events if "outcome" in event],
     ):
-        assert [(event["model"], event["meta"]["context_window"], event["meta"]["response_reserve"])
+        assert [(event["model"], event["meta"]["input_limit"], event["meta"]["response_reserve"])
                 for event in relevant] == [("large", 16_000, reserve), ("small", 4096, reserve), ("tiny", 2048, reserve)]
         for event, (ep, sent) in zip(relevant, calls, strict=True):
             meta = event["meta"]

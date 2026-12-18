@@ -1419,6 +1419,8 @@ class AgentConfig:
             state_db_path = str(raw_state_db or "").strip()
             if state_db_path.lower() in {"1", "true", "auto", "default"}:
                 state_db_path = str(get_default_state_db_path())
+            elif state_db_path.lower() in {"0", "false", "off", "no", "none", "disabled"}:
+                state_db_path = ""
         hot_reload = bool(agent_raw.get("hot_reload", False))
         model_policy = str(agent_raw.get("model_policy", "dynamic-first") or "dynamic-first").strip().lower()
         if model_policy not in {"dynamic-first", "static-only", "off"}:
@@ -1843,8 +1845,8 @@ class AgentConfig:
             agent["lan_allowlist"] = list(self.lan_allowlist)
         if self.audit_log_path:
             agent["audit_log"] = self.audit_log_path
-        if self.state_db_path:
-            agent["state_db"] = self.state_db_path
+        # Always emit: empty path means explicitly disabled; missing key means default-on in from_dict().
+        agent["state_db"] = self.state_db_path if self.state_db_path else False
         if self.rate_limits != RateLimitConfig():
             agent["rate_limits"] = asdict(self.rate_limits)
         if self.model_quality != ModelQualityConfig():
