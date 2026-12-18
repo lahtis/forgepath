@@ -155,6 +155,7 @@ pub(super) fn build_settings_page(lang: Lang, settings_path: Option<std::path::P
     let model = combo("ui-settings-context-model");
     let window_adj = gtk4::Adjustment::new(0.0, 0.0, 2_000_000.0, 1024.0, 8192.0, 0.0);
     let window = crate::ui::spin_button(Some(&window_adj), 1024.0, 0);
+    window.set_widget_name("ui-settings-model-windows-value");
     window.set_numeric(true);
     window.set_hexpand(true);
     window.update_property(&[gtk4::accessible::Property::Label(&t.text("ui-settings-model-windows"))]);

@@ -520,11 +520,10 @@ coder = ["fixture"]
         combo.widget_name() == "ui-settings-context-model"
     })
     .unwrap();
-    let window_row = find::<gtk4::Box>(ai_settings.upcast_ref(), &|row| {
-        row.widget_name() == "ui-settings-model-windows"
+    let window = find::<gtk4::SpinButton>(ai_settings.upcast_ref(), &|spin| {
+        spin.widget_name() == "ui-settings-model-windows-value"
     })
     .unwrap();
-    let window = find::<gtk4::SpinButton>(window_row.upcast_ref(), &|_| true).unwrap();
     assert_eq!(provider.active_text().as_deref(), Some(""));
     assert!(provider.set_active_id(Some("local-fixture")));
     assert!(model.set_active_id(Some("local-model")));
