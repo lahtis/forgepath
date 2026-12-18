@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
-- Label the manual model limit as an input budget.
+- Label the manual model limit as an input budget and pass the combined context size to Ollama.
 - Save model context window overrides in the project settings and include them in the Python run configuration.
 - Save model and role response overrides in the project settings and include them in the Python run configuration.
 - Display zero in Model limits whenever the response reserve checkbox is unchecked.

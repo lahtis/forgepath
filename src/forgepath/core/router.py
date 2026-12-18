@@ -1578,16 +1578,8 @@ class ModelRouter:
                     input_limit = gtk4_override
                     window = input_limit + output_reserve
                     source = "gtk4_override"
-                    if local_engine is not None and window > local_engine:
-                        detail = f"input budget and response reserve require {window} context tokens, but num_ctx is {local_engine}"
-                        errors.append(f"{ep.name}/{ep.model}: {detail}")
-                        failed_endpoints.add(endpoint_key)
-                        record_event(
-                            "provider_context_skip", role=role, provider=ep.name, model=ep.model,
-                            input_limit=input_limit, output_reserve=output_reserve,
-                            meta={"context_window": window, "local_engine": local_engine, "reason": detail},
-                        )
-                        return None
+                    if ep.is_ollama:
+                        request_endpoint = replace(request_endpoint, num_ctx=window)
                 else:
                     input_limit = window - output_reserve
                 context_window_source = {
