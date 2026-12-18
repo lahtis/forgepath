@@ -774,7 +774,8 @@ pub(super) fn rebuild_project_settings_page(
     security_page.append(&ui::settings_row(&t.text("ui-project-run-shell-timeout"), &timeout_entry));
 
     let allowlist_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(6).bottom_margin(6).left_margin(6).right_margin(6).build();
-    allowlist_view.buffer().set_text({ let v = if !global_init.run_shell_allowlist.trim().is_empty() { global_init.run_shell_allowlist.clone() } else { cfg_init.run_shell_allowlist.clone() }; &v });
+    let allowlist_init = if !global_init.run_shell_allowlist.trim().is_empty() { global_init.run_shell_allowlist.clone() } else { cfg_init.run_shell_allowlist.clone() };
+    allowlist_view.buffer().set_text(&allowlist_init);
     let allowlist_label = t.text("ui-project-run-shell-allowlist");
     allowlist_view.update_property(&[gtk4::accessible::Property::Label(&allowlist_label)]);
     let allowlist_scroll = gtk4::ScrolledWindow::builder()
@@ -782,7 +783,8 @@ pub(super) fn rebuild_project_settings_page(
     security_page.append(&ui::settings_row(&allowlist_label, &allowlist_scroll));
 
     let denylist_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(6).bottom_margin(6).left_margin(6).right_margin(6).build();
-    denylist_view.buffer().set_text({ let v = if !global_init.run_shell_denylist.trim().is_empty() { global_init.run_shell_denylist.clone() } else { cfg_init.run_shell_denylist.clone() }; &v });
+    let denylist_init = if !global_init.run_shell_denylist.trim().is_empty() { global_init.run_shell_denylist.clone() } else { cfg_init.run_shell_denylist.clone() };
+    denylist_view.buffer().set_text(&denylist_init);
     let denylist_label = t.text("ui-project-run-shell-denylist");
     denylist_view.update_property(&[gtk4::accessible::Property::Label(&denylist_label)]);
     let denylist_scroll = gtk4::ScrolledWindow::builder()
