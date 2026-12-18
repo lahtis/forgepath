@@ -89,6 +89,7 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
     let reserves = std::rc::Rc::new(std::cell::RefCell::new(ui_settings.model_response_tokens.clone()));
     let rows = std::rc::Rc::new(std::cell::RefCell::new(Vec::<Row>::new()));
     let saved = project_settings::load_project_settings(project);
+    let role_defaults = response_role_defaults(project, &saved.core_config_path, &ui_settings);
     let mut choices = crate::ui::project_providers::context_window_choices(project);
     for (provider, overrides) in &ui_settings.model_context_windows {
         let (_, models) = choices.entry(provider.clone())
@@ -139,12 +140,12 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
             // clamp page after total known: build with current, then adjust if needed
             collect_edits(&rows.borrow(), &mut windows.borrow_mut(), &mut reserves.borrow_mut());
             let mut current = page.get();
-            let total = rebuild_rows(&list, &rows, &windows, &reserves.borrow(), &data, lang, &role, manual_only.is_active(), &query, current, PAGE_SIZE);
+            let total = rebuild_rows(&list, &rows, &windows, &reserves.borrow(), &role_defaults, &data, lang, &role, manual_only.is_active(), &query, current, PAGE_SIZE);
             let pages = ((total.max(1) + PAGE_SIZE - 1) / PAGE_SIZE).max(1);
             if current >= pages {
                 current = pages - 1;
                 page.set(current);
-                rebuild_rows(&list, &rows, &windows, &reserves.borrow(), &data, lang, &role, manual_only.is_active(), &query, current, PAGE_SIZE);
+                rebuild_rows(&list, &rows, &windows, &reserves.borrow(), &role_defaults, &data, lang, &role, manual_only.is_active(), &query, current, PAGE_SIZE);
             } else {
                 page.set(current);
             }
@@ -207,6 +208,36 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
     window.present();
 }
 
+fn response_role_defaults(
+    project: &str,
+    explicit: &str,
+    ui_settings: &settings::UiSettings,
+) -> BTreeMap<&'static str, u32> {
+    let source = crate::ui::project_providers::core_config_source(
+        project, (!explicit.trim().is_empty()).then_some(explicit),
+    ).ok();
+    let config = source.and_then(|path| {
+        let config = std::fs::read_to_string(&path).ok()?.parse::<toml::Value>().ok()?;
+        if path.file_name().is_some_and(|name| name == "pyproject.toml") {
+            return config.get("tool")?.get("forgepath").cloned();
+        }
+        Some(config)
+    });
+    let configured = |key| config.as_ref()?.get("agent")?.get(key)?.as_integer()
+        .and_then(|value| u32::try_from(value).ok()).filter(|&value| value > 0);
+    ROLES.into_iter().map(|(role, _)| {
+        // Match the router's nominal automatic reserves before per-attempt context caps.
+        let reserve = match role {
+            "planner" => ui_settings.planner_response_tokens
+                .or_else(|| configured("planner_response_tokens")).unwrap_or(1024),
+            "coder" => ui_settings.coder_response_tokens
+                .or_else(|| configured("coder_response_tokens")).unwrap_or(4096),
+            _ => 4096,
+        };
+        (role, reserve)
+    }).collect()
+}
+
 #[derive(Clone)]
 struct Row {
     provider: String,
@@ -222,12 +253,12 @@ struct TokenOverride {
 }
 
 impl TokenOverride {
-    fn new(lang: Lang, value: Option<u32>, step: f64, page: f64) -> Self {
+    fn new(lang: Lang, value: Option<u32>, default: u32, step: f64, page: f64) -> Self {
         let manual = gtk4::CheckButton::with_label(&i18n::t(lang, "ui-settings-window-manual"));
         let enabled = value.is_some_and(|value| value > 0);
         manual.set_active(enabled);
         let adjustment = gtk4::Adjustment::new(
-            f64::from(value.unwrap_or_default()), 0.0, 2_000_000.0, step, page, 0.0,
+            f64::from(value.filter(|_| enabled).unwrap_or(default)), 0.0, 2_000_000.0, step, page, 0.0,
         );
         let spin = crate::ui::spin_button(Some(&adjustment), step, 0);
         spin.set_snap_to_ticks(false);
@@ -236,7 +267,7 @@ impl TokenOverride {
         manual.connect_toggled(move |button| {
             input.set_sensitive(button.is_active());
             if !button.is_active() {
-                input.set_value(0.0);
+                input.set_value(f64::from(default));
             }
         });
         Self { manual, spin }
@@ -299,6 +330,7 @@ fn rebuild_rows(
     rows: &std::rc::Rc<std::cell::RefCell<Vec<Row>>>,
     windows: &std::rc::Rc<std::cell::RefCell<BTreeMap<String, BTreeMap<String, u32>>>>,
     reserves: &settings::ModelResponseTokens,
+    role_defaults: &BTreeMap<&str, u32>,
     data: &[ModelRowData],
     lang: Lang,
     role_filter: &str,
@@ -347,7 +379,7 @@ fn rebuild_rows(
         info.append(&subtitle);
         row_box.append(&info);
 
-        let context = TokenOverride::new(lang, current, 1024.0, 8192.0);
+        let context = TokenOverride::new(lang, current, 0, 1024.0, 8192.0);
         context.append_to(&row_box);
         let card = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
         card.set_margin_top(8);
@@ -365,7 +397,7 @@ fn rebuild_rows(
             .map(|&(role, label)| {
                 let value = reserves.get(&item.provider).and_then(|roles| roles.get(role))
                     .and_then(|models| models.get(&item.model)).copied();
-                let input = TokenOverride::new(lang, value, 100.0, 1000.0);
+                let input = TokenOverride::new(lang, value, role_defaults[role], 100.0, 1000.0);
                 let caption = i18n::t(lang, label);
                 input.spin.update_property(&[gtk4::accessible::Property::Label(&caption)]);
                 let manual_caption = format!("{caption}: {}", i18n::t(lang, "ui-settings-window-manual"));
