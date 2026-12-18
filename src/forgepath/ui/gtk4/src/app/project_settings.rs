@@ -97,7 +97,8 @@ pub(super) fn rebuild_project_settings_page(
     page.append(&dry_run);
     page.append(&no_branch);
 
-    let core_config_path_init = if !global_init.core_config_path.trim().is_empty() { global_init.core_config_path.clone() } else { cfg_init.core_config_path.clone() };
+    // Project-specific config path wins; global is a backward-compat fallback.
+    let core_config_path_init = if !cfg_init.core_config_path.trim().is_empty() { cfg_init.core_config_path.clone() } else { global_init.core_config_path.clone() };
     let core_cfg = gtk4::Entry::builder().text(&core_config_path_init).placeholder_text(&t.text("ui-project-settings-core-config-placeholder")).build();
     page.append(&ui::settings_row(&t.text("ui-project-settings-core-config"), &core_cfg));
     let db_label = t.text("ui-project-routing-db");
@@ -851,9 +852,9 @@ pub(super) fn rebuild_project_settings_page(
         next.notes = notes_text;
         next.dry_run_default = dry_run.is_active();
         next.no_branch_default = no_branch.is_active();
+        next.core_config_path = core_cfg.text().trim().to_string();
         // Program/machine settings are stored globally (not per project).
         let mut global_next = crate::services::settings::load_global_settings();
-        global_next.core_config_path = core_cfg.text().trim().to_string();
         global_next.routing_state_db = match routing_db.active_id().as_deref() {
             Some("auto") => "auto".into(),
             Some("off") => "off".into(),
@@ -907,7 +908,7 @@ pub(super) fn rebuild_project_settings_page(
             return;
         }
         // Clear moved fields from project file (kept only for backward-compat loading).
-        next.core_config_path.clear();
+        // core_config_path is project-specific (points to the project's runtime config).
         next.routing_state_db.clear();
         next.lan_allowlist.clear();
         next.tool_loop_default = false;

@@ -47,10 +47,10 @@ pub fn append_choices(
     if let Some(nodes) = &saved.node_pool_selection {
         let group = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
         let global = crate::services::settings::load_global_settings();
-        let core_config_path = if !global.core_config_path.trim().is_empty() {
-            global.core_config_path.trim().to_string()
-        } else {
+        let core_config_path = if !saved.core_config_path.trim().is_empty() {
             saved.core_config_path.trim().to_string()
+        } else {
+            global.core_config_path.trim().to_string()
         };
         let config = core_config_source(project, (!core_config_path.is_empty()).then_some(core_config_path.as_str()))
             .ok().and_then(|path| {
@@ -847,10 +847,10 @@ pub fn context_window_choices(project: &str) -> BTreeMap<String, (String, BTreeS
         .collect();
     let saved = project_settings::load_project_settings(project);
     let global = crate::services::settings::load_global_settings();
-    let core_config_path = if !global.core_config_path.trim().is_empty() {
-        global.core_config_path.trim().to_string()
-    } else {
+    let core_config_path = if !saved.core_config_path.trim().is_empty() {
         saved.core_config_path.trim().to_string()
+    } else {
+        global.core_config_path.trim().to_string()
     };
     let paths = if core_config_path.is_empty() {
         let cwd = std::env::current_dir().unwrap_or_default();
@@ -1137,10 +1137,11 @@ pub fn project_run_config(
 
     let saved = project_settings::load_project_settings(project);
     let global = crate::services::settings::load_global_settings();
-    let effective_core_config_path = if !global.core_config_path.trim().is_empty() {
-        global.core_config_path.trim().to_string()
-    } else {
+    // Project-specific config path wins; global is a backward-compat fallback.
+    let effective_core_config_path = if !saved.core_config_path.trim().is_empty() {
         saved.core_config_path.trim().to_string()
+    } else {
+        global.core_config_path.trim().to_string()
     };
     let explicit = (!effective_core_config_path.is_empty()).then_some(effective_core_config_path);
     let mut chains = BTreeMap::<&str, Vec<&String>>::new();

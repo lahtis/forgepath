@@ -152,10 +152,10 @@ pub fn open(parent: &impl IsA<gtk4::Window>, project: Option<&str>, lang: crate:
         .build();
     let saved = project_settings::load_project_settings(project.unwrap_or("."));
     let global = crate::services::settings::load_global_settings();
-    let core_config_path = if !global.core_config_path.trim().is_empty() {
-        global.core_config_path.trim().to_string()
-    } else {
+    let core_config_path = if !saved.core_config_path.trim().is_empty() {
         saved.core_config_path.trim().to_string()
+    } else {
+        global.core_config_path.trim().to_string()
     };
     let result = (|| {
         let path = super::project_providers::core_config_source(

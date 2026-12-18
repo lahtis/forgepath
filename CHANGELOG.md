@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Make GTK4 `core_config_path` project-specific: save it in project settings, prefer the project value over the global fallback, and stop clearing it on save so per-project runtime config selection works.
 - Fix GTK4 project settings compile error (temporary allowlist/denylist strings).
 - Split GTK4 UI persistence: keep project-specific data in project settings files and store machine/program settings (core config path, routing DB, LAN allowlist, prompt guard, sandbox/git-write, OCI/bwrap, tool-loop/hot-reload/rate-limit/auto-sync defaults) in global GTK4 UI settings, with backward-compatible fallback from legacy project files.
 - Prune stale model-limit/response-token overrides for providers not used by the selected project when opening/saving the GTK4 Model limits window.
