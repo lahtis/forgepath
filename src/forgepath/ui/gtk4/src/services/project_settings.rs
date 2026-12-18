@@ -242,25 +242,34 @@ fn default_true() -> bool { true }
 pub fn apply_prompt_guard(
     root: &mut toml::Table,
     settings: &ProjectUiSettings,
+    global: &crate::services::settings::UiSettings,
     project: &Path,
     source: Option<&Path>,
 ) -> Result<(), String> {
     use toml::Value;
 
-    if settings.prompt_guard_enabled == Some(false) {
+    let enabled = global.prompt_guard_enabled.or(settings.prompt_guard_enabled);
+    let model_path = if !global.prompt_guard_model_path.trim().is_empty() {
+        global.prompt_guard_model_path.as_str()
+    } else {
+        settings.prompt_guard_model_path.as_str()
+    };
+    let filter_web = global.prompt_guard_filter_web || settings.prompt_guard_filter_web;
+
+    if enabled == Some(false) {
         root.remove("prompt_guard");
         return Ok(());
     }
 
-    if settings.prompt_guard_enabled == Some(true) {
-        let path = settings.prompt_guard_model_path.trim();
+    if enabled == Some(true) {
+        let path = model_path.trim();
         if path.is_empty() {
             return Err("Prompt Guard requires a local model directory".into());
         }
         let table = root.entry("prompt_guard").or_insert_with(|| Value::Table(Default::default()));
         let table = table.as_table_mut().ok_or("Invalid prompt_guard table")?;
         table.insert("model_path".into(), Value::String(model_path_from(path, project)));
-        let web_mode = if settings.prompt_guard_filter_web { "filter" } else { "warn" };
+        let web_mode = if filter_web { "filter" } else { "warn" };
         table.insert("web_mode".into(), Value::String(web_mode.into()));
         return Ok(());
     }
@@ -447,23 +456,24 @@ mod tests {
         fs::write(&source, text).unwrap();
         let original: toml::Table = toml::from_str(text).unwrap();
         let mut settings: ProjectUiSettings = toml::from_str("name = \"demo\"").unwrap();
+        let global: crate::services::settings::UiSettings = toml::from_str("").unwrap();
         assert_eq!(settings.prompt_guard_enabled, None);
 
         let mut inherited = original.clone();
-        apply_prompt_guard(&mut inherited, &settings, project.path(), Some(&source)).unwrap();
+        apply_prompt_guard(&mut inherited, &settings, &global, project.path(), Some(&source)).unwrap();
         let expected = core.path().canonicalize().unwrap().join("models/22M");
         assert_eq!(inherited["prompt_guard"]["model_path"].as_str(), expected.to_str());
 
         settings.prompt_guard_enabled = Some(true);
-        assert!(apply_prompt_guard(&mut inherited, &settings, project.path(), Some(&source)).is_err());
+        assert!(apply_prompt_guard(&mut inherited, &settings, &global, project.path(), Some(&source)).is_err());
         settings.prompt_guard_model_path = "models/86M".into();
-        apply_prompt_guard(&mut inherited, &settings, project.path(), Some(&source)).unwrap();
+        apply_prompt_guard(&mut inherited, &settings, &global, project.path(), Some(&source)).unwrap();
         assert_eq!(inherited["prompt_guard"]["model_path"].as_str(), project.path().join("models/86M").to_str());
         assert_eq!(inherited["prompt_guard"]["threshold"].as_float(), Some(0.75));
         assert_eq!(inherited["prompt_guard"]["web_mode"].as_str(), Some("warn"));
         settings.prompt_guard_filter_web = true;
         let restored: ProjectUiSettings = toml::from_str(&toml::to_string(&settings).unwrap()).unwrap();
-        apply_prompt_guard(&mut inherited, &restored, project.path(), Some(&source)).unwrap();
+        apply_prompt_guard(&mut inherited, &restored, &global, project.path(), Some(&source)).unwrap();
         assert_eq!(inherited["prompt_guard"]["web_mode"].as_str(), Some("filter"));
 
         settings.prompt_guard_enabled = Some(false);
@@ -471,7 +481,7 @@ mod tests {
         let restored: ProjectUiSettings = toml::from_str(&body).unwrap();
         assert_eq!(restored.prompt_guard_enabled, Some(false));
         assert_eq!(restored.prompt_guard_model_path, "models/86M");
-        apply_prompt_guard(&mut inherited, &restored, project.path(), Some(&source)).unwrap();
+        apply_prompt_guard(&mut inherited, &restored, &global, project.path(), Some(&source)).unwrap();
         assert!(!inherited.contains_key("prompt_guard"));
         assert_eq!(fs::read_to_string(source).unwrap(), text);
     }

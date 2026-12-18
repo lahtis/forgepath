@@ -1270,7 +1270,7 @@ pub fn project_run_config(
     let root = config
         .as_table_mut()
         .ok_or("Invalid Forgepath configuration")?;
-    project_settings::apply_prompt_guard(root, &saved, Path::new(project), source.as_deref())?;
+    project_settings::apply_prompt_guard(root, &saved, &ui_settings, Path::new(project), source.as_deref())?;
     if let Some(selected) = &saved.node_pool_selection {
         let mut assigned = BTreeSet::new();
         if let Some(nodes) = root.get_mut("nodes").and_then(Value::as_table_mut) {
@@ -1316,8 +1316,12 @@ pub fn project_run_config(
     } {
         agent.insert("state_db".into(), value);
     }
-    let lan_allowlist: Vec<Value> = saved
-        .lan_allowlist
+    let lan_allowlist_raw = if !ui_settings.lan_allowlist.trim().is_empty() {
+        ui_settings.lan_allowlist.clone()
+    } else {
+        saved.lan_allowlist.clone()
+    };
+    let lan_allowlist: Vec<Value> = lan_allowlist_raw
         .split([',', ' ', '\n', '\t'])
         .map(str::trim)
         .filter(|s| !s.is_empty())
