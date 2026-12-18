@@ -60,16 +60,3 @@ jobs:
         run: cargo fetch --locked --manifest-path src/forgepath/ui/egui/Cargo.toml
       - name: Test egui
         run: cargo test --locked --offline --manifest-path src/forgepath/ui/egui/Cargo.toml
-
-  egui-tests:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install UI build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libx11-dev libxcursor-dev libxrandr-dev libxi-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev pkg-config
-      - name: Fetch locked Rust dependencies
-        run: cargo fetch --locked --manifest-path src/forgepath/ui/egui/Cargo.toml
-      - name: Test egui
-        run: cargo test --locked --offline --manifest-path src/forgepath/ui/egui/Cargo.toml
