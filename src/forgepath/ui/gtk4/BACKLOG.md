@@ -14,6 +14,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
   - Riippuvuudet. GTK-SETTINGS-EGUI ja egui-editorin käynnistys tiedostopolulla (valmis).
 - [x] **GTK-LIMITS-2** Lisää Mallirajoihin mallin vastausvaraukset rooleittain ja Ajohistoriaan toteutuneet budjetit sekä niiden lähteet.
   - Riippuvuudet. GTK-LIMITS-1:n asetusten tallennus ja Pythonin CTX-ROLE-1 (valmis).
+  - Mallirajojen konteksti- ja vastausvarauskentät on mitoitettu seitsemän numeron tokenarvolle.
 - [x] **GTK-LIMITS-1** Säilytä Mallirajat-ikkunan muokkaukset suodatuksessa ja sivunvaihdossa sekä näytä tallennetut kontekstirajat uudelleen avattaessa.
   - Riippuvuudet. Nykyinen GTK4:n mallikohtaisten kontekstirajojen tallennus (valmis).
 - [x] **GTK-SETTINGS-EGUI** Lisää Ohjelman asetuksiin egui-editorin ohjelmatiedoston polku ja tiedostonvalitsin.
