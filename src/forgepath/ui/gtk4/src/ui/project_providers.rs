@@ -1188,9 +1188,6 @@ pub fn project_run_config(
         .unwrap_or_default();
     let routing_state_db = if !ui_settings.routing_state_db.trim().is_empty() { ui_settings.routing_state_db.clone() } else { saved.routing_state_db.clone() };
     let prompt_guard_enabled = ui_settings.prompt_guard_enabled.or(saved.prompt_guard_enabled);
-    let prompt_guard_model_path = if !ui_settings.prompt_guard_model_path.trim().is_empty() { ui_settings.prompt_guard_model_path.clone() } else { saved.prompt_guard_model_path.clone() };
-    let prompt_guard_filter_web = ui_settings.prompt_guard_filter_web || saved.prompt_guard_filter_web;
-    let lan_allowlist = if !ui_settings.lan_allowlist.trim().is_empty() { ui_settings.lan_allowlist.clone() } else { saved.lan_allowlist.clone() };
     let tool_loop_default = ui_settings.tool_loop_default || saved.tool_loop_default;
     let hot_reload = ui_settings.hot_reload || saved.hot_reload;
     let auto_sync_models = if !ui_settings.auto_sync_models.trim().is_empty() { ui_settings.auto_sync_models.clone() } else { saved.auto_sync_models.clone() };
