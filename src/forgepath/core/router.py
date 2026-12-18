@@ -1568,16 +1568,22 @@ class ModelRouter:
                 elif response_tokens is not None:
                     configured = response_tokens
                     response_reserve_source = "role_default"
+                has_configured_reserve = type(configured) is int and configured > 0
+                keep_input_budget = gtk4_override is not None or (
+                    response_reserve_source == "role_default" and has_configured_reserve
+                )
                 default_reserve = 1024 if role == "planner" else 4096
                 output_reserve = min(default_reserve, max(1, window // 4))
-                if type(configured) is int and configured > 0:
-                    output_reserve = configured if gtk4_override is not None else min(configured, max(1, window - 1))
+                if has_configured_reserve:
+                    output_reserve = configured if keep_input_budget else min(configured, max(1, window - 1))
                 else:
                     response_reserve_source = "automatic"
-                if gtk4_override is not None:
-                    input_limit = gtk4_override
+                if keep_input_budget:
+                    input_limit = window
+                    if gtk4_override is not None:
+                        input_limit = gtk4_override
+                        source = "gtk4_override"
                     window = input_limit + output_reserve
-                    source = "gtk4_override"
                     if ep.is_ollama:
                         request_endpoint = replace(request_endpoint, num_ctx=window)
                 else:

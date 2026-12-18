@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Preserve the automatic input budget when adding an inherited role response reserve for any provider, including fallbacks.
 - Treat a manual GTK4 model limit as an input budget and send the sum of input budget and response reserve as Ollama’s request context size.
 - Add provider-, model-, and role-specific response token budgets with effective budget sources in routing traces.
 - Prefilter obvious non-chat model names (safeguard/prompt-guard/TTS/embedding/audio/image/vision/translate/OCR/rerank/moderation and language variants) from GTK4 model picker and local model discovery.
