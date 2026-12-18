@@ -7,7 +7,7 @@ import json
 import os
 import sqlite3
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -175,7 +175,7 @@ def archive_request(request: Any, *, path: Path | None = None) -> dict[str, Any]
         payload = _json({"snapshot": snapshot, "events": events, "run": run})
         if len(payload.encode("utf-8")) > MAX_RECORD_BYTES:
             raise ValueError("Simulation record is too large")
-        created = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        created = datetime.now(UTC).isoformat(timespec="seconds")
         label = scrub_secret_text(label)[:200]
         with closing(_connect(path)) as conn, conn:
             _setup(conn)

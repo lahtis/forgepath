@@ -207,7 +207,7 @@ def suggest_available_model(configured: str, available: list[str]) -> str | None
             size = max(len(want_version), len(version))
             w = list(want_version) + [0] * (size - len(want_version))
             v = list(version) + [0] * (size - len(version))
-            version_distance = -sum(abs(a - b) for a, b in zip(w, v))
+            version_distance = -sum(abs(a - b) for a, b in zip(w, v, strict=True))
         elif want_version and not version:
             # Unknown version is worse than a known close version.
             version_distance = -100
