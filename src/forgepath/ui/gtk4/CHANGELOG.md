@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
-- Show role defaults in disabled response reserve fields in Model limits.
+- Resolve disabled response reserve fields per provider, model, and role in Model limits.
 - Use the same Manual checkbox for role-specific response reserves and context windows in Model limits.
 - Keep role-specific response reserves visible inside each model’s frame in Model limits.
 - Use the existing compact context row layout for response token inputs in the model limits window.
