@@ -18,6 +18,8 @@ pub struct ProjectUiSettings {
     pub core_config_path: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub model_response_tokens: ModelResponseTokens,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub model_context_windows: BTreeMap<String, BTreeMap<String, u32>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node_pool_selection: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]

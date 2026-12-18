@@ -1180,7 +1180,7 @@ pub fn project_run_config(
         && saved.node_pool_selection.is_none()
         && saved.prompt_guard_enabled.is_none()
         && ai_limits.iter().all(|(_, value)| value.is_none())
-        && ui_settings.model_context_windows.is_empty()
+        && saved.model_context_windows.is_empty()
         && saved.model_response_tokens.is_empty()
     {
         return Ok((explicit, None, false, false));
@@ -1361,7 +1361,7 @@ pub fn project_run_config(
         Ok(())
     };
     let apply_budgets = |id: &str, endpoint: &mut toml::Table| -> Result<(), String> {
-        if let Some(overrides) = ui_settings.model_context_windows.get(id) {
+        if let Some(overrides) = saved.model_context_windows.get(id) {
             let windows = endpoint
                 .entry("gtk4_model_context_windows")
                 .or_insert_with(|| Value::Table(Default::default()))

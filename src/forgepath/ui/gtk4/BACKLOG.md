@@ -15,7 +15,7 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] **GTK-LIMITS-2** Lisää Mallirajoihin mallin vastausvaraukset rooleittain ja Ajohistoriaan toteutuneet budjetit sekä niiden lähteet.
   - Riippuvuudet. GTK-LIMITS-1:n asetusten tallennus ja Pythonin CTX-ROLE-1 (valmis).
   - Vastausvarausrivit käyttävät kontekstirivin asettelua. Otsikko täyttää vapaan tilan ja numerokenttä pysyy oikeassa reunassa.
-  - Roolikohtaiset vastausvaraukset näkyvät suoraan mallin kehyksessä. Samanlainen **Manuaalinen**-valinta ottaa oman arvon käyttöön konteksti-ikkunalle ja kullekin roolille. Numerokenttä lukee manuaalisen arvon tarjoaja–malli–rooli-avaimella. Kun valinta on pois päältä, kentässä näkyy aina 0. Vastausvaraukset tallennetaan projektin asetuksiin, joista GTK4 lisää ne Pythonin ajokohtaiseen TOML-tiedostoon. Toteutunut budjetti lasketaan malliyrityksen aikana.
+  - Roolikohtaiset vastausvaraukset näkyvät suoraan mallin kehyksessä. Samanlainen **Manuaalinen**-valinta ottaa oman arvon käyttöön konteksti-ikkunalle ja kullekin roolille. Numerokenttä lukee manuaalisen arvon tarjoaja–malli–rooli-avaimella. Kun valinta on pois päältä, kentässä näkyy aina 0. Vastausvaraukset ja konteksti-ikkunoiden ylikirjoitukset tallennetaan projektin asetuksiin, joista GTK4 lisää ne Pythonin ajokohtaiseen TOML-tiedostoon. Toteutunut budjetti lasketaan malliyrityksen aikana.
 - [x] **GTK-LIMITS-1** Säilytä Mallirajat-ikkunan muokkaukset suodatuksessa ja sivunvaihdossa sekä näytä tallennetut kontekstirajat uudelleen avattaessa.
   - Riippuvuudet. Nykyinen GTK4:n mallikohtaisten kontekstirajojen tallennus (valmis).
 - [x] **GTK-SETTINGS-EGUI** Lisää Ohjelman asetuksiin egui-editorin ohjelmatiedoston polku ja tiedostonvalitsin.

@@ -5,7 +5,7 @@ use gtk4::prelude::*;
 use libadwaita as adw;
 
 use crate::i18n::{self, Lang};
-use crate::services::{project_settings, settings};
+use crate::services::project_settings;
 
 const ROLES: [(&str, &str); 5] = [
     ("planner", "ui-project-provider-role-planner"),
@@ -83,14 +83,12 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
     buttons.append(&status);
     root.append(&buttons);
 
-    let settings_path = settings::default_settings_file();
-    let ui_settings = settings_path.as_ref().map(settings::load_settings).unwrap_or_default();
-    let windows = std::rc::Rc::new(std::cell::RefCell::new(ui_settings.model_context_windows.clone()));
-    let rows = std::rc::Rc::new(std::cell::RefCell::new(Vec::<Row>::new()));
     let saved = project_settings::load_project_settings(project);
+    let windows = std::rc::Rc::new(std::cell::RefCell::new(saved.model_context_windows.clone()));
+    let rows = std::rc::Rc::new(std::cell::RefCell::new(Vec::<Row>::new()));
     let reserves = std::rc::Rc::new(std::cell::RefCell::new(saved.model_response_tokens.clone()));
     let mut choices = crate::ui::project_providers::context_window_choices(project);
-    for (provider, overrides) in &ui_settings.model_context_windows {
+    for (provider, overrides) in &saved.model_context_windows {
         let (_, models) = choices.entry(provider.clone())
             .or_insert_with(|| (provider.clone(), BTreeSet::new()));
         models.extend(overrides.keys().cloned());
@@ -188,22 +186,10 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
     save.connect_clicked(move |_| {
         collect_edits(&rows_save.borrow(), &mut windows_save.borrow_mut(), &mut reserves_save.borrow_mut());
         let result = (|| -> std::io::Result<()> {
-            let mut project_settings = project_settings::load_project_settings(&project);
-            let reserves = reserves_save.borrow();
-            if project_settings.model_response_tokens != *reserves {
-                project_settings.model_response_tokens.clone_from(&reserves);
-                project_settings::save_project_settings(&project_settings)?;
-            }
-
-            if let Some(path) = &settings_path {
-                let mut ui_settings = settings::load_settings(path);
-                let windows = windows_save.borrow();
-                if ui_settings.model_context_windows != *windows {
-                    ui_settings.model_context_windows.clone_from(&windows);
-                    settings::save_settings(path, &ui_settings)?;
-                }
-            }
-            Ok(())
+            let mut next = project_settings::load_project_settings(&project);
+            next.model_response_tokens.clone_from(&reserves_save.borrow());
+            next.model_context_windows.clone_from(&windows_save.borrow());
+            project_settings::save_project_settings(&next)
         })();
         match result {
             Ok(()) => status_save.set_label(&i18n::t(lang, "ui-project-settings-saved")),

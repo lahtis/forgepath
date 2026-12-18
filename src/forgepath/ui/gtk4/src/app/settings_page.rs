@@ -180,8 +180,11 @@ pub(super) fn build_settings_page(lang: Lang, settings_path: Option<std::path::P
     });
     remove_override.set_sensitive(false);
     ai_fields.append(&remove_override);
+    let saved_project = crate::services::project_settings::load_project_settings(project);
+    let initial_context_windows = saved_project.model_context_windows;
     let mut choices = ui::project_providers::context_window_choices(project);
-    for (id, models) in &ui_settings.model_context_windows {
+    provider.set_sensitive(!project.is_empty());
+    for (id, models) in &initial_context_windows {
         let (_, choices) = choices.entry(id.clone()).or_insert_with(|| (id.clone(), Default::default()));
         choices.extend(models.keys().cloned());
     }
@@ -193,7 +196,7 @@ pub(super) fn build_settings_page(lang: Lang, settings_path: Option<std::path::P
             provider.append(Some(id), label);
         }
     }
-    let windows = std::rc::Rc::new(std::cell::RefCell::new(ui_settings.model_context_windows.clone()));
+    let windows = std::rc::Rc::new(std::cell::RefCell::new(initial_context_windows.clone()));
     let selected = std::rc::Rc::new(std::cell::RefCell::new(None::<(String, String)>));
     model.connect_changed({
         let provider = provider.downgrade();
@@ -322,6 +325,7 @@ pub(super) fn build_settings_page(lang: Lang, settings_path: Option<std::path::P
 
     let settings_path_c = settings_path.clone();
     let invalid_catalog = t.text("providers-catalog-directory-unavailable");
+    let project = project.to_owned();
     save.connect_clicked(move |_| {
         let selected_lang = crate::i18n::SUPPORTED_LANGS.get(lang_combo.selected() as usize).copied().unwrap_or(crate::i18n::Lang::Fi);
         let lang_code = selected_lang.code().to_string();
@@ -368,7 +372,7 @@ pub(super) fn build_settings_page(lang: Lang, settings_path: Option<std::path::P
             }
             settings.planner_response_tokens = planner_tokens;
             settings.coder_response_tokens = coder_tokens;
-            settings.model_context_windows = windows.borrow().clone();
+
             settings.planner_repo_map_chars = planner;
             settings.coder_repo_map_chars = coder;
             settings.max_context_files = max_files;
@@ -378,7 +382,15 @@ pub(super) fn build_settings_page(lang: Lang, settings_path: Option<std::path::P
 
             settings.language = lang_code;
             settings.dry_run_default = dry_run.is_active();
-            match crate::services::settings::save_settings(path, &settings) {
+            let result = (|| -> std::io::Result<()> {
+                if !project.is_empty() && *windows.borrow() != initial_context_windows {
+                    let mut next = crate::services::project_settings::load_project_settings(&project);
+                    next.model_context_windows.clone_from(&windows.borrow());
+                    crate::services::project_settings::save_project_settings(&next)?;
+                }
+                crate::services::settings::save_settings(path, &settings)
+            })();
+            match result {
                 Ok(()) => status.set_label(&crate::i18n::tf(selected_lang, "ui-settings-saved-path", &[("path", &path.display().to_string())])),
                 Err(e) => status.set_label(&crate::i18n::tf(selected_lang, "ui-settings-save-failed", &[("error", &e.to_string())])),
             }
