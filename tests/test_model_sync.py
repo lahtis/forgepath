@@ -27,6 +27,22 @@ def test_suggest_respects_models_prefix_style():
     assert suggest_available_model("models/gemini-2.5-flash-lite", available) == "models/gemini-2.5-flash"
 
 
+def test_suggest_versioned_gemini_name_across_minor_versions():
+    available = [
+        "models/gemini-2.5-flash",
+        "models/gemini-3-flash-preview",
+        "models/gemini-3-pro-preview",
+    ]
+    # Missing minor version 3.8 should suggest a Gemini 3 flash variant, not 2.5.
+    assert suggest_available_model("gemini-3.8-flash", available) == "models/gemini-3-flash-preview"
+
+
+def test_suggest_does_not_cross_gemini_major_versions_for_flash():
+    available = ["models/gemini-2.5-flash", "models/gemini-2.5-pro"]
+    # No Gemini 3.x available -> no confident suggestion.
+    assert suggest_available_model("gemini-3.8-flash", available) is None
+
+
 def test_model_in_list_is_prefix_aware():
     assert model_in_list("models/gemini-x", ["gemini-x"]) is True
     assert model_in_list("gemini-x", ["models/gemini-x"]) is True

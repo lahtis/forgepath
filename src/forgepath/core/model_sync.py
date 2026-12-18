@@ -8,6 +8,7 @@ Used by the router (``model_sync_suggestion`` trace events) and the
 from __future__ import annotations
 
 import json
+import re
 import urllib.request
 from typing import Any
 
@@ -100,6 +101,49 @@ def _model_tag(mid: str) -> str:
     return bare.split(":", 1)[1].lower() if ":" in bare else ""
 
 
+def _name_tokens(mid: str) -> list[str]:
+    family = _model_family(mid)
+    return [t for t in re.split(r"[^a-z0-9]+", family.lower()) if t]
+
+
+def _brand(mid: str) -> str:
+    toks = _name_tokens(mid)
+    for t in toks:
+        if not t.isdigit():
+            return t
+    return toks[0] if toks else ""
+
+
+def _version_nums(mid: str) -> tuple[int, ...]:
+    nums: list[int] = []
+    for t in _name_tokens(mid):
+        if t.isdigit():
+            nums.append(int(t))
+        elif re.fullmatch(r"\d+(?:\.\d+)+", t):
+            nums.extend(int(p) for p in t.split("."))
+    # also catch decimals embedded in family like "3.8"
+    if not nums:
+        for m in re.findall(r"\d+(?:\.\d+)?", _model_family(mid)):
+            for p in m.split("."):
+                if p.isdigit():
+                    nums.append(int(p))
+    return tuple(nums)
+
+
+def _purpose_tokens(mid: str) -> set[str]:
+    ignore = {"models", "model", "preview", "latest", "exp", "experimental", "beta"}
+    toks = _name_tokens(mid)
+    out: set[str] = set()
+    for t in toks:
+        if t in ignore or t.isdigit() or re.fullmatch(r"v\d+", t):
+            continue
+        # keep useful purpose words (flash/pro/lite/coder/mini/instruct/thinking etc.)
+        out.add(t)
+    brand = _brand(mid)
+    out.discard(brand)
+    return out
+
+
 def model_in_list(configured: str, models: list[str]) -> bool:
     """Style-agnostic membership check (``models/`` prefix aware)."""
     want = str(configured or "").strip()
@@ -118,8 +162,8 @@ def suggest_available_model(configured: str, available: list[str]) -> str | None
     """Pick the closest listed model for a missing ``configured`` id.
 
     Prefers the same model family (name before the ``:tag``), then a related
-    family, and finally a matching tag. Returns ``None`` when the configured
-    model is present or nothing in the listing is clearly related.
+    family/versioned variant, and finally a matching tag. Returns ``None`` when
+    the configured model is present or nothing in the listing is clearly related.
     """
     ids = [str(m).strip() for m in available if str(m).strip()]
     if not ids:
@@ -129,11 +173,15 @@ def suggest_available_model(configured: str, available: list[str]) -> str | None
         return None
     if model_in_list(want, ids):
         return None
-    want_prefix, want_bare = _split_prefix(want)
+    want_prefix, _want_bare = _split_prefix(want)
     want_family = _model_family(want)
     want_tag = _model_tag(want)
+    want_brand = _brand(want)
+    want_version = _version_nums(want)
+    want_major = want_version[:1]
+    want_purpose = _purpose_tokens(want)
 
-    def score(mid: str) -> tuple[int, int, int, int, str]:
+    def score(mid: str) -> tuple[int, int, int, int, int, int, int, str]:
         prefix, bare = _split_prefix(mid)
         family = _model_family(mid)
         tag = _model_tag(mid)
@@ -143,13 +191,36 @@ def suggest_available_model(configured: str, available: list[str]) -> str | None
             and bool(want_family)
             and (family.startswith(want_family) or want_family.startswith(family))
         )
+        brand = _brand(mid)
+        version = _version_nums(mid)
+        major = version[:1]
+        same_brand_major = int(bool(want_brand) and brand == want_brand and bool(want_major) and major == want_major)
+        purpose = _purpose_tokens(mid)
+        purpose_overlap = len(want_purpose & purpose) if want_purpose else 0
+        version_distance = 0
+        if want_version and version:
+            # Prefer closer version numbers within same brand/major.
+            size = max(len(want_version), len(version))
+            w = list(want_version) + [0] * (size - len(want_version))
+            v = list(version) + [0] * (size - len(version))
+            version_distance = -sum(abs(a - b) for a, b in zip(w, v))
         same_tag = int(bool(tag) and tag == want_tag)
         style = int(prefix == want_prefix)
-        return (same_family, related, same_tag, style, bare.lower())
+        return (
+            same_family,
+            related,
+            same_brand_major,
+            int(purpose_overlap > 0),
+            purpose_overlap,
+            version_distance,
+            same_tag + style,
+            bare.lower(),
+        )
 
     ranked = sorted(ids, key=score, reverse=True)
     best = ranked[0]
-    best_family, best_related = score(best)[0], score(best)[1]
-    if not best_family and not best_related:
+    best_score = score(best)
+    same_family, related, same_brand_major, has_purpose_overlap = best_score[0], best_score[1], best_score[2], best_score[3]
+    if not same_family and not related and not (same_brand_major and has_purpose_overlap):
         return None
     return best

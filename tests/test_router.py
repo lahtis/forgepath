@@ -884,3 +884,81 @@ hot_reload = true
         pass
     assert called["reload"] == 1
     assert [ep.name for ep in router.role_chains["coder"]] == ["p2"]
+
+
+def test_insufficient_quota_blocks_same_account_models_and_fails_fast(monkeypatch):
+    # Same provider/base_url/api_key, multiple models: account-level quota exhaustion
+    # must not burn budget by trying every model.
+    a1 = ProviderEndpoint("vaaya", "https://api.vaaya.example/v1", "m1", api_key_env="K1")
+    a2 = ProviderEndpoint("vaaya", "https://api.vaaya.example/v1", "m2", api_key_env="K1")
+    a3 = ProviderEndpoint("vaaya", "https://api.vaaya.example/v1", "m3", api_key_env="K1")
+    b1 = ProviderEndpoint("other", "https://other.example/v1", "ok", api_key_env="K2")
+    router = ModelRouter({"coder": [a1, a2, a3, b1]}, cooldown_seconds=60, max_cooldown_seconds=300)
+    monkeypatch.setenv("K1", "k1")
+    monkeypatch.setenv("K2", "k2")
+    calls = []
+
+    def fake_post(ep, api_key, system_prompt, user_prompt, temperature=0.1):
+        calls.append((ep.name, ep.model))
+        if ep.name == "vaaya":
+            raise SafeHTTPError(
+                "API error",
+                kind="http",
+                status_code=402,
+                response_body=json.dumps({"error": {"code": "insufficient_quota", "message": "insufficient_quota"}}),
+            )
+        return "ok"
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
+    resp = router.complete("coder", "s", "u")
+    assert resp.provider_used == "other"
+    assert calls == [("vaaya", "m1"), ("other", "ok")]
+
+
+def test_insufficient_quota_does_not_retry_other_models_without_alternate_provider(monkeypatch):
+    a1 = ProviderEndpoint("vaaya", "https://api.vaaya.example/v1", "m1", api_key_env="K1")
+    a2 = ProviderEndpoint("vaaya", "https://api.vaaya.example/v1", "m2", api_key_env="K1")
+    router = ModelRouter({"coder": [a1, a2]}, cooldown_seconds=60, max_cooldown_seconds=300, max_llm_calls_per_run=40)
+    monkeypatch.setenv("K1", "k1")
+    calls = []
+
+    def fake_post(ep, api_key, system_prompt, user_prompt, temperature=0.1):
+        calls.append(ep.model)
+        raise SafeHTTPError(
+            "API error",
+            kind="http",
+            status_code=402,
+            response_body=json.dumps({"error": {"code": "insufficient_quota", "message": "insufficient_quota"}}),
+        )
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
+    with pytest.raises(RuntimeError, match="All models for role 'coder' failed"):
+        router.complete("coder", "s", "u")
+    # Only one real call; second model is skipped by account quota breaker.
+    assert calls == ["m1"]
+
+
+def test_stale_model_warning_downgraded_when_direct_call_verified(monkeypatch, caplog):
+    ep = ProviderEndpoint("p", "https://provider.example/v1", "m1", api_key_env="K")
+    router = ModelRouter({"coder": [ep]}, cooldown_seconds=60)
+    monkeypatch.setenv("K", "k")
+    monkeypatch.setattr(router, "_available_models", lambda _ep: ["other-model"])
+    router._verified_model_calls.add(("p", "https://provider.example/v1", "m1"))
+    events = []
+    real_record = __import__("forgepath.core.router", fromlist=["record_event"]).record_event
+    def fake_record(name, **kw):
+        events.append((name, kw))
+        return real_record(name, **kw)
+    monkeypatch.setattr("forgepath.core.router.record_event", fake_record)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", lambda *a, **k: "ok")
+
+    with caplog.at_level("INFO", logger="forgepath.core.router"):
+        resp = router.complete("coder", "s", "u")
+
+    assert resp.content == "ok"
+    stale = [e for e in events if e[0] == "stale_model_detected"]
+    assert stale
+    assert stale[0][1]["direct_call_verified"] is True
+    assert stale[0][1]["suggested_model"] is None
+    # No "using available model before first request" replacement warning.
+    assert not any("using available model before first request" in r.message.lower() for r in caplog.records)

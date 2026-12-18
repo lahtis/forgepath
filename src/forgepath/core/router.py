@@ -237,6 +237,9 @@ class ModelRouter:
         self._model_list_cache: dict[tuple[str, str], tuple[float, list[str]]] = {}
         self._model_digest_cache: dict[tuple[str, str], tuple[float, str]] = {}
         self._stale_model_warned: set[tuple[str, str, str]] = set()
+        # Models that have succeeded in a real call are trusted even if missing
+        # from /models listing (some providers omit callable models from listings).
+        self._verified_model_calls: set[tuple[str, str, str]] = set()
         self._load_persisted_health()
 
     @property
@@ -632,6 +635,10 @@ class ModelRouter:
         self, ep: ProviderEndpoint, latency_ms: float | None = None,
         *, model_digest: str | None = None, response_model: str | None = None, system_fingerprint: str | None = None,
     ) -> None:
+        try:
+            self._verified_model_calls.add((ep.name, ep.base_url, ep.model))
+        except Exception:
+            pass
         ident = self._resolve_identity(ep, model_digest=model_digest, response_model=response_model, system_fingerprint=system_fingerprint)
         h = self._get_health(ep)
         h.failures = 0
@@ -1319,7 +1326,8 @@ class ModelRouter:
             stale_replacement: str | None = None
             if dynamic_models and not any(m == ep.model for m in dynamic_models):
                 stale_key = (ep.name, ep.base_url, ep.model)
-                suggested = suggest_available_model(ep.model, dynamic_models)
+                verified_call = stale_key in getattr(self, "_verified_model_calls", set())
+                suggested = None if verified_call else suggest_available_model(ep.model, dynamic_models)
                 if stale_key not in self._stale_model_warned:
                     self._stale_model_warned.add(stale_key)
                     record_event(
@@ -1329,12 +1337,25 @@ class ModelRouter:
                         suggested_model=suggested,
                         available_count=len(dynamic_models),
                         policy=self.model_policy,
+                        listed_unverified=verified_call,
+                        direct_call_verified=verified_call,
                     )
-                    logger.warning(
-                        "Configured model not found in provider model list: %s/%s (suggested=%s, policy=%s)",
-                        ep.name, ep.model, suggested or "-", self.model_policy,
-                    )
-                if self.model_policy == "dynamic-first" and suggested:
+                    if verified_call:
+                        logger.info(
+                            "Configured model missing from provider model list but previously succeeded: %s/%s (policy=%s)",
+                            ep.name, ep.model, self.model_policy,
+                        )
+                    elif suggested and self.model_policy == "dynamic-first":
+                        logger.warning(
+                            "Configured model not found in provider model list; using available model before first request: %s/%s -> %s (policy=%s)",
+                            ep.name, ep.model, suggested, self.model_policy,
+                        )
+                    else:
+                        logger.warning(
+                            "Configured model not found in provider model list: %s/%s (suggested=%s, policy=%s)",
+                            ep.name, ep.model, suggested or "-", self.model_policy,
+                        )
+                if (not verified_call) and self.model_policy == "dynamic-first" and suggested:
                     stale_replacement = suggested
 
             if stale_replacement:
@@ -1439,6 +1460,13 @@ class ModelRouter:
         if role_hint and role_hint.temperature is not None:
             effective_temperature = float(role_hint.temperature)
         max_attempts_per_model = 2 if validator is not None else 1
+        # Account-level quota breaker: insufficient_quota/QUOTA_EXCEEDED means the
+        # whole billed account is exhausted, not just one model. Skip other models
+        # from the same provider/base_url/api_key in this run to avoid burning the
+        # run budget on a hopeless model list.
+        quota_blocked_accounts: dict[tuple[str, str], str] = {}
+        provider_quota_attempts: dict[tuple[str, str], int] = {}
+        max_quota_attempts_per_account = 1
 
         def _check_cancelled() -> None:
             if _cancel is not None and _cancel.is_set():
@@ -1480,6 +1508,23 @@ class ModelRouter:
                     return None
 
             endpoint_key = (ep.base_url.rstrip("/"), ep.model, api_key)
+            account_scope = (ep.base_url.rstrip("/"), api_key)
+            quota_reason = quota_blocked_accounts.get(account_scope)
+            if quota_reason is not None:
+                blocked_before_request = True
+                failed_endpoints.add(endpoint_key)
+                errors.append(f"{ep.name}/{ep.model}: skipped ({quota_reason} for same provider account)")
+                record_event(
+                    "provider_account_quota_skip",
+                    role=role,
+                    provider=ep.name,
+                    model=ep.model,
+                    selection_path=selection_path,
+                    node=node_name,
+                    reason=quota_reason,
+                )
+                self._emit_event(on_event, "account_quota_skip", ep, attempt_no, quota_reason)
+                return None
             if endpoint_key in failed_endpoints:
                 return None
             quota_key = self._quota_key(ep, api_key)
@@ -2022,6 +2067,26 @@ class ModelRouter:
                         )
                         if shared_cooldown:
                             self._quota.block_budget(budget_key, provider_delay if provider_delay is not None else cooldown)
+                        account_quota_exhausted = (
+                            norm.code == QUOTA_EXCEEDED or failure_class == PROVIDER_QUOTA
+                        )
+                        if account_quota_exhausted:
+                            provider_quota_attempts[account_scope] = provider_quota_attempts.get(account_scope, 0) + 1
+                            if provider_quota_attempts[account_scope] >= max_quota_attempts_per_account:
+                                reason = f"account quota exhausted ({norm.provider_code or norm.code})"
+                                if quota_blocked_accounts.setdefault(account_scope, reason) == reason:
+                                    record_event(
+                                        "provider_account_quota_blocked",
+                                        role=role,
+                                        provider=ep.name,
+                                        base_url=ep.base_url,
+                                        model=ep.model,
+                                        error_code=norm.code,
+                                        provider_code=norm.provider_code,
+                                        attempts=provider_quota_attempts[account_scope],
+                                        selection_path=selection_path,
+                                    )
+                                    self._emit_event(on_event, "account_quota_blocked", ep, attempt_no, reason)
                         if not capacity_error and (status is not None or headers):
                             # Ollama still honors actual upstream Retry-After with quota routing enabled.
                             quota_delay = (provider_delay or 0.0) if ep.is_ollama and error_policy is None else cooldown
