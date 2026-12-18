@@ -27,6 +27,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] Laajenna GTK4:n ja terminaalimonitorin yhteistä paikallista testiaineistoa kattamaan malliketjut, kontekstibudjetti, RPM-ohitus ja suunnitelman jatko. GTK4:n `retry_history_test.rs`-yhteistestiaineistoa laajennettu (`max_context_files`, `rpm_limit`-assert, plan-continue-polku) ja terminaalimonitorin `test_terminal_ui.py` retry/plan-fixturessa on nyt malliketju/failover-, kontekstibudjetti- (`context_window_source`) ja RPM-ohitus/next-attempt -kentät yhteisenä paikallisena trace-aineistona.
 - [x] Siirretty GTK4:n mallirajojen avaus projektiasetuksiin; mallirajaikkuna suodattaa projektin valitut providerit, mutta tallentaa konteksti-ikkunaoverridet edelleen globaaliin UI-asetukseen.
 - [x] Lisätty GTK4:n mallivalitsimeen ja paikallisten mallien listaukseen nimipohjainen esisuodatus (safeguard/prompt-guard/TTS/embedding/kielivariantit/image-preview), valittu malli säilyy näkyvissä.
+- [x] Nostettu providerin oletus `max_ctx` 4096 -> 8192, jotta automaattinen kontekstibudjetti ei oletuksena aliarvioidu tuntemattomille malleille (eksplisiittinen 4096 säilyy jos asetettu).
 
 ## Jatkokehitys · oletuspolun laatu ja suorituskyky
 

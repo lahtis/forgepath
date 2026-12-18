@@ -483,7 +483,7 @@ class ProviderConfig:
     model: str
     api_key_env: str = ""
     timeout: int = 120
-    max_ctx: int = 4096
+    max_ctx: int = 8192
     supports_tools: bool = False
     supports_json_mode: bool | None = None
     tier: str = "paid"  # local | free | paid
@@ -615,7 +615,7 @@ class NodeConfig:
     role: str = ""
     fallback: bool = False
     timeout: int = 120
-    max_ctx: int = 4096
+    max_ctx: int = 8192
     supports_tools: bool = False
     supports_json_mode: bool | None = None
     tier: str = "paid"  # local | free | paid
@@ -643,7 +643,7 @@ class NodeConfig:
             out["rpm_limit"] = int(self.rpm_limit)
         if self.tags:
             out["tags"] = list(self.tags)
-        if int(self.max_ctx) != 4096:
+        if int(self.max_ctx) != 8192:
             out["max_ctx"] = int(self.max_ctx)
         if bool(self.supports_tools):
             out["supports_tools"] = True
@@ -1280,7 +1280,7 @@ class AgentConfig:
                     f"Provider '{name}' extra_body cannot override reserved keys: {', '.join(sorted(forbidden_extra))}"
                 )
             num_ctx = cfg.get("num_ctx")
-            default_max_ctx = num_ctx if type(num_ctx) is int else 4096
+            default_max_ctx = num_ctx if type(num_ctx) is int else 8192
             error_policy = cfg.get("error_policy", "")
             if not isinstance(error_policy, str):
                 raise ValueError(f"providers.{name}.error_policy must be a router template name")
@@ -1463,7 +1463,7 @@ class AgentConfig:
                 priority=int(ncfg.get("priority", 0)),
                 tags=[str(t) for t in tags],
                 timeout=int(ncfg.get("timeout", 120)),
-                max_ctx=max(1, int(ncfg.get("max_ctx", 4096))),
+                max_ctx=max(1, int(ncfg.get("max_ctx", 8192))),
                 supports_tools=bool(ncfg.get("supports_tools", False)),
                 supports_json_mode=(bool(ncfg["supports_json_mode"]) if "supports_json_mode" in ncfg else None),
                 tier=str(ncfg.get("tier", "paid") or "paid"),
