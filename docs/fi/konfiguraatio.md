@@ -297,6 +297,7 @@ Reviewer saa skannauksen tilan ja samat enintään 20 löydöstä sekä mahdolli
 | `cooldown_seconds` | `900` | Provider/node-cooldownin perusarvo |
 | `max_cooldown_seconds` | `3600` | Cooldownin yläraja |
 | `max_llm_calls_per_run` | `40` | LLM-kutsujen yläraja per ajo |
+| `max_quota_attempts_per_account` | `1` | Tilikohtaisten quota-virheiden (`insufficient_quota`/`QUOTA_EXCEEDED`) enimmäismäärä per ajo samalla provider/base_url/API-key-tilillä. Kun raja täyttyy, muut saman tilin mallit ohitetaan vain tämän ajon sisällä; epäonnistunut malli saa normaalin cooldownin. Seuraava ajo tekee yhden tunnistusyrityksen ja voi sitten estää saman tilin muut mallit taas tämän ajon sisällä. |
 | `max_planner_retries` | `1` | Orkestroidun plannerin korjausyrityksiä ensimmäisen vastauksen jälkeen. Arvo `0` poistaa korjausyritykset. |
 | `max_diff_attempts_per_provider` | `3` | Diff-orkestroinnin content-failure-yritysten yläraja per provider ennen eskalaatiota seuraavaan coder-provideriin |
 | `tool_loop` | `false` | Tool-loop oletuksena |

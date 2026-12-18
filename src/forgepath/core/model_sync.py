@@ -181,7 +181,7 @@ def suggest_available_model(configured: str, available: list[str]) -> str | None
     want_major = want_version[:1]
     want_purpose = _purpose_tokens(want)
 
-    def score(mid: str) -> tuple[int, int, int, int, int, int, int, str]:
+    def score(mid: str) -> tuple[int, int, int, int, int, int, int, int, str]:
         prefix, bare = _split_prefix(mid)
         family = _model_family(mid)
         tag = _model_tag(mid)
@@ -194,7 +194,11 @@ def suggest_available_model(configured: str, available: list[str]) -> str | None
         brand = _brand(mid)
         version = _version_nums(mid)
         major = version[:1]
-        same_brand_major = int(bool(want_brand) and brand == want_brand and bool(want_major) and major == want_major)
+        same_brand = int(bool(want_brand) and brand == want_brand)
+        same_brand_major = int(same_brand and bool(want_major) and major == want_major)
+        # Some providers expose versioned names without a parseable major in the
+        # same position (or with extra tokens); keep a weaker same-brand signal.
+        same_brand_any = int(same_brand)
         purpose = _purpose_tokens(mid)
         purpose_overlap = len(want_purpose & purpose) if want_purpose else 0
         version_distance = 0
@@ -204,12 +208,16 @@ def suggest_available_model(configured: str, available: list[str]) -> str | None
             w = list(want_version) + [0] * (size - len(want_version))
             v = list(version) + [0] * (size - len(version))
             version_distance = -sum(abs(a - b) for a, b in zip(w, v))
+        elif want_version and not version:
+            # Unknown version is worse than a known close version.
+            version_distance = -100
         same_tag = int(bool(tag) and tag == want_tag)
         style = int(prefix == want_prefix)
         return (
             same_family,
             related,
             same_brand_major,
+            same_brand_any,
             int(purpose_overlap > 0),
             purpose_overlap,
             version_distance,
@@ -220,7 +228,14 @@ def suggest_available_model(configured: str, available: list[str]) -> str | None
     ranked = sorted(ids, key=score, reverse=True)
     best = ranked[0]
     best_score = score(best)
-    same_family, related, same_brand_major, has_purpose_overlap = best_score[0], best_score[1], best_score[2], best_score[3]
-    if not same_family and not related and not (same_brand_major and has_purpose_overlap):
-        return None
-    return best
+    same_family, related, same_brand_major, same_brand_any, has_purpose_overlap = (
+        best_score[0], best_score[1], best_score[2], best_score[3], best_score[4],
+    )
+    # Accept a clearly related name, or same-brand+major+purpose (e.g. gemini-3.8-flash -> gemini-3.5-flash).
+    # Avoid loose same-brand matches across different majors/purposes.
+    if same_family or related or (same_brand_major and has_purpose_overlap):
+        return best
+    # Fallback: same brand with strong purpose overlap and no conflicting known major.
+    if same_brand_any and has_purpose_overlap and not (want_major and _version_nums(best)[:1] and _version_nums(best)[:1] != want_major):
+        return best
+    return None

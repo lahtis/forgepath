@@ -6,8 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
-- Add a router account-quota breaker: after `insufficient_quota`/`QUOTA_EXCEEDED` the same provider account is skipped for the rest of the run so failover moves to another provider instead of burning the run budget across the model list. The per-account quota attempt limit is configurable (`agent.max_quota_attempts_per_account`, GTK4 program settings) and the quota cooldown is persisted for other models on the same account across runs.
-- Downgrade stale-model warnings when a model is missing from `/models` but has already succeeded in a direct call, and only emit the "using available model before first request" replacement message when a replacement is actually selected.
+- Make the account-quota breaker run-scoped: after `insufficient_quota`/`QUOTA_EXCEEDED` the same provider account is skipped for the rest of the run, while only the failed model keeps its normal cooldown. Other same-account models are not persisted as account-down across runs; the next run makes one detection attempt and can block the rest of that account for that run.
+- Make `agent.max_quota_attempts_per_account` (default `1`) the configurable per-account quota-attempt limit (GTK4 project settings + config); document the run-scoped quota behavior.
+- Downgrade stale-model messages when a configured model is missing from `/models` but has already succeeded in a direct call in this run, and only emit the "using available model before first request" replacement message when a replacement is actually selected.
 - Improve missing-model suggestions for versioned names (for example suggest a Gemini 3.x flash variant instead of no match).
 - Fix GTK4 project settings compile error (temporary allowlist/denylist strings).
 - Split GTK4 UI persistence: keep project-specific data in project settings files and store machine/program settings (core config path, routing DB, LAN allowlist, prompt guard, sandbox/git-write, OCI/bwrap, tool-loop/hot-reload/rate-limit/auto-sync defaults) in global GTK4 UI settings, with backward-compatible fallback from legacy project files.

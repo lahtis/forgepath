@@ -997,7 +997,7 @@ def test_quota_attempt_limit_per_account_is_configurable(monkeypatch):
     assert calls == [("vaaya", "m1"), ("vaaya", "m2"), ("other", "ok")]
 
 
-def test_quota_breaker_persists_cooldown_for_same_account_models(monkeypatch):
+def test_quota_breaker_is_run_scoped_and_does_not_persist_sibling_account_cooldown(monkeypatch):
     a1 = ProviderEndpoint("vaaya", "https://api.vaaya.example/v1", "m1", api_key_env="K1")
     a2 = ProviderEndpoint("vaaya", "https://api.vaaya.example/v1", "m2", api_key_env="K1")
     router = ModelRouter(
@@ -1007,8 +1007,10 @@ def test_quota_breaker_persists_cooldown_for_same_account_models(monkeypatch):
         max_quota_attempts_per_account=1,
     )
     monkeypatch.setenv("K1", "k1")
+    calls: list[str] = []
 
     def fake_post(ep, api_key, system_prompt, user_prompt, temperature=0.1):
+        calls.append(ep.model)
         raise SafeHTTPError(
             "API error",
             kind="http",
@@ -1020,7 +1022,18 @@ def test_quota_breaker_persists_cooldown_for_same_account_models(monkeypatch):
     with pytest.raises(RuntimeError):
         router.complete("coder", "s", "u")
 
-    # The sibling model on the same account should also be on cooldown (persisted for next run).
+    # Same run: only one detection attempt for the account, sibling skipped run-scoped.
+    assert calls == ["m1"]
+    # Failed model keeps its own normal cooldown.
+    h1 = router._get_health(a1)
+    assert h1.last_error_code == "QUOTA_EXCEEDED"
+    assert h1.open_until > 0
+    # Sibling must NOT be persisted as account-down across runs.
     h2 = router._get_health(a2)
-    assert h2.last_error_code == "QUOTA_EXCEEDED"
-    assert h2.open_until > 0
+    assert h2.last_error_code is None
+    assert h2.open_until == 0.0
+
+    # Next run: sibling gets one detection attempt, then account is blocked for that run.
+    with pytest.raises(RuntimeError):
+        router.complete("coder", "s", "u")
+    assert calls == ["m1", "m2"]

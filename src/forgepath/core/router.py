@@ -790,34 +790,6 @@ class ModelRouter:
         self._model_list_cache[key] = (now, found)
         return list(found)
 
-    def _apply_account_quota_cooldown(self, account_scope: tuple[str, str], *, cooldown: float, norm) -> None:
-        """Persist quota cooldown for other endpoints sharing the same account scope."""
-        if cooldown <= 0:
-            cooldown = float(self.max_cooldown_seconds)
-        now = self._clock.monotonic()
-        seen: set[tuple[str, str]] = set()
-        candidates = list(self.provider_endpoints.values())
-        for chain in self.role_chains.values():
-            candidates.extend(chain)
-        for other in candidates:
-            ident = (str(getattr(other, "name", "")), str(getattr(other, "model", "")))
-            if ident in seen:
-                continue
-            seen.add(ident)
-            other_key = (other.base_url.rstrip("/"), os.environ.get(other.api_key_env, "") if other.api_key_env else "ollama")
-            if other_key != account_scope:
-                continue
-            h = self._get_health(other)
-            new_until = now + cooldown
-            if h.open_until >= new_until and h.last_error_code == getattr(norm, "code", None):
-                continue
-            h.failures = max(int(h.failures or 0), 1)
-            h.last_error_code = getattr(norm, "code", h.last_error_code)
-            h.open_until = max(float(h.open_until or 0.0), new_until)
-            h.half_open = False
-            h.cooldown_level = max(int(h.cooldown_level or 0), 1)
-            self._sync_legacy_cooldown(other)
-            self._persist_provider_health(other)
 
     def _mark_failure(
         self, ep: ProviderEndpoint, norm, exc: Exception, latency_ms: float | None = None,
@@ -1375,7 +1347,7 @@ class ModelRouter:
                     )
                     if verified_call:
                         logger.info(
-                            "Configured model missing from provider model list but previously succeeded: %s/%s (policy=%s)",
+                            "Configured model missing from provider model list but previously succeeded in this run; keeping configured model: %s/%s (policy=%s)",
                             ep.name, ep.model, self.model_policy,
                         )
                     elif suggested and self.model_policy == "dynamic-first":
@@ -1384,8 +1356,8 @@ class ModelRouter:
                             ep.name, ep.model, suggested, self.model_policy,
                         )
                     else:
-                        logger.warning(
-                            "Configured model not found in provider model list: %s/%s (suggested=%s, policy=%s)",
+                        logger.info(
+                            "Configured model not found in provider model list; keeping configured model (listed_unverified): %s/%s (suggested=%s, policy=%s)",
                             ep.name, ep.model, suggested or "-", self.model_policy,
                         )
                 if (not verified_call) and self.model_policy == "dynamic-first" and suggested:
@@ -2118,12 +2090,13 @@ class ModelRouter:
                                         provider_code=norm.provider_code,
                                         attempts=provider_quota_attempts[account_scope],
                                         selection_path=selection_path,
+                                        scope="run",
                                     )
                                     self._emit_event(on_event, "account_quota_blocked", ep, attempt_no, reason)
-                                    try:
-                                        self._apply_account_quota_cooldown(account_scope, cooldown=cooldown, norm=norm)
-                                    except Exception:
-                                        pass
+                                    # Run-scoped only: skip other same-account models in this run.
+                                    # The failed model keeps its own normal cooldown from _mark_failure.
+                                    # Do NOT persist account-down state to other same-account models;
+                                    # next run gets one detection attempt, then blocks for that run.
                         if not capacity_error and (status is not None or headers):
                             # Ollama still honors actual upstream Retry-After with quota routing enabled.
                             quota_delay = (provider_delay or 0.0) if ep.is_ollama and error_policy is None else cooldown
