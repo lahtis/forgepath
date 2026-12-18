@@ -128,6 +128,27 @@ EXPONENTIAL_COOLDOWN_CLASSES = frozenset({
 LOCAL_RECONNECT_BASE_SECONDS = 5.0
 LOCAL_RECONNECT_MAX_SECONDS = 30.0
 # Error codes that mean the configured model will never work without a config
+
+_NON_CHAT_MODEL_MARKERS = (
+    "safeguard", "prompt-guard", "prompt_guard", "whisper", "transcribe",
+    "embedding", "embed", "moderation", "audio", "image", "vision",
+    "translate", "translation", "ocr", "rerank", "tts",
+)
+_NON_CHAT_LANG_TOKENS = {
+    "english", "arabic", "saudi", "chinese", "spanish", "french", "german",
+    "japanese", "korean", "portuguese", "russian", "hindi", "turkish",
+}
+
+
+def _is_likely_chat_model_name(name: str) -> bool:
+    n = str(name or "").strip().lower()
+    if not n:
+        return False
+    if any(marker in n for marker in _NON_CHAT_MODEL_MARKERS):
+        return False
+    tokens = [t for t in "".join(ch if ch.isalnum() else " " for ch in n).split() if t]
+    return not any(t in _NON_CHAT_LANG_TOKENS for t in tokens)
+
 # change (or a model pull on a local runtime). These are quarantined for Ollama
 # endpoints too, unlike ordinary transient failures.
 PERMANENT_MODEL_CODES = frozenset({NOT_FOUND, MODEL_REQUIRES_PAID_PLAN})
@@ -1285,7 +1306,10 @@ class ModelRouter:
             dynamic_models: list[str] = []
             if self.model_policy == "dynamic-first":
                 try:
-                    dynamic_models = [str(m).strip() for m in self._available_models(ep) if str(m).strip()]
+                    dynamic_models = [
+                        str(m).strip() for m in self._available_models(ep)
+                        if str(m).strip() and _is_likely_chat_model_name(str(m))
+                    ]
                 except Exception:
                     dynamic_models = []
 
@@ -1330,7 +1354,10 @@ class ModelRouter:
 
             if not pcfg or not bool(getattr(pcfg, "model_switching", False)):
                 continue
-            alternates = dynamic_models if dynamic_models else [str(m) for m in (getattr(pcfg, "models", []) or []) if str(m).strip()]
+            alternates = dynamic_models if dynamic_models else [
+                str(m) for m in (getattr(pcfg, "models", []) or [])
+                if str(m).strip() and _is_likely_chat_model_name(str(m))
+            ]
             for model_name in alternates:
                 if model_name == ep.model:
                     continue
