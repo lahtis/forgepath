@@ -46,7 +46,13 @@ pub fn append_choices(
     let mut pool_rows = Vec::new();
     if let Some(nodes) = &saved.node_pool_selection {
         let group = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
-        let config = core_config_source(project, Some(saved.core_config_path.trim()).filter(|path| !path.is_empty()))
+        let global = crate::services::settings::load_global_settings();
+        let core_config_path = if !global.core_config_path.trim().is_empty() {
+            global.core_config_path.trim().to_string()
+        } else {
+            saved.core_config_path.trim().to_string()
+        };
+        let config = core_config_source(project, (!core_config_path.is_empty()).then_some(core_config_path.as_str()))
             .ok().and_then(|path| {
                 let text = std::fs::read_to_string(&path).ok()?;
                 let config = text.parse::<toml::Value>().ok()?;
@@ -840,14 +846,20 @@ pub fn context_window_choices(project: &str) -> BTreeMap<String, (String, BTreeS
         })
         .collect();
     let saved = project_settings::load_project_settings(project);
-    let paths = if saved.core_config_path.trim().is_empty() {
+    let global = crate::services::settings::load_global_settings();
+    let core_config_path = if !global.core_config_path.trim().is_empty() {
+        global.core_config_path.trim().to_string()
+    } else {
+        saved.core_config_path.trim().to_string()
+    };
+    let paths = if core_config_path.is_empty() {
         let cwd = std::env::current_dir().unwrap_or_default();
         [cwd, Path::new(project).to_owned()].into_iter()
             .flat_map(|dir| [dir.join("config.toml"), dir.join("pyproject.toml")])
             .chain(dirs::config_dir().map(|dir| dir.join("forgepath/config.toml")))
             .collect::<Vec<_>>()
     } else {
-        vec![Path::new(&saved.core_config_path).to_owned()]
+        vec![Path::new(&core_config_path).to_owned()]
     };
     for path in paths {
         let Some(mut config) = std::fs::read_to_string(&path).ok().and_then(|text| text.parse::<toml::Value>().ok()) else {
@@ -1124,8 +1136,13 @@ pub fn project_run_config(
     use toml::Value;
 
     let saved = project_settings::load_project_settings(project);
-    let explicit =
-        (!saved.core_config_path.trim().is_empty()).then(|| saved.core_config_path.clone());
+    let global = crate::services::settings::load_global_settings();
+    let effective_core_config_path = if !global.core_config_path.trim().is_empty() {
+        global.core_config_path.trim().to_string()
+    } else {
+        saved.core_config_path.trim().to_string()
+    };
+    let explicit = (!effective_core_config_path.is_empty()).then_some(effective_core_config_path);
     let mut chains = BTreeMap::<&str, Vec<&String>>::new();
     for (id, mode) in &saved.provider_modes {
         if *mode != ProviderMode::Normal {
@@ -1169,6 +1186,35 @@ pub fn project_run_config(
     let ui_settings = settings::default_settings_file()
         .map(|path| settings::load_settings(&path))
         .unwrap_or_default();
+    let routing_state_db = if !ui_settings.routing_state_db.trim().is_empty() { ui_settings.routing_state_db.clone() } else { saved.routing_state_db.clone() };
+    let prompt_guard_enabled = ui_settings.prompt_guard_enabled.or(saved.prompt_guard_enabled);
+    let prompt_guard_model_path = if !ui_settings.prompt_guard_model_path.trim().is_empty() { ui_settings.prompt_guard_model_path.clone() } else { saved.prompt_guard_model_path.clone() };
+    let prompt_guard_filter_web = ui_settings.prompt_guard_filter_web || saved.prompt_guard_filter_web;
+    let lan_allowlist = if !ui_settings.lan_allowlist.trim().is_empty() { ui_settings.lan_allowlist.clone() } else { saved.lan_allowlist.clone() };
+    let tool_loop_default = ui_settings.tool_loop_default || saved.tool_loop_default;
+    let hot_reload = ui_settings.hot_reload || saved.hot_reload;
+    let auto_sync_models = if !ui_settings.auto_sync_models.trim().is_empty() { ui_settings.auto_sync_models.clone() } else { saved.auto_sync_models.clone() };
+    let rate_limits_enabled = ui_settings.rate_limits_enabled || saved.rate_limits_enabled;
+    let run_shell_enabled = ui_settings.run_shell_enabled || saved.run_shell_enabled;
+    let run_shell_mode = if !ui_settings.run_shell_mode.trim().is_empty() { ui_settings.run_shell_mode.clone() } else { saved.run_shell_mode.clone() };
+    let run_shell_runner = if !ui_settings.run_shell_runner.trim().is_empty() { ui_settings.run_shell_runner.clone() } else { saved.run_shell_runner.clone() };
+    let run_shell_sandbox_profile = if !ui_settings.run_shell_sandbox_profile.trim().is_empty() { ui_settings.run_shell_sandbox_profile.clone() } else { saved.run_shell_sandbox_profile.clone() };
+    let run_shell_sandbox_runner = if !ui_settings.run_shell_sandbox_runner.trim().is_empty() { ui_settings.run_shell_sandbox_runner.clone() } else { saved.run_shell_sandbox_runner.clone() };
+    let run_shell_timeout_max = if ui_settings.run_shell_timeout_max > 0 { ui_settings.run_shell_timeout_max } else { saved.run_shell_timeout_max };
+    let run_shell_allowlist = if !ui_settings.run_shell_allowlist.trim().is_empty() { ui_settings.run_shell_allowlist.clone() } else { saved.run_shell_allowlist.clone() };
+    let run_shell_denylist = if !ui_settings.run_shell_denylist.trim().is_empty() { ui_settings.run_shell_denylist.clone() } else { saved.run_shell_denylist.clone() };
+    let run_shell_env_allowlist = if !ui_settings.run_shell_env_allowlist.trim().is_empty() { ui_settings.run_shell_env_allowlist.clone() } else { saved.run_shell_env_allowlist.clone() };
+    let git_write_enabled = ui_settings.git_write_enabled || saved.git_write_enabled;
+    let git_write_require_confirm = ui_settings.git_write_require_confirm || saved.git_write_require_confirm;
+    let git_write_require_clean_checkout = ui_settings.git_write_require_clean_checkout || saved.git_write_require_clean_checkout;
+    let git_write_protected_branches = if !ui_settings.git_write_protected_branches.trim().is_empty() { ui_settings.git_write_protected_branches.clone() } else { saved.git_write_protected_branches.clone() };
+    let oci_executable = if !ui_settings.oci_executable.trim().is_empty() { ui_settings.oci_executable.clone() } else { saved.oci_executable.clone() };
+    let oci_image = if !ui_settings.oci_image.trim().is_empty() { ui_settings.oci_image.clone() } else { saved.oci_image.clone() };
+    let oci_network = if !ui_settings.oci_network.trim().is_empty() { ui_settings.oci_network.clone() } else { saved.oci_network.clone() };
+    let oci_read_only_root = ui_settings.oci_read_only_root || saved.oci_read_only_root;
+    let bwrap_executable = if !ui_settings.bwrap_executable.trim().is_empty() { ui_settings.bwrap_executable.clone() } else { saved.bwrap_executable.clone() };
+    let bwrap_network = if !ui_settings.bwrap_network.trim().is_empty() { ui_settings.bwrap_network.clone() } else { saved.bwrap_network.clone() };
+    let bwrap_read_only_root = ui_settings.bwrap_read_only_root || saved.bwrap_read_only_root;
     let ai_limits = [
         ("planner_repo_map_chars", ui_settings.planner_repo_map_chars),
         ("coder_repo_map_chars", ui_settings.coder_repo_map_chars),
@@ -1176,12 +1222,19 @@ pub fn project_run_config(
         ("coder_response_tokens", ui_settings.coder_response_tokens),
         ("max_context_files", ui_settings.max_context_files),
     ];
-    if chains.is_empty() && saved.routing_state_db.is_empty()
+    if chains.is_empty() && routing_state_db.is_empty()
         && saved.node_pool_selection.is_none()
-        && saved.prompt_guard_enabled.is_none()
+        && prompt_guard_enabled.is_none()
         && ai_limits.iter().all(|(_, value)| value.is_none())
         && saved.model_context_windows.is_empty()
         && saved.model_response_tokens.is_empty()
+        && !ui_settings.tool_loop_default
+        && !ui_settings.hot_reload
+        && !ui_settings.rate_limits_enabled
+        && ui_settings.auto_sync_models.trim().is_empty()
+        && ui_settings.lan_allowlist.trim().is_empty()
+        && !ui_settings.run_shell_enabled
+        && !ui_settings.git_write_enabled
     {
         return Ok((explicit, None, false, false));
     }
@@ -1255,7 +1308,7 @@ pub fn project_run_config(
             agent.insert(key.into(), Value::Integer(i64::from(value)));
         }
     }
-    if let Some(value) = match saved.routing_state_db.as_str() {
+    if let Some(value) = match routing_state_db.as_str() {
         "auto" => Some(Value::String("auto".into())),
         "off" => Some(Value::Boolean(false)),
         "" => None,
@@ -1273,17 +1326,17 @@ pub fn project_run_config(
     if !lan_allowlist.is_empty() {
         agent.insert("lan_allowlist".into(), Value::Array(lan_allowlist));
     }
-    if saved.tool_loop_default {
+    if tool_loop_default {
         agent.insert("tool_loop".into(), Value::Boolean(true));
     }
-    if saved.hot_reload {
+    if hot_reload {
         agent.insert("hot_reload".into(), Value::Boolean(true));
     }
-    let auto_sync = saved.auto_sync_models.trim();
+    let auto_sync = auto_sync_models.trim();
     if matches!(auto_sync, "suggest" | "apply") {
         agent.insert("auto_sync_models".into(), Value::String(auto_sync.to_string()));
     }
-    if saved.rate_limits_enabled {
+    if rate_limits_enabled {
         agent
             .entry("rate_limits")
             .or_insert_with(|| Value::Table(Default::default()))
@@ -1294,23 +1347,23 @@ pub fn project_run_config(
 
     // Security-sensitive tool settings (only written when configured).
     let mut exec_tbl = toml::map::Map::new();
-    if saved.run_shell_enabled {
+    if run_shell_enabled {
         exec_tbl.insert("enabled".into(), Value::Boolean(true));
     }
-    if !saved.run_shell_mode.trim().is_empty() {
-        exec_tbl.insert("mode".into(), Value::String(saved.run_shell_mode.trim().to_string()));
+    if !run_shell_mode.trim().is_empty() {
+        exec_tbl.insert("mode".into(), Value::String(run_shell_mode.trim().to_string()));
     }
-    if !saved.run_shell_runner.trim().is_empty() {
-        exec_tbl.insert("runner".into(), Value::String(saved.run_shell_runner.trim().to_string()));
+    if !run_shell_runner.trim().is_empty() {
+        exec_tbl.insert("runner".into(), Value::String(run_shell_runner.trim().to_string()));
     }
-    if !saved.run_shell_sandbox_profile.trim().is_empty() {
-        exec_tbl.insert("sandbox_profile".into(), Value::String(saved.run_shell_sandbox_profile.trim().to_string()));
+    if !run_shell_sandbox_profile.trim().is_empty() {
+        exec_tbl.insert("sandbox_profile".into(), Value::String(run_shell_sandbox_profile.trim().to_string()));
     }
-    if !saved.run_shell_sandbox_runner.trim().is_empty() {
-        exec_tbl.insert("sandbox_runner".into(), Value::String(saved.run_shell_sandbox_runner.trim().to_string()));
+    if !run_shell_sandbox_runner.trim().is_empty() {
+        exec_tbl.insert("sandbox_runner".into(), Value::String(run_shell_sandbox_runner.trim().to_string()));
     }
-    if saved.run_shell_timeout_max > 0 {
-        exec_tbl.insert("timeout_max".into(), Value::Integer(saved.run_shell_timeout_max as i64));
+    if run_shell_timeout_max > 0 {
+        exec_tbl.insert("timeout_max".into(), Value::Integer(run_shell_timeout_max as i64));
     }
     let parse_cmd_lines = |s: &str| -> Vec<Value> {
         s.lines().map(str::trim).filter(|l| !l.is_empty()).map(|l| {
@@ -1318,25 +1371,25 @@ pub fn project_run_config(
             Value::Array(argv)
         }).collect()
     };
-    let allow = parse_cmd_lines(&saved.run_shell_allowlist);
+    let allow = parse_cmd_lines(&run_shell_allowlist);
     if !allow.is_empty() { exec_tbl.insert("commands".into(), Value::Array(allow)); }
-    let deny = parse_cmd_lines(&saved.run_shell_denylist);
+    let deny = parse_cmd_lines(&run_shell_denylist);
     if !deny.is_empty() { exec_tbl.insert("denylist".into(), Value::Array(deny)); }
-    let env_allow: Vec<Value> = saved.run_shell_env_allowlist.split([',',' ','\n','\t']).map(str::trim).filter(|s| !s.is_empty()).map(|s| Value::String(s.to_string())).collect();
+    let env_allow: Vec<Value> = run_shell_env_allowlist.split([',',' ','\n','\t']).map(str::trim).filter(|s| !s.is_empty()).map(|s| Value::String(s.to_string())).collect();
     if !env_allow.is_empty() { exec_tbl.insert("env_allowlist".into(), Value::Array(env_allow)); }
-    if !saved.oci_executable.trim().is_empty() { exec_tbl.insert("oci_executable".into(), Value::String(saved.oci_executable.trim().into())); }
-    if !saved.oci_image.trim().is_empty() { exec_tbl.insert("oci_image".into(), Value::String(saved.oci_image.trim().into())); }
-    if !saved.oci_network.trim().is_empty() { exec_tbl.insert("oci_network".into(), Value::String(saved.oci_network.trim().into())); }
-    if saved.oci_read_only_root { exec_tbl.insert("oci_read_only_root".into(), Value::Boolean(true)); }
-    if !saved.bwrap_executable.trim().is_empty() { exec_tbl.insert("bwrap_executable".into(), Value::String(saved.bwrap_executable.trim().into())); }
-    if !saved.bwrap_network.trim().is_empty() { exec_tbl.insert("bwrap_network".into(), Value::String(saved.bwrap_network.trim().into())); }
-    if saved.bwrap_read_only_root { exec_tbl.insert("bwrap_read_only_root".into(), Value::Boolean(true)); }
+    if !oci_executable.trim().is_empty() { exec_tbl.insert("oci_executable".into(), Value::String(oci_executable.trim().into())); }
+    if !oci_image.trim().is_empty() { exec_tbl.insert("oci_image".into(), Value::String(oci_image.trim().into())); }
+    if !oci_network.trim().is_empty() { exec_tbl.insert("oci_network".into(), Value::String(oci_network.trim().into())); }
+    if oci_read_only_root { exec_tbl.insert("oci_read_only_root".into(), Value::Boolean(true)); }
+    if !bwrap_executable.trim().is_empty() { exec_tbl.insert("bwrap_executable".into(), Value::String(bwrap_executable.trim().into())); }
+    if !bwrap_network.trim().is_empty() { exec_tbl.insert("bwrap_network".into(), Value::String(bwrap_network.trim().into())); }
+    if bwrap_read_only_root { exec_tbl.insert("bwrap_read_only_root".into(), Value::Boolean(true)); }
 
     let mut git_tbl = toml::map::Map::new();
-    if saved.git_write_enabled { git_tbl.insert("enabled".into(), Value::Boolean(true)); }
-    if saved.git_write_require_confirm { git_tbl.insert("require_confirm".into(), Value::Boolean(true)); }
-    if saved.git_write_require_clean_checkout { git_tbl.insert("require_clean_checkout".into(), Value::Boolean(true)); }
-    let protected: Vec<Value> = saved.git_write_protected_branches.split([',',' ','\n','\t']).map(str::trim).filter(|s| !s.is_empty()).map(|s| Value::String(s.to_string())).collect();
+    if git_write_enabled { git_tbl.insert("enabled".into(), Value::Boolean(true)); }
+    if git_write_require_confirm { git_tbl.insert("require_confirm".into(), Value::Boolean(true)); }
+    if git_write_require_clean_checkout { git_tbl.insert("require_clean_checkout".into(), Value::Boolean(true)); }
+    let protected: Vec<Value> = git_write_protected_branches.split([',',' ','\n','\t']).map(str::trim).filter(|s| !s.is_empty()).map(|s| Value::String(s.to_string())).collect();
     if !protected.is_empty() { git_tbl.insert("protected_branches".into(), Value::Array(protected)); }
 
     if !exec_tbl.is_empty() || !git_tbl.is_empty() {

@@ -84,23 +84,34 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
     root.append(&buttons);
 
     let saved = project_settings::load_project_settings(project);
-    let windows = std::rc::Rc::new(std::cell::RefCell::new(saved.model_context_windows.clone()));
+    let used_providers: BTreeSet<String> = saved
+        .provider_modes
+        .keys()
+        .chain(saved.node_pool_selection.iter().flatten())
+        .cloned()
+        .collect();
+    let mut initial_windows = saved.model_context_windows.clone();
+    let mut initial_reserves = saved.model_response_tokens.clone();
+    if !used_providers.is_empty() {
+        initial_windows.retain(|provider, _| used_providers.contains(provider));
+        initial_reserves.retain(|provider, _| used_providers.contains(provider));
+    }
+    let windows = std::rc::Rc::new(std::cell::RefCell::new(initial_windows));
     let rows = std::rc::Rc::new(std::cell::RefCell::new(Vec::<Row>::new()));
-    let reserves = std::rc::Rc::new(std::cell::RefCell::new(saved.model_response_tokens.clone()));
+    let reserves = std::rc::Rc::new(std::cell::RefCell::new(initial_reserves));
     let mut choices = crate::ui::project_providers::context_window_choices(project);
-    for (provider, overrides) in &saved.model_context_windows {
-        let (_, models) = choices.entry(provider.clone())
+    for (provider, overrides) in windows.borrow().iter() {
+        let (_, models) = choices
+            .entry(provider.clone())
             .or_insert_with(|| (provider.clone(), BTreeSet::new()));
         models.extend(overrides.keys().cloned());
     }
-    for (provider, overrides) in &saved.model_response_tokens {
-        let (_, models) = choices.entry(provider.clone())
+    for (provider, overrides) in reserves.borrow().iter() {
+        let (_, models) = choices
+            .entry(provider.clone())
             .or_insert_with(|| (provider.clone(), BTreeSet::new()));
         models.extend(overrides.values().flat_map(|role| role.keys()).cloned());
     }
-    let used_providers: BTreeSet<String> = saved.provider_modes.keys()
-        .chain(saved.node_pool_selection.iter().flatten())
-        .cloned().collect();
     let data: Vec<ModelRowData> = choices
         .into_iter()
         .flat_map(|(provider, (label, models))| {
@@ -187,6 +198,16 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
         collect_edits(&rows_save.borrow(), &mut windows_save.borrow_mut(), &mut reserves_save.borrow_mut());
         let result = (|| -> std::io::Result<()> {
             let mut next = project_settings::load_project_settings(&project);
+            let used_providers: std::collections::BTreeSet<String> = next
+                .provider_modes
+                .keys()
+                .chain(next.node_pool_selection.iter().flatten())
+                .cloned()
+                .collect();
+            if !used_providers.is_empty() {
+                windows_save.borrow_mut().retain(|provider, _| used_providers.contains(provider));
+                reserves_save.borrow_mut().retain(|provider, _| used_providers.contains(provider));
+            }
             next.model_response_tokens.clone_from(&reserves_save.borrow());
             next.model_context_windows.clone_from(&windows_save.borrow());
             project_settings::save_project_settings(&next)

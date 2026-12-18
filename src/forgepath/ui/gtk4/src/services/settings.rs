@@ -148,6 +148,68 @@ pub struct UiSettings {
     pub notes_recall: NotesRecallSettings,
     #[serde(default)]
     pub scaffold: ScaffoldSettings,
+
+    // Program/machine settings (global). Project-specific data belongs in project_settings.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub core_config_path: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub routing_state_db: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub lan_allowlist: String,
+    #[serde(default)]
+    pub tool_loop_default: bool,
+    #[serde(default)]
+    pub hot_reload: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub auto_sync_models: String,
+    #[serde(default)]
+    pub rate_limits_enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_guard_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub prompt_guard_model_path: String,
+    #[serde(default)]
+    pub prompt_guard_filter_web: bool,
+    #[serde(default)]
+    pub run_shell_enabled: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub run_shell_mode: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub run_shell_runner: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub run_shell_sandbox_profile: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub run_shell_sandbox_runner: String,
+    #[serde(default)]
+    pub run_shell_timeout_max: u32,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub run_shell_allowlist: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub run_shell_denylist: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub run_shell_env_allowlist: String,
+    #[serde(default)]
+    pub git_write_enabled: bool,
+    #[serde(default = "default_true")]
+    pub git_write_require_confirm: bool,
+    #[serde(default)]
+    pub git_write_require_clean_checkout: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub git_write_protected_branches: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub oci_executable: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub oci_image: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub oci_network: String,
+    #[serde(default)]
+    pub oci_read_only_root: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub bwrap_executable: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub bwrap_network: String,
+    #[serde(default)]
+    pub bwrap_read_only_root: bool,
 }
 
 fn default_language() -> String { "fi".to_string() }
@@ -187,6 +249,36 @@ impl Default for UiSettings {
             mcp: McpSettings::default(),
             notes_recall: NotesRecallSettings::default(),
             scaffold: ScaffoldSettings::default(),
+            core_config_path: String::new(),
+            routing_state_db: String::new(),
+            lan_allowlist: String::new(),
+            tool_loop_default: false,
+            hot_reload: false,
+            auto_sync_models: String::new(),
+            rate_limits_enabled: false,
+            prompt_guard_enabled: None,
+            prompt_guard_model_path: String::new(),
+            prompt_guard_filter_web: false,
+            run_shell_enabled: false,
+            run_shell_mode: String::new(),
+            run_shell_runner: String::new(),
+            run_shell_sandbox_profile: String::new(),
+            run_shell_sandbox_runner: String::new(),
+            run_shell_timeout_max: 0,
+            run_shell_allowlist: String::new(),
+            run_shell_denylist: String::new(),
+            run_shell_env_allowlist: String::new(),
+            git_write_enabled: false,
+            git_write_require_confirm: true,
+            git_write_require_clean_checkout: false,
+            git_write_protected_branches: String::new(),
+            oci_executable: String::new(),
+            oci_image: String::new(),
+            oci_network: String::new(),
+            oci_read_only_root: false,
+            bwrap_executable: String::new(),
+            bwrap_network: String::new(),
+            bwrap_read_only_root: false,
         }
     }
 }
@@ -205,6 +297,10 @@ pub fn default_settings_file() -> Option<PathBuf> {
 pub fn load_settings(path: &PathBuf) -> UiSettings {
     let Ok(data) = fs::read_to_string(path) else { return UiSettings::default(); };
     toml::from_str(&data).unwrap_or_default()
+}
+
+pub fn load_global_settings() -> UiSettings {
+    default_settings_file().map(|p| load_settings(&p)).unwrap_or_default()
 }
 
 pub fn resolve_catalog_dir(settings_file: &Path, directory: &Path) -> PathBuf {

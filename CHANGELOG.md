@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Split GTK4 UI persistence: keep project-specific data in project settings files and store machine/program settings (core config path, routing DB, LAN allowlist, prompt guard, sandbox/git-write, OCI/bwrap, tool-loop/hot-reload/rate-limit/auto-sync defaults) in global GTK4 UI settings, with backward-compatible fallback from legacy project files.
+- Prune stale model-limit/response-token overrides for providers not used by the selected project when opening/saving the GTK4 Model limits window.
 - Make GTK4 chat view auto-scroll to the bottom reliably when new or streamed messages are appended.
 - Extend core non-chat model name filtering (music/lyria/kokoro/banana/speech/sound/sfx) and drop obvious non-chat candidates before routing/quality selection to avoid noisy or unsuitable model attempts.
 - Add a last-resort context compaction for oversized retry prompts (keep system + latest messages) before reporting context-budget exhaustion.

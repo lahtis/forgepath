@@ -59,6 +59,10 @@ pub(super) fn rebuild_project_settings_page(
         crate::services::project_settings::load_project_settings(&project_path),
     ));
     let cfg_init = cfg.borrow().clone();
+    let global = std::rc::Rc::new(std::cell::RefCell::new(
+        crate::services::settings::load_global_settings(),
+    ));
+    let global_init = global.borrow().clone();
 
     let hint = gtk4::Label::builder()
         .label(&t.text("ui-project-settings-hint"))
@@ -93,7 +97,8 @@ pub(super) fn rebuild_project_settings_page(
     page.append(&dry_run);
     page.append(&no_branch);
 
-    let core_cfg = gtk4::Entry::builder().text(&cfg_init.core_config_path).placeholder_text(&t.text("ui-project-settings-core-config-placeholder")).build();
+    let core_config_path_init = if !global_init.core_config_path.trim().is_empty() { global_init.core_config_path.clone() } else { cfg_init.core_config_path.clone() };
+    let core_cfg = gtk4::Entry::builder().text(&core_config_path_init).placeholder_text(&t.text("ui-project-settings-core-config-placeholder")).build();
     page.append(&ui::settings_row(&t.text("ui-project-settings-core-config"), &core_cfg));
     let db_label = t.text("ui-project-routing-db");
     let routing_db = crate::ui::combo_box_text();
@@ -101,7 +106,8 @@ pub(super) fn rebuild_project_settings_page(
     routing_db.append(Some("auto"), &t.text("ui-project-routing-db-auto"));
     routing_db.append(Some("off"), &t.text("ui-project-routing-db-off"));
     routing_db.append(Some("custom"), &t.text("ui-project-routing-db-custom"));
-    routing_db.set_active_id(Some(match cfg_init.routing_state_db.as_str() {
+    let routing_state_db_init = if !global_init.routing_state_db.trim().is_empty() { global_init.routing_state_db.clone() } else { cfg_init.routing_state_db.clone() };
+    routing_db.set_active_id(Some(match routing_state_db_init.as_str() {
         "auto" => "auto",
         "off" => "off",
         "" => "inherit",
@@ -113,7 +119,7 @@ pub(super) fn rebuild_project_settings_page(
     routing_db_path.set_placeholder_text(Some(&path_label));
     let routing_path_row = ui::settings_row(&path_label, &routing_db_path);
     if routing_db.active_id().as_deref() == Some("custom") {
-        routing_db_path.set_text(&cfg_init.routing_state_db);
+        routing_db_path.set_text(&routing_state_db_init);
     }
     routing_path_row.set_visible(routing_db.active_id().as_deref() == Some("custom"));
     let path_input = routing_path_row.downgrade();
@@ -125,8 +131,9 @@ pub(super) fn rebuild_project_settings_page(
     page.append(&routing_path_row);
 
     let lan_label = t.text("ui-project-lan-allowlist");
+    let lan_allowlist_init = if !global_init.lan_allowlist.trim().is_empty() { global_init.lan_allowlist.clone() } else { cfg_init.lan_allowlist.clone() };
     let lan_allowlist_entry = gtk4::Entry::builder()
-        .text(&cfg_init.lan_allowlist)
+        .text(&lan_allowlist_init)
         .placeholder_text(&t.text("ui-project-lan-allowlist-placeholder"))
         .build();
     page.append(&ui::settings_row(&lan_label, &lan_allowlist_entry));
@@ -143,11 +150,11 @@ pub(super) fn rebuild_project_settings_page(
     page.append(&ui::settings_row(&t.text("ui-model-limits-title"), &model_limits));
 
     let tool_loop_cb = gtk4::CheckButton::with_label(&t.text("ui-project-tool-loop"));
-    tool_loop_cb.set_active(cfg_init.tool_loop_default);
+    tool_loop_cb.set_active(if global_init.tool_loop_default || cfg_init.tool_loop_default { true } else { false });
     let hot_reload_cb = gtk4::CheckButton::with_label(&t.text("ui-project-hot-reload"));
-    hot_reload_cb.set_active(cfg_init.hot_reload);
+    hot_reload_cb.set_active(if global_init.hot_reload || cfg_init.hot_reload { true } else { false });
     let rate_limits_cb = gtk4::CheckButton::with_label(&t.text("ui-project-rate-limits"));
-    rate_limits_cb.set_active(cfg_init.rate_limits_enabled);
+    rate_limits_cb.set_active(if global_init.rate_limits_enabled || cfg_init.rate_limits_enabled { true } else { false });
     page.append(&tool_loop_cb);
     page.append(&hot_reload_cb);
     page.append(&rate_limits_cb);
@@ -157,7 +164,8 @@ pub(super) fn rebuild_project_settings_page(
     auto_sync.append(Some("off"), &t.text("ui-project-auto-sync-off"));
     auto_sync.append(Some("suggest"), &t.text("ui-project-auto-sync-suggest"));
     auto_sync.append(Some("apply"), &t.text("ui-project-auto-sync-apply"));
-    auto_sync.set_active_id(Some(match cfg_init.auto_sync_models.as_str() { "suggest" => "suggest", "apply" => "apply", _ => "off" }));
+    let auto_sync_init = if !global_init.auto_sync_models.trim().is_empty() { global_init.auto_sync_models.clone() } else { cfg_init.auto_sync_models.clone() };
+    auto_sync.set_active_id(Some(match auto_sync_init.as_str() { "suggest" => "suggest", "apply" => "apply", _ => "off" }));
     page.append(&ui::settings_row(&auto_sync_label, &auto_sync));
 
     let role_page = gtk4::Box::builder().orientation(gtk4::Orientation::Vertical)
@@ -689,7 +697,8 @@ pub(super) fn rebuild_project_settings_page(
     ] {
         guard_mode.append(Some(id), &t.text(label));
     }
-    guard_mode.set_active_id(Some(match cfg_init.prompt_guard_enabled {
+    let prompt_guard_enabled_init = global_init.prompt_guard_enabled.or(cfg_init.prompt_guard_enabled);
+    guard_mode.set_active_id(Some(match prompt_guard_enabled_init {
         Some(true) => "on",
         Some(false) => "off",
         None => "inherit",
@@ -697,7 +706,7 @@ pub(super) fn rebuild_project_settings_page(
     security_page.append(&ui::settings_row(&guard_label, &guard_mode));
 
     let guard_model_label = t.text("ui-project-prompt-guard-model");
-    let guard_model = gtk4::Entry::builder().text(&cfg_init.prompt_guard_model_path).build();
+    let guard_model = gtk4::Entry::builder().text(&if !global_init.prompt_guard_model_path.trim().is_empty() { global_init.prompt_guard_model_path.clone() } else { cfg_init.prompt_guard_model_path.clone() }).build();
     let guard_model_row = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
     guard_model_row.append(&ui::settings_row(&guard_model_label, &guard_model));
     let guard_download = gtk4::Button::with_label(&t.text("prompt-guard-models-title"));
@@ -722,7 +731,7 @@ pub(super) fn rebuild_project_settings_page(
     guard_web_mode.set_widget_name("prompt-guard-web-mode");
     guard_web_mode.append(Some("warn"), &t.text("ui-project-prompt-guard-web-warn"));
     guard_web_mode.append(Some("filter"), &t.text("ui-project-prompt-guard-web-filter"));
-    guard_web_mode.set_active_id(Some(if cfg_init.prompt_guard_filter_web { "filter" } else { "warn" }));
+    guard_web_mode.set_active_id(Some(if if global_init.prompt_guard_filter_web || cfg_init.prompt_guard_filter_web { true } else { false } { "filter" } else { "warn" }));
     guard_model_row.append(&ui::settings_row(&guard_web_label, &guard_web_mode));
     guard_model_row.set_visible(guard_mode.active_id().as_deref() == Some("on"));
     let model_row = guard_model_row.downgrade();
@@ -734,7 +743,7 @@ pub(super) fn rebuild_project_settings_page(
     security_page.append(&guard_model_row);
 
     let run_shell_enabled_cb = gtk4::CheckButton::with_label(&t.text("ui-project-run-shell-enabled"));
-    run_shell_enabled_cb.set_active(cfg_init.run_shell_enabled);
+    run_shell_enabled_cb.set_active(if global_init.run_shell_enabled || cfg_init.run_shell_enabled { true } else { false });
     security_page.append(&run_shell_enabled_cb);
 
     let run_shell_mode = crate::ui::combo_box_text();
@@ -745,24 +754,27 @@ pub(super) fn rebuild_project_settings_page(
 
     let run_shell_runner = crate::ui::combo_box_text();
     for id in ["local", "oci", "bwrap"] { run_shell_runner.append(Some(id), id); }
-    run_shell_runner.set_active_id(Some(match cfg_init.run_shell_runner.as_str() { "oci" => "oci", "bwrap" => "bwrap", _ => "local" }));
+    let run_shell_runner_init = if !global_init.run_shell_runner.trim().is_empty() { global_init.run_shell_runner.clone() } else { cfg_init.run_shell_runner.clone() };
+    run_shell_runner.set_active_id(Some(match run_shell_runner_init.as_str() { "oci" => "oci", "bwrap" => "bwrap", _ => "local" }));
     security_page.append(&ui::settings_row(&t.text("ui-project-run-shell-runner"), &run_shell_runner));
 
     let sandbox_profile = crate::ui::combo_box_text();
     for (id, label) in [("off","off"),("ci","ci"),("always","always")] { sandbox_profile.append(Some(id), label); }
-    sandbox_profile.set_active_id(Some(match cfg_init.run_shell_sandbox_profile.as_str() { "ci"=>"ci","always"=>"always",_=>"off" }));
+    let sandbox_profile_init = if !global_init.run_shell_sandbox_profile.trim().is_empty() { global_init.run_shell_sandbox_profile.clone() } else { cfg_init.run_shell_sandbox_profile.clone() };
+    sandbox_profile.set_active_id(Some(match sandbox_profile_init.as_str() { "ci"=>"ci","always"=>"always",_=>"off" }));
     security_page.append(&ui::settings_row(&t.text("ui-project-run-shell-sandbox-profile"), &sandbox_profile));
 
     let sandbox_runner = crate::ui::combo_box_text();
     for id in ["bwrap", "oci"] { sandbox_runner.append(Some(id), id); }
-    sandbox_runner.set_active_id(Some(match cfg_init.run_shell_sandbox_runner.as_str() { "oci"=>"oci", _=>"bwrap" }));
+    let sandbox_runner_init = if !global_init.run_shell_sandbox_runner.trim().is_empty() { global_init.run_shell_sandbox_runner.clone() } else { cfg_init.run_shell_sandbox_runner.clone() };
+    sandbox_runner.set_active_id(Some(match sandbox_runner_init.as_str() { "oci"=>"oci", _=>"bwrap" }));
     security_page.append(&ui::settings_row(&t.text("ui-project-run-shell-sandbox-runner"), &sandbox_runner));
 
-    let timeout_entry = gtk4::Entry::builder().text(if cfg_init.run_shell_timeout_max==0 { "".into() } else { cfg_init.run_shell_timeout_max.to_string() }).placeholder_text("300").build();
+    let timeout_entry = gtk4::Entry::builder().text(if if global_init.run_shell_timeout_max > 0 { global_init.run_shell_timeout_max } else { cfg_init.run_shell_timeout_max }==0 { "".into() } else { if global_init.run_shell_timeout_max > 0 { global_init.run_shell_timeout_max } else { cfg_init.run_shell_timeout_max }.to_string() }).placeholder_text("300").build();
     security_page.append(&ui::settings_row(&t.text("ui-project-run-shell-timeout"), &timeout_entry));
 
     let allowlist_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(6).bottom_margin(6).left_margin(6).right_margin(6).build();
-    allowlist_view.buffer().set_text(&cfg_init.run_shell_allowlist);
+    allowlist_view.buffer().set_text({ let v = if !global_init.run_shell_allowlist.trim().is_empty() { global_init.run_shell_allowlist.clone() } else { cfg_init.run_shell_allowlist.clone() }; &v });
     let allowlist_label = t.text("ui-project-run-shell-allowlist");
     allowlist_view.update_property(&[gtk4::accessible::Property::Label(&allowlist_label)]);
     let allowlist_scroll = gtk4::ScrolledWindow::builder()
@@ -770,48 +782,48 @@ pub(super) fn rebuild_project_settings_page(
     security_page.append(&ui::settings_row(&allowlist_label, &allowlist_scroll));
 
     let denylist_view = gtk4::TextView::builder().wrap_mode(gtk4::WrapMode::WordChar).top_margin(6).bottom_margin(6).left_margin(6).right_margin(6).build();
-    denylist_view.buffer().set_text(&cfg_init.run_shell_denylist);
+    denylist_view.buffer().set_text({ let v = if !global_init.run_shell_denylist.trim().is_empty() { global_init.run_shell_denylist.clone() } else { cfg_init.run_shell_denylist.clone() }; &v });
     let denylist_label = t.text("ui-project-run-shell-denylist");
     denylist_view.update_property(&[gtk4::accessible::Property::Label(&denylist_label)]);
     let denylist_scroll = gtk4::ScrolledWindow::builder()
         .min_content_height(50).has_frame(true).child(&denylist_view).build();
     security_page.append(&ui::settings_row(&denylist_label, &denylist_scroll));
 
-    let env_allow_entry = gtk4::Entry::builder().text(&cfg_init.run_shell_env_allowlist).placeholder_text("PATH,HOME,LANG").build();
+    let env_allow_entry = gtk4::Entry::builder().text(&(if !global_init.run_shell_env_allowlist.trim().is_empty() { global_init.run_shell_env_allowlist.clone() } else { cfg_init.run_shell_env_allowlist.clone() })).placeholder_text("PATH,HOME,LANG").build();
     security_page.append(&ui::settings_row(&t.text("ui-project-run-shell-env-allowlist"), &env_allow_entry));
 
     // git_write
     let git_title = gtk4::Label::builder().label(&t.text("ui-project-git-write-title")).halign(gtk4::Align::Start).css_classes(["heading"]).margin_top(8).build();
     security_page.append(&git_title);
     let git_write_enabled_cb = gtk4::CheckButton::with_label(&t.text("ui-project-git-write-enabled"));
-    git_write_enabled_cb.set_active(cfg_init.git_write_enabled);
+    git_write_enabled_cb.set_active(if global_init.git_write_enabled || cfg_init.git_write_enabled { true } else { false });
     let git_write_confirm_cb = gtk4::CheckButton::with_label(&t.text("ui-project-git-write-confirm"));
-    git_write_confirm_cb.set_active(cfg_init.git_write_require_confirm);
+    git_write_confirm_cb.set_active(global_init.git_write_require_confirm || cfg_init.git_write_require_confirm);
     let git_write_clean_cb = gtk4::CheckButton::with_label(&t.text("ui-project-git-write-clean"));
-    git_write_clean_cb.set_active(cfg_init.git_write_require_clean_checkout);
+    git_write_clean_cb.set_active(if global_init.git_write_require_clean_checkout || cfg_init.git_write_require_clean_checkout { true } else { false });
     security_page.append(&git_write_enabled_cb);
     security_page.append(&git_write_confirm_cb);
     security_page.append(&git_write_clean_cb);
-    let protected_entry = gtk4::Entry::builder().text(&cfg_init.git_write_protected_branches).placeholder_text("main,master").build();
+    let protected_entry = gtk4::Entry::builder().text(&(if !global_init.git_write_protected_branches.trim().is_empty() { global_init.git_write_protected_branches.clone() } else { cfg_init.git_write_protected_branches.clone() })).placeholder_text("main,master").build();
     security_page.append(&ui::settings_row(&t.text("ui-project-git-write-protected"), &protected_entry));
 
     // OCI/bwrap
     let oci_title = gtk4::Label::builder().label(&t.text("ui-project-oci-title")).halign(gtk4::Align::Start).css_classes(["heading"]).margin_top(8).build();
     security_page.append(&oci_title);
-    let oci_exec = gtk4::Entry::builder().text(&cfg_init.oci_executable).placeholder_text("docker").build();
-    let oci_image = gtk4::Entry::builder().text(&cfg_init.oci_image).placeholder_text("python:3.12-slim").build();
-    let oci_network = gtk4::Entry::builder().text(&cfg_init.oci_network).placeholder_text("none").build();
+    let oci_exec = gtk4::Entry::builder().text(&(if !global_init.oci_executable.trim().is_empty() { global_init.oci_executable.clone() } else { cfg_init.oci_executable.clone() })).placeholder_text("docker").build();
+    let oci_image = gtk4::Entry::builder().text(&(if !global_init.oci_image.trim().is_empty() { global_init.oci_image.clone() } else { cfg_init.oci_image.clone() })).placeholder_text("python:3.12-slim").build();
+    let oci_network = gtk4::Entry::builder().text(&(if !global_init.oci_network.trim().is_empty() { global_init.oci_network.clone() } else { cfg_init.oci_network.clone() })).placeholder_text("none").build();
     let oci_ro = gtk4::CheckButton::with_label(&t.text("ui-project-oci-read-only-root"));
-    oci_ro.set_active(cfg_init.oci_read_only_root);
+    oci_ro.set_active(if global_init.oci_read_only_root || cfg_init.oci_read_only_root { true } else { false });
     security_page.append(&ui::settings_row(&t.text("ui-project-oci-executable"), &oci_exec));
     security_page.append(&ui::settings_row(&t.text("ui-project-oci-image"), &oci_image));
     security_page.append(&ui::settings_row(&t.text("ui-project-oci-network"), &oci_network));
     security_page.append(&oci_ro);
 
-    let bwrap_exec = gtk4::Entry::builder().text(&cfg_init.bwrap_executable).placeholder_text("bwrap").build();
-    let bwrap_network = gtk4::Entry::builder().text(&cfg_init.bwrap_network).placeholder_text("none").build();
+    let bwrap_exec = gtk4::Entry::builder().text(&(if !global_init.bwrap_executable.trim().is_empty() { global_init.bwrap_executable.clone() } else { cfg_init.bwrap_executable.clone() })).placeholder_text("bwrap").build();
+    let bwrap_network = gtk4::Entry::builder().text(&(if !global_init.bwrap_network.trim().is_empty() { global_init.bwrap_network.clone() } else { cfg_init.bwrap_network.clone() })).placeholder_text("none").build();
     let bwrap_ro = gtk4::CheckButton::with_label(&t.text("ui-project-bwrap-read-only-root"));
-    bwrap_ro.set_active(cfg_init.bwrap_read_only_root);
+    bwrap_ro.set_active(if global_init.bwrap_read_only_root || cfg_init.bwrap_read_only_root { true } else { false });
     security_page.append(&ui::settings_row(&t.text("ui-project-bwrap-executable"), &bwrap_exec));
     security_page.append(&ui::settings_row(&t.text("ui-project-bwrap-network"), &bwrap_network));
     security_page.append(&bwrap_ro);
@@ -837,52 +849,92 @@ pub(super) fn rebuild_project_settings_page(
         next.notes = notes_text;
         next.dry_run_default = dry_run.is_active();
         next.no_branch_default = no_branch.is_active();
-        next.core_config_path = core_cfg.text().trim().to_string();
-        next.routing_state_db = match routing_db.active_id().as_deref() {
+        // Program/machine settings are stored globally (not per project).
+        let mut global_next = crate::services::settings::load_global_settings();
+        global_next.core_config_path = core_cfg.text().trim().to_string();
+        global_next.routing_state_db = match routing_db.active_id().as_deref() {
             Some("auto") => "auto".into(),
             Some("off") => "off".into(),
             Some("custom") => routing_db_path.text().trim().to_string(),
             _ => String::new(),
         };
-        next.lan_allowlist = lan_allowlist_entry.text().trim().to_string();
-        next.tool_loop_default = tool_loop_cb.is_active();
-        next.hot_reload = hot_reload_cb.is_active();
-        next.rate_limits_enabled = rate_limits_cb.is_active();
-        next.auto_sync_models = auto_sync.active_id().unwrap_or_else(|| "off".into()).to_string();
-        next.prompt_guard_enabled = match guard_mode.active_id().as_deref() {
+        global_next.lan_allowlist = lan_allowlist_entry.text().trim().to_string();
+        global_next.tool_loop_default = tool_loop_cb.is_active();
+        global_next.hot_reload = hot_reload_cb.is_active();
+        global_next.rate_limits_enabled = rate_limits_cb.is_active();
+        global_next.auto_sync_models = auto_sync.active_id().unwrap_or_else(|| "off".into()).to_string();
+        global_next.prompt_guard_enabled = match guard_mode.active_id().as_deref() {
             Some("on") => Some(true),
             Some("off") => Some(false),
             _ => None,
         };
-        next.prompt_guard_model_path = guard_model.text().trim().to_owned();
-        next.prompt_guard_filter_web = guard_web_mode.active_id().as_deref() == Some("filter");
-        if next.prompt_guard_enabled == Some(true) && next.prompt_guard_model_path.is_empty() {
+        global_next.prompt_guard_model_path = guard_model.text().trim().to_owned();
+        global_next.prompt_guard_filter_web = guard_web_mode.active_id().as_deref() == Some("filter");
+        if global_next.prompt_guard_enabled == Some(true) && global_next.prompt_guard_model_path.is_empty() {
             save_status.set_label(&crate::i18n::t(lang, "ui-project-prompt-guard-missing-model"));
             guard_model.grab_focus();
             return;
         }
-        next.run_shell_enabled = run_shell_enabled_cb.is_active();
-        next.run_shell_mode = run_shell_mode.active_id().unwrap_or_else(|| "allowlist".into()).to_string();
-        next.run_shell_runner = run_shell_runner.active_id().unwrap_or_else(|| "local".into()).to_string();
-        next.run_shell_sandbox_profile = sandbox_profile.active_id().unwrap_or_else(|| "off".into()).to_string();
-        next.run_shell_sandbox_runner = sandbox_runner.active_id().unwrap_or_else(|| "bwrap".into()).to_string();
-        next.run_shell_timeout_max = timeout_entry.text().trim().parse::<u32>().unwrap_or(0);
+        global_next.run_shell_enabled = run_shell_enabled_cb.is_active();
+        global_next.run_shell_mode = run_shell_mode.active_id().unwrap_or_else(|| "allowlist".into()).to_string();
+        global_next.run_shell_runner = run_shell_runner.active_id().unwrap_or_else(|| "local".into()).to_string();
+        global_next.run_shell_sandbox_profile = sandbox_profile.active_id().unwrap_or_else(|| "off".into()).to_string();
+        global_next.run_shell_sandbox_runner = sandbox_runner.active_id().unwrap_or_else(|| "bwrap".into()).to_string();
+        global_next.run_shell_timeout_max = timeout_entry.text().trim().parse::<u32>().unwrap_or(0);
         let (as_, ae) = allowlist_view.buffer().bounds();
-        next.run_shell_allowlist = allowlist_view.buffer().text(&as_, &ae, false).to_string();
+        global_next.run_shell_allowlist = allowlist_view.buffer().text(&as_, &ae, false).to_string();
         let (ds_, de) = denylist_view.buffer().bounds();
-        next.run_shell_denylist = denylist_view.buffer().text(&ds_, &de, false).to_string();
-        next.run_shell_env_allowlist = env_allow_entry.text().trim().to_string();
-        next.git_write_enabled = git_write_enabled_cb.is_active();
-        next.git_write_require_confirm = git_write_confirm_cb.is_active();
-        next.git_write_require_clean_checkout = git_write_clean_cb.is_active();
-        next.git_write_protected_branches = protected_entry.text().trim().to_string();
-        next.oci_executable = oci_exec.text().trim().to_string();
-        next.oci_image = oci_image.text().trim().to_string();
-        next.oci_network = oci_network.text().trim().to_string();
-        next.oci_read_only_root = oci_ro.is_active();
-        next.bwrap_executable = bwrap_exec.text().trim().to_string();
-        next.bwrap_network = bwrap_network.text().trim().to_string();
-        next.bwrap_read_only_root = bwrap_ro.is_active();
+        global_next.run_shell_denylist = denylist_view.buffer().text(&ds_, &de, false).to_string();
+        global_next.run_shell_env_allowlist = env_allow_entry.text().trim().to_string();
+        global_next.git_write_enabled = git_write_enabled_cb.is_active();
+        global_next.git_write_require_confirm = git_write_confirm_cb.is_active();
+        global_next.git_write_require_clean_checkout = git_write_clean_cb.is_active();
+        global_next.git_write_protected_branches = protected_entry.text().trim().to_string();
+        global_next.oci_executable = oci_exec.text().trim().to_string();
+        global_next.oci_image = oci_image.text().trim().to_string();
+        global_next.oci_network = oci_network.text().trim().to_string();
+        global_next.oci_read_only_root = oci_ro.is_active();
+        global_next.bwrap_executable = bwrap_exec.text().trim().to_string();
+        global_next.bwrap_network = bwrap_network.text().trim().to_string();
+        global_next.bwrap_read_only_root = bwrap_ro.is_active();
+        let global_save = crate::services::settings::default_settings_file()
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "no config dir"))
+            .and_then(|path| crate::services::settings::save_settings(&path, &global_next));
+        if let Err(error) = global_save {
+            save_status.set_label(&crate::i18n::tf(lang, "ui-project-settings-save-error", &[("error", &error.to_string())]));
+            return;
+        }
+        // Clear moved fields from project file (kept only for backward-compat loading).
+        next.core_config_path.clear();
+        next.routing_state_db.clear();
+        next.lan_allowlist.clear();
+        next.tool_loop_default = false;
+        next.hot_reload = false;
+        next.rate_limits_enabled = false;
+        next.auto_sync_models.clear();
+        next.prompt_guard_enabled = None;
+        next.prompt_guard_model_path.clear();
+        next.prompt_guard_filter_web = false;
+        next.run_shell_enabled = false;
+        next.run_shell_mode.clear();
+        next.run_shell_runner.clear();
+        next.run_shell_sandbox_profile.clear();
+        next.run_shell_sandbox_runner.clear();
+        next.run_shell_timeout_max = 0;
+        next.run_shell_allowlist.clear();
+        next.run_shell_denylist.clear();
+        next.run_shell_env_allowlist.clear();
+        next.git_write_enabled = false;
+        next.git_write_require_confirm = true;
+        next.git_write_require_clean_checkout = false;
+        next.git_write_protected_branches.clear();
+        next.oci_executable.clear();
+        next.oci_image.clear();
+        next.oci_network.clear();
+        next.oci_read_only_root = false;
+        next.bwrap_executable.clear();
+        next.bwrap_network.clear();
+        next.bwrap_read_only_root = false;
         collect_provider_modes(&mut next);
         if let Err(error) = ui::project_providers::sync_backup_graph(&mut next) {
             save_status.set_label(&crate::i18n::tf(lang, "ui-project-settings-save-error", &[("error", &error)]));
