@@ -260,14 +260,6 @@ struct ModelRowData {
     used: bool,
 }
 
-fn compact_token_input(input: &gtk4::SpinButton) {
-    // The largest permitted token count has seven digits.
-    input.set_width_chars(7);
-    input.set_max_width_chars(7);
-    input.set_hexpand(false);
-    input.set_halign(gtk4::Align::Start);
-}
-
 fn rebuild_rows(
     list: &gtk4::Box,
     rows: &std::rc::Rc<std::cell::RefCell<Vec<Row>>>,
@@ -326,7 +318,6 @@ fn rebuild_rows(
         let adj = gtk4::Adjustment::new(current.unwrap_or(0) as f64, 0.0, 2_000_000.0, 1024.0, 8192.0, 0.0);
         let spin = crate::ui::spin_button(Some(&adj), 1024.0, 0);
         spin.set_snap_to_ticks(false);
-        compact_token_input(&spin);
         spin.set_value(current.unwrap_or(0) as f64);
         spin.set_sensitive(current.is_some());
         let spin2 = spin.clone();
@@ -346,8 +337,12 @@ fn rebuild_rows(
                     .and_then(|models| models.get(&item.model)).copied().unwrap_or(0);
                 let adjustment = gtk4::Adjustment::new(f64::from(value), 0.0, 2_000_000.0, 100.0, 1000.0, 0.0);
                 let input = crate::ui::spin_button(Some(&adjustment), 100.0, 0);
-                fields.append(&crate::ui::settings_row(&i18n::t(lang, label), &input));
-                compact_token_input(&input);
+                let caption = i18n::t(lang, label);
+                input.update_property(&[gtk4::accessible::Property::Label(&caption)]);
+                let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+                row.append(&gtk4::Label::builder().label(&caption).xalign(0.0).hexpand(true).build());
+                row.append(&input);
+                fields.append(&row);
                 (role, input)
             }).collect();
         response.set_child(Some(&fields));
