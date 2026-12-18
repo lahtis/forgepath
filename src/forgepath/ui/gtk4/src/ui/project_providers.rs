@@ -1192,6 +1192,7 @@ pub fn project_run_config(
     let tool_loop_default = ui_settings.tool_loop_default || saved.tool_loop_default;
     let hot_reload = ui_settings.hot_reload || saved.hot_reload;
     let auto_sync_models = if !ui_settings.auto_sync_models.trim().is_empty() { ui_settings.auto_sync_models.clone() } else { saved.auto_sync_models.clone() };
+    let max_quota_attempts_per_account = ui_settings.max_quota_attempts_per_account.or(saved.max_quota_attempts_per_account);
     let rate_limits_enabled = ui_settings.rate_limits_enabled || saved.rate_limits_enabled;
     let run_shell_enabled = ui_settings.run_shell_enabled || saved.run_shell_enabled;
     let run_shell_mode = if !ui_settings.run_shell_mode.trim().is_empty() { ui_settings.run_shell_mode.clone() } else { saved.run_shell_mode.clone() };
@@ -1230,6 +1231,7 @@ pub fn project_run_config(
         && !ui_settings.hot_reload
         && !ui_settings.rate_limits_enabled
         && ui_settings.auto_sync_models.trim().is_empty()
+        && ui_settings.max_quota_attempts_per_account.is_none()
         && ui_settings.lan_allowlist.trim().is_empty()
         && !ui_settings.run_shell_enabled
         && !ui_settings.git_write_enabled
@@ -1333,6 +1335,11 @@ pub fn project_run_config(
     let auto_sync = auto_sync_models.trim();
     if matches!(auto_sync, "suggest" | "apply") {
         agent.insert("auto_sync_models".into(), Value::String(auto_sync.to_string()));
+    }
+    if let Some(v) = max_quota_attempts_per_account {
+        if v >= 1 {
+            agent.insert("max_quota_attempts_per_account".into(), Value::Integer(v as i64));
+        }
     }
     if rate_limits_enabled {
         agent

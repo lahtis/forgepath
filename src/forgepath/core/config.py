@@ -1172,6 +1172,7 @@ class AgentConfig:
     cooldown_seconds: int = 900
     max_cooldown_seconds: int = 3600
     max_llm_calls_per_run: int = 40
+    max_quota_attempts_per_account: int = 1
     max_planner_retries: int = DEFAULT_MAX_PLANNER_RETRIES
     coder_repo_map_chars: int = DEFAULT_CODER_REPO_MAP_CHARS
     coder_response_tokens: int | None = None
@@ -1399,6 +1400,7 @@ class AgentConfig:
         cooldown_seconds = int(agent_raw.get("cooldown_seconds", 900))
         max_cooldown_seconds = int(agent_raw.get("max_cooldown_seconds", max(cooldown_seconds * 8, 3600)))
         max_llm_calls_per_run = int(agent_raw.get("max_llm_calls_per_run", 40))
+        max_quota_attempts_per_account = max(1, int(agent_raw.get("max_quota_attempts_per_account", 1)))
         max_planner_retries = agent_raw.get("max_planner_retries", DEFAULT_MAX_PLANNER_RETRIES)
         max_retries = max(1, int(agent_raw.get("max_retries", 3)))
         run_deadline_seconds = max(0, int(agent_raw.get("run_deadline_seconds", 0)))
@@ -1633,6 +1635,7 @@ class AgentConfig:
             cooldown_seconds=cooldown_seconds,
             max_cooldown_seconds=max_cooldown_seconds,
             max_llm_calls_per_run=max_llm_calls_per_run,
+            max_quota_attempts_per_account=max_quota_attempts_per_account,
             max_planner_retries=max_planner_retries,
             coder_repo_map_chars=agent_raw.get("coder_repo_map_chars", DEFAULT_CODER_REPO_MAP_CHARS),
             coder_response_tokens=agent_raw.get("coder_response_tokens"),
@@ -1751,6 +1754,8 @@ class AgentConfig:
             raise ValueError("agent.max_cooldown_seconds cannot be negative")
         if self.max_llm_calls_per_run < 1:
             raise ValueError("agent.max_llm_calls_per_run must be >= 1")
+        if type(self.max_quota_attempts_per_account) is not int or self.max_quota_attempts_per_account < 1:
+            raise ValueError("agent.max_quota_attempts_per_account must be >= 1")
         if type(self.max_planner_retries) is not int or self.max_planner_retries < 0:
             raise ValueError("agent.max_planner_retries must be a non-negative integer")
         if type(self.coder_repo_map_chars) is not int or self.coder_repo_map_chars < 0:
@@ -1813,6 +1818,7 @@ class AgentConfig:
             "cooldown_seconds": self.cooldown_seconds,
             "max_cooldown_seconds": self.max_cooldown_seconds,
             "max_llm_calls_per_run": self.max_llm_calls_per_run,
+            "max_quota_attempts_per_account": self.max_quota_attempts_per_account,
             "max_planner_retries": self.max_planner_retries,
             "coder_repo_map_chars": self.coder_repo_map_chars,
             "planner_repo_map_chars": self.planner_repo_map_chars,

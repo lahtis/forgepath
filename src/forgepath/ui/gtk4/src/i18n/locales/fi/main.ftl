@@ -696,6 +696,7 @@ ui-project-tool-loop = Työkalusilmukka (oletus)
 ui-project-hot-reload = Lataa asetukset uudelleen muutoksesta
 ui-project-rate-limits = Kiintiötietoinen reititys
 ui-project-auto-sync-models = Mallien automaattinen synkronointi
+ui-project-max-quota-attempts-per-account = Quota-yritysten enimmäismäärä per tili
 ui-project-auto-sync-off = Pois
 ui-project-auto-sync-suggest = Ehdota
 ui-project-auto-sync-apply = Toteuta (manuaalinen komento)

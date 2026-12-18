@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
-- Add a router account-quota breaker: after `insufficient_quota`/`QUOTA_EXCEEDED` the same provider account is skipped for the rest of the run (max 1 quota attempt per account) so failover moves to another provider instead of burning the run budget across the model list.
+- Add a router account-quota breaker: after `insufficient_quota`/`QUOTA_EXCEEDED` the same provider account is skipped for the rest of the run so failover moves to another provider instead of burning the run budget across the model list. The per-account quota attempt limit is configurable (`agent.max_quota_attempts_per_account`, GTK4 program settings) and the quota cooldown is persisted for other models on the same account across runs.
 - Downgrade stale-model warnings when a model is missing from `/models` but has already succeeded in a direct call, and only emit the "using available model before first request" replacement message when a replacement is actually selected.
 - Improve missing-model suggestions for versioned names (for example suggest a Gemini 3.x flash variant instead of no match).
 - Fix GTK4 project settings compile error (temporary allowlist/denylist strings).

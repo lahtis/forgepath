@@ -696,6 +696,7 @@ ui-project-tool-loop = Tool loop (default)
 ui-project-hot-reload = Hot reload config
 ui-project-rate-limits = Rate-limit aware routing
 ui-project-auto-sync-models = Auto-sync models
+ui-project-max-quota-attempts-per-account = Max quota attempts per account
 ui-project-auto-sync-off = Off
 ui-project-auto-sync-suggest = Suggest
 ui-project-auto-sync-apply = Apply (manual command)

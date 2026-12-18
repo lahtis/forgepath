@@ -972,9 +972,9 @@ Tavoite: yhdistää kevyt koodieditori ja ForgePath-agentti samaan transaktiomal
 - [x] **GFI-A5** Arvioi `ProviderEndpoint`-olion yhden mallin oletus ja tee tarvittava laajennus/rakenne dynamic-first-valinnalle.
   - Riippuvuudet. GFI-A1 (valmis).
   - Toteutus/arvio: yksi `model`-kenttä per endpoint-instanssi riittää candidate-malliksi, koska router luo vaihtoehdot `replace(ep, model=...)`. Lisätty `configured_model`-kenttä säilyttämään alkuperäinen konfiguroitu malli dynaamisen valinnan rinnalla (observability/debug/identity).
-- [x] **GFI-A6** Tilikohtainen quota-breaker: `insufficient_quota`/`QUOTA_EXCEEDED` estää saman provider/base_url/api_key -tilin muiden mallien kokeilun samassa ajossa (max 1 quota-yritys/tili), jotta run-budjetti ei pala mallilistaan.
+- [x] **GFI-A6** Tilikohtainen quota-breaker: `insufficient_quota`/`QUOTA_EXCEEDED` estää saman provider/base_url/api_key -tilin muiden mallien kokeilun, jotta run-budjetti ei pala mallilistaan.
   - Riippuvuudet. Routerin failover/cooldown/budjetti (valmis). GFI-A4 (valmis).
-  - Toteutus: router merkitsee tilikohtaisen quota-blokin ajokohtaisesti ja kirjaa `provider_account_quota_blocked`/`provider_account_quota_skip`; stale-malli kirjaa `listed_unverified`/direct-call-verified-tapauksen info-tasolla eikä korvaa mallia, ja versionumeroitu malli-ehdotus (esim. Gemini 3.x flash) toimii.
+  - Toteutus: router merkitsee tilikohtaisen quota-blokin ajokohtaisesti ja kirjaa `provider_account_quota_blocked`/`provider_account_quota_skip`; quota-yritysraja on konfiguroitava (`agent.max_quota_attempts_per_account`, GTK4 ohjelma-asetus) ja quota-cooldown persistetään saman tilin muille malleille myös seuraaviin ajoihin. Stale-malli kirjaa `listed_unverified`/direct-call-verified-tapauksen info-tasolla eikä korvaa mallia, ja versionumeroitu malli-ehdotus (esim. Gemini 3.x flash) toimii.
 
 ### B. Mallien kyvykkyys ja identiteetti
 

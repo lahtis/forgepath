@@ -962,3 +962,65 @@ def test_stale_model_warning_downgraded_when_direct_call_verified(monkeypatch, c
     assert stale[0][1]["suggested_model"] is None
     # No "using available model before first request" replacement warning.
     assert not any("using available model before first request" in r.message.lower() for r in caplog.records)
+
+
+def test_quota_attempt_limit_per_account_is_configurable(monkeypatch):
+    a1 = ProviderEndpoint("vaaya", "https://api.vaaya.example/v1", "m1", api_key_env="K1")
+    a2 = ProviderEndpoint("vaaya", "https://api.vaaya.example/v1", "m2", api_key_env="K1")
+    a3 = ProviderEndpoint("vaaya", "https://api.vaaya.example/v1", "m3", api_key_env="K1")
+    b1 = ProviderEndpoint("other", "https://other.example/v1", "ok", api_key_env="K2")
+    router = ModelRouter(
+        {"coder": [a1, a2, a3, b1]},
+        cooldown_seconds=60,
+        max_cooldown_seconds=300,
+        max_quota_attempts_per_account=2,
+    )
+    monkeypatch.setenv("K1", "k1")
+    monkeypatch.setenv("K2", "k2")
+    calls = []
+
+    def fake_post(ep, api_key, system_prompt, user_prompt, temperature=0.1):
+        calls.append((ep.name, ep.model))
+        if ep.name == "vaaya":
+            raise SafeHTTPError(
+                "API error",
+                kind="http",
+                status_code=402,
+                response_body=json.dumps({"error": {"code": "insufficient_quota", "message": "insufficient_quota"}}),
+            )
+        return "ok"
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
+    resp = router.complete("coder", "s", "u")
+    assert resp.provider_used == "other"
+    # Two quota attempts allowed for same account, third is blocked before call.
+    assert calls == [("vaaya", "m1"), ("vaaya", "m2"), ("other", "ok")]
+
+
+def test_quota_breaker_persists_cooldown_for_same_account_models(monkeypatch):
+    a1 = ProviderEndpoint("vaaya", "https://api.vaaya.example/v1", "m1", api_key_env="K1")
+    a2 = ProviderEndpoint("vaaya", "https://api.vaaya.example/v1", "m2", api_key_env="K1")
+    router = ModelRouter(
+        {"coder": [a1, a2]},
+        cooldown_seconds=60,
+        max_cooldown_seconds=300,
+        max_quota_attempts_per_account=1,
+    )
+    monkeypatch.setenv("K1", "k1")
+
+    def fake_post(ep, api_key, system_prompt, user_prompt, temperature=0.1):
+        raise SafeHTTPError(
+            "API error",
+            kind="http",
+            status_code=402,
+            response_body=json.dumps({"error": {"code": "insufficient_quota", "message": "insufficient_quota"}}),
+        )
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
+    with pytest.raises(RuntimeError):
+        router.complete("coder", "s", "u")
+
+    # The sibling model on the same account should also be on cooldown (persisted for next run).
+    h2 = router._get_health(a2)
+    assert h2.last_error_code == "QUOTA_EXCEEDED"
+    assert h2.open_until > 0

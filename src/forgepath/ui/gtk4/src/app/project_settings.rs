@@ -169,6 +169,12 @@ pub(super) fn rebuild_project_settings_page(
     auto_sync.set_active_id(Some(match auto_sync_init.as_str() { "suggest" => "suggest", "apply" => "apply", _ => "off" }));
     page.append(&ui::settings_row(&auto_sync_label, &auto_sync));
 
+    let quota_attempts = gtk4::SpinButton::with_range(1.0, 20.0, 1.0);
+    quota_attempts.set_digits(0);
+    let quota_attempts_init = global_init.max_quota_attempts_per_account.or(cfg_init.max_quota_attempts_per_account).unwrap_or(1);
+    quota_attempts.set_value(quota_attempts_init as f64);
+    page.append(&ui::settings_row(&t.text("ui-project-max-quota-attempts-per-account"), &quota_attempts));
+
     let role_page = gtk4::Box::builder().orientation(gtk4::Orientation::Vertical)
         .spacing(12).margin_top(20).margin_bottom(20).margin_start(20).margin_end(20).build();
     let collect_provider_modes = ui::project_providers::append_choices(&role_page, &project_path, &cfg_init, lang);
@@ -866,6 +872,7 @@ pub(super) fn rebuild_project_settings_page(
         global_next.hot_reload = hot_reload_cb.is_active();
         global_next.rate_limits_enabled = rate_limits_cb.is_active();
         global_next.auto_sync_models = auto_sync.active_id().unwrap_or_else(|| "off".into()).to_string();
+        global_next.max_quota_attempts_per_account = Some(quota_attempts.value() as u32).filter(|v| *v >= 1);
         global_next.prompt_guard_enabled = match guard_mode.active_id().as_deref() {
             Some("on") => Some(true),
             Some("off") => Some(false),
@@ -915,6 +922,7 @@ pub(super) fn rebuild_project_settings_page(
         next.hot_reload = false;
         next.rate_limits_enabled = false;
         next.auto_sync_models.clear();
+        next.max_quota_attempts_per_account = None;
         next.prompt_guard_enabled = None;
         next.prompt_guard_model_path.clear();
         next.prompt_guard_filter_web = false;

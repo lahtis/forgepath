@@ -38,6 +38,8 @@ pub struct ProjectUiSettings {
     pub hot_reload: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub auto_sync_models: String, // off|suggest|apply
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_quota_attempts_per_account: Option<u32>,
     #[serde(default)]
     pub rate_limits_enabled: bool,
 

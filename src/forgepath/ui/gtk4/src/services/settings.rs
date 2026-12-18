@@ -162,6 +162,8 @@ pub struct UiSettings {
     pub hot_reload: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub auto_sync_models: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_quota_attempts_per_account: Option<u32>,
     #[serde(default)]
     pub rate_limits_enabled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -255,6 +257,7 @@ impl Default for UiSettings {
             tool_loop_default: false,
             hot_reload: false,
             auto_sync_models: String::new(),
+            max_quota_attempts_per_account: None,
             rate_limits_enabled: false,
             prompt_guard_enabled: None,
             prompt_guard_model_path: String::new(),

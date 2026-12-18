@@ -175,6 +175,7 @@ class ModelRouter:
         cooldown_seconds: int = 900,
         max_cooldown_seconds: int | None = None,
         max_llm_calls_per_run: int = 40,
+        max_quota_attempts_per_account: int = 1,
         provider_endpoints: dict[str, ProviderEndpoint] | None = None,
         node_pool: NodePool | None = None,
         hot_reload: bool = False,
@@ -197,6 +198,7 @@ class ModelRouter:
         self.cooldown_seconds = max(1, int(cooldown_seconds))
         self.max_cooldown_seconds = max_cooldown_seconds or max(self.cooldown_seconds * 8, 3600)
         self.max_llm_calls_per_run = max(1, int(max_llm_calls_per_run))
+        self.max_quota_attempts_per_account = max(1, int(max_quota_attempts_per_account))
         self.stream_responses = False
         self.provider_endpoints = dict(provider_endpoints or {})
         self.node_pool = node_pool
@@ -306,6 +308,7 @@ class ModelRouter:
             cooldown_seconds=config.cooldown_seconds,
             max_cooldown_seconds=getattr(config, "max_cooldown_seconds", None),
             max_llm_calls_per_run=getattr(config, "max_llm_calls_per_run", 40),
+            max_quota_attempts_per_account=getattr(config, "max_quota_attempts_per_account", 1),
             provider_endpoints=providers,
             node_pool=node_pool,
             hot_reload=bool(getattr(config, "hot_reload", False)),
@@ -431,6 +434,7 @@ class ModelRouter:
         self.cooldown_seconds = max(1, int(getattr(new_config, "cooldown_seconds", self.cooldown_seconds)))
         self.max_cooldown_seconds = int(getattr(new_config, "max_cooldown_seconds", self.max_cooldown_seconds))
         self.max_llm_calls_per_run = max(1, int(getattr(new_config, "max_llm_calls_per_run", self.max_llm_calls_per_run)))
+        self.max_quota_attempts_per_account = max(1, int(getattr(new_config, "max_quota_attempts_per_account", self.max_quota_attempts_per_account)))
         self.hot_reload = bool(getattr(new_config, "hot_reload", self.hot_reload))
         self.model_policy = str(getattr(new_config, "model_policy", getattr(self, "model_policy", "dynamic-first")) or "dynamic-first").strip().lower()
         self.auto_sync_models = str(getattr(new_config, "auto_sync_models", getattr(self, "auto_sync_models", "off")) or "off").strip().lower()
@@ -785,6 +789,35 @@ class ModelRouter:
         found = list(models or [])
         self._model_list_cache[key] = (now, found)
         return list(found)
+
+    def _apply_account_quota_cooldown(self, account_scope: tuple[str, str], *, cooldown: float, norm) -> None:
+        """Persist quota cooldown for other endpoints sharing the same account scope."""
+        if cooldown <= 0:
+            cooldown = float(self.max_cooldown_seconds)
+        now = self._clock.monotonic()
+        seen: set[tuple[str, str]] = set()
+        candidates = list(self.provider_endpoints.values())
+        for chain in self.role_chains.values():
+            candidates.extend(chain)
+        for other in candidates:
+            ident = (str(getattr(other, "name", "")), str(getattr(other, "model", "")))
+            if ident in seen:
+                continue
+            seen.add(ident)
+            other_key = (other.base_url.rstrip("/"), os.environ.get(other.api_key_env, "") if other.api_key_env else "ollama")
+            if other_key != account_scope:
+                continue
+            h = self._get_health(other)
+            new_until = now + cooldown
+            if h.open_until >= new_until and h.last_error_code == getattr(norm, "code", None):
+                continue
+            h.failures = max(int(h.failures or 0), 1)
+            h.last_error_code = getattr(norm, "code", h.last_error_code)
+            h.open_until = max(float(h.open_until or 0.0), new_until)
+            h.half_open = False
+            h.cooldown_level = max(int(h.cooldown_level or 0), 1)
+            self._sync_legacy_cooldown(other)
+            self._persist_provider_health(other)
 
     def _mark_failure(
         self, ep: ProviderEndpoint, norm, exc: Exception, latency_ms: float | None = None,
@@ -1466,7 +1499,7 @@ class ModelRouter:
         # run budget on a hopeless model list.
         quota_blocked_accounts: dict[tuple[str, str], str] = {}
         provider_quota_attempts: dict[tuple[str, str], int] = {}
-        max_quota_attempts_per_account = 1
+        max_quota_attempts_per_account = max(1, int(getattr(self, "max_quota_attempts_per_account", 1)))
 
         def _check_cancelled() -> None:
             if _cancel is not None and _cancel.is_set():
@@ -2087,6 +2120,10 @@ class ModelRouter:
                                         selection_path=selection_path,
                                     )
                                     self._emit_event(on_event, "account_quota_blocked", ep, attempt_no, reason)
+                                    try:
+                                        self._apply_account_quota_cooldown(account_scope, cooldown=cooldown, norm=norm)
+                                    except Exception:
+                                        pass
                         if not capacity_error and (status is not None or headers):
                             # Ollama still honors actual upstream Retry-After with quota routing enabled.
                             quota_delay = (provider_delay or 0.0) if ep.is_ollama and error_policy is None else cooldown
