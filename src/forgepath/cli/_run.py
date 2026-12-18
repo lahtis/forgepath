@@ -12,7 +12,7 @@ from pathlib import Path
 from forgepath.core.audit import audit_log_from_config
 from forgepath.core.config import AgentConfig, resolve_config_path
 from forgepath.core.engine import AgentEvent, ForgepathEngine
-from forgepath.core.model_sync import suggest_available_model
+from forgepath.core.model_sync import model_in_list, suggest_available_model
 from forgepath.core.observability import record_event
 from forgepath.core.router import ModelRouter
 from forgepath.core.utils import (
@@ -81,7 +81,7 @@ def _validate_provider_models(config: AgentConfig) -> None:
                         for k in ("id", "name", "model"):
                             if item.get(k):
                                 ids.add(str(item[k]))
-            if ids and model not in ids:
+            if ids and not model_in_list(model, sorted(ids)):
                 hint = ""
                 suggestion = suggest_available_model(model, sorted(ids))
                 if suggestion:

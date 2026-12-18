@@ -48,7 +48,7 @@ from .model_quality import (
     quality_context,
     selection_score,
 )
-from .model_sync import fetch_model_ids, suggest_available_model
+from .model_sync import fetch_model_ids, model_in_list, suggest_available_model
 from .observability import get_current_trace, record_event, record_llm_io, trace_span
 from .output_guard import guard_output
 from .pool import Node, NodePool, NodeSlot, nodes_from_config, pool_config_from_dict
@@ -1329,7 +1329,7 @@ class ModelRouter:
             # GFI-A4: detect stale configured model before first request when dynamic list is available.
             configured_ep = ep
             stale_replacement: str | None = None
-            if dynamic_models and not any(m == ep.model for m in dynamic_models):
+            if dynamic_models and not model_in_list(ep.model, dynamic_models):
                 stale_key = (ep.name, ep.base_url, ep.model)
                 verified_call = stale_key in getattr(self, "_verified_model_calls", set())
                 suggested = None if verified_call else suggest_available_model(ep.model, dynamic_models)

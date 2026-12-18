@@ -964,6 +964,29 @@ def test_stale_model_warning_downgraded_when_direct_call_verified(monkeypatch, c
     assert not any("using available model before first request" in r.message.lower() for r in caplog.records)
 
 
+def test_stale_model_detection_normalizes_models_prefix(monkeypatch, caplog):
+    ep = ProviderEndpoint("p", "https://provider.example/v1", "gemini-3.8-flash", api_key_env="K")
+    router = ModelRouter({"coder": [ep]}, cooldown_seconds=60)
+    monkeypatch.setenv("K", "k")
+    # Provider lists the same model with the "models/" prefix.
+    monkeypatch.setattr(router, "_available_models", lambda _ep: ["models/gemini-3.8-flash", "models/other"])
+    events = []
+    real_record = __import__("forgepath.core.router", fromlist=["record_event"]).record_event
+    def fake_record(name, **kw):
+        events.append((name, kw))
+        return real_record(name, **kw)
+    monkeypatch.setattr("forgepath.core.router.record_event", fake_record)
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", lambda *a, **k: "ok")
+
+    with caplog.at_level("INFO", logger="forgepath.core.router"):
+        resp = router.complete("coder", "s", "u")
+
+    assert resp.content == "ok"
+    stale = [e for e in events if e[0] == "stale_model_detected"]
+    assert stale == []
+    assert not any("not found in provider model list" in r.message.lower() for r in caplog.records)
+
+
 def test_quota_attempt_limit_per_account_is_configurable(monkeypatch):
     a1 = ProviderEndpoint("vaaya", "https://api.vaaya.example/v1", "m1", api_key_env="K1")
     a2 = ProviderEndpoint("vaaya", "https://api.vaaya.example/v1", "m2", api_key_env="K1")
