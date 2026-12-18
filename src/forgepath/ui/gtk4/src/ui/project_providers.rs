@@ -1316,10 +1316,10 @@ pub fn project_run_config(
     } {
         agent.insert("state_db".into(), value);
     }
-    let lan_allowlist_raw = if !ui_settings.lan_allowlist.trim().is_empty() {
-        ui_settings.lan_allowlist.clone()
-    } else {
+    let lan_allowlist_raw = if !saved.lan_allowlist.trim().is_empty() {
         saved.lan_allowlist.clone()
+    } else {
+        ui_settings.lan_allowlist.clone()
     };
     let lan_allowlist: Vec<Value> = lan_allowlist_raw
         .split([',', ' ', '\n', '\t'])

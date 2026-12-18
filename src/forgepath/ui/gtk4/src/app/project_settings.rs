@@ -132,7 +132,7 @@ pub(super) fn rebuild_project_settings_page(
     page.append(&routing_path_row);
 
     let lan_label = t.text("ui-project-lan-allowlist");
-    let lan_allowlist_init = if !global_init.lan_allowlist.trim().is_empty() { global_init.lan_allowlist.clone() } else { cfg_init.lan_allowlist.clone() };
+    let lan_allowlist_init = if !cfg_init.lan_allowlist.trim().is_empty() { cfg_init.lan_allowlist.clone() } else { global_init.lan_allowlist.clone() };
     let lan_allowlist_entry = gtk4::Entry::builder()
         .text(&lan_allowlist_init)
         .placeholder_text(&t.text("ui-project-lan-allowlist-placeholder"))
@@ -867,7 +867,9 @@ pub(super) fn rebuild_project_settings_page(
             Some("custom") => routing_db_path.text().trim().to_string(),
             _ => String::new(),
         };
-        global_next.lan_allowlist = lan_allowlist_entry.text().trim().to_string();
+        // Project-specific value wins at run-config generation; keep global as fallback.
+        next.lan_allowlist = lan_allowlist_entry.text().trim().to_string();
+        global_next.lan_allowlist = next.lan_allowlist.clone();
         global_next.tool_loop_default = tool_loop_cb.is_active();
         global_next.hot_reload = hot_reload_cb.is_active();
         global_next.rate_limits_enabled = rate_limits_cb.is_active();
@@ -917,7 +919,6 @@ pub(super) fn rebuild_project_settings_page(
         // Clear moved fields from project file (kept only for backward-compat loading).
         // core_config_path is project-specific (points to the project's runtime config).
         next.routing_state_db.clear();
-        next.lan_allowlist.clear();
         next.tool_loop_default = false;
         next.hot_reload = false;
         next.rate_limits_enabled = false;

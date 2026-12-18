@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
-- Fix GTK4 run-config generation to read `lan_allowlist` and prompt-guard settings from global UI settings (with project fallback), so values saved in project settings UI are actually applied to generated runtime config.
+- Fix GTK4 run-config generation to read `lan_allowlist` and prompt-guard settings from saved UI settings (project value wins, global fallback), and persist `lan_allowlist` in project UI settings so it is applied to generated runtime config.
 - Make the account-quota breaker run-scoped: after `insufficient_quota`/`QUOTA_EXCEEDED` the same provider account is skipped for the rest of the run, while only the failed model keeps its normal cooldown. Other same-account models are not persisted as account-down across runs; the next run makes one detection attempt and can block the rest of that account for that run.
 - Make `agent.max_quota_attempts_per_account` (default `1`) the configurable per-account quota-attempt limit (GTK4 project settings + config); document the run-scoped quota behavior.
 - Downgrade stale-model messages when a configured model is missing from `/models` but has already succeeded in a direct call in this run, and only emit the "using available model before first request" replacement message when a replacement is actually selected.
