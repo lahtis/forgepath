@@ -55,6 +55,10 @@ Kun Prompt Guard on **Käytössä**, valitse **Verkkohakutulokset**-kentästä *
 
 Molemmat valinnat varmennettiin GTK4-ikkunassa virtuaalinäytöllä. Tallennettu tila säilyi uudelleen avatuissa asetuksissa ja vaikutti Ollamalle lähetettyyn pyyntöön. Varoitustilassa molemmat testihakutulokset välitettiin. Suodatustilassa liputettu tulos jäi pois ja Ollama vastasi puhtaan tuloksen viitearvolla.
 
+## Mallirajat
+
+Avaa **Yleiset → Mallirajat** ja valitse mallille **Manuaalinen**, jos haluat asettaa sen konteksti-ikkunan. Suodattimen tai sivun vaihto säilyttää muokkaukset auki olevassa ikkunassa. **Tallenna** kirjoittaa valinnat GTK4:n asetuksiin, ja tallennetut arvot latautuvat uudelleen avatessa. Coderin vastausvaraus asetetaan erikseen **Ohjelman asetukset → AI-perusasetukset** -osiossa.
+
 ## Projektirakenne ja .gitignore
 
 Avaa projektiasetusten **Rakenne**-osio napsauttamalla sen otsikkoa. Kansiorakenteen asetusten alla olevassa **.gitignore**-editorissa voi liittää useita rivejä kerralla. **Lisää** tallentaa uudet rivit heti ja näyttää ne rivittyvinä tunnisteina, ja tunnisteen X poistaa kyseisen rivin. **Tallenna .gitignore** kirjoittaa muutokset projektin tiedostoon. Jos tiedosto on muuttunut avaamisen jälkeen, avaa projektiasetukset uudelleen ennen tallennusta.

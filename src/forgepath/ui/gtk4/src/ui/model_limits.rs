@@ -86,7 +86,12 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
     let windows = std::rc::Rc::new(std::cell::RefCell::new(ui_settings.model_context_windows.clone()));
     let rows = std::rc::Rc::new(std::cell::RefCell::new(Vec::<Row>::new()));
     let saved = project_settings::load_project_settings(project);
-    let choices = crate::ui::project_providers::context_window_choices(project);
+    let mut choices = crate::ui::project_providers::context_window_choices(project);
+    for (provider, overrides) in &ui_settings.model_context_windows {
+        let (_, models) = choices.entry(provider.clone())
+            .or_insert_with(|| (provider.clone(), BTreeSet::new()));
+        models.extend(overrides.keys().cloned());
+    }
     let used_providers: BTreeSet<String> = saved.provider_modes.keys().cloned().collect();
     let data: Vec<ModelRowData> = choices
         .into_iter()
@@ -121,6 +126,7 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
             let role = role_filter.active_id().map(|s| s.to_string()).unwrap_or_default();
             let query = search.text().trim().to_lowercase();
             // clamp page after total known: build with current, then adjust if needed
+            collect_edits(&rows.borrow(), &mut windows.borrow_mut());
             let mut current = page.get();
             let total = rebuild_rows(&list, &rows, &windows, &data, lang, &role, manual_only.is_active(), &query, current, PAGE_SIZE);
             let pages = ((total.max(1) + PAGE_SIZE - 1) / PAGE_SIZE).max(1);
@@ -172,24 +178,9 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
             status_save.set_label(&i18n::t(lang, "ui-settings-path-missing"));
             return;
         };
-        // collect current values
-        let mut map = windows_save.borrow().clone();
-        // remove entries for rows that are auto now
-        for row in rows_save.borrow().iter() {
-            let value = row.spin.value() as u32;
-            let provider = row.provider.clone();
-            let model = row.model.clone();
-            if value == 0 || !row.manual.is_active() {
-                if let Some(models) = map.get_mut(&provider) {
-                    models.remove(&model);
-                    if models.is_empty() { map.remove(&provider); }
-                }
-            } else {
-                map.entry(provider).or_default().insert(model, value);
-            }
-        }
+        collect_edits(&rows_save.borrow(), &mut windows_save.borrow_mut());
         let mut next = settings::load_settings(&path);
-        next.model_context_windows = map;
+        next.model_context_windows = windows_save.borrow().clone();
         match settings::save_settings(&path, &next) {
             Ok(()) => status_save.set_label(&i18n::tf(lang, "ui-settings-saved-path", &[("path", &path.display().to_string())])),
             Err(error) => status_save.set_label(&i18n::tf(lang, "ui-settings-save-failed", &[("error", &error.to_string())])),
@@ -209,6 +200,21 @@ struct Row {
     model: String,
     manual: gtk4::CheckButton,
     spin: gtk4::SpinButton,
+}
+
+fn collect_edits(rows: &[Row], windows: &mut BTreeMap<String, BTreeMap<String, u32>>) {
+    for row in rows {
+        row.spin.update();
+        let value = row.spin.value() as u32;
+        if row.manual.is_active() && value > 0 {
+            windows.entry(row.provider.clone()).or_default().insert(row.model.clone(), value);
+        } else if let Some(models) = windows.get_mut(&row.provider) {
+            models.remove(&row.model);
+            if models.is_empty() {
+                windows.remove(&row.provider);
+            }
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -273,6 +279,7 @@ fn rebuild_rows(
         manual.set_active(current.is_some());
         let adj = gtk4::Adjustment::new(current.unwrap_or(0) as f64, 0.0, 2_000_000.0, 1024.0, 8192.0, 0.0);
         let spin = crate::ui::spin_button(Some(&adj), 1024.0, 0);
+        spin.set_snap_to_ticks(false);
         spin.set_value(current.unwrap_or(0) as f64);
         spin.set_sensitive(current.is_some());
         let spin2 = spin.clone();

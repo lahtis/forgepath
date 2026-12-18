@@ -12,6 +12,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
   - Paketin säännöt voi tuoda Blueprintiin ja viedä takaisin uuteen pakettiin regressiotapauksineen.
 - [x] **GTK-OPEN-EGUI** Avaa pilvi- tai paikallispalvelun TOML-virhetiedosto suoraan egui-editoriin.
   - Riippuvuudet. GTK-SETTINGS-EGUI ja egui-editorin käynnistys tiedostopolulla (valmis).
+- [x] **GTK-LIMITS-1** Säilytä Mallirajat-ikkunan muokkaukset suodatuksessa ja sivunvaihdossa sekä näytä tallennetut kontekstirajat uudelleen avattaessa.
+  - Riippuvuudet. Nykyinen GTK4:n mallikohtaisten kontekstirajojen tallennus (valmis).
 - [x] **GTK-SETTINGS-EGUI** Lisää Ohjelman asetuksiin egui-editorin ohjelmatiedoston polku ja tiedostonvalitsin.
   - Riippuvuudet. Nykyinen GTK4:n ohjelma-asetusten näkymä ja tallennus (valmis).
 - [x] **GTK-SETTINGS-1** Sijoita Ohjelman asetuksissa kentän otsikko ja säätimet samalle riville. Lisää riviväli ja varmista käännös molemmilla GUI-ominaisuuden valinnoilla.
