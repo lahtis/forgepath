@@ -86,16 +86,16 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
     let settings_path = settings::default_settings_file();
     let ui_settings = settings_path.as_ref().map(settings::load_settings).unwrap_or_default();
     let windows = std::rc::Rc::new(std::cell::RefCell::new(ui_settings.model_context_windows.clone()));
-    let reserves = std::rc::Rc::new(std::cell::RefCell::new(ui_settings.model_response_tokens.clone()));
     let rows = std::rc::Rc::new(std::cell::RefCell::new(Vec::<Row>::new()));
     let saved = project_settings::load_project_settings(project);
+    let reserves = std::rc::Rc::new(std::cell::RefCell::new(saved.model_response_tokens.clone()));
     let mut choices = crate::ui::project_providers::context_window_choices(project);
     for (provider, overrides) in &ui_settings.model_context_windows {
         let (_, models) = choices.entry(provider.clone())
             .or_insert_with(|| (provider.clone(), BTreeSet::new()));
         models.extend(overrides.keys().cloned());
     }
-    for (provider, overrides) in &ui_settings.model_response_tokens {
+    for (provider, overrides) in &saved.model_response_tokens {
         let (_, models) = choices.entry(provider.clone())
             .or_insert_with(|| (provider.clone(), BTreeSet::new()));
         models.extend(overrides.values().flat_map(|role| role.keys()).cloned());
@@ -184,18 +184,29 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
     let windows_save = windows.clone();
     let rows_save = rows.clone();
     let reserves_save = reserves.clone();
-    let settings_path_save = settings_path.clone();
+    let project = project.to_owned();
     save.connect_clicked(move |_| {
-        let Some(path) = settings_path_save.clone() else {
-            status_save.set_label(&i18n::t(lang, "ui-settings-path-missing"));
-            return;
-        };
         collect_edits(&rows_save.borrow(), &mut windows_save.borrow_mut(), &mut reserves_save.borrow_mut());
-        let mut next = settings::load_settings(&path);
-        next.model_context_windows = windows_save.borrow().clone();
-        next.model_response_tokens = reserves_save.borrow().clone();
-        match settings::save_settings(&path, &next) {
-            Ok(()) => status_save.set_label(&i18n::tf(lang, "ui-settings-saved-path", &[("path", &path.display().to_string())])),
+        let result = (|| -> std::io::Result<()> {
+            let mut project_settings = project_settings::load_project_settings(&project);
+            let reserves = reserves_save.borrow();
+            if project_settings.model_response_tokens != *reserves {
+                project_settings.model_response_tokens.clone_from(&reserves);
+                project_settings::save_project_settings(&project_settings)?;
+            }
+
+            if let Some(path) = &settings_path {
+                let mut ui_settings = settings::load_settings(path);
+                let windows = windows_save.borrow();
+                if ui_settings.model_context_windows != *windows {
+                    ui_settings.model_context_windows.clone_from(&windows);
+                    settings::save_settings(path, &ui_settings)?;
+                }
+            }
+            Ok(())
+        })();
+        match result {
+            Ok(()) => status_save.set_label(&i18n::t(lang, "ui-project-settings-saved")),
             Err(error) => status_save.set_label(&i18n::tf(lang, "ui-settings-save-failed", &[("error", &error.to_string())])),
         }
     });
@@ -260,7 +271,7 @@ impl TokenOverride {
 fn collect_edits(
     rows: &[Row],
     windows: &mut BTreeMap<String, BTreeMap<String, u32>>,
-    reserves: &mut settings::ModelResponseTokens,
+    reserves: &mut project_settings::ModelResponseTokens,
 ) {
     for row in rows {
         if let Some(value) = row.context.value() {
@@ -301,7 +312,7 @@ fn rebuild_rows(
     list: &gtk4::Box,
     rows: &std::rc::Rc<std::cell::RefCell<Vec<Row>>>,
     windows: &std::rc::Rc<std::cell::RefCell<BTreeMap<String, BTreeMap<String, u32>>>>,
-    reserves: &settings::ModelResponseTokens,
+    reserves: &project_settings::ModelResponseTokens,
     data: &[ModelRowData],
     lang: Lang,
     role_filter: &str,
@@ -392,7 +403,7 @@ fn rebuild_rows(
 }
 
 fn response_override(
-    reserves: &settings::ModelResponseTokens,
+    reserves: &project_settings::ModelResponseTokens,
     provider: &str,
     model: &str,
     role: &str,

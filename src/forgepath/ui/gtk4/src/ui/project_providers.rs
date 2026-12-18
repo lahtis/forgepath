@@ -1181,7 +1181,7 @@ pub fn project_run_config(
         && saved.prompt_guard_enabled.is_none()
         && ai_limits.iter().all(|(_, value)| value.is_none())
         && ui_settings.model_context_windows.is_empty()
-        && ui_settings.model_response_tokens.is_empty()
+        && saved.model_response_tokens.is_empty()
     {
         return Ok((explicit, None, false, false));
     }
@@ -1345,7 +1345,7 @@ pub fn project_run_config(
         if !git_tbl.is_empty() { tools.insert("git_write".into(), Value::Table(git_tbl)); }
     }
     let apply_response_tokens = |id: &str, endpoint: &mut toml::Table| -> Result<(), String> {
-        if let Some(overrides) = ui_settings.model_response_tokens.get(id) {
+        if let Some(overrides) = saved.model_response_tokens.get(id) {
             let roles = endpoint.entry("model_response_tokens")
                 .or_insert_with(|| Value::Table(Default::default()))
                 .as_table_mut().ok_or_else(|| format!("{id}: invalid model_response_tokens"))?;

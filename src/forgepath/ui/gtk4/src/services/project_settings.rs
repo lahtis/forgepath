@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+
+pub type ModelResponseTokens = BTreeMap<String, BTreeMap<String, BTreeMap<String, u32>>>;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ProjectUiSettings {
@@ -13,6 +16,8 @@ pub struct ProjectUiSettings {
     /// Reference only; core config.toml is never written by UI.
     #[serde(default)]
     pub core_config_path: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub model_response_tokens: ModelResponseTokens,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node_pool_selection: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]

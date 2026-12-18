@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Save model and role response overrides in the project settings and include them in the Python run configuration.
 - Display zero in Model limits whenever the response reserve checkbox is unchecked.
 - Bind each Model limits response field to its own provider, model, and role key.
 - Use the same Manual checkbox for role-specific response reserves and context windows in Model limits.
