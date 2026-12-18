@@ -2366,9 +2366,9 @@ def orchestrate_diff_task(
                     coder_messages.append({
                         "role": "user",
                         "content": scrub_secret_text(
-                            f"Review feedback:\n{feedback}\n\n"
+                            f"Review feedback:\n{str(feedback)[:2000]}\n\n"
                             f"Original task (preserve scope; do not expand beyond it):\n{task}\n\n"
-                            f"Current proposed diff (for reference):\n```diff\n{shared.diff or ''}\n```\n\n"
+                            f"Current proposed diff (for reference):\n```diff\n{str(shared.diff or '')[:6000]}\n```\n\n"
                             f"{prompts.REVIEW_FEEDBACK_GUIDANCE}\n"
                             "Produce corrected edit JSON containing every required edit against the current files. "
                             "Return only the JSON object."

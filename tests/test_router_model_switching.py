@@ -306,3 +306,16 @@ def test_provider_endpoint_preserves_configured_model_when_cloned() -> None:
     assert ep.configured_model == "configured"
     assert alt.configured_model == "configured"
     assert alt.model == "dynamic"
+
+
+def test_non_chat_model_name_filter_rejects_audio_music_image_specialties() -> None:
+    from forgepath.core.router import _is_likely_chat_model_name
+
+    assert not _is_likely_chat_model_name("hexgrad/kokoro-82m:free")
+    assert not _is_likely_chat_model_name("google/lyria-4")
+    assert not _is_likely_chat_model_name("google/gemini-nano-banana-3")
+    assert not _is_likely_chat_model_name("openai/whisper-large-v3")
+    assert not _is_likely_chat_model_name("some-tts-model")
+    assert _is_likely_chat_model_name("openai/gpt-oss-120b:free")
+    assert _is_likely_chat_model_name("google/gemma-4-26b-a4b-it")
+    assert _is_likely_chat_model_name("qwen2.5-coder:7b")

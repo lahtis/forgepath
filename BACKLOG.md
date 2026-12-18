@@ -28,6 +28,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] Siirretty GTK4:n mallirajojen avaus projektiasetuksiin; mallirajaikkuna suodattaa projektin valitut providerit, mutta tallentaa konteksti-ikkunaoverridet edelleen globaaliin UI-asetukseen.
 - [x] Lisätty GTK4:n mallivalitsimeen ja paikallisten mallien listaukseen nimipohjainen esisuodatus (safeguard/prompt-guard/TTS/embedding/kielivariantit/image-preview), valittu malli säilyy näkyvissä.
 - [x] Suodatettu ei-chat-mallinimet pois myös core-routerin dynaamisesta model-switching/listausvalinnasta (TTS/image/audio/embedding/guard/kielivariantit).
+- [x] Laajennettu core-routerin ei-chat-suodatusta (music/lyria/kokoro/banana/speech/sound/sfx) ja lisätty defensiivinen suodatus ehdokasketjuun ennen quality-valintaa/kutsuja; ylisuurille retry-prompteille lisätty viimeinen kontekstin tiivistys (system + viimeiset viestit) ennen budget-virhettä.
 - [x] Nostettu providerin oletus `max_ctx` 4096 -> 8192, jotta automaattinen kontekstibudjetti ei oletuksena aliarvioidu tuntemattomille malleille (eksplisiittinen 4096 säilyy jos asetettu).
 
 ## Jatkokehitys · oletuspolun laatu ja suorituskyky

@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Extend core non-chat model name filtering (music/lyria/kokoro/banana/speech/sound/sfx) and drop obvious non-chat candidates before routing/quality selection to avoid noisy or unsuitable model attempts.
+- Add a last-resort context compaction for oversized retry prompts (keep system + latest messages) before reporting context-budget exhaustion.
+- Truncate review feedback and previous diff in edit-mode coder revision prompts to reduce context overflow risk.
 - Filter non-chat model names (TTS/image/audio/embedding/guard/language variants) out of dynamic model switching candidates in the core router.
 - Raise the built-in provider `max_ctx` default from 4096 to 8192 to avoid undersized automatic context budgets when no explicit model window is configured.
 - Preserve the automatic input budget when adding an inherited role response reserve for any provider, including fallbacks.

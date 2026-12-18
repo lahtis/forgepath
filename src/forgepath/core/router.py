@@ -132,7 +132,8 @@ LOCAL_RECONNECT_MAX_SECONDS = 30.0
 _NON_CHAT_MODEL_MARKERS = (
     "safeguard", "prompt-guard", "prompt_guard", "whisper", "transcribe",
     "embedding", "embed", "moderation", "audio", "image", "vision",
-    "translate", "translation", "ocr", "rerank", "tts",
+    "translate", "translation", "ocr", "rerank", "tts", "speech",
+    "music", "lyria", "kokoro", "banana", "sound", "sfx",
 )
 _NON_CHAT_LANG_TOKENS = {
     "english", "arabic", "saudi", "chinese", "spanish", "french", "german",
@@ -1369,6 +1370,21 @@ class ModelRouter:
                 seen.add(alt_key)
         candidates = expanded
 
+        # Defensive: drop obvious non-chat/specialty models (TTS/image/music/embed etc.)
+        # even when they appear in configured or provider-supplied candidate lists.
+        filtered_non_chat = [ep for ep in candidates if not _is_likely_chat_model_name(ep.model)]
+        if filtered_non_chat:
+            candidates = [ep for ep in candidates if _is_likely_chat_model_name(ep.model)]
+            record_event(
+                "model_candidates_filtered_non_chat",
+                role=role,
+                dropped=[
+                    {"provider": ep.name, "model": ep.model}
+                    for ep in filtered_non_chat[:20]
+                ],
+                dropped_count=len(filtered_non_chat),
+            )
+
         if needs is not None:
             candidates = [ep for ep in candidates if self._meets_needs(ep, needs)]
         chain_meets_needs = bool(candidates)
@@ -1650,6 +1666,23 @@ class ModelRouter:
                     fitted = fit_context(
                         attempt_messages, input_limit=input_limit, model=ep.model, provider=ep.name,
                     )
+                    if fitted is None and len(attempt_messages) > 2:
+                        # Last resort for retry loops: keep system + most recent messages.
+                        system_msgs = [m for m in attempt_messages if m.get("role") == "system"]
+                        tail = [m for m in attempt_messages if m.get("role") != "system"][-2:]
+                        compact = [*system_msgs, *tail]
+                        fitted = fit_context(
+                            compact, input_limit=input_limit, model=ep.model, provider=ep.name,
+                        )
+                        if fitted is not None:
+                            dropped_messages = max(0, len(attempt_messages) - len(compact))
+                            attempt_messages = compact
+                            record_event(
+                                "context_compact_retry",
+                                role=role, provider=ep.name, model=ep.model,
+                                dropped_messages=dropped_messages,
+                                input_limit=input_limit,
+                            )
                     if fitted is None:
                         detail = "required prompt exceeds model context budget"
                         errors.append(f"{ep.name}/{ep.model}: {detail}")
