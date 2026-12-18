@@ -890,7 +890,7 @@ ui-model-limits-source-manual = manual override
 ui-model-limits-source-auto = auto/default
 ui-model-limits-empty = No models found for current filters.
 
-ui-model-limits-responses = Response reserve by role (0 = role default)
+ui-model-limits-responses = Response reserve by role
 history-model-context-skip = Input exceeded context budget
 history-model-input-budget = Input budget { $tokens } tokens
 history-model-window-source = Window: { $source }

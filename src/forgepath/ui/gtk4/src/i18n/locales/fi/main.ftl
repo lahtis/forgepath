@@ -890,7 +890,7 @@ ui-model-limits-source-manual = manuaalinen override
 ui-model-limits-source-auto = auto/oletus
 ui-model-limits-empty = Suodattimilla ei löytynyt malleja.
 
-ui-model-limits-responses = Vastausvaraus rooleittain (0 = roolin oletus)
+ui-model-limits-responses = Vastausvaraus rooleittain
 history-model-context-skip = Syöte ei mahtunut kontekstiin
 history-model-input-budget = Syötebudjetti { $tokens } tokenia
 history-model-window-source = Ikkuna: { $source }

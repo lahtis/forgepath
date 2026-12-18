@@ -211,9 +211,47 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
 struct Row {
     provider: String,
     model: String,
+    context: TokenOverride,
+    response_fields: Vec<(&'static str, TokenOverride)>,
+}
+
+#[derive(Clone)]
+struct TokenOverride {
     manual: gtk4::CheckButton,
     spin: gtk4::SpinButton,
-    response_fields: Vec<(&'static str, gtk4::SpinButton)>,
+}
+
+impl TokenOverride {
+    fn new(lang: Lang, value: Option<u32>, step: f64, page: f64) -> Self {
+        let manual = gtk4::CheckButton::with_label(&i18n::t(lang, "ui-settings-window-manual"));
+        let enabled = value.is_some_and(|value| value > 0);
+        manual.set_active(enabled);
+        let adjustment = gtk4::Adjustment::new(
+            f64::from(value.unwrap_or_default()), 0.0, 2_000_000.0, step, page, 0.0,
+        );
+        let spin = crate::ui::spin_button(Some(&adjustment), step, 0);
+        spin.set_snap_to_ticks(false);
+        spin.set_sensitive(enabled);
+        let input = spin.clone();
+        manual.connect_toggled(move |button| {
+            input.set_sensitive(button.is_active());
+            if !button.is_active() {
+                input.set_value(0.0);
+            }
+        });
+        Self { manual, spin }
+    }
+
+    fn append_to(&self, row: &gtk4::Box) {
+        row.append(&self.manual);
+        row.append(&self.spin);
+    }
+
+    fn value(&self) -> Option<u32> {
+        self.spin.update();
+        let value = self.spin.value_as_int() as u32;
+        (self.manual.is_active() && value > 0).then_some(value)
+    }
 }
 
 fn collect_edits(
@@ -222,9 +260,7 @@ fn collect_edits(
     reserves: &mut settings::ModelResponseTokens,
 ) {
     for row in rows {
-        row.spin.update();
-        let value = row.spin.value() as u32;
-        if row.manual.is_active() && value > 0 {
+        if let Some(value) = row.context.value() {
             windows.entry(row.provider.clone()).or_default().insert(row.model.clone(), value);
         } else if let Some(models) = windows.get_mut(&row.provider) {
             models.remove(&row.model);
@@ -235,9 +271,7 @@ fn collect_edits(
         if !row.response_fields.is_empty() {
             let roles = reserves.entry(row.provider.clone()).or_default();
             for (role, input) in &row.response_fields {
-                input.update();
-                let value = input.value() as u32;
-                if value > 0 {
+                if let Some(value) = input.value() {
                     roles.entry((*role).into()).or_default().insert(row.model.clone(), value);
                 } else if let Some(models) = roles.get_mut(*role) {
                     models.remove(&row.model);
@@ -313,20 +347,8 @@ fn rebuild_rows(
         info.append(&subtitle);
         row_box.append(&info);
 
-        let manual = gtk4::CheckButton::with_label(&i18n::t(lang, "ui-settings-window-manual"));
-        manual.set_active(current.is_some());
-        let adj = gtk4::Adjustment::new(current.unwrap_or(0) as f64, 0.0, 2_000_000.0, 1024.0, 8192.0, 0.0);
-        let spin = crate::ui::spin_button(Some(&adj), 1024.0, 0);
-        spin.set_snap_to_ticks(false);
-        spin.set_value(current.unwrap_or(0) as f64);
-        spin.set_sensitive(current.is_some());
-        let spin2 = spin.clone();
-        manual.connect_toggled(move |b| {
-            spin2.set_sensitive(b.is_active());
-            if !b.is_active() { spin2.set_value(0.0); }
-        });
-        row_box.append(&manual);
-        row_box.append(&spin);
+        let context = TokenOverride::new(lang, current, 1024.0, 8192.0);
+        context.append_to(&row_box);
         let card = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
         card.set_margin_top(8);
         card.set_margin_bottom(8);
@@ -342,20 +364,21 @@ fn rebuild_rows(
         let response_fields = ROLES.iter().filter(|(role, _)| role_filter.is_empty() || role_filter == *role)
             .map(|&(role, label)| {
                 let value = reserves.get(&item.provider).and_then(|roles| roles.get(role))
-                    .and_then(|models| models.get(&item.model)).copied().unwrap_or(0);
-                let adjustment = gtk4::Adjustment::new(f64::from(value), 0.0, 2_000_000.0, 100.0, 1000.0, 0.0);
-                let input = crate::ui::spin_button(Some(&adjustment), 100.0, 0);
+                    .and_then(|models| models.get(&item.model)).copied();
+                let input = TokenOverride::new(lang, value, 100.0, 1000.0);
                 let caption = i18n::t(lang, label);
-                input.update_property(&[gtk4::accessible::Property::Label(&caption)]);
+                input.spin.update_property(&[gtk4::accessible::Property::Label(&caption)]);
+                let manual_caption = format!("{caption}: {}", i18n::t(lang, "ui-settings-window-manual"));
+                input.manual.update_property(&[gtk4::accessible::Property::Label(&manual_caption)]);
                 let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
                 row.append(&gtk4::Label::builder().label(&caption).xalign(0.0).hexpand(true).build());
-                row.append(&input);
+                input.append_to(&row);
                 fields.append(&row);
                 (role, input)
             }).collect();
         card.append(&fields);
         list.append(&gtk4::Frame::builder().child(&card).build());
-        rows.borrow_mut().push(Row { provider: item.provider.clone(), model: item.model.clone(), manual, spin, response_fields });
+        rows.borrow_mut().push(Row { provider: item.provider.clone(), model: item.model.clone(), context, response_fields });
     }
 
     if rows.borrow().is_empty() {
