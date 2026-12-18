@@ -328,8 +328,16 @@ fn rebuild_rows(
         row_box.append(&manual);
         row_box.append(&spin);
         let card = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+        card.set_margin_top(8);
+        card.set_margin_bottom(8);
+        card.set_margin_start(12);
+        card.set_margin_end(12);
         card.append(&row_box);
-        let response = gtk4::Expander::new(Some(&i18n::t(lang, "ui-model-limits-responses")));
+        card.append(&gtk4::Label::builder()
+            .label(i18n::t(lang, "ui-model-limits-responses"))
+            .xalign(0.0)
+            .wrap(true)
+            .build());
         let fields = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
         let response_fields = ROLES.iter().filter(|(role, _)| role_filter.is_empty() || role_filter == *role)
             .map(|&(role, label)| {
@@ -345,9 +353,8 @@ fn rebuild_rows(
                 fields.append(&row);
                 (role, input)
             }).collect();
-        response.set_child(Some(&fields));
-        card.append(&response);
-        list.append(&card);
+        card.append(&fields);
+        list.append(&gtk4::Frame::builder().child(&card).build());
         rows.borrow_mut().push(Row { provider: item.provider.clone(), model: item.model.clone(), manual, spin, response_fields });
     }
 
