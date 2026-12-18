@@ -89,9 +89,6 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
     let reserves = std::rc::Rc::new(std::cell::RefCell::new(ui_settings.model_response_tokens.clone()));
     let rows = std::rc::Rc::new(std::cell::RefCell::new(Vec::<Row>::new()));
     let saved = project_settings::load_project_settings(project);
-    let response_config = std::rc::Rc::new(load_response_config(
-        project, &saved.core_config_path, &ui_settings,
-    ));
     let mut choices = crate::ui::project_providers::context_window_choices(project);
     for (provider, overrides) in &ui_settings.model_context_windows {
         let (_, models) = choices.entry(provider.clone())
@@ -141,16 +138,13 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
             let query = search.text().trim().to_lowercase();
             // clamp page after total known: build with current, then adjust if needed
             collect_edits(&rows.borrow(), &mut windows.borrow_mut(), &mut reserves.borrow_mut());
-            let response_values = resolve_response_values(
-                &data, &reserves.borrow(), &response_config,
-            );
             let mut current = page.get();
-            let total = rebuild_rows(&list, &rows, &windows, &response_values, &data, lang, &role, manual_only.is_active(), &query, current, PAGE_SIZE);
+            let total = rebuild_rows(&list, &rows, &windows, &reserves.borrow(), &data, lang, &role, manual_only.is_active(), &query, current, PAGE_SIZE);
             let pages = ((total.max(1) + PAGE_SIZE - 1) / PAGE_SIZE).max(1);
             if current >= pages {
                 current = pages - 1;
                 page.set(current);
-                rebuild_rows(&list, &rows, &windows, &response_values, &data, lang, &role, manual_only.is_active(), &query, current, PAGE_SIZE);
+                rebuild_rows(&list, &rows, &windows, &reserves.borrow(), &data, lang, &role, manual_only.is_active(), &query, current, PAGE_SIZE);
             } else {
                 page.set(current);
             }
@@ -213,85 +207,6 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
     window.present();
 }
 
-type ResponseKey<'a> = (&'a str, &'a str, &'static str);
-
-struct ResponseValue {
-    manual: Option<u32>,
-    automatic: u32,
-}
-
-fn positive_number(value: Option<&toml::Value>) -> Option<u32> {
-    u32::try_from(value?.as_integer()?).ok().filter(|&value| value > 0)
-}
-
-fn load_response_config(
-    project: &str,
-    explicit: &str,
-    ui_settings: &settings::UiSettings,
-) -> toml::Value {
-    let mut config = crate::ui::project_providers::core_config_source(
-        project, (!explicit.trim().is_empty()).then_some(explicit),
-    ).ok().and_then(|path| {
-        let config = std::fs::read_to_string(&path).ok()?.parse::<toml::Value>().ok()?;
-        if path.file_name().is_some_and(|name| name == "pyproject.toml") {
-            return config.get("tool")?.get("forgepath").cloned();
-        }
-        Some(config)
-    }).and_then(|value| value.as_table().cloned()).unwrap_or_default();
-    for (key, value) in [
-        ("planner_response_tokens", ui_settings.planner_response_tokens),
-        ("coder_response_tokens", ui_settings.coder_response_tokens),
-    ] {
-        if let Some(value) = value {
-            let agent = config.entry("agent").or_insert_with(|| toml::Value::Table(toml::Table::new()));
-            if let Some(agent) = agent.as_table_mut() {
-                agent.insert(key.into(), toml::Value::Integer(i64::from(value)));
-            }
-        }
-    }
-    toml::Value::Table(config)
-}
-
-fn resolve_response_values<'a>(
-    data: &'a [ModelRowData],
-    reserves: &settings::ModelResponseTokens,
-    config: &toml::Value,
-) -> BTreeMap<ResponseKey<'a>, ResponseValue> {
-    let mut values = BTreeMap::new();
-    for item in data {
-        for (role, _) in ROLES {
-            let manual = reserves.get(&item.provider).and_then(|roles| roles.get(role))
-                .and_then(|models| models.get(&item.model)).copied();
-            let automatic = configured_response(config, item, role);
-            values.insert((item.provider.as_str(), item.model.as_str(), role), ResponseValue { manual, automatic });
-        }
-    }
-    values
-}
-
-fn configured_response(
-    config: &toml::Value,
-    item: &ModelRowData,
-    role: &str,
-) -> u32 {
-    let endpoint = ["providers", "nodes"].into_iter().find_map(|section| {
-        config.get(section)?.get(&item.provider)
-    });
-    let setting = |key| endpoint.and_then(|endpoint| endpoint.get(key));
-    let extra = setting("extra_body");
-    let output = extra.and_then(|extra| extra.get("max_completion_tokens").or_else(|| extra.get("max_tokens")));
-    let model = positive_number(setting("model_response_tokens")
-        .and_then(|roles| roles.get(role))
-        .and_then(|models| models.get(&item.model)));
-    let role_key = match role {
-        "planner" => Some("planner_response_tokens"),
-        "coder" => Some("coder_response_tokens"),
-        _ => None,
-    };
-    let role_default = positive_number(role_key.and_then(|key| config.get("agent")?.get(key)));
-    model.or(role_default).or_else(|| positive_number(output)).unwrap_or(0)
-}
-
 #[derive(Clone)]
 struct Row {
     provider: String,
@@ -307,12 +222,12 @@ struct TokenOverride {
 }
 
 impl TokenOverride {
-    fn new(lang: Lang, value: Option<u32>, default: u32, step: f64, page: f64) -> Self {
+    fn new(lang: Lang, value: Option<u32>, step: f64, page: f64) -> Self {
         let manual = gtk4::CheckButton::with_label(&i18n::t(lang, "ui-settings-window-manual"));
         let enabled = value.is_some_and(|value| value > 0);
         manual.set_active(enabled);
         let adjustment = gtk4::Adjustment::new(
-            f64::from(value.filter(|_| enabled).unwrap_or(default)), 0.0, 2_000_000.0, step, page, 0.0,
+            f64::from(value.unwrap_or_default()), 0.0, 2_000_000.0, step, page, 0.0,
         );
         let spin = crate::ui::spin_button(Some(&adjustment), step, 0);
         spin.set_snap_to_ticks(false);
@@ -321,7 +236,7 @@ impl TokenOverride {
         manual.connect_toggled(move |button| {
             input.set_sensitive(button.is_active());
             if !button.is_active() {
-                input.set_value(f64::from(default));
+                input.set_value(0.0);
             }
         });
         Self { manual, spin }
@@ -386,7 +301,7 @@ fn rebuild_rows(
     list: &gtk4::Box,
     rows: &std::rc::Rc<std::cell::RefCell<Vec<Row>>>,
     windows: &std::rc::Rc<std::cell::RefCell<BTreeMap<String, BTreeMap<String, u32>>>>,
-    response_values: &BTreeMap<ResponseKey<'_>, ResponseValue>,
+    reserves: &settings::ModelResponseTokens,
     data: &[ModelRowData],
     lang: Lang,
     role_filter: &str,
@@ -404,9 +319,10 @@ fn rebuild_rows(
         if !item.used { return false; }
         if !role_filter.is_empty() && !item.role.is_empty() && item.role != role_filter { return false; }
         let current = windows.borrow().get(&item.provider).and_then(|m| m.get(&item.model)).copied();
-        let has_reserve = ROLES.iter().any(|&(role, _)| {
-            (role_filter.is_empty() || role == role_filter)
-                && response_values[&(item.provider.as_str(), item.model.as_str(), role)].manual.is_some()
+        let has_reserve = reserves.get(&item.provider).is_some_and(|roles| {
+            roles.iter().any(|(role, models)| {
+                (role_filter.is_empty() || role == role_filter) && models.contains_key(&item.model)
+            })
         });
         if manual_only && current.is_none() && !has_reserve { return false; }
         if !query.is_empty() {
@@ -436,7 +352,7 @@ fn rebuild_rows(
         info.append(&subtitle);
         row_box.append(&info);
 
-        let context = TokenOverride::new(lang, current, 0, 1024.0, 8192.0);
+        let context = TokenOverride::new(lang, current, 1024.0, 8192.0);
         context.append_to(&row_box);
         let card = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
         card.set_margin_top(8);
@@ -452,9 +368,8 @@ fn rebuild_rows(
         let fields = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
         let response_fields = ROLES.iter().filter(|(role, _)| role_filter.is_empty() || role_filter == *role)
             .map(|&(role, label)| {
-                let key = (item.provider.as_str(), item.model.as_str(), role);
-                let value = &response_values[&key];
-                let input = TokenOverride::new(lang, value.manual, value.automatic, 100.0, 1000.0);
+                let value = response_override(reserves, &item.provider, &item.model, role);
+                let input = TokenOverride::new(lang, value, 100.0, 1000.0);
                 let caption = i18n::t(lang, label);
                 input.spin.update_property(&[gtk4::accessible::Property::Label(&caption)]);
                 let manual_caption = format!("{caption}: {}", i18n::t(lang, "ui-settings-window-manual"));
@@ -476,46 +391,28 @@ fn rebuild_rows(
     total
 }
 
+fn response_override(
+    reserves: &settings::ModelResponseTokens,
+    provider: &str,
+    model: &str,
+    role: &str,
+) -> Option<u32> {
+    reserves.get(provider)?.get(role)?.get(model).copied()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn response_defaults_resolve_by_provider_model_and_role() {
-        let config = toml::from_str(r#"
-            [agent]
-            coder_response_tokens = 2000
-
-            [providers.first]
-            max_ctx = 1024
-            [providers.first.model_response_tokens.coder]
-            "model-a" = 3000
-
-            [providers.second]
-            max_ctx = 4096
-            [providers.second.model_response_tokens.coder]
-            "model-a" = 1500
-        "#).unwrap();
-        let row = |provider: &str, model: &str| ModelRowData {
-            provider: provider.into(),
-            model: model.into(),
-            label: String::new(),
-            role: String::new(),
-            used: true,
-        };
-        let rows = [row("first", "model-a"), row("second", "model-a"), row("first", "model-b")];
+    fn response_override_resolves_by_provider_model_and_role() {
         let reserves = BTreeMap::from([("second".into(), BTreeMap::from([
             ("coder".into(), BTreeMap::from([("model-a".into(), 750)])),
         ]))]);
-        let values = resolve_response_values(&rows, &reserves, &config);
-        assert_eq!(values[&("first", "model-a", "coder")].automatic, 3000);
-        assert_eq!(values[&("second", "model-a", "coder")].automatic, 1500);
-        assert_eq!(values[&("first", "model-b", "coder")].automatic, 2000);
-        assert_eq!(values[&("first", "model-a", "reviewer")].automatic, 0);
-        assert_eq!(values[&("second", "model-a", "reviewer")].automatic, 0);
-        assert_eq!(values[&("second", "model-a", "planner")].automatic, 0);
-        assert_eq!(values[&("second", "model-a", "coder")].manual, Some(750));
-        assert_eq!(values[&("first", "model-a", "coder")].manual, None);
-        assert_eq!(values[&("second", "model-a", "reviewer")].manual, None);
+
+        assert_eq!(response_override(&reserves, "second", "model-a", "coder"), Some(750));
+        assert_eq!(response_override(&reserves, "first", "model-a", "coder"), None);
+        assert_eq!(response_override(&reserves, "second", "model-b", "coder"), None);
+        assert_eq!(response_override(&reserves, "second", "model-a", "reviewer"), None);
     }
 }
