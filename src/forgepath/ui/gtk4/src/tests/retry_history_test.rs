@@ -520,21 +520,22 @@ coder = ["fixture"]
         combo.widget_name() == "ui-settings-context-model"
     })
     .unwrap();
-    let window = find::<gtk4::Entry>(ai_settings.upcast_ref(), &|entry| {
-        entry.widget_name() == "ui-settings-model-windows"
+    let window_row = find::<gtk4::Box>(ai_settings.upcast_ref(), &|row| {
+        row.widget_name() == "ui-settings-model-windows"
     })
     .unwrap();
+    let window = find::<gtk4::SpinButton>(window_row.upcast_ref(), &|_| true).unwrap();
     assert_eq!(provider.active_text().as_deref(), Some(""));
     assert!(provider.set_active_id(Some("local-fixture")));
     assert!(model.set_active_id(Some("local-model")));
     set_mode("ui-settings-model-windows", "manual");
-    window.set_text("8192");
+    window.set_value(8192.0);
     set_mode("ui-settings-model-windows", "auto");
-    assert!(window.text().is_empty());
+    assert_eq!(window.value() as i64, 0);
     assert!(provider.set_active_id(Some("fixture")));
     assert!(model.set_active_id(Some("small")));
     set_mode("ui-settings-model-windows", "manual");
-    window.set_text("4096");
+    window.set_value(4096.0);
     find::<gtk4::Button>(main.upcast_ref(), &|button| {
         button.is_mapped() && button.label().as_deref() == Some("Tallenna")
     })
