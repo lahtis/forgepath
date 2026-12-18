@@ -142,7 +142,7 @@ pub fn present(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
             // clamp page after total known: build with current, then adjust if needed
             collect_edits(&rows.borrow(), &mut windows.borrow_mut(), &mut reserves.borrow_mut());
             let response_values = resolve_response_values(
-                &data, &windows.borrow(), &reserves.borrow(), &response_config,
+                &data, &reserves.borrow(), &response_config,
             );
             let mut current = page.get();
             let total = rebuild_rows(&list, &rows, &windows, &response_values, &data, lang, &role, manual_only.is_active(), &query, current, PAGE_SIZE);
@@ -254,35 +254,30 @@ fn load_response_config(
 
 fn resolve_response_values<'a>(
     data: &'a [ModelRowData],
-    windows: &BTreeMap<String, BTreeMap<String, u32>>,
     reserves: &settings::ModelResponseTokens,
     config: &toml::Value,
 ) -> BTreeMap<ResponseKey<'a>, ResponseValue> {
     let mut values = BTreeMap::new();
     for item in data {
-        let context_override = windows.get(&item.provider)
-            .and_then(|models| models.get(&item.model)).copied();
         for (role, _) in ROLES {
             let manual = reserves.get(&item.provider).and_then(|roles| roles.get(role))
                 .and_then(|models| models.get(&item.model)).copied();
-            let automatic = automatic_response(config, item, role, context_override);
+            let automatic = configured_response(config, item, role);
             values.insert((item.provider.as_str(), item.model.as_str(), role), ResponseValue { manual, automatic });
         }
     }
     values
 }
 
-fn automatic_response(
+fn configured_response(
     config: &toml::Value,
     item: &ModelRowData,
     role: &str,
-    context_override: Option<u32>,
 ) -> u32 {
     let endpoint = ["providers", "nodes"].into_iter().find_map(|section| {
         config.get(section)?.get(&item.provider)
     });
     let setting = |key| endpoint.and_then(|endpoint| endpoint.get(key));
-    let model_value = |key| positive_number(setting(key).and_then(|models| models.get(&item.model)));
     let extra = setting("extra_body");
     let output = extra.and_then(|extra| extra.get("max_completion_tokens").or_else(|| extra.get("max_tokens")));
     let model = positive_number(setting("model_response_tokens")
@@ -294,17 +289,7 @@ fn automatic_response(
         _ => None,
     };
     let role_default = positive_number(role_key.and_then(|key| config.get("agent")?.get(key)));
-    let mut window = context_override
-        .or_else(|| model_value("gtk4_model_context_windows"))
-        .or_else(|| model_value("model_context_windows"))
-        .or_else(|| positive_number(setting("max_ctx")))
-        .unwrap_or(4096);
-    if let Some(local_window) = positive_number(setting("num_ctx")) {
-        window = window.min(local_window);
-    }
-    // Zero denotes automatic budgeting. The router computes the reserve for each attempt.
-    model.or(role_default).or_else(|| positive_number(output))
-        .map_or(0, |value| value.min(window.saturating_sub(1).max(1)))
+    model.or(role_default).or_else(|| positive_number(output)).unwrap_or(0)
 }
 
 #[derive(Clone)]
@@ -502,7 +487,7 @@ mod tests {
             coder_response_tokens = 2000
 
             [providers.first]
-            max_ctx = 8192
+            max_ctx = 1024
             [providers.first.model_response_tokens.coder]
             "model-a" = 3000
 
@@ -519,14 +504,13 @@ mod tests {
             used: true,
         };
         let rows = [row("first", "model-a"), row("second", "model-a"), row("first", "model-b")];
-        let windows = BTreeMap::from([("first".into(), BTreeMap::from([("model-b".into(), 1024)]))]);
         let reserves = BTreeMap::from([("second".into(), BTreeMap::from([
             ("coder".into(), BTreeMap::from([("model-a".into(), 750)])),
         ]))]);
-        let values = resolve_response_values(&rows, &windows, &reserves, &config);
+        let values = resolve_response_values(&rows, &reserves, &config);
         assert_eq!(values[&("first", "model-a", "coder")].automatic, 3000);
         assert_eq!(values[&("second", "model-a", "coder")].automatic, 1500);
-        assert_eq!(values[&("first", "model-b", "coder")].automatic, 1023);
+        assert_eq!(values[&("first", "model-b", "coder")].automatic, 2000);
         assert_eq!(values[&("first", "model-a", "reviewer")].automatic, 0);
         assert_eq!(values[&("second", "model-a", "reviewer")].automatic, 0);
         assert_eq!(values[&("second", "model-a", "planner")].automatic, 0);

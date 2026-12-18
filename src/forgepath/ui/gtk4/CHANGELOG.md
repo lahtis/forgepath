@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
-- Show zero in Model limits for automatic response reserves without a configured value.
+- Show configured response reserves in Model limits and leave budget calculation to each model attempt.
 - Bind each Model limits response field to its own provider, model, and role key.
 - Use the same Manual checkbox for role-specific response reserves and context windows in Model limits.
 - Keep role-specific response reserves visible inside each model’s frame in Model limits.
