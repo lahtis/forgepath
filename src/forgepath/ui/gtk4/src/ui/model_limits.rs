@@ -302,12 +302,9 @@ fn automatic_response(
     if let Some(local_window) = positive_number(setting("num_ctx")) {
         window = window.min(local_window);
     }
-    // Match the router's budget when no GTK4 response override is present.
-    if let Some(value) = model.or(role_default).or_else(|| positive_number(output)) {
-        return value.min(window.saturating_sub(1).max(1));
-    }
-    let automatic_reserve = if role == "planner" { 1024 } else { 4096 };
-    automatic_reserve.min((window / 4).max(1))
+    // Zero denotes automatic budgeting. The router computes the reserve for each attempt.
+    model.or(role_default).or_else(|| positive_number(output))
+        .map_or(0, |value| value.min(window.saturating_sub(1).max(1)))
 }
 
 #[derive(Clone)]
@@ -351,9 +348,12 @@ impl TokenOverride {
     }
 
     fn value(&self) -> Option<u32> {
+        if !self.manual.is_active() {
+            return None;
+        }
         self.spin.update();
         let value = self.spin.value_as_int() as u32;
-        (self.manual.is_active() && value > 0).then_some(value)
+        (value > 0).then_some(value)
     }
 }
 
@@ -527,8 +527,9 @@ mod tests {
         assert_eq!(values[&("first", "model-a", "coder")].automatic, 3000);
         assert_eq!(values[&("second", "model-a", "coder")].automatic, 1500);
         assert_eq!(values[&("first", "model-b", "coder")].automatic, 1023);
-        assert_eq!(values[&("first", "model-a", "reviewer")].automatic, 2048);
-        assert_eq!(values[&("second", "model-a", "reviewer")].automatic, 1024);
+        assert_eq!(values[&("first", "model-a", "reviewer")].automatic, 0);
+        assert_eq!(values[&("second", "model-a", "reviewer")].automatic, 0);
+        assert_eq!(values[&("second", "model-a", "planner")].automatic, 0);
         assert_eq!(values[&("second", "model-a", "coder")].manual, Some(750));
         assert_eq!(values[&("first", "model-a", "coder")].manual, None);
         assert_eq!(values[&("second", "model-a", "reviewer")].manual, None);
