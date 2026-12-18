@@ -215,7 +215,10 @@ printf '%s\n' '{"type":"patch","message":"Applied","data":"local fixture diff"}'
     failed.close();
 
     fs::write(dir.join("can-succeed"), "").unwrap();
-    retry_button(&history()).emit_clicked();
+    let retry_window = history();
+    let retry = retry_button(&retry_window);
+    wait_for_button(&retry, true);
+    retry.emit_clicked();
     wait("task_completed");
     assert_eq!(
         fs::read_to_string(dir.join("calls")).unwrap(),

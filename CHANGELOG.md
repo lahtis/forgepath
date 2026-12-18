@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Fix flaky GTK4 retry-history end-to-end test by waiting for the retry button to become sensitive before the second retry click.
 - Fix duplicate `egui-tests` job definition in `.github/workflows/ci.yml`.
 - Fix GTK4 run-config generation to read `lan_allowlist` and prompt-guard settings from saved UI settings (project value wins, global fallback), and persist `lan_allowlist` in project UI settings so it is applied to generated runtime config.
 - Make the account-quota breaker run-scoped: after `insufficient_quota`/`QUOTA_EXCEEDED` the same provider account is skipped for the rest of the run, while only the failed model keeps its normal cooldown. Other same-account models are not persisted as account-down across runs; the next run makes one detection attempt and can block the rest of that account for that run.
