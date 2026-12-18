@@ -1540,16 +1540,16 @@ class ModelRouter:
             response_reserve_source = None
             budget_profile = node if node is not None else profile
             model_reserve = getattr(budget_profile, "model_response_tokens", {}).get(role, {}).get(ep.model)
-            budget_enabled = context_budget or model_reserve is not None or response_tokens is not None
+            gtk4_override = getattr(budget_profile, "gtk4_model_context_windows", {}).get(ep.model)
+            budget_enabled = (
+                context_budget or gtk4_override is not None
+                or model_reserve is not None or response_tokens is not None
+            )
             if budget_enabled:
                 model_setting = getattr(profile, "model_context_windows", {}).get(ep.model)
-                gtk4_override = getattr(budget_profile, "gtk4_model_context_windows", {}).get(ep.model)
                 service_default = ep.max_ctx
                 local_engine = ep.num_ctx
-                if gtk4_override is not None:
-                    window = gtk4_override
-                    source = "gtk4_override"
-                elif model_setting is not None:
+                if model_setting is not None:
                     window = model_setting
                     source = "model_setting"
                 else:
@@ -1558,14 +1558,6 @@ class ModelRouter:
                 if local_engine is not None and local_engine < window:
                     window = local_engine
                     source = "local_engine"
-                context_window_source = {
-                    "effective": window,
-                    "source": source,
-                    "model_setting": model_setting,
-                    "service_default": service_default,
-                    "local_engine": local_engine,
-                    "gtk4_override": gtk4_override,
-                }
                 extra = dict(request_endpoint.extra_body)
                 output_key = "max_completion_tokens" if "max_completion_tokens" in extra else "max_tokens"
                 configured = extra.get(output_key)
@@ -1579,10 +1571,33 @@ class ModelRouter:
                 default_reserve = 1024 if role == "planner" else 4096
                 output_reserve = min(default_reserve, max(1, window // 4))
                 if type(configured) is int and configured > 0:
-                    output_reserve = min(configured, max(1, window - 1))
+                    output_reserve = configured if gtk4_override is not None else min(configured, max(1, window - 1))
                 else:
                     response_reserve_source = "automatic"
-                input_limit = window - output_reserve
+                if gtk4_override is not None:
+                    input_limit = gtk4_override
+                    window = input_limit + output_reserve
+                    source = "gtk4_override"
+                    if local_engine is not None and window > local_engine:
+                        detail = f"input budget and response reserve require {window} context tokens, but num_ctx is {local_engine}"
+                        errors.append(f"{ep.name}/{ep.model}: {detail}")
+                        failed_endpoints.add(endpoint_key)
+                        record_event(
+                            "provider_context_skip", role=role, provider=ep.name, model=ep.model,
+                            input_limit=input_limit, output_reserve=output_reserve,
+                            meta={"context_window": window, "local_engine": local_engine, "reason": detail},
+                        )
+                        return None
+                else:
+                    input_limit = window - output_reserve
+                context_window_source = {
+                    "effective": window,
+                    "source": source,
+                    "model_setting": model_setting,
+                    "service_default": service_default,
+                    "local_engine": local_engine,
+                    "gtk4_override": gtk4_override,
+                }
                 extra[output_key] = output_reserve
                 if output_key == "max_completion_tokens":
                     extra.pop("max_tokens", None)

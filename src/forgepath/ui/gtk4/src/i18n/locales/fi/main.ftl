@@ -751,7 +751,7 @@ ui-settings-map-limit-invalid = Anna repokartan rajaksi kokonaisluku väliltä 0
 
 ui-settings-planner-response = Plannerin vastaukselle varattavat tokenit
 ui-settings-coder-response = Coderin vastaukselle varattavat tokenit
-ui-settings-model-windows = Mallikohtaiset konteksti-ikkunat (tokenia)
+ui-settings-model-windows = Mallikohtainen syötebudjetti (tokenia)
 ui-settings-response-invalid = Anna vastausvaraukseksi positiivinen kokonaisluku tai jätä kenttä tyhjäksi.
 ui-settings-window-auto = Automaattinen
 ui-settings-context-provider = Palvelu
@@ -881,7 +881,7 @@ ui-error-egui-start-failed = egui-editorin käynnistys epäonnistui: { $error }
 
 ui-model-limits-open = Avaa mallirajat…
 ui-model-limits-title = Mallirajat
-ui-model-limits-hint = Näyttää vain valittujen projektin providerien mallit. Aseta konteksti-ikkuna per malli; jätä manuaalinen pois käyttääksesi automaattista/oletusta.
+ui-model-limits-hint = Aseta syötebudjetti mallille. Vastausvaraus lisätään syötebudjettiin ajossa.
 ui-model-limits-role-all = Kaikki roolit
 ui-model-limits-role-filter = Rooli
 ui-model-limits-manual-only = Vain manuaaliset overridet

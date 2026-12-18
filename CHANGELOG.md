@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Treat a manual GTK4 model limit as an input budget and add the response reserve at runtime.
 - Add provider-, model-, and role-specific response token budgets with effective budget sources in routing traces.
 - Prefilter obvious non-chat model names (safeguard/prompt-guard/TTS/embedding/audio/image/vision/translate/OCR/rerank/moderation and language variants) from GTK4 model picker and local model discovery.
 - Move the GTK4 model limits opener from global settings to project settings (limits still save to global UI settings).

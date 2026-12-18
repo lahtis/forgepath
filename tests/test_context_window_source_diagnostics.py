@@ -107,7 +107,8 @@ def test_context_window_source_prefers_gtk4_override(monkeypatch):
                 "model": "m1",
                 "max_ctx": 4096,
                 "model_context_windows": {"m1": 8192},
-                "gtk4_model_context_windows": {"m1": 16384},
+                "gtk4_model_context_windows": {"m1": 4096},
+                "model_response_tokens": {"planner": {"m1": 4000}},
             }
         },
         "roles": {"planner": {"chain": ["p"]}, "coder": {"chain": ["p"]}},
@@ -120,8 +121,8 @@ def test_context_window_source_prefers_gtk4_override(monkeypatch):
     assert source["model_setting"] == 8192
     assert source["service_default"] == 4096
     assert source["local_engine"] is None
-    assert source["gtk4_override"] == 16384
-    assert source["effective"] == 16384
+    assert source["gtk4_override"] == 4096
+    assert source["effective"] == 8096
     assert source["source"] == "gtk4_override"
 
 

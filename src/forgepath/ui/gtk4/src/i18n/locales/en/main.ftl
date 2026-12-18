@@ -751,7 +751,7 @@ ui-settings-map-limit-invalid = Enter a whole number between 0 and 4294967295 fo
 
 ui-settings-planner-response = Planner response token reserve
 ui-settings-coder-response = Coder response token reserve
-ui-settings-model-windows = Model context windows (tokens)
+ui-settings-model-windows = Model input budget (tokens)
 ui-settings-response-invalid = Enter a positive whole number for each response reserve, or leave it blank.
 ui-settings-window-auto = Automatic
 ui-settings-context-provider = Provider
@@ -881,7 +881,7 @@ ui-error-egui-start-failed = Could not start the egui editor: { $error }
 
 ui-model-limits-open = Open model limits…
 ui-model-limits-title = Model limits
-ui-model-limits-hint = Shows only models from selected project providers. Set context window per model; leave manual off to use automatic/default.
+ui-model-limits-hint = Set the model input budget. The response reserve is added to it at runtime.
 ui-model-limits-role-all = All roles
 ui-model-limits-role-filter = Role
 ui-model-limits-manual-only = Manual overrides only
