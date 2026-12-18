@@ -35,6 +35,7 @@ PerMinute = "RATE_LIMIT_EXCEEDED"
 [provider]
 api_key_env = "GEMINI_API_KEY"
 base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+country = "Yhdysvallat"
 id = "google-aistudio"
 model = "gemini-3.8-flash"
 model_switching = true
@@ -117,6 +118,7 @@ models = [
 ]
 models_addr = "https://generativelanguage.googleapis.com/v1beta/openai/models"
 name = "google-aistudio"
+region = "americas"
 timeout = 120
 
 [provider.auth]

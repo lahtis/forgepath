@@ -35,6 +35,7 @@ PerMinute = "RATE_LIMIT_EXCEEDED"
 [provider]
 api_key_env = "GEMINI_API_KEY"
 base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+country = "Yhdysvallat"
 id = "gemini"
 model = "gemini-3.8-flash"
 model_switching = true
@@ -86,11 +87,14 @@ models = [
     "models/gemini-4-live-translate",
     "models/gemini-4-neon",
     "models/gemini-decision-1",
+    "models/gemini-decision-2",
     "models/gemini-embedding-001",
     "models/gemini-embedding-2",
     "models/gemini-embedding-2-preview",
     "models/gemini-flash-latest",
     "models/gemini-flash-lite-latest",
+    "models/gemini-live-1",
+    "models/gemini-live-duplex-1",
     "models/gemini-nano-banana-2.1",
     "models/gemini-nano-banana-3",
     "models/gemini-omni-1.1-flash",
@@ -107,11 +111,13 @@ models = [
     "models/lyria-3-clip-preview",
     "models/lyria-3-pro-preview",
     "models/lyria-3.5",
+    "models/lyria-4",
     "models/lyria-realtime-exp",
     "models/nano-banana-pro-preview",
 ]
 models_addr = "https://generativelanguage.googleapis.com/v1beta/openai/models"
 name = "google-aistudio"
+region = "americas"
 tier = "free"
 timeout = 120
 
