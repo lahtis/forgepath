@@ -746,7 +746,7 @@ fn catalog_error_file(form: &router_drafts::RouterForm) -> Option<std::path::Pat
 }
 
 const CLOUD_MODEL_TAG_GROUPS: [(&str, &[&str]); 4] = [
-    ("purpose", &["coding", "text", "images", "audio", "data_analysis", "chat"]),
+    ("purpose", &["coding", "text", "images", "audio", "data_analysis", "chat", "architecture", "security"]),
     ("features", &["multimodal", "long_context", "fast", "reasoning"]),
     ("pricing", &["free_tier", "paid", "api_pricing"]),
     ("origin", &["european", "open_source", "local"]),
@@ -757,6 +757,70 @@ fn cloud_model_tag_text(lang: Lang, tags: &[String]) -> String {
         .map(|tag| i18n::t(lang, &format!("ui-cloud-model-tag-{}", tag.replace('_', "-"))))
         .collect::<Vec<_>>()
         .join(" · ")
+}
+
+fn append_cloud_model_role_tags(
+    row: &gtk4::Box,
+    project: &str,
+    provider: &str,
+    model: &str,
+    roles: &[ProviderRole],
+    lang: Lang,
+) {
+    let title = i18n::t(lang, "ui-cloud-model-role-tags");
+    row.append(&gtk4::Label::builder().label(&title).xalign(0.0).wrap(true).build());
+    let controls = gtk4::FlowBox::builder()
+        .selection_mode(gtk4::SelectionMode::None)
+        .column_spacing(8)
+        .max_children_per_line(5)
+        .build();
+    let status = gtk4::Label::builder().xalign(0.0).wrap(true).visible(false).build();
+    for (role, key) in [
+        (ProviderRole::Planner, "ui-project-provider-role-planner"),
+        (ProviderRole::Coder, "ui-project-provider-role-coder"),
+        (ProviderRole::Tester, "ui-project-provider-role-tester"),
+        (ProviderRole::Reviewer, "ui-project-provider-role-reviewer"),
+        (ProviderRole::Security, "ui-project-provider-role-security"),
+    ] {
+        let label = i18n::t(lang, key);
+        let check = gtk4::CheckButton::with_label(&label);
+        let accessible_label = format!("{model}: {label}");
+        check.update_property(&[gtk4::accessible::Property::Label(&accessible_label)]);
+        check.set_active(roles.contains(&role));
+        let (project, provider, model) = (project.to_owned(), provider.to_owned(), model.to_owned());
+        let status = status.clone();
+        check.connect_toggled(move |check| {
+            let mut next = project_settings::load_project_settings(&project);
+            let models = next.cloud_model_role_tags.entry(provider.clone()).or_default();
+            let roles = models.entry(model.clone()).or_default();
+            let previous = roles.contains(&role);
+            if previous == check.is_active() {
+                return;
+            }
+            if check.is_active() {
+                roles.push(role);
+            } else {
+                roles.retain(|saved_role| *saved_role != role);
+            }
+            if roles.is_empty() {
+                models.remove(&model);
+            }
+            if models.is_empty() {
+                next.cloud_model_role_tags.remove(&provider);
+            }
+            match project_settings::save_project_settings(&next) {
+                Ok(()) => status.set_visible(false),
+                Err(error) => {
+                    status.set_label(&i18n::tf(lang, "ui-settings-save-failed", &[("error", &error.to_string())]));
+                    status.set_visible(true);
+                    check.set_active(previous);
+                }
+            }
+        });
+        controls.insert(&check, -1);
+    }
+    row.append(&controls);
+    row.append(&status);
 }
 
 fn append_cloud_model_tags(
@@ -925,6 +989,9 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
             model_row.append(&check);
             let tags = saved.cloud_model_tags.get(&id)
                 .and_then(|models| models.get(model)).map(Vec::as_slice).unwrap_or_default();
+            let roles = saved.cloud_model_role_tags.get(&id)
+                .and_then(|models| models.get(model)).map(Vec::as_slice).unwrap_or_default();
+            append_cloud_model_role_tags(&model_row, project, &id, model, roles, lang);
             append_cloud_model_tags(&model_row, project, &id, model, tags, lang);
             rows.append(&model_row);
             rows.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));

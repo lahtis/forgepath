@@ -938,3 +938,6 @@ ui-cloud-model-tag-api-pricing = API pricing
 ui-cloud-model-tag-european = European
 ui-cloud-model-tag-open-source = Open source
 ui-cloud-model-tag-local = Local
+ui-cloud-model-role-tags = Roles
+ui-cloud-model-tag-architecture = Architecture
+ui-cloud-model-tag-security = Security

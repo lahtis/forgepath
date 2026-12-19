@@ -938,3 +938,6 @@ ui-cloud-model-tag-api-pricing = API-hinnoittelu
 ui-cloud-model-tag-european = Eurooppalainen
 ui-cloud-model-tag-open-source = Avoin lähdekoodi
 ui-cloud-model-tag-local = Paikallinen
+ui-cloud-model-role-tags = Roolit
+ui-cloud-model-tag-architecture = Arkkitehtuuri
+ui-cloud-model-tag-security = Tietoturva
