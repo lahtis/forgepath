@@ -505,7 +505,7 @@ fn show_paid_snapshot(group: &gtk4::Box, snapshot: &PaidSnapshot, lang: Lang) {
             (2, price_amounts(&input.current)), (3, price_amounts(&output.current)),
             (4, future_input), (5, future_output), (6, dates), (7, terms),
         ] {
-            let label = gtk4::Label::builder().label(text).xalign(0.0).wrap(true)
+            let label = gtk4::Label::builder().label(text).xalign(0.0).wrap(column != 7)
                 .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true)
                 .hexpand(column < 2).build();
             grid.attach(&label, column, index as i32 + 1, 1, 1);
@@ -686,7 +686,7 @@ fn show_comparison(
             (3, free_route), (4, price_amounts(&input.current)), (6, price_amounts(&output.current)),
             (8, future_input), (9, future_output), (10, dates), (11, terms),
         ] {
-            let label = gtk4::Label::builder().label(value).xalign(0.0).wrap(true)
+            let label = gtk4::Label::builder().label(value).xalign(0.0).wrap(column != 11)
                 .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true).build();
             grid.attach(&label, column, row, 1, 1);
         }
