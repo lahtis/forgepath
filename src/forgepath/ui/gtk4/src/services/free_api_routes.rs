@@ -35,6 +35,49 @@ pub struct TokenPrice {
     pub output: String,
 }
 
+pub struct PriceObservation {
+    pub checked_at: String,
+    pub input: String,
+    pub output: String,
+}
+
+pub fn price_history(path: &Path, provider: &str, model: &str) -> rusqlite::Result<Vec<PriceObservation>> {
+    let cache = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let mut query = cache.prepare(
+        "SELECT checked_at, input_usd_per_million, output_usd_per_million
+         FROM paid_api_price_history WHERE provider = ?1 AND model = ?2 ORDER BY id",
+    )?;
+    let records = query.query_map(params![provider, model], |row| {
+        Ok(PriceObservation { checked_at: row.get(0)?, input: row.get(1)?, output: row.get(2)? })
+    })?;
+    records.collect()
+}
+
+pub fn display_token_price(price: &str) -> String {
+    let cleaned = price.split(" · ").filter_map(google_token_amount).map(|amount| {
+        let amount = amount.trim().trim_end_matches([',', '*', '.', '\']).trim_end();
+        for (marker, comparison) in [(" through ", "≤"), (" starting ", "≥")] {
+            if let Some((price, date)) = amount.split_once(marker) {
+                if let Some(date) = iso_price_date(date) {
+                    return format!("{price} ({comparison} {date})");
+                }
+            }
+        }
+        amount.to_owned()
+    }).collect::<Vec<_>>().join(" · ");
+    if cleaned.is_empty() { price.trim().to_owned() } else { cleaned }
+}
+
+fn iso_price_date(date: &str) -> Option<String> {
+    let (month_day, year) = date.split_once(',')?;
+    let (month, day) = month_day.split_once(' ')?;
+    let month = ["January", "February", "March", "April", "May", "June", "July", "August",
+        "September", "October", "November", "December"].iter().position(|name| *name == month)? + 1;
+    let day: u32 = day.trim().parse().ok()?;
+    let year: u32 = year.trim().parse().ok()?;
+    Some(format!("{year:04}-{month:02}-{day:02}"))
+}
+
 pub enum Update {
     Cached(BTreeMap<String, Snapshot>),
     CachedPaid(BTreeMap<String, PaidSnapshot>),

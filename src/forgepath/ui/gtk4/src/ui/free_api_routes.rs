@@ -28,7 +28,8 @@ impl ModelPrices {
         let (free, paid) = self.cache.as_ref().map_or((false, None), |cache| cache.model(provider, model));
         let text = if let Some(price) = paid {
             let key = if free { "free-api-model-both" } else { "free-api-model-paid" };
-            i18n::tf(lang, key, &[("input", &price.input), ("output", &price.output)])
+            i18n::tf(lang, key, &[("input", &free_api_routes::display_token_price(&price.input)),
+                ("output", &free_api_routes::display_token_price(&price.output))])
         } else {
             i18n::t(lang, if free { "free-api-model-free" } else { "free-api-model-unknown" })
         };
@@ -63,13 +64,118 @@ impl ModelPrices {
     }
 }
 
+#[derive(Clone)]
+struct PriceHistoryPanel {
+    content: gtk4::Box,
+    title: gtk4::Label,
+    results: gtk4::Box,
+    request: Rc<std::cell::Cell<u64>>,
+    database: PathBuf,
+    lang: Lang,
+}
+
+impl PriceHistoryPanel {
+    fn new(database: PathBuf, lang: Lang) -> Self {
+        let content = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+        let title = gtk4::Label::builder().xalign(0.0).wrap(true).css_classes(["heading"]).build();
+        title.set_label(&i18n::t(lang, "free-api-history-select"));
+        let results = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+        let scroll = gtk4::ScrolledWindow::builder()
+            .max_content_height(180).propagate_natural_height(true).child(&results).build();
+        content.append(&title);
+        content.append(&scroll);
+        Self { content, title, results, request: Rc::new(std::cell::Cell::new(0)), database, lang }
+    }
+
+    fn show(&self, provider: &str, model: &str) {
+        let lang = self.lang;
+        let request = self.request.get().wrapping_add(1);
+        self.request.set(request);
+        self.title.set_label(&i18n::tf(lang, "free-api-history-title", &[("provider", provider), ("model", model)]));
+        while let Some(child) = self.results.first_child() {
+            self.results.remove(&child);
+        }
+        let status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
+        status.set_label(&i18n::t(lang, "free-api-history-loading"));
+        self.results.append(&status);
+        let (sender, receiver) = mpsc::channel();
+        let (database, provider, model) = (self.database.clone(), provider.to_owned(), model.to_owned());
+        if let Err(error) = std::thread::Builder::new().spawn(move || {
+            let _ = sender.send(free_api_routes::price_history(&database, &provider, &model));
+        }) {
+            status.set_label(&i18n::tf(lang, "free-api-cache-error", &[("error", &error.to_string())]));
+            return;
+        }
+        let results = self.results.downgrade();
+        let latest = self.request.clone();
+        gtk4::glib::timeout_add_local(Duration::from_millis(75), move || {
+            let Some(results) = results.upgrade().filter(|_| latest.get() == request) else {
+                return gtk4::glib::ControlFlow::Break;
+            };
+            match receiver.try_recv() {
+                Ok(Ok(history)) => render_price_history(&results, &status, &history, lang),
+                Ok(Err(error)) => status.set_label(&i18n::tf(
+                    lang, "free-api-cache-error", &[("error", &error.to_string())],
+                )),
+                Err(mpsc::TryRecvError::Empty) => return gtk4::glib::ControlFlow::Continue,
+                Err(mpsc::TryRecvError::Disconnected) => status.set_label(
+                    &i18n::t(lang, "free-api-history-error"),
+                ),
+            }
+            gtk4::glib::ControlFlow::Break
+        });
+    }
+}
+
+fn render_price_history(
+    results: &gtk4::Box,
+    status: &gtk4::Label,
+    history: &[free_api_routes::PriceObservation],
+    lang: Lang,
+) {
+    use free_api_routes::display_token_price;
+    let grid = gtk4::Grid::builder().column_spacing(12).row_spacing(6).build();
+    for (column, key) in [
+        (0, "free-api-history-time"), (1, "free-api-history-old-input"), (2, "free-api-history-new-input"),
+        (3, "free-api-history-old-output"), (4, "free-api-history-new-output"),
+    ] {
+        let label = gtk4::Label::builder().label(i18n::t(lang, key)).xalign(0.0)
+            .wrap(true).css_classes(["heading"]).build();
+        grid.attach(&label, column, 0, 1, 1);
+    }
+    let mut row = 1;
+    for pair in history.windows(2).rev() {
+        let (old, new) = (&pair[0], &pair[1]);
+        let (old_input, new_input) = (display_token_price(&old.input), display_token_price(&new.input));
+        let (old_output, new_output) = (display_token_price(&old.output), display_token_price(&new.output));
+        if old_input == new_input && old_output == new_output {
+            continue;
+        }
+        for (column, value) in [new.checked_at.clone(), old_input, new_input, old_output, new_output].into_iter().enumerate() {
+            let label = gtk4::Label::builder().label(value).xalign(0.0).wrap(true)
+                .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true).build();
+            grid.attach(&label, column as i32, row, 1, 1);
+        }
+        row += 1;
+    }
+    if row == 1 {
+        status.set_label(&i18n::t(lang, "free-api-history-empty"));
+    } else {
+        results.remove(status);
+        results.append(&grid);
+    }
+}
+
 pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> gtk4::Box {
     let page = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     let tabs = gtk4::Notebook::new();
     tabs.set_vexpand(true);
-    let groups = append_provider_tab(&tabs, lang, "free-api-tab-free", free_api_routes::sources());
-    let paid_groups = append_provider_tab(&tabs, lang, "free-api-tab-paid", free_api_routes::paid_sources());
-    let compare_groups = append_provider_tab(&tabs, lang, "free-api-tab-compare", free_api_routes::paid_sources());
+    let groups = append_provider_tab(&tabs, lang, "free-api-tab-free", free_api_routes::sources(), None);
+    let paid_groups = append_provider_tab(&tabs, lang, "free-api-tab-paid", free_api_routes::paid_sources(), None);
+    let history = PriceHistoryPanel::new(database.clone(), lang);
+    let compare_groups = append_provider_tab(
+        &tabs, lang, "free-api-tab-compare", free_api_routes::paid_sources(), Some(&history.content),
+    );
     let free_snapshots = Rc::new(RefCell::new(BTreeMap::<String, Snapshot>::new()));
     let paid_snapshots = Rc::new(RefCell::new(BTreeMap::<String, PaidSnapshot>::new()));
     let refresh_comparison = {
@@ -82,7 +188,7 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
             }
             if let Some(group) = compare_groups.get(provider) {
                 show_comparison(group, provider, free_snapshots.borrow().get(provider),
-                    paid_snapshots.borrow().get(provider), lang);
+                    paid_snapshots.borrow().get(provider), &history, lang);
             }
         }
     };
@@ -221,10 +327,16 @@ fn append_provider_tab(
     lang: Lang,
     label: &str,
     sources: impl Iterator<Item = (&'static str, &'static str)>,
+    header: Option<&gtk4::Box>,
 ) -> BTreeMap<&'static str, gtk4::Box> {
     let list = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
     let scroll = gtk4::ScrolledWindow::builder().vexpand(true).child(&list).build();
-    notebook.append_page(&scroll, Some(&gtk4::Label::new(Some(&i18n::t(lang, label)))));
+    let tab = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    if let Some(header) = header {
+        tab.append(header);
+    }
+    tab.append(&scroll);
+    notebook.append_page(&tab, Some(&gtk4::Label::new(Some(&i18n::t(lang, label)))));
 
     let mut groups = BTreeMap::new();
     for (provider, source) in sources {
@@ -265,7 +377,11 @@ fn show_paid_snapshot(group: &gtk4::Box, snapshot: &PaidSnapshot, lang: Lang) {
         grid.attach(&header, column, 0, 1, 1);
     }
     for (index, (id, price)) in snapshot.models.iter().enumerate() {
-        for (column, text) in [(0, &price.name), (1, id), (2, &price.input), (3, &price.output)] {
+        for (column, text) in [
+            (0, price.name.clone()), (1, id.clone()),
+            (2, free_api_routes::display_token_price(&price.input)),
+            (3, free_api_routes::display_token_price(&price.output)),
+        ] {
             let label = gtk4::Label::builder().label(text).xalign(0.0).wrap(true)
                 .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true)
                 .hexpand(column < 2).build();
@@ -308,6 +424,7 @@ fn show_comparison(
     provider: &str,
     free: Option<&Snapshot>,
     paid: Option<&PaidSnapshot>,
+    history: &PriceHistoryPanel,
     lang: Lang,
 ) {
     while let Some(child) = group.first_child() {
@@ -356,7 +473,17 @@ fn show_comparison(
         let output = price.map_or_else(|| missing.to_owned(), |price| {
             comparison_price(lang, &price.output, previous.map(|previous| previous.1.as_str()))
         });
-        for (column, value) in [(0, model), (1, free_route), (2, input), (3, output)] {
+        let row = index as i32 + 1;
+        let select = gtk4::Button::with_label(&model);
+        if let Some(label) = select.child().and_downcast::<gtk4::Label>() {
+            label.set_wrap(true);
+            label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+            label.set_xalign(0.0);
+        }
+        let (history, provider, model) = (history.clone(), provider.to_owned(), id.to_owned());
+        select.connect_clicked(move |_| history.show(&provider, &model));
+        grid.attach(&select, 0, row, 1, 1);
+        for (column, value) in [(1, free_route), (2, input), (3, output)] {
             let label = gtk4::Label::builder().label(value).xalign(0.0).wrap(true)
                 .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true).build();
             grid.attach(&label, column, index as i32 + 1, 1, 1);
@@ -366,11 +493,13 @@ fn show_comparison(
 }
 
 fn comparison_price(lang: Lang, current: &str, previous: Option<&str>) -> String {
-    let Some(previous) = previous.filter(|previous| *previous != current) else {
-        return current.to_owned();
+    let current = free_api_routes::display_token_price(current);
+    let Some(previous) = previous.map(free_api_routes::display_token_price).filter(|previous| *previous != current)
+    else {
+        return current;
     };
-    let key = price_change_key(previous, current);
-    let status = i18n::tf(lang, key, &[("previous", previous)]);
+    let key = price_change_key(&previous, &current);
+    let status = i18n::tf(lang, key, &[("previous", &previous)]);
     format!("{current}\n{status}")
 }
 
