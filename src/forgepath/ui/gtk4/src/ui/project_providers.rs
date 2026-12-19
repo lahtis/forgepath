@@ -759,7 +759,7 @@ const CLOUD_MODEL_TAG_GROUPS: [(&str, &[&str]); 5] = [
 
 fn cloud_model_tag_label(lang: Lang, tag: &str) -> String {
     if let Some(role) = tag.strip_prefix("role:") {
-        return i18n::t(lang, &format!("ui-project-provider-role-{role}"));
+        return i18n::t(lang, &format!("ui-project-active-{role}"));
     }
     i18n::t(lang, &format!("ui-cloud-model-tag-{}", tag.replace('_', "-")))
 }
@@ -787,11 +787,11 @@ fn append_cloud_model_role_tags(
         .max_children_per_line(5)
         .build();
     for (role, label_key) in [
-        (ProviderRole::Planner, "ui-project-provider-role-planner"),
-        (ProviderRole::Coder, "ui-project-provider-role-coder"),
-        (ProviderRole::Tester, "ui-project-provider-role-tester"),
-        (ProviderRole::Reviewer, "ui-project-provider-role-reviewer"),
-        (ProviderRole::Security, "ui-project-provider-role-security"),
+        (ProviderRole::Planner, "ui-project-active-planner"),
+        (ProviderRole::Coder, "ui-project-active-coder"),
+        (ProviderRole::Tester, "ui-project-active-tester"),
+        (ProviderRole::Reviewer, "ui-project-active-reviewer"),
+        (ProviderRole::Security, "ui-project-active-security"),
     ] {
         let label = i18n::t(lang, label_key);
         let check = gtk4::CheckButton::with_label(&label);
