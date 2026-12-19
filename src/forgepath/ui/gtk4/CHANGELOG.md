@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Show the price history button only when a model has a recorded price change.
 - Move each model’s price history action beside the provider name in comparison.
 - Sort paid models by input or output price and fix the price parser build error.
 - Sort the comparison table by the cheapest routes across all providers.

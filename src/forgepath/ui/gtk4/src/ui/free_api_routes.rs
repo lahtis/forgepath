@@ -609,20 +609,22 @@ fn show_comparison(
         let provider_cell = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
         let provider_label = gtk4::Label::builder().label(provider).xalign(0.0).wrap(true).build();
         provider_cell.append(&provider_label);
-        let history_label = i18n::t(lang, "free-api-history-window");
-        let select = gtk4::Button::builder()
-            .icon_name("document-open-recent-symbolic")
-            .tooltip_text(&history_label)
-            .valign(gtk4::Align::Start)
-            .build();
-        let accessible_name = format!("{history_label}: {provider} / {id}");
-        select.update_property(&[gtk4::accessible::Property::Label(&accessible_name)]);
-        let (history, provider_id, model_id) = (history.clone(), provider.to_owned(), id.to_owned());
-        select.connect_clicked(move |button| {
-            let parent = button.root().and_downcast::<gtk4::Window>();
-            history.show(parent.as_ref(), &provider_id, &model_id);
-        });
-        provider_cell.append(&select);
+        if previous.is_some() {
+            let history_label = i18n::t(lang, "free-api-history-window");
+            let select = gtk4::Button::builder()
+                .icon_name("document-open-recent-symbolic")
+                .tooltip_text(&history_label)
+                .valign(gtk4::Align::Start)
+                .build();
+            let accessible_name = format!("{history_label}: {provider} / {id}");
+            select.update_property(&[gtk4::accessible::Property::Label(&accessible_name)]);
+            let (history, provider_id, model_id) = (history.clone(), provider.to_owned(), id.to_owned());
+            select.connect_clicked(move |button| {
+                let parent = button.root().and_downcast::<gtk4::Window>();
+                history.show(parent.as_ref(), &provider_id, &model_id);
+            });
+            provider_cell.append(&select);
+        }
         grid.attach(&provider_cell, 0, row, 1, 1);
         grid.attach(&price_change_cell(&input_change), 4, row, 1, 1);
         grid.attach(&price_change_cell(&output_change), 6, row, 1, 1);

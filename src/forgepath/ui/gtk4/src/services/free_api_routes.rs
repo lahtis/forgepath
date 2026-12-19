@@ -690,19 +690,31 @@ fn read_paid_cache(cache: &Connection) -> rusqlite::Result<BTreeMap<String, Paid
 
 fn previous_paid_prices(cache: &Connection, provider: &str) -> rusqlite::Result<BTreeMap<String, (String, String)>> {
     let mut query = cache.prepare(
-        "SELECT route.model, history.input_usd_per_million, history.output_usd_per_million
+        "SELECT route.model, history.input_usd_per_million, history.output_usd_per_million,
+                route.input_usd_per_million, route.output_usd_per_million
          FROM paid_api_routes AS route
-         JOIN paid_api_price_history AS history ON history.id = (
-             SELECT candidate.id FROM paid_api_price_history AS candidate
-             WHERE candidate.provider = route.provider AND candidate.model = route.model
-               AND (candidate.input_usd_per_million <> route.input_usd_per_million
-                    OR candidate.output_usd_per_million <> route.output_usd_per_million)
-             ORDER BY candidate.id DESC LIMIT 1
-         )
-         WHERE route.provider = ?1",
+         JOIN paid_api_price_history AS history
+           ON history.provider = route.provider AND history.model = route.model
+         WHERE route.provider = ?1
+           AND (history.input_usd_per_million <> route.input_usd_per_million
+                OR history.output_usd_per_million <> route.output_usd_per_million)
+         ORDER BY route.model, history.id DESC",
     )?;
-    let records = query.query_map([provider], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))))?;
-    records.collect()
+    let records = query.query_map([provider], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?, row.get::<_, String>(4)?))
+    })?;
+    let mut previous = BTreeMap::new();
+    for record in records {
+        let (model, old_input, old_output, input, output) = record?;
+        if !previous.contains_key(&model)
+            && (display_token_price(&old_input) != display_token_price(&input)
+                || display_token_price(&old_output) != display_token_price(&output))
+        {
+            previous.insert(model, (old_input, old_output));
+        }
+    }
+    Ok(previous)
 }
 
 fn write_paid_cache(cache: &Connection, provider: &str, snapshot: &PaidSnapshot) -> rusqlite::Result<()> {
