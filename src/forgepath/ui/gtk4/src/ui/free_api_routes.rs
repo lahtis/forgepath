@@ -210,19 +210,20 @@ fn show_paid_snapshot(group: &gtk4::Box, snapshot: PaidSnapshot, lang: Lang) {
     group.append(&gtk4::Label::builder().label(timestamp).xalign(0.0).wrap(true).build());
     let grid = gtk4::Grid::builder().column_spacing(14).row_spacing(6).build();
     for (column, key) in [
-        (0, "free-api-model"), (1, "free-api-input-price"), (2, "free-api-output-price"),
+        (0, "free-api-model"),
+        (1, "free-api-model-id"),
+        (2, "free-api-input-price"),
+        (3, "free-api-output-price"),
     ] {
         let header = gtk4::Label::builder().label(i18n::t(lang, key)).xalign(0.0)
             .wrap(true).css_classes(["heading"]).build();
         grid.attach(&header, column, 0, 1, 1);
     }
     for (index, (id, price)) in snapshot.models.into_iter().enumerate() {
-        for (column, text) in [(0, price.name), (1, price.input), (2, price.output)] {
+        for (column, text) in [(0, price.name), (1, id), (2, price.input), (3, price.output)] {
             let label = gtk4::Label::builder().label(text).xalign(0.0).wrap(true)
-                .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true).build();
-            if column == 0 {
-                label.set_tooltip_text(Some(&id));
-            }
+                .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true)
+                .hexpand(column < 2).build();
             grid.attach(&label, column, index as i32 + 1, 1, 1);
         }
     }

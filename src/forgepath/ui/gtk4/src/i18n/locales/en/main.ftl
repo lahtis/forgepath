@@ -996,3 +996,4 @@ free-api-model-free = Free route
 free-api-model-paid = Paid · input { $input }, output { $output } / million tokens (USD)
 free-api-model-both = Free and paid · paid input { $input }, output { $output } / million tokens (USD)
 free-api-model-unknown = Price tier unknown
+free-api-model-id = Model ID
