@@ -760,6 +760,20 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
     content.set_margin_bottom(12);
     content.set_margin_start(12);
     content.set_margin_end(12);
+    let search_label = t.text("ui-project-cloud-provider-search");
+    let search = gtk4::SearchEntry::builder().placeholder_text(&search_label).build();
+    search.update_property(&[gtk4::accessible::Property::Label(&search_label)]);
+    content.append(&search);
+
+    let pager = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let previous = gtk4::Button::with_label(&t.text("ui-project-cloud-provider-previous"));
+    let next = gtk4::Button::with_label(&t.text("ui-project-cloud-provider-next"));
+    let page_label = gtk4::Label::new(None);
+    pager.append(&previous);
+    pager.append(&page_label);
+    pager.append(&next);
+    content.append(&pager);
+
     let groups = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
     let scroll = gtk4::ScrolledWindow::builder()
         .vexpand(true)
@@ -768,6 +782,7 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
         .build();
     content.append(&scroll);
 
+    let mut pages = Vec::new();
     for (id, (label, local, form)) in catalog_providers(project) {
         let active = saved.provider_modes.contains_key(&id)
             || saved.node_pool_selection.iter().flatten().any(|node| node == &id);
@@ -819,11 +834,69 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
         let frame = gtk4::Frame::new(Some(&label));
         frame.set_child(Some(&rows));
         groups.append(&frame);
+        pages.push((format!("{label} {id}").to_lowercase(), frame));
     }
 
-    if groups.first_child().is_none() {
-        groups.append(&gtk4::Label::new(Some(&t.text("ui-project-cloud-model-empty"))));
+    let empty_key = if pages.is_empty() {
+        "ui-project-cloud-model-empty"
+    } else {
+        "ui-project-cloud-provider-no-match"
+    };
+    let empty = gtk4::Label::builder().label(t.text(empty_key)).wrap(true).build();
+    groups.append(&empty);
+
+    let page = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let refresh = {
+        let page = page.clone();
+        let search = search.downgrade();
+        let previous = previous.downgrade();
+        let next = next.downgrade();
+        let adjustment = scroll.vadjustment();
+        move || {
+            let (Some(search), Some(previous), Some(next)) =
+                (search.upgrade(), previous.upgrade(), next.upgrade())
+            else {
+                return;
+            };
+            let query = search.text().trim().to_lowercase();
+            let current = page.get();
+            let mut matching = 0;
+            for (provider, frame) in &pages {
+                let matches = provider.contains(&query);
+                frame.set_visible(matches && matching == current);
+                matching += usize::from(matches);
+            }
+            empty.set_visible(matching == 0);
+            page_label.set_visible(matching > 0);
+            if matching > 0 {
+                page_label.set_label(&format!("{} / {matching}", current + 1));
+            }
+            previous.set_sensitive(current > 0);
+            next.set_sensitive(current + 1 < matching);
+            adjustment.set_value(0.0);
+        }
+    };
+    refresh();
+    {
+        let refresh = refresh.clone();
+        let page = page.clone();
+        search.connect_search_changed(move |_| {
+            page.set(0);
+            refresh();
+        });
     }
+    {
+        let refresh = refresh.clone();
+        let page = page.clone();
+        previous.connect_clicked(move |_| {
+            page.set(page.get().saturating_sub(1));
+            refresh();
+        });
+    }
+    next.connect_clicked(move |_| {
+        page.set(page.get() + 1);
+        refresh();
+    });
     window.set_child(Some(&content));
     window.present();
 }
