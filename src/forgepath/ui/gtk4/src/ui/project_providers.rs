@@ -1073,14 +1073,22 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     filters.append(&project_picker);
     content.append(&filters);
 
-    let provider_list = gtk4::ListBox::new();
-    provider_list.update_property(&[gtk4::accessible::Property::Label(
-        &t.text("ui-project-cloud-provider-sidebar"),
-    )]);
+    let navigation = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+    let model_selection = gtk4::Button::with_label(&t.text("ui-cloud-model-nav-selection"));
+    let search_focus = search.downgrade();
+    model_selection.connect_clicked(move |_| {
+        if let Some(search) = search_focus.upgrade() {
+            search.grab_focus();
+        }
+    });
+    let price_tracking = gtk4::Button::with_label(&t.text("ui-cloud-model-nav-price-tracking"));
+    price_tracking.set_sensitive(false);
+    navigation.append(&model_selection);
+    navigation.append(&price_tracking);
     let sidebar = gtk4::ScrolledWindow::builder()
         .min_content_width(300)
         .hscrollbar_policy(gtk4::PolicyType::Never)
-        .child(&provider_list)
+        .child(&navigation)
         .build();
     let sidebar_widget = sidebar.downgrade();
     show_sidebar.connect_toggled(move |button| {

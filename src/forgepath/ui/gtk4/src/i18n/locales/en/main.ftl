@@ -974,3 +974,5 @@ ui-cloud-model-tag-question =
     Available tags and roles to assess:
     { $candidates }
     Which tasks is this model good at? Select the applicable identifiers from the list and explain your choices. Describe the main limitations and distinguish verified information from estimates.
+ui-cloud-model-nav-selection = Cloud model selection
+ui-cloud-model-nav-price-tracking = Cloud provider price tracking

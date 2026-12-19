@@ -974,3 +974,5 @@ ui-cloud-model-tag-question =
     Arvioitavat tagit ja roolit:
     { $candidates }
     Missä tehtävissä malli on hyvä? Valitse listalta mallille sopivat tunnisteet ja perustele valinnat. Kerro olennaisista rajoituksista ja erottele varmennettu tieto arvioista.
+ui-cloud-model-nav-selection = Pilvimallien valinta
+ui-cloud-model-nav-price-tracking = Pilvipalveluiden hintaseuranta
