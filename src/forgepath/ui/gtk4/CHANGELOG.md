@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Add provider-grouped paid API token prices with shared background refresh and SQLite caching.
 - Add cached free API routes and background price-source refresh to the GTK4 pricing view.
 - Switch between model selection and an empty price-tracking view from the cloud help sidebar.
 - Edit model roles in the tag picker and display the selected roles as compact tags on the model row.

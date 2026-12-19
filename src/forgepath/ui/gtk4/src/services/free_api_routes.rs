@@ -15,10 +15,27 @@ pub struct Snapshot {
     pub models: BTreeMap<String, String>,
 }
 
+const GROQ_PRICING: &str = "https://console.groq.com/docs/models.md";
+
+#[derive(Default)]
+pub struct PaidSnapshot {
+    pub checked_at: String,
+    pub models: BTreeMap<String, TokenPrice>,
+}
+
+pub struct TokenPrice {
+    pub name: String,
+    pub input: String,
+    pub output: String,
+}
+
 pub enum Update {
     Cached(BTreeMap<String, Snapshot>),
+    CachedPaid(BTreeMap<String, PaidSnapshot>),
     Fetching(&'static str),
     Updated(&'static str, Snapshot),
+    UpdatedPaid(&'static str, PaidSnapshot),
+    FailedPaid(&'static str, String),
     Failed(&'static str, String),
     CacheError(String),
 }
@@ -26,27 +43,32 @@ pub enum Update {
 pub fn refresh(path: &Path, updates: Sender<Update>) {
     let cache = open_cache(path);
     match &cache {
-        Ok(cache) => match read_cache(cache) {
-            Ok(cached) => { let _ = updates.send(Update::Cached(cached)); }
-            Err(error) => { let _ = updates.send(Update::CacheError(error.to_string())); }
-        },
+        Ok(cache) => {
+            match read_cache(cache) {
+                Ok(cached) => { let _ = updates.send(Update::Cached(cached)); }
+                Err(error) => { let _ = updates.send(Update::CacheError(error.to_string())); }
+            }
+            match read_paid_cache(cache) {
+                Ok(cached) => { let _ = updates.send(Update::CachedPaid(cached)); }
+                Err(error) => { let _ = updates.send(Update::CacheError(error.to_string())); }
+            }
+        }
         Err(error) => { let _ = updates.send(Update::CacheError(error.clone())); }
     }
     for (provider, url, _) in SOURCES {
         if updates.send(Update::Fetching(provider)).is_err() {
             return;
         }
-        let result = fetch(url).and_then(|body| match provider {
-            "OpenRouter" => openrouter_models(&body),
-            "Groq" => groq_models(&body),
-            _ => google_models(&body),
+        let body = fetch(url);
+        let result = body.as_ref().map_err(Clone::clone).and_then(|body| match provider {
+            "OpenRouter" => openrouter_models(body),
+            "Groq" => groq_models(body),
+            _ => google_models(body),
         });
         match result {
             Ok(models) if !models.is_empty() => {
                 let snapshot = Snapshot {
-                    checked_at: gtk4::glib::DateTime::now_utc().ok()
-                        .and_then(|time| time.format("%Y-%m-%d %H:%M UTC").ok())
-                        .map_or_else(String::new, |time| time.to_string()),
+                    checked_at: checked_at(),
                     models,
                 };
                 if let Ok(cache) = &cache {
@@ -59,7 +81,39 @@ pub fn refresh(path: &Path, updates: Sender<Update>) {
             Ok(_) => { let _ = updates.send(Update::Failed(provider, "No free routes recognized in the source".into())); }
             Err(error) => { let _ = updates.send(Update::Failed(provider, error)); }
         }
+        let paid = match provider {
+            "OpenRouter" => body.and_then(|body| openrouter_paid(&body)),
+            "Groq" => fetch(GROQ_PRICING).map(|body| groq_paid(&body)),
+            _ => body.map(|body| google_paid(&body)),
+        };
+        match paid {
+            Ok(models) if !models.is_empty() => {
+                let snapshot = PaidSnapshot { checked_at: checked_at(), models };
+                if let Ok(cache) = &cache {
+                    if let Err(error) = write_paid_cache(cache, provider, &snapshot) {
+                        let _ = updates.send(Update::CacheError(error.to_string()));
+                    }
+                }
+                let _ = updates.send(Update::UpdatedPaid(provider, snapshot));
+            }
+            Ok(_) => { let _ = updates.send(Update::FailedPaid(provider, "No token prices recognized in the source".into())); }
+            Err(error) => { let _ = updates.send(Update::FailedPaid(provider, error)); }
+        }
     }
+}
+
+fn checked_at() -> String {
+    gtk4::glib::DateTime::now_utc().ok()
+        .and_then(|time| time.format("%Y-%m-%d %H:%M UTC").ok())
+        .map_or_else(String::new, |time| time.to_string())
+}
+
+pub fn paid_sources() -> impl Iterator<Item = (&'static str, &'static str)> {
+    [
+        ("OpenRouter", "https://openrouter.ai/models"),
+        ("Groq", "https://console.groq.com/docs/models"),
+        ("Google AI Studio", "https://aistudio.google.com/docs/pricing"),
+    ].into_iter()
 }
 
 pub fn sources() -> impl Iterator<Item = (&'static str, &'static str)> {
@@ -85,6 +139,8 @@ struct RouterCatalog {
 #[derive(Deserialize)]
 struct RouterModel {
     id: String,
+    #[serde(default)]
+    name: String,
     pricing: BTreeMap<String, serde_json::Value>,
 }
 
@@ -98,6 +154,83 @@ fn openrouter_models(body: &str) -> Result<BTreeMap<String, String>, String> {
             && model.pricing.get("completion").is_some_and(zero)
             && model.pricing.values().filter(|value| !value.is_null()).all(zero)
     }).map(|model| (model.id, String::new())).collect())
+}
+
+fn openrouter_paid(body: &str) -> Result<BTreeMap<String, TokenPrice>, String> {
+    let catalog: RouterCatalog = serde_json::from_str(body).map_err(|error| error.to_string())?;
+    Ok(catalog.data.into_iter().filter_map(|model| {
+        let price = |key| {
+            let value = model.pricing.get(key)?;
+            let single = value.as_f64().or_else(|| value.as_str()?.parse().ok())?;
+            let million = single * 1_000_000.0;
+            (million.is_finite() && million >= 0.0).then_some(million)
+        };
+        let (input, output) = (price("prompt")?, price("completion")?);
+        if input == 0.0 && output == 0.0 {
+            return None;
+        }
+        let name = if model.name.is_empty() { model.id.clone() } else { model.name };
+        Some((model.id, TokenPrice {
+            name,
+            input: format!("${input}"),
+            output: format!("${output}"),
+        }))
+    }).collect())
+}
+
+fn groq_paid(body: &str) -> BTreeMap<String, TokenPrice> {
+    body.lines().filter_map(|line| {
+        let cells: Vec<_> = line.trim().strip_prefix('|')?.split('|').map(str::trim).collect();
+        let [model, _, price, ..] = cells.as_slice() else { return None };
+        let (label, model_link) = model.rsplit_once("](/docs/model/")?;
+        let (id, _) = model_link.split_once(')')?;
+        let name = label.rsplit_once(')').map_or(id, |(_, name)| name).trim();
+        let (input, output) = price.split_once(" input")?;
+        let output = output.trim().strip_suffix(" output")?.trim();
+        if !is_dollar_amount(input) || !is_dollar_amount(output) {
+            return None;
+        }
+        Some((id.into(), TokenPrice { name: name.into(), input: input.into(), output: output.into() }))
+    }).collect()
+}
+
+fn is_dollar_amount(value: &str) -> bool {
+    value.strip_prefix('$').and_then(|value| value.parse::<f64>().ok())
+        .is_some_and(|value| value.is_finite() && value >= 0.0)
+}
+
+fn google_paid(body: &str) -> BTreeMap<String, TokenPrice> {
+    body.split("\n## ").skip(1).filter_map(|section| {
+        let title = section.lines().next()?.split(" {#").next()?.trim();
+        let (_, model_ref) = section.split_once("[`")?;
+        let (model, _) = model_ref.split_once("`](/docs/models/")?;
+        let (_, table) = section.split_once("<table>")?;
+        let (table, _) = table.split_once("</table>")?;
+        if !table.contains("Paid Tier, per 1M tokens in USD") {
+            return None;
+        }
+        let price = |kind: &str| {
+            table.split("<tr>").find_map(|row| {
+                let cells: Vec<_> = row.split('<').filter_map(|cell| {
+                    let (tag, text) = cell.split_once('>')?;
+                    matches!(tag, "td" | "th").then_some(text.trim())
+                }).collect();
+                let [label, _, paid, ..] = cells.as_slice() else { return None };
+                let direction = format!("{kind} price");
+                if !label.starts_with(&direction) || !paid.starts_with('$') {
+                    return None;
+                }
+                let lower = paid.to_ascii_lowercase();
+                if lower.contains(" per image") || lower.contains(" per second")
+                    || lower.contains(" per minute") || lower.contains(" per request")
+                {
+                    return None;
+                }
+                Some(paid.replace('\n', " · "))
+            })
+        };
+        Some((model.into(), TokenPrice { name: title.into(), input: price("Input")?, output: price("Output")? }))
+    }).collect()
 }
 
 fn groq_models(body: &str) -> Result<BTreeMap<String, String>, String> {
@@ -160,6 +293,11 @@ fn open_cache(path: &Path) -> Result<Connection, String> {
         "CREATE TABLE IF NOT EXISTS free_api_routes (
             provider TEXT NOT NULL, model TEXT NOT NULL, limits TEXT NOT NULL,
             checked_at TEXT NOT NULL, PRIMARY KEY (provider, model)
+        );
+        CREATE TABLE IF NOT EXISTS paid_api_routes (
+            provider TEXT NOT NULL, model TEXT NOT NULL, name TEXT NOT NULL,
+            input_usd_per_million TEXT NOT NULL, output_usd_per_million TEXT NOT NULL,
+            checked_at TEXT NOT NULL, PRIMARY KEY (provider, model)
         );",
     ).map_err(|error| error.to_string())?;
     Ok(connection)
@@ -187,6 +325,40 @@ fn write_cache(cache: &Connection, provider: &str, snapshot: &Snapshot) -> rusql
         let mut insert = tx.prepare("INSERT INTO free_api_routes VALUES (?1, ?2, ?3, ?4)")?;
         for (model, limits) in &snapshot.models {
             insert.execute(params![provider, model, limits, snapshot.checked_at])?;
+        }
+    }
+    tx.commit()
+}
+
+fn read_paid_cache(cache: &Connection) -> rusqlite::Result<BTreeMap<String, PaidSnapshot>> {
+    let mut query = cache.prepare(
+        "SELECT provider, model, name, input_usd_per_million, output_usd_per_million, checked_at
+         FROM paid_api_routes ORDER BY model",
+    )?;
+    let records = query.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?, row.get::<_, String>(1)?,
+            TokenPrice { name: row.get(2)?, input: row.get(3)?, output: row.get(4)? },
+            row.get::<_, String>(5)?,
+        ))
+    })?;
+    let mut cached = BTreeMap::<String, PaidSnapshot>::new();
+    for record in records {
+        let (provider, model, price, checked_at) = record?;
+        let snapshot = cached.entry(provider).or_default();
+        snapshot.checked_at = checked_at;
+        snapshot.models.insert(model, price);
+    }
+    Ok(cached)
+}
+
+fn write_paid_cache(cache: &Connection, provider: &str, snapshot: &PaidSnapshot) -> rusqlite::Result<()> {
+    let tx = cache.unchecked_transaction()?;
+    tx.execute("DELETE FROM paid_api_routes WHERE provider = ?1", [provider])?;
+    {
+        let mut insert = tx.prepare("INSERT INTO paid_api_routes VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?;
+        for (model, price) in &snapshot.models {
+            insert.execute(params![provider, model, price.name, price.input, price.output, snapshot.checked_at])?;
         }
     }
     tx.commit()

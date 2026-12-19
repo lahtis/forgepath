@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Show paid model input and output prices per million tokens alongside cached free API routes in GTK4.
 - List free OpenRouter, Groq, and Gemini API routes in GTK4 with a SQLite cache and background refresh.
 - Record official model API pricing and free-tier sources for OpenRouter, Groq, and Google AI Studio.
 - Plan separate free and paid model API prices before infrastructure price tracking.
