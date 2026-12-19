@@ -1024,7 +1024,10 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     project_picker.set_active(Some(0));
     project_picker.set_sensitive(false);
     let filters = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
+    let tagged_only = gtk4::CheckButton::with_label(&t.text("ui-cloud-model-tagged-only"));
+    tagged_only.set_sensitive(store.is_some());
     filters.append(&active_only);
+    filters.append(&tagged_only);
     filters.append(&project_picker);
     content.append(&filters);
 
@@ -1141,6 +1144,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let next = next.downgrade();
         let adjustment = scroll.vadjustment();
         let active_only = active_only.downgrade();
+        let tagged_only = tagged_only.downgrade();
         let project_picker = project_picker.downgrade();
         move || {
             let (Some(search), Some(previous), Some(next)) =
@@ -1148,7 +1152,9 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             else {
                 return;
             };
-            let (Some(active_only), Some(project_picker)) = (active_only.upgrade(), project_picker.upgrade()) else {
+            let (Some(active_only), Some(project_picker), Some(tagged_only)) =
+                (active_only.upgrade(), project_picker.upgrade(), tagged_only.upgrade())
+            else {
                 return;
             };
             let selected_project = project_picker.active_id();
@@ -1163,13 +1169,19 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                 let included = !active_only.is_active()
                     || active_providers.is_some_and(|providers| providers.contains(&provider.id));
                 let matches_model = |model: &String| {
-                    model.to_lowercase().contains(&query) || store.as_ref().is_some_and(|store| {
-                        store.borrow().matches_tag(&(provider.id.clone(), model.clone()), |tag| {
-                            tag.contains(&query) || cloud_model_tag_label(lang, tag).to_lowercase().contains(&query)
+                    let key = (provider.id.clone(), model.clone());
+                    let has_tags = tagged_only.is_active();
+                    if has_tags && !store.as_ref().is_some_and(|store| store.borrow().matches_tag(&key, |_| true)) {
+                        return false;
+                    }
+                    provider_matches || model.to_lowercase().contains(&query)
+                        || store.as_ref().is_some_and(|store| {
+                            store.borrow().matches_tag(&key, |tag| {
+                                tag.contains(&query) || cloud_model_tag_label(lang, tag).to_lowercase().contains(&query)
+                            })
                         })
-                    })
                 };
-                let matches = included && (provider_matches || provider.models.iter().any(matches_model));
+                let matches = included && provider.models.iter().any(matches_model);
                 let visible = matches && matching == current;
                 if visible {
                     let widgets = provider.rendered.get_or_init(|| {
@@ -1178,7 +1190,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                         widgets
                     });
                     for (model, row) in provider.models.iter().zip(&widgets.model_rows) {
-                        row.set_visible(provider_matches || matches_model(model));
+                        row.set_visible(matches_model(model));
                     }
                     widgets.frame.set_visible(true);
                 } else if let Some(widgets) = provider.rendered.get() {
@@ -1229,6 +1241,14 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let refresh = refresh.clone();
         let page = page.clone();
         project_picker.connect_changed(move |_| {
+            page.set(0);
+            refresh();
+        });
+    }
+    {
+        let refresh = refresh.clone();
+        let page = page.clone();
+        tagged_only.connect_toggled(move |_| {
             page.set(0);
             refresh();
         });

@@ -964,3 +964,4 @@ ui-cloud-model-tag-classification = Luokittelu
 ui-cloud-model-tag-code-review = Koodikatselmointi
 ui-cloud-model-tag-risk-assessment = Riskien arviointi
 ui-cloud-model-tag-compliance-review = Vaatimustenmukaisuuden arviointi
+ui-cloud-model-tagged-only = Vain merkityt mallit
