@@ -773,14 +773,14 @@ fn append_cloud_model_role_tags(
         .column_spacing(8)
         .max_children_per_line(5)
         .build();
-    for (role, key) in [
+    for (role, label_key) in [
         (ProviderRole::Planner, "ui-project-provider-role-planner"),
         (ProviderRole::Coder, "ui-project-provider-role-coder"),
         (ProviderRole::Tester, "ui-project-provider-role-tester"),
         (ProviderRole::Reviewer, "ui-project-provider-role-reviewer"),
         (ProviderRole::Security, "ui-project-provider-role-security"),
     ] {
-        let label = i18n::t(lang, key);
+        let label = i18n::t(lang, label_key);
         let check = gtk4::CheckButton::with_label(&label);
         let accessible_label = format!("{model}: {label}");
         check.update_property(&[gtk4::accessible::Property::Label(&accessible_label)]);
