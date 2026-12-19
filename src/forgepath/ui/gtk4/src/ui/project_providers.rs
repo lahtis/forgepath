@@ -745,6 +745,115 @@ fn catalog_error_file(form: &router_drafts::RouterForm) -> Option<std::path::Pat
         .and_then(|path| std::path::absolute(path).ok())
 }
 
+const CLOUD_MODEL_TAG_GROUPS: [(&str, &[&str]); 4] = [
+    ("purpose", &["coding", "text", "images", "audio", "data_analysis", "chat"]),
+    ("features", &["multimodal", "long_context", "fast", "reasoning"]),
+    ("pricing", &["free_tier", "paid", "api_pricing"]),
+    ("origin", &["european", "open_source", "local"]),
+];
+
+fn cloud_model_tag_text(lang: Lang, tags: &[String]) -> String {
+    tags.iter()
+        .map(|tag| i18n::t(lang, &format!("ui-cloud-model-tag-{}", tag.replace('_', "-"))))
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+fn append_cloud_model_tags(
+    row: &gtk4::Box,
+    project: &str,
+    provider: &str,
+    model: &str,
+    tags: &[String],
+    lang: Lang,
+) {
+    let summary = gtk4::Label::builder()
+        .label(cloud_model_tag_text(lang, tags))
+        .xalign(0.0)
+        .wrap(true)
+        .wrap_mode(gtk4::pango::WrapMode::WordChar)
+        .visible(!tags.is_empty())
+        .build();
+    row.append(&summary);
+
+    let edit_label = i18n::t(lang, "ui-cloud-model-tag-edit");
+    let edit = gtk4::Button::with_label(&edit_label);
+    edit.set_halign(gtk4::Align::Start);
+    let accessible_label = format!("{edit_label}: {model}");
+    edit.update_property(&[gtk4::accessible::Property::Label(&accessible_label)]);
+    row.append(&edit);
+    let (project, provider, model) = (project.to_owned(), provider.to_owned(), model.to_owned());
+    edit.connect_clicked(move |button| {
+        let saved = project_settings::load_project_settings(&project);
+        let tags = saved.cloud_model_tags.get(&provider).and_then(|models| models.get(&model));
+        let dialog = gtk4::Dialog::builder()
+            .title(format!("{edit_label}: {model}"))
+            .modal(true)
+            .default_width(420)
+            .default_height(420)
+            .build();
+        if let Some(parent) = button.root().and_downcast::<gtk4::Window>() {
+            dialog.set_transient_for(Some(&parent));
+        }
+        let groups = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+        groups.set_margin_top(12);
+        groups.set_margin_bottom(12);
+        groups.set_margin_start(12);
+        groups.set_margin_end(12);
+        let scroll = gtk4::ScrolledWindow::builder().vexpand(true).child(&groups).build();
+        dialog.content_area().append(&scroll);
+
+        let mut choices = Vec::new();
+        for (group, ids) in CLOUD_MODEL_TAG_GROUPS {
+            let label = i18n::t(lang, &format!("ui-cloud-model-tag-group-{group}"));
+            let controls = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+            for &id in ids {
+                let text = cloud_model_tag_text(lang, &[id.to_owned()]);
+                let check = gtk4::CheckButton::with_label(&text);
+                check.set_active(tags.is_some_and(|tags| tags.iter().any(|tag| tag == id)));
+                controls.append(&check);
+                choices.push((id, check));
+            }
+            let frame = gtk4::Frame::new(Some(&label));
+            frame.set_child(Some(&controls));
+            groups.append(&frame);
+        }
+        let status = gtk4::Label::builder().wrap(true).xalign(0.0).build();
+        dialog.content_area().append(&status);
+        dialog.add_button(&i18n::t(lang, "common-close"), gtk4::ResponseType::Close);
+        dialog.add_button(&i18n::t(lang, "common-save"), gtk4::ResponseType::Accept);
+
+        let (project, provider, model) = (project.clone(), provider.clone(), model.clone());
+        let summary = summary.clone();
+        dialog.connect_response(move |dialog, response| {
+            if response == gtk4::ResponseType::Accept {
+                let tags: Vec<String> = choices.iter().filter(|(_, check)| check.is_active())
+                    .map(|(id, _)| (*id).to_owned()).collect();
+                let mut next = project_settings::load_project_settings(&project);
+                if tags.is_empty() {
+                    if let Some(models) = next.cloud_model_tags.get_mut(&provider) {
+                        models.remove(&model);
+                        if models.is_empty() {
+                            next.cloud_model_tags.remove(&provider);
+                        }
+                    }
+                } else {
+                    next.cloud_model_tags.entry(provider.clone()).or_default()
+                        .insert(model.clone(), tags.clone());
+                }
+                if let Err(error) = project_settings::save_project_settings(&next) {
+                    status.set_label(&i18n::tf(lang, "ui-settings-save-failed", &[("error", &error.to_string())]));
+                    return;
+                }
+                summary.set_label(&cloud_model_tag_text(lang, &tags));
+                summary.set_visible(!tags.is_empty());
+            }
+            dialog.close();
+        });
+        dialog.present();
+    });
+}
+
 fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
     let t = i18n::I18n::new(lang);
     let saved = project_settings::load_project_settings(project);
@@ -807,8 +916,18 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
         rows.set_margin_end(8);
         let mut entries = Vec::new();
         for model in models {
+            let model_row = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
             let check = gtk4::CheckButton::with_label(model);
-            rows.append(&check);
+            if let Some(name) = check.last_child().and_downcast::<gtk4::Label>() {
+                name.set_wrap(true);
+                name.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+            }
+            model_row.append(&check);
+            let tags = saved.cloud_model_tags.get(&id)
+                .and_then(|models| models.get(model)).map(Vec::as_slice).unwrap_or_default();
+            append_cloud_model_tags(&model_row, project, &id, model, tags, lang);
+            rows.append(&model_row);
+            rows.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
             entries.push((check, format!("- {model} ({label})")));
         }
         let status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
