@@ -82,6 +82,58 @@ pub fn display_token_price(price: &str) -> String {
     if cleaned.is_empty() { price.trim().to_owned() } else { cleaned }
 }
 
+#[derive(Default)]
+pub struct EffectiveTokenPrice {
+    pub current: Vec<String>,
+    pub future: Vec<String>,
+    pub dates: std::collections::BTreeSet<String>,
+    pub terms: Vec<String>,
+}
+
+pub fn current_price_date() -> String {
+    gtk4::glib::DateTime::now_utc().ok()
+        .and_then(|time| time.format("%Y-%m-%d").ok())
+        .map_or_else(String::new, |time| time.to_string())
+}
+
+pub fn effective_token_price(price: &str, date: &str) -> EffectiveTokenPrice {
+    let mut result = EffectiveTokenPrice::default();
+    let display = display_token_price(price);
+    for line in display.split(" · ") {
+        let amount = line.split_whitespace().next().unwrap_or_default();
+        if !is_dollar_amount(amount) {
+            continue;
+        }
+        let terms = line[amount.len()..].trim();
+        if let Some((_, end)) = terms.split_once("≤ ") {
+            let end = end.trim_end_matches(')').trim();
+            if !date.is_empty() && date > end {
+                continue;
+            }
+        }
+        if let Some((_, start)) = terms.split_once("≥ ") {
+            let start = start.trim_end_matches(')').trim();
+            if date.is_empty() || date < start {
+                if !result.future.iter().any(|entry| entry == amount) {
+                    result.future.push(amount.into());
+                }
+                result.dates.insert(start.into());
+                if !terms.is_empty() {
+                    result.terms.push(format!("{amount} {terms}"));
+                }
+                continue;
+            }
+        }
+        if !result.current.iter().any(|entry| entry == amount) {
+            result.current.push(amount.into());
+        }
+        if !terms.is_empty() {
+            result.terms.push(format!("{amount} {terms}"));
+        }
+    }
+    result
+}
+
 pub fn price_delta(previous: &str, current: &str) -> String {
     fn parse(price: &str) -> Option<(f64, &str)> {
         let price = price.strip_prefix('$')?;

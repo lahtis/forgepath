@@ -28,8 +28,10 @@ impl ModelPrices {
         let (free, paid) = self.cache.as_ref().map_or((false, None), |cache| cache.model(provider, model));
         let text = if let Some(price) = paid {
             let key = if free { "free-api-model-both" } else { "free-api-model-paid" };
-            i18n::tf(lang, key, &[("input", &free_api_routes::display_token_price(&price.input)),
-                ("output", &free_api_routes::display_token_price(&price.output))])
+            let today = free_api_routes::current_price_date();
+            let input = free_api_routes::effective_token_price(&price.input, &today);
+            let output = free_api_routes::effective_token_price(&price.output, &today);
+            i18n::tf(lang, key, &[("input", &price_amounts(&input.current)), ("output", &price_amounts(&output.current))])
         } else {
             i18n::t(lang, if free { "free-api-model-free" } else { "free-api-model-unknown" })
         };
@@ -384,6 +386,28 @@ fn append_provider_tab(
     groups
 }
 
+fn price_amounts(amounts: &[String]) -> String {
+    if amounts.is_empty() { "—".into() } else { amounts.join(" · ") }
+}
+
+fn price_details(
+    input: &free_api_routes::EffectiveTokenPrice,
+    output: &free_api_routes::EffectiveTokenPrice,
+    lang: Lang,
+) -> (String, String, String, String) {
+    let dates: Vec<_> = input.dates.union(&output.dates).cloned().collect();
+    let terms = [("free-api-input-label", input), ("free-api-output-label", output)]
+        .into_iter().filter(|(_, price)| !price.terms.is_empty())
+        .map(|(key, price)| format!("{}: {}", i18n::t(lang, key), price.terms.join(" · ")))
+        .collect::<Vec<_>>().join("\n");
+    (
+        price_amounts(&input.future),
+        price_amounts(&output.future),
+        if dates.is_empty() { "—".into() } else { dates.join(" · ") },
+        terms,
+    )
+}
+
 fn show_paid_snapshot(group: &gtk4::Box, snapshot: &PaidSnapshot, lang: Lang) {
     while let Some(child) = group.first_child() {
         group.remove(&child);
@@ -396,16 +420,24 @@ fn show_paid_snapshot(group: &gtk4::Box, snapshot: &PaidSnapshot, lang: Lang) {
         (1, "free-api-model-id"),
         (2, "free-api-input-price"),
         (3, "free-api-output-price"),
+        (4, "free-api-future-input"),
+        (5, "free-api-future-output"),
+        (6, "free-api-effective-date"),
+        (7, "free-api-price-terms"),
     ] {
         let header = gtk4::Label::builder().label(i18n::t(lang, key)).xalign(0.0)
             .wrap(true).css_classes(["heading"]).build();
         grid.attach(&header, column, 0, 1, 1);
     }
+    let today = free_api_routes::current_price_date();
     for (index, (id, price)) in snapshot.models.iter().enumerate() {
+        let input = free_api_routes::effective_token_price(&price.input, &today);
+        let output = free_api_routes::effective_token_price(&price.output, &today);
+        let (future_input, future_output, dates, terms) = price_details(&input, &output, lang);
         for (column, text) in [
             (0, price.name.clone()), (1, id.clone()),
-            (2, free_api_routes::display_token_price(&price.input)),
-            (3, free_api_routes::display_token_price(&price.output)),
+            (2, price_amounts(&input.current)), (3, price_amounts(&output.current)),
+            (4, future_input), (5, future_output), (6, dates), (7, terms),
         ] {
             let label = gtk4::Label::builder().label(text).xalign(0.0).wrap(true)
                 .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true)
@@ -477,6 +509,8 @@ fn show_comparison(
         (0, "free-api-model"), (1, "free-api-comparison-free"),
         (2, "free-api-input-price"), (3, "free-api-input-change"),
         (4, "free-api-output-price"), (5, "free-api-output-change"),
+        (6, "free-api-future-input"), (7, "free-api-future-output"),
+        (8, "free-api-effective-date"), (9, "free-api-price-terms"),
     ] {
         let heading = gtk4::Label::builder().label(i18n::t(lang, key)).xalign(0.0)
             .wrap(true).css_classes(["heading"]).build();
@@ -484,6 +518,7 @@ fn show_comparison(
     }
     let unknown = i18n::t(lang, "free-api-rate-limits-unknown");
     let missing = "—";
+    let today = free_api_routes::current_price_date();
     for (index, (id, (free, price))) in models.into_iter().enumerate() {
         let name = free.map(|(_, route)| route.name.as_str()).filter(|name| !name.is_empty())
             .or_else(|| price.map(|price| price.name.as_str())).unwrap_or(id);
@@ -493,8 +528,9 @@ fn show_comparison(
             format!("{route}\n{limits}")
         });
         let previous = paid.and_then(|snapshot| snapshot.previous.get(id));
-        let input = price.map_or_else(|| missing.to_owned(), |price| free_api_routes::display_token_price(&price.input));
-        let output = price.map_or_else(|| missing.to_owned(), |price| free_api_routes::display_token_price(&price.output));
+        let input = price.map(|price| free_api_routes::effective_token_price(&price.input, &today)).unwrap_or_default();
+        let output = price.map(|price| free_api_routes::effective_token_price(&price.output, &today)).unwrap_or_default();
+        let (future_input, future_output, dates, terms) = price_details(&input, &output, lang);
         let input_change = price.zip(previous).map_or_else(|| missing.to_owned(), |(price, previous)| {
             free_api_routes::price_delta(&previous.0, &price.input)
         });
@@ -513,7 +549,10 @@ fn show_comparison(
         grid.attach(&select, 0, row, 1, 1);
         grid.attach(&price_change_cell(&input_change), 3, row, 1, 1);
         grid.attach(&price_change_cell(&output_change), 5, row, 1, 1);
-        for (column, value) in [(1, free_route), (2, input), (4, output)] {
+        for (column, value) in [
+            (1, free_route), (2, price_amounts(&input.current)), (4, price_amounts(&output.current)),
+            (6, future_input), (7, future_output), (8, dates), (9, terms),
+        ] {
             let label = gtk4::Label::builder().label(value).xalign(0.0).wrap(true)
                 .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true).build();
             grid.attach(&label, column, index as i32 + 1, 1, 1);
