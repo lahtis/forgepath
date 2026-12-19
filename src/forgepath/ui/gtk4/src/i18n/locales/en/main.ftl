@@ -1033,3 +1033,7 @@ free-api-output-cost-tag = Output price tag
 chat-plan-pause-requested = The plan run will pause after the current task.
 chat-plan-pause-unavailable = No plan run is active.
 chat-plan-paused = Plan run paused. Use /run to resume from the first open task.
+
+free-api-public-limits = Published limits. Check the active limits for your account or project with the provider.
+free-api-free-source = Free route source and last check
+free-api-paid-source = Paid route source and last check

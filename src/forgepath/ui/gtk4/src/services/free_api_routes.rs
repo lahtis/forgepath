@@ -20,6 +20,7 @@ pub struct FreeRoute {
     pub limits: String,
 }
 
+const OPENROUTER_LIMITS: &str = "https://openrouter.ai/docs/api_reference/limits.md";
 const GROQ_PRICING: &str = "https://console.groq.com/docs/models.md";
 
 #[derive(Default)]
@@ -136,16 +137,14 @@ pub fn effective_token_price(price: &str, date: &str) -> EffectiveTokenPrice {
 
 pub fn price_delta(previous: &str, current: &str) -> String {
     fn parse(price: &str) -> Option<(f64, &str)> {
-        let price = price.strip_prefix('$')?;
-        let number_end = price.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(price.len());
-        let (number, condition) = price.split_at(number_end);
-        Some((number.parse().ok()?, condition.trim()))
+        let amount = price.split_whitespace().next()?;
+        Some((dollar_amount(amount)?, price[amount.len()..].trim()))
     }
 
     let previous = display_token_price(previous);
     let current = display_token_price(current);
     if previous == current {
-        return "→ 0%".into();
+        return if previous.is_empty() { "—" } else { "→ 0%" }.into();
     }
     let before: Vec<_> = previous.split(" · ").map(parse).collect();
     let after: Vec<_> = current.split(" · ").map(parse).collect();
@@ -198,6 +197,10 @@ pub enum Update {
 }
 
 pub fn refresh(path: &Path, updates: Sender<Update>) {
+    refresh_from(path, updates, fetch);
+}
+
+fn refresh_from(path: &Path, updates: Sender<Update>, fetch: impl Fn(&str) -> Result<String, String>) {
     let cache = open_cache(path);
     match &cache {
         Ok(cache) => {
@@ -219,7 +222,11 @@ pub fn refresh(path: &Path, updates: Sender<Update>) {
         let body = fetch(url);
         let groq_catalog = (provider == "Groq").then(|| fetch(GROQ_PRICING));
         let result = body.as_ref().map_err(Clone::clone).and_then(|body| match provider {
-            "OpenRouter" => openrouter_models(body),
+            "OpenRouter" => {
+                let limits = fetch(OPENROUTER_LIMITS).ok()
+                    .and_then(|document| openrouter_free_limits(&document));
+                openrouter_models(body, limits.as_deref())
+            }
             "Groq" => {
                 let names = groq_catalog.as_ref().and_then(|catalog| catalog.as_ref().ok())
                     .map_or_else(BTreeMap::new, |catalog| {
@@ -279,7 +286,7 @@ fn checked_at() -> String {
 
 pub fn paid_sources() -> impl Iterator<Item = (&'static str, &'static str)> {
     [
-        ("OpenRouter", "https://openrouter.ai/models"),
+        ("OpenRouter", "https://openrouter.ai/api/v1/models"),
         ("Groq", "https://console.groq.com/docs/models"),
         ("Google AI Studio", "https://aistudio.google.com/docs/pricing"),
     ].into_iter()
@@ -310,40 +317,66 @@ struct RouterModel {
     id: String,
     #[serde(default)]
     name: String,
+    #[serde(default)]
     pricing: BTreeMap<String, serde_json::Value>,
 }
 
-fn openrouter_models(body: &str) -> Result<BTreeMap<String, FreeRoute>, String> {
-    let catalog: RouterCatalog = serde_json::from_str(body).map_err(|error| error.to_string())?;
-    fn zero(value: &serde_json::Value) -> bool {
-        value.as_f64().or_else(|| value.as_str()?.parse().ok()) == Some(0.0)
+fn markdown_cells(line: &str) -> impl Iterator<Item = &str> {
+    line.trim().trim_matches('|').split('|').map(str::trim)
+}
+
+fn openrouter_free_limits(body: &str) -> Option<String> {
+    let mut lines = body.lines().skip_while(|line| {
+        !markdown_cells(line).eq(["Credits purchased (all time)", "Requests per minute", "Requests per day"])
+    });
+    lines.next()?;
+    let limits: Vec<_> = lines.take_while(|line| line.trim_start().starts_with('|')).filter_map(|line| {
+        let cells: Vec<_> = markdown_cells(line).collect();
+        let [_, rpm, rpd] = cells.as_slice() else { return None };
+        Some((rpm.parse::<u32>().ok()?, rpd.parse::<u32>().ok()?))
+    }).collect();
+    let rpm = limits.first()?.0;
+    if limits.iter().any(|(value, _)| *value != rpm) {
+        return None;
     }
+    let daily = limits.iter().map(|(_, rpd)| *rpd).collect::<std::collections::BTreeSet<_>>();
+    let daily = daily.into_iter().map(|rpd| rpd.to_string()).collect::<Vec<_>>().join("/");
+    Some(format!("{rpm} RPM · {daily} RPD"))
+}
+
+fn router_price(value: &serde_json::Value) -> Option<f64> {
+    value.as_f64().or_else(|| value.as_str()?.parse().ok())
+        .filter(|number| number.is_finite() && *number >= 0.0)
+}
+
+fn openrouter_models(body: &str, free_variant_limits: Option<&str>) -> Result<BTreeMap<String, FreeRoute>, String> {
+    let catalog: RouterCatalog = serde_json::from_str(body).map_err(|error| error.to_string())?;
+    let zero = |value: &serde_json::Value| router_price(value) == Some(0.0);
     Ok(catalog.data.into_iter().filter(|model| {
         model.pricing.get("prompt").is_some_and(zero)
             && model.pricing.get("completion").is_some_and(zero)
             && model.pricing.values().filter(|value| !value.is_null()).all(zero)
-    }).map(|model| (model.id, FreeRoute { name: model.name, limits: String::new() })).collect())
+    }).map(|model| {
+        let limits = if model.id.ends_with(":free") { free_variant_limits.unwrap_or_default() } else { "" };
+        let name = if model.name.is_empty() { model.id.clone() } else { model.name };
+        (model.id, FreeRoute { name, limits: limits.into() })
+    }).collect())
 }
 
 fn openrouter_paid(body: &str) -> Result<BTreeMap<String, TokenPrice>, String> {
     let catalog: RouterCatalog = serde_json::from_str(body).map_err(|error| error.to_string())?;
     Ok(catalog.data.into_iter().filter_map(|model| {
-        let price = |key| {
-            let value = model.pricing.get(key)?;
-            let single = value.as_f64().or_else(|| value.as_str()?.parse().ok())?;
-            let million = single * 1_000_000.0;
-            (million.is_finite() && million >= 0.0).then_some(million)
-        };
-        let (input, output) = (price("prompt")?, price("completion")?);
-        if input == 0.0 && output == 0.0 {
+        if !model.pricing.values().filter_map(router_price).any(|price| price > 0.0) {
             return None;
         }
+        let price = |key| {
+            model.pricing.get(key).and_then(router_price)
+                .map(|value| value * 1_000_000.0).filter(|value| value.is_finite())
+                .map(format_usd).unwrap_or_default()
+        };
+        let (input, output) = (price("prompt"), price("completion"));
         let name = if model.name.is_empty() { model.id.clone() } else { model.name };
-        Some((model.id, TokenPrice {
-            name,
-            input: format_usd(input),
-            output: format_usd(output),
-        }))
+        Some((model.id, TokenPrice { name, input, output }))
     }).collect())
 }
 
@@ -416,9 +449,15 @@ fn google_paid(body: &str) -> BTreeMap<String, TokenPrice> {
                 dedicated.and_then(|table| google_paid_price(table, direction, model, true))
                     .or_else(|| google_paid_price(first_table, direction, model, false))
             };
-            let (Some(input), Some(output)) = (price("Input"), price("Output")) else { continue };
+            let input = price("Input");
+            let output = price("Output");
+            if input.is_none() && output.is_none() {
+                continue;
+            }
             let name = if models.len() == 1 { title } else { model };
-            result.insert((*model).into(), TokenPrice { name: name.into(), input, output });
+            result.insert((*model).into(), TokenPrice {
+                name: name.into(), input: input.unwrap_or_default(), output: output.unwrap_or_default(),
+            });
         }
     }
     result
@@ -503,8 +542,12 @@ fn google_paid_price(table: &str, kind: &str, model: &str, dedicated: bool) -> O
         }
         // The first listed price is the default when the source has no model-specific price.
         if shared.is_none() {
-            let model_specific = amounts.iter().any(|line| line.contains("gemini-") || line.contains("gemma-"));
-            shared = Some(if model_specific { amounts[0].clone() } else { amounts.join(" · ") });
+            let common: Vec<_> = amounts.iter().filter(|line| {
+                !line.contains("gemini-") && !line.contains("gemma-")
+            }).cloned().collect();
+            if !common.is_empty() {
+                shared = Some(common.join(" · "));
+            }
         }
     }
     shared
@@ -512,17 +555,18 @@ fn google_paid_price(table: &str, kind: &str, model: &str, dedicated: bool) -> O
 
 fn groq_models(body: &str, names: &BTreeMap<&str, &str>) -> Result<BTreeMap<String, FreeRoute>, String> {
     // The published Markdown exposes the same default free-plan table as the docs page.
-    let mut lines = body.lines().skip_while(|line| !line.contains("| MODEL ID | RPM | RPD | TPM | TPD |"));
-    if lines.next().is_none() {
+    let mut lines = body.lines();
+    if lines.find(|line| markdown_cells(line).take(5).eq(["MODEL ID", "RPM", "RPD", "TPM", "TPD"])).is_none() {
         return Err("Groq rate-limit table is missing".into());
     }
-    Ok(lines.take_while(|line| line.starts_with('|')).filter_map(|line| {
-        let cells: Vec<_> = line.trim_matches('|').split('|').map(str::trim).collect();
-        let [model, rpm, rpd, tpm, tpd, ash, asd, ..] = cells.as_slice() else { return None };
+    let rows = lines.map(str::trim).skip_while(|line| line.is_empty()).take_while(|line| line.starts_with('|'));
+    Ok(rows.filter_map(|line| {
+        let cells: Vec<_> = markdown_cells(line).collect();
+        let [model, rpm, ..] = cells.as_slice() else { return None };
         if !model.bytes().any(|byte| byte.is_ascii_alphabetic()) || rpm.parse::<u32>().is_err() {
             return None;
         }
-        let limits = [(rpm, "RPM"), (rpd, "RPD"), (tpm, "TPM"), (tpd, "TPD"), (ash, "ASH"), (asd, "ASD")].into_iter()
+        let limits = cells.iter().skip(1).zip(["RPM", "RPD", "TPM", "TPD", "ASH", "ASD"])
             .filter(|(value, _)| value.bytes().any(|byte| byte.is_ascii_digit()))
             .map(|(value, unit)| format!("{value} {unit}"))
             .collect::<Vec<_>>().join(" · ");
@@ -762,4 +806,100 @@ fn write_paid_cache(cache: &Connection, provider: &str, snapshot: &PaidSnapshot)
         }
     }
     tx.commit()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refresh_retains_separate_routes_partial_prices_and_cached_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("prices.sqlite");
+        let run = |prompt: &str| {
+            let (send, receive) = std::sync::mpsc::channel();
+            refresh_from(&db, send, |url| {
+                if url == SOURCES[0].1 {
+                    Ok(format!(r#"{{"data":[
+                        {{"id":"org/model:free","pricing":{{"prompt":"0","completion":0}}}},
+                        {{"id":"org/model","pricing":{{"prompt":"{prompt}"}}}},
+                        {{"id":"org/zero","pricing":{{"prompt":0,"completion":0}}}}
+                    ]}}"#))
+                } else if url == OPENROUTER_LIMITS {
+                    Ok("| Credits purchased (all time) | Requests per minute | Requests per day |\n| - | - | - |\n| Lower tier | 20 | 50 |\n| Higher tier | 20 | 1000 |\n".into())
+                } else {
+                    Err("fixture unavailable".into())
+                }
+            });
+            assert!(receive.into_iter().any(|update| matches!(update, Update::UpdatedPaid("OpenRouter", _))));
+        };
+
+        run("0.000001");
+        run("0.000002");
+        run("0.000002");
+        let (send, receive) = std::sync::mpsc::channel();
+        refresh_from(&db, send, |_| Err("fixture unavailable".into()));
+        assert!(receive.into_iter().any(|update| matches!(update, Update::FailedPaid("OpenRouter", _))));
+        let cache = open_cache(&db).unwrap();
+        let free = read_cache(&cache).unwrap();
+        let paid = read_paid_cache(&cache).unwrap();
+        assert_eq!(free["OpenRouter"].models["org/model:free"].limits, "20 RPM · 50/1000 RPD");
+        assert!(free["OpenRouter"].models["org/zero"].limits.is_empty());
+        assert_eq!(paid["OpenRouter"].models["org/model"].input, "$2");
+        assert!(paid["OpenRouter"].models["org/model"].output.is_empty());
+        assert!(!paid["OpenRouter"].checked_at.is_empty());
+        let history = price_history(&db, "OpenRouter", "org/model").unwrap();
+        assert_eq!(history.len(), 2);
+    }
+
+    #[test]
+    fn groq_accepts_a_blank_line_between_the_exported_header_and_rows() {
+        let doc = "| MODEL ID | RPM | RPD | TPM | TPD | ASH | ASD |\n\n| org/model | 10 | 100 | 8K | 200K | - | - |\n";
+        let models = groq_models(doc, &BTreeMap::new()).unwrap();
+        assert_eq!(models["org/model"].limits, "10 RPM · 100 RPD · 8K TPM · 200K TPD");
+    }
+
+    #[test]
+    #[ignore = "requires the three public pricing sources or downloaded copies"]
+    fn refresh_recognizes_prices_and_free_routes_from_all_public_sources() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("prices.sqlite");
+        let (send, receive) = std::sync::mpsc::channel();
+        let samples = std::env::var_os("FORGEPATH_PRICE_FIXTURES").map(std::path::PathBuf::from);
+        refresh_from(&db, send, |url| {
+            let Some(samples) = &samples else { return fetch(url); };
+            let name = match url {
+                OPENROUTER_LIMITS => "openrouter-limits.md",
+                GROQ_PRICING => "groq-prices.md",
+                url if url == SOURCES[0].1 => "openrouter.json",
+                url if url == SOURCES[1].1 => "groq-limits.md",
+                url if url == SOURCES[2].1 => "google-prices.md",
+                _ => panic!("Unrecognized pricing source"),
+            };
+            std::fs::read_to_string(samples.join(name)).map_err(|error| error.to_string())
+        });
+        let mut free = std::collections::BTreeSet::new();
+        let mut paid = std::collections::BTreeSet::new();
+        for update in receive {
+            match update {
+                Update::Updated(provider, snapshot) => {
+                    assert!(!snapshot.checked_at.is_empty());
+                    assert!(!snapshot.models.is_empty());
+                    eprintln!("{provider}: {} free routes", snapshot.models.len());
+                    free.insert(provider);
+                }
+                Update::UpdatedPaid(provider, snapshot) => {
+                    assert!(snapshot.models.values().any(|price| !price.input.is_empty() && !price.output.is_empty()));
+                    eprintln!("{provider}: {} paid routes", snapshot.models.len());
+                    paid.insert(provider);
+                }
+                Update::Failed(provider, error) | Update::FailedPaid(provider, error) => panic!("{provider}: {error}"),
+                Update::CacheError(error) => panic!("{error}"),
+                _ => {}
+            }
+        }
+        let providers = SOURCES.map(|(provider, _, _)| provider).into_iter().collect();
+        assert_eq!(free, providers);
+        assert_eq!(paid, providers);
+    }
 }

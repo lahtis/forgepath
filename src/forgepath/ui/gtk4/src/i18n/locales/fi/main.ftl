@@ -1033,3 +1033,7 @@ free-api-output-cost-tag = Vastaushinnan tagi
 chat-plan-pause-requested = Suunnitelma-ajo tauotetaan nykyisen tehtävän jälkeen.
 chat-plan-pause-unavailable = Käynnissä ei ole suunnitelma-ajoa.
 chat-plan-paused = Suunnitelma-ajo on tauolla. Jatka ensimmäisestä avoimesta tehtävästä komennolla /run.
+
+free-api-public-limits = Julkaistut käyttörajat. Tarkista oman tilisi tai projektisi aktiiviset rajat tarjoajalta.
+free-api-free-source = Ilmaisen reitin lähde ja tarkistusaika
+free-api-paid-source = Maksullisen reitin lähde ja tarkistusaika

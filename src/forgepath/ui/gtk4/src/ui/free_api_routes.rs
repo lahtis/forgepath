@@ -429,6 +429,11 @@ fn append_provider_tab(
     if let Some(header) = header {
         tab.append(header);
     }
+    if label == "free-api-tab-free" {
+        tab.append(&gtk4::Label::builder()
+            .label(i18n::t(lang, "free-api-public-limits"))
+            .xalign(0.0).wrap(true).build());
+    }
     tab.append(&scroll);
     notebook.append_page(&tab, Some(&gtk4::Label::new(Some(&i18n::t(lang, label)))));
 
@@ -570,6 +575,7 @@ fn show_comparison(
         (7, "free-api-output-price"), (8, "free-api-output-cost-tag"), (9, "free-api-output-change"),
         (10, "free-api-future-input"), (11, "free-api-future-output"),
         (12, "free-api-effective-date"), (13, "free-api-price-terms"),
+        (14, "free-api-free-source"), (15, "free-api-paid-source"),
     ] {
         let label = i18n::t(lang, key);
         if column == 4 {
@@ -685,6 +691,19 @@ fn show_comparison(
             let label = gtk4::Label::builder().label(value).tooltip_text(value).xalign(0.0)
                 .single_line_mode(true).selectable(true).build();
             grid.attach(&label, column, row, 1, 1);
+        }
+        for (column, snapshot, source) in [
+            (14, free.and_then(|_| free_snapshots.get(provider)).map(|item| item.checked_at.as_str()),
+                free_api_routes::sources().find(|(name, _)| *name == provider)),
+            (15, price.and_then(|_| paid_snapshots.get(provider)).map(|item| item.checked_at.as_str()),
+                free_api_routes::paid_sources().find(|(name, _)| *name == provider)),
+        ] {
+            if let (Some(time), Some((_, url))) = (snapshot, source) {
+                let link = gtk4::LinkButton::with_label(url, time);
+                link.set_halign(gtk4::Align::Start);
+                link.set_tooltip_text(Some(url));
+                grid.attach(&link, column, row, 1, 1);
+            }
         }
         grid.attach(&cost_tag_cell(input_range, &input.current), 5, row, 1, 1);
         grid.attach(&price_change_cell(&input_change), 6, row, 1, 1);
