@@ -744,9 +744,16 @@ const CLOUD_MODEL_TAG_GROUPS: [(&str, &[&str]); 4] = [
     ("origin", &["european", "open_source", "local"]),
 ];
 
+fn cloud_model_tag_label(lang: Lang, tag: &str) -> String {
+    if let Some(role) = tag.strip_prefix("role:") {
+        return i18n::t(lang, &format!("ui-project-provider-role-{role}"));
+    }
+    i18n::t(lang, &format!("ui-cloud-model-tag-{}", tag.replace('_', "-")))
+}
+
 fn cloud_model_tag_text(lang: Lang, tags: &[String]) -> String {
     tags.iter()
-        .map(|tag| i18n::t(lang, &format!("ui-cloud-model-tag-{}", tag.replace('_', "-"))))
+        .map(|tag| cloud_model_tag_label(lang, tag))
         .collect::<Vec<_>>()
         .join(" · ")
 }
@@ -1070,19 +1077,34 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     model_panel.append(&pager);
     model_panel.append(&save_status);
 
-    let mut pages = Vec::new();
-    for (id, (label, local, form)) in catalog_providers(".") {
-        if local {
-            continue;
+    let mut catalog: BTreeMap<_, (_, BTreeSet<_>)> = catalog_providers(".").into_iter()
+        .filter_map(|(id, (label, local, form))| {
+            if local {
+                return None;
+            }
+            let models = form.models.lines().chain([form.model.as_str()])
+                .map(str::trim).filter(|model| !model.is_empty()).map(str::to_owned).collect();
+            Some((id, (label, models)))
+        })
+        .collect();
+    if let Some(store) = &store {
+        let mut store = store.borrow_mut();
+        match store.remember_models(&catalog).and_then(|()| store.models()) {
+            Ok(models) => catalog = models,
+            Err(error) => save_status.set_label(&i18n::tf(
+                lang, "ui-settings-save-failed", &[("error", &error.to_string())],
+            )),
         }
-        let models: BTreeSet<_> = form.models.lines().chain([form.model.as_str()])
-            .map(str::trim).filter(|model| !model.is_empty()).collect();
+    }
+
+    let mut pages = Vec::new();
+    for (id, (label, models)) in catalog {
         if models.is_empty() {
             continue;
         }
         let provider_search_text = format!("{label} {id}").to_lowercase();
         pages.push(CloudModelHelpPage {
-            models: models.into_iter().map(str::to_owned).collect(),
+            models: models.into_iter().collect(),
             id,
             label,
             provider_search_text,
@@ -1127,8 +1149,14 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                 let provider_matches = provider.provider_search_text.contains(&query);
                 let included = !active_only.is_active()
                     || active_providers.is_some_and(|providers| providers.contains(&provider.id));
-                let matches = included && (provider_matches || provider.models.iter()
-                    .any(|model| model.to_lowercase().contains(&query)));
+                let matches_model = |model: &String| {
+                    model.to_lowercase().contains(&query) || store.as_ref().is_some_and(|store| {
+                        store.borrow().matches_tag(&(provider.id.clone(), model.clone()), |tag| {
+                            tag.contains(&query) || cloud_model_tag_label(lang, tag).to_lowercase().contains(&query)
+                        })
+                    })
+                };
+                let matches = included && (provider_matches || provider.models.iter().any(matches_model));
                 let visible = matches && matching == current;
                 if visible {
                     let widgets = provider.rendered.get_or_init(|| {
@@ -1137,7 +1165,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                         widgets
                     });
                     for (model, row) in provider.models.iter().zip(&widgets.model_rows) {
-                        row.set_visible(provider_matches || model.to_lowercase().contains(&query));
+                        row.set_visible(provider_matches || matches_model(model));
                     }
                     widgets.frame.set_visible(true);
                 } else if let Some(widgets) = provider.rendered.get() {

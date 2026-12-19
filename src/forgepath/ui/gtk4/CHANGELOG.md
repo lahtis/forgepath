@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Keep cloud model records in SQLite and find them later by saved tags and roles.
 - Save cloud model tags from the main help window to a dedicated SQLite database and add speed, price, and quality tags.
 - Filter cloud model help to the active providers of a selected project.
 - Open cloud model selection help from the main menu and store tags in shared application settings.
