@@ -986,10 +986,20 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         .title(t.text("ui-project-cloud-model-help"))
         .default_width(900)
         .default_height(700)
+        .resizable(true)
         .hide_on_close(true)
-        .destroy_with_parent(true)
         .build();
-    window.set_transient_for(Some(parent));
+    let header = gtk4::HeaderBar::builder()
+        .show_title_buttons(true)
+        .decoration_layout(":minimize,maximize,close")
+        .build();
+    window.set_titlebar(Some(&header));
+    let child_window = window.downgrade();
+    parent.connect_destroy(move |_| {
+        if let Some(window) = child_window.upgrade() {
+            window.destroy();
+        }
+    });
 
     let content = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
     content.set_margin_top(12);

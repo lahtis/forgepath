@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Allow maximizing the main cloud model help window using its title-bar controls.
 - Filter cloud model help to models with tags or role marks.
 - Add security review and audit tags with English identifiers and localized labels.
 - Fix a GTK4 build error in cloud model role tag editing.
