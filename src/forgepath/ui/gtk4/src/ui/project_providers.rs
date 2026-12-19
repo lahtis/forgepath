@@ -136,9 +136,13 @@ pub fn append_choices(
     let model_help = gtk4::Button::with_label(&t.text("ui-project-cloud-model-help"));
     model_help.set_halign(gtk4::Align::Start);
     let help_project = project.to_owned();
+    let help_window = std::cell::OnceCell::new();
     model_help.connect_clicked(move |button| {
-        let parent = button.root().and_downcast::<gtk4::Window>();
-        show_cloud_model_help(parent.as_ref(), &help_project, lang);
+        let window = help_window.get_or_init(|| {
+            let parent = button.root().and_downcast::<gtk4::Window>();
+            build_cloud_model_help(parent.as_ref(), &help_project, lang)
+        });
+        window.present();
     });
     page.append(&model_help);
 
@@ -988,13 +992,15 @@ fn build_cloud_model_help_page(
     frame
 }
 
-fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
+fn build_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lang) -> gtk4::Window {
     let t = i18n::I18n::new(lang);
     let saved = project_settings::load_project_settings(project);
     let window = gtk4::Window::builder()
         .title(t.text("ui-project-cloud-model-help"))
         .default_width(900)
         .default_height(700)
+        .hide_on_close(true)
+        .destroy_with_parent(true)
         .build();
     window.set_transient_for(parent);
 
@@ -1006,7 +1012,38 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
     let search_label = t.text("ui-project-cloud-provider-search");
     let search = gtk4::SearchEntry::builder().placeholder_text(&search_label).build();
     search.update_property(&[gtk4::accessible::Property::Label(&search_label)]);
-    content.append(&search);
+    search.set_hexpand(true);
+    let show_providers = gtk4::ToggleButton::with_label(&t.text("ui-project-cloud-provider-sidebar"));
+    show_providers.set_active(true);
+    let toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    toolbar.append(&show_providers);
+    toolbar.append(&search);
+    content.append(&toolbar);
+
+    let provider_list = gtk4::ListBox::new();
+    provider_list.set_selection_mode(gtk4::SelectionMode::Single);
+    provider_list.set_activate_on_single_click(true);
+    provider_list.update_property(&[gtk4::accessible::Property::Label(
+        &t.text("ui-project-cloud-provider-sidebar"),
+    )]);
+    let sidebar = gtk4::ScrolledWindow::builder()
+        .min_content_width(215)
+        .hscrollbar_policy(gtk4::PolicyType::Never)
+        .child(&provider_list)
+        .build();
+    let sidebar_widget = sidebar.downgrade();
+    show_providers.connect_toggled(move |button| {
+        if let Some(sidebar) = sidebar_widget.upgrade() {
+            sidebar.set_visible(button.is_active());
+        }
+    });
+    let panels = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
+    panels.set_vexpand(true);
+    panels.append(&sidebar);
+    let model_panel = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    model_panel.set_hexpand(true);
+    panels.append(&model_panel);
+    content.append(&panels);
 
     let pager = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let previous = gtk4::Button::with_label(&t.text("ui-project-cloud-provider-previous"));
@@ -1022,8 +1059,8 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
         .hscrollbar_policy(gtk4::PolicyType::Never)
         .child(&groups)
         .build();
-    content.append(&scroll);
-    content.append(&pager);
+    model_panel.append(&scroll);
+    model_panel.append(&pager);
 
     let mut pages = Vec::new();
     for (id, (label, local, form)) in catalog_providers(project) {
@@ -1043,6 +1080,9 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
             .collect::<Vec<_>>()
             .join("\n")
             .to_lowercase();
+        let picker_label = gtk4::Label::builder().label(&label).xalign(0.0).wrap(true)
+            .wrap_mode(gtk4::pango::WrapMode::WordChar).build();
+        provider_list.append(&picker_label);
         pages.push(CloudModelHelpPage {
             models: models.into_iter().map(str::to_owned).collect(),
             id,
@@ -1067,19 +1107,26 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
         let search = search.downgrade();
         let previous = previous.downgrade();
         let next = next.downgrade();
+        let provider_list = provider_list.downgrade();
         let adjustment = scroll.vadjustment();
         move || {
-            let (Some(search), Some(previous), Some(next)) =
-                (search.upgrade(), previous.upgrade(), next.upgrade())
+            let (Some(search), Some(previous), Some(next), Some(provider_list)) =
+                (search.upgrade(), previous.upgrade(), next.upgrade(), provider_list.upgrade())
             else {
                 return;
             };
             let query = search.text().trim().to_lowercase();
             let current = page.get();
             let mut matching = 0;
-            for provider in &pages {
+            for (index, provider) in pages.iter().enumerate() {
                 let matches = provider.search_text.contains(&query);
                 let visible = matches && matching == current;
+                if let Some(row) = provider_list.row_at_index(index as i32) {
+                    row.set_visible(matches);
+                    if visible {
+                        provider_list.select_row(Some(&row));
+                    }
+                }
                 if visible {
                     provider.frame.get_or_init(|| {
                         let frame = build_cloud_model_help_page(provider, &project, &saved, lang);
@@ -1118,12 +1165,24 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
             refresh();
         });
     }
+    {
+        let refresh = refresh.clone();
+        let page = page.clone();
+        provider_list.connect_row_activated(move |list, row| {
+            let index = row.index();
+            let position = (0..index).filter(|&index| {
+                list.row_at_index(index).is_some_and(|row| row.is_visible())
+            }).count();
+            page.set(position);
+            refresh();
+        });
+    }
     next.connect_clicked(move |_| {
         page.set(page.get() + 1);
         refresh();
     });
     window.set_child(Some(&content));
-    window.present();
+    window
 }
 
 pub fn catalog_providers(

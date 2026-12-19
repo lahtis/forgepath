@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Keep cloud model help cached when closed and add a collapsible provider sidebar.
 - Enlarge cloud model selection help and cache provider pages after their first visit.
 - Add per-model role checkboxes and architecture and security tags to cloud model selection help.
 - Place cloud provider pagination below the model list.

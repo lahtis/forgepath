@@ -941,3 +941,4 @@ ui-cloud-model-tag-local = Local
 ui-cloud-model-role-tags = Roles
 ui-cloud-model-tag-architecture = Architecture
 ui-cloud-model-tag-security = Security
+ui-project-cloud-provider-sidebar = Providers
