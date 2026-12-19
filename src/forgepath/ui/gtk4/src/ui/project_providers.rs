@@ -814,6 +814,23 @@ fn append_cloud_model_role_tags(
     row.append(&controls);
 }
 
+fn open_cloud_model_question(
+    button: &gtk4::Button,
+    prompt: &str,
+    status: &gtk4::Label,
+    lang: Lang,
+) {
+    button.clipboard().set_text(prompt);
+    match gtk4::gio::AppInfo::launch_default_for_uri(
+        "https://gemini.google.com/", None::<&gtk4::gio::AppLaunchContext>,
+    ) {
+        Ok(()) => status.set_label(&i18n::t(lang, "ui-project-cloud-model-copied")),
+        Err(error) => status.set_label(&i18n::tf(
+            lang, "ui-project-cloud-model-open-failed", &[("error", &error.to_string())],
+        )),
+    }
+}
+
 fn append_cloud_model_tags(
     row: &gtk4::Box,
     store: &CloudTagStore,
@@ -836,7 +853,33 @@ fn append_cloud_model_tags(
     edit.set_halign(gtk4::Align::Start);
     let accessible_label = format!("{edit_label}: {model}");
     edit.update_property(&[gtk4::accessible::Property::Label(&accessible_label)]);
-    row.append(&edit);
+    let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    actions.append(&edit);
+    let ask_label = i18n::t(lang, "ui-cloud-model-tag-ask");
+    let ask = gtk4::Button::with_label(&ask_label);
+    let accessible_label = format!("{ask_label}: {model}");
+    ask.update_property(&[gtk4::accessible::Property::Label(&accessible_label)]);
+    actions.append(&ask);
+    row.append(&actions);
+    let status = gtk4::Label::builder().xalign(0.0).wrap(true).visible(false).build();
+    row.append(&status);
+    {
+        let (store, key) = (store.clone(), key.clone());
+        ask.connect_clicked(move |button| {
+            let tags: Vec<_> = store.borrow().tags(&key).into_iter().collect();
+            let labels = if tags.is_empty() {
+                i18n::t(lang, "ui-cloud-model-tag-none")
+            } else {
+                cloud_model_tag_text(lang, &tags)
+            };
+            let prompt = i18n::tf(
+                lang, "ui-cloud-model-tag-question",
+                &[("provider", &key.0), ("model", &key.1), ("tags", &labels)],
+            );
+            open_cloud_model_question(button, &prompt, &status, lang);
+            status.set_visible(true);
+        });
+    }
     let (store, key) = (store.clone(), key.clone());
     edit.connect_clicked(move |button| {
         let tags = store.borrow().tags(&key);
@@ -963,15 +1006,7 @@ fn build_cloud_model_help_page(
             selected
         };
         let prompt = i18n::tf(lang, "ui-project-cloud-model-prompt", &[("models", &models.join("\n"))]);
-        button.clipboard().set_text(&prompt);
-        match gtk4::gio::AppInfo::launch_default_for_uri(
-            "https://gemini.google.com/", None::<&gtk4::gio::AppLaunchContext>,
-        ) {
-            Ok(()) => status_for_ask.set_label(&i18n::t(lang, "ui-project-cloud-model-copied")),
-            Err(error) => status_for_ask.set_label(&i18n::tf(
-                lang, "ui-project-cloud-model-open-failed", &[("error", &error.to_string())],
-            )),
-        }
+        open_cloud_model_question(button, &prompt, &status_for_ask, lang);
     });
     rows.append(&ask);
     rows.append(&status);

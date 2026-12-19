@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Ask Gemini about an individual cloud model’s strengths using its role and tag selections.
 - Use Forgepath’s translated role names in cloud model checkboxes and tag search.
 - Persist cloud model checkbox selections alongside role and tag changes.
 - Allow maximizing the main cloud model help window using its title-bar controls.

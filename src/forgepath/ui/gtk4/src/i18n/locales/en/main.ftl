@@ -965,3 +965,10 @@ ui-cloud-model-tag-code-review = Code review
 ui-cloud-model-tag-risk-assessment = Risk assessment
 ui-cloud-model-tag-compliance-review = Compliance review
 ui-cloud-model-tagged-only = Tagged models only
+
+ui-cloud-model-tag-ask = Ask Gemini
+ui-cloud-model-tag-none = No tags selected
+ui-cloud-model-tag-question =
+    Assess the model { $model } from { $provider } for use in Forgepath.
+    User annotations: { $tags }.
+    Which tasks is this model good at? Assess which annotations fit the model and explain its main limitations. Distinguish verified information from estimates.

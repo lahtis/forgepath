@@ -965,3 +965,10 @@ ui-cloud-model-tag-code-review = Koodikatselmointi
 ui-cloud-model-tag-risk-assessment = Riskien arviointi
 ui-cloud-model-tag-compliance-review = Vaatimustenmukaisuuden arviointi
 ui-cloud-model-tagged-only = Vain merkityt mallit
+
+ui-cloud-model-tag-ask = Kysy Geminiltä
+ui-cloud-model-tag-none = Ei valittuja tageja
+ui-cloud-model-tag-question =
+    Arvioi Forgepathissa käytettävää mallia { $model } tarjoajalla { $provider }.
+    Käyttäjän merkinnät: { $tags }.
+    Missä tehtävissä malli on hyvä? Arvioi, mitkä merkinnät sopivat malliin, ja kerro olennaisista rajoituksista. Erota varmennettu tieto arvioista.
