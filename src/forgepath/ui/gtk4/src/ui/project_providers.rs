@@ -881,7 +881,6 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
     pager.append(&previous);
     pager.append(&page_label);
     pager.append(&next);
-    content.append(&pager);
 
     let groups = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
     let scroll = gtk4::ScrolledWindow::builder()
@@ -890,6 +889,7 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
         .child(&groups)
         .build();
     content.append(&scroll);
+    content.append(&pager);
 
     let mut pages = Vec::new();
     for (id, (label, local, form)) in catalog_providers(project) {
