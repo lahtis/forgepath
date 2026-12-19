@@ -737,8 +737,21 @@ fn catalog_error_file(form: &router_drafts::RouterForm) -> Option<std::path::Pat
 
 type CloudTagStore = std::rc::Rc<std::cell::RefCell<crate::services::model_help_tags::ModelHelpTags>>;
 
-const CLOUD_MODEL_TAG_GROUPS: [(&str, &[&str]); 4] = [
-    ("purpose", &["coding", "text", "images", "audio", "data_analysis", "chat", "architecture", "security"]),
+const CLOUD_MODEL_TAG_GROUPS: [(&str, &[&str]); 5] = [
+    (
+        "purpose",
+        &[
+            "coding", "text", "images", "audio", "data_analysis", "chat",
+            "architecture", "security", "security_review", "auditing",
+        ],
+    ),
+    (
+        "audit",
+        &[
+            "basic_audit", "deep_audit", "low_audit_quality", "fast_audit",
+            "classification", "code_review", "risk_assessment", "compliance_review",
+        ],
+    ),
     ("features", &["multimodal", "long_context", "fast", "slow", "reasoning", "balanced", "strong", "weak"]),
     ("pricing", &["free_tier", "paid", "api_pricing", "cheap", "affordable", "expensive"]),
     ("origin", &["european", "open_source", "local"]),
