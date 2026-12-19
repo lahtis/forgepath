@@ -68,7 +68,7 @@ impl ModelPrices {
 
 #[derive(Clone)]
 struct PriceHistoryPanel {
-    content: gtk4::Box,
+    window: gtk4::Window,
     title: gtk4::Label,
     results: gtk4::Box,
     request: Rc<std::cell::Cell<u64>>,
@@ -78,18 +78,43 @@ struct PriceHistoryPanel {
 
 impl PriceHistoryPanel {
     fn new(database: PathBuf, lang: Lang) -> Self {
-        let content = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+        let window = gtk4::Window::builder()
+            .title(i18n::t(lang, "free-api-history-window"))
+            .default_width(760)
+            .default_height(420)
+            .resizable(true)
+            .hide_on_close(true)
+            .destroy_with_parent(true)
+            .build();
+        let header = gtk4::HeaderBar::builder().show_title_buttons(true)
+            .decoration_layout(":close").build();
+        window.set_titlebar(Some(&header));
+
+        let content = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        content.set_margin_top(12);
+        content.set_margin_bottom(12);
+        content.set_margin_start(12);
+        content.set_margin_end(12);
         let title = gtk4::Label::builder().xalign(0.0).wrap(true).css_classes(["heading"]).build();
-        title.set_label(&i18n::t(lang, "free-api-history-select"));
         let results = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
-        let scroll = gtk4::ScrolledWindow::builder()
-            .max_content_height(180).propagate_natural_height(true).child(&results).build();
+        let scroll = gtk4::ScrolledWindow::builder().vexpand(true).child(&results).build();
+        let close = gtk4::Button::with_label(&i18n::t(lang, "common-close"));
+        close.set_halign(gtk4::Align::End);
+        let weak_window = window.downgrade();
+        close.connect_clicked(move |_| {
+            if let Some(window) = weak_window.upgrade() {
+                window.close();
+            }
+        });
         content.append(&title);
         content.append(&scroll);
-        Self { content, title, results, request: Rc::new(std::cell::Cell::new(0)), database, lang }
+        content.append(&close);
+        window.set_child(Some(&content));
+        Self { window, title, results, request: Rc::new(std::cell::Cell::new(0)), database, lang }
     }
 
-    fn show(&self, provider: &str, model: &str) {
+    fn show(&self, parent: Option<&gtk4::Window>, provider: &str, model: &str) {
+        self.window.set_transient_for(parent);
         let lang = self.lang;
         let request = self.request.get().wrapping_add(1);
         self.request.set(request);
@@ -100,6 +125,7 @@ impl PriceHistoryPanel {
         let status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
         status.set_label(&i18n::t(lang, "free-api-history-loading"));
         self.results.append(&status);
+        self.window.present();
         let (sender, receiver) = mpsc::channel();
         let (database, provider, model) = (self.database.clone(), provider.to_owned(), model.to_owned());
         if let Err(error) = std::thread::Builder::new().spawn(move || {
@@ -203,7 +229,6 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
     let comparison = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     let comparison_scroll = gtk4::ScrolledWindow::builder().vexpand(true).child(&comparison).build();
     let comparison_page = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
-    comparison_page.append(&history.content);
     comparison_page.append(&comparison_scroll);
     let comparison_label = gtk4::Label::new(Some(&i18n::t(lang, "free-api-tab-compare")));
     let comparison_index = tabs.append_page(&comparison_page, Some(&comparison_label));
@@ -545,7 +570,10 @@ fn show_comparison(
             }
             let provider_label = provider.to_owned();
             let (history, provider, model) = (history.clone(), provider.to_owned(), id.to_owned());
-            select.connect_clicked(move |_| history.show(&provider, &model));
+            select.connect_clicked(move |button| {
+                let parent = button.root().and_downcast::<gtk4::Window>();
+                history.show(parent.as_ref(), &provider, &model);
+            });
             grid.attach(&select, 1, row, 1, 1);
             grid.attach(&price_change_cell(&input_change), 4, row, 1, 1);
             grid.attach(&price_change_cell(&output_change), 6, row, 1, 1);
