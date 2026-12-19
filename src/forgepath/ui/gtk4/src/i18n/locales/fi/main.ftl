@@ -941,4 +941,4 @@ ui-cloud-model-tag-local = Paikallinen
 ui-cloud-model-role-tags = Roolit
 ui-cloud-model-tag-architecture = Arkkitehtuuri
 ui-cloud-model-tag-security = Tietoturva
-ui-project-cloud-provider-sidebar = Tarjoajat
+ui-project-cloud-provider-sidebar = Sivupaneeli

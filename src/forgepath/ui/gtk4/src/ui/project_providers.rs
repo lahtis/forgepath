@@ -1013,16 +1013,14 @@ fn build_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: La
     let search = gtk4::SearchEntry::builder().placeholder_text(&search_label).build();
     search.update_property(&[gtk4::accessible::Property::Label(&search_label)]);
     search.set_hexpand(true);
-    let show_providers = gtk4::ToggleButton::with_label(&t.text("ui-project-cloud-provider-sidebar"));
-    show_providers.set_active(true);
+    let show_sidebar = gtk4::ToggleButton::with_label(&t.text("ui-project-cloud-provider-sidebar"));
+    show_sidebar.set_active(true);
     let toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    toolbar.append(&show_providers);
+    toolbar.append(&show_sidebar);
     toolbar.append(&search);
     content.append(&toolbar);
 
     let provider_list = gtk4::ListBox::new();
-    provider_list.set_selection_mode(gtk4::SelectionMode::Single);
-    provider_list.set_activate_on_single_click(true);
     provider_list.update_property(&[gtk4::accessible::Property::Label(
         &t.text("ui-project-cloud-provider-sidebar"),
     )]);
@@ -1032,7 +1030,7 @@ fn build_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: La
         .child(&provider_list)
         .build();
     let sidebar_widget = sidebar.downgrade();
-    show_providers.connect_toggled(move |button| {
+    show_sidebar.connect_toggled(move |button| {
         if let Some(sidebar) = sidebar_widget.upgrade() {
             sidebar.set_visible(button.is_active());
         }
@@ -1085,9 +1083,6 @@ fn build_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: La
             .collect::<Vec<_>>()
             .join("\n")
             .to_lowercase();
-        let picker_label = gtk4::Label::builder().label(&label).xalign(0.0).wrap(true)
-            .wrap_mode(gtk4::pango::WrapMode::WordChar).build();
-        provider_list.append(&picker_label);
         pages.push(CloudModelHelpPage {
             models: models.into_iter().map(str::to_owned).collect(),
             id,
@@ -1112,26 +1107,19 @@ fn build_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: La
         let search = search.downgrade();
         let previous = previous.downgrade();
         let next = next.downgrade();
-        let provider_list = provider_list.downgrade();
         let adjustment = scroll.vadjustment();
         move || {
-            let (Some(search), Some(previous), Some(next), Some(provider_list)) =
-                (search.upgrade(), previous.upgrade(), next.upgrade(), provider_list.upgrade())
+            let (Some(search), Some(previous), Some(next)) =
+                (search.upgrade(), previous.upgrade(), next.upgrade())
             else {
                 return;
             };
             let query = search.text().trim().to_lowercase();
             let current = page.get();
             let mut matching = 0;
-            for (index, provider) in pages.iter().enumerate() {
+            for provider in &pages {
                 let matches = provider.search_text.contains(&query);
                 let visible = matches && matching == current;
-                if let Some(row) = provider_list.row_at_index(index as i32) {
-                    row.set_visible(matches);
-                    if visible {
-                        provider_list.select_row(Some(&row));
-                    }
-                }
                 if visible {
                     provider.frame.get_or_init(|| {
                         let frame = build_cloud_model_help_page(provider, &project, &saved, lang);
@@ -1167,18 +1155,6 @@ fn build_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: La
         let page = page.clone();
         previous.connect_clicked(move |_| {
             page.set(page.get().saturating_sub(1));
-            refresh();
-        });
-    }
-    {
-        let refresh = refresh.clone();
-        let page = page.clone();
-        provider_list.connect_row_activated(move |list, row| {
-            let index = row.index();
-            let position = (0..index).filter(|&index| {
-                list.row_at_index(index).is_some_and(|row| row.is_visible())
-            }).count();
-            page.set(position);
             refresh();
         });
     }
