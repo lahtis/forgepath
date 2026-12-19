@@ -465,7 +465,7 @@ fn price_details(
     let terms = [("free-api-input-label", input), ("free-api-output-label", output)]
         .into_iter().filter(|(_, price)| !price.terms.is_empty())
         .map(|(key, price)| format!("{}: {}", i18n::t(lang, key), price.terms.join(" · ")))
-        .collect::<Vec<_>>().join("\n");
+        .collect::<Vec<_>>().join("  |  ");
     (
         price_amounts(&input.future),
         price_amounts(&output.future),
