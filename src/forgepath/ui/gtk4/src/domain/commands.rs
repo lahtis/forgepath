@@ -4,6 +4,7 @@ pub enum Command {
     SavePlan,
     Run { name: Option<String> },
     Continue,
+    Pause,
     Cancel,
     ShowDiff,
     ShowPlan { name: Option<String> },
@@ -43,6 +44,7 @@ pub fn parse_command(input: &str) -> Option<Command> {
             name: arg.map(str::to_owned),
         }),
         "/continue" | "/jatka" => Some(Command::Continue),
+        "/pause" | "/tauko" => Some(Command::Pause),
         "/cancel" | "/peru" => Some(Command::Cancel),
         "/show-diff" | "/diff" | "/nayta-diff" => Some(Command::ShowDiff),
         "/show" => Some(Command::ShowPlan { name: arg.map(str::to_owned) }),
@@ -180,6 +182,8 @@ mod tests {
         assert_eq!(parse_command("/tallenna suunnitelma"), Some(Command::SavePlan));
         assert_eq!(parse_command("/suunnittele"), Some(Command::Plan));
         assert_eq!(parse_command("/run"), Some(Command::Run { name: None }));
+        assert_eq!(parse_command("/pause"), Some(Command::Pause));
+        assert_eq!(parse_command("/tauko"), Some(Command::Pause));
         assert_eq!(parse_command("/toteuta oma nimi"), Some(Command::Run { name: Some("oma nimi".into()) }));
         assert_eq!(parse_command("/run plan-1.md"), Some(Command::Run { name: Some("plan-1.md".into()) }));
         assert_eq!(parse_command("/cancel"), Some(Command::Cancel));

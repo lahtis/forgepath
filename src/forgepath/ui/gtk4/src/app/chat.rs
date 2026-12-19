@@ -8,7 +8,7 @@ use tokio::sync::mpsc;
 use crate::domain::commands::{self, Command};
 use crate::domain::events::ChatMessage;
 use crate::i18n::Lang;
-use crate::services::runner::{CancelToken, ForgepathRunner, RunRequest, RunnerEvent};
+use crate::services::runner::{CancelToken, PauseToken, ForgepathRunner, RunRequest, RunnerEvent};
 use crate::services::state_store::{self, LogEntry};
 use crate::ui::chat_view::ChatView;
 use crate::ui::{self, SharedState};
@@ -118,6 +118,15 @@ pub(super) fn handle_user_input(text: String, state: SharedState, run_state: Sha
                 }
                 status.set_label(&format!("{}: {repo}", &crate::i18n::t(lang, "chat-run-started")));
                 start_runner(&repo, requests, plan, temporary_config, run_state, chat, status, lang, conversation, sidebar.clone());
+            }
+            Command::Pause => {
+                let key = if let Some(pause) = run_state.borrow().pause.as_ref() {
+                    pause.request();
+                    "chat-plan-pause-requested"
+                } else {
+                    "chat-plan-pause-unavailable"
+                };
+                chat.append_message("system", &crate::i18n::t(lang, key));
             }
             Command::Cancel => {
                 let token = run_state.borrow().cancel.clone();
@@ -462,10 +471,12 @@ pub(super) fn start_runner(repo: &str, requests: Vec<RunRequest>, mut plan: Opti
     sidebar.set_sensitive(false);
     let (tx, mut rx) = mpsc::unbounded_channel::<RunnerEvent>();
     let cancel = CancelToken::new();
+    let pause = plan.as_ref().map(|_| PauseToken::default());
     {
         let mut rs = run_state.borrow_mut();
         rs.running = true;
         rs.cancel = Some(cancel.clone());
+        rs.pause = pause.clone();
     }
 
     let mut progress = plan.as_ref().map(|plan| (plan.completed, requests.len()));
@@ -491,7 +502,7 @@ pub(super) fn start_runner(repo: &str, requests: Vec<RunRequest>, mut plan: Opti
             };
             runner.run_sequence(requests, history, |index| {
                 plan.as_mut().map_or(Ok(()), |plan| plan.mark_done(index))
-            }, tx, cancel).await;
+            }, tx, cancel, pause).await;
         });
     });
     let project = Some(repo.clone());
@@ -566,11 +577,16 @@ pub(super) fn start_runner(repo: &str, requests: Vec<RunRequest>, mut plan: Opti
                     let err = crate::i18n::t(lang, "common-error");
                     status.set_label(&format!("{}: {repo} ({})", &crate::i18n::t(lang, "chat-project-prefix"), if ok { &ready } else { &err }));
                     log_chat(&project, conversation.as_deref(), "system", "run_finished", &format!("exit={:?}", status_code));
-                    {
-                        let mut rs = run_state_done.borrow_mut();
-                        rs.running = false;
-                        rs.cancel = None;
-                    }
+                    *run_state_done.borrow_mut() = Default::default();
+                    sidebar.set_sensitive(true);
+                    return glib::ControlFlow::Break;
+                }
+                RunnerEvent::Paused => {
+                    let message = crate::i18n::t(lang, "chat-plan-paused");
+                    chat.append_message("system", &message);
+                    status.set_label(&message);
+                    log_chat(&project, conversation.as_deref(), "system", "run_paused", &message);
+                    *run_state_done.borrow_mut() = Default::default();
                     sidebar.set_sensitive(true);
                     return glib::ControlFlow::Break;
                 }
@@ -578,11 +594,7 @@ pub(super) fn start_runner(repo: &str, requests: Vec<RunRequest>, mut plan: Opti
                     chat.append_message("system", &crate::i18n::t(lang, "chat-run-cancelled"));
                     status.set_label(&format!("{}: {repo} ({})", &crate::i18n::t(lang, "chat-project-prefix"), &crate::i18n::t(lang, "models-cancelled")));
                     log_chat(&project, conversation.as_deref(), "system", "run_cancelled", "cancelled");
-                    {
-                        let mut rs = run_state_done.borrow_mut();
-                        rs.running = false;
-                        rs.cancel = None;
-                    }
+                    *run_state_done.borrow_mut() = Default::default();
                     sidebar.set_sensitive(true);
                     return glib::ControlFlow::Break;
                 }
@@ -590,11 +602,7 @@ pub(super) fn start_runner(repo: &str, requests: Vec<RunRequest>, mut plan: Opti
                     chat.append_message("error", &msg);
                     status.set_label(&format!("{}: {repo} ({})", &crate::i18n::t(lang, "chat-project-prefix"), &crate::i18n::t(lang, "common-error")));
                     log_chat(&project, conversation.as_deref(), "system", "run_failed", &msg);
-                    {
-                        let mut rs = run_state_done.borrow_mut();
-                        rs.running = false;
-                        rs.cancel = None;
-                    }
+                    *run_state_done.borrow_mut() = Default::default();
                     sidebar.set_sensitive(true);
                     return glib::ControlFlow::Break;
                 }

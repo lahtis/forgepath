@@ -6,6 +6,7 @@ use crate::domain::events::ForgepathEvent;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::{mpsc, watch};
@@ -54,6 +55,7 @@ impl RunRequest {
 #[derive(Debug, Clone)]
 pub enum RunnerEvent {
     TaskCompleted,
+    Paused,
     Started { prompt: String, repo: String },
     Line(String),
     Event(ForgepathEvent),
@@ -85,6 +87,19 @@ impl CancelToken {
     async fn cancelled(&self) {
         let mut signal = self.signal.subscribe();
         let _ = signal.wait_for(|requested| *requested).await;
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct PauseToken(Arc<AtomicBool>);
+
+impl PauseToken {
+    pub fn request(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+
+    fn is_requested(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
     }
 }
 
@@ -382,9 +397,24 @@ impl ForgepathRunner {
         mut mark_done: impl FnMut(usize) -> std::io::Result<()>,
         tx: mpsc::UnboundedSender<RunnerEvent>,
         cancel: CancelToken,
+        pause: Option<PauseToken>,
     ) {
         let total = requests.len();
         for (index, request) in requests.into_iter().enumerate() {
+            if cancel.is_cancelled() {
+                let _ = tx.send(RunnerEvent::Cancelled);
+                break;
+            }
+            if pause.as_ref().is_some_and(PauseToken::is_requested) {
+                let event = match history.as_mut().map_or(Ok(()), |history| {
+                    history.record(None, "run_paused", serde_json::json!({"remaining": total - index}))
+                }) {
+                    Ok(()) => RunnerEvent::Paused,
+                    Err(error) => RunnerEvent::Failed(format!("Could not save plan run history: {error}")),
+                };
+                let _ = tx.send(event);
+                break;
+            }
             let mut record = |kind: &str, data| {
                 history.as_mut().map_or(Ok(()), |history| history.record(Some(index + 1), kind, data))
             };
@@ -525,7 +555,7 @@ impl ForgepathRunner {
                 RunnerEvent::ParseError(e) => parse_errors.push(e),
                 RunnerEvent::Finished { status_code: code } => status_code = code,
                 RunnerEvent::Failed(msg) => return Err(std::io::Error::other(msg)),
-                RunnerEvent::TaskCompleted | RunnerEvent::Started { .. } | RunnerEvent::Line(_) | RunnerEvent::Stderr(_) | RunnerEvent::Cancelled => {}
+                RunnerEvent::TaskCompleted | RunnerEvent::Paused | RunnerEvent::Started { .. } | RunnerEvent::Line(_) | RunnerEvent::Stderr(_) | RunnerEvent::Cancelled => {}
             }
         }
         Ok(RunOutcome { status_code, events, parse_errors })
@@ -606,7 +636,7 @@ mod tests {
             runner.run_sequence(vec![request], Some(history), |_| {
                 marked = true;
                 Ok(())
-            }, tx, CancelToken::new()).await;
+            }, tx, CancelToken::new(), None).await;
             assert_eq!(marked, code == 0);
             let records: Vec<serde_json::Value> = fs::read_to_string(history_path).unwrap()
                 .lines().map(|line| serde_json::from_str(line).unwrap()).collect();
@@ -646,7 +676,7 @@ mod tests {
         runner.run_sequence(requests.into(), None, |index| {
             completed.push(index);
             Ok(())
-        }, tx, CancelToken::new()).await;
+        }, tx, CancelToken::new(), None).await;
         assert_eq!(completed, [0]);
 
         let mut started = Vec::new();
@@ -666,6 +696,68 @@ mod tests {
         pytest_must_succeed_before_a_task_is_marked_done().await;
     }
 
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn pause_saves_current_task_and_resume_runs_only_open_tasks() {
+        use super::super::state_store::PlanRun;
+        use std::{fs, os::unix::fs::PermissionsExt};
+
+        let dir = tempfile::tempdir().unwrap();
+        let executable = dir.path().join("fake-forgepath");
+        let project = dir.path().to_str().unwrap();
+        let plan_file = dir.path().join("docs/plans/plan-1.md");
+        let gate = dir.path().join("finish-first-task");
+        fs::create_dir_all(plan_file.parent().unwrap()).unwrap();
+        fs::write(&plan_file, "## Tasks\n- [ ] first\n- [ ] second\n").unwrap();
+        fs::write(&executable, r#"#!/bin/sh
+if [ "$1" = first ]; then
+    until [ -f "$(dirname "$0")/finish-first-task" ]; do sleep 0.01; done
+fi
+"#).unwrap();
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
+        let runner = ForgepathRunner::new(executable);
+        let mut plan = PlanRun::load(dir.path(), "plan-1.md").unwrap();
+        let requests = plan.tasks.iter().map(|task| RunRequest::new(task, project)).collect();
+        let pause = PauseToken::default();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let history_path = dir.path().join("history.jsonl");
+        let history = PlanHistory { file: fs::File::create(&history_path).unwrap() };
+
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            tokio::join!(
+                runner.run_sequence(
+                    requests, Some(history), |index| plan.mark_done(index),
+                    tx, CancelToken::new(), Some(pause.clone()),
+                ),
+                async {
+                    assert!(matches!(rx.recv().await, Some(RunnerEvent::Started { prompt, .. }) if prompt == "first"));
+                    pause.request();
+                    assert!(fs::read_to_string(&plan_file).unwrap().contains("- [ ] first"));
+                    fs::write(&gate, "").unwrap();
+                    assert!(matches!(rx.recv().await, Some(RunnerEvent::TaskCompleted)));
+                    assert!(matches!(rx.recv().await, Some(RunnerEvent::Paused)));
+                    assert!(rx.recv().await.is_none());
+                },
+            );
+        }).await.unwrap();
+
+        let records = fs::read_to_string(history_path).unwrap();
+        assert!(records.contains("run_paused"));
+        assert_eq!(fs::read_to_string(&plan_file).unwrap(), "## Tasks\n- [x] first\n- [ ] second\n");
+        let mut resumed = PlanRun::load(dir.path(), "plan-1.md").unwrap();
+        assert_eq!(resumed.tasks, ["second"]);
+        let requests = resumed.tasks.iter().map(|task| RunRequest::new(task, project)).collect();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        runner.run_sequence(
+            requests, None, |index| resumed.mark_done(index),
+            tx, CancelToken::new(), Some(PauseToken::default()),
+        ).await;
+        assert!(matches!(rx.recv().await, Some(RunnerEvent::Started { prompt, .. }) if prompt == "second"));
+        assert!(matches!(rx.recv().await, Some(RunnerEvent::TaskCompleted)));
+        assert!(matches!(rx.recv().await, Some(RunnerEvent::Finished { status_code: Some(0) })));
+        assert_eq!(fs::read_to_string(plan_file).unwrap(), "## Tasks\n- [x] first\n- [x] second\n");
+    }
 
     #[test]
     fn builds_dry_run_json_command() {

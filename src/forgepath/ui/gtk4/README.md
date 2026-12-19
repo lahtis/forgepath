@@ -10,7 +10,7 @@ cargo run --locked --manifest-path src/forgepath/ui/gtk4/Cargo.toml --features g
 
 ## Sisällysluettelo
 
-- [Suunnitteluchat ja suunnitelma-ajon jatkaminen komennoilla `/run` ja `/continue`](docs/fi/suunnitteluchat.md)
+- [Suunnitteluchat ja suunnitelma-ajon jatkaminen komennoilla `/run`, `/pause` ja `/continue`](docs/fi/suunnitteluchat.md)
 - [Mallit ja palveluyhteydet](docs/fi/mallit-ja-yhteydet.md)
 - [Pilvipalveluntarjoajien katalogi](docs/fi/palveluntarjoajakatalogi.md)
 - [Projektiasetukset](docs/fi/projektiasetukset.md)

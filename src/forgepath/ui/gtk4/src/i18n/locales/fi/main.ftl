@@ -1029,3 +1029,7 @@ free-api-sort-paid-output = Maksulliset: halvin vastaushinta
 free-api-comparison-search = Hae tarjoajaa, mallia tai mallitunnusta
 free-api-input-cost-tag = Syötehinnan tagi
 free-api-output-cost-tag = Vastaushinnan tagi
+
+chat-plan-pause-requested = Suunnitelma-ajo tauotetaan nykyisen tehtävän jälkeen.
+chat-plan-pause-unavailable = Käynnissä ei ole suunnitelma-ajoa.
+chat-plan-paused = Suunnitelma-ajo on tauolla. Jatka ensimmäisestä avoimesta tehtävästä komennolla /run.

@@ -1029,3 +1029,7 @@ free-api-sort-paid-output = Paid: lowest output price
 free-api-comparison-search = Search provider, model name, or model ID
 free-api-input-cost-tag = Input price tag
 free-api-output-cost-tag = Output price tag
+
+chat-plan-pause-requested = The plan run will pause after the current task.
+chat-plan-pause-unavailable = No plan run is active.
+chat-plan-paused = Plan run paused. Use /run to resume from the first open task.

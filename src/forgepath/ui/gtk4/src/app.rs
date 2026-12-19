@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::services::runner::CancelToken;
+use crate::services::runner::{CancelToken, PauseToken};
 use crate::ui::composer::ComposerParts;
 use crate::i18n::Lang;
 use crate::ui::{self};
@@ -14,6 +14,7 @@ use crate::ui::{self};
 struct RunState {
     running: bool,
     cancel: Option<CancelToken>,
+    pause: Option<PauseToken>,
 }
 type SharedRunState = Rc<RefCell<RunState>>;
 
