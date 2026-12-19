@@ -790,7 +790,7 @@ fn append_cloud_model_role_tags(
     key: &(String, String),
     tags: &BTreeSet<String>,
     lang: Lang,
-) {
+) -> Vec<(String, gtk4::CheckButton)> {
     let model = &key.1;
     let title = i18n::t(lang, "ui-cloud-model-role-tags");
     row.append(&gtk4::Label::builder().label(&title).xalign(0.0).wrap(true).build());
@@ -799,19 +799,15 @@ fn append_cloud_model_role_tags(
         .column_spacing(8)
         .max_children_per_line(5)
         .build();
-    for (role, label_key) in [
-        (ProviderRole::Planner, "ui-project-active-planner"),
-        (ProviderRole::Coder, "ui-project-active-coder"),
-        (ProviderRole::Tester, "ui-project-active-tester"),
-        (ProviderRole::Reviewer, "ui-project-active-reviewer"),
-        (ProviderRole::Security, "ui-project-active-security"),
-    ] {
-        let label = i18n::t(lang, label_key);
+    let mut role_checks = Vec::new();
+    for role in ProviderRole::ALL {
+        let tag = format!("role:{}", role.label().to_ascii_lowercase());
+        let label = cloud_model_tag_label(lang, &tag);
         let check = gtk4::CheckButton::with_label(&label);
         let accessible_label = format!("{model}: {label}");
         check.update_property(&[gtk4::accessible::Property::Label(&accessible_label)]);
-        let tag = format!("role:{}", role.label().to_ascii_lowercase());
         check.set_active(tags.contains(&tag));
+        role_checks.push((tag.clone(), check.clone()));
         let (store, key) = (store.clone(), key.clone());
         check.connect_toggled(move |check| {
             store.borrow_mut().edit(&key, |tags| {
@@ -825,6 +821,7 @@ fn append_cloud_model_role_tags(
         controls.insert(&check, -1);
     }
     row.append(&controls);
+    role_checks
 }
 
 fn open_cloud_model_question(
@@ -849,6 +846,7 @@ fn append_cloud_model_tags(
     store: &CloudTagStore,
     key: &(String, String),
     tags: &[String],
+    role_checks: Vec<(String, gtk4::CheckButton)>,
     lang: Lang,
 ) {
     let model = &key.1;
@@ -915,6 +913,17 @@ fn append_cloud_model_tags(
         let scroll = gtk4::ScrolledWindow::builder().vexpand(true).child(&groups).build();
         dialog.content_area().append(&scroll);
 
+        let roles = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+        let role_frame = gtk4::Frame::new(Some(&i18n::t(lang, "ui-cloud-model-role-tags")));
+        role_frame.set_child(Some(&roles));
+        groups.append(&role_frame);
+        let dialog_roles: Vec<_> = role_checks.iter().map(|(tag, inline)| {
+            let check = gtk4::CheckButton::with_label(&cloud_model_tag_label(lang, tag));
+            check.set_active(tags.contains(tag));
+            roles.append(&check);
+            (inline.clone(), check)
+        }).collect();
+
         let mut choices = Vec::new();
         for (group, ids) in CLOUD_MODEL_TAG_GROUPS {
             let label = i18n::t(lang, &format!("ui-cloud-model-tag-group-{group}"));
@@ -943,6 +952,9 @@ fn append_cloud_model_tags(
                     saved.retain(|tag| tag.starts_with("role:"));
                     saved.extend(tags.iter().cloned());
                 });
+                for (inline, choice) in &dialog_roles {
+                    inline.set_active(choice.is_active());
+                }
                 summary.set_label(&cloud_model_tag_text(lang, &tags));
                 summary.set_visible(!tags.is_empty());
             }
@@ -997,9 +1009,9 @@ fn build_cloud_model_help_page(
                 });
             }
             let tags = store.borrow().tags(&key);
-            append_cloud_model_role_tags(&model_row, store, &key, &tags, lang);
+            let role_checks = append_cloud_model_role_tags(&model_row, store, &key, &tags, lang);
             let extra_tags: Vec<_> = tags.into_iter().filter(|tag| !tag.starts_with("role:")).collect();
-            append_cloud_model_tags(&model_row, store, &key, &extra_tags, lang);
+            append_cloud_model_tags(&model_row, store, &key, &extra_tags, role_checks, lang);
         }
         model_row.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
         rows.append(&model_row);
