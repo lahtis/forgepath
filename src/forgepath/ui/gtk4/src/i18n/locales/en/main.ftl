@@ -1020,3 +1020,5 @@ free-api-price-terms = Pricing conditions
 free-api-input-label = Input
 free-api-output-label = Output
 free-api-provider = Provider
+free-api-cheapest-first = Cheapest first
+free-api-cheapest-hint = Free routes first, then by the sum of the lowest current input and output prices.

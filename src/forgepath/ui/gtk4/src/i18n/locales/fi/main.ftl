@@ -1020,3 +1020,5 @@ free-api-price-terms = Hinnoitteluehdot
 free-api-input-label = Syöte
 free-api-output-label = Vastaus
 free-api-provider = Tarjoaja
+free-api-cheapest-first = Halvimmat ensin
+free-api-cheapest-hint = Ilmaiset ensin, sitten pienimmän voimassa olevan syöte- ja vastaushinnan summan mukaan.
