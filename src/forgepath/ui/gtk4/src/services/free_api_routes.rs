@@ -63,15 +63,21 @@ pub fn price_history(path: &Path, provider: &str, model: &str) -> rusqlite::Resu
 
 pub fn display_token_price(price: &str) -> String {
     let cleaned = price.split(" · ").filter_map(google_token_amount).map(|amount| {
-        let amount = amount.trim().trim_end_matches([',', '*', '.', '\\']).trim_end();
+        let amount = amount.trim().trim_end_matches(|c: char| {
+            c.is_whitespace() || matches!(c, ',' | '*' | '.' | '\\')
+        });
+        let amount = amount.replace(" / ", "/");
         for (marker, comparison) in [(" through ", "≤"), (" starting ", "≥")] {
             if let Some((price, date)) = amount.split_once(marker) {
                 if let Some(date) = iso_price_date(date) {
+                    if let Some(price) = price.strip_suffix(')') {
+                        return format!("{price}; {comparison} {date})");
+                    }
                     return format!("{price} ({comparison} {date})");
                 }
             }
         }
-        amount.to_owned()
+        amount
     }).collect::<Vec<_>>().join(" · ");
     if cleaned.is_empty() { price.trim().to_owned() } else { cleaned }
 }

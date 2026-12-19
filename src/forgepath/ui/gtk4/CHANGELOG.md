@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Normalize Google price dates even when the source ends them with Markdown punctuation.
 - Fix the escaped backslash literal in GTK4 price formatting.
 - Color price decreases green and price increases red in the comparison and history views.
 - Store token-price changes and show direction and percentages in separate comparison and history columns.
