@@ -35,6 +35,8 @@ GTK4 lukee OpenRouterin mallirajapintaa sekä Groqin ja Googlen julkisia hinnast
 
 ## ML-ROUTE-2 — Projektin asetuksiin perustuva reititys
 
+Kytke maksullisen reitin käyttöoikeus, projektin tokenmääräraha ja ilmaisen reitin laskuri [API-budjettisuunnitelman](projekti-ja-palvelukohtaiset-api-budjetit.md) mukaisesti.
+
 - Lisää projektille valinta, käyttääkö reititys katalogitietoja. Projekti voi rajata käytössä olevat tarjoajat, roolit, vaaditut ominaisuudet ja sallitut hintatasot. Nykyinen rooliketju toimii lähtökohtana ja tasatilanteiden järjestyksenä.
 - Rajaa ehdokkaat ensin projektin pakollisilla ehdoilla. Käytä sen jälkeen käyttötarkoitusta ja roolisopivuutta ehdokkaiden järjestämiseen. Vahvistettu yhteensopimattomuus sulkee mallin pois. Puuttuva soveltuvuustieto sallii mallin varavaihtoehtona. Tiukassa ilmaistilan rajauksessa tuntematon hintataso ei riitä.
 - Rajaa sekä ensisijainen malli että varamallit samoilla pakollisilla ehdoilla. Jos yhdellä mallilla on molemmat hintatasot, tiukka rajaus edellyttää, että juuri ilmainen reitti voidaan valita. Kiintiöiden, jäähyjen ja kontekstibudjetin tarkistukset säilyvät ajossa.

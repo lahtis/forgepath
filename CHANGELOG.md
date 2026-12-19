@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Document project and provider API budgets, token allocations, and persistent free-route usage tracking.
 - Persist token-price changes and show percentage and direction columns in pricing history.
 - Display model price history with old and new token prices in the pricing comparison view.
 - Compare free and paid cloud API routes and preserve price changes in SQLite.
