@@ -217,10 +217,12 @@ fn show_paid_snapshot(group: &gtk4::Box, snapshot: PaidSnapshot, lang: Lang) {
         grid.attach(&header, column, 0, 1, 1);
     }
     for (index, (id, price)) in snapshot.models.into_iter().enumerate() {
-        let name = if price.name == id { id } else { format!("{} · {id}", price.name) };
-        for (column, text) in [(0, name), (1, price.input), (2, price.output)] {
+        for (column, text) in [(0, price.name), (1, price.input), (2, price.output)] {
             let label = gtk4::Label::builder().label(text).xalign(0.0).wrap(true)
                 .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true).build();
+            if column == 0 {
+                label.set_tooltip_text(Some(&id));
+            }
             grid.attach(&label, column, index as i32 + 1, 1, 1);
         }
     }

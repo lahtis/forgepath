@@ -172,31 +172,49 @@ fn openrouter_paid(body: &str) -> Result<BTreeMap<String, TokenPrice>, String> {
         let name = if model.name.is_empty() { model.id.clone() } else { model.name };
         Some((model.id, TokenPrice {
             name,
-            input: format!("${input}"),
-            output: format!("${output}"),
+            input: format_usd(input),
+            output: format_usd(output),
         }))
     }).collect())
 }
 
+fn format_usd(value: f64) -> String {
+    if value > 0.0 && value < 0.00000001 {
+        return format!("${value:e}");
+    }
+    let decimal = format!("{value:.8}");
+    format!("${}", decimal.trim_end_matches('0').trim_end_matches('.'))
+}
+
 fn groq_paid(body: &str) -> BTreeMap<String, TokenPrice> {
+    let mut in_price_table = false;
     body.lines().filter_map(|line| {
-        let cells: Vec<_> = line.trim().strip_prefix('|')?.split('|').map(str::trim).collect();
+        let line = line.trim();
+        if !line.starts_with('|') {
+            in_price_table = false;
+            return None;
+        }
+        if line.contains("PRICE PER 1M TOKENS") {
+            in_price_table = true;
+            return None;
+        }
+        if !in_price_table {
+            return None;
+        }
+        let cells: Vec<_> = line.strip_prefix('|')?.split('|').map(str::trim).collect();
         let [model, _, price, ..] = cells.as_slice() else { return None };
         let (label, model_link) = model.rsplit_once("](/docs/model/")?;
         let (id, _) = model_link.split_once(')')?;
         let name = label.rsplit_once(')').map_or(id, |(_, name)| name).trim();
         let (input, output) = price.split_once(" input")?;
         let output = output.trim().strip_suffix(" output")?.trim();
-        if !is_dollar_amount(input) || !is_dollar_amount(output) {
-            return None;
-        }
-        Some((id.into(), TokenPrice { name: name.into(), input: input.into(), output: output.into() }))
+        let dollars = |value: &str| {
+            value.strip_prefix('$').and_then(|value| value.parse::<f64>().ok())
+                .filter(|value| value.is_finite() && *value >= 0.0)
+                .map(format_usd)
+        };
+        Some((id.into(), TokenPrice { name: name.into(), input: dollars(input)?, output: dollars(output)? }))
     }).collect()
-}
-
-fn is_dollar_amount(value: &str) -> bool {
-    value.strip_prefix('$').and_then(|value| value.parse::<f64>().ok())
-        .is_some_and(|value| value.is_finite() && value >= 0.0)
 }
 
 fn google_paid(body: &str) -> BTreeMap<String, TokenPrice> {
@@ -244,11 +262,38 @@ fn google_model_ids(section: &str) -> Vec<&str> {
     }).collect()
 }
 
-fn google_cells(row: &str) -> impl Iterator<Item = &str> {
-    row.split('<').filter_map(|cell| {
-        let (tag, text) = cell.split_once('>')?;
-        matches!(tag, "td" | "th").then_some(text.trim())
+fn google_cells(mut row: &str) -> impl Iterator<Item = &str> {
+    std::iter::from_fn(move || {
+        let (start, tag) = ["<td>", "<th>"].into_iter()
+            .filter_map(|tag| row.find(tag).map(|start| (start, tag)))
+            .min_by_key(|(start, _)| *start)?;
+        let close = if tag == "<td>" { "</td>" } else { "</th>" };
+        let (text, rest) = row[start + tag.len()..].split_once(close)?;
+        row = rest;
+        Some(text.trim())
     })
+}
+
+fn google_token_amount(line: &str) -> Option<String> {
+    let line = line.trim().trim_end_matches([',', '*']);
+    if !line.starts_with('$') {
+        return None;
+    }
+    let (price, alternate) = line.split_once(" or $").map_or((line, None), |(price, rest)| {
+        (price, Some(rest))
+    });
+    let lower = price.to_ascii_lowercase();
+    if lower.contains("/min") || lower.contains("/sec")
+        || lower.split_once(" per ").is_some_and(|(_, unit)| !unit.contains("token"))
+    {
+        return None;
+    }
+    if let Some(alternate) = alternate {
+        if let Some((_, modality)) = alternate.split_once(" (") {
+            return Some(format!("{price} ({modality}"));
+        }
+    }
+    Some(price.to_owned())
 }
 
 fn google_paid_price(table: &str, kind: &str, model: &str, dedicated: bool) -> Option<String> {
@@ -263,18 +308,14 @@ fn google_paid_price(table: &str, kind: &str, model: &str, dedicated: bool) -> O
         if !label.starts_with(&direction) {
             continue;
         }
-        let amounts: Vec<_> = paid.lines().map(str::trim).filter(|line| {
-            let lower = line.to_ascii_lowercase();
-            line.starts_with('$') && ![" per image", " per second", " per minute", " per request"]
-                .iter().any(|unit| lower.contains(unit))
-        }).collect();
+        let amounts: Vec<_> = paid.lines().filter_map(google_token_amount).collect();
         if amounts.is_empty() {
             continue;
         }
         let names_model = |text: &str| text.split(|character: char| {
             !character.is_ascii_alphanumeric() && !matches!(character, '-' | '.' | '_')
         }).any(|word| word == model);
-        let explicit: Vec<_> = amounts.iter().copied().filter(|line| names_model(line)).collect();
+        let explicit: Vec<_> = amounts.iter().map(String::as_str).filter(|line| names_model(line)).collect();
         if !explicit.is_empty() {
             return Some(explicit.join(" · "));
         }
@@ -284,7 +325,7 @@ fn google_paid_price(table: &str, kind: &str, model: &str, dedicated: bool) -> O
         // The first listed price is the default when the source has no model-specific price.
         if shared.is_none() {
             let model_specific = amounts.iter().any(|line| line.contains("gemini-") || line.contains("gemma-"));
-            shared = Some(if model_specific { amounts[0].to_owned() } else { amounts.join(" · ") });
+            shared = Some(if model_specific { amounts[0].clone() } else { amounts.join(" · ") });
         }
     }
     shared
