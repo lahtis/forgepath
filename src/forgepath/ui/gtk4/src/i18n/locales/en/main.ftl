@@ -1019,3 +1019,4 @@ free-api-effective-date = Effective date
 free-api-price-terms = Pricing conditions
 free-api-input-label = Input
 free-api-output-label = Output
+free-api-provider = Provider

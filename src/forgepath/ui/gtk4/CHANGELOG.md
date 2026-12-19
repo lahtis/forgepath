@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Show price comparisons in one table with the provider in the first column.
 - Separate current token prices from scheduled prices, effective dates, and pricing conditions.
 - Normalize Google price dates even when the source ends them with Markdown punctuation.
 - Fix the escaped backslash literal in GTK4 price formatting.

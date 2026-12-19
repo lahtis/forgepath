@@ -1019,3 +1019,4 @@ free-api-effective-date = Voimaantulopäivä
 free-api-price-terms = Hinnoitteluehdot
 free-api-input-label = Syöte
 free-api-output-label = Vastaus
+free-api-provider = Tarjoaja
