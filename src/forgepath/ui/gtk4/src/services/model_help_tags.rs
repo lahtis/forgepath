@@ -21,50 +21,82 @@ impl ModelHelpTags {
             std::fs::create_dir_all(directory)?;
         }
         let mut connection = Connection::open(path)?;
-        connection.execute_batch(
-            "CREATE TABLE IF NOT EXISTS model_tags (
-                provider TEXT NOT NULL,
-                model TEXT NOT NULL,
-                tag TEXT NOT NULL,
-                PRIMARY KEY (provider, model, tag)
-            );
-            CREATE TABLE IF NOT EXISTS models (
-                provider TEXT NOT NULL,
-                model TEXT NOT NULL,
-                provider_label TEXT NOT NULL,
-                PRIMARY KEY (provider, model)
-            );
-            INSERT OR IGNORE INTO models (provider, model, provider_label)
-            SELECT provider, model, provider FROM model_tags;",
-        )?;
-        let transaction = connection.transaction()?;
+        connection.pragma_update(None, "foreign_keys", true)?;
+        let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: u32 = transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version == 0 {
-            {
-                let mut insert = transaction.prepare("INSERT OR IGNORE INTO model_tags VALUES (?1, ?2, ?3)")?;
-                for (provider, models) in &previous.cloud_model_tags {
-                    for (model, tags) in models {
-                        for tag in tags {
-                            insert.execute(params![provider, model, tag])?;
-                        }
-                    }
-                }
-                for (provider, models) in &previous.cloud_model_role_tags {
-                    for (model, roles) in models {
-                        for role in roles {
-                            let tag = format!("role:{}", role.label().to_ascii_lowercase());
-                            insert.execute(params![provider, model, tag])?;
-                        }
-                    }
-                }
-            }
-            transaction.pragma_update(None, "user_version", 1)?;
+        if version > 2 {
+            return Err(format!("Unsupported cloud model database version: {version}").into());
         }
-        transaction.execute(
-            "INSERT OR IGNORE INTO models (provider, model, provider_label)
-             SELECT provider, model, provider FROM model_tags",
-            [],
-        )?;
+        if version < 2 {
+            transaction.execute_batch(
+                "CREATE TABLE IF NOT EXISTS models (
+                    provider TEXT NOT NULL, model TEXT NOT NULL, provider_label TEXT NOT NULL,
+                    PRIMARY KEY (provider, model)
+                );
+                CREATE TABLE IF NOT EXISTS model_tags (
+                    provider TEXT NOT NULL, model TEXT NOT NULL, tag TEXT NOT NULL,
+                    PRIMARY KEY (provider, model, tag)
+                );
+                ALTER TABLE models RENAME TO previous_models;
+                ALTER TABLE model_tags RENAME TO previous_model_tags;
+                CREATE TABLE providers (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    label TEXT NOT NULL
+                );
+                CREATE TABLE models (
+                    provider TEXT NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
+                    model TEXT NOT NULL,
+                    PRIMARY KEY (provider, model)
+                );
+                CREATE TABLE tags (
+                    id TEXT NOT NULL PRIMARY KEY
+                );
+                CREATE TABLE model_tags (
+                    provider TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    tag TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+                    PRIMARY KEY (provider, model, tag),
+                    FOREIGN KEY (provider, model) REFERENCES models(provider, model) ON DELETE CASCADE
+                );
+                CREATE INDEX model_tags_by_tag ON model_tags(tag);",
+            )?;
+            if version == 0 {
+                let mut insert = transaction.prepare(
+                    "INSERT OR IGNORE INTO previous_model_tags VALUES (?1, ?2, ?3)",
+                )?;
+                    for (provider, models) in &previous.cloud_model_tags {
+                        for (model, tags) in models {
+                            for tag in tags {
+                                insert.execute(params![provider, model, tag])?;
+                            }
+                        }
+                    }
+                    for (provider, models) in &previous.cloud_model_role_tags {
+                        for (model, roles) in models {
+                            for role in roles {
+                                let tag = format!("role:{}", role.label().to_ascii_lowercase());
+                                insert.execute(params![provider, model, tag])?;
+                            }
+                        }
+                    }
+            }
+            transaction.execute_batch(
+                "INSERT INTO providers (id, label)
+                 SELECT provider, COALESCE(MAX(NULLIF(provider_label, provider)), provider)
+                 FROM previous_models GROUP BY provider;
+                 INSERT OR IGNORE INTO providers (id, label)
+                 SELECT DISTINCT provider, provider FROM previous_model_tags;
+                 INSERT INTO models (provider, model)
+                 SELECT provider, model FROM previous_models
+                 UNION SELECT provider, model FROM previous_model_tags;
+                 INSERT INTO tags (id) SELECT DISTINCT tag FROM previous_model_tags;
+                 INSERT INTO model_tags (provider, model, tag)
+                 SELECT provider, model, tag FROM previous_model_tags;
+                 DROP TABLE previous_model_tags;
+                 DROP TABLE previous_models;",
+            )?;
+            transaction.pragma_update(None, "user_version", 2)?;
+        }
         transaction.commit()?;
         let mut tags = BTreeMap::<ModelKey, BTreeSet<String>>::new();
         {
@@ -84,14 +116,18 @@ impl ModelHelpTags {
     ) -> rusqlite::Result<()> {
         let transaction = self.connection.transaction()?;
         {
-            let mut upsert = transaction.prepare(
-                "INSERT INTO models (provider, model, provider_label) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (provider, model) DO UPDATE SET provider_label = excluded.provider_label
-                 WHERE models.provider_label <> excluded.provider_label",
+            let mut upsert_provider = transaction.prepare(
+                "INSERT INTO providers (id, label) VALUES (?1, ?2)
+                 ON CONFLICT (id) DO UPDATE SET label = excluded.label
+                 WHERE providers.label <> excluded.label",
+            )?;
+            let mut insert_model = transaction.prepare(
+                "INSERT OR IGNORE INTO models (provider, model) VALUES (?1, ?2)",
             )?;
             for (provider, (label, models)) in catalog {
+                upsert_provider.execute(params![provider, label])?;
                 for model in models {
-                    upsert.execute(params![provider, model, label])?;
+                    insert_model.execute(params![provider, model])?;
                 }
             }
         }
@@ -100,7 +136,9 @@ impl ModelHelpTags {
 
     pub fn models(&self) -> rusqlite::Result<BTreeMap<String, (String, BTreeSet<String>)>> {
         let mut query = self.connection.prepare(
-            "SELECT provider, model, provider_label FROM models ORDER BY provider, model",
+            "SELECT models.provider, models.model, providers.label FROM models
+             JOIN providers ON providers.id = models.provider
+             ORDER BY models.provider, models.model",
         )?;
         let rows = query.query_map([], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?))
@@ -130,10 +168,12 @@ impl ModelHelpTags {
         let transaction = self.connection.transaction()?;
         {
             let mut delete = transaction.prepare("DELETE FROM model_tags WHERE provider = ?1 AND model = ?2")?;
-            let mut insert = transaction.prepare("INSERT INTO model_tags VALUES (?1, ?2, ?3)")?;
+            let mut insert_tag = transaction.prepare("INSERT OR IGNORE INTO tags (id) VALUES (?1)")?;
+            let mut insert = transaction.prepare("INSERT INTO model_tags (provider, model, tag) VALUES (?1, ?2, ?3)")?;
             for key in &self.dirty {
                 delete.execute(params![key.0, key.1])?;
                 for tag in &self.tags[key] {
+                    insert_tag.execute([tag])?;
                     insert.execute(params![key.0, key.1, tag])?;
                 }
             }
