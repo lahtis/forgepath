@@ -536,11 +536,12 @@ fn show_comparison(
     }
     let grid = gtk4::Grid::builder().column_spacing(14).row_spacing(6).build();
     for (column, key) in [
-        (0, "free-api-provider"), (1, "free-api-model"), (2, "free-api-comparison-free"),
-        (3, "free-api-input-price"), (4, "free-api-input-change"),
-        (5, "free-api-output-price"), (6, "free-api-output-change"),
-        (7, "free-api-future-input"), (8, "free-api-future-output"),
-        (9, "free-api-effective-date"), (10, "free-api-price-terms"),
+        (0, "free-api-provider"), (1, "free-api-model"), (2, "free-api-model-id"),
+        (3, "free-api-comparison-free"),
+        (4, "free-api-input-price"), (5, "free-api-input-change"),
+        (6, "free-api-output-price"), (7, "free-api-output-change"),
+        (8, "free-api-future-input"), (9, "free-api-future-output"),
+        (10, "free-api-effective-date"), (11, "free-api-price-terms"),
     ] {
         let heading = gtk4::Label::builder().label(i18n::t(lang, key)).xalign(0.0)
             .wrap(true).css_classes(["heading"]).build();
@@ -594,7 +595,6 @@ fn show_comparison(
         let row = index as i32 + 1;
         let name = free.map(|(_, route)| route.name.as_str()).filter(|name| !name.is_empty())
             .or_else(|| price.map(|price| price.name.as_str())).unwrap_or(id);
-        let model = if name == id { id.into() } else { format!("{name}\n{id}") };
         let free_route = free.map_or_else(|| missing.to_owned(), |(route, model)| {
             let limits = if model.limits.is_empty() { &unknown } else { &model.limits };
             format!("{route}\n{limits}")
@@ -626,11 +626,17 @@ fn show_comparison(
             provider_cell.append(&select);
         }
         grid.attach(&provider_cell, 0, row, 1, 1);
-        grid.attach(&price_change_cell(&input_change), 4, row, 1, 1);
-        grid.attach(&price_change_cell(&output_change), 6, row, 1, 1);
+        for (column, value) in [(1, name), (2, id)] {
+            let label = gtk4::Label::builder().label(value).tooltip_text(value).xalign(0.0)
+                .single_line_mode(true).ellipsize(gtk4::pango::EllipsizeMode::End)
+                .width_chars(17).max_width_chars(32).selectable(true).build();
+            grid.attach(&label, column, row, 1, 1);
+        }
+        grid.attach(&price_change_cell(&input_change), 5, row, 1, 1);
+        grid.attach(&price_change_cell(&output_change), 7, row, 1, 1);
         for (column, value) in [
-            (1, model), (2, free_route), (3, price_amounts(&input.current)), (5, price_amounts(&output.current)),
-            (7, future_input), (8, future_output), (9, dates), (10, terms),
+            (3, free_route), (4, price_amounts(&input.current)), (6, price_amounts(&output.current)),
+            (8, future_input), (9, future_output), (10, dates), (11, terms),
         ] {
             let label = gtk4::Label::builder().label(value).xalign(0.0).wrap(true)
                 .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true).build();
