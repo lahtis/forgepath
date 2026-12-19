@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Open cloud model selection help from the main menu and store tags in shared application settings.
 - Leave the cloud model help sidebar empty and keep provider search and pagination in the main view.
 - Widen the cloud provider sidebar and make its divider draggable.
 - Keep cloud model help cached when closed and add a collapsible provider sidebar.

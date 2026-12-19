@@ -133,20 +133,6 @@ pub fn append_choices(
     active_button.set_group(Some(&local_button));
     categories.append(&active_button);
     page.append(&categories);
-    let model_help = gtk4::Button::with_label(&t.text("ui-project-cloud-model-help"));
-    model_help.set_halign(gtk4::Align::Start);
-    let help_project = project.to_owned();
-    let help_window = std::cell::OnceCell::new();
-    model_help.connect_clicked(move |button| {
-        let window = help_window.get_or_init(|| {
-            let parent = button.root().and_downcast::<gtk4::Window>();
-            build_cloud_model_help(parent.as_ref(), &help_project, lang)
-        });
-        window.present();
-    });
-    page.append(&model_help);
-
-
     let browse = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     page.append(&browse);
     let active_list = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
@@ -765,7 +751,7 @@ fn cloud_model_tag_text(lang: Lang, tags: &[String]) -> String {
 
 fn append_cloud_model_role_tags(
     row: &gtk4::Box,
-    project: &str,
+    settings_path: &std::path::PathBuf,
     provider: &str,
     model: &str,
     roles: &[ProviderRole],
@@ -791,10 +777,10 @@ fn append_cloud_model_role_tags(
         let accessible_label = format!("{model}: {label}");
         check.update_property(&[gtk4::accessible::Property::Label(&accessible_label)]);
         check.set_active(roles.contains(&role));
-        let (project, provider, model) = (project.to_owned(), provider.to_owned(), model.to_owned());
+        let (settings_path, provider, model) = (settings_path.clone(), provider.to_owned(), model.to_owned());
         let status = status.clone();
         check.connect_toggled(move |check| {
-            let mut next = project_settings::load_project_settings(&project);
+            let mut next = settings::load_settings(&settings_path);
             let models = next.cloud_model_role_tags.entry(provider.clone()).or_default();
             let roles = models.entry(model.clone()).or_default();
             let previous = roles.contains(&role);
@@ -812,7 +798,7 @@ fn append_cloud_model_role_tags(
             if models.is_empty() {
                 next.cloud_model_role_tags.remove(&provider);
             }
-            match project_settings::save_project_settings(&next) {
+            match settings::save_settings(&settings_path, &next) {
                 Ok(()) => status.set_visible(false),
                 Err(error) => {
                     status.set_label(&i18n::tf(lang, "ui-settings-save-failed", &[("error", &error.to_string())]));
@@ -829,7 +815,7 @@ fn append_cloud_model_role_tags(
 
 fn append_cloud_model_tags(
     row: &gtk4::Box,
-    project: &str,
+    settings_path: &std::path::PathBuf,
     provider: &str,
     model: &str,
     tags: &[String],
@@ -850,9 +836,9 @@ fn append_cloud_model_tags(
     let accessible_label = format!("{edit_label}: {model}");
     edit.update_property(&[gtk4::accessible::Property::Label(&accessible_label)]);
     row.append(&edit);
-    let (project, provider, model) = (project.to_owned(), provider.to_owned(), model.to_owned());
+    let (settings_path, provider, model) = (settings_path.clone(), provider.to_owned(), model.to_owned());
     edit.connect_clicked(move |button| {
-        let saved = project_settings::load_project_settings(&project);
+        let saved = settings::load_settings(&settings_path);
         let tags = saved.cloud_model_tags.get(&provider).and_then(|models| models.get(&model));
         let dialog = gtk4::Dialog::builder()
             .title(format!("{edit_label}: {model}"))
@@ -891,13 +877,13 @@ fn append_cloud_model_tags(
         dialog.add_button(&i18n::t(lang, "common-close"), gtk4::ResponseType::Close);
         dialog.add_button(&i18n::t(lang, "common-save"), gtk4::ResponseType::Accept);
 
-        let (project, provider, model) = (project.clone(), provider.clone(), model.clone());
+        let (settings_path, provider, model) = (settings_path.clone(), provider.clone(), model.clone());
         let summary = summary.clone();
         dialog.connect_response(move |dialog, response| {
             if response == gtk4::ResponseType::Accept {
                 let tags: Vec<String> = choices.iter().filter(|(_, check)| check.is_active())
                     .map(|(id, _)| (*id).to_owned()).collect();
-                let mut next = project_settings::load_project_settings(&project);
+                let mut next = settings::load_settings(&settings_path);
                 if tags.is_empty() {
                     if let Some(models) = next.cloud_model_tags.get_mut(&provider) {
                         models.remove(&model);
@@ -909,7 +895,7 @@ fn append_cloud_model_tags(
                     next.cloud_model_tags.entry(provider.clone()).or_default()
                         .insert(model.clone(), tags.clone());
                 }
-                if let Err(error) = project_settings::save_project_settings(&next) {
+                if let Err(error) = settings::save_settings(&settings_path, &next) {
                     status.set_label(&i18n::tf(lang, "ui-settings-save-failed", &[("error", &error.to_string())]));
                     return;
                 }
@@ -932,8 +918,8 @@ struct CloudModelHelpPage {
 
 fn build_cloud_model_help_page(
     page: &CloudModelHelpPage,
-    project: &str,
-    saved: &project_settings::ProjectUiSettings,
+    settings_path: &std::path::PathBuf,
+    saved: &settings::UiSettings,
     lang: Lang,
 ) -> gtk4::Frame {
     let t = i18n::I18n::new(lang);
@@ -955,8 +941,8 @@ fn build_cloud_model_help_page(
             .and_then(|models| models.get(model.as_str())).map(Vec::as_slice).unwrap_or_default();
         let roles = saved.cloud_model_role_tags.get(&page.id)
             .and_then(|models| models.get(model.as_str())).map(Vec::as_slice).unwrap_or_default();
-        append_cloud_model_role_tags(&model_row, project, &page.id, model, roles, lang);
-        append_cloud_model_tags(&model_row, project, &page.id, model, tags, lang);
+        append_cloud_model_role_tags(&model_row, settings_path, &page.id, model, roles, lang);
+        append_cloud_model_tags(&model_row, settings_path, &page.id, model, tags, lang);
         rows.append(&model_row);
         rows.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
         entries.push((check, format!("- {model} ({})", page.label)));
@@ -992,9 +978,9 @@ fn build_cloud_model_help_page(
     frame
 }
 
-fn build_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lang) -> gtk4::Window {
+pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::PathBuf, lang: Lang) -> gtk4::Window {
     let t = i18n::I18n::new(lang);
-    let saved = project_settings::load_project_settings(project);
+    let saved = settings::load_settings(settings_path);
     let window = gtk4::Window::builder()
         .title(t.text("ui-project-cloud-model-help"))
         .default_width(900)
@@ -1002,7 +988,7 @@ fn build_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: La
         .hide_on_close(true)
         .destroy_with_parent(true)
         .build();
-    window.set_transient_for(parent);
+    window.set_transient_for(Some(parent));
 
     let content = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
     content.set_margin_top(12);
@@ -1066,10 +1052,8 @@ fn build_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: La
     model_panel.append(&pager);
 
     let mut pages = Vec::new();
-    for (id, (label, local, form)) in catalog_providers(project) {
-        let active = saved.provider_modes.contains_key(&id)
-            || saved.node_pool_selection.iter().flatten().any(|node| node == &id);
-        if local || !active {
+    for (id, (label, local, form)) in catalog_providers(".") {
+        if local {
             continue;
         }
         let models: BTreeSet<_> = form.models.lines().chain([form.model.as_str()])
@@ -1101,7 +1085,7 @@ fn build_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: La
     groups.append(&empty);
 
     let page = std::rc::Rc::new(std::cell::Cell::new(0usize));
-    let project = project.to_owned();
+    let settings_path = settings_path.clone();
     let refresh = std::rc::Rc::new({
         let page = page.clone();
         let search = search.downgrade();
@@ -1122,7 +1106,7 @@ fn build_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: La
                 let visible = matches && matching == current;
                 if visible {
                     provider.frame.get_or_init(|| {
-                        let frame = build_cloud_model_help_page(provider, &project, &saved, lang);
+                        let frame = build_cloud_model_help_page(provider, &settings_path, &saved, lang);
                         groups.append(&frame);
                         frame
                     }).set_visible(true);

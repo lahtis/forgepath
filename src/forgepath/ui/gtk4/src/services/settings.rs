@@ -104,6 +104,11 @@ impl Default for CatalogWindowState {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UiSettings {
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub cloud_model_tags: std::collections::BTreeMap<String, std::collections::BTreeMap<String, Vec<String>>>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub cloud_model_role_tags: std::collections::BTreeMap<String, std::collections::BTreeMap<String, Vec<super::project_settings::ProviderRole>>>,
+
     #[serde(default = "default_language")]
     pub language: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -229,6 +234,8 @@ fn default_recall_exclude() -> Vec<String> {
 impl Default for UiSettings {
     fn default() -> Self {
         Self {
+            cloud_model_tags: Default::default(),
+            cloud_model_role_tags: Default::default(),
             language: default_language(),
             planning_prompt: None,
             dry_run_default: true,

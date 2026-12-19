@@ -906,7 +906,7 @@ history-budget-source-auto = automatic
 
 ui-project-cloud-model-help = Cloud model selection help
 ui-project-cloud-model-ask = Ask AI about the models
-ui-project-cloud-model-empty = No saved models were found for the project's active cloud providers.
+ui-project-cloud-model-empty = No cloud models were found in the provider catalog.
 ui-project-cloud-model-prompt =
     Help me choose a model for Forgepath. The options are listed below. Explain what each model is for and how they differ for planning, coding, review, and testing. Say when there is insufficient information about a model.
     { $models }

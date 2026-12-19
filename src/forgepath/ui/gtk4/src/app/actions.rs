@@ -72,6 +72,22 @@ pub(super) fn install(ctx: ActionContext) {
         window.add_action(&action);
     }
     {
+        let parent = window.downgrade();
+        let path = settings_path.clone();
+        let help_window = std::cell::OnceCell::new();
+        let action = gtk4::gio::SimpleAction::new("cloud-model-help", None);
+        action.set_enabled(path.is_some());
+        action.connect_activate(move |_, _| {
+            if let (Some(parent), Some(path)) = (parent.upgrade(), path.as_ref()) {
+                let help = help_window.get_or_init(|| {
+                    ui::project_providers::build_cloud_model_help(parent.upcast_ref(), path, s)
+                });
+                help.present();
+            }
+        });
+        window.add_action(&action);
+    }
+    {
         let stack_c = stack.clone();
         let root_c = root_stack.clone();
         let action = gtk4::gio::SimpleAction::new("show-chat", None);

@@ -104,6 +104,10 @@ fn build_ui(app: &adw::Application) {
     menu.append_section(None, &project_section);
     let program_section = gtk4::gio::Menu::new();
     program_section.append(Some(&crate::i18n::t(s, "models-models")), Some("win.models"));
+    program_section.append(
+        Some(&crate::i18n::t(s, "ui-project-cloud-model-help")),
+        Some("win.cloud-model-help"),
+    );
     program_section.append(Some(&t_menu.text("menu-chat")), Some("win.show-chat"));
     program_section.append(Some(&t_menu.text("history-title")), Some("win.plan-history"));
     program_section.append(Some(&t_menu.text("ui-planning-prompt-title")), Some("win.planning-prompt"));

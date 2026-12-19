@@ -906,7 +906,7 @@ history-budget-source-auto = automaattinen
 
 ui-project-cloud-model-help = Pilvimallien valinta-apu
 ui-project-cloud-model-ask = Kysy tekoälyltä malleista
-ui-project-cloud-model-empty = Käytössä oleville pilvipalveluille ei löytynyt tallennettuja malleja.
+ui-project-cloud-model-empty = Palvelukatalogista ei löytynyt pilvimalleja.
 ui-project-cloud-model-prompt =
     Auta minua valitsemaan malli Forgepathiin. Alla ovat vaihtoehdot. Kerro, mihin kukin malli sopii ja miten ne eroavat suunnittelussa, koodauksessa, katselmoinnissa ja testauksessa. Kerro myös, jos mallista ei ole riittävästi tietoa.
     { $models }
