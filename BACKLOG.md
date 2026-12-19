@@ -12,6 +12,8 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 - [ ] **ML-CATALOG-1** Täydennä [pilvimallikatalogiin](docs/suunnitelmat/pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-catalog-1--käyttötarkoitukset-ja-hintatasot) käyttötarkoitukset, tarjoajakohtaiset ilmaiset ja maksulliset tasot sekä tiedon lähteet.
   - Riippuvuus. GTK-CLOUD-MODEL-HELP:n tarjoaja-, malli- ja tagitietokanta (valmis, nykyinen lähtökohta).
+- [ ] **ML-PRICE-4** Toteuta [pilvimallien API-hintaseuranta](docs/suunnitelmat/pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-price-4--pilvimallien-api-hintaseuranta). Tallenna ilmainen ja maksullinen reitti erikseen sekä syöte- ja vastaushinnat, lähde ja tarkistuspäivä. Infrastruktuurihinnat käsitellään myöhemmin.
+  - Riippuvuudet. ML-CATALOG-1:n tarjoaja-, malli- ja hintatasotiedot (avoin) sekä GTK4:n hintaseurantasivun avaus (valmis).
 - [ ] **ML-ROUTE-2** Valitse [mallit ja varamallit projektin asetusten perusteella](docs/suunnitelmat/pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-route-2--projektin-asetuksiin-perustuva-reititys). Rajaa pakollisilla ehdoilla, järjestä käyttötarkoituksen mukaan ja näytä valinnan syy Ajohistoriassa.
   - Riippuvuudet. ML-CATALOG-1 (avoin) sekä nykyiset projektin rooliketjut ja varamallireititys (valmis, ajonaikainen edellytys).
 - [ ] **ML-SHARE-3** Suunnittele [mallikatalogin tietojen jakaminen](docs/suunnitelmat/pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-share-3--jakaminen-myöhemmin) myöhemmässä vaiheessa.
