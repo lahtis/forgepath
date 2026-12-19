@@ -903,3 +903,12 @@ history-budget-source-model-role = model and role override
 history-budget-source-role = role default
 history-budget-source-provider = provider default
 history-budget-source-auto = automatic
+
+ui-project-cloud-model-help = Cloud model selection help
+ui-project-cloud-model-ask = Ask AI about the models
+ui-project-cloud-model-empty = No saved models were found for the project's active cloud providers.
+ui-project-cloud-model-prompt =
+    Help me choose a model for Forgepath. The options are listed below. Explain what each model is for and how they differ for planning, coding, review, and testing. Say when there is insufficient information about a model.
+    { $models }
+ui-project-cloud-model-copied = Question copied. Paste it into Gemini (Ctrl+V).
+ui-project-cloud-model-open-failed = Question copied. Could not open the browser: { $error }

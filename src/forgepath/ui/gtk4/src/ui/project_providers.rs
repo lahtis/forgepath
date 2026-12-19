@@ -133,6 +133,15 @@ pub fn append_choices(
     active_button.set_group(Some(&local_button));
     categories.append(&active_button);
     page.append(&categories);
+    let model_help = gtk4::Button::with_label(&t.text("ui-project-cloud-model-help"));
+    model_help.set_halign(gtk4::Align::Start);
+    let help_project = project.to_owned();
+    model_help.connect_clicked(move |button| {
+        let parent = button.root().and_downcast::<gtk4::Window>();
+        show_cloud_model_help(parent.as_ref(), &help_project, lang);
+    });
+    page.append(&model_help);
+
 
     let browse = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     page.append(&browse);
@@ -734,6 +743,90 @@ pub fn append_choices(
 fn catalog_error_file(form: &router_drafts::RouterForm) -> Option<std::path::PathBuf> {
     crate::services::templates::local_error_template_path(&form.error_template, Path::new("."))
         .and_then(|path| std::path::absolute(path).ok())
+}
+
+fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
+    let t = i18n::I18n::new(lang);
+    let saved = project_settings::load_project_settings(project);
+    let window = gtk4::Window::builder()
+        .title(t.text("ui-project-cloud-model-help"))
+        .default_width(560)
+        .default_height(520)
+        .build();
+    window.set_transient_for(parent);
+
+    let content = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+    content.set_margin_top(12);
+    content.set_margin_bottom(12);
+    content.set_margin_start(12);
+    content.set_margin_end(12);
+    let groups = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+    let scroll = gtk4::ScrolledWindow::builder()
+        .vexpand(true)
+        .hscrollbar_policy(gtk4::PolicyType::Never)
+        .child(&groups)
+        .build();
+    content.append(&scroll);
+
+    let mut entries = Vec::new();
+    for (id, (label, local, form)) in catalog_providers(project) {
+        let active = saved.provider_modes.contains_key(&id)
+            || saved.node_pool_selection.iter().flatten().any(|node| node == &id);
+        if local || !active {
+            continue;
+        }
+        let models: BTreeSet<_> = form.models.lines().chain([form.model.as_str()])
+            .map(str::trim).filter(|model| !model.is_empty()).collect();
+        if models.is_empty() {
+            continue;
+        }
+        let rows = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+        rows.set_margin_top(8);
+        rows.set_margin_bottom(8);
+        rows.set_margin_start(8);
+        rows.set_margin_end(8);
+        for model in models {
+            let check = gtk4::CheckButton::with_label(model);
+            rows.append(&check);
+            entries.push((check, format!("- {model} ({label})")));
+        }
+        let frame = gtk4::Frame::new(Some(&label));
+        frame.set_child(Some(&rows));
+        groups.append(&frame);
+    }
+
+    let status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
+    let ask = gtk4::Button::with_label(&t.text("ui-project-cloud-model-ask"));
+    ask.set_sensitive(!entries.is_empty());
+    if entries.is_empty() {
+        status.set_label(&t.text("ui-project-cloud-model-empty"));
+    }
+    let status_for_ask = status.clone();
+    ask.connect_clicked(move |button| {
+        let selected: Vec<_> = entries.iter()
+            .filter(|(check, _)| check.is_active())
+            .map(|(_, model)| model.as_str())
+            .collect();
+        let models = if selected.is_empty() {
+            entries.iter().map(|(_, model)| model.as_str()).collect()
+        } else {
+            selected
+        };
+        let prompt = i18n::tf(lang, "ui-project-cloud-model-prompt", &[("models", &models.join("\n"))]);
+        button.clipboard().set_text(&prompt);
+        match gtk4::gio::AppInfo::launch_default_for_uri(
+            "https://gemini.google.com/", None::<&gtk4::gio::AppLaunchContext>,
+        ) {
+            Ok(()) => status_for_ask.set_label(&i18n::t(lang, "ui-project-cloud-model-copied")),
+            Err(error) => status_for_ask.set_label(&i18n::tf(
+                lang, "ui-project-cloud-model-open-failed", &[("error", &error.to_string())],
+            )),
+        }
+    });
+    content.append(&ask);
+    content.append(&status);
+    window.set_child(Some(&content));
+    window.present();
 }
 
 pub fn catalog_providers(

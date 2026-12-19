@@ -903,3 +903,12 @@ history-budget-source-model-role = mallin ja roolin ohitus
 history-budget-source-role = roolin oletus
 history-budget-source-provider = tarjoajan oletus
 history-budget-source-auto = automaattinen
+
+ui-project-cloud-model-help = Pilvimallien valinta-apu
+ui-project-cloud-model-ask = Kysy tekoälyltä malleista
+ui-project-cloud-model-empty = Käytössä oleville pilvipalveluille ei löytynyt tallennettuja malleja.
+ui-project-cloud-model-prompt =
+    Auta minua valitsemaan malli Forgepathiin. Alla ovat vaihtoehdot. Kerro, mihin kukin malli sopii ja miten ne eroavat suunnittelussa, koodauksessa, katselmoinnissa ja testauksessa. Kerro myös, jos mallista ei ole riittävästi tietoa.
+    { $models }
+ui-project-cloud-model-copied = Kysymys kopioitu. Liitä se Geminiin (Ctrl+V).
+ui-project-cloud-model-open-failed = Kysymys kopioitu. Selainta ei saatu avattua: { $error }

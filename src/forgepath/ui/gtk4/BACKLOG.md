@@ -1,5 +1,8 @@
 # GTK4 UI – backlog
 
+- **GTK-CLOUD-MODEL-HELP** Lisää pilvimallien valinta-apu projektiasetuksiin. Toteutettu.
+  - Riippuvuus. Projektin tarjoajavalinnat ja palvelukatalogin mallit (valmis).
+
 Tämä backlog koskee vain Forgepathin GTK4/Libadwaita-käyttöliittymää (`src/forgepath/ui/gtk4/`).
 Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
