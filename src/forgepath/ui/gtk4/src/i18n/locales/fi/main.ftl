@@ -1022,3 +1022,7 @@ free-api-output-label = Vastaus
 free-api-provider = Tarjoaja
 free-api-cheapest-first = Halvimmat ensin
 free-api-cheapest-hint = Ilmaiset ensin, sitten pienimmän voimassa olevan syöte- ja vastaushinnan summan mukaan.
+free-api-sort-label = Järjestä hintavertailu
+free-api-sort-provider = Tarjoajittain
+free-api-sort-paid-input = Maksulliset: halvin syötehinta
+free-api-sort-paid-output = Maksulliset: halvin vastaushinta

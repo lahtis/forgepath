@@ -229,10 +229,20 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
     let comparison = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     let comparison_scroll = gtk4::ScrolledWindow::builder().vexpand(true).child(&comparison).build();
     let comparison_page = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
-    let cheapest_first = gtk4::CheckButton::with_label(&i18n::t(lang, "free-api-cheapest-first"));
-    cheapest_first.set_halign(gtk4::Align::Start);
-    cheapest_first.set_tooltip_text(Some(&i18n::t(lang, "free-api-cheapest-hint")));
-    comparison_page.append(&cheapest_first);
+    let sort_order = crate::ui::combo_box_text();
+    sort_order.set_halign(gtk4::Align::Start);
+    let sort_label = i18n::t(lang, "free-api-sort-label");
+    sort_order.update_property(&[gtk4::accessible::Property::Label(&sort_label)]);
+    for (id, label) in [
+        ("provider", "free-api-sort-provider"),
+        ("cheapest", "free-api-cheapest-first"),
+        ("input", "free-api-sort-paid-input"),
+        ("output", "free-api-sort-paid-output"),
+    ] {
+        sort_order.append(Some(id), &i18n::t(lang, label));
+    }
+    sort_order.set_active_id(Some("provider"));
+    comparison_page.append(&sort_order);
     comparison_page.append(&comparison_scroll);
     let comparison_label = gtk4::Label::new(Some(&i18n::t(lang, "free-api-tab-compare")));
     let comparison_index = tabs.append_page(&comparison_page, Some(&comparison_label));
@@ -241,15 +251,15 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
     let comparison_dirty = Rc::new(std::cell::Cell::new(true));
     let refresh_comparison = {
         let tabs = tabs.downgrade();
-        let cheapest_first = cheapest_first.downgrade();
+        let sort_order = sort_order.downgrade();
         let free_snapshots = free_snapshots.clone();
         let paid_snapshots = paid_snapshots.clone();
         let dirty = comparison_dirty.clone();
         move || {
             if tabs.upgrade().and_then(|tabs| tabs.current_page()) == Some(comparison_index) && dirty.replace(false) {
-                let cheapest_first = cheapest_first.upgrade().is_some_and(|check| check.is_active());
+                let sort_order = sort_order.upgrade().and_then(|picker| picker.active_id());
                 show_comparison(&comparison, &free_snapshots.borrow(), &paid_snapshots.borrow(),
-                    &history, lang, cheapest_first);
+                    &history, lang, sort_order.as_deref().unwrap_or("provider"));
             }
         }
     };
@@ -265,7 +275,7 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
     {
         let comparison_dirty = comparison_dirty.clone();
         let refresh_comparison = refresh_comparison.clone();
-        cheapest_first.connect_toggled(move |_| {
+        sort_order.connect_changed(move |_| {
             comparison_dirty.set(true);
             refresh_comparison();
         });
@@ -519,7 +529,7 @@ fn show_comparison(
     paid_snapshots: &BTreeMap<String, PaidSnapshot>,
     history: &PriceHistoryPanel,
     lang: Lang,
-    cheapest_first: bool,
+    sort_order: &str,
 ) {
     while let Some(child) = group.first_child() {
         group.remove(&child);
@@ -561,18 +571,23 @@ fn show_comparison(
             }
         }
         for (id, (free, price)) in models {
+            if matches!(sort_order, "input" | "output") && price.is_none() {
+                continue;
+            }
             let input = price.map(|price| free_api_routes::effective_token_price(&price.input, &today)).unwrap_or_default();
             let output = price.map(|price| free_api_routes::effective_token_price(&price.output, &today)).unwrap_or_default();
             let previous = paid.and_then(|snapshot| snapshot.previous.get(id));
-            let rank = if free.is_some() {
-                0.0
-            } else {
-                minimum_amount(&input.current) + minimum_amount(&output.current)
+            let rank = match sort_order {
+                "input" => minimum_amount(&input.current),
+                "output" => minimum_amount(&output.current),
+                "cheapest" if free.is_some() => 0.0,
+                "cheapest" => minimum_amount(&input.current) + minimum_amount(&output.current),
+                _ => 0.0,
             };
             rows.push((rank, provider, id, free, price, previous, input, output));
         }
     }
-    if cheapest_first {
+    if sort_order != "provider" {
         rows.sort_by(|left, right| left.0.total_cmp(&right.0));
     }
     for (index, (_, provider, id, free, price, previous, input, output)) in rows.into_iter().enumerate() {

@@ -101,7 +101,7 @@ pub fn effective_token_price(price: &str, date: &str) -> EffectiveTokenPrice {
     let display = display_token_price(price);
     for line in display.split(" · ") {
         let amount = line.split_whitespace().next().unwrap_or_default();
-        if !is_dollar_amount(amount) {
+        if dollar_amount(amount).is_none() {
             continue;
         }
         let terms = line[amount.len()..].trim();
@@ -347,6 +347,11 @@ fn openrouter_paid(body: &str) -> Result<BTreeMap<String, TokenPrice>, String> {
     }).collect())
 }
 
+fn dollar_amount(value: &str) -> Option<f64> {
+    value.strip_prefix('$')?.parse::<f64>().ok()
+        .filter(|value| value.is_finite() && *value >= 0.0)
+}
+
 fn format_usd(value: f64) -> String {
     if value > 0.0 && value < 0.00000001 {
         return format!("${value:e}");
@@ -383,12 +388,11 @@ fn groq_paid(body: &str) -> BTreeMap<String, TokenPrice> {
     groq_model_rows(body).filter_map(|(id, name, price)| {
         let (input, output) = price.split_once(" input")?;
         let output = output.trim().strip_suffix(" output")?.trim();
-        let dollars = |value: &str| {
-            value.strip_prefix('$').and_then(|value| value.parse::<f64>().ok())
-                .filter(|value| value.is_finite() && *value >= 0.0)
-                .map(format_usd)
-        };
-        Some((id.into(), TokenPrice { name: name.into(), input: dollars(input)?, output: dollars(output)? }))
+        Some((id.into(), TokenPrice {
+            name: name.into(),
+            input: format_usd(dollar_amount(input)?),
+            output: format_usd(dollar_amount(output)?),
+        }))
     }).collect()
 }
 

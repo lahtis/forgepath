@@ -1022,3 +1022,7 @@ free-api-output-label = Output
 free-api-provider = Provider
 free-api-cheapest-first = Cheapest first
 free-api-cheapest-hint = Free routes first, then by the sum of the lowest current input and output prices.
+free-api-sort-label = Sort price comparison
+free-api-sort-provider = By provider
+free-api-sort-paid-input = Paid: lowest input price
+free-api-sort-paid-output = Paid: lowest output price
