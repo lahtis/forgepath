@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add per-model role checkboxes and architecture and security tags to cloud model selection help.
 - Place cloud provider pagination below the model list.
 - Add translated, project-specific tags and wrapping labels to cloud model selection help.
-- Search by provider or model and page through cloud providers individually in the model selection help window.
+- Filter visible cloud model rows by model ID while keeping provider pagination.
 - Ask Gemini about models from one cloud provider at a time in the model selection help window.
 - Put local engine search inside the engine dropdown in Project settings.
 - Label the manual model limit as an input budget and pass the combined context size to Ollama.

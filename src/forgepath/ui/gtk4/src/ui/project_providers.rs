@@ -912,8 +912,13 @@ struct CloudModelHelpPage {
     id: String,
     label: String,
     models: Vec<String>,
-    search_text: String,
-    frame: std::cell::OnceCell<gtk4::Frame>,
+    provider_search_text: String,
+    rendered: std::cell::OnceCell<CloudModelHelpWidgets>,
+}
+
+struct CloudModelHelpWidgets {
+    frame: gtk4::Frame,
+    model_rows: Vec<gtk4::Box>,
 }
 
 fn build_cloud_model_help_page(
@@ -921,7 +926,7 @@ fn build_cloud_model_help_page(
     settings_path: &std::path::PathBuf,
     saved: &settings::UiSettings,
     lang: Lang,
-) -> gtk4::Frame {
+) -> CloudModelHelpWidgets {
     let t = i18n::I18n::new(lang);
     let rows = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     rows.set_margin_top(8);
@@ -929,6 +934,7 @@ fn build_cloud_model_help_page(
     rows.set_margin_start(8);
     rows.set_margin_end(8);
     let mut entries = Vec::new();
+    let mut model_rows = Vec::new();
     for model in &page.models {
         let model_row = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
         let check = gtk4::CheckButton::with_label(model.as_str());
@@ -943,8 +949,9 @@ fn build_cloud_model_help_page(
             .and_then(|models| models.get(model.as_str())).map(Vec::as_slice).unwrap_or_default();
         append_cloud_model_role_tags(&model_row, settings_path, &page.id, model, roles, lang);
         append_cloud_model_tags(&model_row, settings_path, &page.id, model, tags, lang);
+        model_row.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
         rows.append(&model_row);
-        rows.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
+        model_rows.push(model_row);
         entries.push((check, format!("- {model} ({})", page.label)));
     }
     let status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
@@ -975,7 +982,7 @@ fn build_cloud_model_help_page(
     rows.append(&status);
     let frame = gtk4::Frame::new(Some(&page.label));
     frame.set_child(Some(&rows));
-    frame
+    CloudModelHelpWidgets { frame, model_rows }
 }
 
 pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::PathBuf, lang: Lang) -> gtk4::Window {
@@ -1061,18 +1068,13 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         if models.is_empty() {
             continue;
         }
-        let search_text = std::iter::once(label.as_str())
-            .chain(std::iter::once(id.as_str()))
-            .chain(models.iter().copied())
-            .collect::<Vec<_>>()
-            .join("\n")
-            .to_lowercase();
+        let provider_search_text = format!("{label} {id}").to_lowercase();
         pages.push(CloudModelHelpPage {
             models: models.into_iter().map(str::to_owned).collect(),
             id,
             label,
-            search_text,
-            frame: std::cell::OnceCell::new(),
+            provider_search_text,
+            rendered: std::cell::OnceCell::new(),
         });
     }
 
@@ -1102,16 +1104,22 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             let current = page.get();
             let mut matching = 0;
             for provider in &pages {
-                let matches = provider.search_text.contains(&query);
+                let provider_matches = provider.provider_search_text.contains(&query);
+                let matches = provider_matches || provider.models.iter()
+                    .any(|model| model.to_lowercase().contains(&query));
                 let visible = matches && matching == current;
                 if visible {
-                    provider.frame.get_or_init(|| {
-                        let frame = build_cloud_model_help_page(provider, &settings_path, &saved, lang);
-                        groups.append(&frame);
-                        frame
-                    }).set_visible(true);
-                } else if let Some(frame) = provider.frame.get() {
-                    frame.set_visible(false);
+                    let widgets = provider.rendered.get_or_init(|| {
+                        let widgets = build_cloud_model_help_page(provider, &settings_path, &saved, lang);
+                        groups.append(&widgets.frame);
+                        widgets
+                    });
+                    for (model, row) in provider.models.iter().zip(&widgets.model_rows) {
+                        row.set_visible(provider_matches || model.to_lowercase().contains(&query));
+                    }
+                    widgets.frame.set_visible(true);
+                } else if let Some(widgets) = provider.rendered.get() {
+                    widgets.frame.set_visible(false);
                 }
                 matching += usize::from(matches);
             }

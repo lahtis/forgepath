@@ -1,6 +1,6 @@
 # GTK4 UI – backlog
 
-- **GTK-CLOUD-MODEL-HELP** Avaa pilvimallien valinta-apu päävalikosta. Kukin sivu ja kysymys koskee yhtä palvelua. Ikkunan yläreunan haku löytää tarjoajan myös mallitunnuksella. Sivutus on mallilistan alla. Mallirivit rakennetaan tarjoajan ensimmäisellä avauskerralla ja säilytetään välimuistissa myös ikkunan sulkemisen jälkeen. Vasen sivupaneeli jää tyhjäksi ja sen leveyttä voi säätää. Mallikohtaiset lisätagit ja roolit tallennetaan ohjelma-asetuksiin englanninkielisillä tunnisteilla. Roolit voi merkitä suoraan mallirivillä.
+- **GTK-CLOUD-MODEL-HELP** Avaa pilvimallien valinta-apu päävalikosta. Kukin sivu ja kysymys koskee yhtä palvelua. Ikkunan yläreunan mallitunnushaku suodattaa myös mallirivit. Sivutus on mallilistan alla. Mallirivit rakennetaan tarjoajan ensimmäisellä avauskerralla ja säilytetään välimuistissa myös ikkunan sulkemisen jälkeen. Vasen sivupaneeli jää tyhjäksi ja sen leveyttä voi säätää. Mallikohtaiset lisätagit ja roolit tallennetaan ohjelma-asetuksiin englanninkielisillä tunnisteilla. Roolit voi merkitä suoraan mallirivillä.
   - Riippuvuus. Projektin tarjoajavalinnat ja palvelukatalogin mallit (valmis).
 
 Tämä backlog koskee vain Forgepathin GTK4/Libadwaita-käyttöliittymää (`src/forgepath/ui/gtk4/`).
