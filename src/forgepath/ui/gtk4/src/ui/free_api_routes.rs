@@ -156,9 +156,9 @@ impl PriceHistoryPanel {
 }
 
 fn price_change_cell(value: &str) -> gtk4::Box {
-    let cell = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+    let cell = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
     for change in value.split(" · ") {
-        let label = gtk4::Label::builder().label(change).xalign(0.0).wrap(true)
+        let label = gtk4::Label::builder().label(change).xalign(0.0).single_line_mode(true)
             .selectable(true).build();
         if change.starts_with('↑') {
             label.add_css_class("error");
@@ -423,7 +423,8 @@ fn append_provider_tab(
     header: Option<&gtk4::Box>,
 ) -> BTreeMap<&'static str, gtk4::Box> {
     let list = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
-    let scroll = gtk4::ScrolledWindow::builder().vexpand(true).child(&list).build();
+    let scroll = gtk4::ScrolledWindow::builder().vexpand(true)
+        .hscrollbar_policy(gtk4::PolicyType::Automatic).child(&list).build();
     let tab = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     if let Some(header) = header {
         tab.append(header);
@@ -479,7 +480,7 @@ fn show_paid_snapshot(group: &gtk4::Box, snapshot: &PaidSnapshot, lang: Lang) {
         group.remove(&child);
     }
     let timestamp = i18n::tf(lang, "free-api-checked", &[("time", &snapshot.checked_at)]);
-    group.append(&gtk4::Label::builder().label(timestamp).xalign(0.0).wrap(true).build());
+    group.append(&gtk4::Label::builder().label(timestamp).xalign(0.0).single_line_mode(true).build());
     let grid = gtk4::Grid::builder().column_spacing(14).row_spacing(6).build();
     for (column, key) in [
         (0, "free-api-model"),
@@ -492,7 +493,7 @@ fn show_paid_snapshot(group: &gtk4::Box, snapshot: &PaidSnapshot, lang: Lang) {
         (7, "free-api-price-terms"),
     ] {
         let header = gtk4::Label::builder().label(i18n::t(lang, key)).xalign(0.0)
-            .wrap(true).css_classes(["heading"]).build();
+            .single_line_mode(true).css_classes(["heading"]).build();
         grid.attach(&header, column, 0, 1, 1);
     }
     let today = free_api_routes::current_price_date();
@@ -505,8 +506,8 @@ fn show_paid_snapshot(group: &gtk4::Box, snapshot: &PaidSnapshot, lang: Lang) {
             (2, price_amounts(&input.current)), (3, price_amounts(&output.current)),
             (4, future_input), (5, future_output), (6, dates), (7, terms),
         ] {
-            let label = gtk4::Label::builder().label(text).xalign(0.0).wrap(column != 7)
-                .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true)
+            let label = gtk4::Label::builder().label(text).xalign(0.0).single_line_mode(true)
+                .selectable(true)
                 .hexpand(column < 2).build();
             grid.attach(&label, column, index as i32 + 1, 1, 1);
         }
@@ -519,13 +520,13 @@ fn show_snapshot(group: &gtk4::Box, snapshot: &Snapshot, lang: Lang) {
         group.remove(&child);
     }
     let timestamp = i18n::tf(lang, "free-api-checked", &[("time", &snapshot.checked_at)]);
-    group.append(&gtk4::Label::builder().label(timestamp).xalign(0.0).wrap(true).build());
+    group.append(&gtk4::Label::builder().label(timestamp).xalign(0.0).single_line_mode(true).build());
     let grid = gtk4::Grid::builder().column_spacing(14).row_spacing(6).build();
     for (column, key) in [
         (0, "free-api-model"), (1, "free-api-model-id"), (2, "free-api-rate-limits"),
     ] {
         let header = gtk4::Label::builder().label(i18n::t(lang, key)).xalign(0.0)
-            .wrap(true).css_classes(["heading"]).build();
+            .single_line_mode(true).css_classes(["heading"]).build();
         grid.attach(&header, column, 0, 1, 1);
     }
     for (index, (id, route)) in snapshot.models.iter().enumerate() {
@@ -533,8 +534,8 @@ fn show_snapshot(group: &gtk4::Box, snapshot: &Snapshot, lang: Lang) {
         let unknown = i18n::t(lang, "free-api-rate-limits-unknown");
         let limits = if route.limits.is_empty() { &unknown } else { &route.limits };
         for (column, text) in [(0, name), (1, id), (2, limits)] {
-            let label = gtk4::Label::builder().label(text).xalign(0.0).wrap(true)
-                .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true)
+            let label = gtk4::Label::builder().label(text).xalign(0.0).single_line_mode(true)
+                .selectable(true)
                 .hexpand(true).build();
             grid.attach(&label, column, index as i32 + 1, 1, 1);
         }
@@ -583,7 +584,7 @@ fn show_comparison(
             grid.attach(&button, column, 0, 1, 1);
         } else {
             let heading = gtk4::Label::builder().label(label).xalign(0.0)
-                .wrap(true).css_classes(["heading"]).build();
+                .single_line_mode(true).css_classes(["heading"]).build();
             grid.attach(&heading, column, 0, 1, 1);
         }
     }
@@ -645,7 +646,7 @@ fn show_comparison(
             .or_else(|| price.map(|price| price.name.as_str())).unwrap_or(id);
         let free_route = free.map_or_else(|| missing.to_owned(), |(route, model)| {
             let limits = if model.limits.is_empty() { &unknown } else { &model.limits };
-            format!("{route}\n{limits}")
+            format!("{route} · {limits}")
         });
         let (future_input, future_output, dates, terms) = price_details(&input, &output, lang);
         let input_change = price.zip(previous).map_or_else(|| missing.to_owned(), |(price, previous)| {
@@ -655,7 +656,7 @@ fn show_comparison(
             free_api_routes::price_delta(&previous.1, &price.output)
         });
         let provider_cell = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
-        let provider_label = gtk4::Label::builder().label(provider).xalign(0.0).wrap(true).build();
+        let provider_label = gtk4::Label::builder().label(provider).xalign(0.0).single_line_mode(true).build();
         provider_cell.append(&provider_label);
         if previous.is_some() {
             let history_label = i18n::t(lang, "free-api-history-window");
@@ -676,8 +677,7 @@ fn show_comparison(
         grid.attach(&provider_cell, 0, row, 1, 1);
         for (column, value) in [(1, name), (2, id)] {
             let label = gtk4::Label::builder().label(value).tooltip_text(value).xalign(0.0)
-                .single_line_mode(true).ellipsize(gtk4::pango::EllipsizeMode::End)
-                .width_chars(17).max_width_chars(32).selectable(true).build();
+                .single_line_mode(true).selectable(true).build();
             grid.attach(&label, column, row, 1, 1);
         }
         grid.attach(&price_change_cell(&input_change), 5, row, 1, 1);
@@ -686,8 +686,8 @@ fn show_comparison(
             (3, free_route), (4, price_amounts(&input.current)), (6, price_amounts(&output.current)),
             (8, future_input), (9, future_output), (10, dates), (11, terms),
         ] {
-            let label = gtk4::Label::builder().label(value).xalign(0.0).wrap(column != 11)
-                .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true).build();
+            let label = gtk4::Label::builder().label(value).xalign(0.0).single_line_mode(true)
+                .selectable(true).build();
             grid.attach(&label, column, row, 1, 1);
         }
     }
