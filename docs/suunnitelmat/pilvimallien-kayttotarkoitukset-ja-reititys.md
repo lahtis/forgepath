@@ -23,6 +23,16 @@ Ensimmäinen vaihe täyttää GTK4:n **Pilvipalveluiden hintaseuranta** -sivun m
 
 Hyväksyntä. Sama tarjoajan malli voi näkyä kahtena reittinä. Ilmaisella reitillä näkyy mahdollinen kiintiö, ja maksullisella reitillä näkyvät erilliset syöte- ja vastaushinnat. Hintatiedon puuttuminen näkyy tuntemattomana. Ensimmäisen vaiheen sivu näyttää mallien API-hintoja.
 
+### Ensimmäiset hintalähteet
+
+| Tarjoaja | Mallit ja API-hinnat | Ilmaiset reitit ja käyttörajat |
+| --- | --- | --- |
+| OpenRouter | `GET https://openrouter.ai/api/v1/models` tarjoaa koneellisesti luettavan mallikatalogin ja mallikohtaisen `pricing`-tiedon. Tarkista syöte- ja vastaushinnat sekä muut veloitettavat erät erikseen. [Models API](https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties), [hinnoittelun UKK](https://openrouter.ai/docs/faq#how-do-i-get-billed-for-my-usage-on-openrouter) | Säilytä `:free`-variantin tunniste omana reittinään. Huomioi, että myös muilla malleilla voi olla nollahinta ja että tilin ehdot voivat erota `:free`-varianteista. [Ilmaiset mallit](https://openrouter.ai/collections/free-models/), [käyttörajat](https://openrouter.ai/docs/api_reference/limits) |
+| Groq | Virallinen Supported Models -taulukko julkaisee mallikohtaiset syöte- ja vastaushinnat. `GET https://api.groq.com/openai/v1/models` varmistaa mallitunnukset API-avaimella. Hinnat otetaan taulukosta ja yhdistetään mallin tarkalla tunnuksella. [Supported Models](https://console.groq.com/docs/models), [Models API](https://console.groq.com/docs/api-reference#models-list) | Rate Limits -sivun **Free Plan Limits** kertoo ilmaistason mallikohtaiset perusrajat. **Developer Plan Limits** kertoo maksullisen tason rajat. Organisaation todelliset rajat voivat poiketa taulukosta. [Rate Limits](https://console.groq.com/docs/rate-limits), [Billing FAQs](https://console.groq.com/docs/billing-faqs) |
+| Google AI Studio | Gemini Developer API:n hinnasto erittelee mallikohtaisesti **Free Tier**- ja **Paid Tier** -ehdot sekä syöte- ja vastaushinnat. `GET https://generativelanguage.googleapis.com/v1beta/models` tarjoaa mallitunnukset ja metatiedot. Käytä hinnastoa hintojen lähteenä. [Gemini API pricing](https://aistudio.google.com/docs/pricing), [Models API](https://aistudio.google.com/api-reference/models) | Ilmaisella tasolla saatavuus riippuu mallista. Projektin aktiiviset kiintiöt tarkistetaan AI Studiossa, ja laskutusohje kertoo tason ehdot. [Rate limits](https://aistudio.google.com/docs/rate-limits), [Billing](https://aistudio.google.com/docs/billing) |
+
+Ensimmäinen koneellinen hintalähde on OpenRouterin mallirajapinta. Groqin ja Googlen mallirajapinnoista käytetään mallitunnuksia, ja hinnat kirjataan virallisista hinnastoista. Julkaistun hintatason ja tilikohtaisen saatavuuden tiedot säilytetään erillään.
+
 ## ML-ROUTE-2 — Projektin asetuksiin perustuva reititys
 
 - Lisää projektille valinta, käyttääkö reititys katalogitietoja. Projekti voi rajata käytössä olevat tarjoajat, roolit, vaaditut ominaisuudet ja sallitut hintatasot. Nykyinen rooliketju toimii lähtökohtana ja tasatilanteiden järjestyksenä.

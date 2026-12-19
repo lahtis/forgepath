@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Record official model API pricing and free-tier sources for OpenRouter, Groq, and Google AI Studio.
 - Plan separate free and paid model API prices before infrastructure price tracking.
 - Document the plan for cloud model capabilities, free and paid tiers, project-based routing, and later sharing.
 - Fix flaky GTK4 retry-history end-to-end test by waiting for the retry button to become sensitive before the second retry click.
