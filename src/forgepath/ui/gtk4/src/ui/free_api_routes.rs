@@ -69,6 +69,40 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
     tabs.set_vexpand(true);
     let groups = append_provider_tab(&tabs, lang, "free-api-tab-free", free_api_routes::sources());
     let paid_groups = append_provider_tab(&tabs, lang, "free-api-tab-paid", free_api_routes::paid_sources());
+    let compare_groups = append_provider_tab(&tabs, lang, "free-api-tab-compare", free_api_routes::paid_sources());
+    let free_snapshots = Rc::new(RefCell::new(BTreeMap::<String, Snapshot>::new()));
+    let paid_snapshots = Rc::new(RefCell::new(BTreeMap::<String, PaidSnapshot>::new()));
+    let refresh_comparison = {
+        let tabs = tabs.downgrade();
+        let free_snapshots = free_snapshots.clone();
+        let paid_snapshots = paid_snapshots.clone();
+        move |provider: &str| {
+            if tabs.upgrade().and_then(|tabs| tabs.current_page()) != Some(2) {
+                return;
+            }
+            if let Some(group) = compare_groups.get(provider) {
+                show_comparison(group, provider, free_snapshots.borrow().get(provider),
+                    paid_snapshots.borrow().get(provider), lang);
+            }
+        }
+    };
+    {
+        let refresh_comparison = refresh_comparison.clone();
+        tabs.connect_switch_page(move |tabs, _, index| {
+            if index != 2 {
+                return;
+            }
+            let tabs = tabs.downgrade();
+            let refresh_comparison = refresh_comparison.clone();
+            gtk4::glib::idle_add_local_once(move || {
+                if tabs.upgrade().is_some() {
+                    for (provider, _) in free_api_routes::paid_sources() {
+                        refresh_comparison(provider);
+                    }
+                }
+            });
+        });
+    }
     page.append(&tabs);
 
     let footer = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
@@ -104,6 +138,9 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
         let status = status.downgrade();
         let groups = groups.clone();
         let paid_groups = paid_groups.clone();
+        let free_snapshots = free_snapshots.clone();
+        let paid_snapshots = paid_snapshots.clone();
+        let refresh_comparison = refresh_comparison.clone();
         let mut errors = Vec::new();
         let on_refresh = on_refresh.clone();
         gtk4::glib::timeout_add_local(Duration::from_millis(75), move || {
@@ -116,21 +153,27 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
                 Ok(Update::Cached(cached)) => {
                     for (provider, snapshot) in cached {
                         if let Some(group) = groups.get(provider.as_str()) {
-                            show_snapshot(group, snapshot, lang);
+                            show_snapshot(group, &snapshot, lang);
                         }
+                        free_snapshots.borrow_mut().insert(provider.clone(), snapshot);
+                        refresh_comparison(&provider);
                     }
                 }
                 Ok(Update::CachedPaid(cached)) => {
                     for (provider, snapshot) in cached {
                         if let Some(group) = paid_groups.get(provider.as_str()) {
-                            show_paid_snapshot(group, snapshot, lang);
+                            show_paid_snapshot(group, &snapshot, lang);
                         }
+                        paid_snapshots.borrow_mut().insert(provider.clone(), snapshot);
+                        refresh_comparison(&provider);
                     }
                 }
                 Ok(Update::UpdatedPaid(provider, snapshot)) => {
                     if let Some(group) = paid_groups.get(provider) {
-                        show_paid_snapshot(group, snapshot, lang);
+                        show_paid_snapshot(group, &snapshot, lang);
                     }
+                    paid_snapshots.borrow_mut().insert(provider.into(), snapshot);
+                    refresh_comparison(provider);
                 }
                 Ok(Update::FailedPaid(provider, error)) => {
                     errors.push(i18n::tf(lang, "free-api-paid-error", &[("provider", provider), ("error", &error)]));
@@ -140,8 +183,10 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
                 }
                 Ok(Update::Updated(provider, snapshot)) => {
                     if let Some(group) = groups.get(provider) {
-                        show_snapshot(group, snapshot, lang);
+                        show_snapshot(group, &snapshot, lang);
                     }
+                    free_snapshots.borrow_mut().insert(provider.into(), snapshot);
+                    refresh_comparison(provider);
                 }
                 Ok(Update::Failed(provider, error)) => {
                     errors.push(i18n::tf(lang, "free-api-provider-error", &[("provider", provider), ("error", &error)]));
@@ -202,7 +247,7 @@ fn append_provider_tab(
     groups
 }
 
-fn show_paid_snapshot(group: &gtk4::Box, snapshot: PaidSnapshot, lang: Lang) {
+fn show_paid_snapshot(group: &gtk4::Box, snapshot: &PaidSnapshot, lang: Lang) {
     while let Some(child) = group.first_child() {
         group.remove(&child);
     }
@@ -219,8 +264,8 @@ fn show_paid_snapshot(group: &gtk4::Box, snapshot: PaidSnapshot, lang: Lang) {
             .wrap(true).css_classes(["heading"]).build();
         grid.attach(&header, column, 0, 1, 1);
     }
-    for (index, (id, price)) in snapshot.models.into_iter().enumerate() {
-        for (column, text) in [(0, price.name), (1, id), (2, price.input), (3, price.output)] {
+    for (index, (id, price)) in snapshot.models.iter().enumerate() {
+        for (column, text) in [(0, &price.name), (1, id), (2, &price.input), (3, &price.output)] {
             let label = gtk4::Label::builder().label(text).xalign(0.0).wrap(true)
                 .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true)
                 .hexpand(column < 2).build();
@@ -230,7 +275,7 @@ fn show_paid_snapshot(group: &gtk4::Box, snapshot: PaidSnapshot, lang: Lang) {
     group.append(&grid);
 }
 
-fn show_snapshot(group: &gtk4::Box, snapshot: Snapshot, lang: Lang) {
+fn show_snapshot(group: &gtk4::Box, snapshot: &Snapshot, lang: Lang) {
     while let Some(child) = group.first_child() {
         group.remove(&child);
     }
@@ -244,13 +289,10 @@ fn show_snapshot(group: &gtk4::Box, snapshot: Snapshot, lang: Lang) {
             .wrap(true).css_classes(["heading"]).build();
         grid.attach(&header, column, 0, 1, 1);
     }
-    for (index, (id, route)) in snapshot.models.into_iter().enumerate() {
-        let name = if route.name.is_empty() { id.clone() } else { route.name };
-        let limits = if route.limits.is_empty() {
-            i18n::t(lang, "free-api-rate-limits-unknown")
-        } else {
-            route.limits
-        };
+    for (index, (id, route)) in snapshot.models.iter().enumerate() {
+        let name = if route.name.is_empty() { id } else { &route.name };
+        let unknown = i18n::t(lang, "free-api-rate-limits-unknown");
+        let limits = if route.limits.is_empty() { &unknown } else { &route.limits };
         for (column, text) in [(0, name), (1, id), (2, limits)] {
             let label = gtk4::Label::builder().label(text).xalign(0.0).wrap(true)
                 .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true)
@@ -259,4 +301,108 @@ fn show_snapshot(group: &gtk4::Box, snapshot: Snapshot, lang: Lang) {
         }
     }
     group.append(&grid);
+}
+
+fn show_comparison(
+    group: &gtk4::Box,
+    provider: &str,
+    free: Option<&Snapshot>,
+    paid: Option<&PaidSnapshot>,
+    lang: Lang,
+) {
+    while let Some(child) = group.first_child() {
+        group.remove(&child);
+    }
+    let mut models = BTreeMap::new();
+    if let Some(free) = free {
+        for (id, route) in &free.models {
+            let comparison_id = if provider == "OpenRouter" {
+                id.strip_suffix(":free").filter(|base| paid.is_some_and(|paid| paid.models.contains_key(*base)))
+                    .unwrap_or(id)
+            } else {
+                id
+            };
+            models.entry(comparison_id).or_insert((None, None)).0 = Some((id.as_str(), route));
+        }
+    }
+    if let Some(paid) = paid {
+        for (id, price) in &paid.models {
+            models.entry(id.as_str()).or_insert((None, None)).1 = Some(price);
+        }
+    }
+    let grid = gtk4::Grid::builder().column_spacing(14).row_spacing(6).build();
+    for (column, key) in [
+        (0, "free-api-model"), (1, "free-api-comparison-free"),
+        (2, "free-api-input-price"), (3, "free-api-output-price"),
+    ] {
+        let heading = gtk4::Label::builder().label(i18n::t(lang, key)).xalign(0.0)
+            .wrap(true).css_classes(["heading"]).build();
+        grid.attach(&heading, column, 0, 1, 1);
+    }
+    let unknown = i18n::t(lang, "free-api-rate-limits-unknown");
+    let missing = "—";
+    for (index, (id, (free, price))) in models.into_iter().enumerate() {
+        let name = free.map(|(_, route)| route.name.as_str()).filter(|name| !name.is_empty())
+            .or_else(|| price.map(|price| price.name.as_str())).unwrap_or(id);
+        let model = if name == id { id.into() } else { format!("{name}\n{id}") };
+        let free_route = free.map_or_else(|| missing.to_owned(), |(route, model)| {
+            let limits = if model.limits.is_empty() { &unknown } else { &model.limits };
+            format!("{route}\n{limits}")
+        });
+        let previous = paid.and_then(|snapshot| snapshot.previous.get(id));
+        let input = price.map_or_else(|| missing.to_owned(), |price| {
+            comparison_price(lang, &price.input, previous.map(|previous| previous.0.as_str()))
+        });
+        let output = price.map_or_else(|| missing.to_owned(), |price| {
+            comparison_price(lang, &price.output, previous.map(|previous| previous.1.as_str()))
+        });
+        for (column, value) in [(0, model), (1, free_route), (2, input), (3, output)] {
+            let label = gtk4::Label::builder().label(value).xalign(0.0).wrap(true)
+                .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true).build();
+            grid.attach(&label, column, index as i32 + 1, 1, 1);
+        }
+    }
+    group.append(&grid);
+}
+
+fn comparison_price(lang: Lang, current: &str, previous: Option<&str>) -> String {
+    let Some(previous) = previous.filter(|previous| *previous != current) else {
+        return current.to_owned();
+    };
+    let key = price_change_key(previous, current);
+    let status = i18n::tf(lang, key, &[("previous", previous)]);
+    format!("{current}\n{status}")
+}
+
+fn price_change_key(previous: &str, current: &str) -> &'static str {
+    fn parse(price: &str) -> Option<(f64, &str)> {
+        let price = price.strip_prefix('$')?;
+        let number_end = price.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(price.len());
+        let (number, condition) = price.split_at(number_end);
+        Some((number.parse().ok()?, condition.trim()))
+    }
+
+    let before: Vec<_> = previous.split(" · ").map(parse).collect();
+    let after: Vec<_> = current.split(" · ").map(parse).collect();
+    if before.len() != after.len() {
+        return "free-api-price-changed";
+    }
+    let mut up = false;
+    let mut down = false;
+    for (before, after) in before.into_iter().zip(after) {
+        let (Some((before, old_condition)), Some((after, new_condition))) = (before, after) else {
+            return "free-api-price-changed";
+        };
+        if old_condition != new_condition {
+            return "free-api-price-changed";
+        }
+        up |= after > before;
+        down |= after < before;
+    }
+    match (up, down) {
+        (true, false) => "free-api-price-up",
+        (false, true) => "free-api-price-down",
+        (true, true) => "free-api-price-changed",
+        (false, false) => "free-api-price-same",
+    }
 }

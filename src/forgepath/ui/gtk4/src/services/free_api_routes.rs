@@ -26,6 +26,7 @@ const GROQ_PRICING: &str = "https://console.groq.com/docs/models.md";
 pub struct PaidSnapshot {
     pub checked_at: String,
     pub models: BTreeMap<String, TokenPrice>,
+    pub previous: BTreeMap<String, (String, String)>,
 }
 
 pub struct TokenPrice {
@@ -102,10 +103,13 @@ pub fn refresh(path: &Path, updates: Sender<Update>) {
         };
         match paid {
             Ok(models) if !models.is_empty() => {
-                let snapshot = PaidSnapshot { checked_at: checked_at(), models };
+                let mut snapshot = PaidSnapshot { checked_at: checked_at(), models, previous: BTreeMap::new() };
                 if let Ok(cache) = &cache {
-                    if let Err(error) = write_paid_cache(cache, provider, &snapshot) {
-                        let _ = updates.send(Update::CacheError(error.to_string()));
+                    match write_paid_cache(cache, provider, &snapshot)
+                        .and_then(|()| previous_paid_prices(cache, provider))
+                    {
+                        Ok(previous) => snapshot.previous = previous,
+                        Err(error) => { let _ = updates.send(Update::CacheError(error.to_string())); }
                     }
                 }
                 let _ = updates.send(Update::UpdatedPaid(provider, snapshot));
@@ -448,7 +452,15 @@ fn open_cache(path: &Path) -> Result<Connection, String> {
             provider TEXT NOT NULL, model TEXT NOT NULL, name TEXT NOT NULL,
             input_usd_per_million TEXT NOT NULL, output_usd_per_million TEXT NOT NULL,
             checked_at TEXT NOT NULL, PRIMARY KEY (provider, model)
-        );",
+        );
+        CREATE TABLE IF NOT EXISTS paid_api_price_history (
+            id INTEGER PRIMARY KEY,
+            provider TEXT NOT NULL, model TEXT NOT NULL,
+            input_usd_per_million TEXT NOT NULL, output_usd_per_million TEXT NOT NULL,
+            checked_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS paid_api_price_history_model
+            ON paid_api_price_history (provider, model, id);",
     ).map_err(|error| error.to_string())?;
     let has_name: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM pragma_table_info('free_api_routes') WHERE name = 'name')",
@@ -510,15 +522,57 @@ fn read_paid_cache(cache: &Connection) -> rusqlite::Result<BTreeMap<String, Paid
         snapshot.checked_at = checked_at;
         snapshot.models.insert(model, price);
     }
+    for (provider, snapshot) in &mut cached {
+        snapshot.previous = previous_paid_prices(cache, provider)?;
+    }
     Ok(cached)
+}
+
+fn previous_paid_prices(cache: &Connection, provider: &str) -> rusqlite::Result<BTreeMap<String, (String, String)>> {
+    let mut query = cache.prepare(
+        "SELECT route.model, history.input_usd_per_million, history.output_usd_per_million
+         FROM paid_api_routes AS route
+         JOIN paid_api_price_history AS history ON history.id = (
+             SELECT candidate.id FROM paid_api_price_history AS candidate
+             WHERE candidate.provider = route.provider AND candidate.model = route.model
+               AND (candidate.input_usd_per_million <> route.input_usd_per_million
+                    OR candidate.output_usd_per_million <> route.output_usd_per_million)
+             ORDER BY candidate.id DESC LIMIT 1
+         )
+         WHERE route.provider = ?1",
+    )?;
+    let records = query.query_map([provider], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))))?;
+    records.collect()
 }
 
 fn write_paid_cache(cache: &Connection, provider: &str, snapshot: &PaidSnapshot) -> rusqlite::Result<()> {
     let tx = cache.unchecked_transaction()?;
+    // Preserve the last cached prices before replacing the provider snapshot.
+    tx.execute(
+        "INSERT INTO paid_api_price_history (provider, model, input_usd_per_million, output_usd_per_million, checked_at)
+         SELECT route.provider, route.model, route.input_usd_per_million, route.output_usd_per_million, route.checked_at
+         FROM paid_api_routes AS route WHERE route.provider = ?1
+           AND NOT EXISTS (
+               SELECT 1 FROM paid_api_price_history AS history
+               WHERE history.provider = route.provider AND history.model = route.model
+           )",
+        [provider],
+    )?;
     tx.execute("DELETE FROM paid_api_routes WHERE provider = ?1", [provider])?;
     {
         let mut insert = tx.prepare("INSERT INTO paid_api_routes VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?;
+        let mut history = tx.prepare(
+            "INSERT INTO paid_api_price_history (provider, model, input_usd_per_million, output_usd_per_million, checked_at)
+             SELECT ?1, ?2, ?3, ?4, ?5
+             WHERE NOT EXISTS (
+                 SELECT 1 FROM paid_api_price_history AS latest
+                 WHERE latest.id = (
+                     SELECT MAX(id) FROM paid_api_price_history WHERE provider = ?1 AND model = ?2
+                 ) AND latest.input_usd_per_million = ?3 AND latest.output_usd_per_million = ?4
+             )",
+        )?;
         for (model, price) in &snapshot.models {
+            history.execute(params![provider, model, price.input, price.output, snapshot.checked_at])?;
             insert.execute(params![provider, model, price.name, price.input, price.output, snapshot.checked_at])?;
         }
     }
