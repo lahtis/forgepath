@@ -942,3 +942,5 @@ ui-cloud-model-role-tags = Roolit
 ui-cloud-model-tag-architecture = Arkkitehtuuri
 ui-cloud-model-tag-security = Tietoturva
 ui-project-cloud-provider-sidebar = Sivupaneeli
+ui-project-cloud-active-only = Vain aktiiviset pilvipalvelut
+ui-project-cloud-filter-project = Projekti

@@ -305,6 +305,28 @@ fn project_file_stem(name: &str) -> String {
     if stem.trim().is_empty() { "project".into() } else { stem }
 }
 
+pub fn saved_projects() -> Vec<ProjectUiSettings> {
+    let Some(entries) = projects_dir().and_then(|dir| fs::read_dir(dir).ok()) else {
+        return Vec::new();
+    };
+    let mut projects: Vec<ProjectUiSettings> = entries.flatten().filter_map(|entry| {
+        let path = entry.path();
+        if path.extension()?.to_str()? != "toml" || !entry.file_type().ok()?.is_file() {
+            return None;
+        }
+        let mut settings: ProjectUiSettings = toml::from_str(&fs::read_to_string(path).ok()?).ok()?;
+        if settings.path.is_empty() {
+            return None;
+        }
+        if settings.name.is_empty() {
+            settings.name = default_name(&settings.path);
+        }
+        Some(settings)
+    }).collect();
+    projects.sort_by(|left, right| left.name.cmp(&right.name).then_with(|| left.path.cmp(&right.path)));
+    projects
+}
+
 fn find_project_settings(dir: &Path, project_path: &str) -> Option<(PathBuf, ProjectUiSettings)> {
     let mut files: Vec<_> = fs::read_dir(dir).ok()?.flatten().map(|entry| entry.path())
         .filter(|path| path.extension().is_some_and(|ext| ext == "toml")).collect();

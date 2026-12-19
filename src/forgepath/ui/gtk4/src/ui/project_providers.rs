@@ -1013,6 +1013,27 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     toolbar.append(&search);
     content.append(&toolbar);
 
+    let active_only = gtk4::CheckButton::with_label(&t.text("ui-project-cloud-active-only"));
+    let project_picker = crate::ui::combo_box_text();
+    let project_label = t.text("ui-project-cloud-filter-project");
+    project_picker.update_property(&[gtk4::accessible::Property::Label(&project_label)]);
+    project_picker.set_hexpand(true);
+    let projects: Vec<_> = project_settings::saved_projects().into_iter()
+        .map(|project| {
+            let providers: BTreeSet<_> = project.provider_modes.into_keys()
+                .chain(project.node_pool_selection.into_iter().flatten()).collect();
+            project_picker.append(Some(&project.path), &project.name);
+            (project.path, providers)
+        })
+        .collect();
+    active_only.set_sensitive(!projects.is_empty());
+    project_picker.set_active(Some(0));
+    project_picker.set_sensitive(false);
+    let filters = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
+    filters.append(&active_only);
+    filters.append(&project_picker);
+    content.append(&filters);
+
     let provider_list = gtk4::ListBox::new();
     provider_list.update_property(&[gtk4::accessible::Property::Label(
         &t.text("ui-project-cloud-provider-sidebar"),
@@ -1094,19 +1115,30 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let previous = previous.downgrade();
         let next = next.downgrade();
         let adjustment = scroll.vadjustment();
+        let active_only = active_only.downgrade();
+        let project_picker = project_picker.downgrade();
         move || {
             let (Some(search), Some(previous), Some(next)) =
                 (search.upgrade(), previous.upgrade(), next.upgrade())
             else {
                 return;
             };
+            let (Some(active_only), Some(project_picker)) = (active_only.upgrade(), project_picker.upgrade()) else {
+                return;
+            };
+            let selected_project = project_picker.active_id();
+            let active_providers = selected_project.as_deref().and_then(|path| {
+                projects.iter().find(|(project, _)| project == path).map(|(_, providers)| providers)
+            });
             let query = search.text().trim().to_lowercase();
             let current = page.get();
             let mut matching = 0;
             for provider in &pages {
                 let provider_matches = provider.provider_search_text.contains(&query);
-                let matches = provider_matches || provider.models.iter()
-                    .any(|model| model.to_lowercase().contains(&query));
+                let included = !active_only.is_active()
+                    || active_providers.is_some_and(|providers| providers.contains(&provider.id));
+                let matches = included && (provider_matches || provider.models.iter()
+                    .any(|model| model.to_lowercase().contains(&query)));
                 let visible = matches && matching == current;
                 if visible {
                     let widgets = provider.rendered.get_or_init(|| {
@@ -1147,6 +1179,26 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let page = page.clone();
         previous.connect_clicked(move |_| {
             page.set(page.get().saturating_sub(1));
+            refresh();
+        });
+    }
+    {
+        let refresh = refresh.clone();
+        let page = page.clone();
+        let picker = project_picker.downgrade();
+        active_only.connect_toggled(move |check| {
+            if let Some(picker) = picker.upgrade() {
+                picker.set_sensitive(check.is_active());
+            }
+            page.set(0);
+            refresh();
+        });
+    }
+    {
+        let refresh = refresh.clone();
+        let page = page.clone();
+        project_picker.connect_changed(move |_| {
+            page.set(0);
             refresh();
         });
     }

@@ -942,3 +942,5 @@ ui-cloud-model-role-tags = Roles
 ui-cloud-model-tag-architecture = Architecture
 ui-cloud-model-tag-security = Security
 ui-project-cloud-provider-sidebar = Sidebar
+ui-project-cloud-active-only = Active cloud providers only
+ui-project-cloud-filter-project = Project
