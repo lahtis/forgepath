@@ -784,44 +784,11 @@ fn cloud_model_tag_text(lang: Lang, tags: &[String]) -> String {
         .join(" · ")
 }
 
-fn append_cloud_model_role_tags(
-    row: &gtk4::Box,
-    store: &CloudTagStore,
-    key: &(String, String),
-    tags: &BTreeSet<String>,
-    lang: Lang,
-) -> Vec<(String, gtk4::CheckButton)> {
-    let model = &key.1;
-    let title = i18n::t(lang, "ui-cloud-model-role-tags");
-    row.append(&gtk4::Label::builder().label(&title).xalign(0.0).wrap(true).build());
-    let controls = gtk4::FlowBox::builder()
-        .selection_mode(gtk4::SelectionMode::None)
-        .column_spacing(8)
-        .max_children_per_line(5)
-        .build();
-    let mut role_checks = Vec::new();
-    for role in ProviderRole::ALL {
-        let tag = format!("role:{}", role.label().to_ascii_lowercase());
-        let label = cloud_model_tag_label(lang, &tag);
-        let check = gtk4::CheckButton::with_label(&label);
-        let accessible_label = format!("{model}: {label}");
-        check.update_property(&[gtk4::accessible::Property::Label(&accessible_label)]);
-        check.set_active(tags.contains(&tag));
-        role_checks.push((tag.clone(), check.clone()));
-        let (store, key) = (store.clone(), key.clone());
-        check.connect_toggled(move |check| {
-            store.borrow_mut().edit(&key, |tags| {
-                if check.is_active() {
-                    tags.insert(tag.clone());
-                } else {
-                    tags.remove(&tag);
-                }
-            });
-        });
-        controls.insert(&check, -1);
-    }
-    row.append(&controls);
-    role_checks
+fn show_cloud_model_tags(summary: &gtk4::Label, lang: Lang, tags: &[String]) {
+    let labels = cloud_model_tag_text(lang, tags);
+    let escaped = gtk4::glib::markup_escape_text(&labels);
+    summary.set_markup(&format!("<small>{escaped}</small>"));
+    summary.set_visible(!tags.is_empty());
 }
 
 fn open_cloud_model_question(
@@ -846,17 +813,15 @@ fn append_cloud_model_tags(
     store: &CloudTagStore,
     key: &(String, String),
     tags: &[String],
-    role_checks: Vec<(String, gtk4::CheckButton)>,
     lang: Lang,
 ) {
     let model = &key.1;
     let summary = gtk4::Label::builder()
-        .label(cloud_model_tag_text(lang, tags))
         .xalign(0.0)
         .wrap(true)
         .wrap_mode(gtk4::pango::WrapMode::WordChar)
-        .visible(!tags.is_empty())
         .build();
+    show_cloud_model_tags(&summary, lang, tags);
     row.append(&summary);
 
     let edit_label = i18n::t(lang, "ui-cloud-model-tag-edit");
@@ -917,14 +882,15 @@ fn append_cloud_model_tags(
         let role_frame = gtk4::Frame::new(Some(&i18n::t(lang, "ui-cloud-model-role-tags")));
         role_frame.set_child(Some(&roles));
         groups.append(&role_frame);
-        let dialog_roles: Vec<_> = role_checks.iter().map(|(tag, inline)| {
-            let check = gtk4::CheckButton::with_label(&cloud_model_tag_label(lang, tag));
-            check.set_active(tags.contains(tag));
-            roles.append(&check);
-            (inline.clone(), check)
-        }).collect();
-
         let mut choices = Vec::new();
+        for role in ProviderRole::ALL {
+            let tag = format!("role:{}", role.label().to_ascii_lowercase());
+            let check = gtk4::CheckButton::with_label(&cloud_model_tag_label(lang, &tag));
+            check.set_active(tags.contains(&tag));
+            roles.append(&check);
+            choices.push((tag, check));
+        }
+
         for (group, ids) in CLOUD_MODEL_TAG_GROUPS {
             let label = i18n::t(lang, &format!("ui-cloud-model-tag-group-{group}"));
             let controls = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
@@ -933,7 +899,7 @@ fn append_cloud_model_tags(
                 let check = gtk4::CheckButton::with_label(&text);
                 check.set_active(tags.contains(id));
                 controls.append(&check);
-                choices.push((id, check));
+                choices.push((id.to_owned(), check));
             }
             let frame = gtk4::Frame::new(Some(&label));
             frame.set_child(Some(&controls));
@@ -947,16 +913,15 @@ fn append_cloud_model_tags(
         dialog.connect_response(move |dialog, response| {
             if response == gtk4::ResponseType::Accept {
                 let tags: Vec<String> = choices.iter().filter(|(_, check)| check.is_active())
-                    .map(|(id, _)| (*id).to_owned()).collect();
+                    .map(|(id, _)| id.clone()).collect();
                 store.borrow_mut().edit(&key, |saved| {
-                    saved.retain(|tag| tag.starts_with("role:"));
-                    saved.extend(tags.iter().cloned());
+                    for (id, _) in &choices {
+                        saved.remove(id);
+                    }
+                    saved.extend(tags);
                 });
-                for (inline, choice) in &dialog_roles {
-                    inline.set_active(choice.is_active());
-                }
-                summary.set_label(&cloud_model_tag_text(lang, &tags));
-                summary.set_visible(!tags.is_empty());
+                let saved: Vec<_> = store.borrow().tags(&key).into_iter().collect();
+                show_cloud_model_tags(&summary, lang, &saved);
             }
             dialog.close();
         });
@@ -1008,10 +973,8 @@ fn build_cloud_model_help_page(
                     store.borrow_mut().set_selected(&key, check.is_active());
                 });
             }
-            let tags = store.borrow().tags(&key);
-            let role_checks = append_cloud_model_role_tags(&model_row, store, &key, &tags, lang);
-            let extra_tags: Vec<_> = tags.into_iter().filter(|tag| !tag.starts_with("role:")).collect();
-            append_cloud_model_tags(&model_row, store, &key, &extra_tags, role_checks, lang);
+            let tags: Vec<_> = store.borrow().tags(&key).into_iter().collect();
+            append_cloud_model_tags(&model_row, store, &key, &tags, lang);
         }
         model_row.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
         rows.append(&model_row);
