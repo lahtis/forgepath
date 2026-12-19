@@ -1027,3 +1027,5 @@ free-api-sort-provider = Tarjoajittain
 free-api-sort-paid-input = Maksulliset: halvin syötehinta
 free-api-sort-paid-output = Maksulliset: halvin vastaushinta
 free-api-comparison-search = Hae tarjoajaa, mallia tai mallitunnusta
+free-api-input-cost-tag = Syötehinnan tagi
+free-api-output-cost-tag = Vastaushinnan tagi

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Add colored lowest, typical, and highest cost tags for current input and output prices in comparison.
 - Keep all provider pricing rows on one line and scroll wide tables horizontally.
 - Keep input and output pricing conditions side by side on one unwrapped line.
 - Search pricing comparisons by provider, model name, or model ID and sort paid models from the input-price header.

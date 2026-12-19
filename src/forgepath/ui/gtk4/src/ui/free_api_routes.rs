@@ -566,10 +566,10 @@ fn show_comparison(
     for (column, key) in [
         (0, "free-api-provider"), (1, "free-api-model"), (2, "free-api-model-id"),
         (3, "free-api-comparison-free"),
-        (4, "free-api-input-price"), (5, "free-api-input-change"),
-        (6, "free-api-output-price"), (7, "free-api-output-change"),
-        (8, "free-api-future-input"), (9, "free-api-future-output"),
-        (10, "free-api-effective-date"), (11, "free-api-price-terms"),
+        (4, "free-api-input-price"), (5, "free-api-input-cost-tag"), (6, "free-api-input-change"),
+        (7, "free-api-output-price"), (8, "free-api-output-cost-tag"), (9, "free-api-output-change"),
+        (10, "free-api-future-input"), (11, "free-api-future-output"),
+        (12, "free-api-effective-date"), (13, "free-api-price-terms"),
     ] {
         let label = i18n::t(lang, key);
         if column == 4 {
@@ -592,6 +592,8 @@ fn show_comparison(
     let missing = "—";
     let today = free_api_routes::current_price_date();
     let mut rows = Vec::new();
+    let mut input_range = CostRange::default();
+    let mut output_range = CostRange::default();
     for (provider, _) in free_api_routes::paid_sources() {
         let free = free_snapshots.get(provider);
         let paid = paid_snapshots.get(provider);
@@ -615,6 +617,12 @@ fn show_comparison(
         let provider_matches = provider.to_lowercase().contains(&query);
         let matches_query = |text: &str| text.to_lowercase().contains(&query);
         for (id, (free, price)) in models {
+            let input = price.map(|price| free_api_routes::effective_token_price(&price.input, &today)).unwrap_or_default();
+            let output = price.map(|price| free_api_routes::effective_token_price(&price.output, &today)).unwrap_or_default();
+            let input_amount = minimum_amount(&input.current);
+            let output_amount = minimum_amount(&output.current);
+            input_range.observe(input_amount);
+            output_range.observe(output_amount);
             if !(provider_matches || matches_query(id)
                 || free.is_some_and(|(free_id, route)| matches_query(free_id) || matches_query(&route.name))
                 || price.is_some_and(|price| matches_query(&price.name)))
@@ -624,14 +632,12 @@ fn show_comparison(
             if matches!(sort_order, "input" | "output") && price.is_none() {
                 continue;
             }
-            let input = price.map(|price| free_api_routes::effective_token_price(&price.input, &today)).unwrap_or_default();
-            let output = price.map(|price| free_api_routes::effective_token_price(&price.output, &today)).unwrap_or_default();
             let previous = paid.and_then(|snapshot| snapshot.previous.get(id));
             let rank = match sort_order {
-                "input" => minimum_amount(&input.current),
-                "output" => minimum_amount(&output.current),
+                "input" => input_amount,
+                "output" => output_amount,
                 "cheapest" if free.is_some() => 0.0,
-                "cheapest" => minimum_amount(&input.current) + minimum_amount(&output.current),
+                "cheapest" => input_amount + output_amount,
                 _ => 0.0,
             };
             rows.push((rank, provider, id, free, price, previous, input, output));
@@ -680,11 +686,13 @@ fn show_comparison(
                 .single_line_mode(true).selectable(true).build();
             grid.attach(&label, column, row, 1, 1);
         }
-        grid.attach(&price_change_cell(&input_change), 5, row, 1, 1);
-        grid.attach(&price_change_cell(&output_change), 7, row, 1, 1);
+        grid.attach(&cost_tag_cell(input_range, &input.current), 5, row, 1, 1);
+        grid.attach(&price_change_cell(&input_change), 6, row, 1, 1);
+        grid.attach(&cost_tag_cell(output_range, &output.current), 8, row, 1, 1);
+        grid.attach(&price_change_cell(&output_change), 9, row, 1, 1);
         for (column, value) in [
-            (3, free_route), (4, price_amounts(&input.current)), (6, price_amounts(&output.current)),
-            (8, future_input), (9, future_output), (10, dates), (11, terms),
+            (3, free_route), (4, price_amounts(&input.current)), (7, price_amounts(&output.current)),
+            (10, future_input), (11, future_output), (12, dates), (13, terms),
         ] {
             let label = gtk4::Label::builder().label(value).xalign(0.0).single_line_mode(true)
                 .selectable(true).build();
@@ -692,6 +700,34 @@ fn show_comparison(
         }
     }
     group.append(&grid);
+}
+
+#[derive(Clone, Copy, Default)]
+struct CostRange(Option<(f64, f64)>);
+
+impl CostRange {
+    fn observe(&mut self, price: f64) {
+        if price.is_finite() {
+            self.0 = Some(self.0.map_or((price, price), |(low, high)| {
+                (low.min(price), high.max(price))
+            }));
+        }
+    }
+
+    fn tag(self, price: f64) -> (&'static str, &'static str) {
+        match self.0.filter(|_| price.is_finite()) {
+            Some((low, _)) if price == low => ("lowest_cost", "success"),
+            Some((_, high)) if price == high => ("highest_cost", "error"),
+            Some(_) => ("typical_cost", "warning"),
+            None => ("—", "dim-label"),
+        }
+    }
+}
+
+fn cost_tag_cell(range: CostRange, amounts: &[String]) -> gtk4::Label {
+    let (tag, style) = range.tag(minimum_amount(amounts));
+    gtk4::Label::builder().label(tag).xalign(0.0).single_line_mode(true)
+        .selectable(true).css_classes([style]).build()
 }
 
 fn minimum_amount(amounts: &[String]) -> f64 {
