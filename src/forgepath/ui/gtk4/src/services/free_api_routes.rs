@@ -12,7 +12,12 @@ const SOURCES: [(&str, &str, &str); 3] = [
 #[derive(Default)]
 pub struct Snapshot {
     pub checked_at: String,
-    pub models: BTreeMap<String, String>,
+    pub models: BTreeMap<String, FreeRoute>,
+}
+
+pub struct FreeRoute {
+    pub name: String,
+    pub limits: String,
 }
 
 const GROQ_PRICING: &str = "https://console.groq.com/docs/models.md";
@@ -60,9 +65,16 @@ pub fn refresh(path: &Path, updates: Sender<Update>) {
             return;
         }
         let body = fetch(url);
+        let groq_catalog = (provider == "Groq").then(|| fetch(GROQ_PRICING));
         let result = body.as_ref().map_err(Clone::clone).and_then(|body| match provider {
             "OpenRouter" => openrouter_models(body),
-            "Groq" => groq_models(body),
+            "Groq" => {
+                let names = groq_catalog.as_ref().and_then(|catalog| catalog.as_ref().ok())
+                    .map_or_else(BTreeMap::new, |catalog| {
+                        groq_model_rows(catalog).map(|(id, name, _)| (id, name)).collect()
+                    });
+                groq_models(body, &names)
+            }
             _ => google_models(body),
         });
         match result {
@@ -81,10 +93,12 @@ pub fn refresh(path: &Path, updates: Sender<Update>) {
             Ok(_) => { let _ = updates.send(Update::Failed(provider, "No free routes recognized in the source".into())); }
             Err(error) => { let _ = updates.send(Update::Failed(provider, error)); }
         }
-        let paid = match provider {
-            "OpenRouter" => body.and_then(|body| openrouter_paid(&body)),
-            "Groq" => fetch(GROQ_PRICING).map(|body| groq_paid(&body)),
-            _ => body.map(|body| google_paid(&body)),
+        let paid = if let Some(catalog) = groq_catalog {
+            catalog.map(|body| groq_paid(&body))
+        } else if provider == "OpenRouter" {
+            body.and_then(|body| openrouter_paid(&body))
+        } else {
+            body.map(|body| google_paid(&body))
         };
         match paid {
             Ok(models) if !models.is_empty() => {
@@ -144,7 +158,7 @@ struct RouterModel {
     pricing: BTreeMap<String, serde_json::Value>,
 }
 
-fn openrouter_models(body: &str) -> Result<BTreeMap<String, String>, String> {
+fn openrouter_models(body: &str) -> Result<BTreeMap<String, FreeRoute>, String> {
     let catalog: RouterCatalog = serde_json::from_str(body).map_err(|error| error.to_string())?;
     fn zero(value: &serde_json::Value) -> bool {
         value.as_f64().or_else(|| value.as_str()?.parse().ok()) == Some(0.0)
@@ -153,7 +167,7 @@ fn openrouter_models(body: &str) -> Result<BTreeMap<String, String>, String> {
         model.pricing.get("prompt").is_some_and(zero)
             && model.pricing.get("completion").is_some_and(zero)
             && model.pricing.values().filter(|value| !value.is_null()).all(zero)
-    }).map(|model| (model.id, String::new())).collect())
+    }).map(|model| (model.id, FreeRoute { name: model.name, limits: String::new() })).collect())
 }
 
 fn openrouter_paid(body: &str) -> Result<BTreeMap<String, TokenPrice>, String> {
@@ -186,9 +200,9 @@ fn format_usd(value: f64) -> String {
     format!("${}", decimal.trim_end_matches('0').trim_end_matches('.'))
 }
 
-fn groq_paid(body: &str) -> BTreeMap<String, TokenPrice> {
+fn groq_model_rows(body: &str) -> impl Iterator<Item = (&str, &str, &str)> {
     let mut in_price_table = false;
-    body.lines().filter_map(|line| {
+    body.lines().filter_map(move |line| {
         let line = line.trim();
         if !line.starts_with('|') {
             in_price_table = false;
@@ -206,6 +220,12 @@ fn groq_paid(body: &str) -> BTreeMap<String, TokenPrice> {
         let (label, model_link) = model.rsplit_once("](/docs/model/")?;
         let (id, _) = model_link.split_once(')')?;
         let name = label.rsplit_once(')').map_or(id, |(_, name)| name).trim();
+        Some((id, name, *price))
+    })
+}
+
+fn groq_paid(body: &str) -> BTreeMap<String, TokenPrice> {
+    groq_model_rows(body).filter_map(|(id, name, price)| {
         let (input, output) = price.split_once(" input")?;
         let output = output.trim().strip_suffix(" output")?.trim();
         let dollars = |value: &str| {
@@ -331,7 +351,7 @@ fn google_paid_price(table: &str, kind: &str, model: &str, dedicated: bool) -> O
     shared
 }
 
-fn groq_models(body: &str) -> Result<BTreeMap<String, String>, String> {
+fn groq_models(body: &str, names: &BTreeMap<&str, &str>) -> Result<BTreeMap<String, FreeRoute>, String> {
     // The published Markdown exposes the same default free-plan table as the docs page.
     let mut lines = body.lines().skip_while(|line| !line.contains("| MODEL ID | RPM | RPD | TPM | TPD |"));
     if lines.next().is_none() {
@@ -339,21 +359,22 @@ fn groq_models(body: &str) -> Result<BTreeMap<String, String>, String> {
     }
     Ok(lines.take_while(|line| line.starts_with('|')).filter_map(|line| {
         let cells: Vec<_> = line.trim_matches('|').split('|').map(str::trim).collect();
-        let [model, rpm, rpd, tpm, tpd, ..] = cells.as_slice() else { return None };
+        let [model, rpm, rpd, tpm, tpd, ash, asd, ..] = cells.as_slice() else { return None };
         if !model.bytes().any(|byte| byte.is_ascii_alphabetic()) || rpm.parse::<u32>().is_err() {
             return None;
         }
-        let limits = [(rpm, "RPM"), (rpd, "RPD"), (tpm, "TPM"), (tpd, "TPD")].into_iter()
+        let limits = [(rpm, "RPM"), (rpd, "RPD"), (tpm, "TPM"), (tpd, "TPD"), (ash, "ASH"), (asd, "ASD")].into_iter()
             .filter(|(value, _)| value.bytes().any(|byte| byte.is_ascii_digit()))
             .map(|(value, unit)| format!("{value} {unit}"))
             .collect::<Vec<_>>().join(" · ");
-        Some((model.to_string(), limits))
+        let name = names.get(model).copied().unwrap_or(model).to_owned();
+        Some((model.to_string(), FreeRoute { name, limits }))
     }).collect())
 }
 
-fn google_models(body: &str) -> Result<BTreeMap<String, String>, String> {
+fn google_models(body: &str) -> Result<BTreeMap<String, FreeRoute>, String> {
     let mut models = BTreeMap::new();
-    for (_, section) in google_sections(body) {
+    for (title, section) in google_sections(body) {
         let Some((_, table)) = section.split_once("<table>") else { continue };
         let Some((table, _)) = table.split_once("</table>") else { continue };
         if !table.contains("Free Tier") {
@@ -365,8 +386,10 @@ fn google_models(body: &str) -> Result<BTreeMap<String, String>, String> {
                 && cells.next() == Some("Free of charge")
         });
         if free("Input price") && free("Output price") {
-            for id in google_model_ids(section) {
-                models.insert(id.into(), String::new());
+            let ids = google_model_ids(section);
+            for id in &ids {
+                let name = if ids.len() == 1 { title } else { id };
+                models.insert((*id).into(), FreeRoute { name: name.into(), limits: String::new() });
             }
         }
     }
@@ -412,11 +435,14 @@ fn open_cache(path: &Path) -> Result<Connection, String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
-    let connection = Connection::open(path).map_err(|error| error.to_string())?;
-    connection.execute_batch(
+    let mut connection = Connection::open(path).map_err(|error| error.to_string())?;
+    let tx = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|error| error.to_string())?;
+    tx.execute_batch(
         "CREATE TABLE IF NOT EXISTS free_api_routes (
             provider TEXT NOT NULL, model TEXT NOT NULL, limits TEXT NOT NULL,
-            checked_at TEXT NOT NULL, PRIMARY KEY (provider, model)
+            checked_at TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (provider, model)
         );
         CREATE TABLE IF NOT EXISTS paid_api_routes (
             provider TEXT NOT NULL, model TEXT NOT NULL, name TEXT NOT NULL,
@@ -424,20 +450,29 @@ fn open_cache(path: &Path) -> Result<Connection, String> {
             checked_at TEXT NOT NULL, PRIMARY KEY (provider, model)
         );",
     ).map_err(|error| error.to_string())?;
+    let has_name: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('free_api_routes') WHERE name = 'name')",
+        [], |row| row.get(0),
+    ).map_err(|error| error.to_string())?;
+    if !has_name {
+        tx.execute("ALTER TABLE free_api_routes ADD COLUMN name TEXT NOT NULL DEFAULT ''", [])
+            .map_err(|error| error.to_string())?;
+    }
+    tx.commit().map_err(|error| error.to_string())?;
     Ok(connection)
 }
 
 fn read_cache(cache: &Connection) -> rusqlite::Result<BTreeMap<String, Snapshot>> {
-    let mut query = cache.prepare("SELECT provider, model, limits, checked_at FROM free_api_routes ORDER BY model")?;
+    let mut query = cache.prepare("SELECT provider, model, limits, checked_at, name FROM free_api_routes ORDER BY model")?;
     let records = query.query_map([], |row| {
-        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?, row.get::<_, String>(3)?))
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?, row.get::<_, String>(3)?, row.get::<_, String>(4)?))
     })?;
     let mut cached = BTreeMap::<String, Snapshot>::new();
     for record in records {
-        let (provider, model, limits, checked_at) = record?;
+        let (provider, model, limits, checked_at, name) = record?;
         let snapshot = cached.entry(provider).or_default();
         snapshot.checked_at = checked_at;
-        snapshot.models.insert(model, limits);
+        snapshot.models.insert(model, FreeRoute { name, limits });
     }
     Ok(cached)
 }
@@ -446,9 +481,11 @@ fn write_cache(cache: &Connection, provider: &str, snapshot: &Snapshot) -> rusql
     let tx = cache.unchecked_transaction()?;
     tx.execute("DELETE FROM free_api_routes WHERE provider = ?1", [provider])?;
     {
-        let mut insert = tx.prepare("INSERT INTO free_api_routes VALUES (?1, ?2, ?3, ?4)")?;
-        for (model, limits) in &snapshot.models {
-            insert.execute(params![provider, model, limits, snapshot.checked_at])?;
+        let mut insert = tx.prepare(
+            "INSERT INTO free_api_routes (provider, model, limits, checked_at, name) VALUES (?1, ?2, ?3, ?4, ?5)",
+        )?;
+        for (model, route) in &snapshot.models {
+            insert.execute(params![provider, model, route.limits, snapshot.checked_at, route.name])?;
         }
     }
     tx.commit()

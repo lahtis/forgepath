@@ -997,3 +997,5 @@ free-api-model-paid = Maksullinen · syöte { $input }, vastaus { $output } / mi
 free-api-model-both = Ilmainen ja maksullinen · maksullinen syöte { $input }, vastaus { $output } / milj. tokenia (USD)
 free-api-model-unknown = Hintataso tuntematon
 free-api-model-id = Mallitunnus
+free-api-rate-limits = Käyttörajat
+free-api-rate-limits-unknown = Ei tietoa

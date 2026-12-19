@@ -236,10 +236,27 @@ fn show_snapshot(group: &gtk4::Box, snapshot: Snapshot, lang: Lang) {
     }
     let timestamp = i18n::tf(lang, "free-api-checked", &[("time", &snapshot.checked_at)]);
     group.append(&gtk4::Label::builder().label(timestamp).xalign(0.0).wrap(true).build());
-    for (model, limits) in snapshot.models {
-        let text = if limits.is_empty() { model } else { format!("{model} · {limits}") };
-        group.append(&gtk4::Label::builder()
-            .label(text).xalign(0.0).wrap(true).wrap_mode(gtk4::pango::WrapMode::WordChar)
-            .selectable(true).build());
+    let grid = gtk4::Grid::builder().column_spacing(14).row_spacing(6).build();
+    for (column, key) in [
+        (0, "free-api-model"), (1, "free-api-model-id"), (2, "free-api-rate-limits"),
+    ] {
+        let header = gtk4::Label::builder().label(i18n::t(lang, key)).xalign(0.0)
+            .wrap(true).css_classes(["heading"]).build();
+        grid.attach(&header, column, 0, 1, 1);
     }
+    for (index, (id, route)) in snapshot.models.into_iter().enumerate() {
+        let name = if route.name.is_empty() { id.clone() } else { route.name };
+        let limits = if route.limits.is_empty() {
+            i18n::t(lang, "free-api-rate-limits-unknown")
+        } else {
+            route.limits
+        };
+        for (column, text) in [(0, name), (1, id), (2, limits)] {
+            let label = gtk4::Label::builder().label(text).xalign(0.0).wrap(true)
+                .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true)
+                .hexpand(true).build();
+            grid.attach(&label, column, index as i32 + 1, 1, 1);
+        }
+    }
+    group.append(&grid);
 }

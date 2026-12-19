@@ -997,3 +997,5 @@ free-api-model-paid = Paid · input { $input }, output { $output } / million tok
 free-api-model-both = Free and paid · paid input { $input }, output { $output } / million tokens (USD)
 free-api-model-unknown = Price tier unknown
 free-api-model-id = Model ID
+free-api-rate-limits = Rate limits
+free-api-rate-limits-unknown = Unknown
