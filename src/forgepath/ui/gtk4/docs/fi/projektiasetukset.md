@@ -23,7 +23,7 @@ Avaa **Projektin asetukset → Mallit ja palvelut**. Haun yläpuolelta voit vali
 
 Projektiasetusten **Mallit ja palvelut** -välilehdellä rooli valitaan palveluriviltä. Suunnitteluchat käyttää pääikkunassa valitun palvelun mallia.
 
-**Mallit ja palvelut → Paikalliset**: valitse moottori ja paina **Lisää**. Jokainen lisäys saa oman numeron, muokattavan palvelinosoitteen, käyttötavan ja roolin. Kaikilla paikallisilla palveluriveillä on myös **Malli**-kenttä. **Malli** on projektikohtainen valinta: tyhjä arvo käyttää palvelun oletusmallia (esimerkiksi paikallisen profiilin valittua mallia), ja täytetty arvo ohittaa sen vain tässä projektissa. Näin esimerkiksi kaksi eri Ollama-palvelinta voivat käyttää eri malleja. Tallenna projektiasetukset. Solmu-yhteys voidaan lisätä kaavioon.
+**Mallit ja palvelut → Paikalliset**: avaa **Paikallinen moottori** -valikko, hae moottori valikon sisältä ja paina **Lisää**. Jokainen lisäys saa oman numeron, muokattavan palvelinosoitteen, käyttötavan ja roolin. Kaikilla paikallisilla palveluriveillä on myös **Malli**-kenttä. **Malli** on projektikohtainen valinta: tyhjä arvo käyttää palvelun oletusmallia (esimerkiksi paikallisen profiilin valittua mallia), ja täytetty arvo ohittaa sen vain tässä projektissa. Näin esimerkiksi kaksi eri Ollama-palvelinta voivat käyttää eri malleja. Tallenna projektiasetukset. Solmu-yhteys voidaan lisätä kaavioon.
 
 Numeroitu paikallisyhteys tallentuu vain, kun käyttötapa on **Normaali** tai **Solmu**. **Ei käytössä** poistaa yhteyden projektin tallennetuista asetuksista.
 

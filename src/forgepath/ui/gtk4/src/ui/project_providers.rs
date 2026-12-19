@@ -149,7 +149,8 @@ pub fn append_choices(
     let selected_only = gtk4::CheckButton::with_label(&t.text("ui-project-provider-selected-only"));
     search.set_hexpand(true);
     selected_only.set_halign(gtk4::Align::End);
-    browse.append(&super::settings_row(&t.text("common-search"), &search));
+    let search_row = super::settings_row(&t.text("common-search"), &search);
+    browse.append(&search_row);
     browse.append(&selected_only);
     let list = gtk4::ListBox::new();
     list.set_selection_mode(gtk4::SelectionMode::None);
@@ -337,11 +338,10 @@ pub fn append_choices(
             let selected_only = selected_only
                 .upgrade()
                 .is_some_and(|button| button.is_active());
-            let query = search.text().trim().to_lowercase();
-            let category = if local_button.is_active() {
-                "local"
+            let (category, query) = if local_button.is_active() {
+                ("local", String::new())
             } else {
-                "cloud"
+                ("cloud", search.text().trim().to_lowercase())
             };
             list.set_filter_func(move |row| {
                 row.widget_name() == category
@@ -358,19 +358,27 @@ pub fn append_choices(
     let refresh_category = refresh.clone();
     local_button.connect_toggled(move |_| refresh_category());
     selected_only.connect_toggled(move |_| refresh());
-    let engine_picker = crate::ui::combo_box_text();
-    engine_picker.update_property(&[gtk4::accessible::Property::Label(&i18n::t(
-        lang,
-        "ui-project-local-instance-engine",
-    ))]);
     let engines: BTreeMap<_, _> = providers
         .into_iter()
         .filter(|(id, (_, local, _))| *local && !id.starts_with("local:"))
         .collect();
-    for (id, (label, _, _)) in &engines {
-        engine_picker.append(Some(id), label);
-    }
-    engine_picker.set_active(Some(0));
+    let engine_choices: Vec<_> = engines
+        .iter()
+        .map(|(id, (label, _, _))| (id.clone(), label.clone()))
+        .collect();
+    let engine_labels: Vec<_> = engine_choices.iter().map(|(_, label)| label.as_str()).collect();
+    let engine_picker = crate::ui::drop_down_strings(&engine_labels);
+    engine_picker.set_expression(Some(gtk4::PropertyExpression::new(
+        gtk4::StringObject::static_type(),
+        None::<gtk4::Expression>,
+        "string",
+    )));
+    engine_picker.set_enable_search(true);
+    engine_picker.set_hexpand(true);
+    engine_picker.update_property(&[gtk4::accessible::Property::Label(&i18n::t(
+        lang,
+        "ui-project-local-instance-engine",
+    ))]);
     let add = gtk4::Button::with_label(&i18n::t(lang, "ui-project-local-instance-add"));
     add.set_sensitive(!engines.is_empty());
     let controls = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
@@ -381,14 +389,11 @@ pub fn append_choices(
     page.insert_child_after(&controls, Some(&categories));
     let weak_controls = controls.downgrade();
     local_button.connect_toggled(move |button| {
+        search_row.set_visible(!button.is_active());
         if let Some(controls) = weak_controls.upgrade() {
             controls.set_visible(button.is_active());
         }
     });
-    let engine_choices: Vec<_> = engines
-        .iter()
-        .map(|(id, (label, _, _))| (id.clone(), label.clone()))
-        .collect();
     let local_selectors = selectors.clone();
     let create_connection =
         std::rc::Rc::new(move |engine: &str, address: &str, model: &str, role: Option<u32>| {
@@ -431,19 +436,16 @@ pub fn append_choices(
             }
             Some(id)
         });
-    let local_search = search.downgrade();
+    let picker_choices = engine_choices.clone();
     let local_filter = selected_only.downgrade();
     let create = create_connection.clone();
 
     add.connect_clicked(move |_| {
-        if let Some(engine) = engine_picker.active_id() {
-            if let Some(search) = local_search.upgrade() {
-                search.set_text("");
-            }
+        if let Some((engine, _)) = picker_choices.get(engine_picker.selected() as usize) {
             if let Some(filter) = local_filter.upgrade() {
                 filter.set_active(false);
             }
-            create(&engine, "", "", None);
+            create(engine, "", "", None);
         }
     });
     let show_active = {
