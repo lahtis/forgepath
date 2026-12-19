@@ -227,7 +227,11 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
     let paid_groups = append_provider_tab(&tabs, lang, "free-api-tab-paid", free_api_routes::paid_sources(), None);
     let history = PriceHistoryPanel::new(database.clone(), lang);
     let comparison = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
-    let comparison_scroll = gtk4::ScrolledWindow::builder().vexpand(true).child(&comparison).build();
+    let comparison_scroll = gtk4::ScrolledWindow::builder()
+        .vexpand(true)
+        .hscrollbar_policy(gtk4::PolicyType::Always)
+        .child(&comparison)
+        .build();
     let comparison_page = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     let sort_order = crate::ui::combo_box_text();
     sort_order.set_halign(gtk4::Align::Start);
@@ -534,7 +538,11 @@ fn show_comparison(
     while let Some(child) = group.first_child() {
         group.remove(&child);
     }
-    let grid = gtk4::Grid::builder().column_spacing(14).row_spacing(6).build();
+    let grid = gtk4::Grid::builder()
+        .column_spacing(14)
+        .row_spacing(6)
+        .width_request(1360)
+        .build();
     for (column, key) in [
         (0, "free-api-provider"), (1, "free-api-model"), (2, "free-api-model-id"),
         (3, "free-api-comparison-free"),
