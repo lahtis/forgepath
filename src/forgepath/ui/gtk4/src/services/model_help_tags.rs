@@ -13,6 +13,8 @@ pub struct ModelHelpTags {
     connection: Connection,
     tags: BTreeMap<ModelKey, BTreeSet<String>>,
     dirty: BTreeSet<ModelKey>,
+    selected: BTreeSet<ModelKey>,
+    dirty_selection: BTreeSet<ModelKey>,
 }
 
 impl ModelHelpTags {
@@ -24,7 +26,7 @@ impl ModelHelpTags {
         connection.pragma_update(None, "foreign_keys", true)?;
         let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: u32 = transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version > 2 {
+        if version > 3 {
             return Err(format!("Unsupported cloud model database version: {version}").into());
         }
         if version < 2 {
@@ -97,6 +99,17 @@ impl ModelHelpTags {
             )?;
             transaction.pragma_update(None, "user_version", 2)?;
         }
+        if version < 3 {
+            transaction.execute_batch(
+                "CREATE TABLE selected_models (
+                    provider TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    PRIMARY KEY (provider, model),
+                    FOREIGN KEY (provider, model) REFERENCES models(provider, model) ON DELETE CASCADE
+                );",
+            )?;
+            transaction.pragma_update(None, "user_version", 3)?;
+        }
         transaction.commit()?;
         let mut tags = BTreeMap::<ModelKey, BTreeSet<String>>::new();
         {
@@ -107,7 +120,18 @@ impl ModelHelpTags {
                 tags.entry(key).or_default().insert(tag);
             }
         }
-        Ok(Self { connection, tags, dirty: BTreeSet::new() })
+        let selected = {
+            let mut query = connection.prepare("SELECT provider, model FROM selected_models")?;
+            let records = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            records.collect::<rusqlite::Result<BTreeSet<ModelKey>>>()?
+        };
+        Ok(Self {
+            connection,
+            tags,
+            dirty: BTreeSet::new(),
+            selected,
+            dirty_selection: BTreeSet::new(),
+        })
     }
 
     pub fn remember_models(
@@ -159,6 +183,19 @@ impl ModelHelpTags {
         self.tags.get(key).cloned().unwrap_or_default()
     }
 
+    pub fn is_selected(&self, key: &ModelKey) -> bool {
+        self.selected.contains(key)
+    }
+
+    pub fn set_selected(&mut self, key: &ModelKey, selected: bool) {
+        if selected {
+            self.selected.insert(key.clone());
+        } else {
+            self.selected.remove(key);
+        }
+        self.dirty_selection.insert(key.clone());
+    }
+
     pub fn edit(&mut self, key: &ModelKey, edit: impl FnOnce(&mut BTreeSet<String>)) {
         edit(self.tags.entry(key.clone()).or_default());
         self.dirty.insert(key.clone());
@@ -178,8 +215,20 @@ impl ModelHelpTags {
                 }
             }
         }
+        {
+            let mut insert = transaction.prepare("INSERT OR IGNORE INTO selected_models VALUES (?1, ?2)")?;
+            let mut delete = transaction.prepare("DELETE FROM selected_models WHERE provider = ?1 AND model = ?2")?;
+            for key in &self.dirty_selection {
+                if self.selected.contains(key) {
+                    insert.execute(params![key.0, key.1])?;
+                } else {
+                    delete.execute(params![key.0, key.1])?;
+                }
+            }
+        }
         transaction.commit()?;
         self.dirty.clear();
+        self.dirty_selection.clear();
         Ok(())
     }
 }

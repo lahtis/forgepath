@@ -931,6 +931,14 @@ fn build_cloud_model_help_page(
         model_row.append(&check);
         if let Some(store) = store {
             let key = (page.id.clone(), model.clone());
+            check.set_active(store.borrow().is_selected(&key));
+            {
+                let store = store.clone();
+                let key = key.clone();
+                check.connect_toggled(move |check| {
+                    store.borrow_mut().set_selected(&key, check.is_active());
+                });
+            }
             let tags = store.borrow().tags(&key);
             append_cloud_model_role_tags(&model_row, store, &key, &tags, lang);
             let extra_tags: Vec<_> = tags.into_iter().filter(|tag| !tag.starts_with("role:")).collect();
@@ -1181,7 +1189,10 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                 let matches_model = |model: &String| {
                     let key = (provider.id.clone(), model.clone());
                     let has_tags = tagged_only.is_active();
-                    if has_tags && !store.as_ref().is_some_and(|store| store.borrow().matches_tag(&key, |_| true)) {
+                    if has_tags && !store.as_ref().is_some_and(|store| {
+                        let store = store.borrow();
+                        store.is_selected(&key) || store.matches_tag(&key, |_| true)
+                    }) {
                         return false;
                     }
                     provider_matches || model.to_lowercase().contains(&query)
