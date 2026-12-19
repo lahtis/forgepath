@@ -1109,8 +1109,13 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     }
     {
         let views = views.downgrade();
+        let pricing_panel = pricing_panel.downgrade();
+        let initialized = std::cell::OnceCell::new();
         price_tracking.connect_clicked(move |_| {
-            if let Some(views) = views.upgrade() {
+            if let (Some(views), Some(panel)) = (views.upgrade(), pricing_panel.upgrade()) {
+                initialized.get_or_init(|| {
+                    panel.append(&super::free_api_routes::build(database.clone(), lang));
+                });
                 views.set_visible_child_name("price-tracking");
             }
         });

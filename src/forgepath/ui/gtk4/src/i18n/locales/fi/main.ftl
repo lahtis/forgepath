@@ -976,3 +976,11 @@ ui-cloud-model-tag-question =
     Missä tehtävissä malli on hyvä? Valitse listalta mallille sopivat tunnisteet ja perustele valinnat. Kerro olennaisista rajoituksista ja erottele varmennettu tieto arvioista.
 ui-cloud-model-nav-selection = Pilvimallien valinta
 ui-cloud-model-nav-price-tracking = Pilvipalveluiden hintaseuranta
+free-api-refresh = Päivitä
+free-api-source = Lähde
+free-api-reading = Luetaan hintavälimuistia…
+free-api-fetching = Haetaan tarjoajan { $provider } ilmaisia API-reittejä…
+free-api-updated = Ilmaiset API-reitit päivitetty.
+free-api-checked = Tarkistettu { $time }
+free-api-provider-error = { $provider }: päivitys epäonnistui ({ $error }).
+free-api-cache-error = Hintavälimuistivirhe: { $error }

@@ -51,6 +51,7 @@ pub mod catalog_defaults_editor;
 #[cfg(feature = "gui")]
 pub mod node_pool;
 pub mod project_providers;
+mod free_api_routes;
 
 pub mod plan_history;
 

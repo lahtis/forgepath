@@ -976,3 +976,11 @@ ui-cloud-model-tag-question =
     Which tasks is this model good at? Select the applicable identifiers from the list and explain your choices. Describe the main limitations and distinguish verified information from estimates.
 ui-cloud-model-nav-selection = Cloud model selection
 ui-cloud-model-nav-price-tracking = Cloud provider price tracking
+free-api-refresh = Refresh
+free-api-source = Source
+free-api-reading = Reading the pricing cache…
+free-api-fetching = Fetching free API routes from { $provider }…
+free-api-updated = Free API routes updated.
+free-api-checked = Checked { $time }
+free-api-provider-error = { $provider }: update failed ({ $error }).
+free-api-cache-error = Pricing cache error: { $error }

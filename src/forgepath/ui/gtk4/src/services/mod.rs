@@ -24,3 +24,6 @@ pub mod prompt_guard_models;
 
 #[cfg(feature = "gui")]
 pub mod model_help_tags;
+
+#[cfg(feature = "gui")]
+pub mod free_api_routes;
