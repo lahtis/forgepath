@@ -21,3 +21,6 @@ pub mod catalog_defaults;
 
 #[cfg(feature = "gui")]
 pub mod prompt_guard_models;
+
+#[cfg(feature = "gui")]
+pub mod model_help_tags;

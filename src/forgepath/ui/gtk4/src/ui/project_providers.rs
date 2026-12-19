@@ -735,10 +735,12 @@ fn catalog_error_file(form: &router_drafts::RouterForm) -> Option<std::path::Pat
         .and_then(|path| std::path::absolute(path).ok())
 }
 
+type CloudTagStore = std::rc::Rc<std::cell::RefCell<crate::services::model_help_tags::ModelHelpTags>>;
+
 const CLOUD_MODEL_TAG_GROUPS: [(&str, &[&str]); 4] = [
     ("purpose", &["coding", "text", "images", "audio", "data_analysis", "chat", "architecture", "security"]),
-    ("features", &["multimodal", "long_context", "fast", "reasoning"]),
-    ("pricing", &["free_tier", "paid", "api_pricing"]),
+    ("features", &["multimodal", "long_context", "fast", "slow", "reasoning", "balanced", "strong", "weak"]),
+    ("pricing", &["free_tier", "paid", "api_pricing", "cheap", "affordable", "expensive"]),
     ("origin", &["european", "open_source", "local"]),
 ];
 
@@ -751,12 +753,12 @@ fn cloud_model_tag_text(lang: Lang, tags: &[String]) -> String {
 
 fn append_cloud_model_role_tags(
     row: &gtk4::Box,
-    settings_path: &std::path::PathBuf,
-    provider: &str,
-    model: &str,
-    roles: &[ProviderRole],
+    store: &CloudTagStore,
+    key: &(String, String),
+    tags: &BTreeSet<String>,
     lang: Lang,
 ) {
+    let model = &key.1;
     let title = i18n::t(lang, "ui-cloud-model-role-tags");
     row.append(&gtk4::Label::builder().label(&title).xalign(0.0).wrap(true).build());
     let controls = gtk4::FlowBox::builder()
@@ -764,7 +766,6 @@ fn append_cloud_model_role_tags(
         .column_spacing(8)
         .max_children_per_line(5)
         .build();
-    let status = gtk4::Label::builder().xalign(0.0).wrap(true).visible(false).build();
     for (role, key) in [
         (ProviderRole::Planner, "ui-project-provider-role-planner"),
         (ProviderRole::Coder, "ui-project-provider-role-coder"),
@@ -776,51 +777,31 @@ fn append_cloud_model_role_tags(
         let check = gtk4::CheckButton::with_label(&label);
         let accessible_label = format!("{model}: {label}");
         check.update_property(&[gtk4::accessible::Property::Label(&accessible_label)]);
-        check.set_active(roles.contains(&role));
-        let (settings_path, provider, model) = (settings_path.clone(), provider.to_owned(), model.to_owned());
-        let status = status.clone();
+        let tag = format!("role:{}", role.label().to_ascii_lowercase());
+        check.set_active(tags.contains(&tag));
+        let (store, key) = (store.clone(), key.clone());
         check.connect_toggled(move |check| {
-            let mut next = settings::load_settings(&settings_path);
-            let models = next.cloud_model_role_tags.entry(provider.clone()).or_default();
-            let roles = models.entry(model.clone()).or_default();
-            let previous = roles.contains(&role);
-            if previous == check.is_active() {
-                return;
-            }
-            if check.is_active() {
-                roles.push(role);
-            } else {
-                roles.retain(|saved_role| *saved_role != role);
-            }
-            if roles.is_empty() {
-                models.remove(&model);
-            }
-            if models.is_empty() {
-                next.cloud_model_role_tags.remove(&provider);
-            }
-            match settings::save_settings(&settings_path, &next) {
-                Ok(()) => status.set_visible(false),
-                Err(error) => {
-                    status.set_label(&i18n::tf(lang, "ui-settings-save-failed", &[("error", &error.to_string())]));
-                    status.set_visible(true);
-                    check.set_active(previous);
+            store.borrow_mut().edit(&key, |tags| {
+                if check.is_active() {
+                    tags.insert(tag.clone());
+                } else {
+                    tags.remove(&tag);
                 }
-            }
+            });
         });
         controls.insert(&check, -1);
     }
     row.append(&controls);
-    row.append(&status);
 }
 
 fn append_cloud_model_tags(
     row: &gtk4::Box,
-    settings_path: &std::path::PathBuf,
-    provider: &str,
-    model: &str,
+    store: &CloudTagStore,
+    key: &(String, String),
     tags: &[String],
     lang: Lang,
 ) {
+    let model = &key.1;
     let summary = gtk4::Label::builder()
         .label(cloud_model_tag_text(lang, tags))
         .xalign(0.0)
@@ -836,10 +817,10 @@ fn append_cloud_model_tags(
     let accessible_label = format!("{edit_label}: {model}");
     edit.update_property(&[gtk4::accessible::Property::Label(&accessible_label)]);
     row.append(&edit);
-    let (settings_path, provider, model) = (settings_path.clone(), provider.to_owned(), model.to_owned());
+    let (store, key) = (store.clone(), key.clone());
     edit.connect_clicked(move |button| {
-        let saved = settings::load_settings(&settings_path);
-        let tags = saved.cloud_model_tags.get(&provider).and_then(|models| models.get(&model));
+        let tags = store.borrow().tags(&key);
+        let model = &key.1;
         let dialog = gtk4::Dialog::builder()
             .title(format!("{edit_label}: {model}"))
             .modal(true)
@@ -864,7 +845,7 @@ fn append_cloud_model_tags(
             for &id in ids {
                 let text = cloud_model_tag_text(lang, &[id.to_owned()]);
                 let check = gtk4::CheckButton::with_label(&text);
-                check.set_active(tags.is_some_and(|tags| tags.iter().any(|tag| tag == id)));
+                check.set_active(tags.contains(id));
                 controls.append(&check);
                 choices.push((id, check));
             }
@@ -872,33 +853,19 @@ fn append_cloud_model_tags(
             frame.set_child(Some(&controls));
             groups.append(&frame);
         }
-        let status = gtk4::Label::builder().wrap(true).xalign(0.0).build();
-        dialog.content_area().append(&status);
         dialog.add_button(&i18n::t(lang, "common-close"), gtk4::ResponseType::Close);
         dialog.add_button(&i18n::t(lang, "common-save"), gtk4::ResponseType::Accept);
 
-        let (settings_path, provider, model) = (settings_path.clone(), provider.clone(), model.clone());
+        let (store, key) = (store.clone(), key.clone());
         let summary = summary.clone();
         dialog.connect_response(move |dialog, response| {
             if response == gtk4::ResponseType::Accept {
                 let tags: Vec<String> = choices.iter().filter(|(_, check)| check.is_active())
                     .map(|(id, _)| (*id).to_owned()).collect();
-                let mut next = settings::load_settings(&settings_path);
-                if tags.is_empty() {
-                    if let Some(models) = next.cloud_model_tags.get_mut(&provider) {
-                        models.remove(&model);
-                        if models.is_empty() {
-                            next.cloud_model_tags.remove(&provider);
-                        }
-                    }
-                } else {
-                    next.cloud_model_tags.entry(provider.clone()).or_default()
-                        .insert(model.clone(), tags.clone());
-                }
-                if let Err(error) = settings::save_settings(&settings_path, &next) {
-                    status.set_label(&i18n::tf(lang, "ui-settings-save-failed", &[("error", &error.to_string())]));
-                    return;
-                }
+                store.borrow_mut().edit(&key, |saved| {
+                    saved.retain(|tag| tag.starts_with("role:"));
+                    saved.extend(tags.iter().cloned());
+                });
                 summary.set_label(&cloud_model_tag_text(lang, &tags));
                 summary.set_visible(!tags.is_empty());
             }
@@ -923,8 +890,7 @@ struct CloudModelHelpWidgets {
 
 fn build_cloud_model_help_page(
     page: &CloudModelHelpPage,
-    settings_path: &std::path::PathBuf,
-    saved: &settings::UiSettings,
+    store: Option<&CloudTagStore>,
     lang: Lang,
 ) -> CloudModelHelpWidgets {
     let t = i18n::I18n::new(lang);
@@ -943,12 +909,13 @@ fn build_cloud_model_help_page(
             name.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         }
         model_row.append(&check);
-        let tags = saved.cloud_model_tags.get(&page.id)
-            .and_then(|models| models.get(model.as_str())).map(Vec::as_slice).unwrap_or_default();
-        let roles = saved.cloud_model_role_tags.get(&page.id)
-            .and_then(|models| models.get(model.as_str())).map(Vec::as_slice).unwrap_or_default();
-        append_cloud_model_role_tags(&model_row, settings_path, &page.id, model, roles, lang);
-        append_cloud_model_tags(&model_row, settings_path, &page.id, model, tags, lang);
+        if let Some(store) = store {
+            let key = (page.id.clone(), model.clone());
+            let tags = store.borrow().tags(&key);
+            append_cloud_model_role_tags(&model_row, store, &key, &tags, lang);
+            let extra_tags: Vec<_> = tags.into_iter().filter(|tag| !tag.starts_with("role:")).collect();
+            append_cloud_model_tags(&model_row, store, &key, &extra_tags, lang);
+        }
         model_row.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
         rows.append(&model_row);
         model_rows.push(model_row);
@@ -988,6 +955,13 @@ fn build_cloud_model_help_page(
 pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::PathBuf, lang: Lang) -> gtk4::Window {
     let t = i18n::I18n::new(lang);
     let saved = settings::load_settings(settings_path);
+    let database = settings_path.parent().and_then(Path::parent).and_then(Path::parent)
+        .map(|config| config.join("data").join("help.sql"))
+        .unwrap_or_else(|| settings_path.with_file_name("help.sql"));
+    let (store, open_error) = match crate::services::model_help_tags::ModelHelpTags::open(&database, &saved) {
+        Ok(store) => (Some(std::rc::Rc::new(std::cell::RefCell::new(store))), None),
+        Err(error) => (None, Some(error.to_string())),
+    };
     let window = gtk4::Window::builder()
         .title(t.text("ui-project-cloud-model-help"))
         .default_width(900)
@@ -1069,6 +1043,22 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     pager.append(&previous);
     pager.append(&page_label);
     pager.append(&next);
+    let save_tags = gtk4::Button::with_label(&t.text("ui-cloud-model-tag-save-all"));
+    save_tags.set_sensitive(store.is_some());
+    pager.append(&save_tags);
+    let save_status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
+    if let Some(error) = open_error {
+        save_status.set_label(&i18n::tf(lang, "ui-settings-save-failed", &[("error", &error)]));
+    }
+    if let Some(store) = store.clone() {
+        let status = save_status.clone();
+        save_tags.connect_clicked(move |_| match store.borrow_mut().save() {
+            Ok(()) => status.set_label(&i18n::t(lang, "ui-cloud-model-tag-saved")),
+            Err(error) => status.set_label(&i18n::tf(
+                lang, "ui-settings-save-failed", &[("error", &error.to_string())],
+            )),
+        });
+    }
 
     let groups = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
     let scroll = gtk4::ScrolledWindow::builder()
@@ -1078,6 +1068,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         .build();
     model_panel.append(&scroll);
     model_panel.append(&pager);
+    model_panel.append(&save_status);
 
     let mut pages = Vec::new();
     for (id, (label, local, form)) in catalog_providers(".") {
@@ -1108,7 +1099,6 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     groups.append(&empty);
 
     let page = std::rc::Rc::new(std::cell::Cell::new(0usize));
-    let settings_path = settings_path.clone();
     let refresh = std::rc::Rc::new({
         let page = page.clone();
         let search = search.downgrade();
@@ -1142,7 +1132,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                 let visible = matches && matching == current;
                 if visible {
                     let widgets = provider.rendered.get_or_init(|| {
-                        let widgets = build_cloud_model_help_page(provider, &settings_path, &saved, lang);
+                        let widgets = build_cloud_model_help_page(provider, store.as_ref(), lang);
                         groups.append(&widgets.frame);
                         widgets
                     });
