@@ -10,6 +10,13 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Jatkokehitys · mallikonteksti ja reititys
 
+- [ ] **ML-CATALOG-1** Täydennä [pilvimallikatalogiin](docs/suunnitelmat/pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-catalog-1--käyttötarkoitukset-ja-hintatasot) käyttötarkoitukset, tarjoajakohtaiset ilmaiset ja maksulliset tasot sekä tiedon lähteet.
+  - Riippuvuus. GTK-CLOUD-MODEL-HELP:n tarjoaja-, malli- ja tagitietokanta (valmis, nykyinen lähtökohta).
+- [ ] **ML-ROUTE-2** Valitse [mallit ja varamallit projektin asetusten perusteella](docs/suunnitelmat/pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-route-2--projektin-asetuksiin-perustuva-reititys). Rajaa pakollisilla ehdoilla, järjestä käyttötarkoituksen mukaan ja näytä valinnan syy Ajohistoriassa.
+  - Riippuvuudet. ML-CATALOG-1 (avoin) sekä nykyiset projektin rooliketjut ja varamallireititys (valmis, ajonaikainen edellytys).
+- [ ] **ML-SHARE-3** Suunnittele [mallikatalogin tietojen jakaminen](docs/suunnitelmat/pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-share-3--jakaminen-myöhemmin) myöhemmässä vaiheessa.
+  - Riippuvuudet. ML-CATALOG-1 (avoin) ja ML-ROUTE-2 (avoin).
+
 - [x] Täsmennä mallikohtaisia tokeniarvioita paikallisilla testiaineistoilla. Vertaa arvioita mitattuun käyttöön, kun tunnistin on saatavilla, ja varaa marginaali muille malleille. Lisätty `tests/fixtures/token_estimation_samples.json` ja `tests/test_token_estimation.py`; heuristiikka käyttää konservatiivista oletusta tuntemattomille malleille, non-ASCII/Finnish-korjausta ja 15 % turvamarginaalia, ja testi vertaa tiktoken-mittaukseen kun tunnistin on asennettu.
 - [x] [Plannerin ja Coderin mallikohtainen kontekstibudjetti ja repokartan rajaus](docs/suunnitelmat/mallikohtainen-kontekstibudjetti.md), mukaan lukien verkoton hyväksymistesti isolle mallille ja pienemmälle varamallille. Planner/Coder viestit rakennetaan malliyrityksen budjetilla (repo_map/evidence/file_context), router tukee callable message builderia, `read_files_for_context` säilyttää avainsanaikkunan katkaisussa, ja verkoton hyväksymistesti kattaa 600 täytetiedostoa + polun lopun osuman + pitkän tiedoston lopun symbolin isolla (128k) ja pienellä (4k) mallilla. Seuranta: rajaa karttateksti jo muodostusvaiheessa ja jatka symbolitason kohdistusta (seuraava kohta).
 - [x] Kohdista Coderin tiedostokonteksti tehtävään osuviin symboleihin ja lähdekoodialueisiin. Varmista pienellä varamallilla, että tiedoston lopussa oleva olennainen kohta säilyy. `read_files_for_context` käyttää avainsanoihin perustuvaa aluevalintaa (otsake + osuvat def/class-lohkot + viimeisen osuman ikkuna) ja pienibudjettinen testi varmistaa keskellä olevan relevantin funktion ja tiedoston lopun olennaisen symbolin säilymisen.

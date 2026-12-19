@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Document the plan for cloud model capabilities, free and paid tiers, project-based routing, and later sharing.
 - Fix flaky GTK4 retry-history end-to-end test by waiting for the retry button to become sensitive before the second retry click.
 - Fix GTK4 `chat_run_commands_offline` test to match the current model-window SpinButton UI (widget lookup and value API).
 - Fix duplicate `egui-tests` job definition in `.github/workflows/ci.yml`.
