@@ -242,15 +242,7 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
         sort_order.append(Some(id), &i18n::t(lang, label));
     }
     sort_order.set_active_id(Some("provider"));
-    let sort_popover = gtk4::Popover::new();
-    sort_popover.set_child(Some(&sort_order));
-    let sort_menu = gtk4::MenuButton::builder()
-        .icon_name("view-sort-ascending-symbolic")
-        .tooltip_text(&sort_label)
-        .popover(&sort_popover)
-        .build();
-    sort_menu.update_property(&[gtk4::accessible::Property::Label(&sort_label)]);
-    comparison.append(&sort_menu);
+    comparison_page.append(&sort_order);
     comparison_page.append(&comparison_scroll);
     let comparison_label = gtk4::Label::new(Some(&i18n::t(lang, "free-api-tab-compare")));
     let comparison_index = tabs.append_page(&comparison_page, Some(&comparison_label));
@@ -260,19 +252,14 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
     let refresh_comparison = {
         let tabs = tabs.downgrade();
         let sort_order = sort_order.downgrade();
-        let sort_menu = sort_menu.downgrade();
-        let comparison = comparison.downgrade();
         let free_snapshots = free_snapshots.clone();
         let paid_snapshots = paid_snapshots.clone();
         let dirty = comparison_dirty.clone();
         move || {
             if tabs.upgrade().and_then(|tabs| tabs.current_page()) == Some(comparison_index) && dirty.replace(false) {
-                let (Some(comparison), Some(sort_menu)) = (comparison.upgrade(), sort_menu.upgrade()) else {
-                    return;
-                };
                 let sort_order = sort_order.upgrade().and_then(|picker| picker.active_id());
                 show_comparison(&comparison, &free_snapshots.borrow(), &paid_snapshots.borrow(),
-                    &history, lang, sort_order.as_deref().unwrap_or("provider"), &sort_menu);
+                    &history, lang, sort_order.as_deref().unwrap_or("provider"));
             }
         }
     };
@@ -288,11 +275,7 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
     {
         let comparison_dirty = comparison_dirty.clone();
         let refresh_comparison = refresh_comparison.clone();
-        let popover = sort_popover.downgrade();
         sort_order.connect_changed(move |_| {
-            if let Some(popover) = popover.upgrade() {
-                popover.popdown();
-            }
             comparison_dirty.set(true);
             refresh_comparison();
         });
@@ -547,11 +530,7 @@ fn show_comparison(
     history: &PriceHistoryPanel,
     lang: Lang,
     sort_order: &str,
-    sort_menu: &gtk4::MenuButton,
 ) {
-    if let Some(parent) = sort_menu.parent().and_downcast::<gtk4::Box>() {
-        parent.remove(sort_menu);
-    }
     while let Some(child) = group.first_child() {
         group.remove(&child);
     }
@@ -565,14 +544,7 @@ fn show_comparison(
     ] {
         let heading = gtk4::Label::builder().label(i18n::t(lang, key)).xalign(0.0)
             .wrap(true).css_classes(["heading"]).build();
-        if column == 0 {
-            let provider_heading = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
-            provider_heading.append(&heading);
-            provider_heading.append(sort_menu);
-            grid.attach(&provider_heading, column, 0, 1, 1);
-        } else {
-            grid.attach(&heading, column, 0, 1, 1);
-        }
+        grid.attach(&heading, column, 0, 1, 1);
     }
     let unknown = i18n::t(lang, "free-api-rate-limits-unknown");
     let missing = "—";
@@ -634,23 +606,28 @@ fn show_comparison(
         let output_change = price.zip(previous).map_or_else(|| missing.to_owned(), |(price, previous)| {
             free_api_routes::price_delta(&previous.1, &price.output)
         });
-        let select = gtk4::Button::with_label(&model);
-        if let Some(label) = select.child().and_downcast::<gtk4::Label>() {
-            label.set_wrap(true);
-            label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
-            label.set_xalign(0.0);
-        }
-        let provider_label = provider.to_owned();
-        let (history, provider, model) = (history.clone(), provider.to_owned(), id.to_owned());
+        let provider_cell = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+        let provider_label = gtk4::Label::builder().label(provider).xalign(0.0).wrap(true).build();
+        provider_cell.append(&provider_label);
+        let history_label = i18n::t(lang, "free-api-history-window");
+        let select = gtk4::Button::builder()
+            .icon_name("document-open-recent-symbolic")
+            .tooltip_text(&history_label)
+            .valign(gtk4::Align::Start)
+            .build();
+        let accessible_name = format!("{history_label}: {provider} / {id}");
+        select.update_property(&[gtk4::accessible::Property::Label(&accessible_name)]);
+        let (history, provider_id, model_id) = (history.clone(), provider.to_owned(), id.to_owned());
         select.connect_clicked(move |button| {
             let parent = button.root().and_downcast::<gtk4::Window>();
-            history.show(parent.as_ref(), &provider, &model);
+            history.show(parent.as_ref(), &provider_id, &model_id);
         });
-        grid.attach(&select, 1, row, 1, 1);
+        provider_cell.append(&select);
+        grid.attach(&provider_cell, 0, row, 1, 1);
         grid.attach(&price_change_cell(&input_change), 4, row, 1, 1);
         grid.attach(&price_change_cell(&output_change), 6, row, 1, 1);
         for (column, value) in [
-            (0, provider_label), (2, free_route), (3, price_amounts(&input.current)), (5, price_amounts(&output.current)),
+            (1, model), (2, free_route), (3, price_amounts(&input.current)), (5, price_amounts(&output.current)),
             (7, future_input), (8, future_output), (9, dates), (10, terms),
         ] {
             let label = gtk4::Label::builder().label(value).xalign(0.0).wrap(true)
