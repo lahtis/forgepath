@@ -246,6 +246,10 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
         sort_order.append(Some(id), &i18n::t(lang, label));
     }
     sort_order.set_active_id(Some("provider"));
+    let search_label = i18n::t(lang, "free-api-comparison-search");
+    let search = gtk4::SearchEntry::builder().placeholder_text(&search_label).build();
+    search.update_property(&[gtk4::accessible::Property::Label(&search_label)]);
+    comparison_page.append(&search);
     comparison_page.append(&sort_order);
     comparison_page.append(&comparison_scroll);
     let comparison_label = gtk4::Label::new(Some(&i18n::t(lang, "free-api-tab-compare")));
@@ -256,14 +260,17 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
     let refresh_comparison = {
         let tabs = tabs.downgrade();
         let sort_order = sort_order.downgrade();
+        let search = search.downgrade();
         let free_snapshots = free_snapshots.clone();
         let paid_snapshots = paid_snapshots.clone();
         let dirty = comparison_dirty.clone();
         move || {
             if tabs.upgrade().and_then(|tabs| tabs.current_page()) == Some(comparison_index) && dirty.replace(false) {
-                let sort_order = sort_order.upgrade().and_then(|picker| picker.active_id());
+                let (Some(sort_order), Some(search)) = (sort_order.upgrade(), search.upgrade()) else {
+                    return;
+                };
                 show_comparison(&comparison, &free_snapshots.borrow(), &paid_snapshots.borrow(),
-                    &history, lang, sort_order.as_deref().unwrap_or("provider"));
+                    &history, lang, &sort_order, search.text().trim());
             }
         }
     };
@@ -280,6 +287,14 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
         let comparison_dirty = comparison_dirty.clone();
         let refresh_comparison = refresh_comparison.clone();
         sort_order.connect_changed(move |_| {
+            comparison_dirty.set(true);
+            refresh_comparison();
+        });
+    }
+    {
+        let comparison_dirty = comparison_dirty.clone();
+        let refresh_comparison = refresh_comparison.clone();
+        search.connect_search_changed(move |_| {
             comparison_dirty.set(true);
             refresh_comparison();
         });
@@ -533,8 +548,12 @@ fn show_comparison(
     paid_snapshots: &BTreeMap<String, PaidSnapshot>,
     history: &PriceHistoryPanel,
     lang: Lang,
-    sort_order: &str,
+    sort_picker: &gtk4::ComboBoxText,
+    query: &str,
 ) {
+    let order = sort_picker.active_id();
+    let sort_order = order.as_deref().unwrap_or("provider");
+    let query = query.to_lowercase();
     while let Some(child) = group.first_child() {
         group.remove(&child);
     }
@@ -551,9 +570,22 @@ fn show_comparison(
         (8, "free-api-future-input"), (9, "free-api-future-output"),
         (10, "free-api-effective-date"), (11, "free-api-price-terms"),
     ] {
-        let heading = gtk4::Label::builder().label(i18n::t(lang, key)).xalign(0.0)
-            .wrap(true).css_classes(["heading"]).build();
-        grid.attach(&heading, column, 0, 1, 1);
+        let label = i18n::t(lang, key);
+        if column == 4 {
+            let button = gtk4::Button::with_label(&label);
+            button.set_tooltip_text(Some(&i18n::t(lang, "free-api-sort-paid-input")));
+            let picker = sort_picker.downgrade();
+            button.connect_clicked(move |_| {
+                if let Some(picker) = picker.upgrade() {
+                    picker.set_active_id(Some("input"));
+                }
+            });
+            grid.attach(&button, column, 0, 1, 1);
+        } else {
+            let heading = gtk4::Label::builder().label(label).xalign(0.0)
+                .wrap(true).css_classes(["heading"]).build();
+            grid.attach(&heading, column, 0, 1, 1);
+        }
     }
     let unknown = i18n::t(lang, "free-api-rate-limits-unknown");
     let missing = "—";
@@ -579,7 +611,15 @@ fn show_comparison(
                 models.entry(id.as_str()).or_insert((None, None)).1 = Some(price);
             }
         }
+        let provider_matches = provider.to_lowercase().contains(&query);
+        let matches_query = |text: &str| text.to_lowercase().contains(&query);
         for (id, (free, price)) in models {
+            if !(provider_matches || matches_query(id)
+                || free.is_some_and(|(free_id, route)| matches_query(free_id) || matches_query(&route.name))
+                || price.is_some_and(|price| matches_query(&price.name)))
+            {
+                continue;
+            }
             if matches!(sort_order, "input" | "output") && price.is_none() {
                 continue;
             }

@@ -1026,3 +1026,4 @@ free-api-sort-label = Sort price comparison
 free-api-sort-provider = By provider
 free-api-sort-paid-input = Paid: lowest input price
 free-api-sort-paid-output = Paid: lowest output price
+free-api-comparison-search = Search provider, model name, or model ID

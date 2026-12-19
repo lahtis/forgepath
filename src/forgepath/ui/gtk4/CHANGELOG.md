@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Search pricing comparisons by provider, model name, or model ID and sort paid models from the input-price header.
 - Show a dash for unknown rate limits in the pricing tables.
 - Keep comparison columns readable with horizontal scrolling.
 - Keep model names and identifiers on one line in separate comparison columns.
