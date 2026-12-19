@@ -127,6 +127,21 @@ impl PriceHistoryPanel {
     }
 }
 
+fn price_change_cell(value: &str) -> gtk4::Box {
+    let cell = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+    for change in value.split(" · ") {
+        let label = gtk4::Label::builder().label(change).xalign(0.0).wrap(true)
+            .selectable(true).build();
+        if change.starts_with('↑') {
+            label.add_css_class("error");
+        } else if change.starts_with('↓') {
+            label.add_css_class("success");
+        }
+        cell.append(&label);
+    }
+    cell
+}
+
 fn render_price_history(
     results: &gtk4::Box,
     status: &gtk4::Label,
@@ -156,13 +171,15 @@ fn render_price_history(
             .unwrap_or_else(|| free_api_routes::price_delta(&old.input, &new.input));
         let output_change = new.output_change.clone()
             .unwrap_or_else(|| free_api_routes::price_delta(&old.output, &new.output));
+        grid.attach(&price_change_cell(&input_change), 3, row, 1, 1);
+        grid.attach(&price_change_cell(&output_change), 6, row, 1, 1);
         for (column, value) in [
-            new.checked_at.clone(), old_input, new_input, input_change,
-            old_output, new_output, output_change,
-        ].into_iter().enumerate() {
+            (0, new.checked_at.clone()), (1, old_input), (2, new_input),
+            (4, old_output), (5, new_output),
+        ] {
             let label = gtk4::Label::builder().label(value).xalign(0.0).wrap(true)
                 .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true).build();
-            grid.attach(&label, column as i32, row, 1, 1);
+            grid.attach(&label, column, row, 1, 1);
         }
         row += 1;
     }
@@ -494,7 +511,9 @@ fn show_comparison(
         let (history, provider, model) = (history.clone(), provider.to_owned(), id.to_owned());
         select.connect_clicked(move |_| history.show(&provider, &model));
         grid.attach(&select, 0, row, 1, 1);
-        for (column, value) in [(1, free_route), (2, input), (3, input_change), (4, output), (5, output_change)] {
+        grid.attach(&price_change_cell(&input_change), 3, row, 1, 1);
+        grid.attach(&price_change_cell(&output_change), 5, row, 1, 1);
+        for (column, value) in [(1, free_route), (2, input), (4, output)] {
             let label = gtk4::Label::builder().label(value).xalign(0.0).wrap(true)
                 .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true).build();
             grid.attach(&label, column, index as i32 + 1, 1, 1);
