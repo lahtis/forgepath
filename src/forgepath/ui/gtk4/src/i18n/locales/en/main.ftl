@@ -992,3 +992,7 @@ free-api-output-price = Output (USD / million tokens)
 free-api-paid-error = { $provider }: paid price update failed ({ $error }).
 free-api-fetching-all = Refreshing API routes from { $provider }…
 free-api-updated-all = API routes updated.
+free-api-model-free = Free route
+free-api-model-paid = Paid · input { $input }, output { $output } / million tokens (USD)
+free-api-model-both = Free and paid · paid input { $input }, output { $output } / million tokens (USD)
+free-api-model-unknown = Price tier unknown

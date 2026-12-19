@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, path::PathBuf, sync::mpsc, time::Duration};
+use std::{cell::RefCell, collections::BTreeMap, path::PathBuf, rc::Rc, sync::mpsc, time::Duration};
 
 use gtk4::prelude::*;
 
@@ -7,7 +7,63 @@ use crate::{
     services::free_api_routes::{self, PaidSnapshot, Snapshot, Update},
 };
 
-pub fn build(database: PathBuf, lang: Lang) -> gtk4::Box {
+type PriceLabels = BTreeMap<(String, String), gtk4::glib::WeakRef<gtk4::Label>>;
+
+#[derive(Default)]
+pub struct ModelPrices {
+    cache: Option<free_api_routes::PriceCache>,
+    labels: PriceLabels,
+}
+
+impl ModelPrices {
+    pub fn label(&mut self, provider: &str, model: &str, lang: Lang) -> gtk4::Label {
+        let label = gtk4::Label::builder().xalign(0.0).wrap(true)
+            .wrap_mode(gtk4::pango::WrapMode::WordChar).css_classes(["dim-label"]).build();
+        self.update_label(&label, provider, model, lang);
+        self.labels.insert((provider.into(), model.into()), label.downgrade());
+        label
+    }
+
+    fn update_label(&self, label: &gtk4::Label, provider: &str, model: &str, lang: Lang) {
+        let (free, paid) = self.cache.as_ref().map_or((false, None), |cache| cache.model(provider, model));
+        let text = if let Some(price) = paid {
+            let key = if free { "free-api-model-both" } else { "free-api-model-paid" };
+            i18n::tf(lang, key, &[("input", &price.input), ("output", &price.output)])
+        } else {
+            i18n::t(lang, if free { "free-api-model-free" } else { "free-api-model-unknown" })
+        };
+        label.set_label(&text);
+    }
+
+    pub fn reload(prices: &Rc<RefCell<Self>>, database: PathBuf, lang: Lang) {
+        let (sender, receiver) = mpsc::channel();
+        if std::thread::Builder::new().spawn(move || {
+            let _ = sender.send(free_api_routes::PriceCache::read(&database));
+        }).is_err() {
+            return;
+        }
+        let prices = Rc::downgrade(prices);
+        gtk4::glib::timeout_add_local(Duration::from_millis(75), move || {
+            let Some(prices) = prices.upgrade() else { return gtk4::glib::ControlFlow::Break };
+            match receiver.try_recv() {
+                Ok(Ok(cache)) => {
+                    let mut prices = prices.borrow_mut();
+                    prices.cache = Some(cache);
+                    for ((provider, model), label) in &prices.labels {
+                        if let Some(label) = label.upgrade() {
+                            prices.update_label(&label, provider, model, lang);
+                        }
+                    }
+                    gtk4::glib::ControlFlow::Break
+                }
+                Err(mpsc::TryRecvError::Empty) => gtk4::glib::ControlFlow::Continue,
+                _ => gtk4::glib::ControlFlow::Break,
+            }
+        });
+    }
+}
+
+pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> gtk4::Box {
     let page = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     let tabs = gtk4::Notebook::new();
     tabs.set_vexpand(true);
@@ -27,6 +83,7 @@ pub fn build(database: PathBuf, lang: Lang) -> gtk4::Box {
 
     let groups = std::rc::Rc::new(groups);
     let paid_groups = std::rc::Rc::new(paid_groups);
+    let on_refresh = Rc::new(on_refresh);
     refresh.connect_clicked(move |button| {
         let (sender, receiver) = mpsc::channel();
         let database = database.clone();
@@ -48,6 +105,7 @@ pub fn build(database: PathBuf, lang: Lang) -> gtk4::Box {
         let groups = groups.clone();
         let paid_groups = paid_groups.clone();
         let mut errors = Vec::new();
+        let on_refresh = on_refresh.clone();
         gtk4::glib::timeout_add_local(Duration::from_millis(75), move || {
             let (Some(button), Some(spinner), Some(status)) =
                 (button.upgrade(), spinner.upgrade(), status.upgrade())
@@ -102,6 +160,7 @@ pub fn build(database: PathBuf, lang: Lang) -> gtk4::Box {
                         errors.join("\n")
                     };
                     status.set_label(&text);
+                    on_refresh();
                     return gtk4::glib::ControlFlow::Break;
                 }
             }

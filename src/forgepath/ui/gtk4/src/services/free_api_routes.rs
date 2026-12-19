@@ -200,37 +200,94 @@ fn is_dollar_amount(value: &str) -> bool {
 }
 
 fn google_paid(body: &str) -> BTreeMap<String, TokenPrice> {
+    let mut result = BTreeMap::new();
+    for (title, section) in google_sections(body) {
+        let models = google_model_ids(section);
+        let Some((_, rest)) = section.split_once("<table>") else { continue };
+        let Some((first_table, _)) = rest.split_once("</table>") else { continue };
+        for model in &models {
+            let dedicated = section.split("</table>").skip(1).find_map(|block| {
+                let (heading, table) = block.split_once("<table>")?;
+                let heading = heading.trim();
+                heading.lines().next().filter(|line| {
+                    let line = line.trim_start_matches('#').trim();
+                    line == *model || line.strip_prefix('`').and_then(|line| line.strip_suffix('`')) == Some(*model)
+                })?;
+                Some(table)
+            });
+            let price = |direction| {
+                dedicated.and_then(|table| google_paid_price(table, direction, model, true))
+                    .or_else(|| google_paid_price(first_table, direction, model, false))
+            };
+            let (Some(input), Some(output)) = (price("Input"), price("Output")) else { continue };
+            let name = if models.len() == 1 { title } else { model };
+            result.insert((*model).into(), TokenPrice { name: name.into(), input, output });
+        }
+    }
+    result
+}
+
+fn google_sections(body: &str) -> impl Iterator<Item = (&str, &str)> {
     body.split("\n## ").skip(1).filter_map(|section| {
         let title = section.lines().next()?.split(" {#").next()?.trim();
-        let (_, model_ref) = section.split_once("[`")?;
-        let (model, _) = model_ref.split_once("`](/docs/models/")?;
-        let (_, table) = section.split_once("<table>")?;
-        let (table, _) = table.split_once("</table>")?;
-        if !table.contains("Paid Tier, per 1M tokens in USD") {
-            return None;
-        }
-        let price = |kind: &str| {
-            table.split("<tr>").find_map(|row| {
-                let cells: Vec<_> = row.split('<').filter_map(|cell| {
-                    let (tag, text) = cell.split_once('>')?;
-                    matches!(tag, "td" | "th").then_some(text.trim())
-                }).collect();
-                let [label, _, paid, ..] = cells.as_slice() else { return None };
-                let direction = format!("{kind} price");
-                if !label.starts_with(&direction) || !paid.starts_with('$') {
-                    return None;
-                }
-                let lower = paid.to_ascii_lowercase();
-                if lower.contains(" per image") || lower.contains(" per second")
-                    || lower.contains(" per minute") || lower.contains(" per request")
-                {
-                    return None;
-                }
-                Some(paid.replace('\n', " · "))
-            })
-        };
-        Some((model.into(), TokenPrice { name: title.into(), input: price("Input")?, output: price("Output")? }))
+        Some((title, section))
+    })
+}
+
+fn google_model_ids(section: &str) -> Vec<&str> {
+    let before_table = section.split_once("<table>").map_or(section, |(before, _)| before);
+    before_table.split("[`").skip(1).filter_map(|entry| {
+        let (id, _) = entry.split_once("`](/docs/models/")?;
+        (!id.is_empty() && id.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_')
+        })).then_some(id)
     }).collect()
+}
+
+fn google_cells(row: &str) -> impl Iterator<Item = &str> {
+    row.split('<').filter_map(|cell| {
+        let (tag, text) = cell.split_once('>')?;
+        matches!(tag, "td" | "th").then_some(text.trim())
+    })
+}
+
+fn google_paid_price(table: &str, kind: &str, model: &str, dedicated: bool) -> Option<String> {
+    if !table.contains("Paid Tier, per 1M tokens in USD") {
+        return None;
+    }
+    let direction = format!("{kind} price");
+    let mut shared = None;
+    for row in table.split("<tr>") {
+        let cells: Vec<_> = google_cells(row).collect();
+        let [label, _, paid, ..] = cells.as_slice() else { continue };
+        if !label.starts_with(&direction) {
+            continue;
+        }
+        let amounts: Vec<_> = paid.lines().map(str::trim).filter(|line| {
+            let lower = line.to_ascii_lowercase();
+            line.starts_with('$') && ![" per image", " per second", " per minute", " per request"]
+                .iter().any(|unit| lower.contains(unit))
+        }).collect();
+        if amounts.is_empty() {
+            continue;
+        }
+        let names_model = |text: &str| text.split(|character: char| {
+            !character.is_ascii_alphanumeric() && !matches!(character, '-' | '.' | '_')
+        }).any(|word| word == model);
+        let explicit: Vec<_> = amounts.iter().copied().filter(|line| names_model(line)).collect();
+        if !explicit.is_empty() {
+            return Some(explicit.join(" · "));
+        }
+        if dedicated || names_model(label) {
+            return Some(amounts.join(" · "));
+        }
+        // The first listed price is the default when the source has no model-specific price.
+        if shared.is_none() {
+            let model_specific = amounts.iter().any(|line| line.contains("gemini-") || line.contains("gemma-"));
+            shared = Some(if model_specific { amounts[0].to_owned() } else { amounts.join(" · ") });
+        }
+    }
+    shared
 }
 
 fn groq_models(body: &str) -> Result<BTreeMap<String, String>, String> {
@@ -255,33 +312,59 @@ fn groq_models(body: &str) -> Result<BTreeMap<String, String>, String> {
 
 fn google_models(body: &str) -> Result<BTreeMap<String, String>, String> {
     let mut models = BTreeMap::new();
-    for section in body.split("\n## ").skip(1) {
-        let Some((_, rest)) = section.split_once("[`") else { continue };
-        let Some((id, _)) = rest.split_once("`](/docs/models/") else { continue };
-        if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_')) {
-            continue;
-        }
-        // Use the first pricing table for a model, before any Batch/Flex variants.
+    for (_, section) in google_sections(body) {
         let Some((_, table)) = section.split_once("<table>") else { continue };
         let Some((table, _)) = table.split_once("</table>") else { continue };
         if !table.contains("Free Tier") {
             continue;
         }
         let free = |kind: &str| table.split("<tr>").any(|row| {
-            let Some((title, cells)) = row.split_once("price") else { return false };
-            if !title.contains(kind) {
-                return false;
-            }
-            cells.split_once("</t").and_then(|(_, cells)| cells.split_once('>'))
-                .and_then(|(_, cells)| cells.split_once('>').map(|(_, value)| value))
-                .and_then(|value| value.split_once("</t").map(|(value, _)| value.trim()))
-                == Some("Free of charge")
+            let mut cells = google_cells(row);
+            cells.next().is_some_and(|label| label.starts_with(kind))
+                && cells.next() == Some("Free of charge")
         });
-        if free("Input") && free("Output") {
-            models.insert(id.into(), String::new());
+        if free("Input price") && free("Output price") {
+            for id in google_model_ids(section) {
+                models.insert(id.into(), String::new());
+            }
         }
     }
     Ok(models)
+}
+
+pub struct PriceCache {
+    free: BTreeMap<String, Snapshot>,
+    paid: BTreeMap<String, PaidSnapshot>,
+}
+
+impl PriceCache {
+    pub fn read(path: &Path) -> Result<Self, String> {
+        let connection = open_cache(path)?;
+        Ok(Self {
+            free: read_cache(&connection).map_err(|error| error.to_string())?,
+            paid: read_paid_cache(&connection).map_err(|error| error.to_string())?,
+        })
+    }
+
+    pub fn model(&self, provider: &str, model: &str) -> (bool, Option<&TokenPrice>) {
+        let provider = match provider {
+            "gemini" | "google-aistudio" => "Google AI Studio",
+            "groq" => "Groq",
+            "openrouter" => "OpenRouter",
+            _ => return (false, None),
+        };
+        let model = if provider == "Google AI Studio" {
+            model.strip_prefix("models/").unwrap_or(model)
+        } else {
+            model
+        };
+        let free = self.free.get(provider).is_some_and(|snapshot| {
+            snapshot.models.contains_key(model) || (provider == "OpenRouter" && !model.contains(':')
+                && snapshot.models.contains_key(&format!("{model}:free")))
+        });
+        let paid = self.paid.get(provider).and_then(|snapshot| snapshot.models.get(model));
+        (free, paid)
+    }
 }
 
 fn open_cache(path: &Path) -> Result<Connection, String> {

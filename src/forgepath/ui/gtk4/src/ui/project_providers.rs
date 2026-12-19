@@ -945,6 +945,7 @@ struct CloudModelHelpWidgets {
 fn build_cloud_model_help_page(
     page: &CloudModelHelpPage,
     store: Option<&CloudTagStore>,
+    prices: &mut super::free_api_routes::ModelPrices,
     lang: Lang,
 ) -> CloudModelHelpWidgets {
     let t = i18n::I18n::new(lang);
@@ -963,6 +964,7 @@ fn build_cloud_model_help_page(
             name.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         }
         model_row.append(&check);
+        model_row.append(&prices.label(&page.id, model, lang));
         if let Some(store) = store {
             let key = (page.id.clone(), model.clone());
             check.set_active(store.borrow().is_selected(&key));
@@ -1010,6 +1012,8 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     let database = settings_path.parent().and_then(Path::parent).and_then(Path::parent)
         .map(|config| config.join("data").join("help.sql"))
         .unwrap_or_else(|| settings_path.with_file_name("help.sql"));
+    let prices = std::rc::Rc::new(std::cell::RefCell::new(super::free_api_routes::ModelPrices::default()));
+    super::free_api_routes::ModelPrices::reload(&prices, database.clone(), lang);
     let (store, open_error) = match crate::services::model_help_tags::ModelHelpTags::open(&database, &saved) {
         Ok(store) => (Some(std::rc::Rc::new(std::cell::RefCell::new(store))), None),
         Err(error) => (None, Some(error.to_string())),
@@ -1111,10 +1115,15 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let views = views.downgrade();
         let pricing_panel = pricing_panel.downgrade();
         let initialized = std::cell::OnceCell::new();
+        let prices = prices.clone();
         price_tracking.connect_clicked(move |_| {
             if let (Some(views), Some(panel)) = (views.upgrade(), pricing_panel.upgrade()) {
                 initialized.get_or_init(|| {
-                    panel.append(&super::free_api_routes::build(database.clone(), lang));
+                    let prices = prices.clone();
+                    let reload_database = database.clone();
+                    panel.append(&super::free_api_routes::build(database.clone(), lang, move || {
+                        super::free_api_routes::ModelPrices::reload(&prices, reload_database.clone(), lang);
+                    }));
                 });
                 views.set_visible_child_name("price-tracking");
             }
@@ -1261,7 +1270,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                 let visible = matches && matching == current;
                 if visible {
                     let widgets = provider.rendered.get_or_init(|| {
-                        let widgets = build_cloud_model_help_page(provider, store.as_ref(), lang);
+                        let widgets = build_cloud_model_help_page(provider, store.as_ref(), &mut prices.borrow_mut(), lang);
                         groups.append(&widgets.frame);
                         widgets
                     });

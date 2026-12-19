@@ -992,3 +992,7 @@ free-api-output-price = Vastaus (USD / milj. tokenia)
 free-api-paid-error = { $provider }: maksullisten hintojen päivitys epäonnistui ({ $error }).
 free-api-fetching-all = Päivitetään tarjoajan { $provider } API-reittejä…
 free-api-updated-all = API-reitit päivitetty.
+free-api-model-free = Ilmainen reitti
+free-api-model-paid = Maksullinen · syöte { $input }, vastaus { $output } / milj. tokenia (USD)
+free-api-model-both = Ilmainen ja maksullinen · maksullinen syöte { $input }, vastaus { $output } / milj. tokenia (USD)
+free-api-model-unknown = Hintataso tuntematon
