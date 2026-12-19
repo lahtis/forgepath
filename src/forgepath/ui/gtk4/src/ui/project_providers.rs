@@ -1027,7 +1027,7 @@ fn build_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: La
         &t.text("ui-project-cloud-provider-sidebar"),
     )]);
     let sidebar = gtk4::ScrolledWindow::builder()
-        .min_content_width(215)
+        .min_content_width(300)
         .hscrollbar_policy(gtk4::PolicyType::Never)
         .child(&provider_list)
         .build();
@@ -1037,12 +1037,17 @@ fn build_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: La
             sidebar.set_visible(button.is_active());
         }
     });
-    let panels = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
-    panels.set_vexpand(true);
-    panels.append(&sidebar);
     let model_panel = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
-    model_panel.set_hexpand(true);
-    panels.append(&model_panel);
+    let panels = gtk4::Paned::builder()
+        .orientation(gtk4::Orientation::Horizontal)
+        .vexpand(true)
+        .wide_handle(true)
+        .position(340)
+        .resize_start_child(false)
+        .shrink_start_child(false)
+        .start_child(&sidebar)
+        .end_child(&model_panel)
+        .build();
     content.append(&panels);
 
     let pager = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
