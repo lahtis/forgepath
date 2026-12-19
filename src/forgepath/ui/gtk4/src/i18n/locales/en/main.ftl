@@ -971,4 +971,6 @@ ui-cloud-model-tag-none = No tags selected
 ui-cloud-model-tag-question =
     Assess the model { $model } from { $provider } for use in Forgepath.
     User annotations: { $tags }.
-    Which tasks is this model good at? Assess which annotations fit the model and explain its main limitations. Distinguish verified information from estimates.
+    Available tags and roles to assess:
+    { $candidates }
+    Which tasks is this model good at? Select the applicable identifiers from the list and explain your choices. Describe the main limitations and distinguish verified information from estimates.

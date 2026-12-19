@@ -757,6 +757,19 @@ const CLOUD_MODEL_TAG_GROUPS: [(&str, &[&str]); 5] = [
     ("origin", &["european", "open_source", "local"]),
 ];
 
+fn cloud_model_question_tags(lang: Lang) -> String {
+    let mut groups: Vec<_> = CLOUD_MODEL_TAG_GROUPS.iter().map(|(group, ids)| {
+        let label = i18n::t(lang, &format!("ui-cloud-model-tag-group-{group}"));
+        format!("- {label}: {}", ids.join(", "))
+    }).collect();
+    let role_label = i18n::t(lang, "ui-cloud-model-role-tags");
+    let roles: Vec<_> = ProviderRole::ALL.iter()
+        .map(|role| format!("role:{}", role.label().to_ascii_lowercase()))
+        .collect();
+    groups.push(format!("- {role_label}: {}", roles.join(", ")));
+    groups.join("\n")
+}
+
 fn cloud_model_tag_label(lang: Lang, tag: &str) -> String {
     if let Some(role) = tag.strip_prefix("role:") {
         return i18n::t(lang, &format!("ui-project-active-{role}"));
@@ -872,9 +885,10 @@ fn append_cloud_model_tags(
             } else {
                 cloud_model_tag_text(lang, &tags)
             };
+            let candidates = cloud_model_question_tags(lang);
             let prompt = i18n::tf(
                 lang, "ui-cloud-model-tag-question",
-                &[("provider", &key.0), ("model", &key.1), ("tags", &labels)],
+                &[("provider", &key.0), ("model", &key.1), ("tags", &labels), ("candidates", &candidates)],
             );
             open_cloud_model_question(button, &prompt, &status, lang);
             status.set_visible(true);

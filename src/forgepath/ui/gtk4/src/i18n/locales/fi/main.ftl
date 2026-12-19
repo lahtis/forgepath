@@ -971,4 +971,6 @@ ui-cloud-model-tag-none = Ei valittuja tageja
 ui-cloud-model-tag-question =
     Arvioi Forgepathissa käytettävää mallia { $model } tarjoajalla { $provider }.
     Käyttäjän merkinnät: { $tags }.
-    Missä tehtävissä malli on hyvä? Arvioi, mitkä merkinnät sopivat malliin, ja kerro olennaisista rajoituksista. Erota varmennettu tieto arvioista.
+    Arvioitavat tagit ja roolit:
+    { $candidates }
+    Missä tehtävissä malli on hyvä? Valitse listalta mallille sopivat tunnisteet ja perustele valinnat. Kerro olennaisista rajoituksista ja erottele varmennettu tieto arvioista.
