@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
-- Search and page through cloud providers individually in the model selection help window.
+- Search by provider or model and page through cloud providers individually in the model selection help window.
 - Ask Gemini about models from one cloud provider at a time in the model selection help window.
 - Put local engine search inside the engine dropdown in Project settings.
 - Label the manual model limit as an input budget and pass the combined context size to Ollama.

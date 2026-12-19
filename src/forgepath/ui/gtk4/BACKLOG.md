@@ -1,6 +1,6 @@
 # GTK4 UI – backlog
 
-- **GTK-CLOUD-MODEL-HELP** Lisää pilvimallien valinta-apu projektiasetuksiin. Kukin sivu ja kysymys koskee yhtä palvelua. Tarjoajahaku on ikkunan yläreunassa.
+- **GTK-CLOUD-MODEL-HELP** Lisää pilvimallien valinta-apu projektiasetuksiin. Kukin sivu ja kysymys koskee yhtä palvelua. Ikkunan yläreunan haku löytää tarjoajan myös mallitunnuksella.
   - Riippuvuus. Projektin tarjoajavalinnat ja palvelukatalogin mallit (valmis).
 
 Tämä backlog koskee vain Forgepathin GTK4/Libadwaita-käyttöliittymää (`src/forgepath/ui/gtk4/`).

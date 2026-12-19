@@ -794,6 +794,12 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
         if models.is_empty() {
             continue;
         }
+        let search_text = std::iter::once(label.as_str())
+            .chain(std::iter::once(id.as_str()))
+            .chain(models.iter().copied())
+            .collect::<Vec<_>>()
+            .join("\n")
+            .to_lowercase();
         let rows = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
         rows.set_margin_top(8);
         rows.set_margin_bottom(8);
@@ -834,7 +840,7 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
         let frame = gtk4::Frame::new(Some(&label));
         frame.set_child(Some(&rows));
         groups.append(&frame);
-        pages.push((format!("{label} {id}").to_lowercase(), frame));
+        pages.push((search_text, frame));
     }
 
     let empty_key = if pages.is_empty() {
@@ -861,8 +867,8 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
             let query = search.text().trim().to_lowercase();
             let current = page.get();
             let mut matching = 0;
-            for (provider, frame) in &pages {
-                let matches = provider.contains(&query);
+            for (search_text, frame) in &pages {
+                let matches = search_text.contains(&query);
                 frame.set_visible(matches && matching == current);
                 matching += usize::from(matches);
             }
