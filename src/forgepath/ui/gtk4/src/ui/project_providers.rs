@@ -1075,14 +1075,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
 
     let navigation = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     let model_selection = gtk4::Button::with_label(&t.text("ui-cloud-model-nav-selection"));
-    let search_focus = search.downgrade();
-    model_selection.connect_clicked(move |_| {
-        if let Some(search) = search_focus.upgrade() {
-            search.grab_focus();
-        }
-    });
     let price_tracking = gtk4::Button::with_label(&t.text("ui-cloud-model-nav-price-tracking"));
-    price_tracking.set_sensitive(false);
     navigation.append(&model_selection);
     navigation.append(&price_tracking);
     let sidebar = gtk4::ScrolledWindow::builder()
@@ -1097,6 +1090,31 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         }
     });
     let model_panel = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    let pricing_panel = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    let views = gtk4::Stack::new();
+    views.add_named(&model_panel, Some("model-selection"));
+    views.add_named(&pricing_panel, Some("price-tracking"));
+    views.set_visible_child_name("model-selection");
+    {
+        let views = views.downgrade();
+        let search = search.downgrade();
+        model_selection.connect_clicked(move |_| {
+            if let Some(views) = views.upgrade() {
+                views.set_visible_child_name("model-selection");
+            }
+            if let Some(search) = search.upgrade() {
+                search.grab_focus();
+            }
+        });
+    }
+    {
+        let views = views.downgrade();
+        price_tracking.connect_clicked(move |_| {
+            if let Some(views) = views.upgrade() {
+                views.set_visible_child_name("price-tracking");
+            }
+        });
+    }
     let panels = gtk4::Paned::builder()
         .orientation(gtk4::Orientation::Horizontal)
         .vexpand(true)
@@ -1105,7 +1123,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         .resize_start_child(false)
         .shrink_start_child(false)
         .start_child(&sidebar)
-        .end_child(&model_panel)
+        .end_child(&views)
         .build();
     content.append(&panels);
 
