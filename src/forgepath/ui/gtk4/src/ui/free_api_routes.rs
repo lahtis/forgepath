@@ -137,7 +137,8 @@ fn render_price_history(
     let grid = gtk4::Grid::builder().column_spacing(12).row_spacing(6).build();
     for (column, key) in [
         (0, "free-api-history-time"), (1, "free-api-history-old-input"), (2, "free-api-history-new-input"),
-        (3, "free-api-history-old-output"), (4, "free-api-history-new-output"),
+        (3, "free-api-input-change"), (4, "free-api-history-old-output"),
+        (5, "free-api-history-new-output"), (6, "free-api-output-change"),
     ] {
         let label = gtk4::Label::builder().label(i18n::t(lang, key)).xalign(0.0)
             .wrap(true).css_classes(["heading"]).build();
@@ -151,7 +152,14 @@ fn render_price_history(
         if old_input == new_input && old_output == new_output {
             continue;
         }
-        for (column, value) in [new.checked_at.clone(), old_input, new_input, old_output, new_output].into_iter().enumerate() {
+        let input_change = new.input_change.clone()
+            .unwrap_or_else(|| free_api_routes::price_delta(&old.input, &new.input));
+        let output_change = new.output_change.clone()
+            .unwrap_or_else(|| free_api_routes::price_delta(&old.output, &new.output));
+        for (column, value) in [
+            new.checked_at.clone(), old_input, new_input, input_change,
+            old_output, new_output, output_change,
+        ].into_iter().enumerate() {
             let label = gtk4::Label::builder().label(value).xalign(0.0).wrap(true)
                 .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true).build();
             grid.attach(&label, column as i32, row, 1, 1);
@@ -450,7 +458,8 @@ fn show_comparison(
     let grid = gtk4::Grid::builder().column_spacing(14).row_spacing(6).build();
     for (column, key) in [
         (0, "free-api-model"), (1, "free-api-comparison-free"),
-        (2, "free-api-input-price"), (3, "free-api-output-price"),
+        (2, "free-api-input-price"), (3, "free-api-input-change"),
+        (4, "free-api-output-price"), (5, "free-api-output-change"),
     ] {
         let heading = gtk4::Label::builder().label(i18n::t(lang, key)).xalign(0.0)
             .wrap(true).css_classes(["heading"]).build();
@@ -467,11 +476,13 @@ fn show_comparison(
             format!("{route}\n{limits}")
         });
         let previous = paid.and_then(|snapshot| snapshot.previous.get(id));
-        let input = price.map_or_else(|| missing.to_owned(), |price| {
-            comparison_price(lang, &price.input, previous.map(|previous| previous.0.as_str()))
+        let input = price.map_or_else(|| missing.to_owned(), |price| free_api_routes::display_token_price(&price.input));
+        let output = price.map_or_else(|| missing.to_owned(), |price| free_api_routes::display_token_price(&price.output));
+        let input_change = price.zip(previous).map_or_else(|| missing.to_owned(), |(price, previous)| {
+            free_api_routes::price_delta(&previous.0, &price.input)
         });
-        let output = price.map_or_else(|| missing.to_owned(), |price| {
-            comparison_price(lang, &price.output, previous.map(|previous| previous.1.as_str()))
+        let output_change = price.zip(previous).map_or_else(|| missing.to_owned(), |(price, previous)| {
+            free_api_routes::price_delta(&previous.1, &price.output)
         });
         let row = index as i32 + 1;
         let select = gtk4::Button::with_label(&model);
@@ -483,55 +494,11 @@ fn show_comparison(
         let (history, provider, model) = (history.clone(), provider.to_owned(), id.to_owned());
         select.connect_clicked(move |_| history.show(&provider, &model));
         grid.attach(&select, 0, row, 1, 1);
-        for (column, value) in [(1, free_route), (2, input), (3, output)] {
+        for (column, value) in [(1, free_route), (2, input), (3, input_change), (4, output), (5, output_change)] {
             let label = gtk4::Label::builder().label(value).xalign(0.0).wrap(true)
                 .wrap_mode(gtk4::pango::WrapMode::WordChar).selectable(true).build();
             grid.attach(&label, column, index as i32 + 1, 1, 1);
         }
     }
     group.append(&grid);
-}
-
-fn comparison_price(lang: Lang, current: &str, previous: Option<&str>) -> String {
-    let current = free_api_routes::display_token_price(current);
-    let Some(previous) = previous.map(free_api_routes::display_token_price).filter(|previous| *previous != current)
-    else {
-        return current;
-    };
-    let key = price_change_key(&previous, &current);
-    let status = i18n::tf(lang, key, &[("previous", &previous)]);
-    format!("{current}\n{status}")
-}
-
-fn price_change_key(previous: &str, current: &str) -> &'static str {
-    fn parse(price: &str) -> Option<(f64, &str)> {
-        let price = price.strip_prefix('$')?;
-        let number_end = price.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(price.len());
-        let (number, condition) = price.split_at(number_end);
-        Some((number.parse().ok()?, condition.trim()))
-    }
-
-    let before: Vec<_> = previous.split(" · ").map(parse).collect();
-    let after: Vec<_> = current.split(" · ").map(parse).collect();
-    if before.len() != after.len() {
-        return "free-api-price-changed";
-    }
-    let mut up = false;
-    let mut down = false;
-    for (before, after) in before.into_iter().zip(after) {
-        let (Some((before, old_condition)), Some((after, new_condition))) = (before, after) else {
-            return "free-api-price-changed";
-        };
-        if old_condition != new_condition {
-            return "free-api-price-changed";
-        }
-        up |= after > before;
-        down |= after < before;
-    }
-    match (up, down) {
-        (true, false) => "free-api-price-up",
-        (false, true) => "free-api-price-down",
-        (true, true) => "free-api-price-changed",
-        (false, false) => "free-api-price-same",
-    }
 }

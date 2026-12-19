@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Store token-price changes and show direction and percentages in separate comparison and history columns.
 - Show a selected model’s old and new prices with observation dates and shorten Google price conditions.
 - Compare free and paid routes side by side and keep paid price changes in SQLite.
 - Show a model name, model ID, and rate-limit column for free API routes.

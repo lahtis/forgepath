@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, path::Path, process::Command, sync::mpsc::Sender};
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 
 const SOURCES: [(&str, &str, &str); 3] = [
@@ -39,16 +39,24 @@ pub struct PriceObservation {
     pub checked_at: String,
     pub input: String,
     pub output: String,
+    pub input_change: Option<String>,
+    pub output_change: Option<String>,
 }
 
 pub fn price_history(path: &Path, provider: &str, model: &str) -> rusqlite::Result<Vec<PriceObservation>> {
     let cache = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let mut query = cache.prepare(
-        "SELECT checked_at, input_usd_per_million, output_usd_per_million
-         FROM paid_api_price_history WHERE provider = ?1 AND model = ?2 ORDER BY id",
+        "SELECT history.checked_at, history.input_usd_per_million, history.output_usd_per_million,
+                changes.input_change, changes.output_change
+         FROM paid_api_price_history AS history
+         LEFT JOIN paid_api_price_changes AS changes ON changes.history_id = history.id
+         WHERE history.provider = ?1 AND history.model = ?2 ORDER BY history.id",
     )?;
     let records = query.query_map(params![provider, model], |row| {
-        Ok(PriceObservation { checked_at: row.get(0)?, input: row.get(1)?, output: row.get(2)? })
+        Ok(PriceObservation {
+            checked_at: row.get(0)?, input: row.get(1)?, output: row.get(2)?,
+            input_change: row.get(3)?, output_change: row.get(4)?,
+        })
     })?;
     records.collect()
 }
@@ -66,6 +74,48 @@ pub fn display_token_price(price: &str) -> String {
         amount.to_owned()
     }).collect::<Vec<_>>().join(" · ");
     if cleaned.is_empty() { price.trim().to_owned() } else { cleaned }
+}
+
+pub fn price_delta(previous: &str, current: &str) -> String {
+    fn parse(price: &str) -> Option<(f64, &str)> {
+        let price = price.strip_prefix('$')?;
+        let number_end = price.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(price.len());
+        let (number, condition) = price.split_at(number_end);
+        Some((number.parse().ok()?, condition.trim()))
+    }
+
+    let previous = display_token_price(previous);
+    let current = display_token_price(current);
+    if previous == current {
+        return "→ 0%".into();
+    }
+    let before: Vec<_> = previous.split(" · ").map(parse).collect();
+    let after: Vec<_> = current.split(" · ").map(parse).collect();
+    if before.len() != after.len() {
+        return "↔ —".into();
+    }
+    let mut changes = Vec::new();
+    for (before, after) in before.into_iter().zip(after) {
+        let (Some((before, old_condition)), Some((after, new_condition))) = (before, after) else {
+            return "↔ —".into();
+        };
+        if old_condition != new_condition {
+            return "↔ —".into();
+        }
+        let change = if before == after {
+            "→ 0%".into()
+        } else if before == 0.0 {
+            "↑ —".into()
+        } else {
+            let arrow = if after > before { '↑' } else { '↓' };
+            let percent = (after / before - 1.0) * 100.0;
+            format!("{arrow} {percent:+.2}%")
+        };
+        if !changes.contains(&change) {
+            changes.push(change);
+        }
+    }
+    changes.join(" · ")
 }
 
 fn iso_price_date(date: &str) -> Option<String> {
@@ -503,7 +553,12 @@ fn open_cache(path: &Path) -> Result<Connection, String> {
             checked_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS paid_api_price_history_model
-            ON paid_api_price_history (provider, model, id);",
+            ON paid_api_price_history (provider, model, id);
+        CREATE TABLE IF NOT EXISTS paid_api_price_changes (
+            history_id INTEGER PRIMARY KEY,
+            input_change TEXT NOT NULL, output_change TEXT NOT NULL,
+            FOREIGN KEY (history_id) REFERENCES paid_api_price_history(id) ON DELETE CASCADE
+        );",
     ).map_err(|error| error.to_string())?;
     let has_name: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM pragma_table_info('free_api_routes') WHERE name = 'name')",
@@ -614,8 +669,21 @@ fn write_paid_cache(cache: &Connection, provider: &str, snapshot: &PaidSnapshot)
                  ) AND latest.input_usd_per_million = ?3 AND latest.output_usd_per_million = ?4
              )",
         )?;
+        let mut previous = tx.prepare(
+            "SELECT input_usd_per_million, output_usd_per_million FROM paid_api_price_history
+             WHERE provider = ?1 AND model = ?2 ORDER BY id DESC LIMIT 1 OFFSET 1",
+        )?;
+        let mut change = tx.prepare("INSERT INTO paid_api_price_changes VALUES (?1, ?2, ?3)")?;
         for (model, price) in &snapshot.models {
-            history.execute(params![provider, model, price.input, price.output, snapshot.checked_at])?;
+            if history.execute(params![provider, model, price.input, price.output, snapshot.checked_at])? != 0 {
+                let id = tx.last_insert_rowid();
+                let previous_prices = previous.query_row(params![provider, model], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                }).optional()?;
+                if let Some((old_input, old_output)) = previous_prices {
+                    change.execute(params![id, price_delta(&old_input, &price.input), price_delta(&old_output, &price.output)])?;
+                }
+            }
             insert.execute(params![provider, model, price.name, price.input, price.output, snapshot.checked_at])?;
         }
     }
