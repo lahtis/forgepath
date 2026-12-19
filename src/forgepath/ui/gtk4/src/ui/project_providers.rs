@@ -918,13 +918,83 @@ fn append_cloud_model_tags(
     });
 }
 
+struct CloudModelHelpPage {
+    id: String,
+    label: String,
+    models: Vec<String>,
+    search_text: String,
+    frame: std::cell::OnceCell<gtk4::Frame>,
+}
+
+fn build_cloud_model_help_page(
+    page: &CloudModelHelpPage,
+    project: &str,
+    saved: &project_settings::ProjectUiSettings,
+    lang: Lang,
+) -> gtk4::Frame {
+    let t = i18n::I18n::new(lang);
+    let rows = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+    rows.set_margin_top(8);
+    rows.set_margin_bottom(8);
+    rows.set_margin_start(8);
+    rows.set_margin_end(8);
+    let mut entries = Vec::new();
+    for model in &page.models {
+        let model_row = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+        let check = gtk4::CheckButton::with_label(model.as_str());
+        if let Some(name) = check.last_child().and_downcast::<gtk4::Label>() {
+            name.set_wrap(true);
+            name.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+        }
+        model_row.append(&check);
+        let tags = saved.cloud_model_tags.get(&page.id)
+            .and_then(|models| models.get(model.as_str())).map(Vec::as_slice).unwrap_or_default();
+        let roles = saved.cloud_model_role_tags.get(&page.id)
+            .and_then(|models| models.get(model.as_str())).map(Vec::as_slice).unwrap_or_default();
+        append_cloud_model_role_tags(&model_row, project, &page.id, model, roles, lang);
+        append_cloud_model_tags(&model_row, project, &page.id, model, tags, lang);
+        rows.append(&model_row);
+        rows.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
+        entries.push((check, format!("- {model} ({})", page.label)));
+    }
+    let status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
+    let ask = gtk4::Button::with_label(&t.text("ui-project-cloud-model-ask"));
+    let status_for_ask = status.clone();
+    ask.connect_clicked(move |button| {
+        let selected: Vec<_> = entries.iter()
+            .filter(|(check, _)| check.is_active())
+            .map(|(_, model)| model.as_str())
+            .collect();
+        let models = if selected.is_empty() {
+            entries.iter().map(|(_, model)| model.as_str()).collect()
+        } else {
+            selected
+        };
+        let prompt = i18n::tf(lang, "ui-project-cloud-model-prompt", &[("models", &models.join("\n"))]);
+        button.clipboard().set_text(&prompt);
+        match gtk4::gio::AppInfo::launch_default_for_uri(
+            "https://gemini.google.com/", None::<&gtk4::gio::AppLaunchContext>,
+        ) {
+            Ok(()) => status_for_ask.set_label(&i18n::t(lang, "ui-project-cloud-model-copied")),
+            Err(error) => status_for_ask.set_label(&i18n::tf(
+                lang, "ui-project-cloud-model-open-failed", &[("error", &error.to_string())],
+            )),
+        }
+    });
+    rows.append(&ask);
+    rows.append(&status);
+    let frame = gtk4::Frame::new(Some(&page.label));
+    frame.set_child(Some(&rows));
+    frame
+}
+
 fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lang) {
     let t = i18n::I18n::new(lang);
     let saved = project_settings::load_project_settings(project);
     let window = gtk4::Window::builder()
         .title(t.text("ui-project-cloud-model-help"))
-        .default_width(560)
-        .default_height(520)
+        .default_width(900)
+        .default_height(700)
         .build();
     window.set_transient_for(parent);
 
@@ -973,60 +1043,13 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
             .collect::<Vec<_>>()
             .join("\n")
             .to_lowercase();
-        let rows = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-        rows.set_margin_top(8);
-        rows.set_margin_bottom(8);
-        rows.set_margin_start(8);
-        rows.set_margin_end(8);
-        let mut entries = Vec::new();
-        for model in models {
-            let model_row = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
-            let check = gtk4::CheckButton::with_label(model);
-            if let Some(name) = check.last_child().and_downcast::<gtk4::Label>() {
-                name.set_wrap(true);
-                name.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
-            }
-            model_row.append(&check);
-            let tags = saved.cloud_model_tags.get(&id)
-                .and_then(|models| models.get(model)).map(Vec::as_slice).unwrap_or_default();
-            let roles = saved.cloud_model_role_tags.get(&id)
-                .and_then(|models| models.get(model)).map(Vec::as_slice).unwrap_or_default();
-            append_cloud_model_role_tags(&model_row, project, &id, model, roles, lang);
-            append_cloud_model_tags(&model_row, project, &id, model, tags, lang);
-            rows.append(&model_row);
-            rows.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
-            entries.push((check, format!("- {model} ({label})")));
-        }
-        let status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
-        let ask = gtk4::Button::with_label(&t.text("ui-project-cloud-model-ask"));
-        let status_for_ask = status.clone();
-        ask.connect_clicked(move |button| {
-            let selected: Vec<_> = entries.iter()
-                .filter(|(check, _)| check.is_active())
-                .map(|(_, model)| model.as_str())
-                .collect();
-            let models = if selected.is_empty() {
-                entries.iter().map(|(_, model)| model.as_str()).collect()
-            } else {
-                selected
-            };
-            let prompt = i18n::tf(lang, "ui-project-cloud-model-prompt", &[("models", &models.join("\n"))]);
-            button.clipboard().set_text(&prompt);
-            match gtk4::gio::AppInfo::launch_default_for_uri(
-                "https://gemini.google.com/", None::<&gtk4::gio::AppLaunchContext>,
-            ) {
-                Ok(()) => status_for_ask.set_label(&i18n::t(lang, "ui-project-cloud-model-copied")),
-                Err(error) => status_for_ask.set_label(&i18n::tf(
-                    lang, "ui-project-cloud-model-open-failed", &[("error", &error.to_string())],
-                )),
-            }
+        pages.push(CloudModelHelpPage {
+            models: models.into_iter().map(str::to_owned).collect(),
+            id,
+            label,
+            search_text,
+            frame: std::cell::OnceCell::new(),
         });
-        rows.append(&ask);
-        rows.append(&status);
-        let frame = gtk4::Frame::new(Some(&label));
-        frame.set_child(Some(&rows));
-        groups.append(&frame);
-        pages.push((search_text, frame));
     }
 
     let empty_key = if pages.is_empty() {
@@ -1038,7 +1061,8 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
     groups.append(&empty);
 
     let page = std::rc::Rc::new(std::cell::Cell::new(0usize));
-    let refresh = {
+    let project = project.to_owned();
+    let refresh = std::rc::Rc::new({
         let page = page.clone();
         let search = search.downgrade();
         let previous = previous.downgrade();
@@ -1053,9 +1077,18 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
             let query = search.text().trim().to_lowercase();
             let current = page.get();
             let mut matching = 0;
-            for (search_text, frame) in &pages {
-                let matches = search_text.contains(&query);
-                frame.set_visible(matches && matching == current);
+            for provider in &pages {
+                let matches = provider.search_text.contains(&query);
+                let visible = matches && matching == current;
+                if visible {
+                    provider.frame.get_or_init(|| {
+                        let frame = build_cloud_model_help_page(provider, &project, &saved, lang);
+                        groups.append(&frame);
+                        frame
+                    }).set_visible(true);
+                } else if let Some(frame) = provider.frame.get() {
+                    frame.set_visible(false);
+                }
                 matching += usize::from(matches);
             }
             empty.set_visible(matching == 0);
@@ -1067,7 +1100,7 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
             next.set_sensitive(current + 1 < matching);
             adjustment.set_value(0.0);
         }
-    };
+    });
     refresh();
     {
         let refresh = refresh.clone();
