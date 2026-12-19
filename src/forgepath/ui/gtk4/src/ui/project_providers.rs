@@ -768,7 +768,6 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
         .build();
     content.append(&scroll);
 
-    let mut entries = Vec::new();
     for (id, (label, local, form)) in catalog_providers(project) {
         let active = saved.provider_modes.contains_key(&id)
             || saved.node_pool_selection.iter().flatten().any(|node| node == &id);
@@ -785,46 +784,46 @@ fn show_cloud_model_help(parent: Option<&gtk4::Window>, project: &str, lang: Lan
         rows.set_margin_bottom(8);
         rows.set_margin_start(8);
         rows.set_margin_end(8);
+        let mut entries = Vec::new();
         for model in models {
             let check = gtk4::CheckButton::with_label(model);
             rows.append(&check);
             entries.push((check, format!("- {model} ({label})")));
         }
+        let status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
+        let ask = gtk4::Button::with_label(&t.text("ui-project-cloud-model-ask"));
+        let status_for_ask = status.clone();
+        ask.connect_clicked(move |button| {
+            let selected: Vec<_> = entries.iter()
+                .filter(|(check, _)| check.is_active())
+                .map(|(_, model)| model.as_str())
+                .collect();
+            let models = if selected.is_empty() {
+                entries.iter().map(|(_, model)| model.as_str()).collect()
+            } else {
+                selected
+            };
+            let prompt = i18n::tf(lang, "ui-project-cloud-model-prompt", &[("models", &models.join("\n"))]);
+            button.clipboard().set_text(&prompt);
+            match gtk4::gio::AppInfo::launch_default_for_uri(
+                "https://gemini.google.com/", None::<&gtk4::gio::AppLaunchContext>,
+            ) {
+                Ok(()) => status_for_ask.set_label(&i18n::t(lang, "ui-project-cloud-model-copied")),
+                Err(error) => status_for_ask.set_label(&i18n::tf(
+                    lang, "ui-project-cloud-model-open-failed", &[("error", &error.to_string())],
+                )),
+            }
+        });
+        rows.append(&ask);
+        rows.append(&status);
         let frame = gtk4::Frame::new(Some(&label));
         frame.set_child(Some(&rows));
         groups.append(&frame);
     }
 
-    let status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
-    let ask = gtk4::Button::with_label(&t.text("ui-project-cloud-model-ask"));
-    ask.set_sensitive(!entries.is_empty());
-    if entries.is_empty() {
-        status.set_label(&t.text("ui-project-cloud-model-empty"));
+    if groups.first_child().is_none() {
+        groups.append(&gtk4::Label::new(Some(&t.text("ui-project-cloud-model-empty"))));
     }
-    let status_for_ask = status.clone();
-    ask.connect_clicked(move |button| {
-        let selected: Vec<_> = entries.iter()
-            .filter(|(check, _)| check.is_active())
-            .map(|(_, model)| model.as_str())
-            .collect();
-        let models = if selected.is_empty() {
-            entries.iter().map(|(_, model)| model.as_str()).collect()
-        } else {
-            selected
-        };
-        let prompt = i18n::tf(lang, "ui-project-cloud-model-prompt", &[("models", &models.join("\n"))]);
-        button.clipboard().set_text(&prompt);
-        match gtk4::gio::AppInfo::launch_default_for_uri(
-            "https://gemini.google.com/", None::<&gtk4::gio::AppLaunchContext>,
-        ) {
-            Ok(()) => status_for_ask.set_label(&i18n::t(lang, "ui-project-cloud-model-copied")),
-            Err(error) => status_for_ask.set_label(&i18n::tf(
-                lang, "ui-project-cloud-model-open-failed", &[("error", &error.to_string())],
-            )),
-        }
-    });
-    content.append(&ask);
-    content.append(&status);
     window.set_child(Some(&content));
     window.present();
 }
