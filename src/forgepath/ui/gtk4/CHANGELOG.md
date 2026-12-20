@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Show matching colored input and output cost tags on cloud model selection rows.
 - Open project API budgets in a dedicated window from cloud model help, with token allocations, JSON export, and budget skip reasons in run history.
 - Complete API price tracking with source and check times in the comparison, OpenRouter free limits, partial token prices, and a fix for Groq’s exported free-plan table.
 - Pause plan runs between tasks with `/pause` and resume from the first open task with `/run`.

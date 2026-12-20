@@ -7,35 +7,57 @@ use crate::{
     services::free_api_routes::{self, PaidSnapshot, Snapshot, Update},
 };
 
-type PriceLabels = BTreeMap<(String, String), gtk4::glib::WeakRef<gtk4::Label>>;
+type PriceRows = BTreeMap<(String, String), gtk4::glib::WeakRef<gtk4::FlowBox>>;
 
 #[derive(Default)]
 pub struct ModelPrices {
     cache: Option<free_api_routes::PriceCache>,
-    labels: PriceLabels,
+    rows: PriceRows,
+    input_range: CostRange,
+    output_range: CostRange,
 }
 
 impl ModelPrices {
-    pub fn label(&mut self, provider: &str, model: &str, lang: Lang) -> gtk4::Label {
-        let label = gtk4::Label::builder().xalign(0.0).wrap(true)
-            .wrap_mode(gtk4::pango::WrapMode::WordChar).css_classes(["dim-label"]).build();
-        self.update_label(&label, provider, model, lang);
-        self.labels.insert((provider.into(), model.into()), label.downgrade());
-        label
+    pub fn row(&mut self, provider: &str, model: &str, lang: Lang) -> gtk4::FlowBox {
+        let row = gtk4::FlowBox::builder().selection_mode(gtk4::SelectionMode::None)
+            .column_spacing(8).max_children_per_line(3).build();
+        self.update_row(&row, provider, model, lang);
+        self.rows.insert((provider.into(), model.into()), row.downgrade());
+        row
     }
 
-    fn update_label(&self, label: &gtk4::Label, provider: &str, model: &str, lang: Lang) {
+    fn update_row(&self, row: &gtk4::FlowBox, provider: &str, model: &str, lang: Lang) {
+        while let Some(child) = row.first_child() {
+            row.remove(&child);
+        }
         let (free, paid) = self.cache.as_ref().map_or((false, None), |cache| cache.model(provider, model));
-        let text = if let Some(price) = paid {
-            let key = if free { "free-api-model-both" } else { "free-api-model-paid" };
+        let tier_key = match (free, paid.is_some()) {
+            (true, true) => "free-api-model-tier-both",
+            (false, true) => "free-api-model-tier-paid",
+            (true, false) => "free-api-model-free",
+            (false, false) => "free-api-model-unknown",
+        };
+        let tier = gtk4::Label::builder().label(i18n::t(lang, tier_key)).xalign(0.0)
+            .css_classes(["dim-label"]).build();
+        row.insert(&tier, -1);
+
+        if let Some(price) = paid {
             let today = free_api_routes::current_price_date();
             let input = free_api_routes::effective_token_price(&price.input, &today);
             let output = free_api_routes::effective_token_price(&price.output, &today);
-            i18n::tf(lang, key, &[("input", &price_amounts(&input.current)), ("output", &price_amounts(&output.current))])
-        } else {
-            i18n::t(lang, if free { "free-api-model-free" } else { "free-api-model-unknown" })
-        };
-        label.set_label(&text);
+            for (key, price, range) in [
+                ("free-api-input-label", input, self.input_range),
+                ("free-api-output-label", output, self.output_range),
+            ] {
+                let field = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+                let caption = format!("{} {}", i18n::t(lang, key), price_amounts(&price.current));
+                field.append(&gtk4::Label::builder().label(caption).xalign(0.0).selectable(true).build());
+                if !price.current.is_empty() {
+                    field.append(&cost_tag_cell(range, &price.current));
+                }
+                row.insert(&field, -1);
+            }
+        }
     }
 
     pub fn reload(prices: &Rc<RefCell<Self>>, database: PathBuf, lang: Lang) {
@@ -51,10 +73,21 @@ impl ModelPrices {
             match receiver.try_recv() {
                 Ok(Ok(cache)) => {
                     let mut prices = prices.borrow_mut();
+                    let today = free_api_routes::current_price_date();
+                    let mut input_range = CostRange::default();
+                    let mut output_range = CostRange::default();
+                    for price in cache.paid_prices() {
+                        let input = free_api_routes::effective_token_price(&price.input, &today);
+                        let output = free_api_routes::effective_token_price(&price.output, &today);
+                        input_range.observe(minimum_amount(&input.current));
+                        output_range.observe(minimum_amount(&output.current));
+                    }
+                    prices.input_range = input_range;
+                    prices.output_range = output_range;
                     prices.cache = Some(cache);
-                    for ((provider, model), label) in &prices.labels {
-                        if let Some(label) = label.upgrade() {
-                            prices.update_label(&label, provider, model, lang);
+                    for ((provider, model), row) in &prices.rows {
+                        if let Some(row) = row.upgrade() {
+                            prices.update_row(&row, provider, model, lang);
                         }
                     }
                     gtk4::glib::ControlFlow::Break

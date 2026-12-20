@@ -964,7 +964,7 @@ fn build_cloud_model_help_page(
             name.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         }
         model_row.append(&check);
-        model_row.append(&prices.label(&page.id, model, lang));
+        model_row.append(&prices.row(&page.id, model, lang));
         if let Some(store) = store {
             let key = (page.id.clone(), model.clone());
             check.set_active(store.borrow().is_selected(&key));

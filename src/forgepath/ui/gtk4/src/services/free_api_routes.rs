@@ -613,6 +613,10 @@ impl PriceCache {
         })
     }
 
+    pub fn paid_prices(&self) -> impl Iterator<Item = &TokenPrice> {
+        self.paid.values().flat_map(|snapshot| snapshot.models.values())
+    }
+
     pub fn model(&self, provider: &str, model: &str) -> (bool, Option<&TokenPrice>) {
         let provider = match provider {
             "gemini" | "google-aistudio" => "Google AI Studio",
