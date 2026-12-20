@@ -74,13 +74,17 @@ pub(super) fn install(ctx: ActionContext) {
     {
         let parent = window.downgrade();
         let path = settings_path.clone();
+        let state = state.clone();
         let help_window = std::cell::OnceCell::new();
         let action = gtk4::gio::SimpleAction::new("cloud-model-help", None);
         action.set_enabled(path.is_some());
         action.connect_activate(move |_, _| {
             if let (Some(parent), Some(path)) = (parent.upgrade(), path.as_ref()) {
                 let help = help_window.get_or_init(|| {
-                    ui::project_providers::build_cloud_model_help(parent.upcast_ref(), path, s)
+                    let state = state.clone();
+                    ui::project_providers::build_cloud_model_help(parent.upcast_ref(), path, s, move || {
+                        state.borrow().active_project.clone()
+                    })
                 });
                 help.present();
             }

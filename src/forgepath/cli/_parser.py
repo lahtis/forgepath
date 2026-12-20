@@ -7,6 +7,7 @@ import sys
 from forgepath.core.config import load_global_dotenv
 
 from ._analyze import add_analyze_parser
+from ._api_budgets import add_budget_parser
 from ._audit import add_audit_parser
 from ._config import add_config_parser
 from ._errors import add_errors_parser
@@ -38,7 +39,7 @@ def build_config_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     command = argv[0] if argv else ""
-    if command not in {"audit", "analyze", "errors", "graph", "routers", "skills", "status", "monitor"}:
+    if command not in {"api-budgets", "audit", "analyze", "errors", "graph", "routers", "skills", "status", "monitor"}:
         try:
             load_dotenv = os.environ.get("FORGEPATH_LOAD_DOTENV", "1").strip().lower() not in {"0", "false", "no", "off"}
             if load_dotenv:
@@ -46,11 +47,12 @@ def main(argv: list[str] | None = None) -> int:
         except Exception:
             pass
     # Dispatch subcommands while preserving legacy run CLI.
-    if command in {"audit", "analyze", "config", "errors", "graph", "trace", "hardware", "mcp", "providers", "routers", "skills", "status", "monitor"}:
+    if command in {"api-budgets", "audit", "analyze", "config", "errors", "graph", "trace", "hardware", "mcp", "providers", "routers", "skills", "status", "monitor"}:
         parser = argparse.ArgumentParser(prog="forgepath", description="Local Git coding agent")
         subparsers = parser.add_subparsers(dest="command", required=True)
         add_analyze_parser(subparsers)
         add_audit_parser(subparsers)
+        add_budget_parser(subparsers)
         add_config_parser(subparsers)
         add_errors_parser(subparsers)
         add_graph_parser(subparsers)

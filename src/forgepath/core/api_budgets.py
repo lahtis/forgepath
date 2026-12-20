@@ -342,6 +342,14 @@ class ApiBudgetLedger:
                 )
             db.execute("DELETE FROM api_budget_reservations WHERE id=?", (reservation,))
 
+    def scopes(self, project: str) -> list[tuple[str, str]]:
+        with closing(self._connect()) as db:
+            return db.execute(
+                "SELECT service, route FROM api_budget_events WHERE project=? "
+                "UNION SELECT service, route FROM api_budget_reservations WHERE project=?",
+                (project, project),
+            ).fetchall()
+
     def pending(self, scope: BudgetScope) -> list[dict]:
         with closing(self._connect()) as db:
             db.row_factory = sqlite3.Row
@@ -386,6 +394,8 @@ class ApiBudgetLedger:
 
         requests = inputs = outputs = uncertain = debt = unpriced = 0
         costs: dict[str, int] = {}
+        allocated = 0
+        price_sources: set[str] = set()
         lots: dict[str, tuple[int | None, int]] = {}
 
         def debit(tokens: int) -> int:
@@ -402,9 +412,11 @@ class ApiBudgetLedger:
             lots = {key: lot for key, lot in lots.items() if lot[0] is None or when < lot[0]}
             event = json.loads(payload)
             if event["kind"] == "allocation":
+                allocated += event["tokens"]
                 lots[event_id] = event["expires_at"], event["tokens"]
                 debt = debit(debt)
             elif event["kind"] == "correction":
+                allocated -= event["tokens"]
                 expires, remaining = lots[event["allocation"]]
                 reduction = min(remaining, event["tokens"])
                 lots[event["allocation"]] = expires, remaining - reduction
@@ -419,6 +431,7 @@ class ApiBudgetLedger:
                     outputs += output_tokens or 0
                     uncertain += int(event["estimated"] or input_tokens is None or output_tokens is None)
                     if price := event.get("pricing"):
+                        price_sources.add(price["source"])
                         currency = price["currency"]
                         costs[currency] = costs.get(currency, 0) + event["cost_numerator"]
                     else:
@@ -431,4 +444,6 @@ class ApiBudgetLedger:
         return {"requests": requests, "input_tokens": inputs, "output_tokens": outputs,
                 "uncertain_requests": uncertain, "remaining_tokens": remaining,
                 "period_start": start, "period_end": end,
+                "granted_tokens": limit if limit is not None else (allocated if remaining is not None else None),
+                "price_sources": sorted(price_sources),
                 "cost_numerator_by_currency": costs, "unpriced_requests": unpriced}

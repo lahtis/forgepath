@@ -447,6 +447,7 @@ impl ForgepathRunner {
                                     Some("provider_missing_api_key_skip") => "missing_key",
                                     Some("provider_excluded_skip") => "excluded",
                                     Some("provider_context_skip") => "context_skip",
+                                    Some("provider_api_budget_skip") => "api_budget_skip",
                                     Some("model_call_started") => "started",
                                     _ => value["outcome"].as_str()?,
                                 };
@@ -455,6 +456,7 @@ impl ForgepathRunner {
                                         "role": value["role"], "provider": value["provider"], "model": value["model"],
                                         "status": status, "error": value["error_code"],
                                         "provider_code": value["meta"]["provider_code"], "http_status": value["http_status"],
+                                        "budget_service": value["service"], "budget_route": value["route"],
                                         "quota_reason": value["reason"], "wait_seconds": value["wait_seconds"],
                                         "cooldown_until": value["cooldown_until"],
                                         "cooldown_db": value["cooldown_db"], "cooldown_scope": value["cooldown_scope"],
@@ -470,6 +472,7 @@ impl ForgepathRunner {
                                         "node_rpm_limit": value["meta"]["node_rpm_limit"],
                                         "node_rpm_remaining": value["meta"]["node_rpm_remaining"],
                                         "node_rpm_next_at": value["meta"]["node_rpm_next_at"],
+                                        "node_next_attempt_at": value["meta"]["node_next_attempt_at"],
                                         "node_rpm_scope": value["meta"]["node_rpm_scope"],
                                         "node_rpm_db": value["meta"]["node_rpm_db"],
                                     })));

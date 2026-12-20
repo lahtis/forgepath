@@ -847,3 +847,138 @@ coder = ["fixture"]
     reopened.close();
     main.close();
 }
+
+#[test]
+#[ignore = "requires a GTK display and isolated process environment"]
+fn api_budgets_reopens_with_paid_allocation_and_free_usage() {
+    use std::{fs, path::Path, process::Command, time::Instant};
+
+    adw::init().unwrap();
+    let temporary = tempfile::tempdir().unwrap();
+    let dir = temporary.path();
+    std::env::set_var("XDG_CONFIG_HOME", dir.join("config"));
+    std::env::set_var("XDG_CACHE_HOME", dir.join("cache"));
+    std::env::set_var("XDG_DATA_HOME", dir.join("data"));
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    std::env::set_var("PYTHONPATH", &source);
+    let database = dir.join("state.sqlite");
+    let config = dir.join("project.toml");
+    fs::write(&config, format!(r#"
+[agent]
+state_db = {database:?}
+[providers.fixture]
+base_url = "https://fixture.invalid/v1"
+model = "fixture"
+tier = "free"
+[roles]
+planner = ["fixture"]
+coder = ["fixture"]
+[api_budgets]
+project_id = "budget-project"
+[api_budgets.services.fixture.paid]
+enabled = true
+mode = "balance"
+"#)).unwrap();
+    assert!(Command::new("python3").arg("-c").arg(r#"
+import sys
+import time
+from forgepath.core.api_budgets import BudgetScope
+from forgepath.core.state_db import StateDB
+ledger = StateDB(sys.argv[1]).api_budgets
+ledger.record_usage(BudgetScope("budget-project", "fixture", "free"), "free-1",
+                    int(time.time()), run_id="run", attempt_id="1", model="fixture",
+                    input_tokens=12, output_tokens=7)
+"#).arg(&database).status().unwrap().success());
+
+    let project = dir.to_str().unwrap();
+    let mut saved = crate::services::project_settings::load_project_settings(project);
+    saved.core_config_path = config.to_str().unwrap().into();
+    crate::services::project_settings::save_project_settings(&saved).unwrap();
+    let settings = crate::services::settings::default_settings_file().unwrap();
+    fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    fs::write(&settings, "language = \"fi\"\n").unwrap();
+
+    let parent = gtk4::Window::new();
+    let active = project.to_owned();
+    let help = ui::project_providers::build_cloud_model_help(&parent, &settings, Lang::Fi, move || Some(active.clone()));
+    help.present();
+    let button = find::<gtk4::Button>(help.upcast_ref(), &|button| {
+        button.label().as_deref() == Some("API-budjetit ja käyttö")
+    }).unwrap();
+    let open = || {
+        button.emit_clicked();
+        gtk4::Window::list_toplevels().into_iter()
+            .filter_map(|widget| widget.downcast::<gtk4::Window>().ok())
+            .find(|window| window.is_visible() && window.title().as_deref() == Some("API-budjetit ja käyttö"))
+            .unwrap()
+    };
+    let wait_text = |window: &gtk4::Window, text: &str| {
+        let start = Instant::now();
+        let context = glib::MainContext::default();
+        loop {
+            while context.pending() { context.iteration(false); }
+            if find::<gtk4::Label>(window.upcast_ref(), &|label| label.text().contains(text)).is_some() {
+                break;
+            }
+            if start.elapsed() >= Duration::from_secs(8) {
+                find::<gtk4::Label>(window.upcast_ref(), &|label| {
+                    eprintln!("Budget label: {}", label.text());
+                    false
+                });
+                panic!("missing text {text}");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let window = open();
+    wait_text(&window, "Syötetokenit 12");
+    let route = find::<gtk4::ComboBoxText>(window.upcast_ref(), &|_| true).unwrap();
+    assert!(route.set_active_id(Some("fixture/paid")));
+    let tokens = find::<gtk4::Entry>(window.upcast_ref(), &|entry| {
+        entry.placeholder_text().as_deref() == Some("Lisättävät tokenit")
+    }).unwrap();
+    tokens.set_text("150");
+    find::<gtk4::Button>(window.upcast_ref(), &|button| {
+        button.label().as_deref() == Some("Kirjaa paikallinen tokenlisäys")
+    }).unwrap().emit_clicked();
+    wait_text(&window, "Käytettävissä 150");
+    window.close();
+    drop(window);
+
+    let reopened = open();
+    wait_text(&reopened, "Syötetokenit 12");
+    let route = find::<gtk4::ComboBoxText>(reopened.upcast_ref(), &|_| true).unwrap();
+    assert!(route.set_active_id(Some("fixture/paid")));
+    wait_text(&reopened, "Käytettävissä 150");
+    find::<gtk4::Button>(reopened.upcast_ref(), &|button| {
+        button.label().as_deref() == Some("Vie JSON-raportti")
+    }).unwrap().emit_clicked();
+    let chooser = gtk4::Window::list_toplevels().into_iter()
+        .find_map(|widget| widget.downcast::<gtk4::FileChooserDialog>().ok())
+        .unwrap();
+    let folder = gtk4::gio::File::for_path(dir);
+    let context = glib::MainContext::default();
+    let start = Instant::now();
+    while chooser.current_folder().is_none() {
+        while context.pending() { context.iteration(false); }
+        assert!(start.elapsed() < Duration::from_secs(8), "save dialog not ready");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    chooser.set_current_folder(Some(&folder)).unwrap();
+    let start = Instant::now();
+    while !chooser.current_folder().is_some_and(|current| current.equal(&folder)) {
+        while context.pending() { context.iteration(false); }
+        assert!(start.elapsed() < Duration::from_secs(8), "missing export folder");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    chooser.set_current_name("test-report.json");
+    find::<gtk4::Button>(chooser.upcast_ref(), &|button| {
+        button.label().as_deref() == Some("Vie JSON-raportti")
+    }).unwrap().emit_clicked();
+    wait_text(&reopened, "Raportti tallennettu.");
+    let report: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("test-report.json")).unwrap()).unwrap();
+    assert_eq!(report["routes"][0]["input_tokens"], 12);
+    assert_eq!(report["routes"][1]["available_tokens"], 150);
+    reopened.close();
+    help.destroy();
+}

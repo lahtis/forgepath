@@ -167,3 +167,54 @@ def test_monetary_cap_reserves_at_configured_price_and_fails_closed(tmp_path):
     ledger.settle(first, input_tokens=10, output_tokens=10)
     assert ledger.summary(scope, 1, rule)["cost_numerator_by_currency"] == {"USD": 200_000}
     assert reserve("known")[1] is None
+
+
+
+def test_api_budget_cli_allocates_and_reports_local_usage(tmp_path, monkeypatch, capsys):
+    import io
+    import json
+    import time
+
+    from forgepath.cli._parser import main
+    from forgepath.core.state_db import ProviderHealthRow
+
+    database = tmp_path / "state.sqlite"
+    config = tmp_path / "config.toml"
+    config.write_text(f"""
+[agent]
+state_db = "{database}"
+[providers.service]
+base_url = "https://example.invalid/v1"
+model = "model"
+tier = "free"
+[roles]
+planner = ["service"]
+coder = ["service"]
+[api_budgets]
+project_id = "project"
+[api_budgets.services.service.paid]
+enabled = true
+mode = "balance"
+""")
+    db = StateDB(database)
+    now = int(time.time())
+    usage(db.api_budgets, BudgetScope("project", "service", "free"), "call", now, 12, 7)
+    usage(db.api_budgets, BudgetScope("separate", "other-service", "free"), "call", now, 99, 99)
+    db.save_provider_health(ProviderHealthRow("service", "model", open_until=now + 120,
+                                               last_error_code="RATE_LIMIT_EXCEEDED"))
+    options = ["--repo", str(tmp_path), "--config", str(config)]
+    request = {"project_id": "project", "service": "service", "tokens": 150, "expires_at": now + 600}
+    for project in ("wrong-project", "project"):
+        monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({**request, "project_id": project})))
+        assert main(["api-budgets", "allocate", *options]) == (0 if project == "project" else 2)
+        capsys.readouterr()
+
+    assert main(["api-budgets", "report", *options]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["project_id"] == "project"
+    free, paid = report["routes"]
+    assert free["route"] == "free"
+    assert (free["requests"], free["input_tokens"], free["output_tokens"]) == (1, 12, 7)
+    assert free["cooldowns"] == [{"model": "model", "until": now + 120, "reason": "RATE_LIMIT_EXCEEDED"}]
+    assert paid["route"] == "paid"
+    assert paid["granted_tokens"] == paid["available_tokens"] == 150

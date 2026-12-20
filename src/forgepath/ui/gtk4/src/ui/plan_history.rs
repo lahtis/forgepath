@@ -63,6 +63,7 @@ fn attempt_label(index: usize, model: &Value, lang: Lang) -> String {
         "missing_key" => "history-model-missing-key",
         "excluded" => "history-model-excluded",
         "context_skip" => "history-model-context-skip",
+        "api_budget_skip" => "history-model-api-budget-skip",
         _ => "history-pending",
     };
     let mut line = format!(
@@ -175,6 +176,24 @@ fn attempt_label(index: usize, model: &Value, lang: Lang) -> String {
                     "history-model-node-rpm-next",
                     &[("time", time.as_str())],
                 )
+            ));
+        }
+    }
+    if field(model, "status") == "api_budget_skip" {
+        let reason = field(model, "quota_reason");
+        let key = reason.replace('_', "-");
+        let text = i18n::t(lang, &key);
+        line.push_str(&format!(
+            " · {} / {} · {text}",
+            field(model, "budget_service"), field(model, "budget_route"),
+        ));
+        if let Some(time) = model["node_next_attempt_at"].as_f64().and_then(|next| {
+            gtk4::glib::DateTime::from_unix_local(next.ceil() as i64).ok()
+                .and_then(|date| date.format("%Y-%m-%d %H:%M:%S").ok())
+        }) {
+            line.push_str(&format!(
+                " · {}",
+                i18n::tf(lang, "api-budget-retry-at", &[("time", time.as_str())]),
             ));
         }
     }
@@ -638,6 +657,19 @@ mod tests {
             "Vastausvaraus 1500 tokenia", "Syötebudjetti 2596 tokenia",
             "paikallisen moottorin raja", "roolin oletus",
         ] {
+            assert!(text.contains(expected), "{text}");
+        }
+    }
+
+    #[test]
+    fn shows_api_budget_skip_and_retry_time() {
+        let row = json!({
+            "role": "coder", "provider": "service", "model": "small",
+            "status": "api_budget_skip", "budget_service": "service", "budget_route": "free",
+            "quota_reason": "api_budget_tokens_exhausted", "node_next_attempt_at": 1800000000,
+        });
+        let text = attempt_label(0, &row, Lang::Fi);
+        for expected in ["API-budjetti esti kutsun", "service / free", "Tokenbudjetti ei riitä", "Mahdollinen uusi yritys"] {
             assert!(text.contains(expected), "{text}");
         }
     }

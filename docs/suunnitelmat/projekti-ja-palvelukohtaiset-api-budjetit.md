@@ -1,6 +1,6 @@
 # Projekti- ja palvelukohtaiset API-budjetit
 
-Projekti voi sallia tietyn palvelun maksullisen API-reitin ja rajata siihen käytettävät tokenit. Ilmaisen reitin kutsut kertyvät omaan laskuriinsa. Molemmista näkyvät samassa näkymässä toteutunut käyttö, voimassa olevat rajat ja eston syy. Hinta tulee [API-hintaseurannasta](pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-price-4--pilvimallien-api-hintaseuranta).
+Projekti voi sallia tietyn palvelun maksullisen API-reitin ja rajata siihen käytettävät tokenit. Ilmaisen reitin kutsut kertyvät omaan laskuriinsa. Molemmista näkyvät samassa näkymässä toteutunut käyttö, voimassa olevat rajat ja eston syy. Hintakatalogiin suunniteltu kytkentä käyttää [API-hintaseurantaa](pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-price-4--pilvimallien-api-hintaseuranta).
 
 ## Maksullinen reitti
 
@@ -42,7 +42,7 @@ Käytä pysyvää projektitunnusta, palvelu- tai yhteysprofiilin tunnusta ja rei
 | **Seuraava yritys tai rajajakso** | Aikaisin tiedossa oleva yrityshetki, kiintiön nollautuminen tai budjetin uusiutuminen. Jos saldo vaatii lisäystä, näytä se. |
 | **Viimeksi päivitetty** | Käytön ja hintojen tarkistusaika, lähde ja puuttuva tai vanhentunut tieto. |
 
-Ensimmäinen näkymä on **Projektin asetukset → Mallit ja palvelut → Budjetit ja käyttö**. Näytä projektin yhteenveto ja palvelukohtaiset ilmaiset ja maksulliset rivit. GTK4:n Ajohistoria näyttää jokaisen yrityksen valinnan tai ohituksen syyn. Näytä lähestyvän rajan varoitus myös silloin, kun käyttö on vielä sallittu.
+Avaa erillinen ikkuna kohdasta **Pilvimallien valinta-apu → API-budjetit ja käyttö**. Näytä projektin yhteenveto ja palvelukohtaiset ilmaiset ja maksulliset rivit. GTK4:n Ajohistoria näyttää jokaisen yrityksen valinnan tai ohituksen syyn. Näytä lähestyvän rajan varoitus myös silloin, kun käyttö on vielä sallittu.
 
 ## Kutsun elinkaari
 
@@ -77,7 +77,7 @@ period_seconds = 86400
 token_limit = 100000
 ```
 
-`StateDB.api_budgets` käyttää nykyistä SQLite-tietokantaa. Rajapinnan `allocate`, `correct` ja `record_usage` tallentavat tapahtuman omalla tunnisteellaan. `summary` laskee käytön ja jäljellä olevan tokenmäärän uudelleen valitulle ajanhetkelle. Vanheneva saldo käytetään ensin. Käytössä olevan lisäyksen oikaisu voi aiheuttaa näkyvän alijäämän. Tuntemattomasta käytöstä jää erillinen epävarman kutsun laskuri. API-BUDGET-2 kytkee reitityksen ja varaukset seuraavasti. API-BUDGET-3 lisää GTK4:ään tokenlisäykset ja käyttöraportit.
+`StateDB.api_budgets` käyttää nykyistä SQLite-tietokantaa. Rajapinnan `allocate`, `correct` ja `record_usage` tallentavat tapahtuman omalla tunnisteellaan. `summary` laskee käytön ja jäljellä olevan tokenmäärän uudelleen valitulle ajanhetkelle. Vanheneva saldo käytetään ensin. Käytössä olevan lisäyksen oikaisu voi aiheuttaa näkyvän alijäämän. Tuntemattomasta käytöstä jää erillinen epävarman kutsun laskuri. API-BUDGET-2 kytkee reitityksen ja varaukset seuraavasti. API-BUDGET-3 käyttää tätä kirjanpitoa GTK4:n erillisessä budjetti-ikkunassa.
 
 ## Toteutettu reitityskytkentä
 
@@ -100,4 +100,12 @@ output_minor_per_million = 100
 source = "Tarjoajan hinnasto, tarkistettu 2026-12-20"
 ```
 
-Varaukseen tallennetaan käytetty hintaversio. Maksullinen kutsu estyy, jos rahakatto on käytössä ja sovellettava hinta tai jakson aiempi kustannustieto puuttuu. Automaattinen hintakatalogin kytkentä ja hintojen näyttö GTK4:ssä ovat jatkotöitä.
+Varaukseen tallennetaan käytetty hintaversio. Maksullinen kutsu estyy, jos rahakatto on käytössä ja sovellettava hinta tai jakson aiempi kustannustieto puuttuu. Automaattinen hintakatalogin kytkentä on jatkotyö. Budjetti-ikkuna näyttää arvioidun kustannuksen valuutan pienimmissä yksiköissä, käytössä tallennetut hintalähteet ja hinnattomien pyyntöjen määrän.
+
+## GTK4:n käyttöönotto
+
+Valitse projekti pääikkunassa ja avaa **Pilvimallien valinta-apu → API-budjetit ja käyttö**. Ikkuna käyttää samaa konfiguraation ja SQLite-tilan valintaa kuin GTK4:n suunnitelma-ajo. Aseta projektin TOML-tiedostoon `api_budgets.project_id` ja pidä `agent.state_db` käytössä. Aseta valinnaiset palvelu- ja reittisäännöt samaan TOML-tiedostoon.
+
+Valitse palvelu ja reitti. Käytössä olevan maksullisen `balance`-reitin lisäys kirjataan heti paikalliseen saldoon. Valinnainen vanhenemispäivä tarkoittaa kyseisen päivän alkua UTC-ajassa. Päivitä-painike lukee ajan tasalla olevan käyttötilin. Ikkunassa näkyvät reitille kohdistettavat tallennetut malli- ja solmujäähyt. Tarjoajatilin yhteiset kiintiöohitukset näkyvät Ajohistoriassa, kun ajo havaitsee ne. JSON-vienti sisältää valitun projektin kaikki raportoidut reitit.
+
+Komentorivillä saman raportin saa komennolla `forgepath api-budgets report --repo POLKU --config ASETUKSET`. Raportti sisältää yhteenvedon. Täydellinen varmuuskopio tehdään SQLite-tietokannasta.

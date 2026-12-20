@@ -23,3 +23,7 @@ cargo run --locked --manifest-path src/forgepath/ui/gtk4/Cargo.toml --features g
 - [Kehitys ja testaus](docs/fi/kehitys.md)
 - [Asetukset, AI-perusasetukset ja profiilit](docs/fi/asetukset-ja-profiilit.md)
 - [Kehityssuunnitelmat](docs/fi/README.md#suunnitelmat)
+
+### API budgets
+
+Select a project, then open **Cloud model help → API budgets and usage**. The window uses the run configuration and routing database for that project. Enable SQLite state and configure `api_budgets.project_id` in the core TOML. Select a service and route to inspect its usage. Enabled paid balance routes accept local token allocations. Export saves a JSON summary for all reported routes.

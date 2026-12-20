@@ -1006,7 +1006,9 @@ fn build_cloud_model_help_page(
     CloudModelHelpWidgets { frame, model_rows }
 }
 
-pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::PathBuf, lang: Lang) -> gtk4::Window {
+pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::PathBuf, lang: Lang,
+    active_project: impl Fn() -> Option<String> + 'static,
+) -> gtk4::Window {
     let t = i18n::I18n::new(lang);
     let saved = settings::load_settings(settings_path);
     let database = settings_path.parent().and_then(Path::parent).and_then(Path::parent)
@@ -1082,6 +1084,25 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     let price_tracking = gtk4::Button::with_label(&t.text("ui-cloud-model-nav-price-tracking"));
     navigation.append(&model_selection);
     navigation.append(&price_tracking);
+    let budgets = gtk4::Button::with_label(&t.text("api-budget-title"));
+    let budget_window = std::cell::RefCell::new(None::<(Option<String>, gtk4::glib::WeakRef<gtk4::Window>)>);
+    let help = window.downgrade();
+    budgets.connect_clicked(move |_| {
+        let Some(help) = help.upgrade() else { return };
+        let project = active_project();
+        if let Some((open_project, open)) = budget_window.borrow().as_ref() {
+            if let Some(open) = open.upgrade() {
+                if open_project == &project {
+                    open.present();
+                    return;
+                }
+                open.close();
+            }
+        }
+        let open = super::api_budgets::present(&help, project.clone(), lang);
+        *budget_window.borrow_mut() = Some((project, open.downgrade()));
+    });
+    navigation.append(&budgets);
     let sidebar = gtk4::ScrolledWindow::builder()
         .min_content_width(300)
         .hscrollbar_policy(gtk4::PolicyType::Never)
