@@ -9,6 +9,21 @@ from contextlib import closing
 from dataclasses import asdict, dataclass, field
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS api_budget_reservations (
+    id TEXT PRIMARY KEY,
+    project TEXT NOT NULL,
+    service TEXT NOT NULL,
+    route TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    input_tokens INTEGER NOT NULL,
+    output_tokens INTEGER NOT NULL,
+    model TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    pricing TEXT
+);
+CREATE INDEX IF NOT EXISTS api_budget_reservation_scope
+    ON api_budget_reservations(project, service, route);
+
 CREATE TABLE IF NOT EXISTS api_budget_events (
     sequence INTEGER PRIMARY KEY,
     project TEXT NOT NULL,
@@ -51,6 +66,7 @@ class BudgetRule:
     period_seconds: int | None = None
     money_limit_minor: int | None = None
     currency: str | None = None
+    prices: dict[str, dict] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, raw: dict, route: str) -> BudgetRule:
@@ -76,6 +92,17 @@ class BudgetRule:
                 raise ValueError("A monetary cap requires a paid route and an uppercase currency code")
         elif rule.currency is not None:
             raise ValueError("Currency requires money_limit_minor")
+        if not isinstance(rule.prices, dict) or (rule.prices and rule.money_limit_minor is None):
+            raise ValueError("Model prices require a monetary cap")
+        for model, quote in rule.prices.items():
+            _identifier(model, "priced model")
+            if not isinstance(quote, dict) or set(quote) != {
+                "input_minor_per_million", "output_minor_per_million", "source",
+            }:
+                raise ValueError("A model price needs input and output prices per million tokens and a source")
+            _integer(quote["input_minor_per_million"], "input price")
+            _integer(quote["output_minor_per_million"], "output price")
+            _identifier(quote["source"], "price source")
         return rule
 
 
@@ -110,7 +137,7 @@ class ApiBudgetConfig:
         if self.project_id is None:
             return {}
         return {"project_id": self.project_id, "services": {
-            service: {route: {key: value for key, value in asdict(rule).items() if value is not None}
+            service: {route: {key: value for key, value in asdict(rule).items() if value is not None and (key != "prices" or value)}
                       for route, rule in routes.items()}
             for service, routes in self.services.items()
         }}
@@ -202,14 +229,149 @@ class ApiBudgetLedger:
                 "VALUES (?, ?, ?, ?, ?, ?)", (*key, at, payload),
             )
 
+    def reserve(
+        self, scope: BudgetScope, at: int, rule: BudgetRule | None, *,
+        input_tokens: int, output_tokens: int, model: str, run_id: str,
+    ) -> tuple[str | None, str | None]:
+        from uuid import uuid4
+
+        key = scope.values()
+        _integer(at, "at")
+        _integer(input_tokens, "input_tokens")
+        _integer(output_tokens, "output_tokens")
+        if (rule is not None and not rule.enabled) or (scope.route == "paid" and rule is None):
+            return None, "api_budget_route_disabled"
+        pricing = None
+        if rule is not None and rule.money_limit_minor is not None:
+            quote = rule.prices.get(model)
+            if quote is None:
+                return None, "api_budget_price_unavailable"
+            pricing = {**quote, "currency": rule.currency}
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if rule is not None and rule.mode == "period" and at < rule.period_start:
+                return None, "api_budget_period_not_started"
+            limited = rule is not None and rule.mode != "unlimited"
+            summary = self._summary(db, scope, at, rule) if limited or pricing is not None else {}
+            remaining = summary.get("remaining_tokens")
+            if remaining is not None:
+                held = db.execute(
+                    "SELECT COALESCE(SUM(input_tokens + output_tokens), 0) FROM api_budget_reservations "
+                    "WHERE project=? AND service=? AND route=?", key,
+                ).fetchone()[0]
+                if input_tokens + output_tokens > remaining - held:
+                    return None, "api_budget_tokens_exhausted"
+            if pricing is not None:
+                # The numerator of minor currency units per million tokens avoids per-call rounding.
+                if summary["unpriced_requests"] or any(
+                    currency != rule.currency for currency in summary["cost_numerator_by_currency"]
+                ):
+                    return None, "api_budget_pricing_history_unavailable"
+                pending = db.execute(
+                    "SELECT input_tokens, output_tokens, pricing FROM api_budget_reservations "
+                    "WHERE project=? AND service=? AND route=?", key,
+                )
+                held_cost = 0
+                for pending_input, pending_output, pending_quote in pending:
+                    if pending_quote is None:
+                        return None, "api_budget_pricing_history_unavailable"
+                    pending_price = json.loads(pending_quote)
+                    if pending_price["currency"] != rule.currency:
+                        return None, "api_budget_pricing_history_unavailable"
+                    held_cost += self._cost_numerator(pending_price, pending_input, pending_output)
+                spent = summary["cost_numerator_by_currency"].get(rule.currency, 0)
+                if spent + held_cost + self._cost_numerator(pricing, input_tokens, output_tokens) > (
+                    rule.money_limit_minor * 1_000_000
+                ):
+                    return None, "api_budget_money_exhausted"
+
+            reservation = uuid4().hex
+            db.execute(
+                "INSERT INTO api_budget_reservations VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (reservation, *key, at, input_tokens, output_tokens, model, run_id,
+                 json.dumps(pricing) if pricing is not None else None),
+            )
+            return reservation, None
+
+    @staticmethod
+    def _cost_numerator(pricing: dict, input_tokens: int, output_tokens: int) -> int:
+        return (pricing["input_minor_per_million"] * input_tokens
+                + pricing["output_minor_per_million"] * output_tokens)
+
+    def settle(
+        self, reservation: str, *, input_tokens: int | None = None,
+        output_tokens: int | None = None, total_tokens: int | None = None, unsent: bool = False,
+    ) -> None:
+        for label, amount in (("input_tokens", input_tokens), ("output_tokens", output_tokens),
+                              ("total_tokens", total_tokens)):
+            if amount is not None:
+                _integer(amount, label)
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT project, service, route, at, input_tokens, output_tokens, model, run_id, pricing "
+                "FROM api_budget_reservations WHERE id=?", (reservation,),
+            ).fetchone()
+            if row is None:
+                return
+            project, service, route, at, estimate_in, estimate_out, model, run_id, quote = row
+            if not unsent:
+                estimated = input_tokens is None or output_tokens is None
+                if estimated and total_tokens is not None:
+                    if input_tokens is None and output_tokens is not None:
+                        input_tokens = max(0, total_tokens - output_tokens)
+                    elif output_tokens is None and input_tokens is not None:
+                        output_tokens = max(0, total_tokens - input_tokens)
+                    else:
+                        input_tokens = min(total_tokens, estimate_in)
+                        output_tokens = total_tokens - input_tokens
+                measured_in = estimate_in if input_tokens is None else input_tokens
+                measured_out = estimate_out if output_tokens is None else output_tokens
+                event = {
+                    "kind": "usage", "model": model, "run_id": run_id, "attempt_id": reservation,
+                    "input_tokens": measured_in, "output_tokens": measured_out, "estimated": estimated,
+                }
+                if quote is not None:
+                    price = json.loads(quote)
+                    event["pricing"] = price
+                    event["cost_numerator"] = self._cost_numerator(price, measured_in, measured_out)
+                payload = json.dumps(event, sort_keys=True)
+                db.execute(
+                    "INSERT INTO api_budget_events(project, service, route, event_id, recorded_at, payload) "
+                    "VALUES (?, ?, ?, ?, ?, ?)", (project, service, route, reservation, at, payload),
+                )
+            db.execute("DELETE FROM api_budget_reservations WHERE id=?", (reservation,))
+
+    def pending(self, scope: BudgetScope) -> list[dict]:
+        with closing(self._connect()) as db:
+            db.row_factory = sqlite3.Row
+            return [dict(row) for row in db.execute(
+                "SELECT id, at, input_tokens, output_tokens, model, run_id "
+                "FROM api_budget_reservations WHERE project=? AND service=? AND route=? ORDER BY at, id",
+                scope.values(),
+            )]
+
     def summary(self, scope: BudgetScope, at: int, rule: BudgetRule | None = None) -> dict:
         _integer(at, "at")
-        with closing(self._connect()) as db:
-            rows = db.execute(
-                "SELECT event_id, recorded_at, payload FROM api_budget_events "
-                "WHERE project=? AND service=? AND route=? AND recorded_at<=? ORDER BY recorded_at, sequence",
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN")
+            report = self._summary(db, scope, at, rule)
+            reserved = db.execute(
+                "SELECT COALESCE(SUM(input_tokens + output_tokens), 0) FROM api_budget_reservations "
+                "WHERE project=? AND service=? AND route=? AND at<=?",
                 (*scope.values(), at),
-            ).fetchall()
+            ).fetchone()[0]
+            remaining = report["remaining_tokens"]
+            return {**report, "reserved_tokens": reserved,
+                    "available_tokens": None if remaining is None else remaining - reserved}
+
+    @staticmethod
+    def _summary(db: sqlite3.Connection, scope: BudgetScope, at: int, rule: BudgetRule | None) -> dict:
+        rows = db.execute(
+            "SELECT event_id, recorded_at, payload FROM api_budget_events "
+            "WHERE project=? AND service=? AND route=? AND recorded_at<=? ORDER BY recorded_at, sequence",
+            (*scope.values(), at),
+        ).fetchall()
 
         start = end = limit = None
         if rule is not None and rule.mode == "period":
@@ -222,7 +384,8 @@ class ApiBudgetLedger:
                 start = end = anchor
                 limit = 0
 
-        requests = inputs = outputs = uncertain = debt = 0
+        requests = inputs = outputs = uncertain = debt = unpriced = 0
+        costs: dict[str, int] = {}
         lots: dict[str, tuple[int | None, int]] = {}
 
         def debit(tokens: int) -> int:
@@ -255,6 +418,11 @@ class ApiBudgetLedger:
                     inputs += input_tokens or 0
                     outputs += output_tokens or 0
                     uncertain += int(event["estimated"] or input_tokens is None or output_tokens is None)
+                    if price := event.get("pricing"):
+                        currency = price["currency"]
+                        costs[currency] = costs.get(currency, 0) + event["cost_numerator"]
+                    else:
+                        unpriced += 1
         remaining = None
         if limit is not None:
             remaining = limit - inputs - outputs
@@ -262,4 +430,5 @@ class ApiBudgetLedger:
             remaining = sum(tokens for expires, tokens in lots.values() if expires is None or at < expires) - debt
         return {"requests": requests, "input_tokens": inputs, "output_tokens": outputs,
                 "uncertain_requests": uncertain, "remaining_tokens": remaining,
-                "period_start": start, "period_end": end}
+                "period_start": start, "period_end": end,
+                "cost_numerator_by_currency": costs, "unpriced_requests": unpriced}

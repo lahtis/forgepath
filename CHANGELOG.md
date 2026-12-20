@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Enforce opt-in project API budgets on primary and fallback routes with shared reservations, persistent usage, and optional monetary caps.
 - Persist project API budget rules, paid token allocations and corrections, and free or paid usage in the routing state database.
 - Document project and provider API budgets, token allocations, and persistent free-route usage tracking.
 - Persist token-price changes and show percentage and direction columns in pricing history.

@@ -80,3 +80,90 @@ currency = "USD"
     assert AgentConfig.from_dict(config.to_dict()).api_budgets == config.api_budgets
     with pytest.raises(ValueError, match="project_id"):
         AgentConfig.from_dict({"api_budgets": {"services": {"example": {}}}})
+
+
+def test_parallel_reservations_release_unsent_and_keep_estimated_usage(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    path = tmp_path / "state.sqlite"
+    ledger = StateDB(path).api_budgets
+    scope = BudgetScope("project", "service", "paid")
+    rule = BudgetRule(enabled=True)
+    ledger.allocate(scope, "funding", 1, 100)
+
+    def reserve(ledger):
+        return ledger.reserve(scope, 2, rule, input_tokens=20, output_tokens=40, model="m", run_id="run")
+
+    second = StateDB(path).api_budgets
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        outcomes = list(workers.map(reserve, (ledger, second)))
+    held = [reservation for reservation, _ in outcomes if reservation]
+    assert len(held) == 1
+    assert second.pending(scope)[0]["id"] == held[0]
+    assert ledger.summary(scope, 2)["reserved_tokens"] == 60
+    assert ledger.summary(scope, 2)["available_tokens"] == 40
+    assert (None, "api_budget_tokens_exhausted") in outcomes
+    second.settle(held[0], unsent=True)
+    assert ledger.summary(scope, 2)["requests"] == 0
+    reservation, reason = reserve(ledger)
+    assert reason is None
+    ledger.settle(reservation, input_tokens=12)
+    ledger.settle(reservation, input_tokens=12)
+    summary = second.summary(scope, 2)
+    assert summary["remaining_tokens"] == 48
+    assert summary["uncertain_requests"] == 1
+    assert summary["requests"] == 1
+
+
+def test_router_blocks_unfunded_paid_fallback_and_free_period_renews(tmp_path, monkeypatch):
+    from forgepath.core.api_budgets import ApiBudgetConfig
+    from forgepath.core.providers.openai_compat import ProviderEndpoint
+    from forgepath.core.router import ModelRouter, ProvidersUnavailableError
+    from forgepath.core.routing_simulation import VirtualClock
+
+    now = VirtualClock(epoch=100)
+    free = ProviderEndpoint("free", "https://free.example/v1", "m", tier="free", extra_body={"max_tokens": 1})
+    paid = ProviderEndpoint("paid", "https://paid.example/v1", "m", tier="paid")
+    db = StateDB(tmp_path / "state.sqlite")
+    free_scope = BudgetScope("project", "free", "free")
+    usage(db.api_budgets, free_scope, "fill", 100, 100, 0)
+    router = ModelRouter({"coder": [free, paid]}, clock=now, state_db=db, model_policy="off")
+    router.api_budgets = ApiBudgetConfig("project", {
+        "free": {"free": BudgetRule(True, "period", token_limit=100, period_start=100, period_seconds=60)},
+    })
+    calls = []
+
+    def respond(endpoint, *_args, **_kwargs):
+        calls.append(endpoint.name)
+        return ("ok", {"prompt_tokens": 2, "completion_tokens": 1}, "stop", 200, {})
+
+    monkeypatch.setattr(router, "_call_provider", respond)
+    with pytest.raises(ProvidersUnavailableError, match="api_budget_route_disabled"):
+        router.complete("coder", "system", "prompt")
+    assert calls == []
+    now.sleep(60)
+    reply = router.complete("coder", "system", "prompt")
+    assert reply.provider_used == "free"
+    assert calls == ["free"]
+    assert db.api_budgets.summary(free_scope, 160, router.api_budgets.services["free"]["free"])["remaining_tokens"] == 97
+
+
+def test_monetary_cap_reserves_at_configured_price_and_fails_closed(tmp_path):
+    ledger = StateDB(tmp_path / "state.sqlite").api_budgets
+    scope = BudgetScope("project", "service", "paid")
+    rule = BudgetRule.from_dict({
+        "enabled": True, "mode": "unlimited", "money_limit_minor": 1, "currency": "USD",
+        "prices": {"known": {"input_minor_per_million": 10_000,
+                             "output_minor_per_million": 10_000, "source": "test price list"}},
+    }, "paid")
+
+    def reserve(model):
+        return ledger.reserve(scope, 1, rule, input_tokens=20, output_tokens=40, model=model, run_id="run")
+
+    assert reserve("unknown") == (None, "api_budget_price_unavailable")
+    first, reason = reserve("known")
+    assert reason is None
+    assert reserve("known") == (None, "api_budget_money_exhausted")
+    ledger.settle(first, input_tokens=10, output_tokens=10)
+    assert ledger.summary(scope, 1, rule)["cost_numerator_by_currency"] == {"USD": 200_000}
+    assert reserve("known")[1] is None

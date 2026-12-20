@@ -17,10 +17,11 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
   - Ilmaiset API-reitit ja maksulliset tokenhinnat ovat GTK4:ssä omilla välilehdillään. Vertailuvälilehti näyttää ilmaisen ja maksullisen reitin rinnakkain, ja muuttuneet maksulliset hinnat säilytetään SQLite-historiassa. Mallikohtaisessa historiassa näkyvät havaintoaika, vanhat ja uudet hinnat sekä omissa sarakkeissaan hinnan suunta ja prosenttimuutos. Mallikatalogi näyttää hintatasot ja maksulliset hinnat samasta välimuistista. Hintariveillä näytetään tokenihinnat ja niiden ehdot. Vertailussa näkyvät reittikohtaiset lähdelinkit ja tarkistusajat. OpenRouterin dokumentoidut ilmaiskäytön rajat päivittyvät lähteestä, ja tunnettu tokenhinnan osa säilyy, vaikka toinen puuttuu. Varmennettu OpenRouterin, Groqin ja Googlen julkaisemilla aineistoilla sekä välimuisti- ja historiatesteillä. Reitityskytkentä kuuluu ML-ROUTE-2:een.
 - [x] **API-BUDGET-1** Toteuta projektin palvelukohtaiset budjettisäännöt, maksullisten tokenien lisäykset ja pysyvä käyttötili ilmaisille ja maksullisille reiteille. [Budjettisuunnitelma](docs/suunnitelmat/projekti-ja-palvelukohtaiset-api-budjetit.md)
   - Riippuvuudet. Nykyiset projektiasetukset, SQLite-reititystila ja ML-PRICE-4 (valmis).
-- [ ] **API-BUDGET-2** Kytke budjetin tarkistus, tokenvaraus, täsmäytys ja ilmaislaskurit reititykseen ja varamalleihin.
+- [x] **API-BUDGET-2** Kytke budjetin tarkistus, tokenvaraus, täsmäytys ja ilmaislaskurit reititykseen ja varamalleihin.
   - Riippuvuudet. API-BUDGET-1 (valmis) ja nykyinen kiintiö- ja jäähylogiikka (valmis).
+  - Reititin käyttää SQLite-varauksia ilmaisille, paikallisille ja maksullisille reiteille. Rahakaton hinnat tulevat projektin mallikohtaisista asetuksista. Hintakatalogin automaattinen kytkentä on jatkotyö.
 - [ ] **API-BUDGET-3** Lisää GTK4:n budjettinäkymä, tokenlisäykset, Ajohistorian ohitussyyt ja paikallinen raporttivienti.
-  - Riippuvuudet. API-BUDGET-1 (valmis), API-BUDGET-2 (avoin), GTK4:n Mallit ja palvelut sekä Ajohistoria (valmiita).
+  - Riippuvuudet. API-BUDGET-1 ja API-BUDGET-2 (valmiita), GTK4:n Mallit ja palvelut sekä Ajohistoria (valmiita).
 - [ ] **ML-ROUTE-2** Valitse [mallit ja varamallit projektin asetusten perusteella](docs/suunnitelmat/pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-route-2--projektin-asetuksiin-perustuva-reititys). Rajaa pakollisilla ehdoilla, järjestä käyttötarkoituksen mukaan ja näytä valinnan syy Ajohistoriassa.
   - Riippuvuudet. ML-CATALOG-1 (avoin) sekä nykyiset projektin rooliketjut ja varamallireititys (valmis, ajonaikainen edellytys).
 - [ ] **ML-SHARE-3** Suunnittele [mallikatalogin tietojen jakaminen](docs/suunnitelmat/pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-share-3--jakaminen-myöhemmin) myöhemmässä vaiheessa.

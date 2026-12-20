@@ -77,4 +77,27 @@ period_seconds = 86400
 token_limit = 100000
 ```
 
-`StateDB.api_budgets` käyttää nykyistä SQLite-tietokantaa. Rajapinnan `allocate`, `correct` ja `record_usage` tallentavat tapahtuman omalla tunnisteellaan. `summary` laskee käytön ja jäljellä olevan tokenmäärän uudelleen valitulle ajanhetkelle. Vanheneva saldo käytetään ensin. Käytössä olevan lisäyksen oikaisu voi aiheuttaa näkyvän alijäämän. Tuntemattomasta käytöstä jää erillinen epävarman kutsun laskuri. API-BUDGET-2 kytkee reitityksen ja varaukset. API-BUDGET-3 lisää GTK4:ään tokenlisäykset ja käyttöraportit.
+`StateDB.api_budgets` käyttää nykyistä SQLite-tietokantaa. Rajapinnan `allocate`, `correct` ja `record_usage` tallentavat tapahtuman omalla tunnisteellaan. `summary` laskee käytön ja jäljellä olevan tokenmäärän uudelleen valitulle ajanhetkelle. Vanheneva saldo käytetään ensin. Käytössä olevan lisäyksen oikaisu voi aiheuttaa näkyvän alijäämän. Tuntemattomasta käytöstä jää erillinen epävarman kutsun laskuri. API-BUDGET-2 kytkee reitityksen ja varaukset seuraavasti. API-BUDGET-3 lisää GTK4:ään tokenlisäykset ja käyttöraportit.
+
+## Toteutettu reitityskytkentä
+
+Kun `api_budgets.project_id` asetetaan, Forgepath kirjaa myös ilmaiset ja paikalliset kutsut. Maksullinen reitti edellyttää käyttölupaa ja budjettisääntöä. Reitti määräytyy päätepisteen `tier`-arvosta (`free`, `paid` tai `local`). Sääntö etsitään ensin määritetyn poolisolmun tunnisteella, muutoin tarjoajan tunnisteella. SQLite-tila tarvitaan budjetoidussa ajossa.
+
+Ennen lähetystä varataan tokenit. Lähettämättä jäänyt kutsu vapauttaa varauksen. Puuttuva käyttöluku kirjataan arvioituna. Keskeytyneestä prosessista jäänyt avoin varaus näkyy `StateDB.api_budgets.pending`-kyselyssä. Sen voi täsmäyttää samalla `settle`-rajapinnalla. Avoin varaus lasketaan mukaan käytettävissä olevaan saldoon. Budjettiohitus kirjataan `provider_api_budget_skip`-tapahtumana. Jakson vaihtuessa reititin voi yrittää uudelleen nykyisen kiintiöpolitiikan odotus- ja uusintarajoissa.
+
+Rahakatto käyttää tällä hetkellä projektissa annettua mallikohtaista hintaa. Hinnat ovat valuutan pienimpiä yksiköitä miljoonaa tokenia kohti. Esimerkin arvot ovat havainnollistavia.
+
+```toml
+[api_budgets.services.example-provider.paid]
+enabled = true
+mode = "balance"
+money_limit_minor = 400
+currency = "USD"
+
+[api_budgets.services.example-provider.paid.prices."example-model"]
+input_minor_per_million = 25
+output_minor_per_million = 100
+source = "Tarjoajan hinnasto, tarkistettu 2026-12-20"
+```
+
+Varaukseen tallennetaan käytetty hintaversio. Maksullinen kutsu estyy, jos rahakatto on käytössä ja sovellettava hinta tai jakson aiempi kustannustieto puuttuu. Automaattinen hintakatalogin kytkentä ja hintojen näyttö GTK4:ssä ovat jatkotöitä.

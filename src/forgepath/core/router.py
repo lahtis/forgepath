@@ -49,6 +49,7 @@ from .model_quality import (
     selection_score,
 )
 from .model_sync import fetch_model_ids, model_in_list, suggest_available_model
+from .api_budgets import ApiBudgetConfig, BudgetScope
 from .observability import get_current_trace, record_event, record_llm_io, trace_span
 from .output_guard import guard_output
 from .pool import Node, NodePool, NodeSlot, nodes_from_config, pool_config_from_dict
@@ -218,6 +219,7 @@ class ModelRouter:
         self._restored_quota_keys: set[tuple[str, str, str]] = set()
         self.model_quality = model_quality if model_quality is not None else ModelQualityConfig()
         self.provider_configs = {}
+        self.api_budgets = ApiBudgetConfig()
         self.response_tokens: dict[str, int | None] = {}
         self._limit_files = limit_files
         self._limit_catalog = self._make_limit_catalog(self.rate_limits, template_limits)
@@ -325,6 +327,7 @@ class ModelRouter:
             dotenv_path=str(getattr(config, "dotenv_path", "") or ""),
         )
         router.provider_configs = dict(config.providers)
+        router.api_budgets = config.api_budgets
         router.response_tokens = {"planner": config.planner_response_tokens, "coder": config.coder_response_tokens}
         router.response_tokens.update(
             (role, settings.response_tokens)
@@ -419,6 +422,7 @@ class ModelRouter:
         self.role_chains = role_chains
         self.provider_endpoints = providers
         self.provider_configs = dict(new_config.providers)
+        self.api_budgets = new_config.api_budgets
         self.response_tokens = {"planner": new_config.planner_response_tokens, "coder": new_config.coder_response_tokens}
         self.response_tokens.update(
             (role, settings.response_tokens)
@@ -1303,6 +1307,12 @@ class ModelRouter:
             lan_allowlist = self.lan_allowlist
             provider_configs = dict(getattr(self, "provider_configs", {}) or {})
             response_tokens = self.response_tokens.get(role)
+            api_budgets = self.api_budgets
+            budget_ledger = getattr(self.state_db, "api_budgets", None)
+        trace = get_current_trace()
+        api_budget_run_id = trace.request_id if trace else (
+            uuid4().hex if api_budgets.project_id is not None else ""
+        )
         if not candidates and not (pool and any(
             not slot.node.role or slot.node.role == role for slot in pool.slots.values()
         )):
@@ -1693,6 +1703,27 @@ class ModelRouter:
                 if output_key == "max_completion_tokens":
                     extra.pop("max_tokens", None)
                 request_endpoint = replace(request_endpoint, extra_body=extra)
+            route = ep.tier
+            service = node_name if node_name in api_budgets.services else ep.name
+            scope = None
+            api_rule = None
+            if api_budgets.project_id is not None:
+                if route in ("paid", "free", "local"):
+                    scope = BudgetScope(api_budgets.project_id, service, route)
+                    api_rule = api_budgets.services.get(service, {}).get(route)
+                if route == "paid" or (api_rule is not None and api_rule.mode == "period"):
+                    if not budget_enabled:
+                        extra = dict(request_endpoint.extra_body)
+                        output_key = "max_completion_tokens" if "max_completion_tokens" in extra else "max_tokens"
+                        configured = extra.get(output_key)
+                        output_reserve = (
+                            configured if type(configured) is int and configured > 0 else
+                            min(1024 if role == "planner" else 4096, max(1, ep.max_ctx // 4))
+                        )
+                        extra[output_key] = output_reserve
+                        if output_key == "max_completion_tokens":
+                            extra.pop("max_tokens", None)
+                        request_endpoint = replace(request_endpoint, extra_body=extra)
             last_latency_ms: float | None = None
             for local_attempt in range(1, max_attempts_per_model + 1):
                 _check_cancelled()
@@ -1784,9 +1815,62 @@ class ModelRouter:
                     else:
                         failed_endpoints.add(endpoint_key)
                     return None
+                reservation = None
+                if api_budgets.project_id is not None:
+                    budget_error = "api_budget_unknown_route" if scope is None else "api_budget_state_unavailable"
+                    if scope is not None and budget_ledger is not None:
+                        input_estimate = estimated_input_tokens
+                        if input_estimate is None:
+                            input_estimate = estimate_messages_tokens(attempt_messages, model=ep.model, provider=ep.name)
+                        estimate_out = output_reserve or min(1024, max(1, ep.max_ctx // 4))
+                        try:
+                            reservation, budget_error = budget_ledger.reserve(
+                                scope, int(now_wall), api_rule, input_tokens=input_estimate,
+                                output_tokens=estimate_out, model=ep.model,
+                                run_id=api_budget_run_id,
+                            )
+                        except Exception:
+                            self._quota.settle(requests, tokens, unsent=True)
+                            raise
+                    if budget_error is not None:
+                        self._quota.settle(requests, tokens, unsent=True)
+                        blocked_before_request = True
+                        failed_endpoints.add(endpoint_key)
+                        errors.append(f"{ep.name}/{ep.model}: {budget_error}")
+                        reset_at = None
+                        if api_rule is not None and api_rule.mode == "period" and budget_error in (
+                            "api_budget_tokens_exhausted", "api_budget_money_exhausted",
+                            "api_budget_period_not_started",
+                        ):
+                            anchor = api_rule.period_start
+                            seconds = api_rule.period_seconds
+                            reset_at = anchor if now_wall < anchor else (
+                                anchor + ((int(now_wall) - anchor) // seconds + 1) * seconds
+                            )
+                            retry_at[endpoint_key] = now_mono + (reset_at - now_wall)
+                        record_event(
+                            "provider_api_budget_skip", role=role, provider=ep.name, model=ep.model,
+                            reason=budget_error, route=route, service=service,
+                            meta={"failure_code": budget_error, "selection_path": selection_path,
+                                  "node_next_attempt_at": reset_at},
+                        )
+                        self._emit_event(on_event, "budget_skip", ep, attempt_no, budget_error)
+                        return None
+
+                def settle_api_budget(usage, *, unsent=False):
+                    if reservation is not None:
+                        usage = usage if isinstance(usage, dict) else {}
+                        budget_ledger.settle(
+                            reservation, unsent=unsent,
+                            input_tokens=parse_token_count(usage.get("prompt_tokens", usage.get("input_tokens"))),
+                            output_tokens=parse_token_count(usage.get("completion_tokens", usage.get("output_tokens"))),
+                            total_tokens=parse_token_count(usage.get("total_tokens")),
+                        )
+
                 try:
                     self._check_and_inc_run_budget(attempt_no if policy.enabled else None)
                 except Exception:
+                    settle_api_budget(None, unsent=True)
                     self._quota.settle(requests, tokens, unsent=True)
                     raise
                 attempt_no += 1
@@ -1830,6 +1914,7 @@ class ModelRouter:
                             cancel_event=_cancel,
                         )
                         content, usage, finish_reason, status, headers = call_out[:5]
+                        settle_api_budget(usage)
                         response_model = call_out[5] if len(call_out) > 5 else None
                         system_fingerprint = call_out[6] if len(call_out) > 6 else None
                         total_tokens = parse_token_count((usage or {}).get("total_tokens"))
@@ -1983,6 +2068,7 @@ class ModelRouter:
                         if isinstance(e, sqlite3.Error):
                             raise
                         if isinstance(e, ProviderCancelledError) or (_cancel is not None and getattr(_cancel, "is_set", lambda: False)()):
+                            settle_api_budget(None, unsent=getattr(e, "request_unsent", False))
                             span.set_error(error_type=type(e).__name__, error_code="CANCELLED", outcome="cancelled")
                             self._emit_event(on_event, "cancelled", ep, attempt_no, "cancelled")
                             raise
@@ -2042,6 +2128,7 @@ class ModelRouter:
                         if isinstance(payload.get("response"), dict):
                             payload = payload["response"]
                         error_usage = payload.get("usage")
+                        settle_api_budget(error_usage, unsent=unsent)
                         total_tokens = parse_token_count(error_usage.get("total_tokens")) if isinstance(error_usage, dict) else None
                         rejected = total_tokens is None and status in (400, 401, 403, 404, 422)
                         self._quota.settle(
