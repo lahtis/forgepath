@@ -10,11 +10,11 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Jatkokehitys · mallikonteksti ja reititys
 
-- [ ] **THINK-1** Toteuta [palvelu–malli-kohtainen thinking-tuki, oletus ja manuaalinen taso](docs/suunnitelmat/malli-ja-palvelukohtainen-thinking.md).
+- [ ] **THINK-1** Toteuta [palvelu–malli-kohtaiset thinking- ja lämpötila-asetukset, päälle/pois sekä oletus ja manuaalinen arvo](docs/suunnitelmat/malli-ja-palvelukohtainen-thinking.md).
   - Riippuvuudet. Nykyiset tarjoajakohtaiset pyyntöparametrit ja roolireititys (valmiita).
-- [ ] **THINK-2** Lisää thinking-valinnat GTK4:n Mallirajoihin, ajon ohitus ja tiedot Ajohistoriaan.
+- [ ] **THINK-2** Lisää thinking- ja lämpötilavalinnat GTK4:n Mallirajoihin, ajon ohitus ja tiedot Ajohistoriaan.
   - Riippuvuudet. THINK-1 (avoin) sekä GTK4:n Mallirajat ja Ajohistoria (valmiita).
-- [ ] **THINK-3** Valitse thinking-taso automaattisesti roolin, toistuvan sisältövirheen ja jäljellä olevan budjetin perusteella.
+- [ ] **THINK-3** Valitse thinking-taso automaattisesti ja nosta tai laske lämpötilaa rajatusti roolin, toistuvan virheen ja jäljellä olevan budjetin perusteella.
   - Riippuvuudet. THINK-1 ja THINK-2 (avoimia), API-BUDGET-2 ja nykyiset korjausyritykset (valmiita).
 
 - [ ] **ML-CATALOG-1** Täydennä [pilvimallikatalogiin](docs/suunnitelmat/pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-catalog-1--käyttötarkoitukset-ja-hintatasot) käyttötarkoitukset, tarjoajakohtaiset ilmaiset ja maksulliset tasot sekä tiedon lähteet.

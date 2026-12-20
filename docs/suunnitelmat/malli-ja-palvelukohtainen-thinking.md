@@ -1,4 +1,4 @@
-# Malli- ja palvelukohtainen thinking-taso
+# Malli- ja palvelukohtainen thinking ja lämpötila
 
 Tämä suunnitelma määrittelee, miten Forgepath valitsee pilvimallin päättelytason (thinking / reasoning), vaihtaa sitä ajon aikana ja kirjaa päätöksen Ajohistoriaan. Ensimmäinen toteutus käyttää projektin asetuksia, mallirajoja ja nykyisiä reititys- ja budjettirajoja. Automaattinen säätö otetaan käyttöön erikseen.
 
@@ -38,7 +38,7 @@ Määritä jokaiselle automatiikkaa käyttävälle roolille lähtötaso, sallitt
 | --- | --- |
 | Tehtävä alkaa | Planner ja Reviewer voivat lähteä tasolta `medium`, Coder ja Tester tasolta `low`. Lähtötasot ovat projektin muokattavia oletuksia. |
 | Sama sisältövirhe toistuu | Kun sama testivirhe tai ratkaisun toiminnallinen validointivirhe toistuu palautteen jälkeen, nosta yksi tuettu taso seuraavaan normaalisti sallittuun yritykseen. |
-| Muotovirhe tai puuttuva konteksti | Käytä nykyistä muodonkorjausta tai täydennä kontekstia. Thinking-taso säilyy. |
+| Muotovirhe tai puuttuva konteksti | Käytä nykyistä muodonkorjausta tai täydennä kontekstia. Thinking-taso säilyy. Toistuva muotovirhe voi laukaista lämpötilasäädön. |
 | 429, 5xx, aikakatkaisu tai tarjoajan kiintiö | Nykyinen virhepolitiikka hoitaa odotuksen ja varamallin. Varamalli aloittaa omalta automaattiselta lähtötasoltaan tai käyttää omaa manuaalista asetustaan. |
 | Suunniteltu taso ylittää budjetin | Automaattinen tila saa laskea seuraavaan sallittuun tasoon vain, jos rajaan mahtuminen voidaan varmistaa palvelun ilmoittamien rajojen perusteella. Muussa tapauksessa käytetään normaalia budjettiohitusta ja varareititystä. |
 | Tehtävä päättyy | Tasomuutos päättyy tehtävän mukana. Seuraava tehtävä aloittaa omasta lähtötasostaan. |
@@ -52,8 +52,36 @@ Automaattinen vaihto käyttää olemassa olevia korjausyrityksiä. Se ei lisää
 - Selvitä adapterikohtaisesti, sisältääkö raportoitu vastaustokenimäärä thinking-tokenit ja kattaako palvelun vastausraja molemmat. Lisää thinking-erittely budjettiraporttiin silloin, kun se on saatavilla. Jos thinking sisältyy vastaustokeneihin, se veloitetaan osana niitä kerran. Rahakatto ja tokenvaraus käyttävät palvelulle vahvistettua ylärajaa. Tuntematonta thinking-määrää ei kirjata nollaksi.
 - Vertaa samalla palvelulla ja mallilla samoja tehtäviä Oletus-, Manuaalinen- ja Automaattinen-tiloissa. Mittaa ensimmäisen yrityksen testien läpäisy, koko tehtävän onnistuminen, korjauskierrokset, aika ja kulutus. Raportoi tehtävätyypeittäin, ennen kuin roolien lähtötasoja muutetaan.
 
+## Lämpötilan säätö ja päälle/pois-valinnat
+
+Thinking ja lämpötila saavat **omat Käytössä-kytkimet** ja omat tilavalintansa GTK4:n Mallirajoissa. Molemmille käytetään samaa palvelu–malli-avainta, roolikohtaista periytymistä ja ajokohtaista ohitusta. Kukin varamalli ratkaisee molemmat asetukset omasta profiilistaan.
+
+| Valinta | Thinking | Lämpötila (`temperature`) |
+| --- | --- | --- |
+| **Pois** | Pyydä päättelyn poiskytkentää, jos palvelu tukee sitä. Muuten näytä, että päättelyä ei voi kytkeä pois tällä reitillä. Jos pois on ajon vaatimus, ohita kyseinen reitti ja etsi sallittu varamalli. | Jätä lämpötilaparametri pois pyynnöstä ja käytä palvelun oletusarvoa. Lämpötila `0` on erillinen manuaalinen arvo. |
+| **Päällä · Oletus** | Käytä palvelun oletuskäytöstä. | Säilytä nykyinen Forgepathin lämpötilan valinta, mukaan lukien roolin lämpötila ja yhteensopivat `extra_body`-asetukset. |
+| **Päällä · Auto** | Käytä päättelylle määriteltyä automaattista tasoa. | Aloita projektissa määritetystä roolikohtaisesta lähtöarvosta ja säädä vain jäljempänä määritellyillä ehdoilla. |
+| **Päällä · Manuaalinen** | Käytä lukittua päättelytasoa. | Käytä lukittua lukuarvoa myös uusintayrityksissä. |
+
+Peri-valinta hakee seuraavan asetuksen kummallekin säätimelle erikseen. Nimenomainen Pois katkaisee periytymisen ja ohittaa aiemmin asetetun pyyntöparametrin. Uusia asetuksia vailla olevat projektit säilyttävät nykyiset pyynnöt. Kun asetettu yhdistelmä ei ole palvelun tukema, GTK4 näyttää syyn ja ajonaikainen validointi kirjaa ohituksen ennen kutsua. Pois-valintaa ei saa merkitä toteutuneeksi, jos palvelun oletus tai rajapinnan tuki on tuntematon.
+
+### Milloin automatiikka muuttaa lämpötilaa
+
+Projektissa määritetään palvelun salliman alueen sisältä **lähtöarvo, vähimmäis- ja enimmäisarvo sekä muutosaskel**. Ensimmäisen version ehdotus on enintään yksi säätö tehtävää kohden ja vain seuraavaan muutenkin sallittuun yritykseen.
+
+| Havainto | Seuraava yritys |
+| --- | --- |
+| Sama JSON- tai diff-muotovirhe toistuu muotokorjauksesta huolimatta | Laske yksi askel. Lähetä tarkka validointivirhe korjauspalautteena. |
+| Sama toiminnallisesti väärä ratkaisu toistuu, vaikka virhe on annettu palautteena | Nosta yksi askel, jos lämpötila on Autolla ja yrityksen tavoitteena on kokeilla eri ratkaisua. |
+| Puuttuva konteksti tai katkennut vastaus | Täydennä kontekstia tai tarkista vastausbudjetti. Säilytä lämpötila. |
+| Verkkovirhe, 429, 5xx tai palvelun jäähy | Käytä nykyistä virhepolitiikkaa. Varamalli aloittaa omalta lähtöarvoltaan. |
+
+Jos thinking ja lämpötila ovat molemmat Autolla, muuta vain yhtä asetusta samalla yrityksellä. Muotovirheessä säädä ensin lämpötilaa. Toistuvassa toiminnallisessa virheessä nosta ensin thinking-tasoa. Jos thinking on lukittu, kytketty pois tai sen tasoa ei voi nostaa sallituissa rajoissa, lämpötila voi nousta omien ehtojensa mukaan. Tehtävän vaihtuessa aloita uudelleen lähtöarvosta. Säätö ei lisää yrityksiä eikä ohita token-, raha- tai jäähyrajoja.
+
+Ajohistoria näyttää lähetetyn lämpötilan tai merkinnän **palvelun oletus**, asetuksen lähteen sekä automaattisessa vaihdossa edellisen ja uuden arvon ja muutoksen aiheuttaneen havainnon. Laatua arvioidaan samalla mallilla ja aineistolla, yksi asetus kerrallaan.
+
 ## Toteutusjärjestys
 
-1. **THINK-1 – Mallituki ja asetusten ratkaisu.** Lisää Oletus ja Manuaalinen, periytyminen ja palvelukohtainen pyyntömuunnos. Verkoton testi tarkistaa vanhan konfiguraation, saman mallin eri palvelut, rooliohituksen, varamallin ja väärän tason.
+1. **THINK-1 – Mallituki ja asetusten ratkaisu.** Lisää thinkingin ja lämpötilan erilliset kytkimet, Oletus ja Manuaalinen, periytyminen ja palvelukohtainen pyyntömuunnos. Tarkista myös pois kytketty lämpötila ja palvelu, jossa thinkingiä ei voi kytkeä pois. Verkoton testi tarkistaa vanhan konfiguraation, saman mallin eri palvelut, rooliohituksen, varamallin ja väärän tason.
 2. **THINK-2 – GTK4 ja Ajohistoria.** Lisää mallirajojen valinnat ja ajon ohitus. Testaa tallennus aktiiviseen TOML-tiedostoon, uudelleenavaus, lähteen näkyminen ja thinking-tokenien puuttuva tai raportoitu erittely.
-3. **THINK-3 – Rajattu automatiikka ja arviointi.** Lisää roolikohtainen lähtötaso, sisältövirheeseen reagoiva nousu ja budjettitarkistus. Verkottomat testit kattavat vaihdon, yritysrajan, sisältö- ja palveluvirheen eron, varamallin ja nollauksen seuraavalle tehtävälle. Vertailuajo arvioi laatua ja kulutusta ennen laajempaa käyttöönottoa.
+3. **THINK-3 – Rajattu automatiikka ja arviointi.** Lisää roolikohtaiset lähtöarvot, thinking-tason nosto, lämpötilan rajattu nosto ja lasku sekä budjettitarkistus. Varmenna, että kahta arvoa ei säädetä samalla yrityksellä. Verkottomat testit kattavat vaihdon, yritysrajan, sisältö- ja palveluvirheen eron, varamallin ja nollauksen seuraavalle tehtävälle. Vertailuajo arvioi laatua ja kulutusta ennen laajempaa käyttöönottoa.

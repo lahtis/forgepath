@@ -2,6 +2,8 @@ ForgePath virheenkäsittely- ja reititysarkkitehtuurin lämpötila.
 
 Adaptive Generation Policy – mukautuva generointipolitiikka.
 
+[Toteutussuunnitelma thinkingille ja lämpötilalle](malli-ja-palvelukohtainen-thinking.md) määrittelee Mallirajojen valinnat, periytymisen ja automaattiset vaihdot.
+
 Keskeiset ominaisuudet:
 - Datavetoinen TOML-konfiguraatio.
 - Malli- ja agenttikohtaiset lämpötila-asetukset.
