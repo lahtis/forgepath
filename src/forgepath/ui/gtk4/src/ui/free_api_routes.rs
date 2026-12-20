@@ -15,6 +15,7 @@ pub struct ModelPrices {
     rows: PriceRows,
     input_range: CostRange,
     output_range: CostRange,
+    pub on_reload: Option<std::rc::Weak<dyn Fn()>>,
 }
 
 impl ModelPrices {
@@ -60,6 +61,30 @@ impl ModelPrices {
         }
     }
 
+    pub fn matches_cost_tags(
+        &self,
+        provider: &str,
+        model: &str,
+        date: &str,
+        input_tag: Option<&str>,
+        output_tag: Option<&str>,
+    ) -> bool {
+        if input_tag.is_none() && output_tag.is_none() {
+            return true;
+        }
+        let Some(price) = self.cache.as_ref().and_then(|cache| cache.model(provider, model).1) else {
+            return false;
+        };
+        let matches = |tag: Option<&str>, amount: &str, range: CostRange| {
+            tag.is_none_or(|tag| {
+                let price = free_api_routes::effective_token_price(amount, date);
+                range.tag(minimum_amount(&price.current)).0 == tag
+            })
+        };
+        matches(input_tag, &price.input, self.input_range)
+            && matches(output_tag, &price.output, self.output_range)
+    }
+
     pub fn reload(prices: &Rc<RefCell<Self>>, database: PathBuf, lang: Lang) {
         let (sender, receiver) = mpsc::channel();
         if std::thread::Builder::new().spawn(move || {
@@ -89,6 +114,11 @@ impl ModelPrices {
                         if let Some(row) = row.upgrade() {
                             prices.update_row(&row, provider, model, lang);
                         }
+                    }
+                    let on_reload = prices.on_reload.as_ref().and_then(std::rc::Weak::upgrade);
+                    drop(prices);
+                    if let Some(on_reload) = on_reload {
+                        on_reload();
                     }
                     gtk4::glib::ControlFlow::Break
                 }

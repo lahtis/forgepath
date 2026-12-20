@@ -1079,6 +1079,23 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     filters.append(&project_picker);
     content.append(&filters);
 
+    let cost_filters = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
+    let cost_filter = |key| {
+        let label = t.text(key);
+        let picker = crate::ui::combo_box_text();
+        picker.update_property(&[gtk4::accessible::Property::Label(&label)]);
+        picker.append(Some("all"), &t.text("free-api-cost-all"));
+        for tag in ["lowest_cost", "typical_cost", "highest_cost"] {
+            picker.append(Some(tag), tag);
+        }
+        picker.set_active_id(Some("all"));
+        cost_filters.append(&super::settings_row(&label, &picker));
+        picker
+    };
+    let input_cost = cost_filter("free-api-input-cost-tag");
+    let output_cost = cost_filter("free-api-output-cost-tag");
+    content.append(&cost_filters);
+
     let navigation = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     let model_selection = gtk4::Button::with_label(&t.text("ui-cloud-model-nav-selection"));
     let price_tracking = gtk4::Button::with_label(&t.text("ui-cloud-model-nav-price-tracking"));
@@ -1241,6 +1258,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
 
     let page = std::rc::Rc::new(std::cell::Cell::new(0usize));
     let refresh = std::rc::Rc::new({
+        let prices = prices.clone();
         let page = page.clone();
         let search = search.downgrade();
         let previous = previous.downgrade();
@@ -1248,6 +1266,8 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let adjustment = scroll.vadjustment();
         let active_only = active_only.downgrade();
         let tagged_only = tagged_only.downgrade();
+        let input_cost = input_cost.downgrade();
+        let output_cost = output_cost.downgrade();
         let project_picker = project_picker.downgrade();
         move || {
             let (Some(search), Some(previous), Some(next)) =
@@ -1260,6 +1280,11 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             else {
                 return;
             };
+            let input_tag = input_cost.upgrade().and_then(|picker| picker.active_id());
+            let output_tag = output_cost.upgrade().and_then(|picker| picker.active_id());
+            let input_tag = input_tag.as_deref().filter(|id| *id != "all");
+            let output_tag = output_tag.as_deref().filter(|id| *id != "all");
+            let today = crate::services::free_api_routes::current_price_date();
             let selected_project = project_picker.active_id();
             let active_providers = selected_project.as_deref().and_then(|path| {
                 projects.iter().find(|(project, _)| project == path).map(|(_, providers)| providers)
@@ -1272,6 +1297,9 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                 let included = !active_only.is_active()
                     || active_providers.is_some_and(|providers| providers.contains(&provider.id));
                 let matches_model = |model: &String| {
+                    if !prices.borrow().matches_cost_tags(&provider.id, model, &today, input_tag, output_tag) {
+                        return false;
+                    }
                     let key = (provider.id.clone(), model.clone());
                     let has_tags = tagged_only.is_active();
                     if has_tags && !store.as_ref().is_some_and(|store| {
@@ -1315,13 +1343,22 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         }
     });
     refresh();
-    {
+    let reset_filters: std::rc::Rc<dyn Fn()> = {
         let refresh = refresh.clone();
         let page = page.clone();
-        search.connect_search_changed(move |_| {
+        std::rc::Rc::new(move || {
             page.set(0);
             refresh();
-        });
+        })
+    };
+    prices.borrow_mut().on_reload = Some(std::rc::Rc::downgrade(&reset_filters));
+    {
+        let reset_filters = reset_filters.clone();
+        search.connect_search_changed(move |_| reset_filters());
+    }
+    for picker in [&input_cost, &output_cost] {
+        let reset_filters = reset_filters.clone();
+        picker.connect_changed(move |_| reset_filters());
     }
     {
         let refresh = refresh.clone();

@@ -1079,3 +1079,4 @@ api-budget-cooldown = Observed cooldown for { $target } · { $reason } · ends {
 api-budget-retry-at = Possible retry at { $time }
 free-api-model-tier-paid = Paid (USD / million tokens)
 free-api-model-tier-both = Free and paid (USD / million tokens)
+free-api-cost-all = All cost tags

@@ -1079,3 +1079,4 @@ api-budget-cooldown = Havaittu jäähy { $target } · { $reason } · päättyy {
 api-budget-retry-at = Mahdollinen uusi yritys { $time }
 free-api-model-tier-paid = Maksullinen (USD / milj. tokenia)
 free-api-model-tier-both = Ilmainen ja maksullinen (USD / milj. tokenia)
+free-api-cost-all = Kaikki hintatagit
