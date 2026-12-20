@@ -6,6 +6,7 @@
 
 | Suunnitelma | Sisältö ja tila |
 | --- | --- |
+| [Malli- ja palvelukohtainen thinking-taso](malli-ja-palvelukohtainen-thinking.md) | Palvelun oletus, manuaalinen ohitus ja rajattu automaattinen vaihto. |
 | [Painotettu kiintiöreititys](painotettu-kiintioreititys.md) | Mallikohtaiset pyyntöikkunat ja jaettu painotettu tokenibudjetti. |
 | [Pilvimallien käyttötarkoitukset, hintatasot ja reititys](pilvimallien-kayttotarkoitukset-ja-reititys.md) | Mallikatalogin soveltuvuus- ja hintatiedot, projektin mallivalinta ja myöhempi jakaminen. |
 | [Mallikohtainen kontekstibudjetti](mallikohtainen-kontekstibudjetti.md) | Plannerin ja Coderin kontekstin keruu, repokartan rajaus ja verkoton hyväksymistesti. |

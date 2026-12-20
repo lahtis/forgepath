@@ -10,6 +10,13 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 ## Jatkokehitys · mallikonteksti ja reititys
 
+- [ ] **THINK-1** Toteuta [palvelu–malli-kohtainen thinking-tuki, oletus ja manuaalinen taso](docs/suunnitelmat/malli-ja-palvelukohtainen-thinking.md).
+  - Riippuvuudet. Nykyiset tarjoajakohtaiset pyyntöparametrit ja roolireititys (valmiita).
+- [ ] **THINK-2** Lisää thinking-valinnat GTK4:n Mallirajoihin, ajon ohitus ja tiedot Ajohistoriaan.
+  - Riippuvuudet. THINK-1 (avoin) sekä GTK4:n Mallirajat ja Ajohistoria (valmiita).
+- [ ] **THINK-3** Valitse thinking-taso automaattisesti roolin, toistuvan sisältövirheen ja jäljellä olevan budjetin perusteella.
+  - Riippuvuudet. THINK-1 ja THINK-2 (avoimia), API-BUDGET-2 ja nykyiset korjausyritykset (valmiita).
+
 - [ ] **ML-CATALOG-1** Täydennä [pilvimallikatalogiin](docs/suunnitelmat/pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-catalog-1--käyttötarkoitukset-ja-hintatasot) käyttötarkoitukset, tarjoajakohtaiset ilmaiset ja maksulliset tasot sekä tiedon lähteet.
   - Riippuvuus. GTK-CLOUD-MODEL-HELP:n tarjoaja-, malli- ja tagitietokanta (valmis, nykyinen lähtökohta).
 - [x] **ML-PRICE-4** Toteuta [pilvimallien API-hintaseuranta](docs/suunnitelmat/pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-price-4--pilvimallien-api-hintaseuranta). Tallenna ilmainen ja maksullinen reitti erikseen sekä syöte- ja vastaushinnat, lähde ja tarkistuspäivä. Ensimmäiset viralliset hintalähteet ovat OpenRouterin Models API sekä Groqin ja Gemini Developer API:n hinnastot. Infrastruktuurihinnat käsitellään myöhemmin.
