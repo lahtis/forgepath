@@ -54,7 +54,7 @@ impl ModelPrices {
                 let caption = format!("{} {}", i18n::t(lang, key), price_amounts(&price.current));
                 field.append(&gtk4::Label::builder().label(caption).xalign(0.0).selectable(true).build());
                 if !price.current.is_empty() {
-                    field.append(&cost_tag_cell(range, &price.current));
+                    field.append(&cost_tag_cell(range, &price.current, lang));
                 }
                 row.insert(&field, -1);
             }
@@ -768,9 +768,9 @@ fn show_comparison(
                 grid.attach(&link, column, row, 1, 1);
             }
         }
-        grid.attach(&cost_tag_cell(input_range, &input.current), 5, row, 1, 1);
+        grid.attach(&cost_tag_cell(input_range, &input.current, lang), 5, row, 1, 1);
         grid.attach(&price_change_cell(&input_change), 6, row, 1, 1);
-        grid.attach(&cost_tag_cell(output_range, &output.current), 8, row, 1, 1);
+        grid.attach(&cost_tag_cell(output_range, &output.current, lang), 8, row, 1, 1);
         grid.attach(&price_change_cell(&output_change), 9, row, 1, 1);
         for (column, value) in [
             (3, free_route), (4, price_amounts(&input.current)), (7, price_amounts(&output.current)),
@@ -806,9 +806,16 @@ impl CostRange {
     }
 }
 
-fn cost_tag_cell(range: CostRange, amounts: &[String]) -> gtk4::Label {
+pub(super) fn cost_tag_label(lang: Lang, tag: &str) -> String {
+    if tag == "—" {
+        return tag.into();
+    }
+    i18n::t(lang, &format!("free-api-cost-{}", tag.replace('_', "-")))
+}
+
+fn cost_tag_cell(range: CostRange, amounts: &[String], lang: Lang) -> gtk4::Label {
     let (tag, style) = range.tag(minimum_amount(amounts));
-    gtk4::Label::builder().label(tag).xalign(0.0).single_line_mode(true)
+    gtk4::Label::builder().label(cost_tag_label(lang, tag)).xalign(0.0).single_line_mode(true)
         .selectable(true).css_classes([style]).build()
 }
 

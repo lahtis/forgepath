@@ -1080,3 +1080,6 @@ api-budget-retry-at = Mahdollinen uusi yritys { $time }
 free-api-model-tier-paid = Maksullinen (USD / milj. tokenia)
 free-api-model-tier-both = Ilmainen ja maksullinen (USD / milj. tokenia)
 free-api-cost-all = Kaikki hintatagit
+free-api-cost-lowest-cost = Halvin
+free-api-cost-typical-cost = Tavanomainen
+free-api-cost-highest-cost = Kallein

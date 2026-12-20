@@ -1086,7 +1086,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         picker.update_property(&[gtk4::accessible::Property::Label(&label)]);
         picker.append(Some("all"), &t.text("free-api-cost-all"));
         for tag in ["lowest_cost", "typical_cost", "highest_cost"] {
-            picker.append(Some(tag), tag);
+            picker.append(Some(tag), &super::free_api_routes::cost_tag_label(lang, tag));
         }
         picker.set_active_id(Some("all"));
         cost_filters.append(&super::settings_row(&label, &picker));

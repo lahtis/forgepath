@@ -1080,3 +1080,6 @@ api-budget-retry-at = Possible retry at { $time }
 free-api-model-tier-paid = Paid (USD / million tokens)
 free-api-model-tier-both = Free and paid (USD / million tokens)
 free-api-cost-all = All cost tags
+free-api-cost-lowest-cost = Lowest cost
+free-api-cost-typical-cost = Typical cost
+free-api-cost-highest-cost = Highest cost
