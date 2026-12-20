@@ -17,6 +17,8 @@ from pathlib import Path
 
 from .model_quality import QUALITY_QUERY, RECENT_DAYS, ModelQuality
 
+from .api_budgets import ApiBudgetLedger, SCHEMA as API_BUDGET_SCHEMA
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS provider_health (
   provider TEXT NOT NULL,
@@ -230,6 +232,7 @@ class StateDB:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
         self._init_db()
+        self.api_budgets = ApiBudgetLedger(self._connect)
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self.path), timeout=10)
@@ -239,7 +242,7 @@ class StateDB:
 
     def _init_db(self) -> None:
         with self._lock, self._connect() as conn:
-            conn.executescript(SCHEMA)
+            conn.executescript(SCHEMA + API_BUDGET_SCHEMA)
             cols = {row[1] for row in conn.execute("PRAGMA table_info(model_quality)").fetchall()}
             if "prompt_version" not in cols:
                 conn.execute("ALTER TABLE model_quality ADD COLUMN prompt_version INTEGER NOT NULL DEFAULT 0")

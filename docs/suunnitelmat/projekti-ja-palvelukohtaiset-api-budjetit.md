@@ -56,3 +56,25 @@ Ensimmäinen näkymä on **Projektin asetukset → Mallit ja palvelut → Budjet
 1. **API-BUDGET-1 – Tallennus.** Lisää projekti–palvelu–reitti-säännöt, tokenlisäykset ja käyttötapahtumat. Kahden projektin saldot pysyvät erillään myös käynnistyksen jälkeen. Oikaisu, jakson vaihto ja saldojen uudelleenlaskenta ovat toistettavia.
 2. **API-BUDGET-2 – Reititys ja täsmäytys.** Toteuta ilmaiset laskurit ja maksullisen reitin varaus, täsmäytys sekä ohitussyy. Verkoton testi kattaa kaksi rinnakkaista ajoa, maksullisen varamallin eston, ilmaisen kiintiön vapautumisen, lähettämättä jääneen kutsun ja puuttuvan käyttötiedon.
 3. **API-BUDGET-3 – GTK4 ja raportit.** Lisää tokenien kirjaus, yllä kuvatut kentät, Ajohistorian ohitussyy ja paikallinen raporttivienti. Varmenna, että saldon lisäys ja ilmaisreitin laskuri näkyvät oikein ikkunan tai ohjelman uudelleenavauksen jälkeen.
+
+## Toteutettu tallennusrajapinta
+
+Projektin Forgepath-konfiguraatioon voi tallentaa pysyvän budjettitunnuksen ja palvelujen reittisäännöt. Alla `example-provider` on palvelu- tai yhteysprofiilin tunniste ja jakson alku on Unix-aikaleima sekunteina.
+
+```toml
+[api_budgets]
+project_id = "oma-projekti"
+
+[api_budgets.services.example-provider.paid]
+enabled = true
+mode = "balance"
+
+[api_budgets.services.example-provider.free]
+enabled = true
+mode = "period"
+period_start = 1797724800
+period_seconds = 86400
+token_limit = 100000
+```
+
+`StateDB.api_budgets` käyttää nykyistä SQLite-tietokantaa. Rajapinnan `allocate`, `correct` ja `record_usage` tallentavat tapahtuman omalla tunnisteellaan. `summary` laskee käytön ja jäljellä olevan tokenmäärän uudelleen valitulle ajanhetkelle. Vanheneva saldo käytetään ensin. Käytössä olevan lisäyksen oikaisu voi aiheuttaa näkyvän alijäämän. Tuntemattomasta käytöstä jää erillinen epävarman kutsun laskuri. API-BUDGET-2 kytkee reitityksen ja varaukset. API-BUDGET-3 lisää GTK4:ään tokenlisäykset ja käyttöraportit.

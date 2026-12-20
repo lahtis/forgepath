@@ -19,6 +19,7 @@ from .limit_catalog import ProviderConfig as ProviderLimitConfig
 from .limit_catalog import template_limit_overrides
 from .model_quality import ModelQualityConfig
 from .provider_error_policy import ProviderErrorPolicy
+from .api_budgets import ApiBudgetConfig
 from .rate_limits import RateLimitConfig
 from .skills import SkillsConfig
 from .utils.safe_http_common import MAX_RESPONSE_BYTES
@@ -1226,6 +1227,7 @@ class AgentConfig:
     optional_tools_libcst: str = "auto"  # auto | enabled | disabled
     lan_allowlist: tuple[str, ...] = ()
     rate_limits: RateLimitConfig = field(default_factory=RateLimitConfig)
+    api_budgets: ApiBudgetConfig = field(default_factory=ApiBudgetConfig)
     model_quality: ModelQualityConfig = field(default_factory=ModelQualityConfig)
     mcp: McpConfig = field(default_factory=McpConfig)
     memory: MemoryConfig = field(default_factory=MemoryConfig)
@@ -1662,6 +1664,7 @@ class AgentConfig:
             dotenv_path=dotenv_path,
             lan_allowlist=_parse_lan_allowlist(agent_raw.get("lan_allowlist", [])),
             rate_limits=RateLimitConfig.from_dict(agent_raw.get("rate_limits", {})),
+            api_budgets=ApiBudgetConfig.from_dict(data.get("api_budgets", {})),
             model_quality=ModelQualityConfig.from_dict(agent_raw.get("model_quality", {})),
             mcp=mcp,
             memory=memory,
@@ -1891,6 +1894,8 @@ class AgentConfig:
             "libcst": str(self.optional_tools_libcst),
         }
         out["tools"] = {"exec": exec_out, "optional": opt_out, "git_write": git_write_out}
+        if budgets := self.api_budgets.to_dict():
+            out["api_budgets"] = budgets
         if self.nodes:
             out["nodes"] = {name: n.to_dict() for name, n in self.nodes.items()}
             out["pool"] = self.pool.to_dict()
