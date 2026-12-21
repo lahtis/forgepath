@@ -760,9 +760,12 @@ pub(super) fn rebuild_project_settings_page(
     security_page.append(&ui::settings_row(&t.text("ui-project-run-shell-mode"), &run_shell_mode));
 
     let run_shell_runner = crate::ui::combo_box_text();
-    for id in ["local", "oci", "bwrap"] { run_shell_runner.append(Some(id), id); }
+    for (id, label) in [
+        ("local", "local"), ("oci", "oci"), ("bwrap", "Bubblewrap (bwrap)"),
+        ("firejail", "Firejail"), ("runsc", "gVisor (runsc)"),
+    ] { run_shell_runner.append(Some(id), label); }
     let run_shell_runner_init = if !global_init.run_shell_runner.trim().is_empty() { global_init.run_shell_runner.clone() } else { cfg_init.run_shell_runner.clone() };
-    run_shell_runner.set_active_id(Some(match run_shell_runner_init.as_str() { "oci" => "oci", "bwrap" => "bwrap", _ => "local" }));
+    run_shell_runner.set_active_id(Some(match run_shell_runner_init.as_str() { "oci" | "bwrap" | "firejail" | "runsc" => run_shell_runner_init.as_str(), _ => "local" }));
     security_page.append(&ui::settings_row(&t.text("ui-project-run-shell-runner"), &run_shell_runner));
 
     let sandbox_profile = crate::ui::combo_box_text();
@@ -772,9 +775,12 @@ pub(super) fn rebuild_project_settings_page(
     security_page.append(&ui::settings_row(&t.text("ui-project-run-shell-sandbox-profile"), &sandbox_profile));
 
     let sandbox_runner = crate::ui::combo_box_text();
-    for id in ["bwrap", "oci"] { sandbox_runner.append(Some(id), id); }
+    for (id, label) in [
+        ("bwrap", "Bubblewrap (bwrap)"), ("oci", "oci"),
+        ("firejail", "Firejail"), ("runsc", "gVisor (runsc)"),
+    ] { sandbox_runner.append(Some(id), label); }
     let sandbox_runner_init = if !global_init.run_shell_sandbox_runner.trim().is_empty() { global_init.run_shell_sandbox_runner.clone() } else { cfg_init.run_shell_sandbox_runner.clone() };
-    sandbox_runner.set_active_id(Some(match sandbox_runner_init.as_str() { "oci"=>"oci", _=>"bwrap" }));
+    sandbox_runner.set_active_id(Some(match sandbox_runner_init.as_str() { "oci" | "firejail" | "runsc" => sandbox_runner_init.as_str(), _ => "bwrap" }));
     security_page.append(&ui::settings_row(&t.text("ui-project-run-shell-sandbox-runner"), &sandbox_runner));
 
     let timeout_entry = gtk4::Entry::builder().text(if if global_init.run_shell_timeout_max > 0 { global_init.run_shell_timeout_max } else { cfg_init.run_shell_timeout_max }==0 { "".into() } else { if global_init.run_shell_timeout_max > 0 { global_init.run_shell_timeout_max } else { cfg_init.run_shell_timeout_max }.to_string() }).placeholder_text("300").build();
@@ -836,6 +842,12 @@ pub(super) fn rebuild_project_settings_page(
     security_page.append(&ui::settings_row(&t.text("ui-project-bwrap-executable"), &bwrap_exec));
     security_page.append(&ui::settings_row(&t.text("ui-project-bwrap-network"), &bwrap_network));
     security_page.append(&bwrap_ro);
+    let firejail_exec = gtk4::Entry::builder().text(&global_init.firejail_executable)
+        .placeholder_text("firejail").build();
+    let firejail_profile = gtk4::Entry::builder().text(&global_init.firejail_profile).build();
+    security_page.append(&ui::settings_row(&t.text("ui-project-firejail-executable"), &firejail_exec));
+    security_page.append(&ui::settings_row(&t.text("ui-project-firejail-profile"), &firejail_profile));
+
 
     let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let save = gtk4::Button::with_label(&t.text("common-save"));
@@ -907,6 +919,8 @@ pub(super) fn rebuild_project_settings_page(
         global_next.oci_network = oci_network.text().trim().to_string();
         global_next.oci_read_only_root = oci_ro.is_active();
         global_next.bwrap_executable = bwrap_exec.text().trim().to_string();
+        global_next.firejail_executable = firejail_exec.text().trim().to_string();
+        global_next.firejail_profile = firejail_profile.text().trim().to_string();
         global_next.bwrap_network = bwrap_network.text().trim().to_string();
         global_next.bwrap_read_only_root = bwrap_ro.is_active();
         let global_save = crate::services::settings::default_settings_file()

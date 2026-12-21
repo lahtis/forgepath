@@ -1897,6 +1897,10 @@ pub fn project_run_config(
         && ai_limits.iter().all(|(_, value)| value.is_none())
         && saved.model_context_windows.is_empty()
         && saved.model_response_tokens.is_empty()
+        && !matches!(ui_settings.run_shell_runner.as_str(), "firejail" | "runsc")
+        && !matches!(ui_settings.run_shell_sandbox_runner.as_str(), "firejail" | "runsc")
+        && ui_settings.firejail_profile.is_empty()
+        && ui_settings.firejail_executable.is_empty()
         && !ui_settings.tool_loop_default
         && !ui_settings.hot_reload
         && !ui_settings.rate_limits_enabled
@@ -2061,6 +2065,14 @@ pub fn project_run_config(
     if !oci_network.trim().is_empty() { exec_tbl.insert("oci_network".into(), Value::String(oci_network.trim().into())); }
     if oci_read_only_root { exec_tbl.insert("oci_read_only_root".into(), Value::Boolean(true)); }
     if !bwrap_executable.trim().is_empty() { exec_tbl.insert("bwrap_executable".into(), Value::String(bwrap_executable.trim().into())); }
+    for (key, value) in [
+        ("firejail_executable", &ui_settings.firejail_executable),
+        ("firejail_profile", &ui_settings.firejail_profile),
+    ] {
+        if !value.trim().is_empty() {
+            exec_tbl.insert(key.into(), Value::String(value.trim().into()));
+        }
+    }
     if !bwrap_network.trim().is_empty() { exec_tbl.insert("bwrap_network".into(), Value::String(bwrap_network.trim().into())); }
     if bwrap_read_only_root { exec_tbl.insert("bwrap_read_only_root".into(), Value::Boolean(true)); }
 

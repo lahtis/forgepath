@@ -138,7 +138,7 @@ def resolve_exec_runner(config: Any, *, env: dict[str, str] | None = None) -> st
     if runner != "local" or profile == "off":
         return runner
     if profile == "always" or (profile == "ci" and _is_ci_env(env)):
-        return sandbox_runner if sandbox_runner in {"bwrap", "oci"} else "bwrap"
+        return sandbox_runner if sandbox_runner in {"bwrap", "oci", "firejail", "runsc"} else "bwrap"
     return runner
 
 
@@ -1203,9 +1203,9 @@ class AgentConfig:
     run_shell_denylist: list[list[str]] = field(default_factory=list)
     run_shell_env_allowlist: list[str] = field(default_factory=lambda: ["PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TERM", "USER", "TMPDIR", "VIRTUAL_ENV", "PYTHONPATH", "COLORTERM"])
     run_shell_timeout_max: int = 300
-    run_shell_runner: str = "local"  # local | oci | bwrap
+    run_shell_runner: str = "local"  # local | oci | bwrap | firejail | runsc
     run_shell_sandbox_profile: str = "off"  # off | ci | always
-    run_shell_sandbox_runner: str = "bwrap"  # bwrap | oci
+    run_shell_sandbox_runner: str = "bwrap"  # bwrap | oci | firejail | runsc
     git_write_enabled: bool = False
     git_write_require_confirm: bool = True
     git_write_protected_branches: list[str] = field(default_factory=lambda: ["main", "master"])
@@ -1218,6 +1218,8 @@ class AgentConfig:
     oci_memory: str = ""
     oci_cpus: str = ""
     oci_pids_limit: int | None = None
+    firejail_executable: str = "firejail"
+    firejail_profile: str = ""
     bwrap_executable: str = "bwrap"
     bwrap_network: str = "none"
     bwrap_read_only_root: bool = True
@@ -1559,14 +1561,14 @@ class AgentConfig:
         run_shell_timeout_max = max(1, int(exec_raw.get("timeout_max", 300)))
 
         run_shell_runner = str(exec_raw.get("runner", "local") or "local").strip().lower()
-        if run_shell_runner not in {"local", "oci", "bwrap"}:
-            raise ValueError("tools.exec.runner must be 'local', 'oci', or 'bwrap'")
+        if run_shell_runner not in {"local", "oci", "bwrap", "firejail", "runsc"}:
+            raise ValueError("tools.exec.runner must be 'local', 'oci', 'bwrap', 'firejail', or 'runsc'")
         run_shell_sandbox_profile = str(exec_raw.get("sandbox_profile", "off") or "off").strip().lower()
         if run_shell_sandbox_profile not in {"off", "ci", "always"}:
             raise ValueError("tools.exec.sandbox_profile must be 'off', 'ci', or 'always'")
         run_shell_sandbox_runner = str(exec_raw.get("sandbox_runner", "bwrap") or "bwrap").strip().lower()
-        if run_shell_sandbox_runner not in {"bwrap", "oci"}:
-            raise ValueError("tools.exec.sandbox_runner must be 'bwrap' or 'oci'")
+        if run_shell_sandbox_runner not in {"bwrap", "oci", "firejail", "runsc"}:
+            raise ValueError("tools.exec.sandbox_runner must be 'bwrap', 'oci', 'firejail', or 'runsc'")
         git_write_raw = tools_raw.get("git_write", {}) or {} if isinstance(tools_raw, dict) else {}
         git_raw = tools_raw.get("git", {}) or {} if isinstance(tools_raw, dict) else {}
         if not isinstance(git_write_raw, dict):
@@ -1697,6 +1699,8 @@ class AgentConfig:
             oci_memory=oci_memory,
             oci_cpus=oci_cpus,
             oci_pids_limit=oci_pids_limit,
+            firejail_executable=str(exec_raw.get("firejail_executable", "firejail") or "firejail").strip(),
+            firejail_profile=str(exec_raw.get("firejail_profile", "") or "").strip(),
             bwrap_executable=bwrap_executable,
             bwrap_network=bwrap_network,
             bwrap_read_only_root=bwrap_read_only_root,
@@ -1873,6 +1877,8 @@ class AgentConfig:
             "oci_extra_args": list(self.oci_extra_args),
             "oci_memory": str(self.oci_memory),
             "oci_cpus": str(self.oci_cpus),
+            "firejail_executable": self.firejail_executable,
+            "firejail_profile": self.firejail_profile,
             "bwrap_executable": str(self.bwrap_executable),
             "bwrap_network": str(self.bwrap_network),
             "bwrap_read_only_root": bool(self.bwrap_read_only_root),

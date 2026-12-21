@@ -206,6 +206,10 @@ pub struct UiSettings {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub oci_executable: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub firejail_executable: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub firejail_profile: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub oci_image: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub oci_network: String,
@@ -283,6 +287,8 @@ impl Default for UiSettings {
             git_write_require_clean_checkout: false,
             git_write_protected_branches: String::new(),
             oci_executable: String::new(),
+            firejail_executable: String::new(),
+            firejail_profile: String::new(),
             oci_image: String::new(),
             oci_network: String::new(),
             oci_read_only_root: false,

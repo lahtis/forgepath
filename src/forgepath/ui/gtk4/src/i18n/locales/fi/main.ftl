@@ -1083,3 +1083,5 @@ free-api-cost-all = Kaikki hintatagit
 free-api-cost-lowest-cost = Halvin
 free-api-cost-typical-cost = Tavanomainen
 free-api-cost-highest-cost = Kallein
+ui-project-firejail-executable = Firejailin ohjelmatiedosto
+ui-project-firejail-profile = Firejail-profiilin absoluuttinen polku

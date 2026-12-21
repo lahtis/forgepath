@@ -453,6 +453,12 @@ bwrap_read_only_root = true
 bwrap_extra_args = []
 ```
 
+`runner` ja `sandbox_runner` hyväksyvät myös arvot `firejail` ja `runsc`. Bubblewrapin tunniste on `bwrap`.
+
+- `runner = "firejail"` käyttää asetusta `firejail_executable` (oletus `firejail`) ja tarvitsee olemassa olevan, luotetun `firejail_profile`-tiedoston absoluuttisen polun repon ulkopuolelta. Profiili määrittää tiedostojärjestelmän rajoitukset. Sen pitää sallia projektin työhakemisto ja järjestelmän Python. Forgepath pyytää erillisen verkkonimiavaruuden ja tarkistaa verkko-, tiedostojärjestelmä- ja prosessinimiavaruudet ennen ajettavan komennon käynnistystä. [Firejailin ohje](https://manpages.debian.org/trixie/firejail/firejail.1.en.html)
+- `runner = "runsc"` käyttää OCI-asetuksia ja pyytää konttimoottorilta `runsc`-ajonaikaisen ympäristön. Moottoriin pitää rekisteröidä gVisor. [gVisorin Docker-ohje](https://gvisor.dev/docs/user_guide/quick_start/docker/)
+
+
 | Kenttä | Kuvaus |
 |---|---|
 | `enabled` | Rekisteröi `run_shell`-työkalun |

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Add Firejail and gVisor runsc choices to shell sandbox settings.
 - Translate automatic cost tag labels into Finnish and English.
 - Filter cloud model selection by separate input and output cost tags.
 - Show matching colored input and output cost tags on cloud model selection rows.

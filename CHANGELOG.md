@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Support Firejail profiles and the gVisor runsc runtime for allowlisted shell commands.
 - Document the planned per-service and per-model thinking and temperature controls, run overrides, and budget-aware adaptation.
 - Add local JSON API budget reports and token allocation using the project routing database.
 - Enforce opt-in project API budgets on primary and fallback routes with shared reservations, persistent usage, and optional monetary caps.

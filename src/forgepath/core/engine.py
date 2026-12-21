@@ -824,6 +824,8 @@ class ForgepathEngine:
             oci_memory=str(getattr(cfg, "oci_memory", "") or ""),
             oci_cpus=str(getattr(cfg, "oci_cpus", "") or ""),
             oci_pids_limit=getattr(cfg, "oci_pids_limit", None),
+            firejail_executable=str(getattr(cfg, "firejail_executable", "firejail") or "firejail"),
+            firejail_profile=str(getattr(cfg, "firejail_profile", "") or ""),
             bwrap_executable=str(getattr(cfg, "bwrap_executable", "bwrap") or "bwrap"),
             bwrap_network=str(getattr(cfg, "bwrap_network", "none") or "none"),
             bwrap_read_only_root=bool(getattr(cfg, "bwrap_read_only_root", True)),

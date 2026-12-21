@@ -282,8 +282,10 @@ class OciRunnerConfig:
 class OciRunner(ExecRunner):
     name = "oci"
 
-    def __init__(self, config: OciRunnerConfig | None = None):
+    def __init__(self, config: OciRunnerConfig | None = None, *, runtime: str | None = None):
         self.config = config or OciRunnerConfig()
+        self.runtime = runtime
+        self.name = runtime or "oci"
 
     def _resolve_executable(self) -> str | None:
         exe = str(self.config.executable or "docker").strip()
@@ -339,6 +341,8 @@ class OciRunner(ExecRunner):
         for k, v in (env_map or {}).items():
             if isinstance(k, str) and isinstance(v, str):
                 docker_cmd.extend(["-e", f"{k}={v}"])
+        if self.runtime is not None:
+            docker_cmd.extend(["--runtime", self.runtime])
         docker_cmd.append(str(self.config.image))
 
         docker_cmd.extend(spec.command)
@@ -442,17 +446,85 @@ class BwrapRunner(ExecRunner):
         )
 
 
-def build_exec_runner(runner: str = "local", oci_config: OciRunnerConfig | None = None, bwrap_config: BwrapRunnerConfig | None = None) -> ExecRunner:
+class FirejailRunner(ExecRunner):
+    name = "firejail"
+
+    def __init__(self, executable: str, profile: str):
+        self.executable = executable
+        self.profile = profile
+
+    def run(self, spec: ExecSpec) -> ExecResult:
+        def blocked(message: str) -> ExecResult:
+            return ExecResult(False, "", message, 126, blocked=True, runner=self.name)
+
+        if spec.shell or isinstance(spec.command, (str, bytes)) or not spec.command:
+            return blocked("Firejail requires an argv sequence.")
+        if not spec.allow_blocked and is_command_blocked(" ".join(spec.command)):
+            return blocked("Command is blocked by the exec policy.")
+        repo = Path(spec.repo_root or spec.cwd or ".").resolve()
+        workdir = Path(spec.cwd or repo).resolve()
+        if not workdir.is_relative_to(repo):
+            return blocked("Firejail working directory escapes the repository.")
+        profile = Path(self.profile).expanduser()
+        if not profile.is_absolute():
+            return blocked("Firejail requires an absolute path to a trusted profile.")
+        profile = profile.resolve()
+        if not profile.is_file() or profile.is_relative_to(repo):
+            return blocked("Firejail profile must be an existing file outside the repository.")
+        executable = shutil.which(self.executable)
+        python = shutil.which("python3", path=os.defpath)
+        if not executable or not python:
+            return blocked("Firejail and a system Python are required.")
+        try:
+            namespaces = [os.readlink(f"/proc/self/ns/{name}") for name in ("mnt", "net", "pid")]
+        except OSError as error:
+            return blocked(f"Could not inspect Linux namespaces: {error}")
+
+        # Some Firejail configurations may launch without a sandbox. The trusted
+        # bootstrap checks the isolation before it execs any requested program.
+        guard = """
+import os
+import sys
+names = ("mnt", "net", "pid")
+if not all(os.readlink(f"/proc/self/ns/{name}") != original
+           for name, original in zip(names, sys.argv[1:4], strict=True)):
+    sys.exit("Firejail did not establish the required namespaces")
+if os.getcwd() != sys.argv[4]:
+    sys.exit("Firejail did not preserve the requested working directory")
+os.execvpe(sys.argv[5], sys.argv[5:], os.environ)
+"""
+        env = spec.env if spec.env is not None else build_sanitized_env(spec.env_allowlist)
+        command = [
+            executable, f"--profile={profile}", "--net=none", "--nonewprivs",
+            "--dbus-user=none", "--dbus-system=none", f"--private-cwd={workdir}",
+            python, "-I", "-S", "-c", guard, *namespaces, str(workdir), *spec.command,
+        ]
+        return _run_popen_streaming(
+            popen_args=command, cwd=workdir, timeout=spec.timeout, env=env,
+            max_output_chars=spec.max_output_chars, runner=self.name, on_output=spec.on_output,
+        )
+
+
+def build_exec_runner(
+    runner: str = "local",
+    oci_config: OciRunnerConfig | None = None,
+    bwrap_config: BwrapRunnerConfig | None = None,
+    *,
+    firejail_executable: str = "firejail",
+    firejail_profile: str = "",
+) -> ExecRunner:
     r = (runner or "local").strip().lower()
     if r in {"local"}:
         return LocalRunner()
-    if r in {"oci", "docker", "podman"}:
+    if r in {"oci", "docker", "podman", "runsc"}:
         cfg = oci_config or OciRunnerConfig()
         if r in {"docker", "podman"}:
             cfg.executable = r
-        return OciRunner(cfg)
+        return OciRunner(cfg, runtime="runsc" if r == "runsc" else None)
     if r in {"bwrap", "bubblewrap"}:
         return BwrapRunner(bwrap_config or BwrapRunnerConfig())
+    if r == "firejail":
+        return FirejailRunner(firejail_executable, firejail_profile)
     raise ValueError(f"Unknown exec runner: {runner}")
 
 

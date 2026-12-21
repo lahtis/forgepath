@@ -53,6 +53,8 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 - [x] Solmupoolissa voi valita solmun ja muokata osoitetta, malleja ja rajoja lomakkeella.
 - [x] Solmupoolin asetukset voi avata ja tallentaa suoraan ajon käyttämään Python-konfiguraatioon.
 
+- Firejail ja gVisor (runsc) lisätty Turvallisuus-välilehden eristysvalintoihin. Paikallinen ajovarmennus avoinna.
+
 ## Viimeistellyt virhepohjat
 
 - [x] **GTK-ERROR-2** Avaa Virheenkäsittely-valikon tiedostopohjat Ohjelman asetuksissa valitussa ulkoisessa egui-editorissa.

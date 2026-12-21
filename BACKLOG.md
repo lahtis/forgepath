@@ -8,6 +8,9 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 
 [Tehtävien poiminta ja riippuvuuksien seuranta](AGENTS.md#recording-changes) ohjaa valmiiden jatkotehtävien avaamista työn edetessä.
 
+- [ ] **EXEC-SANDBOX-1** Varmenna Firejail ja gVisor (`runsc`) tuetuissa Linux-ympäristöissä. Forgepathin ajurit ja GTK4-valinnat on lisätty.
+  - Riippuvuudet. Nykyinen komentoallowlist ja OCI-ajuri (valmis), paikallinen Firejail-profiili ja konttimoottoriin rekisteröity `runsc` (ajonaikaiset edellytykset).
+
 ## Jatkokehitys · mallikonteksti ja reititys
 
 - [ ] **THINK-1** Toteuta [palvelu–malli-kohtaiset thinking- ja lämpötila-asetukset, päälle/pois sekä oletus ja manuaalinen arvo](docs/suunnitelmat/malli-ja-palvelukohtainen-thinking.md).

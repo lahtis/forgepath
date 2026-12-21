@@ -137,6 +137,8 @@ def create_builtin_tools(
     oci_memory: str = "",
     oci_cpus: str = "",
     oci_pids_limit: int | None = None,
+    firejail_executable: str = "firejail",
+    firejail_profile: str = "",
     bwrap_executable: str = "bwrap",
     bwrap_network: str = "none",
     bwrap_read_only_root: bool = True,
@@ -1168,7 +1170,10 @@ def create_builtin_tools(
             read_only_root=bwrap_read_only_root,
             extra_args=list(bwrap_extra_args or []),
         )
-        runner = build_exec_runner(run_shell_runner, oci_cfg, bwrap_cfg)
+        runner = build_exec_runner(
+            run_shell_runner, oci_cfg, bwrap_cfg,
+            firejail_executable=firejail_executable, firejail_profile=firejail_profile,
+        )
 
         def _run(spec: ExecSpec) -> dict[str, Any]:
             res = runner.run(spec)

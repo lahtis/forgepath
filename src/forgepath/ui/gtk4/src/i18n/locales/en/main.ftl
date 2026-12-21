@@ -1083,3 +1083,5 @@ free-api-cost-all = All cost tags
 free-api-cost-lowest-cost = Lowest cost
 free-api-cost-typical-cost = Typical cost
 free-api-cost-highest-cost = Highest cost
+ui-project-firejail-executable = Firejail executable
+ui-project-firejail-profile = Absolute path to the Firejail profile
