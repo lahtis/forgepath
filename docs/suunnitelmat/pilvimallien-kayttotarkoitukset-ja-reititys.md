@@ -33,6 +33,18 @@ Hyväksyntä. Sama tarjoajan malli voi näkyä kahtena reittinä. Ilmaisella rei
 
 GTK4 lukee OpenRouterin mallirajapintaa sekä Groqin ja Googlen julkisia hinnastoja niiden julkaisemilla mallitunnuksilla. OpenRouterin ilmaiskäytön rajat luetaan erillisestä rajoitustaulukosta, Groqin ilmaiskäytön rajat Rate Limits -sivun ilmaistason taulukosta. Tilin ja projektin aktiiviset rajat tarkistetaan tarjoajan omasta näkymästä. Vertailu linkittää lähteisiin ja näyttää reittien tarkistusajat.
 
+## Katalogin tiedot ja poolin mieltymykset
+
+| Tieto | Tallennus ja käyttö |
+| --- | --- |
+| Mallin kyvykkyys ja reitin hinta | Työkalutuki, kielituki, kontekstikoko ja hinnat tallennetaan erillisinä kenttinä palvelu–malli- tai reittitasolle. Tiedon mukana kulkevat lähde, havaintoaika ja tarvittaessa mittaustapa. Tuntematon on oma tilansa. |
+| Mallin käyttötarkoitus | Koodaus-, arkkitehtuuri- ja muut käyttötarkoitustagit kuvaavat soveltuvuutta. Ne auttavat hakua ja ehdokkaiden järjestämistä. |
+| Poolin reititysmieltymys | Solmun `tags` ja roolin `prefer_tags` säilyvät nykyisessä asetusrakenteessa. Ne järjestävät kelvollisia poolisolmuja. |
+
+Nämä tiedot luetaan omista kentistään. Saman merkkijonon esiintyminen eri kentissä ei muodosta yhteyttä niiden välille. Reititin tarkistaa ensin pakolliset ehdot niiden omista tietolähteistä ja soveltaa mieltymyksiä jäljelle jääviin ehdokkaisiin. Esimerkiksi poolin `tools`-tagi ei osoita työkalutukea. Jos projekti vaatii vahvistetun työkalutuen, tuntematon tuki ei täytä ehtoa. Sama koskee varamalleja.
+
+Ajohistoria näyttää pakollisen ehdon tuloksen ja lähteen sekä valintaan vaikuttaneen mieltymyksen erikseen. Hyväksyntätestissä mieluisa mutta työkalutueton solmu ohitetaan ja vahvistetusti työkalutaitoinen solmu kelpaa ilman mieltymystagia.
+
 ## ML-ROUTE-2 — Projektin asetuksiin perustuva reititys
 
 Kytke maksullisen reitin käyttöoikeus, projektin tokenmääräraha ja ilmaisen reitin laskuri [API-budjettisuunnitelman](projekti-ja-palvelukohtaiset-api-budjetit.md) mukaisesti.

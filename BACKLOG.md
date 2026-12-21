@@ -35,6 +35,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
   - Pilvimallien valinta-avun oma budjetti-ikkuna lukee projektin käyttötilin ja tukee saldolisäyksiä sekä JSON-vientiä. Ajohistoria näyttää budjettiohituksen ja mahdollisen seuraavan yrityksen ajan.
 - [ ] **ML-ROUTE-2** Valitse [mallit ja varamallit projektin asetusten perusteella](docs/suunnitelmat/pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-route-2--projektin-asetuksiin-perustuva-reititys). Rajaa pakollisilla ehdoilla, järjestä käyttötarkoituksen mukaan ja näytä valinnan syy Ajohistoriassa.
   - Riippuvuudet. ML-CATALOG-1 (avoin) sekä nykyiset projektin rooliketjut ja varamallireititys (valmis, ajonaikainen edellytys).
+  - Tarkista pakolliset ehdot lähteistetyistä kyvykkyys- ja hintakentistä. Sovella poolin `prefer_tags` kelvollisiin solmuihin. Näytä molemmat perustelut Ajohistoriassa.
 - [ ] **ML-SHARE-3** Suunnittele [mallikatalogin tietojen jakaminen](docs/suunnitelmat/pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-share-3--jakaminen-myöhemmin) myöhemmässä vaiheessa.
   - Riippuvuudet. ML-CATALOG-1 (avoin) ja ML-ROUTE-2 (avoin).
 
