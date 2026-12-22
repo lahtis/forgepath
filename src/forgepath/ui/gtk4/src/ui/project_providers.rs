@@ -1097,7 +1097,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
 
     let route_filters = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
     let free_routes = gtk4::CheckButton::with_label(&t.text("api-budget-route-free"));
-    let paid_routes = gtk4::CheckButton::with_label(&t.text("api-budget-route-paid"));
+    let paid_routes = gtk4::CheckButton::with_label(&t.text("ui-cloud-model-filter-paid-only"));
     route_filters.append(&free_routes);
     route_filters.append(&paid_routes);
     content.append(&route_filters);

@@ -98,7 +98,7 @@ impl ModelPrices {
         }
         let Some(cache) = &self.cache else { return false };
         let (has_free, paid_route) = cache.model(provider, model);
-        (free && has_free) || (paid && paid_route.is_some())
+        if has_free { free } else { paid && paid_route.is_some() }
     }
 
     pub fn matches_cost_tags(
