@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Add Gemini API and Hugging Face Hub as sources for automatic cloud model tags in GTK4.
 - Import cloud model capabilities from Models.dev and OpenRouter as searchable SQLite tags in GTK4.
 - Show automatically imported price tiers as checked, read-only tags in the tag editor.
 - Display automatic free-tier and paid tags alongside user tags on model rows.

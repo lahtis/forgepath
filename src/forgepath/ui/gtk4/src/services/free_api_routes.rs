@@ -297,10 +297,31 @@ pub fn sources() -> impl Iterator<Item = (&'static str, &'static str)> {
 }
 
 pub(super) fn fetch(url: &str) -> Result<String, String> {
-    let output = Command::new("curl")
-        .args(["--disable", "--fail", "--silent", "--show-error", "--proto", "=https",
-            "--connect-timeout", "6", "--max-time", "18", "--max-filesize", "8388608", "--", url])
-        .output().map_err(|error| error.to_string())?;
+    fetch_catalog(url, None, &[])
+}
+
+pub(super) fn fetch_catalog(url: &str, header: Option<&str>, query: &[&str]) -> Result<String, String> {
+    use std::{io::Write, process::Stdio};
+
+    let mut command = Command::new("curl");
+    command.args(["--disable", "--fail", "--silent", "--show-error", "--proto", "=https",
+        "--connect-timeout", "6", "--max-time", "18", "--max-filesize", "8388608"]);
+    if !query.is_empty() {
+        command.arg("--get");
+        for parameter in query {
+            command.args(["--data-urlencode", parameter]);
+        }
+    }
+    if header.is_some() {
+        command.args(["--header", "@-"]).stdin(Stdio::piped());
+    }
+    let mut child = command.args(["--", url]).stdout(Stdio::piped()).stderr(Stdio::piped())
+        .spawn().map_err(|error| error.to_string())?;
+    if let Some(header) = header {
+        let mut stdin = child.stdin.take().expect("curl header stdin is piped");
+        let _ = writeln!(stdin, "{header}");
+    }
+    let output = child.wait_with_output().map_err(|error| error.to_string())?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
     }

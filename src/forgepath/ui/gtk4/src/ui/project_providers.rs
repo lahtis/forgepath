@@ -742,7 +742,9 @@ const CLOUD_MODEL_TAG_GROUPS: [(&str, &[&str]); 5] = [
         "purpose",
         &[
             "coding", "text", "images", "audio", "video", "data_analysis", "chat",
-            "architecture", "security", "security_review", "auditing",
+            "architecture", "security", "security_review", "auditing", "content_generation",
+            "embeddings", "summarization", "translation", "question_answering", "text_to_speech",
+            "speech_recognition",
         ],
     ),
     (
@@ -1227,7 +1229,13 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     model_panel.append(&pager);
     model_panel.append(&save_status);
 
-    let mut catalog: BTreeMap<_, (_, BTreeSet<_>)> = catalog_providers(".").into_iter()
+    let providers = catalog_providers(".");
+    let google_key_env = ["google-aistudio", "gemini"].into_iter()
+        .filter_map(|id| providers.get(id))
+        .map(|(_, _, form)| form.api_key_env.trim())
+        .find(|name| !name.is_empty() && std::env::var_os(name).is_some())
+        .map(str::to_owned);
+    let mut catalog: BTreeMap<_, (_, BTreeSet<_>)> = providers.into_iter()
         .filter_map(|(id, (label, local, form))| {
             if local {
                 return None;
@@ -1249,7 +1257,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
 
     let metadata_refresh = store.as_ref().map(|store| (
         std::rc::Rc::downgrade(store),
-        crate::services::model_help_tags::ModelHelpTags::refresh_automatic(database.clone()),
+        crate::services::model_help_tags::ModelHelpTags::refresh_automatic(database.clone(), google_key_env),
     ));
     let metadata_status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
     metadata_status.set_visible(metadata_refresh.is_some());

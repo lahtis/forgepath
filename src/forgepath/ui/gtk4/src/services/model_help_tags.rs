@@ -205,10 +205,13 @@ impl ModelHelpTags {
         Ok(tags)
     }
 
-    pub fn refresh_automatic(path: std::path::PathBuf) -> std::sync::mpsc::Receiver<Vec<String>> {
+    pub fn refresh_automatic(
+        path: std::path::PathBuf,
+        google_key_env: Option<String>,
+    ) -> std::sync::mpsc::Receiver<Vec<String>> {
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = sender.send(super::model_help_metadata::refresh(&path));
+            let _ = sender.send(super::model_help_metadata::refresh(&path, google_key_env.as_deref()));
         });
         receiver
     }
