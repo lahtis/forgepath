@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix GTK4 `chat_run_commands_offline` test to match the current model-window SpinButton UI (widget lookup and value API).
 - Speed up GTK4 cloud model selection help by reusing list rows (setup/bind) instead of rebuilding row widgets on every bind, chunking large provider model lists into pages, and skipping unchanged row rebind work to reduce pagination lag.
 - Remove the redundant “Ask AI about the models” button from the cloud model help dialog.
+- Show a small loading window during cloud model help initial load and page changes so the UI reports progress while work completes.
 - Fix duplicate `egui-tests` job definition in `.github/workflows/ci.yml`.
 - Fix GTK4 run-config generation to read `lan_allowlist` and prompt-guard settings from saved UI settings (project value wins, global fallback), and persist `lan_allowlist` in project UI settings so it is applied to generated runtime config.
 - Make the account-quota breaker run-scoped: after `insufficient_quota`/`QUOTA_EXCEEDED` the same provider account is skipped for the rest of the run, while only the failed model keeps its normal cooldown. Other same-account models are not persisted as account-down across runs; the next run makes one detection attempt and can block the rest of that account for that run.

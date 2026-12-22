@@ -912,6 +912,9 @@ ui-project-cloud-model-prompt =
     { $models }
 ui-project-cloud-model-copied = Kysymys kopioitu. Liitä se Geminiin (Ctrl+V).
 ui-project-cloud-model-open-failed = Kysymys kopioitu. Selainta ei saatu avattua: { $error }
+ui-cloud-model-loading-title = Ladataan pilvimalleja
+ui-cloud-model-loading-filtering = Suodatetaan palveluita ja malleja…
+ui-cloud-model-loading-page = Avataan mallisivua…
 ui-project-cloud-provider-search = Hae tarjoajaa, mallia tai tagia
 ui-project-cloud-provider-previous = Edellinen
 ui-project-cloud-provider-next = Seuraava

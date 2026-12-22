@@ -912,6 +912,9 @@ ui-project-cloud-model-prompt =
     { $models }
 ui-project-cloud-model-copied = Question copied. Paste it into Gemini (Ctrl+V).
 ui-project-cloud-model-open-failed = Question copied. Could not open the browser: { $error }
+ui-cloud-model-loading-title = Loading cloud models
+ui-cloud-model-loading-filtering = Filtering providers and models…
+ui-cloud-model-loading-page = Opening model page…
 ui-project-cloud-provider-search = Search providers, models, or tags
 ui-project-cloud-provider-previous = Previous
 ui-project-cloud-provider-next = Next

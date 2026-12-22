@@ -800,6 +800,33 @@ fn show_cloud_model_tags(summary: &gtk4::Label, lang: Lang, tags: &[String]) {
     summary.set_visible(!tags.is_empty());
 }
 
+fn cloud_model_loading_window(parent: &gtk4::Window, lang: Lang) -> (gtk4::Window, gtk4::Label) {
+    let t = i18n::I18n::new(lang);
+    let window = gtk4::Window::builder()
+        .title(t.text("ui-cloud-model-loading-title"))
+        .transient_for(parent)
+        .modal(true)
+        .default_width(420)
+        .default_height(120)
+        .resizable(false)
+        .deletable(false)
+        .build();
+    let content = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+    content.set_margin_top(16);
+    content.set_margin_bottom(16);
+    content.set_margin_start(16);
+    content.set_margin_end(16);
+    let spinner = gtk4::Spinner::new();
+    spinner.start();
+    spinner.set_halign(gtk4::Align::Center);
+    let label = gtk4::Label::builder().xalign(0.0).wrap(true).build();
+    content.append(&spinner);
+    content.append(&label);
+    window.set_child(Some(&content));
+    window.present();
+    (window, label)
+}
+
 fn open_cloud_model_question(
     button: &gtk4::Button,
     prompt: &str,
@@ -1569,7 +1596,15 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             show_page();
         }
     });
-    refresh(false);
+    {
+        let (loading, label) = cloud_model_loading_window(&window, lang);
+        label.set_label(&i18n::t(lang, "ui-cloud-model-loading-filtering"));
+        let refresh = refresh.clone();
+        gtk4::glib::idle_add_local_once(move || {
+            refresh(false);
+            loading.close();
+        });
+    }
     let reset_filters: std::rc::Rc<dyn Fn()> = {
         let refresh = refresh.clone();
         std::rc::Rc::new(move || refresh(false))
@@ -1711,9 +1746,20 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     {
         let show_page = show_page.clone();
         let page = page.clone();
+        let window = window.downgrade();
         previous.connect_clicked(move |_| {
             page.set(page.get().saturating_sub(1));
-            show_page();
+            let Some(show_page) = Some(show_page.clone()) else { return; };
+            if let Some(window) = window.upgrade() {
+                let (loading, label) = cloud_model_loading_window(&window, lang);
+                label.set_label(&i18n::t(lang, "ui-cloud-model-loading-page"));
+                gtk4::glib::idle_add_local_once(move || {
+                    show_page();
+                    loading.close();
+                });
+            } else {
+                show_page();
+            }
         });
     }
     {
@@ -1774,10 +1820,25 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             on_price_reload();
         });
     }
-    next.connect_clicked(move |_| {
-        page.set(page.get() + 1);
-        show_page();
-    });
+    {
+        let show_page = show_page.clone();
+        let page = page.clone();
+        let window = window.downgrade();
+        next.connect_clicked(move |_| {
+            page.set(page.get() + 1);
+            if let Some(window) = window.upgrade() {
+                let (loading, label) = cloud_model_loading_window(&window, lang);
+                label.set_label(&i18n::t(lang, "ui-cloud-model-loading-page"));
+                let show_page = show_page.clone();
+                gtk4::glib::idle_add_local_once(move || {
+                    show_page();
+                    loading.close();
+                });
+            } else {
+                show_page();
+            }
+        });
+    }
     window.set_child(Some(&content));
     window
 }
