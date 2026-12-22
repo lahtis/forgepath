@@ -13,7 +13,7 @@
 
 - [ ] **GTK-CLOUD-METADATA-1** Varmenna pilvimallien automaattiset ominaisuustagit GTK4:n valinta-avussa.
   - Riippuvuudet. GTK-CLOUD-MODEL-HELP:n mallitietokanta (valmis) ja julkiset mallikatalogit (ajonaikainen edellytys).
-  - Toteutettu Models.dev-, OpenRouter-, Gemini API- ja Hugging Face -taustatuonti, SQLite-välimuisti, haku ja lukitut tagit muokkausikkunassa. Ajovarmennusta ei tehty. Tietokantapolun omistajuusvirhe korjattu GTK4:n hintanäkymän käsittelijässä. Sivutus käyttää välimuistissa olevia suodatustuloksia. Onnistunut tagituonti säilyy lähdekohtaisessa välimuistissa 24 tuntia. Haku käyttää välimuistissa olevia tagien käännöksiä.
+  - Toteutettu Models.dev-, OpenRouter-, Gemini API- ja Hugging Face -taustatuonti, SQLite-välimuisti, haku ja lukitut tagit muokkausikkunassa. Ajovarmennusta ei tehty. Tietokantapolun omistajuusvirhe korjattu GTK4:n hintanäkymän käsittelijässä. Sivutus käyttää välimuistissa olevia suodatustuloksia. Onnistunut tagituonti säilyy lähdekohtaisessa välimuistissa 24 tuntia. Uuden mallin tagit käsitellään mallikohtaisesti ilman koko katalogin uudelleenhakua. Haku käyttää välimuistissa olevia tagien käännöksiä.
 
 Tämä backlog koskee vain Forgepathin GTK4/Libadwaita-käyttöliittymää (`src/forgepath/ui/gtk4/`).
 Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.

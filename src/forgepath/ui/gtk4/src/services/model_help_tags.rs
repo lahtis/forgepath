@@ -29,7 +29,7 @@ impl ModelHelpTags {
         connection.pragma_update(None, "foreign_keys", true)?;
         let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: u32 = transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version > 5 {
+        if version > 6 {
             return Err(format!("Unsupported cloud model database version: {version}").into());
         }
         if version < 2 {
@@ -139,6 +139,19 @@ impl ModelHelpTags {
             )?;
             transaction.pragma_update(None, "user_version", 5)?;
         }
+        if version < 6 {
+            transaction.execute_batch(
+                "ALTER TABLE model_tag_refresh ADD COLUMN catalog TEXT NOT NULL DEFAULT '';
+                 CREATE TABLE model_tag_pending (
+                    source TEXT NOT NULL REFERENCES model_tag_refresh(source) ON DELETE CASCADE,
+                    provider TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    PRIMARY KEY (source, provider, model),
+                    FOREIGN KEY (provider, model) REFERENCES models(provider, model) ON DELETE CASCADE
+                );",
+            )?;
+            transaction.pragma_update(None, "user_version", 6)?;
+        }
         transaction.commit()?;
         let mut tags = BTreeMap::<ModelKey, BTreeSet<String>>::new();
         {
@@ -171,7 +184,6 @@ impl ModelHelpTags {
         catalog: &BTreeMap<String, (String, BTreeSet<String>)>,
     ) -> rusqlite::Result<()> {
         let transaction = self.connection.transaction()?;
-        let mut added_models = 0;
         {
             let mut upsert_provider = transaction.prepare(
                 "INSERT INTO providers (id, label) VALUES (?1, ?2)
@@ -181,15 +193,18 @@ impl ModelHelpTags {
             let mut insert_model = transaction.prepare(
                 "INSERT OR IGNORE INTO models (provider, model) VALUES (?1, ?2)",
             )?;
+            let mut queue_tags = transaction.prepare(
+                "INSERT OR IGNORE INTO model_tag_pending (source, provider, model)
+                 SELECT source, ?1, ?2 FROM model_tag_refresh",
+            )?;
             for (provider, (label, models)) in catalog {
                 upsert_provider.execute(params![provider, label])?;
                 for model in models {
-                    added_models += insert_model.execute(params![provider, model])?;
+                    if insert_model.execute(params![provider, model])? != 0 {
+                        queue_tags.execute(params![provider, model])?;
+                    }
                 }
             }
-        }
-        if added_models > 0 {
-            transaction.execute("UPDATE model_tag_refresh SET checked_at = 0", [])?;
         }
         transaction.commit()
     }

@@ -6,7 +6,7 @@ use std::{
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde_json::Value;
 
-use super::free_api_routes::{fetch, fetch_catalog};
+use super::free_api_routes::{fetch, fetch_catalog, fetch_optional_catalog};
 
 const MODELS_DEV: &str = "https://models.dev/api.json";
 const OPENROUTER: &str = "https://openrouter.ai/api/v1/models?output_modalities=all";
@@ -17,31 +17,31 @@ fn has_value(values: &Value, value: &str) -> bool {
         .is_some_and(|items| items.iter().any(|item| item.as_str() == Some(value)))
 }
 
-fn add_modalities(tags: &mut BTreeSet<&'static str>, input: &Value, output: &Value) {
+fn add_modalities(tags: &mut ModelTags, input: &Value, output: &Value) {
     for (modality, input_tag, output_tag, purpose) in [
         ("image", "image_input", "image_output", "images"),
         ("audio", "audio_input", "audio_output", "audio"),
         ("video", "video_input", "video_output", "video"),
     ] {
         if has_value(input, modality) {
-            tags.extend([input_tag, purpose]);
+            tags.extend([input_tag.to_owned(), purpose.to_owned()]);
         }
         if has_value(output, modality) {
-            tags.extend([output_tag, purpose]);
+            tags.extend([output_tag.to_owned(), purpose.to_owned()]);
         }
     }
     if has_value(input, "text") || has_value(output, "text") {
-        tags.insert("text");
+        tags.insert("text".into());
     }
     if [input, output]
         .into_iter()
         .any(|values| values.as_array().is_some_and(|items| items.len() > 1))
     {
-        tags.insert("multimodal");
+        tags.insert("multimodal".into());
     }
 }
 
-fn registry_tags(model: &Value) -> BTreeSet<&'static str> {
+fn registry_tags(model: &Value) -> ModelTags {
     let mut tags = BTreeSet::new();
     add_modalities(
         &mut tags,
@@ -55,13 +55,13 @@ fn registry_tags(model: &Value) -> BTreeSet<&'static str> {
         ("open_weights", "open_weights"),
     ] {
         if model[field].as_bool() == Some(true) {
-            tags.insert(tag);
+            tags.insert(tag.to_owned());
         }
     }
     tags
 }
 
-fn openrouter_tags(model: &Value) -> BTreeSet<&'static str> {
+fn openrouter_tags(model: &Value) -> ModelTags {
     let mut tags = BTreeSet::new();
     let architecture = &model["architecture"];
     add_modalities(
@@ -76,7 +76,7 @@ fn openrouter_tags(model: &Value) -> BTreeSet<&'static str> {
         ("reasoning", "reasoning"),
     ] {
         if has_value(parameters, parameter) {
-            tags.insert(tag);
+            tags.insert(tag.to_owned());
         }
     }
     tags
@@ -84,20 +84,42 @@ fn openrouter_tags(model: &Value) -> BTreeSet<&'static str> {
 
 const GOOGLE: &str = "https://generativelanguage.googleapis.com/v1beta/models";
 const HUGGING_FACE: &str = "https://huggingface.co/api/models";
-type ModelTags = BTreeSet<&'static str>;
+type ModelTags = BTreeSet<String>;
+type ModelKey = (String, String);
 
 fn gemini_id(id: &str) -> &str {
     id.strip_prefix("models/").unwrap_or(id)
 }
 
-fn google_models(key: &str) -> Result<BTreeMap<String, ModelTags>, Box<dyn std::error::Error>> {
+fn google_header(key: &str) -> Result<String, &'static str> {
     if !key
         .bytes()
         .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
     {
-        return Err("Invalid Gemini API key format".into());
+        return Err("Invalid Gemini API key format");
     }
-    let header = format!("x-goog-api-key: {key}");
+    Ok(format!("x-goog-api-key: {key}"))
+}
+
+fn google_tags(model: &Value) -> ModelTags {
+    let methods = &model["supportedGenerationMethods"];
+    let mut tags = ModelTags::new();
+    for (method, tag) in [
+        ("generateContent", "content_generation"),
+        ("embedContent", "embeddings"),
+        ("batchEmbedContents", "embeddings"),
+    ] {
+        if has_value(methods, method) {
+            tags.insert(tag.to_owned());
+        }
+    }
+    if model["thinking"].as_bool() == Some(true) {
+        tags.insert("reasoning".into());
+    }
+    tags
+}
+
+fn google_models(header: &str) -> Result<BTreeMap<String, ModelTags>, Box<dyn std::error::Error>> {
     let mut models = BTreeMap::new();
     let mut seen_tokens = BTreeSet::new();
     let mut page_token = String::new();
@@ -107,27 +129,13 @@ fn google_models(key: &str) -> Result<BTreeMap<String, ModelTags>, Box<dyn std::
         if !page_token.is_empty() {
             query.push(&parameter);
         }
-        let page: Value = serde_json::from_str(&fetch_catalog(GOOGLE, Some(&header), &query)?)?;
+        let page: Value = serde_json::from_str(&fetch_catalog(GOOGLE, Some(header), &query)?)?;
         let entries = page["models"]
             .as_array()
             .ok_or("Missing Gemini model list")?;
         for model in entries {
             let name = model["name"].as_str().ok_or("Missing Gemini model name")?;
-            let methods = &model["supportedGenerationMethods"];
-            let mut tags = ModelTags::new();
-            for (method, tag) in [
-                ("generateContent", "content_generation"),
-                ("embedContent", "embeddings"),
-                ("batchEmbedContents", "embeddings"),
-            ] {
-                if has_value(methods, method) {
-                    tags.insert(tag);
-                }
-            }
-            if model["thinking"].as_bool() == Some(true) {
-                tags.insert("reasoning");
-            }
-            models.insert(gemini_id(name).to_owned(), tags);
+            models.insert(gemini_id(name).to_owned(), google_tags(model));
         }
         let Some(next) = page["nextPageToken"]
             .as_str()
@@ -163,7 +171,7 @@ fn hugging_face_tags(model: &Value) -> ModelTags {
         "automatic-speech-recognition" => &["audio", "audio_input", "text", "speech_recognition"],
         _ => &[],
     };
-    tags.iter().copied().collect()
+    tags.iter().map(|tag| (*tag).to_owned()).collect()
 }
 
 fn hugging_face_models() -> Result<BTreeMap<String, ModelTags>, Box<dyn std::error::Error>> {
@@ -209,30 +217,44 @@ const TAG_REFRESH_MAX_AGE_SECONDS: i64 = 24 * 60 * 60;
 struct SourceCache {
     fresh: bool,
     details: String,
+    catalog: String,
+    pending: Vec<ModelKey>,
 }
 
 fn source_cache(path: &Path, source: &str, scope: &str) -> rusqlite::Result<SourceCache> {
     let db = Connection::open(path)?;
-    db.query_row(
-        "SELECT checked_at BETWEEN unixepoch() - ?3 AND unixepoch(), details
-         FROM model_tag_refresh WHERE source = ?1 AND scope = ?2",
-        params![source, scope, TAG_REFRESH_MAX_AGE_SECONDS],
-        |row| {
-            Ok(SourceCache {
-                fresh: row.get(0)?,
-                details: row.get(1)?,
-            })
-        },
-    )
-    .optional()
-    .map(Option::unwrap_or_default)
+    let mut cache: SourceCache = db
+        .query_row(
+            "SELECT scope = ?2 AND checked_at BETWEEN unixepoch() - ?3 AND unixepoch(), details,
+                CASE WHEN scope = ?2 THEN catalog ELSE '' END
+         FROM model_tag_refresh WHERE source = ?1",
+            params![source, scope, TAG_REFRESH_MAX_AGE_SECONDS],
+            |row| {
+                Ok(SourceCache {
+                    fresh: row.get(0)?,
+                    details: row.get(1)?,
+                    catalog: row.get(2)?,
+                    pending: Vec::new(),
+                })
+            },
+        )
+        .optional()?
+        .unwrap_or_default();
+    let mut query =
+        db.prepare("SELECT provider, model FROM model_tag_pending WHERE source = ?1")?;
+    let records = query.query_map([source], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    cache.pending = records.collect::<rusqlite::Result<_>>()?;
+    Ok(cache)
 }
+
+type SourceResult = Result<bool, Box<dyn std::error::Error>>;
+type TagResults = BTreeMap<ModelKey, Option<ModelTags>>;
 
 fn save_tags(
     path: &Path,
     source: &str,
-    scope: &str,
-    details: &str,
+    snapshot: Option<(&str, &str, &str)>,
+    pending_results: &TagResults,
     model_tags: impl Fn(&str, &str) -> Option<ModelTags>,
 ) -> rusqlite::Result<()> {
     let mut db = Connection::open(path)?;
@@ -240,10 +262,6 @@ fn save_tags(
     db.pragma_update(None, "foreign_keys", true)?;
     let transaction = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     {
-        let mut query = transaction.prepare("SELECT provider, model FROM models")?;
-        let models = query.query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })?;
         let mut delete = transaction.prepare(
             "DELETE FROM automatic_model_tags WHERE provider = ?1 AND model = ?2 AND source = ?3",
         )?;
@@ -252,40 +270,154 @@ fn save_tags(
             "INSERT INTO automatic_model_tags (provider, model, tag, source, checked_at)
              VALUES (?1, ?2, ?3, ?4, CURRENT_TIMESTAMP)",
         )?;
-        for entry in models {
-            let (provider, model) = entry?;
-            let Some(tags) = model_tags(&provider, &model) else {
-                continue;
+        let mut finish = transaction.prepare(
+            "DELETE FROM model_tag_pending WHERE source = ?1 AND provider = ?2 AND model = ?3",
+        )?;
+        let mut save_model =
+            |provider: &str, model: &str, tags: Option<ModelTags>| -> rusqlite::Result<()> {
+                if let Some(tags) = tags {
+                    delete.execute(params![provider, model, source])?;
+                    for tag in tags {
+                        register.execute([&tag])?;
+                        insert.execute(params![provider, model, tag, source])?;
+                    }
+                }
+                finish.execute(params![source, provider, model])?;
+                Ok(())
             };
-            delete.execute(params![provider, model, source])?;
-            for tag in tags {
-                register.execute([tag])?;
-                insert.execute(params![provider, model, tag, source])?;
+        if snapshot.is_some() {
+            let mut query = transaction.prepare("SELECT provider, model FROM models")?;
+            let models = query.query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?;
+            for entry in models {
+                let (provider, model) = entry?;
+                save_model(&provider, &model, model_tags(&provider, &model))?;
+            }
+        } else {
+            for ((provider, model), tags) in pending_results {
+                save_model(provider, model, tags.clone())?;
             }
         }
     }
-    transaction.execute(
-        "INSERT INTO model_tag_refresh (source, scope, checked_at, details)
-         VALUES (?1, ?2, unixepoch(), ?3)
-         ON CONFLICT(source) DO UPDATE SET scope = excluded.scope,
-             checked_at = excluded.checked_at, details = excluded.details",
-        params![source, scope, details],
-    )?;
+    if let Some((scope, details, catalog)) = snapshot {
+        transaction.execute(
+            "INSERT INTO model_tag_refresh (source, scope, checked_at, details, catalog)
+             VALUES (?1, ?2, unixepoch(), ?3, ?4)
+             ON CONFLICT(source) DO UPDATE SET scope = excluded.scope,
+                 checked_at = excluded.checked_at, details = excluded.details, catalog = excluded.catalog",
+            params![source, scope, details, catalog],
+        )?;
+    }
     transaction.commit()
+}
+
+fn import_pending(
+    path: &Path,
+    source: &str,
+    pending: Vec<ModelKey>,
+    mut lookup: impl FnMut(&str, &str) -> Result<Option<ModelTags>, Box<dyn std::error::Error>>,
+) -> SourceResult {
+    let mut results = TagResults::new();
+    let mut failure = None;
+    for (provider, model) in pending {
+        match lookup(&provider, &model) {
+            Ok(tags) => {
+                results.insert((provider, model), tags);
+            }
+            Err(error) => {
+                failure = Some(error);
+            }
+        }
+    }
+    save_tags(path, source, None, &results, |_, _| None)?;
+    if let Some(error) = failure {
+        return Err(error);
+    }
+    Ok(!results.is_empty())
+}
+
+fn fetch_model(
+    url: &str,
+    header: Option<&str>,
+    query: &[&str],
+) -> Result<Option<Value>, Box<dyn std::error::Error>> {
+    fetch_optional_catalog(url, header, query)?
+        .map(|body| serde_json::from_str(&body).map_err(Into::into))
+        .transpose()
+}
+
+fn model_path(id: &str, segments: usize) -> bool {
+    id.split('/').count() == segments
+        && id.split('/').all(|part| {
+            !matches!(part, "" | "." | "..")
+                && part.bytes().all(|byte| {
+                    byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b':')
+                })
+        })
+}
+
+fn cached_catalog<T: serde::de::DeserializeOwned + Default>(
+    catalog: &str,
+) -> serde_json::Result<T> {
+    if catalog.is_empty() {
+        Ok(T::default())
+    } else {
+        serde_json::from_str(catalog)
+    }
+}
+
+fn save_snapshot(
+    path: &Path,
+    source: &str,
+    scope: &str,
+    details: &str,
+    catalog: &impl serde::Serialize,
+    lookup: impl Fn(&str, &str) -> Option<ModelTags>,
+) -> SourceResult {
+    let catalog = serde_json::to_string(catalog)?;
+    save_tags(
+        path,
+        source,
+        Some((scope, details, &catalog)),
+        &TagResults::new(),
+        lookup,
+    )?;
+    Ok(true)
+}
+
+type HubIds = BTreeMap<String, String>;
+type CatalogTags = BTreeMap<String, ModelTags>;
+
+fn hub_id(model: &Value) -> Option<&str> {
+    model["hugging_face_id"]
+        .as_str()
+        .filter(|repo| model_path(repo, 2))
 }
 
 pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> (bool, Vec<String>) {
     let mut errors = Vec::new();
     let mut updated = false;
-    let mut record = |source, result: Result<bool, Box<dyn std::error::Error>>| match result {
+    let mut record = |source, result: SourceResult| match result {
         Ok(changed) => updated |= changed,
-        Err(error) => errors.push(format!("{source} — {error}")),
+        Err(error) => {
+            // A lookup can fail after pending results for other models were saved.
+            updated = true;
+            errors.push(format!("{source} — {error}"));
+        }
     };
 
     record(
         MODELS_DEV,
         (|| {
-            if source_cache(path, MODELS_DEV, "")?.fresh {
+            let cache = source_cache(path, MODELS_DEV, "")?;
+            if !cache.pending.is_empty() {
+                let catalog: Value = cached_catalog(&cache.catalog)?;
+                return import_pending(path, MODELS_DEV, cache.pending, |provider, id| {
+                    Ok(Some(registry_model_tags(&catalog, provider, id)))
+                });
+            }
+            if cache.fresh {
                 return Ok(false);
             }
             let catalog: Value = serde_json::from_str(&fetch(MODELS_DEV)?)?;
@@ -296,26 +428,50 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> (bool, Vec<S
             }) {
                 return Err("Missing Models.dev provider catalog".into());
             }
-            save_tags(path, MODELS_DEV, "", "", |provider, id| {
+            save_snapshot(path, MODELS_DEV, "", "", &catalog, |provider, id| {
                 Some(registry_model_tags(&catalog, provider, id))
-            })?;
-            Ok(true)
+            })
         })(),
     );
 
-    let mut hub_ids = BTreeMap::new();
+    let mut hub_ids = HubIds::new();
     record(
         OPENROUTER,
         (|| {
             let cache = source_cache(path, OPENROUTER, "")?;
-            if !cache.details.is_empty() {
-                hub_ids = serde_json::from_str(&cache.details)?;
+            hub_ids = cached_catalog(&cache.details)?;
+            if !cache.pending.is_empty() {
+                let catalog: CatalogTags = cached_catalog(&cache.catalog)?;
+                let header = std::env::var("OPENROUTER_API_KEY")
+                    .ok()
+                    .filter(|key| !key.trim().is_empty() && !key.contains(['\r', '\n']))
+                    .map(|key| format!("Authorization: Bearer {}", key.trim()));
+                return import_pending(path, OPENROUTER, cache.pending, |provider, id| {
+                    if provider != "openrouter" || !model_path(id, 2) {
+                        return Ok(None);
+                    }
+                    if let Some(tags) = catalog.get(id) {
+                        return Ok(Some(tags.clone()));
+                    }
+                    let url = format!("https://openrouter.ai/api/v1/model/{id}");
+                    let Some(payload) = fetch_model(&url, header.as_deref(), &[])? else {
+                        return Ok(None);
+                    };
+                    let model = &payload["data"];
+                    if model["id"].as_str() != Some(id) {
+                        return Ok(None);
+                    }
+                    if let Some(repo) = hub_id(model) {
+                        hub_ids.insert(id.to_owned(), repo.to_owned());
+                    }
+                    Ok(Some(openrouter_tags(model)))
+                });
             }
             if cache.fresh {
                 return Ok(false);
             }
-            let catalog: Value = serde_json::from_str(&fetch(OPENROUTER)?)?;
-            let entries = catalog["data"]
+            let payload: Value = serde_json::from_str(&fetch(OPENROUTER)?)?;
+            let entries = payload["data"]
                 .as_array()
                 .filter(|models| !models.is_empty())
                 .ok_or("Missing OpenRouter model list")?;
@@ -325,26 +481,16 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> (bool, Vec<S
                 .collect();
             hub_ids = models
                 .iter()
-                .filter_map(|(&id, model)| {
-                    let repo = model["hugging_face_id"]
-                        .as_str()
-                        .filter(|repo| !repo.is_empty())?;
-                    Some((id.to_owned(), repo.to_owned()))
-                })
+                .filter_map(|(&id, model)| Some((id.to_owned(), hub_id(model)?.to_owned())))
+                .collect();
+            let tags: CatalogTags = models
+                .into_iter()
+                .map(|(id, model)| (id.to_owned(), openrouter_tags(model)))
                 .collect();
             let details = serde_json::to_string(&hub_ids)?;
-            save_tags(path, OPENROUTER, "", &details, |provider, id| {
-                if provider == "openrouter" {
-                    return Some(
-                        models
-                            .get(id)
-                            .map(|model| openrouter_tags(model))
-                            .unwrap_or_default(),
-                    );
-                }
-                None
-            })?;
-            Ok(true)
+            save_snapshot(path, OPENROUTER, "", &details, &tags, |provider, id| {
+                (provider == "openrouter").then(|| tags.get(id).cloned().unwrap_or_default())
+            })
         })(),
     );
 
@@ -363,37 +509,73 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> (bool, Vec<S
             let scope =
                 gtk4::glib::compute_checksum_for_string(gtk4::glib::ChecksumType::Sha256, key)
                     .ok_or("Could not identify Gemini cache scope")?;
-            if source_cache(path, GOOGLE, scope.as_str())?.fresh {
+            let cache = source_cache(path, GOOGLE, scope.as_str())?;
+            let header = google_header(key)?;
+            if !cache.pending.is_empty() {
+                let tags: CatalogTags = cached_catalog(&cache.catalog)?;
+                return import_pending(path, GOOGLE, cache.pending, |provider, id| {
+                    let id = gemini_id(id);
+                    if !matches!(provider, "google-aistudio" | "gemini") || !model_path(id, 1) {
+                        return Ok(None);
+                    }
+                    if let Some(tags) = tags.get(id) {
+                        return Ok(Some(tags.clone()));
+                    }
+                    let url = format!("{GOOGLE}/{id}");
+                    let Some(model) = fetch_model(&url, Some(&header), &[])? else {
+                        return Ok(None);
+                    };
+                    Ok((model["name"].as_str().map(gemini_id) == Some(id))
+                        .then(|| google_tags(&model)))
+                });
+            }
+            if cache.fresh {
                 return Ok(false);
             }
-            let models = google_models(key)?;
-            save_tags(path, GOOGLE, scope.as_str(), "", |provider, id| {
-                if matches!(provider, "google-aistudio" | "gemini") {
-                    return Some(models.get(gemini_id(id)).cloned().unwrap_or_default());
-                }
-                None
-            })?;
-            Ok(true)
+            let tags = google_models(&header)?;
+            save_snapshot(path, GOOGLE, scope.as_str(), "", &tags, |provider, id| {
+                matches!(provider, "google-aistudio" | "gemini")
+                    .then(|| tags.get(gemini_id(id)).cloned().unwrap_or_default())
+            })
         })(),
     );
 
     record(
         HUGGING_FACE,
         (|| {
-            let scope = serde_json::to_string(&hub_ids)?;
-            if source_cache(path, HUGGING_FACE, &scope)?.fresh {
+            let cache = source_cache(path, HUGGING_FACE, "")?;
+            let repo = |provider: &str, id: &str| {
+                if provider == "openrouter" {
+                    hub_ids.get(id).map(String::as_str).unwrap_or(id).to_owned()
+                } else {
+                    id.to_owned()
+                }
+            };
+            if !cache.pending.is_empty() {
+                let tags: CatalogTags = cached_catalog(&cache.catalog)?;
+                return import_pending(path, HUGGING_FACE, cache.pending, |provider, id| {
+                    let repo = repo(provider, id);
+                    if let Some(tags) = tags.get(&repo) {
+                        return Ok(Some(tags.clone()));
+                    }
+                    if !model_path(&repo, 2) || repo.contains(':') {
+                        return Ok(None);
+                    }
+                    let url = format!("{HUGGING_FACE}/{repo}");
+                    let Some(model) = fetch_model(&url, None, &["expand=pipeline_tag"])? else {
+                        return Ok(None);
+                    };
+                    Ok((model["id"].as_str() == Some(repo.as_str()))
+                        .then(|| hugging_face_tags(&model)))
+                });
+            }
+            if cache.fresh {
                 return Ok(false);
             }
-            let models = hugging_face_models()?;
-            save_tags(path, HUGGING_FACE, &scope, "", |provider, id| {
-                let id = if provider == "openrouter" {
-                    hub_ids.get(id).map(String::as_str).unwrap_or(id)
-                } else {
-                    id
-                };
-                models.get(id).cloned()
-            })?;
-            Ok(true)
+            let tags = hugging_face_models()?;
+            save_snapshot(path, HUGGING_FACE, "", "", &tags, |provider, id| {
+                tags.get(&repo(provider, id)).cloned()
+            })
         })(),
     );
 

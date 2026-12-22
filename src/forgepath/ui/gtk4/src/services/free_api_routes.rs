@@ -301,11 +301,20 @@ pub(super) fn fetch(url: &str) -> Result<String, String> {
 }
 
 pub(super) fn fetch_catalog(url: &str, header: Option<&str>, query: &[&str]) -> Result<String, String> {
+    fetch_optional_catalog(url, header, query)?.ok_or_else(|| "HTTP 404".to_owned())
+}
+
+pub(super) fn fetch_optional_catalog(
+    url: &str,
+    header: Option<&str>,
+    query: &[&str],
+) -> Result<Option<String>, String> {
     use std::{io::Write, process::Stdio};
 
     let mut command = Command::new("curl");
     command.args(["--disable", "--fail", "--silent", "--show-error", "--proto", "=https",
-        "--connect-timeout", "6", "--max-time", "18", "--max-filesize", "8388608"]);
+        "--connect-timeout", "6", "--max-time", "18", "--max-filesize", "8388608",
+        "--write-out", "%{http_code}"]);
     if !query.is_empty() {
         command.arg("--get");
         for parameter in query {
@@ -321,11 +330,17 @@ pub(super) fn fetch_catalog(url: &str, header: Option<&str>, query: &[&str]) -> 
         let mut stdin = child.stdin.take().expect("curl header stdin is piped");
         let _ = writeln!(stdin, "{header}");
     }
-    let output = child.wait_with_output().map_err(|error| error.to_string())?;
+    let mut output = child.wait_with_output().map_err(|error| error.to_string())?;
+    if output.stdout.ends_with(b"404") {
+        return Ok(None);
+    }
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
     }
-    String::from_utf8(output.stdout).map_err(|error| error.to_string())
+    let body_len = output.stdout.len().checked_sub(3)
+        .ok_or_else(|| "Missing HTTP response status".to_owned())?;
+    output.stdout.truncate(body_len);
+    String::from_utf8(output.stdout).map(Some).map_err(|error| error.to_string())
 }
 
 #[derive(Deserialize)]

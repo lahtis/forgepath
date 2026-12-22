@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Import tags for newly added cloud models without invalidating the other models’ tag cache.
 - Reuse translated model tag search labels and cache successful catalog tag refreshes in SQLite.
 - Cache cloud model filter results across page changes in GTK4.
 - Fix a GTK4 build error caused by the pricing and model tag views sharing a database path.
