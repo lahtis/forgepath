@@ -191,6 +191,8 @@ class ModelRouter:
         limit_files: tuple[Path, ...] = (),
         model_quality: ModelQualityConfig | None = None,
         template_limits: dict[str, ProviderLimitConfig] | None = None,
+        model_help_db: str = "",
+        model_help_routing: bool = False,
         *, clock=None, rng=None,
     ):
         self._clock_override = clock
@@ -218,6 +220,9 @@ class ModelRouter:
         )
         self._restored_quota_keys: set[tuple[str, str, str]] = set()
         self.model_quality = model_quality if model_quality is not None else ModelQualityConfig()
+        self.model_help_db = str(model_help_db or "")
+        self.model_help_routing = bool(model_help_routing)
+        self._model_help_tags_cache: dict[tuple[str, str], tuple[float, set[str]]] = {}
         self.provider_configs = {}
         self.api_budgets = ApiBudgetConfig()
         self.response_tokens: dict[str, int | None] = {}
@@ -325,6 +330,8 @@ class ModelRouter:
             model_policy=str(getattr(config, "model_policy", "dynamic-first") or "dynamic-first"),
             load_dotenv=bool(getattr(config, "load_dotenv", True)),
             dotenv_path=str(getattr(config, "dotenv_path", "") or ""),
+            model_help_db=str(getattr(config, "model_help_db", "") or ""),
+            model_help_routing=bool(getattr(config, "model_help_routing", False)),
         )
         router.provider_configs = dict(config.providers)
         router.api_budgets = config.api_budgets
@@ -445,6 +452,9 @@ class ModelRouter:
         self.load_dotenv = bool(getattr(new_config, "load_dotenv", getattr(self, "load_dotenv", True)))
         self.dotenv_path = str(getattr(new_config, "dotenv_path", getattr(self, "dotenv_path", "")) or "")
         self.stream_responses = bool(getattr(new_config, "stream_responses", getattr(self, "stream_responses", False)))
+        self.model_help_db = str(getattr(new_config, "model_help_db", getattr(self, "model_help_db", "")) or "")
+        self.model_help_routing = bool(getattr(new_config, "model_help_routing", getattr(self, "model_help_routing", False)))
+        self._model_help_tags_cache.clear()
         self._config_mtime_ns = mtime_ns
         try:
             reload_global_dotenv_if_changed(enabled=self.load_dotenv, path=self.dotenv_path or None)
@@ -1126,6 +1136,69 @@ class ModelRouter:
         except (OSError, sqlite3.Error):
             logger.debug("Could not record model quality", exc_info=True)
 
+    def _model_help_tags(self, provider: str, model: str) -> set[str]:
+        if not self.model_help_routing or not self.model_help_db:
+            return set()
+        key = (str(provider), str(model))
+        now = self._clock.time()
+        cached = self._model_help_tags_cache.get(key)
+        if cached and (now - cached[0]) < 30.0:
+            return set(cached[1])
+        db_path = Path(self.model_help_db)
+        if not db_path.is_file():
+            return set()
+        tags: set[str] = set()
+        try:
+            conn = sqlite3.connect(str(db_path))
+            try:
+                for table in ("model_tags", "automatic_model_tags"):
+                    try:
+                        rows = conn.execute(
+                            f"SELECT tag FROM {table} WHERE provider = ? AND model = ?",
+                            (key[0], key[1]),
+                        ).fetchall()
+                    except sqlite3.Error:
+                        continue
+                    for row in rows:
+                        if row and isinstance(row[0], str) and row[0].strip():
+                            tags.add(row[0].strip())
+            finally:
+                conn.close()
+        except Exception:
+            logger.debug("Could not read model help tags", exc_info=True)
+            return set()
+        self._model_help_tags_cache[key] = (now, set(tags))
+        return tags
+
+    def _model_help_score(self, ep: ProviderEndpoint, prefer_tags: tuple[str, ...] | list[str] | None) -> float:
+        """Soft bonus/penalty from help DB tags. Never overrides explicit exclusions."""
+        tags = self._model_help_tags(ep.name, ep.model)
+        if not tags:
+            return 0.0
+        score = 0.0
+        pref = {str(t).strip().lower() for t in (prefer_tags or []) if str(t).strip()}
+        # Role/preference tags: small bonus when requested tags match.
+        for wanted in pref:
+            if wanted in tags:
+                score += 0.15
+            if f"role:{wanted}" in tags:
+                score += 0.2
+        # Generic soft hints.
+        if "fast" in tags:
+            score += 0.05
+        if "slow" in tags:
+            score -= 0.05
+        if "reasoning" in tags and ("reasoning" in pref or "planner" in pref):
+            score += 0.1
+        if "coding" in tags and ("coder" in pref or "coding" in pref):
+            score += 0.1
+        if "long_context" in tags and ("long_context" in pref or "long-context" in pref):
+            score += 0.1
+        # Avoid obvious mismatches only as a mild penalty.
+        if "embedding" in tags or "rerank" in tags or "image" in tags or "tts" in tags or "stt" in tags:
+            score -= 0.2
+        return score
+
     def _model_quality_rows(self, task_class: str, mode: str) -> dict[tuple[str, str], dict[str, ModelQuality]]:
         read = getattr(self.state_db, "load_model_quality", None)
         if read is None:
@@ -1447,7 +1520,9 @@ class ModelRouter:
 
         def _rank(ep: ProviderEndpoint, priority: float) -> tuple[bool, bool, float]:
             blocked, reserve, rank = self._quota_rank(ep, policy, priority) if policy.enabled else (False, False, -priority * 0.1)
-            return blocked, reserve, rank - 0.25 * _quality(ep)[0]
+            prefer = role_hint.prefer_tags if role_hint else None
+            help_bonus = self._model_help_score(ep, prefer)
+            return blocked, reserve, rank - 0.25 * _quality(ep)[0] - help_bonus
 
         if quality_rows:
             ranked_quality = sorted(
@@ -2394,11 +2469,12 @@ class ModelRouter:
                 )
 
             ordered = candidates
-            if policy.enabled or (quality_rank and quality_rows):
+            use_help = bool(self.model_help_routing and self.model_help_db)
+            if policy.enabled or (quality_rank and quality_rows) or use_help:
                 ranked = sorted(
                     enumerate(candidates),
                     key=lambda item: (
-                        _rank(item[1], 1 / (item[0] + 1)) if quality_rank
+                        _rank(item[1], 1 / (item[0] + 1)) if (quality_rank or use_help)
                         else self._quota_rank(item[1], policy, 1 / (item[0] + 1))
                     ),
                 )

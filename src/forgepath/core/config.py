@@ -1200,6 +1200,8 @@ class AgentConfig:
     model_policy: str = "dynamic-first"  # dynamic-first | static-only | off
     auto_sync_models: str = "suggest"  # off | suggest | apply
     state_db_path: str = ""
+    model_help_db: str = ""
+    model_help_routing: bool = False
     load_dotenv: bool = True
     dotenv_path: str = ""
     config_path: str = ""
@@ -1432,6 +1434,13 @@ class AgentConfig:
                 state_db_path = str(get_default_state_db_path())
             elif state_db_path.lower() in {"0", "false", "off", "no", "none", "disabled"}:
                 state_db_path = ""
+        raw_model_help_db = agent_raw.get("model_help_db", "")
+        if raw_model_help_db is None:
+            raw_model_help_db = ""
+        if not isinstance(raw_model_help_db, str):
+            raise ValueError("agent.model_help_db must be a string")
+        model_help_db = raw_model_help_db.strip()
+        model_help_routing = bool(agent_raw.get("model_help_routing", False))
         hot_reload = bool(agent_raw.get("hot_reload", False))
         model_policy = str(agent_raw.get("model_policy", "dynamic-first") or "dynamic-first").strip().lower()
         if model_policy not in {"dynamic-first", "static-only", "off"}:
@@ -1670,6 +1679,8 @@ class AgentConfig:
             model_policy=model_policy,
             auto_sync_models=auto_sync_models,
             state_db_path=state_db_path,
+            model_help_db=model_help_db,
+            model_help_routing=model_help_routing,
             load_dotenv=load_dotenv,
             dotenv_path=dotenv_path,
             lan_allowlist=_parse_lan_allowlist(agent_raw.get("lan_allowlist", [])),
@@ -1862,6 +1873,10 @@ class AgentConfig:
             agent["audit_log"] = self.audit_log_path
         # Always emit: empty path means explicitly disabled; missing key means default-on in from_dict().
         agent["state_db"] = self.state_db_path if self.state_db_path else False
+        if self.model_help_db:
+            agent["model_help_db"] = self.model_help_db
+        if self.model_help_routing:
+            agent["model_help_routing"] = True
         if self.rate_limits != RateLimitConfig():
             agent["rate_limits"] = asdict(self.rate_limits)
         if self.model_quality != ModelQualityConfig():
