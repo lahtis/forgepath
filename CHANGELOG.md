@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Fix `gonkabroker`/`nscale` error-rule lint regressions (remove shadowed 429 code/policy entries).
 - Route tester failures and missing-test observations (pytest exit code 5) back to the coder as fix feedback, then rerun the test loop.
 - Do not treat reviewer execution errors as approval: reviewer failures now block/reject apply instead of letting the task be marked complete.
 - Fix ruff lint failures in core config/router/state_db (import order and loop-variable binding in API budget settlement).

@@ -64,7 +64,7 @@ code = "DAILY_LIMIT_EXCEEDED"
 [[rule]]
 id = "quota-429"
 when = { status = 429, body_code_in = [
-  "payment_required", "credit_balance_exhausted", "insufficient_quota",
+  "payment_required", "credit_balance_exhausted",
   "insufficient_balance", "insufficient_credits", "InsufficientBalanceError",
 ] }
 code = "QUOTA_EXCEEDED"
