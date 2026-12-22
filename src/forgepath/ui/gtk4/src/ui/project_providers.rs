@@ -1055,7 +1055,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     toolbar.append(&search);
     content.append(&toolbar);
 
-    let active_only = gtk4::CheckButton::with_label(&t.text("ui-project-cloud-active-only"));
+    let active_only = gtk4::CheckButton::with_label(&t.text("ui-cloud-model-tagged-only"));
     let project_picker = crate::ui::combo_box_text();
     let project_label = t.text("ui-project-cloud-filter-project");
     project_picker.update_property(&[gtk4::accessible::Property::Label(&project_label)]);
@@ -1063,10 +1063,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     let projects = std::rc::Rc::new(std::cell::RefCell::new(BTreeMap::<String, BTreeSet<String>>::new()));
     project_picker.set_sensitive(false);
     let filters = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
-    let tagged_only = gtk4::CheckButton::with_label(&t.text("ui-cloud-model-tagged-only"));
-    tagged_only.set_sensitive(store.is_some());
     filters.append(&active_only);
-    filters.append(&tagged_only);
     filters.append(&project_picker);
     content.append(&filters);
 
@@ -1257,7 +1254,6 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let next = next.downgrade();
         let adjustment = scroll.vadjustment();
         let active_only = active_only.downgrade();
-        let tagged_only = tagged_only.downgrade();
         let input_cost = input_cost.downgrade();
         let output_cost = output_cost.downgrade();
         let project_picker = project_picker.downgrade();
@@ -1267,8 +1263,8 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             else {
                 return;
             };
-            let (Some(active_only), Some(project_picker), Some(tagged_only)) =
-                (active_only.upgrade(), project_picker.upgrade(), tagged_only.upgrade())
+            let (Some(active_only), Some(project_picker)) =
+                (active_only.upgrade(), project_picker.upgrade())
             else {
                 return;
             };
@@ -1292,11 +1288,6 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                         return false;
                     }
                     let key = (provider.id.clone(), model.clone());
-                    if tagged_only.is_active()
-                        && !store.as_ref().is_some_and(|store| store.borrow().is_selected(&key))
-                    {
-                        return false;
-                    }
                     provider_matches || model.to_lowercase().contains(&query)
                         || store.as_ref().is_some_and(|store| {
                             store.borrow().matches_tag(&key, |tag| {
@@ -1373,14 +1364,6 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let refresh = refresh.clone();
         let page = page.clone();
         project_picker.connect_changed(move |_| {
-            page.set(0);
-            refresh();
-        });
-    }
-    {
-        let refresh = refresh.clone();
-        let page = page.clone();
-        tagged_only.connect_toggled(move |_| {
             page.set(0);
             refresh();
         });

@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
-- Filter marked cloud models solely by the model checkbox.
+- Filter marked cloud models by the selected project’s providers.
 - Drop the legacy atk-bridge module from the GTK4 process environment before initialization.
 - Reload active project providers when reopening cached cloud model help.
 - Add Firejail and gVisor runsc choices to shell sandbox settings.
