@@ -34,7 +34,9 @@ fn sync_shared_tags(transaction: &rusqlite::Transaction<'_>) -> rusqlite::Result
          INSERT OR IGNORE INTO automatic_model_tags (provider, model, tag, source, checked_at)
          SELECT recipient.provider, recipient.model, donors.tag, 'same_model', CURRENT_TIMESTAMP
          FROM model_keys AS recipient
-         JOIN donors ON donors.identity = recipient.identity AND donors.provider <> recipient.provider
+         JOIN donors ON (donors.identity = recipient.identity AND donors.provider <> recipient.provider)
+             OR (lower(substr(recipient.identity, -5)) = ':free'
+                 AND donors.identity = substr(recipient.identity, 1, length(recipient.identity) - 5))
          WHERE NOT EXISTS (
             SELECT 1 FROM direct_tags
             WHERE provider = recipient.provider AND model = recipient.model AND tag = donors.tag
