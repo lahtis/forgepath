@@ -1144,7 +1144,7 @@ class ModelRouter:
         cached = self._model_help_tags_cache.get(key)
         if cached and (now - cached[0]) < 30.0:
             return set(cached[1])
-        db_path = Path(self.model_help_db)
+        db_path = Path(self.model_help_db).expanduser()
         if not db_path.is_file():
             return set()
         tags: set[str] = set()
