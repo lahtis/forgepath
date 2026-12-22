@@ -7,7 +7,12 @@ use crate::{
     services::free_api_routes::{self, PaidSnapshot, Snapshot, Update},
 };
 
-type PriceRows = BTreeMap<(String, String), gtk4::glib::WeakRef<gtk4::FlowBox>>;
+struct PriceRow {
+    prices: gtk4::glib::WeakRef<gtk4::FlowBox>,
+    tags: gtk4::glib::WeakRef<gtk4::Label>,
+}
+
+type PriceRows = BTreeMap<(String, String), PriceRow>;
 
 #[derive(Default)]
 pub struct ModelPrices {
@@ -19,19 +24,31 @@ pub struct ModelPrices {
 }
 
 impl ModelPrices {
-    pub fn row(&mut self, provider: &str, model: &str, lang: Lang) -> gtk4::FlowBox {
+    pub fn row(&mut self, provider: &str, model: &str, tags: &gtk4::Label, lang: Lang) -> gtk4::FlowBox {
         let row = gtk4::FlowBox::builder().selection_mode(gtk4::SelectionMode::None)
             .column_spacing(8).max_children_per_line(3).build();
-        self.update_row(&row, provider, model, lang);
-        self.rows.insert((provider.into(), model.into()), row.downgrade());
+        self.update_row(&row, tags, provider, model, lang);
+        self.rows.insert((provider.into(), model.into()), PriceRow {
+            prices: row.downgrade(),
+            tags: tags.downgrade(),
+        });
         row
     }
 
-    fn update_row(&self, row: &gtk4::FlowBox, provider: &str, model: &str, lang: Lang) {
+    fn update_row(&self, row: &gtk4::FlowBox, tags: &gtk4::Label, provider: &str, model: &str, lang: Lang) {
         while let Some(child) = row.first_child() {
             row.remove(&child);
         }
         let (free, paid) = self.cache.as_ref().map_or((false, None), |cache| cache.model(provider, model));
+        let automatic_tags: Vec<_> = [
+            (free, "ui-cloud-model-tag-free-tier"),
+            (paid.is_some(), "ui-cloud-model-tag-paid"),
+        ].into_iter().filter(|(available, _)| *available)
+            .map(|(_, key)| i18n::t(lang, key)).collect();
+        let markup = gtk4::glib::markup_escape_text(&automatic_tags.join(" · "));
+        tags.set_markup(&format!("<small>{markup}</small>"));
+        tags.set_visible(!automatic_tags.is_empty());
+
         let tier_key = match (free, paid.is_some()) {
             (true, true) => "free-api-model-tier-both",
             (false, true) => "free-api-model-tier-paid",
@@ -122,8 +139,8 @@ impl ModelPrices {
                     prices.output_range = output_range;
                     prices.cache = Some(cache);
                     for ((provider, model), row) in &prices.rows {
-                        if let Some(row) = row.upgrade() {
-                            prices.update_row(&row, provider, model, lang);
+                        if let (Some(row), Some(tags)) = (row.prices.upgrade(), row.tags.upgrade()) {
+                            prices.update_row(&row, &tags, provider, model, lang);
                         }
                     }
                     let on_reload = prices.on_reload.as_ref().and_then(std::rc::Weak::upgrade);

@@ -810,6 +810,7 @@ fn open_cloud_model_question(
 
 fn append_cloud_model_tags(
     row: &gtk4::Box,
+    tag_line: &gtk4::Box,
     store: &CloudTagStore,
     key: &(String, String),
     tags: &[String],
@@ -822,7 +823,7 @@ fn append_cloud_model_tags(
         .wrap_mode(gtk4::pango::WrapMode::WordChar)
         .build();
     show_cloud_model_tags(&summary, lang, tags);
-    row.append(&summary);
+    tag_line.append(&summary);
 
     let edit_label = i18n::t(lang, "ui-cloud-model-tag-edit");
     let edit = gtk4::Button::with_label(&edit_label);
@@ -964,7 +965,11 @@ fn build_cloud_model_help_page(
             name.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         }
         model_row.append(&check);
-        model_row.append(&prices.row(&page.id, model, lang));
+        let tag_line = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let price_tags = gtk4::Label::builder().xalign(0.0).wrap(true).build();
+        tag_line.append(&price_tags);
+        model_row.append(&prices.row(&page.id, model, &price_tags, lang));
+        model_row.append(&tag_line);
         if let Some(store) = store {
             let key = (page.id.clone(), model.clone());
             check.set_active(store.borrow().is_selected(&key));
@@ -976,7 +981,7 @@ fn build_cloud_model_help_page(
                 });
             }
             let tags: Vec<_> = store.borrow().tags(&key).into_iter().collect();
-            append_cloud_model_tags(&model_row, store, &key, &tags, lang);
+            append_cloud_model_tags(&model_row, &tag_line, store, &key, &tags, lang);
         }
         model_row.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
         rows.append(&model_row);

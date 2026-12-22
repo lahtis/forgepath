@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Display automatic free-tier and paid tags alongside user tags on model rows.
 - Store automatic free-tier and paid tags from imported pricing data and make them searchable.
 - Filter marked cloud models by the selected project’s providers.
 - Drop the legacy atk-bridge module from the GTK4 process environment before initialization.
