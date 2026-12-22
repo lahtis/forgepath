@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Refresh cloud model metadata only from the picker’s Refresh button and use stored SQLite data on open and navigation.
 - Share missing tags and roles between base models and `:free` or `-free` variants while keeping route price tags separate.
 - Switch GTK4 model pages using cached SQLite-backed results and keep the current provider when background data arrives.
 - Show the paid tag only when pricing data identifies a paid route for the exact provider and model.

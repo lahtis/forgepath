@@ -9,6 +9,7 @@ use super::settings::UiSettings;
 
 type ModelKey = (String, String);
 type TagsByModel = BTreeMap<ModelKey, BTreeSet<String>>;
+pub type ModelCatalog = BTreeMap<String, (String, BTreeSet<String>)>;
 
 // Inheritance uses direct tags as donors, so inherited tags cannot keep each other alive.
 fn sync_shared_tags(transaction: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
@@ -217,11 +218,8 @@ impl ModelHelpTags {
         })
     }
 
-    pub fn remember_models(
-        &mut self,
-        catalog: &BTreeMap<String, (String, BTreeSet<String>)>,
-    ) -> rusqlite::Result<()> {
-        let transaction = self.connection.transaction()?;
+    fn remember_models(connection: &mut Connection, catalog: &ModelCatalog) -> rusqlite::Result<()> {
+        let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         {
             let mut upsert_provider = transaction.prepare(
                 "INSERT INTO providers (id, label) VALUES (?1, ?2)
@@ -259,14 +257,10 @@ impl ModelHelpTags {
                 }
             }
         }
-        sync_shared_tags(&transaction)?;
-        let automatic_tags = Self::load_automatic_tags(&transaction)?;
-        transaction.commit()?;
-        self.automatic_tags = automatic_tags;
-        Ok(())
+        transaction.commit()
     }
 
-    pub fn models(&self) -> rusqlite::Result<BTreeMap<String, (String, BTreeSet<String>)>> {
+    pub fn models(&self) -> rusqlite::Result<ModelCatalog> {
         let mut query = self.connection.prepare(
             "SELECT models.provider, models.model, providers.label FROM models
              JOIN providers ON providers.id = models.provider
@@ -296,26 +290,29 @@ impl ModelHelpTags {
         Ok(tags)
     }
 
-    pub fn refresh_automatic(
+    pub fn refresh_catalog(
         path: std::path::PathBuf,
-        google_key_env: Option<String>,
-    ) -> std::sync::mpsc::Receiver<(bool, Vec<String>)> {
+        load_catalog: impl FnOnce() -> (ModelCatalog, Option<String>) + Send + 'static,
+    ) -> std::sync::mpsc::Receiver<Vec<String>> {
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let (updated, mut errors) = super::model_help_metadata::refresh(&path, google_key_env.as_deref());
-            if updated {
-                let result = (|| -> rusqlite::Result<()> {
-                    let mut connection = Connection::open(&path)?;
-                    connection.pragma_update(None, "foreign_keys", true)?;
+            let (catalog, google_key_env) = load_catalog();
+            let errors = (|| -> rusqlite::Result<Vec<String>> {
+                let mut connection = Connection::open(&path)?;
+                connection.pragma_update(None, "foreign_keys", true)?;
+                Self::remember_models(&mut connection, &catalog)?;
+                let (_, mut errors) = super::model_help_metadata::refresh(&path, google_key_env.as_deref());
+                let shared_tags = (|| {
                     let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
                     sync_shared_tags(&transaction)?;
                     transaction.commit()
                 })();
-                if let Err(error) = result {
+                if let Err(error) = shared_tags {
                     errors.push(error.to_string());
                 }
-            }
-            let _ = sender.send((updated, errors));
+                Ok(errors)
+            })().unwrap_or_else(|error| vec![error.to_string()]);
+            let _ = sender.send(errors);
         });
         receiver
     }

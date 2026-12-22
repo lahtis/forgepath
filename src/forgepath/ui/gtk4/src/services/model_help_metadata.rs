@@ -211,11 +211,8 @@ fn registry_model_tags(catalog: &Value, provider: &str, id: &str) -> ModelTags {
     models.get(id).map(registry_tags).unwrap_or_default()
 }
 
-const TAG_REFRESH_MAX_AGE_SECONDS: i64 = 24 * 60 * 60;
-
 #[derive(Default)]
 struct SourceCache {
-    fresh: bool,
     details: String,
     catalog: String,
     pending: Vec<ModelKey>,
@@ -225,15 +222,13 @@ fn source_cache(path: &Path, source: &str, scope: &str) -> rusqlite::Result<Sour
     let db = Connection::open(path)?;
     let mut cache: SourceCache = db
         .query_row(
-            "SELECT scope = ?2 AND checked_at BETWEEN unixepoch() - ?3 AND unixepoch(), details,
-                CASE WHEN scope = ?2 THEN catalog ELSE '' END
+            "SELECT details, CASE WHEN scope = ?2 THEN catalog ELSE '' END
          FROM model_tag_refresh WHERE source = ?1",
-            params![source, scope, TAG_REFRESH_MAX_AGE_SECONDS],
+            params![source, scope],
             |row| {
                 Ok(SourceCache {
-                    fresh: row.get(0)?,
-                    details: row.get(1)?,
-                    catalog: row.get(2)?,
+                    details: row.get(0)?,
+                    catalog: row.get(1)?,
                     pending: Vec::new(),
                 })
             },
@@ -417,9 +412,6 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> (bool, Vec<S
                     Ok(Some(registry_model_tags(&catalog, provider, id)))
                 });
             }
-            if cache.fresh {
-                return Ok(false);
-            }
             let catalog: Value = serde_json::from_str(&fetch(MODELS_DEV)?)?;
             if !catalog.as_object().is_some_and(|providers| {
                 providers
@@ -466,9 +458,6 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> (bool, Vec<S
                     }
                     Ok(Some(openrouter_tags(model)))
                 });
-            }
-            if cache.fresh {
-                return Ok(false);
             }
             let payload: Value = serde_json::from_str(&fetch(OPENROUTER)?)?;
             let entries = payload["data"]
@@ -529,9 +518,6 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> (bool, Vec<S
                         .then(|| google_tags(&model)))
                 });
             }
-            if cache.fresh {
-                return Ok(false);
-            }
             let tags = google_models(&header)?;
             save_snapshot(path, GOOGLE, scope.as_str(), "", &tags, |provider, id| {
                 matches!(provider, "google-aistudio" | "gemini")
@@ -568,9 +554,6 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> (bool, Vec<S
                     Ok((model["id"].as_str() == Some(repo.as_str()))
                         .then(|| hugging_face_tags(&model)))
                 });
-            }
-            if cache.fresh {
-                return Ok(false);
             }
             let tags = hugging_face_models()?;
             save_snapshot(path, HUGGING_FACE, "", "", &tags, |provider, id| {

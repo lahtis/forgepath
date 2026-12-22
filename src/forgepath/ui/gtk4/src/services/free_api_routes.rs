@@ -642,11 +642,19 @@ pub struct PriceCache {
 
 impl PriceCache {
     pub fn read(path: &Path) -> Result<Self, String> {
-        let connection = open_cache(path)?;
-        Ok(Self {
-            free: read_cache(&connection).map_err(|error| error.to_string())?,
-            paid: read_paid_cache(&connection).map_err(|error| error.to_string())?,
-        })
+        let connection = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|error| error.to_string())?;
+        let read = || -> rusqlite::Result<Self> {
+            let has_table = |name| connection.query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?1)",
+                [name],
+                |row| row.get::<_, bool>(0),
+            );
+            let free = if has_table("free_api_routes")? { read_cache(&connection)? } else { BTreeMap::new() };
+            let paid = if has_table("paid_api_routes")? { read_paid_cache(&connection)? } else { BTreeMap::new() };
+            Ok(Self { free, paid })
+        };
+        read().map_err(|error| error.to_string())
     }
 
     pub fn paid_prices(&self) -> impl Iterator<Item = &TokenPrice> {
@@ -731,7 +739,16 @@ fn open_cache(path: &Path) -> Result<Connection, String> {
 }
 
 fn read_cache(cache: &Connection) -> rusqlite::Result<BTreeMap<String, Snapshot>> {
-    let mut query = cache.prepare("SELECT provider, model, limits, checked_at, name FROM free_api_routes ORDER BY model")?;
+    let has_name: bool = cache.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('free_api_routes') WHERE name = 'name')",
+        [], |row| row.get(0),
+    )?;
+    let sql = if has_name {
+        "SELECT provider, model, limits, checked_at, name FROM free_api_routes ORDER BY model"
+    } else {
+        "SELECT provider, model, limits, checked_at, '' FROM free_api_routes ORDER BY model"
+    };
+    let mut query = cache.prepare(sql)?;
     let records = query.query_map([], |row| {
         Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?, row.get::<_, String>(3)?, row.get::<_, String>(4)?))
     })?;

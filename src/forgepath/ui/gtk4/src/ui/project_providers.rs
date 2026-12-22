@@ -961,11 +961,40 @@ fn append_cloud_model_tags(
 type CloudModelKey = (String, String);
 type TagSummaries = BTreeMap<CloudModelKey, gtk4::glib::WeakRef<gtk4::Label>>;
 
+#[derive(PartialEq, Eq)]
 struct CloudModelHelpPage {
     id: String,
     label: String,
     models: Vec<String>,
     provider_search_text: String,
+}
+
+fn cloud_model_pages(catalog: crate::services::model_help_tags::ModelCatalog) -> Vec<CloudModelHelpPage> {
+    catalog.into_iter().filter_map(|(id, (label, models))| {
+        if models.is_empty() {
+            return None;
+        }
+        let provider_search_text = format!("{label} {id}").to_lowercase();
+        Some(CloudModelHelpPage { id, label, models: models.into_iter().collect(), provider_search_text })
+    }).collect()
+}
+
+fn cloud_tag_catalog() -> (crate::services::model_help_tags::ModelCatalog, Option<String>) {
+    let providers = catalog_providers(".");
+    let google_key_env = ["google-aistudio", "gemini"].into_iter()
+        .filter_map(|id| providers.get(id))
+        .map(|(_, _, form)| form.api_key_env.trim())
+        .find(|name| !name.is_empty() && std::env::var_os(name).is_some())
+        .map(str::to_owned);
+    let catalog = providers.into_iter().filter_map(|(id, (label, local, form))| {
+        if local {
+            return None;
+        }
+        let models = form.models.lines().chain([form.model.as_str()])
+            .map(str::trim).filter(|model| !model.is_empty()).map(str::to_owned).collect();
+        Some((id, (label, models)))
+    }).collect();
+    (catalog, google_key_env)
 }
 
 struct CloudModelMatches {
@@ -1043,7 +1072,6 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         .map(|config| config.join("data").join("help.sql"))
         .unwrap_or_else(|| settings_path.with_file_name("help.sql"));
     let prices = std::rc::Rc::new(std::cell::RefCell::new(super::free_api_routes::ModelPrices::default()));
-    super::free_api_routes::ModelPrices::reload(&prices, database.clone(), lang);
     let (store, open_error) = match crate::services::model_help_tags::ModelHelpTags::open(&database, &saved) {
         Ok(store) => (Some(std::rc::Rc::new(std::cell::RefCell::new(store))), None),
         Err(error) => (None, Some(error.to_string())),
@@ -1205,6 +1233,8 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         .build();
     content.append(&panels);
 
+    super::free_api_routes::ModelPrices::reload(&prices, database.clone(), lang);
+
     let pager = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let previous = gtk4::Button::with_label(&t.text("ui-project-cloud-provider-previous"));
     let next = gtk4::Button::with_label(&t.text("ui-project-cloud-provider-next"));
@@ -1215,11 +1245,17 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     let save_tags = gtk4::Button::with_label(&t.text("ui-cloud-model-tag-save-all"));
     save_tags.set_sensitive(store.is_some());
     pager.append(&save_tags);
+    let update_tags = gtk4::Button::with_label(&t.text("common-refresh"));
+    update_tags.set_tooltip_text(Some(&t.text("ui-cloud-model-metadata-refresh")));
+    update_tags.update_property(&[gtk4::accessible::Property::Description(&t.text("ui-cloud-model-metadata-refresh"))]);
+    update_tags.set_sensitive(store.is_some());
+    pager.append(&update_tags);
     let save_status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
     if let Some(error) = open_error {
         save_status.set_label(&i18n::tf(lang, "ui-settings-save-failed", &[("error", &error)]));
     }
     let save_store = store.clone();
+    let update_store = store.clone();
 
     let summaries = std::rc::Rc::new(std::cell::RefCell::new(TagSummaries::new()));
     let temporary_selection = std::rc::Rc::new(std::cell::RefCell::new(BTreeSet::new()));
@@ -1240,64 +1276,20 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     model_panel.append(&pager);
     model_panel.append(&save_status);
 
-    let providers = catalog_providers(".");
-    let google_key_env = ["google-aistudio", "gemini"].into_iter()
-        .filter_map(|id| providers.get(id))
-        .map(|(_, _, form)| form.api_key_env.trim())
-        .find(|name| !name.is_empty() && std::env::var_os(name).is_some())
-        .map(str::to_owned);
-    let mut catalog: BTreeMap<_, (_, BTreeSet<_>)> = providers.into_iter()
-        .filter_map(|(id, (label, local, form))| {
-            if local {
-                return None;
-            }
-            let models = form.models.lines().chain([form.model.as_str()])
-                .map(str::trim).filter(|model| !model.is_empty()).map(str::to_owned).collect();
-            Some((id, (label, models)))
-        })
-        .collect();
-    if let Some(store) = &store {
-        let mut store = store.borrow_mut();
-        match store.remember_models(&catalog).and_then(|()| store.models()) {
-            Ok(models) => catalog = models,
-            Err(error) => save_status.set_label(&i18n::tf(
-                lang, "ui-settings-save-failed", &[("error", &error.to_string())],
-            )),
-        }
-    }
-
-    let metadata_refresh = store.as_ref().map(|store| (
-        std::rc::Rc::downgrade(store),
-        crate::services::model_help_tags::ModelHelpTags::refresh_automatic(database, google_key_env),
-    ));
-    let metadata_status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
-    metadata_status.set_visible(metadata_refresh.is_some());
-    metadata_status.set_label(&t.text("ui-cloud-model-metadata-loading"));
+    let metadata_status = gtk4::Label::builder().xalign(0.0).wrap(true).visible(false).build();
     model_panel.append(&metadata_status);
-
-    let mut pages = Vec::new();
-    for (id, (label, models)) in catalog {
-        if models.is_empty() {
-            continue;
+    let catalog = store.as_ref().map(|store| store.borrow().models()).transpose();
+    let pages = match catalog {
+        Ok(catalog) => cloud_model_pages(catalog.unwrap_or_default()),
+        Err(error) => {
+            save_status.set_label(&i18n::tf(lang, "ui-settings-save-failed", &[("error", &error.to_string())]));
+            Vec::new()
         }
-        let provider_search_text = format!("{label} {id}").to_lowercase();
-        pages.push(CloudModelHelpPage {
-            models: models.into_iter().collect(),
-            id,
-            label,
-            provider_search_text,
-        });
-    }
-
-    let empty_key = if pages.is_empty() {
-        "ui-project-cloud-model-empty"
-    } else {
-        "ui-project-cloud-provider-no-match"
     };
-    let empty = gtk4::Label::builder().label(t.text(empty_key)).wrap(true).build();
+    let empty = gtk4::Label::builder().wrap(true).build();
     model_panel.prepend(&empty);
 
-    let pages = std::rc::Rc::new(pages);
+    let pages = std::rc::Rc::new(std::cell::RefCell::new(pages));
     let shown_page = std::rc::Rc::new(std::cell::Cell::new(None::<usize>));
     {
         let pages = pages.clone();
@@ -1306,7 +1298,8 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let store = store.clone();
         ask_provider.connect_clicked(move |button| {
             let Some(index) = shown_page.get() else { return };
-            let provider = &pages[index];
+            let pages = pages.borrow();
+            let Some(provider) = pages.get(index) else { return };
             let stored = store.as_ref().map(|store| store.borrow());
             let temporary = temporary_selection.borrow();
             let selected: Vec<_> = provider.models.iter().filter(|model| {
@@ -1337,6 +1330,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         move || {
             let (Some(previous), Some(next)) = (previous.upgrade(), next.upgrade()) else { return };
             let matches = matches.borrow();
+            let pages = pages.borrow();
             let matching = matches.len();
             let current = page.get().min(matching.saturating_sub(1));
             page.set(current);
@@ -1374,6 +1368,11 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                 adjustment.set_value(0.0);
             }
             empty.set_visible(matching == 0);
+            if matching == 0 {
+                let key = if pages.is_empty() { "ui-cloud-model-metadata-empty" }
+                    else { "ui-project-cloud-provider-no-match" };
+                empty.set_label(&i18n::t(lang, key));
+            }
             page_label.set_visible(matching > 0);
             if matching > 0 {
                 page_label.set_label(&format!("{} / {matching}", current + 1));
@@ -1384,6 +1383,9 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     });
     let refresh = std::rc::Rc::new({
         let metadata_reloaded = metadata_reloaded.clone();
+        let pages = pages.clone();
+        let matches = matches.clone();
+        let shown_page = shown_page.clone();
         let prices = prices.clone();
         let projects = projects.clone();
         let page = page.clone();
@@ -1436,7 +1438,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                 let mut tag_search_labels = tag_search_labels.borrow_mut();
                 let mut previous: BTreeMap<_, _> = std::mem::take(&mut *matches).into_iter()
                     .map(|matched| (matched.provider, matched)).collect();
-                for (index, provider) in pages.iter().enumerate() {
+                for (index, provider) in pages.borrow().iter().enumerate() {
                     if active_only.is_active() && !active_providers.is_some_and(|ids| ids.contains(&provider.id)) {
                         continue;
                     }
@@ -1510,42 +1512,78 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             }
         });
     }
-    if let Some((store, receiver)) = metadata_refresh {
+    if let Some(store) = update_store {
         let status = metadata_status.downgrade();
         let refresh = std::rc::Rc::downgrade(&refresh);
-        gtk4::glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
-            use gtk4::glib::ControlFlow;
-            use std::sync::mpsc::TryRecvError;
+        update_tags.connect_clicked(move |button| {
+            let Some(status_widget) = status.upgrade() else { return };
+            button.set_sensitive(false);
+            status_widget.set_label(&i18n::t(lang, "ui-cloud-model-metadata-loading"));
+            status_widget.set_tooltip_text(None);
+            status_widget.set_visible(true);
 
-            let (Some(status), Some(store), Some(refresh)) =
-                (status.upgrade(), store.upgrade(), refresh.upgrade())
-            else {
-                return ControlFlow::Break;
-            };
-            let (updated, mut errors) = match receiver.try_recv() {
-                Ok(result) => result,
-                Err(TryRecvError::Empty) => return ControlFlow::Continue,
-                Err(TryRecvError::Disconnected) => {
-                    status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-failed"));
+            let receiver = crate::services::model_help_tags::ModelHelpTags::refresh_catalog(
+                database.clone(), cloud_tag_catalog,
+            );
+            let button = button.downgrade();
+            let store = std::rc::Rc::downgrade(&store);
+            let status = status.clone();
+            let refresh = refresh.clone();
+            let pages = pages.clone();
+            let shown_page = shown_page.clone();
+            let matches = matches.clone();
+            let metadata_reloaded = metadata_reloaded.clone();
+            gtk4::glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
+                use gtk4::glib::ControlFlow;
+                use std::sync::mpsc::TryRecvError;
+
+                let (Some(button), Some(status), Some(store), Some(refresh)) =
+                    (button.upgrade(), status.upgrade(), store.upgrade(), refresh.upgrade())
+                else {
                     return ControlFlow::Break;
+                };
+                let mut errors = match receiver.try_recv() {
+                    Ok(errors) => errors,
+                    Err(TryRecvError::Empty) => return ControlFlow::Continue,
+                    Err(TryRecvError::Disconnected) => {
+                        button.set_sensitive(true);
+                        status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-failed"));
+                        return ControlFlow::Break;
+                    }
+                };
+                let catalog = {
+                    let mut store = store.borrow_mut();
+                    store.reload_automatic().and_then(|()| store.models())
+                };
+                match catalog {
+                    Ok(catalog) => {
+                        let new_pages = cloud_model_pages(catalog);
+                        {
+                            let mut pages = pages.borrow_mut();
+                            if *pages != new_pages {
+                                let provider = shown_page.get().and_then(|index| pages.get(index));
+                                let current = provider.and_then(|provider| {
+                                    new_pages.iter().position(|page| page.id == provider.id)
+                                });
+                                shown_page.set(current);
+                                matches.borrow_mut().clear();
+                                *pages = new_pages;
+                            }
+                        }
+                        metadata_reloaded.set(true);
+                        refresh(true);
+                    }
+                    Err(error) => errors.push(error.to_string()),
                 }
-            };
-            if updated {
-                let reload = store.borrow_mut().reload_automatic();
-                if let Err(error) = reload {
-                    errors.push(error.to_string());
+                button.set_sensitive(true);
+                if errors.is_empty() {
+                    status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-updated"));
                 } else {
-                    metadata_reloaded.set(true);
-                    refresh(true);
+                    status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-failed"));
+                    status.set_tooltip_text(Some(&errors.join("\n")));
                 }
-            }
-            if errors.is_empty() {
-                status.set_visible(false);
-            } else {
-                status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-failed"));
-                status.set_tooltip_text(Some(&errors.join("\n")));
-            }
-            ControlFlow::Break
+                ControlFlow::Break
+            });
         });
     }
     let on_price_reload: std::rc::Rc<dyn Fn()> = {
