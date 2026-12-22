@@ -964,7 +964,7 @@ ui-cloud-model-tag-classification = Classification
 ui-cloud-model-tag-code-review = Code review
 ui-cloud-model-tag-risk-assessment = Risk assessment
 ui-cloud-model-tag-compliance-review = Compliance review
-ui-cloud-model-tagged-only = Tagged models only
+ui-cloud-model-tagged-only = Selected models only
 
 ui-cloud-model-tag-ask = Ask Gemini
 ui-cloud-model-tag-none = No tags selected

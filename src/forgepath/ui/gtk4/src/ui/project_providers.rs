@@ -1006,67 +1006,6 @@ fn build_cloud_model_help_page(
     CloudModelHelpWidgets { frame, model_rows }
 }
 
-#[derive(Default)]
-struct CloudProjectFilter {
-    providers: BTreeSet<String>,
-    run_models: BTreeMap<String, BTreeSet<String>>,
-}
-
-fn cloud_project_filter(
-    project: &project_settings::ProjectUiSettings,
-    catalog_models: &BTreeMap<String, BTreeSet<String>>,
-    global_config_path: &str,
-) -> CloudProjectFilter {
-    let explicit = if project.core_config_path.trim().is_empty() {
-        global_config_path.trim()
-    } else {
-        project.core_config_path.trim()
-    };
-    let config = core_config_source(&project.path, (!explicit.is_empty()).then_some(explicit))
-        .ok().and_then(|path| {
-            let config: toml::Value = std::fs::read_to_string(&path).ok()?.parse().ok()?;
-            if path.file_name().is_some_and(|name| name == "pyproject.toml") {
-                config.get("tool")?.get("forgepath").cloned()
-            } else {
-                Some(config)
-            }
-        });
-    let providers: BTreeSet<_> = project.provider_modes.keys()
-        .chain(project.node_pool_selection.iter().flatten()).cloned().collect();
-    let mut run_models = BTreeMap::new();
-    for id in &providers {
-        let endpoint = config.as_ref().and_then(|config| {
-            let section = if project.node_pool_selection.iter().flatten().any(|node| node == id) {
-                "nodes"
-            } else {
-                "providers"
-            };
-            config.get(section)?.get(id)
-        });
-        let mut models = if let Some(endpoint) = endpoint {
-            let mut models = BTreeSet::new();
-            if let Some(model) = endpoint.get("model").and_then(toml::Value::as_str) {
-                models.insert(model.to_owned());
-            }
-            if endpoint.get("model_switching").and_then(toml::Value::as_bool) == Some(true)
-                || endpoint.get("model").is_none()
-            {
-                if let Some(entries) = endpoint.get("models").and_then(toml::Value::as_array) {
-                    models.extend(entries.iter().filter_map(toml::Value::as_str).map(str::to_owned));
-                }
-            }
-            models
-        } else {
-            catalog_models.get(id).cloned().unwrap_or_default()
-        };
-        if let Some(model) = project.provider_models.get(id).filter(|model| !model.trim().is_empty()) {
-            models.insert(model.trim().to_owned());
-        }
-        run_models.insert(id.clone(), models);
-    }
-    CloudProjectFilter { providers, run_models }
-}
-
 pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::PathBuf, lang: Lang,
     active_project: impl Fn() -> Option<String> + 'static,
 ) -> gtk4::Window {
@@ -1121,7 +1060,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     let project_label = t.text("ui-project-cloud-filter-project");
     project_picker.update_property(&[gtk4::accessible::Property::Label(&project_label)]);
     project_picker.set_hexpand(true);
-    let projects = std::rc::Rc::new(std::cell::RefCell::new(BTreeMap::<String, CloudProjectFilter>::new()));
+    let projects = std::rc::Rc::new(std::cell::RefCell::new(BTreeMap::<String, BTreeSet<String>>::new()));
     project_picker.set_sensitive(false);
     let filters = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
     let tagged_only = gtk4::CheckButton::with_label(&t.text("ui-cloud-model-tagged-only"));
@@ -1265,20 +1204,11 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     model_panel.append(&pager);
     model_panel.append(&save_status);
 
-    let mut catalog_run_models = BTreeMap::new();
     let mut catalog: BTreeMap<_, (_, BTreeSet<_>)> = catalog_providers(".").into_iter()
         .filter_map(|(id, (label, local, form))| {
             if local {
                 return None;
             }
-            let mut configured_models = BTreeSet::new();
-            if !form.model.trim().is_empty() {
-                configured_models.insert(form.model.trim().to_owned());
-            }
-            if form.model_switching {
-                configured_models.extend(form.models.lines().map(str::trim).filter(|model| !model.is_empty()).map(str::to_owned));
-            }
-            catalog_run_models.insert(id.clone(), configured_models);
             let models = form.models.lines().chain([form.model.as_str()])
                 .map(str::trim).filter(|model| !model.is_empty()).map(str::to_owned).collect();
             Some((id, (label, models)))
@@ -1349,26 +1279,22 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             let today = crate::services::free_api_routes::current_price_date();
             let selected_project = project_picker.active_id();
             let projects = projects.borrow();
-            let selected_project = selected_project.as_deref().and_then(|path| projects.get(path));
+            let active_providers = selected_project.as_deref().and_then(|path| projects.get(path));
             let query = search.text().trim().to_lowercase();
             let current = page.get();
             let mut matching = 0;
             for provider in &pages {
                 let provider_matches = provider.provider_search_text.contains(&query);
                 let included = !active_only.is_active()
-                    || selected_project.is_some_and(|project| project.providers.contains(&provider.id));
+                    || active_providers.is_some_and(|providers| providers.contains(&provider.id));
                 let matches_model = |model: &String| {
                     if !prices.borrow().matches_cost_tags(&provider.id, model, &today, input_tag, output_tag) {
                         return false;
                     }
                     let key = (provider.id.clone(), model.clone());
-                    let used_in_run = selected_project
-                        .and_then(|project| project.run_models.get(&provider.id))
-                        .is_some_and(|models| models.contains(model));
-                    if tagged_only.is_active() && !used_in_run && !store.as_ref().is_some_and(|store| {
-                        let store = store.borrow();
-                        store.is_selected(&key) || store.matches_tag(&key, |_| true)
-                    }) {
+                    if tagged_only.is_active()
+                        && !store.as_ref().is_some_and(|store| store.borrow().is_selected(&key))
+                    {
                         return false;
                     }
                     provider_matches || model.to_lowercase().contains(&query)
@@ -1435,10 +1361,9 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let refresh = refresh.clone();
         let page = page.clone();
         let picker = project_picker.downgrade();
-        let marked = tagged_only.downgrade();
         active_only.connect_toggled(move |check| {
             if let Some(picker) = picker.upgrade() {
-                picker.set_sensitive(check.is_active() || marked.upgrade().is_some_and(|marked| marked.is_active()));
+                picker.set_sensitive(check.is_active());
             }
             page.set(0);
             refresh();
@@ -1455,12 +1380,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     {
         let refresh = refresh.clone();
         let page = page.clone();
-        let picker = project_picker.downgrade();
-        let active = active_only.downgrade();
-        tagged_only.connect_toggled(move |check| {
-            if let Some(picker) = picker.upgrade() {
-                picker.set_sensitive(check.is_active() || active.upgrade().is_some_and(|active| active.is_active()));
-            }
+        tagged_only.connect_toggled(move |_| {
             page.set(0);
             refresh();
         });
@@ -1475,9 +1395,11 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             };
             let selected = picker.active_id();
             let saved = project_settings::saved_projects();
-            let global = settings::load_global_settings();
             *projects.borrow_mut() = saved.iter().map(|project| {
-                (project.path.clone(), cloud_project_filter(project, &catalog_run_models, &global.core_config_path))
+                let providers = project.provider_modes.keys()
+                    .chain(project.node_pool_selection.iter().flatten())
+                    .cloned().collect();
+                (project.path.clone(), providers)
             }).collect();
             picker.remove_all();
             for project in &saved {
