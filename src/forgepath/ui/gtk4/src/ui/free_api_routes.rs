@@ -92,6 +92,15 @@ impl ModelPrices {
         })
     }
 
+    pub fn matches_route_tiers(&self, provider: &str, model: &str, free: bool, paid: bool) -> bool {
+        if !free && !paid {
+            return true;
+        }
+        let Some(cache) = &self.cache else { return false };
+        let (has_free, paid_route) = cache.model(provider, model);
+        (free && has_free) || (paid && paid_route.is_some())
+    }
+
     pub fn matches_cost_tags(
         &self,
         provider: &str,
