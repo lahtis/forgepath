@@ -817,150 +817,105 @@ fn open_cloud_model_question(
     }
 }
 
-fn append_cloud_model_tags(
-    row: &gtk4::Box,
-    tag_line: &gtk4::Box,
+fn open_cloud_model_tag_editor(
+    button: &gtk4::Button,
     store: &CloudTagStore,
-    key: &(String, String),
-    price_tiers: std::rc::Rc<std::cell::Cell<(bool, bool)>>,
+    key: &CloudModelKey,
+    summary: &gtk4::Label,
+    price_tiers: (bool, bool),
     lang: Lang,
-) -> gtk4::Label {
+) {
+    let tags = store.borrow().tags(key);
+    let imported = store.borrow().automatic_tags(key);
     let model = &key.1;
-    let summary = gtk4::Label::builder()
-        .xalign(0.0)
-        .wrap(true)
-        .wrap_mode(gtk4::pango::WrapMode::WordChar)
-        .build();
-    show_cloud_model_tags(&summary, lang, &store.borrow().display_tags(key));
-    tag_line.append(&summary);
-
     let edit_label = i18n::t(lang, "ui-cloud-model-tag-edit");
-    let edit = gtk4::Button::with_label(&edit_label);
-    edit.set_halign(gtk4::Align::Start);
-    let accessible_label = format!("{edit_label}: {model}");
-    edit.update_property(&[gtk4::accessible::Property::Label(&accessible_label)]);
-    let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    actions.append(&edit);
-    let ask_label = i18n::t(lang, "ui-cloud-model-tag-ask");
-    let ask = gtk4::Button::with_label(&ask_label);
-    let accessible_label = format!("{ask_label}: {model}");
-    ask.update_property(&[gtk4::accessible::Property::Label(&accessible_label)]);
-    actions.append(&ask);
-    row.append(&actions);
-    let status = gtk4::Label::builder().xalign(0.0).wrap(true).visible(false).build();
-    row.append(&status);
-    {
-        let (store, key) = (store.clone(), key.clone());
-        ask.connect_clicked(move |button| {
-            let tags = store.borrow().display_tags(&key);
-            let labels = if tags.is_empty() {
-                i18n::t(lang, "ui-cloud-model-tag-none")
-            } else {
-                cloud_model_tag_text(lang, &tags)
-            };
-            let candidates = cloud_model_question_tags(lang);
-            let prompt = i18n::tf(
-                lang, "ui-cloud-model-tag-question",
-                &[("provider", &key.0), ("model", &key.1), ("tags", &labels), ("candidates", &candidates)],
-            );
-            open_cloud_model_question(button, &prompt, &status, lang);
-            status.set_visible(true);
-        });
+    let dialog = gtk4::Dialog::builder()
+        .title(format!("{edit_label}: {model}"))
+        .modal(true)
+        .default_width(420)
+        .default_height(420)
+        .build();
+    if let Some(parent) = button.root().and_downcast::<gtk4::Window>() {
+        dialog.set_transient_for(Some(&parent));
     }
-    let (store, key) = (store.clone(), key.clone());
-    let summary_for_edit = summary.clone();
-    edit.connect_clicked(move |button| {
-        let tags = store.borrow().tags(&key);
-        let imported = store.borrow().automatic_tags(&key);
-        let model = &key.1;
-        let dialog = gtk4::Dialog::builder()
-            .title(format!("{edit_label}: {model}"))
-            .modal(true)
-            .default_width(420)
-            .default_height(420)
-            .build();
-        if let Some(parent) = button.root().and_downcast::<gtk4::Window>() {
-            dialog.set_transient_for(Some(&parent));
-        }
-        let groups = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
-        groups.set_margin_top(12);
-        groups.set_margin_bottom(12);
-        groups.set_margin_start(12);
-        groups.set_margin_end(12);
-        let scroll = gtk4::ScrolledWindow::builder().vexpand(true).child(&groups).build();
-        dialog.content_area().append(&scroll);
+    let groups = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+    groups.set_margin_top(12);
+    groups.set_margin_bottom(12);
+    groups.set_margin_start(12);
+    groups.set_margin_end(12);
+    let scroll = gtk4::ScrolledWindow::builder().vexpand(true).child(&groups).build();
+    dialog.content_area().append(&scroll);
 
-        let roles = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
-        let role_frame = gtk4::Frame::new(Some(&i18n::t(lang, "ui-cloud-model-role-tags")));
-        role_frame.set_child(Some(&roles));
-        groups.append(&role_frame);
-        let mut choices = Vec::new();
-        let (free, paid) = price_tiers.get();
-        for role in ProviderRole::ALL {
-            let tag = format!("role:{}", role.label().to_ascii_lowercase());
-            let check = gtk4::CheckButton::with_label(&cloud_model_tag_label(lang, &tag));
-            let automatic = imported.contains(&tag);
-            check.set_active(automatic || tags.contains(&tag));
+    let roles = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+    let role_frame = gtk4::Frame::new(Some(&i18n::t(lang, "ui-cloud-model-role-tags")));
+    role_frame.set_child(Some(&roles));
+    groups.append(&role_frame);
+    let mut choices = Vec::new();
+    let (free, paid) = price_tiers;
+    for role in ProviderRole::ALL {
+        let tag = format!("role:{}", role.label().to_ascii_lowercase());
+        let check = gtk4::CheckButton::with_label(&cloud_model_tag_label(lang, &tag));
+        let automatic = imported.contains(&tag);
+        check.set_active(automatic || tags.contains(&tag));
+        check.set_sensitive(!automatic);
+        roles.append(&check);
+        if !automatic {
+            choices.push((tag, check));
+        }
+    }
+
+    for (group, ids) in CLOUD_MODEL_TAG_GROUPS {
+        let label = i18n::t(lang, &format!("ui-cloud-model-tag-group-{group}"));
+        let controls = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+        for &id in ids {
+            if id == "paid" && !paid {
+                continue;
+            }
+            let text = cloud_model_tag_text(lang, &[id.to_owned()]);
+            let check = gtk4::CheckButton::with_label(&text);
+            let automatic = match id {
+                "free_tier" => free,
+                "paid" => paid,
+                _ => imported.contains(id),
+            };
+            check.set_active(automatic || tags.contains(id));
             check.set_sensitive(!automatic);
-            roles.append(&check);
+            controls.append(&check);
             if !automatic {
-                choices.push((tag, check));
+                choices.push((id.to_owned(), check));
             }
         }
+        let frame = gtk4::Frame::new(Some(&label));
+        frame.set_child(Some(&controls));
+        groups.append(&frame);
+    }
+    dialog.add_button(&i18n::t(lang, "common-close"), gtk4::ResponseType::Close);
+    dialog.add_button(&i18n::t(lang, "common-save"), gtk4::ResponseType::Accept);
 
-        for (group, ids) in CLOUD_MODEL_TAG_GROUPS {
-            let label = i18n::t(lang, &format!("ui-cloud-model-tag-group-{group}"));
-            let controls = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
-            for &id in ids {
-                if id == "paid" && !paid {
-                    continue;
+    let (store, key) = (store.clone(), key.clone());
+    let summary = summary.clone();
+    dialog.connect_response(move |dialog, response| {
+        if response == gtk4::ResponseType::Accept {
+            let tags: Vec<String> = choices.iter().filter(|(_, check)| check.is_active())
+                .map(|(id, _)| id.clone()).collect();
+            store.borrow_mut().edit(&key, |saved| {
+                for (id, _) in &choices {
+                    saved.remove(id);
                 }
-                let text = cloud_model_tag_text(lang, &[id.to_owned()]);
-                let check = gtk4::CheckButton::with_label(&text);
-                let automatic = match id {
-                    "free_tier" => free,
-                    "paid" => paid,
-                    _ => imported.contains(id),
-                };
-                check.set_active(automatic || tags.contains(id));
-                check.set_sensitive(!automatic);
-                controls.append(&check);
-                if !automatic {
-                    choices.push((id.to_owned(), check));
-                }
-            }
-            let frame = gtk4::Frame::new(Some(&label));
-            frame.set_child(Some(&controls));
-            groups.append(&frame);
+                saved.extend(tags);
+            });
+            let saved = store.borrow().display_tags(&key);
+            show_cloud_model_tags(&summary, lang, &saved);
         }
-        dialog.add_button(&i18n::t(lang, "common-close"), gtk4::ResponseType::Close);
-        dialog.add_button(&i18n::t(lang, "common-save"), gtk4::ResponseType::Accept);
-
-        let (store, key) = (store.clone(), key.clone());
-        let summary = summary_for_edit.clone();
-        dialog.connect_response(move |dialog, response| {
-            if response == gtk4::ResponseType::Accept {
-                let tags: Vec<String> = choices.iter().filter(|(_, check)| check.is_active())
-                    .map(|(id, _)| id.clone()).collect();
-                store.borrow_mut().edit(&key, |saved| {
-                    for (id, _) in &choices {
-                        saved.remove(id);
-                    }
-                    saved.extend(tags);
-                });
-                let saved = store.borrow().display_tags(&key);
-                show_cloud_model_tags(&summary, lang, &saved);
-            }
-            dialog.close();
-        });
-        dialog.present();
+        dialog.close();
     });
-    summary
+    dialog.present();
 }
 
 type CloudModelKey = (String, String);
 type ProjectCloudSelections = std::rc::Rc<std::cell::RefCell<BTreeMap<String, project_settings::ProjectCloudSelection>>>;
 
+#[derive(Clone)]
 struct CloudModelListItem {
     key: CloudModelKey,
     project: Option<String>,
@@ -1011,6 +966,20 @@ struct CloudModelMatches {
     selection: std::cell::OnceCell<gtk4::NoSelection>,
 }
 
+#[derive(Clone)]
+struct CloudModelRowState {
+    check: gtk4::CheckButton,
+    price_tags: gtk4::Label,
+    price: super::free_api_routes::PriceRowWidgets,
+    tag_summary: gtk4::Label,
+    actions: gtk4::Box,
+    edit: gtk4::Button,
+    ask: gtk4::Button,
+    status: gtk4::Label,
+    current: std::rc::Rc<std::cell::RefCell<Option<CloudModelListItem>>>,
+    updating: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
 fn cloud_model_list(
     store: Option<CloudTagStore>,
     prices: std::rc::Rc<std::cell::RefCell<super::free_api_routes::ModelPrices>>,
@@ -1019,52 +988,168 @@ fn cloud_model_list(
     lang: Lang,
 ) -> gtk4::ListView {
     let factory = gtk4::SignalListItemFactory::new();
-    factory.connect_bind(move |_, object| {
+    let setup_store = store.clone();
+    let setup_project_selections = project_selections.clone();
+    factory.connect_setup(move |_, object| {
         let Some(item) = object.downcast_ref::<gtk4::ListItem>() else { return };
-        let Some(value) = item.item().and_downcast::<gtk4::glib::BoxedAnyObject>() else { return };
-        let row = value.borrow::<CloudModelListItem>();
-        let (provider, model) = &row.key;
+
         let model_row = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
         model_row.set_margin_top(4);
         model_row.set_margin_start(8);
         model_row.set_margin_end(8);
-        let check = gtk4::CheckButton::with_label(model);
+
+        let check = gtk4::CheckButton::new();
         if let Some(name) = check.last_child().and_downcast::<gtk4::Label>() {
             name.set_wrap(true);
             name.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         }
-        check.set_sensitive(row.project.is_some());
-        if let Some(project) = &row.project {
-            let selected = project_selections.borrow().get(project)
-                .is_some_and(|selection| selection.contains(provider, model));
-            check.set_active(selected);
-            let selections = project_selections.clone();
-            let project = project.clone();
-            let (provider, model) = row.key.clone();
-            check.connect_toggled(move |check| {
-                selections.borrow_mut().entry(project.clone()).or_default()
-                    .set(&provider, &model, check.is_active());
-            });
-        }
         model_row.append(&check);
+
         let tag_line = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         let price_tags = gtk4::Label::builder().xalign(0.0).wrap(true).build();
         tag_line.append(&price_tags);
-        let price_tiers = std::rc::Rc::new(std::cell::Cell::new((false, false)));
-        model_row.append(&prices.borrow_mut().row(provider, model, &price_tags, &price_tiers, lang));
+        let price = super::free_api_routes::ModelPrices::create_row();
+        model_row.append(&price.row);
         model_row.append(&tag_line);
-        if let Some(store) = &store {
-            let summary = append_cloud_model_tags(&model_row, &tag_line, store, &row.key, price_tiers, lang);
-            summaries.borrow_mut().insert(row.key.clone(), summary.downgrade());
-        }
+
+        let tag_summary = gtk4::Label::builder()
+            .xalign(0.0)
+            .wrap(true)
+            .wrap_mode(gtk4::pango::WrapMode::WordChar)
+            .build();
+        tag_line.append(&tag_summary);
+
+        let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let edit = gtk4::Button::with_label(&i18n::t(lang, "ui-cloud-model-tag-edit"));
+        edit.set_halign(gtk4::Align::Start);
+        let ask = gtk4::Button::with_label(&i18n::t(lang, "ui-cloud-model-tag-ask"));
+        actions.append(&edit);
+        actions.append(&ask);
+        model_row.append(&actions);
+        let status = gtk4::Label::builder().xalign(0.0).wrap(true).visible(false).build();
+        model_row.append(&status);
         model_row.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
+
+        let current = std::rc::Rc::new(std::cell::RefCell::new(None::<CloudModelListItem>));
+        let updating = std::rc::Rc::new(std::cell::Cell::new(false));
+
+        {
+            let current = current.clone();
+            let updating = updating.clone();
+            let selections = setup_project_selections.clone();
+            check.connect_toggled(move |check| {
+                if updating.get() {
+                    return;
+                }
+                let Some(item) = current.borrow().clone() else { return };
+                let Some(project) = item.project else { return };
+                selections.borrow_mut().entry(project).or_default()
+                    .set(&item.key.0, &item.key.1, check.is_active());
+            });
+        }
+
+        if let Some(store) = setup_store.clone() {
+            let edit_store = store.clone();
+            let edit_current = current.clone();
+            let summary = tag_summary.clone();
+            let tiers = price.tiers.clone();
+            edit.connect_clicked(move |button| {
+                let Some(item) = edit_current.borrow().clone() else { return };
+                open_cloud_model_tag_editor(button, &edit_store, &item.key, &summary, tiers.get(), lang);
+            });
+
+            let ask_current = current.clone();
+            let status = status.clone();
+            ask.connect_clicked(move |button| {
+                let Some(item) = ask_current.borrow().clone() else { return };
+                let tags = store.borrow().display_tags(&item.key);
+                let labels = if tags.is_empty() {
+                    i18n::t(lang, "ui-cloud-model-tag-none")
+                } else {
+                    cloud_model_tag_text(lang, &tags)
+                };
+                let candidates = cloud_model_question_tags(lang);
+                let prompt = i18n::tf(
+                    lang,
+                    "ui-cloud-model-tag-question",
+                    &[("provider", &item.key.0), ("model", &item.key.1), ("tags", &labels), ("candidates", &candidates)],
+                );
+                open_cloud_model_question(button, &prompt, &status, lang);
+                status.set_visible(true);
+            });
+        } else {
+            actions.set_visible(false);
+            tag_summary.set_visible(false);
+        }
+
+        let state = std::rc::Rc::new(CloudModelRowState {
+            check,
+            price_tags,
+            price,
+            tag_summary,
+            actions,
+            edit,
+            ask,
+            status,
+            current,
+            updating,
+        });
+        unsafe { model_row.set_data("cloud-model-row-state", state); }
         item.set_child(Some(&model_row));
     });
+
+    let bind_store = store;
+    let bind_prices = prices;
+    let bind_summaries = summaries;
+    let bind_selections = project_selections;
+    factory.connect_bind(move |_, object| {
+        let Some(item) = object.downcast_ref::<gtk4::ListItem>() else { return };
+        let Some(value) = item.item().and_downcast::<gtk4::glib::BoxedAnyObject>() else { return };
+        let row = value.borrow::<CloudModelListItem>().clone();
+        let Some(root) = item.child().and_downcast::<gtk4::Box>() else { return };
+        let Some(state) = (unsafe { root.data::<std::rc::Rc<CloudModelRowState>>("cloud-model-row-state").map(|p| p.as_ref().clone()) }) else { return };
+
+        state.current.replace(Some(row.clone()));
+        state.check.set_label(Some(&row.key.1));
+        if let Some(name) = state.check.last_child().and_downcast::<gtk4::Label>() {
+            name.set_wrap(true);
+            name.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+        }
+        state.check.set_sensitive(row.project.is_some());
+        let selected = row.project.as_ref().is_some_and(|project| {
+            bind_selections.borrow().get(project).is_some_and(|selection| selection.contains(&row.key.0, &row.key.1))
+        });
+        state.updating.set(true);
+        state.check.set_active(selected);
+        state.updating.set(false);
+
+        bind_prices.borrow_mut().bind(&state.price, &state.price_tags, &row.key.0, &row.key.1, lang);
+
+        if let Some(store) = &bind_store {
+            show_cloud_model_tags(&state.tag_summary, lang, &store.borrow().display_tags(&row.key));
+            bind_summaries.borrow_mut().insert(row.key.clone(), state.tag_summary.downgrade());
+            state.actions.set_visible(true);
+            let model = &row.key.1;
+            let edit_label = i18n::t(lang, "ui-cloud-model-tag-edit");
+            state.edit.update_property(&[gtk4::accessible::Property::Label(&format!("{edit_label}: {model}"))]);
+            let ask_label = i18n::t(lang, "ui-cloud-model-tag-ask");
+            state.ask.update_property(&[gtk4::accessible::Property::Label(&format!("{ask_label}: {model}"))]);
+        } else {
+            state.actions.set_visible(false);
+            state.tag_summary.set_visible(false);
+        }
+        state.status.set_visible(false);
+        state.status.set_label("");
+    });
+
     factory.connect_unbind(|_, object| {
-        if let Some(item) = object.downcast_ref::<gtk4::ListItem>() {
-            item.set_child(gtk4::Widget::NONE);
+        let Some(item) = object.downcast_ref::<gtk4::ListItem>() else { return };
+        let Some(root) = item.child().and_downcast::<gtk4::Box>() else { return };
+        if let Some(state) = unsafe { root.data::<std::rc::Rc<CloudModelRowState>>("cloud-model-row-state").map(|p| p.as_ref().clone()) } {
+            state.current.replace(None);
         }
     });
+
     gtk4::ListView::new(None::<gtk4::NoSelection>, Some(factory))
 }
 

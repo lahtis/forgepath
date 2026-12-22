@@ -16,6 +16,13 @@ struct PriceRow {
 
 type PriceRows = BTreeMap<(String, String), PriceRow>;
 
+#[derive(Clone)]
+pub struct PriceRowWidgets {
+    pub row: gtk4::FlowBox,
+    pub tier_label: gtk4::Label,
+    pub tiers: Rc<Cell<(bool, bool)>>,
+}
+
 #[derive(Default)]
 pub struct ModelPrices {
     cache: Option<free_api_routes::PriceCache>,
@@ -27,6 +34,28 @@ pub struct ModelPrices {
 }
 
 impl ModelPrices {
+    pub fn create_row() -> PriceRowWidgets {
+        let row = gtk4::FlowBox::builder()
+            .selection_mode(gtk4::SelectionMode::None)
+            .column_spacing(8)
+            .max_children_per_line(3)
+            .build();
+        let tier_label = gtk4::Label::builder().xalign(0.0).css_classes(["dim-label"]).build();
+        row.insert(&tier_label, -1);
+        PriceRowWidgets { row, tier_label, tiers: Rc::new(Cell::new((false, false))) }
+    }
+
+    pub fn bind(&mut self, widgets: &PriceRowWidgets, tags: &gtk4::Label, provider: &str, model: &str, lang: Lang) {
+        let price_row = PriceRow {
+            prices: widgets.row.downgrade(),
+            tags: tags.downgrade(),
+            tier_label: widgets.tier_label.downgrade(),
+            tiers: widgets.tiers.clone(),
+        };
+        self.update_row(&price_row, provider, model, lang);
+        self.rows.insert((provider.into(), model.into()), price_row);
+    }
+
     pub fn row(&mut self, provider: &str, model: &str, tags: &gtk4::Label, tiers: &Rc<Cell<(bool, bool)>>, lang: Lang) -> gtk4::FlowBox {
         let row = gtk4::FlowBox::builder().selection_mode(gtk4::SelectionMode::None)
             .column_spacing(8).max_children_per_line(3).build();
