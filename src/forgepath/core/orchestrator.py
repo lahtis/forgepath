@@ -2316,9 +2316,9 @@ def orchestrate_diff_task(
                     shared.review_approved = approved
                     emit("status", f"Reviewer: {review_text[:500]}")
                 except Exception as e:
-                    shared.review = f"Reviewer skipped due to error: {e}"
-                    shared.review_approved = True
-                    emit("status", shared.review)
+                    shared.review = f"Reviewer failed due to error: {e}"
+                    shared.review_approved = False
+                    emit("error", shared.review)
 
             review_rejected = shared.review_approved is False
             if review_rejected:

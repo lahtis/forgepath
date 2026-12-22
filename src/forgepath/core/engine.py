@@ -1614,7 +1614,7 @@ class ForgepathEngine:
                     try:
                         approved, feedback = self._review_diff(prompt, plan_desc, diff_text, repo_evidence)
                     except Exception as e:
-                        approved, feedback = True, f"Reviewer skipped due to error: {e}"
+                        approved, feedback = False, f"Reviewer failed due to error: {e}"
                     if feedback:
                         yield AgentEvent("status", f"Reviewer: {feedback[:500]}")
                     if not approved and attempt < max_retries - 1 and not reviewed_once:
@@ -1627,6 +1627,9 @@ class ForgepathEngine:
                             context_snippet=file_context[:4000],
                         ).strip()
                         continue
+                    if not approved:
+                        yield AgentEvent("error", f"Reviewer did not approve the diff: {str(feedback)[:500]}")
+                        return
 
                 risky_paths = self._risky_diff_paths(diff_text)
                 if risky_paths:
