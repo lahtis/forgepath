@@ -196,7 +196,9 @@ def check_file(path: Path, *, require_status: bool = True) -> list[str]:
 
 def default_files(repo_root: Path) -> list[Path]:
     rules_dir = repo_root / "src/forgepath/data/error-rules"
-    return sorted(rules_dir.glob("*-error-rules.toml"))
+    files = list(rules_dir.glob("*-error-rules.toml"))
+    files.extend(rules_dir.glob("*-error-rules-template.toml"))
+    return sorted(set(files))
 
 
 def apply_fixes(path: Path, *, require_status: bool = True) -> list[str]:
@@ -227,7 +229,7 @@ def apply_fixes(path: Path, *, require_status: bool = True) -> list[str]:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("paths", nargs="*", help="TOML files to check (default: all *-error-rules.toml)")
+    parser.add_argument("paths", nargs="*", help="TOML files to check (default: packaged *-error-rules*.toml templates)")
     parser.add_argument(
         "--no-require-status",
         action="store_true",
