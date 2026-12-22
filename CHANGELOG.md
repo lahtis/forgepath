@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Fix ruff lint failures in core config/router/state_db (import order and loop-variable binding in API budget settlement).
 - Add an opt-in trial for help-DB-aware routing: when `agent.model_help_db` and `agent.model_help_routing` are set, the router reads model tags from `help.sql` and applies a small soft ranking bonus/penalty (no hard override of explicit selections).
 - Unify router error-rule references: remove duplicate inline `[errors]` blocks from router TOMLs, point providers to their matching `error-rules` templates, and replace machine-specific absolute template paths with portable repo-relative paths.
 - Fix lint/policy mismatches in new `gonkabroker` and `nscale` error-rule templates and update audited 499 routing expectations for newly added request-cancelled templates.

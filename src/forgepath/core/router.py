@@ -16,6 +16,7 @@ from threading import Event, RLock
 from typing import Any
 from uuid import uuid4
 
+from .api_budgets import ApiBudgetConfig, BudgetScope
 from .config import AgentConfig, get_global_config_path, reload_global_dotenv_if_changed
 from .context_budget import fit_context
 from .errors import ErrorParser
@@ -49,7 +50,6 @@ from .model_quality import (
     selection_score,
 )
 from .model_sync import fetch_model_ids, model_in_list, suggest_available_model
-from .api_budgets import ApiBudgetConfig, BudgetScope
 from .observability import get_current_trace, record_event, record_llm_io, trace_span
 from .output_guard import guard_output
 from .pool import Node, NodePool, NodeSlot, NodeState, nodes_from_config, pool_config_from_dict
@@ -1934,7 +1934,7 @@ class ModelRouter:
                         self._emit_event(on_event, "budget_skip", ep, attempt_no, budget_error)
                         return None
 
-                def settle_api_budget(usage, *, unsent=False):
+                def settle_api_budget(usage, *, unsent=False, reservation=reservation, budget_ledger=budget_ledger):
                     if reservation is not None:
                         usage = usage if isinstance(usage, dict) else {}
                         budget_ledger.settle(

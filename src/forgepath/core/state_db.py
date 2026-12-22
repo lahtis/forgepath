@@ -15,9 +15,9 @@ from contextlib import closing
 from dataclasses import astuple, dataclass
 from pathlib import Path
 
+from .api_budgets import SCHEMA as API_BUDGET_SCHEMA
+from .api_budgets import ApiBudgetLedger
 from .model_quality import QUALITY_QUERY, RECENT_DAYS, ModelQuality
-
-from .api_budgets import ApiBudgetLedger, SCHEMA as API_BUDGET_SCHEMA
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS provider_health (
