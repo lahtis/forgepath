@@ -61,6 +61,17 @@ impl ModelPrices {
         }
     }
 
+    pub fn matches_price_tag(&self, provider: &str, model: &str, query: &str, lang: Lang) -> bool {
+        let Some(cache) = &self.cache else { return false };
+        let (free, paid) = cache.model(provider, model);
+        [
+            (free, "free_tier", "ui-cloud-model-tag-free-tier"),
+            (paid.is_some(), "paid", "ui-cloud-model-tag-paid"),
+        ].into_iter().any(|(available, tag, label)| {
+            available && (tag.contains(query) || i18n::t(lang, label).to_lowercase().contains(query))
+        })
+    }
+
     pub fn matches_cost_tags(
         &self,
         provider: &str,

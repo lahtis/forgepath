@@ -1289,6 +1289,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                     }
                     let key = (provider.id.clone(), model.clone());
                     provider_matches || model.to_lowercase().contains(&query)
+                        || prices.borrow().matches_price_tag(&provider.id, model, &query, lang)
                         || store.as_ref().is_some_and(|store| {
                             store.borrow().matches_tag(&key, |tag| {
                                 tag.contains(&query) || cloud_model_tag_label(lang, tag).to_lowercase().contains(&query)

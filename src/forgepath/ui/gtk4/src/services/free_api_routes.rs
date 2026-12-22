@@ -656,6 +656,14 @@ fn open_cache(path: &Path) -> Result<Connection, String> {
             input_usd_per_million TEXT NOT NULL, output_usd_per_million TEXT NOT NULL,
             checked_at TEXT NOT NULL, PRIMARY KEY (provider, model)
         );
+        CREATE TABLE IF NOT EXISTS api_route_price_tags (
+            provider TEXT NOT NULL, model TEXT NOT NULL, tag TEXT NOT NULL,
+            PRIMARY KEY (provider, model, tag)
+        );
+        INSERT OR IGNORE INTO api_route_price_tags
+            SELECT provider, model, 'free_tier' FROM free_api_routes;
+        INSERT OR IGNORE INTO api_route_price_tags
+            SELECT provider, model, 'paid' FROM paid_api_routes;
         CREATE TABLE IF NOT EXISTS paid_api_price_history (
             id INTEGER PRIMARY KEY,
             provider TEXT NOT NULL, model TEXT NOT NULL,
@@ -708,6 +716,13 @@ fn write_cache(cache: &Connection, provider: &str, snapshot: &Snapshot) -> rusql
             insert.execute(params![provider, model, route.limits, snapshot.checked_at, route.name])?;
         }
     }
+    tx.execute(
+        "DELETE FROM api_route_price_tags WHERE provider = ?1 AND tag = 'free_tier'", [provider],
+    )?;
+    tx.execute(
+        "INSERT INTO api_route_price_tags
+         SELECT provider, model, 'free_tier' FROM free_api_routes WHERE provider = ?1", [provider],
+    )?;
     tx.commit()
 }
 
@@ -809,6 +824,13 @@ fn write_paid_cache(cache: &Connection, provider: &str, snapshot: &PaidSnapshot)
             insert.execute(params![provider, model, price.name, price.input, price.output, snapshot.checked_at])?;
         }
     }
+    tx.execute(
+        "DELETE FROM api_route_price_tags WHERE provider = ?1 AND tag = 'paid'", [provider],
+    )?;
+    tx.execute(
+        "INSERT INTO api_route_price_tags
+         SELECT provider, model, 'paid' FROM paid_api_routes WHERE provider = ?1", [provider],
+    )?;
     tx.commit()
 }
 
