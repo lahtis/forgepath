@@ -2230,6 +2230,8 @@ def orchestrate_diff_task(
             if _is_cancelled():
                 return _cancelled_result()
             tests_failed = False
+            no_tests_collected = False
+            actionable_failure = False
             if required_checks:
                 shared.test_results = _run_required_tester(
                     git, applicable_diff, required_checks, emit,
@@ -2239,18 +2241,27 @@ def orchestrate_diff_task(
             elif enable_tester:
                 shared.test_results = _run_tester(git, applicable_diff, emit=emit)
                 tr = shared.test_results
-                non_failing_codes = {0, None, 5}  # 5=no tests collected
+                non_failing_codes = {0, None}
                 summary_l = (tr.summary or "").lower()
                 runner_unavailable = (not tr.ran) or tr.exit_code == 127 or "unavailable" in summary_l or "not installed" in summary_l
-                tests_failed = bool(
+                no_tests_collected = tr.exit_code == 5 or "no tests collected" in summary_l
+                actionable_failure = bool(
                     tr.ran
                     and not runner_unavailable
-                    and (tr.exit_code not in non_failing_codes or tr.timed_out or tr.blocked or "tests failed" in summary_l)
+                    and not tr.timed_out
+                    and not tr.blocked
+                    and (tr.exit_code not in non_failing_codes or "tests failed" in summary_l or no_tests_collected)
                 )
+                tests_failed = bool(actionable_failure or (tr.ran and not runner_unavailable and (tr.timed_out or tr.blocked or tr.exit_code not in non_failing_codes or "tests failed" in summary_l)))
                 if not tr.ran or runner_unavailable:
                     emit("status", f"Tester observation: {tr.summary}")
+                elif tr.timed_out or tr.blocked:
+                    emit("status", f"Tester observation: {tr.summary}")
                 elif tests_failed:
-                    emit("status", f"Tester reported failures (exit={tr.exit_code}).")
+                    if no_tests_collected:
+                        emit("status", f"Tester reported missing tests (exit={tr.exit_code}).")
+                    else:
+                        emit("status", f"Tester reported failures (exit={tr.exit_code}).")
                 else:
                     emit("status", f"Tester observation: {tr.summary.splitlines()[0] if tr.summary else 'ok'}")
 
@@ -2359,6 +2370,37 @@ def orchestrate_diff_task(
                     _start_edit_fallback("required_checks_failed", "tester", applicable_diff, attempt)
                     effective_max_attempts = attempt + 1
                     retry_review = review_rejected
+            elif actionable_failure and shared.test_results is not None:
+                can_repair = attempt < effective_max_attempts and (not review_rejected or reviewer_retry)
+                can_fallback = (
+                    attempt >= effective_max_attempts
+                    and not edit_mode
+                    and fallback_attempts < max_fallback_attempts
+                    and (not review_rejected or reviewer_retry)
+                    and _fallback_path_blocker(applicable_diff) is None
+                )
+                if not (can_repair or can_fallback):
+                    trd = shared.test_results_dict() or {}
+                    emit("error", f"Automated tests failed. {trd.get('summary','')}".strip())
+                    return _finish(RunResult(
+                        diff=shared.diff, plan=shared.plan, review=shared.review,
+                        test_results=trd, outcome="error", events=events, shared=shared,
+                    ))
+                tester_feedback = json.dumps({
+                    "tester_feedback": shared.test_results.summary,
+                    "exit_code": shared.test_results.exit_code,
+                    "missing_tests": bool(no_tests_collected),
+                    "instruction": (
+                        "No tests were collected. Add or update tests that verify the task, then ensure they pass."
+                        if no_tests_collected else
+                        "Fix the code and/or tests so the reported failures pass while preserving the task."
+                    ),
+                    "candidate_diff": applicable_diff[:12000],
+                }, ensure_ascii=False, indent=2).replace("<", r"\u003c")
+                if can_fallback:
+                    _start_edit_fallback("tests_failed", "tester", applicable_diff, attempt)
+                    effective_max_attempts = attempt + 1
+                    retry_review = review_rejected
 
             if retry_review:
                 feedback = shared.review or "Requested changes."
@@ -2383,7 +2425,29 @@ def orchestrate_diff_task(
                     ))})
                 emit("status", "Reviewer requested changes; requesting a revised diff..." if not edit_mode else "Reviewer requested changes; requesting revised edits...")
             if tester_feedback:
-                emit("status", "Required checks failed; requesting a revision with tester feedback.")
+                if edit_mode:
+                    coder_messages.append({
+                        "role": "user",
+                        "content": scrub_secret_text(
+                            f"Tester feedback:\n{str(tester_feedback)[:4000]}\n\n"
+                            f"Original task (preserve scope; do not expand beyond it):\n{task}\n\n"
+                            f"Current proposed diff (for reference):\n```diff\n{str(shared.diff or '')[:6000]}\n```\n\n"
+                            "Fix the issue reported by the tester. If tests are missing, add the necessary tests and make them pass. "
+                            "Produce corrected edit JSON containing every required edit against the current files. Return only the JSON object."
+                        ),
+                    })
+                else:
+                    coder_messages.append({
+                        "role": "user",
+                        "content": scrub_secret_text(
+                            f"Tester feedback:\n{str(tester_feedback)[:4000]}\n\n"
+                            f"Original task (preserve scope; do not expand beyond it):\n{task}\n\n"
+                            f"Current proposed diff (for reference):\n```diff\n{str(shared.diff or '')[:6000]}\n```\n\n"
+                            "Fix the issue reported by the tester. If tests are missing, add the necessary tests and make them pass. "
+                            "Return a complete corrected unified diff."
+                        ),
+                    })
+                emit("status", "Tester requested changes; requesting a revised diff..." if not edit_mode else "Tester requested changes; requesting revised edits...")
 
             if retry_review or tester_feedback:
                 shared._pending_edits = None
@@ -2391,7 +2455,7 @@ def orchestrate_diff_task(
                 attempt += 1
                 continue
 
-            if tests_failed and not enable_reviewer:
+            if tests_failed and not actionable_failure and not enable_reviewer:
                 trd = shared.test_results_dict() or {}
                 emit("error", f"Automated tests failed (no reviewer configured). {trd.get('summary','')}".strip())
                 return _finish(RunResult(diff=shared.diff, plan=shared.plan, review=shared.review, test_results=trd, outcome="error", events=events, shared=shared))

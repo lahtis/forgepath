@@ -350,7 +350,7 @@ def test_required_pytest_failure_is_sent_to_coder_and_corrected(tmp_path, review
     assert "preserving equivalent assertions" in prompt
     assert "Keep Ruff rules active unless a deliberate exception is supported" in prompt
     if reviewer_verdict and reviewer_verdict.startswith("CHANGES"):
-        assert reviewer_verdict in repair["messages"][-2]["content"]
+        assert any(reviewer_verdict in msg["content"] for msg in repair["messages"])
 
 
 @pytest.mark.parametrize("security_options", [{}, {"enabled": False}])
