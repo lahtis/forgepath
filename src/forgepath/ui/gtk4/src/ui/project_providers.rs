@@ -1642,6 +1642,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let matches = matches.clone();
         let status = metadata_status.downgrade();
         let refresh = std::rc::Rc::downgrade(&refresh);
+        let window_for_update = window.downgrade();
         update_tags.connect_clicked(move |button| {
             let Some(status_widget) = status.upgrade() else { return };
             button.set_sensitive(false);
@@ -1660,6 +1661,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             let shown_page = shown_page.clone();
             let matches = matches.clone();
             let metadata_reloaded = metadata_reloaded.clone();
+            let window = window_for_update.clone();
             gtk4::glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
                 use gtk4::glib::ControlFlow;
                 use std::sync::mpsc::TryRecvError;
@@ -1678,36 +1680,57 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                         return ControlFlow::Break;
                     }
                 };
-                let catalog = {
-                    let mut store = store.borrow_mut();
-                    store.reload_automatic().and_then(|()| store.models())
-                };
-                match catalog {
-                    Ok(catalog) => {
-                        let new_pages = cloud_model_pages(catalog);
-                        {
-                            let mut pages = pages.borrow_mut();
-                            if *pages != new_pages {
-                                let provider = shown_page.get().and_then(|index| pages.get(index));
-                                let current = provider.and_then(|provider| {
-                                    new_pages.iter().position(|page| page.id == provider.id)
-                                });
-                                shown_page.set(current);
-                                matches.borrow_mut().clear();
-                                *pages = new_pages;
+                let button = button.clone();
+                let status = status.clone();
+                let store = store.clone();
+                let refresh = refresh.clone();
+                let pages = pages.clone();
+                let shown_page = shown_page.clone();
+                let matches = matches.clone();
+                let metadata_reloaded = metadata_reloaded.clone();
+                let window = window.clone();
+                let mut apply = move || {
+                    let catalog = {
+                        let mut store = store.borrow_mut();
+                        store.reload_automatic().and_then(|()| store.models())
+                    };
+                    match catalog {
+                        Ok(catalog) => {
+                            let new_pages = cloud_model_pages(catalog);
+                            {
+                                let mut pages = pages.borrow_mut();
+                                if *pages != new_pages {
+                                    let provider = shown_page.get().and_then(|index| pages.get(index));
+                                    let current = provider.and_then(|provider| {
+                                        new_pages.iter().position(|page| page.id == provider.id)
+                                    });
+                                    shown_page.set(current);
+                                    matches.borrow_mut().clear();
+                                    *pages = new_pages;
+                                }
                             }
+                            metadata_reloaded.set(true);
+                            refresh(true);
                         }
-                        metadata_reloaded.set(true);
-                        refresh(true);
+                        Err(error) => errors.push(error.to_string()),
                     }
-                    Err(error) => errors.push(error.to_string()),
-                }
-                button.set_sensitive(true);
-                if errors.is_empty() {
-                    status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-updated"));
+                    button.set_sensitive(true);
+                    if errors.is_empty() {
+                        status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-updated"));
+                    } else {
+                        status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-failed"));
+                        status.set_tooltip_text(Some(&errors.join("\n")));
+                    }
+                };
+                if let Some(window) = window.upgrade() {
+                    let (loading, label) = cloud_model_loading_window(&window, lang);
+                    label.set_label(&i18n::t(lang, "ui-cloud-model-loading-filtering"));
+                    gtk4::glib::idle_add_local_once(move || {
+                        apply();
+                        loading.close();
+                    });
                 } else {
-                    status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-failed"));
-                    status.set_tooltip_text(Some(&errors.join("\n")));
+                    apply();
                 }
                 ControlFlow::Break
             });
