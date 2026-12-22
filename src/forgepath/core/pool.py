@@ -57,6 +57,7 @@ class Node:
     cost_out: float = 0.0
     gtk4_model_context_windows: dict[str, int] = field(default_factory=dict)
     model_response_tokens: dict[str, dict[str, int]] = field(default_factory=dict)
+    model_switching_static: bool = False
 
     @property
     def is_ollama(self) -> bool:
@@ -399,6 +400,7 @@ def nodes_from_config(data: dict[str, Any] | None) -> list[Node]:
                 endpoint=endpoint,
                 provider_type=str(cfg.get("provider_type") or "openai_compat"),
                 models=[str(m) for m in models],
+                model_switching_static=bool(cfg.get("model_switching_static", False)),
                 api_key_env=(str(cfg.get("api_key_env")) if cfg.get("api_key_env") else None),
                 max_concurrent=max(1, int(cfg.get("max_concurrent", 4))),
                 rpm_limit=(int(cfg.get("rpm_limit")) if cfg.get("rpm_limit") is not None else None),

@@ -502,6 +502,7 @@ class ProviderConfig:
     model_response_tokens: dict[str, dict[str, int]] = field(default_factory=dict)
     api_version: str = ""
     deployment_id: str = ""
+    model_switching_static: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
@@ -515,6 +516,8 @@ class ProviderConfig:
             out.pop("error_policy")
         if not self.model_switching:
             out.pop("model_switching")
+        if not self.model_switching_static:
+            out.pop("model_switching_static")
         if not self.quota:
             out.pop("quota")
         if not self.model_context_windows:
@@ -624,6 +627,7 @@ class NodeConfig:
     cost_out: float = 0.0
     gtk4_model_context_windows: dict[str, int] = field(default_factory=dict)
     model_response_tokens: dict[str, dict[str, int]] = field(default_factory=dict)
+    model_switching_static: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -634,6 +638,8 @@ class NodeConfig:
             "priority": int(self.priority),
             "timeout": int(self.timeout),
         }
+        if self.model_switching_static:
+            out["model_switching_static"] = True
         if self.fallback:
             out["fallback"] = True
         if self.role:
@@ -1318,6 +1324,7 @@ class AgentConfig:
                 num_ctx=num_ctx,
                 error_policy=error_policy,
                 model_switching=bool(cfg.get("model_switching", False)),
+                model_switching_static=bool(cfg.get("model_switching_static", False)),
                 models=[str(m) for m in models_raw],
                 model_context_windows=context_windows,
                 gtk4_model_context_windows=gtk4_context_windows,
@@ -1465,6 +1472,7 @@ class AgentConfig:
                 endpoint=str(endpoint),
                 provider_type=str(ncfg.get("provider_type") or "openai_compat"),
                 models=[str(m) for m in models],
+                model_switching_static=bool(ncfg.get("model_switching_static", False)),
                 api_key_env=str(ncfg.get("api_key_env", "") or ""),
                 max_concurrent=max(1, int(ncfg.get("max_concurrent", 4))),
                 rpm_limit=(int(ncfg.get("rpm_limit")) if ncfg.get("rpm_limit") is not None else None),

@@ -52,7 +52,7 @@ from .model_sync import fetch_model_ids, model_in_list, suggest_available_model
 from .api_budgets import ApiBudgetConfig, BudgetScope
 from .observability import get_current_trace, record_event, record_llm_io, trace_span
 from .output_guard import guard_output
-from .pool import Node, NodePool, NodeSlot, nodes_from_config, pool_config_from_dict
+from .pool import Node, NodePool, NodeSlot, NodeState, nodes_from_config, pool_config_from_dict
 from .prompts import edit_json_repair_prompt
 from .provider_error_policy import ErrorPolicyMatch
 from .providers.openai_compat import (
@@ -1168,7 +1168,9 @@ class ModelRouter:
             if ep is None:
                 return None
             if hint.model and hint.model != ep.model:
-                ep = replace(ep, model=hint.model)
+                config = self.provider_configs.get(hint.provider)
+                if not getattr(config, "model_switching_static", False) or hint.model in config.models:
+                    ep = replace(ep, model=hint.model)
             return ep
         # Model-only hint: prefer matching endpoint in role chain
         if hint.model:
@@ -1327,7 +1329,7 @@ class ModelRouter:
         for ep in candidates:
             pcfg = provider_configs.get(ep.name)
             dynamic_models: list[str] = []
-            if self.model_policy == "dynamic-first":
+            if self.model_policy == "dynamic-first" and not getattr(pcfg, "model_switching_static", False):
                 try:
                     dynamic_models = [
                         str(m).strip() for m in self._available_models(ep)
@@ -2308,11 +2310,31 @@ class ModelRouter:
                     retry_at.get(key, 0.0), open_until, self._clock.monotonic() + hint.wait_seconds,
                 )
 
-        def _try_node(slot: NodeSlot, *, allow_reserve: bool = False) -> ChatResponse | None:
+        def _try_node(
+            slot: NodeSlot, *, allow_reserve: bool = False, remaining_attempts: int = 1,
+            deferred_model: str | None = None,
+        ) -> ChatResponse | None:
             try:
-                return _attempt(
-                    _node_endpoint(slot.node), "node", pool_slot=slot, allow_reserve=allow_reserve,
-                )
+                ep = _node_endpoint(slot.node)
+                if deferred_model is not None:
+                    ep = replace(ep, model=deferred_model)
+                elif slot.node.model_switching_static and not requested_model:
+                    started = attempt_no
+                    for model in slot.node.models:
+                        if not _is_likely_chat_model_name(model):
+                            continue
+                        result = _attempt(
+                            replace(ep, model=model), "node", pool_slot=slot, allow_reserve=allow_reserve,
+                        )
+                        if result is not None:
+                            return result
+                        with slot.lock:
+                            if slot.health.state != NodeState.CLOSED:
+                                break
+                        if attempt_no - started >= remaining_attempts:
+                            break
+                    return None
+                return _attempt(ep, "node", pool_slot=slot, allow_reserve=allow_reserve)
             finally:
                 pool.release(slot)
 
@@ -2341,14 +2363,16 @@ class ModelRouter:
                         break
                     excluded_nodes.add(slot.node.name)
                     previous_attempt = attempt_no
-                    result = _try_node(slot)
+                    result = _try_node(
+                        slot, remaining_attempts=max_pool_attempts - pool_attempts[fallback],
+                    )
                     if result is not None:
                         return result
-                    # The router tracks cooldowns for Ollama nodes, so a skipped
-                    # Ollama node must leave room to try the next pool candidate.
-                    pool_attempts[fallback] += int(
-                        attempt_no != previous_attempt or (not policy.enabled and not slot.node.is_ollama)
-                    )
+                    # A skipped Ollama node leaves room to try the next pool candidate.
+                    attempts = attempt_no - previous_attempt
+                    if not slot.node.model_switching_static:
+                        attempts = int(attempts > 0)
+                    pool_attempts[fallback] += max(attempts, int(not policy.enabled and not slot.node.is_ollama))
                 if len(excluded_nodes) != initially_excluded and not fallback:
                     record_event("node_selection_fallback", role=role, reason="no_successful_node")
                 return None
@@ -2407,7 +2431,10 @@ class ModelRouter:
                     if slot is None:
                         continue
                     previous_attempt = attempt_no
-                    result = _try_node(slot, allow_reserve=True)
+                    result = _try_node(
+                        slot, allow_reserve=True,
+                        deferred_model=ep.model if slot.node.model_switching_static else None,
+                    )
                     pool_attempts[fallback_node] += int(attempt_no != previous_attempt)
                 if result is not None:
                     return result

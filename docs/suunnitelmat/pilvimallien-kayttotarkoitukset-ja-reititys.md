@@ -51,6 +51,8 @@ Ajohistoria näyttää pakollisen ehdon tuloksen ja lähteen sekä valintaan vai
 
 ## ML-ROUTE-2 — Projektin asetuksiin perustuva reititys
 
+ML-SWITCH-1 tallentaa valinta-avussa rastitetut mallit valitun projektin `provider_model_candidates`-tauluun. Toteuta-ajon tarjoajan `models`-lista rajautuu näihin malleihin, kun tarjoajalle on valittu ehdokkaita. Sama lista toimii myös projektin varareitillä. Katalogin tageihin perustuva automaattinen mallien järjestäminen kuuluu ML-ROUTE-2:een.
+
 Kytke maksullisen reitin käyttöoikeus, projektin tokenmääräraha ja ilmaisen reitin laskuri [API-budjettisuunnitelman](projekti-ja-palvelukohtaiset-api-budjetit.md) mukaisesti.
 
 - Lisää projektille valinta, käyttääkö reititys katalogitietoja. Projekti voi rajata käytössä olevat tarjoajat, roolit, vaaditut ominaisuudet ja sallitut hintatasot. Nykyinen rooliketju toimii lähtökohtana ja tasatilanteiden järjestyksenä.

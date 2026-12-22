@@ -34,6 +34,10 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [x] **API-BUDGET-3** Lisää GTK4:n budjettinäkymä, tokenlisäykset, Ajohistorian ohitussyyt ja paikallinen raporttivienti.
   - Riippuvuudet. API-BUDGET-1 ja API-BUDGET-2 (valmiita), GTK4:n Mallit ja palvelut sekä Ajohistoria (valmiita).
   - Pilvimallien valinta-avun oma budjetti-ikkuna lukee projektin käyttötilin ja tukee saldolisäyksiä sekä JSON-vientiä. Ajohistoria näyttää budjettiohituksen ja mahdollisen seuraavan yrityksen ajan.
+- [ ] **ML-SWITCH-1** Varmenna valinta-avun tarjoajakohtaiset mallivalinnat Toteuta-ajon mallinvaihdossa.
+  - Riippuvuudet. Projektin TOML-tallennus ja reitittimen nykyinen mallinvaihto (valmiita, ajonaikaisia edellytyksiä).
+  - Toteutettu `provider_model_candidates` projektiasetuksiin ja ehdokaslistan välitys ajokonfiguraatioon. Ei ajovarmennusta.
+
 - [ ] **ML-ROUTE-2** Valitse [mallit ja varamallit projektin asetusten perusteella](docs/suunnitelmat/pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-route-2--projektin-asetuksiin-perustuva-reititys). Rajaa pakollisilla ehdoilla, järjestä käyttötarkoituksen mukaan ja näytä valinnan syy Ajohistoriassa.
   - Riippuvuudet. ML-CATALOG-1 (avoin) sekä nykyiset projektin rooliketjut ja varamallireititys (valmis, ajonaikainen edellytys).
   - Tarkista pakolliset ehdot lähteistetyistä kyvykkyys- ja hintakentistä. Sovella poolin `prefer_tags` kelvollisiin solmuihin. Näytä molemmat perustelut Ajohistoriassa.

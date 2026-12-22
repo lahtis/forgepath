@@ -1,9 +1,11 @@
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 pub type ModelResponseTokens = BTreeMap<String, BTreeMap<String, BTreeMap<String, u32>>>;
+
+pub type ProviderModelCandidates = BTreeMap<String, Vec<String>>;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ProjectUiSettings {
@@ -120,6 +122,9 @@ pub struct ProjectUiSettings {
     /// Per-project model override for local connections, keyed by provider id.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub provider_models: std::collections::BTreeMap<String, String>,
+    /// Explicit candidates selected in cloud model help, in selection order.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub provider_model_candidates: ProviderModelCandidates,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -399,6 +404,66 @@ pub fn default_for(project_path: &str) -> ProjectUiSettings {
 
 fn default_name(path: &str) -> String {
     Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()
+}
+
+#[derive(Default)]
+pub struct ProjectCloudSelection {
+    candidates: ProviderModelCandidates,
+    edited_providers: BTreeSet<String>,
+}
+
+impl ProjectCloudSelection {
+    pub fn models(&self, provider: &str) -> Option<&[String]> {
+        self.candidates.get(provider).filter(|models| !models.is_empty()).map(Vec::as_slice)
+    }
+
+    pub fn contains(&self, provider: &str, model: &str) -> bool {
+        self.candidates.get(provider).is_some_and(|models| models.iter().any(|id| id == model))
+    }
+
+    pub fn set(&mut self, provider: &str, model: &str, enabled: bool) {
+        let models = self.candidates.entry(provider.to_owned()).or_default();
+        if enabled {
+            if !models.iter().any(|id| id == model) {
+                models.push(model.to_owned());
+            }
+        } else {
+            models.retain(|id| id != model);
+        }
+        self.edited_providers.insert(provider.to_owned());
+    }
+
+    pub fn load(&mut self, mut saved: ProviderModelCandidates) -> bool {
+        for provider in &self.edited_providers {
+            if let Some(models) = self.candidates.get(provider) {
+                saved.insert(provider.clone(), models.clone());
+            }
+        }
+        let changed = self.candidates != saved;
+        self.candidates = saved;
+        changed
+    }
+
+    pub fn save(&mut self, path: &str) -> std::io::Result<()> {
+        if self.edited_providers.is_empty() {
+            return Ok(());
+        }
+        let mut settings = load_project_settings(path);
+        for provider in &self.edited_providers {
+            match self.candidates.get(provider).filter(|models| !models.is_empty()) {
+                Some(models) => {
+                    settings.provider_model_candidates.insert(provider.clone(), models.clone());
+                }
+                None => {
+                    settings.provider_model_candidates.remove(provider);
+                }
+            }
+        }
+        save_project_settings(&settings)?;
+        self.edited_providers.clear();
+        self.candidates = settings.provider_model_candidates;
+        Ok(())
+    }
 }
 
 #[cfg(test)]

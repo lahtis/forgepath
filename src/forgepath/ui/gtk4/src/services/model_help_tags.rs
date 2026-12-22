@@ -56,8 +56,6 @@ pub struct ModelHelpTags {
     tags: TagsByModel,
     automatic_tags: TagsByModel,
     dirty: BTreeSet<ModelKey>,
-    selected: BTreeSet<ModelKey>,
-    dirty_selection: BTreeSet<ModelKey>,
 }
 
 impl ModelHelpTags {
@@ -202,19 +200,12 @@ impl ModelHelpTags {
                 tags.entry(key).or_default().insert(tag);
             }
         }
-        let selected = {
-            let mut query = connection.prepare("SELECT provider, model FROM selected_models")?;
-            let records = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-            records.collect::<rusqlite::Result<BTreeSet<ModelKey>>>()?
-        };
         let automatic_tags = Self::load_automatic_tags(&connection)?;
         Ok(Self {
             connection,
             automatic_tags,
             tags,
             dirty: BTreeSet::new(),
-            selected,
-            dirty_selection: BTreeSet::new(),
         })
     }
 
@@ -343,19 +334,6 @@ impl ModelHelpTags {
         self.tags.get(key).cloned().unwrap_or_default()
     }
 
-    pub fn is_selected(&self, key: &ModelKey) -> bool {
-        self.selected.contains(key)
-    }
-
-    pub fn set_selected(&mut self, key: &ModelKey, selected: bool) {
-        if selected {
-            self.selected.insert(key.clone());
-        } else {
-            self.selected.remove(key);
-        }
-        self.dirty_selection.insert(key.clone());
-    }
-
     pub fn edit(&mut self, key: &ModelKey, edit: impl FnOnce(&mut BTreeSet<String>)) {
         edit(self.tags.entry(key.clone()).or_default());
         self.dirty.insert(key.clone());
@@ -375,17 +353,6 @@ impl ModelHelpTags {
                 }
             }
         }
-        {
-            let mut insert = transaction.prepare("INSERT OR IGNORE INTO selected_models VALUES (?1, ?2)")?;
-            let mut delete = transaction.prepare("DELETE FROM selected_models WHERE provider = ?1 AND model = ?2")?;
-            for key in &self.dirty_selection {
-                if self.selected.contains(key) {
-                    insert.execute(params![key.0, key.1])?;
-                } else {
-                    delete.execute(params![key.0, key.1])?;
-                }
-            }
-        }
         let automatic_tags = if self.dirty.is_empty() {
             None
         } else {
@@ -397,7 +364,6 @@ impl ModelHelpTags {
             self.automatic_tags = automatic_tags;
         }
         self.dirty.clear();
-        self.dirty_selection.clear();
         Ok(())
     }
 }

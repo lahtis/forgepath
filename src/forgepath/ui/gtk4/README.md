@@ -8,6 +8,10 @@ Käynnistä käyttöliittymä repositorion juuresta:
 cargo run --locked --manifest-path src/forgepath/ui/gtk4/Cargo.toml --features gui
 ```
 
+Cloud Model Help saves checked models to the selected project's TOML file under
+`provider_model_candidates`. The execution configuration uses those lists for
+model switching. Model capability and role tags remain in the SQLite catalog.
+
 ## Sisällysluettelo
 
 - [Suunnitteluchat ja suunnitelma-ajon jatkaminen komennoilla `/run`, `/pause` ja `/continue`](docs/fi/suunnitteluchat.md)
