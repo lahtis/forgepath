@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Fill missing cloud model tags from matching model IDs across providers while keeping pricing tags provider-specific.
 - Shorten the Finnish cloud model free-tier tag label to “Ilmainen”.
 - Tag cloud model identifiers ending in a separate free suffix and include them in the free model filter.
 - Add separate free, paid-only, and unknown API route filters to the GTK4 cloud model picker. Free and paid-only selections are mutually exclusive. The free filter hides paid prices while retaining route tags. Free-only rows use the tag without a redundant route label.

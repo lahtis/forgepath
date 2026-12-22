@@ -899,9 +899,13 @@ fn append_cloud_model_tags(
         for role in ProviderRole::ALL {
             let tag = format!("role:{}", role.label().to_ascii_lowercase());
             let check = gtk4::CheckButton::with_label(&cloud_model_tag_label(lang, &tag));
-            check.set_active(tags.contains(&tag));
+            let automatic = imported.contains(&tag);
+            check.set_active(automatic || tags.contains(&tag));
+            check.set_sensitive(!automatic);
             roles.append(&check);
-            choices.push((tag, check));
+            if !automatic {
+                choices.push((tag, check));
+            }
         }
 
         for (group, ids) in CLOUD_MODEL_TAG_GROUPS {
@@ -1219,15 +1223,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     if let Some(error) = open_error {
         save_status.set_label(&i18n::tf(lang, "ui-settings-save-failed", &[("error", &error)]));
     }
-    if let Some(store) = store.clone() {
-        let status = save_status.clone();
-        save_tags.connect_clicked(move |_| match store.borrow_mut().save() {
-            Ok(()) => status.set_label(&i18n::t(lang, "ui-cloud-model-tag-saved")),
-            Err(error) => status.set_label(&i18n::tf(
-                lang, "ui-settings-save-failed", &[("error", &error.to_string())],
-            )),
-        });
-    }
+    let save_store = store.clone();
 
     let groups = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
     let scroll = gtk4::ScrolledWindow::builder()
@@ -1452,6 +1448,25 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             refresh();
         })
     };
+    if let Some(store) = save_store {
+        let status = save_status.downgrade();
+        let refresh = refresh.clone();
+        let metadata_reloaded = metadata_reloaded.clone();
+        save_tags.connect_clicked(move |_| {
+            let result = store.borrow_mut().save();
+            let Some(status) = status.upgrade() else { return };
+            match result {
+                Ok(()) => {
+                    status.set_label(&i18n::t(lang, "ui-cloud-model-tag-saved"));
+                    metadata_reloaded.set(true);
+                    refresh();
+                }
+                Err(error) => status.set_label(&i18n::tf(
+                    lang, "ui-settings-save-failed", &[("error", &error.to_string())],
+                )),
+            }
+        });
+    }
     if let Some((store, receiver)) = metadata_refresh {
         let status = metadata_status.downgrade();
         let refresh = std::rc::Rc::downgrade(&refresh);

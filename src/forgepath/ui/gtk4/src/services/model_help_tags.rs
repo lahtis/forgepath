@@ -10,6 +10,40 @@ use super::settings::UiSettings;
 type ModelKey = (String, String);
 type TagsByModel = BTreeMap<ModelKey, BTreeSet<String>>;
 
+// Inheritance uses direct tags as donors, so inherited tags cannot keep each other alive.
+fn sync_shared_tags(transaction: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    transaction.execute("DELETE FROM automatic_model_tags WHERE source = 'same_model'", [])?;
+    transaction.execute(
+        "WITH model_keys AS (
+            SELECT provider, model,
+                CASE WHEN provider IN ('google-aistudio', 'gemini') AND substr(model, 1, 7) = 'models/'
+                     THEN substr(model, 8) ELSE model END AS identity
+            FROM models
+         ), direct_tags AS (
+            SELECT provider, model, tag FROM model_tags
+            UNION
+            SELECT provider, model, tag FROM automatic_model_tags WHERE source <> 'model_id'
+         ), donors AS (
+            SELECT model_keys.identity, direct_tags.provider, direct_tags.tag
+            FROM direct_tags JOIN model_keys USING (provider, model)
+            WHERE direct_tags.tag NOT IN (
+                'free_tier', 'paid', 'api_pricing', 'cheap', 'affordable', 'expensive',
+                'lowest_cost', 'typical_cost', 'highest_cost', 'local', 'european'
+            )
+         )
+         INSERT OR IGNORE INTO automatic_model_tags (provider, model, tag, source, checked_at)
+         SELECT recipient.provider, recipient.model, donors.tag, 'same_model', CURRENT_TIMESTAMP
+         FROM model_keys AS recipient
+         JOIN donors ON donors.identity = recipient.identity AND donors.provider <> recipient.provider
+         WHERE NOT EXISTS (
+            SELECT 1 FROM direct_tags
+            WHERE provider = recipient.provider AND model = recipient.model AND tag = donors.tag
+         )",
+        [],
+    )?;
+    Ok(())
+}
+
 pub struct ModelHelpTags {
     connection: Connection,
     tags: TagsByModel,
@@ -221,7 +255,11 @@ impl ModelHelpTags {
                 }
             }
         }
-        transaction.commit()
+        sync_shared_tags(&transaction)?;
+        let automatic_tags = Self::load_automatic_tags(&transaction)?;
+        transaction.commit()?;
+        self.automatic_tags = automatic_tags;
+        Ok(())
     }
 
     pub fn models(&self) -> rusqlite::Result<BTreeMap<String, (String, BTreeSet<String>)>> {
@@ -266,7 +304,11 @@ impl ModelHelpTags {
     }
 
     pub fn reload_automatic(&mut self) -> rusqlite::Result<()> {
-        self.automatic_tags = Self::load_automatic_tags(&self.connection)?;
+        let transaction = self.connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        sync_shared_tags(&transaction)?;
+        let automatic_tags = Self::load_automatic_tags(&transaction)?;
+        transaction.commit()?;
+        self.automatic_tags = automatic_tags;
         Ok(())
     }
 
@@ -337,7 +379,16 @@ impl ModelHelpTags {
                 }
             }
         }
+        let automatic_tags = if self.dirty.is_empty() {
+            None
+        } else {
+            sync_shared_tags(&transaction)?;
+            Some(Self::load_automatic_tags(&transaction)?)
+        };
         transaction.commit()?;
+        if let Some(automatic_tags) = automatic_tags {
+            self.automatic_tags = automatic_tags;
+        }
         self.dirty.clear();
         self.dirty_selection.clear();
         Ok(())
