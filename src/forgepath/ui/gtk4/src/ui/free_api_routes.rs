@@ -37,11 +37,17 @@ impl ModelPrices {
         row
     }
 
+    fn route_tiers(&self, provider: &str, model: &str) -> (bool, Option<&free_api_routes::TokenPrice>) {
+        let (listed_free, paid) = self.cache.as_ref()
+            .map_or((false, None), |cache| cache.model(provider, model));
+        (listed_free || free_api_routes::model_id_marks_free(model), paid)
+    }
+
     fn update_row(&self, row: &gtk4::FlowBox, tags: &gtk4::Label, tiers: &Cell<(bool, bool)>, provider: &str, model: &str, lang: Lang) {
         while let Some(child) = row.first_child() {
             row.remove(&child);
         }
-        let (free, paid) = self.cache.as_ref().map_or((false, None), |cache| cache.model(provider, model));
+        let (free, paid) = self.route_tiers(provider, model);
         tiers.set((free, paid.is_some()));
         let automatic_tags: Vec<_> = [
             (free, "ui-cloud-model-tag-free-tier"),
@@ -82,8 +88,7 @@ impl ModelPrices {
     }
 
     pub fn matches_price_tag(&self, provider: &str, model: &str, query: &str, lang: Lang) -> bool {
-        let Some(cache) = &self.cache else { return false };
-        let (free, paid) = cache.model(provider, model);
+        let (free, paid) = self.route_tiers(provider, model);
         [
             (free, "free_tier", "ui-cloud-model-tag-free-tier"),
             (paid.is_some(), "paid", "ui-cloud-model-tag-paid"),
@@ -98,8 +103,7 @@ impl ModelPrices {
         if !free && !paid && !unknown {
             return true;
         }
-        let (has_free, paid_route) = self.cache.as_ref()
-            .map_or((false, None), |cache| cache.model(provider, model));
+        let (has_free, paid_route) = self.route_tiers(provider, model);
         match (has_free, paid_route.is_some()) {
             (true, _) => free,
             (false, true) => paid,

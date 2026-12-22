@@ -674,6 +674,13 @@ impl PriceCache {
     }
 }
 
+pub fn model_id_marks_free(model: &str) -> bool {
+    model.trim_end()
+        .rsplit([':', '-', '_', '.', '/', ' '])
+        .next()
+        .is_some_and(|suffix| suffix.eq_ignore_ascii_case("free"))
+}
+
 fn open_cache(path: &Path) -> Result<Connection, String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;

@@ -205,6 +205,21 @@ impl ModelHelpTags {
                     }
                 }
             }
+            let mut query = transaction.prepare("SELECT provider, model FROM models")?;
+            let models = query.query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?;
+            transaction.execute("INSERT OR IGNORE INTO tags (id) VALUES ('free_tier')", [])?;
+            let mut mark_free = transaction.prepare(
+                "INSERT OR IGNORE INTO automatic_model_tags (provider, model, tag, source, checked_at)
+                 VALUES (?1, ?2, 'free_tier', 'model_id', CURRENT_TIMESTAMP)",
+            )?;
+            for model in models {
+                let (provider, model) = model?;
+                if super::free_api_routes::model_id_marks_free(&model) {
+                    mark_free.execute(params![provider, model])?;
+                }
+            }
         }
         transaction.commit()
     }
@@ -227,7 +242,9 @@ impl ModelHelpTags {
     }
 
     fn load_automatic_tags(connection: &Connection) -> rusqlite::Result<TagsByModel> {
-        let mut query = connection.prepare("SELECT provider, model, tag FROM automatic_model_tags")?;
+        let mut query = connection.prepare(
+            "SELECT provider, model, tag FROM automatic_model_tags WHERE source <> 'model_id'",
+        )?;
         let records = query.query_map([], |row| Ok(((row.get(0)?, row.get(1)?), row.get(2)?)))?;
         let mut tags = TagsByModel::new();
         for record in records {
