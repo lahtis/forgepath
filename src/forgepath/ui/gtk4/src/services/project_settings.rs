@@ -30,6 +30,12 @@ pub struct ProjectUiSettings {
     pub node_pool_fallbacks: Vec<String>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub routing_state_db: String,
+    /// Optional path to GTK model-help SQLite DB (help.sql) for tag/latency-aware routing trial.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub model_help_db: String,
+    /// Enable soft routing signals from model_help_db.
+    #[serde(default)]
+    pub model_help_routing: bool,
     /// Comma/space separated private LAN IPs allowed for local model endpoints.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub lan_allowlist: String,

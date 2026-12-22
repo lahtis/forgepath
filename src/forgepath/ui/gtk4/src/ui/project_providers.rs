@@ -2360,6 +2360,8 @@ pub fn project_run_config(
         && saved.model_context_windows.is_empty()
         && saved.model_response_tokens.is_empty()
         && saved.provider_model_candidates.is_empty()
+        && saved.model_help_db.trim().is_empty()
+        && !saved.model_help_routing
         && !matches!(ui_settings.run_shell_runner.as_str(), "firejail" | "runsc")
         && !matches!(ui_settings.run_shell_sandbox_runner.as_str(), "firejail" | "runsc")
         && ui_settings.firejail_profile.is_empty()
@@ -2452,6 +2454,13 @@ pub fn project_run_config(
         path => Some(Value::String(path.into())),
     } {
         agent.insert("state_db".into(), value);
+    }
+    let model_help_db = saved.model_help_db.trim();
+    if !model_help_db.is_empty() {
+        agent.insert("model_help_db".into(), Value::String(model_help_db.to_string()));
+    }
+    if saved.model_help_routing {
+        agent.insert("model_help_routing".into(), Value::Boolean(true));
     }
     let lan_allowlist_raw = if !saved.lan_allowlist.trim().is_empty() {
         saved.lan_allowlist.clone()

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 - Fix ruff lint failures in core config/router/state_db (import order and loop-variable binding in API budget settlement).
 - Add an opt-in trial for help-DB-aware routing: when `agent.model_help_db` and `agent.model_help_routing` are set, the router reads model tags from `help.sql` (supports `~` paths) and applies a small soft ranking bonus/penalty (no hard override of explicit selections).
+- Preserve and forward `model_help_db`/`model_help_routing` in GTK4 project settings so the routing trial can be configured in the project config file.
 - Unify router error-rule references: remove duplicate inline `[errors]` blocks from router TOMLs, point providers to their matching `error-rules` templates, and replace machine-specific absolute template paths with portable repo-relative paths.
 - Fix lint/policy mismatches in new `gonkabroker` and `nscale` error-rule templates and update audited 499 routing expectations for newly added request-cancelled templates.
 - Update GTK4 router graph to load referenced error-rule templates (relative/`~` paths) when inline `[errors]` is absent and to visualize rule-based templates.
