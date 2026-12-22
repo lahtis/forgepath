@@ -1,5 +1,7 @@
 # GTK4 UI – backlog
 
+- **GTK-STARTUP-LOG** Poista työpöydän vanha atk-bridge-moduulimerkintä Forgepathin GTK4-prosessista ennen GTK:n alustusta. Ajovarmennusta ei tehty pyynnöstä.
+
 - [x] **API-BUDGET-3** Avaa projektin API-budjetit ja käyttö Pilvimallien valinta-avun omasta kohdasta erilliseen ikkunaan.
   - Riippuvuudet. API-BUDGET-1, API-BUDGET-2, GTK-CLOUD-MODEL-HELP ja Ajohistoria (valmiita).
   - Ikkuna näyttää reittikohtaisen käytön, varaukset ja saldon. Maksulliseen jatkuvaan saldoon voi kirjata paikallisen tokenlisäyksen. Raportin voi tallentaa JSON-tiedostoon.
