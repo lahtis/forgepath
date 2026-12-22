@@ -978,6 +978,7 @@ struct CloudModelRowState {
     status: gtk4::Label,
     current: std::rc::Rc<std::cell::RefCell<Option<CloudModelListItem>>>,
     updating: std::rc::Rc<std::cell::Cell<bool>>,
+    last_key: std::cell::RefCell<Option<CloudModelKey>>,
 }
 
 fn cloud_model_list(
@@ -1093,6 +1094,7 @@ fn cloud_model_list(
             status,
             current,
             updating,
+            last_key: std::cell::RefCell::new(None),
         });
         unsafe { model_row.set_data("cloud-model-row-state", state); }
         item.set_child(Some(&model_row));
@@ -1109,11 +1111,14 @@ fn cloud_model_list(
         let Some(root) = item.child().and_downcast::<gtk4::Box>() else { return };
         let Some(state) = (unsafe { root.data::<std::rc::Rc<CloudModelRowState>>("cloud-model-row-state").map(|p| p.as_ref().clone()) }) else { return };
 
+        let key_changed = state.last_key.borrow().as_ref() != Some(&row.key);
         state.current.replace(Some(row.clone()));
-        state.check.set_label(Some(&row.key.1));
-        if let Some(name) = state.check.last_child().and_downcast::<gtk4::Label>() {
-            name.set_wrap(true);
-            name.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+        if key_changed {
+            state.check.set_label(Some(&row.key.1));
+            if let Some(name) = state.check.last_child().and_downcast::<gtk4::Label>() {
+                name.set_wrap(true);
+                name.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+            }
         }
         state.check.set_sensitive(row.project.is_some());
         let selected = row.project.as_ref().is_some_and(|project| {
@@ -1123,20 +1128,23 @@ fn cloud_model_list(
         state.check.set_active(selected);
         state.updating.set(false);
 
-        bind_prices.borrow_mut().bind(&state.price, &state.price_tags, &row.key.0, &row.key.1, lang);
+        if key_changed {
+            bind_prices.borrow_mut().bind(&state.price, &state.price_tags, &row.key.0, &row.key.1, lang);
 
-        if let Some(store) = &bind_store {
-            show_cloud_model_tags(&state.tag_summary, lang, &store.borrow().display_tags(&row.key));
-            bind_summaries.borrow_mut().insert(row.key.clone(), state.tag_summary.downgrade());
-            state.actions.set_visible(true);
-            let model = &row.key.1;
-            let edit_label = i18n::t(lang, "ui-cloud-model-tag-edit");
-            state.edit.update_property(&[gtk4::accessible::Property::Label(&format!("{edit_label}: {model}"))]);
-            let ask_label = i18n::t(lang, "ui-cloud-model-tag-ask");
-            state.ask.update_property(&[gtk4::accessible::Property::Label(&format!("{ask_label}: {model}"))]);
-        } else {
-            state.actions.set_visible(false);
-            state.tag_summary.set_visible(false);
+            if let Some(store) = &bind_store {
+                show_cloud_model_tags(&state.tag_summary, lang, &store.borrow().display_tags(&row.key));
+                bind_summaries.borrow_mut().insert(row.key.clone(), state.tag_summary.downgrade());
+                state.actions.set_visible(true);
+                let model = &row.key.1;
+                let edit_label = i18n::t(lang, "ui-cloud-model-tag-edit");
+                state.edit.update_property(&[gtk4::accessible::Property::Label(&format!("{edit_label}: {model}"))]);
+                let ask_label = i18n::t(lang, "ui-cloud-model-tag-ask");
+                state.ask.update_property(&[gtk4::accessible::Property::Label(&format!("{ask_label}: {model}"))]);
+            } else {
+                state.actions.set_visible(false);
+                state.tag_summary.set_visible(false);
+            }
+            state.last_key.replace(Some(row.key.clone()));
         }
         state.status.set_visible(false);
         state.status.set_label("");
@@ -1147,6 +1155,7 @@ fn cloud_model_list(
         let Some(root) = item.child().and_downcast::<gtk4::Box>() else { return };
         if let Some(state) = unsafe { root.data::<std::rc::Rc<CloudModelRowState>>("cloud-model-row-state").map(|p| p.as_ref().clone()) } {
             state.current.replace(None);
+            state.last_key.replace(None);
         }
     });
 
@@ -1360,11 +1369,6 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     let provider_label = gtk4::Label::builder().xalign(0.0).wrap(true).css_classes(["heading"]).build();
     model_panel.append(&provider_label);
     model_panel.append(&scroll);
-    let ask_provider = gtk4::Button::with_label(&t.text("ui-project-cloud-model-ask"));
-    ask_provider.set_halign(gtk4::Align::Start);
-    let ask_status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
-    model_panel.append(&ask_provider);
-    model_panel.append(&ask_status);
     model_panel.append(&pager);
     model_panel.append(&save_status);
 
@@ -1383,27 +1387,6 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
 
     let pages = std::rc::Rc::new(std::cell::RefCell::new(pages));
     let shown_page = std::rc::Rc::new(std::cell::Cell::new(None::<usize>));
-    {
-        let pages = pages.clone();
-        let shown_page = shown_page.clone();
-        let status = ask_status.clone();
-        let picker = project_picker.downgrade();
-        let selections = project_selections.clone();
-        ask_provider.connect_clicked(move |button| {
-            let Some(index) = shown_page.get() else { return };
-            let pages = pages.borrow();
-            let Some(provider) = pages.get(index) else { return };
-            let project = picker.upgrade().and_then(|picker| picker.active_id());
-            let selections = selections.borrow();
-            let selected = project.as_deref().and_then(|path| selections.get(path))
-                .and_then(|selection| selection.models(&provider.id));
-            let models = selected.unwrap_or(&provider.models);
-            let models = models.into_iter().map(|model| format!("- {model} ({})", provider.label))
-                .collect::<Vec<_>>().join("\n");
-            let prompt = i18n::tf(lang, "ui-project-cloud-model-prompt", &[("models", &models)]);
-            open_cloud_model_question(button, &prompt, &status, lang);
-        });
-    }
 
     let page = std::rc::Rc::new(std::cell::Cell::new(0usize));
     let metadata_reloaded = std::rc::Rc::new(std::cell::Cell::new(false));
@@ -1454,9 +1437,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             }
             scroll.set_visible(visible.is_some());
             provider_label.set_visible(visible.is_some());
-            ask_provider.set_visible(visible.is_some());
             if list_changed {
-                ask_status.set_label("");
                 summaries.borrow_mut().retain(|_, label| label.upgrade().is_some());
                 prices.borrow_mut().prune_rows();
                 adjustment.set_value(0.0);
@@ -1530,8 +1511,8 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                 let prices = prices.borrow();
                 let store = store.as_ref().map(|store| store.borrow());
                 let mut tag_search_labels = tag_search_labels.borrow_mut();
-                let mut previous: BTreeMap<_, _> = std::mem::take(&mut *matches).into_iter()
-                    .map(|matched| (matched.provider, matched)).collect();
+                let mut previous: BTreeMap<(usize, Vec<usize>), _> = std::mem::take(&mut *matches).into_iter()
+                    .map(|matched| ((matched.provider, matched.models.clone()), matched)).collect();
                 for (index, provider) in pages.borrow().iter().enumerate() {
                     if active_only.is_active() && !active_providers.is_some_and(|ids| ids.contains(&provider.id)) {
                         continue;
@@ -1563,12 +1544,16 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                         matched.then_some(model_index)
                     }).collect();
                     if !matched_models.is_empty() {
-                        let selection = previous.remove(&index)
-                            .filter(|matched| matched.project == selected_project && matched.models == matched_models)
-                            .map_or_else(std::cell::OnceCell::new, |matched| matched.selection);
-                        matches.push(CloudModelMatches {
-                            provider: index, project: selected_project.clone(), models: matched_models, selection,
-                        });
+                        const MODEL_PAGE_SIZE: usize = 120;
+                        for chunk in matched_models.chunks(MODEL_PAGE_SIZE) {
+                            let models = chunk.to_vec();
+                            let selection = previous.remove(&(index, models.clone()))
+                                .filter(|matched| matched.project == selected_project)
+                                .map_or_else(std::cell::OnceCell::new, |matched| matched.selection);
+                            matches.push(CloudModelMatches {
+                                provider: index, project: selected_project.clone(), models, selection,
+                            });
+                        }
                     }
                 }
                 if keep_provider {

@@ -46,6 +46,15 @@ impl ModelPrices {
     }
 
     pub fn bind(&mut self, widgets: &PriceRowWidgets, tags: &gtk4::Label, provider: &str, model: &str, lang: Lang) {
+        let key = (provider.to_owned(), model.to_owned());
+        if let Some(existing) = self.rows.get(&key) {
+            let same_row = existing.prices.upgrade().is_some_and(|row| row == widgets.row);
+            let same_tags = existing.tags.upgrade().is_some_and(|label| label == *tags);
+            if same_row && same_tags {
+                widgets.tiers.set(existing.tiers.get());
+                return;
+            }
+        }
         let price_row = PriceRow {
             prices: widgets.row.downgrade(),
             tags: tags.downgrade(),
@@ -53,7 +62,7 @@ impl ModelPrices {
             tiers: widgets.tiers.clone(),
         };
         self.update_row(&price_row, provider, model, lang);
-        self.rows.insert((provider.into(), model.into()), price_row);
+        self.rows.insert(key, price_row);
     }
 
     pub fn row(&mut self, provider: &str, model: &str, tags: &gtk4::Label, tiers: &Rc<Cell<(bool, bool)>>, lang: Lang) -> gtk4::FlowBox {
