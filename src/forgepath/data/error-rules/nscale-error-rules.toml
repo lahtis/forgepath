@@ -45,6 +45,30 @@ when = { status = 456 }
 code = "QUOTA_EXCEEDED"
 
 [[rule]]
+id = "daily-limit-429"
+when = { status = 429, body_code_in = ["FreeUsageLimitError", "free_daily_limit_reached"] }
+code = "DAILY_LIMIT_EXCEEDED"
+
+[[rule]]
+id = "quota-429"
+when = { status = 429, body_code_in = [
+  "payment_required", "credit_balance_exhausted", "insufficient_quota",
+  "insufficient_balance", "insufficient_credits", "InsufficientBalanceError",
+] }
+code = "QUOTA_EXCEEDED"
+
+[[rule]]
+id = "concurrency-429"
+when = { status = 429, body_code_in = ["concurrency_limit_reached"] }
+code = "CONCURRENCY_LIMIT_EXCEEDED"
+
+[[rule]]
+id = "rate-limit-429"
+# Kattaa rate_limit_exceeded- ja rate_limit-koodit sekä pelkän statuksen.
+when = { status = 429 }
+code = "RATE_LIMIT_EXCEEDED"
+
+[[rule]]
 id = "paid-plan-403"
 when = { status = 403, body_code_in = ["model_requires_paid_plan"] }
 code = "MODEL_REQUIRES_PAID_PLAN"
@@ -192,6 +216,24 @@ retry_after = "ignore"
 backoff_growth = false
 hint = "Saldo tai kiintiö on loppu. Sama politiikka kuin HTTP 402."
 
+[policy.DAILY_LIMIT_EXCEEDED]
+temporary = true
+cooldown = "service_wait"
+cap_hours = 24
+default_hours = 24
+retry_after = "use_capped"
+backoff_growth = false
+
+[policy.CONCURRENCY_LIMIT_EXCEEDED]
+temporary = true
+cooldown = "transient"
+base_max_seconds = 5
+
+[policy.RATE_LIMIT_EXCEEDED]
+temporary = true
+cooldown = "transient"
+base_clamp_seconds = [30, 300]
+retry_after = "floor"
 
 [policy.MODEL_REQUIRES_PAID_PLAN]
 temporary = false

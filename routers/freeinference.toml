@@ -1,0 +1,56 @@
+# Forgepathin provider-metadata palvelulle freeinference (luonnos 22.12.2026).
+# Tehty Routers/mallit/provider.toml-mallista (haettu Drivestä 22.12.2026).
+# Virhesäännöt: freeinference-error-rules.toml samassa Routers-jonossa.
+# Tuntematon tai varmistamaton tieto on jätetty tyhjäksi ("" tai 0).
+
+schema_version = 1
+
+[provider]
+id = "freeinference"
+name = "FreeInference"
+base_url = "https://freeinference.org/v1"
+api_key_env = "FREEINFERENCE_API_KEY"
+model = "glm-5.3-flash"
+model_switching = true
+models = ["glm-5.3-flash", "deepseek-v4-flash", "qwen3.6-35b"]
+models_addr = ""
+country = ""
+region = ""
+tier = "free"
+timeout = 120
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+
+[provider.tier0.limits]
+rpm = 0
+rpd = 0
+tpm = 0
+tpd = 0
+
+[provider.tier0.switching]
+cooldown_seconds = 60
+enabled = true
+max_retries_per_model = 1
+strategy = "on_429"
+unknown_limit_policy = "skip"
+
+[provider.tiers]
+tier0 = "free"
+
+[routing]
+cooldown_seconds = 60
+preferred_roles = ["coder"]
+strategy = "on_429"
+
+[research]
+status = "checked"
+checked_on = "2026-12-19"
+sources = ["https://freeinference.org/"]
+notes = """
+Harvard SEAS MadSys Lab. Ei korttia, sähköpostirekisteröinti. Ilmaiset mallit 1M konteksti (qwen3.6-35b 262K), tool calling. Päiväkiintiö kustannusperusteinen, määrää ei julkaistu, nollautuu 00:00 UTC — rajat jätetty 0:ksi. VAROITUS: promptit/vastaukset voidaan lokittaa tutkimukseen ja anonymisoitua johdettua dataa julkaista — ei arkaluonteista koodia. Kokeellinen, ei takuuta. models_addr tyhjä: ei varmistettu. api_key_env ehdotettu nimeäminen.
+"""
+
+[template_selection]
+error_template = "../src/forgepath/data/error-rules/freeinference-error-rules-template.toml"

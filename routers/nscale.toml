@@ -1,25 +1,58 @@
-error_template = "../src/forgepath/data/error-rules/nscale-error-rules.toml"
+# Forgepathin provider-metadata palvelulle nscale (luonnos 22.12.2026).
+# Tehty Routers/mallit/provider.toml-mallista (haettu Drivestä 22.12.2026).
+# Virhesäännöt: nscale-error-rules.toml samassa Routers-jonossa.
+# Tuntematon tai varmistamaton tieto on jätetty tyhjäksi ("" tai 0).
+
 schema_version = 1
 
 [provider]
-api_key_env = "NSCALE_API_KEY"
-base_url = "https://inference.api.nscale.com/v1"
-chat_path = "/chat/completions"
-country = "Yhdistynyt kuningaskunta"
-example_model = "Qwen/Qwen3.8-Flash-Next-FP8"
 id = "nscale"
-models_path = "/models"
 name = "Nscale – Serverless Inference"
-protocol = "openai_chat_completions"
+country = "Yhdistynyt kuningaskunta"
 region = "europe"
+base_url = "https://inference.api.nscale.com/v1"
+api_key_env = "NSCALE_API_KEY"
+model = ""
+model_switching = true
+models = []
+models_addr = ""
+country = ""
+region = ""
+tier = "free"
+timeout = 120
 
 [provider.auth]
-description = "Bearer"
 header = "Authorization"
 scheme = "Bearer"
 
+[provider.tier0.limits]
+rpm = 0
+rpd = 0
+tpm = 0
+tpd = 0
+
+[provider.tier0.switching]
+cooldown_seconds = 60
+enabled = true
+max_retries_per_model = 1
+strategy = "on_429"
+unknown_limit_policy = "skip"
+
+[provider.tiers]
+tier0 = "free"
+
+[routing]
+cooldown_seconds = 60
+preferred_roles = ["coder"]
+strategy = "on_429"
+
 [research]
-checked_on = "2026-12-06"
-notes = "Dokumentaatiossa palvelutunnuksen muuttuja on NSCALE_SERVICE_TOKEN."
-sources = ["https://docs.nscale.com/docs/use-cases/chat"]
-status = "documentation_only"
+status = "checked"
+checked_on = "2026-12-21"
+sources = ["https://docs.nscale.com/changelog/changelog"]
+notes = """
+$5 kertaluonteinen aloituskrediitti serverless-päättelyyn, ei uusiudu. Kortittomuus EPÄVARMA: quickstart kehottaa lisäämään vähintään $5 krediittiä, korttivaatimusta ei sanottu suoraan eikä rekisteröitymällä varmistettu. Rajat jätetty 0:ksi: rate limitejä ei virallisesti valvota, krediitin loppuminen on 429. Ei lokita eikä kouluta promptteihin virallisesti. model/models ja models_addr tyhjinä: ei varmistettu. api_key_env ehdotettu nimeäminen.
+"""
+
+[template_selection]
+error_template = "../src/forgepath/data/error-rules/nscale-error-rules-template.toml"

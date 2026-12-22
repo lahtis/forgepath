@@ -1,0 +1,56 @@
+# Forgepathin provider-metadata palvelulle kenari (luonnos 22.12.2026).
+# Tehty Routers/mallit/provider.toml-mallista (haettu Drivestä 22.12.2026).
+# Virhesäännöt: kenari-error-rules.toml samassa Routers-jonossa.
+# Tuntematon tai varmistamaton tieto on jätetty tyhjäksi ("" tai 0).
+
+schema_version = 1
+
+[provider]
+id = "kenari"
+name = "Kenari"
+base_url = "https://kenari.id/v1"
+api_key_env = "KENARI_API_KEY"
+model = "kenari-free"
+model_switching = true
+models = ["kenari-free"]
+models_addr = ""
+country = ""
+region = ""
+tier = "free"
+timeout = 120
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+
+[provider.tier0.limits]
+rpm = 5
+rpd = 50
+tpm = 0
+tpd = 0
+
+[provider.tier0.switching]
+cooldown_seconds = 60
+enabled = true
+max_retries_per_model = 1
+strategy = "on_429"
+unknown_limit_policy = "skip"
+
+[provider.tiers]
+tier0 = "free"
+
+[routing]
+cooldown_seconds = 60
+preferred_roles = ["coder"]
+strategy = "on_429"
+
+[research]
+status = "checked"
+checked_on = "2026-12-20"
+sources = ["https://kenari.id/en/docs/free-models"]
+notes = """
+:free-mallit Rp 0 nollasaldolla, free_tier 50 pyyntöä/päivä ja 5 RPM; kenari-free-reitti valitsee ilmaismallin. Ei korttia, EU-palvelimet. Kenari ei säilytä /v1 API:n prompti-/vastaussisältöä, välitetään mallitarjoajalle sen ehdoilla. Mallikohtaisia :free-tunnisteita ei kirjattu, koska lista on toissijaisesta tilannekuvasta. country/region ja models_addr tyhjinä: ei varmistettu. api_key_env ehdotettu nimeäminen.
+"""
+
+[template_selection]
+error_template = "../src/forgepath/data/error-rules/kenari-error-rules-template.toml"

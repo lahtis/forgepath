@@ -1,0 +1,56 @@
+# Forgepathin provider-metadata palvelulle tokenharbor (luonnos 22.12.2026).
+# Tehty Routers/mallit/provider.toml-mallista (haettu Drivestä 22.12.2026).
+# Virhesäännöt: tokenharbor-error-rules.toml samassa Routers-jonossa.
+# Tuntematon tai varmistamaton tieto on jätetty tyhjäksi ("" tai 0).
+
+schema_version = 1
+
+[provider]
+id = "tokenharbor"
+name = "Token Harbor"
+base_url = "https://tokenharbor.ai/v1"
+api_key_env = "TOKENHARBOR_API_KEY"
+model = "deepseek-v4.1-flash:free"
+model_switching = true
+models = ["deepseek-v4.1-flash:free", "mimo-v2.6-flash:free"]
+models_addr = ""
+country = ""
+region = ""
+tier = "free"
+timeout = 120
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+
+[provider.tier0.limits]
+rpm = 60
+rpd = 0
+tpm = 0
+tpd = 0
+
+[provider.tier0.switching]
+cooldown_seconds = 60
+enabled = true
+max_retries_per_model = 1
+strategy = "on_429"
+unknown_limit_policy = "skip"
+
+[provider.tiers]
+tier0 = "free"
+
+[routing]
+cooldown_seconds = 60
+preferred_roles = ["coder"]
+strategy = "on_429"
+
+[research]
+status = "checked"
+checked_on = "2026-12-18"
+sources = ["https://tokenharbor.ai/docs/billing/cashback#first-top-up-match"]
+notes = """
+:free-mallit arvoperusteisella kiintiöllä rullaavan 7x24h jaksossa, määrää ei julkaistu; 60 RPM ja 1800 pyyntöä/tunti (rpd jätetty 0:ksi, tuntikatto ei ole päiväraja). Ei korttia; ilmaismallit otettava käyttöön hallintapaneelissa. VAROITUS: ilmaiskäytön promptit/vastaukset voidaan säilyttää ja henkilökunta voi lukea ne, upstream omilla ehdoillaan — ei arkaluonteista koodia. Mallilista vaihtuva. models_addr tyhjä: ei varmistettu. api_key_env ehdotettu nimeäminen.
+"""
+
+[template_selection]
+error_template = "../src/forgepath/data/error-rules/tokenharbor-error-rules-template.toml"

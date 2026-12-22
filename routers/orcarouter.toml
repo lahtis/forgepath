@@ -1,0 +1,56 @@
+# Forgepathin provider-metadata palvelulle orcarouter (luonnos 22.12.2026).
+# Tehty Routers/mallit/provider.toml-mallista (haettu Drivestä 22.12.2026).
+# Virhesäännöt: orcarouter-error-rules.toml samassa Routers-jonossa.
+# Tuntematon tai varmistamaton tieto on jätetty tyhjäksi ("" tai 0).
+
+schema_version = 1
+
+[provider]
+id = "orcarouter"
+name = "OrcaRouter"
+base_url = "https://api.orcarouter.ai/v1"
+api_key_env = "ORCAROUTER_API_KEY"
+model = "orcarouter/free"
+model_switching = true
+models = ["orcarouter/free"]
+models_addr = ""
+country = ""
+region = ""
+tier = "free"
+timeout = 120
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+
+[provider.tier0.limits]
+rpm = 10
+rpd = 50
+tpm = 0
+tpd = 0
+
+[provider.tier0.switching]
+cooldown_seconds = 60
+enabled = true
+max_retries_per_model = 1
+strategy = "on_429"
+unknown_limit_policy = "skip"
+
+[provider.tiers]
+tier0 = "free"
+
+[routing]
+cooldown_seconds = 60
+preferred_roles = ["coder"]
+strategy = "on_429"
+
+[research]
+status = "checked"
+checked_on = "2026-12-18"
+sources = ["https://www.orcarouter.ai/offers"]
+notes = """
+Ilmaismallit (-free) 10 RPM / 50 RPD ennen latausta, nollautuu 00:00 UTC. Ei korttia, mutta always-free-malleihin vaaditaan vakiintunut GitHub-tili linkitettynä (tai maksullinen osto). Alimman tason promptikattoa ei julkaistu. Promptteja ei lokiteta ellei lokitus päällä, ei koulutuskäyttöä OrcaRouterilla; pyynnön palvelee upstream-tarjoaja. models_addr jätetty tyhjäksi: ei varmistettu erikseen. api_key_env on ehdotettu nimeäminen.
+"""
+
+[template_selection]
+error_template = "../src/forgepath/data/error-rules/orcarouter-error-rules-template.toml"
