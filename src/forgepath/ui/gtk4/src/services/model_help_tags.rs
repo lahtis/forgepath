@@ -19,13 +19,18 @@ fn sync_shared_tags(transaction: &rusqlite::Transaction<'_>) -> rusqlite::Result
                 CASE WHEN provider IN ('google-aistudio', 'gemini') AND substr(model, 1, 7) = 'models/'
                      THEN substr(model, 8) ELSE model END AS identity
             FROM models
+         ), model_groups AS (
+            SELECT provider, model, identity,
+                CASE WHEN lower(substr(identity, -5)) = ':free'
+                     THEN substr(identity, 1, length(identity) - 5) ELSE identity END AS base_id
+            FROM model_keys
          ), direct_tags AS (
             SELECT provider, model, tag FROM model_tags
             UNION
             SELECT provider, model, tag FROM automatic_model_tags WHERE source <> 'model_id'
          ), donors AS (
-            SELECT model_keys.identity, direct_tags.provider, direct_tags.tag
-            FROM direct_tags JOIN model_keys USING (provider, model)
+            SELECT model_groups.base_id, model_groups.identity, direct_tags.provider, direct_tags.tag
+            FROM direct_tags JOIN model_groups USING (provider, model)
             WHERE direct_tags.tag NOT IN (
                 'free', 'free_tier', 'paid', 'api_pricing', 'cheap', 'affordable', 'expensive',
                 'lowest_cost', 'typical_cost', 'highest_cost', 'local', 'european'
@@ -33,10 +38,9 @@ fn sync_shared_tags(transaction: &rusqlite::Transaction<'_>) -> rusqlite::Result
          )
          INSERT OR IGNORE INTO automatic_model_tags (provider, model, tag, source, checked_at)
          SELECT recipient.provider, recipient.model, donors.tag, 'same_model', CURRENT_TIMESTAMP
-         FROM model_keys AS recipient
-         JOIN donors ON (donors.identity = recipient.identity AND donors.provider <> recipient.provider)
-             OR (lower(substr(recipient.identity, -5)) = ':free'
-                 AND donors.identity = substr(recipient.identity, 1, length(recipient.identity) - 5))
+         FROM model_groups AS recipient
+         JOIN donors ON donors.base_id = recipient.base_id
+             AND (donors.provider <> recipient.provider OR donors.identity <> recipient.identity)
          WHERE NOT EXISTS (
             SELECT 1 FROM direct_tags
             WHERE provider = recipient.provider AND model = recipient.model AND tag = donors.tag

@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
-- Let free model variants inherit missing base-model tags while keeping route price tags separate.
+- Share missing tags and roles between base models and free variants while keeping route price tags separate.
 - Show the paid tag only when pricing data identifies a paid route for the exact provider and model.
 - Keep free tags scoped to the exact provider model route, including separate OpenRouter free variants.
 - Build cloud model row widgets on demand as GTK4 scrolls instead of constructing a full provider page on navigation.
