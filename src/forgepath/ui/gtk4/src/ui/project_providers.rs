@@ -1307,6 +1307,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let project_picker = project_picker.downgrade();
         // Each row mask is applied once per filter change, when its provider page is shown.
         let matches = std::cell::RefCell::new(Vec::<(usize, Option<Vec<bool>>)>::new());
+        let tag_search_labels = std::cell::RefCell::new(BTreeMap::<String, String>::new());
         let shown_page = std::cell::Cell::new(None::<usize>);
         let previous_revision = std::cell::Cell::new(0);
         let price_date = std::cell::RefCell::new(String::new());
@@ -1354,6 +1355,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                 let query = search.text().trim().to_lowercase();
                 let prices = prices.borrow();
                 let store = store.as_ref().map(|store| store.borrow());
+                let mut tag_search_labels = tag_search_labels.borrow_mut();
                 matches.clear();
                 for (index, provider) in pages.iter().enumerate() {
                     if active_only.is_active() && !active_providers.is_some_and(|ids| ids.contains(&provider.id)) {
@@ -1369,7 +1371,16 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                             || store.as_ref().is_some_and(|store| {
                                 let key = (provider.id.clone(), model.clone());
                                 store.matches_tag(&key, |tag| {
-                                    tag.contains(&query) || cloud_model_tag_label(lang, tag).to_lowercase().contains(&query)
+                                    if tag.contains(&query) {
+                                        return true;
+                                    }
+                                    if let Some(label) = tag_search_labels.get(tag) {
+                                        return label.contains(&query);
+                                    }
+                                    let label = cloud_model_tag_label(lang, tag).to_lowercase();
+                                    let matches = label.contains(&query);
+                                    tag_search_labels.insert(tag.to_owned(), label);
+                                    matches
                                 })
                             })
                     }).collect();
@@ -1437,25 +1448,27 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             else {
                 return ControlFlow::Break;
             };
-            let mut errors = match receiver.try_recv() {
-                Ok(errors) => errors,
+            let (updated, mut errors) = match receiver.try_recv() {
+                Ok(result) => result,
                 Err(TryRecvError::Empty) => return ControlFlow::Continue,
                 Err(TryRecvError::Disconnected) => {
                     status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-failed"));
                     return ControlFlow::Break;
                 }
             };
-            let reload = store.borrow_mut().reload_automatic();
-            if let Err(error) = reload {
-                errors.push(error.to_string());
-            } else {
-                metadata_reloaded.set(true);
-                if let Some(reset) = reset_filters.upgrade().filter(|_| {
-                    search.upgrade().is_some_and(|search| !search.text().trim().is_empty())
-                }) {
-                    reset();
+            if updated {
+                let reload = store.borrow_mut().reload_automatic();
+                if let Err(error) = reload {
+                    errors.push(error.to_string());
                 } else {
-                    refresh();
+                    metadata_reloaded.set(true);
+                    if let Some(reset) = reset_filters.upgrade().filter(|_| {
+                        search.upgrade().is_some_and(|search| !search.text().trim().is_empty())
+                    }) {
+                        reset();
+                    } else {
+                        refresh();
+                    }
                 }
             }
             if errors.is_empty() {

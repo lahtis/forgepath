@@ -29,7 +29,7 @@ impl ModelHelpTags {
         connection.pragma_update(None, "foreign_keys", true)?;
         let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: u32 = transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version > 4 {
+        if version > 5 {
             return Err(format!("Unsupported cloud model database version: {version}").into());
         }
         if version < 2 {
@@ -128,6 +128,17 @@ impl ModelHelpTags {
             )?;
             transaction.pragma_update(None, "user_version", 4)?;
         }
+        if version < 5 {
+            transaction.execute_batch(
+                "CREATE TABLE model_tag_refresh (
+                    source TEXT PRIMARY KEY NOT NULL,
+                    scope TEXT NOT NULL,
+                    checked_at INTEGER NOT NULL,
+                    details TEXT NOT NULL
+                );",
+            )?;
+            transaction.pragma_update(None, "user_version", 5)?;
+        }
         transaction.commit()?;
         let mut tags = BTreeMap::<ModelKey, BTreeSet<String>>::new();
         {
@@ -160,6 +171,7 @@ impl ModelHelpTags {
         catalog: &BTreeMap<String, (String, BTreeSet<String>)>,
     ) -> rusqlite::Result<()> {
         let transaction = self.connection.transaction()?;
+        let mut added_models = 0;
         {
             let mut upsert_provider = transaction.prepare(
                 "INSERT INTO providers (id, label) VALUES (?1, ?2)
@@ -172,9 +184,12 @@ impl ModelHelpTags {
             for (provider, (label, models)) in catalog {
                 upsert_provider.execute(params![provider, label])?;
                 for model in models {
-                    insert_model.execute(params![provider, model])?;
+                    added_models += insert_model.execute(params![provider, model])?;
                 }
             }
+        }
+        if added_models > 0 {
+            transaction.execute("UPDATE model_tag_refresh SET checked_at = 0", [])?;
         }
         transaction.commit()
     }
@@ -210,7 +225,7 @@ impl ModelHelpTags {
     pub fn refresh_automatic(
         path: std::path::PathBuf,
         google_key_env: Option<String>,
-    ) -> std::sync::mpsc::Receiver<Vec<String>> {
+    ) -> std::sync::mpsc::Receiver<(bool, Vec<String>)> {
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let _ = sender.send(super::model_help_metadata::refresh(&path, google_key_env.as_deref()));
@@ -233,7 +248,7 @@ impl ModelHelpTags {
         tags.into_iter().collect()
     }
 
-    pub fn matches_tag(&self, key: &ModelKey, matches: impl Fn(&str) -> bool) -> bool {
+    pub fn matches_tag(&self, key: &ModelKey, mut matches: impl FnMut(&str) -> bool) -> bool {
         self.tags.get(key).into_iter().chain(self.automatic_tags.get(key))
             .flatten().any(|tag| matches(tag))
     }

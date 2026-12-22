@@ -3,7 +3,7 @@ use std::{
     path::Path,
 };
 
-use rusqlite::{params, Connection, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde_json::Value;
 
 use super::free_api_routes::{fetch, fetch_catalog};
@@ -203,9 +203,36 @@ fn registry_model_tags(catalog: &Value, provider: &str, id: &str) -> ModelTags {
     models.get(id).map(registry_tags).unwrap_or_default()
 }
 
+const TAG_REFRESH_MAX_AGE_SECONDS: i64 = 24 * 60 * 60;
+
+#[derive(Default)]
+struct SourceCache {
+    fresh: bool,
+    details: String,
+}
+
+fn source_cache(path: &Path, source: &str, scope: &str) -> rusqlite::Result<SourceCache> {
+    let db = Connection::open(path)?;
+    db.query_row(
+        "SELECT checked_at BETWEEN unixepoch() - ?3 AND unixepoch(), details
+         FROM model_tag_refresh WHERE source = ?1 AND scope = ?2",
+        params![source, scope, TAG_REFRESH_MAX_AGE_SECONDS],
+        |row| {
+            Ok(SourceCache {
+                fresh: row.get(0)?,
+                details: row.get(1)?,
+            })
+        },
+    )
+    .optional()
+    .map(Option::unwrap_or_default)
+}
+
 fn save_tags(
     path: &Path,
     source: &str,
+    scope: &str,
+    details: &str,
     model_tags: impl Fn(&str, &str) -> Option<ModelTags>,
 ) -> rusqlite::Result<()> {
     let mut db = Connection::open(path)?;
@@ -237,20 +264,30 @@ fn save_tags(
             }
         }
     }
+    transaction.execute(
+        "INSERT INTO model_tag_refresh (source, scope, checked_at, details)
+         VALUES (?1, ?2, unixepoch(), ?3)
+         ON CONFLICT(source) DO UPDATE SET scope = excluded.scope,
+             checked_at = excluded.checked_at, details = excluded.details",
+        params![source, scope, details],
+    )?;
     transaction.commit()
 }
 
-pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> Vec<String> {
+pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> (bool, Vec<String>) {
     let mut errors = Vec::new();
-    let mut record = |source, result: Result<(), Box<dyn std::error::Error>>| {
-        if let Err(error) = result {
-            errors.push(format!("{source} — {error}"));
-        }
+    let mut updated = false;
+    let mut record = |source, result: Result<bool, Box<dyn std::error::Error>>| match result {
+        Ok(changed) => updated |= changed,
+        Err(error) => errors.push(format!("{source} — {error}")),
     };
 
     record(
         MODELS_DEV,
         (|| {
+            if source_cache(path, MODELS_DEV, "")?.fresh {
+                return Ok(false);
+            }
             let catalog: Value = serde_json::from_str(&fetch(MODELS_DEV)?)?;
             if !catalog.as_object().is_some_and(|providers| {
                 providers
@@ -259,10 +296,10 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> Vec<String> 
             }) {
                 return Err("Missing Models.dev provider catalog".into());
             }
-            save_tags(path, MODELS_DEV, |provider, id| {
+            save_tags(path, MODELS_DEV, "", "", |provider, id| {
                 Some(registry_model_tags(&catalog, provider, id))
             })?;
-            Ok(())
+            Ok(true)
         })(),
     );
 
@@ -270,6 +307,13 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> Vec<String> 
     record(
         OPENROUTER,
         (|| {
+            let cache = source_cache(path, OPENROUTER, "")?;
+            if !cache.details.is_empty() {
+                hub_ids = serde_json::from_str(&cache.details)?;
+            }
+            if cache.fresh {
+                return Ok(false);
+            }
             let catalog: Value = serde_json::from_str(&fetch(OPENROUTER)?)?;
             let entries = catalog["data"]
                 .as_array()
@@ -279,13 +323,17 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> Vec<String> 
                 .iter()
                 .filter_map(|model| Some((model["id"].as_str()?, model)))
                 .collect();
-            hub_ids.extend(models.iter().filter_map(|(&id, model)| {
-                let repo = model["hugging_face_id"]
-                    .as_str()
-                    .filter(|repo| !repo.is_empty())?;
-                Some((id.to_owned(), repo.to_owned()))
-            }));
-            save_tags(path, OPENROUTER, |provider, id| {
+            hub_ids = models
+                .iter()
+                .filter_map(|(&id, model)| {
+                    let repo = model["hugging_face_id"]
+                        .as_str()
+                        .filter(|repo| !repo.is_empty())?;
+                    Some((id.to_owned(), repo.to_owned()))
+                })
+                .collect();
+            let details = serde_json::to_string(&hub_ids)?;
+            save_tags(path, OPENROUTER, "", &details, |provider, id| {
                 if provider == "openrouter" {
                     return Some(
                         models
@@ -296,7 +344,7 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> Vec<String> 
                 }
                 None
             })?;
-            Ok(())
+            Ok(true)
         })(),
     );
 
@@ -308,23 +356,36 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> Vec<String> 
     record(
         GOOGLE,
         (|| {
-            let key = key.ok_or("Gemini API key is unavailable")?;
-            let models = google_models(key.trim())?;
-            save_tags(path, GOOGLE, |provider, id| {
+            let key = key
+                .as_deref()
+                .ok_or("Gemini API key is unavailable")?
+                .trim();
+            let scope =
+                gtk4::glib::compute_checksum_for_string(gtk4::glib::ChecksumType::Sha256, key)
+                    .ok_or("Could not identify Gemini cache scope")?;
+            if source_cache(path, GOOGLE, scope.as_str())?.fresh {
+                return Ok(false);
+            }
+            let models = google_models(key)?;
+            save_tags(path, GOOGLE, scope.as_str(), "", |provider, id| {
                 if matches!(provider, "google-aistudio" | "gemini") {
                     return Some(models.get(gemini_id(id)).cloned().unwrap_or_default());
                 }
                 None
             })?;
-            Ok(())
+            Ok(true)
         })(),
     );
 
     record(
         HUGGING_FACE,
         (|| {
+            let scope = serde_json::to_string(&hub_ids)?;
+            if source_cache(path, HUGGING_FACE, &scope)?.fresh {
+                return Ok(false);
+            }
             let models = hugging_face_models()?;
-            save_tags(path, HUGGING_FACE, |provider, id| {
+            save_tags(path, HUGGING_FACE, &scope, "", |provider, id| {
                 let id = if provider == "openrouter" {
                     hub_ids.get(id).map(String::as_str).unwrap_or(id)
                 } else {
@@ -332,9 +393,9 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> Vec<String> 
                 };
                 models.get(id).cloned()
             })?;
-            Ok(())
+            Ok(true)
         })(),
     );
 
-    errors
+    (updated, errors)
 }
