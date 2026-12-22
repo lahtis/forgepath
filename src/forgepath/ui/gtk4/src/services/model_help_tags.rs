@@ -15,6 +15,7 @@ pub struct ModelHelpTags {
     tags: TagsByModel,
     automatic_tags: TagsByModel,
     dirty: BTreeSet<ModelKey>,
+    tag_revision: u64,
     selected: BTreeSet<ModelKey>,
     dirty_selection: BTreeSet<ModelKey>,
 }
@@ -148,6 +149,7 @@ impl ModelHelpTags {
             automatic_tags,
             tags,
             dirty: BTreeSet::new(),
+            tag_revision: 0,
             selected,
             dirty_selection: BTreeSet::new(),
         })
@@ -253,9 +255,14 @@ impl ModelHelpTags {
         self.dirty_selection.insert(key.clone());
     }
 
+    pub fn tag_revision(&self) -> u64 {
+        self.tag_revision
+    }
+
     pub fn edit(&mut self, key: &ModelKey, edit: impl FnOnce(&mut BTreeSet<String>)) {
         edit(self.tags.entry(key.clone()).or_default());
         self.dirty.insert(key.clone());
+        self.tag_revision = self.tag_revision.wrapping_add(1);
     }
 
     pub fn save(&mut self) -> rusqlite::Result<()> {

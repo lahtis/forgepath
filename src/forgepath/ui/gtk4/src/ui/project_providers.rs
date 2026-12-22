@@ -1290,8 +1290,10 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
 
     let page = std::rc::Rc::new(std::cell::Cell::new(0usize));
     let metadata_reloaded = std::rc::Rc::new(std::cell::Cell::new(false));
+    let filters_changed = std::rc::Rc::new(std::cell::Cell::new(true));
     let refresh = std::rc::Rc::new({
         let metadata_reloaded = metadata_reloaded.clone();
+        let filters_changed = filters_changed.clone();
         let prices = prices.clone();
         let projects = projects.clone();
         let page = page.clone();
@@ -1303,6 +1305,11 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let input_cost = input_cost.downgrade();
         let output_cost = output_cost.downgrade();
         let project_picker = project_picker.downgrade();
+        // Each row mask is applied once per filter change, when its provider page is shown.
+        let matches = std::cell::RefCell::new(Vec::<(usize, Option<Vec<bool>>)>::new());
+        let shown_page = std::cell::Cell::new(None::<usize>);
+        let previous_revision = std::cell::Cell::new(0);
+        let price_date = std::cell::RefCell::new(String::new());
         move || {
             let (Some(search), Some(previous), Some(next)) =
                 (search.upgrade(), previous.upgrade(), next.upgrade())
@@ -1314,60 +1321,87 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             else {
                 return;
             };
-            let input_tag = input_cost.upgrade().and_then(|picker| picker.active_id());
-            let output_tag = output_cost.upgrade().and_then(|picker| picker.active_id());
-            let input_tag = input_tag.as_deref().filter(|id| *id != "all");
-            let output_tag = output_tag.as_deref().filter(|id| *id != "all");
+
             let today = crate::services::free_api_routes::current_price_date();
-            let selected_project = project_picker.active_id();
-            let projects = projects.borrow();
-            let active_providers = selected_project.as_deref().and_then(|path| projects.get(path));
-            let query = search.text().trim().to_lowercase();
-            let current = page.get();
-            let mut matching = 0;
+            let date_changed = *price_date.borrow() != today;
+            let revision = store.as_ref().map_or(0, |store| store.borrow().tag_revision());
+            let tags_edited = previous_revision.replace(revision) != revision;
             let update_tags = metadata_reloaded.replace(false);
-            for provider in &pages {
-                if update_tags {
-                    if let (Some(widgets), Some(store)) = (provider.rendered.get(), store.as_ref()) {
-                        let store = store.borrow();
-                        for (model, label) in provider.models.iter().zip(&widgets.tag_summaries) {
-                            let key = (provider.id.clone(), model.clone());
-                            show_cloud_model_tags(label, lang, &store.display_tags(&key));
+            if update_tags {
+                if let Some(store) = &store {
+                    let store = store.borrow();
+                    for provider in &pages {
+                        if let Some(widgets) = provider.rendered.get() {
+                            for (model, label) in provider.models.iter().zip(&widgets.tag_summaries) {
+                                let key = (provider.id.clone(), model.clone());
+                                show_cloud_model_tags(label, lang, &store.display_tags(&key));
+                            }
                         }
                     }
                 }
-                let provider_matches = provider.provider_search_text.contains(&query);
-                let included = !active_only.is_active()
-                    || active_providers.is_some_and(|providers| providers.contains(&provider.id));
-                let matches_model = |model: &String| {
-                    if !prices.borrow().matches_cost_tags(&provider.id, model, &today, input_tag, output_tag) {
-                        return false;
+            }
+
+            let mut matches = matches.borrow_mut();
+            if filters_changed.replace(false) || update_tags || tags_edited || date_changed {
+                *price_date.borrow_mut() = today.clone();
+                let input_tag = input_cost.upgrade().and_then(|picker| picker.active_id());
+                let output_tag = output_cost.upgrade().and_then(|picker| picker.active_id());
+                let input_tag = input_tag.as_deref().filter(|id| *id != "all");
+                let output_tag = output_tag.as_deref().filter(|id| *id != "all");
+                let selected_project = project_picker.active_id();
+                let projects = projects.borrow();
+                let active_providers = selected_project.as_deref().and_then(|path| projects.get(path));
+                let query = search.text().trim().to_lowercase();
+                let prices = prices.borrow();
+                let store = store.as_ref().map(|store| store.borrow());
+                matches.clear();
+                for (index, provider) in pages.iter().enumerate() {
+                    if active_only.is_active() && !active_providers.is_some_and(|ids| ids.contains(&provider.id)) {
+                        continue;
                     }
-                    let key = (provider.id.clone(), model.clone());
-                    provider_matches || model.to_lowercase().contains(&query)
-                        || prices.borrow().matches_price_tag(&provider.id, model, &query, lang)
-                        || store.as_ref().is_some_and(|store| {
-                            store.borrow().matches_tag(&key, |tag| {
-                                tag.contains(&query) || cloud_model_tag_label(lang, tag).to_lowercase().contains(&query)
+                    let provider_matches = provider.provider_search_text.contains(&query);
+                    let visible_rows: Vec<_> = provider.models.iter().map(|model| {
+                        if !prices.matches_cost_tags(&provider.id, model, &today, input_tag, output_tag) {
+                            return false;
+                        }
+                        provider_matches || model.to_lowercase().contains(&query)
+                            || prices.matches_price_tag(&provider.id, model, &query, lang)
+                            || store.as_ref().is_some_and(|store| {
+                                let key = (provider.id.clone(), model.clone());
+                                store.matches_tag(&key, |tag| {
+                                    tag.contains(&query) || cloud_model_tag_label(lang, tag).to_lowercase().contains(&query)
+                                })
                             })
-                        })
-                };
-                let matches = included && provider.models.iter().any(matches_model);
-                let visible = matches && matching == current;
-                if visible {
-                    let widgets = provider.rendered.get_or_init(|| {
-                        let widgets = build_cloud_model_help_page(provider, store.as_ref(), &mut prices.borrow_mut(), lang);
-                        groups.append(&widgets.frame);
-                        widgets
-                    });
-                    for (model, row) in provider.models.iter().zip(&widgets.model_rows) {
-                        row.set_visible(matches_model(model));
+                    }).collect();
+                    if visible_rows.contains(&true) {
+                        matches.push((index, Some(visible_rows)));
                     }
-                    widgets.frame.set_visible(true);
-                } else if let Some(widgets) = provider.rendered.get() {
+                }
+            }
+
+            let matching = matches.len();
+            let current = page.get().min(matching.saturating_sub(1));
+            page.set(current);
+            let visible = matches.get_mut(current);
+            let next_page = visible.as_ref().map(|(index, _)| *index);
+            if let Some(old_page) = shown_page.replace(next_page).filter(|old| Some(*old) != next_page) {
+                if let Some(widgets) = pages[old_page].rendered.get() {
                     widgets.frame.set_visible(false);
                 }
-                matching += usize::from(matches);
+            }
+            if let Some((index, visible_rows)) = visible {
+                let provider = &pages[*index];
+                let widgets = provider.rendered.get_or_init(|| {
+                    let widgets = build_cloud_model_help_page(provider, store.as_ref(), &mut prices.borrow_mut(), lang);
+                    groups.append(&widgets.frame);
+                    widgets
+                });
+                if let Some(mask) = visible_rows.take() {
+                    for (row, visible) in widgets.model_rows.iter().zip(mask) {
+                        row.set_visible(visible);
+                    }
+                }
+                widgets.frame.set_visible(true);
             }
             empty.set_visible(matching == 0);
             page_label.set_visible(matching > 0);
@@ -1384,6 +1418,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let refresh = refresh.clone();
         let page = page.clone();
         std::rc::Rc::new(move || {
+            filters_changed.set(true);
             page.set(0);
             refresh();
         })
@@ -1450,24 +1485,18 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         });
     }
     {
-        let refresh = refresh.clone();
-        let page = page.clone();
+        let reset_filters = reset_filters.clone();
         let picker = project_picker.downgrade();
         active_only.connect_toggled(move |check| {
             if let Some(picker) = picker.upgrade() {
                 picker.set_sensitive(check.is_active());
             }
-            page.set(0);
-            refresh();
+            reset_filters();
         });
     }
     {
-        let refresh = refresh.clone();
-        let page = page.clone();
-        project_picker.connect_changed(move |_| {
-            page.set(0);
-            refresh();
-        });
+        let reset_filters = reset_filters.clone();
+        project_picker.connect_changed(move |_| reset_filters());
     }
     {
         let picker = project_picker.downgrade();
