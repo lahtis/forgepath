@@ -1,37 +1,5 @@
 schema_version = 1
 
-[errors]
-code_paths = [
-    [
-    "error",
-    "code",
-],
-    ["code"],
-    [
-    "detail",
-    "code",
-],
-]
-extends = "openai_compatible"
-message_paths = [
-    [
-    "error",
-    "message",
-],
-    ["message"],
-    ["detail"],
-]
-prefer_numeric_subcodes = false
-
-[errors.codes]
-429 = "RATE_LIMIT_EXCEEDED"
-RESOURCE_EXHAUSTED = "RATE_LIMIT_EXCEEDED"
-
-[errors.status_messages.429]
-GenerateRequestsPerDay = "DAILY_LIMIT_EXCEEDED"
-PerDay = "DAILY_LIMIT_EXCEEDED"
-PerMinute = "RATE_LIMIT_EXCEEDED"
-
 [provider]
 api_key_env = "GEMINI_API_KEY"
 base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
@@ -163,4 +131,4 @@ preferred_roles = [
 strategy = "on_429"
 
 [template_selection]
-error_template = "/home/lahtis/Asiakirjat/Oletusprojekti/forgepath/src/forgepath/data/error-rules/gemini-error-rules.toml"
+error_template = "../src/forgepath/data/error-rules/gemini-error-rules.toml"

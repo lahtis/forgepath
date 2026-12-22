@@ -546,10 +546,20 @@ _PROVIDER_POLICY_FILES = sorted(_PROVIDER_POLICY_DIR.glob("*.toml"))
     ] + [
         (template, 499, "", "", "fallback", "UNKNOWN_ERROR", None)
         for template in _PROVIDER_POLICY_FILES
-        if template.stem not in {"openai-compatible", "naga-error-rules", "routeway-error-rules", "exaone-error-rules", "vaaya-error-rules"}
+        if template.stem not in {
+            "openai-compatible", "naga-error-rules", "routeway-error-rules",
+            "exaone-error-rules", "vaaya-error-rules",
+            "freeinference-error-rules", "gonkabroker-error-rules", "kenari-error-rules",
+            "literouter-error-rules", "munito-error-rules", "nscale-error-rules",
+            "orcarouter-error-rules", "tokenharbor-error-rules",
+        }
     ] + [
-        (_PROVIDER_POLICY_DIR / "exaone-error-rules.toml", 499, "", "", "request-cancelled-499", "REQUEST_CANCELLED", None),
-        (_PROVIDER_POLICY_DIR / "vaaya-error-rules.toml", 499, "", "", "request-cancelled-499", "REQUEST_CANCELLED", None),
+        (_PROVIDER_POLICY_DIR / f"{name}-error-rules.toml", 499, "", "", "request-cancelled-499", "REQUEST_CANCELLED", None)
+        for name in (
+            "exaone", "vaaya",
+            "freeinference", "gonkabroker", "kenari", "literouter",
+            "munito", "nscale", "orcarouter", "tokenharbor",
+        )
     ] + [
         (_PROVIDER_POLICY_DIR / f"{name}-error-rules.toml", status, code, message, rule_id,
          error_code, cooldown)

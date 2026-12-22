@@ -1,4 +1,4 @@
-error_template = "builtin:openai-compatible"
+error_template = "../src/forgepath/data/error-rules/kilo-error-rules.toml"
 schema_version = 1
 
 [provider]

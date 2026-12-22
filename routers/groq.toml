@@ -1,37 +1,5 @@
 schema_version = 1
 
-[errors]
-code_paths = [
-    [
-    "error",
-    "code",
-],
-    ["code"],
-    [
-    "detail",
-    "code",
-],
-]
-extends = "openai_compatible"
-message_paths = [
-    [
-    "error",
-    "message",
-],
-    ["message"],
-    ["detail"],
-]
-prefer_numeric_subcodes = false
-
-[errors.codes]
-429 = "RATE_LIMIT_EXCEEDED"
-out_of_free_credits = "QUOTA_EXCEEDED"
-worker_busy = "SERVICE_UNAVAILABLE"
-
-[errors.status_messages.429]
-"daily free quota reached" = "DAILY_LIMIT_EXCEEDED"
-"too many concurrent streams" = "CONCURRENCY_LIMIT_EXCEEDED"
-
 [provider]
 api_key_env = "GROQ_API_KEY"
 base_url = "https://api.groq.com/openai/v1"
@@ -102,4 +70,4 @@ preferred_roles = [
 strategy = "on_429"
 
 [template_selection]
-error_template = "/home/lahtis/Asiakirjat/Oletusprojekti/forgepath/src/forgepath/data/error-rules/groq-error-rules.toml"
+error_template = "../src/forgepath/data/error-rules/groq-error-rules.toml"

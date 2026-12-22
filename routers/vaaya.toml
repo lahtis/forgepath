@@ -377,4 +377,4 @@ sources = ["https://vaaya.ai/free-llm-api/key?on=1"]
 status = "checked"
 
 [template_selection]
-error_template = "/home/lahtis/Asiakirjat/Oletusprojekti/forgepath/src/forgepath/data/error-rules/vaaya-error-rules.toml"
+error_template = "../src/forgepath/data/error-rules/vaaya-error-rules.toml"

@@ -26,4 +26,4 @@ sources = ["https://www.layer3labs.io/guides/k-exaone-2-5-explained"]
 status = "checked"
 
 [template_selection]
-error_template = "builtin:openai-compatible"
+error_template = "../src/forgepath/data/error-rules/exaone-error-rules.toml"

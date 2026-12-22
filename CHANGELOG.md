@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Unify router error-rule references: remove duplicate inline `[errors]` blocks from router TOMLs, point providers to their matching `error-rules` templates, and replace machine-specific absolute template paths with portable repo-relative paths.
+- Fix lint/policy mismatches in new `gonkabroker` and `nscale` error-rule templates and update audited 499 routing expectations for newly added request-cancelled templates.
 - Save checked cloud models per project and use the selected provider model lists for switching during runs.
 - Refresh cloud model metadata only from the picker’s Refresh button and use stored SQLite data on open and navigation.
 - Share missing tags and roles between base models and `:free` or `-free` variants while keeping route price tags separate.

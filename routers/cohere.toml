@@ -29,4 +29,4 @@ sources = ["https://docs.cohere.com/docs/compatibility-api"]
 status = "checked"
 
 [template_selection]
-error_template = "builtin:openai-compatible"
+error_template = "../src/forgepath/data/error-rules/cohere-error-rules.toml"
