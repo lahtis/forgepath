@@ -319,12 +319,14 @@ impl ModelHelpTags {
     pub fn display_tags(&self, key: &ModelKey) -> Vec<String> {
         let mut tags = self.tags(key);
         tags.extend(self.automatic_tags(key));
+        // The pricing view supplies paid tags from the exact provider route.
+        tags.remove("paid");
         tags.into_iter().collect()
     }
 
     pub fn matches_tag(&self, key: &ModelKey, mut matches: impl FnMut(&str) -> bool) -> bool {
         self.tags.get(key).into_iter().chain(self.automatic_tags.get(key))
-            .flatten().any(|tag| matches(tag))
+            .flatten().any(|tag| tag != "paid" && matches(tag))
     }
 
     pub fn tags(&self, key: &ModelKey) -> BTreeSet<String> {

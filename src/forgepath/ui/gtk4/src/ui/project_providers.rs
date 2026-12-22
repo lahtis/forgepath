@@ -912,6 +912,9 @@ fn append_cloud_model_tags(
             let label = i18n::t(lang, &format!("ui-cloud-model-tag-group-{group}"));
             let controls = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
             for &id in ids {
+                if id == "paid" && !paid {
+                    continue;
+                }
                 let text = cloud_model_tag_text(lang, &[id.to_owned()]);
                 let check = gtk4::CheckButton::with_label(&text);
                 let automatic = match id {
