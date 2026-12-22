@@ -1170,12 +1170,13 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let pricing_panel = pricing_panel.downgrade();
         let initialized = std::cell::OnceCell::new();
         let prices = prices.clone();
+        let pricing_database = database.clone();
         price_tracking.connect_clicked(move |_| {
             if let (Some(views), Some(panel)) = (views.upgrade(), pricing_panel.upgrade()) {
                 initialized.get_or_init(|| {
                     let prices = prices.clone();
-                    let reload_database = database.clone();
-                    panel.append(&super::free_api_routes::build(database.clone(), lang, move || {
+                    let reload_database = pricing_database.clone();
+                    panel.append(&super::free_api_routes::build(pricing_database.clone(), lang, move || {
                         super::free_api_routes::ModelPrices::reload(&prices, reload_database.clone(), lang);
                     }));
                 });
@@ -1257,7 +1258,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
 
     let metadata_refresh = store.as_ref().map(|store| (
         std::rc::Rc::downgrade(store),
-        crate::services::model_help_tags::ModelHelpTags::refresh_automatic(database.clone(), google_key_env),
+        crate::services::model_help_tags::ModelHelpTags::refresh_automatic(database, google_key_env),
     ));
     let metadata_status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
     metadata_status.set_visible(metadata_refresh.is_some());
