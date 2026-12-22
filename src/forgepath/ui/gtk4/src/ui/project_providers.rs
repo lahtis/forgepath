@@ -814,6 +814,7 @@ fn append_cloud_model_tags(
     store: &CloudTagStore,
     key: &(String, String),
     tags: &[String],
+    price_tiers: std::rc::Rc<std::cell::Cell<(bool, bool)>>,
     lang: Lang,
 ) {
     let model = &key.1;
@@ -884,6 +885,7 @@ fn append_cloud_model_tags(
         role_frame.set_child(Some(&roles));
         groups.append(&role_frame);
         let mut choices = Vec::new();
+        let (free, paid) = price_tiers.get();
         for role in ProviderRole::ALL {
             let tag = format!("role:{}", role.label().to_ascii_lowercase());
             let check = gtk4::CheckButton::with_label(&cloud_model_tag_label(lang, &tag));
@@ -898,9 +900,17 @@ fn append_cloud_model_tags(
             for &id in ids {
                 let text = cloud_model_tag_text(lang, &[id.to_owned()]);
                 let check = gtk4::CheckButton::with_label(&text);
-                check.set_active(tags.contains(id));
+                let automatic = match id {
+                    "free_tier" => free,
+                    "paid" => paid,
+                    _ => false,
+                };
+                check.set_active(automatic || tags.contains(id));
+                check.set_sensitive(!automatic);
                 controls.append(&check);
-                choices.push((id.to_owned(), check));
+                if !automatic {
+                    choices.push((id.to_owned(), check));
+                }
             }
             let frame = gtk4::Frame::new(Some(&label));
             frame.set_child(Some(&controls));
@@ -968,7 +978,8 @@ fn build_cloud_model_help_page(
         let tag_line = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         let price_tags = gtk4::Label::builder().xalign(0.0).wrap(true).build();
         tag_line.append(&price_tags);
-        model_row.append(&prices.row(&page.id, model, &price_tags, lang));
+        let price_tiers = std::rc::Rc::new(std::cell::Cell::new((false, false)));
+        model_row.append(&prices.row(&page.id, model, &price_tags, &price_tiers, lang));
         model_row.append(&tag_line);
         if let Some(store) = store {
             let key = (page.id.clone(), model.clone());
@@ -981,7 +992,7 @@ fn build_cloud_model_help_page(
                 });
             }
             let tags: Vec<_> = store.borrow().tags(&key).into_iter().collect();
-            append_cloud_model_tags(&model_row, &tag_line, store, &key, &tags, lang);
+            append_cloud_model_tags(&model_row, &tag_line, store, &key, &tags, price_tiers, lang);
         }
         model_row.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
         rows.append(&model_row);

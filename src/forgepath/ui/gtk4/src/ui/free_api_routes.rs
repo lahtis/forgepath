@@ -1,4 +1,4 @@
-use std::{cell::RefCell, collections::BTreeMap, path::PathBuf, rc::Rc, sync::mpsc, time::Duration};
+use std::{cell::{Cell, RefCell}, collections::BTreeMap, path::PathBuf, rc::Rc, sync::mpsc, time::Duration};
 
 use gtk4::prelude::*;
 
@@ -10,6 +10,7 @@ use crate::{
 struct PriceRow {
     prices: gtk4::glib::WeakRef<gtk4::FlowBox>,
     tags: gtk4::glib::WeakRef<gtk4::Label>,
+    tiers: Rc<Cell<(bool, bool)>>,
 }
 
 type PriceRows = BTreeMap<(String, String), PriceRow>;
@@ -24,22 +25,24 @@ pub struct ModelPrices {
 }
 
 impl ModelPrices {
-    pub fn row(&mut self, provider: &str, model: &str, tags: &gtk4::Label, lang: Lang) -> gtk4::FlowBox {
+    pub fn row(&mut self, provider: &str, model: &str, tags: &gtk4::Label, tiers: &Rc<Cell<(bool, bool)>>, lang: Lang) -> gtk4::FlowBox {
         let row = gtk4::FlowBox::builder().selection_mode(gtk4::SelectionMode::None)
             .column_spacing(8).max_children_per_line(3).build();
-        self.update_row(&row, tags, provider, model, lang);
+        self.update_row(&row, tags, tiers, provider, model, lang);
         self.rows.insert((provider.into(), model.into()), PriceRow {
             prices: row.downgrade(),
             tags: tags.downgrade(),
+            tiers: tiers.clone(),
         });
         row
     }
 
-    fn update_row(&self, row: &gtk4::FlowBox, tags: &gtk4::Label, provider: &str, model: &str, lang: Lang) {
+    fn update_row(&self, row: &gtk4::FlowBox, tags: &gtk4::Label, tiers: &Cell<(bool, bool)>, provider: &str, model: &str, lang: Lang) {
         while let Some(child) = row.first_child() {
             row.remove(&child);
         }
         let (free, paid) = self.cache.as_ref().map_or((false, None), |cache| cache.model(provider, model));
+        tiers.set((free, paid.is_some()));
         let automatic_tags: Vec<_> = [
             (free, "ui-cloud-model-tag-free-tier"),
             (paid.is_some(), "ui-cloud-model-tag-paid"),
@@ -139,8 +142,8 @@ impl ModelPrices {
                     prices.output_range = output_range;
                     prices.cache = Some(cache);
                     for ((provider, model), row) in &prices.rows {
-                        if let (Some(row), Some(tags)) = (row.prices.upgrade(), row.tags.upgrade()) {
-                            prices.update_row(&row, &tags, provider, model, lang);
+                        if let (Some(prices_row), Some(tags)) = (row.prices.upgrade(), row.tags.upgrade()) {
+                            prices.update_row(&prices_row, &tags, &row.tiers, provider, model, lang);
                         }
                     }
                     let on_reload = prices.on_reload.as_ref().and_then(std::rc::Weak::upgrade);
