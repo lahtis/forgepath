@@ -29,7 +29,8 @@ fn open_blueprint(
 ) {
     let t = crate::i18n::I18n::new(lang);
     let original = std::rc::Rc::new(std::cell::RefCell::new(value.clone()));
-    let graph = crate::services::router_graph::graph_from_toml(&value);
+    let base_dir = std::rc::Rc::new(std::path::Path::new(reference).parent().map(|p| p.to_path_buf()));
+    let graph = crate::services::router_graph::graph_from_toml(&value, base_dir.as_deref());
     let editor = ui::graph_view::GraphEditor::new(lang);
     editor.view.set_graph(graph);
     editor.view.widget.set_content_width(1600);
@@ -170,6 +171,7 @@ fn open_blueprint(
         let rule_code = rule_code.clone();
         let rule_when = rule_when.clone();
         let insp_kind = insp_kind.clone();
+        let base_dir = base_dir.clone();
         rule_apply.connect_clicked(move |_| {
             let Some(sel) = view_c.selected_node_id() else { insp_kind.set_label(&crate::i18n::t(lang, "ui-router-no-rule-selected")); return; };
             let Some(idx_str) = sel.strip_prefix("rule:") else { insp_kind.set_label(&crate::i18n::t(lang, "ui-router-selected-not-rule")); return; };
@@ -190,7 +192,7 @@ fn open_blueprint(
                 return;
             };
             rule.insert("when".into(), toml::Value::Table(when));
-            let mut graph = crate::services::router_graph::graph_from_toml(&value);
+            let mut graph = crate::services::router_graph::graph_from_toml(&value, base_dir.as_deref());
             let old = view_c.graph();
             for n in &mut graph.nodes { if let Some(on) = old.nodes.iter().find(|x| x.id == n.id) { n.x = on.x; n.y = on.y; } }
             view_c.set_graph(graph);
@@ -206,6 +208,7 @@ fn open_blueprint(
         let policy_cooldown = policy_cooldown.clone();
         let policy_failure = policy_failure.clone();
         let insp_kind = insp_kind.clone();
+        let base_dir = base_dir.clone();
         policy_apply.connect_clicked(move |_| {
             let code = policy_code.label().to_string();
             if code.is_empty() || code == "-" { insp_kind.set_label(&crate::i18n::t(lang, "ui-router-no-policy-selected")); return; }
@@ -219,7 +222,7 @@ fn open_blueprint(
             let cd = policy_cooldown.text().trim().to_string();
             if cd.is_empty() { entry_tbl.remove("cooldown"); } else { entry_tbl.insert("cooldown".into(), toml::Value::String(cd)); }
             if let Some(fc) = policy_failure.active_text() { entry_tbl.insert("failure_class".into(), toml::Value::String(fc.to_string())); }
-            let mut graph = crate::services::router_graph::graph_from_toml(&value);
+            let mut graph = crate::services::router_graph::graph_from_toml(&value, base_dir.as_deref());
             let old = view_c.graph();
             for n in &mut graph.nodes { if let Some(on) = old.nodes.iter().find(|x| x.id == n.id) { n.x = on.x; n.y = on.y; } }
             view_c.set_graph(graph);

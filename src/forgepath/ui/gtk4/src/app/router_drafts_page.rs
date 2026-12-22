@@ -1208,7 +1208,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
             });
             match value {
                 Some(value) => {
-                    let graph = crate::services::router_graph::graph_from_toml(&value);
+                    let graph = crate::services::router_graph::graph_from_toml(&value, None);
                     let editor = ui::graph_view::GraphEditor::new(lang);
                     editor.view.set_graph(graph);
                     editor.view.widget.set_content_width(1400);

@@ -1,10 +1,34 @@
 use crate::domain::graph::{Graph, Link, Node, Port, PortSide};
 
-pub fn graph_from_toml(value: &toml::Value) -> Graph {
+pub fn graph_from_toml(value: &toml::Value, base_dir: Option<&std::path::Path>) -> Graph {
     if value.get("rule").is_some() && value.get("policy").is_some() {
         return graph_from_error_rules(value);
     }
-    graph_from_router(value)
+    graph_from_router(value, base_dir)
+}
+
+fn load_error_template(value: &toml::Value, base_dir: Option<&std::path::Path>) -> Option<toml::Value> {
+    let reference = value
+        .get("template_selection")
+        .and_then(|v| v.as_table())
+        .and_then(|t| t.get("error_template"))
+        .and_then(|v| v.as_str())?
+        .trim();
+    if reference.is_empty() || reference.starts_with("builtin:") {
+        return None;
+    }
+    let expanded = if let Some(rest) = reference.strip_prefix("~/") {
+        std::path::PathBuf::from(std::env::var_os("HOME")?).join(rest)
+    } else {
+        std::path::PathBuf::from(reference)
+    };
+    let path = if expanded.is_absolute() {
+        expanded
+    } else {
+        base_dir?.join(expanded)
+    };
+    let content = std::fs::read_to_string(path).ok()?;
+    content.parse::<toml::Value>().ok()
 }
 
 fn graph_from_error_rules(value: &toml::Value) -> Graph {
@@ -60,7 +84,7 @@ fn graph_from_error_rules(value: &toml::Value) -> Graph {
     Graph { nodes, links }
 }
 
-fn graph_from_router(value: &toml::Value) -> Graph {
+fn graph_from_router(value: &toml::Value, base_dir: Option<&std::path::Path>) -> Graph {
     let mut nodes: Vec<Node> = Vec::new();
     let mut links: Vec<Link> = Vec::new();
 
@@ -147,8 +171,12 @@ fn graph_from_router(value: &toml::Value) -> Graph {
     }
 
     // errors mapping
-    let errors = value.get("errors").and_then(|v| v.as_table());
-    if let Some(errors) = errors {
+    let inline_errors = value.get("errors").and_then(|v| v.as_table()).cloned();
+    let template_value = if inline_errors.is_none() { load_error_template(value, base_dir) } else { None };
+    let template_table = template_value.as_ref().and_then(|v| v.as_table());
+    let errors = inline_errors.as_ref().or_else(|| template_table.and_then(|t| t.get("errors")).and_then(|v| v.as_table()));
+    let rules = template_table.and_then(|t| t.get("rule")).and_then(|v| v.as_array());
+    if errors.is_some() || rules.is_some() {
         provider_ports.push(Port {
             id: format!("prov:{provider_id}.errors"),
             side: PortSide::Out,
@@ -163,50 +191,98 @@ fn graph_from_router(value: &toml::Value) -> Graph {
             kind: "error".into(),
         }];
 
-        if let Some(codes) = errors.get("codes").and_then(|v| v.as_table()) {
-            let mut i = 0usize;
-            for (k, v) in codes.iter() {
-                let code = v.as_str().unwrap_or("");
-                let nid = format!("errcode:{provider_id}:{i}");
-                let out_port = format!("proverr:{provider_id}:{i}");
-                err_ports.push(Port { id: out_port.clone(), side: PortSide::Out, label: k.clone(), kind: "errcode".into() });
-                nodes.push(Node {
-                    id: nid.clone(),
-                    title: format!("{k} -> {code}"),
-                    x: 700.0,
-                    y: 40.0 + (i as f64) * 90.0,
-                    ports: vec![Port { id: format!("{nid}.in"), side: PortSide::In, label: "code".into(), kind: "errcode".into() }],
-                });
-                links.push(Link { id: format!("l:err:{i}"), from_port: out_port, to_port: format!("{nid}.in"), order: None });
-                i += 1;
+        if let Some(errors) = errors {
+            if let Some(codes) = errors.get("codes").and_then(|v| v.as_table()) {
+                let mut i = 0usize;
+                for (k, v) in codes.iter() {
+                    let code = v.as_str().unwrap_or("");
+                    let nid = format!("errcode:{provider_id}:{i}");
+                    let out_port = format!("proverr:{provider_id}:{i}");
+                    err_ports.push(Port { id: out_port.clone(), side: PortSide::Out, label: k.clone(), kind: "errcode".into() });
+                    nodes.push(Node {
+                        id: nid.clone(),
+                        title: format!("{k} -> {code}"),
+                        x: 700.0,
+                        y: 40.0 + (i as f64) * 90.0,
+                        ports: vec![Port { id: format!("{nid}.in"), side: PortSide::In, label: "code".into(), kind: "errcode".into() }],
+                    });
+                    links.push(Link { id: format!("l:err:{i}"), from_port: out_port, to_port: format!("{nid}.in"), order: None });
+                    i += 1;
+                }
             }
-        }
 
-        // status_messages
-        if let Some(sm) = errors.get("status_messages").and_then(|v| v.as_table()) {
-            let mut i = 0usize;
-            for (status, map) in sm.iter() {
-                if let Some(map) = map.as_table() {
-                    for (text, code) in map.iter() {
-                        let code = code.as_str().unwrap_or("");
-                        let nid = format!("errmsg:{provider_id}:{i}");
-                        let out_port = format!("provmsg:{provider_id}:{i}");
-                        err_ports.push(Port { id: out_port.clone(), side: PortSide::Out, label: status.clone(), kind: "errmsg".into() });
-                        nodes.push(Node {
-                            id: nid.clone(),
-                            title: format!("{status} \"{}\" -> {}", shorten(text, 24), code),
-                            x: 700.0,
-                            y: 320.0 + (i as f64) * 90.0,
-                            ports: vec![Port { id: format!("{nid}.in"), side: PortSide::In, label: "msg".into(), kind: "errmsg".into() }],
-                        });
-                        links.push(Link { id: format!("l:msg:{i}"), from_port: out_port, to_port: format!("{nid}.in"), order: None });
-                        i += 1;
+            // status_messages
+            if let Some(sm) = errors.get("status_messages").and_then(|v| v.as_table()) {
+                let mut i = 0usize;
+                for (status, map) in sm.iter() {
+                    if let Some(map) = map.as_table() {
+                        for (text, code) in map.iter() {
+                            let code = code.as_str().unwrap_or("");
+                            let nid = format!("errmsg:{provider_id}:{i}");
+                            let out_port = format!("provmsg:{provider_id}:{i}");
+                            err_ports.push(Port { id: out_port.clone(), side: PortSide::Out, label: status.clone(), kind: "errmsg".into() });
+                            nodes.push(Node {
+                                id: nid.clone(),
+                                title: format!("{status} \"{}\" -> {}", shorten(text, 24), code),
+                                x: 700.0,
+                                y: 320.0 + (i as f64) * 90.0,
+                                ports: vec![Port { id: format!("{nid}.in"), side: PortSide::In, label: "msg".into(), kind: "errmsg".into() }],
+                            });
+                            links.push(Link { id: format!("l:msg:{i}"), from_port: out_port, to_port: format!("{nid}.in"), order: None });
+                            i += 1;
+                        }
                     }
                 }
             }
+        } else if let Some(rules) = rules {
+            let mut i = 0usize;
+            for rule in rules.iter().take(40) {
+                let Some(rule) = rule.as_table() else { continue; };
+                let id = rule.get("id").and_then(|v| v.as_str()).unwrap_or("rule");
+                let code = rule.get("code").and_then(|v| v.as_str()).unwrap_or("UNKNOWN");
+                let when = rule.get("when").and_then(|v| v.as_table());
+                let status = when.and_then(|w| w.get("status")).map(|v| v.to_string()).unwrap_or_default();
+                let mut label = status.clone();
+                if label.is_empty() { label = "rule".into(); }
+                let nid = format!("errrule:{provider_id}:{i}");
+                let out_port = format!("provrule:{provider_id}:{i}");
+                err_ports.push(Port { id: out_port.clone(), side: PortSide::Out, label, kind: "errcode".into() });
+                let title = if status.is_empty() {
+                    format!("{id} -> {code}")
+                } else {
+                    format!("{id}\n{status} -> {code}")
+                };
+                nodes.push(Node {
+                    id: nid.clone(),
+                    title,
+                    x: 700.0,
+                    y: 40.0 + (i as f64) * 90.0,
+                    ports: vec![Port { id: format!("{nid}.in"), side: PortSide::In, label: "rule".into(), kind: "errcode".into() }],
+                });
+                links.push(Link { id: format!("l:errrule:{i}"), from_port: out_port, to_port: format!("{nid}.in"), order: None });
+                i += 1;
+            }
+            if rules.len() > 40 {
+                let nid = format!("errrule:{provider_id}:more");
+                let out_port = format!("provrule:{provider_id}:more");
+                err_ports.push(Port { id: out_port.clone(), side: PortSide::Out, label: "...".into(), kind: "errcode".into() });
+                nodes.push(Node {
+                    id: nid.clone(),
+                    title: format!("+{} more rules", rules.len() - 40),
+                    x: 700.0,
+                    y: 40.0 + (40.0 * 90.0),
+                    ports: vec![Port { id: format!("{nid}.in"), side: PortSide::In, label: "more".into(), kind: "errcode".into() }],
+                });
+                links.push(Link { id: "l:errrule:more".into(), from_port: out_port, to_port: format!("{nid}.in"), order: None });
+            }
         }
 
-        let err_title = format!("errors ({})", errors.get("extends").and_then(|v| v.as_str()).unwrap_or("custom"));
+        let err_title = if let Some(errors) = errors {
+            format!("errors ({})", errors.get("extends").and_then(|v| v.as_str()).unwrap_or("custom"))
+        } else {
+            let kind = template_table.and_then(|t| t.get("kind")).and_then(|v| v.as_str()).unwrap_or("template");
+            format!("errors ({kind})")
+        };
         let err_node_y = 380.0;
         nodes.push(Node {
             id: format!("errors:{provider_id}"),
@@ -353,7 +429,7 @@ rpm = 10
 [errors.codes]
 "429" = "RATE_LIMIT_EXCEEDED"
 "#).unwrap();
-        let g = graph_from_toml(&toml);
+        let g = graph_from_toml(&toml, None);
         assert!(g.nodes.iter().any(|n| n.id == "prov:groq"));
         assert!(g.nodes.iter().any(|n| n.id == "tier:groq:tier0"));
         assert!(g.nodes.iter().any(|n| n.title.contains("429")));
@@ -372,7 +448,7 @@ status = 500
 [policy.X]
 cooldown = "transient"
 "#).unwrap();
-        let g = graph_from_toml(&toml);
+        let g = graph_from_toml(&toml, None);
         assert!(g.nodes.iter().any(|n| n.id == "input"));
         assert!(g.nodes.iter().any(|n| n.id.starts_with("rule:")));
         assert!(g.nodes.iter().any(|n| n.id == "code:X"));
@@ -397,7 +473,7 @@ cooldown = "transient"
 [policy.B]
 cooldown = "none"
 "#).unwrap();
-        let mut g = graph_from_toml(&toml);
+        let mut g = graph_from_toml(&toml, None);
         // reconnect rule 0 to code B
         g.links.retain(|l| l.from_port != "rule:0.out");
         g.links.push(Link { id: "x".into(), from_port: "rule:0.out".into(), to_port: "code:B.in".into(), order: None });

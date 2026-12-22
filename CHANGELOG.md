@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 - Unify router error-rule references: remove duplicate inline `[errors]` blocks from router TOMLs, point providers to their matching `error-rules` templates, and replace machine-specific absolute template paths with portable repo-relative paths.
 - Fix lint/policy mismatches in new `gonkabroker` and `nscale` error-rule templates and update audited 499 routing expectations for newly added request-cancelled templates.
+- Update GTK4 router graph to load referenced error-rule templates (relative/`~` paths) when inline `[errors]` is absent and to visualize rule-based templates.
 - Save checked cloud models per project and use the selected provider model lists for switching during runs.
 - Refresh cloud model metadata only from the picker’s Refresh button and use stored SQLite data on open and navigation.
 - Share missing tags and roles between base models and `:free` or `-free` variants while keeping route price tags separate.
