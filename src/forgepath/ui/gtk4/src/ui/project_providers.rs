@@ -1358,6 +1358,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             if filters_changed.replace(false) || update_tags || tags_edited || date_changed {
                 *price_date.borrow_mut() = today.clone();
                 let free_selected = free_routes.upgrade().is_some_and(|check| check.is_active());
+                prices.borrow_mut().set_free_only(free_selected, lang);
                 let paid_selected = paid_routes.upgrade().is_some_and(|check| check.is_active());
                 let unknown_selected = unknown_routes.upgrade().is_some_and(|check| check.is_active());
                 let input_tag = input_cost.upgrade().and_then(|picker| picker.active_id());
