@@ -27,7 +27,7 @@ fn sync_shared_tags(transaction: &rusqlite::Transaction<'_>) -> rusqlite::Result
             SELECT model_keys.identity, direct_tags.provider, direct_tags.tag
             FROM direct_tags JOIN model_keys USING (provider, model)
             WHERE direct_tags.tag NOT IN (
-                'free_tier', 'paid', 'api_pricing', 'cheap', 'affordable', 'expensive',
+                'free', 'free_tier', 'paid', 'api_pricing', 'cheap', 'affordable', 'expensive',
                 'lowest_cost', 'typical_cost', 'highest_cost', 'local', 'european'
             )
          )

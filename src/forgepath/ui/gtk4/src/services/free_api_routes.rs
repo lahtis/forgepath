@@ -665,10 +665,7 @@ impl PriceCache {
         } else {
             model
         };
-        let free = self.free.get(provider).is_some_and(|snapshot| {
-            snapshot.models.contains_key(model) || (provider == "OpenRouter" && !model.contains(':')
-                && snapshot.models.contains_key(&format!("{model}:free")))
-        });
+        let free = self.free.get(provider).is_some_and(|snapshot| snapshot.models.contains_key(model));
         let paid = self.paid.get(provider).and_then(|snapshot| snapshot.models.get(model));
         (free, paid)
     }
