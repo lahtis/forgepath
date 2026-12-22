@@ -2406,6 +2406,23 @@ pub fn project_run_config(
             .cloned()
             .ok_or("Missing [tool.forgepath]")?;
     }
+    fn merge_toml_missing(base: &mut Value, overlay: &Value) {
+        match (base, overlay) {
+            (Value::Table(base_tbl), Value::Table(over_tbl)) => {
+                for (k, v) in over_tbl {
+                    match base_tbl.get_mut(k) {
+                        Some(existing) => merge_toml_missing(existing, v),
+                        None => { base_tbl.insert(k.clone(), v.clone()); }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if !saved.extra.is_empty() {
+        let overlay = Value::Table(saved.extra.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
+        merge_toml_missing(&mut config, &overlay);
+    }
     let root = config
         .as_table_mut()
         .ok_or("Invalid Forgepath configuration")?;

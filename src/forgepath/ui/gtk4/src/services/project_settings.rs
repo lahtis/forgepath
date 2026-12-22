@@ -9,6 +9,8 @@ pub type ProviderModelCandidates = BTreeMap<String, Vec<String>>;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ProjectUiSettings {
+    #[serde(default, flatten)]
+    pub extra: BTreeMap<String, toml::Value>,
     #[serde(default)]
     pub name: String,
     #[serde(default)]
