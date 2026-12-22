@@ -49,6 +49,10 @@ impl ModelPrices {
         (listed_free || free_api_routes::model_id_marks_free(model), paid)
     }
 
+    pub fn prune_rows(&mut self) {
+        self.rows.retain(|_, row| row.prices.upgrade().is_some());
+    }
+
     pub fn set_free_only(&mut self, free_only: bool, lang: Lang) {
         if self.free_only == free_only {
             return;

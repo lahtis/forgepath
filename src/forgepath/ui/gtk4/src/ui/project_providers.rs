@@ -955,87 +955,80 @@ fn append_cloud_model_tags(
     summary
 }
 
+type CloudModelKey = (String, String);
+type TagSummaries = BTreeMap<CloudModelKey, gtk4::glib::WeakRef<gtk4::Label>>;
+
 struct CloudModelHelpPage {
     id: String,
     label: String,
     models: Vec<String>,
     provider_search_text: String,
-    rendered: std::cell::OnceCell<CloudModelHelpWidgets>,
 }
 
-struct CloudModelHelpWidgets {
-    frame: gtk4::Frame,
-    model_rows: Vec<gtk4::Box>,
-    tag_summaries: Vec<gtk4::Label>,
+struct CloudModelMatches {
+    provider: usize,
+    models: Vec<usize>,
+    selection: std::cell::OnceCell<gtk4::NoSelection>,
 }
 
-fn build_cloud_model_help_page(
-    page: &CloudModelHelpPage,
-    store: Option<&CloudTagStore>,
-    prices: &mut super::free_api_routes::ModelPrices,
+fn cloud_model_list(
+    store: Option<CloudTagStore>,
+    prices: std::rc::Rc<std::cell::RefCell<super::free_api_routes::ModelPrices>>,
+    summaries: std::rc::Rc<std::cell::RefCell<TagSummaries>>,
+    temporary_selection: std::rc::Rc<std::cell::RefCell<BTreeSet<CloudModelKey>>>,
     lang: Lang,
-) -> CloudModelHelpWidgets {
-    let t = i18n::I18n::new(lang);
-    let rows = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-    rows.set_margin_top(8);
-    rows.set_margin_bottom(8);
-    rows.set_margin_start(8);
-    rows.set_margin_end(8);
-    let mut entries = Vec::new();
-    let mut model_rows = Vec::new();
-    let mut tag_summaries = Vec::new();
-    for model in &page.models {
+) -> gtk4::ListView {
+    let factory = gtk4::SignalListItemFactory::new();
+    factory.connect_bind(move |_, object| {
+        let Some(item) = object.downcast_ref::<gtk4::ListItem>() else { return };
+        let Some(value) = item.item().and_downcast::<gtk4::glib::BoxedAnyObject>() else { return };
+        let key = value.borrow::<CloudModelKey>();
+        let (provider, model) = &*key;
         let model_row = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
-        let check = gtk4::CheckButton::with_label(model.as_str());
+        model_row.set_margin_top(4);
+        model_row.set_margin_start(8);
+        model_row.set_margin_end(8);
+        let check = gtk4::CheckButton::with_label(model);
         if let Some(name) = check.last_child().and_downcast::<gtk4::Label>() {
             name.set_wrap(true);
             name.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         }
+        check.set_active(store.as_ref().map_or_else(
+            || temporary_selection.borrow().contains(&*key),
+            |store| store.borrow().is_selected(&*key),
+        ));
+        let selection = temporary_selection.clone();
+        let selection_store = store.clone();
+        let selected_key = (*key).clone();
+        check.connect_toggled(move |check| {
+            if let Some(store) = &selection_store {
+                store.borrow_mut().set_selected(&selected_key, check.is_active());
+            } else if check.is_active() {
+                selection.borrow_mut().insert(selected_key.clone());
+            } else {
+                selection.borrow_mut().remove(&selected_key);
+            }
+        });
         model_row.append(&check);
         let tag_line = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         let price_tags = gtk4::Label::builder().xalign(0.0).wrap(true).build();
         tag_line.append(&price_tags);
         let price_tiers = std::rc::Rc::new(std::cell::Cell::new((false, false)));
-        model_row.append(&prices.row(&page.id, model, &price_tags, &price_tiers, lang));
+        model_row.append(&prices.borrow_mut().row(provider, model, &price_tags, &price_tiers, lang));
         model_row.append(&tag_line);
-        if let Some(store) = store {
-            let key = (page.id.clone(), model.clone());
-            check.set_active(store.borrow().is_selected(&key));
-            {
-                let store = store.clone();
-                let key = key.clone();
-                check.connect_toggled(move |check| {
-                    store.borrow_mut().set_selected(&key, check.is_active());
-                });
-            }
-            tag_summaries.push(append_cloud_model_tags(&model_row, &tag_line, store, &key, price_tiers, lang));
+        if let Some(store) = &store {
+            let summary = append_cloud_model_tags(&model_row, &tag_line, store, &*key, price_tiers, lang);
+            summaries.borrow_mut().insert((*key).clone(), summary.downgrade());
         }
         model_row.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
-        rows.append(&model_row);
-        model_rows.push(model_row);
-        entries.push((check, format!("- {model} ({})", page.label)));
-    }
-    let status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
-    let ask = gtk4::Button::with_label(&t.text("ui-project-cloud-model-ask"));
-    let status_for_ask = status.clone();
-    ask.connect_clicked(move |button| {
-        let selected: Vec<_> = entries.iter()
-            .filter(|(check, _)| check.is_active())
-            .map(|(_, model)| model.as_str())
-            .collect();
-        let models = if selected.is_empty() {
-            entries.iter().map(|(_, model)| model.as_str()).collect()
-        } else {
-            selected
-        };
-        let prompt = i18n::tf(lang, "ui-project-cloud-model-prompt", &[("models", &models.join("\n"))]);
-        open_cloud_model_question(button, &prompt, &status_for_ask, lang);
+        item.set_child(Some(&model_row));
     });
-    rows.append(&ask);
-    rows.append(&status);
-    let frame = gtk4::Frame::new(Some(&page.label));
-    frame.set_child(Some(&rows));
-    CloudModelHelpWidgets { frame, model_rows, tag_summaries }
+    factory.connect_unbind(|_, object| {
+        if let Some(item) = object.downcast_ref::<gtk4::ListItem>() {
+            item.set_child(gtk4::Widget::NONE);
+        }
+    });
+    gtk4::ListView::new(None::<gtk4::NoSelection>, Some(factory))
 }
 
 pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::PathBuf, lang: Lang,
@@ -1225,13 +1218,22 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     }
     let save_store = store.clone();
 
-    let groups = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+    let summaries = std::rc::Rc::new(std::cell::RefCell::new(TagSummaries::new()));
+    let temporary_selection = std::rc::Rc::new(std::cell::RefCell::new(BTreeSet::new()));
+    let model_list = cloud_model_list(store.clone(), prices.clone(), summaries.clone(), temporary_selection.clone(), lang);
     let scroll = gtk4::ScrolledWindow::builder()
         .vexpand(true)
         .hscrollbar_policy(gtk4::PolicyType::Never)
-        .child(&groups)
+        .child(&model_list)
         .build();
+    let provider_label = gtk4::Label::builder().xalign(0.0).wrap(true).css_classes(["heading"]).build();
+    model_panel.append(&provider_label);
     model_panel.append(&scroll);
+    let ask_provider = gtk4::Button::with_label(&t.text("ui-project-cloud-model-ask"));
+    ask_provider.set_halign(gtk4::Align::Start);
+    let ask_status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
+    model_panel.append(&ask_provider);
+    model_panel.append(&ask_status);
     model_panel.append(&pager);
     model_panel.append(&save_status);
 
@@ -1281,7 +1283,6 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             id,
             label,
             provider_search_text,
-            rendered: std::cell::OnceCell::new(),
         });
     }
 
@@ -1291,7 +1292,31 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         "ui-project-cloud-provider-no-match"
     };
     let empty = gtk4::Label::builder().label(t.text(empty_key)).wrap(true).build();
-    groups.append(&empty);
+    model_panel.prepend(&empty);
+
+    let pages = std::rc::Rc::new(pages);
+    let shown_page = std::rc::Rc::new(std::cell::Cell::new(None::<usize>));
+    {
+        let pages = pages.clone();
+        let shown_page = shown_page.clone();
+        let status = ask_status.clone();
+        let store = store.clone();
+        ask_provider.connect_clicked(move |button| {
+            let Some(index) = shown_page.get() else { return };
+            let provider = &pages[index];
+            let stored = store.as_ref().map(|store| store.borrow());
+            let temporary = temporary_selection.borrow();
+            let selected: Vec<_> = provider.models.iter().filter(|model| {
+                let key = (provider.id.clone(), model.to_string());
+                stored.as_ref().map_or_else(|| temporary.contains(&key), |store| store.is_selected(&key))
+            }).collect();
+            let models = if selected.is_empty() { provider.models.iter().collect() } else { selected };
+            let models = models.into_iter().map(|model| format!("- {model} ({})", provider.label))
+                .collect::<Vec<_>>().join("\n");
+            let prompt = i18n::tf(lang, "ui-project-cloud-model-prompt", &[("models", &models)]);
+            open_cloud_model_question(button, &prompt, &status, lang);
+        });
+    }
 
     let page = std::rc::Rc::new(std::cell::Cell::new(0usize));
     let metadata_reloaded = std::rc::Rc::new(std::cell::Cell::new(false));
@@ -1313,10 +1338,8 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let input_cost = input_cost.downgrade();
         let output_cost = output_cost.downgrade();
         let project_picker = project_picker.downgrade();
-        // Each row mask is applied once per filter change, when its provider page is shown.
-        let matches = std::cell::RefCell::new(Vec::<(usize, Option<Vec<bool>>)>::new());
+        let matches = std::cell::RefCell::new(Vec::<CloudModelMatches>::new());
         let tag_search_labels = std::cell::RefCell::new(BTreeMap::<String, String>::new());
-        let shown_page = std::cell::Cell::new(None::<usize>);
         let previous_revision = std::cell::Cell::new(0);
         let price_date = std::cell::RefCell::new(String::new());
         move || {
@@ -1339,19 +1362,20 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             if update_tags {
                 if let Some(store) = &store {
                     let store = store.borrow();
-                    for provider in &pages {
-                        if let Some(widgets) = provider.rendered.get() {
-                            for (model, label) in provider.models.iter().zip(&widgets.tag_summaries) {
-                                let key = (provider.id.clone(), model.clone());
-                                show_cloud_model_tags(label, lang, &store.display_tags(&key));
-                            }
+                    summaries.borrow_mut().retain(|key, label| {
+                        if let Some(label) = label.upgrade() {
+                            show_cloud_model_tags(&label, lang, &store.display_tags(key));
+                            true
+                        } else {
+                            false
                         }
-                    }
+                    });
                 }
             }
 
             let mut matches = matches.borrow_mut();
-            if filters_changed.replace(false) || update_tags || tags_edited || date_changed {
+            let rebuild_matches = filters_changed.replace(false) || update_tags || tags_edited || date_changed;
+            if rebuild_matches {
                 *price_date.borrow_mut() = today.clone();
                 let free_selected = free_routes.upgrade().is_some_and(|check| check.is_active());
                 prices.borrow_mut().set_free_only(free_selected, lang);
@@ -1374,13 +1398,13 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                         continue;
                     }
                     let provider_matches = provider.provider_search_text.contains(&query);
-                    let visible_rows: Vec<_> = provider.models.iter().map(|model| {
+                    let matched_models: Vec<_> = provider.models.iter().enumerate().filter_map(|(model_index, model)| {
                         if !prices.matches_route_tiers(&provider.id, model, free_selected, paid_selected, unknown_selected)
                             || !prices.matches_cost_tags(&provider.id, model, &today, input_tag, output_tag)
                         {
-                            return false;
+                            return None;
                         }
-                        provider_matches || model.to_lowercase().contains(&query)
+                        let matched = provider_matches || model.to_lowercase().contains(&query)
                             || prices.matches_price_tag(&provider.id, model, &query, lang)
                             || store.as_ref().is_some_and(|store| {
                                 let key = (provider.id.clone(), model.clone());
@@ -1396,10 +1420,15 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                                     tag_search_labels.insert(tag.to_owned(), label);
                                     matches
                                 })
-                            })
+                            });
+                        matched.then_some(model_index)
                     }).collect();
-                    if visible_rows.contains(&true) {
-                        matches.push((index, Some(visible_rows)));
+                    if !matched_models.is_empty() {
+                        matches.push(CloudModelMatches {
+                            provider: index,
+                            models: matched_models,
+                            selection: std::cell::OnceCell::new(),
+                        });
                     }
                 }
             }
@@ -1407,26 +1436,30 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             let matching = matches.len();
             let current = page.get().min(matching.saturating_sub(1));
             page.set(current);
-            let visible = matches.get_mut(current);
-            let next_page = visible.as_ref().map(|(index, _)| *index);
-            if let Some(old_page) = shown_page.replace(next_page).filter(|old| Some(*old) != next_page) {
-                if let Some(widgets) = pages[old_page].rendered.get() {
-                    widgets.frame.set_visible(false);
+            let visible = matches.get(current);
+            let next_page = visible.map(|matched| matched.provider);
+            if shown_page.replace(next_page) != next_page || rebuild_matches {
+                if let Some(matched) = visible {
+                    let provider = &pages[matched.provider];
+                    let selection = matched.selection.get_or_init(|| {
+                        let items = gtk4::gio::ListStore::new::<gtk4::glib::BoxedAnyObject>();
+                        let rows: Vec<_> = matched.models.iter().map(|&index| {
+                            gtk4::glib::BoxedAnyObject::new((provider.id.clone(), provider.models[index].clone()))
+                        }).collect();
+                        items.splice(0, 0, &rows);
+                        gtk4::NoSelection::new(Some(items))
+                    });
+                    model_list.set_model(Some(selection));
+                    provider_label.set_label(&provider.label);
+                } else {
+                    model_list.set_model(None::<&gtk4::NoSelection>);
                 }
-            }
-            if let Some((index, visible_rows)) = visible {
-                let provider = &pages[*index];
-                let widgets = provider.rendered.get_or_init(|| {
-                    let widgets = build_cloud_model_help_page(provider, store.as_ref(), &mut prices.borrow_mut(), lang);
-                    groups.append(&widgets.frame);
-                    widgets
-                });
-                if let Some(mask) = visible_rows.take() {
-                    for (row, visible) in widgets.model_rows.iter().zip(mask) {
-                        row.set_visible(visible);
-                    }
-                }
-                widgets.frame.set_visible(true);
+                scroll.set_visible(visible.is_some());
+                provider_label.set_visible(visible.is_some());
+                ask_provider.set_visible(visible.is_some());
+                ask_status.set_label("");
+                summaries.borrow_mut().retain(|_, label| label.upgrade().is_some());
+                prices.borrow_mut().prune_rows();
             }
             empty.set_visible(matching == 0);
             page_label.set_visible(matching > 0);
