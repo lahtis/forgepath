@@ -1060,16 +1060,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     let project_label = t.text("ui-project-cloud-filter-project");
     project_picker.update_property(&[gtk4::accessible::Property::Label(&project_label)]);
     project_picker.set_hexpand(true);
-    let projects: Vec<_> = project_settings::saved_projects().into_iter()
-        .map(|project| {
-            let providers: BTreeSet<_> = project.provider_modes.into_keys()
-                .chain(project.node_pool_selection.into_iter().flatten()).collect();
-            project_picker.append(Some(&project.path), &project.name);
-            (project.path, providers)
-        })
-        .collect();
-    active_only.set_sensitive(!projects.is_empty());
-    project_picker.set_active(Some(0));
+    let projects = std::rc::Rc::new(std::cell::RefCell::new(BTreeMap::<String, BTreeSet<String>>::new()));
     project_picker.set_sensitive(false);
     let filters = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
     let tagged_only = gtk4::CheckButton::with_label(&t.text("ui-cloud-model-tagged-only"));
@@ -1259,6 +1250,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     let page = std::rc::Rc::new(std::cell::Cell::new(0usize));
     let refresh = std::rc::Rc::new({
         let prices = prices.clone();
+        let projects = projects.clone();
         let page = page.clone();
         let search = search.downgrade();
         let previous = previous.downgrade();
@@ -1286,9 +1278,8 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             let output_tag = output_tag.as_deref().filter(|id| *id != "all");
             let today = crate::services::free_api_routes::current_price_date();
             let selected_project = project_picker.active_id();
-            let active_providers = selected_project.as_deref().and_then(|path| {
-                projects.iter().find(|(project, _)| project == path).map(|(_, providers)| providers)
-            });
+            let projects = projects.borrow();
+            let active_providers = selected_project.as_deref().and_then(|path| projects.get(path));
             let query = search.text().trim().to_lowercase();
             let current = page.get();
             let mut matching = 0;
@@ -1394,6 +1385,36 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         tagged_only.connect_toggled(move |_| {
             page.set(0);
             refresh();
+        });
+    }
+    {
+        let picker = project_picker.downgrade();
+        let active_only = active_only.downgrade();
+        let reset_filters = reset_filters.clone();
+        window.connect_show(move |_| {
+            let (Some(picker), Some(active_only)) = (picker.upgrade(), active_only.upgrade()) else {
+                return;
+            };
+            let selected = picker.active_id();
+            let saved = project_settings::saved_projects();
+            *projects.borrow_mut() = saved.iter().map(|project| {
+                let providers = project.provider_modes.keys()
+                    .chain(project.node_pool_selection.iter().flatten())
+                    .cloned().collect();
+                (project.path.clone(), providers)
+            }).collect();
+            picker.remove_all();
+            for project in &saved {
+                picker.append(Some(&project.path), &project.name);
+            }
+            if !selected.is_some_and(|id| picker.set_active_id(Some(&id))) {
+                picker.set_active((!saved.is_empty()).then_some(0));
+            }
+            if saved.is_empty() {
+                active_only.set_active(false);
+            }
+            active_only.set_sensitive(!saved.is_empty());
+            reset_filters();
         });
     }
     next.connect_clicked(move |_| {
