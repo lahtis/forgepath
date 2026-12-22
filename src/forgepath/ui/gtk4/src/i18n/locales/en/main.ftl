@@ -935,6 +935,7 @@ ui-cloud-model-tag-reasoning = Reasoning
 ui-cloud-model-tag-free-tier = Free tier
 ui-cloud-model-tag-paid = Paid
 ui-cloud-model-filter-paid-only = Paid only
+ui-cloud-model-filter-unknown = Unknown
 ui-cloud-model-tag-api-pricing = API pricing
 ui-cloud-model-tag-european = European
 ui-cloud-model-tag-open-source = Open source

@@ -935,6 +935,7 @@ ui-cloud-model-tag-reasoning = Päättely
 ui-cloud-model-tag-free-tier = Ilmainen taso
 ui-cloud-model-tag-paid = Maksullinen
 ui-cloud-model-filter-paid-only = Vain maksullinen
+ui-cloud-model-filter-unknown = Tuntematon
 ui-cloud-model-tag-api-pricing = API-hinnoittelu
 ui-cloud-model-tag-european = Eurooppalainen
 ui-cloud-model-tag-open-source = Avoin lähdekoodi

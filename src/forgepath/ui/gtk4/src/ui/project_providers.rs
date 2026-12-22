@@ -1098,8 +1098,10 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     let route_filters = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
     let free_routes = gtk4::CheckButton::with_label(&t.text("api-budget-route-free"));
     let paid_routes = gtk4::CheckButton::with_label(&t.text("ui-cloud-model-filter-paid-only"));
+    let unknown_routes = gtk4::CheckButton::with_label(&t.text("ui-cloud-model-filter-unknown"));
     route_filters.append(&free_routes);
     route_filters.append(&paid_routes);
+    route_filters.append(&unknown_routes);
     content.append(&route_filters);
 
     let cost_filters = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
@@ -1311,6 +1313,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let active_only = active_only.downgrade();
         let free_routes = free_routes.downgrade();
         let paid_routes = paid_routes.downgrade();
+        let unknown_routes = unknown_routes.downgrade();
         let input_cost = input_cost.downgrade();
         let output_cost = output_cost.downgrade();
         let project_picker = project_picker.downgrade();
@@ -1356,6 +1359,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                 *price_date.borrow_mut() = today.clone();
                 let free_selected = free_routes.upgrade().is_some_and(|check| check.is_active());
                 let paid_selected = paid_routes.upgrade().is_some_and(|check| check.is_active());
+                let unknown_selected = unknown_routes.upgrade().is_some_and(|check| check.is_active());
                 let input_tag = input_cost.upgrade().and_then(|picker| picker.active_id());
                 let output_tag = output_cost.upgrade().and_then(|picker| picker.active_id());
                 let input_tag = input_tag.as_deref().filter(|id| *id != "all");
@@ -1374,7 +1378,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                     }
                     let provider_matches = provider.provider_search_text.contains(&query);
                     let visible_rows: Vec<_> = provider.models.iter().map(|model| {
-                        if !prices.matches_route_tiers(&provider.id, model, free_selected, paid_selected)
+                        if !prices.matches_route_tiers(&provider.id, model, free_selected, paid_selected, unknown_selected)
                             || !prices.matches_cost_tags(&provider.id, model, &today, input_tag, output_tag)
                         {
                             return false;
@@ -1498,7 +1502,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let reset_filters = reset_filters.clone();
         search.connect_search_changed(move |_| reset_filters());
     }
-    for check in [&free_routes, &paid_routes] {
+    for check in [&free_routes, &paid_routes, &unknown_routes] {
         let reset_filters = reset_filters.clone();
         check.connect_toggled(move |_| reset_filters());
     }
