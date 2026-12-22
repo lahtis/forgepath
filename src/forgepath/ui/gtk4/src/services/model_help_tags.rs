@@ -8,10 +8,12 @@ use rusqlite::{Connection, params};
 use super::settings::UiSettings;
 
 type ModelKey = (String, String);
+type TagsByModel = BTreeMap<ModelKey, BTreeSet<String>>;
 
 pub struct ModelHelpTags {
     connection: Connection,
-    tags: BTreeMap<ModelKey, BTreeSet<String>>,
+    tags: TagsByModel,
+    automatic_tags: TagsByModel,
     dirty: BTreeSet<ModelKey>,
     selected: BTreeSet<ModelKey>,
     dirty_selection: BTreeSet<ModelKey>,
@@ -26,7 +28,7 @@ impl ModelHelpTags {
         connection.pragma_update(None, "foreign_keys", true)?;
         let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: u32 = transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version > 3 {
+        if version > 4 {
             return Err(format!("Unsupported cloud model database version: {version}").into());
         }
         if version < 2 {
@@ -110,6 +112,21 @@ impl ModelHelpTags {
             )?;
             transaction.pragma_update(None, "user_version", 3)?;
         }
+        if version < 4 {
+            transaction.execute_batch(
+                "CREATE TABLE automatic_model_tags (
+                    provider TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    tag TEXT NOT NULL REFERENCES tags(id),
+                    source TEXT NOT NULL,
+                    checked_at TEXT NOT NULL,
+                    PRIMARY KEY (provider, model, tag, source),
+                    FOREIGN KEY (provider, model) REFERENCES models(provider, model) ON DELETE CASCADE
+                );
+                CREATE INDEX automatic_model_tags_by_source ON automatic_model_tags(source);",
+            )?;
+            transaction.pragma_update(None, "user_version", 4)?;
+        }
         transaction.commit()?;
         let mut tags = BTreeMap::<ModelKey, BTreeSet<String>>::new();
         {
@@ -125,8 +142,10 @@ impl ModelHelpTags {
             let records = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
             records.collect::<rusqlite::Result<BTreeSet<ModelKey>>>()?
         };
+        let automatic_tags = Self::load_automatic_tags(&connection)?;
         Ok(Self {
             connection,
+            automatic_tags,
             tags,
             dirty: BTreeSet::new(),
             selected,
@@ -175,8 +194,43 @@ impl ModelHelpTags {
         Ok(providers)
     }
 
+    fn load_automatic_tags(connection: &Connection) -> rusqlite::Result<TagsByModel> {
+        let mut query = connection.prepare("SELECT provider, model, tag FROM automatic_model_tags")?;
+        let records = query.query_map([], |row| Ok(((row.get(0)?, row.get(1)?), row.get(2)?)))?;
+        let mut tags = TagsByModel::new();
+        for record in records {
+            let (key, tag) = record?;
+            tags.entry(key).or_default().insert(tag);
+        }
+        Ok(tags)
+    }
+
+    pub fn refresh_automatic(path: std::path::PathBuf) -> std::sync::mpsc::Receiver<Vec<String>> {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(super::model_help_metadata::refresh(&path));
+        });
+        receiver
+    }
+
+    pub fn reload_automatic(&mut self) -> rusqlite::Result<()> {
+        self.automatic_tags = Self::load_automatic_tags(&self.connection)?;
+        Ok(())
+    }
+
+    pub fn automatic_tags(&self, key: &ModelKey) -> BTreeSet<String> {
+        self.automatic_tags.get(key).cloned().unwrap_or_default()
+    }
+
+    pub fn display_tags(&self, key: &ModelKey) -> Vec<String> {
+        let mut tags = self.tags(key);
+        tags.extend(self.automatic_tags(key));
+        tags.into_iter().collect()
+    }
+
     pub fn matches_tag(&self, key: &ModelKey, matches: impl Fn(&str) -> bool) -> bool {
-        self.tags.get(key).is_some_and(|tags| tags.iter().any(|tag| matches(tag)))
+        self.tags.get(key).into_iter().chain(self.automatic_tags.get(key))
+            .flatten().any(|tag| matches(tag))
     }
 
     pub fn tags(&self, key: &ModelKey) -> BTreeSet<String> {

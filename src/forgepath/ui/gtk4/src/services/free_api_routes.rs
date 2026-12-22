@@ -296,7 +296,7 @@ pub fn sources() -> impl Iterator<Item = (&'static str, &'static str)> {
     SOURCES.into_iter().map(|(name, _, reference)| (name, reference))
 }
 
-fn fetch(url: &str) -> Result<String, String> {
+pub(super) fn fetch(url: &str) -> Result<String, String> {
     let output = Command::new("curl")
         .args(["--disable", "--fail", "--silent", "--show-error", "--proto", "=https",
             "--connect-timeout", "6", "--max-time", "18", "--max-filesize", "8388608", "--", url])

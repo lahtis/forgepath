@@ -1085,3 +1085,16 @@ free-api-cost-typical-cost = Tavanomainen
 free-api-cost-highest-cost = Kallein
 ui-project-firejail-executable = Firejailin ohjelmatiedosto
 ui-project-firejail-profile = Firejail-profiilin absoluuttinen polku
+
+ui-cloud-model-tag-video = Video
+ui-cloud-model-tag-tool-calling = Työkalukutsut
+ui-cloud-model-tag-structured-output = Rakenteinen vastaus
+ui-cloud-model-tag-image-input = Kuva syötteenä
+ui-cloud-model-tag-image-output = Kuva vastauksena
+ui-cloud-model-tag-audio-input = Ääni syötteenä
+ui-cloud-model-tag-audio-output = Ääni vastauksena
+ui-cloud-model-tag-video-input = Video syötteenä
+ui-cloud-model-tag-video-output = Video vastauksena
+ui-cloud-model-tag-open-weights = Avoimesti saatavat mallipainot
+ui-cloud-model-metadata-loading = Päivitetään mallien ominaisuustageja…
+ui-cloud-model-metadata-failed = Kaikkia mallien ominaisuustageja ei voitu päivittää. Näytetään välimuistin tagit.

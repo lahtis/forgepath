@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Import cloud model capabilities from Models.dev and OpenRouter as searchable SQLite tags in GTK4.
 - Clarify how the routing plan separates sourced model capabilities and prices from pool tag preferences.
 - Support Firejail profiles and the gVisor runsc runtime for allowlisted shell commands.
 - Document the planned per-service and per-model thinking and temperature controls, run overrides, and budget-aware adaptation.

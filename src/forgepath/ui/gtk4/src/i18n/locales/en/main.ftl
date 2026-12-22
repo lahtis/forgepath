@@ -1085,3 +1085,16 @@ free-api-cost-typical-cost = Typical cost
 free-api-cost-highest-cost = Highest cost
 ui-project-firejail-executable = Firejail executable
 ui-project-firejail-profile = Absolute path to the Firejail profile
+
+ui-cloud-model-tag-video = Video
+ui-cloud-model-tag-tool-calling = Tool calling
+ui-cloud-model-tag-structured-output = Structured output
+ui-cloud-model-tag-image-input = Image input
+ui-cloud-model-tag-image-output = Image output
+ui-cloud-model-tag-audio-input = Audio input
+ui-cloud-model-tag-audio-output = Audio output
+ui-cloud-model-tag-video-input = Video input
+ui-cloud-model-tag-video-output = Video output
+ui-cloud-model-tag-open-weights = Open weights
+ui-cloud-model-metadata-loading = Updating model capability tags…
+ui-cloud-model-metadata-failed = Some model capability tags could not be updated. Cached tags are shown.

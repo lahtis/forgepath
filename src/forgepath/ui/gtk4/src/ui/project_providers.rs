@@ -741,7 +741,7 @@ const CLOUD_MODEL_TAG_GROUPS: [(&str, &[&str]); 5] = [
     (
         "purpose",
         &[
-            "coding", "text", "images", "audio", "data_analysis", "chat",
+            "coding", "text", "images", "audio", "video", "data_analysis", "chat",
             "architecture", "security", "security_review", "auditing",
         ],
     ),
@@ -752,9 +752,16 @@ const CLOUD_MODEL_TAG_GROUPS: [(&str, &[&str]); 5] = [
             "classification", "code_review", "risk_assessment", "compliance_review",
         ],
     ),
-    ("features", &["multimodal", "long_context", "fast", "slow", "reasoning", "balanced", "strong", "weak"]),
+    (
+        "features",
+        &[
+            "multimodal", "long_context", "fast", "slow", "reasoning", "balanced", "strong", "weak",
+            "tool_calling", "structured_output", "image_input", "image_output",
+            "audio_input", "audio_output", "video_input", "video_output",
+        ],
+    ),
     ("pricing", &["free_tier", "paid", "api_pricing", "cheap", "affordable", "expensive"]),
-    ("origin", &["european", "open_source", "local"]),
+    ("origin", &["european", "open_source", "open_weights", "local"]),
 ];
 
 fn cloud_model_question_tags(lang: Lang) -> String {
@@ -813,17 +820,16 @@ fn append_cloud_model_tags(
     tag_line: &gtk4::Box,
     store: &CloudTagStore,
     key: &(String, String),
-    tags: &[String],
     price_tiers: std::rc::Rc<std::cell::Cell<(bool, bool)>>,
     lang: Lang,
-) {
+) -> gtk4::Label {
     let model = &key.1;
     let summary = gtk4::Label::builder()
         .xalign(0.0)
         .wrap(true)
         .wrap_mode(gtk4::pango::WrapMode::WordChar)
         .build();
-    show_cloud_model_tags(&summary, lang, tags);
+    show_cloud_model_tags(&summary, lang, &store.borrow().display_tags(key));
     tag_line.append(&summary);
 
     let edit_label = i18n::t(lang, "ui-cloud-model-tag-edit");
@@ -844,7 +850,7 @@ fn append_cloud_model_tags(
     {
         let (store, key) = (store.clone(), key.clone());
         ask.connect_clicked(move |button| {
-            let tags: Vec<_> = store.borrow().tags(&key).into_iter().collect();
+            let tags = store.borrow().display_tags(&key);
             let labels = if tags.is_empty() {
                 i18n::t(lang, "ui-cloud-model-tag-none")
             } else {
@@ -860,8 +866,10 @@ fn append_cloud_model_tags(
         });
     }
     let (store, key) = (store.clone(), key.clone());
+    let summary_for_edit = summary.clone();
     edit.connect_clicked(move |button| {
         let tags = store.borrow().tags(&key);
+        let imported = store.borrow().automatic_tags(&key);
         let model = &key.1;
         let dialog = gtk4::Dialog::builder()
             .title(format!("{edit_label}: {model}"))
@@ -903,7 +911,7 @@ fn append_cloud_model_tags(
                 let automatic = match id {
                     "free_tier" => free,
                     "paid" => paid,
-                    _ => false,
+                    _ => imported.contains(id),
                 };
                 check.set_active(automatic || tags.contains(id));
                 check.set_sensitive(!automatic);
@@ -920,7 +928,7 @@ fn append_cloud_model_tags(
         dialog.add_button(&i18n::t(lang, "common-save"), gtk4::ResponseType::Accept);
 
         let (store, key) = (store.clone(), key.clone());
-        let summary = summary.clone();
+        let summary = summary_for_edit.clone();
         dialog.connect_response(move |dialog, response| {
             if response == gtk4::ResponseType::Accept {
                 let tags: Vec<String> = choices.iter().filter(|(_, check)| check.is_active())
@@ -931,13 +939,14 @@ fn append_cloud_model_tags(
                     }
                     saved.extend(tags);
                 });
-                let saved: Vec<_> = store.borrow().tags(&key).into_iter().collect();
+                let saved = store.borrow().display_tags(&key);
                 show_cloud_model_tags(&summary, lang, &saved);
             }
             dialog.close();
         });
         dialog.present();
     });
+    summary
 }
 
 struct CloudModelHelpPage {
@@ -951,6 +960,7 @@ struct CloudModelHelpPage {
 struct CloudModelHelpWidgets {
     frame: gtk4::Frame,
     model_rows: Vec<gtk4::Box>,
+    tag_summaries: Vec<gtk4::Label>,
 }
 
 fn build_cloud_model_help_page(
@@ -967,6 +977,7 @@ fn build_cloud_model_help_page(
     rows.set_margin_end(8);
     let mut entries = Vec::new();
     let mut model_rows = Vec::new();
+    let mut tag_summaries = Vec::new();
     for model in &page.models {
         let model_row = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
         let check = gtk4::CheckButton::with_label(model.as_str());
@@ -991,8 +1002,7 @@ fn build_cloud_model_help_page(
                     store.borrow_mut().set_selected(&key, check.is_active());
                 });
             }
-            let tags: Vec<_> = store.borrow().tags(&key).into_iter().collect();
-            append_cloud_model_tags(&model_row, &tag_line, store, &key, &tags, price_tiers, lang);
+            tag_summaries.push(append_cloud_model_tags(&model_row, &tag_line, store, &key, price_tiers, lang));
         }
         model_row.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
         rows.append(&model_row);
@@ -1019,7 +1029,7 @@ fn build_cloud_model_help_page(
     rows.append(&status);
     let frame = gtk4::Frame::new(Some(&page.label));
     frame.set_child(Some(&rows));
-    CloudModelHelpWidgets { frame, model_rows }
+    CloudModelHelpWidgets { frame, model_rows, tag_summaries }
 }
 
 pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::PathBuf, lang: Lang,
@@ -1237,6 +1247,15 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         }
     }
 
+    let metadata_refresh = store.as_ref().map(|store| (
+        std::rc::Rc::downgrade(store),
+        crate::services::model_help_tags::ModelHelpTags::refresh_automatic(database.clone()),
+    ));
+    let metadata_status = gtk4::Label::builder().xalign(0.0).wrap(true).build();
+    metadata_status.set_visible(metadata_refresh.is_some());
+    metadata_status.set_label(&t.text("ui-cloud-model-metadata-loading"));
+    model_panel.append(&metadata_status);
+
     let mut pages = Vec::new();
     for (id, (label, models)) in catalog {
         if models.is_empty() {
@@ -1261,7 +1280,9 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     groups.append(&empty);
 
     let page = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let metadata_reloaded = std::rc::Rc::new(std::cell::Cell::new(false));
     let refresh = std::rc::Rc::new({
+        let metadata_reloaded = metadata_reloaded.clone();
         let prices = prices.clone();
         let projects = projects.clone();
         let page = page.clone();
@@ -1295,7 +1316,17 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             let query = search.text().trim().to_lowercase();
             let current = page.get();
             let mut matching = 0;
+            let update_tags = metadata_reloaded.replace(false);
             for provider in &pages {
+                if update_tags {
+                    if let (Some(widgets), Some(store)) = (provider.rendered.get(), store.as_ref()) {
+                        let store = store.borrow();
+                        for (model, label) in provider.models.iter().zip(&widgets.tag_summaries) {
+                            let key = (provider.id.clone(), model.clone());
+                            show_cloud_model_tags(label, lang, &store.display_tags(&key));
+                        }
+                    }
+                }
                 let provider_matches = provider.provider_search_text.contains(&query);
                 let included = !active_only.is_active()
                     || active_providers.is_some_and(|providers| providers.contains(&provider.id));
@@ -1348,6 +1379,50 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             refresh();
         })
     };
+    if let Some((store, receiver)) = metadata_refresh {
+        let status = metadata_status.downgrade();
+        let refresh = std::rc::Rc::downgrade(&refresh);
+        let reset_filters = std::rc::Rc::downgrade(&reset_filters);
+        let search = search.downgrade();
+        gtk4::glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
+            use gtk4::glib::ControlFlow;
+            use std::sync::mpsc::TryRecvError;
+
+            let (Some(status), Some(store), Some(refresh)) =
+                (status.upgrade(), store.upgrade(), refresh.upgrade())
+            else {
+                return ControlFlow::Break;
+            };
+            let mut errors = match receiver.try_recv() {
+                Ok(errors) => errors,
+                Err(TryRecvError::Empty) => return ControlFlow::Continue,
+                Err(TryRecvError::Disconnected) => {
+                    status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-failed"));
+                    return ControlFlow::Break;
+                }
+            };
+            let reload = store.borrow_mut().reload_automatic();
+            if let Err(error) = reload {
+                errors.push(error.to_string());
+            } else {
+                metadata_reloaded.set(true);
+                if let Some(reset) = reset_filters.upgrade().filter(|_| {
+                    search.upgrade().is_some_and(|search| !search.text().trim().is_empty())
+                }) {
+                    reset();
+                } else {
+                    refresh();
+                }
+            }
+            if errors.is_empty() {
+                status.set_visible(false);
+            } else {
+                status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-failed"));
+                status.set_tooltip_text(Some(&errors.join("\n")));
+            }
+            ControlFlow::Break
+        });
+    }
     prices.borrow_mut().on_reload = Some(std::rc::Rc::downgrade(&reset_filters));
     {
         let reset_filters = reset_filters.clone();

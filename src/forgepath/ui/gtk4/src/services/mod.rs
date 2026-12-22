@@ -27,3 +27,6 @@ pub mod model_help_tags;
 
 #[cfg(feature = "gui")]
 pub mod free_api_routes;
+
+#[cfg(feature = "gui")]
+mod model_help_metadata;

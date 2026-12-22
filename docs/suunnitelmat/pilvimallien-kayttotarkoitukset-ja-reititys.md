@@ -11,6 +11,8 @@ GTK4:n **Pilvimallien valinta-apu** toimii lähtökohtana. Sen SQLite-tietokanta
 - Tallenna tiedon lähde ja tarkistuspäivä. Käyttäjän merkintä, tarjoajan dokumentaatio ja toteutuneen ajon havainto pitää voida tunnistaa erikseen. Tekoälyn arvio voidaan ottaa talteen käyttäjän vahvistamana merkintänä.
 - Näytä valinta-avussa käyttötarkoitus, hintatasot ja tietojen lähde. Haku voi rajata käyttötarkoituksen ja hintatason perusteella. Säilytä vanhat tagit tietokannan päivityksessä ja käsittele puuttuvat hintatiedot tuntemattomina.
 
+GTK4 lukee automaattiset ominaisuustagit taustalla [Models.dev-katalogista](https://models.dev/api.json) ja [OpenRouterin Models API:sta](https://openrouter.ai/docs/api/api-reference/models/get-models). OpenRouterin reitit täsmäävät sen omiin mallitunnuksiin, myös varianttien osalta. Google AI Studion tunniste täsmäytetään Models.devin `google`-tarjoajaan ja vertailussa sallitaan Googlen `models/`-etuliite. Muille tarjoajille käytetään vastaavaa tarjoaja–malli-avainta, jos se löytyy katalogista. Tuonti tallentaa ilmoitetut modaliteetit, työkalukutsut, rakenteisen vastauksen, päättelyn ja saatavilla olevat tiedot avoimista painoista. Käyttötarkoituksia ja roolisopivuutta koskevat arviot säilyvät käyttäjän merkintöinä. SQLite säilyttää automaattisen tagin lähteen ja tarkistusajan. Hinnoittelutagit tulevat hintatuonnista.
+
 Hyväksyntä. Sama mallitunnus voi olla yhdellä tarjoajalla ilmainen ja toisella maksullinen. Yhdelle tarjoajan mallille voi merkitä molemmat tasot, ja vanhat merkinnät näkyvät edelleen.
 
 ## ML-PRICE-4 — Pilvimallien API-hintaseuranta
