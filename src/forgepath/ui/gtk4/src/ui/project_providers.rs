@@ -1323,17 +1323,72 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
 
     let page = std::rc::Rc::new(std::cell::Cell::new(0usize));
     let metadata_reloaded = std::rc::Rc::new(std::cell::Cell::new(false));
-    let filters_changed = std::rc::Rc::new(std::cell::Cell::new(true));
-    let refresh = std::rc::Rc::new({
-        let metadata_reloaded = metadata_reloaded.clone();
-        let filters_changed = filters_changed.clone();
-        let prices = prices.clone();
-        let projects = projects.clone();
+    let matches = std::rc::Rc::new(std::cell::RefCell::new(Vec::<CloudModelMatches>::new()));
+    let show_page = std::rc::Rc::new({
+        let matches = matches.clone();
+        let pages = pages.clone();
+        let shown_page = shown_page.clone();
         let page = page.clone();
-        let search = search.downgrade();
+        let prices = prices.clone();
+        let summaries = summaries.clone();
         let previous = previous.downgrade();
         let next = next.downgrade();
         let adjustment = scroll.vadjustment();
+        move || {
+            let (Some(previous), Some(next)) = (previous.upgrade(), next.upgrade()) else { return };
+            let matches = matches.borrow();
+            let matching = matches.len();
+            let current = page.get().min(matching.saturating_sub(1));
+            page.set(current);
+            let visible = matches.get(current);
+            let next_page = visible.map(|matched| matched.provider);
+            shown_page.set(next_page);
+            let mut list_changed = false;
+            if let Some(matched) = visible {
+                let provider = &pages[matched.provider];
+                let selection = matched.selection.get_or_init(|| {
+                    let items = gtk4::gio::ListStore::new::<gtk4::glib::BoxedAnyObject>();
+                    let rows: Vec<_> = matched.models.iter().map(|&index| {
+                        gtk4::glib::BoxedAnyObject::new((provider.id.clone(), provider.models[index].clone()))
+                    }).collect();
+                    items.splice(0, 0, &rows);
+                    gtk4::NoSelection::new(Some(items))
+                });
+                let model = selection.upcast_ref::<gtk4::SelectionModel>();
+                if model_list.model().as_ref() != Some(model) {
+                    model_list.set_model(Some(selection));
+                    provider_label.set_label(&provider.label);
+                    list_changed = true;
+                }
+            } else if model_list.model().is_some() {
+                model_list.set_model(None::<&gtk4::NoSelection>);
+                list_changed = true;
+            }
+            scroll.set_visible(visible.is_some());
+            provider_label.set_visible(visible.is_some());
+            ask_provider.set_visible(visible.is_some());
+            if list_changed {
+                ask_status.set_label("");
+                summaries.borrow_mut().retain(|_, label| label.upgrade().is_some());
+                prices.borrow_mut().prune_rows();
+                adjustment.set_value(0.0);
+            }
+            empty.set_visible(matching == 0);
+            page_label.set_visible(matching > 0);
+            if matching > 0 {
+                page_label.set_label(&format!("{} / {matching}", current + 1));
+            }
+            previous.set_sensitive(current > 0);
+            next.set_sensitive(current + 1 < matching);
+        }
+    });
+    let refresh = std::rc::Rc::new({
+        let metadata_reloaded = metadata_reloaded.clone();
+        let prices = prices.clone();
+        let projects = projects.clone();
+        let page = page.clone();
+        let show_page = show_page.clone();
+        let search = search.downgrade();
         let active_only = active_only.downgrade();
         let free_routes = free_routes.downgrade();
         let paid_routes = paid_routes.downgrade();
@@ -1341,28 +1396,15 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let input_cost = input_cost.downgrade();
         let output_cost = output_cost.downgrade();
         let project_picker = project_picker.downgrade();
-        let matches = std::cell::RefCell::new(Vec::<CloudModelMatches>::new());
         let tag_search_labels = std::cell::RefCell::new(BTreeMap::<String, String>::new());
-        let previous_revision = std::cell::Cell::new(0);
-        let price_date = std::cell::RefCell::new(String::new());
-        move || {
-            let (Some(search), Some(previous), Some(next)) =
-                (search.upgrade(), previous.upgrade(), next.upgrade())
+        move |keep_provider: bool| {
+            let (Some(search), Some(active_only), Some(project_picker)) =
+                (search.upgrade(), active_only.upgrade(), project_picker.upgrade())
             else {
                 return;
             };
-            let (Some(active_only), Some(project_picker)) =
-                (active_only.upgrade(), project_picker.upgrade())
-            else {
-                return;
-            };
-
             let today = crate::services::free_api_routes::current_price_date();
-            let date_changed = *price_date.borrow() != today;
-            let revision = store.as_ref().map_or(0, |store| store.borrow().tag_revision());
-            let tags_edited = previous_revision.replace(revision) != revision;
-            let update_tags = metadata_reloaded.replace(false);
-            if update_tags {
+            if metadata_reloaded.replace(false) {
                 if let Some(store) = &store {
                     let store = store.borrow();
                     summaries.borrow_mut().retain(|key, label| {
@@ -1375,11 +1417,8 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                     });
                 }
             }
-
-            let mut matches = matches.borrow_mut();
-            let rebuild_matches = filters_changed.replace(false) || update_tags || tags_edited || date_changed;
-            if rebuild_matches {
-                *price_date.borrow_mut() = today.clone();
+            {
+                let mut matches = matches.borrow_mut();
                 let free_selected = free_routes.upgrade().is_some_and(|check| check.is_active());
                 prices.borrow_mut().set_free_only(free_selected, lang);
                 let paid_selected = paid_routes.upgrade().is_some_and(|check| check.is_active());
@@ -1395,7 +1434,8 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                 let prices = prices.borrow();
                 let store = store.as_ref().map(|store| store.borrow());
                 let mut tag_search_labels = tag_search_labels.borrow_mut();
-                matches.clear();
+                let mut previous: BTreeMap<_, _> = std::mem::take(&mut *matches).into_iter()
+                    .map(|matched| (matched.provider, matched)).collect();
                 for (index, provider) in pages.iter().enumerate() {
                     if active_only.is_active() && !active_providers.is_some_and(|ids| ids.contains(&provider.id)) {
                         continue;
@@ -1427,62 +1467,29 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                         matched.then_some(model_index)
                     }).collect();
                     if !matched_models.is_empty() {
-                        matches.push(CloudModelMatches {
-                            provider: index,
-                            models: matched_models,
-                            selection: std::cell::OnceCell::new(),
-                        });
+                        let selection = previous.remove(&index)
+                            .filter(|matched| matched.models == matched_models)
+                            .map_or_else(std::cell::OnceCell::new, |matched| matched.selection);
+                        matches.push(CloudModelMatches { provider: index, models: matched_models, selection });
                     }
                 }
-            }
-
-            let matching = matches.len();
-            let current = page.get().min(matching.saturating_sub(1));
-            page.set(current);
-            let visible = matches.get(current);
-            let next_page = visible.map(|matched| matched.provider);
-            if shown_page.replace(next_page) != next_page || rebuild_matches {
-                if let Some(matched) = visible {
-                    let provider = &pages[matched.provider];
-                    let selection = matched.selection.get_or_init(|| {
-                        let items = gtk4::gio::ListStore::new::<gtk4::glib::BoxedAnyObject>();
-                        let rows: Vec<_> = matched.models.iter().map(|&index| {
-                            gtk4::glib::BoxedAnyObject::new((provider.id.clone(), provider.models[index].clone()))
-                        }).collect();
-                        items.splice(0, 0, &rows);
-                        gtk4::NoSelection::new(Some(items))
-                    });
-                    model_list.set_model(Some(selection));
-                    provider_label.set_label(&provider.label);
+                if keep_provider {
+                    if let Some(index) = shown_page.get().and_then(|provider| {
+                        matches.iter().position(|matched| matched.provider == provider)
+                    }) {
+                        page.set(index);
+                    }
                 } else {
-                    model_list.set_model(None::<&gtk4::NoSelection>);
+                    page.set(0);
                 }
-                scroll.set_visible(visible.is_some());
-                provider_label.set_visible(visible.is_some());
-                ask_provider.set_visible(visible.is_some());
-                ask_status.set_label("");
-                summaries.borrow_mut().retain(|_, label| label.upgrade().is_some());
-                prices.borrow_mut().prune_rows();
             }
-            empty.set_visible(matching == 0);
-            page_label.set_visible(matching > 0);
-            if matching > 0 {
-                page_label.set_label(&format!("{} / {matching}", current + 1));
-            }
-            previous.set_sensitive(current > 0);
-            next.set_sensitive(current + 1 < matching);
-            adjustment.set_value(0.0);
+            show_page();
         }
     });
-    refresh();
+    refresh(false);
     let reset_filters: std::rc::Rc<dyn Fn()> = {
         let refresh = refresh.clone();
-        let page = page.clone();
-        std::rc::Rc::new(move || {
-            filters_changed.set(true);
-            page.set(0);
-            refresh();
-        })
+        std::rc::Rc::new(move || refresh(false))
     };
     if let Some(store) = save_store {
         let status = save_status.downgrade();
@@ -1495,7 +1502,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                 Ok(()) => {
                     status.set_label(&i18n::t(lang, "ui-cloud-model-tag-saved"));
                     metadata_reloaded.set(true);
-                    refresh();
+                    refresh(true);
                 }
                 Err(error) => status.set_label(&i18n::tf(
                     lang, "ui-settings-save-failed", &[("error", &error.to_string())],
@@ -1506,8 +1513,6 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
     if let Some((store, receiver)) = metadata_refresh {
         let status = metadata_status.downgrade();
         let refresh = std::rc::Rc::downgrade(&refresh);
-        let reset_filters = std::rc::Rc::downgrade(&reset_filters);
-        let search = search.downgrade();
         gtk4::glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
             use gtk4::glib::ControlFlow;
             use std::sync::mpsc::TryRecvError;
@@ -1531,13 +1536,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                     errors.push(error.to_string());
                 } else {
                     metadata_reloaded.set(true);
-                    if let Some(reset) = reset_filters.upgrade().filter(|_| {
-                        search.upgrade().is_some_and(|search| !search.text().trim().is_empty())
-                    }) {
-                        reset();
-                    } else {
-                        refresh();
-                    }
+                    refresh(true);
                 }
             }
             if errors.is_empty() {
@@ -1549,7 +1548,12 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             ControlFlow::Break
         });
     }
-    prices.borrow_mut().on_reload = Some(std::rc::Rc::downgrade(&reset_filters));
+    let on_price_reload: std::rc::Rc<dyn Fn()> = {
+        let refresh = refresh.clone();
+        std::rc::Rc::new(move || refresh(true))
+    };
+    prices.borrow_mut().on_reload = Some(std::rc::Rc::downgrade(&on_price_reload));
+
     {
         let reset_filters = reset_filters.clone();
         search.connect_search_changed(move |_| reset_filters());
@@ -1575,11 +1579,11 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         picker.connect_changed(move |_| reset_filters());
     }
     {
-        let refresh = refresh.clone();
+        let show_page = show_page.clone();
         let page = page.clone();
         previous.connect_clicked(move |_| {
             page.set(page.get().saturating_sub(1));
-            refresh();
+            show_page();
         });
     }
     {
@@ -1592,14 +1596,13 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             reset_filters();
         });
     }
-    {
+    let project_changed = {
         let reset_filters = reset_filters.clone();
-        project_picker.connect_changed(move |_| reset_filters());
-    }
+        project_picker.connect_changed(move |_| reset_filters())
+    };
     {
         let picker = project_picker.downgrade();
         let active_only = active_only.downgrade();
-        let reset_filters = reset_filters.clone();
         window.connect_show(move |_| {
             let (Some(picker), Some(active_only)) = (picker.upgrade(), active_only.upgrade()) else {
                 return;
@@ -1612,6 +1615,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                     .cloned().collect();
                 (project.path.clone(), providers)
             }).collect();
+            picker.block_signal(&project_changed);
             picker.remove_all();
             for project in &saved {
                 picker.append(Some(&project.path), &project.name);
@@ -1619,16 +1623,17 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             if !selected.is_some_and(|id| picker.set_active_id(Some(&id))) {
                 picker.set_active((!saved.is_empty()).then_some(0));
             }
+            picker.unblock_signal(&project_changed);
             if saved.is_empty() {
                 active_only.set_active(false);
             }
             active_only.set_sensitive(!saved.is_empty());
-            reset_filters();
+            on_price_reload();
         });
     }
     next.connect_clicked(move |_| {
         page.set(page.get() + 1);
-        refresh();
+        show_page();
     });
     window.set_child(Some(&content));
     window

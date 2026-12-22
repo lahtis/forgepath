@@ -177,7 +177,19 @@ impl ModelPrices {
     pub fn reload(prices: &Rc<RefCell<Self>>, database: PathBuf, lang: Lang) {
         let (sender, receiver) = mpsc::channel();
         if std::thread::Builder::new().spawn(move || {
-            let _ = sender.send(free_api_routes::PriceCache::read(&database));
+            let result = free_api_routes::PriceCache::read(&database).map(|cache| {
+                let today = free_api_routes::current_price_date();
+                let mut input_range = CostRange::default();
+                let mut output_range = CostRange::default();
+                for price in cache.paid_prices() {
+                    let input = free_api_routes::effective_token_price(&price.input, &today);
+                    let output = free_api_routes::effective_token_price(&price.output, &today);
+                    input_range.observe(minimum_amount(&input.current));
+                    output_range.observe(minimum_amount(&output.current));
+                }
+                (cache, input_range, output_range)
+            });
+            let _ = sender.send(result);
         }).is_err() {
             return;
         }
@@ -185,17 +197,8 @@ impl ModelPrices {
         gtk4::glib::timeout_add_local(Duration::from_millis(75), move || {
             let Some(prices) = prices.upgrade() else { return gtk4::glib::ControlFlow::Break };
             match receiver.try_recv() {
-                Ok(Ok(cache)) => {
+                Ok(Ok((cache, input_range, output_range))) => {
                     let mut prices = prices.borrow_mut();
-                    let today = free_api_routes::current_price_date();
-                    let mut input_range = CostRange::default();
-                    let mut output_range = CostRange::default();
-                    for price in cache.paid_prices() {
-                        let input = free_api_routes::effective_token_price(&price.input, &today);
-                        let output = free_api_routes::effective_token_price(&price.output, &today);
-                        input_range.observe(minimum_amount(&input.current));
-                        output_range.observe(minimum_amount(&output.current));
-                    }
                     prices.input_range = input_range;
                     prices.output_range = output_range;
                     prices.cache = Some(cache);

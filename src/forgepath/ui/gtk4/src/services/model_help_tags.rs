@@ -21,7 +21,7 @@ fn sync_shared_tags(transaction: &rusqlite::Transaction<'_>) -> rusqlite::Result
             FROM models
          ), model_groups AS (
             SELECT provider, model, identity,
-                CASE WHEN lower(substr(identity, -5)) = ':free'
+                CASE WHEN lower(substr(identity, -5)) IN (':free', '-free')
                      THEN substr(identity, 1, length(identity) - 5) ELSE identity END AS base_id
             FROM model_keys
          ), direct_tags AS (
@@ -55,7 +55,6 @@ pub struct ModelHelpTags {
     tags: TagsByModel,
     automatic_tags: TagsByModel,
     dirty: BTreeSet<ModelKey>,
-    tag_revision: u64,
     selected: BTreeSet<ModelKey>,
     dirty_selection: BTreeSet<ModelKey>,
 }
@@ -213,7 +212,6 @@ impl ModelHelpTags {
             automatic_tags,
             tags,
             dirty: BTreeSet::new(),
-            tag_revision: 0,
             selected,
             dirty_selection: BTreeSet::new(),
         })
@@ -304,17 +302,26 @@ impl ModelHelpTags {
     ) -> std::sync::mpsc::Receiver<(bool, Vec<String>)> {
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = sender.send(super::model_help_metadata::refresh(&path, google_key_env.as_deref()));
+            let (updated, mut errors) = super::model_help_metadata::refresh(&path, google_key_env.as_deref());
+            if updated {
+                let result = (|| -> rusqlite::Result<()> {
+                    let mut connection = Connection::open(&path)?;
+                    connection.pragma_update(None, "foreign_keys", true)?;
+                    let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+                    sync_shared_tags(&transaction)?;
+                    transaction.commit()
+                })();
+                if let Err(error) = result {
+                    errors.push(error.to_string());
+                }
+            }
+            let _ = sender.send((updated, errors));
         });
         receiver
     }
 
     pub fn reload_automatic(&mut self) -> rusqlite::Result<()> {
-        let transaction = self.connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        sync_shared_tags(&transaction)?;
-        let automatic_tags = Self::load_automatic_tags(&transaction)?;
-        transaction.commit()?;
-        self.automatic_tags = automatic_tags;
+        self.automatic_tags = Self::load_automatic_tags(&self.connection)?;
         Ok(())
     }
 
@@ -352,14 +359,9 @@ impl ModelHelpTags {
         self.dirty_selection.insert(key.clone());
     }
 
-    pub fn tag_revision(&self) -> u64 {
-        self.tag_revision
-    }
-
     pub fn edit(&mut self, key: &ModelKey, edit: impl FnOnce(&mut BTreeSet<String>)) {
         edit(self.tags.entry(key.clone()).or_default());
         self.dirty.insert(key.clone());
-        self.tag_revision = self.tag_revision.wrapping_add(1);
     }
 
     pub fn save(&mut self) -> rusqlite::Result<()> {
