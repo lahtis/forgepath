@@ -1502,9 +1502,21 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let reset_filters = reset_filters.clone();
         search.connect_search_changed(move |_| reset_filters());
     }
-    for check in [&free_routes, &paid_routes, &unknown_routes] {
+    for (check, other) in [(&free_routes, &paid_routes), (&paid_routes, &free_routes)] {
         let reset_filters = reset_filters.clone();
-        check.connect_toggled(move |_| reset_filters());
+        let other = other.downgrade();
+        check.connect_toggled(move |check| {
+            if let Some(other) = other.upgrade().filter(|other| check.is_active() && other.is_active()) {
+                // The other control's toggled handler applies the final selection.
+                other.set_active(false);
+            } else {
+                reset_filters();
+            }
+        });
+    }
+    {
+        let reset_filters = reset_filters.clone();
+        unknown_routes.connect_toggled(move |_| reset_filters());
     }
     for picker in [&input_cost, &output_cost] {
         let reset_filters = reset_filters.clone();

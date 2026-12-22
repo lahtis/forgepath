@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 - Tag cloud model identifiers ending in a separate free suffix and include them in the free model filter.
-- Add separate free, paid-only, and unknown API route filters to the GTK4 cloud model picker.
+- Add separate free, paid-only, and unknown API route filters to the GTK4 cloud model picker. Free and paid-only selections are mutually exclusive.
 - Import tags for newly added cloud models without invalidating the other models’ tag cache.
 - Reuse translated model tag search labels and cache successful catalog tag refreshes in SQLite.
 - Cache cloud model filter results across page changes in GTK4.
