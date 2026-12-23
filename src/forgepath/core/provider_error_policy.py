@@ -154,6 +154,42 @@ def _is_code(value: Any) -> bool:
     return type(value) in (str, int) and value != ""
 
 
+def _collect_attempt_statuses(payload: Mapping[str, Any], parse: Mapping[str, Any]) -> list[int]:
+    raw_paths = parse.get("attempts_status_fields", ["attempts[].status"])
+    if not isinstance(raw_paths, list):
+        return []
+    out: list[int] = []
+    for raw in raw_paths:
+        if not isinstance(raw, str) or not raw:
+            continue
+        if raw.count("[]") == 1:
+            left, right = raw.split("[]", 1)
+            arr_name = left.strip(".")
+            field = right.lstrip(".")
+            arr = payload.get(arr_name) if arr_name and "." not in arr_name else read_path(payload, [s for s in arr_name.split(".") if s])
+            if not isinstance(arr, list):
+                continue
+            for item in arr:
+                if not isinstance(item, Mapping):
+                    continue
+                value = read_path(item, [s for s in field.split(".") if s]) if field else MISSING
+                if type(value) is int:
+                    out.append(value)
+            continue
+        value = read_path(payload, [s for s in raw.split(".") if s])
+        if type(value) is int:
+            out.append(value)
+        elif isinstance(value, list):
+            out.extend(v for v in value if type(v) is int)
+    seen: set[int] = set()
+    uniq: list[int] = []
+    for v in out:
+        if v not in seen:
+            seen.add(v)
+            uniq.append(v)
+    return uniq
+
+
 @dataclass(frozen=True)
 class ErrorPolicyMatch:
     rule_id: str | None
@@ -237,11 +273,13 @@ class ProviderErrorPolicy:
                 is_http_error_status, diagnostics, label="status",
             )
             status = int(body_status) if body_status is not MISSING else norm.http_status
+        attempts_statuses = _collect_attempt_statuses(payload, parse)
         case = {
             "status": status, "http_status": wire_status, "body_code": body_code,
             "provider_code": provider_code, "text": text, "provider": self.provider, "model": model,
             "body": payload, "headers": {"x-error-code": error_code_header} if error_code_header else {},
             "request": request_meta or {}, "exception": {"type": exception_type} if exception_type else {},
+            "attempts_statuses": attempts_statuses,
         }
         match = evaluate_error_rules(
             self.data, {key: value for key, value in case.items() if value is not None},

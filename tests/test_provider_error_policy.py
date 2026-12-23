@@ -916,3 +916,43 @@ def test_invalid_layered_policies_fail_before_routing(tmp_path, filename, conten
     path = write_config_file(tmp_path / "config.toml", _config(filename))
     with pytest.raises(ValueError, match=error):
         AgentConfig.load(path, read_dotenv=False)
+
+def test_grexlabs_downstream_429_attempts_classified_as_rate_limit(tmp_path, monkeypatch):
+    template = Path(__file__).resolve().parents[1] / "src/forgepath/data/error-rules/grexlabs-error-rules.toml"
+    data = _config(str(template))
+    data["router_templates"]["groq-pilot"]["provider"] = "grexlabs"
+    data["providers"]["groq"]["base_url"] = "https://provider.example/v1"
+    path = write_config_file(tmp_path / "config.toml", data)
+    router = ModelRouter.from_config(AgentConfig.load(path, read_dotenv=False))
+    events = []
+
+    def post(url, *_args, **_kwargs):
+        if "backup.example" in url:
+            return JSONPostResponse({"choices": [{"message": {"content": "ok"}}]}, http_status=200)
+        raise SafeHTTPError(
+            "Simulated provider response", kind="http_status", status_code=503,
+            response_body=json.dumps({
+                "error": "All LLM providers are unavailable. Please retry shortly.",
+                "attempts": [
+                    {"provider": "kepler", "status": 429, "error": "HTTP 429"},
+                    {"provider": "freeai", "status": 429, "error": "HTTP 429"},
+                    {"provider": "cehpoint", "status": 0, "error": "timeout"},
+                ],
+            }),
+        )
+
+    monkeypatch.setattr("forgepath.core.providers.openai_compat._post_json_via_safe_utils", post)
+    monkeypatch.setattr("forgepath.core.router.random.uniform", lambda *_args: 1.0)
+    monkeypatch.setattr("forgepath.core.router.record_event", lambda event, **fields: events.append((event, fields)))
+    trace = start_request()
+    try:
+        assert router.complete("coder", "system", "hello").provider_used == "backup"
+    finally:
+        end_request()
+
+    error = trace.records[0]
+    assert error.error_code == "RATE_LIMIT_EXCEEDED"
+    assert error.meta["error_rule"] == "downstream-rate-limit-in-503"
+    assert error.meta["retryable"] is True
+    openings = [fields["cooldown_seconds"] for name, fields in events if name == "circuit_open"]
+    assert openings == [60.0]

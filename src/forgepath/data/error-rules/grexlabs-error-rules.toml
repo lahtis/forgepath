@@ -112,6 +112,11 @@ when = { status = 502 }
 code = "SERVICE_UNAVAILABLE"
 
 [[rule]]
+id = "downstream-rate-limit-in-503"
+when = { status = 503, attempts_status_any = [429] }
+code = "RATE_LIMIT_EXCEEDED"
+
+[[rule]]
 id = "service-unavailable-503"
 when = { status = 503 }
 code = "SERVICE_UNAVAILABLE"
@@ -188,22 +193,6 @@ base_max_seconds = 60
 temporary = true
 cooldown = "transient"
 base_max_seconds = 60
-
-[policy.REASONING_ONLY]
-temporary = true
-cooldown = "none"
-hint = "Kasvata max_tokens-rajaa tai lue reasoning-kenttä."
-
-[policy.EMPTY_CONTENT]
-temporary = true
-cooldown = "transient"
-base_max_seconds = 15
-
-[policy.MODEL_OUTPUT_INVALID]
-temporary = false
-cooldown = "quarantine"
-quarantine_hours = 12
-backoff_growth = false
 
 [policy.UNKNOWN_ERROR]
 temporary = false

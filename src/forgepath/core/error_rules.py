@@ -14,6 +14,7 @@ CONDITION_TYPES = {
     "provider_code_in": (list,),
     "body_code": (str, list),  # Legacy Blueprint export.
     "text_contains": (str, list),
+    "attempts_status_any": (list,),
 }
 
 
@@ -31,7 +32,7 @@ def _validate_conditions(rule: dict[str, Any]) -> None:
             for predicate in value:
                 validate_field_predicate(predicate)
             continue
-        item_type = int if key == "status_in" else str
+        item_type = int if key in ("status_in", "attempts_status_any") else str
         if type(value) not in allowed_types or (
             isinstance(value, list) and (not value or any(type(item) is not item_type for item in value))
         ):
@@ -52,6 +53,10 @@ def _matches(rule: dict[str, Any], case: dict[str, Any], *, check_text: bool = T
         return False
     if "provider_code_in" in when and case.get("provider_code") not in when["provider_code_in"]:
         return False
+    if "attempts_status_any" in when:
+        statuses = case.get("attempts_statuses")
+        if not isinstance(statuses, list) or not any(s in when["attempts_status_any"] for s in statuses if type(s) is int):
+            return False
     if "body_code" in when:
         codes = when["body_code"]
         if isinstance(codes, str):
