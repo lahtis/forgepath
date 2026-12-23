@@ -536,11 +536,10 @@ pub fn append_choices(
                 }
                 let (available_ids, names): (Vec<_>, Vec<_>) = rows
                     .iter()
-                    .filter(|(id, _, mode, assigned, instance)| {
-                        let eligible =
-                            mode.selected() == 0 || (assigned.selected() == index as u32);
-                        eligible
-                            && !order.contains(id)
+                    .filter(|(id, _, _mode, _assigned, instance)| {
+                        // Allow any provider not already in this backup list and not a base engine
+                        // that is represented by a local-instance row.
+                        !order.contains(id)
                             && (instance.is_some()
                                 || !rows.iter().any(|row| {
                                     row.4
@@ -575,9 +574,6 @@ pub fn append_choices(
                     if let Some((_, _, mode, assigned, _)) =
                         selectors.borrow().iter().find(|row| row.0 == id.as_str())
                     {
-                        if mode.selected() != 0 && assigned.selected() != index as u32 {
-                            return;
-                        }
                         assigned.set_selected(index as u32);
                         if mode.selected() == 0 {
                             mode.set_selected(1);
