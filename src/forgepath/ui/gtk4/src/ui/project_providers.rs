@@ -1736,7 +1736,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                 let _do_unknown = unknown_cb.is_active();
                 if let Some(d) = dialog_run.upgrade() { d.close(); }
 
-                let parent = window_for_update.upgrade();
+                let parent = window.upgrade();
                 let (progress, progress_label) = if let Some(parent) = &parent {
                     let (w, l) = cloud_model_loading_window(parent, lang);
                     (Some(w), Some(l))
@@ -1828,16 +1828,14 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                             Err(error) => errors.push(error.to_string()),
                         }
                         button.set_sensitive(true);
-                        if let Some(w) = progress.as_ref() { w.close(); }
+                        if let Some(w) = progress_for_apply.as_ref() { w.close(); }
                         let _ = errors;
                     };
                     if let Some(label) = &progress_label {
                         label.set_label(&i18n::t(lang, "ui-cloud-model-refresh-stage-cards"));
                     }
-                    let progress = progress.clone();
                     gtk4::glib::idle_add_local_once(move || {
                         apply();
-                        if let Some(w) = progress { w.close(); }
                     });
                     ControlFlow::Break
                 });
