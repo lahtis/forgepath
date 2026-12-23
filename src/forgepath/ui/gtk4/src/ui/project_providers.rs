@@ -1944,7 +1944,25 @@ pub fn catalog_providers(
                             form.error_template = path.to_string_lossy().into_owned();
                         }
                     }
-                    providers.insert(form.id.clone(), (label, local, form));
+                    let key = form.id.clone();
+                    if let Some((_existing_label, existing_local, existing_form)) = providers.get_mut(&key) {
+                        let mut merged: Vec<String> = existing_form.models.lines().map(str::trim).filter(|m| !m.is_empty()).map(str::to_owned).collect();
+                        for model in form.models.lines().map(str::trim).filter(|m| !m.is_empty()) {
+                            if !merged.iter().any(|m| m == model) {
+                                merged.push(model.to_owned());
+                            }
+                        }
+                        if !form.model.trim().is_empty() && !merged.iter().any(|m| m == form.model.trim()) {
+                            merged.push(form.model.trim().to_owned());
+                        }
+                        existing_form.models = merged.join("\n");
+                        if existing_form.model.trim().is_empty() && !form.model.trim().is_empty() {
+                            existing_form.model = form.model.clone();
+                        }
+                        *existing_local = *existing_local || local;
+                    } else {
+                        providers.insert(key, (label, local, form));
+                    }
                 }
             }
         }
