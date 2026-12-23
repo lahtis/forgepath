@@ -132,6 +132,10 @@ flowchart TD
 
 Forgepath tukee monimallireititystä (Multi-Model Routing) ja monipalvelureititystä (Multi-Provider Routing). Saman roolin ketju voi sisältää useita malleja samalta tai eri tarjoajilta. Paikallinen Ollama ja OpenAI-yhteensopivat pilvipalvelut voivat kuulua samaan ketjuun. [Konfiguraatioesimerkki](../../config.toml) · [Tarjoajakohtaiset ohjeet](./providerit/README.md)
 
+### Roolit ja mallitagit
+
+Roolit määrittävät, mihin vaiheeseen mallia käytetään (esimerkiksi planner, coder, reviewer, tester, security). Mallien roolitagit kuvaavat rooleja, joissa malli voi toimia (sallittujen roolien lista), ei kieltoa. Samaa palvelua voi käyttää eri rooleissa, kun rooli sallitaan eikä sama palvelu tule peräkkäin samaan reititysjonoon. GTK4-projektiasetuksissa varapalvelut tallentuvat roolikohtaisesti (`role_backup_services`).
+
 ### Ominaisuudet ja tila
 
 | Ominaisuus | Tila |
