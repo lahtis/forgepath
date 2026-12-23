@@ -1303,3 +1303,164 @@ message_sharing = "local"
     }
     main.close();
 }
+
+#[test]
+#[ignore = "requires a GTK display, live Gemini access and a key in Forgepath’s .env"]
+fn gtk_run_applies_live_gemini_change_and_shows_history() {
+    use std::{fs, os::unix::fs::{symlink, PermissionsExt}, path::Path, process::Command, time::Instant};
+
+    let dotenv = dirs::config_dir().unwrap().join("forgepath/.env");
+    assert!(dotenv.is_file(), "Forgepath .env is required");
+    let temporary = tempfile::tempdir().unwrap();
+    let dir = temporary.path();
+    std::env::set_var("XDG_CONFIG_HOME", dir.join("config"));
+    std::env::set_var("XDG_CACHE_HOME", dir.join("cache"));
+    std::env::set_var("XDG_DATA_HOME", dir.join("data"));
+    std::env::set_var("PYTHONPATH", Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."));
+    std::env::set_var("FORGEPATH_TEST_RUN_CONFIG", dir.join("run-config.toml"));
+    for name in ["GEMINI_API_KEY", "FORGEPATH_TRACE_FILE", "FORGEPATH_LLM_IO_FILE"] {
+        std::env::remove_var(name);
+    }
+    adw::init().unwrap();
+
+    let repo = dir.join("project");
+    let plans = repo.join("docs/plans");
+    fs::create_dir_all(&plans).unwrap();
+    let git = |args: &[&str]| {
+        let output = Command::new("git").current_dir(&repo).args(args).output().unwrap();
+        assert!(output.status.success(), "git {args:?} failed");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    fs::write(repo.join("greetings.py"), "def greet():\n    return \"Hello\"\n").unwrap();
+    let plan = plans.join("plan-1.md");
+    let task = "In greetings.py change only the return value of greet to \"Hello, GTK4!\".";
+    fs::write(&plan, format!("## Tasks\n- [ ] {task}\n")).unwrap();
+    git(&["init", "-q"]);
+    git(&["add", "."]);
+    git(&["-c", "user.name=Forgepath Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "Fixture"]);
+
+    let base_config = dir.join("base.toml");
+    let base = r#"
+[agent]
+state_db = false
+max_llm_calls_per_run = 4
+[providers.gemini]
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+model = "gemini-unselected-fixture"
+api_key_env = "GEMINI_API_KEY"
+timeout = 45
+[roles]
+planner = ["gemini"]
+coder = ["gemini"]
+"#;
+    fs::write(&base_config, base).unwrap();
+    let project = repo.to_str().unwrap();
+    let mut saved = crate::services::project_settings::load_project_settings(project);
+    saved.core_config_path = base_config.to_str().unwrap().into();
+    saved.no_branch_default = true;
+    saved.dry_run_default = false;
+    saved.provider_model_candidates.insert("gemini".into(), vec!["gemini-3.5-flash-lite".into()]);
+    crate::services::project_settings::save_project_settings(&saved).unwrap();
+    projects::add_recent_project(
+        &projects::default_state_file().unwrap(),
+        ProjectEntry { path: project.into(), name: "Gemini run verification".into(), last_opened: None },
+        5,
+    ).unwrap();
+
+    // Record the generated TOML, then forward the original arguments to the real CLI.
+    let wrapper = dir.join("forgepath");
+    fs::write(&wrapper, r#"#!/bin/sh
+set -eu
+previous=
+for arg; do
+    if [ "$previous" = --config ]; then
+        cp "$arg" "$FORGEPATH_TEST_RUN_CONFIG"
+        break
+    fi
+    previous=$arg
+done
+exec python3 -m forgepath.cli.main "$@"
+"#).unwrap();
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o700)).unwrap();
+    let settings = crate::services::settings::default_settings_file().unwrap();
+    fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    symlink(dotenv, dir.join("config/forgepath/.env")).unwrap();
+    fs::write(&settings, format!("language = \"fi\"\nforgepath_bin = {wrapper:?}\n")).unwrap();
+
+    let app = adw::Application::builder()
+        .application_id("io.forgepath.LiveGeminiRunTest")
+        .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    app.register(None::<&gtk4::gio::Cancellable>).unwrap();
+    build_ui(&app);
+    let main = app.active_window().unwrap();
+    let row = find::<gtk4::ListBoxRow>(main.upcast_ref(), &|row| row.widget_name() == project).unwrap();
+    let list = row.parent().unwrap().downcast::<gtk4::ListBox>().unwrap();
+    list.emit_by_name::<()>("row-activated", &[&row]);
+    main.activate_action("win.show-chat", None).unwrap();
+
+    let context = glib::MainContext::default();
+    while context.pending() { context.iteration(false); }
+    let input = find::<gtk4::TextView>(main.upcast_ref(), &|view| {
+        view.is_mapped() && view.is_editable()
+    }).unwrap();
+    let send = find::<gtk4::Button>(main.upcast_ref(), &|button| {
+        button.is_mapped() && button.label().as_deref() == Some("Lähetä")
+    }).unwrap();
+    input.buffer().set_text("/run plan-1.md");
+    send.emit_clicked();
+
+    let started = Instant::now();
+    loop {
+        while context.pending() { context.iteration(false); }
+        if let Some(status) = find::<gtk4::Label>(main.upcast_ref(), &|label| {
+            label.text().starts_with("Ajo päättyi: exit=")
+        }) {
+            assert_eq!(status.text(), "Ajo päättyi: exit=Some(0)");
+            break;
+        }
+        assert!(started.elapsed() < Duration::from_secs(110), "GTK4 /run did not finish");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let effective: toml::Value = fs::read_to_string(dir.join("run-config.toml")).unwrap().parse().unwrap();
+    let provider = &effective["providers"]["gemini"];
+    assert_eq!(provider["model"].as_str(), Some("gemini-3.5-flash-lite"));
+    assert_eq!(provider["api_key_env"].as_str(), Some("GEMINI_API_KEY"));
+    assert_eq!(effective["roles"]["planner"][0].as_str(), Some("gemini"));
+    assert_eq!(effective["roles"]["coder"][0].as_str(), Some("gemini"));
+    assert_eq!(fs::read_to_string(base_config).unwrap(), base);
+    assert_eq!(fs::read_to_string(repo.join("greetings.py")).unwrap(), "def greet():\n    return \"Hello, GTK4!\"\n");
+    assert_eq!(fs::read_to_string(plan).unwrap(), format!("## Tasks\n- [x] {task}\n"));
+    assert_eq!(git(&["status", "--porcelain"]), " M docs/plans/plan-1.md\n M greetings.py\n");
+
+    main.activate_action("win.plan-history", None).unwrap();
+    let history = gtk4::Window::list_toplevels().into_iter()
+        .filter_map(|widget| widget.downcast::<gtk4::Window>().ok())
+        .find(|window| window.is_mapped() && window.title().as_deref() == Some("Ajohistoria"))
+        .unwrap();
+    let run = find::<gtk4::Expander>(history.upcast_ref(), &|row| {
+        row.label().is_some_and(|label| label.starts_with("plan-1.md · run-"))
+    }).unwrap();
+    run.set_expanded(true);
+    while context.pending() { context.iteration(false); }
+    for role in ["planner", "coder"] {
+        assert!(find::<gtk4::Label>(run.upcast_ref(), &|label| {
+            let text = label.text();
+            text.contains(&format!("{role} · gemini / gemini-3.5-flash-lite")) && text.contains("Onnistui")
+        }).is_some(), "Ajohistoria is missing the successful {role} attempt");
+    }
+    find::<gtk4::Button>(run.upcast_ref(), &|button| {
+        button.label().as_deref() == Some("Avaa diffi")
+    }).unwrap().emit_clicked();
+    let diff = gtk4::Window::list_toplevels().into_iter()
+        .filter_map(|widget| widget.downcast::<gtk4::Window>().ok())
+        .find(|window| window.is_visible() && window.title().as_deref() == Some("Avaa diffi"))
+        .unwrap();
+    let view = find::<gtk4::TextView>(diff.upcast_ref(), &|_| true).unwrap();
+    let buffer = view.buffer();
+    let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
+    assert!(text.contains("+    return \"Hello, GTK4!\""));
+    diff.close();
+    history.close();
+    main.close();
+}

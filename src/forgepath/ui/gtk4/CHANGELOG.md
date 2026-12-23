@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Add a live GTK4 regression test for Gemini plan execution, generated run configuration, and the applied diff in Run History.
 - Preserve the Gemini OpenAI-compatible base URL in GTK4 planning chat and load dotted API keys from the environment or Forgepath’s .env file.
 - Use the shared API key lookup for GTK4 catalog requests and preserve dots in credential values.
 - Verify GTK4 capability tags against Models.dev, OpenRouter, Gemini, and Hugging Face. Import specialized model tags, use Forgepath’s configured Gemini key, and index the SQLite tag-inheritance join.

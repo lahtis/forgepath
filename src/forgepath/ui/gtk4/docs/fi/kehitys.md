@@ -87,3 +87,13 @@ GDK_BACKEND=x11 GTK_A11Y=none xvfb-run -a cargo test --locked --offline \
   --manifest-path src/forgepath/ui/gtk4/Cargo.toml --features gui \
   planning_chat_uses_live_gemini_key_from_dotenv -- --ignored
 ```
+
+## Gemini-toteutusajon ja Ajohistorian varmennus
+
+Alla oleva testi lähettää GTK4:n suunnitteluchatissa komennon `/run plan-1.md` väliaikaiseen Git-repoon. Forgepathin `.env`-tiedostossa pitää olla voimassa oleva `GEMINI_API_KEY`. Testi tarkistaa, että GTK4:n ajokohtainen TOML käyttää projektissa valittua Gemini-mallia Plannerille ja Coderille. Se tarkistaa myös sovelletun tiedostomuutoksen, valmiin suunnitelmamerkinnän sekä Ajohistorian onnistuneet malliyritykset ja avatun diffin.
+
+```bash
+GDK_BACKEND=x11 GTK_A11Y=none xvfb-run -a cargo test --locked --offline \
+  --manifest-path src/forgepath/ui/gtk4/Cargo.toml --features gui \
+  gtk_run_applies_live_gemini_change_and_shows_history -- --ignored
+```
