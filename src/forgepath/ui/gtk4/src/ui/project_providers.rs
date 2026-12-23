@@ -1911,7 +1911,7 @@ pub fn catalog_providers(
                 .map(|dir| settings::resolve_catalog_dir(&path, &dir))
         })
         .unwrap_or_else(|| router_drafts::catalog_directory(Path::new(project)));
-    let mut providers = BTreeMap::new();
+    let mut providers: BTreeMap<String, (String, bool, router_drafts::RouterForm)> = BTreeMap::new();
     for dir in [Some(catalog_dir), router_drafts::ui_drafts_dir()]
         .into_iter()
         .flatten()
