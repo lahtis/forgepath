@@ -8,7 +8,18 @@ base_url = "https://www.grexlabs.in/api/v1"
 id = "grexlabs"
 model = "auto:free"
 model_switching = true
-models = ["auto:free"]
+# /models currently advertises mostly paid IDs; keep verified keyless :free IDs here.
+models = [
+  "auto:free",
+  "google/gemma-4-26b-a4b-it:free",
+  "google/gemma-4-31b-it:free",
+  "deepseek/deepseek-v4:free",
+  "deepseek/deepseek-r2:free",
+  "moonshotai/kimi-k4:free",
+  "zhipu/glm-5.3:free",
+  "nvidia/nemotron-3.5-lightning:free",
+  "meta/llama-3.2-3b:free",
+]
 models_addr = "https://www.grexlabs.in/api/v1/models"
 name = "GrexLabs"
 tier = "free"
