@@ -56,3 +56,24 @@ GDK_BACKEND=x11 GTK_A11Y=none xvfb-run -a cargo test --offline --manifest-path s
 ```
 
 GTK4:n CI testaa Xvfb-virtuaalinäytöllä, että `/run plan-1.md` käynnistää ajon ja pelkkä `/run` jatkaa ensimmäisestä avoimesta tehtävästä. Testi käyttää paikallista testirunneria ilman pilvipyyntöjä.
+
+## Pilvimallien katalogilähteiden varmennus
+
+Aja testi repon juuresta. Tarvitset GTK4:n kehityspaketit, Xvfb:n, verkkoyhteyden julkisiin katalogeihin ja toimivan Gemini-avaimen. Avaimen voi määrittää ympäristömuuttujassa `GEMINI_API_KEY` tai `GOOGLE_API_KEY` tai Forgepathin omassa `.env`-tiedostossa. Testi käyttää väliaikaista SQLite-tietokantaa.
+
+```bash
+GDK_BACKEND=x11 GTK_A11Y=none xvfb-run -a cargo test --locked --offline \
+  --manifest-path src/forgepath/ui/gtk4/Cargo.toml --features gui \
+  cloud_metadata_refreshes_live_catalog_tags -- --ignored
+```
+
+Varmennettu 2026-12-23 oikeilla katalogeilla. GTK4:n **Päivitä pilvimallit** haki tagit, ja testi tarkisti seuraavat mallikohtaiset osumat sekä lähteen ja tarkistusajan SQLitestä.
+
+| Lähde | Varmennetut esimerkit |
+| --- | --- |
+| [Models.dev](https://models.dev/api.json?type=all) | Fireworksin `accounts/fireworks/models/glm-5p3` → `structured_output`, Cloudflare Workers AI:n `@cf/openai/gpt-oss-120b` → `tool_calling`, Groqin `whisper-large-v3` → `speech_recognition` |
+| [OpenRouter](https://openrouter.ai/api/v1/models?output_modalities=all) | `qwen/qwen3-coder` → `tool_calling`, `openai/text-embedding-3-small` → `embeddings` |
+| [Gemini API](https://ai.google.dev/api/models#method:-models.list) | `gemini-2.5-flash` → `reasoning`, `gemini-embedding-001` → `embeddings`. Testisyötteessä molemmilla on `models/`-etuliite. |
+| [Hugging Face Hub](https://huggingface.co/docs/inference-providers/hub-integration#model-search) | OpenRouterin `black-forest-labs/flux.2-klein-4b` → `image_input` Hugging Face -repositoriota vastaavan `image-to-image`-luokan perusteella. |
+
+Testi tarkisti lisäksi, että Qwenin **Työkalukutsut** on tagieditorissa valittu ja lukittu. Testi riippuu lueteltujen mallien saatavuudesta ja katalogitietojen sisällöstä.

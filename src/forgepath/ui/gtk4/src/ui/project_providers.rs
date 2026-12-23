@@ -778,7 +778,7 @@ const CLOUD_MODEL_TAG_GROUPS: [(&str, &[&str]); 5] = [
         &[
             "coding", "text", "images", "audio", "video", "data_analysis", "chat",
             "architecture", "security", "security_review", "auditing", "content_generation",
-            "embeddings", "summarization", "translation", "question_answering", "text_to_speech",
+            "embeddings", "rerank", "summarization", "translation", "question_answering", "text_to_speech",
             "speech_recognition",
         ],
     ),
@@ -1008,7 +1008,7 @@ fn cloud_tag_catalog() -> (crate::services::model_help_tags::ModelCatalog, Optio
     let google_key_env = ["google-aistudio", "gemini"].into_iter()
         .filter_map(|id| providers.get(id))
         .map(|(_, _, form)| form.api_key_env.trim())
-        .find(|name| !name.is_empty() && std::env::var_os(name).is_some())
+        .find(|name| !name.is_empty())
         .map(str::to_owned);
     let catalog = providers.into_iter().filter_map(|(id, (label, local, form))| {
         if local {

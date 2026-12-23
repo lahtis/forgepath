@@ -185,8 +185,7 @@ pub async fn fetch_configured_models(
     if !same_origin {
         return Err("The model-list URL must use the same HTTPS host and port as a configured API URL for authenticated discovery.".into());
     }
-    let path = dirs::config_dir().map(|dir| dir.join("forgepath").join(".env"));
-    let key = model_api_key(env, path.as_deref())
+    let key = configured_model_api_key(env)
         .ok_or("Set the configured API key in the environment or in Forgepath’s .env file.")?;
     let mut headers = match method {
         "bearer" => format!("Authorization: Bearer {key}\n"),
@@ -198,6 +197,12 @@ pub async fn fetch_configured_models(
         headers.push_str("anthropic-version: 2023-06-01\n");
     }
     fetch_models(url, "20", 8 * 1024 * 1024, Some(&headers)).await
+}
+
+#[cfg(feature = "gui")]
+pub(super) fn configured_model_api_key(env: &str) -> Option<String> {
+    let path = dirs::config_dir().map(|dir| dir.join("forgepath").join(".env"));
+    model_api_key(env, path.as_deref())
 }
 
 #[cfg(feature = "gui")]

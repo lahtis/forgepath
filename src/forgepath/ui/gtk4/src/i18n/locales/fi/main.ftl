@@ -1104,6 +1104,7 @@ ui-cloud-model-metadata-loading = Päivitetään mallien ominaisuustageja…
 ui-cloud-model-metadata-failed = Kaikkia mallien ominaisuustageja ei voitu päivittää. Näytetään välimuistin tagit.
 ui-cloud-model-tag-content-generation = Sisällön generointi
 ui-cloud-model-tag-embeddings = Upotukset
+ui-cloud-model-tag-rerank = Hakutulosten uudelleenjärjestely
 ui-cloud-model-tag-summarization = Tiivistäminen
 ui-cloud-model-tag-translation = Kääntäminen
 ui-cloud-model-tag-question-answering = Kysymyksiin vastaaminen

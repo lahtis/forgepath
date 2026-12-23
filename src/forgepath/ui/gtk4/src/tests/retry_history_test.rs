@@ -1120,3 +1120,101 @@ esac
     help.close();
     parent.close();
 }
+
+#[test]
+#[ignore = "requires a GTK display, live catalog access and a configured Gemini API key"]
+fn cloud_metadata_refreshes_live_catalog_tags() {
+    use std::time::Instant;
+
+    adw::init().unwrap();
+    let temporary = tempfile::tempdir().unwrap();
+    let settings = temporary.path().join("forgepath/ui/gtk4/settings.toml");
+    let database = temporary.path().join("forgepath/data/help.sql");
+    let parent = gtk4::Window::new();
+    let help = ui::project_providers::build_cloud_model_help(&parent, &settings, Lang::Fi, || None);
+    let db = rusqlite::Connection::open(database).unwrap();
+
+    let models = [
+        ("openrouter", "qwen/qwen3-coder"),
+        ("openrouter", "openai/text-embedding-3-small"),
+        ("openrouter", "black-forest-labs/flux.2-klein-4b"),
+        ("fireworks", "accounts/fireworks/models/glm-5p3"),
+        ("cloudflare", "@cf/openai/gpt-oss-120b"),
+        ("groq", "whisper-large-v3"),
+        ("gemini", "models/gemini-2.5-flash"),
+        ("gemini", "models/gemini-embedding-001"),
+    ];
+    for (provider, model) in models {
+        db.execute("INSERT OR IGNORE INTO providers VALUES (?1, ?1)", [provider]).unwrap();
+        db.execute("INSERT OR IGNORE INTO models VALUES (?1, ?2)", [provider, model]).unwrap();
+    }
+    help.present();
+    let refresh = find::<gtk4::Button>(help.upcast_ref(), &|button| {
+        button.label().as_deref() == Some("Päivitä")
+    }).unwrap();
+    refresh.emit_clicked();
+    let window = |title: &str| {
+        gtk4::Window::list_toplevels().into_iter()
+            .filter_map(|widget| widget.downcast::<gtk4::Window>().ok())
+            .find(|window| window.is_visible() && window.title().as_deref() == Some(title))
+    };
+    let dialog = window("Päivitä pilvimallit").unwrap();
+    find::<gtk4::CheckButton>(dialog.upcast_ref(), &|check| {
+        check.label().as_deref() == Some("Hinnat")
+    }).unwrap().set_active(false);
+    find::<gtk4::Button>(dialog.upcast_ref(), &|button| {
+        button.label().as_deref() == Some("Päivitä valitut")
+    }).unwrap().emit_clicked();
+
+    let context = glib::MainContext::default();
+    let wait = |ready: &dyn Fn() -> bool| {
+        let started = Instant::now();
+        while !ready() {
+            while context.pending() { context.iteration(false); }
+            assert!(started.elapsed() < Duration::from_secs(110), "GTK4 did not finish");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    wait(&|| refresh.is_sensitive());
+    for (provider, model, tag, source) in [
+        ("fireworks", "accounts/fireworks/models/glm-5p3", "structured_output", "https://models.dev/api.json"),
+        ("cloudflare", "@cf/openai/gpt-oss-120b", "tool_calling", "https://models.dev/api.json"),
+        ("groq", "whisper-large-v3", "speech_recognition", "https://models.dev/api.json"),
+        ("openrouter", "qwen/qwen3-coder", "tool_calling", "https://openrouter.ai/api/v1/models?output_modalities=all"),
+        ("openrouter", "openai/text-embedding-3-small", "embeddings", "https://openrouter.ai/api/v1/models?output_modalities=all"),
+        ("openrouter", "black-forest-labs/flux.2-klein-4b", "image_input", "https://huggingface.co/api/models"),
+        ("gemini", "models/gemini-2.5-flash", "reasoning", "https://generativelanguage.googleapis.com/v1beta/models"),
+        ("gemini", "models/gemini-embedding-001", "embeddings", "https://generativelanguage.googleapis.com/v1beta/models"),
+    ] {
+        let saved: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM automatic_model_tags
+             WHERE provider = ?1 AND model = ?2 AND tag = ?3 AND source = ?4 AND checked_at <> '')",
+            [provider, model, tag, source], |row| row.get(0),
+        ).unwrap();
+        assert!(saved, "{provider}/{model}: missing {tag} from {source}");
+    }
+
+    let search = find::<gtk4::SearchEntry>(help.upcast_ref(), &|_| true).unwrap();
+    search.set_text("qwen/qwen3-coder");
+    let edit_button = || {
+        let model = find::<gtk4::CheckButton>(help.upcast_ref(), &|check| {
+            check.is_mapped() && check.label().as_deref() == Some("qwen/qwen3-coder")
+        })?;
+        find::<gtk4::Button>(&model.parent()?, &|button| {
+            button.label().as_deref() == Some("Muokkaa tageja")
+        })
+    };
+    wait(&|| edit_button().is_some());
+    edit_button().unwrap().emit_clicked();
+    let title = "Muokkaa tageja: qwen/qwen3-coder";
+    wait(&|| window(title).is_some());
+    let editor = window(title).unwrap();
+    let tools = find::<gtk4::CheckButton>(editor.upcast_ref(), &|check| {
+        check.label().as_deref() == Some("Työkalukutsut")
+    }).unwrap();
+    assert!(tools.is_active());
+    assert!(!tools.is_sensitive());
+    editor.close();
+    help.close();
+    parent.close();
+}

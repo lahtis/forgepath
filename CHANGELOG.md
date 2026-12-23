@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Verify and fix GTK4 cloud capability tag imports from Models.dev, OpenRouter, Gemini, and Hugging Face.
 - Apply the GTK4 cloud model refresh dialog’s price-tier filters to catalog metadata and price updates.
 - Align the user and developer documentation with the CLI, API budgets, model catalog routing, error rules, and GTK4 configuration.
 - Add `api_key_optional` for providers/nodes so a configured `api_key_env` can be used when present but does not block keyless access when missing (no missing-key skip/quota-budget side effects for optional keys); mark GrexLabs router as optional-key; expose the toggle in the GTK4 router draft editor.

@@ -1104,6 +1104,7 @@ ui-cloud-model-metadata-loading = Updating model capability tags…
 ui-cloud-model-metadata-failed = Some model capability tags could not be updated. Cached tags are shown.
 ui-cloud-model-tag-content-generation = Content generation
 ui-cloud-model-tag-embeddings = Embeddings
+ui-cloud-model-tag-rerank = Reranking
 ui-cloud-model-tag-summarization = Summarization
 ui-cloud-model-tag-translation = Translation
 ui-cloud-model-tag-question-answering = Question answering

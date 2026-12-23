@@ -6,9 +6,13 @@ use std::{
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde_json::Value;
 
-use super::free_api_routes::{fetch, fetch_catalog, fetch_optional_catalog};
+use super::{
+    free_api_routes::{fetch, fetch_catalog, fetch_optional_catalog},
+    provider_catalog::configured_model_api_key,
+};
 
 const MODELS_DEV: &str = "https://models.dev/api.json";
+const MODELS_DEV_SCOPE: &str = "all-model-types";
 const OPENROUTER: &str = "https://openrouter.ai/api/v1/models?output_modalities=all";
 
 fn has_value(values: &Value, value: &str) -> bool {
@@ -41,6 +45,17 @@ fn add_modalities(tags: &mut ModelTags, input: &Value, output: &Value) {
     }
 }
 
+fn add_specialized_output(tags: &mut ModelTags, kind: &str) {
+    let specialized: &[&str] = match kind {
+        "embedding" | "embeddings" => &["embeddings"],
+        "rerank" | "reranking" => &["rerank"],
+        "speech" => &["audio", "audio_output", "text_to_speech"],
+        "transcription" => &["audio", "audio_input", "speech_recognition"],
+        _ => &[],
+    };
+    tags.extend(specialized.iter().map(|tag| (*tag).to_owned()));
+}
+
 fn registry_tags(model: &Value) -> ModelTags {
     let mut tags = BTreeSet::new();
     add_modalities(
@@ -48,6 +63,9 @@ fn registry_tags(model: &Value) -> ModelTags {
         &model["modalities"]["input"],
         &model["modalities"]["output"],
     );
+    if let Some(kind) = model["type"].as_str() {
+        add_specialized_output(&mut tags, kind);
+    }
     for (field, tag) in [
         ("tool_call", "tool_calling"),
         ("structured_output", "structured_output"),
@@ -69,6 +87,11 @@ fn openrouter_tags(model: &Value) -> ModelTags {
         &architecture["input_modalities"],
         &architecture["output_modalities"],
     );
+    if let Some(outputs) = architecture["output_modalities"].as_array() {
+        for kind in outputs.iter().filter_map(Value::as_str) {
+            add_specialized_output(&mut tags, kind);
+        }
+    }
     let parameters = &model["supported_parameters"];
     for (parameter, tag) in [
         ("tools", "tool_calling"),
@@ -94,7 +117,7 @@ fn gemini_id(id: &str) -> &str {
 fn google_header(key: &str) -> Result<String, &'static str> {
     if !key
         .bytes()
-        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
     {
         return Err("Invalid Gemini API key format");
     }
@@ -108,6 +131,7 @@ fn google_tags(model: &Value) -> ModelTags {
         ("generateContent", "content_generation"),
         ("embedContent", "embeddings"),
         ("batchEmbedContents", "embeddings"),
+        ("asyncBatchEmbedContent", "embeddings"),
     ] {
         if has_value(methods, method) {
             tags.insert(tag.to_owned());
@@ -152,11 +176,12 @@ fn google_models(header: &str) -> Result<BTreeMap<String, ModelTags>, Box<dyn st
 
 fn hugging_face_tags(model: &Value) -> ModelTags {
     let tags: &[&str] = match model["pipeline_tag"].as_str().unwrap_or_default() {
-        "text-generation" | "text2text-generation" => &["text"],
+        "text-generation" | "text2text-generation" | "fill-mask" => &["text"],
         "text-classification" | "token-classification" | "zero-shot-classification" => {
             &["text", "classification"]
         }
         "feature-extraction" | "sentence-similarity" => &["embeddings"],
+        "text-ranking" => &["rerank"],
         "summarization" => &["text", "summarization"],
         "translation" => &["text", "translation"],
         "question-answering" => &["text", "question_answering"],
@@ -166,7 +191,12 @@ fn hugging_face_tags(model: &Value) -> ModelTags {
             &["images", "image_input", "text", "multimodal"]
         }
         "text-to-image" => &["text", "images", "image_output"],
+        "image-to-image" => &["images", "image_input", "image_output"],
         "text-to-video" => &["text", "video", "video_output"],
+        "image-to-video" => &["images", "image_input", "video", "video_output"],
+        "image-text-to-video" => &["text", "images", "image_input", "video", "video_output"],
+        "audio-to-audio" => &["audio", "audio_input", "audio_output"],
+        "text-to-audio" => &["text", "audio", "audio_output"],
         "text-to-speech" => &["text", "audio", "audio_output", "text_to_speech"],
         "automatic-speech-recognition" => &["audio", "audio_input", "text", "speech_recognition"],
         _ => &[],
@@ -204,6 +234,8 @@ fn hugging_face_models() -> Result<BTreeMap<String, ModelTags>, Box<dyn std::err
 fn registry_model_tags(catalog: &Value, provider: &str, id: &str) -> ModelTags {
     let (registry_provider, id) = match provider {
         "google-aistudio" | "gemini" => ("google", gemini_id(id)),
+        "fireworks" => ("fireworks-ai", id),
+        "cloudflare" => ("cloudflare-workers-ai", id),
         "openrouter" => return ModelTags::new(),
         _ => (provider, id),
     };
@@ -413,14 +445,14 @@ pub(super) fn refresh(
     record(
         MODELS_DEV,
         (|| {
-            let cache = source_cache(path, MODELS_DEV, "")?;
-            if use_pending && !cache.pending.is_empty() {
+            let cache = source_cache(path, MODELS_DEV, MODELS_DEV_SCOPE)?;
+            if use_pending && !cache.pending.is_empty() && !cache.catalog.is_empty() {
                 let catalog: Value = cached_catalog(&cache.catalog)?;
                 return import_pending(path, MODELS_DEV, cache.pending, |provider, id| {
                     Ok(Some(registry_model_tags(&catalog, provider, id)))
                 });
             }
-            let catalog: Value = serde_json::from_str(&fetch(MODELS_DEV)?)?;
+            let catalog: Value = serde_json::from_str(&fetch_catalog(MODELS_DEV, None, &["type=all"])?)?;
             if !catalog.as_object().is_some_and(|providers| {
                 providers
                     .values()
@@ -428,7 +460,7 @@ pub(super) fn refresh(
             }) {
                 return Err("Missing Models.dev provider catalog".into());
             }
-            save_snapshot(path, MODELS_DEV, "", "", &catalog, includes, |provider, id| {
+            save_snapshot(path, MODELS_DEV, MODELS_DEV_SCOPE, "", &catalog, includes, |provider, id| {
                 Some(registry_model_tags(&catalog, provider, id))
             })
         })(),
@@ -494,8 +526,7 @@ pub(super) fn refresh(
     let key = google_key_env
         .into_iter()
         .chain(["GEMINI_API_KEY", "GOOGLE_API_KEY"])
-        .filter_map(|name| std::env::var(name).ok())
-        .find(|key| !key.trim().is_empty());
+        .find_map(configured_model_api_key);
     record(
         GOOGLE,
         (|| {
@@ -571,4 +602,47 @@ pub(super) fn refresh(
     );
 
     (updated, errors)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn imports_specialized_catalog_capabilities() {
+        let catalog = json!({
+            "fireworks-ai": {"models": {"accounts/fireworks/models/glm-5p3": {
+                "tool_call": true, "structured_output": true
+            }}},
+            "cloudflare-workers-ai": {"models": {"@cf/openai/gpt-oss-120b": {
+                "tool_call": true
+            }}},
+            "groq": {"models": {"whisper-large-v3": {"type": "transcription"}}}
+        });
+        assert!(registry_model_tags(&catalog, "fireworks", "accounts/fireworks/models/glm-5p3")
+            .contains("structured_output"));
+        assert!(registry_model_tags(&catalog, "cloudflare", "@cf/openai/gpt-oss-120b")
+            .contains("tool_calling"));
+        assert!(registry_model_tags(&catalog, "groq", "whisper-large-v3")
+            .contains("speech_recognition"));
+
+        let embedding = json!({"architecture": {
+            "input_modalities": ["text"], "output_modalities": ["embeddings"]
+        }});
+        assert!(openrouter_tags(&embedding).contains("embeddings"));
+        let speech = json!({"architecture": {"output_modalities": ["speech"]}});
+        assert!(openrouter_tags(&speech).contains("audio_output"));
+
+        assert!(hugging_face_tags(&json!({"pipeline_tag": "image-to-image"})).contains("image_input"));
+        assert!(hugging_face_tags(&json!({"pipeline_tag": "text-ranking"})).contains("rerank"));
+        assert!(google_tags(&json!({"supportedGenerationMethods": ["asyncBatchEmbedContent"]}))
+            .contains("embeddings"));
+    }
+
+    #[test]
+    fn accepts_dotted_gemini_keys_and_rejects_header_controls() {
+        assert_eq!(google_header("fixture.part_two-42").unwrap(), "x-goog-api-key: fixture.part_two-42");
+        assert!(google_header("fixture\r\nX-Header: value").is_err());
+    }
 }

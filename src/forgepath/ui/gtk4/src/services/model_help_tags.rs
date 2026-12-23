@@ -36,13 +36,14 @@ fn sync_shared_tags(
         "DELETE FROM automatic_model_tags WHERE source = 'same_model'
          AND (provider, model) IN (SELECT provider, model FROM shared_tag_recipients)", [],
     )?;
+    // Materialize the normalized keys so SQLite can index the donor join by base model.
     transaction.execute(
         "WITH model_keys AS (
             SELECT provider, model,
                 CASE WHEN provider IN ('google-aistudio', 'gemini') AND substr(model, 1, 7) = 'models/'
                      THEN substr(model, 8) ELSE model END AS identity
             FROM models
-         ), model_groups AS (
+         ), model_groups AS MATERIALIZED (
             SELECT provider, model, identity,
                 CASE WHEN lower(substr(identity, -5)) IN (':free', '-free')
                      THEN substr(identity, 1, length(identity) - 5) ELSE identity END AS base_id
@@ -51,7 +52,7 @@ fn sync_shared_tags(
             SELECT provider, model, tag FROM model_tags
             UNION
             SELECT provider, model, tag FROM automatic_model_tags WHERE source NOT IN ('model_id', 'same_model')
-         ), donors AS (
+         ), donors AS MATERIALIZED (
             SELECT model_groups.base_id, model_groups.identity, direct_tags.provider, direct_tags.tag
             FROM direct_tags JOIN model_groups USING (provider, model)
             WHERE direct_tags.tag NOT IN (

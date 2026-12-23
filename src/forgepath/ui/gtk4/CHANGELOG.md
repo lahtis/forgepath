@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) while in early development (`0.x`).
 
 ## [Unreleased]
+- Verify GTK4 capability tags against Models.dev, OpenRouter, Gemini, and Hugging Face. Import specialized model tags, use Forgepath’s configured Gemini key, and index the SQLite tag-inheritance join.
 - Apply the cloud model refresh dialog’s free, paid-only, and unknown price selections to catalog metadata and price updates while preserving cached data for unselected models.
 - Document the cloud refresh controls, cross-role backups, runtime TOML settings, and local catalog cache paths.
 - Save checked cloud models per project and use the selected provider model lists for switching during runs.
