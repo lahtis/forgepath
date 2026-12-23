@@ -87,6 +87,8 @@ Tester soveltaa ehdotuksen väliaikaiseen tiedostokopioon ja ajaa siinä pytesti
 
 Kun testi löytää virheen, koodari saa testin yhteenvedon ja aiemman ehdotuksen. Koodari voi tehdä uuden korjausyrityksen, jos ajon yritysbudjettia on jäljellä. Jos reviewer pyytää samalla muutoksia, koodari saa myös sen palautteen. Testerin korjauskierros toimii myös ilman revieweria.
 
+Jos pytest ei kerää yhtään testiä (poistumiskoodi 5), pakollinen pytest-tarkistus epäonnistuu ja koodari saa siitä palautteen. Reviewerin suoritusvirhe käsitellään hylkäyksenä. Ajo voi yrittää korjausta asetusten sallimissa rajoissa.
+
 Jokainen uusi ehdotus käy kaikki pakolliset tarkistukset läpi. Jos tarkistus jää ajamatta tai virhe on yhä jäljellä yritysten loputtua, ajo päättyy virheeseen. Onnistuneessa dry-runissa näet lopullisen diffin, ja kohderepon tiedostot pysyvät ennallaan. [Tuetut tarkistukset ja asetukset](./konfiguraatio.md#testerin-pakolliset-tarkistukset)
 
 ## Python-kontekstin valinta
@@ -180,6 +182,38 @@ Komentorivi näyttää tärkeimmät löydökset. `--json` sisältää koko raken
 [Security-roolin asetukset](./konfiguraatio.md#security-rooli)
 
 ## Alakomennot
+
+### API budgets
+
+Lue projektin käytön, varausten, saldon ja jäähyjen JSON-yhteenveto. Komento vaatii `--repo`-polun, projektitunnuksen ja käytössä olevan SQLite-tilan.
+
+```bash
+forgepath api-budgets report --repo . --config config.toml
+```
+
+Lisää paikalliseen tokenbudjettiin tokeneita syöttämällä JSON vakiotuloon. Palvelulle pitää olla käytössä maksullinen `balance`-sääntö ja projektitunnuksen pitää täsmätä asetuksiin. Valinnainen `expires_at` on Unix-aikaleima sekunteina. Komento palauttaa tapahtumatunnuksen.
+
+```bash
+forgepath api-budgets allocate --repo . --config config.toml <<'JSON'
+{"project_id":"oma-projekti","service":"example-provider","tokens":100000}
+JSON
+```
+
+[API-budjettiasetukset](konfiguraatio.md#projektin-api-budjetit)
+
+### Analyysi, tarjoajapohjat ja simulaatio
+
+| Komento | Käyttö |
+| --- | --- |
+| `forgepath analyze` | Python-tiedoston symbolit (`symbols`), rakenne (`outline`) ja kevyt tarkistus (`quality`) sekä repon riippuvuusgraafin yhteenveto (`graph`). |
+| `forgepath graph export` | [Python-riippuvuusgraafin JSON-vienti](../graph-export.md). |
+| `forgepath routers prepare` | Valmistelee tarjoajapohjan testausta varten. |
+| `forgepath errors resolve` | Näyttää käytössä olevan virhepolitiikan ja asetusten alkuperän. |
+| `forgepath errors simulate`, `archive`, `chain` | [Virhesääntöjen simulointi, arkistointi ja virtuaaliajan reititys](virhekoodit-ja-reititys.md#forgepath-blueprint-editor-and-simulation-prototyyppi). |
+| `forgepath skills list` | [Listaa paikallisten taitojen metatiedot](konfiguraatio.md#roolikohtaiset-taidot). |
+| `forgepath mcp login`, `tools` | [Etä-MCP-palvelimen OAuth-kirjautuminen ja työkalujen listaus](konfiguraatio.md#etä-mcp-ja-macro). |
+
+Tarkista alakomennon argumentit lisäämällä sen perään `--help`.
 
 ### Audit
 

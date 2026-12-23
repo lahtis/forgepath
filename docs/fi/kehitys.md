@@ -18,7 +18,7 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-[Asennusohjeessa](./aloitus.md#asennus) on komento kaikkien valinnaisten ryhmien asentamiseen samalla kertaa sekä ohje Tree-sitterin kielioppien lisäämiseen.
+[Asennusohjeessa](./aloitus.md#asennus) on komento yleisimpien valinnaisten ryhmien asentamiseen samalla kertaa sekä ohje Tree-sitterin kielioppien lisäämiseen.
 
 ## Testit ja laadunvarmistus
 

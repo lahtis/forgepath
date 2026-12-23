@@ -9,6 +9,7 @@
 - [Kokonaiset TOML-esimerkit](./konfiguraatioesimerkit.md)
 - [Providerit ja roolit](#providerit-ja-roolit)
 - [Agent-asetukset](#agent-asetukset)
+- [Projektin API-budjetit](#projektin-api-budjetit)
 - [Paikalliset inferenssipalvelimet](#paikalliset-inferenssipalvelimet)
 - [LAN-inferenssipalvelimet](#lan-inferenssipalvelimet)
 - [Node-pooli](#node-pooli)
@@ -73,6 +74,7 @@ Palvelukohtaiset osoitteet, avaimet ja TOML-esimerkit ovat [mallipalvelujen käy
 | `base_url` | string | OpenAI-yhteensopivan API:n perusosoite |
 | `model` | string | Mallin tunnus |
 | `api_key_env` | string | API-avaimen ympäristömuuttuja; tyhjä = ei vaadita |
+| `api_key_optional` | bool | Oletus `false`. Arvolla `true` reititin käyttää `api_key_env`-avainta, kun se on saatavilla, ja sallii pyynnön ilman avainta, kun muuttuja on tyhjä tai puuttuu. Sama kenttä toimii `[nodes.<nimi>]`-osiossa. |
 | `timeout` | int | Pyyntöaikakatkaisu sekunteina |
 | `models_response_max_bytes` | int | Mallilistan lukuraja tavuina komennoille `providers check` ja `providers sync`. Oletus 65 536 (64 KiB). Sallittu alue 1–16 777 216 tavua (enintään 16 MiB). |
 | `max_ctx` | int | Kontekstikokoarvio (oletus 4096) |
@@ -305,11 +307,21 @@ Reviewer saa skannauksen tilan ja samat enintään 20 löydöstä sekä mahdolli
 | `hot_reload` | `false` | Lataa config uudelleen muuttuessa (opt-in) |
 | `auto_sync_models` | `"off"` | Mallikorvausehdotusten tila: `off`, `suggest`, `apply`. `suggest` näyttää dataan perustuvia ehdotuksia ilman config-kirjoitusta. `apply` sallii datavetoisen 1:1-korvauksen vain `providers suggest/check --apply` -komennolla guardrailien läpäistyä (`.bak`, kommenttisäilyttävä patch, audit, ei `--json`/CI ilman `--force-apply`). |
 | `state_db` | `"auto"` (oletuspolku) | SQLite-tila (health/cooldown/kiintiö/mallilaatu). Oletuksena päällä (`auto` = globaali XDG-datapolku). Anna halutessasi oma SQLite-tiedoston polku. Poista käytöstä arvolla `false` tai tyhjällä merkkijonolla. |
+| `model_help_db` | `""` | Mallikatalogin SQLite-tiedosto, esimerkiksi `~/.config/forgepath/data/help.sql`. Polun `~` laajennetaan. |
+| `model_help_routing` | `false` | Käyttää katalogitageja rooliketjun ehdokkaiden kokeelliseen pisteytykseen, kun myös tietokantapolku on asetettu. |
 | `audit_log` | `""` | Opt-in audit-lokin polku |
+
+Katalogikokeilu lukee käyttäjän ja automaattiset tagit täsmällisellä tarjoaja–malli-tunnisteella. Roolin `prefer_tags` ja muutamat yleiset tagit vaikuttavat rooliketjun ehdokkaiden järjestykseen. Pakollinen työkalutuki tarkistetaan edelleen päätepisteen asetuksista. Ensisijaisen poolin ja erikseen valitun roolimallin kokeilujärjestys säilyy. Puuttuva katalogitieto antaa mallille neutraalin tagipisteen.
 
 `[agent.rate_limits]` määrittää kiintiöihin perustuvan mallivalinnan, 429-odotuksen ja uusinnat. [Asetukset ja käyttöesimerkki](./virhekoodit-ja-reititys.md#ennakoiva-reititys)
 
 Engine- ja orkestroiduissa diff/edit-ajoissa plannerin pitää palauttaa JSON-objekti, jossa `files_to_read` on lista tiedostopoluista ja `plan` on ei-tyhjä merkkijono. Jos vastaus hylätään, planner saa tarkistusvirheen palautteena seuraavassa yrityksessä. Kun `[agent].max_planner_retries` on käytetty tai mallikutsu epäonnistuu muusta kuin vastauksen validointivirheestä, ajo päättyy ennen coder-vaihetta.
+
+## Projektin API-budjetit
+
+Aseta `[api_budgets].project_id` ja pidä `[agent].state_db` käytössä. Reititin kirjaa projektin käytön tarjoajan tai poolisolmun tunnisteen ja `tier`-arvon mukaan. Reittityypit ovat `free`, `paid` ja `local`. Käytössä oleva maksullinen reitti tarvitsee oman säännön myös varaketjussa.
+
+Säännön tilat ovat `balance` (paikallinen saldo maksulliselle reitille), `period` (jaksoittainen tokenraja) ja `unlimited`. Valinnainen maksullisen reitin rahakatto käyttää asetuksiin kirjattuja mallikohtaisia syöte- ja vastaushintoja. [TOML-esimerkit](../suunnitelmat/projekti-ja-palvelukohtaiset-api-budjetit.md#toteutettu-tallennusrajapinta) · [Raportti ja tokenlisäys](kaytto.md#api-budgets)
 
 ## Paikalliset inferenssipalvelimet
 
@@ -681,7 +693,9 @@ tool = ""
 
 GTK4-UI erottaa asetukset tallennuskohteen mukaan:
 
-- **Projektitiedosto** (`~/.config/forgepath/projects/*.toml`, per projekti): projektin nimi/polku/muistiinpanot, provider-valinnat/roolit/fallbackit/node pool, reititysgraafi, mallikohtaiset `model_context_windows`- ja `model_response_tokens`-overrideit, projektin run-oletukset (`dry_run_default`, `no_branch_default`), projektikohtainen runtime-config-polku (`core_config_path`) ja projektikohtaiset polku-/rakennevalinnat.
+- **Projektitiedosto** (`~/.config/forgepath/projects/*.toml`, per projekti): projektin nimi/polku/muistiinpanot, provider-valinnat/roolit/fallbackit/node pool, reititysgraafi, mallikohtaiset `model_context_windows`- ja `model_response_tokens`-overrideit, projektin run-oletukset (`dry_run_default`, `no_branch_default`), projektikohtaiset polku-/rakennevalinnat.
 - **Ohjelman omat asetukset** (`~/.config/forgepath/ui/gtk4/settings.toml`, globaali): kieli/UI-oletukset, paikalliset ohjelmapolut, chat/MCP/notes-asetukset ja konekohtaiset ajo-/turva-asetukset (`routing_state_db`, `lan_allowlist`, prompt guard, `run_shell`/`git_write`, OCI/bwrap, `tool_loop_default`, `hot_reload`, `auto_sync_models`, `rate_limits_enabled`). Globaali `core_config_path` säilyy vain yhteensopivuuden fallbackina, jos projektissa ei ole omaa polkua.
+
+Pythonin asetustiedoston polkukenttä on poistettu projektin ja ohjelman asetusikkunoista. Tallennettu `core_config_path` luetaan edelleen TOML-tiedostoista. GTK4:n muodostaessa ajokohtaisen konfiguraation se täydentää pohjakonfiguraatiosta puuttuvat avaimet projektin TOML-tiedostoon tallennetuista Pythonin lisäosioista, kuten `[api_budgets]`. [GTK4:n projektiasetukset](../../src/forgepath/ui/gtk4/docs/fi/projektiasetukset.md#asetustiedostot)
 
 Sääntö: projektikohtainen data tallennetaan projektitiedostoon; ohjelman/koneen omat asetukset tallennetaan ohjelman omiin asetuksiin. Vanhoista projektitiedostoista luetaan siirrettävät koneasetukset vielä yhteensopivuussyistä fallbackina, mutta UI tallentaa ne jatkossa globaaliin asetustiedostoon.

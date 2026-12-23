@@ -155,6 +155,8 @@ Cloudflare-pohja antaa dokumentoiduille mallin tunnistusvirheille, käyttörajoi
 
 Virhepohja voi määrittää `parse.body_code_header = "X-Error-Code"`. Parseri lukee ensin rungon kentät, sitten yksiselitteisen otsakearvon ja viimeiseksi normalisoidun varakoodin. Otsakkeen nimi täsmätään kirjainkoosta riippumatta. `parse.provider_code_fields` lukee erillisen rungon koodin, jota verrataan `provider_code_in`-ehdolla. Jos samassa säännössä on myös `body_code_in`, kummankin ehdon pitää täyttyä.
 
+`attempts_status_any` täsmää, jos vähintään yhden upstream-yrityksen kokonaislukustatus löytyy ehdon listasta. Oletuslukupolku on `attempts[].status`. Vaihtoehtoiset polut voi määrittää `parse.attempts_status_fields`-listassa. Esimerkiksi `when = { status = 503, attempts_status_any = [429] }` edellyttää ulompaa HTTP 503 -statusta ja vähintään yhtä upstream-yritystä, jonka status on 429.
+
 Ajohistorian trace-kenttä `meta.error_rule_text_misses` näyttää enintään viisi aiempaa tekstisääntöä, joiden status ja muut ehdot täsmäsivät, jos valittu sääntö perustui muihin ehtoihin tai osumaa ei tullut. Kenttään tallentuu sääntötunnisteet.
 
 Virhepohjissa autentikointi- ja käyttöoikeusvirheet käyttävät `agent.max_cooldown_seconds`-arvoa. Tuntemattomalle virheelle ei aseteta tarjoaja–malliparin jäähyä. Tarjoajakohtainen luonnos luokittelee HTTP 499:n peruutukseksi, kun rungon koodi tai viesti kertoo peruutuksesta. Yhteinen OpenAI-pohja säilyttää HTTP 499:n statuspohjaisen tulkinnan. `retryable` kuvaa virheen uusintakelpoisuutta, ja reititin voi kokeilla seuraavaa määritettyä mallia saman kutsun aikana. Poolisolmun katkaisija ja laatutilastot käyttävät omia ajonaikaisia sääntöjään.

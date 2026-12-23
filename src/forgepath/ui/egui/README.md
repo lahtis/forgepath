@@ -79,6 +79,12 @@ näyttää yksittäisen HTTP-statuksen, `service-unavailable-5xx` statusjoukon,
 HTTP-statuksella rajatun tarjoajakoodijoukon. Yksittäistä tarjoajakoodia
 voi kokeilla lisäämällä oman Provider error code -laatikon.
 
+Editorin testit voi ajaa repon juuresta samalla lukitulla Cargo-kokoonpanolla, jota CI käyttää.
+
+```bash
+cargo test --locked --manifest-path src/forgepath/ui/egui/Cargo.toml
+```
+
 ## Kuuden sääntöpohjan testipolicy
 
 Avaa [template-test-policy.toml](template-test-policy.toml) **Policy file…**

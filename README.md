@@ -20,7 +20,7 @@ forgepath "Lisää lyhyt docstring funktioon X" --repo /polku/repoon --dry-run
 
 `--dry-run` näyttää ehdotetut rivimuutokset esikatseluna ja jättää työpuun ennalleen. [CLI-liput ja käyttöesimerkit](./docs/fi/kaytto.md#cli-liput)
 
-Jos haluat kaikki valinnaiset riippuvuudet, käytä `all`-lisäryhmää. Se sisältää terminaalikomennot `forgepath status` ja `forgepath monitor` sekä benchmarkin Python-työkalut. [Asennusohje](./docs/fi/aloitus.md#asennus)
+Useimmat valinnaiset Python-riippuvuudet voi asentaa `all`-lisäryhmällä. Prompt Guard asennetaan erikseen ryhmällä `prompt-guard`. Se sisältää terminaalikomennot `forgepath status` ja `forgepath monitor` sekä benchmarkin Python-työkalut. [Asennusohje](./docs/fi/aloitus.md#asennus)
 
 ```bash
 python -m pip install -e '.[all]'
@@ -40,6 +40,9 @@ python -m pip install -e '.[all]'
   - [Tiedonhaku ja työkalut](./docs/fi/tiedonhaku-ja-tyokalut.md)
   - [Rajoitukset ja tunnetut ongelmat](./docs/fi/rajoitukset-ja-tunnetut-ongelmat.md)
   - [Kehittäminen](./docs/fi/kehitys.md)
+
+- [GTK4-työpöytäsovellus](src/forgepath/ui/gtk4/README.md)
+- [egui-virhesääntöeditori ja simulaatio](src/forgepath/ui/egui/README.md)
 
 ## Projektin sisäiset dokumentit
 

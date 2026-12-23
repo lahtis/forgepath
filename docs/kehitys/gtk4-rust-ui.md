@@ -2,6 +2,8 @@
 
 Suunnitelma Forgepathin GTK4/Libadwaita-käyttöliittymästä Rustilla. UI on erillinen asiakas: se ei duplikoi agenttilogiikkaa eikä ohita Forgepathin turvallisuus-/Git-polkuja.
 
+Tämä on alkuperäinen toteutussuunnitelma. Ajantasaiset komennot, asetukset ja käynnistysohje ovat [GTK4:n käyttöoppaassa](../../src/forgepath/ui/gtk4/README.md).
+
 ## Tuotesuunta
 
 GTK4:n etusivu on projektikohtainen suunnitteluchat. Säädettävä ja piilotettava sivupalkki ryhmittelee keskustelut projektin alle. GTK4 vastaa myös projektiasetuksista ja myöhemmin projektin monitoroinnista. Python-Forgepath toteuttaa käyttäjän sille antamat koodaustehtävät.

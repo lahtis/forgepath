@@ -1,6 +1,6 @@
 # forgepath – Toteutusbacklog
 
-Valmiit toteutetut osiot: [totetutusbacklogready.md](totetutusbacklogready.md)
+Valmiit osiot löytyvät tämän tiedoston merkityistä tehtävistä ja [muutoshistoriasta](CHANGELOG.md).
 
 Tavoite: tehdä projektista asennettava, konfiguroitava ja luotettavasti ajettava paikallinen Git-koodausagentti.
 
@@ -43,6 +43,7 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [ ] **ML-ROUTE-2** Valitse [mallit ja varamallit projektin asetusten perusteella](docs/suunnitelmat/pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-route-2--projektin-asetuksiin-perustuva-reititys). Rajaa pakollisilla ehdoilla, järjestä käyttötarkoituksen mukaan ja näytä valinnan syy Ajohistoriassa.
   - Riippuvuudet. ML-CATALOG-1 (avoin) sekä nykyiset projektin rooliketjut ja varamallireititys (valmis, ajonaikainen edellytys).
   - Tarkista pakolliset ehdot lähteistetyistä kyvykkyys- ja hintakentistä. Sovella poolin `prefer_tags` kelvollisiin solmuihin. Näytä molemmat perustelut Ajohistoriassa.
+  - Rooliketjun valinnainen SQLite-tagipisteytys on dokumentoitu. Lähteistetyt pakolliset ehdot ja niiden perustelut Ajohistoriassa ovat avoinna. [Nykyiset asetukset](docs/fi/konfiguraatio.md#agent-asetukset)
 - [ ] **ML-SHARE-3** Suunnittele [mallikatalogin tietojen jakaminen](docs/suunnitelmat/pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-share-3--jakaminen-myöhemmin) myöhemmässä vaiheessa.
   - Riippuvuudet. ML-CATALOG-1 (avoin) ja ML-ROUTE-2 (avoin).
 

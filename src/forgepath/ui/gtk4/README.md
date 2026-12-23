@@ -28,6 +28,10 @@ model switching. Model capability and role tags remain in the SQLite catalog.
 - [Asetukset, AI-perusasetukset ja profiilit](docs/fi/asetukset-ja-profiilit.md)
 - [Kehityssuunnitelmat](docs/fi/README.md#suunnitelmat)
 
+## Pilvimallien päivitys
+
+**Pilvimallien valinta-apu → Päivitä** avaa valinnat tagien ja hintojen päivitykseen. [Päivityksen käyttö ja nykyiset rajaukset](docs/fi/projektiasetukset.md#mallit-ja-palvelut)
+
 ### API budgets
 
-Select a project, then open **Cloud model help → API budgets and usage**. The window uses the run configuration and routing database for that project. Enable SQLite state and configure `api_budgets.project_id` in the core TOML. Select a service and route to inspect its usage. Enabled paid balance routes accept local token allocations. Export saves a JSON summary for all reported routes.
+Select a project, then open **Cloud model help → API budgets and usage**. The window uses the run configuration and routing database for that project. Enable SQLite state and configure `api_budgets.project_id` in the Python configuration used for that run. Select a service and route to inspect its usage. Enabled paid balance routes accept local token allocations. Export saves a JSON summary for all reported routes.

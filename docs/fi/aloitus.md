@@ -43,7 +43,7 @@ python -m pip install -e .
 
 `pyproject.toml` määrittää pakolliset riippuvuudet kohdassa `[project].dependencies` ja lisäryhmät kohdassa `[project.optional-dependencies]`. Piste viittaa nykyiseen projektiin. `-e` tekee asennuksesta muokattavan, joten lähdekoodin muutokset näkyvät heti ajossa.
 
-Voit korvata perusasennuksen viimeisen komennon tällä, jos haluat kaikki valinnaiset riippuvuudet kerralla. `all` sisältää myös Richin ja Textualin, joita `forgepath status`, `forgepath monitor` ja benchmarkin `--monitor` käyttävät.
+Voit korvata perusasennuksen viimeisen komennon tällä, jos haluat useimmat valinnaiset Python-riippuvuudet kerralla. `all` sisältää myös Richin ja Textualin, joita `forgepath status`, `forgepath monitor` ja benchmarkin `--monitor` käyttävät.
 
 ```bash
 python -m pip install -e '.[all]'
@@ -53,14 +53,18 @@ Jos tarvitset vain tietyn ryhmän, käytä esimerkiksi komentoa `python -m pip i
 
 | Ryhmä | Mitä se asentaa |
 | --- | --- |
-| `dev` | Pytest ja Ruff |
+| `dev` | Pytest, Ruff ja `skills` |
 | `typecheck` | Python-typecheckerit: mypy, basedpyright, pyright |
 | `validation` | `dev` + `typecheck` (Python-validointityökalut) |
 | `navigation` | Jedi Python-navigointiin |
 | `treesitter`, `semantic` | Tree-sitter-jäsenninkirjasto |
 | `hardware` | GPU-tunnistuksen `gpu-detector` |
 | `terminal` | Trace-tiedoston [Rich-tilannekuva ja Textual-monitori (terminaalimonitori)](./havainnointi-ja-audit.md#terminaalin-tilanäkymä-monitori) |
-| `all` | Kaikki valinnaiset riippuvuudet, mukaan lukien `terminal` |
+| `security` | Bandit, pip-audit ja packaging |
+| `skills` | PyYAML paikallisille taitopaketeille |
+| `tokens` | tiktoken tokeniarvioihin |
+| `prompt-guard` | PyTorch ja Transformers kehoteinjektioiden valinnaiseen tarkistukseen |
+| `all` | `dev`, `typecheck`, `navigation`, `treesitter`, `semantic`, `hardware`, `security`, `terminal`, `tokens` ja `skills` |
 
 Debian/Ubuntu-järjestelmässä voit asentaa LibCST:n myös paketista:
 
