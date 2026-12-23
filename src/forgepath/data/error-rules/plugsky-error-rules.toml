@@ -136,9 +136,8 @@ backoff_growth = false
 
 [policy.AUTH_FAILED]
 temporary = false
-cooldown = "quarantine"
-quarantine_hours = 24
-backoff_growth = false
+cooldown = "max"
+retry_after = "ignore"
 
 [policy.ACCESS_DENIED]
 temporary = false

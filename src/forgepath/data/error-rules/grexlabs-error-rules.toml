@@ -19,11 +19,6 @@ retry_after_header = true
 # ---------------------------------------------------------------------------
 
 [[rule]]
-id = "downstream-rate-limit-in-503"
-when = { status = 503, attempts_status_any = [429] }
-code = "RATE_LIMIT_EXCEEDED"
-
-[[rule]]
 id = "quota-402"
 when = { status = 402 }
 code = "QUOTA_EXCEEDED"
@@ -126,21 +121,6 @@ id = "internal-server-error-500"
 when = { status = 500 }
 code = "SERVICE_UNAVAILABLE"
 
-[[rule]]
-id = "reasoning-budget-exhausted"
-when = { finish_reason = "length", content_empty = true, reasoning_present = true }
-code = "REASONING_ONLY"
-
-[[rule]]
-id = "empty-response"
-when = { content_empty = true, reasoning_present = false }
-code = "EMPTY_CONTENT"
-
-[[rule]]
-id = "model-output-invalid"
-when = { output_validation_failed = true }
-code = "MODEL_OUTPUT_INVALID"
-
 [fallback]
 code = "UNKNOWN_ERROR"
 
@@ -182,9 +162,8 @@ backoff_growth = false
 
 [policy.AUTH_FAILED]
 temporary = false
-cooldown = "quarantine"
-quarantine_hours = 24
-backoff_growth = false
+cooldown = "max"
+retry_after = "ignore"
 
 [policy.ACCESS_DENIED]
 temporary = false
@@ -227,6 +206,5 @@ quarantine_hours = 12
 backoff_growth = false
 
 [policy.UNKNOWN_ERROR]
-temporary = true
-cooldown = "transient"
-base_max_seconds = 30
+temporary = false
+cooldown = "none"

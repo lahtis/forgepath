@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 - Add `api_key_optional` for providers/nodes so a configured `api_key_env` can be used when present but does not block keyless access when missing (no missing-key skip/quota-budget side effects for optional keys); mark GrexLabs router as optional-key; expose the toggle in the GTK4 router draft editor.
 - Remove the obsolete core config path field from GTK4 project/program settings UI.
+- Fix GrexLabs/Hanzo/PlugSky draft error-rule templates to use supported rule conditions and match shared cooldown policy conventions, restoring error-rule validation and pytest.
 - Fix `gonkabroker`/`nscale` error-rule lint regressions (remove shadowed 429 code/policy entries).
 - Route tester failures and missing-test observations (pytest exit code 5) back to the coder as fix feedback, then rerun the test loop.
 - Do not treat reviewer execution errors as approval: reviewer failures now block/reject apply instead of letting the task be marked complete.
