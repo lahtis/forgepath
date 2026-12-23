@@ -1679,16 +1679,18 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let refresh = std::rc::Rc::downgrade(&refresh);
         let window_for_update = window.downgrade();
         let prices_for_refresh = prices.clone();
-        let database_for_refresh = database.clone();
+        let _database_for_refresh = database.clone();
         update_tags.connect_clicked(move |button| {
-            let Some(status_widget) = status.upgrade() else { return };
-            let dialog = gtk4::Window::builder()
+            let Some(_status_widget) = status.upgrade() else { return };
+            let mut dialog_builder = gtk4::Window::builder()
                 .title(i18n::t(lang, "ui-cloud-model-refresh-dialog-title"))
-                .transient_for(&window_for_update.upgrade().unwrap_or_else(|| window.clone()))
                 .modal(true)
                 .default_width(360)
-                .resizable(false)
-                .build();
+                .resizable(false);
+            if let Some(parent) = window_for_update.upgrade() {
+                dialog_builder = dialog_builder.transient_for(&parent);
+            }
+            let dialog = dialog_builder.build();
             let body = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
             body.set_margin_top(12);
             body.set_margin_bottom(12);
@@ -1761,6 +1763,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                 let matches = matches.clone();
                 let metadata_reloaded = metadata_reloaded.clone();
                 let window = window.clone();
+                let store = store.clone();
                 gtk4::glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
                     use gtk4::glib::ControlFlow;
                     use std::sync::mpsc::TryRecvError;
