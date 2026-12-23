@@ -264,6 +264,7 @@ class ModelRouter:
                 model=p.model,
                 configured_model=p.model,
                 api_key_env=p.api_key_env,
+                api_key_optional=bool(getattr(p, "api_key_optional", False)),
                 timeout=p.timeout,
                 max_ctx=int(getattr(p, "max_ctx", 4096)),
                 supports_tools=bool(getattr(p, "supports_tools", False)),
@@ -1592,12 +1593,24 @@ class ModelRouter:
             if ep.api_key_env:
                 api_key = os.environ.get(ep.api_key_env, "")
                 if not api_key:
-                    missing_credentials = True
-                    errors.append(f"{ep.name}: environment variable {ep.api_key_env} is missing")
-                    record_event("provider_missing_api_key_skip", role=role, provider=ep.name, model=ep.model,
-                                 selection_path=selection_path, node=node_name)
-                    self._emit_event(on_event, "missing_api_key", ep, attempt_no, ep.api_key_env)
-                    return None
+                    if bool(getattr(ep, "api_key_optional", False)):
+                        api_key = ""
+                        record_event(
+                            "provider_api_key_optional_unset",
+                            role=role,
+                            provider=ep.name,
+                            model=ep.model,
+                            selection_path=selection_path,
+                            node=node_name,
+                            api_key_env=ep.api_key_env,
+                        )
+                    else:
+                        missing_credentials = True
+                        errors.append(f"{ep.name}: environment variable {ep.api_key_env} is missing")
+                        record_event("provider_missing_api_key_skip", role=role, provider=ep.name, model=ep.model,
+                                     selection_path=selection_path, node=node_name)
+                        self._emit_event(on_event, "missing_api_key", ep, attempt_no, ep.api_key_env)
+                        return None
 
             endpoint_key = (ep.base_url.rstrip("/"), ep.model, api_key)
             account_scope = (ep.base_url.rstrip("/"), api_key)
@@ -2350,6 +2363,7 @@ class ModelRouter:
                 base_url=node.endpoint,
                 model=requested_model or (node.models[0] if node.models else ""),
                 api_key_env=node.api_key_env or "",
+                api_key_optional=bool(getattr(node, "api_key_optional", False)),
                 timeout=node.timeout,
                 max_ctx=node.max_ctx,
                 supports_tools=node.supports_tools,
@@ -2371,8 +2385,11 @@ class ModelRouter:
             ep = _node_endpoint(node)
             api_key = os.environ.get(ep.api_key_env, "") if ep.api_key_env else "ollama"
             if not api_key:
-                missing_credentials = True
-                return
+                if ep.api_key_env and bool(getattr(ep, "api_key_optional", False)):
+                    api_key = ""
+                else:
+                    missing_credentials = True
+                    return
             blocked_before_request = True
             if not policy.enabled:
                 return

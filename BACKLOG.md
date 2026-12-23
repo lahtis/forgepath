@@ -37,6 +37,8 @@ Suuntalinja ja visio: [docs/direction.md](docs/direction.md).
 - [ ] **ML-SWITCH-1** Varmenna valinta-avun tarjoajakohtaiset mallivalinnat Toteuta-ajon mallinvaihdossa.
   - Riippuvuudet. Projektin TOML-tallennus ja reitittimen nykyinen mallinvaihto (valmiita, ajonaikaisia edellytyksiä).
   - Toteutettu `provider_model_candidates` projektiasetuksiin ja ehdokaslistan välitys ajokonfiguraatioon. Ei ajovarmennusta.
+- [x] **ROUTER-AUTH-1** Tue valinnaista API-avainta keyless-yhteensopiville tarjoajille. `api_key_optional=true` käyttää avainta, jos `api_key_env` on asetettu, mutta ei estä pyyntöä jos ympäristömuuttuja puuttuu.
+  - Riippuvuudet. Nykyinen `api_key_env`-ohitus ja provider/node-config (valmiita).
 
 - [ ] **ML-ROUTE-2** Valitse [mallit ja varamallit projektin asetusten perusteella](docs/suunnitelmat/pilvimallien-kayttotarkoitukset-ja-reititys.md#ml-route-2--projektin-asetuksiin-perustuva-reititys). Rajaa pakollisilla ehdoilla, järjestä käyttötarkoituksen mukaan ja näytä valinnan syy Ajohistoriassa.
   - Riippuvuudet. ML-CATALOG-1 (avoin) sekä nykyiset projektin rooliketjut ja varamallireititys (valmis, ajonaikainen edellytys).

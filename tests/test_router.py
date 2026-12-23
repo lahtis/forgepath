@@ -300,6 +300,37 @@ def test_fallback_and_missing_env(monkeypatch):
     assert resp.provider_used == "p2"
 
 
+def test_optional_missing_api_key_allows_keyless_call(monkeypatch):
+    ep1 = ProviderEndpoint("p1", "http://a/v1", "m1", api_key_env="MISSING_KEY", api_key_optional=True)
+    router = ModelRouter({"coder": [ep1]}, cooldown_seconds=60)
+    seen: dict[str, str] = {}
+
+    def fake_post(ep, api_key, system_prompt, user_prompt, temperature=0.1):
+        seen["key"] = api_key
+        return "ok"
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
+    resp = router.complete("coder", "s", "u")
+    assert resp.provider_used == "p1"
+    assert seen["key"] == ""
+
+
+def test_optional_api_key_uses_env_when_present(monkeypatch):
+    monkeypatch.setenv("OPTIONAL_KEY_PRESENT", "secret")
+    ep1 = ProviderEndpoint("p1", "http://a/v1", "m1", api_key_env="OPTIONAL_KEY_PRESENT", api_key_optional=True)
+    router = ModelRouter({"coder": [ep1]}, cooldown_seconds=60)
+    seen: dict[str, str] = {}
+
+    def fake_post(ep, api_key, system_prompt, user_prompt, temperature=0.1):
+        seen["key"] = api_key
+        return "ok"
+
+    monkeypatch.setattr("forgepath.core.router.post_chat_completion", fake_post)
+    resp = router.complete("coder", "s", "u")
+    assert resp.provider_used == "p1"
+    assert seen["key"] == "secret"
+
+
 def test_cooldown_on_rate_limit_then_fallback(monkeypatch):
     ep1 = ProviderEndpoint("p1", "http://a/v1", "m1")
     ep2 = ProviderEndpoint("p2", "http://b/v1", "m2")

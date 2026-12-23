@@ -42,6 +42,7 @@ class Node:
     provider_type: str = "openai_compat"
     models: list[str] = field(default_factory=list)
     api_key_env: str | None = None
+    api_key_optional: bool = False
     max_concurrent: int = 4
     rpm_limit: int | None = None
     priority: int = 0  # smaller = preferred
@@ -402,6 +403,7 @@ def nodes_from_config(data: dict[str, Any] | None) -> list[Node]:
                 models=[str(m) for m in models],
                 model_switching_static=bool(cfg.get("model_switching_static", False)),
                 api_key_env=(str(cfg.get("api_key_env")) if cfg.get("api_key_env") else None),
+                api_key_optional=bool(cfg.get("api_key_optional", False)),
                 max_concurrent=max(1, int(cfg.get("max_concurrent", 4))),
                 rpm_limit=(int(cfg.get("rpm_limit")) if cfg.get("rpm_limit") is not None else None),
                 priority=int(cfg.get("priority", 0)),

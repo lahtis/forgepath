@@ -483,6 +483,7 @@ class ProviderConfig:
     base_url: str
     model: str
     api_key_env: str = ""
+    api_key_optional: bool = False
     timeout: int = 120
     max_ctx: int = 8192
     supports_tools: bool = False
@@ -518,6 +519,8 @@ class ProviderConfig:
             out.pop("model_switching")
         if not self.model_switching_static:
             out.pop("model_switching_static")
+        if not self.api_key_optional:
+            out.pop("api_key_optional", None)
         if not self.quota:
             out.pop("quota")
         if not self.model_context_windows:
@@ -612,6 +615,7 @@ class NodeConfig:
     provider_type: str = "openai_compat"
     models: list[str] = field(default_factory=list)
     api_key_env: str = ""
+    api_key_optional: bool = False
     max_concurrent: int = 4
     rpm_limit: int | None = None
     priority: int = 0
@@ -646,6 +650,8 @@ class NodeConfig:
             out["role"] = self.role
         if self.api_key_env:
             out["api_key_env"] = self.api_key_env
+        if self.api_key_optional:
+            out["api_key_optional"] = True
         if self.rpm_limit is not None:
             out["rpm_limit"] = int(self.rpm_limit)
         if self.tags:
@@ -1309,11 +1315,15 @@ class AgentConfig:
             context_windows = _parse_context_windows("model_context_windows", cfg=cfg, name=name)
             gtk4_context_windows = _parse_context_windows("gtk4_model_context_windows", cfg=cfg, name=name)
             model_response_tokens = _parse_model_response_tokens(cfg.get("model_response_tokens", {}), f"Provider '{name}'")
+            api_key_optional = cfg.get("api_key_optional", False)
+            if not isinstance(api_key_optional, bool):
+                raise ValueError(f"providers.{name}.api_key_optional must be a boolean")
             providers[name] = ProviderConfig(
                 name=name,
                 base_url=str(base_url),
                 model=str(model),
                 api_key_env=str(cfg.get("api_key_env", "") or ""),
+                api_key_optional=api_key_optional,
                 timeout=int(cfg.get("timeout", 120)),
                 max_ctx=max(1, int(cfg.get("max_ctx", default_max_ctx))),
                 supports_tools=bool(cfg.get("supports_tools", False)),
@@ -1474,6 +1484,9 @@ class AgentConfig:
             node_role = ncfg.get("role", "")
             if node_role not in ("", "planner", "coder", "reviewer", "tester", "security"):
                 raise ValueError(f"Node '{name}' has an invalid role")
+            api_key_optional = ncfg.get("api_key_optional", False)
+            if not isinstance(api_key_optional, bool):
+                raise ValueError(f"Node '{name}' api_key_optional must be a boolean")
             nodes[name] = NodeConfig(
                 name=str(name),
                 role=node_role,
@@ -1483,6 +1496,7 @@ class AgentConfig:
                 models=[str(m) for m in models],
                 model_switching_static=bool(ncfg.get("model_switching_static", False)),
                 api_key_env=str(ncfg.get("api_key_env", "") or ""),
+                api_key_optional=api_key_optional,
                 max_concurrent=max(1, int(ncfg.get("max_concurrent", 4))),
                 rpm_limit=(int(ncfg.get("rpm_limit")) if ncfg.get("rpm_limit") is not None else None),
                 priority=int(ncfg.get("priority", 0)),

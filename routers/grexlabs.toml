@@ -1,0 +1,48 @@
+schema_version = 1
+
+[provider]
+# Free tier works without a key; keep env name for optional authenticated use.
+api_key_env = "GREXLABS_API_KEY"
+api_key_optional = true
+base_url = "https://www.grexlabs.in/api/v1"
+id = "grexlabs"
+model = "auto:free"
+model_switching = true
+models = ["auto:free"]
+models_addr = "https://www.grexlabs.in/api/v1/models"
+name = "GrexLabs"
+tier = "free"
+timeout = 120
+
+[provider.tier0.limits]
+rpd = 100
+rpm = 60
+tpd = 0
+tpm = 0
+
+[provider.tier0.switching]
+cooldown_seconds = 60
+enabled = true
+max_retries_per_model = 1
+strategy = "on_429"
+unknown_limit_policy = "skip"
+
+[provider.tiers]
+tier0 = "free"
+
+[research]
+checked_on = "2026-12-22"
+notes = "Keyless :free-mallit + auto:free ilman tiliä, avainta tai korttia. FAQ (luettu 22.12.2026): avaimeton IP-raja 60/min, 20/10s ja 100/päivä, 429 + Retry-After; markkinointisivu sanoo rajattomaksi — FAQ:n numeraaliset rajat kirjattu, ristiriita merkitty. Authenticated-avaimen päivärajaa ei vahvistettu FAQ:sta (120/min mainittu), joten rajat avaimettoman tason mukaan. Virallisesti promptteja ei tallenneta sisältönä eikä käytetä koulutukseen, vain lyhyt operatiivinen metatieto; yhdyskäytävä välittää pyynnöt ylävirran tarjoajille, niiden ehtoja ei varmistettu — ei arkaluonteista koodia. India-first-toimija, country/region tyhjinä (mallin muotoa ei varmistettu). api_key_env tyhjä: ilmaistaso avaimeton. models_addr tyhjä: tarkkaa URL:ia ei varmistettu lähteestä. Palvelukohtaisia virhekoodeja ei löytynyt dokumentaatiosta."
+sources = [
+    "https://www.grexlabs.in/faq",
+    "https://www.grexlabs.in/unlimited-free-api",
+]
+status = "checked"
+
+[routing]
+cooldown_seconds = 60
+preferred_roles = ["coder"]
+strategy = "on_429"
+
+[template_selection]
+error_template = "../src/forgepath/data/error-rules/grexlabs-error-rules-template.toml"
