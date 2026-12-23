@@ -43,13 +43,6 @@ pub(super) fn build_settings_page(lang: Lang, settings_path: Option<std::path::P
         .build();
     page.append(&path_label);
 
-    let core_label = gtk4::Label::builder()
-        .label(&t.text("ui-settings-core-config-readonly"))
-        .halign(gtk4::Align::Start)
-        .selectable(true)
-        .wrap(true)
-        .build();
-    page.append(&core_label);
 
     let setting_labels = gtk4::SizeGroup::new(gtk4::SizeGroupMode::Horizontal);
     let setting_row = |key: &str| {
