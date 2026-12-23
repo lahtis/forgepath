@@ -1,0 +1,60 @@
+# Forgepathin provider-metadata palvelulle plugsky (luonnos 22.12.2026).
+# Tehty Routers/mallit/provider.toml-mallista (haettu Drivestä 22.12.2026).
+# Virhesäännöt: plugsky-error-rules.toml samassa Routers-jonossa.
+# Tuntematon tai varmistamaton tieto on jätetty tyhjäksi ("" tai 0).
+
+schema_version = 1
+
+[provider]
+id = "plugsky"
+name = "Plugsky"
+base_url = "https://api.plugsky.com/v1"
+api_key_env = "PLUGSKY_API_KEY"
+model = "plugsky-lite"
+model_switching = true
+models = [
+  "plugsky-micro",
+  "plugsky-lite",
+]
+models_addr = "https://api.plugsky.com/v1/models"
+country = ""
+region = ""
+tier = "free"
+timeout = 120
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+
+[provider.tier0.limits]
+rpm = 30
+rpd = 100
+tpm = 0
+tpd = 50000
+
+[provider.tier0.switching]
+cooldown_seconds = 60
+enabled = true
+max_retries_per_model = 1
+strategy = "on_429"
+unknown_limit_policy = "skip"
+
+[provider.tiers]
+tier0 = "free"
+
+[routing]
+cooldown_seconds = 60
+preferred_roles = ["coder"]
+strategy = "on_429"
+
+[research]
+status = "checked"
+checked_on = "2026-12-22"
+sources = ["https://plugsky.com/pricing", "https://plugsky.com/docs"]
+notes = """
+Free $0 ilman korttia uusille tileille (2.11.2026 alkaen): plugsky-micro/lite, 100 pyyntöä ja 50 000 tokenia/päivä (liukuva 5h-ikkuna n. 21/10 400), 30 RPM, 1 rinnakkainen, 32K sisään / 2K ulos per pyyntö, nollautuu 00.00 UTC. Hinnoittelusivun luvut tarkistettu tarjoajan mukaan 20.11.2026, luettu 22.12.2026. Virallisesti promptteja ei käytetä koulutukseen eikä ylävirran tarjoajien sallita kouluttaa niillä; ilmaistason failover-tarjoajat voivat pitää lyhyitä väärinkäyttölokeja. Jaettu käsittelypooli (UAE ensisijainen), EU-pinnaus vain Enterprise — region tyhjä. Virheet OpenAI-skeemassa {error:{message,type,code,param}}; dokumentoituja koodeja: model_not_found (404) ja addon_required (403, litteä {error:"addon_required"}-muoto). Kapasiteetti-429 ja kiintiö-429 eivät erotu koodilla dokumentaatiossa. country tyhjä.
+"""
+
+[template_selection]
+# Suhteellinen polku tämän tiedoston hakemistosta (suositus repo-käytössä).
+error_template = "../src/forgepath/data/error-rules/plugsky-error-rules-template.toml"

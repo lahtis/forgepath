@@ -1,0 +1,59 @@
+# Forgepathin provider-metadata palvelulle hanzo (luonnos 22.12.2026).
+# Tehty Routers/mallit/provider.toml-mallista (haettu Drivestä 22.12.2026).
+# Virhesäännöt: hanzo-error-rules.toml samassa Routers-jonossa.
+# Tuntematon tai varmistamaton tieto on jätetty tyhjäksi ("" tai 0).
+
+schema_version = 1
+
+[provider]
+id = "hanzo"
+name = "Hanzo AI"
+base_url = "https://api.hanzo.ai/v1"
+api_key_env = "HANZO_API_KEY"
+model = "enso-auto"
+model_switching = true
+models = [
+  "enso-auto",
+]
+models_addr = "https://api.hanzo.ai/v1/models"
+country = ""
+region = ""
+tier = "free"
+timeout = 120
+
+[provider.auth]
+header = "Authorization"
+scheme = "Bearer"
+
+[provider.tier0.limits]
+rpm = 0
+rpd = 50
+tpm = 0
+tpd = 0
+
+[provider.tier0.switching]
+cooldown_seconds = 60
+enabled = true
+max_retries_per_model = 1
+strategy = "on_429"
+unknown_limit_policy = "skip"
+
+[provider.tiers]
+tier0 = "free"
+
+[routing]
+cooldown_seconds = 60
+preferred_roles = ["coder"]
+strategy = "on_429"
+
+[research]
+status = "checked"
+checked_on = "2026-12-22"
+sources = ["https://docs.hanzo.ai/docs/agents", "https://hanzo.ai/privacy"]
+notes = """
+Free ilman korttia (sähköposti- tai lompakkorekisteröinti): henkilön Free-taso 50 pyyntöä/päivä enso-auto-reitittimellä + 50 Kai-päätöstä/päivä; lompakkotilin pieni ilmaiskintiö luetaan /v1/allowance-endpointista, määrää ei julkaista. RPM/TPM/TPD-rajoja ei julkaistu, jätetty 0:ksi. Enso reitittää malleihin/tarjoajiin, tarkka malli vaihtelee (x-routed-model-otsake). Virallisesti API-sisältöä ei käytetä yleisten mallien koulutukseen ilman erillistä opt-inia (Service Only oletus); yksilötilin chat/koodausistuntojen koulutusasetus tarkistettava asetuksista. Virhekoodi free_plan_cap (429) dokumentoitu, kenttäpolkua ei varmistettu. country/region tyhjinä.
+"""
+
+[template_selection]
+# Suhteellinen polku tämän tiedoston hakemistosta (suositus repo-käytössä).
+error_template = "../src/forgepath/data/error-rules/hanzo-error-rules-template.toml"

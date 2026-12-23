@@ -1,0 +1,163 @@
+# Hanzon dokumentoitu koodi (22.12.2026): free_plan_cap (429, ilmaiskintiö käytetty).
+# Koodin kenttäpolkua ei varmistettu dokumentaatiosta; mallin body_code_fields kattaa yleiset polut.
+# Tehty Routers/mallit/provider-error-rules-template.toml-mallista (haettu Drivestä 22.12.2026).
+
+schema_version = 1
+kind = "hanzo"
+status = "draft"
+
+[parse]
+# Mistä kentistä palvelun oma virhekoodi luetaan.
+body_code_fields = ["error.code", "error.type", "code", "type"]
+# 2xx-virhevastauksessa status-kenttiä voidaan käyttää virheen luokitteluun.
+body_status_fields = ["status", "code"]
+# Retry-After luetaan sekunteina tai HTTP-päiväyksenä.
+retry_after_header = true
+
+# ---------------------------------------------------------------------------
+# Tunnistussäännöt: ehto -> agentin koodi
+# Järjestys on tärkeä: tarkemmat/provider-kohtaiset säännöt ennen yleisiä.
+# ---------------------------------------------------------------------------
+
+[[rule]]
+id = "hanzo-free-plan-cap-429"
+when = { status = 429, body_code_in = ["free_plan_cap"] }
+code = "DAILY_LIMIT_EXCEEDED"
+
+[[rule]]
+id = "quota-402"
+when = { status = 402 }
+code = "QUOTA_EXCEEDED"
+
+[[rule]]
+id = "daily-limit-429"
+# Käytä vain jos palvelu antaa selkeän päiväkiintiö-koodin/viestin.
+when = { status = 429, body_code_in = ["FreeUsageLimitError", "free_daily_limit_reached"] }
+code = "DAILY_LIMIT_EXCEEDED"
+
+[[rule]]
+id = "quota-429"
+when = { status = 429, body_code_in = [
+  "payment_required", "credit_balance_exhausted", "insufficient_quota",
+  "insufficient_balance", "insufficient_credits", "InsufficientBalanceError",
+] }
+code = "QUOTA_EXCEEDED"
+
+[[rule]]
+id = "concurrency-429"
+when = { status = 429, body_code_in = ["concurrency_limit_reached"] }
+code = "CONCURRENCY_LIMIT_EXCEEDED"
+
+[[rule]]
+id = "rate-limit-429"
+when = { status = 429 }
+code = "RATE_LIMIT_EXCEEDED"
+
+[[rule]]
+id = "paid-plan-403"
+when = { status = 403, body_code_in = ["model_requires_paid_plan"] }
+code = "MODEL_REQUIRES_PAID_PLAN"
+
+[[rule]]
+id = "auth-failed-401"
+when = { status = 401 }
+code = "AUTH_FAILED"
+
+[[rule]]
+id = "access-denied-403"
+when = { status = 403 }
+code = "ACCESS_DENIED"
+
+[[rule]]
+id = "not-found-404"
+when = { status = 404 }
+code = "NOT_FOUND"
+
+[[rule]]
+id = "invalid-request-400"
+when = { status = 400 }
+code = "INVALID_REQUEST"
+
+[[rule]]
+id = "timeout-408"
+when = { status = 408 }
+code = "TIMEOUT"
+
+[[rule]]
+id = "service-unavailable-5xx"
+when = { status = 503 }
+code = "SERVICE_UNAVAILABLE"
+
+[fallback]
+code = "UNKNOWN_ERROR"
+
+# ---------------------------------------------------------------------------
+# Politiikka: mitä normalisoitu koodi tarkoittaa ajolle/reititykselle.
+# Pidä linjassa sääntöjen tuottamien koodien kanssa.
+# ---------------------------------------------------------------------------
+
+[policy.QUOTA_EXCEEDED]
+temporary = false
+cooldown = "max"
+retry_after = "ignore"
+backoff_growth = false
+hint = "Saldo tai kiintiö on loppu."
+
+[policy.DAILY_LIMIT_EXCEEDED]
+temporary = true
+cooldown = "service_wait"
+cap_hours = 24
+default_hours = 24
+retry_after = "use_capped"
+backoff_growth = false
+
+[policy.CONCURRENCY_LIMIT_EXCEEDED]
+temporary = true
+cooldown = "transient"
+base_max_seconds = 5
+
+[policy.RATE_LIMIT_EXCEEDED]
+temporary = true
+cooldown = "transient"
+base_clamp_seconds = [30, 300]
+retry_after = "floor"
+
+[policy.MODEL_REQUIRES_PAID_PLAN]
+temporary = false
+cooldown = "quarantine"
+quarantine_hours = 24
+backoff_growth = false
+
+[policy.AUTH_FAILED]
+temporary = false
+cooldown = "quarantine"
+quarantine_hours = 24
+backoff_growth = false
+
+[policy.ACCESS_DENIED]
+temporary = false
+cooldown = "quarantine"
+quarantine_hours = 24
+backoff_growth = false
+
+[policy.NOT_FOUND]
+temporary = false
+cooldown = "none"
+
+[policy.INVALID_REQUEST]
+temporary = false
+cooldown = "none"
+
+[policy.TIMEOUT]
+temporary = true
+cooldown = "transient"
+base_max_seconds = 60
+
+[policy.SERVICE_UNAVAILABLE]
+temporary = true
+cooldown = "transient"
+base_max_seconds = 60
+
+[policy.UNKNOWN_ERROR]
+temporary = false
+cooldown = "none"
