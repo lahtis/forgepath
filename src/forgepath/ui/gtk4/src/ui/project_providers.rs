@@ -1802,6 +1802,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                     let metadata_reloaded = metadata_reloaded.clone();
                     let _window = window.clone();
                     let progress_for_apply = progress.clone();
+                    let progress_label_for_apply = progress_label.clone();
                     let mut apply = move || {
                         let catalog = {
                             let mut store = store.borrow_mut();
@@ -1828,12 +1829,12 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                             Err(error) => errors.push(error.to_string()),
                         }
                         button.set_sensitive(true);
-                        if let Some(w) = progress_for_apply.as_ref() { w.close(); }
-                        let _ = errors;
+                        if errors.is_empty() {
+                            if let Some(w) = progress_for_apply.as_ref() { w.close(); }
+                        } else if let Some(label) = progress_label_for_apply.as_ref() {
+                            label.set_label(&format!("{}\n{}", i18n::t(lang, "ui-cloud-model-metadata-failed"), errors.join("\n")));
+                        }
                     };
-                    if let Some(label) = &progress_label {
-                        label.set_label(&i18n::t(lang, "ui-cloud-model-refresh-stage-cards"));
-                    }
                     gtk4::glib::idle_add_local_once(move || {
                         apply();
                     });
