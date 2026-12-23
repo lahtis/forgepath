@@ -1788,7 +1788,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                         Err(TryRecvError::Empty) => return ControlFlow::Continue,
                         Err(TryRecvError::Disconnected) => {
                             button.set_sensitive(true);
-                            if let Some(w) = progress_for_apply.as_ref() { w.close(); }
+                            if let Some(w) = progress.as_ref() { w.close(); }
                             return ControlFlow::Break;
                         }
                     };
