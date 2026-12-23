@@ -494,8 +494,9 @@ pub fn append_choices(
                 let order = backups.borrow().get(&role_key).cloned().unwrap_or_default();
                 let mut enabled: Vec<_> = rows
                     .iter()
-                    .filter(|(_, _, mode, assigned, _)| {
-                        mode.selected() != 0 && assigned.selected() == index as u32
+                    .filter(|(id, _, mode, assigned, _)| {
+                        (mode.selected() != 0 && assigned.selected() == index as u32)
+                            || order.iter().any(|backup| backup == *id)
                     })
                     .collect();
                 enabled.sort_by_key(|(id, _, _, _, _)| {
