@@ -395,6 +395,7 @@ ui-router-field-id = Tunniste
 ui-router-field-name = Nimi
 ui-router-field-base-url = Palvelun URL
 ui-router-field-api-key-env = API-avaimen ympäristömuuttuja
+ui-router-api-key-optional = API-avain valinnainen (salli avaimeton käyttö jos ympäristömuuttuja puuttuu)
 ui-router-field-timeout = Aikakatkaisu (sekuntia)
 ui-router-field-tier = Oletustaso (valinnainen)
 ui-router-field-num-ctx = Konteksti (tokeneita)

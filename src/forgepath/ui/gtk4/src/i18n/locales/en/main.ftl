@@ -395,6 +395,7 @@ ui-router-field-id = Identifier
 ui-router-field-name = Name
 ui-router-field-base-url = Service URL
 ui-router-field-api-key-env = API key environment variable
+ui-router-api-key-optional = API key optional (allow keyless access when env var is missing)
 ui-router-field-timeout = Timeout (seconds)
 ui-router-field-tier = Default tier (optional)
 ui-router-field-num-ctx = Context (tokens)

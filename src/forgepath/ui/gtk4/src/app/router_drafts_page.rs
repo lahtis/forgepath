@@ -111,6 +111,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
     let region_entry = ui::geography::GeographyPicker::new(lang, false);
     let base_url_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-base-url")).build();
     let api_key_env_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-api-key-env")).build();
+    let api_key_optional_check = gtk4::CheckButton::with_label(&t.text("ui-router-api-key-optional"));
     let timeout_entry = gtk4::Entry::builder().placeholder_text(&t.text("ui-router-placeholder-provider-timeout")).build();
     fn set_default_tier(combo: &gtk4::ComboBoxText, value: &str, lang: Lang, defaults: &crate::services::catalog_defaults::CatalogDefaults) {
         combo.remove_all();
@@ -271,6 +272,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
     api_key_row.append(&api_key_env_entry);
     api_key_row.append(&suggest_key);
     add_row(&connection, &t.text("ui-router-field-api-key-env"), &api_key_row);
+    add_row(&connection, "", &api_key_optional_check);
     for entry in [&id_entry, &name_entry] {
         let id = id_entry.clone();
         let name = name_entry.clone();
@@ -740,6 +742,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
         let country_entry = country_entry.clone();
         let region_entry = region_entry.clone();
         let api_key_env_entry = api_key_env_entry.clone();
+        let api_key_optional_check = api_key_optional_check.clone();
         let timeout_entry = timeout_entry.clone();
         let tier_entry = tier_entry.clone();
         let status_entry = status_entry.clone();
@@ -773,6 +776,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
             country_entry.set_text("");
             region_entry.set_text("");
             api_key_env_entry.set_text("");
+            api_key_optional_check.set_active(false);
             timeout_entry.set_text("");
             set_default_tier(&tier_entry, "", lang, &catalog_defaults.borrow());
             num_ctx_entry.set_value(0.0);
@@ -824,6 +828,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
         let country_entry = country_entry.clone();
         let region_entry = region_entry.clone();
         let api_key_env_entry = api_key_env_entry.clone();
+        let api_key_optional_check = api_key_optional_check.clone();
         let timeout_entry = timeout_entry.clone();
         let tier_entry = tier_entry.clone();
         let status_entry = status_entry.clone();
@@ -864,6 +869,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
                     country_entry.set_text(&form.country);
                     region_entry.set_text(&form.region);
                     api_key_env_entry.set_text(&form.api_key_env);
+                    api_key_optional_check.set_active(form.api_key_optional);
                     timeout_entry.set_text(&form.timeout);
                     set_default_tier(&tier_entry, &form.tier, lang, &catalog_defaults.borrow());
                     num_ctx_entry.set_value(form.num_ctx.trim().parse::<f64>().unwrap_or(0.0));
@@ -900,6 +906,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
         let country_entry = country_entry.clone();
         let region_entry = region_entry.clone();
         let api_key_env_entry = api_key_env_entry.clone();
+        let api_key_optional_check = api_key_optional_check.clone();
         let timeout_entry = timeout_entry.clone();
         let tier_entry = tier_entry.clone();
         let num_ctx_entry = num_ctx_entry.clone();
@@ -932,6 +939,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
                 country: country_entry.text(),
                 region: region_entry.text(),
                 api_key_env: api_key_env_entry.text().to_string(),
+                api_key_optional: api_key_optional_check.is_active(),
                 timeout: timeout_entry.text().to_string(),
                 tier: tier_entry.active_id().map(|id| id.to_string()).unwrap_or_default(),
                 model: model_entry.text().to_string(),
@@ -1000,6 +1008,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
         let country_entry = country_entry.clone();
         let region_entry = region_entry.clone();
         let api_key_env_entry = api_key_env_entry.clone();
+        let api_key_optional_check = api_key_optional_check.clone();
         let timeout_entry = timeout_entry.clone();
         let tier_entry = tier_entry.clone();
         let num_ctx_entry = num_ctx_entry.clone();
@@ -1035,6 +1044,7 @@ pub(super) fn build_router_drafts_page(on_back: impl Fn() + 'static, state: Shar
                             country_entry.set_text(&form.country);
                             region_entry.set_text(&form.region);
                             api_key_env_entry.set_text(&form.api_key_env);
+                            api_key_optional_check.set_active(form.api_key_optional);
                             timeout_entry.set_text(&form.timeout);
                             set_default_tier(&tier_entry, &form.tier, lang, &catalog_defaults.borrow());
                             num_ctx_entry.set_value(form.num_ctx.trim().parse::<f64>().unwrap_or(0.0));

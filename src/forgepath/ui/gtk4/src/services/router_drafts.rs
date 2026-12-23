@@ -38,6 +38,7 @@ pub struct RouterForm {
     pub country: String,
     pub region: String,
     pub api_key_env: String,
+    pub api_key_optional: bool,
     pub timeout: String,
     pub tier: String,
     pub model: String,
@@ -261,6 +262,7 @@ pub fn load_form_from_value(value: &toml::Value) -> Result<RouterForm, String> {
         country: get_str(provider, "country"),
         region: get_str(provider, "region"),
         api_key_env: get_str(provider, "api_key_env"),
+        api_key_optional: provider.and_then(|t| t.get("api_key_optional")).and_then(toml::Value::as_bool).unwrap_or_default(),
         timeout: provider.and_then(|t| t.get("timeout")).map(value_to_string).unwrap_or_default(),
         tier: get_str(provider, "tier"),
         model: get_str(provider, "model"),
@@ -345,6 +347,9 @@ pub fn apply_form(mut value: toml::Value, form: &RouterForm) -> Result<toml::Val
     set_optional_str(provider, "country", &form.country);
     set_optional_str(provider, "region", &form.region);
     set_str(provider, "api_key_env", &form.api_key_env);
+    if form.api_key_optional || provider.contains_key("api_key_optional") {
+        provider.insert("api_key_optional".into(), toml::Value::Boolean(form.api_key_optional));
+    }
     if let Some(timeout) = parse_optional_int(&form.timeout)? {
         provider.insert("timeout".into(), toml::Value::Integer(timeout));
     } else {
@@ -918,6 +923,7 @@ mod tests {
             name: "Demo".into(),
             base_url: "https://example.com/v1".into(),
             api_key_env: "DEMO_API_KEY".into(),
+            api_key_optional: false,
             timeout: "120".into(),
             tier: "free".into(),
             model: "model-a".into(),
