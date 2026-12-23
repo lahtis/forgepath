@@ -1922,7 +1922,7 @@ pub fn catalog_providers(
                     form.research_status.as_str(),
                     "checked" | "verified_with_account_limits"
                 ) {
-                    providers.remove(&form.id);
+                    // Keep any previously loaded checked/verified provider entry.
                     continue;
                 }
                 if !form.id.is_empty() {
