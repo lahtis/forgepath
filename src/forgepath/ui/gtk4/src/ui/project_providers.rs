@@ -1736,21 +1736,29 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                 let _do_unknown = unknown_cb.is_active();
                 if let Some(d) = dialog_run.upgrade() { d.close(); }
 
+                let parent = window_for_update.upgrade();
+                let (progress, progress_label) = if let Some(parent) = &parent {
+                    let (w, l) = cloud_model_loading_window(parent, lang);
+                    (Some(w), Some(l))
+                } else {
+                    (None, None)
+                };
+
                 if do_prices {
+                    if let Some(label) = &progress_label {
+                        label.set_label(&i18n::t(lang, "ui-cloud-model-refresh-stage-prices"));
+                    }
                     super::free_api_routes::ModelPrices::reload(&prices, database.clone(), lang);
                 }
                 if !do_tags {
-                    let Some(status_widget) = status.upgrade() else { return };
-                    status_widget.set_label(&i18n::t(lang, "ui-cloud-model-metadata-updated"));
-                    status_widget.set_visible(true);
+                    if let Some(w) = progress.as_ref() { w.close(); }
                     return;
                 }
 
-                let Some(status_widget) = status.upgrade() else { return };
+                if let Some(label) = &progress_label {
+                    label.set_label(&i18n::t(lang, "ui-cloud-model-refresh-stage-tags"));
+                }
                 button.set_sensitive(false);
-                status_widget.set_label(&i18n::t(lang, "ui-cloud-model-metadata-loading"));
-                status_widget.set_tooltip_text(None);
-                status_widget.set_visible(true);
 
                 let receiver = crate::services::model_help_tags::ModelHelpTags::refresh_catalog(
                     database.clone(), cloud_tag_catalog,
@@ -1764,6 +1772,8 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                 let metadata_reloaded = metadata_reloaded.clone();
                 let window = window.clone();
                 let store = store.clone();
+                let progress = progress.clone();
+                let progress_label = progress_label.clone();
                 gtk4::glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
                     use gtk4::glib::ControlFlow;
                     use std::sync::mpsc::TryRecvError;
@@ -1778,7 +1788,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                         Err(TryRecvError::Empty) => return ControlFlow::Continue,
                         Err(TryRecvError::Disconnected) => {
                             button.set_sensitive(true);
-                            status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-failed"));
+                            if let Some(w) = progress.as_ref() { w.close(); }
                             return ControlFlow::Break;
                         }
                     };
@@ -1817,23 +1827,17 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                             Err(error) => errors.push(error.to_string()),
                         }
                         button.set_sensitive(true);
-                        if errors.is_empty() {
-                            status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-updated"));
-                        } else {
-                            status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-failed"));
-                            status.set_tooltip_text(Some(&errors.join("\n")));
-                        }
+                        if let Some(w) = progress.as_ref() { w.close(); }
+                        let _ = errors;
                     };
-                    if let Some(window) = window.upgrade() {
-                        let (loading, label) = cloud_model_loading_window(&window, lang);
-                        label.set_label(&i18n::t(lang, "ui-cloud-model-loading-filtering"));
-                        gtk4::glib::idle_add_local_once(move || {
-                            apply();
-                            loading.close();
-                        });
-                    } else {
-                        apply();
+                    if let Some(label) = &progress_label {
+                        label.set_label(&i18n::t(lang, "ui-cloud-model-refresh-stage-cards"));
                     }
+                    let progress = progress.clone();
+                    gtk4::glib::idle_add_local_once(move || {
+                        apply();
+                        if let Some(w) = progress { w.close(); }
+                    });
                     ControlFlow::Break
                 });
             });
