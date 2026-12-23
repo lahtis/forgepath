@@ -114,16 +114,6 @@ fn gemini_id(id: &str) -> &str {
     id.strip_prefix("models/").unwrap_or(id)
 }
 
-fn google_header(key: &str) -> Result<String, &'static str> {
-    if !key
-        .bytes()
-        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
-    {
-        return Err("Invalid Gemini API key format");
-    }
-    Ok(format!("x-goog-api-key: {key}"))
-}
-
 fn google_tags(model: &Value) -> ModelTags {
     let methods = &model["supportedGenerationMethods"];
     let mut tags = ModelTags::new();
@@ -474,10 +464,8 @@ pub(super) fn refresh(
             hub_ids = cached_catalog(&cache.details)?;
             if use_pending && !cache.pending.is_empty() {
                 let catalog: CatalogTags = cached_catalog(&cache.catalog)?;
-                let header = std::env::var("OPENROUTER_API_KEY")
-                    .ok()
-                    .filter(|key| !key.trim().is_empty() && !key.contains(['\r', '\n']))
-                    .map(|key| format!("Authorization: Bearer {}", key.trim()));
+                let header = configured_model_api_key("OPENROUTER_API_KEY")
+                    .map(|key| format!("Authorization: Bearer {key}"));
                 return import_pending(path, OPENROUTER, cache.pending, |provider, id| {
                     if provider != "openrouter" || !model_path(id, 2) {
                         return Ok(None);
@@ -538,7 +526,7 @@ pub(super) fn refresh(
                 gtk4::glib::compute_checksum_for_string(gtk4::glib::ChecksumType::Sha256, key)
                     .ok_or("Could not identify Gemini cache scope")?;
             let cache = source_cache(path, GOOGLE, scope.as_str())?;
-            let header = google_header(key)?;
+            let header = format!("x-goog-api-key: {key}");
             if use_pending && !cache.pending.is_empty() {
                 let tags: CatalogTags = cached_catalog(&cache.catalog)?;
                 return import_pending(path, GOOGLE, cache.pending, |provider, id| {
@@ -638,11 +626,5 @@ mod tests {
         assert!(hugging_face_tags(&json!({"pipeline_tag": "text-ranking"})).contains("rerank"));
         assert!(google_tags(&json!({"supportedGenerationMethods": ["asyncBatchEmbedContent"]}))
             .contains("embeddings"));
-    }
-
-    #[test]
-    fn accepts_dotted_gemini_keys_and_rejects_header_controls() {
-        assert_eq!(google_header("fixture.part_two-42").unwrap(), "x-goog-api-key: fixture.part_two-42");
-        assert!(google_header("fixture\r\nX-Header: value").is_err());
     }
 }

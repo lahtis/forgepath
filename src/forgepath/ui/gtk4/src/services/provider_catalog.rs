@@ -296,8 +296,8 @@ mod tests {
     fn model_api_key_falls_back_to_forgepath_env_file() {
         let temp = tempfile::tempdir().unwrap();
         let file = temp.path().join(".env");
-        fs::write(&file, "export FORGEPATH_TEST_MODEL_KEY=\"test-key\"\n").unwrap();
-        assert_eq!(model_api_key("FORGEPATH_TEST_MODEL_KEY", Some(&file)).as_deref(), Some("test-key"));
+        fs::write(&file, "export FORGEPATH_TEST_MODEL_KEY=\"fixture.part_two-42\"\n").unwrap();
+        assert_eq!(model_api_key("FORGEPATH_TEST_MODEL_KEY", Some(&file)).as_deref(), Some("fixture.part_two-42"));
         assert!(model_api_key("FORGEPATH_TEST_MISSING_KEY", Some(&file)).is_none());
     }
 
