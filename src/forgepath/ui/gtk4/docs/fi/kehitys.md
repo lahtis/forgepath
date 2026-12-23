@@ -77,3 +77,13 @@ Varmennettu 2026-12-23 oikeilla katalogeilla. GTK4:n **Päivitä pilvimallit** h
 | [Hugging Face Hub](https://huggingface.co/docs/inference-providers/hub-integration#model-search) | OpenRouterin `black-forest-labs/flux.2-klein-4b` → `image_input` Hugging Face -repositoriota vastaavan `image-to-image`-luokan perusteella. |
 
 Testi tarkisti lisäksi, että Qwenin **Työkalukutsut** on tagieditorissa valittu ja lukittu. Testi riippuu lueteltujen mallien saatavuudesta ja katalogitietojen sisällöstä.
+
+## Gemini suunnitteluchatin varmennus
+
+Alla oleva testi lähettää lyhyen viestin GTK4:n suunnitteluchatista ja tarkistaa mallin vastauksen. Testi tarvitsee verkkoyhteyden Googleen ja voimassa olevan `GEMINI_API_KEY`-avaimen Forgepathin `.env`-tiedostossa. Se käyttää väliaikaisia asetuksia ja projektia.
+
+```bash
+GDK_BACKEND=x11 GTK_A11Y=none xvfb-run -a cargo test --locked --offline \
+  --manifest-path src/forgepath/ui/gtk4/Cargo.toml --features gui \
+  planning_chat_uses_live_gemini_key_from_dotenv -- --ignored
+```

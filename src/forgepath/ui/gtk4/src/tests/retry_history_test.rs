@@ -1218,3 +1218,88 @@ fn cloud_metadata_refreshes_live_catalog_tags() {
     help.close();
     parent.close();
 }
+
+#[test]
+#[ignore = "requires a GTK display, live Gemini access and a key in Forgepath’s .env"]
+fn planning_chat_uses_live_gemini_key_from_dotenv() {
+    use std::{fs, os::unix::fs::symlink, time::Instant};
+
+    let dotenv = dirs::config_dir().unwrap().join("forgepath/.env");
+    assert!(dotenv.is_file(), "Forgepath .env is required");
+    let temporary = tempfile::tempdir().unwrap();
+    let dir = temporary.path();
+    std::env::set_var("XDG_CONFIG_HOME", dir.join("config"));
+    std::env::set_var("XDG_CACHE_HOME", dir.join("cache"));
+    std::env::set_var("XDG_DATA_HOME", dir.join("data"));
+    std::env::remove_var("GEMINI_API_KEY");
+    adw::init().unwrap();
+
+    let settings = crate::services::settings::default_settings_file().unwrap();
+    fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    symlink(dotenv, dir.join("config/forgepath/.env")).unwrap();
+    fs::write(&settings, r#"
+language = "fi"
+active_provider_profile = "Gemini verification"
+planning_prompt = "Follow the user’s short response-format request."
+
+[[cloud_profiles]]
+preset = "gemini"
+name = "Gemini verification"
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+api_format = "openai_compatible"
+authentication = "bearer"
+key_source = "env"
+key_reference = "GEMINI_API_KEY"
+models = ["gemini-3.5-flash-lite"]
+discover_models = false
+message_sharing = "local"
+"#).unwrap();
+    let project = dir.join("project");
+    fs::create_dir(&project).unwrap();
+    let project = project.to_str().unwrap();
+    projects::add_recent_project(
+        &projects::default_state_file().unwrap(),
+        ProjectEntry { path: project.into(), name: "Gemini verification".into(), last_opened: None },
+        5,
+    ).unwrap();
+
+    let app = adw::Application::builder()
+        .application_id("io.forgepath.LiveGeminiPlanningTest")
+        .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    app.register(None::<&gtk4::gio::Cancellable>).unwrap();
+    build_ui(&app);
+    let main = app.active_window().unwrap();
+    let row = find::<gtk4::ListBoxRow>(main.upcast_ref(), &|row| row.widget_name() == project).unwrap();
+    let list = row.parent().unwrap().downcast::<gtk4::ListBox>().unwrap();
+    list.emit_by_name::<()>("row-activated", &[&row]);
+    main.activate_action("win.show-chat", None).unwrap();
+
+    let context = glib::MainContext::default();
+    while context.pending() { context.iteration(false); }
+    let input = find::<gtk4::TextView>(main.upcast_ref(), &|view| {
+        view.is_mapped() && view.is_editable()
+    }).unwrap();
+    let send = find::<gtk4::Button>(main.upcast_ref(), &|button| {
+        button.is_mapped() && button.label().as_deref() == Some("Lähetä")
+    }).unwrap();
+    input.buffer().set_text("Reply exactly with this word: FORGEPATH-CHAT-OK");
+    send.emit_clicked();
+
+    let started = Instant::now();
+    loop {
+        while context.pending() { context.iteration(false); }
+        if find::<gtk4::Label>(main.upcast_ref(), &|label| {
+            label.text().trim() == "FORGEPATH-CHAT-OK"
+        }).is_some() {
+            break;
+        }
+        let failed = find::<gtk4::Label>(main.upcast_ref(), &|label| {
+            label.text() == "error"
+        }).is_some();
+        assert!(!failed, "GTK4 planning chat returned an error");
+        assert!(started.elapsed() < Duration::from_secs(45), "GTK4 planning chat did not return the expected reply");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    main.close();
+}

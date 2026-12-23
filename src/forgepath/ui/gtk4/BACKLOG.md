@@ -184,6 +184,9 @@ Python CLI/core -backlog on repojuuressa: `../../../BACKLOG.md`.
 
 - [x] Eri Ollama-osoitteet voidaan valita projektille erikseen.
 
+- [x] **GTK-CHAT-GEMINI-1** Varmenna pisteellinen Gemini-avain suunnitteluchatissa.
+  - Riippuvuudet. OpenAI-yhteensopiva suunnitteluchat ja yhteinen API-avaimen lukija (valmiita).
+  - Korjattu Gemini-perusosoitteen käsittely ja Forgepathin `.env`-avaimen luku. Varmennettu aidolla Gemini-vastauksella GTK4:n chat-ikkunassa.
 - [x] Normaali Planner -palvelu on valittavissa suunnitteluchatiin ja Solmu-palvelut kaavion valikkoon.
 - [ ] Kytke muut normaalit roolit Python-ajoon sekä tallenna ja suorita projektin reitityskaavio.
 

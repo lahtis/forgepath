@@ -6,6 +6,12 @@ Suunnittelukentän vasemmassa alakulmassa oleva klemmaripainike (**Liitä teksti
 
 Suunnittelukentän alla **Valitse malli** avaa Ollaman asennettujen keskustelumallien listan. Hakukenttä suodattaa listaa nimen perusteella. Valittu malli näkyy valikon painikkeessa ja on merkitty listassa. Valinta tallennetaan UI-asetuksiin. Mallien listaus käyttää PATHista löytyvää `ollama`-komentoa ja sen normaalia palvelinasetusta.
 
+## Gemini suunnitteluchatissa
+
+Valitse Gemini-palveluprofiili ja keskustelumalli. Käytä OpenAI-yhteensopivana perusosoitteena `https://generativelanguage.googleapis.com/v1beta/openai/` ja API-avaimen ympäristömuuttujan nimenä `GEMINI_API_KEY`, jos käytät tarjoajapohjan oletusta. Avaimen arvo voi sisältää pisteitä. Suunnitteluchat lukee sen ensisijaisesti ympäristöstä ja tarvittaessa Forgepathin `~/.config/forgepath/.env`-tiedostosta. [Googlen OpenAI-yhteensopivuusohje](https://aistudio.google.com/docs/openai)
+
+Pythonin toteutusajossa valitaan tarjoaja ja malli erikseen Planner- ja Coder-rooleille. Sama API-avaimen ympäristömuuttuja käy kummallekin roolille. [Tarjoaja- ja rooliasetukset](../../../../../../docs/fi/konfiguraatio.md#providerit-ja-roolit)
+
 ## Suunnitelman tallennus ja ajo
 
 Avaa ohjelman valikosta **Suunnitteluchatin prompti**. Muokattu ja tallennettu prompti tulee käyttöön seuraavassa viestissä kaikissa projekteissa. **Palauta oletus** palauttaa oletustekstin editoriin, ja **Tallenna** ottaa sen käyttöön.

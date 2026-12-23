@@ -85,7 +85,11 @@ fn normalize_ollama_base(value: &str) -> String {
 
 fn normalize_oai_base(value: &str) -> String {
     let v = value.trim().trim_end_matches('/');
-    if v.ends_with("/v1") { v.to_string() } else { format!("{v}/v1") }
+    if v.ends_with("/v1") || v.ends_with("/v1beta/openai") {
+        v.to_string()
+    } else {
+        format!("{v}/v1")
+    }
 }
 
 fn resolve_bearer_env(profile: &CloudProfile) -> Option<String> {
@@ -121,9 +125,10 @@ pub async fn send_chat(target: &ChatTarget, messages: &[ChatMsg], timeout_second
                 "messages": messages,
                 "stream": false,
             }).to_string();
-            let bearer = bearer_env.as_ref().and_then(|name| std::env::var(name).ok()).filter(|v| !v.is_empty());
+            let bearer = bearer_env.as_deref()
+                .and_then(super::provider_catalog::configured_model_api_key);
             if bearer_env.is_some() && bearer.is_none() {
-                return Err(format!("Missing API key environment variable: {}", bearer_env.as_deref().unwrap_or_default()));
+                return Err(format!("Set {} in the environment or in Forgepath’s .env file.", bearer_env.as_deref().unwrap_or_default()));
             }
             (url, body, bearer)
         }
@@ -135,12 +140,19 @@ pub async fn send_chat(target: &ChatTarget, messages: &[ChatMsg], timeout_second
         "--max-filesize", "10485760",
         "--write-out", "\n%{http_code}",
         "-H", "Content-Type: application/json",
-        "--data-binary", "@-",
     ].into_iter().map(OsString::from).collect();
-    if let Some(token) = bearer.as_deref() {
-        args.push(OsString::from("-H"));
-        args.push(OsString::from(format!("Authorization: Bearer {token}")));
-    }
+    let input = if let Some(token) = bearer.as_deref() {
+        // Pass both header and request body through stdin, keeping the key out of argv.
+        args.extend([OsString::from("--config"), OsString::from("-")]);
+        format!(
+            "header = {}\ndata-binary = {}\n",
+            serde_json::Value::String(format!("Authorization: Bearer {token}")),
+            serde_json::Value::String(body),
+        )
+    } else {
+        args.extend([OsString::from("--data-binary"), OsString::from("@-")]);
+        body
+    };
     args.push(OsString::from("--globoff"));
     args.push(OsString::from("--"));
     args.push(OsString::from(&url));
@@ -148,7 +160,7 @@ pub async fn send_chat(target: &ChatTarget, messages: &[ChatMsg], timeout_second
     let argv: Vec<_> = args.iter().map(|s| s.as_os_str()).collect();
     let process = Subprocess::newv(&argv, SubprocessFlags::STDOUT_PIPE | SubprocessFlags::STDERR_PIPE | SubprocessFlags::STDIN_PIPE)
         .map_err(|e| e.to_string())?;
-    let (stdout, stderr) = process.communicate_utf8_future(Some(body)).await.map_err(|e| e.to_string())?;
+    let (stdout, stderr) = process.communicate_utf8_future(Some(input)).await.map_err(|e| e.to_string())?;
     if !process.is_successful() {
         let msg = stderr.unwrap_or_default();
         return Err(if msg.trim().is_empty() { "curl failed".into() } else { msg.trim().to_string() });
@@ -187,6 +199,15 @@ fn parse_response(kind: &TargetKind, body: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_gemini_openai_api_path() {
+        assert_eq!(
+            normalize_oai_base("https://generativelanguage.googleapis.com/v1beta/openai/"),
+            "https://generativelanguage.googleapis.com/v1beta/openai",
+        );
+        assert_eq!(normalize_oai_base("https://example.test/openai/"), "https://example.test/openai/v1");
+    }
 
     #[test]
     fn parses_ollama_chat_response() {
