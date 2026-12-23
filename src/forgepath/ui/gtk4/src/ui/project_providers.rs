@@ -1788,19 +1788,20 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                         Err(TryRecvError::Empty) => return ControlFlow::Continue,
                         Err(TryRecvError::Disconnected) => {
                             button.set_sensitive(true);
-                            if let Some(w) = progress.as_ref() { w.close(); }
+                            if let Some(w) = progress_for_apply.as_ref() { w.close(); }
                             return ControlFlow::Break;
                         }
                     };
                     let button = button.clone();
-                    let status = status.clone();
+                    let _status = status.clone();
                     let store = store.clone();
                     let refresh = refresh.clone();
                     let pages = pages.clone();
                     let shown_page = shown_page.clone();
                     let matches = matches.clone();
                     let metadata_reloaded = metadata_reloaded.clone();
-                    let window = window.clone();
+                    let _window = window.clone();
+                    let progress_for_apply = progress.clone();
                     let mut apply = move || {
                         let catalog = {
                             let mut store = store.borrow_mut();
