@@ -1678,97 +1678,163 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let status = metadata_status.downgrade();
         let refresh = std::rc::Rc::downgrade(&refresh);
         let window_for_update = window.downgrade();
+        let prices_for_refresh = prices.clone();
+        let database_for_refresh = database.clone();
         update_tags.connect_clicked(move |button| {
             let Some(status_widget) = status.upgrade() else { return };
-            button.set_sensitive(false);
-            status_widget.set_label(&i18n::t(lang, "ui-cloud-model-metadata-loading"));
-            status_widget.set_tooltip_text(None);
-            status_widget.set_visible(true);
+            let dialog = gtk4::Window::builder()
+                .title(i18n::t(lang, "ui-cloud-model-refresh-dialog-title"))
+                .transient_for(&window_for_update.upgrade().unwrap_or_else(|| window.clone()))
+                .modal(true)
+                .default_width(360)
+                .resizable(false)
+                .build();
+            let body = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+            body.set_margin_top(12);
+            body.set_margin_bottom(12);
+            body.set_margin_start(12);
+            body.set_margin_end(12);
+            let free_cb = gtk4::CheckButton::with_label(&i18n::t(lang, "ui-cloud-model-refresh-free"));
+            let paid_cb = gtk4::CheckButton::with_label(&i18n::t(lang, "ui-cloud-model-refresh-paid"));
+            let unknown_cb = gtk4::CheckButton::with_label(&i18n::t(lang, "ui-cloud-model-refresh-unknown"));
+            let tags_cb = gtk4::CheckButton::with_label(&i18n::t(lang, "ui-cloud-model-refresh-tags"));
+            let prices_cb = gtk4::CheckButton::with_label(&i18n::t(lang, "ui-cloud-model-refresh-prices"));
+            for cb in [&free_cb, &paid_cb, &unknown_cb, &tags_cb, &prices_cb] { cb.set_active(true); }
+            for cb in [&free_cb, &paid_cb, &unknown_cb, &tags_cb, &prices_cb] { body.append(cb); }
+            let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+            actions.set_halign(gtk4::Align::End);
+            let cancel = gtk4::Button::with_label(&i18n::t(lang, "common-cancel"));
+            let run = gtk4::Button::with_label(&i18n::t(lang, "ui-cloud-model-refresh-run"));
+            run.add_css_class("suggested-action");
+            actions.append(&cancel);
+            actions.append(&run);
+            body.append(&actions);
+            dialog.set_child(Some(&body));
 
-            let receiver = crate::services::model_help_tags::ModelHelpTags::refresh_catalog(
-                database.clone(), cloud_tag_catalog,
-            );
-            let button = button.downgrade();
-            let store = std::rc::Rc::downgrade(&store);
+            let dialog_close = dialog.downgrade();
+            cancel.connect_clicked(move |_| { if let Some(d) = dialog_close.upgrade() { d.close(); } });
+
+            let dialog_run = dialog.downgrade();
             let status = status.clone();
+            let button = button.clone();
+            let store = std::rc::Rc::downgrade(&store);
             let refresh = refresh.clone();
             let pages = pages.clone();
             let shown_page = shown_page.clone();
             let matches = matches.clone();
             let metadata_reloaded = metadata_reloaded.clone();
             let window = window_for_update.clone();
-            gtk4::glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
-                use gtk4::glib::ControlFlow;
-                use std::sync::mpsc::TryRecvError;
+            let database = database.clone();
+            let prices = prices_for_refresh.clone();
+            run.connect_clicked(move |_| {
+                let do_tags = tags_cb.is_active();
+                let do_prices = prices_cb.is_active();
+                let _do_free = free_cb.is_active();
+                let _do_paid = paid_cb.is_active();
+                let _do_unknown = unknown_cb.is_active();
+                if let Some(d) = dialog_run.upgrade() { d.close(); }
 
-                let (Some(button), Some(status), Some(store), Some(refresh)) =
-                    (button.upgrade(), status.upgrade(), store.upgrade(), refresh.upgrade())
-                else {
-                    return ControlFlow::Break;
-                };
-                let mut errors = match receiver.try_recv() {
-                    Ok(errors) => errors,
-                    Err(TryRecvError::Empty) => return ControlFlow::Continue,
-                    Err(TryRecvError::Disconnected) => {
-                        button.set_sensitive(true);
-                        status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-failed"));
-                        return ControlFlow::Break;
-                    }
-                };
-                let button = button.clone();
+                if do_prices {
+                    super::free_api_routes::ModelPrices::reload(&prices, database.clone(), lang);
+                }
+                if !do_tags {
+                    let Some(status_widget) = status.upgrade() else { return };
+                    status_widget.set_label(&i18n::t(lang, "ui-cloud-model-metadata-updated"));
+                    status_widget.set_visible(true);
+                    return;
+                }
+
+                let Some(status_widget) = status.upgrade() else { return };
+                button.set_sensitive(false);
+                status_widget.set_label(&i18n::t(lang, "ui-cloud-model-metadata-loading"));
+                status_widget.set_tooltip_text(None);
+                status_widget.set_visible(true);
+
+                let receiver = crate::services::model_help_tags::ModelHelpTags::refresh_catalog(
+                    database.clone(), cloud_tag_catalog,
+                );
+                let button = button.downgrade();
                 let status = status.clone();
-                let store = store.clone();
                 let refresh = refresh.clone();
                 let pages = pages.clone();
                 let shown_page = shown_page.clone();
                 let matches = matches.clone();
                 let metadata_reloaded = metadata_reloaded.clone();
                 let window = window.clone();
-                let mut apply = move || {
-                    let catalog = {
-                        let mut store = store.borrow_mut();
-                        store.reload_automatic().and_then(|()| store.models())
+                gtk4::glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
+                    use gtk4::glib::ControlFlow;
+                    use std::sync::mpsc::TryRecvError;
+
+                    let (Some(button), Some(status), Some(store), Some(refresh)) =
+                        (button.upgrade(), status.upgrade(), store.upgrade(), refresh.upgrade())
+                    else {
+                        return ControlFlow::Break;
                     };
-                    match catalog {
-                        Ok(catalog) => {
-                            let new_pages = cloud_model_pages(catalog);
-                            {
-                                let mut pages = pages.borrow_mut();
-                                if *pages != new_pages {
-                                    let provider = shown_page.get().and_then(|index| pages.get(index));
-                                    let current = provider.and_then(|provider| {
-                                        new_pages.iter().position(|page| page.id == provider.id)
-                                    });
-                                    shown_page.set(current);
-                                    matches.borrow_mut().clear();
-                                    *pages = new_pages;
-                                }
-                            }
-                            metadata_reloaded.set(true);
-                            refresh(true);
+                    let mut errors = match receiver.try_recv() {
+                        Ok(errors) => errors,
+                        Err(TryRecvError::Empty) => return ControlFlow::Continue,
+                        Err(TryRecvError::Disconnected) => {
+                            button.set_sensitive(true);
+                            status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-failed"));
+                            return ControlFlow::Break;
                         }
-                        Err(error) => errors.push(error.to_string()),
-                    }
-                    button.set_sensitive(true);
-                    if errors.is_empty() {
-                        status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-updated"));
+                    };
+                    let button = button.clone();
+                    let status = status.clone();
+                    let store = store.clone();
+                    let refresh = refresh.clone();
+                    let pages = pages.clone();
+                    let shown_page = shown_page.clone();
+                    let matches = matches.clone();
+                    let metadata_reloaded = metadata_reloaded.clone();
+                    let window = window.clone();
+                    let mut apply = move || {
+                        let catalog = {
+                            let mut store = store.borrow_mut();
+                            store.reload_automatic().and_then(|()| store.models())
+                        };
+                        match catalog {
+                            Ok(catalog) => {
+                                let new_pages = cloud_model_pages(catalog);
+                                {
+                                    let mut pages = pages.borrow_mut();
+                                    if *pages != new_pages {
+                                        let provider = shown_page.get().and_then(|index| pages.get(index));
+                                        let current = provider.and_then(|provider| {
+                                            new_pages.iter().position(|page| page.id == provider.id)
+                                        });
+                                        shown_page.set(current);
+                                        matches.borrow_mut().clear();
+                                        *pages = new_pages;
+                                    }
+                                }
+                                metadata_reloaded.set(true);
+                                refresh(true);
+                            }
+                            Err(error) => errors.push(error.to_string()),
+                        }
+                        button.set_sensitive(true);
+                        if errors.is_empty() {
+                            status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-updated"));
+                        } else {
+                            status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-failed"));
+                            status.set_tooltip_text(Some(&errors.join("\n")));
+                        }
+                    };
+                    if let Some(window) = window.upgrade() {
+                        let (loading, label) = cloud_model_loading_window(&window, lang);
+                        label.set_label(&i18n::t(lang, "ui-cloud-model-loading-filtering"));
+                        gtk4::glib::idle_add_local_once(move || {
+                            apply();
+                            loading.close();
+                        });
                     } else {
-                        status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-failed"));
-                        status.set_tooltip_text(Some(&errors.join("\n")));
-                    }
-                };
-                if let Some(window) = window.upgrade() {
-                    let (loading, label) = cloud_model_loading_window(&window, lang);
-                    label.set_label(&i18n::t(lang, "ui-cloud-model-loading-filtering"));
-                    gtk4::glib::idle_add_local_once(move || {
                         apply();
-                        loading.close();
-                    });
-                } else {
-                    apply();
-                }
-                ControlFlow::Break
+                    }
+                    ControlFlow::Break
+                });
             });
+            dialog.present();
         });
     }
     let on_price_reload: std::rc::Rc<dyn Fn()> = {
