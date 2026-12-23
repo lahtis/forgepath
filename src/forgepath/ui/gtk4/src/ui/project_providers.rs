@@ -1774,6 +1774,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                 let store = store.clone();
                 let progress = progress.clone();
                 let progress_label = progress_label.clone();
+                let started = std::time::Instant::now();
                 gtk4::glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
                     use gtk4::glib::ControlFlow;
                     use std::sync::mpsc::TryRecvError;
@@ -1785,7 +1786,16 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                     };
                     let mut errors = match receiver.try_recv() {
                         Ok(errors) => errors,
-                        Err(TryRecvError::Empty) => return ControlFlow::Continue,
+                        Err(TryRecvError::Empty) => {
+                            if started.elapsed() > std::time::Duration::from_secs(120) {
+                                button.set_sensitive(true);
+                                if let Some(label) = progress_label.as_ref() {
+                                    label.set_label(&i18n::t(lang, "ui-cloud-model-metadata-failed"));
+                                }
+                                return ControlFlow::Break;
+                            }
+                            return ControlFlow::Continue;
+                        }
                         Err(TryRecvError::Disconnected) => {
                             button.set_sensitive(true);
                             if let Some(w) = progress.as_ref() { w.close(); }
