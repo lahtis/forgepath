@@ -648,6 +648,7 @@ pub fn append_choices(
                 let create = create_connection.clone();
                 let backups = backups.clone();
                 let list = active_list.downgrade();
+                let local_role_key = role_key.clone();
                 add_local.connect_clicked(move |_| {
                     let Some(engine) = engines.active_id() else {
                         return;
@@ -655,7 +656,11 @@ pub fn append_choices(
                     let created =
                         create(&engine, &address.text(), &model.text(), Some(index as u32));
                     if let Some(id) = created {
-                        backups.borrow_mut().push(id);
+                        let mut all = backups.borrow_mut();
+                        let ids = all.entry(local_role_key.clone()).or_default();
+                        if !ids.iter().any(|existing| existing == &id) {
+                            ids.push(id);
+                        }
                         if let Some(list) = list.upgrade() {
                             gtk4::glib::idle_add_local_once(move || list.notify("visible"));
                         }
