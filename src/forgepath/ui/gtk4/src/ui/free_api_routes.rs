@@ -184,7 +184,8 @@ impl ModelPrices {
         match (has_free, paid_route.is_some()) {
             (true, _) => free,
             (false, true) => paid,
-            (false, false) => unknown,
+            // Unknown pricing should not hide models from selection.
+            (false, false) => true,
         }
     }
 
