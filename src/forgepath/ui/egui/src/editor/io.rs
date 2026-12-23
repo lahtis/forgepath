@@ -77,7 +77,7 @@ pub(crate) fn toml_layout_job(ui: &egui::Ui, text: &str, wrap_width: f32) -> egu
     job
 }
 
-pub(crate) fn append_toml_value(
+fn append_toml_value(
     job: &mut egui::text::LayoutJob,
     value: &str,
     font: &egui::FontId,

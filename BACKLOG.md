@@ -123,6 +123,9 @@ Tunnisteet viittaavat tämän backlog-tiedoston tehtäviin. Valmis riippuvuus on
 - [ ] **TRACE-2** Kokoa useiden ajojen mittarit arkistoiduista trace- ja compare-run-raporteista. Näytä havaintomäärä ja puuttuvan datan osuus kullekin mittarille.
   - Riippuvuudet. Nykyinen `trace report` ja compare-run-raportit (valmis).
   - Hyväksyntä. Arkistoista muodostettu kooste erottaa puuttuvan arvon nollasta ja näyttää otoskoon.
+- [x] **EGUI-BUILD-1** Poista egui-prototyypin käyttämättömien importtien ja TOML-värityksen näkyvyysvaroitukset.
+  - Riippuvuudet. Nykyinen egui-käännös ja testisarja (valmiita).
+  - Lukittu Cargo-käännös ja testikäännös valmistuivat ilman varoituksia.
 - [ ] **EGUI-1** Tallenna policykohtainen simulaatiohistoria levylle ja palauta aiemmat syötteet ja tulokset editorin avauksessa.
   - Riippuvuudet. egui-editorin istuntohistoria ja policykohtainen tallennuspohja (valmis).
   - Hyväksyntä. Historia palautuu editorin uudelleenkäynnistyksessä oikealle policylle. Toisen policyn historia pysyy erillään.
