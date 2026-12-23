@@ -506,11 +506,15 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
     let groups = std::rc::Rc::new(groups);
     let paid_groups = std::rc::Rc::new(paid_groups);
     let on_refresh = Rc::new(on_refresh);
-    refresh.connect_clicked(move |button| {
+    let start = move |button: &gtk4::Button, fetch_updates: bool| {
         let (sender, receiver) = mpsc::channel();
         let database = database.clone();
         let spawn = std::thread::Builder::new().spawn(move || {
-            free_api_routes::refresh(&database, sender);
+            if fetch_updates {
+                free_api_routes::refresh(&database, sender);
+            } else {
+                free_api_routes::load_cached(&database, sender);
+            }
         });
         if let Err(error) = spawn {
             status.set_label(&i18n::tf(lang, "free-api-cache-error", &[("error", &error.to_string())]));
@@ -540,22 +544,30 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
             };
             match receiver.try_recv() {
                 Ok(Update::Cached(cached)) => {
-                    for (provider, snapshot) in cached {
-                        if let Some(group) = groups.get(provider.as_str()) {
-                            show_snapshot(group, &snapshot, lang);
+                    for (provider, group) in groups.iter() {
+                        if let Some(snapshot) = cached.get(*provider) {
+                            show_snapshot(group, snapshot, lang);
+                        } else {
+                            while let Some(child) = group.first_child() {
+                                group.remove(&child);
+                            }
                         }
-                        free_snapshots.borrow_mut().insert(provider.clone(), snapshot);
-                        comparison_dirty.set(true);
                     }
+                    *free_snapshots.borrow_mut() = cached;
+                    comparison_dirty.set(true);
                 }
                 Ok(Update::CachedPaid(cached)) => {
-                    for (provider, snapshot) in cached {
-                        if let Some(group) = paid_groups.get(provider.as_str()) {
-                            show_paid_snapshot(group, &snapshot, lang);
+                    for (provider, group) in paid_groups.iter() {
+                        if let Some(snapshot) = cached.get(*provider) {
+                            show_paid_snapshot(group, snapshot, lang);
+                        } else {
+                            while let Some(child) = group.first_child() {
+                                group.remove(&child);
+                            }
                         }
-                        paid_snapshots.borrow_mut().insert(provider.clone(), snapshot);
-                        comparison_dirty.set(true);
                     }
+                    *paid_snapshots.borrow_mut() = cached;
+                    comparison_dirty.set(true);
                     refresh_comparison();
                 }
                 Ok(Update::UpdatedPaid(provider, snapshot)) => {
@@ -590,7 +602,7 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
                     spinner.set_visible(false);
                     button.set_sensitive(true);
                     let text = if errors.is_empty() {
-                        i18n::t(lang, "free-api-updated-all")
+                        if fetch_updates { i18n::t(lang, "free-api-updated-all") } else { String::new() }
                     } else {
                         errors.join("\n")
                     };
@@ -602,8 +614,16 @@ pub fn build(database: PathBuf, lang: Lang, on_refresh: impl Fn() + 'static) -> 
             }
             gtk4::glib::ControlFlow::Continue
         });
+    };
+    let start = Rc::new(start);
+    let load_cached = start.clone();
+    let refresh_button = refresh.downgrade();
+    page.connect_map(move |_| {
+        if let Some(button) = refresh_button.upgrade().filter(|button| button.is_sensitive()) {
+            load_cached(&button, false);
+        }
     });
-    refresh.emit_clicked();
+    refresh.connect_clicked(move |button| start(button, true));
     page
 }
 
@@ -885,9 +905,9 @@ fn show_comparison(
             grid.attach(&label, column, row, 1, 1);
         }
         for (column, snapshot, source) in [
-            (14, free.and_then(|_| free_snapshots.get(provider)).map(|item| item.checked_at.as_str()),
+            (14, free_snapshots.get(provider).and_then(|item| item.model_checked_at.get(id)).map(String::as_str),
                 free_api_routes::sources().find(|(name, _)| *name == provider)),
-            (15, price.and_then(|_| paid_snapshots.get(provider)).map(|item| item.checked_at.as_str()),
+            (15, paid_snapshots.get(provider).and_then(|item| item.model_checked_at.get(id)).map(String::as_str),
                 free_api_routes::paid_sources().find(|(name, _)| *name == provider)),
         ] {
             if let (Some(time), Some((_, url))) = (snapshot, source) {

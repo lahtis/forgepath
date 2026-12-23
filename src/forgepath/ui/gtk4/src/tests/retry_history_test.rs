@@ -982,3 +982,141 @@ ledger.record_usage(BudgetScope("budget-project", "fixture", "free"), "free-1",
     reopened.close();
     help.destroy();
 }
+
+#[test]
+#[ignore = "requires a GTK display and isolated process environment"]
+fn cloud_refresh_dialog_limits_writes_to_selected_model_tiers() {
+    use std::{fs, os::unix::fs::PermissionsExt, time::Instant};
+
+    adw::init().unwrap();
+    let temporary = tempfile::tempdir().unwrap();
+    let dir = temporary.path();
+    let settings = dir.join("config/forgepath/ui/gtk4/settings.toml");
+    let database = dir.join("config/forgepath/data/help.sql");
+    let curl = dir.join("curl");
+    fs::write(&curl, r#"#!/bin/sh
+for url; do :; done
+case "$url" in
+    https://openrouter.ai/api/v1/models)
+        printf '%s' '{"data":[
+            {"id":"fixture/cached-free","name":"Updated free","pricing":{"prompt":"0","completion":"0"}},
+            {"id":"fixture/cached-paid","pricing":{"prompt":"0.000002","completion":"0.000004"}},
+            {"id":"fixture/unknown","pricing":{"prompt":"0.000003","completion":"0.000006"}}
+        ]}200'
+        ;;
+    https://openrouter.ai/api/v1/models?*)
+        printf '%s' '{"data":[
+            {"id":"fixture/cached-free","supported_parameters":["tools"]},
+            {"id":"fixture/cached-paid","supported_parameters":["tools"]},
+            {"id":"fixture/unknown","supported_parameters":["tools"]}
+        ]}200'
+        ;;
+    https://models.dev/*)
+        printf '%s' '{"fixture":{"models":{}}}200'
+        ;;
+    https://huggingface.co/*)
+        printf '%s' '[{"id":"fixture/unknown","pipeline_tag":"text-generation"}]200'
+        ;;
+    *) printf '404' ;;
+esac
+"#).unwrap();
+    fs::set_permissions(&curl, fs::Permissions::from_mode(0o700)).unwrap();
+    std::env::set_var("PATH", std::env::join_paths(
+        std::iter::once(dir.to_owned()).chain(std::env::split_paths(
+            &std::env::var_os("PATH").unwrap_or_default(),
+        )),
+    ).unwrap());
+
+    let parent = gtk4::Window::new();
+    let help = ui::project_providers::build_cloud_model_help(&parent, &settings, Lang::Fi, || None);
+    help.present();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    crate::services::free_api_routes::load_cached(&database, sender);
+    assert!(!receiver.into_iter().any(|update| {
+        matches!(update, crate::services::free_api_routes::Update::CacheError(_))
+    }));
+    let db = rusqlite::Connection::open(database).unwrap();
+    db.execute_batch(
+        "INSERT INTO providers VALUES ('openrouter', 'OpenRouter');
+         INSERT INTO models VALUES ('openrouter', 'fixture/cached-free'),
+                                   ('openrouter', 'fixture/cached-paid'),
+                                   ('openrouter', 'fixture/unknown');
+         INSERT INTO free_api_routes VALUES ('OpenRouter', 'fixture/cached-free', '', 'old', 'Old free');
+         INSERT INTO paid_api_routes VALUES ('OpenRouter', 'fixture/cached-paid', '', '$1', '$2', 'old');",
+    ).unwrap();
+
+    let refresh = find::<gtk4::Button>(help.upcast_ref(), &|button| {
+        button.label().as_deref() == Some("Päivitä")
+    }).unwrap();
+    let run = |tier: &str, data: &[&str]| {
+        refresh.emit_clicked();
+        let dialog = gtk4::Window::list_toplevels().into_iter()
+            .filter_map(|widget| widget.downcast::<gtk4::Window>().ok())
+            .find(|window| window.is_visible() && window.title().as_deref() == Some("Päivitä pilvimallit"))
+            .unwrap();
+        let start = find::<gtk4::Button>(dialog.upcast_ref(), &|button| {
+            button.label().as_deref() == Some("Päivitä valitut")
+        }).unwrap();
+        let tiers = ["Ilmaiset mallit", "Vain maksulliset mallit", "Tuntematon hintataso"];
+        for label in tiers {
+            find::<gtk4::CheckButton>(dialog.upcast_ref(), &|check| {
+                check.label().as_deref() == Some(label)
+            }).unwrap().set_active(false);
+        }
+        assert!(!start.is_sensitive());
+        for label in ["Tagit ja ominaisuudet", "Hinnat"] {
+            find::<gtk4::CheckButton>(dialog.upcast_ref(), &|check| {
+                check.label().as_deref() == Some(label)
+            }).unwrap().set_active(data.contains(&label));
+        }
+        find::<gtk4::CheckButton>(dialog.upcast_ref(), &|check| {
+            check.label().as_deref() == Some(tier)
+        }).unwrap().set_active(true);
+        assert!(start.is_sensitive());
+        start.emit_clicked();
+        assert!(!refresh.is_sensitive());
+        let started = Instant::now();
+        let context = glib::MainContext::default();
+        while !refresh.is_sensitive() {
+            while context.pending() { context.iteration(false); }
+            assert!(started.elapsed() < Duration::from_secs(8), "refresh timed out");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let paid_price = |model| -> Option<String> {
+        use rusqlite::OptionalExtension;
+        db.query_row("SELECT input_usd_per_million FROM paid_api_routes WHERE model = ?1",
+            [model], |row| row.get(0)).optional().unwrap()
+    };
+    let has_tag = |model| -> bool {
+        db.query_row("SELECT EXISTS(SELECT 1 FROM automatic_model_tags WHERE model = ?1 AND tag = 'tool_calling')",
+            [model], |row| row.get(0)).unwrap()
+    };
+
+    run("Ilmaiset mallit", &["Hinnat"]);
+    let free_name: String = db.query_row("SELECT name FROM free_api_routes WHERE model = 'fixture/cached-free'",
+        [], |row| row.get(0)).unwrap();
+    assert_eq!(free_name, "Updated free");
+    assert_eq!(paid_price("fixture/cached-paid").as_deref(), Some("$1"));
+    assert_eq!(paid_price("fixture/unknown"), None);
+    let unchanged: (String, i64) = db.query_row(
+        "SELECT checked_at, (SELECT count(*) FROM paid_api_price_history WHERE model = 'fixture/cached-paid')
+         FROM paid_api_routes WHERE model = 'fixture/cached-paid'",
+        [], |row| Ok((row.get(0)?, row.get(1)?)),
+    ).unwrap();
+    assert_eq!(unchanged, ("old".into(), 0));
+    assert!(!has_tag("fixture/cached-free"));
+
+    run("Vain maksulliset mallit", &["Tagit ja ominaisuudet"]);
+    assert!(has_tag("fixture/cached-paid"));
+    assert!(!has_tag("fixture/cached-free"));
+    assert!(!has_tag("fixture/unknown"));
+    assert_eq!(paid_price("fixture/cached-paid").as_deref(), Some("$1"));
+
+    run("Tuntematon hintataso", &["Tagit ja ominaisuudet", "Hinnat"]);
+    assert_eq!(paid_price("fixture/unknown").as_deref(), Some("$3"));
+    assert!(has_tag("fixture/unknown"));
+    assert_eq!(paid_price("fixture/cached-paid").as_deref(), Some("$1"));
+    help.close();
+    parent.close();
+}

@@ -5,15 +5,37 @@ use std::{
 
 use rusqlite::{Connection, params};
 
-use super::settings::UiSettings;
+use super::{free_api_routes::{self, PriceCache, RefreshScope}, settings::UiSettings};
 
 type ModelKey = (String, String);
 type TagsByModel = BTreeMap<ModelKey, BTreeSet<String>>;
 pub type ModelCatalog = BTreeMap<String, (String, BTreeSet<String>)>;
 
 // Inheritance uses direct tags as donors, so inherited tags cannot keep each other alive.
-fn sync_shared_tags(transaction: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
-    transaction.execute("DELETE FROM automatic_model_tags WHERE source = 'same_model'", [])?;
+fn sync_shared_tags(
+    transaction: &rusqlite::Transaction<'_>,
+    includes: impl Fn(&str, &str) -> bool,
+) -> rusqlite::Result<()> {
+    transaction.execute(
+        "CREATE TEMP TABLE IF NOT EXISTS shared_tag_recipients (
+             provider TEXT NOT NULL, model TEXT NOT NULL, PRIMARY KEY (provider, model)
+         ) WITHOUT ROWID", [],
+    )?;
+    {
+        let mut query = transaction.prepare("SELECT provider, model FROM models")?;
+        let models = query.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
+        let mut insert = transaction.prepare("INSERT INTO shared_tag_recipients VALUES (?1, ?2)")?;
+        for entry in models {
+            let (provider, model) = entry?;
+            if includes(&provider, &model) {
+                insert.execute(params![provider, model])?;
+            }
+        }
+    }
+    transaction.execute(
+        "DELETE FROM automatic_model_tags WHERE source = 'same_model'
+         AND (provider, model) IN (SELECT provider, model FROM shared_tag_recipients)", [],
+    )?;
     transaction.execute(
         "WITH model_keys AS (
             SELECT provider, model,
@@ -28,7 +50,7 @@ fn sync_shared_tags(transaction: &rusqlite::Transaction<'_>) -> rusqlite::Result
          ), direct_tags AS (
             SELECT provider, model, tag FROM model_tags
             UNION
-            SELECT provider, model, tag FROM automatic_model_tags WHERE source <> 'model_id'
+            SELECT provider, model, tag FROM automatic_model_tags WHERE source NOT IN ('model_id', 'same_model')
          ), donors AS (
             SELECT model_groups.base_id, model_groups.identity, direct_tags.provider, direct_tags.tag
             FROM direct_tags JOIN model_groups USING (provider, model)
@@ -39,7 +61,7 @@ fn sync_shared_tags(transaction: &rusqlite::Transaction<'_>) -> rusqlite::Result
          )
          INSERT OR IGNORE INTO automatic_model_tags (provider, model, tag, source, checked_at)
          SELECT recipient.provider, recipient.model, donors.tag, 'same_model', CURRENT_TIMESTAMP
-         FROM model_groups AS recipient
+         FROM shared_tag_recipients JOIN model_groups AS recipient USING (provider, model)
          JOIN donors ON donors.base_id = recipient.base_id
              AND (donors.provider <> recipient.provider OR donors.identity <> recipient.identity)
          WHERE NOT EXISTS (
@@ -48,6 +70,7 @@ fn sync_shared_tags(transaction: &rusqlite::Transaction<'_>) -> rusqlite::Result
          )",
         [],
     )?;
+    transaction.execute("DELETE FROM shared_tag_recipients", [])?;
     Ok(())
 }
 
@@ -209,7 +232,7 @@ impl ModelHelpTags {
         })
     }
 
-    fn remember_models(connection: &mut Connection, catalog: &ModelCatalog) -> rusqlite::Result<()> {
+    fn remember_models(connection: &mut Connection, catalog: &ModelCatalog, includes: impl Fn(&str, &str) -> bool) -> rusqlite::Result<()> {
         let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         {
             let mut upsert_provider = transaction.prepare(
@@ -243,7 +266,7 @@ impl ModelHelpTags {
             )?;
             for model in models {
                 let (provider, model) = model?;
-                if super::free_api_routes::model_id_marks_free(&model) {
+                if includes(&provider, &model) && free_api_routes::model_id_marks_free(&model) {
                     mark_free.execute(params![provider, model])?;
                 }
             }
@@ -283,23 +306,42 @@ impl ModelHelpTags {
 
     pub fn refresh_catalog(
         path: std::path::PathBuf,
+        scope: RefreshScope,
+        refresh_tags: bool,
+        refresh_prices: bool,
         load_catalog: impl FnOnce() -> (ModelCatalog, Option<String>) + Send + 'static,
     ) -> std::sync::mpsc::Receiver<Vec<String>> {
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let (catalog, google_key_env) = load_catalog();
-            let errors = (|| -> rusqlite::Result<Vec<String>> {
-                let mut connection = Connection::open(&path)?;
-                connection.pragma_update(None, "foreign_keys", true)?;
-                Self::remember_models(&mut connection, &catalog)?;
-                let (_, mut errors) = super::model_help_metadata::refresh(&path, google_key_env.as_deref());
-                let shared_tags = (|| {
+            let errors = (|| -> Result<Vec<String>, Box<dyn std::error::Error>> {
+                if scope.is_empty() {
+                    return Ok(Vec::new());
+                }
+                // Hold the initial classification fixed across the price and tag stages.
+                let prices = PriceCache::read(&path)?;
+                let includes = |provider: &str, model: &str| scope.includes(&prices, provider, model);
+                let mut errors = if refresh_prices {
+                    free_api_routes::refresh_selected(&path, scope, &prices)
+                } else {
+                    Vec::new()
+                };
+                if refresh_tags {
+                    let (mut catalog, google_key_env) = load_catalog();
+                    catalog.retain(|provider, (_, models)| {
+                        models.retain(|model| includes(provider, model));
+                        !models.is_empty()
+                    });
+                    let mut connection = Connection::open(&path)?;
+                    connection.pragma_update(None, "foreign_keys", true)?;
+                    Self::remember_models(&mut connection, &catalog, includes)?;
+                    let (_, tag_errors) = super::model_help_metadata::refresh(
+                        // A scoped refresh covers existing models as well as newly queued ones.
+                        &path, google_key_env.as_deref(), scope.is_all(), includes,
+                    );
+                    errors.extend(tag_errors);
                     let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-                    sync_shared_tags(&transaction)?;
-                    transaction.commit()
-                })();
-                if let Err(error) = shared_tags {
-                    errors.push(error.to_string());
+                    sync_shared_tags(&transaction, includes)?;
+                    transaction.commit()?;
                 }
                 Ok(errors)
             })().unwrap_or_else(|error| vec![error.to_string()]);
@@ -356,7 +398,7 @@ impl ModelHelpTags {
         let automatic_tags = if self.dirty.is_empty() {
             None
         } else {
-            sync_shared_tags(&transaction)?;
+            sync_shared_tags(&transaction, |_, _| true)?;
             Some(Self::load_automatic_tags(&transaction)?)
         };
         transaction.commit()?;

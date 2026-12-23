@@ -250,6 +250,7 @@ fn save_tags(
     source: &str,
     snapshot: Option<(&str, &str, &str)>,
     pending_results: &TagResults,
+    includes: impl Fn(&str, &str) -> bool,
     model_tags: impl Fn(&str, &str) -> Option<ModelTags>,
 ) -> rusqlite::Result<()> {
     let mut db = Connection::open(path)?;
@@ -287,7 +288,9 @@ fn save_tags(
             })?;
             for entry in models {
                 let (provider, model) = entry?;
-                save_model(&provider, &model, model_tags(&provider, &model))?;
+                if includes(&provider, &model) {
+                    save_model(&provider, &model, model_tags(&provider, &model))?;
+                }
             }
         } else {
             for ((provider, model), tags) in pending_results {
@@ -325,7 +328,7 @@ fn import_pending(
             }
         }
     }
-    save_tags(path, source, None, &results, |_, _| None)?;
+    save_tags(path, source, None, &results, |_, _| true, |_, _| None)?;
     if let Some(error) = failure {
         return Err(error);
     }
@@ -368,6 +371,7 @@ fn save_snapshot(
     scope: &str,
     details: &str,
     catalog: &impl serde::Serialize,
+    includes: impl Fn(&str, &str) -> bool,
     lookup: impl Fn(&str, &str) -> Option<ModelTags>,
 ) -> SourceResult {
     let catalog = serde_json::to_string(catalog)?;
@@ -376,6 +380,7 @@ fn save_snapshot(
         source,
         Some((scope, details, &catalog)),
         &TagResults::new(),
+        includes,
         lookup,
     )?;
     Ok(true)
@@ -390,7 +395,10 @@ fn hub_id(model: &Value) -> Option<&str> {
         .filter(|repo| model_path(repo, 2))
 }
 
-pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> (bool, Vec<String>) {
+pub(super) fn refresh(
+    path: &Path, google_key_env: Option<&str>, use_pending: bool,
+    includes: impl Fn(&str, &str) -> bool + Copy,
+) -> (bool, Vec<String>) {
     let mut errors = Vec::new();
     let mut updated = false;
     let mut record = |source, result: SourceResult| match result {
@@ -406,7 +414,7 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> (bool, Vec<S
         MODELS_DEV,
         (|| {
             let cache = source_cache(path, MODELS_DEV, "")?;
-            if !cache.pending.is_empty() {
+            if use_pending && !cache.pending.is_empty() {
                 let catalog: Value = cached_catalog(&cache.catalog)?;
                 return import_pending(path, MODELS_DEV, cache.pending, |provider, id| {
                     Ok(Some(registry_model_tags(&catalog, provider, id)))
@@ -420,7 +428,7 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> (bool, Vec<S
             }) {
                 return Err("Missing Models.dev provider catalog".into());
             }
-            save_snapshot(path, MODELS_DEV, "", "", &catalog, |provider, id| {
+            save_snapshot(path, MODELS_DEV, "", "", &catalog, includes, |provider, id| {
                 Some(registry_model_tags(&catalog, provider, id))
             })
         })(),
@@ -432,7 +440,7 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> (bool, Vec<S
         (|| {
             let cache = source_cache(path, OPENROUTER, "")?;
             hub_ids = cached_catalog(&cache.details)?;
-            if !cache.pending.is_empty() {
+            if use_pending && !cache.pending.is_empty() {
                 let catalog: CatalogTags = cached_catalog(&cache.catalog)?;
                 let header = std::env::var("OPENROUTER_API_KEY")
                     .ok()
@@ -477,7 +485,7 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> (bool, Vec<S
                 .map(|(id, model)| (id.to_owned(), openrouter_tags(model)))
                 .collect();
             let details = serde_json::to_string(&hub_ids)?;
-            save_snapshot(path, OPENROUTER, "", &details, &tags, |provider, id| {
+            save_snapshot(path, OPENROUTER, "", &details, &tags, includes, |provider, id| {
                 (provider == "openrouter").then(|| tags.get(id).cloned().unwrap_or_default())
             })
         })(),
@@ -500,7 +508,7 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> (bool, Vec<S
                     .ok_or("Could not identify Gemini cache scope")?;
             let cache = source_cache(path, GOOGLE, scope.as_str())?;
             let header = google_header(key)?;
-            if !cache.pending.is_empty() {
+            if use_pending && !cache.pending.is_empty() {
                 let tags: CatalogTags = cached_catalog(&cache.catalog)?;
                 return import_pending(path, GOOGLE, cache.pending, |provider, id| {
                     let id = gemini_id(id);
@@ -519,7 +527,7 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> (bool, Vec<S
                 });
             }
             let tags = google_models(&header)?;
-            save_snapshot(path, GOOGLE, scope.as_str(), "", &tags, |provider, id| {
+            save_snapshot(path, GOOGLE, scope.as_str(), "", &tags, includes, |provider, id| {
                 matches!(provider, "google-aistudio" | "gemini")
                     .then(|| tags.get(gemini_id(id)).cloned().unwrap_or_default())
             })
@@ -537,7 +545,7 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> (bool, Vec<S
                     id.to_owned()
                 }
             };
-            if !cache.pending.is_empty() {
+            if use_pending && !cache.pending.is_empty() {
                 let tags: CatalogTags = cached_catalog(&cache.catalog)?;
                 return import_pending(path, HUGGING_FACE, cache.pending, |provider, id| {
                     let repo = repo(provider, id);
@@ -556,7 +564,7 @@ pub(super) fn refresh(path: &Path, google_key_env: Option<&str>) -> (bool, Vec<S
                 });
             }
             let tags = hugging_face_models()?;
-            save_snapshot(path, HUGGING_FACE, "", "", &tags, |provider, id| {
+            save_snapshot(path, HUGGING_FACE, "", "", &tags, includes, |provider, id| {
                 tags.get(&repo(provider, id)).cloned()
             })
         })(),

@@ -30,7 +30,7 @@ model switching. Model capability and role tags remain in the SQLite catalog.
 
 ## Pilvimallien päivitys
 
-**Pilvimallien valinta-apu → Päivitä** avaa valinnat tagien ja hintojen päivitykseen. [Päivityksen käyttö ja nykyiset rajaukset](docs/fi/projektiasetukset.md#mallit-ja-palvelut)
+**Pilvimallien valinta-apu → Päivitä** rajaa tagien ja hintojen päivityksen ilmaisiin, vain maksullisiin tai hintatasoltaan tuntemattomiin malleihin. Voit valita useita ryhmiä kerralla. [Päivityksen käyttö ja nykyiset rajaukset](docs/fi/projektiasetukset.md#mallit-ja-palvelut)
 
 ### API budgets
 

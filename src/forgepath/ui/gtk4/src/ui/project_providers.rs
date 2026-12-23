@@ -1679,7 +1679,6 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
         let refresh = std::rc::Rc::downgrade(&refresh);
         let window_for_update = window.downgrade();
         let prices_for_refresh = prices.clone();
-        let _database_for_refresh = database.clone();
         update_tags.connect_clicked(move |button| {
             let Some(_status_widget) = status.upgrade() else { return };
             let mut dialog_builder = gtk4::Window::builder()
@@ -1708,6 +1707,21 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             let cancel = gtk4::Button::with_label(&i18n::t(lang, "common-cancel"));
             let run = gtk4::Button::with_label(&i18n::t(lang, "ui-cloud-model-refresh-run"));
             run.add_css_class("suggested-action");
+            for check in [&free_cb, &paid_cb, &unknown_cb, &tags_cb, &prices_cb] {
+                let checks = [
+                    free_cb.downgrade(), paid_cb.downgrade(), unknown_cb.downgrade(),
+                    tags_cb.downgrade(), prices_cb.downgrade(),
+                ];
+                let run = run.downgrade();
+                check.connect_toggled(move |_| {
+                    let active = checks.each_ref().map(|check| {
+                        check.upgrade().is_some_and(|check| check.is_active())
+                    });
+                    if let Some(run) = run.upgrade() {
+                        run.set_sensitive((active[0] || active[1] || active[2]) && (active[3] || active[4]));
+                    }
+                });
+            }
             actions.append(&cancel);
             actions.append(&run);
             body.append(&actions);
@@ -1731,10 +1745,15 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
             run.connect_clicked(move |_| {
                 let do_tags = tags_cb.is_active();
                 let do_prices = prices_cb.is_active();
-                let _do_free = free_cb.is_active();
-                let _do_paid = paid_cb.is_active();
-                let _do_unknown = unknown_cb.is_active();
+                let scope = crate::services::free_api_routes::RefreshScope {
+                    free: free_cb.is_active(),
+                    paid: paid_cb.is_active(),
+                    unknown: unknown_cb.is_active(),
+                };
                 if let Some(d) = dialog_run.upgrade() { d.close(); }
+                if scope.is_empty() || (!do_tags && !do_prices) {
+                    return;
+                }
 
                 let parent = window.upgrade();
                 let (progress, progress_label) = if let Some(parent) = &parent {
@@ -1744,25 +1763,24 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                     (None, None)
                 };
 
-                if do_prices {
-                    if let Some(label) = &progress_label {
-                        label.set_label(&i18n::t(lang, "ui-cloud-model-refresh-stage-prices"));
-                    }
-                    super::free_api_routes::ModelPrices::reload(&prices, database.clone(), lang);
-                }
-                if !do_tags {
-                    if let Some(w) = progress.as_ref() { w.close(); }
-                    return;
-                }
-
                 if let Some(label) = &progress_label {
-                    label.set_label(&i18n::t(lang, "ui-cloud-model-refresh-stage-tags"));
+                    let stage = match (do_tags, do_prices) {
+                        (true, true) => "ui-cloud-model-refresh-stage-all",
+                        (_, true) => "ui-cloud-model-refresh-stage-prices",
+                        _ => "ui-cloud-model-refresh-stage-tags",
+                    };
+                    label.set_label(&i18n::t(lang, stage));
+                }
+                if let Some(status) = status.upgrade() {
+                    status.set_visible(false);
                 }
                 button.set_sensitive(false);
 
                 let receiver = crate::services::model_help_tags::ModelHelpTags::refresh_catalog(
-                    database.clone(), cloud_tag_catalog,
+                    database.clone(), scope, do_tags, do_prices, cloud_tag_catalog,
                 );
+                let prices = prices.clone();
+                let database = database.clone();
                 let button = button.downgrade();
                 let status = status.clone();
                 let refresh = refresh.clone();
@@ -1770,10 +1788,7 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                 let shown_page = shown_page.clone();
                 let matches = matches.clone();
                 let metadata_reloaded = metadata_reloaded.clone();
-                let window = window.clone();
                 let store = store.clone();
-                let progress = progress.clone();
-                let progress_label = progress_label.clone();
                 let started = std::time::Instant::now();
                 gtk4::glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
                     use gtk4::glib::ControlFlow;
@@ -1786,33 +1801,28 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                     };
                     let mut errors = match receiver.try_recv() {
                         Ok(errors) => errors,
-                        Err(TryRecvError::Empty) => {
-                            if started.elapsed() > std::time::Duration::from_secs(120) {
-                                button.set_sensitive(true);
-                                if let Some(label) = progress_label.as_ref() {
-                                    label.set_label(&i18n::t(lang, "ui-cloud-model-metadata-failed"));
-                                }
-                                return ControlFlow::Break;
-                            }
+                        Err(TryRecvError::Empty) if started.elapsed() <= std::time::Duration::from_secs(120) => {
                             return ControlFlow::Continue;
                         }
-                        Err(TryRecvError::Disconnected) => {
+                        Err(_) => {
                             button.set_sensitive(true);
+                            status.set_label(&i18n::t(lang, "ui-cloud-model-metadata-failed"));
+                            status.set_visible(true);
                             if let Some(w) = progress.as_ref() { w.close(); }
                             return ControlFlow::Break;
                         }
                     };
+                    if do_prices {
+                        super::free_api_routes::ModelPrices::reload(&prices, database.clone(), lang);
+                    }
                     let button = button.clone();
-                    let _status = status.clone();
                     let store = store.clone();
                     let refresh = refresh.clone();
                     let pages = pages.clone();
                     let shown_page = shown_page.clone();
                     let matches = matches.clone();
                     let metadata_reloaded = metadata_reloaded.clone();
-                    let _window = window.clone();
                     let progress_for_apply = progress.clone();
-                    let progress_label_for_apply = progress_label.clone();
                     let mut apply = move || {
                         let catalog = {
                             let mut store = store.borrow_mut();
@@ -1839,10 +1849,10 @@ pub fn build_cloud_model_help(parent: &gtk4::Window, settings_path: &std::path::
                             Err(error) => errors.push(error.to_string()),
                         }
                         button.set_sensitive(true);
-                        if errors.is_empty() {
-                            if let Some(w) = progress_for_apply.as_ref() { w.close(); }
-                        } else if let Some(label) = progress_label_for_apply.as_ref() {
-                            label.set_label(&format!("{}\n{}", i18n::t(lang, "ui-cloud-model-metadata-failed"), errors.join("\n")));
+                        if let Some(w) = progress_for_apply.as_ref() { w.close(); }
+                        if !errors.is_empty() {
+                            status.set_label(&format!("{}\n{}", i18n::t(lang, "ui-cloud-model-metadata-failed"), errors.join("\n")));
+                            status.set_visible(true);
                         }
                     };
                     gtk4::glib::idle_add_local_once(move || {

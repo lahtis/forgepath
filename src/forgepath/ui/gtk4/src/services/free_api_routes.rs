@@ -12,6 +12,7 @@ const SOURCES: [(&str, &str, &str); 3] = [
 #[derive(Default)]
 pub struct Snapshot {
     pub checked_at: String,
+    pub model_checked_at: BTreeMap<String, String>,
     pub models: BTreeMap<String, FreeRoute>,
 }
 
@@ -26,6 +27,7 @@ const GROQ_PRICING: &str = "https://console.groq.com/docs/models.md";
 #[derive(Default)]
 pub struct PaidSnapshot {
     pub checked_at: String,
+    pub model_checked_at: BTreeMap<String, String>,
     pub models: BTreeMap<String, TokenPrice>,
     pub previous: BTreeMap<String, (String, String)>,
 }
@@ -196,26 +198,68 @@ pub enum Update {
     CacheError(String),
 }
 
-pub fn refresh(path: &Path, updates: Sender<Update>) {
-    refresh_from(path, updates, fetch);
+#[derive(Clone, Copy)]
+pub struct RefreshScope {
+    pub free: bool,
+    pub paid: bool,
+    pub unknown: bool,
 }
 
-fn refresh_from(path: &Path, updates: Sender<Update>, fetch: impl Fn(&str) -> Result<String, String>) {
-    let cache = open_cache(path);
-    match &cache {
-        Ok(cache) => {
-            match read_cache(cache) {
-                Ok(cached) => { let _ = updates.send(Update::Cached(cached)); }
-                Err(error) => { let _ = updates.send(Update::CacheError(error.to_string())); }
-            }
-            match read_paid_cache(cache) {
-                Ok(cached) => { let _ = updates.send(Update::CachedPaid(cached)); }
-                Err(error) => { let _ = updates.send(Update::CacheError(error.to_string())); }
-            }
-        }
-        Err(error) => { let _ = updates.send(Update::CacheError(error.clone())); }
+impl RefreshScope {
+    pub const ALL: Self = Self { free: true, paid: true, unknown: true };
+
+    pub fn is_empty(self) -> bool {
+        !self.free && !self.paid && !self.unknown
     }
+
+    pub fn is_all(self) -> bool {
+        self.free && self.paid && self.unknown
+    }
+
+    pub fn includes(self, cache: &PriceCache, provider: &str, model: &str) -> bool {
+        let (free, paid) = cache.model(provider, model);
+        if free || model_id_marks_free(model) {
+            self.free
+        } else if paid.is_some() {
+            self.paid
+        } else {
+            self.unknown
+        }
+    }
+}
+
+pub fn refresh(path: &Path, updates: Sender<Update>) {
+    refresh_from(path, updates, RefreshScope::ALL, &PriceCache::default(), fetch);
+}
+
+pub fn refresh_selected(path: &Path, scope: RefreshScope, prices: &PriceCache) -> Vec<String> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    refresh_from(path, sender, scope, prices, fetch);
+    receiver.into_iter().filter_map(|update| match update {
+        Update::Failed(provider, error) | Update::FailedPaid(provider, error) => {
+            Some(format!("{provider} — {error}"))
+        }
+        Update::CacheError(error) => Some(error),
+        _ => None,
+    }).collect()
+}
+
+fn refresh_from(
+    path: &Path, updates: Sender<Update>, scope: RefreshScope,
+    prices: &PriceCache, fetch: impl Fn(&str) -> Result<String, String>,
+) {
+    if scope.is_empty() {
+        return;
+    }
+    let cache = open_cache(path);
+    send_cached(&cache, &updates);
     for (provider, url, _) in SOURCES {
+        let id = match provider {
+            "OpenRouter" => "openrouter",
+            "Groq" => "groq",
+            _ => "gemini",
+        };
+        let includes = |model: &str| scope.includes(prices, id, model);
         if updates.send(Update::Fetching(provider)).is_err() {
             return;
         }
@@ -237,13 +281,16 @@ fn refresh_from(path: &Path, updates: Sender<Update>, fetch: impl Fn(&str) -> Re
             _ => google_models(body),
         });
         match result {
-            Ok(models) if !models.is_empty() => {
+            Ok(mut models) if !models.is_empty() => {
+                models.retain(|model, _| includes(model));
+                let checked_at = checked_at();
                 let snapshot = Snapshot {
-                    checked_at: checked_at(),
+                    model_checked_at: models.keys().map(|model| (model.clone(), checked_at.clone())).collect(),
+                    checked_at,
                     models,
                 };
                 if let Ok(cache) = &cache {
-                    if let Err(error) = write_cache(cache, provider, &snapshot) {
+                    if let Err(error) = write_cache(cache, provider, &snapshot, scope.is_all(), includes) {
                         let _ = updates.send(Update::CacheError(error.to_string()));
                     }
                 }
@@ -260,10 +307,17 @@ fn refresh_from(path: &Path, updates: Sender<Update>, fetch: impl Fn(&str) -> Re
             body.map(|body| google_paid(&body))
         };
         match paid {
-            Ok(models) if !models.is_empty() => {
-                let mut snapshot = PaidSnapshot { checked_at: checked_at(), models, previous: BTreeMap::new() };
+            Ok(mut models) if !models.is_empty() => {
+                models.retain(|model, _| includes(model));
+                let checked_at = checked_at();
+                let mut snapshot = PaidSnapshot {
+                    model_checked_at: models.keys().map(|model| (model.clone(), checked_at.clone())).collect(),
+                    checked_at,
+                    models,
+                    ..Default::default()
+                };
                 if let Ok(cache) = &cache {
-                    match write_paid_cache(cache, provider, &snapshot)
+                    match write_paid_cache(cache, provider, &snapshot, scope.is_all(), includes)
                         .and_then(|()| previous_paid_prices(cache, provider))
                     {
                         Ok(previous) => snapshot.previous = previous,
@@ -275,6 +329,26 @@ fn refresh_from(path: &Path, updates: Sender<Update>, fetch: impl Fn(&str) -> Re
             Ok(_) => { let _ = updates.send(Update::FailedPaid(provider, "No token prices recognized in the source".into())); }
             Err(error) => { let _ = updates.send(Update::FailedPaid(provider, error)); }
         }
+    }
+}
+
+pub fn load_cached(path: &Path, updates: Sender<Update>) {
+    send_cached(&open_cache(path), &updates);
+}
+
+fn send_cached(cache: &Result<Connection, String>, updates: &Sender<Update>) {
+    match cache {
+        Ok(cache) => {
+            match read_cache(cache) {
+                Ok(cached) => { let _ = updates.send(Update::Cached(cached)); }
+                Err(error) => { let _ = updates.send(Update::CacheError(error.to_string())); }
+            }
+            match read_paid_cache(cache) {
+                Ok(cached) => { let _ = updates.send(Update::CachedPaid(cached)); }
+                Err(error) => { let _ = updates.send(Update::CacheError(error.to_string())); }
+            }
+        }
+        Err(error) => { let _ = updates.send(Update::CacheError(error.clone())); }
     }
 }
 
@@ -635,6 +709,7 @@ fn google_models(body: &str) -> Result<BTreeMap<String, FreeRoute>, String> {
     Ok(models)
 }
 
+#[derive(Default)]
 pub struct PriceCache {
     free: BTreeMap<String, Snapshot>,
     paid: BTreeMap<String, PaidSnapshot>,
@@ -756,15 +831,48 @@ fn read_cache(cache: &Connection) -> rusqlite::Result<BTreeMap<String, Snapshot>
     for record in records {
         let (provider, model, limits, checked_at, name) = record?;
         let snapshot = cached.entry(provider).or_default();
-        snapshot.checked_at = checked_at;
+        if checked_at > snapshot.checked_at {
+            snapshot.checked_at.clone_from(&checked_at);
+        }
+        snapshot.model_checked_at.insert(model.clone(), checked_at);
         snapshot.models.insert(model, FreeRoute { name, limits });
     }
     Ok(cached)
 }
 
-fn write_cache(cache: &Connection, provider: &str, snapshot: &Snapshot) -> rusqlite::Result<()> {
+fn selected_cached_models(
+    tx: &rusqlite::Transaction<'_>, provider: &str, table: &str, full: bool,
+    includes: impl Fn(&str) -> bool,
+) -> rusqlite::Result<Option<Vec<String>>> {
+    if full {
+        return Ok(None);
+    }
+    let mut query = tx.prepare(&format!("SELECT model FROM {table} WHERE provider = ?1"))?;
+    let models = query.query_map([provider], |row| row.get::<_, String>(0))?;
+    models.filter(|model| model.as_ref().map_or(true, |model| includes(model)))
+        .collect::<rusqlite::Result<_>>().map(Some)
+}
+
+fn clear_selected_routes(
+    tx: &rusqlite::Transaction<'_>, provider: &str, table: &str, models: Option<&[String]>,
+) -> rusqlite::Result<()> {
+    if let Some(models) = models {
+        let mut delete = tx.prepare(&format!("DELETE FROM {table} WHERE provider = ?1 AND model = ?2"))?;
+        for model in models {
+            delete.execute(params![provider, model])?;
+        }
+    } else {
+        tx.execute(&format!("DELETE FROM {table} WHERE provider = ?1"), [provider])?;
+    }
+    Ok(())
+}
+
+fn write_cache(
+    cache: &Connection, provider: &str, snapshot: &Snapshot, full: bool, includes: impl Fn(&str) -> bool,
+) -> rusqlite::Result<()> {
     let tx = cache.unchecked_transaction()?;
-    tx.execute("DELETE FROM free_api_routes WHERE provider = ?1", [provider])?;
+    let selected = selected_cached_models(&tx, provider, "free_api_routes", full, includes)?;
+    clear_selected_routes(&tx, provider, "free_api_routes", selected.as_deref())?;
     {
         let mut insert = tx.prepare(
             "INSERT INTO free_api_routes (provider, model, limits, checked_at, name) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -799,7 +907,10 @@ fn read_paid_cache(cache: &Connection) -> rusqlite::Result<BTreeMap<String, Paid
     for record in records {
         let (provider, model, price, checked_at) = record?;
         let snapshot = cached.entry(provider).or_default();
-        snapshot.checked_at = checked_at;
+        if checked_at > snapshot.checked_at {
+            snapshot.checked_at.clone_from(&checked_at);
+        }
+        snapshot.model_checked_at.insert(model.clone(), checked_at);
         snapshot.models.insert(model, price);
     }
     for (provider, snapshot) in &mut cached {
@@ -837,20 +948,31 @@ fn previous_paid_prices(cache: &Connection, provider: &str) -> rusqlite::Result<
     Ok(previous)
 }
 
-fn write_paid_cache(cache: &Connection, provider: &str, snapshot: &PaidSnapshot) -> rusqlite::Result<()> {
+fn write_paid_cache(
+    cache: &Connection, provider: &str, snapshot: &PaidSnapshot, full: bool, includes: impl Fn(&str) -> bool,
+) -> rusqlite::Result<()> {
     let tx = cache.unchecked_transaction()?;
-    // Preserve the last cached prices before replacing the provider snapshot.
-    tx.execute(
-        "INSERT INTO paid_api_price_history (provider, model, input_usd_per_million, output_usd_per_million, checked_at)
-         SELECT route.provider, route.model, route.input_usd_per_million, route.output_usd_per_million, route.checked_at
-         FROM paid_api_routes AS route WHERE route.provider = ?1
-           AND NOT EXISTS (
-               SELECT 1 FROM paid_api_price_history AS history
-               WHERE history.provider = route.provider AND history.model = route.model
-           )",
-        [provider],
-    )?;
-    tx.execute("DELETE FROM paid_api_routes WHERE provider = ?1", [provider])?;
+    let selected = selected_cached_models(&tx, provider, "paid_api_routes", full, includes)?;
+    // Preserve previous prices for rows that predate the history table.
+    {
+        let mut seed_history = tx.prepare(
+            "INSERT INTO paid_api_price_history (provider, model, input_usd_per_million, output_usd_per_million, checked_at)
+             SELECT route.provider, route.model, route.input_usd_per_million, route.output_usd_per_million, route.checked_at
+             FROM paid_api_routes AS route WHERE route.provider = ?1 AND (?2 IS NULL OR route.model = ?2)
+               AND NOT EXISTS (
+                   SELECT 1 FROM paid_api_price_history AS history
+                   WHERE history.provider = route.provider AND history.model = route.model
+               )",
+        )?;
+        if let Some(models) = &selected {
+            for model in models {
+                seed_history.execute(params![provider, model])?;
+            }
+        } else {
+            seed_history.execute(params![provider, Option::<&str>::None])?;
+        }
+    }
+    clear_selected_routes(&tx, provider, "paid_api_routes", selected.as_deref())?;
     {
         let mut insert = tx.prepare("INSERT INTO paid_api_routes VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?;
         let mut history = tx.prepare(
@@ -901,7 +1023,7 @@ mod tests {
         let db = dir.path().join("prices.sqlite");
         let run = |prompt: &str| {
             let (send, receive) = std::sync::mpsc::channel();
-            refresh_from(&db, send, |url| {
+            refresh_from(&db, send, RefreshScope::ALL, &PriceCache::default(), |url| {
                 if url == SOURCES[0].1 {
                     Ok(format!(r#"{{"data":[
                         {{"id":"org/model:free","pricing":{{"prompt":"0","completion":0}}}},
@@ -921,7 +1043,7 @@ mod tests {
         run("0.000002");
         run("0.000002");
         let (send, receive) = std::sync::mpsc::channel();
-        refresh_from(&db, send, |_| Err("fixture unavailable".into()));
+        refresh_from(&db, send, RefreshScope::ALL, &PriceCache::default(), |_| Err("fixture unavailable".into()));
         assert!(receive.into_iter().any(|update| matches!(update, Update::FailedPaid("OpenRouter", _))));
         let cache = open_cache(&db).unwrap();
         let free = read_cache(&cache).unwrap();
@@ -949,7 +1071,7 @@ mod tests {
         let db = dir.path().join("prices.sqlite");
         let (send, receive) = std::sync::mpsc::channel();
         let samples = std::env::var_os("FORGEPATH_PRICE_FIXTURES").map(std::path::PathBuf::from);
-        refresh_from(&db, send, |url| {
+        refresh_from(&db, send, RefreshScope::ALL, &PriceCache::default(), |url| {
             let Some(samples) = &samples else { return fetch(url); };
             let name = match url {
                 OPENROUTER_LIMITS => "openrouter-limits.md",
