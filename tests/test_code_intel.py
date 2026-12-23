@@ -76,6 +76,7 @@ def test_analyze_file_symbols_python_and_non_python(tmp_path: Path):
 
 
 def test_analyze_file_symbols_parses_once(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg-cache"))
     path = tmp_path / "module.py"
     path.write_text("def f():\n    pass\n", encoding="utf-8")
     real_parse = ast.parse
@@ -122,6 +123,7 @@ def test_python_bom_is_removed_from_parsing_and_source_spans(tmp_path):
     ],
 )
 def test_parser_exceptions_are_reported(tmp_path, monkeypatch, error, validation_message, symbol_message):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg-cache"))
     path = tmp_path / "module.py"
     path.write_text("pass\n", encoding="utf-8")
 

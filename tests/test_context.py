@@ -64,6 +64,7 @@ def test_repo_map_parses_python_with_bom_and_uppercase_suffix(tmp_path):
 
 
 def test_repo_map_and_symbols_share_current_python_tree(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg-cache"))
     path = tmp_path / "app.py"
     path.write_text("def first():\n    pass\n", encoding="utf-8")
     original_stat = path.stat()
