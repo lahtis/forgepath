@@ -143,7 +143,12 @@ pub fn append_choices(
         .visible(false)
         .build();
     page.append(&active_scroll);
-    let backups = std::rc::Rc::new(std::cell::RefCell::new(saved.backup_services.clone()));
+    let mut role_backups_init = saved.role_backup_services.clone();
+    if role_backups_init.is_empty() && !saved.backup_services.is_empty() {
+        // Backward compat: old global backup list is treated as planner backups.
+        role_backups_init.insert("planner".to_owned(), saved.backup_services.clone());
+    }
+    let backups = std::rc::Rc::new(std::cell::RefCell::new(role_backups_init));
     let search = gtk4::SearchEntry::new();
     let selected_only = gtk4::CheckButton::with_label(&t.text("ui-project-provider-selected-only"));
     search.set_hexpand(true);
@@ -479,7 +484,14 @@ pub fn append_choices(
                     .build();
                 active_list.append(&frame);
                 let rows = selectors.borrow();
-                let order = backups.borrow();
+                let role_key = match role {
+                    ProviderRole::Planner => "planner",
+                    ProviderRole::Coder => "coder",
+                    ProviderRole::Reviewer => "reviewer",
+                    ProviderRole::Tester => "tester",
+                    ProviderRole::Security => "security",
+                }.to_owned();
+                let order = backups.borrow().get(&role_key).cloned().unwrap_or_default();
                 let mut enabled: Vec<_> = rows
                     .iter()
                     .filter(|(_, _, mode, assigned, _)| {
@@ -501,9 +513,11 @@ pub fn append_choices(
                     backup_toggle.set_active(is_backup);
                     let backup_ids = backups.clone();
                     let service_id = id.clone();
+                    let backup_role_key = role_key.clone();
                     let list = active_list.downgrade();
                     backup_toggle.connect_toggled(move |toggle| {
-                        let mut ids = backup_ids.borrow_mut();
+                        let mut all = backup_ids.borrow_mut();
+                        let ids = all.entry(backup_role_key.clone()).or_default();
                         ids.retain(|id| id != &service_id);
                         if toggle.is_active() {
                             ids.push(service_id.clone());
@@ -567,6 +581,7 @@ pub fn append_choices(
                 let selected_backups = backups.clone();
                 let selected = picker.clone();
                 let list = active_list.downgrade();
+                let backup_role_key = role_key.clone();
                 add.connect_clicked(move |_| {
                     let Some(id) = available_ids.get(selected.selected() as usize) else {
                         return;
@@ -574,13 +589,15 @@ pub fn append_choices(
                     if let Some((_, _, mode, assigned, _)) =
                         selectors.borrow().iter().find(|row| row.0 == id.as_str())
                     {
-                        assigned.set_selected(index as u32);
+                        // Only set primary role/mode if the provider is not active yet.
                         if mode.selected() == 0 {
+                            assigned.set_selected(index as u32);
                             mode.set_selected(1);
                         }
-                        let mut backups = selected_backups.borrow_mut();
-                        backups.retain(|existing| existing != id.as_str());
-                        backups.push(id.clone());
+                        let mut all = selected_backups.borrow_mut();
+                        let ids = all.entry(backup_role_key.clone()).or_default();
+                        ids.retain(|existing| existing != id.as_str());
+                        ids.push(id.clone());
                         if let Some(list) = list.upgrade() {
                             gtk4::glib::idle_add_local_once(move || list.notify("visible"));
                         }
@@ -717,12 +734,28 @@ pub fn append_choices(
                 (!model.is_empty()).then_some((id.clone(), model))
             })
             .collect();
-        settings.backup_services = backups
+        settings.role_backup_services = backups
             .borrow()
             .iter()
-            .filter(|id| settings.provider_modes.contains_key(*id))
-            .cloned()
+            .filter_map(|(role, ids)| {
+                let filtered: Vec<String> = ids
+                    .iter()
+                    .filter(|id| settings.provider_modes.contains_key(*id))
+                    .cloned()
+                    .collect();
+                (!filtered.is_empty()).then_some((role.clone(), filtered))
+            })
             .collect();
+        // Keep flattened legacy list for compatibility with existing readers.
+        let mut flat = Vec::new();
+        for ids in settings.role_backup_services.values() {
+            for id in ids {
+                if !flat.iter().any(|existing: &String| existing == id) {
+                    flat.push(id.clone());
+                }
+            }
+        }
+        settings.backup_services = flat;
     }
 }
 
@@ -2071,10 +2104,23 @@ pub fn sync_backup_graph(settings: &mut project_settings::ProjectUiSettings) -> 
     let mut missing_nodes: Vec<String> = settings
         .provider_modes
         .iter()
-        .filter(|(id, mode)| **mode == ProviderMode::Node && !settings.backup_services.iter().any(|existing| existing == *id))
+        .filter(|(id, mode)| **mode == ProviderMode::Node && !settings.role_backup_services.values().any(|ids| ids.iter().any(|existing| existing == *id)) && !settings.backup_services.iter().any(|existing| existing == *id))
         .map(|(id, _)| id.clone())
         .collect();
     missing_nodes.sort();
+    for id in &missing_nodes {
+        let role = match settings.provider_roles.get(id).copied().unwrap_or_default() {
+            project_settings::ProviderRole::Planner => "planner",
+            project_settings::ProviderRole::Coder => "coder",
+            project_settings::ProviderRole::Reviewer => "reviewer",
+            project_settings::ProviderRole::Tester => "tester",
+            project_settings::ProviderRole::Security => "security",
+        };
+        let ids = settings.role_backup_services.entry(role.to_owned()).or_default();
+        if !ids.iter().any(|existing| existing == id) {
+            ids.push(id.clone());
+        }
+    }
     settings.backup_services.extend(missing_nodes);
 
     settings
@@ -2286,6 +2332,15 @@ pub fn project_run_config(
         };
         chains.entry(role).or_default().push(id);
     }
+    // Per-role backup services can add the same provider to multiple role chains.
+    for (role, ids) in &saved.role_backup_services {
+        let chain = chains.entry(role.as_str()).or_default();
+        for id in ids {
+            if !chain.iter().any(|existing| existing.as_str() == id.as_str()) {
+                chain.push(id);
+            }
+        }
+    }
     if let Some(planner) = chains.get_mut("planner") {
         planner.sort_by_key(|id| {
             if *id == &saved.direct_provider {
@@ -2299,16 +2354,30 @@ pub fn project_run_config(
     }
     let graph_routes = graph_chains(&saved)?;
     for (role, nodes) in &graph_routes {
-        chains.entry(role).or_default().extend(nodes.iter());
+        let chain = chains.entry(role).or_default();
+        for id in nodes.iter() {
+            if !chain.iter().any(|existing| existing.as_str() == id.as_str()) {
+                chain.push(id);
+            }
+        }
     }
-    for ids in chains.values_mut() {
+    for (role, ids) in chains.iter_mut() {
+        let role_order = saved.role_backup_services.get(*role);
         ids.sort_by_key(|id| {
-            saved
-                .backup_services
-                .iter()
-                .position(|backup| backup == *id)
+            role_order
+                .and_then(|list| list.iter().position(|backup| backup == *id))
+                .or_else(|| saved.backup_services.iter().position(|backup| backup == *id))
                 .map_or(0, |position| position + 1)
         });
+        // Avoid consecutive duplicates in router queue.
+        let mut deduped: Vec<&String> = Vec::new();
+        for id in ids.iter().copied() {
+            if deduped.last().is_some_and(|last| last.as_str() == id.as_str()) {
+                continue;
+            }
+            deduped.push(id);
+        }
+        *ids = deduped;
     }
     let mut tester_model = chains.contains_key("tester");
     let mut orchestrate = tester_model || chains.contains_key("security");

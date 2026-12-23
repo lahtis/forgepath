@@ -125,6 +125,9 @@ pub struct ProjectUiSettings {
     pub fallback_provider: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub backup_services: Vec<String>,
+    /// Per-role backup provider order (planner/coder/reviewer/tester/security).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub role_backup_services: std::collections::BTreeMap<String, Vec<String>>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub local_instances: std::collections::BTreeMap<String, LocalInstance>,
     /// Per-project model override for local connections, keyed by provider id.
